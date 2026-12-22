@@ -1,12 +1,62 @@
 import { compactKiwiMessage } from '@kalka/engine'
 
-import { adoptHeader, compileSchema, type HeaderFields, type Schema } from '../schema-runtime'
-import type { FigmaMessage } from './codec'
+import {
+  adoptHeaders,
+  compileSchema,
+  type HeaderFields,
+  type RuntimeCodec,
+  type Schema
+} from '../schema-runtime'
+import type { FigmaMessage } from './records'
 
-type Codec = ReturnType<typeof compileSchema>
+/**
+ * Fields that tie a record to more than itself: to a component, a shared style, a variable, its
+ * grid, an image in the message's blobs, or the document's comments. A record holding none of
+ * them anywhere is a layer as its own fields say.
+ */
+const LINKED_FIELDS = [
+  'annotations',
+  'assetRef',
+  'colorVar',
+  'componentPropAssignments',
+  'componentPropDefs',
+  'componentPropRefs',
+  'dataBlob',
+  'derivedSymbolData',
+  'gridColumnAnchor',
+  'gridColumns',
+  'gridRowAnchor',
+  'gridRows',
+  'isSlotContent',
+  'isStateGroup',
+  'measurements',
+  'parameterConsumptionMap',
+  'prototypeStartNodeID',
+  'sectionStatusInfo',
+  'stateGroupPropertyValueOrders',
+  'styleIdForEffect',
+  'styleIdForFill',
+  'styleIdForGrid',
+  'styleIdForStrokeFill',
+  'styleIdForText',
+  'styleType',
+  'symbolData',
+  'variableConsumptionMap',
+  'variantPropSpecs'
+] as const
 
-interface MessageDecoder {
-  decodeMessage(data: Uint8Array): unknown
+const HOLDS_ASSET_REFERENCE = 1
+const HOLDS_LINK = 2
+
+/** A message's records as bytes, for the engine to convert without decoding them. */
+export interface FigRecordBytes {
+  /** The binary schema the message is written in. */
+  schema: Uint8Array
+  message: Uint8Array
+  /** Where the record starts in the message, by its index in `nodeChanges`. */
+  start(index: number): number
+  /** Whether the record at an index is a layer as its own fields say, tied to nothing else. */
+  standsAlone(index: number): boolean
 }
 
 /** Set on a record header the engine read whole and found no library asset reference in. */
@@ -34,8 +84,8 @@ export function decodeCompactedHeaders(
   schemaBytes: Uint8Array,
   message: Uint8Array,
   headers: HeaderFields,
-  headerCodec: Codec
-): FigmaMessage | undefined {
+  headerCodec: RuntimeCodec
+): { message: Partial<FigmaMessage>; records: FigRecordBytes } | undefined {
   if (Object.keys(headers).length !== 1 || !Object.hasOwn(headers, 'NodeChange')) return undefined
   const keep = headers.NodeChange
   let compacted: ReturnType<typeof compactKiwiMessage>
@@ -46,22 +96,32 @@ export function decodeCompactedHeaders(
       root: 'Message',
       records: 'nodeChanges',
       keep,
-      watch: 'assetRef'
+      watch: [['assetRef'], LINKED_FIELDS]
     })
   } catch {
     // A message the engine cannot read goes to the JavaScript decoder, which says why.
     return undefined
   }
   if (!compacted) return undefined
-  const codec = compileSchema(schema) as MessageDecoder
-  const result = codec.decodeMessage(compacted.message) as FigmaMessage
-  const records = result.nodeChanges ?? []
+  const result = compileSchema(schema).decodeMessage?.(compacted.message) as
+    | Partial<FigmaMessage>
+    | undefined
+  const records = result?.nodeChanges ?? []
   if (records.length !== compacted.starts.length) return undefined
-  for (let index = 0; index < records.length; index++) {
-    const record = records[index]
-    adoptHeader(headerCodec, 'NodeChange', record, message, compacted.starts[index])
-    if (compacted.watched[index] === 0)
-      Reflect.defineProperty(record, NO_ASSET_REFERENCES, { value: true, enumerable: false })
+  // Copies: the answer they are views of also holds the compacted message.
+  const starts = compacted.starts.slice()
+  const watched = compacted.watched.slice()
+  adoptHeaders(headerCodec, 'NodeChange', records, message, starts)
+  for (const [index, record] of records.entries())
+    if ((watched[index] & HOLDS_ASSET_REFERENCE) === 0)
+      Object.defineProperty(record, NO_ASSET_REFERENCES, { value: true })
+  return {
+    message: result ?? {},
+    records: {
+      schema: schemaBytes,
+      message,
+      start: (index) => starts[index],
+      standsAlone: (index) => (watched[index] & HOLDS_LINK) === 0
+    }
   }
-  return result
 }

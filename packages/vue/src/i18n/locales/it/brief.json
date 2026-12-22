@@ -6,7 +6,6 @@
   "recording": "Registrazione",
   "recordingHint": "Clicca su un livello per mostrarlo, poi parlane",
   "showing": "Mostra {names}",
-  "showingPage": "Mostra tutta la pagina",
   "moments": {
     "one": "{count} momento",
     "many": "{count} momenti"
@@ -25,7 +24,7 @@
   "failedDenied": "Kalka non può usare il microfono. Consentilo nelle impostazioni di sistema, poi riprova.",
   "failedNoSpeech": "Non si è sentito nulla. Riprova un po’ più vicino al microfono.",
   "failedModel": "Impossibile caricare il modello vocale. Riprova.",
-  "failedUnavailable": "Qui nulla può ancora trasformare la voce in testo. Usa l’app desktop, oppure collega OpenAI in Impostazioni › IA e agenti.",
+  "failedUnavailable": "Qui nulla può ancora trasformare la voce in testo. Usa l’app desktop, oppure collega OpenAI in Impostazioni › Modelli.",
   "failed": "La registrazione si è interrotta. Riprova.",
   "automations": "Automazioni",
   "automationsHint": "Quando un frame è segnato come pronto, l’agente fa questo per te. Ciò che crea arriva come bozze accanto al frame, mai sul frame stesso.",

@@ -4,8 +4,8 @@ import { useI18n } from '@kalka/vue'
 import { setEditingPreference, setSnappingPreference } from '@/app/settings/preferences/apply'
 import {
   appPreferences,
-  updateAutoPrototype,
-  updateAutoResponsive
+  updateAgentBreakpoints,
+  updateAutoPrototype
 } from '@/app/settings/preferences/store'
 
 /** A preference that is on or off, with what the page says about it. */
@@ -18,7 +18,7 @@ export interface PreferenceToggle {
   set: (on: boolean) => void
 }
 
-/** The on/off preferences of Settings › Preferences that come several to a group. */
+/** The on/off preferences of Settings that come several to a group. */
 export function usePreferenceToggles() {
   const { settings } = useI18n()
   const snap = (what: keyof SnappingPreferences) => ({
@@ -28,14 +28,14 @@ export function usePreferenceToggles() {
 
   /** What Kalka adds on its own when an agent finishes. */
   function agentWork(): PreferenceToggle[] {
-    const { autoResponsive, autoPrototype } = appPreferences.value.workflow
+    const { agentBreakpoints, autoPrototype } = appPreferences.value.workflow
     return [
       {
         id: 'auto-responsive',
         label: settings.value.autoResponsive,
         description: settings.value.autoResponsiveDescription,
-        on: autoResponsive,
-        set: updateAutoResponsive
+        on: agentBreakpoints,
+        set: updateAgentBreakpoints
       },
       {
         id: 'auto-prototype',

@@ -1,9 +1,13 @@
 import {
   handoffThreadsOn,
+  linkToMainComponents,
+  STYLE_LINK_FIELDS,
   type CommentThread,
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
+
+import { outermost } from '#core/editor/structure/selection'
 
 import { captureClipboardVariables, type ClipboardVariables } from './variables'
 
@@ -22,71 +26,60 @@ export interface ClipboardSnapshot {
   handoff?: CommentThread[]
 }
 
-function referencedStyleIds(nodes: SceneNode[]): Set<string> {
-  const ids = new Set<string>()
-  for (const node of nodes) {
-    for (const id of [
-      node.fillStyleId,
-      node.strokeStyleId,
-      node.textStyleId,
-      node.effectStyleId,
-      node.gridStyleId
-    ]) {
-      if (id) ids.add(id)
-    }
-  }
-  return ids
-}
-
+/** Copies layers with everything they need to be pasted, in this document or in another. */
 export function captureClipboardSnapshot(
   graph: SceneGraph,
-  selectedNodes: SceneNode[]
+  selected: SceneNode[]
 ): ClipboardSnapshot {
-  const selectedIds = new Set(selectedNodes.map((node) => node.id))
-  const roots = selectedNodes.filter((node) => !node.parentId || !selectedIds.has(node.parentId))
-  const images = new Map<string, Uint8Array>()
-  const capturedNodes: SceneNode[] = []
-  function capture(node: SceneNode): ClipboardNodeTree {
-    capturedNodes.push(node)
-    for (const paint of node.fills) {
-      if (!paint.imageHash) continue
-      const bytes = graph.images.get(paint.imageHash)
-      if (bytes) images.set(paint.imageHash, bytes.slice())
+  const copied: SceneNode[] = []
+  const copy = (layer: SceneNode): ClipboardNodeTree => {
+    copied.push(layer)
+    return { ...structuredClone(layer), children: graph.getChildren(layer.id).map(copy) }
+  }
+
+  const nodes = outermost(selected).map(copy)
+  for (const tree of nodes) linkToMainComponents(graph, tree)
+
+  const chosen = new Set(selected.map(({ id }) => id))
+  const components = new Map<string, ClipboardNodeTree>()
+  /** Adds the components a tree's instances follow, and those the instances in these follow. */
+  const addComponents = ({ componentId, children }: ClipboardNodeTree) => {
+    const component = componentId ? graph.getNode(componentId) : undefined
+    const isMain = component?.type === 'COMPONENT' || component?.type === 'COMPONENT_SET'
+    if (isMain && !components.has(component.id) && !chosen.has(component.id)) {
+      const tree = copy(component)
+      components.set(component.id, tree)
+      addComponents(tree)
     }
-    return { ...structuredClone(node), children: graph.getChildren(node.id).map(capture) }
+    children?.forEach(addComponents)
   }
-  const nodes = roots.map(capture)
-  const componentDependencies = new Map<string, ClipboardNodeTree>()
-  function captureComponent(id: string) {
-    if (componentDependencies.has(id) || selectedIds.has(id)) return
-    const component = graph.getNode(id)
-    if (!component || (component.type !== 'COMPONENT' && component.type !== 'COMPONENT_SET')) return
-    const tree = capture(component)
-    componentDependencies.set(id, tree)
-    visitReferences(tree)
-  }
-  function visitReferences(node: ClipboardNodeTree) {
-    if (node.componentId) captureComponent(node.componentId)
-    for (const child of node.children ?? []) visitReferences(child)
-  }
-  for (const node of nodes) visitReferences(node)
-  const styleIds = referencedStyleIds(capturedNodes)
-  const styleDefinitions: SceneNode[] = []
-  for (const node of graph.getAllNodes()) {
-    if (node.source.id && styleIds.has(node.source.id)) styleDefinitions.push(structuredClone(node))
-  }
+  nodes.forEach(addComponents)
+
+  const styleIds = new Set(copied.flatMap((layer) => STYLE_LINK_FIELDS.map((link) => layer[link])))
+  const styles = Array.from(graph.nodesSetting('sharedStyleType')).filter(
+    ({ source }) => source.id && styleIds.has(source.id)
+  )
+  const threads = handoffThreadsOn(
+    graph,
+    copied.map(({ id }) => id)
+  )
   return {
     sourceRootId: graph.rootId,
-    componentDependencies: [...componentDependencies.values()],
-    styleDefinitions,
-    variableDependencies: captureClipboardVariables(graph, capturedNodes),
     nodes,
-    images,
-    handoff: structuredClone(
-      handoffThreadsOn(
-        graph,
-        capturedNodes.map((node) => node.id)
-      )
-    )
+    componentDependencies: Array.from(components.values()),
+    styleDefinitions: styles.map((style) => structuredClone(style)),
+    variableDependencies: captureClipboardVariables(graph, copied),
+    images: imagesOf(graph, copied),
+    handoff: structuredClone(threads)
   }
+}
+
+/** Copies of the images these layers are painted with. */
+function imagesOf(graph: SceneGraph, layers: readonly SceneNode[]): Map<string, Uint8Array> {
+  const images = new Map<string, Uint8Array>()
+  for (const { imageHash } of layers.flatMap(({ fills, strokes }) => [...fills, ...strokes])) {
+    const bytes = imageHash && !images.has(imageHash) ? graph.images.get(imageHash) : undefined
+    if (imageHash && bytes) images.set(imageHash, bytes.slice())
+  }
+  return images
 }

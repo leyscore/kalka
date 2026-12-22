@@ -33,7 +33,7 @@ function resize(index: number, sizing: GridTrackSizing) {
 <template>
   <div class="mt-2">
     <div class="mb-1 flex items-center justify-between">
-      <label class="text-[11px] text-muted">{{ names.all }}</label>
+      <label class="text-2xs text-muted">{{ names.all }}</label>
       <IconButton :label="names.add" @click="ctx.addTrack(prop)">
         <icon-hugeicons-plus class="size-3.5" />
       </IconButton>

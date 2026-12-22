@@ -14,18 +14,33 @@ export const shellFrame = tv({
     frame: 'flex min-h-0 min-w-0 flex-1 gap-3 p-0 md:p-3',
     // Collapsing clips the sidebar rather than rearranging it, so the icons stay put as it narrows.
     aside:
-      'hidden w-[236px] shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none md:flex',
+      'hidden w-[252px] shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none md:flex',
     main: 'relative flex min-h-0 min-w-0 flex-1 flex-col',
     phoneBar:
       'flex shrink-0 items-center gap-2 px-[max(0.75rem,env(safe-area-inset-left))] pt-3 text-surface md:hidden',
     phoneMenu: shellPhoneButton,
-    titleBar: 'hidden'
+    titleBar: 'hidden',
+    bar: 'title-bar hidden h-11 shrink-0 items-center md:flex'
   },
   variants: {
     /** The desktop app's window controls sit in this strip; the page starts below it. */
-    titleBar: { true: { root: 'flex-col', titleBar: 'title-bar block h-11 shrink-0' } },
+    titleBar: {
+      true: { root: 'flex-col', titleBar: 'title-bar block h-11 shrink-0 data-with-bar:md:hidden' }
+    },
     /** Under the tab bar the frame keeps the editor's margins, so the sidebar sits as its panels do. */
     underBar: { true: { frame: 'md:px-2 md:pt-0 md:pb-2' } },
+    /**
+     * The sidebar and the page are one rounded panel, a line between them, under a bar that says
+     * where one is. On a phone the page takes the whole width.
+     */
+    joined: {
+      true: {
+        root: 'flex-col bg-canvas',
+        frame:
+          'gap-0 overflow-hidden bg-page md:mx-2 md:mb-2 md:rounded-xl md:p-0 md:shadow-[0_0_0_1px_var(--color-shell-border),var(--shell-shadow)]',
+        aside: 'border-r border-hairline bg-panel'
+      }
+    },
     /** Icons only: the sidebar keeps its places in a narrow strip. */
     collapsed: { true: { aside: 'w-[60px]' } }
   }
@@ -41,14 +56,14 @@ export const shellSidebar = tv({
     root: 'flex min-h-0 w-full flex-col gap-3.5 overflow-y-auto rounded-2xl bg-shell [--color-muted:var(--color-shell-muted)] px-2.5 py-3.5 text-surface shadow-[0_0_0_1px_var(--color-shell-border),var(--shell-shadow)] backdrop-blur-[28px] backdrop-saturate-150',
     workspace: 'flex items-center gap-2.5 rounded-xl p-1.5',
     workspaceMark:
-      'flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent text-[13px] font-semibold text-white',
+      'flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent text-sm font-semibold text-white',
     workspaceText: 'flex min-w-0 flex-1 flex-col whitespace-nowrap transition-opacity',
-    workspaceName: 'truncate text-sm font-semibold',
-    workspaceDetail: 'truncate text-[11px] text-muted',
+    workspaceName: 'truncate text-md font-semibold',
+    workspaceDetail: 'truncate text-2xs text-muted',
     nav: 'flex flex-col gap-0.5',
     group:
-      'px-2.5 pt-3 pb-1 font-mono text-[10px] font-medium tracking-[0.08em] whitespace-nowrap text-muted uppercase transition-opacity',
-    item: 'flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-[13px] text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent',
+      'px-2.5 pt-3 pb-1 font-mono text-3xs font-medium tracking-[0.08em] whitespace-nowrap text-muted uppercase transition-opacity',
+    item: 'flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-sm text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent',
     itemIcon: 'size-4 shrink-0',
     itemLabel: 'min-w-0 flex-1 truncate transition-opacity',
     itemCount: 'font-mono text-xs opacity-70 tabular-nums transition-opacity',
@@ -56,15 +71,24 @@ export const shellSidebar = tv({
     account:
       'flex w-full cursor-pointer items-center gap-2.5 rounded-xl border-0 bg-transparent p-2 text-left text-surface transition-colors outline-none hover:bg-panel-field focus-visible:ring-2 focus-visible:ring-accent',
     avatar:
-      'flex size-8 shrink-0 items-center justify-center rounded-full bg-[#C2410C] text-[11px] font-semibold text-white',
+      'flex size-8 shrink-0 items-center justify-center rounded-full bg-[#C2410C] text-2xs font-semibold text-white',
     accountText: 'flex min-w-0 flex-1 flex-col whitespace-nowrap transition-opacity',
-    accountName: 'truncate text-[13px] font-medium',
-    accountDetail: 'truncate text-[11px] text-muted',
+    accountName: 'truncate text-sm font-medium',
+    accountDetail: 'truncate text-2xs text-muted',
     accountArrow: 'size-3.5 shrink-0 opacity-60 transition-opacity'
   },
   variants: {
     /** A picture instead of initials: pixel art stays crisp at any size. */
     image: { true: { avatar: 'bg-transparent object-cover [image-rendering:pixelated]' } },
+    /** Part of the frame's own panel rather than a card on the ground. */
+    joined: {
+      true: {
+        root: 'gap-1.5 bg-transparent py-3 shadow-none backdrop-blur-none',
+        workspace: 'px-1 py-2',
+        group: 'px-2.5 pt-3.5 pb-1.5 font-sans text-xs tracking-normal normal-case',
+        item: 'h-8 text-surface'
+      }
+    },
     selected: {
       true: {
         item: 'text-surface hover:text-surface'

@@ -9,6 +9,8 @@ export interface KalkaNative {
   platform: string
   arch: string
   systemVersion: string
+  /** Where this app's MCP server is, when not in the usual place. */
+  mcpHome?: { port: number; folder: string } | null
   call<T = unknown>(name: string, ...args: unknown[]): Promise<T>
   on(event: string, listener: (payload: unknown) => void): () => void
 }

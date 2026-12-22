@@ -21,12 +21,10 @@ export function useModelProfileFeedback(
     tools: (model.knownCapabilities.value ?? draft.capabilities).includes('tools')
   }))
   return useSettingsValidation(values, (intent) => {
-    const { supportsCustomBaseURL = false, optionalAPIKey = false } = model.providerDef.value
     return modelProfileSchema(
       {
         intent,
-        supportsCustomBaseURL,
-        optionalAPIKey,
+        provider: model.providerDef.value,
         providerKind: model.kind.value,
         customModel: model.isCustom.value,
         design: aiModelSettings.value.assignments.design === draft.profileId

@@ -12,6 +12,7 @@ import {
 } from '@/app/diagnostics/settings'
 import { useDiagnosticsReport } from '@/app/diagnostics/settings/report'
 import { toast } from '@/app/shell/ui'
+import { clearUsage } from '@/app/usage'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
@@ -48,6 +49,7 @@ async function prune(limit: number): Promise<void> {
 const confirmingClear = ref(false)
 async function clear(): Promise<void> {
   await report.clear()
+  clearUsage()
   await refreshStats()
   confirmingClear.value = false
 }
@@ -82,7 +84,7 @@ async function clear(): Promise<void> {
       </SettingsRow>
     </SettingsGroup>
     <DiagnosticsEventList :refresh-stats="refreshStats" />
-    <div class="flex items-center justify-between text-[11px] text-muted">
+    <div class="flex items-center justify-between text-2xs text-muted">
       <span>{{ messages.eventCount({ count, size: kilobytes }) }}</span>
       <div class="flex items-center gap-1.5">
         <AppButton size="xs" @click="report.copy">

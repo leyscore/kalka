@@ -1,399 +1,257 @@
 import 'fake-indexeddb/auto'
-import { expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { simulateReadableStream } from 'ai'
-import { MockLanguageModelV4 } from 'ai/test'
-import { toRaw } from 'vue'
-
-import { FigmaAPI } from '@kalka/core/figma-api'
-
-import { createToolLoopTransport } from '@/app/ai/chat/transports'
+import { createToolLoopTransport } from '@/app/ai/chat/tool-loop'
 import { currentRun, dropLane, endRun, markRunPreview, runPageId, startRun } from '@/app/ai/tools'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import { markRunWork, runUndoEntries } from '@/app/ai/tools/run'
-import * as figmaFactory from '@/app/automation/bridge/figma-factory'
-import { createEditorStore } from '@/app/editor/session/create'
+import type { EditorStore } from '@/app/editor/active-store'
 import { markWorking } from '@/app/presence/activity'
 import { addAgent, presenceOf } from '@/app/presence/registry'
 import { appPreferences } from '@/app/settings/preferences/store'
 
 import { expectDefined } from '#tests/helpers/assert'
-import { MOCK_USAGE } from '#tests/helpers/chat/usage'
+import { openAgentDocument, type AgentDocument } from '#tests/helpers/chat/agent-document'
+import { calls, readToEnd, scriptedModel, send } from '#tests/helpers/chat/scripted-model'
 
-type EditorStore = ReturnType<typeof createEditorStore>
-type StreamChunk =
-  Awaited<ReturnType<MockLanguageModelV4['doStream']>>['stream'] extends ReadableStream<infer Chunk>
-    ? Chunk
-    : never
-type Step = { toolName: string; input: unknown } | ((store: EditorStore) => Promise<void>)
+let document: AgentDocument
+let store: EditorStore
+/** The page the user looks at when the message leaves, and another. */
+let shown: string
+let other: string
 
-/**
- * Run one message whose model calls `steps` in order: a tool call, or a user action first. A
- * `lane` runs it as that named agent instead of the main chat.
- */
-async function runMessage(store: EditorStore, steps: Step[], lane?: string) {
-  let call = 0
-  const model = new MockLanguageModelV4({
-    doStream: async () => {
-      let step = steps[call++]
-      while (typeof step === 'function') {
-        await step(store)
-        step = steps[call++]
-      }
-      const chunks = step
-        ? [
-            {
-              type: 'tool-call' as const,
-              toolCallId: `call-${call}`,
-              toolName: step.toolName,
-              input: JSON.stringify(step.input)
-            },
-            {
-              type: 'finish' as const,
-              finishReason: { unified: 'tool-calls' as const, raw: undefined },
-              usage: MOCK_USAGE
-            }
-          ]
-        : [
-            {
-              type: 'finish' as const,
-              finishReason: { unified: 'stop' as const, raw: undefined },
-              usage: MOCK_USAGE
-            }
-          ]
-      return {
-        stream: simulateReadableStream<StreamChunk>({
-          initialDelayInMs: null,
-          chunkDelayInMs: null,
-          chunks
-        })
-      }
-    }
-  })
-  const transport = createToolLoopTransport({
+beforeEach(() => {
+  document = openAgentDocument()
+  store = document.store
+  shown = store.state.currentPageId
+  other = store.graph.addPage('B').id
+  offer('create_shape', 'switch_page')
+})
+
+afterEach(() => document.close())
+
+/** Turns tools on that Settings may leave off. */
+function offer(...tools: string[]): void {
+  const on = Object.fromEntries(tools.map((tool) => [tool, true]))
+  aiToolOverrides.value = { ...aiToolOverrides.value, ...on }
+}
+
+const agents = () => presenceOf(store).agents.value
+const theAgent = () => expectDefined(agents()[0], 'the agent')
+const layersOn = (pageId: string) => store.graph.getChildren(pageId)
+
+/** A tool the model calls, with its input. */
+type Call = [tool: string, input: object]
+const drawSquare = (x = 0): Call => [
+  'create_shape',
+  { type: 'RECTANGLE', x, y: 0, width: 10, height: 10 }
+]
+
+/** The chat over a model, or over a named agent's own chat. */
+const chatWith = (model: ReturnType<typeof scriptedModel>, lane?: string) =>
+  createToolLoopTransport({
     store,
-    providerID: 'openai',
     model,
-    effectiveModelID: 'test',
-    maxOutputTokens: 100,
-    thinkingLevel: () => 'default',
-    lane
-  })
-  const stream = await transport.sendMessages({
-    trigger: 'submit-message',
-    chatId: 'run-page',
-    messageId: undefined,
-    abortSignal: undefined,
-    messages: [{ id: 'user', role: 'user', parts: [{ type: 'text', text: 'Draw' }] }]
-  })
-  const reader = stream.getReader()
-  try {
-    while (!(await reader.read()).done);
-  } finally {
-    reader.releaseLock()
-  }
-}
-
-async function withStore(
-  check: (store: EditorStore, pages: { a: string; b: string }) => Promise<void>
-) {
-  const previousPreferences = structuredClone(toRaw(appPreferences.value))
-  const previousTools = aiToolOverrides.value
-  const store = createEditorStore()
-  // Viewport DOM plumbing is outside this contract; keep the page the tools are given.
-  const factory = spyOn(figmaFactory, 'makeFigmaFromStore').mockImplementation((editor, pageId) => {
-    const api = new FigmaAPI(editor.graph)
-    api.currentPage = api.wrapNode(pageId ?? editor.state.currentPageId)
-    return api
-  })
-  // No canvas presents frames here; treat every page switch as presented.
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
-  try {
-    aiToolOverrides.value = { create_shape: true, switch_page: true }
-    const a = store.state.currentPageId
-    const b = store.graph.addPage('B').id
-    await check(store, { a, b })
-  } finally {
-    appPreferences.value = previousPreferences
-    aiToolOverrides.value = previousTools
-    factory.mockRestore()
-    store.dispose()
-  }
-}
-
-const rectangle = {
-  toolName: 'create_shape',
-  input: { type: 'RECTANGLE', x: 0, y: 0, width: 10, height: 10 }
-}
-
-test("an edit that changes nothing adds no undo step and does not claim an earlier reply's", async () => {
-  await withStore(async (store, { a }) => {
-    aiToolOverrides.value = { ...aiToolOverrides.value, delete_node: true }
-    const node = store.graph.createNode('RECTANGLE', a, { name: 'Card' })
-    await runMessage(store, [{ toolName: 'delete_node', input: { id: node.id } }])
-    const deleted = expectDefined(store.undo.peekUndo(), 'delete entry')
-    expect(runUndoEntries(store)).toEqual([deleted])
-
-    await runMessage(store, [{ toolName: 'delete_node', input: { id: 'missing' } }])
-    expect(store.undo.peekUndo()).toBe(deleted)
-    expect(runUndoEntries(store)).toEqual([])
-  })
-})
-
-test('a run keeps working on its page while the user views another', async () => {
-  await withStore(async (store, { a, b }) => {
-    await runMessage(store, [(editor) => editor.switchPage(b), rectangle])
-
-    expect(store.state.currentPageId).toBe(b)
-    expect(runPageId(store)).toBe(a)
-    expect(store.graph.getChildren(a)).toHaveLength(1)
-    expect(store.graph.getChildren(b)).toHaveLength(0)
-
-    // Undo restores the page the tool changed, not the page on screen.
-    store.undo.undo()
-    expect(store.graph.getChildren(a)).toHaveLength(0)
-    expect(store.state.currentPageId).toBe(b)
-  })
-})
-
-test("the agent's switch_page moves the run and the user's view", async () => {
-  await withStore(async (store, { b }) => {
-    await runMessage(store, [{ toolName: 'switch_page', input: { page: b } }, rectangle])
-
-    expect(runPageId(store)).toBe(b)
-    expect(store.graph.getChildren(b)).toHaveLength(1)
-    expect(presenceOf(store).agents.value[0]?.pageId).toBe(b)
-    expect(store.state.currentPageId).toBe(b)
-  })
-})
-
-test.each([{ followAgents: false }, { followAgents: true }])(
-  'the agent shows on the page a script edited, and only following takes the view there (%p)',
-  async ({ followAgents }) => {
-    await withStore(async (store, { a, b }) => {
-      appPreferences.value.chat.followAgents = followAgents
-      aiToolOverrides.value = { ...aiToolOverrides.value, eval: true }
-      const card = store.graph.createNode('FRAME', b, { name: 'Card', x: 40, y: 20, width: 80 })
-      const title = store.graph.createNode('TEXT', card.id, { name: 'Title', text: 'Hi' })
-      let during: ReturnType<typeof presenceOf>['agents']['value'] = []
-      let followPage = presenceOf(store).followPage
-      await runMessage(store, [
-        {
-          toolName: 'eval',
-          input: {
-            code: `const card = figma.getNodeById('${card.id}'); card.opacity = 0.5; figma.getNodeById('${title.id}').visible = false`
-          }
-        },
-        async (editor) => {
-          during = presenceOf(editor).agents.value
-          followPage = presenceOf(editor).followPage
-        }
-      ])
-
-      expect(during).toMatchObject([
-        { status: 'editing', pageId: b, cursor: { x: 40, y: 20, pageId: b }, selection: [card.id] }
-      ])
-      expect(runPageId(store)).toBe(a)
-      // Following switches pages as it does for any followed agent; without it the view stays.
-      expect(followPage).toBe(followAgents ? b : null)
-      if (!followAgents) expect(store.state.currentPageId).toBe(a)
-    })
-  }
-)
-
-test('a run falls back to the page on screen when its page is deleted', async () => {
-  await withStore(async (store, { a, b }) => {
-    await runMessage(store, [])
-    expect(runPageId(store)).toBe(a)
-    await store.switchPage(b)
-    store.graph.deleteNode(a)
-    expect(runPageId(store)).toBe(b)
-  })
-})
-
-test("shows the chat's agent where its tools work, then takes it off the canvas", async () => {
-  await withStore(async (store, { a }) => {
-    let during: ReturnType<typeof presenceOf>['agents']['value'] = []
-    await runMessage(store, [
-      rectangle,
-      async (editor) => {
-        during = presenceOf(editor).agents.value
-      }
-    ])
-    const [shape] = store.graph.getChildren(a)
-    expect(during).toMatchObject([
-      { kind: 'chat', status: 'editing', cursor: { x: shape?.x, y: shape?.y, pageId: a } }
-    ])
-    expect(presenceOf(store).agents.value).toMatchObject([
-      { name: during[0]?.name, status: 'idle', cursor: undefined }
-    ])
-  })
-})
-
-test('the agent moves through streamed JSX, then onto the layers the tool made', () => {
-  const store = createEditorStore()
-  try {
-    startRun(store, 10)
-    markRunPreview(store, {
-      cursor: { x: 40, y: 60 },
-      outline: [{ x: 40, y: 60, width: 100, height: 20 }]
-    })
-    const agent = () => expectDefined(presenceOf(store).agents.value[0], 'agent')
-    expect(agent()).toMatchObject({
-      status: 'editing',
-      cursor: { x: 40, y: 60, pageId: store.state.currentPageId },
-      outline: [{ x: 40, y: 60, width: 100, height: 20 }]
-    })
-
-    const made = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      x: 10,
-      y: 20,
-      width: 30,
-      height: 30
-    })
-    markRunWork(store, [made.id])
-    expect(agent()).toMatchObject({ selection: [made.id], outline: undefined })
-    endRun(store)
-    expect(agent()).toMatchObject({ status: 'idle', outline: undefined })
-  } finally {
-    store.preparationController.dispose()
-  }
-})
-
-const rectangleCall = (toolCallId: string, x: number): StreamChunk => ({
-  type: 'tool-call',
-  toolCallId,
-  toolName: 'create_shape',
-  input: JSON.stringify({ type: 'RECTANGLE', x, y: 0, width: 10, height: 10 })
-})
-
-/** Start one message whose model calls `calls` in one step, and read it in the background. */
-async function startMessage(store: EditorStore, calls: StreamChunk[], signal: AbortSignal) {
-  const model = new MockLanguageModelV4({
-    doStream: async () => ({
-      stream: simulateReadableStream<StreamChunk>({
-        initialDelayInMs: null,
-        chunkDelayInMs: null,
-        chunks: [
-          ...calls,
-          {
-            type: 'finish',
-            finishReason: { unified: 'tool-calls', raw: undefined },
-            usage: MOCK_USAGE
-          }
-        ]
-      })
-    })
-  })
-  const transport = createToolLoopTransport({
-    store,
+    lane,
     providerID: 'openai',
-    model,
     effectiveModelID: 'test',
     maxOutputTokens: 100,
     thinkingLevel: () => 'default'
   })
-  const stream = await transport.sendMessages({
-    trigger: 'submit-message',
-    chatId: 'stop',
-    messageId: undefined,
-    abortSignal: signal,
-    messages: [{ id: 'user', role: 'user', parts: [{ type: 'text', text: 'Draw' }] }]
+
+/**
+ * One message from start to end. The model makes a call per step; a function among them is
+ * what happens in the document while the model thinks about its next one.
+ */
+async function reply(script: (Call | (() => unknown))[], lane?: string): Promise<void> {
+  const left = [...script]
+  const model = scriptedModel(async (step) => {
+    for (;;) {
+      const next = left.shift()
+      if (typeof next !== 'function') return next && [calls(`call-${step}`, ...next)]
+      await next()
+    }
   })
-  const reader = stream.getReader()
-  async function drain() {
-    while (!(await reader.read()).done);
-  }
-  // Cancelling the reader on Stop rejects the read in progress; the read just ends.
-  const reading = drain().catch(() => undefined)
-  return { reader, reading }
+  await readToEnd(await send(chatWith(model, lane), 'Draw'))
 }
 
-/** Hold every layout mutation until `release`, reporting when the first one starts. */
-function holdMutations(store: EditorStore) {
-  let release: () => void = () => undefined
-  const gate = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  let markStarted: () => void = () => undefined
-  const started = new Promise<void>((resolve) => {
-    markStarted = resolve
-  })
-  const run = store.runMutationWithLayout.bind(store)
-  spyOn(store, 'runMutationWithLayout').mockImplementation(async (...args) => {
-    markStarted()
-    await gate
-    return run(...args)
-  })
-  return { started, release }
-}
+test('a reply counts only the edits it made as its own', async () => {
+  offer('delete_node')
+  const card = store.graph.createNode('RECTANGLE', shown, { name: 'Card' })
+  await reply([['delete_node', { id: card.id }]])
+  const deletion = expectDefined(store.undo.peekUndo(), 'the deletion')
+  expect(runUndoEntries(store)).toEqual([deletion])
 
-test('a tool still running at Stop finishes into its reply without bringing the agent back', async () => {
-  await withStore(async (store, { a }) => {
-    const held = holdMutations(store)
-    const controller = new AbortController()
-    const { reader, reading } = await startMessage(
-      store,
-      [rectangleCall('first', 0), rectangleCall('second', 40)],
-      controller.signal
-    )
-    await held.started
-    const run = currentRun(store)
+  // Nothing to delete: no undo step, and the one on top still belongs to the reply before.
+  await reply([['delete_node', { id: 'missing' }]])
+  expect(store.undo.peekUndo()).toBe(deletion)
+  expect(runUndoEntries(store)).toEqual([])
+})
 
-    controller.abort()
-    void reader.cancel()
-    await reading
-    const agent = () => expectDefined(presenceOf(store).agents.value[0], 'agent')
-    expect(agent()).toMatchObject({ status: 'idle', cursor: undefined })
-    expect(presenceOf(store).following.value).toBeNull()
+describe('the page a reply works on', () => {
+  test('stays the one it started on while the user looks elsewhere', async () => {
+    await reply([() => store.switchPage(other), drawSquare()])
 
-    held.release()
-    await run.settled()
-    // The running call's edit lands and stays this reply's; the one waiting its turn never runs.
-    expect(store.graph.getChildren(a)).toHaveLength(1)
-    expect(run.undoCalls).toHaveLength(1)
-    expect([...run.changedCalls]).toEqual(['first'])
-    expect(agent()).toMatchObject({ status: 'idle', cursor: undefined, selection: undefined })
+    expect(store.state.currentPageId).toBe(other)
+    expect(runPageId(store)).toBe(shown)
+    expect([layersOn(shown), layersOn(other)].map(({ length }) => length)).toEqual([1, 0])
+
+    // Undo goes by where the edit was made, not by what is on screen.
+    store.undo.undo()
+    expect(layersOn(shown)).toEqual([])
+    expect(store.state.currentPageId).toBe(other)
+  })
+
+  test('changes with switch_page, which takes the user along', async () => {
+    await reply([['switch_page', { page: other }], drawSquare()])
+
+    expect(layersOn(other)).toHaveLength(1)
+    const places = [runPageId(store), theAgent().pageId, store.state.currentPageId]
+    expect(places).toEqual([other, other, other])
+  })
+
+  test('is the one on screen once its own is deleted', async () => {
+    await reply([])
+    expect(runPageId(store)).toBe(shown)
+    await store.switchPage(other)
+    store.graph.deleteNode(shown)
+    expect(runPageId(store)).toBe(other)
   })
 })
 
-test('a reply stopped before it reaches the model leaves the agent at rest', async () => {
-  await withStore(async (store) => {
-    const controller = new AbortController()
-    controller.abort()
-    const { reading } = await startMessage(store, [rectangleCall('late', 0)], controller.signal)
-    await reading
-    expect(presenceOf(store).agents.value[0]?.status).toBe('idle')
+describe('the agent on the canvas', () => {
+  test('stands where its tool worked, and leaves once the reply is over', async () => {
+    let whileWorking = agents()
+    await reply([drawSquare(), () => (whileWorking = agents())])
+
+    const [{ x, y }] = layersOn(shown)
+    const cursor = { x, y, pageId: shown }
+    expect(whileWorking).toMatchObject([{ kind: 'chat', status: 'editing', cursor }])
+    const [{ name }] = whileWorking
+    expect(agents()).toMatchObject([{ name, status: 'idle', cursor: undefined }])
+  })
+
+  test.each([
+    ['takes the user along when followed', true],
+    ['leaves the user where they are otherwise', false]
+  ])('goes to the page a script edited, and %s', async (_, followed) => {
+    offer('eval')
+    appPreferences.value.chat.followAgents = followed
+    const card = store.graph.createNode('FRAME', other, { name: 'Card', x: 40, y: 20, width: 80 })
+    const title = store.graph.createNode('TEXT', card.id, { name: 'Title', text: 'Hi' })
+    const code = [
+      `figma.getNodeById('${card.id}').opacity = 0.5`,
+      `figma.getNodeById('${title.id}').visible = false`
+    ].join('\n')
+
+    let whileWorking = agents()
+    let taken = presenceOf(store).followPage
+    const look = () => {
+      whileWorking = agents()
+      taken = presenceOf(store).followPage
+    }
+    await reply([['eval', { code }], look])
+
+    // The card is outlined, not the title in it as well.
+    const cursor = { x: 40, y: 20, pageId: other }
+    const place = { pageId: other, cursor, selection: [card.id] }
+    expect(whileWorking).toMatchObject([{ status: 'editing', ...place }])
+    expect(runPageId(store)).toBe(shown)
+    expect(taken).toBe(followed ? other : null)
+    if (!followed) expect(store.state.currentPageId).toBe(shown)
+  })
+
+  test('goes from the draft it streams to the layer the tool then makes', () => {
+    startRun(store, 10)
+    const outline = [{ x: 40, y: 60, width: 100, height: 20 }]
+    markRunPreview(store, { cursor: { x: 40, y: 60 }, outline })
+    const cursor = { x: 40, y: 60, pageId: shown }
+    expect(theAgent()).toMatchObject({ status: 'editing', cursor, outline })
+
+    const box = { x: 10, y: 20, width: 30, height: 30 }
+    const { id } = store.graph.createNode('RECTANGLE', shown, box)
+    markRunWork(store, [id])
+    expect(theAgent()).toMatchObject({ selection: [id], outline: undefined })
+
+    endRun(store)
+    expect(theAgent()).toMatchObject({ status: 'idle', outline: undefined })
+  })
+})
+
+describe('a reply the user stops', () => {
+  /** Two squares asked for in one step. */
+  async function startDrawing({ signal }: AbortController) {
+    const model = scriptedModel(() => [
+      calls('first', ...drawSquare(0)),
+      calls('second', ...drawSquare(40))
+    ])
+    const stream = await send(chatWith(model), 'Draw', { signal })
+    // Breaking off the read is how it ends here.
+    return readToEnd(stream, signal).catch(() => undefined)
+  }
+
+  test('keeps the edit under way, drops the next, and its agent stays at rest', async () => {
+    const underWay = Promise.withResolvers<undefined>()
+    const mayGoOn = Promise.withResolvers<undefined>()
+    const edit = store.runMutationWithLayout.bind(store)
+    spyOn(store, 'runMutationWithLayout').mockImplementation(async (...args) => {
+      underWay.resolve(undefined)
+      await mayGoOn.promise
+      return edit(...args)
+    })
+    const stop = new AbortController()
+    const drawing = startDrawing(stop)
+    await underWay.promise
+    const run = currentRun(store)
+
+    stop.abort()
+    await drawing
+    expect(theAgent()).toMatchObject({ status: 'idle', cursor: undefined })
+    expect(presenceOf(store).following.value).toBeNull()
+
+    mayGoOn.resolve(undefined)
+    await run.settled()
+    expect(layersOn(shown)).toHaveLength(1)
+    expect(run.undoCalls.map(({ toolCallId }) => toolCallId)).toEqual(['first'])
+    expect([...run.changedCalls]).toEqual(['first'])
+    const atRest = { status: 'idle', cursor: undefined, selection: undefined }
+    expect(theAgent()).toMatchObject(atRest)
+  })
+
+  test('before the model answers never started', async () => {
+    const stop = new AbortController()
+    stop.abort()
+    await startDrawing(stop)
+    expect(theAgent().status).toBe('idle')
     expect(currentRun(store).active).toBe(false)
   })
 })
 
-test('a named agent runs in its own lane, under its own name', async () => {
-  await withStore(async (store) => {
-    await runMessage(store, [rectangle])
-    await runMessage(store, [rectangle], 'Fern')
+describe('a named agent', () => {
+  test('has a run and a name of its own, until it is dismissed', async () => {
+    await reply([drawSquare()])
+    await reply([drawSquare()], 'Fern')
 
-    const names = presenceOf(store).agents.value.map((agent) => agent.name)
-    expect(names).toHaveLength(2)
-    expect(names).toContain('Fern')
-    expect(currentRun(store, 'Fern')).not.toBe(currentRun(store))
-    expect(currentRun(store, 'Fern').changedCalls.size).toBe(1)
+    const names = () => agents().map(({ name }) => name)
+    expect(names()).toHaveLength(2)
+    expect(names()).toContain('Fern')
+    const run = currentRun(store, 'Fern')
+    expect(run).not.toBe(currentRun(store))
+    expect(run.changedCalls.size).toBe(1)
 
     dropLane(store, 'Fern')
-    expect(presenceOf(store).agents.value.map((agent) => agent.name)).not.toContain('Fern')
+    expect(names()).not.toContain('Fern')
   })
-})
 
-test('an agent leaves a frame another agent is building', async () => {
-  await withStore(async (store, { a }) => {
-    aiToolOverrides.value = { ...aiToolOverrides.value, delete_node: true }
-    const hero = store.graph.createNode('FRAME', a, { name: 'Hero', width: 400, height: 200 })
+  test('cannot change a frame another agent is building', async () => {
+    offer('delete_node')
+    const hero = store.graph.createNode('FRAME', shown, { name: 'Hero', width: 400, height: 200 })
     const heading = store.graph.createNode('TEXT', hero.id, { name: 'Heading', text: 'Hi' })
-    const lead = addAgent(store, 'chat', undefined, 'Wren')
-    lead.update({ status: 'editing' })
-    markWorking(store, lead, [hero.id])
+    const builder = addAgent(store, 'chat', undefined, 'Wren')
+    builder.update({ status: 'editing' })
+    markWorking(store, builder, [hero.id])
 
-    await runMessage(store, [{ toolName: 'delete_node', input: { id: heading.id } }], 'Fern')
+    await reply([['delete_node', { id: heading.id }]], 'Fern')
 
     expect(store.graph.getNode(heading.id)).toBeDefined()
     expect(currentRun(store, 'Fern').changedCalls.size).toBe(0)

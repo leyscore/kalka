@@ -1,38 +1,71 @@
+import { omit, pick, pickBy } from 'es-toolkit/object'
 import { isEqual } from 'es-toolkit/predicate'
 
 import { BLACK } from './constants'
-import { copyEffects, copyFill, copyFills, copyLayoutGrids } from './copy'
+import { copyEffects, copyFill, copyFills, copyLayoutGrids, copyStroke } from './copy'
 import { SHARED_TEXT_STYLE_FIELDS } from './fields/text'
 import type { SceneGraph, SceneNode, SharedStyle, SharedStyleKind, SharedStyleType } from './index'
-import type { Fill, Stroke } from './types'
+import type { Fill, NodeType, Stroke } from './types'
 
-const STYLE_REF_KEYS = {
-  fill: 'fillStyleId',
-  stroke: 'strokeStyleId',
-  text: 'textStyleId',
-  effect: 'effectStyleId',
-  grid: 'gridStyleId'
-} as const satisfies Record<SharedStyleKind, keyof SceneNode>
+type StyleLinkField =
+  | 'fillStyleId'
+  | 'strokeStyleId'
+  | 'textStyleId'
+  | 'effectStyleId'
+  | 'gridStyleId'
+
+/** For each way to use a style on a layer: the type of the style, and the fields it involves. */
+interface StyleUse {
+  type: SharedStyleType
+  /** The field that names the style. */
+  link: StyleLinkField
+  /** The fields that the style sets, which end its use when they are edited. */
+  sets: readonly (keyof SceneNode)[]
+}
+
+const STYLE_USES: Record<SharedStyleKind, StyleUse> = {
+  fill: { type: 'FILL', link: 'fillStyleId', sets: ['fills'] },
+  stroke: { type: 'FILL', link: 'strokeStyleId', sets: ['strokes'] },
+  text: { type: 'TEXT', link: 'textStyleId', sets: SHARED_TEXT_STYLE_FIELDS },
+  effect: { type: 'EFFECT', link: 'effectStyleId', sets: ['effects'] },
+  grid: { type: 'GRID', link: 'gridStyleId', sets: ['layoutGrids'] }
+}
+const STYLE_KINDS = Object.keys(STYLE_USES) as SharedStyleKind[]
 
 /** The fields that link a layer to its shared styles. */
-export const STYLE_LINK_FIELDS = Object.values(STYLE_REF_KEYS)
+export const STYLE_LINK_FIELDS = STYLE_KINDS.map((kind) => STYLE_USES[kind].link)
 
-const STYLE_TYPES = {
-  fill: 'FILL',
-  stroke: 'FILL',
-  text: 'TEXT',
-  effect: 'EFFECT',
-  grid: 'GRID'
-} as const satisfies Record<SharedStyleKind, SharedStyleType>
-
-const TEXT_STYLE_KEYS = new Set<keyof SceneNode>(SHARED_TEXT_STYLE_FIELDS)
-
-export function sharedStyleRefKey(kind: SharedStyleKind): (typeof STYLE_REF_KEYS)[SharedStyleKind] {
-  return STYLE_REF_KEYS[kind]
+export function sharedStyleRefKey(kind: SharedStyleKind): StyleLinkField {
+  return STYLE_USES[kind].link
 }
 
 export function sharedStyleTypeForKind(kind: SharedStyleKind): SharedStyleType {
-  return STYLE_TYPES[kind]
+  return STYLE_USES[kind].type
+}
+
+/** The name Figma gives the page it keeps styles and deleted components on, and never shows. */
+export const INTERNAL_PAGE_NAME = 'Internal Only Canvas'
+
+/**
+ * The page style definitions go on: the document's internal page, made when there is none yet. On
+ * a page of the person's they would go with it: selecting everything there and deleting it, or
+ * deleting the page, would take the styles from every other page.
+ */
+export function stylesPageId(graph: SceneGraph): string {
+  const internal = graph.getPages(true).find((page) => page.internalOnly)
+  if (internal) return internal.id
+  const fields = { name: INTERNAL_PAGE_NAME, internalOnly: true, width: 0, height: 0 }
+  return graph.createNode('CANVAS', graph.rootId, fields).id
+}
+
+/** Moves style definitions that sit on a page of the person's to the internal page. */
+export function moveStylesToInternalPage(graph: SceneGraph): void {
+  for (const { id, parentId } of graph.nodesSetting('sharedStyleType')) {
+    const parent = parentId ? graph.getNode(parentId) : undefined
+    if (parent?.type !== 'CANVAS' || parent.internalOnly) continue
+    const page = graph.getNode(stylesPageId(graph))
+    if (page) graph.insertChildAt(id, page.id, page.childIds.length)
+  }
 }
 
 /** Where a node sits in the document, as the child index of each ancestor from the root down. */
@@ -65,7 +98,7 @@ function compareDocumentPositions(left: number[], right: number[]): number {
 export function getSharedStyles(graph: SceneGraph, kind: SharedStyleKind): SharedStyle[] {
   const type = sharedStyleTypeForKind(kind)
   const found: Array<{ style: SharedStyle; position: number[] }> = []
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.nodesSetting('sharedStyleType')) {
     if (node.sharedStyleType !== type || !node.source.id) continue
     found.push({
       style: { id: node.source.id, nodeId: node.id, name: node.name, type },
@@ -85,62 +118,34 @@ export function sharedTextStyleValues(style: SceneNode): Partial<SceneNode> {
   return values
 }
 
-/**
- * The fields a style's definition holds: a colour style its paints, an effect style its effects,
- * a grid style its layout guides and a text style its type settings.
- */
+/** The fields that a style's definition holds. A color style has its paints as fills. */
 export function sharedStyleFields(type: SharedStyleType): readonly (keyof SceneNode)[] {
-  switch (type) {
-    case 'FILL':
-      return ['fills']
-    case 'EFFECT':
-      return ['effects']
-    case 'GRID':
-      return ['layoutGrids']
-    case 'TEXT':
-      return SHARED_TEXT_STYLE_FIELDS
-    default: {
-      const exhaustive: never = type
-      return exhaustive
-    }
-  }
+  return STYLE_USES[sharedStyleKindsForType(type)[0]].sets
 }
 
-/** The style kinds a definition of this type is applied as: a colour style paints strokes too. */
+/** The ways to use a style of a type: a color style can paint strokes as well as fills. */
 export function sharedStyleKindsForType(type: SharedStyleType): SharedStyleKind[] {
-  switch (type) {
-    case 'FILL':
-      return ['fill', 'stroke']
-    case 'EFFECT':
-      return ['effect']
-    case 'GRID':
-      return ['grid']
-    case 'TEXT':
-      return ['text']
-    default: {
-      const exhaustive: never = type
-      return exhaustive
-    }
-  }
+  return STYLE_KINDS.filter((kind) => STYLE_USES[kind].type === type)
 }
 
-/** A stroke's paints from a colour style, each keeping the weight and placement it had. */
-function strokePaintsFromStyle(target: SceneNode, style: SceneNode): Stroke[] {
-  const fallback: Stroke = target.strokes[0] ?? {
-    type: 'SOLID',
-    color: BLACK,
-    weight: 1,
-    opacity: 1,
-    visible: true,
-    align: 'CENTER'
-  }
-  return style.fills.map((fill, index) => {
-    const { weight, align, cap, join, dashPattern } = target.strokes[index] ?? fallback
-    const stroke: Stroke = { ...copyFill(fill), weight, align }
-    if (cap) stroke.cap = cap
-    if (join) stroke.join = join
-    if (dashPattern) stroke.dashPattern = [...dashPattern]
-    return stroke
+const PLAIN_STROKE: Stroke = {
+  type: 'SOLID',
+  color: BLACK,
+  opacity: 1,
+  visible: true,
+  weight: 1,
+  align: 'CENTER'
+}
+
+const STROKE_SHAPE = ['weight', 'align', 'cap', 'join', 'dashPattern'] as const
+
+/** The paints of a color style as strokes, drawn as the layer's own were. */
+function strokePaintsFromStyle({ strokes }: SceneNode, { fills }: SceneNode): Stroke[] {
+  return fills.map((fill, index) => {
+    const { weight, align, ...rest } = pick(strokes.at(index) ?? strokes.at(0) ?? PLAIN_STROKE, [
+      ...STROKE_SHAPE
+    ])
+    return copyStroke({ ...fill, weight, align, ...pickBy(rest, Boolean) })
   })
 }
 
@@ -235,15 +240,8 @@ export function sharedStyleValues(
 }
 
 /** A stroke as the paint a colour style keeps, without its weight and placement. */
-function strokePaint({
-  weight: _weight,
-  align: _align,
-  cap: _cap,
-  join: _join,
-  dashPattern: _dashPattern,
-  ...paint
-}: Stroke): Fill {
-  return copyFill(paint)
+function strokePaint(stroke: Stroke): Fill {
+  return copyFill(omit(stroke, [...STROKE_SHAPE]))
 }
 
 /** The bindings of a layer's `from` list, keyed as the style's `to` list keeps them. */
@@ -294,61 +292,48 @@ export function sharedStyleValuesFromLayer(
   }
 }
 
-/** Whether a layer can use a style of this kind: text styles need text, grids a frame. */
-export function supportsSharedStyle(node: SceneNode, kind: SharedStyleKind): boolean {
-  if (kind === 'text') return node.type === 'TEXT'
-  if (kind === 'grid') {
-    return (
-      node.type === 'FRAME' ||
-      node.type === 'COMPONENT' ||
-      node.type === 'COMPONENT_SET' ||
-      node.type === 'INSTANCE'
-    )
-  }
-  return node.type !== 'CANVAS'
+const GRID_LAYERS: ReadonlySet<NodeType> = new Set([
+  'FRAME',
+  'COMPONENT',
+  'COMPONENT_SET',
+  'INSTANCE'
+])
+
+/** Whether a layer can use a style this way: text styles are for text, and grids for frames. */
+export function supportsSharedStyle({ type }: SceneNode, kind: SharedStyleKind): boolean {
+  if (kind === 'text') return type === 'TEXT'
+  return kind === 'grid' ? GRID_LAYERS.has(type) : type !== 'CANVAS'
 }
 
-/** The layers that use a style, apart from its own definition. */
+/** The layers that use a style this way. Definitions that point at another one don't count. */
 export function sharedStyleConsumers(
   graph: SceneGraph,
   kind: SharedStyleKind,
   styleId: string
 ): SceneNode[] {
-  const refKey = sharedStyleRefKey(kind)
-  const consumers: SceneNode[] = []
-  for (const node of graph.getAllNodes())
-    if (node[refKey] === styleId && node.sharedStyleType === null) consumers.push(node)
-  return consumers
+  const { link } = STYLE_USES[kind]
+  return graph
+    .nodesSetting(link)
+    .filter((node) => node[link] === styleId && node.sharedStyleType === null)
 }
 
+/** Whether an edit changes what a style gives a layer this way. */
+function editsStyle(node: SceneNode, changes: Partial<SceneNode>, kind: SharedStyleKind): boolean {
+  if (kind !== 'stroke') return STYLE_USES[kind].sets.some((field) => field in changes)
+  // The style has the strokes' paints only: one can be made thicker and still have it.
+  const { strokes } = changes
+  return strokes !== undefined && !isEqual(strokes.map(strokePaint), node.strokes.map(strokePaint))
+}
+
+/** An edit with the end of the styles it goes against, unless it says what becomes of them. */
 export function styleDetachmentChanges(
   node: SceneNode,
   changes: Partial<SceneNode>
 ): Partial<SceneNode> {
   const next = { ...changes }
-  if ('fills' in changes && !('fillStyleId' in changes) && node.fillStyleId) {
-    next.fillStyleId = null
-  }
-  // A colour style gives strokes their paint only, so changing their weight keeps it.
-  if (
-    changes.strokes &&
-    !('strokeStyleId' in changes) &&
-    node.strokeStyleId &&
-    !isEqual(changes.strokes.map(strokePaint), node.strokes.map(strokePaint))
-  ) {
-    next.strokeStyleId = null
-  }
-  if ('effects' in changes && !('effectStyleId' in changes) && node.effectStyleId) {
-    next.effectStyleId = null
-  }
-  if ('layoutGrids' in changes && !('gridStyleId' in changes) && node.gridStyleId) {
-    next.gridStyleId = null
-  }
-  const changesTextStyle = (Object.keys(changes) as (keyof SceneNode)[]).some((key) =>
-    TEXT_STYLE_KEYS.has(key)
-  )
-  if (changesTextStyle && !('textStyleId' in changes) && node.textStyleId) {
-    next.textStyleId = null
+  for (const kind of STYLE_KINDS) {
+    const { link } = STYLE_USES[kind]
+    if (node[link] && !(link in changes) && editsStyle(node, changes, kind)) next[link] = null
   }
   return next
 }

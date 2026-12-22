@@ -3,17 +3,11 @@ import { clamp } from 'es-toolkit/math'
 import type { Editor } from '@kalka/core/editor'
 import type { BlendMode, SceneNode } from '@kalka/scene-graph'
 
-import {
-  cornerFields,
-  cornersDiffer,
-  cornersReadAsOne,
-  everyCorner,
-  uniformCorners,
-  type CornerFields
-} from '#vue/controls/appearance/corners'
+import { cornersDiffer, cornersReadAsOne } from '#vue/controls/appearance/corners'
 import type { AppearanceSelection } from '#vue/controls/appearance/state'
 import type { CornerGeometryKey } from '#vue/controls/appearance/types'
 import { useHoverPreview } from '#vue/controls/node-preview/hover'
+import { cornerRadiiOf, eachCorner, uniformRadii, type CornerRadii } from '#vue/shared/corners'
 
 /** Edits of the selection's look. Each is one undo step, whatever the number of layers. */
 export function createAppearanceActions({
@@ -26,7 +20,7 @@ export function createAppearanceActions({
   const hoverBlendMode = useHoverPreview(editor, 'Preview blend mode')
   /** What the layers had before a drag, for its undo step. */
   const cornersBefore = new Map<CornerGeometryKey, Map<string, number>>()
-  const radiusBefore = new Map<string, CornerFields>()
+  const radiusBefore = new Map<string, CornerRadii>()
 
   function targets(): SceneNode[] {
     if (isMulti.value) return nodes.value
@@ -76,13 +70,13 @@ export function createAppearanceActions({
     }
     const layers = targets()
     if (layers.every((layer) => layer.independentCorners || cornersDiffer(layer))) {
-      change(layers, 'Uniform corner radius', (layer) => uniformCorners(layer.topLeftRadius))
+      change(layers, 'Uniform corner radius', (layer) => uniformRadii(layer.topLeftRadius))
       return
     }
     const uniform = layers.filter((layer) => !layer.independentCorners)
     change(uniform, 'Independent corner radii', (layer) => ({
       independentCorners: true,
-      ...everyCorner(layer.cornerRadius)
+      ...eachCorner(() => layer.cornerRadius)
     }))
   }
 
@@ -108,7 +102,7 @@ export function createAppearanceActions({
 
   function updateUniformRadius(radius: number) {
     for (const layer of targets()) {
-      const before = radiusBefore.get(layer.id) ?? cornerFields(layer)
+      const before = radiusBefore.get(layer.id) ?? cornerRadiiOf(layer)
       const shown = before.independentCorners ? before.topLeftRadius : before.cornerRadius
       if (radius === shown) {
         // Back where the drag began, so the layer keeps the corners it had.
@@ -116,7 +110,7 @@ export function createAppearanceActions({
         editor.updateNode(layer.id, before)
       } else {
         radiusBefore.set(layer.id, before)
-        editor.updateNode(layer.id, uniformCorners(radius))
+        editor.updateNode(layer.id, uniformRadii(radius))
       }
     }
   }

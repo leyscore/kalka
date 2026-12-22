@@ -2,23 +2,23 @@ import { until } from '@vueuse/core'
 import { ref } from 'vue'
 
 import { offerAISetupOnFirstRun, openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
+import { openSettings, settingsOpen } from '@/app/settings/open'
 import { appPreferences, updateOnboarding } from '@/app/settings/preferences/store'
 import { holdBootSplash } from '@/app/shell/support/splash'
 import { IS_TAURI } from '@/constants'
 
 /**
- * The welcome, at `/welcome`: the name, a few optional questions about the person and how they
- * found Kalka, their AI, their voice on the desktop app, then a last screen to start. Connecting
- * an agent over MCP is a screen reached from the AI step.
+ * The welcome, at `/welcome`, is a conversation with Pebble: the person's name, what they do,
+ * their team and how they found Kalka, their AI, where it looks for references, their voice on
+ * the desktop app, then their first design. Connecting an agent over MCP is a screen reached from
+ * the AI step.
  */
-const ALL_STEPS = ['start', 'about', 'source', 'ai', 'voice', 'ready'] as const
+const ALL_STEPS = ['start', 'about', 'team', 'source', 'ai', 'ideas', 'voice', 'ready'] as const
 export type WelcomeStep = (typeof ALL_STEPS)[number] | 'claude'
 /** In the browser the chat dictates with its own model, so there is no voice to set up. */
 export const WELCOME_STEPS: readonly WelcomeStep[] = IS_TAURI
   ? ALL_STEPS
   : ALL_STEPS.filter((step) => step !== 'voice')
-/** The steps that ask something, which the progress counts; the last screen is not one. */
-export const WELCOME_QUESTIONS = WELCOME_STEPS.length - 1
 
 export const welcomeOpen = ref(false)
 export const welcomeStep = ref<WelcomeStep>('start')
@@ -75,9 +75,17 @@ export function setWelcomeAside(): void {
   welcomeOpen.value = false
 }
 
-/** Opens the short setup that connects an agent on this computer, over the welcome. */
+/** Opens the short setup that connects an agent or a provider's key, over the welcome. */
 export function connectAgentFromWelcome(): void {
   openAISetup('connect')
+}
+
+/** Opens dictation's settings in the welcome's place, then comes back to the voice step. */
+export function chooseVoiceFromWelcome(): void {
+  openSettings('dictation')
+  void until(settingsOpen)
+    .toBe(false)
+    .then(() => openWelcome('voice'))
 }
 
 /** A fresh install sees the welcome; someone who already went through it may still get the AI offer. */

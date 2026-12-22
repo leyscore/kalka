@@ -2,41 +2,24 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/** The workspace root, found by its lockfile rather than by counting directories. */
-export function workspaceRoot(from = dirname(fileURLToPath(import.meta.url))): string {
-  for (let dir = from; ; dir = dirname(dir)) {
-    if (existsSync(join(dir, 'bun.lock'))) return dir
-    if (dirname(dir) === dir) throw new Error(`No workspace root above ${from}`)
+/** The workspace's folder: the nearest one above this file with a lockfile in it. */
+function workspaceRoot(): string {
+  let folder = dirname(fileURLToPath(import.meta.url))
+  while (!existsSync(join(folder, 'bun.lock'))) {
+    const above = dirname(folder)
+    if (above === folder) throw new Error('These tests are not in the workspace')
+    folder = above
   }
+  return folder
 }
 
-const repoRoot = workspaceRoot()
+const under =
+  (...folders: string[]) =>
+  (...path: string[]) =>
+    join(ROOT, ...folders, ...path)
 
-export function repoPath(...segments: string[]): string {
-  return join(repoRoot, ...segments)
-}
+const ROOT = workspaceRoot()
 
-export function coreSourcePath(...segments: string[]): string {
-  return repoPath('packages/core/src', ...segments)
-}
-
-export function cliSourcePath(...segments: string[]): string {
-  return repoPath('packages/cli/src', ...segments)
-}
-
-export function testPath(...segments: string[]): string {
-  return repoPath('tests', ...segments)
-}
-
-export function publicPath(...segments: string[]): string {
-  return repoPath('public', ...segments)
-}
-
-export function requireBuiltWorkspacePackages(): void {
-  const coreDist = repoPath('packages/core/dist/index.js')
-  if (!existsSync(coreDist)) {
-    throw new Error(
-      'CLI integration tests require built workspace packages. Run `bun run check` or `bun run --filter @kalka/core build` first.'
-    )
-  }
-}
+export const repoPath = under()
+export const testPath = under('tests')
+export const publicPath = under('public')

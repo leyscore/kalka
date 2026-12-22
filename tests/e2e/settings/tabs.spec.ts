@@ -1,37 +1,36 @@
-import { expect, test } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test } from '#tests/helpers/editor/settings'
 
-test('settings tabs associate panels and support vertical keyboard navigation', async ({
-  page
+test('the pages of Settings are tabs the arrows, Home and End go through', async ({
+  page,
+  settings
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  await page.getByTestId('app-settings-trigger').click()
-  const dialog = page.getByTestId('app-settings')
-  const general = dialog.getByRole('tab', { name: 'Preferences', exact: true })
-  for (const tab of await dialog.getByRole('tab').all()) {
-    await expect(tab).toHaveCSS('cursor', 'pointer')
+  await settings.open()
+  const tabs = settings.window.getByRole('tab')
+  const openPage = settings.window.getByRole('tabpanel')
+  const expectOpen = async (tab: Locator, panel: string) => {
+    await expect(tab).toBeFocused()
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId(panel)).toBeVisible()
+    // One page shows at a time, and it takes its name from its tab.
+    await expect(openPage).toHaveCount(1)
+    await expect(openPage).toHaveAccessibleName((await tab.textContent())?.trim() ?? '')
   }
-  await expect(general).toHaveAttribute('aria-selected', 'true')
-  await expect(dialog).toHaveScreenshot('settings-tabs-general.png')
-  await general.focus()
-  await general.press('ArrowDown')
-  const storage = page.getByTestId('settings-section-storage')
-  await expect(storage).toBeFocused()
-  await expect(storage).toHaveAttribute('aria-selected', 'true')
-  await expect(dialog.getByRole('tabpanel')).toHaveCount(1)
-  await expect(page.getByTestId('settings-storage-panel')).toBeVisible()
-  await expect(dialog.getByRole('tabpanel')).toHaveAttribute(
-    'aria-labelledby',
-    (await storage.getAttribute('id')) ?? ''
-  )
-  await storage.press('Home')
-  const account = page.getByTestId('settings-section-server')
-  await expect(account).toBeFocused()
-  await expect(page.getByTestId('settings-account-panel')).toBeVisible()
-  await account.press('End')
-  await expect(dialog.getByRole('tab').last()).toBeFocused()
-  await page.getByTestId('app-settings-back').click()
-  await expect(dialog).not.toBeVisible()
+
+  await expect(settings.tab('Appearance')).toHaveAttribute('aria-selected', 'true')
+  await expect(settings.window).toHaveScreenshot('settings-tabs-appearance.png')
+  for (const tab of await tabs.all()) await expect(tab).toHaveCSS('cursor', 'pointer')
+
+  await settings.tab('Appearance').focus()
+  await settings.editor.press('ArrowDown')
+  await expectOpen(settings.tab('Editing'), 'settings-editing-panel')
+
+  await settings.editor.press('Home')
+  await expectOpen(settings.tab('Account'), 'settings-account-panel')
+
+  await settings.editor.press('End')
+  await expect(tabs.last()).toBeFocused()
+
+  await settings.leave()
 })

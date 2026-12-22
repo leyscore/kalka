@@ -42,7 +42,8 @@ const ResultSchema = v.array(
       x: v.optional(v.number()),
       y: v.optional(v.number()),
       width: v.number(),
-      height: v.number()
+      height: v.number(),
+      border: v.optional(v.object({ left: v.number(), top: v.number() }))
     })
   ])
 )
@@ -105,6 +106,7 @@ function trackFreshArtboards(graph: SceneGraph): Set<string> {
   }
   graph.onNodeEvents({
     created: (node) => touch(node.id),
+    loaded: (_ids, parentIds) => touch(...parentIds),
     updated: (id) => touch(id),
     previewUpdated: (id) => touch(id),
     deleted: (_id, parentId) => touch(parentId),
@@ -266,7 +268,8 @@ function faceChanged(face: LaidOutFace): boolean {
 /** An artboard as the canvas builds it, shown even when hidden. */
 function projectArtboard(graph: SceneGraph, id: string): PageArtboard | null {
   const node = graph.getNode(id)
-  if (!node) return null
+  // Drawn from its code, it is laid out by the canvas alone, and keeps its layers' boxes until then.
+  if (!node || node.written) return null
   const projected = sceneNodeToDesignDocument(graph, id, {
     includeSourceIds: false,
     tokens: false,

@@ -1,172 +1,181 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import {
   buildComponent,
   createElement,
   createStreamingJSXParser,
   resolveToTree,
-  type JSXPreviewNode,
-  type TreeNode
+  type JSXPreviewNode
 } from '#design-jsx/index'
 
-function withoutPositions(tree: JSXPreviewNode | null): TreeNode | null {
-  if (!tree) return null
-  return {
-    type: tree.type,
-    props: tree.props,
-    children: tree.children.flatMap<string | TreeNode>((child) => {
-      if (typeof child === 'string') return [child]
-      const result = withoutPositions(child)
-      return result ? [result] : []
-    })
-  }
+type Shape = [type: string, props: Record<string, unknown>, ...children: (Shape | string)[]]
+
+/** Reads JSX that comes in these pieces. */
+function read(...pieces: string[]) {
+  const parser = createStreamingJSXParser()
+  for (const piece of pieces.slice(0, -1)) parser.append(piece)
+  return parser.append(pieces.at(-1) ?? '')
 }
 
-function preview(source: string) {
-  return createStreamingJSXParser().append(source)
+/** What a preview draws, whatever part of the source each layer comes from. */
+const shapeOf = ({ type, props, children }: JSXPreviewNode): Shape => [
+  type,
+  props,
+  ...children.map((child) => (typeof child === 'string' ? child : shapeOf(child)))
+]
+
+/** What the code draws so far. */
+function drawn(code: string): Shape | null {
+  const { tree } = read(code)
+  return tree && shapeOf(tree)
 }
 
-describe('streaming Design JSX', () => {
-  it('projects open containers and growing text without closing tags', () => {
+const isUnsupported = ({ reason }: { reason: string }) => reason === 'unsupported'
+
+describe('code that is still being written', () => {
+  test('shows the layers that are open, and the words as they come', () => {
     const parser = createStreamingJSXParser()
-    const first = parser.append('<Frame w={400} bg="#fff"><Text size={24}>Hello')
-    expect(withoutPositions(first.tree)).toEqual({
-      type: 'frame',
-      props: { w: 400, bg: '#fff' },
-      children: [{ type: 'text', props: { size: 24 }, children: ['Hello'] }]
-    })
-    const next = parser.append(' world</Text></Frame>')
-    expect(next.tree?.sourceStart).toBe(first.tree?.sourceStart)
-    expect(withoutPositions(first.tree)?.children).toEqual([
-      { type: 'text', props: { size: 24 }, children: ['Hello'] }
-    ])
-    expect(next.pending).toEqual([])
+    const { tree: early } = parser.append('<Frame w={320} bg="#fafafa"><Text size={18}>Good')
+    const { tree: late, pending } = parser.append(' morning</Text></Frame>')
+    if (!early || !late) throw new Error('Nothing is shown')
+    const card = (words: string) => [
+      'frame',
+      { w: 320, bg: '#fafafa' },
+      ['text', { size: 18 }, words]
+    ]
+
+    // What was shown first is not changed by what follows.
+    expect(shapeOf(early)).toEqual(card('Good') as Shape)
+    expect(shapeOf(late)).toEqual(card('Good morning') as Shape)
+    expect(late.sourceStart).toBe(early.sourceStart)
+    expect(pending).toBeEmpty()
   })
 
-  it.each(['<', '<Frame', '<Frame w={', '<Frame bg="red', '<Frame w={20}', '<Frame /'])(
-    'does not publish a recovered but incomplete opening: %s',
-    (source) => {
-      expect(preview(source).tree).toBeNull()
+  test.each(['<', '<Rect', '<Rect h={', '<Rect bg="blu', '<Rect h={12}', '<Rect /'])(
+    'does not show a layer whose tag is not closed: %s',
+    (code) => {
+      expect(read(code).tree).toBeNull()
     }
   )
 
-  it('keeps complete siblings while the next opening is incomplete', () => {
-    const result = preview('<Frame><Text>Hello</Text><Rectangle w={20}')
-    expect(withoutPositions(result.tree)?.children).toEqual([
-      { type: 'text', props: {}, children: ['Hello'] }
-    ])
-    expect(result.pending.length).toBeGreaterThan(0)
+  test('shows the layers before a tag that is not closed, and says so', () => {
+    const { tree, pending } = read('<Frame><Text>Before</Text><Rect h={12}')
+    expect(tree && shapeOf(tree)).toEqual(['frame', {}, ['text', {}, 'Before']])
+    expect(pending).not.toBeEmpty()
   })
 
-  it('never treats JSX inside a deferred JavaScript expression as children', () => {
-    const result = preview(
-      '<Frame>{items.map(x => <Text>{x.name}</Text>)}<Text>Static</Text></Frame>'
+  test('waits for the end of a character that comes in two', () => {
+    expect(drawn('<Text>Salt &am')).toEqual(['text', {}, 'Salt '])
+    expect(drawn('<Text>Salt \uD83E')).toEqual(['text', {}, 'Salt '])
+  })
+})
+
+describe('code that would have to run', () => {
+  test('is left out, with the layers in it', () => {
+    const { tree, pending } = read(
+      '<Frame>{rows.map((row) => <Text>{row.title}</Text>)}<Text>Total</Text></Frame>'
     )
-    expect(withoutPositions(result.tree)?.children).toEqual([
-      { type: 'text', props: {}, children: ['Static'] }
-    ])
-    expect(result.pending.some(({ reason }) => reason === 'unsupported')).toBe(true)
+    expect(tree && shapeOf(tree)).toEqual(['frame', {}, ['text', {}, 'Total']])
+    expect(pending.some(isUnsupported)).toBeTrue()
   })
 
-  it('defers calls rather than executing them', () => {
-    const result = preview(
-      '<Frame w={(() => { throw new Error("executed") })()}><Text>Safe</Text></Frame>'
-    )
-    expect(result.tree?.props).toEqual({})
-    expect(result.pending).toHaveLength(1)
-  })
-
-  it('defers an element with a spread', () => {
-    expect(preview('<Frame {...props} />').tree).toBeNull()
-  })
-
-  const fixtures = [
-    '<Frame w={400} bg="#fff"><Text size={24}>Hello</Text><Rect w={-20} visible /></Frame>',
-    '<Text>Hello &amp; goodbye &#x1F600;</Text>',
-    '<Text>{"hello\\nworld"}{42}{false}{null}</Text>',
-    '<Frame strokeDash={[2, 4]} bind={{width: "id", nested: {value: -2}}} />',
-    '<Frame><Text>\n  hello\n  world\n</Text></Frame>',
-    '<Frame name="hello &quot;world&quot;" />',
-    '<><Text>One</Text><Text>Two</Text></>',
-    '<Frame><><Text>One</Text><Text>Two</Text></></Frame>',
-    '<svg viewBox="0 0 24 24"><path d="M0 0L2 2" /></svg>'
-  ]
-
-  it.each(fixtures)('matches complete JSX semantics: %s', (source) => {
-    const expected = resolveToTree(createElement(buildComponent(source), null))
-    expect(withoutPositions(preview(source).tree)).toEqual(expected)
-  })
-
-  it.each(fixtures)('is independent of every two-chunk boundary: %s', (source) => {
-    const expected = preview(source)
-    for (let split = 0; split <= source.length; split++) {
-      const parser = createStreamingJSXParser()
-      parser.append(source.slice(0, split))
-      expect(parser.append(source.slice(split))).toEqual(expected)
-    }
-  })
-
-  it('supports one-code-unit chunks, including entities and surrogate pairs', () => {
-    const source = '<Text>Hello &amp; goodbye 😀</Text>'
-    const parser = createStreamingJSXParser()
-    let result = parser.append('')
-    // eslint-disable-next-line typescript-eslint/prefer-for-of -- Deliberately split UTF-16 surrogate pairs, unlike for-of.
-    for (let index = 0; index < source.length; index++) result = parser.append(source[index] ?? '')
-    expect(result).toEqual(preview(source))
-    expect(preview('<Text>Hello &am').tree?.children).toEqual(['Hello '])
-    expect(preview('<Text>Hello \uD83D').tree?.children).toEqual(['Hello '])
-  })
-
-  it('reuses long prefixes without changing earlier node identities', () => {
-    const prefix = '<Frame>' + '<Text>Repeated sibling</Text>'.repeat(100)
-    const parser = createStreamingJSXParser()
-    const first = parser.append(prefix)
-    const tail = '<Text>Last</Text></Frame>'
-    let result = first
-    for (const chunk of tail) result = parser.append(chunk)
-    expect(result).toEqual(preview(prefix + tail))
-    expect(result.tree?.children.slice(0, 100)).toEqual(first.tree?.children)
-  })
-
-  it.each([
-    'globalThis',
-    'Math.random()',
-    'new Date()',
-    '({ get width() { throw 1 } })',
-    '{["width"]: 2}',
-    '{...props}',
-    '[...items]',
-    '/regex/',
-    '2n',
+  test.each([
+    'window',
+    'Date.now()',
+    'new Map()',
+    '(() => { throw new Error("it ran") })()',
+    '({ get height() { throw 1 } })',
+    '{["height"]: 2}',
+    '{...size}',
+    '[...sizes]',
+    '/a+/',
+    '3n',
     '1e999'
-  ])('defers non-data expressions: %s', (expression) => {
-    const result = preview(`<Frame w={${expression}} />`)
-    expect(result.tree?.props).toEqual({})
-    expect(result.pending.some(({ reason }) => reason === 'unsupported')).toBe(true)
+  ])('is not a value: %s', (value) => {
+    const { tree, pending } = read(`<Rect h={${value}} />`)
+    expect(tree && shapeOf(tree)).toEqual(['rectangle', {}])
+    expect(pending.filter(isUnsupported)).toHaveLength(1)
   })
 
-  it('keeps special attribute keys as own data properties', () => {
-    const result = preview('<Frame __proto__={{polluted: true}} />')
-    expect(Object.getPrototypeOf(result.tree?.props)).toBe(Object.prototype)
-    expect(Object.hasOwn(result.tree?.props ?? {}, '__proto__')).toBe(true)
+  test('hides a layer that takes attributes from it', () => {
+    expect(read('<Rect {...size} />').tree).toBeNull()
   })
 
-  it('reports deferred non-scalar children', () => {
-    expect(preview('<Text>{["not", "yet"]}</Text>').pending).toHaveLength(1)
+  test('is said to be left out where words are expected', () => {
+    expect(read('<Text>{["no", "words"]}</Text>').pending).toHaveLength(1)
+  })
+})
+
+describe('code that is complete', () => {
+  const examples = {
+    'layers in a layer':
+      '<Frame w={320} bg="#fafafa"><Text size={18}>Hi</Text><Rect h={-4} locked /></Frame>',
+    entities: '<Text>Salt &amp; pepper &#x1F336;</Text>',
+    'values among words': String.raw`<Text>{"two\nlines"}{7}{true}{undefined}{null}</Text>`,
+    'lists and objects': '<Rect strokeDash={[3, 1]} bind={{height: "id", more: {y: -5}}} />',
+    'words on lines of their own': '<Frame><Text>\n    two\n    lines\n  </Text></Frame>',
+    'quotes in a name': '<Rect name="the &quot;big&quot; one" />',
+    'several layers': '<><Rect h={1} /><Rect h={2} /></>',
+    'several layers in a layer': '<Frame><><Rect h={1} /><Rect h={2} /></></Frame>',
+    'an SVG': '<svg viewBox="0 0 16 16"><path d="M1 1L15 15" /></svg>'
+  }
+
+  test.each(Object.entries(examples))('shows what it renders: %s', (_, code) => {
+    const { tree } = read(code)
+    const rendered = resolveToTree(createElement(buildComponent(code), null))
+    expect(tree && shapeOf(tree)).toEqual(rendered && shapeOf(rendered as JSXPreviewNode))
   })
 
-  it('can reset without retaining the preceding tool call', () => {
+  test.each(Object.entries(examples))('may be cut anywhere: %s', (_, code) => {
+    const whole = read(code)
+    for (let cut = 0; cut <= code.length; cut++)
+      expect(read(code.slice(0, cut), code.slice(cut))).toEqual(whole)
+  })
+
+  test('may come one unit at a time, even through an emoji', () => {
+    const code = '<Text>Salt &amp; pepper 🌶</Text>'
+    expect(read(...code.split(''))).toEqual(read(code))
+  })
+})
+
+test('layers that were read stay as they are while more code comes', () => {
+  const items = 60
+  const start = `<Frame>${'<Text>One more</Text>'.repeat(items)}`
+  const end = '<Text>The last</Text></Frame>'
+  const parser = createStreamingJSXParser()
+  const before = parser.append(start).tree?.children ?? []
+  let after = parser.append('')
+  for (const unit of end) after = parser.append(unit)
+
+  expect(after).toEqual(read(start + end))
+  expect(before).toHaveLength(items)
+  expect(after.tree?.children.slice(0, items)).toEqual(before)
+})
+
+test('an attribute named like a prototype is an attribute', () => {
+  const props = read('<Rect __proto__={{hidden: 1}} />').tree?.props ?? {}
+  expect(Object.keys(props)).toEqual(['__proto__'])
+  expect(Object.getPrototypeOf(props)).toBe(Object.prototype)
+})
+
+test('a parser that is reset forgets the code it read', () => {
+  const parser = createStreamingJSXParser()
+  parser.append('<Frame><Text>Before')
+  parser.reset()
+  expect(parser.append('<Text>After</Text>')).toEqual(read('<Text>After</Text>'))
+})
+
+describe('there is a limit to', () => {
+  test('the length of the code, after which a parser still reads', () => {
     const parser = createStreamingJSXParser()
-    parser.append('<Frame><Text>Old')
-    parser.reset()
-    expect(parser.append('<Text>New</Text>')).toEqual(preview('<Text>New</Text>'))
+    expect(() => parser.append(' '.repeat(128_001))).toThrow(RangeError)
+    expect(parser.append('<Rect />').tree?.type).toBe('rectangle')
   })
 
-  it('bounds source size and projection depth', () => {
-    const parser = createStreamingJSXParser()
-    expect(() => parser.append('x'.repeat(128_001))).toThrow(RangeError)
-    expect(parser.append('<Text>OK</Text>').tree?.type).toBe('text')
-    expect(() => preview('<Frame>'.repeat(102))).toThrow(RangeError)
-    expect(() => preview('<Frame>' + '<Rect/>'.repeat(10_000) + '</Frame>')).toThrow(RangeError)
+  test.each([
+    ['how deep layers go', '<Frame>'.repeat(102)],
+    ['how many there are', `<Frame>${'<Rect/>'.repeat(10_000)}</Frame>`]
+  ])('%s', (_, code) => {
+    expect(() => read(code)).toThrow(RangeError)
   })
 })

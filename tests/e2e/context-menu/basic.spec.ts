@@ -1,328 +1,187 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { expectDefined } from '#tests/helpers/assert'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup()
+import { useEditor, type LayerPlan } from '#tests/helpers/editor/session'
 
-function getPageChildren() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((n) => ({
-      id: n.id,
-      type: n.type,
-      name: n.name,
-      visible: n.visible,
-      locked: n.locked
-    }))
-  })
+const editor = useEditor('/')
+
+const CARD: LayerPlan = {
+  type: 'RECTANGLE',
+  name: 'Card',
+  x: 300,
+  y: 200,
+  width: 120,
+  height: 80
+}
+/** Inside `CARD`. */
+const ON_CARD = [360, 240] as const
+
+const menu = () => editor.page.getByRole('menu')
+const item = (command: string) => editor.page.getByTestId(`context-${command}`)
+
+/** Opens the menu on the card, or where told. */
+async function openMenu([x, y]: readonly [number, number] = ON_CARD) {
+  await editor.click(x, y, 'right')
+  await expect(menu()).toBeVisible()
 }
 
-function getSelectedCount() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.selectedIds.size
-  })
+async function choose(command: string) {
+  await item(command).click()
+  await expect(menu()).toHaveCount(0)
 }
 
-async function rightClickShape(x: number, y: number) {
-  const box = expectDefined(await editor.canvas.canvas.boundingBox(), 'canvas bounds')
-  await editor.page.mouse.click(box.x + x, box.y + y, { button: 'right' })
-}
-
-function contextMenu() {
-  return editor.page.locator('[role="menu"]')
-}
-
-/** Close the menu and wait until it is gone, so the next test's keys reach the canvas. */
-async function closeMenu() {
-  await editor.page.keyboard.press('Escape')
-  await expect(contextMenu()).toHaveCount(0)
-}
-
-function contextItem(testId: string) {
-  return editor.page.getByTestId(testId)
-}
-
-test('right-click on empty canvas shows context menu without selection items disabled', async () => {
-  await rightClickShape(500, 400)
-
-  await expect(contextMenu()).toBeVisible()
-
-  const copyItem = contextItem('context-copy')
-  await expect(copyItem).toBeVisible()
-
-  await closeMenu()
+test('the menu of the empty canvas offers nothing that needs a layer', async () => {
+  await openMenu([500, 400])
+  await expect(item('copy')).toHaveAttribute('data-disabled', '')
+  await expect(item('delete')).toHaveAttribute('data-disabled', '')
+  expect(await editor.selection()).toEqual([])
 })
 
 test('draw shape and right-click selects it', async () => {
-  await editor.canvas.drawRect(200, 200, 120, 80)
-  await editor.canvas.waitForRender()
-
-  // Deselect first
-  await closeMenu()
-  await editor.canvas.waitForRender()
-
-  // Right-click the shape
-  await rightClickShape(250, 230)
-
-  expect(await getSelectedCount()).toBe(1)
-  await expect(contextMenu()).toBeVisible()
-  await closeMenu()
+  const { Card } = await editor.arrange([CARD])
+  await openMenu()
+  expect(await editor.selection()).toEqual([Card])
+  await expect(item('copy')).toBeEnabled()
 })
 
 test('context menu shows expected items', async () => {
-  await editor.canvas.drawRect(200, 200, 120, 80)
-  await editor.canvas.waitForRender()
-  await rightClickShape(250, 230)
+  await editor.arrange([CARD])
+  await openMenu()
+  const everyday = [
+    'copy',
+    'cut',
+    'duplicate',
+    'delete',
+    'group',
+    'toggle-visibility',
+    'toggle-lock'
+  ]
+  for (const command of everyday) await expect(item(command), command).toBeVisible()
+  // One layer has nothing to be joined with.
+  await expect(item('boolean-union')).toHaveCount(0)
 
-  await expect(contextItem('context-copy')).toBeVisible()
-  await expect(contextItem('context-cut')).toBeVisible()
-  await expect(contextItem('context-duplicate')).toBeVisible()
-  await expect(contextItem('context-delete')).toBeVisible()
-  await expect(contextItem('context-group')).toBeVisible()
-  await expect(contextItem('context-toggle-visibility')).toBeVisible()
-  await expect(contextItem('context-toggle-lock')).toBeVisible()
-  await expect(contextItem('context-boolean-union')).toHaveCount(0)
-
-  // Stacking order and flips open from Arrange, shape conversions from Convert.
-  await expect(contextItem('context-bring-to-front')).toHaveCount(0)
-  await contextItem('context-arrange').click({ force: true })
-  await expect(contextItem('context-bring-to-front')).toBeVisible()
-  await expect(contextItem('context-send-to-back')).toBeVisible()
-  await expect(contextItem('context-flip-horizontal')).toBeVisible()
-  await contextItem('context-convert').click({ force: true })
-  await expect(contextItem('context-flatten')).toBeVisible()
-  await expect(contextItem('context-outline-text')).toBeVisible()
-  await expect(contextItem('context-outline-stroke')).toBeVisible()
-
-  await closeMenu()
+  // Stacking order, flips and shape conversions share one submenu.
+  await expect(item('bring-to-front')).toHaveCount(0)
+  await item('arrange').click({ force: true })
+  const arranging = [
+    'bring-to-front',
+    'send-to-back',
+    'flip-horizontal',
+    'flatten',
+    'outline-text',
+    'outline-stroke'
+  ]
+  for (const command of arranging) {
+    await expect(item(command), command).toBeVisible()
+  }
 })
 
 test('duplicate via context menu works', async () => {
-  const countBefore = (await getPageChildren()).length
-
-  await rightClickShape(250, 230)
-  await contextItem('context-duplicate').click()
-  await editor.canvas.waitForRender()
-
-  const countAfter = (await getPageChildren()).length
-  expect(countAfter).toBe(countBefore + 1)
+  const { Card } = await editor.arrange([CARD])
+  await openMenu()
+  await choose('duplicate')
+  const copy = await editor.selected()
+  expect(copy.id).not.toBe(Card)
+  expect(copy).toMatchObject({ type: 'RECTANGLE', width: 120, height: 80 })
+  expect(await editor.layers()).toHaveLength(2)
 })
 
 test('toggle visibility via context menu', async () => {
-  await editor.canvas.click(250, 230)
-  await editor.canvas.waitForRender()
+  const { Card } = await editor.arrange([CARD])
+  await openMenu()
+  await choose('toggle-visibility')
+  expect((await editor.layer(Card)).visible).toBe(false)
 
-  const nodeId = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return [...store.state.selectedIds][0]
-  })
-
-  await rightClickShape(250, 230)
-  await contextItem('context-toggle-visibility').click()
-  await editor.canvas.waitForRender()
-
-  const hidden = await editor.page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const n = store.graph.getNode(id)
-    return n ? { visible: n.visible } : null
-  }, nodeId)
-  expect(hidden?.visible).toBe(false)
-
-  // Toggle back: select via store since invisible nodes can't be hit-tested
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.toggleVisibility()
-  })
-  await editor.canvas.waitForRender()
-
-  const restored = await editor.page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const n = store.graph.getNode(id)
-    return n ? { visible: n.visible } : null
-  }, nodeId)
-  expect(restored?.visible).toBe(true)
+  // A hidden layer has nothing to click on the canvas: its row brings it back.
+  await editor.page.getByRole('treeitem', { name: 'Card' }).click({ button: 'right' })
+  await choose('toggle-visibility')
+  expect((await editor.layer(Card)).visible).toBe(true)
 })
 
 test('toggle lock via context menu', async () => {
-  await rightClickShape(250, 230)
-  await contextItem('context-toggle-lock').click()
-  await editor.canvas.waitForRender()
+  const { Card } = await editor.arrange([CARD])
+  await openMenu()
+  await choose('toggle-lock')
+  expect((await editor.layer(Card)).locked).toBe(true)
 
-  const children = await getPageChildren()
-  const locked = children.find((c) => c.locked)
-  expect(locked).toBeTruthy()
-
-  // A locked layer is not picked from the canvas, as in Figma: unlock it from its row in the layers panel.
-  await editor.page
-    .getByRole('treeitem')
-    .filter({ has: editor.page.getByRole('button', { name: 'Unlock' }) })
-    .first()
-    .click({ button: 'right' })
-  await contextItem('context-toggle-lock').click()
-  await editor.canvas.waitForRender()
-
-  const after = await getPageChildren()
-  expect(after.every((c) => !c.locked)).toBe(true)
+  // A locked layer is not picked from the canvas, as in Figma: its row unlocks it.
+  await editor.press('Escape')
+  await editor.click(...ON_CARD)
+  expect(await editor.selection()).toEqual([])
+  await editor.page.getByRole('treeitem', { name: 'Card' }).click({ button: 'right' })
+  await choose('toggle-lock')
+  expect((await editor.layer(Card)).locked).toBe(false)
 })
 
 test('delete via context menu removes node', async () => {
-  const countBefore = (await getPageChildren()).length
-
-  await rightClickShape(250, 230)
-  await contextItem('context-delete').click()
-  await editor.canvas.waitForRender()
-
-  const countAfter = (await getPageChildren()).length
-  expect(countAfter).toBe(countBefore - 1)
+  await editor.arrange([CARD, { ...CARD, name: 'Neighbor', x: 500 }])
+  await openMenu()
+  await choose('delete')
+  expect((await editor.layers()).map((layer) => layer.name)).toEqual(['Neighbor'])
 })
 
 test('group via context menu', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(100, 100, 60, 60)
-  await editor.canvas.drawRect(200, 100, 60, 60)
-  await editor.canvas.selectAll()
-  await editor.canvas.waitForRender()
+  const { Card, Neighbor } = await editor.arrange([CARD, { ...CARD, name: 'Neighbor', x: 500 }])
+  await editor.select(Card, Neighbor)
+  await openMenu()
+  await choose('group')
+  expect(await editor.layers()).toMatchObject([{ type: 'GROUP', childIds: [Card, Neighbor] }])
 
-  await rightClickShape(130, 130)
-  await contextItem('context-group').click()
-  await editor.canvas.waitForRender()
-
-  const children = await getPageChildren()
-  const group = children.find((c) => c.type === 'GROUP')
-  expect(group).toBeTruthy()
-})
-
-test('ungroup via store after context-menu group', async () => {
-  // Groups are click-through, so ungroup via store instead
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const group = store.graph.getChildren(store.state.currentPageId).find((n) => n.type === 'GROUP')
-    if (group) store.select([group.id])
-    store.ungroupSelected()
-  })
-  await editor.canvas.waitForRender()
-
-  const children = await getPageChildren()
-  expect(children.every((c) => c.type !== 'GROUP')).toBe(true)
-  expect(children.length).toBe(2)
-
-  editor.canvas.assertNoErrors()
+  // The canvas picks what a group holds, so the group's row takes it apart again.
+  await editor.page.getByRole('treeitem', { name: 'Group' }).click({ button: 'right' })
+  await editor.page.getByRole('menuitem', { name: /^Ungroup/ }).click()
+  await expect(menu()).toHaveCount(0)
+  expect((await editor.layers()).map((layer) => layer.name)).toEqual(['Card', 'Neighbor'])
 })
 
 test('create component via context menu', async () => {
-  await editor.canvas.click(130, 130)
-  await editor.canvas.waitForRender()
-
-  await rightClickShape(130, 130)
-  await contextItem('context-create-component').click()
-  await editor.canvas.waitForRender()
-
-  const children = await getPageChildren()
-  const comp = children.find((c) => c.type === 'COMPONENT')
-  expect(comp).toBeTruthy()
-
-  editor.canvas.assertNoErrors()
+  await editor.arrange([CARD])
+  await openMenu()
+  await choose('create-component')
+  const [component, ...rest] = await editor.layers()
+  expect(rest).toEqual([])
+  expect(component).toMatchObject({ type: 'COMPONENT', x: 300, y: 200, width: 120, height: 80 })
 })
 
 test('outline stroke is disabled for fill-only shapes', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 120, 80)
-  await editor.canvas.waitForRender()
-
-  await rightClickShape(250, 230)
-  await contextItem('context-convert').click({ force: true })
-
-  const item = contextItem('context-outline-stroke')
-  await expect(item).toBeVisible()
-  await expect(item).toHaveAttribute('data-disabled', '')
-  await closeMenu()
+  await editor.arrange([CARD])
+  await openMenu()
+  await item('arrange').click({ force: true })
+  await expect(item('flatten')).toBeEnabled()
+  await expect(item('outline-stroke')).toHaveAttribute('data-disabled', '')
 })
 
 test('Copy/Paste as submenu exists', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 120, 80)
-  await editor.canvas.waitForRender()
-  await rightClickShape(250, 230)
-
-  const submenuTrigger = contextItem('context-copy-paste-as')
-  await expect(submenuTrigger).toBeVisible()
-
-  await submenuTrigger.click({ force: true })
-
-  await expect(contextItem('context-copy-as-svg')).toBeVisible()
-  await expect(contextItem('context-copy-as-jsx')).toBeVisible()
-
-  await closeMenu()
+  await editor.arrange([CARD])
+  await openMenu()
+  await expect(item('copy-as-svg')).toHaveCount(0)
+  await item('copy-paste-as').click({ force: true })
+  await expect(item('copy-as-svg')).toBeVisible()
+  await expect(item('copy-as-jsx')).toBeVisible()
 })
 
 test('right-clicking a layer inside the selection keeps the selection', async () => {
-  await editor.canvas.clearCanvas()
-  const ids = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const button = store.graph.createNode('FRAME', pageId, {
+  const { Button } = await editor.arrange([
+    {
+      type: 'FRAME',
       name: 'Button',
-      x: 200,
+      x: 300,
       y: 200,
       width: 200,
-      height: 80
-    })
-    const label = store.graph.createNode('RECTANGLE', button.id, {
-      name: 'Label',
-      x: 40,
-      y: 20,
-      width: 120,
-      height: 40
-    })
-    store.select([button.id])
-    const { panX, panY, zoom } = store.state
-    return {
-      button: button.id,
-      label: label.id,
-      at: { x: 300 * zoom + panX, y: 240 * zoom + panY }
+      height: 80,
+      holds: [{ type: 'RECTANGLE', name: 'Label', x: 40, y: 20, width: 120, height: 40 }]
     }
-  })
-  await editor.canvas.waitForRender()
-
-  await rightClickShape(ids.at.x, ids.at.y)
-  await expect(contextMenu()).toBeVisible()
-  expect(
-    await editor.page.evaluate(() => [...(window.kalka?.getStore?.()?.state.selectedIds ?? [])])
-  ).toEqual([ids.button])
-  await closeMenu()
+  ])
+  await editor.select(Button)
+  await openMenu([400, 240])
+  expect(await editor.selection()).toEqual([Button])
 })
 
 test('right-click on a frame name selects that frame, as a left click does', async () => {
-  const ids = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const frame = store.graph.createNode('FRAME', store.state.currentPageId, {
-      name: 'Landing',
-      x: 200,
-      y: 200,
-      width: 300,
-      height: 200
-    })
-    store.clearSelection()
-    const { panX, panY, zoom } = store.state
-    // The name sits just above the frame's top-left corner.
-    return { frame: frame.id, at: { x: 200 * zoom + panX + 12, y: 200 * zoom + panY - 8 } }
-  })
-  await editor.canvas.waitForRender()
-
-  await rightClickShape(ids.at.x, ids.at.y)
-  await expect(contextMenu()).toBeVisible()
-  expect(
-    await editor.page.evaluate(() => [...(window.kalka?.getStore?.()?.state.selectedIds ?? [])])
-  ).toEqual([ids.frame])
-  await expect(contextItem('context-copy')).toBeEnabled()
-  await closeMenu()
+  const { Landing } = await editor.arrange([
+    { type: 'FRAME', name: 'Landing', x: 300, y: 200, width: 300, height: 200 }
+  ])
+  // The name sits just above the frame's top-left corner.
+  await openMenu([312, 192])
+  expect(await editor.selection()).toEqual([Landing])
+  await expect(item('copy')).toBeEnabled()
 })

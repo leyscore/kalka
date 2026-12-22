@@ -13,44 +13,31 @@ import type { GUID, NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import { prepareFigExport, type FigExportSetup } from '#core/io/formats/fig/export-setup'
+import { FigRecordWriter } from '#core/io/formats/fig/record-writer'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
 import { archiveBaseline, type ArchiveBaseline } from '#core/kiwi/fig/session/archive-changes'
 
 /** Writes the records of these layers, as the patch writes the document's. */
 export type RecordWriter = (
-  graph: SceneGraph,
-  setup: FigExportSetup,
-  records: ReadonlySet<string>
+  writer: FigRecordWriter,
+  layers: ReadonlySet<string>,
+  info: FigArchiveRecordInfo
 ) => NodeChange[] | null
 
 const VARIABLE_TYPES = new Set(['VARIABLE', 'VARIABLE_SET'])
 
 /**
  * The document as the archive holds it, for the pages that have loaded: a copy with the layers
- * edits changed as they were, without the layers added since, and with the variables it opened
- * with. It shares the rest with the document, which it does not write to.
+ * edits changed as they were, without the layers added since, and with the variables and settings
+ * it opened with. It shares the rest with the document, which it does not write to.
  */
 function archivedGraph(source: SceneGraph, baseline: ArchiveBaseline): SceneGraph {
   const graph = cloneSceneGraphForFigExport(source)
   for (const id of baseline.created) graph.deleteNodeRaw(id)
   for (const node of baseline.before.values()) graph.setNodeRaw(structuredClone(node))
   graph.instanceIndex = new Map()
-  for (const node of graph.getAllNodes()) {
-    if (node.type !== 'INSTANCE' || !node.componentId) continue
-    const instances = graph.instanceIndex.get(node.componentId) ?? new Set<string>()
-    instances.add(node.id)
-    graph.instanceIndex.set(node.componentId, instances)
-  }
-  graph.variables = new Map(
-    [...baseline.variables].map(([id, variable]) => [id, structuredClone(variable)])
-  )
-  graph.variableCollections = new Map(structuredClone(baseline.collections.collections))
-  graph.activeMode = new Map(baseline.collections.activeMode)
-  // The document record compares with the settings the archive saved, as the layers do.
-  graph.documentColorSpace = baseline.settings.colorSpace
-  graph.enabledLibraries = new Map(structuredClone(baseline.settings.libraries))
-  graph.thumbnailNodeId = baseline.settings.thumbnail
+  graph.indexInstances()
+  Object.assign(graph, structuredClone(baseline.settings))
   return graph
 }
 
@@ -66,12 +53,7 @@ async function baselineRecords(
   const baseline = archiveBaseline(source)
   if (!baseline) return null
   const graph = archivedGraph(source, baseline)
-  const setup = await prepareFigExport(graph, runtime, {
-    nextLocalId: info.nextLocalId,
-    blobs: Array.from({ length: info.blobCount }, () => new Uint8Array(0)),
-    recordOwners,
-    archiveRecordIds: info.recordIds
-  })
+  const writer = await FigRecordWriter.create(graph, runtime, { info, recordOwners })
   // A layer loaded after an edit has no state before it to compare with, so it is written whole.
   const ids = new Set(
     [...guids].flatMap((guid) => {
@@ -79,7 +61,7 @@ async function baselineRecords(
       return id && graph.hasNode(id) && !baseline.loadedAfterEdits.has(id) ? [id] : []
     })
   )
-  const records = write(graph, setup, ids)
+  const records = write(writer, ids, info)
   if (!records) return null
   return new Map(
     records.flatMap((record) => (record.guid ? [[guidToString(record.guid), record]] : []))

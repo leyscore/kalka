@@ -1,12 +1,13 @@
 import type { FindNodeResult } from '@kalka/core/rpc'
 
 import { documentCommand } from '#cli/document-command'
+import { option } from '#cli/options'
 
 import { layersFound, searchOptions, searchRequest } from './found'
 
 const options = {
-  name: { type: 'string', description: 'Node name (partial match, case-insensitive)' },
-  type: { type: 'string', description: 'Node type: FRAME, TEXT, RECTANGLE, INSTANCE, etc.' },
+  name: option('Node name (partial match, case-insensitive)'),
+  type: option('Node type: FRAME, TEXT, RECTANGLE, INSTANCE, etc.'),
   ...searchOptions('100')
 } as const
 

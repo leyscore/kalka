@@ -109,7 +109,7 @@ pub unsafe extern "C" fn engine_page_parse(ptr: *const u8, len: usize) -> u32 {
 // handle. Strings and values come in through the scratch buffer, so the many small calls a
 // graph makes allocate nothing.
 
-use crate::graph::{Keys, Store, NONE};
+use crate::graph::{value, Keys, Store, NONE};
 
 thread_local! {
     static SCRATCH: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -304,9 +304,7 @@ pub extern "C" fn engine_graph_clear(handle: u32, slot: u32, key: u32) -> u32 {
 /// Every field the layer sets itself, as `[varint key][value]…`, in the result.
 #[no_mangle]
 pub extern "C" fn engine_graph_own_fields(handle: u32, slot: u32) -> u32 {
-    finish(with_store(handle, |store| {
-        store.own_fields(slot).map(<[u8]>::to_vec)
-    }))
+    finish(with_store(handle, |store| store.own_fields(slot)))
 }
 
 #[no_mangle]
@@ -316,6 +314,90 @@ pub extern "C" fn engine_graph_parent(handle: u32, slot: u32) -> u32 {
 
 fn slot_list(slots: impl Iterator<Item = u32>) -> Vec<u8> {
     slots.flat_map(u32::to_le_bytes).collect()
+}
+
+/// A list of u32s written as varints, one after the other.
+fn varints(bytes: &[u8]) -> Result<Vec<u32>, String> {
+    let mut numbers = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let (number, next) =
+            value::read_varint(bytes, at).ok_or("The numbers end in the middle of one")?;
+        numbers.push(u32::try_from(number).map_err(|_| "A key or slot is too large")?);
+        at = next;
+    }
+    Ok(numbers)
+}
+
+/// The values of some fields on some layers, in the result: the scratch buffer's `len` bytes
+/// hold varints, `count` keys and then the slots. Layer by layer as `Store::read` gives them.
+#[no_mangle]
+pub extern "C" fn engine_graph_read(handle: u32, count: usize, len: usize) -> u32 {
+    finish(scratch(len, |bytes| {
+        let numbers = varints(bytes)?;
+        let (keys, slots) = numbers
+            .split_at_checked(count)
+            .ok_or("There are fewer keys than said")?;
+        let mut out = Vec::new();
+        with_store(handle, |store| {
+            slots
+                .iter()
+                .try_for_each(|&slot| store.read(slot, keys, &mut out))
+        })?;
+        Ok(out)
+    }))
+}
+
+/// The slots of the layers that set one of the fields whose keys the scratch buffer's `len` bytes
+/// hold as varints, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_setting(handle: u32, len: usize) -> u32 {
+    finish(scratch(len, |bytes| {
+        let keys = varints(bytes)?;
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_setting(&keys).into_iter()))
+        })
+    }))
+}
+
+/// The slots of the layers whose field `key` is one of the values the scratch buffer's `len`
+/// bytes hold one after the other, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_equal(handle: u32, key: u32, len: usize) -> u32 {
+    finish(scratch(len, |bytes| {
+        let mut values = Vec::new();
+        let mut at = 0;
+        while at < bytes.len() {
+            let end = value::skip(bytes, at).ok_or("A value to look for is not one")?;
+            values.push(&bytes[at..end]);
+            at = end;
+        }
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_equal(key, &values)?.into_iter()))
+        })
+    }))
+}
+
+/// The slots of the layers whose field `key` is a text starting with the scratch buffer's `len`
+/// bytes, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_starting(handle: u32, key: u32, len: usize) -> u32 {
+    finish(scratch_text(len, |prefix| {
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_starting(key, prefix).into_iter()))
+        })
+    }))
+}
+
+/// The slots of the layers with the text of the scratch buffer's `len` bytes somewhere in field
+/// `key`, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_holding(handle: u32, key: u32, len: usize) -> u32 {
+    finish(scratch_text(len, |text| {
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_holding(key, text).into_iter()))
+        })
+    }))
 }
 
 /// The layer's children's slots, in order, as little-endian u32s in the result.
@@ -372,6 +454,17 @@ pub unsafe extern "C" fn engine_graph_load_fig(handle: u32, ptr: *const u8, len:
         with_store(handle, |store| {
             crate::fig::convert_into_store(request, store, &mut keys)
         })
+    }))
+}
+
+/// # Safety
+/// See `input`. Adds the layers of a batch laid out as `graph::batch` describes to store
+/// `handle`; the result holds their slots, in batch order.
+#[no_mangle]
+pub unsafe extern "C" fn engine_graph_load_batch(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    let batch = input(ptr, len);
+    finish(with_store(handle, |store| {
+        Ok(slot_list(store.load_batch(batch)?.into_iter()))
     }))
 }
 
@@ -469,5 +562,223 @@ pub extern "C" fn engine_spatial_query(
     finish(with_spatial(handle, |index| {
         index.query(min_x, min_y, max_x, max_y, &mut found);
         Ok(found.iter().flat_map(|slot| slot.to_le_bytes()).collect())
+    }))
+}
+
+thread_local! {
+    /// Open `.fig` messages by handle; a closed one leaves a hole that the next one fills.
+    static FIG_READERS: RefCell<Vec<Option<crate::fig::reader::Reader>>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+/// # Safety
+/// See `input`. Opens a message, the request laid out as `fig::reader` describes; `NONE` with
+/// the reason in the result when it cannot be read.
+#[no_mangle]
+pub unsafe extern "C" fn engine_fig_open(ptr: *const u8, len: usize) -> u32 {
+    let reader = match crate::fig::reader::Reader::open(input(ptr, len)) {
+        Ok(reader) => Some(reader),
+        Err(message) => {
+            finish(Err(message));
+            return NONE;
+        }
+    };
+    FIG_READERS.with(|readers| {
+        let mut readers = readers.borrow_mut();
+        match readers.iter().position(Option::is_none) {
+            Some(free) => {
+                readers[free] = reader;
+                free as u32
+            }
+            None => {
+                readers.push(reader);
+                (readers.len() - 1) as u32
+            }
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn engine_fig_close(handle: u32) {
+    FIG_READERS.with(|readers| {
+        if let Some(reader) = readers.borrow_mut().get_mut(handle as usize) {
+            *reader = None;
+        }
+    });
+}
+
+/// # Safety
+/// See `input`. The request and answer are laid out as `Reader::layers` describes.
+#[no_mangle]
+pub unsafe extern "C" fn engine_fig_layers(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    let request = input(ptr, len);
+    finish(FIG_READERS.with(|readers| {
+        readers
+            .borrow_mut()
+            .get_mut(handle as usize)
+            .and_then(Option::as_mut)
+            .ok_or_else(|| format!("No open .fig message {handle}"))?
+            .layers(request)
+    }))
+}
+
+thread_local! {
+    /// Written pages by handle; a dropped one leaves a hole that the next one fills.
+    static SOURCES: RefCell<Vec<Option<crate::source::Source>>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+fn utf8(bytes: &[u8]) -> Result<&str, String> {
+    std::str::from_utf8(bytes).map_err(|_| "The text is not UTF-8".to_string())
+}
+
+fn with_source<T>(
+    handle: u32,
+    run: impl FnOnce(&mut crate::source::Source) -> Result<T, String>,
+) -> Result<T, String> {
+    SOURCES.with(|sources| {
+        match sources
+            .borrow_mut()
+            .get_mut(handle as usize)
+            .and_then(Option::as_mut)
+        {
+            Some(source) => run(source),
+            None => Err(format!("No page has handle {handle}")),
+        }
+    })
+}
+
+/// Reads written HTML; the result holds the handle the other `engine_source_` calls take, a
+/// little-endian `u32`.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_new(ptr: *const u8, len: usize) -> u32 {
+    finish(utf8(input(ptr, len)).map(|text| {
+        let source = Some(crate::source::Source::new(text));
+        SOURCES.with(|sources| {
+            let mut sources = sources.borrow_mut();
+            let handle = sources
+                .iter()
+                .position(Option::is_none)
+                .unwrap_or(sources.len());
+            if handle == sources.len() {
+                sources.push(source);
+            } else {
+                sources[handle] = source;
+            }
+            (handle as u32).to_le_bytes().to_vec()
+        })
+    }))
+}
+
+/// `Source::outline`: for each node its id, its parent's and its kind, little-endian `u32`s.
+#[no_mangle]
+pub extern "C" fn engine_source_outline(handle: u32) -> u32 {
+    finish(with_source(handle, |source| {
+        Ok(source
+            .outline()
+            .flatten()
+            .flat_map(u32::to_le_bytes)
+            .collect())
+    }))
+}
+
+/// `Source::restore_ids`, given each as a little-endian `u32`; fails on those of another text.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_restore_ids(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    let ids: Vec<u32> = input(ptr, len)
+        .chunks_exact(4)
+        .map(|id| u32::from_le_bytes([id[0], id[1], id[2], id[3]]))
+        .collect();
+    finish(with_source(handle, |source| {
+        if source.restore_ids(&ids) {
+            Ok(Vec::new())
+        } else {
+            Err("The ids are those of another page".into())
+        }
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_source_drop(handle: u32) {
+    SOURCES.with(|sources| {
+        if let Some(slot) = sources.borrow_mut().get_mut(handle as usize) {
+            *slot = None;
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn engine_source_text(handle: u32) -> u32 {
+    finish(with_source(handle, |source| {
+        Ok(source.text().as_bytes().to_vec())
+    }))
+}
+
+/// `Source::shown`, with the name of the attribute as input; a `width` or `rem` of 0 leaves
+/// lengths in it as they are.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_shown(
+    handle: u32,
+    ptr: *const u8,
+    len: usize,
+    height: f64,
+    width: f64,
+    rem: f64,
+) -> u32 {
+    let given = |value: f64| (value > 0.0).then_some(value);
+    let window = crate::source::Window {
+        height,
+        width: given(width),
+        rem: given(rem),
+    };
+    finish(
+        utf8(input(ptr, len))
+            .and_then(|mark| with_source(handle, |source| Ok(source.shown(mark, &window).into()))),
+    )
+}
+
+/// `Source::marked`, with the name of the attribute as input; fails for what no text says.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_marked(
+    handle: u32,
+    id: u32,
+    ptr: *const u8,
+    len: usize,
+) -> u32 {
+    finish(utf8(input(ptr, len)).and_then(|mark| {
+        with_source(handle, |source| {
+            source
+                .marked(id, mark)
+                .map(String::into_bytes)
+                .ok_or_else(|| format!("No text of the page says element {id}"))
+        })
+    }))
+}
+
+/// `Source::edit`; the result is empty, or names why the page refused the edit.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_edit(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    finish(utf8(input(ptr, len)).and_then(|request| {
+        with_source(handle, |source| {
+            Ok(match source.edit(request)? {
+                Ok(()) => Vec::new(),
+                Err(refusal) => refusal.name().into(),
+            })
+        })
     }))
 }

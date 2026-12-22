@@ -1,19 +1,28 @@
 import { ref } from 'vue'
 
-export type SettingsSection =
-  | 'general'
-  | 'ai'
-  | 'usage'
-  | 'diagnostics'
-  | 'mcp'
-  | 'tools'
-  | 'media'
-  | 'storage'
-  | 'server'
+/** The pages of Settings, in the sidebar's order; `tools` opens from the agent's or MCP's. */
+export const SETTINGS_SECTIONS = [
+  'server',
+  'appearance',
+  'editing',
+  'shortcuts',
+  'ai',
+  'agent',
+  'mcp',
+  'tools',
+  'skills',
+  'dictation',
+  'usage',
+  'storage',
+  'media',
+  'updates',
+  'diagnostics'
+] as const
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
 /** Settings is a page of its own at `/settings/<section>`; `route.ts` keeps the address in step. */
 export const settingsOpen = ref(false)
-export const settingsSection = ref<SettingsSection>('general')
+export const settingsSection = ref<SettingsSection>('appearance')
 
 type SettingsNavigationRequest = (action: () => void) => void
 let requestNavigation: SettingsNavigationRequest | null = null
@@ -25,13 +34,7 @@ export function registerSettingsNavigation(request: SettingsNavigationRequest) {
   }
 }
 
-/** Usage is a section of the AI page now; old links and callers land there. */
-export function settingsPageOf(section: SettingsSection): SettingsSection {
-  return section === 'usage' ? 'ai' : section
-}
-
-export function openSettings(requested?: SettingsSection): void {
-  const section = requested && settingsPageOf(requested)
+export function openSettings(section?: SettingsSection): void {
   if (settingsOpen.value && (!section || section === settingsSection.value)) return
   const open = () => {
     if (section) settingsSection.value = section
@@ -40,18 +43,6 @@ export function openSettings(requested?: SettingsSection): void {
   if (settingsOpen.value && requestNavigation) requestNavigation(open)
   else open()
 }
-
-export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  'general',
-  'ai',
-  'usage',
-  'diagnostics',
-  'mcp',
-  'tools',
-  'media',
-  'storage',
-  'server'
-]
 
 export function isSettingsSection(value: string): value is SettingsSection {
   return SETTINGS_SECTIONS.some((section) => section === value)

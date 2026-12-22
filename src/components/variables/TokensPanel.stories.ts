@@ -24,10 +24,10 @@ export default meta
 
 type Story = StoryObj<FrameArgs>
 
-/** Room for everything: the sidebar, a column of CSS names, the inspector and the stylesheet. */
+/** Room for everything: the sidebar, the list, and the inspector and stylesheet when asked for. */
 export const DesignSystemTokens: Story = {}
 
-/** As wide as a dialog: collections become tabs, and a CSS name goes under its token's name. */
+/** As wide as a dialog: collections become tabs over the list. */
 export const Medium: Story = { args: { width: 800 } }
 
 /** Too narrow for an inspector: one mode shows, and a token opens over the list. */

@@ -1,11 +1,8 @@
 {
   "count": "{count} 案",
-  "countOne": "1 案",
   "countLabel": "エージェントが書く案の数",
   "countHint": "それぞれ違う方向性で横に並べて書きます。気に入った案を残せます。",
-  "statesItem": "状態：空、読み込み中、エラー、長いテキスト",
-  "statesHint": "先に画面を選択してください",
-  "placeholder": "作りたいものを書いてください：{count} 案が横に並んで書かれます",
+  "placeholder": "{count} 案で作りたいものを書いてください",
   "makeThree": "これを 3 案作る",
   "makeStates": "状態を作る：空、読み込み中、エラー、長いテキスト",
   "versionName": "案 {letter}（{look}）",
@@ -39,5 +36,12 @@
   "decisionTitle": "「{request}」の案",
   "decisionOriginal": "{name}（元の画面）",
   "decisionKeptAll": "さらに作り込むため、すべての案を残しました。",
-  "handedBack": "続いて：{names}"
+  "handedBack": "続いて：{names}",
+  "states": "状態",
+  "statesBeside": "画面の横に作成",
+  "statesAll": "4 つすべて",
+  "stateEmptyHint": "まだ表示するものがない",
+  "stateLoadingHint": "コンテンツを読み込み中",
+  "stateErrorHint": "問題が発生した",
+  "stateLongTextHint": "とても長い名前や見出し"
 }

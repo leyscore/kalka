@@ -7,7 +7,6 @@
   "leavePreview": "Salir de la vista previa ({shortcut})",
   "startPreview": "Vista previa ({shortcut})",
   "openPreviewWindow": "Abrir en una ventana nueva",
-  "startPreviewWindow": "Vista previa en una ventana nueva",
   "previewWindowBlocked": "El navegador bloqueó la ventana de vista previa. Permite las ventanas emergentes para este sitio y vuelve a intentarlo.",
   "previewWindowTitle": "{name} (vista previa)",
   "workspaceLayout": "Disposición",
@@ -24,11 +23,11 @@
   "moveToolbar": "Arrastra para mover la barra de herramientas",
   "movePanel": "Arrastra para mover",
   "dockPanel": "Fijar",
-  "floatPanel": "Separar",
   "hidePanel": "Ocultar",
   "resizePanel": "Arrastra para cambiar el tamaño",
   "resetLayout": "Restablecer disposición",
   "islandsHint": "{shortcut} recupera la interfaz completa",
+  "leaveFullCanvas": "Salir del lienzo a pantalla completa ({shortcut})",
   "properties": "Propiedades",
   "keepPropertiesOpen": "Mantener las propiedades abiertas"
 }

@@ -17,12 +17,7 @@ import { isJSONObject, type RPCJSONObject, type RPCSender } from '#mcp/json'
 import { fail, ok, type MCPResult } from '#mcp/result'
 import { toolAnnotations } from '#mcp/tool/annotations'
 import { confirmCoreTool, type CallTarget, type DecisionSession } from '#mcp/tool/decisions'
-import {
-  withFileOutputHint,
-  withoutOutputPath,
-  writeToolOutput,
-  writesFiles
-} from '#mcp/tool/file-output'
+import { withFileOutputHint, withoutOutputPath, writesFiles } from '#mcp/tool/file-output'
 import { clientCan, type ClientRequestKind } from '#mcp/tool/interaction/client'
 import {
   describeCoreTool,
@@ -42,15 +37,17 @@ import {
 import { resolveSafePath } from '#mcp/tool/safe-path'
 import { SELECTION_SCOPE_FILE_OUTPUT_ERROR } from '#mcp/tool/scope'
 import { targetInput, type AppReply, type ServerTool } from '#mcp/tool/server-tools'
+import { writeToolOutput } from '#mcp/tool/write-output'
 
 export type MCPToolSettled = (context: ServerContext) => Promise<void>
 
 export interface RegisterToolsOptions {
-  policy: ToolPolicy
-  /** The folder tools may read and write files in; without one they touch no file. */
-  mcpRoot?: string | null
+  /** How to reach the app, and whom the app sees at work there. */
   sendRPC: RPCSender
   agentSession?: MCPAgentSession
+  /** The folder tools may read and write files in; without one they touch no file. */
+  mcpRoot?: string | null
+  policy: ToolPolicy
   /**
    * Whether the transport can carry a request from the server while a tool call is open, which
    * asking the user (elicitation) or the client's model (sampling) needs. Defaults to true; an HTTP
@@ -95,12 +92,26 @@ interface Workplace {
  */
 const LOCAL_ONLY_TOOLS: ReadonlySet<string> = new Set(['use_figma'])
 
+/**
+ * The tools every new design calls. Clients with a tool search keep a server's tools out of the
+ * model's sight until it searches for them; Claude Code lists these from the start, which saves
+ * the turns that would only look them up.
+ */
+const FIRST_TOOLS: ReadonlySet<string> = new Set([
+  'get_design_guide',
+  'write_html',
+  'get_screenshot',
+  'batch_update',
+  'finish_working_on_nodes'
+])
+
 export function registerTools(
   mcpServer: McpServer,
   options: RegisterToolsOptions
 ): ToolRegistration {
   const { sendRPC, agentSession, transportCarriesRequests = true } = options
-  const root = options.mcpRoot ? resolve(options.mcpRoot) : null
+  // An agent that only looks writes no file either.
+  const root = options.mcpRoot && !agentSession?.readOnly ? resolve(options.mcpRoot) : null
   let { policy } = options
   const workplace: Workplace = {
     root,
@@ -122,6 +133,7 @@ export function registerTools(
 
   const isOffered = ({ descriptor, requires }: Offer) =>
     isToolEnabled(descriptor, policy) &&
+    !(agentSession?.readOnly && !toolAnnotations(descriptor).readOnlyHint) &&
     !(agentSession?.remote && LOCAL_ONLY_TOOLS.has(descriptor.name)) &&
     (!requires || clientCan(mcpServer, requires, transportCarriesRequests))
 
@@ -134,7 +146,10 @@ export function registerTools(
         annotations: toolAnnotations(descriptor, {
           writesFiles: root !== null && writesFiles(descriptor.name)
         }),
-        _meta: { 'kalka/capabilities': descriptor.capabilities }
+        _meta: {
+          'kalka/capabilities': descriptor.capabilities,
+          ...(FIRST_TOOLS.has(descriptor.name) && { 'anthropic/alwaysLoad': true })
+        }
       },
       async (args, context) => {
         try {
@@ -251,7 +266,7 @@ async function runCoreTool(
   const answer = async () => {
     const result = reply.result as RPCJSONObject | undefined
     if (result && root !== null && typeof args.path === 'string') {
-      const written = await writeToolOutput(name, result, args.path, root)
+      const written = await writeToolOutput({ name, result }, { path: args.path, root })
       if (written) return ok(written)
     }
     return isFileResult(result)

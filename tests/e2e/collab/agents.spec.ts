@@ -1,152 +1,93 @@
-import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { startAgent } from '#tests/helpers/collab/agent'
-import {
-  collaborationErrors,
-  connect,
-  share,
-  createPeer,
-  startRelay,
-  type Peer
-} from '#tests/helpers/collab/room'
+import { expect, test, type Visitor } from '#tests/helpers/editor/room'
 
-function pageNames(peer: Peer) {
-  return peer.page.evaluate(
-    () =>
-      window.kalka
-        ?.getStore?.()
-        .graph.getPages()
-        .map((page) => page.name) ?? []
+test.describe.configure({ timeout: 90_000 })
+
+/** The banner that names who is followed. */
+const followed = ({ page }: Visitor) => page.getByTestId('follow-frame')
+
+test('the agent of a guest shows on their avatar, and is followed until Escape', async ({
+  company
+}) => {
+  const { host, guest } = await company.pair()
+  await host.page.evaluate(() => void window.kalka?.getStore?.()?.graph.addPage('Checkout'))
+  await expect.poll(() => pageNames(guest)).toContain('Checkout')
+  const agent = await startAgent(guest.page, 'Checkout', 300, 200)
+
+  // The avatar counts the guest's agents. Pointed at, it names them and says what they do.
+  const avatar = host.page.getByTestId('collab-peer-avatar')
+  const card = host.page.getByTestId('collab-peer-card')
+  await expect(avatar).toContainText('1')
+  await avatar.hover()
+  await expect(card.getByText(agent.name)).toBeVisible()
+  await expect(card.getByText('Editing, Checkout')).toBeVisible()
+
+  await card.getByRole('button', { name: `Follow ${agent.name}` }).click()
+  await expect(followed(host)).toContainText(`Following ${agent.name}`)
+  await expect.poll(() => openPage(host)).toBe('Checkout')
+
+  await host.editor.press('Escape')
+  await expect(followed(host)).toHaveCount(0)
+})
+
+test('a program that edits through MCP shows as an agent where it works, for everyone', async ({
+  company
+}) => {
+  const { host, guest } = await company.pair()
+  const card = await host.add('Card')
+  const program = { session: 'session-1', kind: 'mcp', client: 'claude-code' }
+  await tell(host.page, 'tool', {
+    name: 'rename_node',
+    args: { id: card, name: 'Checkout card' },
+    agent: program
+  })
+  await host.expectLayer(card, 'Checkout card')
+
+  // It marks the layer it works on, with its name right after the dashed outline. No cursor moves.
+  const mark = host.page.getByTestId('svg-overlay').locator('polygon[stroke-dasharray]')
+  await expect(mark).toHaveCount(1)
+  const name = (await mark.locator('xpath=following-sibling::*[2]').textContent()) ?? ''
+  expect(name).not.toBe('')
+  const cursors = await host.page.evaluate(
+    () => window.kalka?.getStore?.()?.state.presenceCursors.map(({ kind }) => kind) ?? []
   )
+  expect(cursors).not.toContain('agent')
+  // The view of whoever started it follows quietly.
+  await expect(followed(host)).toHaveCount(0)
+
+  // Followed on purpose, from one's own avatar, it says so.
+  const follow = async () => {
+    await host.page.getByTestId('collab-local-avatar').click()
+    const agents = host.page.getByTestId('collab-self-menu')
+    await expect(agents.getByText(name)).toBeVisible()
+    await agents.getByRole('button', { name: `Follow ${name}` }).click()
+    await expect(followed(host)).toContainText(`Following ${name}`)
+  }
+  await follow()
+  await followed(host).getByRole('button', { name: 'Stop following' }).click()
+  await expect(followed(host)).toHaveCount(0)
+  await follow()
+  await expect(guest.page.getByTestId('collab-peer-avatar')).toContainText('1')
+
+  // It goes when its program does.
+  await tell(host.page, 'agent_session_closed', { session: program.session })
+  await expect(followed(host)).toHaveCount(0)
+})
+
+async function pageNames({ editor }: Visitor): Promise<string[]> {
+  return (await editor.pages()).map(({ name }) => name)
 }
 
-test("a guest's agent shows on their avatar and can be followed until Escape", async ({
-  browser
-}) => {
-  const relay = await startRelay()
-  let host: Peer | null = null
-  let guest: Peer | null = null
-  try {
-    host = await createPeer(browser, 'Host', relay.url)
-    guest = await createPeer(browser, 'Guest', relay.url)
-    await share(host)
-    await connect(guest)
-    await expect
-      .poll(() => host?.page.evaluate(() => window.kalka?.test?.collab?.peerCount()))
-      .toBe(1)
+async function openPage({ editor }: Visitor): Promise<string | undefined> {
+  return (await editor.pages()).find(({ open }) => open)?.name
+}
 
-    await host.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.graph.addPage('Checkout')
-    })
-    const peer = guest
-    await expect.poll(() => pageNames(peer)).toContain('Checkout')
-    const agent = await startAgent(guest.page, 'Checkout', 300, 200)
-
-    // The guest's avatar carries a count of their agents; hovering lists them.
-    const avatar = host.page.getByTestId('collab-peer-avatar')
-    await expect(avatar).toContainText('1')
-    await avatar.hover()
-    const card = host.page.getByTestId('collab-peer-card')
-    await expect(card.getByText(agent.name)).toBeVisible()
-    await expect(card.getByText('Editing · Checkout')).toBeVisible()
-
-    await card.getByRole('button', { name: `Follow ${agent.name}` }).click()
-    await expect
-      .poll(() => host?.page.evaluate(() => window.kalka?.getStore?.().state.currentPageId))
-      .toBe(agent.pageId)
-    const frame = host.page.getByTestId('follow-frame')
-    await expect(frame).toContainText(`Following ${agent.name}`)
-
-    await host.page.keyboard.press('Escape')
-    await expect(frame).toHaveCount(0)
-    expect(collaborationErrors(host)).toEqual([])
-  } finally {
-    await host?.context.close()
-    await guest?.context.close()
-    await relay.close()
-  }
-})
-
-test('an MCP session shows as an agent at the layers it touches, to collaborators too', async ({
-  browser
-}) => {
-  // Two peers in a room, a tool call, and following it, stopping, and following again.
-  test.setTimeout(90_000)
-  const relay = await startRelay()
-  let host: Peer | null = null
-  let guest: Peer | null = null
-  try {
-    host = await createPeer(browser, 'Host', relay.url)
-    guest = await createPeer(browser, 'Guest', relay.url)
-    await share(host)
-    await connect(guest)
-    const nodeId = await host.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      return store.graph.createNode('FRAME', store.state.currentPageId, {
-        name: 'Card',
-        x: 240,
-        y: 160,
-        width: 200,
-        height: 120
-      }).id
-    })
-
-    // A tool call as the MCP bridge delivers it, from a session of an outside client.
-    await host.page.evaluate(
-      (id) =>
-        window.kalka?.test?.automation?.('tool', {
-          name: 'rename_node',
-          args: { id, name: 'Checkout card' },
-          agent: { session: 'session-1', kind: 'mcp', client: 'claude-code' }
-        }),
-      nodeId
-    )
-    // While it builds, the agent shows as a badge with its name on the layer, not as a cursor.
-    const overlay = host.page.getByTestId('svg-overlay')
-    await expect(overlay.locator('polygon[stroke-dasharray]')).toHaveCount(1)
-    // The tag drawn right after the mark's dashed outline.
-    const name =
-      (await overlay.locator('polygon[stroke-dasharray] + rect + text').textContent()) ?? ''
-    expect(name).not.toBe('')
-    expect(
-      await host.page.evaluate(
-        () =>
-          window.kalka?.getStore?.().state.presenceCursors.filter((entry) => entry.kind === 'agent')
-            .length
-      )
-    ).toBe(0)
-
-    // With Follow agents on, as by default, its owner's view follows it quietly, with no banner.
-    const frame = host.page.getByTestId('follow-frame')
-    await expect(frame).toHaveCount(0)
-
-    // Its owner lists it on their avatar and can follow it on purpose like any agent, which says so.
-    await host.page.getByTestId('collab-local-avatar').click()
-    const menu = host.page.getByTestId('collab-self-menu')
-    await expect(menu.getByText(name)).toBeVisible()
-    await menu.getByRole('button', { name: `Follow ${name}` }).click()
-    await expect(frame).toContainText(`Following ${name}`)
-    await frame.getByRole('button', { name: 'Stop following' }).click()
-    await expect(frame).toHaveCount(0)
-    await host.page.getByTestId('collab-local-avatar').click()
-    await menu.getByRole('button', { name: `Follow ${name}` }).click()
-    await expect(frame).toContainText(`Following ${name}`)
-
-    // Collaborators see it on its owner's avatar.
-    await expect(guest.page.getByTestId('collab-peer-avatar')).toContainText('1')
-
-    // When the session ends, the agent leaves.
-    await host.page.evaluate(() =>
-      window.kalka?.test?.automation?.('agent_session_closed', { session: 'session-1' })
-    )
-    await expect(frame).toHaveCount(0)
-    expect(collaborationErrors(host)).toEqual([])
-  } finally {
-    await host?.context.close()
-    await guest?.context.close()
-    await relay.close()
-  }
-})
+/** Hands the app what the MCP server would send it. */
+async function tell(page: Page, command: string, message: Record<string, unknown>): Promise<void> {
+  await page.evaluate(([name, sent]) => window.kalka?.test?.automation?.(name, sent), [
+    command,
+    message
+  ] as const)
+}

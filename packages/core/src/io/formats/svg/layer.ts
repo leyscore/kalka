@@ -1,6 +1,6 @@
 import type { Fill, SceneNode } from '@kalka/scene-graph'
-import { getNodeRotationOrigin } from '@kalka/scene-graph/coordinate'
 import { CSS_BLEND_MODES } from '@kalka/scene-graph/css'
+import { turningPoint } from '@kalka/scene-graph/geometry'
 
 import type { SVGDrawing } from './drawing'
 import { backdropBlur, effectsFilter } from './effects'
@@ -199,7 +199,7 @@ function layerTransform(node: SceneNode): string | undefined {
   }
   // The canvas flips a layer, then turns it about its rotation origin.
   if (rotation !== 0) {
-    const pivot = getNodeRotationOrigin(node)
+    const pivot = turningPoint(node)
     steps.push(`rotate(${round(rotation)}, ${round(pivot.x)}, ${round(pivot.y)})`)
   }
   return steps.length > 0 ? steps.join(' ') : undefined

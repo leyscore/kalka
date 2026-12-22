@@ -4,9 +4,10 @@ import { colorToHex } from '@kalka/scene-graph/color'
 
 import { documentCommand } from '#cli/document-command'
 import { details, node, typeLabel } from '#cli/format'
+import { neededOption } from '#cli/options'
 
 const options = {
-  id: { type: 'string', description: 'Node ID', required: true }
+  id: neededOption('Node ID')
 } as const
 
 /** The first solid fill that shows, such as `#ff0000 50%`. */
@@ -23,7 +24,7 @@ function describe(layer: NodeResult) {
   const shown = details({
     parent: parent && `${parent.name} (${parent.id})`,
     text: layer.text,
-    fill: fillLabel(layer.fills as Fill[]),
+    fill: fillLabel(layer.fills),
     radius: cornerRadius && `${cornerRadius}px`,
     rotate: rotation && `${Math.round(rotation)}°`
   })

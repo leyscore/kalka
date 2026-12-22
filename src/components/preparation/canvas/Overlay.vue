@@ -19,12 +19,13 @@ const progressValue = computed(() => preparationPercent(preparation.progress))
     leave-active-class="transition-[opacity,filter] duration-300"
     leave-to-class="opacity-0 blur-sm"
   >
+    <!-- Over the canvas and its toolbar, under the dialogs and the welcome (z-40 and up). -->
     <div
       data-test-id="canvas-loading"
       role="status"
       aria-live="polite"
       :aria-label="label"
-      class="absolute inset-0 z-50 flex items-center justify-center bg-design-canvas"
+      class="absolute inset-0 z-30 flex items-center justify-center bg-design-canvas"
     >
       <div class="flex w-72 flex-col items-center gap-4 text-center">
         <!-- The K fills as the document loads; assistive technology reads the same progress. -->
@@ -32,14 +33,11 @@ const progressValue = computed(() => preparationPercent(preparation.progress))
           <BrandLoader :progress="progressValue" />
         </ProgressRoot>
         <div class="space-y-1">
-          <p class="text-[13px] font-medium text-surface/85">{{ label }}</p>
+          <p class="text-sm font-medium text-surface/85">{{ label }}</p>
           <p v-if="preparation.detail" class="truncate text-xs text-surface/45">
             {{ preparation.detail }}
           </p>
-          <p
-            v-if="progressValue !== null"
-            class="font-mono text-[11px] tabular-nums text-surface/45"
-          >
+          <p v-if="progressValue !== null" class="font-mono text-2xs tabular-nums text-surface/45">
             {{ preparation.progress?.completed }} / {{ preparation.progress?.total }}
           </p>
         </div>

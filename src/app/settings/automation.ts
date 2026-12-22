@@ -12,8 +12,9 @@ import {
   designModelProfiles,
   isACPModelProfile,
   setModelRoleAssignment
-} from '@/app/ai/models/store'
-import { THINKING_LEVELS, type AIModelProfile } from '@/app/ai/models/types'
+} from '@/app/ai/models'
+import { THINKING_LEVELS } from '@/app/ai/models/shape'
+import type { AIModelProfile } from '@/app/ai/models/types'
 import { APP_THEMES, getAppTheme, setAppTheme } from '@/app/shell/theme'
 
 import { applySnappingPreferences, setDesignIssuesOnCanvas } from './preferences/apply'
@@ -52,7 +53,8 @@ const patchSchema = changes({
   }),
   rendering: changes({
     canvasBackground: v.picklist(CANVAS_BACKGROUNDS),
-    instantPreviews: v.boolean()
+    instantPreviews: v.boolean(),
+    compactLayers: v.boolean()
   }),
   recovery: changes({ enabled: v.boolean() }),
   chat: changes({

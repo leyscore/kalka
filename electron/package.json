@@ -23,7 +23,7 @@
     "smol-toml": "1.9.0"
   },
   "productName": "Kalka",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Design like you do in Figma. Every layer is real HTML and CSS.",
   "build": {
     "afterPack": "scripts/after-pack.cjs",
@@ -120,6 +120,7 @@
     "dmg": {
       "title": "${productName}",
       "background": "build/background.tiff",
+      "format": "ULMO",
       "iconSize": 112,
       "iconTextSize": 13,
       "contents": [

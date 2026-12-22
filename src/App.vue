@@ -3,12 +3,12 @@ import { useHead } from '@unhead/vue'
 import { useEventListener } from '@vueuse/core'
 import { MotionConfig } from 'motion-v'
 import { TooltipProvider } from 'reka-ui'
-import { computed, defineAsyncComponent, onMounted, onScopeDispose } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onScopeDispose, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { provideEditor, useI18n } from '@kalka/vue'
 
-import { aiSetupDialogOpen } from '@/app/ai/models/settings/onboarding/dialog'
+import { aiSetupDialog } from '@/app/ai/models/settings/onboarding/dialog'
 import { answerClosePrompt, closePrompt } from '@/app/document/close/prompt'
 import { useDocumentCloseProtection } from '@/app/document/close/use'
 import { useFollowingEditorStore } from '@/app/editor/active-store'
@@ -31,7 +31,7 @@ import { toast } from '@/app/shell/ui'
 import { useRestartApprovals } from '@/app/shell/updater/approvals'
 import { scheduleStartupUpdateCheck } from '@/app/shell/updater/check'
 import { useWindowTheme } from '@/app/shell/window-theme'
-import { kickSyncEngine } from '@/app/storage/sync'
+import { startStorageSync } from '@/app/storage/sync'
 import { prepareForReload } from '@/app/tabs'
 import UnsavedChangesDialog from '@/components/document/UnsavedChangesDialog.vue'
 import RecoveryDialog from '@/components/recovery/RecoveryDialog.vue'
@@ -40,7 +40,8 @@ import AppShell from '@/components/shell/AppShell.vue'
 import Toaster from '@/components/shell/Toaster.vue'
 import { welcomeIntro } from '@/theme/onboarding'
 
-// Dialogs load their code the first time they open, so none of it delays the first screen.
+// Each dialog's code loads the first time it opens, so none of it delays the first screen. It
+// then stays mounted, to close with its animation and open again at once.
 const SettingsScreen = defineAsyncComponent(
   () => import('@/components/settings/SettingsScreen.vue')
 )
@@ -55,11 +56,18 @@ const LibraryUpdateReviewDialog = defineAsyncComponent(
 )
 const WelcomeFlow = defineAsyncComponent(() => import('@/components/onboarding/WelcomeFlow.vue'))
 const PreviewWindow = defineAsyncComponent(() => import('@/components/prototype/PreviewWindow.vue'))
-const settingsUsed = latch(() => settingsOpen.value)
-const aiSetupUsed = latch(() => aiSetupDialogOpen.value)
-const publishUsed = latch(() => publishLibraryDialogOpen.value)
-const libraryReviewUsed = latch(() => libraryReviewRequest.value !== null)
-const welcomeUsed = latch(() => welcomeOpen.value)
+
+const used = reactive({
+  settings: latch(() => settingsOpen.value),
+  aiSetup: latch(() => aiSetupDialog.open),
+  publish: latch(() => publishLibraryDialogOpen.value),
+  libraryReview: latch(() => libraryReviewRequest.value !== null),
+  welcome: latch(() => welcomeOpen.value)
+})
+/** The film's first night, held while the welcome loads, so no empty editor flashes first. */
+const introLoading = computed(
+  () => welcomeOpen.value && !welcomeMounted.value && animationsEnabled.value
+)
 const introCover = welcomeIntro().cover()
 
 const { updates, locale } = useI18n()
@@ -68,8 +76,8 @@ useHead({
   titleTemplate: (title) => (title ? `${title} — Kalka` : 'Kalka'),
   htmlAttrs: {
     lang: locale,
-    'data-motion': computed(() => (animationsEnabled.value ? 'full' : 'off')),
-    'data-effects': computed(() => (reducedEffects.value ? 'reduced' : 'full'))
+    'data-motion': () => (animationsEnabled.value ? 'full' : 'off'),
+    'data-effects': () => (reducedEffects.value ? 'reduced' : 'full')
   }
 })
 
@@ -77,25 +85,29 @@ provideEditor(useFollowingEditorStore())
 useAppTheme()
 useWindowTheme()
 useDocumentCloseProtection()
-const router = useRouter()
-onScopeDispose(syncSettingsRoute(router))
-onScopeDispose(syncWelcomeRoute(router))
-onScopeDispose(syncFilesRoute(router))
 useRestartApprovals()
-useEventListener(window, 'pagehide', () => {
-  void prepareForReload()
+watchWorkflowLanding()
+
+const router = useRouter()
+const stops = [
+  syncSettingsRoute(router),
+  syncWelcomeRoute(router),
+  syncFilesRoute(router),
+  watchRenderingCapability(),
+  watchShellPlace()
+]
+onScopeDispose(() => {
+  for (const stop of stops) stop()
 })
 
-let stopMenuGlide: (() => void) | null = null
-onScopeDispose(() => stopMenuGlide?.())
-onScopeDispose(watchRenderingCapability())
-watchWorkflowLanding()
-onScopeDispose(watchShellPlace())
+useEventListener(window, 'pagehide', () => void prepareForReload())
+
 onMounted(() => {
-  stopMenuGlide = installMenuGlide()
+  // The menus' highlight is drawn in the page, which is there from now on.
+  stops.push(installMenuGlide())
   toast.setupGlobalErrorHandler()
   scheduleStartupUpdateCheck(updates)
-  void kickSyncEngine()
+  void startStorageSync()
 })
 </script>
 
@@ -106,19 +118,14 @@ onMounted(() => {
       <AppShell>
         <RouterView />
       </AppShell>
-      <SettingsScreen v-if="settingsUsed" />
-      <AISetupDialog v-if="aiSetupUsed" />
+      <SettingsScreen v-if="used.settings" />
+      <AISetupDialog v-if="used.aiSetup" />
       <RecoveryDialog />
       <UnsavedChangesDialog :prompt="closePrompt" @answer="answerClosePrompt" />
-      <PublishLibraryDialog v-if="publishUsed" />
-      <LibraryUpdateReviewDialog v-if="libraryReviewUsed" />
-      <!-- The film's first night, held while the welcome loads, so no empty editor flashes first. -->
-      <div
-        v-if="welcomeOpen && !welcomeMounted && animationsEnabled"
-        :class="introCover"
-        aria-hidden="true"
-      />
-      <WelcomeFlow v-if="welcomeUsed" />
+      <PublishLibraryDialog v-if="used.publish" />
+      <LibraryUpdateReviewDialog v-if="used.libraryReview" />
+      <div v-if="introLoading" :class="introCover" aria-hidden="true" />
+      <WelcomeFlow v-if="used.welcome" />
       <!-- A new window, a new presenter: one presentation never carries into the next. -->
       <PreviewWindow v-if="previewWindow" :key="previewWindow.id" :open="previewWindow" />
       <Toaster />

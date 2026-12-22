@@ -51,8 +51,6 @@ export type {
   IOFormatRole,
   IOFormatCategory,
   IOTextEncoding,
-  IOBinaryData,
-  IOTextData,
   IOData,
   ReadDocumentInput,
   ReadDocumentResult,

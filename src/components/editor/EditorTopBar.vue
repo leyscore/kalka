@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef, watch } from 'vue'
 
-import { formatShortcut, useI18n } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
 import { useAIChat } from '@/app/ai/chat/use'
 import { openFolderFile } from '@/app/document/folder/view'
@@ -9,10 +9,13 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
 import { useDocumentNameRename } from '@/app/shell/menu/document-name'
-import { appMenuShortcut, appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
-import { propertiesPinned, setPropertiesPinned } from '@/app/shell/workspace/layout'
+import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
+import { toggleIslands } from '@/app/shell/workspace/islands'
 import { useTabsHost } from '@/app/tabs/placement'
 import CollabPanel from '@/components/collab-panel/CollabPanel.vue'
+import BreakpointSwitcher from '@/components/editor/BreakpointSwitcher.vue'
+import WorkspaceLayoutMenu from '@/components/editor/WorkspaceLayoutMenu.vue'
+import ZoomDropdown from '@/components/editor/ZoomDropdown.vue'
 import FolderFileBar from '@/components/folder/FolderFileBar.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
 import AgentInbox from '@/components/presence/AgentInbox.vue'
@@ -22,11 +25,10 @@ import IconButton from '@/components/ui/button/IconButton.vue'
 import { BREAKPOINTS_UI, IS_TAURI } from '@/constants'
 import { editorTopBar } from '@/theme/editor-top-bar'
 
-import BreakpointSwitcher from './BreakpointSwitcher.vue'
-import WorkspaceLayoutMenu from './WorkspaceLayoutMenu.vue'
-import ZoomDropdown from './ZoomDropdown.vue'
-
-/** Over the full-screen canvas the bar breaks into islands, and offers to keep the properties open. */
+/**
+ * Over the full-screen canvas the bar breaks into islands: the agents and the panels have cards of
+ * their own there, so it keeps the zoom, the way out, the preview and sharing.
+ */
 const { islands = false } = defineProps<{ islands?: boolean }>()
 const store = useEditorStore()
 const { editor, menu, panels } = useI18n()
@@ -59,7 +61,7 @@ const { toggleAgent } = useLeftPanel()
             <input
               ref="nameInput"
               data-test-id="app-document-name-input"
-              class="w-32 min-w-0 rounded-md border border-accent bg-input px-1 py-0.5 text-[13px] text-surface outline-none"
+              class="w-32 min-w-0 rounded-md border border-accent bg-input px-1 py-0.5 text-sm text-surface outline-none"
               :value="store.state.documentName"
               @blur="commitRename($event)"
               @keydown="rename.onKeydown"
@@ -74,9 +76,9 @@ const { toggleAgent } = useLeftPanel()
       <BreakpointSwitcher v-else-if="BREAKPOINTS_UI" />
     </div>
     <div :class="styles.end()">
-      <AgentInbox v-if="!aiHidden" />
+      <AgentInbox v-if="!aiHidden && !islands" />
       <IconButton
-        v-if="!aiHidden"
+        v-if="!aiHidden && !islands"
         :label="panels.ai"
         side="bottom"
         data-test-id="editor-agent"
@@ -84,7 +86,7 @@ const { toggleAgent } = useLeftPanel()
         :class="styles.action({ class: 'relative' })"
         @click="toggleAgent"
       >
-        <icon-hugeicons-sparkle class="size-4" />
+        <icon-hugeicons-sparkles class="size-4" />
         <span
           aria-hidden="true"
           :data-connected="isConfigured || undefined"
@@ -96,6 +98,17 @@ const { toggleAgent } = useLeftPanel()
         <ZoomDropdown />
       </div>
       <IconButton
+        v-if="islands"
+        :label="editor.leaveFullCanvas({ shortcut: appMenuShortcutLabel('toggle-islands') ?? '' })"
+        side="bottom"
+        data-test-id="islands-leave"
+        :class="styles.action()"
+        @click="toggleIslands(store)"
+      >
+        <icon-hugeicons-arrow-shrink-02 class="size-4" />
+      </IconButton>
+      <IconButton
+        v-else
         :label="`${menu.toggleUI} (${appMenuShortcutLabel('toggle-ui')})`"
         side="bottom"
         data-test-id="app-toggle-ui"
@@ -104,31 +117,16 @@ const { toggleAgent } = useLeftPanel()
       >
         <icon-hugeicons-panel-left class="size-[15px]" />
       </IconButton>
-      <WorkspaceLayoutMenu :button-class="styles.action()" />
+      <WorkspaceLayoutMenu v-if="!islands" :button-class="styles.action()" />
       <IconButton
         v-if="!openFolderFile"
-        :label="
-          editor.startPreview({
-            shortcut: formatShortcut(appMenuShortcut('toggle-preview')) ?? ''
-          })
-        "
+        :label="editor.startPreview({ shortcut: appMenuShortcutLabel('toggle-preview') ?? '' })"
         side="bottom"
         data-test-id="editor-start-preview"
         :class="styles.action()"
         @click="store.startPlay()"
       >
         <icon-hugeicons-play class="size-3.5" />
-      </IconButton>
-      <IconButton
-        v-if="islands"
-        :label="editor.keepPropertiesOpen"
-        side="bottom"
-        data-test-id="islands-keep-properties"
-        :active="propertiesPinned"
-        :class="styles.action()"
-        @click="setPropertiesPinned(!propertiesPinned)"
-      >
-        <icon-hugeicons-pin class="size-3.5" />
       </IconButton>
       <NotificationBell :button-class="styles.action()" />
       <!-- Sized by its content: on its own the panel stretches to push Share to the far edge. -->

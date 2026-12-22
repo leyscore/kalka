@@ -19,13 +19,13 @@ Figma-authored archive
 
 ## Distinct contracts
 
-| Check | Proves | Does not prove |
-| --- | --- | --- |
-| Encoded-field assertions | Requested records were emitted | Figma interprets them correctly |
-| Kalka round trip | Reader and writer agree on tested behavior | Independent format correctness |
-| Figma property comparison | Tested effective properties match | Actual pixels or untested metadata |
-| Direct render comparison | New-reader graph renders similarly | Export/reopen fidelity |
-| Figma reopen and interaction | External interpretation and tested editing work | All documents/features work |
+| Check                        | Proves                                          | Does not prove                     |
+| ---------------------------- | ----------------------------------------------- | ---------------------------------- |
+| Encoded-field assertions     | Requested records were emitted                  | Figma interprets them correctly    |
+| Kalka round trip             | Reader and writer agree on tested behavior      | Independent format correctness     |
+| Figma property comparison    | Tested effective properties match               | Actual pixels or untested metadata |
+| Direct render comparison     | New-reader graph renders similarly              | Export/reopen fidelity             |
+| Figma reopen and interaction | External interpretation and tested editing work | All documents/features work        |
 
 **Required invariant:** Figma is the compatibility oracle. Round-trip stability through our own
 reader proves only that we are self-consistent.
@@ -87,7 +87,7 @@ application server and MCP endpoint; reusing another worktree's server invalidat
 
 ```sh
 bun run check
-bun test packages/fig/tests tests/engine/io/fig/session
+bun test packages/fig/tests packages/core/tests/io/formats/fig/session
 ```
 
 The complete repository test requirements remain in [AGENTS.md](../../../AGENTS.md).

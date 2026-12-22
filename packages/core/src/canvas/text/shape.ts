@@ -1,4 +1,4 @@
-import type { CanvasKit, Paragraph, TypefaceFontProvider } from 'canvaskit-wasm'
+import type { CanvasKit, LineMetrics, Paragraph, TypefaceFontProvider } from 'canvaskit-wasm'
 
 import {
   EMPTY_EXPORT_RUNTIME,
@@ -91,14 +91,31 @@ function characterOffsets(
   return Array.from({ length: count }, (_, index) => (latest = starts.get(index) ?? latest))
 }
 
+/** Where a line stands, as Figma saves it, in a text whose first line starts `top` down. */
+function savedBaseline(
+  { startIndex, endIncludingNewline, left, width, height, ascent, baseline }: LineMetrics,
+  top: number,
+  textLength: number
+): ShapedText['baselines'][number] {
+  const y = baseline + top
+  return {
+    position: { x: left, y },
+    width,
+    lineY: baseline - ascent + top,
+    lineHeight: height,
+    lineAscent: ascent,
+    firstCharacter: startIndex,
+    endCharacter: Math.min(endIncludingNewline, textLength)
+  }
+}
+
 /**
- * Lay a text node out as the renderer draws it and pair each shaped glyph with the outline of
- * the glyph ID CanvasKit chose, so ligatures and contextual forms keep their shapes. When a run's
- * font is missing, variable, or a fallback, or the glyphs could not draw the text's decorations,
- * no glyph gets an outline: the layout still stands, and readers draw the text themselves.
- * Returns `null` for text saved glyphs cannot represent at all.
+ * The glyphs a layer's text is drawn with, as a `.fig` file saves them: where each one is, and the
+ * outline of the very glyph the font put there, ligatures included. A glyph whose font cannot be
+ * told or read takes the outlines from all of them, or the text would show with holes;
+ * whoever opens the file then draws the text itself, on the same lines. Null when saved glyphs cannot stand for it.
  */
-export function shapeText(
+function shapeText(
   ck: CanvasKit,
   fontProvider: TypefaceFontProvider,
   node: SceneNode,
@@ -121,21 +138,13 @@ export function shapeText(
       )
     }))
     const glyphs = lines.flatMap((line) => line.glyphs)
-    // Outlines from some runs only would draw the text with characters missing, and saved
-    // glyphs draw decorations on one baseline.
-    const outlined =
-      glyphs.every(({ commands }) => commands) && (lines.length === 1 || !hasDecoration(node))
+    // A decoration under saved glyphs is one line, on one baseline.
+    const drawable = lines.length === 1 || !hasDecoration(node)
+    if (!drawable || glyphs.some(({ commands }) => !commands))
+      for (const glyph of glyphs) glyph.commands = null
     return {
-      glyphs: outlined ? glyphs : glyphs.map((glyph) => ({ ...glyph, commands: null })),
-      baselines: metrics.map((line) => ({
-        firstCharacter: line.startIndex,
-        endCharacter: Math.min(line.endIncludingNewline, text.length),
-        position: { x: line.left, y: line.baseline + top },
-        width: line.width,
-        lineY: line.baseline - line.ascent + top,
-        lineHeight: line.height,
-        lineAscent: line.ascent
-      })),
+      glyphs,
+      baselines: metrics.map((line) => savedBaseline(line, top, text.length)),
       logicalIndexToCharacterOffsetMap: characterOffsets(text.length, lines)
     }
   } finally {
@@ -143,35 +152,39 @@ export function shapeText(
   }
 }
 
-function needsShaping(graph: SceneGraph): boolean {
-  for (const node of graph.getAllNodes()) {
-    if (node.type === 'TEXT' && node.text && !node.derivedTextGlyphs?.length) return true
-  }
+/** Whether a text has no saved glyphs yet, which a file written now would lack. */
+function hasUnshapedText(graph: SceneGraph): boolean {
+  for (const { text, derivedTextGlyphs } of graph.nodesOfType('TEXT'))
+    if (text !== '' && !derivedTextGlyphs?.length) return true
   return false
 }
 
-/**
- * Run a `.fig` or Figma clipboard write with text shaping. Unless the attached font provider
- * belongs to this CanvasKit, the loaded fonts are registered in one that lives for this write only.
- */
+/** Lends `use` the loaded fonts as `ck` takes them: a renderer's, or a set made for this once. */
+async function withFontsOf<T>(
+  ck: CanvasKit,
+  use: (fonts: TypefaceFontProvider) => Promise<T>
+): Promise<T> {
+  const attached = fontManager.providerFor(ck)
+  if (attached) return use(attached)
+  const own = ck.TypefaceFontProvider.Make()
+  fontManager.attachProvider(ck, own)
+  try {
+    return await use(own)
+  } finally {
+    fontManager.detachProvider(own)
+    own.delete()
+  }
+}
+
+/** Writes a `.fig` file or a Figma clipboard with what it takes to save the glyphs of its texts. */
 export async function withFigExportRuntime<T>(
   graph: SceneGraph,
   ck: CanvasKit | undefined,
   write: (runtime: FigNodeChangeExportRuntime) => Promise<T>
 ): Promise<T> {
-  if (!needsShaping(graph)) return write(EMPTY_EXPORT_RUNTIME)
-  const canvasKit = ck ?? (await getCanvasKit())
-  const reusable = fontManager.providerFor(canvasKit)
-  const provider = reusable ?? canvasKit.TypefaceFontProvider.Make()
-  if (!reusable) fontManager.attachProvider(canvasKit, provider)
-  try {
-    return await write({
-      shapeText: (node) => shapeText(canvasKit, provider, node, graph.interVersion)
-    })
-  } finally {
-    if (!reusable) {
-      fontManager.detachProvider(provider)
-      provider.delete()
-    }
-  }
+  if (!hasUnshapedText(graph)) return write(EMPTY_EXPORT_RUNTIME)
+  const kit = ck ?? (await getCanvasKit())
+  return withFontsOf(kit, (fonts) =>
+    write({ shapeText: (node) => shapeText(kit, fonts, node, graph.interVersion) })
+  )
 }

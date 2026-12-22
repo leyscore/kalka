@@ -1,144 +1,73 @@
+import { pick } from 'es-toolkit/object'
 import { computed } from 'vue'
 
 import type { VariantConflict } from '@kalka/core/editor'
-import type { ComponentPropertyDefinition, SceneNode } from '@kalka/scene-graph'
 
+import { variantPropertyEdits } from '#vue/controls/variants/set'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
+import { singleSelection } from '#vue/internal/single-selection'
 
+/** A property to choose from, with the values its variants use. */
 export interface VariantDefinitionControl {
   id: string
   name: string
   values: string[]
 }
 
-function variantContext(node: SceneNode | null, graph: ReturnType<typeof useEditor>['graph']) {
-  if (node?.type === 'COMPONENT_SET') return { componentSet: node, variant: null }
-  if (node?.type !== 'COMPONENT' || !node.parentId) return null
-  const parent = graph.getNode(node.parentId)
-  return parent?.type === 'COMPONENT_SET' ? { componentSet: parent, variant: node } : null
-}
-
+/** The selected component set, or the selected variant and its set, and the edits of both. */
 export function useVariantAuthoring() {
   const editor = useEditor()
-  const context = useSceneComputed(() => {
-    void editor.state.sceneVersion
-    const selected = editor.getSelectedNodes()
-    return selected.length === 1 ? variantContext(selected[0] ?? null, editor.graph) : null
+  const selected = useSceneComputed(() => {
+    const layer = singleSelection(editor)
+    if (layer?.type === 'COMPONENT_SET') return { set: layer, variant: null }
+    if (layer?.type !== 'COMPONENT' || !layer.parentId) return null
+    const set = editor.graph.getNode(layer.parentId)
+    return set?.type === 'COMPONENT_SET' ? { set, variant: layer } : null
   })
-  const active = computed(() => context.value !== null)
-  const componentSet = computed(() => context.value?.componentSet ?? null)
-  const variant = computed(() => context.value?.variant ?? null)
-  const definitions = useSceneComputed<VariantDefinitionControl[]>(() => {
-    void editor.state.sceneVersion
-    const componentSetId = componentSet.value?.id
-    if (!componentSetId) return []
-    const values = editor.collectVariantOptions(componentSetId)
-    return editor
-      .getComponentSetPropertyDefs(componentSetId)
-      .filter(
-        (definition): definition is ComponentPropertyDefinition => definition.type === 'VARIANT'
-      )
-      .map((definition) => ({
-        id: definition.id,
-        name: definition.name,
-        values: [...(values.get(definition.name) ?? [])]
-      }))
-  })
-  const diagnostics = useSceneComputed<VariantConflict[]>(() => {
-    void editor.state.sceneVersion
-    const componentSetId = componentSet.value?.id
-    return componentSetId ? editor.getComponentSetVariantConflicts(componentSetId) : []
-  })
-
-  /**
-   * Add a variant property, by default named Property 1, Property 2, … with the value Default,
-   * as Figma does; returns its id so the caller can start renaming it.
-   */
-  function addProperty(name?: string, initialValue = 'Default'): string | undefined {
-    const componentSetId = componentSet.value?.id
-    if (!componentSetId) return undefined
-    return editor.addPropertyDefinition(
-      componentSetId,
-      name ?? nextPropertyName(),
-      'VARIANT',
-      initialValue
-    )
-  }
-
-  function nextPropertyName(): string {
-    const taken = new Set(definitions.value.map((definition) => definition.name))
-    let index = 1
-    while (taken.has(`Property ${index}`)) index++
-    return `Property ${index}`
-  }
-
-  function renameProperty(propertyId: string, name: string) {
-    const componentSetId = componentSet.value?.id
-    return componentSetId
-      ? editor.renamePropertyDefinition(componentSetId, propertyId, name)
-      : false
-  }
-
-  function removeProperty(propertyId: string) {
-    const componentSetId = componentSet.value?.id
-    return componentSetId ? editor.removePropertyDefinition(componentSetId, propertyId) : false
-  }
-
-  function reorderProperties(propertyIds: string[]) {
-    const componentSetId = componentSet.value?.id
-    return componentSetId ? editor.reorderPropertyDefinitions(componentSetId, propertyIds) : false
-  }
-
-  function renameValue(propertyId: string, previousValue: string, value: string) {
-    const componentSetId = componentSet.value?.id
-    return componentSetId
-      ? editor.renameVariantValue(componentSetId, propertyId, previousValue, value)
-      : false
-  }
-
-  function reorderValues(propertyId: string, values: string[]) {
-    const componentSetId = componentSet.value?.id
-    return componentSetId ? editor.reorderVariantValues(componentSetId, propertyId, values) : false
-  }
-
-  function setVariantValue(propertyId: string, value: string) {
-    const variantId = variant.value?.id
-    return variantId
-      ? editor.setVariantPropertyValue(variantId, propertyId, value)
-      : { kind: 'invalid' as const }
-  }
-
-  function addVariant() {
-    const componentSetId = componentSet.value?.id
-    return componentSetId ? editor.addVariant(componentSetId) : undefined
-  }
-
-  function duplicateVariant() {
-    const source =
-      variant.value ?? editor.getDefaultVariantForComponentSet(componentSet.value?.id ?? '')
-    return source ? editor.duplicateVariant(source.id) : undefined
-  }
-
-  function removeVariant() {
-    return variant.value ? editor.removeVariant(variant.value.id) : false
-  }
+  const componentSet = computed(() => selected.value?.set ?? null)
+  const variant = computed(() => selected.value?.variant ?? null)
+  const edits = variantPropertyEdits(editor, () => componentSet.value?.id)
 
   return {
-    active,
+    active: computed(() => selected.value !== null),
     componentSet,
     variant,
-    definitions,
-    diagnostics,
-    addProperty,
-    renameProperty,
-    removeProperty,
-    reorderProperties,
-    renameValue,
-    reorderValues,
-    setVariantValue,
-    addVariant,
-    duplicateVariant,
-    removeVariant
+    definitions: useSceneComputed((): VariantDefinitionControl[] => {
+      const setId = componentSet.value?.id
+      if (!setId) return []
+      const used = editor.collectVariantOptions(setId)
+      return editor
+        .getComponentSetPropertyDefs(setId)
+        .filter(({ type }) => type === 'VARIANT')
+        .map(({ id, name }) => ({ id, name, values: [...(used.get(name) ?? [])] }))
+    }),
+    /** The variants that have the same values as another one. */
+    diagnostics: useSceneComputed((): VariantConflict[] =>
+      componentSet.value ? editor.getComponentSetVariantConflicts(componentSet.value.id) : []
+    ),
+
+    ...pick(edits, [
+      'addProperty',
+      'renameProperty',
+      'reorderProperties',
+      'removeProperty',
+      'renameValue',
+      'reorderValues'
+    ]),
+
+    setVariantValue: (propertyId: string, value: string) =>
+      variant.value
+        ? editor.setVariantPropertyValue(variant.value.id, propertyId, value)
+        : { kind: 'invalid' as const },
+    addVariant: () => (componentSet.value ? editor.addVariant(componentSet.value.id) : undefined),
+    /** Copies the selected variant, or the set's default one. */
+    duplicateVariant: () => {
+      const set = componentSet.value
+      if (!set) return undefined
+      const source = variant.value ?? editor.getDefaultVariantForComponentSet(set.id)
+      return source ? editor.duplicateVariant(source.id) : undefined
+    },
+    removeVariant: () => variant.value !== null && editor.removeVariant(variant.value.id)
   }
 }

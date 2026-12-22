@@ -4,113 +4,101 @@ import type { ReleaseInfo, UpdaterState } from '@/app/shell/updater/session'
 
 import UpdatePrompt from './UpdatePrompt.vue'
 
-const release: ReleaseInfo = {
-  version: '0.15.1',
-  currentVersion: '0.15.0',
-  notes: `### Added
+const NOTES = `### Added
 
-- Configure built-in AI and local MCP tool access independently on a **Tool access** page, including optional extended AI tools and per-target defaults (#584).
-- Set the built-in AI's maximum steps per message in Chat settings (#573).
-- Open documents and jump to a named layer from \`kalka://open?file=&node=\` links.
+- Draw a **variable width** along a stroke, point by point.
+- Open a \`.fig\` file from a link with \`?file=\`, and jump to a layer by name.
 
 ### Changed
 
-- Create new documents with the sRGB colour profile, so Display P3 is reserved for documents that declare it.
-- Export diagnostics from Settings only, with a retention count you choose.
+- The first frames of a large document show before the rest of it is read.
+- Settings open on a page of their own, with a search over all of them.
 
 ### Fixed
 
-- Store colours edited in the colour picker in the document's colour profile, and convert them on the way to the display.
-- Let the desktop app use an MCP server you started yourself by allowing the app's own origin by default, instead of requiring \`KALKA_MCP_CORS_ORIGIN\`.
-- Mark unsaved documents and ask whether to save before closing a tab, the desktop window, or the application.
-- Update instance text properties on the canvas while typing, with grouped undo for rapid edits.
-- Point Homebrew installation instructions to the official [\`kalka\` cask](https://formulae.brew.sh/cask/kalka).
+- A field that opens to be typed in takes the keyboard at once, also the second time.
+- An image keeps its crop when its frame is resized.
+- Install with the [\`kalka\` cask](https://formulae.brew.sh/cask/kalka) on a Mac without Rosetta.
 
 ### Performance
 
-- Reduce editor pauses while generating recovery snapshots and exporting text-heavy \`.fig\` documents.
-- Recompute layout only for the pages an edit affects, instead of every page.`,
-  manual: false
+- Moving a frame among twenty thousand layers takes a third of the time.`
+
+function release(changes: Partial<ReleaseInfo> = {}): ReleaseInfo {
+  return { version: '0.3.0', currentVersion: '0.2.1', notes: NOTES, ...changes }
 }
 
-type Args = { state: UpdaterState; currentVersion: string; installQuitsApp?: boolean }
-type Story = StoryObj<Args>
+interface Args {
+  state: UpdaterState
+  currentVersion: string
+  installQuitsApp?: boolean
+}
 
 const meta = {
   title: 'App/Shell/Update Prompt',
   component: UpdatePrompt,
   parameters: { layout: 'centered' },
-  args: { currentVersion: '0.15.0' },
+  args: { currentVersion: '0.2.1' },
+  // As large as the window it fills.
   render: (args) => ({
     components: { UpdatePrompt },
     setup: () => ({ args }),
-    // The size the Software Update window opens at.
-    template:
-      '<div class="h-[520px] w-[560px] overflow-hidden rounded-lg border border-border"><UpdatePrompt v-bind="args" /></div>'
+    template: `
+      <div class="h-[520px] w-[560px] overflow-hidden rounded-lg border border-border">
+        <UpdatePrompt v-bind="args" />
+      </div>`
   })
 } satisfies Meta<Args>
 
 export default meta
 
-export const Available: Story = {
-  args: { state: { status: 'available', release } }
-}
+const inState = (state: UpdaterState, args: Partial<Args> = {}): StoryObj<Args> => ({
+  args: { state, ...args }
+})
 
+export const Checking = inState({ status: 'checking' })
+export const UpToDate = inState({ status: 'up-to-date' })
+export const CheckFailed = inState({ status: 'failed', step: 'check', error: 'No connection' })
+
+export const Available = inState({ status: 'available', release: release() })
+export const WithoutNotes = inState({ status: 'available', release: release({ notes: '' }) })
 /** An unsigned macOS copy, which cannot replace itself: the update is downloaded again. */
-export const DownloadByHand: Story = {
-  args: { state: { status: 'available', release: { ...release, manual: true } } }
-}
+export const DownloadByHand = inState({
+  status: 'available',
+  release: release({ manual: 'unsigned' })
+})
+/** A macOS copy kept off the startup disk, where a failed update could lose it. */
+export const DownloadByHandOtherVolume = inState({
+  status: 'available',
+  release: release({ manual: 'other-volume' })
+})
+export const AvailableOnWindows = inState(
+  { status: 'available', release: release() },
+  { installQuitsApp: true }
+)
 
-export const WithoutNotes: Story = {
-  args: { state: { status: 'available', release: { ...release, notes: '' } } }
-}
+export const Downloading = inState({
+  status: 'downloading',
+  release: release(),
+  progress: { downloaded: 48_000_000, total: 120_000_000 }
+})
+export const DownloadingUnknownSize = inState({
+  status: 'downloading',
+  release: release(),
+  progress: { downloaded: 48_000_000 }
+})
+export const DownloadFailed = inState({
+  status: 'failed',
+  step: 'download',
+  release: release(),
+  error: 'The connection was closed'
+})
 
-export const Downloading: Story = {
-  args: {
-    state: {
-      status: 'downloading',
-      release,
-      progress: { downloaded: 23_500_000, total: 61_200_000 }
-    }
-  }
-}
-
-export const DownloadingUnknownSize: Story = {
-  args: { state: { status: 'downloading', release, progress: { downloaded: 23_500_000 } } }
-}
-
-export const AvailableOnWindows: Story = {
-  args: { state: { status: 'available', release }, installQuitsApp: true }
-}
-
-export const DownloadFailed: Story = {
-  args: {
-    state: { status: 'failed', step: 'download', release, error: 'connection reset' }
-  }
-}
-
-export const Installed: Story = {
-  args: { state: { status: 'installed', release } }
-}
-
-export const Installing: Story = {
-  args: { state: { status: 'installing', release } }
-}
-
-export const InstallFailed: Story = {
-  args: {
-    state: { status: 'failed', step: 'install', release, error: 'signature verification failed' }
-  }
-}
-
-export const Checking: Story = {
-  args: { state: { status: 'checking' } }
-}
-
-export const UpToDate: Story = {
-  args: { state: { status: 'up-to-date' } }
-}
-
-export const CheckFailed: Story = {
-  args: { state: { status: 'failed', step: 'check', error: 'network unreachable' } }
-}
+export const Installing = inState({ status: 'installing', release: release() })
+export const Installed = inState({ status: 'installed', release: release() })
+export const InstallFailed = inState({
+  status: 'failed',
+  step: 'install',
+  release: release(),
+  error: 'The signature does not match'
+})

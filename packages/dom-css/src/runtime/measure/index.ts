@@ -2,8 +2,11 @@ import { serializeHTML } from '#dom-css/export/html'
 import type { CSSComputeOptions, DesignDocument, DesignElement, DesignNode } from '#dom-css/types'
 
 import { readElementBoxes } from './boxes'
+import { addListMarkers } from './markers'
 import { readComputedStyle } from './properties'
+import { addPseudoElements } from './pseudo'
 import { activeStyleRules, ruleDeclarations } from './rules'
+import { dropAutoInsets, resolveFontSizes, sizeWithBorders } from './settle'
 import type { Stage } from './stage'
 
 const MARK = 'data-kalka-measure'
@@ -48,7 +51,11 @@ function* renderedElements(
 function readStyles(
   element: DesignElement,
   rendered: Element,
-  { view, rules, options }: { view: Window; rules: CSSStyleRule[]; options: CSSComputeOptions }
+  {
+    view,
+    rules,
+    options
+  }: { view: Window & typeof globalThis; rules: CSSStyleRule[]; options: CSSComputeOptions }
 ): void {
   const computed = view.getComputedStyle(rendered)
   const style = readComputedStyle(computed, options)
@@ -56,11 +63,20 @@ function readStyles(
   // `display` of its own. An element with `contents` has no box either, yet what it holds does.
   const undrawn = 'checkVisibility' in rendered && !rendered.checkVisibility()
   if (undrawn && computed.display !== 'contents') style.display = 'none'
+  if (computed.position === 'absolute' || computed.position === 'fixed')
+    dropAutoInsets(style, rendered)
   element.computedStyle = style
-  if (rules.length === 0) return
-  const declared = ruleDeclarations(rendered, rules, computed)
-  if (Object.keys(declared).length > 0)
-    element.inlineStyle = { ...declared, ...element.inlineStyle }
+  if (rules.length > 0) {
+    const declared = ruleDeclarations(rendered, rules, computed)
+    // The element's own style wins, and names what it sets by its shorthands: an inline
+    // `border-radius` must not leave a rule's four corners beside it.
+    if ('style' in rendered && rendered.style instanceof view.CSSStyleDeclaration)
+      for (const property of Array.from(rendered.style)) Reflect.deleteProperty(declared, property)
+    if (Object.keys(declared).length > 0)
+      element.inlineStyle = { ...declared, ...element.inlineStyle }
+  }
+  resolveFontSizes(element, computed)
+  if (computed.boxSizing === 'content-box') sizeWithBorders(element, computed)
 }
 
 /** Fills in what the page laid out in `content` says about the elements marked in it. */
@@ -77,6 +93,10 @@ function readPage(
   const rules = inShadow || root === page ? activeStyleRules(inShadow ? root : page, view) : []
 
   const pairs = [...renderedElements(elements, content)]
+  if (inShadow || root === page) {
+    pairs.push(...addPseudoElements(pairs, rules, inShadow ? root : page))
+    pairs.push(...addListMarkers(pairs, rules))
+  }
   for (const [element, rendered] of pairs) readStyles(element, rendered, { view, rules, options })
 
   // Boxes are those before any transform: a layer keeps its transform as CSS, and what is in a
@@ -105,8 +125,15 @@ export async function measureDocument(
 ): Promise<DesignDocument> {
   const measured = structuredClone(document)
   const elements = markElements(measured)
-  const { viewportWidth: width } = options
-  return stage(page, { html: serializeHTML(measured), cssText, width }, (content) => {
+  const { viewportWidth: width, windowWidth, container } = options
+  const scene = {
+    html: serializeHTML(measured),
+    cssText,
+    width: width ?? windowWidth,
+    container,
+    fragment: width === undefined
+  }
+  return stage(page, scene, (content) => {
     readPage(elements, content, options)
     if (width !== undefined) {
       const { body, defaultView } = content.ownerDocument

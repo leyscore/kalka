@@ -8,6 +8,7 @@ import { serverAccount, serverSessionExpired } from '@/app/collab/server/account
 import { homeFilesTab } from '@/app/home/files-tab'
 import { clearRecentFiles, recentFiles } from '@/app/recent-files'
 import { openSettings } from '@/app/settings/open'
+import { aiHidden } from '@/app/settings/preferences/store'
 import HomeSearchField from '@/components/home/search/HomeSearchField.vue'
 import HomeServerDocuments from '@/components/home/server/HomeServerDocuments.vue'
 import HomeServerNotifications from '@/components/home/server/HomeServerNotifications.vue'
@@ -65,7 +66,11 @@ const ACTION = 'size-10 sm:size-8'
   <section id="home-files" class="flex scroll-mt-14 flex-col gap-5">
     <div class="flex flex-wrap items-center gap-x-2.5 gap-y-3">
       <div class="flex min-w-0 flex-1 items-baseline gap-[22px]">
-        <h2 id="home-files-heading" data-test-id="home-files-heading" :class="filesHeading">
+        <h2
+          id="home-files-heading"
+          data-test-id="home-files-heading"
+          :class="filesHeading({ place })"
+        >
           {{ heading }}
         </h2>
         <span v-if="list === 'storage' && storageConfigured" :class="storageChip">
@@ -116,7 +121,11 @@ const ACTION = 'size-10 sm:size-8'
             <icon-hugeicons-list v-else class="size-3.5" />
           </template>
         </SegmentedControl>
-        <HomeSearchField v-model="query" class="min-w-0 flex-1 sm:w-[244px] sm:flex-none" />
+        <HomeSearchField
+          v-model="query"
+          :takes-focus="place === 'files' || aiHidden"
+          class="min-w-0 flex-1 sm:w-[252px] sm:flex-none"
+        />
       </div>
     </div>
 

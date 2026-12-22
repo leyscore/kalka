@@ -1,181 +1,172 @@
 import {
   applyComponentPropertyValue,
-  cloneInstanceOverrideState,
   componentPropertyDefinitions,
   findComponentPropertyTargets,
-  resolveComponentPropertyValue,
-  setInstanceOverride
+  resolveComponentPropertyValue
 } from '@kalka/scene-graph'
-import type {
-  ComponentPropertyDefinition,
-  ComponentPropertyTarget,
-  SceneNode
-} from '@kalka/scene-graph'
+import type { ComponentPropertyDefinition, ComponentPropertyTarget } from '@kalka/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
+import { LAYER_FIELDS } from '#core/editor/components/authoring/fields'
+import {
+  readLayerFields,
+  recordLayerFields,
+  writeLayerFields
+} from '#core/editor/components/layer-fields'
+import { recordSubtreeEdit } from '#core/editor/components/slots/history'
 import { textAutoResizeChanges } from '#core/editor/text/auto-resize'
 import type { EditorContext } from '#core/editor/types'
 
-function definitionsForInstance(
-  ctx: Pick<EditorContext, 'graph'>,
-  instance: SceneNode
-): ComponentPropertyDefinition[] {
-  return componentPropertyDefinitions(ctx.graph, instance)
-}
+type WithGraph = Pick<EditorContext, 'graph'>
 
-function swapTargetId(ctx: Pick<EditorContext, 'graph'>, value: string): string | null {
-  return resolveComponentPropertyValue(ctx.graph, value)?.id ?? null
-}
+/** The id of the component a swap value names, or the value itself when it is gone. */
+const swapId = ({ graph }: WithGraph, value: string): string =>
+  resolveComponentPropertyValue(graph, value)?.id ?? value
 
-function targetValue(target: ComponentPropertyTarget | null): string {
-  if (!target) return ''
-  if (target.field === 'TEXT') return target.node.text
-  if (target.field === 'VISIBLE') return String(target.node.visible)
-  return target.source.componentId ?? target.node.componentId ?? ''
-}
 /** Measures text a property gave new characters, when it sizes itself to them, as Figma does. */
 export function measurePropertyText(
-  ctx: Pick<EditorContext, 'graph'>,
+  { graph }: WithGraph,
   instanceId: string,
-  definition: ComponentPropertyDefinition
+  { id, type }: ComponentPropertyDefinition
 ): void {
-  const instance = ctx.graph.getNode(instanceId)
-  if (definition.type !== 'TEXT' || !instance) return
-  for (const target of findComponentPropertyTargets(ctx.graph, instance, definition.id)) {
-    if (target.field !== 'TEXT') continue
-    const changes = textAutoResizeChanges(target.node, { text: target.node.text })
-    if (Object.keys(changes).length > 0) ctx.graph.updateNode(target.node.id, changes)
+  const instance = graph.getNode(instanceId)
+  if (type !== 'TEXT' || !instance) return
+  for (const { field, node } of findComponentPropertyTargets(graph, instance, id)) {
+    const resized = field === 'TEXT' ? textAutoResizeChanges(node, { text: node.text }) : {}
+    if (Object.keys(resized).length > 0) graph.updateNode(node.id, resized)
   }
 }
 
-function applyPropertyValue(
-  ctx: Pick<EditorContext, 'graph'>,
+/** What an instance keeps of the values it was given. */
+const GIVEN_FIELDS = ['componentPropertyAssignments', 'instanceOverrides'] as const
+
+/** Gives an instance its value for a property. */
+function giveValue(
+  ctx: WithGraph,
   instanceId: string,
   definition: ComponentPropertyDefinition,
   value: string
-): boolean {
-  const result = applyComponentPropertyValue(ctx.graph, instanceId, definition, value)
+): void {
+  applyComponentPropertyValue(ctx.graph, instanceId, definition, value)
   measurePropertyText(ctx, instanceId, definition)
-  return definition.type !== 'INSTANCE_SWAP' || result !== null
 }
 
-export function reapplyInstanceComponentProperties(
-  ctx: Pick<EditorContext, 'graph'>,
-  instanceId: string
-): void {
+/** Gives an instance its values again, for the layers it has just got from another component. */
+export function reapplyInstanceComponentProperties(ctx: WithGraph, instanceId: string): void {
   const instance = ctx.graph.getNode(instanceId)
   if (instance?.type !== 'INSTANCE') return
-  const definitions = new Map(
-    definitionsForInstance(ctx, instance).map((definition) => [definition.id, definition])
-  )
+  const definitions = componentPropertyDefinitions(ctx.graph, instance)
   for (const [propertyId, value] of Object.entries(instance.componentPropertyAssignments)) {
-    const definition = definitions.get(propertyId)
-    if (definition && definition.type !== 'VARIANT') {
-      applyPropertyValue(ctx, instanceId, definition, value)
-    }
+    const definition = definitions.findLast(({ id }) => id === propertyId)
+    if (definition && definition.type !== 'VARIANT') giveValue(ctx, instanceId, definition, value)
   }
+}
+
+/** What a layer of an instance shows for the property that drives it. */
+function shownValue({ field, node }: ComponentPropertyTarget): string {
+  return field === 'SLOT_CONTENT' ? '' : LAYER_FIELDS[field].read(node)
+}
+
+/** Makes a layer show again what it did, without making that the instance's own value. */
+function showAgain(
+  { graph }: WithGraph,
+  { field, node }: ComponentPropertyTarget,
+  value: string
+): void {
+  if (field === 'VISIBLE') graph.updateNode(node.id, { visible: value === 'true' })
+  if (field === 'TEXT' && node.type === 'TEXT') graph.updateNode(node.id, { text: value })
 }
 
 export function createComponentPropertyActions(
   ctx: EditorContext,
   switchVariant: (instanceId: string, propertyName: string, newValue: string) => void
 ) {
+  const instanceAt = (id: string) => {
+    const node = ctx.graph.getNode(id)
+    return node?.type === 'INSTANCE' ? node : undefined
+  }
+
   function getInstanceComponentPropertyDefinitions(instanceId: string) {
-    const instance = ctx.graph.getNode(instanceId)
-    return instance?.type === 'INSTANCE' ? definitionsForInstance(ctx, instance) : []
+    const instance = instanceAt(instanceId)
+    return instance ? componentPropertyDefinitions(ctx.graph, instance) : []
   }
 
   function getInstanceComponentPropertyValue(
     instanceId: string,
-    definition: ComponentPropertyDefinition
+    { id, name, type, defaultValue }: ComponentPropertyDefinition
   ): string {
-    const instance = ctx.graph.getNode(instanceId)
-    if (instance?.type !== 'INSTANCE') return definition.defaultValue
-    if (definition.type === 'VARIANT') {
-      const component = instance.componentId ? ctx.graph.getNode(instance.componentId) : null
-      return component?.componentPropertyValues[definition.name] ?? definition.defaultValue
+    const instance = instanceAt(instanceId)
+    if (!instance) return defaultValue
+    if (type === 'VARIANT') {
+      const variant = instance.componentId ? ctx.graph.getNode(instance.componentId) : undefined
+      return variant?.componentPropertyValues[name] ?? defaultValue
     }
-    const value = instance.componentPropertyAssignments[definition.id] ?? definition.defaultValue
-    return definition.type === 'INSTANCE_SWAP' ? (swapTargetId(ctx, value) ?? value) : value
-  }
-
-  function restoreTarget(instance: SceneNode, target: ComponentPropertyTarget, value: string) {
-    if (target.field === 'TEXT' && target.node.type === 'TEXT') {
-      ctx.graph.updateNode(target.node.id, { text: value })
-    } else if (target.field === 'VISIBLE') {
-      ctx.graph.updateNode(target.node.id, { visible: value === 'true' })
-    } else if (target.field === 'INSTANCE_SWAP' && target.node.type === 'INSTANCE') {
-      const componentId = swapTargetId(ctx, value)
-      if (!componentId) return
-      ctx.graph.swapInstanceComponent(target.node.id, componentId)
-      setInstanceOverride(
-        instance.instanceOverrides,
-        instance.id,
-        target.node.id,
-        'sourceComponentId',
-        target.source.id
-      )
-      ctx.graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
-    }
+    const value = instance.componentPropertyAssignments[id] ?? defaultValue
+    return type === 'INSTANCE_SWAP' ? swapId(ctx, value) : value
   }
 
   function setInstanceComponentProperty(instanceId: string, propertyId: string, value: string) {
-    const instance = ctx.graph.getNode(instanceId)
-    if (instance?.type !== 'INSTANCE') return
+    const instance = instanceAt(instanceId)
+    if (!instance) return
     assertNodeEditable(ctx.graph, instanceId)
-    const definition = definitionsForInstance(ctx, instance).find((item) => item.id === propertyId)
+    const definition = getInstanceComponentPropertyDefinitions(instanceId).find(
+      ({ id }) => id === propertyId
+    )
     if (!definition) return
     if (definition.type === 'VARIANT') {
       switchVariant(instanceId, definition.name, value)
       return
     }
+    const label = `Change ${definition.name}`
+    if (definition.type === 'INSTANCE_SWAP') {
+      if (!resolveComponentPropertyValue(ctx.graph, value)) return
+      const swapped = findComponentPropertyTargets(ctx.graph, instance, propertyId).map(
+        ({ node }) => node.id
+      )
+      // A swap makes the layers of a nested instance again. Undo has to bring back the ones there
+      // were, as only those still follow the main component.
+      ctx.undo.runBatch(label, () =>
+        recordLayerFields(ctx, label, [instanceId], GIVEN_FIELDS, () =>
+          recordSubtreeEdit(ctx, label, swapped, () =>
+            giveValue(ctx, instanceId, definition, value)
+          )
+        )
+      )
+      ctx.runLayoutForNode(instanceId)
+      return
+    }
 
-    const previousAssignments = { ...instance.componentPropertyAssignments }
-    const previousOverrides = cloneInstanceOverrideState(instance.instanceOverrides)
+    const before = readLayerFields(ctx.graph, [instanceId], GIVEN_FIELDS)
+    // A property can drive several layers; undo brings each one back to what it showed.
+    const shown = findComponentPropertyTargets(ctx.graph, instance, propertyId).map(shownValue)
+    giveValue(ctx, instanceId, definition, value)
 
-    // A property can drive several layers; undo restores each one to what it showed.
-    const assignedValue = instance.componentPropertyAssignments[propertyId]
-    const previousValues = findComponentPropertyTargets(ctx.graph, instance, propertyId).map(
-      (target) =>
-        definition.type === 'INSTANCE_SWAP' && assignedValue
-          ? (swapTargetId(ctx, assignedValue) ?? assignedValue)
-          : targetValue(target)
-    )
-
-    if (!applyPropertyValue(ctx, instanceId, definition, value)) return
-    ctx.runLayoutForNode(instanceId)
+    const settle = () => {
+      ctx.runLayoutForNode(instanceId)
+      ctx.requestRender()
+    }
+    settle()
     ctx.undo.push({
-      label: `Change ${definition.name}`,
+      label,
       forward: () => {
-        applyPropertyValue(ctx, instanceId, definition, value)
-        ctx.runLayoutForNode(instanceId)
-        ctx.requestRender()
+        giveValue(ctx, instanceId, definition, value)
+        settle()
       },
       inverse: () => {
         const live = ctx.graph.getNode(instanceId)
-        if (live) {
-          const restoredTargets = findComponentPropertyTargets(ctx.graph, live, propertyId)
-          ctx.graph.updateNode(instanceId, {
-            componentPropertyAssignments: previousAssignments,
-            instanceOverrides: cloneInstanceOverrideState(previousOverrides)
-          })
-          restoredTargets.forEach((target, index) =>
-            restoreTarget(live, target, previousValues[index] ?? '')
-          )
-          measurePropertyText(ctx, instanceId, definition)
-          ctx.runLayoutForNode(instanceId)
-        }
-        ctx.requestRender()
+        if (!live) return
+        const targets = findComponentPropertyTargets(ctx.graph, live, propertyId)
+        writeLayerFields(ctx.graph, before)
+        for (const [index, target] of targets.entries()) showAgain(ctx, target, shown[index] ?? '')
+        measurePropertyText(ctx, instanceId, definition)
+        settle()
       }
     })
-    ctx.requestRender()
   }
 
   return {
     getInstanceComponentPropertyDefinitions,
     getInstanceComponentPropertyValue,
-    reapplyInstanceComponentProperties: (instanceId: string) =>
-      reapplyInstanceComponentProperties(ctx, instanceId),
     setInstanceComponentProperty
   }
 }

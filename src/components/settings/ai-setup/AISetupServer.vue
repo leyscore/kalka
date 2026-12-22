@@ -4,8 +4,8 @@ import { computed } from 'vue'
 import { useAIMessages } from '@kalka/vue'
 
 import {
-  ONBOARDING_SERVER_PRESETS,
-  serverPresetFor,
+  LOCAL_SERVERS,
+  localServerAt,
   type OnboardingConnectionPatch,
   type OnboardingConnectionState
 } from '@/app/ai/models/settings/onboarding/connections'
@@ -25,15 +25,17 @@ const { state, vision = false } = defineProps<{
 const emit = defineEmits<{ update: [patch: OnboardingConnectionPatch]; vision: [value: boolean] }>()
 const ai = useAIMessages()
 const ui = aiSetupConnection()
+const OTHER = 'custom'
 
 const servers = computed(() => [
-  ...ONBOARDING_SERVER_PRESETS.map(({ id, name }) => ({ value: id, label: name })),
-  { value: 'custom', label: ai.value.aiSetupServerOther }
+  ...LOCAL_SERVERS,
+  { value: OTHER, label: ai.value.aiSetupServerOther, address: '' }
 ])
+const server = computed(() => localServerAt(state.customBaseURL)?.value ?? OTHER)
 
-function pick(server: string): void {
-  const known = ONBOARDING_SERVER_PRESETS.find(({ id }) => id === server)
-  emit('update', { customBaseURL: known ? known.baseURL : '' })
+function pick(picked: string): void {
+  const known = servers.value.find(({ value }) => value === picked)
+  emit('update', { customBaseURL: known?.address ?? '' })
 }
 </script>
 
@@ -41,12 +43,13 @@ function pick(server: string): void {
   <SegmentedControl
     :label="ai.aiSetupAccessServer"
     :options="servers"
-    :model-value="serverPresetFor(state.customBaseURL)"
+    :model-value="server"
+    :ui="{ root: ui.servers() }"
     @update:model-value="pick"
   >
     <template #option="{ option: { value, label } }">
       <span :class="ui.server()">
-        <ProviderLogo :provider="value === 'custom' ? ONBOARDING_SERVER_PROVIDER : value" />
+        <ProviderLogo :provider="value === OTHER ? ONBOARDING_SERVER_PROVIDER : value" />
         {{ label }}
       </span>
     </template>

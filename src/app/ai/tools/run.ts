@@ -5,7 +5,7 @@ import type { AgentEdit } from '@kalka/vue'
 
 import { describeUndoneCalls, type CallRef } from '@/app/ai/chat/context'
 import { DEFAULT_AGENT_STEPS, resolveAgentStepLimit } from '@/app/ai/chat/step-limit'
-import type { PreviewFocus } from '@/app/ai/preview/canvas'
+import type { PreviewFocus } from '@/app/ai/preview/focus'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/active-store'
 import {
@@ -14,15 +14,12 @@ import {
   markWorking,
   recordLayerActivity
 } from '@/app/presence/activity'
+import { DEFAULT_CALLSIGN } from '@/app/presence/callsigns'
 import { showAgentEdit, stopAgentReveals } from '@/app/presence/edit-effect'
+import { agentWorkEnded } from '@/app/presence/finished'
 import { addAgent, agentPlacement, type AgentHandle } from '@/app/presence/registry'
 import type { AgentPlanSection } from '@/app/presence/types'
 
-/**
- * One reply's run: the page it works on, its step budget, and the edits it made. It ends once,
- * finished, stopped, or failed; a tool that was already running finishes into the run it
- * started in, even after that run ended, so its edit stays part of that reply.
- */
 /** An undo entry one of a run's tool calls pushed. */
 export interface RunUndoCall extends CallRef {
   entry: UndoEntry
@@ -33,6 +30,11 @@ export function aiUndoLabel(tool: string): string {
   return `AI: ${tool}`
 }
 
+/**
+ * One reply's run: the page it works on, its step budget, and the edits it made. It ends once,
+ * finished, stopped, or failed; a tool that was already running finishes into the run it
+ * started in, even after that run ended, so its edit stays part of that reply.
+ */
 export class Run {
   currentSteps = 0
   /** Captured for the message in progress; settings changes apply to the next one. */
@@ -141,6 +143,7 @@ export function endRun(store: EditorStore, run?: Run, lane = LEAD_LANE): void {
     stopAgentReveals(state.agent)
     // The reply is over, so is its work: nothing stays marked as being built.
     finishWorking(store, state.agent)
+    agentWorkEnded(store, state.agent)
   }
   state.agent?.update({
     status: 'idle',
@@ -178,12 +181,10 @@ function agentAtWork(store: EditorStore, lane: string): AgentHandle | null {
  * outlines of what it builds, until the tool runs and `markRunWork` names the real layers.
  */
 export function markRunPreview(store: EditorStore, focus: PreviewFocus, lane = LEAD_LANE): void {
-  agentAtWork(store, lane)?.update({
-    status: 'editing',
-    cursor: { ...focus.cursor, pageId: runPageId(store, lane) },
-    selection: undefined,
-    outline: focus.outline
-  })
+  const { cursor, outline } = focus
+  const pageId = runPageId(store, lane)
+  const placement = { cursor: { ...cursor, pageId }, outline, selection: undefined }
+  agentAtWork(store, lane)?.update({ status: 'editing', ...placement })
 }
 
 /** Point the run's agent at nodes a tool just created or changed. */
@@ -251,6 +252,11 @@ export function runAgentName(store: EditorStore, lane = LEAD_LANE): string | und
   return getRunState(store, lane).agent?.name
 }
 
+/** The main chat's agent by name: before its first reply, the one it will answer under. */
+export function leadAgentName(store: EditorStore): string {
+  return runAgentName(store) ?? DEFAULT_CALLSIGN
+}
+
 /** The run's agent says what it is doing now, shown by its name; an empty text clears it. */
 export function setRunStatus(store: EditorStore, text: string, lane = LEAD_LANE): void {
   getRunState(store, lane).agent?.update({ note: text || undefined })
@@ -265,7 +271,6 @@ export function setRunPlan(
   getRunState(store, lane).agent?.update({ plan: sections.length > 0 ? [...sections] : undefined })
 }
 
-/** The run's agent is done with `nodeIds`, or all it builds; returns what it let go of. */
 /** The run's agent is done with `nodeIds`, or all it builds; returns what it let go of. */
 export function finishRunWork(
   store: EditorStore,
@@ -331,24 +336,18 @@ export function runBaseline(
 }
 
 /**
- * Note the entry an edit just pushed, if it carries the run's label (`AI: <tool>`). An edit that
- * changed nothing pushes none, so the entry on top before it, `previous`, is not the edit's.
+ * Counts the step on top of the undo history as the call's, unless it was there `before` the
+ * call, which then changed nothing, or something else than the tool pushed it.
  */
 export function recordRunUndoEntry(
-  store: EditorStore,
-  run: Run,
+  { undo }: EditorStore,
+  { undoCalls }: Run,
   call: CallRef,
-  previous: UndoEntry | undefined
+  before: UndoEntry | undefined
 ): void {
-  const entry = store.undo.peekUndo()
-  if (
-    entry &&
-    entry !== previous &&
-    entry.label === aiUndoLabel(call.tool) &&
-    !run.undoCalls.some((recorded) => recorded.entry === entry)
-  ) {
-    run.undoCalls.push({ ...call, entry })
-  }
+  const entry = undo.peekUndo()
+  if (!entry || entry === before || entry.label !== aiUndoLabel(call.tool)) return
+  if (undoCalls.every((known) => known.entry !== entry)) undoCalls.push({ ...call, entry })
 }
 
 export function runUndoEntries(store: EditorStore, lane = LEAD_LANE): readonly UndoEntry[] {

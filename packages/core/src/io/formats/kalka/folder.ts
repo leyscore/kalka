@@ -5,6 +5,7 @@ import {
   createDefaultNode,
   DEFAULT_INTER_VERSION,
   generateId,
+  moveStylesToInternalPage,
   projectFontFiles,
   readProjectFontFiles,
   SceneGraph,
@@ -41,6 +42,11 @@ export interface KalkaFile {
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
+/** Disks refuse a file name past 255 bytes; this leaves room for a number and `.html`. */
+const MAX_PAGE_FILE_BYTES = 200
+/** Names Windows keeps for devices and refuses for a file, whatever its extension. */
+const WINDOWS_DEVICES = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/
+
 function json(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`
 }
@@ -50,15 +56,21 @@ function json(value: unknown): string {
  * other scripts as they are, so `日本語` stays a name rather than becoming `page`.
  */
 function slug(name: string): string {
-  return (
-    name
-      .normalize('NFKD')
-      .replaceAll(/(?<=[a-z])[̀-ͯ]+/gi, '')
-      .normalize('NFC')
-      .toLowerCase()
-      .replaceAll(/[^\p{L}\p{N}]+/gu, '-')
-      .replaceAll(/^-+|-+$/g, '') || 'page'
-  )
+  const words = name
+    .normalize('NFKD')
+    .replaceAll(/(?<=[a-z])[̀-ͯ]+/gi, '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{N}]+/gu, '-')
+  const kept = startWithin(words, MAX_PAGE_FILE_BYTES).replaceAll(/^-+|-+$/g, '')
+  if (!kept) return 'page'
+  return WINDOWS_DEVICES.test(kept) ? `${kept}-page` : kept
+}
+
+/** The start of `text` that fits in `bytes` of UTF-8, cut between characters. */
+function startWithin(text: string, bytes: number): string {
+  const { read } = encoder.encodeInto(text, new Uint8Array(bytes))
+  return text.slice(0, read)
 }
 
 function pageFiles(pages: readonly SceneNode[]): string[] {
@@ -284,5 +296,7 @@ export function readKalkaFolder(files: ReadonlyMap<string, Uint8Array>): SceneGr
     })
   }
   reconcileClasses(graph, classRules)
+  // Documents saved before styles had a page of their own kept them among a page's layers.
+  moveStylesToInternalPage(graph)
   return graph
 }

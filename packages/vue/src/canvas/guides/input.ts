@@ -1,9 +1,9 @@
 import type { Ref } from 'vue'
 
 import { computeGuideRedline, hitTestGuides } from '@kalka/core/canvas'
-import { RULER_SIZE } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 
+import { RULER_THICKNESS } from '#vue/canvas/svg-overlay/look'
 import { startsDrag } from '#vue/shared/input/press'
 import type { DragGuide, DragState } from '#vue/shared/input/types'
 
@@ -15,6 +15,8 @@ interface GuideInputOptions {
   canvasToLocal: (cx: number, cy: number, scopeId: string) => { lx: number; ly: number }
   setDrag: (drag: DragState) => void
   setCursor: (cursor: string | null) => void
+  /** Whether the canvas draws its rulers now; without them, its edges are plain canvas. */
+  rulersShown?: () => boolean
 }
 
 const GUIDE_CURSOR: Record<Axis, string> = { x: 'ew-resize', y: 'ns-resize' }
@@ -28,15 +30,19 @@ export function selectedTopLevelGuideFrameId({ graph, state }: Editor): string |
 
 /** The guides a press on a ruler starts, by its axis; the corner where rulers meet has none. */
 function rulerAxis(sx: number, sy: number): Axis | null {
-  const isOnLeft = sx < RULER_SIZE
-  const isOnTop = sy < RULER_SIZE
+  const isOnLeft = sx < RULER_THICKNESS
+  const isOnTop = sy < RULER_THICKNESS
   if (isOnLeft === isOnTop) return null
   return isOnTop ? 'y' : 'x'
 }
 
 /** Ruler guides on the canvas: pulled out of a ruler, moved, copied with Alt, or thrown back. */
 export function createGuideInput(options: GuideInputOptions) {
-  const { canvasRef, editor, canvasToLocal, setDrag, setCursor } = options
+  const { canvasRef, editor, canvasToLocal, setDrag, setCursor, rulersShown = () => true } = options
+
+  function rulerAt(sx: number, sy: number): Axis | null {
+    return rulersShown() ? rulerAxis(sx, sy) : null
+  }
 
   function guideAt(sx: number, sy: number) {
     const { panX, panY, zoom, currentPageId } = editor.state
@@ -71,7 +77,7 @@ export function createGuideInput(options: GuideInputOptions) {
   }
 
   function updateHover(sx: number, sy: number): string | null {
-    const axis = rulerAxis(sx, sy)
+    const axis = rulerAt(sx, sy)
     const hit = axis ? null : guideAt(sx, sy)
     editor.setHoveredGuide(hit && { ownerId: hit.ownerId, guideId: hit.guideId })
     const pointed = axis ?? hit?.axis
@@ -79,7 +85,7 @@ export function createGuideInput(options: GuideInputOptions) {
   }
 
   function tryStartExisting(sx: number, sy: number, duplicate = false): boolean {
-    const hit = rulerAxis(sx, sy) ? null : guideAt(sx, sy)
+    const hit = rulerAt(sx, sy) ? null : guideAt(sx, sy)
     if (!hit) return false
     const { axis, ownerId, guideId, position } = hit
     editor.setSelectedGuide({ ownerId, guideId })
@@ -90,7 +96,7 @@ export function createGuideInput(options: GuideInputOptions) {
   }
 
   function tryStartFromRuler(sx: number, sy: number, cx: number, cy: number): boolean {
-    const axis = 'showRulers' in editor.state && editor.state.showRulers ? rulerAxis(sx, sy) : null
+    const axis = 'showRulers' in editor.state && editor.state.showRulers ? rulerAt(sx, sy) : null
     if (!axis) return false
     const ownerId = ownerAt(cx, cy)
     const position = positionIn(ownerId, axis, cx, cy)
@@ -156,7 +162,7 @@ export function createGuideInput(options: GuideInputOptions) {
   function finish(drag: DragGuide) {
     const { moved, pointer, source, duplicate } = drag
     if (moved) {
-      if (Math.min(pointer.x, pointer.y) < RULER_SIZE) discard(drag)
+      if (Math.min(pointer.x, pointer.y) < RULER_THICKNESS) discard(drag)
       else if (source && !duplicate) relocate(drag, source)
       else place(drag)
     }
@@ -167,10 +173,10 @@ export function createGuideInput(options: GuideInputOptions) {
   function deleteSelected(event: KeyboardEvent): boolean {
     if (event.code !== 'Delete' && event.code !== 'Backspace') return false
     const { guides, editingTextId } = editor.state
-    if (!guides.selected || editingTextId) return false
-    if (!editor.removeGuide(guides.selected.ownerId, guides.selected.guideId)) return false
-    editor.setSelectedGuide(null)
+    const selected = editingTextId ? null : guides.selected
+    if (!selected || !editor.removeGuide(selected.ownerId, selected.guideId)) return false
     event.preventDefault()
+    editor.setSelectedGuide(null)
     return true
   }
 

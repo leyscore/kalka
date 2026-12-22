@@ -2,7 +2,7 @@ import { isValid, toUint8Array } from 'js-base64'
 
 import {
   cssClassDeclarations,
-  sceneNodeToDesignDocument,
+  layerProjection,
   serializeHTML,
   withClassRules,
   type DesignElement,
@@ -39,7 +39,7 @@ export interface PageWriteContext {
 
 export function pageWriteContext(graph: SceneGraph): PageWriteContext {
   const hidden = new Set<string>()
-  for (const node of graph.getAllNodes()) if (!node.visible) hidden.add(node.id)
+  for (const node of graph.nodesSetting('visible')) if (!node.visible) hidden.add(node.id)
   const classRules = documentCSSClasses(graph).map((cssClass) => ({
     name: cssClass.name,
     declarations: cssClassDeclarations(cssClass)
@@ -96,25 +96,28 @@ class PageProjector {
   /** The markup each element writes back among its children, as the layer kept it. */
   readonly kept = new Map<DesignElement, readonly KeptHTML[]>()
 
+  private readonly projection: ReturnType<typeof layerProjection>
+
   constructor(
     private readonly graph: SceneGraph,
     private readonly context: PageWriteContext
-  ) {}
-
-  /** A layer and its subtree, followed by a template of the children its SVG drawing hides. */
-  project(nodeId: string): DesignNode[] {
-    const projectedDocument = sceneNodeToDesignDocument(this.graph, nodeId, {
+  ) {
+    this.projection = layerProjection(graph, {
       includeSourceIds: false,
       vectorElement,
-      shown: this.context.hidden,
+      shown: context.hidden,
       internal: true,
       // Props keep which layers are masks; CSS drawn from them would read back as the layers' own.
       masks: false,
       // Props keep the fills; a tile's CSS read back would stay on the layer as its own.
       tiles: false
     })
+  }
+
+  /** A layer and its subtree, followed by a template of the children its SVG drawing hides. */
+  project(nodeId: string): DesignNode[] {
     // `styles.css` holds the class rules; a layer's style keeps what is its own.
-    const projected = withClassRules(this.graph, projectedDocument).children
+    const projected = withClassRules(this.graph, this.projection(nodeId)).children
     return projected.flatMap((node) => this.decorate(node))
   }
 
@@ -149,16 +152,22 @@ class PageProjector {
   }
 }
 
+/** HTML has no null character: reading one gives U+FFFD, so the text leaves it out. */
+function withoutNull(value: string): string {
+  return value.includes('\0') ? value.replaceAll('\0', '') : value
+}
+
 function escapeText(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  return withoutNull(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
 /** An attribute in the quotes that keep it readable: JSON reads best in single quotes. */
 function attribute(name: string, value: string): string {
-  if (value === '') return ` ${name}`
-  if (value.includes('"') && !value.includes("'"))
-    return ` ${name}='${value.replaceAll('&', '&amp;')}'`
-  return ` ${name}="${value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`
+  const kept = withoutNull(value)
+  if (kept === '') return ` ${name}`
+  if (kept.includes('"') && !kept.includes("'"))
+    return ` ${name}='${kept.replaceAll('&', '&amp;')}'`
+  return ` ${name}="${kept.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`
 }
 
 function openTag(element: DesignElement): string {

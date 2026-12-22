@@ -2,157 +2,136 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@kalka/scene-graph/coordinate'
 
 import { prepareSlotEdits } from '#core/editor/components/slots'
-import { nextNumberedName } from '#core/editor/structure/rename'
+import type { TreePlace } from '#core/editor/history/place'
 import type { EditorContext } from '#core/editor/types'
 
-export type WrapContainerType =
-  | 'GROUP'
-  | 'FRAME'
-  | 'COMPONENT'
-  | 'COMPONENT_SET'
-  | 'BOOLEAN_OPERATION'
+import { placesOf, returnToPlaces } from './places'
+import { nextNumberedName } from './rename'
+import { sharedParent } from './selection'
 
-const CONTAINER_NAMES: Record<WrapContainerType, string> = {
-  BOOLEAN_OPERATION: 'Boolean',
-  COMPONENT_SET: 'Component Set',
-  COMPONENT: 'Component',
-  GROUP: 'Group',
-  FRAME: 'Frame'
-}
+/** The layers that can be made around others: their name, and whether the canvas numbers it. */
+const CONTAINERS = {
+  GROUP: { name: 'Group', numbered: true },
+  FRAME: { name: 'Frame', numbered: true },
+  COMPONENT: { name: 'Component', numbered: true },
+  COMPONENT_SET: { name: 'Component Set', numbered: false },
+  BOOLEAN_OPERATION: { name: 'Boolean', numbered: false }
+} as const
 
-const NUMBERED_WHEN_WRAPPED: ReadonlySet<WrapContainerType> = new Set([
-  'GROUP',
-  'FRAME',
-  'COMPONENT'
-])
+export type ContainerType = keyof typeof CONTAINERS
 
-/**
- * The parent these layers share when a new container may go there, or null when they are not
- * siblings or sit in the locked part of an instance.
- */
-export function wrapParentId(ctx: EditorContext, nodes: readonly SceneNode[]): string | null {
-  const first = nodes.at(0)
-  if (!first) return null
-  const parentId = first.parentId ?? ctx.state.currentPageId
-  if (nodes.some((node) => (node.parentId ?? ctx.state.currentPageId) !== parentId)) return null
-  return prepareSlotEdits(ctx, [parentId]) ? parentId : null
+/** Sibling layers bottom to top, whatever order they were selected in. */
+export function inStackOrder(graph: SceneGraph, layers: readonly SceneNode[], parentId: string) {
+  const stack = new Map(graph.getNode(parentId)?.childIds.map((id, index) => [id, index]))
+  const level = (layer: SceneNode) => stack.get(layer.id) ?? -1
+  return layers.toSorted((a, b) => level(a) - level(b))
 }
 
 /**
- * Wraps sibling layers in a new container that spans them, keeping them where they are on the
- * canvas. The container goes to `index` among the parent's remaining children, or on top when
- * `index` is omitted. The editor's wrap commands and the plugin API's `group`, boolean
- * operations, and `createComponentFromNode` all wrap through here; `props` gives the look.
+ * Puts sibling layers, in the order given, in a new container that spans them; on the canvas they
+ * stay where they are. `look` sets the container's other fields.
  */
-export function wrapNodes(
+export function enclose(
   graph: SceneGraph,
-  type: WrapContainerType,
-  nodes: readonly SceneNode[],
-  parentId: string,
-  index: number | undefined,
-  props: Partial<SceneNode> = {}
+  type: ContainerType,
+  layers: readonly SceneNode[],
+  { parentId, index }: TreePlace,
+  look: Partial<SceneNode> = {}
 ): SceneNode {
-  const bounds = getAxisAlignedBoundsInParent(nodes, parentId, graph)
-  const container = graph.createNode(type, parentId, {
-    name: CONTAINER_NAMES[type],
-    ...bounds,
-    fills: [],
-    ...props
-  })
-  for (const node of inStackOrder(graph, nodes, parentId)) {
-    graph.reparentNode(node.id, container.id)
-  }
+  const box = getAxisAlignedBoundsInParent(layers, parentId, graph)
+  const plain = { name: CONTAINERS[type].name, fills: [], ...box }
+  const container = graph.createNode(type, parentId, { ...plain, ...look })
+  for (const { id } of layers) graph.reparentNode(id, container.id)
   if (index !== undefined) graph.insertChildAt(container.id, parentId, index)
   return container
 }
 
-/** Sibling layers bottom to top, whatever order they were selected in. */
-export function inStackOrder(
+/**
+ * Encloses layers in the order they are stacked. The plugin API's `group`, `combineAsVariants`,
+ * `createComponentFromNode` and boolean operations share it with the editor's commands.
+ */
+export function wrapNodes(
   graph: SceneGraph,
-  nodes: readonly SceneNode[],
-  parentId: string
-): SceneNode[] {
-  const order = graph.getNode(parentId)?.childIds ?? []
-  return nodes.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+  type: ContainerType,
+  layers: readonly SceneNode[],
+  spot: TreePlace,
+  look?: Partial<SceneNode>
+): SceneNode {
+  return enclose(graph, type, inStackOrder(graph, layers, spot.parentId), spot, look)
 }
 
 /**
- * Where Figma's canvas commands put a container made from `nodes`: in the topmost one's place,
- * counted among the children left once they move into it.
+ * Where Figma's canvas commands put a container made from siblings: in the place of the topmost,
+ * counted without the ones that go into it.
  */
-export function canvasWrapIndex(parent: SceneNode, nodes: readonly SceneNode[]): number {
-  return Math.max(...nodes.map((node) => parent.childIds.indexOf(node.id))) - (nodes.length - 1)
-}
-
-/** Where a wrapped layer was: its position and its place in the parent's stack. */
-export interface WrappedPlace {
-  id: string
-  x: number
-  y: number
-  index: number
+export function spotOfTopmost(parent: SceneNode, layers: readonly SceneNode[]) {
+  const top = layers.reduce((index, { id }) => Math.max(index, parent.childIds.indexOf(id)), -1)
+  return { parentId: parent.id, index: top + 1 - layers.length }
 }
 
 /**
- * Undoes a wrap: the layers go back to their parent at their old positions, the wrapper goes,
- * and each layer returns to its place in the stack, lowest first so each index is still free.
+ * The spot for a container around these layers, or null when they are not siblings or sit in the
+ * locked part of an instance.
  */
-export function unwrapToPlaces(
-  ctx: EditorContext,
-  parentId: string,
-  wrapperId: string,
-  places: readonly WrappedPlace[]
-) {
-  for (const orig of places) {
-    ctx.graph.reparentNode(orig.id, parentId)
-    ctx.graph.updateNode(orig.id, { x: orig.x, y: orig.y })
-  }
-  ctx.graph.deleteNode(wrapperId)
-  for (const orig of places) ctx.graph.insertChildAt(orig.id, parentId, orig.index)
+export function wrapSpot(ctx: EditorContext, layers: readonly SceneNode[]) {
+  const parentId = sharedParent(ctx, layers)
+  if (!parentId || !prepareSlotEdits(ctx, [parentId])) return null
+  const parent = ctx.graph.getNode(parentId)
+  return parent ? spotOfTopmost(parent, layers) : null
 }
 
-export function wrapSelectionInContainer(
+/**
+ * Runs a command that puts layers in a new container, and selects it, as one undo step. `make`
+ * makes the container; to redo, it gets the one the undo took away, to make that one again.
+ * `beforeRelease` runs first on undo.
+ */
+export function recordWrap(
   ctx: EditorContext,
-  containerType: WrapContainerType,
-  selectedNodes: SceneNode[],
-  extraProps?: Partial<SceneNode>
-) {
-  const parentId = wrapParentId(ctx, selectedNodes)
-  const parent = parentId ? ctx.graph.getNode(parentId) : undefined
-  if (!parentId || !parent) return null
-
-  const prevSelection = new Set(ctx.state.selectedIds)
-  const origPositions = selectedNodes
-    .map((n) => ({ id: n.id, x: n.x, y: n.y, index: parent.childIds.indexOf(n.id) }))
-    .toSorted((a, b) => a.index - b.index)
-  const index = canvasWrapIndex(parent, selectedNodes)
-
-  // Figma numbers a group, frame, or component the canvas wraps layers in, as "Group 1".
-  const name = NUMBERED_WHEN_WRAPPED.has(containerType)
-    ? nextNumberedName(ctx.graph, parentId, CONTAINER_NAMES[containerType])
-    : undefined
-  const containerNode = wrapNodes(ctx.graph, containerType, selectedNodes, parentId, index, {
-    ...(name ? { name } : {}),
-    ...extraProps
-  })
-  const containerId = containerNode.id
-  ctx.setSelectedIds(new Set([containerId]))
-
+  label: string,
+  layers: readonly SceneNode[],
+  make: (removed?: Partial<SceneNode>) => SceneNode,
+  beforeRelease?: () => void
+): string {
+  const selection = new Set(ctx.state.selectedIds)
+  const places = placesOf(ctx.graph, layers)
+  const container = make()
+  const { id } = container
+  const select = () => ctx.setSelectedIds(new Set([id]))
+  let inside: ReturnType<typeof placesOf> = []
+  select()
   ctx.undo.push({
-    label: `Create ${containerType.toLowerCase().replace('_', ' ')}`,
+    label,
     forward: () => {
-      const nodes = origPositions.flatMap((n) => ctx.graph.getNode(n.id) ?? [])
-      wrapNodes(ctx.graph, containerType, nodes, parentId, index, {
-        ...containerNode,
-        childIds: [],
-        id: containerId
-      })
-      ctx.setSelectedIds(new Set([containerId]))
+      make({ ...container, id, childIds: [] })
+      // Auto layout may have moved the container since it was made, away from its layers' places.
+      for (const { id: layer, x, y } of inside) ctx.graph.updateNode(layer, { x, y })
+      select()
     },
     inverse: () => {
-      unwrapToPlaces(ctx, parentId, containerId, origPositions)
-      ctx.setSelectedIds(prevSelection)
+      inside = placesOf(ctx.graph, ctx.graph.getChildren(id))
+      beforeRelease?.()
+      returnToPlaces(ctx.graph, places, id)
+      ctx.setSelectedIds(new Set(selection))
     }
   })
+  return id
+}
 
-  return containerId
+/** The canvas's wrapping commands; returns the container, or null when these cannot be wrapped. */
+export function wrapSelectionInContainer(
+  ctx: EditorContext,
+  type: ContainerType,
+  layers: readonly SceneNode[],
+  look?: Partial<SceneNode>
+): string | null {
+  const spot = wrapSpot(ctx, layers)
+  if (!spot) return null
+  const { name: base, numbered } = CONTAINERS[type]
+  // As in Figma, "Group 1", then "Group 2".
+  const name = numbered ? nextNumberedName(ctx.graph, spot.parentId, base) : base
+  const ordered = inStackOrder(ctx.graph, layers, spot.parentId).map((layer) => layer.id)
+  return recordWrap(ctx, `Create ${base.toLowerCase()}`, layers, (removed) => {
+    const present = ordered.flatMap((id) => ctx.graph.getNode(id) ?? [])
+    return enclose(ctx.graph, type, present, spot, removed ?? { name, ...look })
+  })
 }

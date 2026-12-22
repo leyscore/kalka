@@ -1,26 +1,11 @@
 import { figCheckpointRecords, type FigArchiveRecordInfo, type FigRecordPatch } from '@kalka/fig'
 import { nameImagesForFigma, type FigNodeChangeExportRuntime } from '@kalka/fig/node-change'
 import { stringToGuid } from '@kalka/kiwi/fig/guid'
-import {
-  computeImageHash,
-  layersUsingVariables,
-  ownsSlotContent,
-  type SceneGraph,
-  type SceneNode
-} from '@kalka/scene-graph'
-import { siblingOrderKeys } from '@kalka/scene-graph/order-keys'
-import type { GUID } from '@kalka/scene-graph/primitives'
+import { computeImageHash, type SceneGraph } from '@kalka/scene-graph'
 
-import {
-  figExportRecordOptions,
-  figFileExtras,
-  prepareFigExport,
-  type FigExportSetup,
-  type FigFileExtrasOptions,
-  type KiwiNodeChange
-} from '#core/io/formats/fig/export-setup'
-import { appendVariableNodeChanges } from '#core/io/formats/fig/variable-export'
-import { sceneNodeToKiwi } from '#core/kiwi/fig/node-change/serialize'
+import { figFileContents, type FigFileExtrasOptions } from '#core/io/formats/fig/contents'
+import { FigRecordWriter, type FigRecord } from '#core/io/formats/fig/record-writer'
+import { variableRecords } from '#core/io/formats/fig/variables'
 import { figArchive, type FigArchiveAccess } from '#core/kiwi/fig/session/archive'
 import { archiveChanges, type ArchiveChangeSummary } from '#core/kiwi/fig/session/archive-changes'
 import {
@@ -30,405 +15,200 @@ import {
 } from '#core/kiwi/fig/session/document-state'
 
 import { narrowToChangedFields, type RecordWriter } from './fields'
-
-/** Slot content an instance writes as records of its own, which this path leaves alone. */
-class UnpatchableChangeError extends Error {
-  override name = 'UnpatchableChangeError'
-}
+import { enclosingComponent, planPatch, UnpatchableChangeError, type PatchPlan } from './plan'
 
 /**
- * The layer whose record holds a layer: itself, or the outermost instance it sits in, since an
- * instance writes its contents as overrides and derived data on its own record.
+ * Writes an edited document as the `.fig` it was opened from, with the records of what changed
+ * replaced. Only those are written here; whatever holds the archive, in the browser the worker
+ * that reads it, puts them in and packs the file. Null for a document opened from no archive, or
+ * edited in a way only a whole file can hold.
  */
-function recordOwner(graph: SceneGraph, id: string): string | null {
-  const start = graph.getNode(id)
-  if (!start) return null
-  let owner: SceneNode = start
-  for (let node: SceneNode | undefined = start; node;) {
-    if (ownsSlotContent(graph, node)) throw new UnpatchableChangeError()
-    if (node.type === 'INSTANCE') owner = node
-    if (node.type === 'CANVAS') return owner.id
-    node = node.parentId ? graph.getNode(node.parentId) : undefined
-  }
-  return null
-}
-
-/** The component definition a record sits in, if any. */
-function enclosingComponent(graph: SceneGraph, id: string): SceneNode | undefined {
-  for (let node = graph.getNode(id); node;) {
-    if (node.type === 'COMPONENT') return node
-    if (node.type === 'CANVAS') return undefined
-    node = node.parentId ? graph.getNode(node.parentId) : undefined
-  }
-  return undefined
-}
-
-interface RecordPlan {
-  /** Layers whose records are written: pages, and layers outside instances. */
-  records: Set<string>
-  orderKeys: Map<string, string>
-  removed: GUID[]
-  replaceVariables: boolean
-}
-
-/** The layer each archive record became, by record GUID, and the record each such layer is. */
-interface ArchiveRecords {
-  byGuid: ReadonlyMap<string, string>
-  byNode: ReadonlyMap<string, string>
-}
-
-function archiveRecords(graph: SceneGraph): ArchiveRecords | null {
-  const checkpoint = readerCheckpoint(graph)
-  if (!checkpoint) return null
-  const byGuid = figCheckpointRecords(checkpoint)
-  return { byGuid, byNode: new Map([...byGuid].map(([guid, nodeId]) => [nodeId, guid])) }
-}
-
-/** An edited component changes every instance of it, and so every component nesting one. */
-function addComponentInstances(
+export async function writePatchedFigFile(
   graph: SceneGraph,
-  records: Set<string>,
-  add: (id: string) => string | null
-): void {
-  const visited = new Set<string>()
-  const pending = Array.from(records)
-  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
-    const component = enclosingComponent(graph, id)
-    if (!component || visited.has(component.id)) continue
-    visited.add(component.id)
-    for (const instanceId of graph.instanceIndex.get(component.id) ?? []) {
-      const owner = add(instanceId)
-      if (owner) pending.push(owner)
-    }
-  }
-}
-
-/**
- * Records carry the values of the variables they use, through aliases and on their characters
- * too, and the modes they set. Figma draws those saved values until it resolves the binding again.
- */
-function addVariableUsers(
-  graph: SceneGraph,
-  changes: ArchiveChangeSummary,
-  add: (id: string) => unknown
-): void {
-  for (const node of layersUsingVariables(graph, changes.changedVariables)) add(node.id)
-  if (!changes.collectionsChanged) return
-  for (const node of graph.getAllNodes())
-    if (Object.keys(node.variableModes).length > 0) add(node.id)
-}
-
-/** Siblings keep the positions the archive saved; one that cannot moves, and so is written. */
-function siblingPositions(graph: SceneGraph, records: Set<string>): Map<string, string> {
-  const orderKeys = new Map<string, string>()
-  const parents = new Set<string>()
-  for (const id of records) {
-    const node = graph.getNode(id)
-    if (node && node.type !== 'CANVAS' && node.sharedStyleType === null && node.parentId)
-      parents.add(node.parentId)
-  }
-  for (const parentId of parents) {
-    // Styles are records of the internal canvas, wherever the document keeps them.
-    const siblings = graph.getChildren(parentId).filter((child) => child.sharedStyleType === null)
-    const keys = siblingOrderKeys(siblings.map((sibling) => sibling.source.orderKey))
-    siblings.forEach((sibling, index) => {
-      orderKeys.set(sibling.id, keys[index])
-      if (keys[index] !== sibling.source.orderKey) records.add(sibling.id)
-    })
-  }
-  return orderKeys
-}
-
-/**
- * Styles' positions on the internal canvas: the ones the archive saved, and new ones after the
- * internal canvas's records.
- */
-function stylePositions(graph: SceneGraph, records: Set<string>, orderKeys: Map<string, string>) {
-  const styles = [...records].flatMap((id) => {
-    const node = graph.getNode(id)
-    return node?.sharedStyleType ? [node] : []
-  })
-  for (const style of styles)
-    if (style.source.orderKey) orderKeys.set(style.id, style.source.orderKey)
-  const placed = styles.filter((style) => !style.source.orderKey)
-  if (placed.length === 0) return
-  const internal = graph.getPages(true).find((page) => page.internalOnly)
-  const saved = (internal ? graph.getChildren(internal.id) : [])
-    .filter((child) => !placed.includes(child))
-    .map((child) => child.source.orderKey)
-  const keys = siblingOrderKeys([...saved, ...placed.map(() => undefined)])
-  placed.forEach((style, index) => orderKeys.set(style.id, keys[saved.length + index]))
-}
-
-function planRecords(
-  graph: SceneGraph,
-  changes: ArchiveChangeSummary,
-  archived: ArchiveRecords
-): RecordPlan {
-  const records = new Set<string>()
-  const add = (id: string) => {
-    const owner = recordOwner(graph, id)
-    if (owner) records.add(owner)
-    return owner
-  }
-  for (const id of changes.touched) add(id)
-  addComponentInstances(graph, records, add)
-  const replaceVariables = changes.changedVariables.size > 0 || changes.collectionsChanged
-  if (replaceVariables) addVariableUsers(graph, changes, add)
-  const orderKeys = siblingPositions(graph, records)
-  stylePositions(graph, records, orderKeys)
-  const removed: GUID[] = []
-  for (const [guid, nodeId] of archived.byGuid)
-    if (!graph.hasNode(nodeId)) removed.push(stringToGuid(guid))
-  return { records, orderKeys, removed, replaceVariables }
-}
-
-/** Components holding edited layers, by archive GUID, for finding the pages that use them. */
-function editedComponents(
-  graph: SceneGraph,
-  changes: ArchiveChangeSummary,
-  archived: ArchiveRecords
-): string[] {
-  const components = new Set<string>()
-  for (const id of changes.touched) {
-    const component = enclosingComponent(graph, id)
-    const guid = component ? archived.byNode.get(component.id) : undefined
-    if (guid) components.add(guid)
-  }
-  return [...components]
-}
-
-/**
- * Instances on pages not loaded yet still carry the overrides and sizes derived from their
- * components as saved. Loading those pages lets the edits reach them, and their records follow.
- */
-async function loadComponentUsePages(
-  graph: SceneGraph,
-  archive: FigArchiveAccess,
-  changes: ArchiveChangeSummary,
-  archived: ArchiveRecords
-): Promise<boolean> {
-  const components = editedComponents(graph, changes, archived)
-  if (components.length === 0) return false
-  let loaded = false
-  for (const pageGuid of await archive.componentPages(components)) {
-    const pageId = archived.byGuid.get(pageGuid)
-    if (pageId && isReaderPagePending(graph, pageId))
-      loaded = populateFigPage(graph, pageId) || loaded
-  }
-  return loaded
-}
-
-function writeRecords(setup: FigExportSetup, plan: RecordPlan): KiwiNodeChange[] | null {
-  const { graph } = setup
-  const canvasGuids = new Map(setup.canvasEntries.map((entry) => [entry.page.id, entry]))
-  const slotContentRecords: KiwiNodeChange[] = []
-  const options = {
-    ...figExportRecordOptions(setup),
-    slotContentRecords,
-    orderKeys: plan.orderKeys,
-    writeChildren: false
-  }
-  const depth = (id: string) => {
-    let count = 0
-    for (let node = graph.getNode(id); node?.parentId; node = graph.getNode(node.parentId)) count++
-    return count
-  }
-  // Parents first, so a new parent has its GUID before its children name it.
-  const ordered = [...plan.records].toSorted((left, right) => depth(left) - depth(right))
-  const written: KiwiNodeChange[] = []
-  const internal = setup.canvasEntries.find((entry) => entry.page.internalOnly)
-  let internalWritten = false
-  for (const id of ordered) {
-    const node = graph.getNode(id)
-    if (!node) continue
-    // A style is a record of the internal canvas, which a document without one gains.
-    if (node.sharedStyleType !== null) {
-      if (!internal) return null
-      if (!internal.page.id && !internalWritten) written.push(internal.canvasNc)
-      internalWritten = true
-      written.push(
-        ...sceneNodeToKiwi(
-          node,
-          internal.canvasGuid,
-          0,
-          setup.localIdCounter,
-          graph,
-          setup.blobs,
-          options
-        )
-      )
-      continue
-    }
-    if (node.type === 'CANVAS') {
-      const entry = canvasGuids.get(node.id)
-      if (entry) written.push(entry.canvasNc)
-      continue
-    }
-    const parent = node.parentId ? graph.getNode(node.parentId) : undefined
-    if (!parent) continue
-    const parentGuid =
-      parent.type === 'CANVAS'
-        ? canvasGuids.get(parent.id)?.canvasGuid
-        : setup.nodeIdToGuid.get(parent.id)
-    if (!parentGuid) return null
-    const index = graph.getChildren(parent.id).findIndex((child) => child.id === node.id)
-    written.push(
-      ...sceneNodeToKiwi(node, parentGuid, index, setup.localIdCounter, graph, setup.blobs, options)
-    )
-  }
-  // Instance slot content is written as records of its own on the internal canvas.
-  return slotContentRecords.length > 0 ? null : written
-}
-
-function variableRecords(setup: FigExportSetup, archiveInternalCanvas: boolean): KiwiNodeChange[] {
-  const internal = setup.canvasEntries.find((entry) => entry.page.internalOnly)
-  if (!internal) return []
-  const records: KiwiNodeChange[] = archiveInternalCanvas ? [] : [internal.canvasNc]
-  appendVariableNodeChanges(
-    setup.graph,
-    records,
-    internal.canvasGuid,
-    setup.varIdToGuid,
-    setup.modeIdToGuid
-  )
-  return records
-}
-
-/** The document record, under the archive's GUID for it. */
-function documentRecord(setup: FigExportSetup, info: FigArchiveRecordInfo): KiwiNodeChange {
-  const guid = info.documentId ? stringToGuid(info.documentId) : setup.docGuid
-  return { ...setup.documentNc, guid }
-}
-
-/**
- * Writes an untouched copy's records as the patch writes the document's: each layer at the
- * position the archive saved, the document record, and every variable.
- */
-function baselineWriter(info: FigArchiveRecordInfo): RecordWriter {
-  return (graph, setup, records) => {
-    const orderKeys = new Map<string, string>()
-    for (const id of records) {
-      const orderKey = graph.getNode(id)?.source.orderKey
-      if (orderKey) orderKeys.set(id, orderKey)
-    }
-    const plan = { records: new Set(records), orderKeys, removed: [], replaceVariables: false }
-    const written = writeRecords(setup, plan)
-    if (!written) return null
-    const internalPage = graph.getPages(true).find((page) => page.internalOnly)
-    return [documentRecord(setup, info), ...written, ...variableRecords(setup, !!internalPage)]
-  }
-}
-
-async function buildPatch(
-  source: SceneGraph,
   runtime: FigNodeChangeExportRuntime,
-  info: FigArchiveRecordInfo,
-  changes: ArchiveChangeSummary,
-  archived: ArchiveRecords
-): Promise<{ patch: FigRecordPatch; graph: SceneGraph } | null> {
-  // Serializing reads the document and writes nothing to it, so the records come from it directly.
-  const graph = source
-  const plan = planRecords(graph, changes, archived)
-  const setup = await prepareFigExport(graph, runtime, {
-    nextLocalId: info.nextLocalId,
-    blobs: Array.from({ length: info.blobCount }, () => new Uint8Array(0)),
-    recordOwners: archived.byGuid,
-    archiveRecordIds: info.recordIds,
-    archiveResourceIds: changes.resourceIds
-  })
-  const records = writeRecords(setup, plan)
-  if (!records) return null
-  // The document's own fields, its plugin data among them, are written on the document record.
-  if (changes.documentChanged || changes.touched.has(graph.rootId))
-    records.unshift(documentRecord(setup, info))
-  if (plan.replaceVariables) {
-    const internalPage = graph.getPages(true).find((page) => page.internalOnly)
-    const internal = setup.canvasEntries.find((entry) => entry.page.internalOnly)
-    const canvasWritten = records.some((record) => record === internal?.canvasNc)
-    for (const record of variableRecords(setup, !!internalPage || canvasWritten))
-      records.push(record)
-  }
-  const narrowed = await narrowToChangedFields(
-    graph,
-    runtime,
-    info,
-    archived.byGuid,
-    records,
-    baselineWriter(info)
-  )
-  return {
-    graph,
-    patch: {
-      records: narrowed.records,
-      fields: narrowed.fields,
-      blobs: setup.blobs.slice(info.blobCount),
-      removed: plan.removed,
-      replaceVariables: plan.replaceVariables
-    }
-  }
+  options: FigFileExtrasOptions = {}
+): Promise<Uint8Array | null> {
+  const archive = figArchive(graph)
+  const changes = archiveChanges(graph)
+  if (!archive || !changes || !archivedLayers(graph)) return null
+  await loadPagesUsingEdits(graph, archive, changes)
+  // Read after loading, which adds the layers of the pages it loads.
+  const recordOwners = archivedLayers(graph)
+  if (!recordOwners) return null
+  const info = await archive.info()
+  const patch = await buildPatch({ graph, runtime, info, changes, recordOwners })
+  if (!patch) return null
+  const imageNames = nameImagesForFigma(patch.records, graph.images)
+  const contents = await figFileContents(graph, imageNames, options)
+  const held = new Set(info.imageHashes.map((hash) => `images/${hash}`))
+  const images = contents.images.filter(({ name }) => !held.has(name))
+  return archive.patch(patch, { ...contents, images })
 }
 
-const archiveImagesChecked = new WeakMap<FigArchiveAccess, Promise<boolean>>()
+const checkedArchives = new WeakMap<FigArchiveAccess, Promise<boolean>>()
 
 /**
- * Whether every image the archive `graph` was opened from holds is stored under the SHA-1 of its
- * bytes, the only name Figma reads. Archives Kalka wrote before image names were SHA-1 are
- * not, and records a save leaves untouched point at those names, so such a document is written
- * whole, which names every image as Figma needs, instead of reusing its archive. The archive
- * does not change, so it is checked once; a document with no archive has nothing to check.
+ * Whether Figma can read the images of the archive a document was opened from, which it looks up
+ * by the SHA-1 of their bytes. Kalka once named them otherwise, and records left as they were
+ * point at the old names, so only writing such a file whole mends it. An archive never changes:
+ * one check answers for good.
  */
 export function archiveImagesNamedForFigma(graph: SceneGraph): Promise<boolean> {
   const archive = figArchive(graph)
   if (!archive) return Promise.resolve(true)
-  let checked = archiveImagesChecked.get(archive)
-  if (!checked) {
-    checked = archive.info().then(({ imageHashes }) =>
-      imageHashes.every((name) => {
-        const bytes = graph.images.get(name)
-        return !bytes || computeImageHash(bytes) === name
-      })
-    )
-    archiveImagesChecked.set(archive, checked)
-  }
-  return checked
+  const known = checkedArchives.get(archive)
+  if (known) return known
+  const check = archive.info().then(({ imageHashes }) =>
+    imageHashes.every((name) => {
+      const image = graph.images.get(name)
+      return !image || computeImageHash(image) === name
+    })
+  )
+  checkedArchives.set(archive, check)
+  return check
+}
+
+/** The layer each record of the archive became, by GUID; null once that is not known. */
+function archivedLayers(graph: SceneGraph): ReadonlyMap<string, string> | null {
+  const checkpoint = readerCheckpoint(graph)
+  return checkpoint ? figCheckpointRecords(checkpoint) : null
 }
 
 /**
- * Write a document opened from a `.fig` as that archive with only its changed records
- * rewritten. The main thread serializes what changed; merging and compressing the rest happen
- * where the archive is held, the reader's worker in the browser. Null when the document did
- * not come from an archive, or changed in a way this path does not write.
+ * Loads the pages with instances of edited components. As the archive has them, those instances
+ * repeat what the component was; loaded, they follow the edit and are written with it.
  */
-export async function writePatchedFigFile(
-  source: SceneGraph,
-  runtime: FigNodeChangeExportRuntime,
-  options: FigFileExtrasOptions = {}
-): Promise<Uint8Array | null> {
-  const archive = figArchive(source)
-  const changes = archiveChanges(source)
-  const loaded = archiveRecords(source)
-  if (!archive || !changes || !loaded) return null
-  // Pages loaded for the components add their records, so the map is read again after them.
-  const archived = (await loadComponentUsePages(source, archive, changes, loaded))
-    ? archiveRecords(source)
-    : loaded
-  if (!archived) return null
-  const info = await archive.info()
-  let built: Awaited<ReturnType<typeof buildPatch>>
+async function loadPagesUsingEdits(
+  graph: SceneGraph,
+  archive: FigArchiveAccess,
+  { touched }: ArchiveChangeSummary
+): Promise<void> {
+  const recordOwners = archivedLayers(graph)
+  if (!recordOwners) return
+  const edited = new Set([...touched].map((id) => enclosingComponent(graph, id)?.id))
+  const components = [...recordOwners].flatMap(([guid, id]) => (edited.has(id) ? [guid] : []))
+  if (components.length === 0) return
+  for (const guid of await archive.componentPages(components)) {
+    const pageId = recordOwners.get(guid)
+    if (pageId && isReaderPagePending(graph, pageId)) populateFigPage(graph, pageId)
+  }
+}
+
+interface PatchRequest {
+  graph: SceneGraph
+  runtime: FigNodeChangeExportRuntime
+  info: FigArchiveRecordInfo
+  changes: ArchiveChangeSummary
+  recordOwners: ReadonlyMap<string, string>
+}
+
+async function buildPatch(request: PatchRequest): Promise<FigRecordPatch | null> {
+  const { graph, runtime, info, changes, recordOwners } = request
+  const plan = planUnlessUnpatchable(request)
+  if (!plan) return null
+  const { resourceIds } = changes
+  const writer = await FigRecordWriter.create(graph, runtime, { info, recordOwners, resourceIds })
+  const layers = layerRecords(writer, plan)
+  if (!layers) return null
+  // The document's settings, and data plugins keep on it, are on a record of its own.
+  const written =
+    changes.documentChanged || changes.touched.has(graph.rootId)
+      ? [documentRecord(writer, info), ...layers]
+      : layers
+  if (plan.replaceVariables) written.push(...hiddenPageVariables(writer, written))
+  const { records, fields } = await narrowToChangedFields(
+    graph,
+    runtime,
+    info,
+    recordOwners,
+    written,
+    archivedRecords
+  )
+  return {
+    records,
+    fields,
+    blobs: writer.blobs.slice(info.blobCount),
+    removed: plan.removed,
+    replaceVariables: plan.replaceVariables
+  }
+}
+
+function planUnlessUnpatchable({ graph, changes, recordOwners }: PatchRequest): PatchPlan | null {
   try {
-    built = await buildPatch(source, runtime, info, changes, archived)
+    return planPatch(graph, changes, recordOwners)
   } catch (error) {
     if (error instanceof UnpatchableChangeError) return null
     throw error
   }
-  if (!built) return null
-  const imageNames = nameImagesForFigma(built.patch.records, built.graph.images)
-  const extras = await figFileExtras(built.graph, imageNames, options)
-  const archivedImages = new Set(info.imageHashes.map((hash) => `images/${hash}`))
-  return archive.patch(built.patch, {
-    thumbnailPNG: extras.thumbnailPNG,
-    metaJSON: extras.metaJSON,
-    images: extras.images.filter((image) => !archivedImages.has(image.name))
-  })
+}
+
+/** The document as the archive had it, written the way the patch is, to compare with it. */
+const archivedRecords: RecordWriter = (writer, layers, info) => {
+  const orderKeys = new Map<string, string>()
+  for (const id of layers) {
+    const orderKey = writer.graph.getNode(id)?.source.orderKey
+    if (orderKey) orderKeys.set(id, orderKey)
+  }
+  const records = layerRecords(writer, { layers, orderKeys })
+  if (!records) return null
+  return [documentRecord(writer, info), ...records, ...hiddenPageVariables(writer, records)]
+}
+
+/** The document's record, under the GUID the archive has it under. */
+function documentRecord(writer: FigRecordWriter, { documentId }: FigArchiveRecordInfo): FigRecord {
+  const { documentRecord: record } = writer
+  return documentId ? { ...record, guid: stringToGuid(documentId) } : record
+}
+
+/** Every variable, and the hidden page they are on when neither the archive nor `written` has it. */
+function hiddenPageVariables(writer: FigRecordWriter, written: readonly FigRecord[]): FigRecord[] {
+  const { graph, ids, hiddenCanvas } = writer
+  if (!hiddenCanvas) return []
+  const variables = variableRecords(graph, ids, hiddenCanvas.guid)
+  const isNew = hiddenCanvas.pageId === null && !written.includes(hiddenCanvas.record)
+  return isNew ? [hiddenCanvas.record, ...variables] : variables
+}
+
+/**
+ * The records of these layers, without the layers inside them, whose own records stay. Null when
+ * one cannot go into an archive: slot content, or a layer whose parent has no record.
+ */
+function layerRecords(
+  writer: FigRecordWriter,
+  { layers, orderKeys }: Pick<PatchPlan, 'layers' | 'orderKeys'>
+): FigRecord[] | null {
+  const { graph, ids, canvases, hiddenCanvas } = writer
+  const records: FigRecord[] = []
+  for (const id of parentsFirst(graph, layers)) {
+    const node = graph.getNode(id)
+    if (!node) continue
+    if (node.type === 'CANVAS') {
+      const canvas = canvases.find(({ pageId }) => pageId === id)
+      if (canvas) records.push(canvas.record)
+      continue
+    }
+    if (node.sharedStyleType !== null) {
+      if (!hiddenCanvas) return null
+      const { guid, record, pageId } = hiddenCanvas
+      if (pageId === null && !records.includes(record)) records.push(record)
+      records.push(...writer.layer(node, guid, 0, { orderKeys, writeChildren: false }))
+      continue
+    }
+    const siblings = node.parentId ? graph.getNode(node.parentId)?.childIds : undefined
+    if (!node.parentId || !siblings) continue
+    const parent = ids.layers.get(node.parentId)
+    if (!parent) return null
+    const place = siblings.indexOf(id)
+    records.push(...writer.layer(node, parent, place, { orderKeys, writeChildren: false }))
+  }
+  return writer.slotContent.length > 0 ? null : records
+}
+
+/** The layers from the outside in, so that a new one has its GUID before those in it name it. */
+function parentsFirst(graph: SceneGraph, layers: ReadonlySet<string>): string[] {
+  const depth = (id: string): number => {
+    const parentId = graph.getNode(id)?.parentId
+    return parentId ? depth(parentId) + 1 : 0
+  }
+  return [...layers].toSorted((outer, inner) => depth(outer) - depth(inner))
 }

@@ -1,67 +1,90 @@
-import { effectiveFigmaRawNodeFields } from '#fig/source-metadata'
+import { clamp } from 'es-toolkit/math'
+import { invert } from 'es-toolkit/object'
+import { constantCase } from 'es-toolkit/string'
 
 import type {
   Effect as KiwiEffect,
-  GUID,
   VariableAliasData,
   VariableConsumptionEntry
 } from '@kalka/kiwi/fig/codec'
-import { guidToString, stringToGuid } from '@kalka/kiwi/fig/guid'
+import { guidToString } from '@kalka/kiwi/fig/guid'
 import {
   EFFECT_BINDING_PROPERTIES,
-  effectBindingField,
   isNumericVariableBindingField,
   type EffectBindingProperty,
-  type SceneNode,
-  type SceneGraph
+  type SceneNode
 } from '@kalka/scene-graph'
 
 import { cloneRecord } from '../clone'
 import { linearVariableExpression } from './expression'
 
-export const VARIABLE_BINDING_FIELDS: Record<string, string> = {
-  cornerRadius: 'CORNER_RADIUS',
-  topLeftRadius: 'RECTANGLE_TOP_LEFT_CORNER_RADIUS',
-  topRightRadius: 'RECTANGLE_TOP_RIGHT_CORNER_RADIUS',
-  bottomLeftRadius: 'RECTANGLE_BOTTOM_LEFT_CORNER_RADIUS',
-  bottomRightRadius: 'RECTANGLE_BOTTOM_RIGHT_CORNER_RADIUS',
-  strokeWeight: 'STROKE_WEIGHT',
-  borderTopWeight: 'BORDER_TOP_WEIGHT',
-  borderBottomWeight: 'BORDER_BOTTOM_WEIGHT',
-  borderLeftWeight: 'BORDER_LEFT_WEIGHT',
-  borderRightWeight: 'BORDER_RIGHT_WEIGHT',
+/** Every field of a layer a variable can set. Layers list their factors in this order. */
+const BOUND_FIELDS = [
+  'cornerRadius',
+  'topLeftRadius',
+  'topRightRadius',
+  'bottomLeftRadius',
+  'bottomRightRadius',
+  'strokeWeight',
+  'borderTopWeight',
+  'borderBottomWeight',
+  'borderLeftWeight',
+  'borderRightWeight',
+  'itemSpacing',
+  'paddingLeft',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'counterAxisSpacing',
+  'gridRowGap',
+  'gridColumnGap',
+  'text',
+  'visible',
+  'opacity',
+  'width',
+  'height',
+  'minWidth',
+  'maxWidth',
+  'minHeight',
+  'maxHeight',
+  'x',
+  'y',
+  'rotation',
+  'fontSize',
+  'letterSpacing',
+  'lineHeight',
+  'fontFamily'
+]
+
+/** The fields records name otherwise than Kalka, and not only by the case, as in `MIN_WIDTH`. */
+const RENAMED: Partial<Record<string, string>> = {
+  x: 'X_POSITION',
+  y: 'Y_POSITION',
+  text: 'TEXT_DATA',
   itemSpacing: 'STACK_SPACING',
-  paddingLeft: 'STACK_PADDING_LEFT',
+  counterAxisSpacing: 'STACK_COUNTER_SPACING',
   paddingTop: 'STACK_PADDING_TOP',
   paddingRight: 'STACK_PADDING_RIGHT',
   paddingBottom: 'STACK_PADDING_BOTTOM',
-  counterAxisSpacing: 'STACK_COUNTER_SPACING',
-  gridRowGap: 'GRID_ROW_GAP',
-  gridColumnGap: 'GRID_COLUMN_GAP',
-  text: 'TEXT_DATA',
-  visible: 'VISIBLE',
-  opacity: 'OPACITY',
-  width: 'WIDTH',
-  height: 'HEIGHT',
-  minWidth: 'MIN_WIDTH',
-  maxWidth: 'MAX_WIDTH',
-  minHeight: 'MIN_HEIGHT',
-  maxHeight: 'MAX_HEIGHT',
-  x: 'X_POSITION',
-  y: 'Y_POSITION',
-  rotation: 'ROTATION',
-  fontSize: 'FONT_SIZE',
-  letterSpacing: 'LETTER_SPACING',
-  lineHeight: 'LINE_HEIGHT',
-  fontFamily: 'FONT_FAMILY'
+  paddingLeft: 'STACK_PADDING_LEFT',
+  topLeftRadius: 'RECTANGLE_TOP_LEFT_CORNER_RADIUS',
+  topRightRadius: 'RECTANGLE_TOP_RIGHT_CORNER_RADIUS',
+  bottomLeftRadius: 'RECTANGLE_BOTTOM_LEFT_CORNER_RADIUS',
+  bottomRightRadius: 'RECTANGLE_BOTTOM_RIGHT_CORNER_RADIUS'
 }
 
-export const VARIABLE_BINDING_FIELDS_INVERSE: Record<string, string> = Object.fromEntries(
-  Object.entries(VARIABLE_BINDING_FIELDS).map(([field, kiwiField]) => [kiwiField, field])
+/** The name records give each of those fields. */
+export const VARIABLE_BINDING_FIELDS: Record<string, string> = Object.fromEntries(
+  BOUND_FIELDS.map((field) => [field, RENAMED[field] ?? constantCase(field)])
 )
 
-/** Where an effect keeps each bound part in a `.fig` file. */
-const EFFECT_VARIABLE_KEYS = {
+export const VARIABLE_BINDING_FIELDS_INVERSE: Record<string, string> =
+  invert(VARIABLE_BINDING_FIELDS)
+
+const NUMERIC_FIELDS = BOUND_FIELDS.filter(isNumericVariableBindingField)
+
+/** The field of a record's effect that names the variable each part is bound to. */
+export const EFFECT_VARIABLE_KEYS = {
   color: 'colorVar',
   radius: 'radiusVar',
   spread: 'spreadVar',
@@ -69,214 +92,71 @@ const EFFECT_VARIABLE_KEYS = {
   offsetY: 'yVar'
 } as const satisfies Record<EffectBindingProperty, keyof KiwiEffect>
 
-/** An effect's parts with the variable data each carries in a `.fig` file, if any. */
+/** Each part of a record's effect with what binds it, if anything does. */
 export function effectVariableFields(
   effect: KiwiEffect
 ): Array<[EffectBindingProperty, VariableAliasData | undefined]> {
-  return EFFECT_BINDING_PROPERTIES.map((property) => [
-    property,
-    effect[EFFECT_VARIABLE_KEYS[property]]
-  ])
+  return EFFECT_BINDING_PROPERTIES.map((part) => [part, effect[EFFECT_VARIABLE_KEYS[part]]])
 }
 
-/**
- * A `.fig` effect with the variables the layer binds its parts to, as Figma writes a bound shadow:
- * an alias in `colorVar`, `radiusVar`, `spreadVar`, `xVar` or `yVar`.
- */
-export function effectWithVariableBindings(
-  graph: SceneGraph,
-  node: SceneNode,
-  index: number,
-  effect: KiwiEffect,
-  ids?: ReadonlyMap<string, GUID>
-): KiwiEffect {
-  const bound: KiwiEffect = { ...effect }
-  for (const property of EFFECT_BINDING_PROPERTIES) {
-    const variableId = node.boundVariables[effectBindingField(index, property)]
-    const variable = variableId ? graph.variables.get(variableId) : undefined
-    if (!variableId || !variable) continue
-    bound[EFFECT_VARIABLE_KEYS[property]] = {
-      dataType: 'ALIAS',
-      resolvedDataType: variable.type,
-      value: { alias: variableAlias(graph, variableId, ids) }
-    }
-  }
-  return bound
+interface ConsumptionMap {
+  entries?: VariableConsumptionEntry[]
 }
 
+/** A record, or a part of one, that may bind its fields to variables. */
 export interface VariableConsumptionSource extends Record<string, unknown> {
-  variableConsumptionMap?: { entries?: VariableConsumptionEntry[] }
+  variableConsumptionMap?: ConsumptionMap
   parameterConsumptionMap?: unknown
 }
 
-/** Modern parameter entries follow legacy entries and can explicitly clear them. */
-/**
- * A bound opacity is authored as a percentage and stored as a unit fraction, so every
- * conversion between the two forms goes through this factor.
- */
-const OPACITY_UNIT_PER_PERCENT = 0.01
-
-/** Only an alias or an expression carries a variable reference worth resolving. */
+/** Whether an entry names a variable, rather than holding a value or clearing the field. */
 export function referencesVariable(dataType: string | undefined): boolean {
   return dataType === 'ALIAS' || dataType === 'EXPRESSION'
 }
 
+/**
+ * What binds a record's fields, one entry per field. Figma has two maps for them, and an entry
+ * of the newer one wins, also when it only clears the field. Entries naming no field come first.
+ */
 export function variableConsumptionEntries(
   node: VariableConsumptionSource
 ): VariableConsumptionEntry[] {
-  const parameters = node.parameterConsumptionMap as
-    | { entries?: VariableConsumptionEntry[] }
-    | undefined
-  const fields = new Map<string, VariableConsumptionEntry>()
-  const unkeyed: VariableConsumptionEntry[] = []
-  for (const entry of [
-    ...(node.variableConsumptionMap?.entries ?? []),
-    ...(parameters?.entries ?? [])
-  ]) {
-    if (entry.variableField) fields.set(entry.variableField, entry)
-    else unkeyed.push(entry)
+  const older = node.variableConsumptionMap?.entries ?? []
+  const newer = (node.parameterConsumptionMap as ConsumptionMap | undefined)?.entries ?? []
+  if (older.length + newer.length === 0) return []
+  const unnamed: VariableConsumptionEntry[] = []
+  const byField = new Map<string, VariableConsumptionEntry>()
+  for (const entry of older.concat(newer)) {
+    if (entry.variableField) byField.set(entry.variableField, entry)
+    else unnamed.push(entry)
   }
-  return [...unkeyed, ...fields.values()]
+  return unnamed.concat(...byField.values())
 }
 
+/** The map of a record changed by `patch`, in Figma's newer field; nothing if it binds nothing. */
 export function mergeVariableConsumptionMaps(
   base: VariableConsumptionSource,
   patch: VariableConsumptionSource
 ): Record<string, unknown> {
-  const incoming = variableConsumptionEntries(patch)
-  if (incoming.length === 0) return {}
-  const entries: VariableConsumptionEntry[] = []
-  for (const entry of [...variableConsumptionEntries(base), ...incoming]) {
-    const index = entry.variableField
-      ? entries.findIndex((previous) => previous.variableField === entry.variableField)
-      : -1
-    if (index < 0) entries.push(cloneRecord(entry))
-    else entries[index] = cloneRecord(entry)
-  }
-  // VariableDataMap carries nothing but its entries, so the merged list is the whole map.
-  return { parameterConsumptionMap: { entries } }
+  const changes = variableConsumptionEntries(patch)
+  if (changes.length === 0) return {}
+  // An entry naming no field takes no other's place, so it stands for itself.
+  const merged = new Map(
+    [...variableConsumptionEntries(base), ...changes].map((entry) => [
+      entry.variableField || entry,
+      entry
+    ])
+  )
+  return { parameterConsumptionMap: { entries: [...merged.values()].map(cloneRecord) } }
 }
 
-/**
- * How a record names a variable it uses, as Figma writes it: a library variable by its key,
- * even where the file holds a copy of it, and a local one by its record.
- */
-export function variableAlias(
-  graph: SceneGraph,
-  variableId: string,
-  ids?: ReadonlyMap<string, GUID>
-): { guid: GUID } | { assetRef: { key: string; version?: string } } {
-  const variable = graph.variables.get(variableId)
-  if (variable?.key) {
-    return {
-      assetRef: { key: variable.key, ...(variable.version ? { version: variable.version } : {}) }
-    }
-  }
-  return { guid: ids?.get(variableId) ?? stringToGuid(variableId) }
-}
+/** A variable holds an opacity in percent, and a layer as a fraction of 1. */
+const PERCENT = 0.01
 
-export function variableBindingEntry(
-  field: string,
-  variableId: string | undefined,
-  graph: SceneGraph,
-  ids?: Map<string, GUID>,
-  multiplier = 1,
-  expression = false
-): VariableConsumptionEntry | undefined {
-  const variableField = VARIABLE_BINDING_FIELDS[field]
-  if (!variableField) return undefined
-  if (!variableId) return { variableField }
-  const variable = graph.variables.get(variableId)
-  if (!variable) throw new Error(`Missing bound variable ${variableId}`)
-  if (!Number.isFinite(multiplier)) throw new Error('Non-finite variable binding multiplier')
-  const alias = {
-    dataType: 'ALIAS',
-    resolvedDataType: variable.type,
-    value: { alias: variableAlias(graph, variableId, ids) }
-  }
-  // Figma's layer panel tests a variable bound to visibility with IS_TRUTHY, and writes a number
-  // or boolean bound to text content as STRINGIFY.
-  let conversion: 'IS_TRUTHY' | 'STRINGIFY' | undefined
-  if (variableField === 'VISIBLE') conversion = 'IS_TRUTHY'
-  else if (variableField === 'TEXT_DATA' && variable.type !== 'STRING') conversion = 'STRINGIFY'
-  if (conversion) {
-    return {
-      variableField,
-      variableData: {
-        dataType: 'EXPRESSION',
-        resolvedDataType: conversion === 'IS_TRUTHY' ? 'BOOLEAN' : 'STRING',
-        value: {
-          expressionValue: { expressionFunction: conversion, expressionArguments: [alias] }
-        }
-      }
-    }
-  }
-  if (variable.type !== 'FLOAT' || (!expression && multiplier === 1))
-    return { variableField, variableData: alias }
-  return {
-    variableField,
-    variableData: {
-      dataType: 'EXPRESSION',
-      resolvedDataType: 'FLOAT',
-      value: {
-        expressionValue: {
-          expressionFunction: 'MULTIPLY',
-          expressionArguments: [
-            { dataType: 'FLOAT', resolvedDataType: 'FLOAT', value: { floatValue: multiplier } },
-            alias
-          ]
-        }
-      }
-    }
-  }
-}
-
-function numericBindingUnit(field: string, distanceScale: number): number {
-  if (field === 'opacity') return OPACITY_UNIT_PER_PERCENT
-  if (field === 'rotation') return 1
-  return distanceScale
-}
-
-export function overrideVariableBindingEntry(
-  field: string,
-  target: SceneNode,
-  owner: SceneNode,
-  graph: SceneGraph,
-  ids?: Map<string, GUID>
-): VariableConsumptionEntry | undefined {
-  const units = numericBindingUnit(field, owner.componentScale)
-  const multiplier =
-    target.variableBindingScales[field] === undefined
-      ? 1
-      : target.variableBindingScales[field] / units
-  return variableBindingEntry(field, target.boundVariables[field], graph, ids, multiplier)
-}
-
-export function exportedVariableConsumptionEntries(
-  node: SceneNode,
-  graph: SceneGraph,
-  ids?: Map<string, GUID>
-): VariableConsumptionEntry[] {
-  const fields = new Set(Object.keys(node.boundVariables))
-  for (const entry of variableConsumptionEntries(effectiveFigmaRawNodeFields(node))) {
-    if (!referencesVariable(entry.variableData?.dataType)) continue
-    const field = entry.variableField && VARIABLE_BINDING_FIELDS_INVERSE[entry.variableField]
-    if (field) fields.add(field)
-  }
-  return [...fields].flatMap((field) => {
-    const multiplier =
-      (node.variableBindingScales[field] ?? 1) /
-      (field === 'opacity' ? OPACITY_UNIT_PER_PERCENT : 1)
-    const entry = variableBindingEntry(
-      field,
-      node.boundVariables[field],
-      graph,
-      ids,
-      multiplier,
-      node.type === 'INSTANCE' && node.componentScale !== 1
-    )
-    return entry ? [entry] : []
-  })
+/** What a variable's number is multiplied by to set a field, where lengths are scaled. */
+export function numericBindingUnit(field: string, distanceScale: number): number {
+  if (field === 'opacity') return PERCENT
+  return field === 'rotation' ? 1 : distanceScale
 }
 
 export interface ResolvedVariableConsumption {
@@ -285,65 +165,66 @@ export interface ResolvedVariableConsumption {
   multiplier: number
 }
 
-export function resolveVariableConsumptionEntry(
-  entry: VariableConsumptionEntry
-): ResolvedVariableConsumption | undefined {
-  const field = entry.variableField
-    ? VARIABLE_BINDING_FIELDS_INVERSE[entry.variableField]
-    : undefined
+/** The layer's field an entry binds, to what variable, or undefined if it binds none. */
+export function resolveVariableConsumptionEntry({
+  variableField,
+  variableData
+}: VariableConsumptionEntry): ResolvedVariableConsumption | undefined {
+  const field =
+    variableField && (VARIABLE_BINDING_FIELDS_INVERSE[variableField] as string | undefined)
   if (!field) return undefined
-  const expression = linearVariableExpression(entry.variableData)
-  if (entry.variableData?.value?.expressionValue && !expression?.reference)
+  const { multiplier = 1, reference } = linearVariableExpression(variableData) ?? {}
+  if (!reference && variableData?.value?.expressionValue)
     throw new Error('Variable expression must contain one alias')
-  const guid = expression?.reference?.guid
-  return guid
-    ? { field, variableId: guidToString(guid), multiplier: expression.multiplier }
-    : undefined
+  if (!reference?.guid) return undefined
+  return { field, variableId: guidToString(reference.guid), multiplier }
 }
 
+/** The factors a record itself puts on the variables of its numeric fields. */
 export function sourceVariableBindingScales(
   source: VariableConsumptionSource
 ): Record<string, number> {
   const scales: Record<string, number> = {}
   for (const entry of variableConsumptionEntries(source)) {
-    const binding = resolveVariableConsumptionEntry(entry)
-    if (binding && isNumericVariableBindingField(binding.field)) {
-      scales[binding.field] =
-        binding.multiplier * (binding.field === 'opacity' ? OPACITY_UNIT_PER_PERCENT : 1)
-    }
+    const { field, multiplier } = resolveVariableConsumptionEntry(entry) ?? {}
+    if (field && multiplier !== undefined && isNumericVariableBindingField(field))
+      scales[field] = multiplier * numericBindingUnit(field, 1)
   }
   return scales
 }
 
-/** Omit identity conversions: most unscaled scopes need only percentage opacity units. */
+/**
+ * The factors of every numeric field under a scale, for variables set there later. Without a
+ * scale there are none, as each field then has its usual unit; under one, a factor of 1 is left out.
+ */
 export function numericVariableAssignmentScales(layoutScale = 1): Record<string, number> {
   if (layoutScale === 1) return {}
-  return Object.fromEntries(
-    Object.entries(numericVariableBindingScales(VARIABLE_BINDING_FIELDS, layoutScale)).filter(
-      ([, scale]) => scale !== 1
-    )
+  const units = NUMERIC_FIELDS.map(
+    (field) => [field, numericBindingUnit(field, layoutScale)] as const
   )
+  return Object.fromEntries(units.filter(([, unit]) => unit !== 1))
 }
 
-/** Translate Figma numeric bindings into persistent scene-unit conversions. */
+/** The factors of a layer's bound numeric fields: those its record declares, or else their unit. */
 export function numericVariableBindingScales(
   bindings: Record<string, string>,
   layoutScale: number,
   declarationScales: Partial<Record<string, number>> = {}
 ): Record<string, number> {
-  const scales: Record<string, number> = {}
-  for (const field of Object.keys(bindings)) {
-    if (!isNumericVariableBindingField(field)) continue
-    scales[field] = declarationScales[field] ?? numericBindingUnit(field, layoutScale)
-  }
-  return scales
+  const fields = Object.keys(bindings).filter(isNumericVariableBindingField)
+  return Object.fromEntries(
+    fields.map((field) => [
+      field,
+      declarationScales[field] ?? numericBindingUnit(field, layoutScale)
+    ])
+  )
 }
 
+/** The change a variable's number makes to a layer, or undefined for a field that takes none. */
 export function resolvedNumericBindingUpdate(
   field: string,
   value: number
 ): Partial<SceneNode> | undefined {
-  if (field === 'opacity')
-    return { opacity: Math.max(0, Math.min(1, value * OPACITY_UNIT_PER_PERCENT)) }
+  if (field === 'opacity') return { opacity: clamp(value * PERCENT, 0, 1) }
   return isNumericVariableBindingField(field) ? { [field]: value } : undefined
 }

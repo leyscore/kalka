@@ -40,6 +40,11 @@ export function useLeftPanel() {
       return
     }
     documentPanel.value = panel
+    leaveRequested()
+  }
+
+  /** Leaves the code, the design check or the agent for the document panel shown before them. */
+  function leaveRequested(): void {
     if (isRequested(activeTab.value)) activeTab.value = 'design'
   }
 
@@ -49,5 +54,5 @@ export function useLeftPanel() {
     activeTab.value = activeTab.value === 'ai' ? 'design' : 'ai'
   }
 
-  return { activePanel, show, toggleAgent }
+  return { activePanel, leaveRequested, show, toggleAgent }
 }

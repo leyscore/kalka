@@ -22,7 +22,7 @@ type Story = StoryObj<Args>
 export const OnAnotherPage: Story = {
   async play({ args, canvasElement }) {
     const line = within(within(canvasElement).getByRole('status'))
-    await expect(line.getByText('Fern is working on “Checkout”')).toBeVisible()
+    await expect(line.getByText('Fern is busy on “Checkout”')).toBeVisible()
     await userEvent.click(line.getByRole('button', { name: 'Go to page' }))
     await expect(args.onOpen).toHaveBeenCalledOnce()
   }

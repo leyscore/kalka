@@ -7,7 +7,7 @@ import { tv } from 'tailwind-variants'
 export const folderPanel = tv({
   slots: {
     root: 'flex min-h-0 flex-1 flex-col',
-    heading: 'flex shrink-0 items-center px-4 pt-3 pb-1.5 text-[11px] font-semibold text-muted',
+    heading: 'flex min-h-10 shrink-0 items-center px-4 pt-2 text-xs font-semibold text-surface',
     refresh: '-my-1 ms-auto size-6 rounded-md',
     note: 'px-4 pb-3 text-xs leading-relaxed text-muted',
     tree: 'flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2',
@@ -15,7 +15,7 @@ export const folderPanel = tv({
     chevron: 'size-3 shrink-0 text-muted transition-transform duration-150 data-open:rotate-90',
     icon: 'size-3.5 shrink-0',
     name: 'min-w-0 flex-1 truncate data-[change=added]:text-success data-[change=conflict]:text-error data-[change=deleted]:text-error data-[change=modified]:text-primary',
-    mark: 'w-3 shrink-0 text-center font-mono text-[11px] font-semibold data-[change=added]:text-success data-[change=conflict]:text-error data-[change=deleted]:text-error data-[change=modified]:text-primary',
+    mark: 'w-3 shrink-0 text-center font-mono text-2xs font-semibold data-[change=added]:text-success data-[change=conflict]:text-error data-[change=deleted]:text-error data-[change=modified]:text-primary',
     dot: 'size-1.5 shrink-0 rounded-full bg-primary',
     selected: 'text-row-selected-text'
   },
@@ -52,9 +52,9 @@ export const folderFileView = tv({
   slots: {
     root: 'absolute inset-0 z-20 flex flex-col overflow-hidden bg-panel',
     editor:
-      'min-h-0 flex-1 resize-none bg-transparent p-5 font-mono text-[13px] leading-relaxed text-surface outline-none',
+      'min-h-0 flex-1 resize-none bg-transparent p-5 font-mono text-sm leading-relaxed text-surface outline-none',
     preview:
-      'min-h-0 flex-1 overflow-y-auto px-8 py-6 text-[13px] leading-relaxed text-surface *:mx-auto *:max-w-[720px]',
+      'min-h-0 flex-1 overflow-y-auto px-8 py-6 text-sm leading-relaxed text-surface *:mx-auto *:max-w-[720px]',
     picture: 'grid min-h-0 flex-1 place-items-center overflow-auto p-6',
     image: 'max-h-full max-w-full object-contain',
     note: 'm-auto px-6 text-center text-xs text-muted'
@@ -71,6 +71,24 @@ export const folderFileBar = tv({
   }
 })
 
+/** The versions kept beside the file: who made each and when, a press away from seeing it again. */
+export const versionList = tv({
+  slots: {
+    form: 'flex shrink-0 flex-col gap-2 border-b border-hairline px-4 pt-1 pb-4 mb-2',
+    hint: 'text-2xs leading-relaxed text-muted',
+    list: 'scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-3',
+    row: 'group/version relative flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-hover',
+    face: 'size-4 shrink-0 text-muted',
+    open: 'flex min-w-0 flex-1 cursor-pointer flex-col text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-1 focus-visible:after:ring-panel-focus',
+    subject: 'truncate text-xs font-medium text-surface',
+    detail: 'truncate text-2xs text-muted',
+    /** Above the row's own press; Compare waits for the pointer, Restore stays in sight. */
+    action: 'relative z-10 shrink-0 text-muted',
+    quiet:
+      'relative z-10 shrink-0 text-muted opacity-0 group-hover/version:opacity-100 focus-visible:opacity-100'
+  }
+})
+
 /** The versions as a timeline: a point for each on one line, the latest filled. */
 export const versionTimeline = tv({
   slots: {
@@ -79,6 +97,6 @@ export const versionTimeline = tv({
     point:
       'absolute top-1 left-0 size-2.5 rounded-full border-[1.5px] border-accent bg-panel data-latest:bg-accent',
     subject: 'truncate text-xs text-surface',
-    detail: 'truncate text-[11px] text-muted'
+    detail: 'truncate text-2xs text-muted'
   }
 })

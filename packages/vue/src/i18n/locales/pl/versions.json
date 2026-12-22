@@ -1,11 +1,8 @@
 {
   "count": "{count} wersje",
-  "countOne": "1 wersja",
   "countLabel": "Ile wersji pisze agent",
   "countHint": "Pisane obok siebie, każda w innym kierunku. Zostawiasz tę, która ci się podoba.",
-  "statesItem": "Stany: pusty, ładowanie, błąd, długi tekst",
-  "statesHint": "Najpierw zaznacz ekran",
-  "placeholder": "Opisz, czego chcesz: {count} wersje powstaną obok siebie",
+  "placeholder": "Opisz, co ma powstać w {count} wersjach",
   "makeThree": "Zrób 3 wersje tego",
   "makeStates": "Utwórz jego stany: pusty, ładowanie, błąd, długi tekst",
   "versionName": "Wersja {letter} ({look})",
@@ -39,5 +36,12 @@
   "decisionTitle": "Wersje „{request}”",
   "decisionOriginal": "{name} (poprzedni ekran)",
   "decisionKeptAll": "Zostawiono wszystkie wersje do dalszej pracy.",
-  "handedBack": "Dalej: {names}"
+  "handedBack": "Dalej: {names}",
+  "states": "Stany",
+  "statesBeside": "Powstają obok ekranu",
+  "statesAll": "Wszystkie cztery",
+  "stateEmptyHint": "Nie ma jeszcze nic do pokazania",
+  "stateLoadingHint": "Treść już się ładuje",
+  "stateErrorHint": "Coś poszło nie tak",
+  "stateLongTextHint": "Bardzo długie nazwy i tytuły"
 }

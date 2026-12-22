@@ -1,106 +1,130 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+
+import { getNodeOrThrow } from '#core-tests/helpers/assert'
+import { doAndUndo } from '#core-tests/helpers/stage'
+import { addVariables } from '#core-tests/helpers/variables'
 
 import { createEditor } from '@kalka/core/editor'
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { serializeSceneGraph, deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
+import { deserializeSceneGraph, serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 
-function setup(importedInstance = false) {
+/**
+ * A row around a square of 5, drawn at a quarter of its size: its padding is a quarter of what
+ * its variable says, which it takes from another one.
+ */
+function quarterRow(type: 'FRAME' | 'INSTANCE' = 'FRAME') {
   const graph = new SceneGraph()
-  const collection = graph.createCollection('Spacing')
-  const variable = graph.createVariable('Padding', 'FLOAT', collection.id, 10)
-  const alias = graph.createVariable('Alias', 'FLOAT', collection.id, { aliasId: variable.id })
-  const frame = graph.createNode(importedInstance ? 'INSTANCE' : 'FRAME', graph.getPages()[0].id, {
+  const page = graph.getPages()[0].id
+  addVariables({ graph }, 'Spacing', ['Wide', 'Wider'], {
+    Space: [10, 40],
+    Padding: [{ aliasId: 'Space' }, { aliasId: 'Space' }]
+  })
+  const row = graph.createNode(type, page, {
     layoutMode: 'HORIZONTAL',
     primaryAxisSizing: 'HUG',
     counterAxisSizing: 'HUG',
     paddingLeft: 2.5,
-    boundVariables: { paddingLeft: alias.id },
+    boundVariables: { paddingLeft: 'Padding' },
     variableBindingScales: { paddingLeft: 0.25 }
   })
-  if (importedInstance) graph.setNodeFieldsRaw(frame.id, { source: { ...frame.source, format: 'fig' } })
-  const child = graph.createNode('RECTANGLE', frame.id, { width: 5, height: 5 })
-  return { graph, collection, variable, alias, frame, child, editor: createEditor({ graph }) }
-}
-
-test('token edits through aliases reflow scaled layout and undo without changing binding units', () => {
-  const { editor, collection, variable, frame, child } = setup()
-  editor.updateVariableValue(variable.id, collection.defaultModeId, 20)
-  expect(frame.paddingLeft).toBe(5)
-  expect(child.x).toBe(5)
-  expect(frame.width).toBe(10)
-  editor.undo.undo()
-  expect(frame.paddingLeft).toBe(2.5)
-  expect(child.x).toBe(2.5)
-  editor.undo.redo()
-  expect(frame.paddingLeft).toBe(5)
-  expect(frame.variableBindingScales).toEqual({ paddingLeft: 0.25 })
-})
-
-test('a binding edit recomputes the saved Hug size of a placed instance root', () => {
-  const { editor, variable, collection, frame, child } = setup(true)
-  editor.updateVariableValue(variable.id, collection.defaultModeId, 20)
-  expect(frame.width).toBe(10)
-  expect(child.x).toBe(5)
-  editor.undo.undo()
-  expect(frame.width).toBe(7.5)
-  expect(child.x).toBe(2.5)
-})
-
-test('active and inherited explicit modes use the same numeric conversion', () => {
-  const { graph, editor, collection, variable, frame, child } = setup()
-  graph.addMode(collection.id, 'alternate', 'Alternate')
-  editor.updateVariableValue(variable.id, 'alternate', 40)
-  expect(frame.paddingLeft).toBe(2.5)
-  editor.setActiveMode(collection.id, 'alternate')
-  expect(frame.paddingLeft).toBe(10)
-  editor.updateNodeWithUndo(graph.getPages()[0].id, {
-    variableModes: { [collection.id]: collection.defaultModeId }
-  })
-  expect(frame.paddingLeft).toBe(2.5)
-  expect(child.x).toBe(2.5)
-  editor.undo.undo()
-  expect(frame.paddingLeft).toBe(10)
-})
-
-test('portable graph transfer retains conversions and accepts older snapshots', () => {
-  const { graph, frame, variable, collection } = setup()
-  graph.updateNode(frame.id, { variableAssignmentScales: { paddingLeft: 0.5 } })
-  const data = structuredClone(serializeSceneGraph(graph))
-  const restored = deserializeSceneGraph(data)
-  createEditor({ graph: restored }).updateVariableValue(variable.id, collection.defaultModeId, 20)
-  expect(restored.getNode(frame.id)?.paddingLeft).toBe(5)
-  expect(graph.getNode(frame.id)?.paddingLeft).toBe(2.5)
-  createEditor({ graph: restored }).bindVariable(frame.id, 'paddingLeft', variable.id)
-  expect(restored.getNode(frame.id)?.paddingLeft).toBe(10)
-  for (const [, node] of data.nodes) {
-    Reflect.deleteProperty(node, 'variableBindingScales')
-    Reflect.deleteProperty(node, 'variableAssignmentScales')
+  const square = graph.createNode('RECTANGLE', row.id, { width: 5, height: 5 })
+  const editor = createEditor({ graph })
+  return {
+    editor,
+    graph,
+    page,
+    row,
+    setSpace: (value: number) => editor.updateVariableValue('Space', 'Wide', value),
+    /** The padding, where that puts the square, and the width that leaves the row. */
+    look: () => [row.paddingLeft, square.x, row.width]
   }
-  const legacy = deserializeSceneGraph(data)
-  expect(legacy.getNode(frame.id)?.variableBindingScales).toEqual({})
-  expect(legacy.getNode(frame.id)?.variableAssignmentScales).toEqual({})
+}
+const paddingIn = (graph: SceneGraph, id: string) => getNodeOrThrow(graph, id).paddingLeft
+
+describe('a layer that takes a part of what its variable says', () => {
+  test('is laid out again with that part, both ways', () => {
+    const { editor, row, look, setSpace } = quarterRow()
+    setSpace(20)
+    expect(look()).toEqual([5, 5, 10])
+    editor.undoAction()
+    expect(look()).toEqual([2.5, 2.5, 7.5])
+    editor.redoAction()
+    expect(look()).toEqual([5, 5, 10])
+    expect(row.variableBindingScales).toEqual({ paddingLeft: 0.25 })
+  })
+
+  test('does so as an instance read from a .fig file, whose size was saved', () => {
+    const { editor, graph, row, look, setSpace } = quarterRow('INSTANCE')
+    graph.setNodeFieldsRaw(row.id, { source: { ...row.source, format: 'fig' } })
+    setSpace(20)
+    expect(look()).toEqual([5, 5, 10])
+    editor.undoAction()
+    expect(look()).toEqual([2.5, 2.5, 7.5])
+  })
+
+  test('does so in the mode shown, and in the mode set on its page', () => {
+    const { editor, page, look } = quarterRow()
+    editor.setActiveMode('Spacing', 'Wider')
+    expect(look()).toEqual([10, 10, 15])
+    const setMode = () =>
+      editor.updateNodeWithUndo(page, { variableModes: { Spacing: 'Wide' } }, 'Set mode')
+    expect(doAndUndo(editor, look, setMode)).toEqual([2.5, 2.5, 7.5])
+  })
 })
 
-test('clones isolate conversion metadata and unbinding undo restores it', () => {
-  const { graph, editor, frame, alias, collection, variable } = setup()
-  graph.setNodeFieldsRaw(frame.id, { variableAssignmentScales: { paddingLeft: 0.5 } })
-  const clone = graph.cloneTree(frame.id, graph.getPages()[0].id)
-  if (!clone) throw new Error('Missing clone')
-  expect(clone.variableAssignmentScales).not.toBe(frame.variableAssignmentScales)
-  expect(clone.variableBindingScales).not.toBe(frame.variableBindingScales)
-  graph.setNodeFieldsRaw(clone.id, {
-    variableAssignmentScales: { ...clone.variableAssignmentScales, paddingLeft: 0.75 },
-    variableBindingScales: { ...clone.variableBindingScales, paddingLeft: 0.5 }
+test('a copy has a part of its own', () => {
+  const { graph, page, row, setSpace } = quarterRow()
+  const scales = (assigned: number, bound: number) => ({
+    variableAssignmentScales: { paddingLeft: assigned },
+    variableBindingScales: { paddingLeft: bound }
   })
-  expect(frame.variableAssignmentScales.paddingLeft).toBe(0.5)
-  expect(frame.variableBindingScales.paddingLeft).toBe(0.25)
-  editor.unbindVariable(frame.id, 'paddingLeft')
-  expect(frame.variableBindingScales).toEqual({})
-  editor.undo.undo()
-  expect(frame.boundVariables.paddingLeft).toBe(alias.id)
-  expect(frame.variableBindingScales.paddingLeft).toBe(0.25)
-  editor.updateVariableValue(variable.id, collection.defaultModeId, 20)
-  expect(frame.paddingLeft).toBe(5)
-  expect(clone.paddingLeft).toBe(10)
+  graph.setNodeFieldsRaw(row.id, scales(0.5, 0.25))
+  const copy = graph.cloneTree(row.id, page)
+  if (!copy) throw new Error('the row was not copied')
+  expect(copy).toMatchObject(scales(0.5, 0.25))
+  graph.setNodeFieldsRaw(copy.id, scales(0.75, 0.5))
+  expect(row).toMatchObject(scales(0.5, 0.25))
+  setSpace(20)
+  expect([row.paddingLeft, copy.paddingLeft]).toEqual([5, 10])
+})
+
+test('the end of the binding ends the part too, and undo brings back both', () => {
+  const { editor, row, setSpace } = quarterRow()
+  const look = () => [row.boundVariables, row.variableBindingScales]
+  const unbound = doAndUndo(editor, look, () => editor.unbindVariable(row.id, 'paddingLeft'))
+  expect(unbound).toEqual([{}, {}])
+  editor.undoAction()
+  setSpace(20)
+  expect(row.paddingLeft).toBe(5)
+})
+
+describe('a document sent to another thread', () => {
+  function sent() {
+    const all = quarterRow()
+    all.graph.updateNode(all.row.id, { variableAssignmentScales: { paddingLeft: 0.5 } })
+    return { ...all, data: structuredClone(serializeSceneGraph(all.graph)) }
+  }
+
+  test('keeps the parts, for the bindings there are and those made again', () => {
+    const { graph, row, data } = sent()
+    const received = deserializeSceneGraph(data)
+    const editor = createEditor({ graph: received })
+    editor.updateVariableValue('Space', 'Wide', 20)
+    expect([paddingIn(received, row.id), paddingIn(graph, row.id)]).toEqual([5, 2.5])
+    editor.bindVariable(row.id, 'paddingLeft', 'Space')
+    expect(paddingIn(received, row.id)).toBe(10)
+  })
+
+  test('has none when it was written before there were any', () => {
+    const { row, data } = sent()
+    for (const [, layer] of data.nodes) {
+      Reflect.deleteProperty(layer, 'variableBindingScales')
+      Reflect.deleteProperty(layer, 'variableAssignmentScales')
+    }
+    expect(deserializeSceneGraph(data).getNode(row.id)).toMatchObject({
+      variableBindingScales: {},
+      variableAssignmentScales: {}
+    })
+  })
 })

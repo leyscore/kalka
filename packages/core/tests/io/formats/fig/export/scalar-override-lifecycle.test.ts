@@ -1,52 +1,31 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { materializeDocument, parseFigBuffer } from '@kalka/fig'
+import { at, instanceRecord, record } from '#core-tests/helpers/fig/records'
 
-const guid = (localID: number) => ({ sessionID: 1, localID })
-const records = () => [
-  { guid: guid(0), type: 'DOCUMENT' },
-  { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
-  { guid: guid(2), type: 'SYMBOL', parentIndex: { guid: guid(1), position: '!' } },
-  {
-    guid: guid(3),
-    type: 'TEXT',
-    name: 'Label',
-    fontSize: 12,
-    opacity: 1,
-    textData: { characters: 'Label' },
-    parentIndex: { guid: guid(2), position: '!' }
-  },
-  {
-    guid: guid(4),
-    type: 'INSTANCE',
-    parentIndex: { guid: guid(1), position: '"' },
-    symbolData: {
-      symbolID: guid(2),
-      symbolOverrides: [
-        { guidPath: { guids: [guid(3)] }, name: 'Custom', fontSize: 24, opacity: 0.5 }
-      ]
+import { materializeDocument } from '@kalka/fig'
+import type { SceneGraph } from '@kalka/scene-graph'
+
+import { named, reopen } from '../roundtrip/reopen'
+
+test('what an instance changes in a layer stays when it follows its component, and saved', async () => {
+  const changed = { name: 'Custom', fontSize: 24, opacity: 0.5 }
+  const label = { name: 'Label', fontSize: 12, opacity: 1, textData: { characters: 'Label' } }
+  const { graph } = materializeDocument([
+    record(1, 'DOCUMENT'),
+    record(2, 'CANVAS', {}, 1),
+    record(3, 'SYMBOL', { name: 'Button' }, 2),
+    record(4, 'TEXT', label, 3),
+    {
+      ...instanceRecord(5, 3, { symbolOverrides: [{ guidPath: at(4), ...changed }] }, 2),
+      name: 'Placed'
     }
-  }
-]
+  ])
+  const labelIn = (document: SceneGraph) => document.getChildren(named(document, 'Placed').id)[0]
+  expect(labelIn(graph)).toMatchObject(changed)
 
-test('scalar descendant claims survive synchronization and edited export', async () => {
-  const { graph, sources } = materializeDocument(records())
-  const root = graph.getNode(sources.get('1:4') ?? '')
-  if (!root) throw new Error('Missing instance')
-  const child = graph.getChildren(root.id)[0]
-  expect(child).toMatchObject({ name: 'Custom', fontSize: 24, opacity: 0.5 })
-  graph.syncInstances(root.componentId ?? '')
-  expect(child).toMatchObject({ name: 'Custom', fontSize: 24, opacity: 0.5 })
-  graph.updateNode(root.id, { x: 1 })
-  await initCodec()
-  const parsed = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
-  const reopened = materializeDocument(parsed.nodeChanges, parsed.blobs).graph
-  const restored = [...reopened.getAllNodes()].find((node) => node.type === 'INSTANCE')
-  expect(restored && reopened.getChildren(restored.id)[0]).toMatchObject({
-    name: 'Custom',
-    fontSize: 24,
-    opacity: 0.5
-  })
+  graph.syncInstances(named(graph, 'Button').id)
+  expect(labelIn(graph)).toMatchObject(changed)
+
+  graph.updateNode(named(graph, 'Placed').id, { x: 1 })
+  expect(labelIn(await reopen(graph))).toMatchObject(changed)
 })

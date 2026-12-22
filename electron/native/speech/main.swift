@@ -73,18 +73,9 @@ func transcribe(_ identifier: String, _ path: String) async throws {
   write(try await text.value.trimmingCharacters(in: .whitespacesAndNewlines))
 }
 
-let arguments = CommandLine.arguments
-guard arguments.count >= 3 else { fail("usage: kalka-speech status|prepare|transcribe <locale> [file]") }
-guard #available(macOS 26.0, *) else {
-  if arguments[1] == "status" {
-    write(#"{"available":false,"installed":false}"#)
-    exit(0)
-  }
-  fail("unsupported", code: 2)
-}
-
-let done = DispatchSemaphore(value: 0)
-Task {
+/// Does what the words after the program's name ask for.
+@available(macOS 26.0, *)
+func run(_ arguments: [String]) async {
   do {
     switch arguments[1] {
     case "status":
@@ -100,6 +91,23 @@ Task {
   } catch {
     fail("\(error)")
   }
-  done.signal()
 }
-done.wait()
+
+let arguments = CommandLine.arguments
+guard arguments.count >= 3 else { fail("usage: kalka-speech status|prepare|transcribe <locale> [file]") }
+
+// A `guard #available` at the top of a file does not reach the closures below it: only code inside
+// this block, closures included, may call what macOS 26 brought.
+if #available(macOS 26.0, *) {
+  let asked = arguments
+  let done = DispatchSemaphore(value: 0)
+  Task.detached {
+    await run(asked)
+    done.signal()
+  }
+  done.wait()
+} else if arguments[1] == "status" {
+  write(#"{"available":false,"installed":false}"#)
+} else {
+  fail("unsupported", code: 2)
+}

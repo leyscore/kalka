@@ -20,24 +20,21 @@ export { commitResizePreview } from '#vue/shared/input/resize/commit'
 export { constrainToAspectRatio } from '#vue/shared/input/resize/rect'
 export { tryStartResize } from '#vue/shared/input/resize/start'
 
-type Size = Pick<Rect, 'width' | 'height'>
-
 /**
  * Text on a path resized as Figma does it: the letters keep their size and take new places along
  * the stretched path. The outlines baked for the old places cannot follow, so they are emptied for
  * the renderer to draw again from the letters. Null for a layer that has no path to lay text on.
  */
 function pathTextChanges(
-  before: Pick<ResizeSnapshot, 'textPathData' | 'textPathBox' | 'derivedTextGlyphs' | 'strokes'>,
-  from: Size,
-  to: Size
+  before: ResizeSnapshot,
+  to: Pick<Rect, 'width' | 'height'>
 ): Partial<SceneNode> | null {
   const { textPathData, textPathBox, derivedTextGlyphs } = before
   if (!textPathData || !textPathBox || !derivedTextGlyphs?.length) return null
-  if (from.width <= 0 || from.height <= 0) return null
+  if (before.width <= 0 || before.height <= 0) return null
   const layout = calibratePathTextLayout(derivedTextGlyphs, textPathData, textPathBox)
   if (!layout) return null
-  const [scaleX, scaleY] = [to.width / from.width, to.height / from.height]
+  const [scaleX, scaleY] = [to.width / before.width, to.height / before.height]
   const stretched = {
     x: textPathBox.x * scaleX,
     y: textPathBox.y * scaleY,
@@ -56,33 +53,27 @@ function pathTextChanges(
 }
 
 /** The resized layer's own changes: its box, and what is drawn inside it stretched to fit. */
-function layerChanges(d: DragResize, rect: Rect): Partial<SceneNode> {
-  const before = {
-    vectorNetwork: d.origVectorNetwork,
-    fillGeometry: d.origFillGeometry,
-    strokeGeometry: d.origStrokeGeometry,
-    derivedTextGlyphs: d.origDerivedTextGlyphs,
-    strokes: d.origStrokes,
-    textPathData: d.origTextPathData,
-    textPathBox: d.origTextPathBox
-  }
-  const { width, height } = d.origRect
+function layerChanges({ before }: DragResize, rect: Rect): Partial<SceneNode> {
   return {
     ...rect,
-    ...scaledGeometryChanges(before, width, height, rect.width, rect.height),
-    ...pathTextChanges(before, d.origRect, rect)
+    ...scaledGeometryChanges(before, before.width, before.height, rect.width, rect.height),
+    ...pathTextChanges(before, rect)
   }
 }
 
 /** Places the layers inside by their constraints, from where they were at the press. */
 function placeDescendants(d: DragResize, rect: Rect, editor: Editor) {
-  const { origChildren, origRect, nodeId } = d
-  if (!origChildren || origRect.width <= 0 || origRect.height <= 0) return
-  const placed = computeConstrainedResizeChanges(editor.graph, nodeId, origRect, rect, origChildren)
+  const { inside, before, nodeId } = d
+  if (!inside || before.width <= 0 || before.height <= 0) return
+  const placed = computeConstrainedResizeChanges(editor.graph, nodeId, before, rect, inside)
   for (const [id, changes] of placed) {
-    const before = origChildren.get(id)
-    const { width = before?.width ?? 0, height = before?.height ?? 0 } = changes
-    const reflowed = before && pathTextChanges(before, before, { width, height })
+    const layer = inside.get(id)
+    const reflowed =
+      layer &&
+      pathTextChanges(layer, {
+        width: changes.width ?? layer.width,
+        height: changes.height ?? layer.height
+      })
     editor.graph.updateNodePreview(id, { ...changes, ...reflowed })
     editor.renderer?.invalidateVectorPath(id)
   }
@@ -99,12 +90,16 @@ export function applyResize(
 ) {
   // A drag kept in a Vue ref would put its proxies in the document, which cannot be copied.
   const d = toRaw(drag)
-  const { nodeId, handle } = d
-  const dragged = calculateResizeRect(handle, d.origRect, cx - d.startX, cy - d.startY, constrain)
+  const { nodeId, handle, start, before } = d
+  const dragged = calculateResizeRect(
+    handle,
+    before,
+    { x: cx - start.x, y: cy - start.y },
+    constrain
+  )
   const rect = constrain
     ? dragged
     : snapMovingEdges(d, nodeId, handle, dragged, editor, disableSnapping)
-  d.appliedRect = { ...rect }
 
   const changes = layerChanges(d, rect)
   editor.graph.updateNodePreview(nodeId, changes)

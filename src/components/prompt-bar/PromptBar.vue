@@ -10,7 +10,7 @@ import { dictationLevel } from '@/app/ai/dictation/level'
 import { localSpeech } from '@/app/ai/dictation/local/state'
 import type { DictationFailure } from '@/app/ai/dictation/types'
 import { useDictation } from '@/app/ai/dictation/use'
-import { runAgentName } from '@/app/ai/tools/run'
+import { leadAgentName } from '@/app/ai/tools/run'
 import { useEditorStore } from '@/app/editor/active-store'
 import { namedAgentColor } from '@/app/presence/registry'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
@@ -38,7 +38,7 @@ const input = ref('')
 const { triggerResize } = useTextareaAutosize({ element: textarea, input })
 
 // The agent the chat shows for this document, so it looks the same here.
-const creatureSeed = computed(() => runAgentName(store) ?? ai.value.designAgent)
+const creatureSeed = computed(() => leadAgentName(store))
 const creatureColor = computed(() => colorToCSS(namedAgentColor(store, creatureSeed.value)))
 
 let dictationBase = { before: '', after: '' }
@@ -72,6 +72,8 @@ const notice = computed<{ kind: 'problem' | 'status'; text: string } | null>(() 
   switch (problem.value) {
     case 'unavailable':
       return { kind: 'problem', text: ai.value.dictationUnavailable }
+    case 'key':
+      return { kind: 'problem', text: ai.value.dictationKeyRefused }
     case 'denied':
       return { kind: 'problem', text: ai.value.dictationDenied }
     case 'no-speech':
@@ -156,6 +158,7 @@ function handleKeydown(event: KeyboardEvent): void {
 }
 
 defineExpose({
+  dictate: startDictation,
   focus: () => textarea.value?.focus(),
   /** What has been typed so far, for a caller that takes the draft elsewhere. */
   draft: () => input.value

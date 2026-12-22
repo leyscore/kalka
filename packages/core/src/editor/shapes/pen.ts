@@ -1,132 +1,110 @@
-import type { SceneNode, VectorNetwork, VectorRegion, VectorSegment } from '@kalka/scene-graph'
+import type { VectorSegment } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import { BLACK } from '#core/constants'
+import type { PenPath } from '#core/editor/state/types'
 import type { EditorContext } from '#core/editor/types'
-import { computeAccurateBounds } from '#core/vector'
+
+import { createDrawnPath, DRAWN_STROKE, type CreateShape } from './draw-path'
 
 export interface PenDragOptions {
+  /** Leave the point's other handle where it is, as Option/Alt does. */
   keepOpposite?: boolean
+  /** Keep the dragged handle in line with the other one, whatever its length. */
   constrainToOpposite?: boolean
   oppositeTangent?: Vector | null
 }
 
-type CreateShape = (
-  type: 'VECTOR',
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  parentId?: string
-) => string
+const noTangent = (): Vector => ({ x: 0, y: 0 })
 
-const PEN_DEFAULT_STROKE: SceneNode['strokes'][number] = {
-  type: 'SOLID',
-  color: BLACK,
-  weight: 2,
-  opacity: 1,
-  visible: true,
-  align: 'CENTER'
+/** The part of a handle's drag that lies in line with the opposite handle, beyond the point. */
+function inLineWith(opposite: Vector, handle: Vector): Vector {
+  const length = Math.hypot(opposite.x, opposite.y)
+  if (length <= 1e-6) return handle
+  const towards = { x: -opposite.x / length, y: -opposite.y / length }
+  const reach = Math.max(0, handle.x * towards.x + handle.y * towards.y)
+  return { x: towards.x * reach, y: towards.y * reach }
 }
 
-function projectTangentToAxis(active: Vector, opposite: Vector): Vector {
-  const axis = { x: -opposite.x, y: -opposite.y }
-  const axisLen = Math.hypot(axis.x, axis.y)
-  if (axisLen <= 1e-6) return active
-  const dir = { x: axis.x / axisLen, y: axis.y / axisLen }
-  const len = Math.max(0, active.x * dir.x + active.y * dir.y)
-  return { x: dir.x * len, y: dir.y * len }
-}
+/** Whether the pointer is down on the path's first point, about to close it. */
+const isClosing = (path: PenPath) => !!path.pendingClose && path.vertices.length > 2
 
-function applyAnchorTangent(
-  tangent: Vector,
-  isClosing: boolean,
-  firstSeg: VectorSegment | undefined,
-  lastSeg: VectorSegment | undefined
-): void {
-  if (isClosing) {
-    if (!firstSeg) return
-    if (firstSeg.start === 0) firstSeg.tangentStart = { x: tangent.x, y: tangent.y }
-    else if (firstSeg.end === 0) firstSeg.tangentEnd = { x: tangent.x, y: tangent.y }
+/** The point being placed or dragged: the last one, or the first when closing the path on it. */
+const anchorOf = (path: PenPath) => path.vertices[isClosing(path) ? 0 : path.vertices.length - 1]
+
+/** Gives the handle to the end of the drawn segment that meets the point being dragged. */
+function setDrawnHandle(path: PenPath, handle: Vector) {
+  if (!isClosing(path)) {
+    const last = path.segments.at(-1)
+    if (last) last.tangentEnd = { ...handle }
     return
   }
-  if (lastSeg) {
-    lastSeg.tangentEnd = { x: tangent.x, y: tangent.y }
-  }
+  const first: VectorSegment | undefined = path.segments.at(0)
+  if (first?.start === 0) first.tangentStart = { ...handle }
+  else if (first?.end === 0) first.tangentEnd = { ...handle }
 }
 
+/** The pen: points placed one by one, each bent by dragging before the pointer lifts. */
 export function createPenActions(ctx: EditorContext, createShape: CreateShape) {
-  function penAddVertex(x: number, y: number) {
-    if (!ctx.state.penState) {
-      ctx.state.penState = {
-        vertices: [{ x, y }],
-        segments: [],
-        dragTangent: null,
-        oppositeDragTangent: null,
-        pendingClose: false,
-        closingToFirst: false
-      }
-      ctx.requestRender()
-      return
-    }
-
-    const ps = ctx.state.penState
-    const prevIdx = ps.vertices.length - 1
-
-    ps.vertices.push({ x, y })
-    const newIdx = ps.vertices.length - 1
-    ps.segments.push({
-      start: prevIdx,
-      end: newIdx,
-      tangentStart: ps.dragTangent ?? { x: 0, y: 0 },
-      tangentEnd: { x: 0, y: 0 }
-    })
-    ps.dragTangent = null
-    ps.oppositeDragTangent = null
-    ps.pendingClose = false
+  /** Changes the path being drawn, if there is one. */
+  function changePath(change: (path: PenPath) => void) {
+    const path = ctx.state.penState
+    if (!path) return
+    change(path)
     ctx.requestRender()
   }
 
-  function penSetDragTangent(tx: number, ty: number, options?: PenDragOptions) {
-    if (!ctx.state.penState) return
-    const ps = ctx.state.penState
-    let active = { x: tx, y: ty }
-    const isClosing = !!ps.pendingClose && ps.vertices.length > 2
-    const anchorIndex = isClosing ? 0 : ps.vertices.length - 1
-    const lastSeg = ps.segments.length > 0 ? ps.segments[ps.segments.length - 1] : undefined
-    const firstSeg = ps.segments.length > 0 ? ps.segments[0] : undefined
-    const opposite =
-      options?.oppositeTangent ??
-      ps.oppositeDragTangent ??
-      (lastSeg ? lastSeg.tangentEnd : { x: -tx, y: -ty })
+  function leavePath() {
+    ctx.state.penState = null
+    ctx.state.penCursorX = null
+    ctx.state.penCursorY = null
+  }
 
-    if (options?.constrainToOpposite) {
-      active = projectTangentToAxis(active, opposite)
+  function penAddVertex(x: number, y: number) {
+    ctx.state.penState ??= {
+      vertices: [],
+      segments: [],
+      dragTangent: null,
+      oppositeDragTangent: null,
+      closingToFirst: false
     }
-
-    ps.dragTangent = active
-    const keepOpposite = options?.keepOpposite ?? isClosing
-    if (keepOpposite) {
-      ps.oppositeDragTangent = { x: opposite.x, y: opposite.y }
-      applyAnchorTangent(opposite, isClosing, firstSeg, lastSeg)
-      if (options?.constrainToOpposite) {
-        ps.vertices[anchorIndex].handleMirroring = 'ANGLE'
-      } else {
-        ps.vertices[anchorIndex].handleMirroring = 'NONE'
+    changePath((path) => {
+      const end = path.vertices.push({ x, y }) - 1
+      if (end > 0) {
+        const tangentStart = path.dragTangent ?? noTangent()
+        path.segments.push({ start: end - 1, end, tangentStart, tangentEnd: noTangent() })
       }
-    } else {
-      const symmetric = { x: -active.x, y: -active.y }
-      ps.oppositeDragTangent = symmetric
-      applyAnchorTangent(symmetric, isClosing, firstSeg, lastSeg)
-      ps.vertices[anchorIndex].handleMirroring = 'ANGLE_AND_LENGTH'
-    }
-    ctx.requestRender()
+      path.dragTangent = null
+      path.oppositeDragTangent = null
+      path.pendingClose = false
+    })
+  }
+
+  /**
+   * Bends the point being placed: (tx, ty) is the handle under the pointer, which the next
+   * segment leaves along. The handle opposite mirrors it unless it is kept.
+   */
+  function penSetDragTangent(tx: number, ty: number, options: PenDragOptions = {}) {
+    changePath((path) => {
+      const drawn = path.segments.at(-1)?.tangentEnd
+      const opposite = options.oppositeTangent ??
+        path.oppositeDragTangent ??
+        drawn ?? { x: -tx, y: -ty }
+      const inLine = options.constrainToOpposite === true
+      const handle = inLine ? inLineWith(opposite, { x: tx, y: ty }) : { x: tx, y: ty }
+      const keep = options.keepOpposite ?? isClosing(path)
+      const other = keep ? { x: opposite.x, y: opposite.y } : { x: -handle.x, y: -handle.y }
+      path.dragTangent = handle
+      path.oppositeDragTangent = other
+      setDrawnHandle(path, other)
+      const kept = inLine ? 'ANGLE' : 'NONE'
+      anchorOf(path).handleMirroring = keep ? kept : 'ANGLE_AND_LENGTH'
+    })
   }
 
   function penSetClosingToFirst(closing: boolean) {
-    if (!ctx.state.penState) return
-    ctx.state.penState.closingToFirst = closing
-    ctx.requestRender()
+    changePath((path) => {
+      path.closingToFirst = closing
+    })
   }
 
   function penSetPendingClose(closing: boolean) {
@@ -136,87 +114,39 @@ export function createPenActions(ctx: EditorContext, createShape: CreateShape) {
   }
 
   function penSetKnotPosition(x: number, y: number) {
-    if (!ctx.state.penState) return
-    const ps = ctx.state.penState
-    const isClosing = !!ps.pendingClose && ps.vertices.length > 2
-    const anchorIndex = isClosing ? 0 : ps.vertices.length - 1
-    ps.vertices[anchorIndex].x = x
-    ps.vertices[anchorIndex].y = y
-    ctx.requestRender()
+    changePath((path) => {
+      Object.assign(anchorOf(path), { x, y })
+    })
   }
 
+  /** Ends the path, closed or open, as a layer; a single point leaves nothing. */
   function penCommit(closed: boolean) {
-    const ps = ctx.state.penState
-    if (!ps || ps.vertices.length < 2) {
-      ctx.state.penState = null
-      ctx.state.penCursorX = null
-      ctx.state.penCursorY = null
-      return
+    const path = ctx.state.penState
+    leavePath()
+    if (!path || path.vertices.length < 2) return
+    const { vertices, dragTangent } = path
+    const segments = [...path.segments]
+    if (closed && isClosing(path)) {
+      const tangentEnd = dragTangent ?? noTangent()
+      segments.push({ start: vertices.length - 1, end: 0, tangentStart: noTangent(), tangentEnd })
     }
-
-    if (closed && ps.pendingClose && ps.vertices.length > 2) {
-      const prevIdx = ps.vertices.length - 1
-      ps.segments.push({
-        start: prevIdx,
-        end: 0,
-        tangentStart: { x: 0, y: 0 },
-        tangentEnd: ps.dragTangent ?? { x: 0, y: 0 }
-      })
-    }
-
-    const regions: VectorRegion[] = closed
-      ? [{ windingRule: 'NONZERO', loops: [ps.segments.map((_, i) => i)] }]
-      : []
-
-    const network: VectorNetwork = {
-      vertices: ps.vertices.map((v) => ({ ...v })),
-      segments: ps.segments.map((s) => ({
-        ...s,
-        tangentStart: { ...s.tangentStart },
-        tangentEnd: { ...s.tangentEnd }
-      })),
-      regions
-    }
-
-    const bounds = computeAccurateBounds(network)
-
-    const normalizedVertices = network.vertices.map((v) => ({
-      ...v,
-      x: v.x - bounds.x,
-      y: v.y - bounds.y
-    }))
-
-    const normalizedNetwork: VectorNetwork = {
-      vertices: normalizedVertices,
-      segments: network.segments,
-      regions: network.regions
-    }
-
-    const fills = ps.resumedFills ? ps.resumedFills.map((f) => ({ ...f })) : []
-    const strokes = ps.resumedStrokes
-      ? ps.resumedStrokes.map((s) => ({ ...s }))
-      : [{ ...PEN_DEFAULT_STROKE }]
-
-    const nodeId = createShape('VECTOR', bounds.x, bounds.y, bounds.width, bounds.height)
-    ctx.graph.updateNode(nodeId, {
-      vectorNetwork: normalizedNetwork,
-      name: 'Vector',
-      fills,
-      strokes
-    })
-    ctx.setSelectedIds(new Set([nodeId]))
-
-    ctx.state.penState = null
-    ctx.state.penCursorX = null
-    ctx.state.penCursorY = null
+    const loop = [...segments.keys()]
+    const id = createDrawnPath(
+      createShape,
+      {
+        vertices,
+        segments,
+        regions: closed ? [{ windingRule: 'NONZERO', loops: [loop] }] : []
+      },
+      { fills: path.resumedFills ?? [], strokes: path.resumedStrokes ?? [DRAWN_STROKE] }
+    )
+    ctx.setSelectedIds(new Set([id]))
     ctx.setActiveTool('SELECT')
     ctx.requestRender()
   }
 
   function penCancel() {
-    ctx.state.penState = null
-    ctx.state.penCursorX = null
-    ctx.state.penCursorY = null
+    leavePath()
     ctx.setActiveTool('SELECT')
     ctx.requestRender()
   }

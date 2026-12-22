@@ -4,8 +4,10 @@ import Anthropic from '~icons/ai/anthropic'
 import ClaudeCode from '~icons/ai/claudecode'
 import Codex from '~icons/ai/codex'
 import DeepSeek from '~icons/ai/deepseek'
+import ElevenLabs from '~icons/ai/elevenlabs'
 import Gemini from '~icons/ai/gemini'
 import GeminiCLI from '~icons/ai/geminicli'
+import Groq from '~icons/ai/groq'
 import LMStudio from '~icons/ai/lmstudio'
 import MiniMax from '~icons/ai/minimax'
 import Ollama from '~icons/ai/ollama'
@@ -25,6 +27,8 @@ const MARKS = new Map<string, Component>([
   ['anthropic', Anthropic],
   ['google', Gemini],
   ['openrouter', OpenRouter],
+  ['elevenlabs', ElevenLabs],
+  ['groq', Groq],
   ['deepseek', DeepSeek],
   ['minimax', MiniMax],
   ['zai', Zai],

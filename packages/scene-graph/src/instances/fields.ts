@@ -1,111 +1,57 @@
-import type { SceneNode } from '../'
+import { without } from 'es-toolkit/array'
 
+import { CORNER_FIELDS, PAINT_FIELDS, STROKE_FIELDS } from '../fields/appearance'
+import { SIZE_FIELDS, TRANSFORM_FIELDS } from '../fields/geometry'
+import { AUTO_LAYOUT_FIELDS, SIZE_CONSTRAINT_FIELDS } from '../fields/layout'
+import { TEXT_STYLE_FIELDS } from '../fields/text'
+import type { SceneNode } from '../types'
+
+type Fields = readonly (keyof SceneNode)[]
+
+/** What a text in an instance takes from its component's, unless the instance changes it. */
 export const INSTANCE_SYNC_TEXT_PROPS = [
   'name',
   'text',
-  'fontSize',
-  'fontWeight',
-  'fontFamily',
-  'italic',
-  'textDirection',
-  'letterSpacing',
-  'letterSpacingUnit',
-  'lineHeight',
-  'lineHeightUnit',
-  'paragraphSpacing',
-  'paragraphIndent',
-  'listSpacing',
+  'styleRuns',
   'listLines',
-  'textCase',
-  'textDecoration',
-  'textDecorationStyle',
-  'textDecorationThickness',
-  'textUnderlineOffset',
-  'textDecorationFills',
-  'textDecorationSkipInk',
-  'textAlignHorizontal',
-  'textAlignVertical',
+  'textDirection',
   'textAutoResize',
   'textTruncation',
   'maxLines',
   'leadingTrim',
-  'fontVariations',
-  'fontFeatures',
-  // Styled ranges belong to the characters: an instance that overrides its text keeps them.
-  'styleRuns'
-] as const
+  ...TEXT_STYLE_FIELDS
+] as const satisfies Fields
 
-/** Fields that belong to another one: overriding the owner keeps them too. */
+/** Fields about the characters of a text: an instance that changes the text has its own. */
 export const INSTANCE_SYNC_FIELD_OWNERS: Readonly<Partial<Record<string, string>>> = {
   styleRuns: 'text',
   listLines: 'text'
 }
 
+/** What an instance, like any layer in it, takes from its component unless it changes it. */
 export const INSTANCE_SYNC_PROPS: (keyof SceneNode)[] = [
-  'width',
-  'height',
-  'minWidth',
-  'maxWidth',
-  'minHeight',
-  'maxHeight',
-  'fills',
-  'strokes',
-  'effects',
+  ...SIZE_FIELDS,
+  ...SIZE_CONSTRAINT_FIELDS,
+  ...PAINT_FIELDS,
+  ...STROKE_FIELDS,
+  ...CORNER_FIELDS,
+  // Figma has no override for how wrapped lines are spread, so it is followed, below.
+  ...without(AUTO_LAYOUT_FIELDS, 'counterAxisAlignContent'),
+  'gridPosition',
+  'gridChildHorizontalAlign',
+  'layoutGrids',
+  'itemReverseZIndex',
+  'clipsContent',
   'shader',
   'htmlTag',
   'htmlClasses',
-  'opacity',
-  'cornerRadius',
-  'topLeftRadius',
-  'topRightRadius',
-  'bottomRightRadius',
-  'bottomLeftRadius',
-  'independentCorners',
-  'layoutMode',
-  'layoutDirection',
-  'layoutWrap',
-  'primaryAxisAlign',
-  'counterAxisAlign',
-  'primaryAxisSizing',
-  'counterAxisSizing',
-  'itemSpacing',
-  'counterAxisSpacing',
-  'paddingTop',
-  'paddingRight',
-  'paddingBottom',
-  'paddingLeft',
-  'gridTemplateColumns',
-  'gridTemplateRows',
-  'gridColumnGap',
-  'gridRowGap',
-  'gridPosition',
-  'gridChildHorizontalAlign',
-  'clipsContent',
-  'itemReverseZIndex',
-  'strokesIncludedInLayout',
-  'layoutGrids',
-  // Interactive components: an instance plays the interactions of the variant it shows.
+  // An interactive component: an instance does what the variant it shows does.
   'reactions',
   'overflowDirection',
   'scrollBehavior',
-  'blendMode',
-  'cornerSmoothing',
-  'strokeWeight',
-  'strokeAlign',
-  'strokeCap',
-  'strokeJoin',
-  'strokeMiterLimit',
-  'strokeWidthProfile',
-  'strokeBrush',
-  'dashPattern',
-  'independentStrokeWeights',
-  'borderTopWeight',
-  'borderRightWeight',
-  'borderBottomWeight',
-  'borderLeftWeight',
   'boundVariables',
   'variableModes',
-  // Applied shared styles follow the component unless an instance overrides them.
+  // The shared styles in use, beside the values that they give.
   'fillStyleId',
   'strokeStyleId',
   'textStyleId',
@@ -113,20 +59,20 @@ export const INSTANCE_SYNC_PROPS: (keyof SceneNode)[] = [
   'gridStyleId'
 ]
 
-/** How a layer inside an instance sits in its parent and whether it is locked, which its overrides may change. */
-export const INSTANCE_SYNC_CHILD_PROPS = ['layoutGrow', 'layoutAlignSelf', 'locked'] as const
+/** What a layer in an instance takes too, but not the instance, which has a place of its own. */
+export const INSTANCE_SYNC_CHILD_PROPS = [
+  'layoutGrow',
+  'layoutAlignSelf',
+  'locked'
+] as const satisfies Fields
 
 /**
- * Where a component's layer sits and how it is shaped, which Figma refuses to override in an
- * instance ("This property cannot be overridden in an instance"), so its copies always follow.
- * A layer in an auto layout flow takes its position from the layout instead.
+ * What a layer in an instance always takes from its component's: its place and its shape. Figma
+ * lets no instance change these ("This property cannot be overridden in an instance"). In an auto
+ * layout, the place comes from the layout.
  */
 export const INSTANCE_FOLLOWED_FIELDS = [
-  'x',
-  'y',
-  'rotation',
-  'flipX',
-  'flipY',
+  ...TRANSFORM_FIELDS,
   'horizontalConstraint',
   'verticalConstraint',
   'layoutPositioning',
@@ -136,9 +82,9 @@ export const INSTANCE_FOLLOWED_FIELDS = [
   'arcData',
   'pointCount',
   'starInnerRadius'
-] as const
+] as const satisfies Fields
 
-/** Fields an edit to a layer inside an instance records as that instance's override. */
+/** What an instance can change of a layer in it: an edit of one of these is its override. */
 export const INSTANCE_OVERRIDE_FIELDS = [
   ...INSTANCE_SYNC_PROPS,
   ...INSTANCE_SYNC_TEXT_PROPS,
@@ -146,7 +92,7 @@ export const INSTANCE_OVERRIDE_FIELDS = [
   'visible'
 ] as const
 
-/** Fields a component's layer gives the copies of it in every instance. */
+/** All that a layer in an instance takes from its component's. */
 export const INSTANCE_SYNC_FIELDS = [
   ...INSTANCE_OVERRIDE_FIELDS,
   ...INSTANCE_FOLLOWED_FIELDS

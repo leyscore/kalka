@@ -2,18 +2,32 @@ import { APICallError, StreamProviderError } from 'ai'
 
 import { errorFacts, JSONRPC_AUTH_REQUIRED_CODE } from '@/app/runtime/error'
 
+const NO_CREDIT =
+  /insufficient[ _](credit|balance|quota)|credit balance|no credits|out of credits?|payment required|quota exceeded|exceeded your current quota|billing quota|top[ -]up/
+
+/** What an error says when its status does not tell, the most specific reason first. */
+const TELLING_WORDS = [
+  ['agent-exited', /exited unexpectedly/],
+  ['insufficient-credit', NO_CREDIT],
+  ['rate-limit', /rate limit|too many requests/],
+  ['model-not-found', /model not found|unknown model/],
+  // The last three are what Node, Chromium and Kalka say of an answer cut on its way.
+  [
+    'network',
+    /failed to fetch|network|cors|connection|econnreset|terminated|net::err_|sent nothing for/
+  ]
+] as const
+
 export type AIChatFailureReason =
+  | (typeof TELLING_WORDS)[number][0]
   | 'authentication'
   | 'forbidden'
-  | 'insufficient-credit'
-  | 'model-not-found'
-  | 'network'
   | 'output-limit'
-  | 'rate-limit'
   | 'request-failed'
 
 export type AIChatFailure = {
   reason: AIChatFailureReason
+  /** The error in its own words. */
   detail?: string
   statusCode?: number
   /** The error's own code, such as an ACP agent's JSON-RPC code. */
@@ -53,26 +67,6 @@ const AUTHENTICATION_PHRASES = [
   'not logged in',
   'login required',
   'please log in'
-]
-
-const CREDIT_PHRASES = [
-  'insufficient credit',
-  'insufficient balance',
-  'insufficient quota',
-  'credit balance',
-  'payment required',
-  'quota exceeded',
-  'billing quota',
-  'top up',
-  'top-up'
-]
-
-/** What an error without a telling status says, the most specific reason first. */
-const REASON_PHRASES: readonly (readonly [AIChatFailureReason, readonly string[]])[] = [
-  ['insufficient-credit', CREDIT_PHRASES],
-  ['rate-limit', ['rate limit', 'too many requests']],
-  ['model-not-found', ['model not found', 'unknown model']],
-  ['network', ['failed to fetch', 'network', 'cors', 'connection']]
 ]
 
 /** Where the SDKs and agents put an error's HTTP status, the most explicit field first. */
@@ -137,9 +131,11 @@ function reasonOf(description: ErrorDescription): AIChatFailureReason {
   // A 403 that says the sign-in expired is a sign-in to renew, not a model the key cannot use.
   if (needsSignIn(description)) return 'authentication'
   const { status, text } = description
+  // OpenAI answers 429 both when asked too often and when the account has nothing left.
+  if (status === 429 && NO_CREDIT.test(text)) return 'insufficient-credit'
   const told = status === null ? undefined : STATUS_REASONS.get(status)
   if (told) return told
-  return REASON_PHRASES.find(([, phrases]) => mentions(text, phrases))?.[0] ?? 'request-failed'
+  return TELLING_WORDS.find(([, words]) => words.test(text))?.[0] ?? 'request-failed'
 }
 
 /** A key, token, or agent sign-in that must be renewed before asking again can work. */
@@ -149,7 +145,7 @@ export function isAuthenticationError(error: unknown): boolean {
 
 export function isInsufficientCreditError(error: unknown): boolean {
   const { status, text } = describe(error)
-  return status === 402 || mentions(text, CREDIT_PHRASES)
+  return status === 402 || NO_CREDIT.test(text)
 }
 
 export function classifyAIChatFinish(finishReason?: string): AIChatFailure | null {

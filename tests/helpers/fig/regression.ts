@@ -50,13 +50,27 @@ function subtree(graph: SceneGraph, root: SceneNode): SceneNode[] {
  * to a layer, on its page or another one such as a component's, becomes its place in the
  * document's traversal order instead.
  */
+/** Fields null while unset: an artboard's code and what each layer stands for in it, too. */
+const NULL_WHEN_UNSET = new Set(['projectMemory', 'written', 'writtenElement'])
+
 /**
  * Fields added after the baselines were taken, left out while unset so those still hold: the
  * project's memory, which only a document's root holds, and markup kept beside layers.
  */
 function unsetNewField(key: string, value: unknown): boolean {
-  if (key === 'projectMemory') return value === null
+  if (NULL_WHEN_UNSET.has(key)) return value === null
   return key === 'keptHTML' && Array.isArray(value) && value.length === 0
+}
+
+/**
+ * An object with its keys in one order, since the order they were set in says nothing about what
+ * a file holds. The copy of a layer counts as one of `layers`.
+ */
+function sortedByKey(value: unknown, layers: Set<object>): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
+  const sorted = Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+  if (layers.has(value)) layers.add(sorted)
+  return sorted
 }
 
 function fieldsFingerprint(
@@ -80,7 +94,7 @@ function fieldsFingerprint(
     }
     if (typeof value === 'string') return order.get(value) ?? value
     if (value instanceof Uint8Array) return sha(value)
-    return value
+    return sortedByKey(value, layers)
   })
   return sha(json)
 }

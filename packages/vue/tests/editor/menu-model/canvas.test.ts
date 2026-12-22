@@ -1,47 +1,45 @@
 import { describe, expect, test } from 'bun:test'
 
+import { mapValues } from 'es-toolkit/object'
 import { ref } from 'vue'
 
 import type { EditorCommandId } from '@kalka/vue'
 
 import { buildCanvasContextMenu } from '#vue/editor/menu-model/canvas'
 import type { CanvasMenuOptions } from '#vue/editor/menu-model/canvas'
+import type { MenuEntry } from '#vue/editor/menu-model/types'
+
+type CanvasSelection = CanvasMenuOptions['selection']
 
 interface MenuSelection {
-  isIcon?: boolean
-  isInstance?: boolean
+  /** What is true of the selection, by the name it has there. */
+  is?: Partial<Record<'isIcon' | 'isInstance' | 'canCreateSlot', boolean>>
   selectedCount?: number
+  /** The main component of the selected instance was deleted. */
   missingMain?: boolean
 }
 
-/** The canvas menu for a selection. */
-function menu({
-  isIcon = false,
-  isInstance = false,
-  selectedCount = 1,
-  missingMain = false
-}: MenuSelection) {
-  const entries = buildCanvasContextMenu({
+/** The canvas menu for a selection. Each entry is named by the command it runs. */
+function menu({ is = {}, selectedCount = 1, missingMain = false }: MenuSelection) {
+  const flags = { hasSelection: true, isInstance: false, isIcon: false }
+  const others = { isGroup: false, isComponent: false }
+  const allowed = { canCreateComponentSet: false, canCreateSlot: false }
+  const selection = mapValues({ ...flags, ...others, ...allowed, ...is }, (on) => ref(on))
+  const isOff = (id: EditorCommandId) => id === 'selection.restoreMainComponent' && !missingMain
+  return buildCanvasContextMenu({
+    selection: {
+      ...selection,
+      selectedCount: ref(selectedCount)
+    } as CanvasSelection,
     commandMenuItem: (id: EditorCommandId) => ({
       id,
       label: id,
-      disabled: id === 'selection.restoreMainComponent' && !missingMain
+      disabled: isOff(id)
     }),
     otherPages: [],
     moveSelectionToPage: (pageId: string) => pageId,
-    selection: {
-      hasSelection: ref(true),
-      selectedCount: ref(selectedCount),
-      isGroup: ref(false),
-      isComponent: ref(false),
-      isInstance: ref(isInstance),
-      isIcon: ref(isIcon),
-      canCreateComponentSet: ref(false),
-      canCreateSlot: ref(false)
-    } as CanvasMenuOptions['selection'],
-    t: { moveToPage: 'Move to page', arrange: 'Arrange', convert: 'Convert' }
+    t: { moveToPage: 'Move to page', arrangeAndMask: 'Arrange' }
   })
-  return entries
 }
 
 function menuIds(selection: MenuSelection) {
@@ -50,7 +48,7 @@ function menuIds(selection: MenuSelection) {
 
 describe('canvas menu for icons', () => {
   test('offers Detach icon only for icons', () => {
-    expect(menuIds({ isIcon: true })).toContain('selection.detachIcon')
+    expect(menuIds({ is: { isIcon: true } })).toContain('selection.detachIcon')
     expect(menuIds({})).not.toContain('selection.detachIcon')
   })
 })
@@ -62,41 +60,42 @@ describe('canvas menu for components and instances', () => {
   })
 
   test('offers the instance commands, or Restore main component once the main is gone', () => {
-    const linked = menuIds({ isInstance: true })
+    const linked = menuIds({ is: { isInstance: true } })
     expect(linked).toContain('selection.pushChangesToMainComponent')
     expect(linked).toContain('selection.resetAllChanges')
     expect(linked).not.toContain('selection.restoreMainComponent')
-    const orphan = menuIds({ isInstance: true, missingMain: true })
+    const orphan = menuIds({ is: { isInstance: true }, missingMain: true })
     expect(orphan).toContain('selection.restoreMainComponent')
     expect(orphan).not.toContain('selection.goToMainComponent')
   })
 })
 
-describe('canvas menu layout', () => {
-  test('folds stacking order, flips and conversions into submenus', () => {
-    const top = menuIds({})
-    expect(top).toContain('selection.group')
-    expect(top).not.toContain('selection.bringToFront')
-    expect(top).not.toContain('selection.flatten')
-    const subs = Object.fromEntries(
-      menu({}).flatMap((item) =>
-        !item.separator && item.sub
-          ? [[item.label, item.sub.flatMap((entry) => (entry.separator ? [] : [entry.id]))]]
-          : []
-      )
+describe('the canvas menu of one layer', () => {
+  /** A menu in short: its commands without `selection.`, by group, and its submenus by name. */
+  const outline = (entries: MenuEntry[]): string =>
+    entries
+      .map((item) => {
+        if (item.separator) return '|'
+        return item.sub
+          ? `${item.label}(${outline(item.sub)})`
+          : (item.id ?? '').replace('selection.', '')
+      })
+      .join(' ')
+
+  test('has what is used every day first, and the rest in one submenu', () => {
+    expect(outline(menu({}))).toBe(
+      [
+        'duplicate delete',
+        'createComponent wrapInAutoLayout group ' +
+          'Arrange(frameSelection toggleMask | bringToFront bringForward sendBackward sendToBack' +
+          ' | flipHorizontal flipVertical | flatten outlineText outlineStroke)',
+        'toggleVisibility toggleLock'
+      ].join(' | ')
     )
-    expect(subs.Arrange).toEqual([
-      'selection.bringToFront',
-      'selection.bringForward',
-      'selection.sendBackward',
-      'selection.sendToBack',
-      'selection.flipHorizontal',
-      'selection.flipVertical'
-    ])
-    expect(subs.Convert).toEqual([
-      'selection.flatten',
-      'selection.outlineText',
-      'selection.outlineStroke'
-    ])
+  })
+
+  test('offers a slot in a main component only', () => {
+    expect(menuIds({ is: { canCreateSlot: true } })).toContain('selection.createSlot')
+    expect(menuIds({})).not.toContain('selection.createSlot')
   })
 })

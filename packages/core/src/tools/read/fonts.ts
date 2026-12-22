@@ -11,24 +11,25 @@ const familyFilter = (part = '') => {
   return (family: string) => family.toLowerCase().includes(wanted)
 }
 
+/** Reads the page at once, and is of no use to a page in a browser. */
+const LOOKUP = { execution: RUN.read, exposure: { webmcp: false } } as const
+
 export const getFontStatus = defineTool({
   name: 'get_font_status',
   description:
-    'Report whether fonts used on the current page are faithfully available. Returns requested ' +
-    'faces, their loaded source, active substitutions, why an installed face could not be ' +
-    'loaded, and affected nodes.',
-  execution: RUN.read,
-  exposure: { webmcp: false },
+    'Check that the text of the current page shows in the fonts it asks for. For each face: where ' +
+    'it was loaded from or what stands in for it, why an installed one failed, and which layers ' +
+    'are concerned.',
+  ...LOOKUP,
   input: v.strictObject({}),
   execute: (figma) => figma.getFontStatus()
 })
 
 export const listFonts = defineTool({
   name: 'list_fonts',
-  description: 'List fonts used in the current page.',
-  execution: RUN.read,
-  exposure: { webmcp: false },
-  input: v.strictObject({ family: v.optional(text('Filter by family name (substring)')) }),
+  description: 'List the font families the text of the current page is set in, with their weights.',
+  ...LOOKUP,
+  input: v.strictObject({ family: v.optional(text('Only families with this in their name')) }),
   execute(figma, { family: part }) {
     const weights = new Map<string, Set<number>>()
     for (const { type, fontFamily, fontWeight } of pageLayers(figma)) {
@@ -46,13 +47,13 @@ export const listFonts = defineTool({
 export const listAvailableFonts = defineTool({
   name: 'list_available_fonts',
   description:
-    'List font families the host can render (system fonts on desktop plus any bundled fonts). ' +
-    'Use this to discover what fonts are available to set on a text node — distinct from list_fonts ' +
-    'which only reports families currently used in the page.',
+    'List the font families text can be set in here: those that come with Kalka and, in the ' +
+    'desktop app, those installed on the computer. For the ones the page already uses, see ' +
+    'list_fonts.',
   execution: RUN.readAsync,
   exposure: { webmcp: false },
   input: v.strictObject({
-    family: v.optional(text('Filter by family name (substring, case-insensitive)'))
+    family: v.optional(text('Only families with this in their name, in any case'))
   }),
   async execute(figma, { family: part }) {
     const faces = await figma.listAvailableFontsAsync()

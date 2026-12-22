@@ -1,102 +1,85 @@
-import type { Page } from '@playwright/test'
-
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { CATALOG_ONLY_MODEL, routeModelCatalog } from '#tests/helpers/chat/catalog'
 import { expect, test } from '#tests/helpers/chat/fixture'
 import { ChatHarness } from '#tests/helpers/chat/harness'
+import {
+  CATALOG_ONLY_MODEL,
+  routeModelCatalog,
+  routeOpenRouterKey
+} from '#tests/helpers/chat/providers'
 
-test('Design profile selector exposes provider and capabilities', async ({
-  configuredChat: chat
+test('the list of models says where each runs and what it can see', async ({
+  configuredChat: chat,
+  page
 }) => {
   await chat.profileTrigger.click()
 
-  await expect(chat.page.getByText('Design agent', { exact: true })).toBeVisible()
-  await expect(chat.page.getByRole('option', { name: /Claude Sonnet/ })).toContainText('OpenRouter')
-  await expect(chat.page.getByLabel('Supports image input')).toBeVisible()
-  await expect(chat.page.getByRole('button', { name: 'Manage models and roles…' })).toBeVisible()
+  await expect(page.getByText('Pebble', { exact: true })).toBeVisible()
+  const model = page.getByRole('option', { name: /Claude Sonnet/ })
+  await expect(model).toContainText('OpenRouter')
+  await expect(model.getByLabel('Supports image input')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Set up models and roles…' })).toBeVisible()
 })
 
-test('OpenRouter accepts a custom model ID from Settings', async ({ configuredChat: chat }) => {
-  const customModel = 'meta-llama/llama-3.3-70b-instruct'
-  await chat.page.getByTestId('chat-options-trigger').click()
-  await chat.page.getByTestId('provider-settings-trigger').click()
-  await chat.page.locator('[data-model-id]').first().click()
-  await chat.page.getByLabel('Model ID').click()
-  // The catalog replaces the fallback list once it loads; pick only after it has settled.
-  await expect(chat.page.getByRole('option', { name: CATALOG_ONLY_MODEL })).toBeVisible()
-  await chat.page.getByRole('option', { name: 'Custom model…' }).click()
-  const input = chat.page.getByTestId('provider-settings-custom-model')
-  await input.fill(customModel)
-  await chat.page.getByRole('button', { name: 'Save model' }).click()
-  await chat.page.getByTestId('app-settings-back').click()
+test('the menu narrows as you type, and sets how hard the model thinks', async ({
+  configuredChat: chat,
+  page
+}) => {
+  await chat.profileTrigger.click()
+  const search = page.getByRole('textbox', { name: 'Search models…' })
+  await expect(search).toBeFocused()
+  await search.fill('no such model')
+  await expect(page.getByText('No model has this name')).toBeVisible()
+  await search.fill('sonnet')
+  await expect(page.getByRole('option', { name: /Claude Sonnet/ })).toBeVisible()
+
+  const high = page
+    .getByTestId('chat-effort-list')
+    .getByRole('option', { name: 'High', exact: true })
+  await high.click()
+  await expect(high).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('chat-model-menu')).toHaveCount(0)
+  await expect(chat.profileTrigger).toContainText('Claude Sonnet')
+})
+
+test('a model the catalog does not know can be typed in', async ({
+  configuredChat: chat,
+  page
+}) => {
+  await chat.openModel()
+  await page.getByLabel('Model ID').click()
+  // A short list shows until the catalog arrives and takes its place.
+  await expect(page.getByRole('option', { name: CATALOG_ONLY_MODEL })).toBeVisible()
+  await page.getByRole('option', { name: 'Custom model…' }).click()
+  await page.getByTestId('provider-settings-custom-model').fill('my-lab/my-own-model')
+  await chat.saveModel()
 
   await expect(chat.profileTrigger).toContainText('Claude Sonnet')
 })
 
-test('Get API key links to the provider key page', async ({ configuredChat: chat }) => {
-  await chat.page.getByTestId('chat-options-trigger').click()
-  await chat.page.getByTestId('provider-settings-trigger').click()
-  await chat.page.locator('[data-model-id]').first().click()
-
-  await expect(chat.page.getByRole('link', { name: 'Get API key' })).toHaveAttribute(
-    'href',
-    'https://openrouter.ai/keys'
-  )
+test('a missing key is one link away', async ({ configuredChat: chat, page }) => {
+  await chat.openModel()
+  const link = page.getByRole('link', { name: 'Get API key' })
+  await expect(link).toHaveAttribute('href', 'https://openrouter.ai/keys')
 })
 
-/** OpenRouter refusing every key but `validKey`, and answering that one with a streamed reply. */
-async function routeOpenRouterKey(page: Page, validKey: string): Promise<string[]> {
-  const keys: string[] = []
-  await page.route('https://openrouter.ai/api/v1/chat/completions', (route) => {
-    const key = route.request().headers().authorization?.replace('Bearer ', '') ?? ''
-    keys.push(key)
-    if (key !== validKey) {
-      return route.fulfill({
-        status: 401,
-        contentType: 'application/json',
-        body: JSON.stringify({ error: { message: 'User not found.', code: 401 } })
-      })
-    }
-    const chunk = (delta: object, finish: string | null) =>
-      `data: ${JSON.stringify({
-        id: 'key-test',
-        object: 'chat.completion.chunk',
-        created: 0,
-        model: 'test/model',
-        choices: [{ index: 0, delta, finish_reason: finish }]
-      })}\n\n`
-    return route.fulfill({
-      contentType: 'text/event-stream',
-      body:
-        chunk({ role: 'assistant', content: 'Hello again' }, null) +
-        chunk({}, 'stop') +
-        'data: [DONE]\n\n'
-    })
-  })
-  return keys
-}
-
-test('a key replaced in Settings is used when asking again', async ({ page }) => {
+test('asking again after replacing a key uses the new one', async ({ page }) => {
+  // The real provider client, with only the network played.
   await routeModelCatalog(page)
-  const keys = await routeOpenRouterKey(page, 'sk-or-valid')
+  const keysShown = await routeOpenRouterKey(page, 'sk-or-valid', 'Hello again')
   const chat = new ChatHarness(page)
   await chat.open()
   await new CanvasHelper(page).waitForInit()
   await chat.configureOpenRouter('sk-or-expired')
-
   await chat.submit('Say hello')
-  const toast = page.locator('[data-slot="toast"]')
-  await expect(toast.getByRole('button', { name: 'Reconnect' })).toBeVisible()
-  await page.getByTestId('chat-options-trigger').click()
-  await page.getByTestId('provider-settings-trigger').click()
-  await page.locator('[data-model-id]').first().click()
-  await chat.apiKeyInput.fill('sk-or-valid')
-  await page.getByRole('button', { name: 'Save model' }).click()
-  await page.getByTestId('app-settings-back').click()
+  await expect(chat.toast.getByRole('button', { name: 'Reconnect' })).toBeVisible()
 
+  await chat.openModel()
+  await chat.apiKeyInput.fill('sk-or-valid')
+  await chat.saveModel()
   await chat.assistantMessage().getByTestId('chat-regenerate').click()
+
   await expect(chat.assistantMessage()).toContainText('Hello again')
-  expect(keys).toEqual(['sk-or-expired', 'sk-or-valid'])
-  // The failure's notice goes once the request is asked again.
-  await expect(toast).toHaveCount(0)
+  expect(keysShown).toEqual(['sk-or-expired', 'sk-or-valid'])
+  await expect(chat.toast, 'what failed is no longer told').toHaveCount(0)
 })

@@ -6,18 +6,14 @@ import { isInsufficientCreditError, mentions, providerErrorStatus } from '@/app/
 import { createLanguageModel, resolveLanguageModelID, type ModelConfig } from '@/app/ai/chat/model'
 import { isTauri } from '@/app/tauri/env'
 
-export type ProviderConnectionTestFailureReason =
-  | 'missing-api-key'
-  | 'missing-base-url'
-  | 'missing-model'
-  | 'invalid-base-url'
-  | 'auth'
-  | 'insufficient-credit'
-  | 'model-not-found'
-  | 'api-type'
-  | 'browser-network'
-  | 'network'
-  | 'unknown'
+/** What is wrong with what was typed, before anything is asked. */
+type EntryProblem = `missing-${'api-key' | 'base-url' | 'model'}` | 'invalid-base-url'
+/** Why the provider said no. */
+type Refusal = 'auth' | 'insufficient-credit' | 'model-not-found' | 'api-type'
+/** Why the provider was not heard at all. */
+type Silence = 'network' | 'browser-network' | 'unknown'
+
+export type ProviderConnectionTestFailureReason = EntryProblem | Refusal | Silence
 
 export type ProviderConnectionTestResult =
   | { ok: true }
@@ -26,14 +22,14 @@ export type ProviderConnectionTestResult =
 /** A local server may load the model into memory on the first request. */
 const TEST_TIMEOUT_MS = 60_000
 
-function addressProblem(address: string): ProviderConnectionTestFailureReason | null {
+function addressProblem(address: string): EntryProblem | null {
   if (!address) return 'missing-base-url'
   const reachable = URL.canParse(address) && /^https?:$/.test(new URL(address).protocol)
   return reachable ? null : 'invalid-base-url'
 }
 
 /** What is missing from a connection before a request is worth sending. */
-function configProblem(config: ModelConfig): ProviderConnectionTestFailureReason | null {
+function configProblem(config: ModelConfig): EntryProblem | null {
   const { providerID } = config
   if (!config.apiKey.trim() && !isAPIKeyOptional(providerID)) return 'missing-api-key'
   if (providerID === 'openai-compatible' || providerID === 'anthropic-compatible') {
@@ -44,7 +40,7 @@ function configProblem(config: ModelConfig): ProviderConnectionTestFailureReason
 }
 
 /** What the server refused, from its status and, for a malformed request, its words. */
-function refusal(status: number | null, text: string): ProviderConnectionTestFailureReason | null {
+function refusal(status: number | null, text: string): Refusal | null {
   switch (status) {
     case 401:
     case 403:
@@ -60,7 +56,7 @@ function refusal(status: number | null, text: string): ProviderConnectionTestFai
   }
 }
 
-function describedProblem(text: string): ProviderConnectionTestFailureReason {
+function describedProblem(text: string): Refusal | Silence {
   if (mentions(text, ['api key', 'authentication', 'unauthorized'])) return 'auth'
   if (text.includes('model') && mentions(text, ['not found', 'does not exist'])) {
     return 'model-not-found'
@@ -72,28 +68,29 @@ function describedProblem(text: string): ProviderConnectionTestFailureReason {
   return mentions(text, ['connection', 'network', 'timeout']) ? 'network' : 'unknown'
 }
 
-function requestProblem(error: unknown): ProviderConnectionTestFailureReason {
+function requestProblem(error: unknown): Refusal | Silence {
   if (isInsufficientCreditError(error)) return 'insufficient-credit'
   const words = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
   const text = words.toLowerCase()
   return refusal(providerErrorStatus(error), text) ?? describedProblem(text)
 }
 
-/** Asks the model for one token, to tell a connection that works from one to fix. */
+/** Asks the model for one token, the least that proves the whole way there works. */
+async function tryModel(config: ModelConfig): Promise<Refusal | Silence | null> {
+  try {
+    const abortSignal = AbortSignal.timeout(TEST_TIMEOUT_MS)
+    const model = createLanguageModel(config)
+    await generateText({ model, abortSignal, maxOutputTokens: 1, prompt: 'Reply with OK.' })
+    return null
+  } catch (error) {
+    return requestProblem(error)
+  }
+}
+
+/** Tells a connection that works from one to fix, and what to fix. */
 export async function testProviderConnection(
   config: ModelConfig
 ): Promise<ProviderConnectionTestResult> {
-  const problem = configProblem(config)
-  if (problem) return { ok: false, reason: problem }
-  try {
-    await generateText({
-      model: createLanguageModel(config),
-      prompt: 'Reply with OK.',
-      maxOutputTokens: 1,
-      abortSignal: AbortSignal.timeout(TEST_TIMEOUT_MS)
-    })
-    return { ok: true }
-  } catch (error) {
-    return { ok: false, reason: requestProblem(error) }
-  }
+  const reason = configProblem(config) ?? (await tryModel(config))
+  return reason ? { ok: false, reason } : { ok: true }
 }

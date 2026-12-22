@@ -58,7 +58,7 @@ export const KeyboardSearch: Story = {
 export const CompactWithFooter: Story = {
   play: async ({ canvasElement }) => {
     const { page } = await open(canvasElement, 'Apply variable', 'Search variables')
-    await expect(page.getByRole('button', { name: /Create number variable/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /number variable/ })).toBeVisible()
   }
 }
 

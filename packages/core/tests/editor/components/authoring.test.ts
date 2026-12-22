@@ -1,281 +1,301 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
+import { expectDefined } from '#core-tests/helpers/assert'
+import { component, doAndUndo, frame, stage, words } from '#core-tests/helpers/stage'
 
-function setup() {
-  const editor = createEditor()
-  const pageId = editor.state.currentPageId
-  const component = editor.graph.createNode('COMPONENT', pageId, { name: 'Button' })
-  const label = editor.graph.createNode('TEXT', component.id, { name: 'Label', text: 'Button' })
-  const badge = editor.graph.createNode('FRAME', component.id, { name: 'Badge' })
-  const instance = editor.graph.createInstance(component.id, pageId)
-  if (!instance) throw new Error('Expected instance')
-  return { editor, pageId, component, label, badge, instance }
+import type { ComponentPropertyDefinition } from '@kalka/scene-graph'
+
+import type { ExposableComponentField } from '#core/editor/components/authoring/fields'
+
+/** A button with a label, a hint, a badge and an icon, two instances of it, and more icons. */
+async function button() {
+  const drawn = stage([
+    component('Star', {}, words('Star name', { text: '★' })),
+    component('Moon'),
+    component(
+      'Button',
+      {},
+      words('Label', { text: 'Send' }),
+      words('Hint', { text: 'now' }),
+      frame('Badge')
+    )
+  ])
+  const { editor, id, layer, place } = drawn
+  const { graph } = editor
+  place('Star', 'Icon', 'Button')
+  place('Button', 'First')
+  place('Button', 'Second')
+  // Instances follow their component a moment after it is edited.
+  const settled = () => Promise.resolve()
+  await settled()
+  editor.undo.clear()
+
+  const expose = (name: string, field: ExposableComponentField, called = name) =>
+    editor.exposeComponentProperty(id(name), field, called)
+  const part = (of: string, name: string) =>
+    expectDefined(
+      graph.getChildren(id(of)).find((each) => each.name === name),
+      `${name} in ${of}`
+    )
+  return {
+    ...drawn,
+    graph,
+    settled,
+    part,
+    expose,
+    /** Exposes a field that can be. */
+    property: (...args: Parameters<typeof expose>) => expectDefined(expose(...args), 'property'),
+    set: (instance: string, propertyId: string, value: string) =>
+      editor.setInstanceComponentProperty(id(instance), propertyId, value),
+    given: (instance: string) => ({ ...layer(instance).componentPropertyAssignments }),
+    links: (name: string) => layer(name).componentPropertyReferences,
+    defined: (on = 'Button') =>
+      layer(on).componentPropertyDefinitions.map(({ name, defaultValue }) => [name, defaultValue]),
+    /** The label and the hint of each. */
+    said: (...of: string[]) => of.map((each) => [part(each, 'Label').text, part(each, 'Hint').text])
+  }
 }
 
-function defined<T>(value: T | null | undefined): T {
-  if (value == null) throw new Error('Expected value')
-  return value
-}
+describe('exposing a field of a layer', () => {
+  type PropertyType = ComponentPropertyDefinition['type']
+  const fields: [ExposableComponentField, of: string, PropertyType, shown: string][] = [
+    ['TEXT', 'Label', 'TEXT', 'Send'],
+    ['VISIBLE', 'Badge', 'BOOLEAN', 'true'],
+    ['INSTANCE_SWAP', 'Icon', 'INSTANCE_SWAP', 'Star']
+  ]
+  test.each(fields)(
+    '%s of %s makes a property of it, in one step',
+    async (field, of, type, now) => {
+      const { editor, id, layer, links, property } = await button()
+      let made = ''
+      const look = () => [layer('Button').componentPropertyDefinitions, links(of)]
+      doAndUndo(editor, look, () => {
+        made = property(of, field)
+      })
+      const defaultValue = now === 'Star' ? id('Star') : now
+      expect(look()).toEqual([
+        [{ id: made, name: of, type, defaultValue }],
+        [{ propertyId: made, field }]
+      ])
+      editor.undoAction()
+      expect(editor.undo.canUndo).toBe(false)
+    }
+  )
 
-describe('manual component property authoring', () => {
-  test('renames a property without replacing its identity or its links', () => {
-    const { editor, label, component } = setup()
-    const first = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
-    const other = editor.graph.createNode('TEXT', component.id, { name: 'Caption' })
-    const second = defined(editor.exposeComponentProperty(other.id, 'TEXT', 'Caption'))
-    expect(editor.renameComponentProperty(component.id, second, 'Secondary label')).toBe(true)
-    expect(component.componentPropertyDefinitions.map((item) => item.id)).toEqual([first, second])
-    expect(component.componentPropertyDefinitions.map((item) => item.name)).toEqual([
-      'Label',
-      'Secondary label'
-    ])
-    editor.undo.undo()
-    expect(component.componentPropertyDefinitions.map((item) => item.name)).toEqual([
-      'Label',
-      'Caption'
-    ])
-    expect(other.componentPropertyReferences).toEqual([{ propertyId: second, field: 'TEXT' }])
+  test('lets each instance have its own, and not the component', async () => {
+    const { editor, id, part, property, set, layer } = await button()
+    // Found by its type, as it takes the name of what it shows.
+    const iconOf = (instance: string) =>
+      expectDefined(
+        editor.graph.getChildren(id(instance)).find(({ type }) => type === 'INSTANCE'),
+        'the icon'
+      )
+    const [label, badge, icon] = [
+      property('Label', 'TEXT'),
+      property('Badge', 'VISIBLE'),
+      property('Icon', 'INSTANCE_SWAP')
+    ]
+    const steps: [string, string, seen: () => unknown, now: unknown][] = [
+      [label, 'Buy', () => part('First', 'Label').text, 'Buy'],
+      [badge, 'false', () => part('First', 'Badge').visible, false],
+      [icon, id('Moon'), () => iconOf('First').childIds.length, 0]
+    ]
+    for (const [name, value, seen, now] of steps)
+      expect(doAndUndo(editor, seen, () => set('First', name, value))).toBe(now)
+    expect([layer('Label').text, layer('Badge').visible]).toEqual(['Send', true])
   })
 
-  test('exposes a text property in one undo entry and applies it to existing instances', async () => {
-    const { editor, component, label, instance } = setup()
-    await Promise.resolve()
+  test('needs a name no other property has, and changes nothing otherwise', async () => {
+    const { editor, id, expose, property } = await button()
+    const label = property('Label', 'TEXT')
     editor.undo.clear()
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
-    expect(component.componentPropertyDefinitions).toEqual([
-      { id, name: 'Label', type: 'TEXT', defaultValue: 'Button' }
+    expect(['', '  ', 'Label', ' Label '].map((name) => expose('Badge', 'VISIBLE', name))).toEqual(
+      Array.from({ length: 4 }, () => null)
+    )
+    expect(editor.renameComponentProperty(id('Button'), label, ' ')).toBe(false)
+    expect(editor.bindComponentProperty(id('Badge'), 'TEXT', label)).toBe(false)
+    expect(editor.bindComponentProperty(id('Badge'), 'VISIBLE', label)).toBe(false)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test('is for the layers a component draws itself', async () => {
+    const { editor, id, part, expose, graph } = await button()
+    const inIcon = graph.getChildren(id('Icon'))[0].id
+    for (const inherited of [part('First', 'Label').id, inIcon]) {
+      expect(editor.getComponentPropertyAuthoring(inherited)).toBeNull()
+      expect(editor.exposeComponentProperty(inherited, 'TEXT', 'Not here')).toBeNull()
+    }
+    expect(expose('Button', 'VISIBLE')).toBeNull()
+  })
+})
+
+describe('linking a second layer to a property', () => {
+  test('makes one value drive both, on every instance', async () => {
+    const { editor, id, property, set, said, settled } = await button()
+    const label = property('Label', 'TEXT')
+    editor.bindComponentProperty(id('Hint'), 'TEXT', label)
+    await settled()
+    expect(said('Button', 'First')).toEqual(Array.from({ length: 2 }, () => ['Send', 'Send']))
+    const look = () => said('First', 'Second')
+    expect(doAndUndo(editor, look, () => set('First', label, 'Buy'))).toEqual([
+      ['Buy', 'Buy'],
+      ['Send', 'Send']
     ])
-    expect(label.componentPropertyReferences).toEqual([{ propertyId: id, field: 'TEXT' }])
-    editor.undo.undo()
-    expect(label.componentPropertyReferences).toEqual([])
-    expect(component.componentPropertyDefinitions).toEqual([])
-    expect(editor.undo.undo()).toBeNull()
-    editor.undo.redo()
-    editor.setInstanceComponentProperty(instance.id, id, 'Buy now')
-    expect(editor.graph.getChildren(instance.id).find((node) => node.name === 'Label')?.text).toBe(
-      'Buy now'
-    )
-    expect(label.text).toBe('Button')
   })
 
-  test('shares set properties across variants and preserves assignments on variant changes', async () => {
-    const { editor, pageId, component, label, instance } = setup()
-    const set = editor.graph.createNode('COMPONENT_SET', pageId, { name: 'Buttons' })
-    editor.graph.reparentNode(component.id, set.id)
-    const other = editor.graph.createNode('COMPONENT', set.id, { name: 'Secondary' })
-    const otherLabel = editor.graph.createNode('TEXT', other.id, { text: 'Secondary' })
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
-    expect(set.componentPropertyDefinitions[0]?.id).toBe(id)
-    expect(editor.bindComponentProperty(otherLabel.id, 'TEXT', id)).toBe(true)
-    editor.addPropertyDefinition(set.id, 'Style', 'VARIANT', 'Primary')
-    const variantProperty = defined(
-      set.componentPropertyDefinitions.find((item) => item.type === 'VARIANT')
-    )
-    editor.setVariantPropertyValue(other.id, variantProperty.id, 'Secondary')
-    editor.setInstanceComponentProperty(instance.id, id, 'Custom label')
-    editor.setInstanceComponentProperty(instance.id, variantProperty.id, 'Secondary')
-    await Promise.resolve()
-    expect(instance.componentId).toBe(other.id)
-    expect(editor.graph.getChildren(instance.id)[0]?.text).toBe('Custom label')
+  test('gives it the value an instance already had, until that is undone', async () => {
+    const { editor, id, property, set, said, settled, links, given } = await button()
+    const label = property('Label', 'TEXT')
+    set('First', label, 'Buy')
+    editor.bindComponentProperty(id('Hint'), 'TEXT', label)
+    await settled()
+    expect(said('First')).toEqual([['Buy', 'Buy']])
+    editor.undoAction()
+    await settled()
+    expect(said('First')).toEqual([['Buy', 'now']])
+    expect([links('Hint'), given('First')]).toEqual([[], { [label]: 'Buy' }])
   })
+})
 
-  test('binds multiple layers to one default and restores that value on instance undo', async () => {
-    const { editor, component, label, instance } = setup()
-    const second = editor.graph.createNode('TEXT', component.id, { name: 'Second', text: 'Second' })
-    await Promise.resolve()
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
-    editor.bindComponentProperty(second.id, 'TEXT', id)
-    await Promise.resolve()
-    editor.setInstanceComponentProperty(instance.id, id, 'Together')
-    expect(
-      editor.graph
-        .getChildren(instance.id)
-        .filter((node) => node.type === 'TEXT')
-        .map((node) => node.text)
-    ).toEqual(['Together', 'Together'])
-    editor.undo.undo()
-    expect(
-      editor.graph
-        .getChildren(instance.id)
-        .filter((node) => node.type === 'TEXT')
-        .map((node) => node.text)
-    ).toEqual(['Button', 'Button'])
-    editor.undo.redo()
-    expect(
-      editor.graph
-        .getChildren(instance.id)
-        .filter((node) => node.type === 'TEXT')
-        .map((node) => node.text)
-    ).toEqual(['Together', 'Together'])
-  })
-
-  test('applies an existing assignment when another layer is bound and undoes that binding', async () => {
-    const { editor, component, label, instance } = setup()
-    const second = editor.graph.createNode('TEXT', component.id, { name: 'Second', text: 'Second' })
-    await Promise.resolve()
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
-    editor.setInstanceComponentProperty(instance.id, id, 'Custom')
-    editor.bindComponentProperty(second.id, 'TEXT', id)
-    await Promise.resolve()
-    expect(editor.graph.getChildren(instance.id).find((node) => node.name === 'Second')?.text).toBe(
-      'Custom'
-    )
-    editor.undo.undo()
-    await Promise.resolve()
-    expect(second.componentPropertyReferences).toEqual([])
-    expect(editor.graph.getChildren(instance.id).find((node) => node.name === 'Second')?.text).toBe(
-      'Second'
-    )
-    expect(instance.componentPropertyAssignments[id]).toBe('Custom')
-  })
-
-  test('exposes visibility, renames without losing bindings, and deletes with undo', async () => {
-    const { editor, component, badge, instance } = setup()
-    const id = defined(editor.exposeComponentProperty(badge.id, 'VISIBLE', 'Show badge'))
-    editor.setInstanceComponentProperty(instance.id, id, 'false')
-    expect(editor.renameComponentProperty(component.id, id, 'Badge visible')).toBe(true)
-    expect(editor.getInstanceComponentPropertyDefinitions(instance.id)[0]?.name).toBe(
-      'Badge visible'
-    )
-    expect(editor.getComponentPropertyBindings(component.id, id)).toEqual([
-      { nodeId: badge.id, name: 'Badge', field: 'VISIBLE' }
+describe('a property', () => {
+  test('is renamed, and keeps its place, its links and its values', async () => {
+    const { editor, id, property, set, defined, given, layer } = await button()
+    const [label, badge] = [property('Label', 'TEXT'), property('Badge', 'VISIBLE')]
+    set('First', badge, 'false')
+    const look = () => defined().map(([name]) => name)
+    const rename = () => editor.renameComponentProperty(id('Button'), badge, ' Has a badge ')
+    expect(doAndUndo(editor, look, rename)).toEqual(['Label', 'Has a badge'])
+    expect(rename()).toBe(true)
+    expect(layer('Button').componentPropertyDefinitions.map((each) => each.id)).toEqual([
+      label,
+      badge
     ])
-    expect(editor.deleteComponentProperty(component.id, id)).toBe(true)
-    expect(badge.componentPropertyReferences).toEqual([])
-    expect(instance.componentPropertyAssignments).toEqual({})
-    editor.undo.undo()
-    await Promise.resolve()
-    expect(instance.componentPropertyAssignments[id]).toBe('false')
-    expect(badge.componentPropertyReferences).toEqual([{ propertyId: id, field: 'VISIBLE' }])
-    expect(
-      editor.graph.getChildren(instance.id).find((node) => node.name === 'Badge')?.visible
-    ).toBe(false)
+    expect(editor.getComponentPropertyBindings(id('Button'), badge)).toEqual([
+      { nodeId: id('Badge'), name: 'Badge', field: 'VISIBLE' }
+    ])
+    expect(given('First')).toEqual({ [badge]: 'false' })
+    expect(editor.getInstanceComponentPropertyDefinitions(id('First'))[1].name).toBe('Has a badge')
   })
 
-  test('exposes nested swaps while rejecting authoring inside instance descendants', async () => {
-    const { editor, pageId, component, label, instance } = setup()
-    const icon = editor.graph.createNode('COMPONENT', pageId, { name: 'Icon' })
-    editor.graph.createNode('TEXT', icon.id, { text: 'Icon' })
-    const otherIcon = editor.graph.createNode('COMPONENT', pageId, { name: 'Other icon' })
-    const nested = defined(editor.graph.createInstance(icon.id, component.id))
-    await Promise.resolve()
-    const id = defined(editor.exposeComponentProperty(nested.id, 'INSTANCE_SWAP', 'Icon'))
-    editor.setInstanceComponentProperty(instance.id, id, otherIcon.id)
-    expect(
-      editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE')?.componentId
-    ).toBe(otherIcon.id)
-    editor.undo.undo()
-    expect(
-      editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE')?.componentId
-    ).toBe(icon.id)
-    const inherited = defined(
-      editor.graph.getChildren(instance.id).find((node) => node.name === label.name)
-    )
-    expect(editor.getComponentPropertyAuthoring(inherited.id)).toBeNull()
-    expect(
-      editor.getComponentPropertyAuthoring(defined(editor.graph.getChildren(nested.id)[0]).id)
-    ).toBeNull()
-    expect(editor.exposeComponentProperty(inherited.id, 'TEXT', 'Wrong owner')).toBeNull()
-    expect(editor.exposeComponentProperty(component.id, 'VISIBLE', 'Root')).toBeNull()
-    expect(editor.bindComponentProperty(label.id, 'TEXT', id)).toBe(false)
+  test('is deleted with its links and values, which undo gives back', async () => {
+    const { editor, id, part, property, set, defined, links, given, settled } = await button()
+    const badge = property('Badge', 'VISIBLE')
+    set('First', badge, 'false')
+    const look = () => [defined(), links('Badge'), given('First')]
+    const gone = doAndUndo(editor, look, () => editor.deleteComponentProperty(id('Button'), badge))
+    expect(gone).toEqual([[], [], {}])
+    expect(editor.deleteComponentProperty(id('Button'), badge)).toBe(false)
+    editor.undoAction()
+    await settled()
+    expect(part('First', 'Badge').visible).toBe(false)
+    expect(editor.deleteComponentProperty(id('Button'), badge)).toBe(true)
   })
 
-  test('rejects empty and duplicate names and does not record invalid mutations', async () => {
-    const { editor, component, label, badge } = setup()
-    await Promise.resolve()
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
-    editor.undo.clear()
-    expect(editor.exposeComponentProperty(badge.id, 'VISIBLE', '  ')).toBeNull()
-    expect(editor.exposeComponentProperty(badge.id, 'VISIBLE', 'Label')).toBeNull()
-    expect(editor.renameComponentProperty(component.id, id, ' ')).toBe(false)
-    expect(editor.bindComponentProperty(badge.id, 'TEXT', id)).toBe(false)
-    expect(editor.undo.undo()).toBeNull()
+  test('has one default, for the layers it drives and the instances with no value', async () => {
+    const { editor, id, property, set, said, defined, settled } = await button()
+    const label = property('Label', 'TEXT')
+    editor.bindComponentProperty(id('Hint'), 'TEXT', label)
+    set('Second', label, 'Buy')
+    await settled()
+    expect(editor.setComponentPropertyDefault(id('Button'), label, 'Go')).toBe(true)
+    await settled()
+    expect(defined()).toEqual([['Label', 'Go']])
+    expect(said('Button', 'First', 'Second')).toEqual([
+      ['Go', 'Go'],
+      ['Go', 'Go'],
+      ['Buy', 'Buy']
+    ])
+    editor.undoAction()
+    await settled()
+    expect(defined()).toEqual([['Label', 'Send']])
+    expect(said('Button', 'First')).toEqual(Array.from({ length: 2 }, () => ['Send', 'Send']))
   })
 
-  test('keeps library property definitions read-only while allowing instance edits', () => {
-    const { editor, component, label, instance } = setup()
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
-    editor.graph.updateNode(component.id, {
+  test('moves among the others, to a place there is', async () => {
+    const { editor, id, property, defined } = await button()
+    const [, badge] = [property('Label', 'TEXT'), property('Badge', 'VISIBLE')]
+    const look = () => defined().map(([name]) => name)
+    const move = (to: number) => editor.moveComponentProperty(id('Button'), badge, to)
+    expect(doAndUndo(editor, look, () => move(0))).toEqual(['Badge', 'Label'])
+    expect([move(5), move(-1)]).toEqual([false, false])
+    expect(look()).toEqual(['Badge', 'Label'])
+    expect(move(1)).toBe(true)
+  })
+
+  test('of a library is only for instances to set', async () => {
+    const { editor, id, property, set, said, graph } = await button()
+    const label = property('Label', 'TEXT')
+    graph.updateNode(id('Button'), {
       librarySource: {
-        identity: { libraryId: 'shared', assetKey: 'button', revisionId: 'r1' },
-        sourceNodeId: 'source-button',
+        identity: { libraryId: 'kit', assetKey: 'button', revisionId: '1' },
+        sourceNodeId: 'button',
         readOnly: true
       }
     })
-    expect(editor.getComponentPropertyAuthoring(label.id)?.editable).toBe(false)
-    expect(() => editor.exposeComponentProperty(label.id, 'VISIBLE', 'Show label')).toThrow()
-    expect(() => editor.bindComponentProperty(label.id, 'TEXT', null)).toThrow()
-    expect(() => editor.renameComponentProperty(component.id, id, 'Changed')).toThrow()
-    expect(() => editor.deleteComponentProperty(component.id, id)).toThrow()
-    editor.setInstanceComponentProperty(instance.id, id, 'Allowed')
-    expect(instance.componentPropertyAssignments[id]).toBe('Allowed')
+    expect(editor.getComponentPropertyAuthoring(id('Label'))?.editable).toBe(false)
+    const edits = [
+      () => editor.exposeComponentProperty(id('Label'), 'VISIBLE', 'Shown'),
+      () => editor.bindComponentProperty(id('Label'), 'TEXT', null),
+      () => editor.renameComponentProperty(id('Button'), label, 'Words'),
+      () => editor.deleteComponentProperty(id('Button'), label)
+    ]
+    for (const edit of edits) expect(edit).toThrow()
+    set('First', label, 'Buy')
+    expect(said('First')).toEqual([['Buy', 'now']])
+  })
+})
+
+describe('the variants of a set', () => {
+  /** The button in a set with a second variant that has a label of its own. */
+  async function buttons() {
+    const on = await button()
+    const { graph, page, id } = on
+    const family = graph.createNode('COMPONENT_SET', page, { name: 'Buttons' }).id
+    const quiet = graph.createNode('COMPONENT', family, { name: 'Quiet' }).id
+    const quietLabel = graph.createNode('TEXT', quiet, { name: 'Quiet label', text: 'Psst' }).id
+    const combine = () => graph.reparentNode(id('Button'), family)
+    return { ...on, family, quiet, quietLabel, combine }
+  }
+
+  test('share a property, whose value stays when the instance becomes another', async () => {
+    const on = await buttons()
+    const { editor, graph, family, quiet, quietLabel, layer, id, settled } = on
+    on.combine()
+    const label = on.property('Label', 'TEXT')
+    expect(graph.getNode(family)?.componentPropertyDefinitions.map((each) => each.id)).toEqual([
+      label
+    ])
+    expect(editor.bindComponentProperty(quietLabel, 'TEXT', label)).toBe(true)
+    editor.addPropertyDefinition(family, 'Tone', 'VARIANT', 'Loud')
+    const tone = graph.getNode(family)?.componentPropertyDefinitions.at(-1)?.id ?? ''
+    editor.setVariantPropertyValue(quiet, tone, 'Quiet')
+    on.set('First', label, 'Buy')
+    on.set('First', tone, 'Quiet')
+    await settled()
+    expect(layer('First').componentId).toBe(quiet)
+    expect(graph.getChildren(id('First')).map(({ text }) => text)).toEqual(['Buy'])
   })
 
-  test('rejects shared names that collide with a property owned by another variant', () => {
-    const { editor, pageId, component, label } = setup()
-    const localId = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Local label'))
-    const set = editor.graph.createNode('COMPONENT_SET', pageId)
-    editor.graph.reparentNode(component.id, set.id)
-    const other = editor.graph.createNode('COMPONENT', set.id)
-    const text = editor.graph.createNode('TEXT', other.id)
-    expect(editor.exposeComponentProperty(text.id, 'TEXT', 'Local label')).toBeNull()
-    const sharedId = defined(editor.exposeComponentProperty(text.id, 'TEXT', 'Shared label'))
-    expect(editor.renameComponentProperty(set.id, sharedId, 'Local label')).toBe(false)
-    expect(editor.renameComponentProperty(component.id, localId, 'Shared label')).toBe(false)
+  test('do not have a name twice, whether it is theirs or shared', async () => {
+    const { editor, family, quietLabel, id, property, combine } = await buttons()
+    const own = property('Label', 'TEXT', 'Own')
+    combine()
+    expect(editor.exposeComponentProperty(quietLabel, 'TEXT', 'Own')).toBeNull()
+    const shared = editor.exposeComponentProperty(quietLabel, 'TEXT', 'Shared') ?? ''
+    expect(editor.renameComponentProperty(family, shared, 'Own')).toBe(false)
+    expect(editor.renameComponentProperty(id('Button'), own, 'Shared')).toBe(false)
+    expect(editor.renameComponentProperty(family, shared, 'Everyone’s')).toBe(true)
   })
+})
 
-  test('a default shows on every linked layer and on instances without their own value', async () => {
-    const { editor, component, label, instance } = setup()
-    const second = editor.graph.createNode('TEXT', component.id, { name: 'Second', text: 'Second' })
-    const other = defined(editor.graph.createInstance(component.id, editor.state.currentPageId))
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
-    editor.bindComponentProperty(second.id, 'TEXT', id)
-    editor.setInstanceComponentProperty(other.id, id, 'Own value')
-    await Promise.resolve()
-    expect(editor.setComponentPropertyDefault(component.id, id, 'Continue')).toBe(true)
-    await Promise.resolve()
-    const texts = (node: { id: string }) =>
-      editor.graph
-        .getChildren(node.id)
-        .filter((child) => child.type === 'TEXT')
-        .map((child) => child.text)
-    expect([label.text, second.text]).toEqual(['Continue', 'Continue'])
-    expect(texts(instance)).toEqual(['Continue', 'Continue'])
-    expect(texts(other)).toEqual(['Own value', 'Own value'])
-    editor.undo.undo()
-    await Promise.resolve()
-    expect(component.componentPropertyDefinitions[0]?.defaultValue).toBe('Button')
-    expect(texts(instance)).toEqual(['Button', 'Button'])
-  })
-
-  test('moves a property among its siblings with undo', () => {
-    const { editor, component, label, badge } = setup()
-    const text = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
-    const visible = defined(editor.exposeComponentProperty(badge.id, 'VISIBLE', 'Show badge'))
-    expect(editor.moveComponentProperty(component.id, visible, 0)).toBe(true)
-    expect(component.componentPropertyDefinitions.map((item) => item.id)).toEqual([visible, text])
-    editor.undo.undo()
-    expect(component.componentPropertyDefinitions.map((item) => item.id)).toEqual([text, visible])
-    expect(editor.moveComponentProperty(component.id, visible, 5)).toBe(false)
-  })
-
-  test('exposes a nested instance of the component, not one inside an instance', async () => {
-    const { editor, pageId, component, instance } = setup()
-    const icon = editor.graph.createNode('COMPONENT', pageId, { name: 'Icon' })
-    const nested = defined(editor.graph.createInstance(icon.id, component.id))
-    await Promise.resolve()
-    expect(editor.getExposableInstances(component.id).map((node) => node.id)).toEqual([nested.id])
-    // Figma only exposes an instance whose component has something to show.
-    expect(editor.setInstanceExposed(nested.id, true)).toBe(false)
-    const glyph = editor.graph.createNode('TEXT', icon.id, { name: 'Glyph', text: 'i' })
-    defined(editor.exposeComponentProperty(glyph.id, 'TEXT', 'Glyph'))
-    expect(editor.setInstanceExposed(nested.id, true)).toBe(true)
-    expect(nested.isExposedInstance).toBe(true)
-    editor.undo.undo()
-    expect(nested.isExposedInstance).toBe(false)
-    await Promise.resolve()
-    const copy = defined(editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE'))
-    expect(editor.setInstanceExposed(copy.id, true)).toBe(false)
-  })
+test('a nested instance is exposed once it has a property to show, but not in an instance', async () => {
+  const { editor, id, layer, graph, property, settled } = await button()
+  expect(editor.getExposableInstances(id('Button')).map((each) => each.id)).toEqual([id('Icon')])
+  const expose = (nodeId = id('Icon')) => editor.setInstanceExposed(nodeId, true)
+  expect(expose()).toBe(false)
+  property('Star name', 'TEXT')
+  expect(doAndUndo(editor, () => layer('Icon').isExposedInstance, expose)).toBe(true)
+  await settled()
+  const copy = graph.getChildren(id('First')).find(({ type }) => type === 'INSTANCE')
+  expect(expose(copy?.id)).toBe(false)
 })

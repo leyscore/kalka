@@ -2,15 +2,219 @@
 
 ## Unreleased
 
+### Added
+
+- Add an agent beside the others from the chat or the full-screen canvas: say what it should do and choose its model, its rights and its Internet access. The list of agents says what each was asked, and a screen an agent finished is outlined in its color.
+- Choose the model and the thinking level of Claude Code, Codex or Gemini CLI from the chat: one menu lists the models your agent offers, with a search, beside how hard the model thinks. Each conversation keeps its own choice, a new one starts on the latest, and Settings › Models shows it for the Design agent.
+- Select a screen and a bar under it offers what comes next: say what should change, make 3 versions, write its empty, loading, error or long text state, make its phone version, fill it with examples, have it reviewed or comment on it.
+- Screens an agent finds for you, in Mobbin for instance, show in large over the canvas: touch those that speak to you, then let the agent take inspiration from them or look for others.
+- An automatic agent can have its own model and its own Internet access. One that has a model reached with your key works on its own even when the chat uses Claude Code or Codex.
+- Settings › Agent says how many agents work at the same time in a file, from two to six, and which model the ones you add use. Until you change it, three work at once, on the Design model.
+- The welcome asks where your agent finds its ideas: Inspo, free and without an account, is switched on, and Mobbin or Refero connect with yours. It wears the new colors, and an API key can be used from its AI step.
+- Automatic agents: hand over what comes back, such as reading over, translating or making other sizes. Give an agent a name, which gives it its face, say when it works (when a frame is marked ready, on request or every morning), what it does, and whether it may draw or only look. Make one from Home or from the bottom of the conversations, where a play button starts it on the open document; each works beside the main chat in its own conversation.
+- The Attach button of the chat and of Home adds an image or a website, and shows where the agent looks for references: Inspo, Mobbin or Refero, connected in a click and switched on or off. Settings › MCP starts with them, with the one to look in first, and Home reminds you of them until you choose.
+- Under the chat field, choose what the agent does without asking (look only, ask first, auto or full access) and whether it goes online. The same two choices are in Settings › Agent, which also covers Pi, whose own permission setting is gone. If you had set Pi to look only, it still does.
+
 ### Changed
 
+- Variables are easier to read: collections and their groups on the left, values drawn as what they are (a color, a bar, a corner, letters) in cards, and settings only when something is selected. Click the top of a column to rename a mode or say when it applies; CSS names and the stylesheet wait behind **Show the code**. An empty document offers to find variables in your screens, import a file, or start from scratch.
+- The welcome is a conversation with Pebble: one question at a time with room around it, your last answer above, and an answer picked goes on by itself. It ends on your first design, written, said, or started from an idea or a site's link. Beside it, an agent builds the site of a furniture workshop, with real photographs, that your answers change.
+- The editor sits in one rounded sheet, with a wider layers panel, the chosen layer in full blue and a magnifier beside Layers. The bar under a screen has a microphone. Settings › Models shows which coding agents are ready, and Settings › MCP shows each app with its logo.
+- The color picker opens on the hex code, with the eyedropper, the format and its values on one line.
+- The Typography section shows the font, its marks and both alignments; paragraph, list, direction, truncation and ligature settings open from the button beside the alignments, as in Figma.
+- The command palette is as tall as what it lists and stays in place while you type, with one cross instead of two. The icon search has room for its words.
+- The chat is simpler. One line at the top names the agent, opens your conversations and says what the agent is doing. An empty conversation offers four things to do with your screen. What the agent may do, its Internet access and how many versions it writes are behind one button under the field, and Follow agents is in the conversation's menu.
+- Keyboard shortcuts, in Settings and from Help, open on a drawn keyboard: press a key or click it to see the shortcuts that take it. Families are tabs, and each shortcut has a row of its own with keys that are easy to read. The keyboard follows your layout, such as AZERTY.
+- Text is one size larger across the app: Home, Settings, the editor's panels, menus and the chat. The side panels and menus are a little wider so labels keep their room.
+- Home is a house at the start of the tabs instead of the word Dashboard, which leaves more room for the open designs. Fields across the app no longer light up in blue when you click in them; the border shows only when you reach them with the Tab key.
+- The Design panel keeps to what a layer uses: a name, its position, layout, appearance, fill, stroke, effects, theme and export. Frame presets, tweaks, component behaviour and usage, shader, HTML and layout guides wait in the menu beside the name until the layer has some. Blend modes are a drop beside the opacity and in the paint picker, corner smoothing opens with the corners, and a field offers its variables under the pointer.
+- The right-click menu is shorter and has icons: what the AI can do, arranging and masking, and what is for developers each open from one line.
+- Components of Kalka Fresh link to the work they were made from: open one in Assets and follow the name of its library.
+- Share is laid out in clear steps: the link to copy, how others will see you (with **Change** beside it), a room to join, the public link and the handoff to developers. In a preview, the bar is under the screen, **View as** shows its choices side by side, and **Share** is one click away.
+- Labels across the app read as plain words, with a comma or a colon where a middle dot stood.
+- The editor's panels are easier to read: Comments goes from seven tabs to three, with who wrote, Reply, Ask Pebble and Resolve on each comment and what agents changed right below; versions restore in one press; Lint names each fix in words and can apply them all; Project keeps each part in its own card. The open panel's icon is grey, so color stays with your design.
+- Settings › Models is sorted by provider: each connection shows whether it works and opens on its models, the model of every task is in sight, and any other provider is one search and one key away. Adding one no longer changes the model that designs.
+- Settings › Dictation is a page of its own: pick what turns your voice into text, keep it on this computer or send it to OpenAI, ElevenLabs or Groq with your key, download a better model, and try a sentence.
+- Settings › Usage shows what the AI cost and used: today, over 7 or 30 days, with a bar per day, then model by model and conversation by conversation, for one file or all of them. The cost comes from the agent when it gives one, or from each model's public price; it says so when neither is known.
+- When an agent asks before doing something, the question sits in its conversation instead of covering the design, and says what it wants: the command, the site or the file. Tools of the MCP servers you connected ask too, unless their server says they only read.
+- The gear under the chat field is gone: the agent's settings, with the time limit, open from the menu of what it does without asking.
+- Large documents open about twice as fast and take far less memory: the layers no one is editing stay in a compact form until they are looked at. Turn it off with Compact large documents in Settings.
+- The rest of a large page opened from a `.fig` file comes in sooner on a computer with several cores, which now read its layers side by side.
+- Agents design a screen in far fewer steps and tokens, in the app and from any MCP client. What an agent reads before drawing is seven times shorter and comes with the state of the document, `get_screenshot` returns the lint and the layers with the picture, results are compact, and the longer guides are read by topic with `get_design_guide` when the work needs one.
+- `write_html` names layers from `data-kalka-name`, and `replace_id` also takes the name of an empty placeholder, so an agent sends a frame and all its sections in one go.
+- Tablet and phone versions are added on their own only once you turn them on in Settings › Preferences: an agent asked for one screen now leaves one screen.
+- The chat's conversations open as a list over the panel, each with a face, its title and when it last changed, instead of a small menu. Several agents at work show one under the other, each with its creature, what it is doing and whether it waits on you.
+- Settings are sorted one page per subject (Appearance, Editing, Shortcuts, Models, Agent, MCP, Skills, Usage, Shared storage, Images, Updates and Diagnostics), each saying what it is for, with a sidebar that folds, a path at the top and arrows between the pages you opened. Kalka's skills and your own moved there from the Project panel, which keeps those of the project's folder.
+- Calmer neutral greys in the dark theme and a warm white in the light one, across the editor, Home and Settings.
+- The full-screen canvas keeps only what you use: each agent is a small face at the bottom left whose conversation opens above it, Ask AI takes the place of the tools while you write, properties come with a selection, rulers stay out of the way, and one button at the top leaves it.
+- Home opens on one question, in the middle of the page: the request to the agent is now the chat's own field, with images, the model, up to three versions and the microphone. Paste a link there and choose to copy the page, get its design system or take inspiration from it. The sizes sit in a tidy grid, recent files show their name and how long ago you opened them under the picture, and the sidebar and the page are one panel, as in Settings.
 - In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
 
 ### Fixed
 
+- An agent you added that cannot answer says why under its conversation, such as an account out of credit, with a button to try again. The list shows it as stopped instead of ready, and an OpenAI account with nothing left is no longer reported as a rate limit.
+- On macOS, a copy of Kalka kept outside the startup disk, such as on an external drive, offers the new version as a download instead of replacing itself: when macOS refused to write the new version there, the old one was already gone.
+- What is placed freely in a frame with a border stays where it is. In some frames it slid away by itself, and went on sliding in a `.fig` opened again.
+- An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
+- What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
+- With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it.
+- Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
+- Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
+- An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
+- A reply the connection cut in the middle says Cut off under it, also once the conversation is reopened, and the message names the connection instead of the provider settings.
+- A model on your own server, such as Ollama, starts without a key on a computer that has no keyring. Start did nothing there.
+- The choice between Ollama, LM Studio and another server fits in the agent's panel.
+- Stop, New chat and opening another conversation work at once while a connected agent, such as Claude Code, is still starting. They waited for it, up to half a minute.
+- The welcome works with the keyboard alone: Tab goes round its controls instead of stopping at Continue, and no longer wanders into the illustration on the last screen. Long answers show whole.
+- HTML an agent writes looks on the canvas as it does in a browser in many more cases: colors, borders and sizes set with CSS variables, check marks, lines and dots drawn with `::before` and `::after`, the most specific rule winning over a later one, `width: 100%` inside a padded box, and boxes whose width leaves padding out.
+- The first text written in a font is measured in that font, so a title no longer wraps or sits off center the first time.
+- A section an agent writes into a page follows the page's own stylesheet and takes the width it has there. The page grows with its sections, sections written without a height no longer land on one another, and one pinned to the bottom stays there.
+- The bullets and numbers of a list, a checkbox or radio button, and the background and lines of table rows show on the canvas when an agent writes them or a page is imported.
+- Two pages of a document that use the same class name for different things no longer mix their styles when an agent writes the second.
+- A page an agent writes without saying where goes beside the ones already there, instead of on top of them.
+- A skewed layer keeps its width instead of growing each time the page is laid out, a rotated layer no longer pushes its neighbors away, and a layer pinned to the right or bottom of a frame with a border sits where it should.
+- A Kalka folder that git or another app changes while it is open is read again, or, with unsaved edits, kept until you save over it or reload: the next autosave replaced those changes without a word.
+- An instance copied before its component changed pastes as the component is now. It showed the old one until the file was opened again.
+- A `.fig` file saves again after you delete a component that holds an instance of a component with another inside it. After you delete a component and detach one of its instances, the other instances keep every layer.
+- An instance that holds another one, or whose component was deleted, copies and pastes into another window and Figma.
+- An instance in a slot whose content was edited keeps following its main component. It stayed as it was until the file was opened again.
+- A layer that follows a property of its component pastes into another window. Nothing was pasted.
+- What an instance puts in a slot is kept in a `.fig` file when the slot is in a component drawn inside the instance's component, and a slot can no longer be made in an instance's copy of such a component, which stopped the file from saving.
+- A shape starts on the point you press, whatever the width of the window. The canvas began between two pixels beside its panels, which could put the shape one pixel off.
+- The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
+- A `.fig` file saves again after you delete a component with a slot that only some instances filled. An instance pasted together with some layers of its component goes on following it, so the file opens again.
+- A copied component has properties of its own, as in Figma, so an instance of a component pasted into itself or next to a copy keeps what each slot holds in a `.fig` file.
+- Restore main component brings back the slots of the component, so what its instances put in them is saved in a `.fig` file. A copy of a slot that was made a component is no longer a second slot.
+- Layers placed in a cell of a grid keep their cell in a `.fig` file when the grid is in a component or an instance, and so does an instance placed in a grid.
+- What an instance changes inside its component is kept in a `.fig` file for every setting: smallest and largest sizes, layout direction, grid columns and rows, scrolling, prototype links, HTML tag and classes, paragraph spacing and underline details went back to the component's, at any scale.
+- What an instance puts in a slot that belongs to a component inside its component is there again when a `.fig` file is opened, files already saved included. An instance made from a component inside a deleted one keeps its layers in a `.fig` file.
+- A `.fig` file saves again after you move several layers out of a component, then delete it, and an instance keeps its layers when its component was deleted along with one inside it.
+- A frame turned into a group in a component becomes one in its instances too, and layers an instance takes from its component can no longer change type, be combined or be flattened there, which left `.fig` files that did not save or open. In a slot they still can.
+- A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
+- Moving, duplicating or adding thousands of layers on one page is many times faster: each one had the editor look through the whole page for tablet and phone versions.
+- Publishing a library from a second document no longer starts with the ID of the first.
+- Pages and HTML brought in with a recent Chrome keep what they align to the bottom or the right.
+- A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
+- A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
+- Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.
+- An instance made from the copy of a component inside another instance shows the component itself, making a component of a layer that belongs to an instance no longer breaks the instance, and Restore main component links every layer again. Each of these left layers that a `.fig` file lost.
+- A round button or picture that takes its size from its content or its parent stays round when an agent writes it with `border-radius: 50%`, instead of becoming a rounded square.
+- A section an agent writes after its CSS classes keeps what they said: circles stay round, a border on one side stays on that side, and a corner radius set on the layer itself wins over its class.
+- A section an agent writes into a frame takes the frame's text color and font, and a layer set to fill the frame fills it, as if it were nested in the frame's own HTML
+- A centered label in a pill or a button stays centered when an agent writes it with a line height, a chevron keeps its two sides when its border width is set apart, and shapes painted in the text color keep that color in later sections
+- The design check no longer reports readable text on a gradient button or a translucent panel as low contrast: it measures the colors as they are drawn, and leaves out gradients and pictures.
+- A control you set while presenting, such as a switch, keeps its value when the document is edited elsewhere at the same time.
+- Text an agent writes in Apple's system font (`"SF Pro Text", -apple-system`) keeps that look on the canvas instead of turning into a serif.
+- An agent that copies, groups or makes a component of a layer inside an instance no longer leaves a document that cannot be saved as `.fig`.
+- A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
+- A file opened on the first launch loads behind the welcome, instead of its loading screen covering part of it.
+- A padded frame whose HTML asks for `box-sizing: content-box` keeps its size. It grew by its padding each time the canvas drew it.
+- What an instance inside another one has in its slot is kept in `.fig` files, and a document whose component with a slot was deleted can be saved as `.fig` again.
+- A PNG or JPG exported at 2x or more in the desktop app always fills the image, instead of sometimes coming out small in the corner of an empty one.
+- Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
+- A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
+- A frame set left to right inside a right-to-left one is laid out left to right.
+- An instance pasted into another file keeps what its component properties were set to, such as its text, for components made in Kalka.
+- Importing HTML without a browser, as the CLI and the MCP server do, reads a `gap` written for rows and columns at once.
+- Saving a page with thousands of layers directly on it takes under a second instead of eight.
+- A stroke's weight, alignment and dashes, and Clip content, changed inside an instance are kept in .fig files instead of going back to the component's.
+- Save works on a document opened from a link in the browser: it downloads a copy, where it did nothing before, and recovery keeps your edits until then.
+- Cancelling the browser's Save dialog no longer opens a second box that asks for a name.
+- Opening a Kalka folder while it is being saved waits for the save, and a folder whose name ends in `.kalka` saves.
+- An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and two saves of a Kalka folder no longer mix.
+- A menu taller than the window, such as Object on a laptop, scrolls to its last items instead of running off the screen.
+- Publishing a library again right after publishing it remembers which library it is and shows only what changed since, instead of offering everything as new under an ID you could change.
+- A rotated line opened from a `.fig` file sits where Figma has it, instead of half its length away.
+- A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
+- A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
+- A document with a text set to cut what does not fit can be saved as `.fig` again, and a wrapping row keeps its lines spread apart there.
+- Detaching an instance keeps the instances inside it linked to their own components, and detaching one inside another detaches both, as in Figma, instead of showing it twice.
+- Move to page leaves the layers of an instance in place instead of taking them out of it.
+- Dragging a component into another one it uses, in the layers panel, leaves it where it is instead of breaking the updates of instances. Sections stay out of frames there too.
+- Undo pressed while a menu is open no longer takes back, without a word, what was typed in a field left earlier, such as a variable's new name.
+- Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
+- Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
+- Redoing a group made from separate layers of an auto layout keeps its layers in place, instead of shifting them beside the group.
+- Undoing Flatten or Outline stroke puts every layer back in its place in the stack, also when other layers sat between them.
+- Taking a page back to before an agent's change leaves alone the layers moved to another page since, instead of listing them on both.
+- Undo takes back a link, an underline style or a font feature given to part of a text, also when nothing else in the text changed.
+- Undoing an edit of a text on a path gives it back the lettering it had.
+- Pasting layers with several styles into another document brings all of them, instead of keeping only the last.
+- Pasting from Figma, or from Kalka in another window, works when a layer uses a style or a variable mode that is not in the copy, instead of pasting nothing. The layer keeps its look.
+- Duplicating a layer in a slot is one undo step.
+- An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
+- An instance follows its component again once detaching it is undone.
+- Closing a large file soon after opening it frees its memory at once instead of minutes later.
+- Copying an instance that sits inside another instance, such as a button in a card, works instead of failing without a word, and the copy follows the button's own component.
+- Undoing the deletion of a variable or a collection links it again to every layer that used it, instead of bringing back the variable alone.
+- Instances follow the variables their component uses again after one of its variables is deleted, or after Create tweaks is undone.
+- A large document in S3 storage opens over a slow connection: its download is no longer cut off after 20 seconds.
+- Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
+- One library missing on this device no longer hides the assets and updates of a document's other libraries.
+- Shared libraries can be published and used when this device has no room left to keep a copy of them. Publishing used to say it failed although it had worked.
+- A shared library is checked before it is published, so that one nobody could open, for example a too large one, is refused right away.
+- The library updates list, with all pages shown, leaves out instances inside the document's hidden copies of library components.
+- Switching documents quickly no longer leaves the assets panel with the other document's libraries.
+- Publishing a component for the first time no longer takes along another library's component that has the same key.
+- A component added to a file since its library was last published can be published too, instead of stopping the publication.
+- Publishing after duplicating a frame, a page or a component set gives the copied components their own library keys. They kept the originals', and a shared library with two components under one key could no longer be opened.
+- Instances of a component set's variants are offered their library updates again, and Update moves them to the same variant of the new version.
+- Deleting the last layer inside a component's frame removes it from every instance, instead of leaving it there for good.
+- Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
+- Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
+- Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
+- An SVG whose clip or copies refer to themselves imports instead of failing or drawing shapes twice, and one that asks for a billion copies no longer freezes Kalka.
+- Importing an SVG keeps a gradient that takes its colors from another one, instead of turning it black, and no longer draws the hidden shapes of its patterns, markers and symbols, or the text of a clip.
+- Turned lines and shapes placed freely in an auto layout stay where they are: they slid by a fraction of a pixel each time the canvas drew them, several pixels after a few zooms.
+- Converting a document to another color space keeps the opacity of its fills and strokes, and converts gradients on part of a text too.
+- Arrow keys pressed right after selecting another layer move it in a step that Undo takes back.
+- When Kalka stops loading in the browser, as when one of its files never arrives, the opening screen says so after about 12 seconds and offers to reload, instead of staying blue without a word.
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
+- HTML an agent writes keeps the colors its `:root` variables name, its page background and its SVG symbols: buttons, footers and drawings no longer turn blank or black once the page is written. `@media` rules and viewport units read the width of the screen being written, instead of the editor window.
 - Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
+- Redoing a drawn frame or section, or Wrap in auto layout, brings its layers back once each, instead of doubled or missing.
+- Undoing the removal of a variable collection shows the mode the document was showing, such as Dark, instead of the default one.
+- Variables: Rename and New group… in a row's menu leave the field ready to type in, a mode can go from a ready-made condition to Custom CSS, and changing a number's unit updates the number shown beside it.
+- Renaming a style in Local styles, from its menu or with a double click, always leaves its name selected and ready to type over, instead of only the first time.
+- Undoing a path drawn with the pen, then redoing it, brings back the path with its points, fill and stroke, instead of an empty layer.
+- SVG exports keep all of a text styled in places: the characters outside its styled parts are no longer lost, and no space appears where two styles meet.
+- Agents keep their MCP server when two Kalka apps are open and the one that started it is closed: the other starts its own within a few seconds, instead of showing Stopped until it is restarted.
+- Importing design tokens reads Tokens Studio themes kept in their own `$themes.json`, with the token sets in files beside it.
+- The font picker's search field speaks the language of the interface instead of always English.
+- Undoing a move out of a frame, or a section taking in the layers under it, puts each layer back at its place among the others, instead of in front of them all.
+- A document whose component was deleted saves as a `.fig` file again, and its instances keep their layers when the file is opened.
+- In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
+- Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
+- Opening a vector's points no longer removes the colors given to parts of its shape.
+- A layer dragged in the layers panel fades while it moves, and the selected row keeps the right tint after a layer is opened, closed or moved.
+- The desktop Software Update window opens on its own background instead of blank white.
+- A Video action can be set back to This layer after another video was chosen; before, that choice was ignored.
+- Image exports: a stroke with an odd number of dash lengths, such as 4, 2, 4, exports instead of failing; the shadow and the underline of text filled with a gradient or an image take the right color, and a dashed stroke no longer leaves its dashes on the next section or boolean shape.
+- Text in title case downloads the small letters of its web font too, instead of drawing them in a fallback font.
+- Fields that open to be typed in take the keyboard every time: a link or a document added in the Project panel, and the dialogs for a text link, a theme, Offset path, Simplify and the font catalogue, which gave it to their Close button.
+- When an agent that runs on your computer stops by itself in the middle of a reply, or while it starts, the chat says so, keeps what the agent wrote and offers Retry, instead of staying on Working. A permission question it left open closes with it.
+- In a split view, the active canvas shows its own zoom in its header, instead of the one it had when it was split.
+- In the desktop app, pasting after copying layers brings the layers even when they also read as SVG code, and still works while another app keeps the clipboard busy.
+- Closing one canvas of a split view leaves the sizes of the others around it as you dragged them.
+- A text's line height stays as set in a `.fig` file: Auto no longer becomes a fixed height, and a line of two sizes no longer grows when the file is opened.
+- A screen is marked as finished once the agent is really done. The mark came up after 20 seconds of silence, while an agent such as Codex was still writing the rest.
+
+### Performance
+
+- The Mac app is a much smaller download and takes less room on disk. A first dictation on a Mac without a speech model of its own now downloads Whisper for the app's built-in engine, which runs it natively.
+- Artboards fill in faster while a large page opens: the browser is asked once for each layer whether it is turned, no longer once for every layer inside it.
+- A `.fig` file full of instances opens faster: a file of 8,000 instances in about 3.5 seconds instead of 5, a large design kit in about a fifth less time.
+- A `.fig` file of hundreds of pages opens much faster: loading a page no longer copies every other page of the document, so 400 pages load in about 3 seconds instead of 14.
+- The variables page answers about four times faster in a large collection: with 1,000 variables, selecting one or changing a value takes about 0.1 s instead of 0.4 s.
+- Comparing versions, reviewing a branch and saving a Kalka folder look for changed layers about four times faster on a 20,000-layer document, and a page with thousands of top-level layers no longer slows the comparison down.
+- Opening or closing a layer in the layers panel answers about four times faster on a page of 20,000 layers.
+- The home screen is ready sooner at launch: its code loads as two files instead of about 250.
+- The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
+- Opening and saving a Kalka folder is faster: its pages are parsed by the Rust engine, so a 20,000-layer document opens in about a third of the time and saves in about two thirds.
+- Hovering, clicking and dropping on the canvas of a large document find the layer under the pointer in an index of where layers sit instead of looking through the whole page: on a page of thousands of nested layers, such as a component library, a hover takes about a tenth of a millisecond instead of up to 20.
+- Publishing a component library, and finding what changed since it was last published, takes about half the time on large files.
+- The design check slows large documents less: after an edit on a page of 25,000 layers it takes about 8 milliseconds instead of about 80, and it now also follows an edited heading back to the label above it.
 
 ## 0.2.1 — 2026-12-21
 
@@ -35,33 +239,31 @@
 
 ### Changed
 
+- Agents build a new page section by section: the frame with a placeholder per section first, then each section, so the page grows on the canvas instead of appearing at once after a minute. Claude Code, Codex and Gemini in the chat write their HTML in their reply, and the canvas draws it as it streams, as with the built-in agent. A connected agent also starts as the chat opens, so the first message no longer waits about half a minute for it.
+- `batch_update` takes CSS `styles` for each layer, so an agent fixes many layers in one call.
 - A Kalka folder keeps what Kalka does not edit: scripts, styles, links and meta tags, comments, custom elements, templates and SVG drawn by hand, in a page's head or among its layers, are written back as they were, in their place, instead of being dropped when the folder opens. They do not show on the canvas.
 - Saving a Kalka folder leaves alone what did not change: a page whose layers are as the folder had them keeps its file byte for byte, with the comments, spacing and elements written by hand, and so do `styles.css`, the tokens and `project.json`. A file already as saved is not written again, so Git shows only what the save changed. The desktop app and `kalka convert -f folder` into an existing folder both do this.
 
 ### Fixed
 
-- Opening a vector's points no longer removes the colors given to parts of its shape.
-- Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
-- A layer dragged in the layers panel fades while it moves, and the selected row keeps the right tint after a layer is opened, closed or moved.
-- The desktop Software Update window opens on its own background instead of blank white.
-- Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
+- Text set in a system font stack (`-apple-system, BlinkMacSystemFont, …` or `system-ui`) draws in the system font instead of a serif, and no longer reports its faces as unavailable or substituted.
 - A right click on the name above a frame, a section or a component selects it and opens its menu, as a left click selects it, instead of a menu for nothing selected.
 - Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel, and / asks the agent on AZERTY and QWERTZ, where it is typed with Shift. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
 - Number fields, export scales and number variables accept a decimal comma: 12,5 is 12.5.
 - A Video action can be set back to This layer after another video was chosen; before, that choice was ignored.
-- Variables: Rename and New group… in a row's menu leave the field ready to type in, a mode can go from a ready-made condition to Custom CSS, and changing a number's unit updates the number shown beside it.
 - Image exports: a stroke with an odd number of dash lengths, such as 4, 2, 4, exports instead of failing; the shadow and the underline of text filled with a gradient or an image take the right color, and a dashed stroke no longer leaves its dashes on the next section or boolean shape.
 - Text in title case downloads the small letters of its web font too, instead of drawing them in a fallback font.
 
 ### Performance
 
 - Comparing versions, reviewing a branch and saving a Kalka folder look for changed layers about four times faster on a 20,000-layer document, and a page with thousands of top-level layers no longer slows the comparison down.
-- The variables page answers about four times faster in a large collection: with 1,000 variables, selecting one or changing a value takes about 0.1 s instead of 0.4 s.
 - Opening or closing a layer in the layers panel answers about four times faster on a page of 20,000 layers.
 - The home screen is ready sooner at launch: its code loads as two files instead of about 250.
 - The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
 - Opening and saving a Kalka folder is faster: its pages are parsed by the Rust engine, so a 20,000-layer document opens in about a third of the time and saves in about two thirds.
+- Saving and opening large `.fig` files is faster: writing the records of an 87,000-layer file takes about 1 second instead of 9, and reading them about 30% less time.
 - Hovering, clicking and dropping on the canvas of a large document find the layer under the pointer in an index of where layers sit instead of looking through the whole page: on a page of thousands of nested layers, such as a component library, a hover takes about a tenth of a millisecond instead of up to 20.
+- Publishing a component library, and finding what changed since it was last published, takes about half the time on large files.
 - The design check slows large documents less: after an edit on a page of 25,000 layers it takes about 8 milliseconds instead of about 80, and it now also follows an edited heading back to the label above it.
 
 ## 0.2.0 — 2026-12-18

@@ -1,20 +1,23 @@
 import { expect, test } from '@playwright/test'
 
-test('binding picker creates a variable through submit and detaches it', async ({ page }) => {
-  await page.goto(
-    '/iframe.html?id=app-editor-properties-binding-field--picker-actions&viewMode=story'
-  )
-  const field = page.getByLabel('Unbound field', { exact: true })
-  await field.getByRole('button', { name: 'Apply variable' }).click()
-  await page.getByRole('button', { name: 'Create number variable' }).click()
-  const input = page.getByPlaceholder('Variable name')
-  await expect(input).toBeFocused()
+import { openStory } from '#tests/helpers/storybook'
+
+test('a value becomes a variable of its own, then lets go of it', async ({ page }) => {
+  await openStory(page, 'app-editor-properties-binding-field--picker-actions')
+  const value = page.getByLabel('Unbound field', { exact: true })
+  const openPicker = () => value.getByRole('button', { name: 'Apply variable' }).click()
+
+  await openPicker()
+  await page.getByRole('button', { name: /number variable/ }).click()
+  const name = page.getByPlaceholder('Variable name')
   const create = page.getByRole('button', { name: 'Create', exact: true })
+  await expect(name).toBeFocused()
   await expect(create).toBeDisabled()
-  await input.fill('New spacing')
+  await name.fill('New spacing')
   await create.click()
-  await expect(field).toHaveAttribute('data-bound')
-  await field.getByRole('button', { name: 'Apply variable' }).click()
+  await expect(value).toHaveAttribute('data-bound')
+
+  await openPicker()
   await page.getByRole('button', { name: 'Detach variable' }).click()
-  await expect(field).toHaveAttribute('data-unbound')
+  await expect(value).toHaveAttribute('data-unbound')
 })

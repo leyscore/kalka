@@ -1,6 +1,7 @@
 // SceneGraph → HTML and JSX without the CSS runtimes, so browsers can bundle it.
 export {
   sceneGraphToDesignDocument,
+  layerProjection,
   sceneNodeToDesignDocument,
   type SceneGraphToDesignOptions,
   type VectorElementRenderer
@@ -8,6 +9,9 @@ export {
 export type { HairlineScale } from './hairlines'
 export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from './tags'
 export { exportHTMLBundle } from './bundle'
+export { imageDataURL } from './data-url'
+export { escapeAttribute } from './markup-text'
+export { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from '../runtime/sanitize'
 export {
   replaceDataImages,
   replaceHTMLDataImages,
@@ -78,7 +82,7 @@ export {
   type LayerInteraction,
   type PressEffect
 } from './interactions'
-export { serializeHTML } from './html'
+export { serializeHTML, serializeNode } from './html'
 export { characterStyleToCSS, LIST_INDENT, textRunChildren } from './text-runs'
 export * from '../tokens'
 export * from '../behaviours'

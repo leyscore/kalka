@@ -186,7 +186,7 @@ function create() {
     </form>
 
     <template #footer>
-      <span class="text-[11px] text-muted">
+      <span class="text-2xs text-muted">
         {{ firstTheme ? variables.firstThemeNote : '' }}
       </span>
       <div class="flex gap-2">

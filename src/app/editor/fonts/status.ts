@@ -2,109 +2,118 @@ import { tryOnScopeDispose } from '@vueuse/core'
 import { computed, ref } from 'vue'
 
 import { computeAllLayouts } from '@kalka/core/layout'
-import { fontFaceDemand, fontManager, fontResolver, PageFontUses } from '@kalka/core/text'
-import type { SceneGraph } from '@kalka/scene-graph'
+import {
+  fontFaceDemand,
+  fontManager,
+  fontResolver,
+  PageFontUses,
+  type DocumentFontStatus
+} from '@kalka/core/text'
 import { useEditorEvent } from '@kalka/vue'
 
-import { useEditorStore } from '@/app/editor/active-store'
-import { loadFont, requestLocalFontAccess } from '@/app/editor/fonts'
+import { useEditorStore, type EditorStore } from '@/app/editor/active-store'
+import type { EditorPreparationHandle } from '@/app/editor/preparation/controller'
 
-export function useDocumentFontStatus() {
-  const editor = useEditorStore()
+import { loadFont, requestLocalFontAccess } from './load'
+
+/**
+ * The fonts the current page uses and how each was found. The page is read once; after that only
+ * the layers that change are, and an edit that changes no font leaves the answer as it is.
+ */
+function usePageFonts(editor: EditorStore) {
   const revision = ref(0)
-  const retrying = ref(false)
+  let page: { uses: PageFontUses; graph: EditorStore['graph'] } | null = null
 
-  const refresh = () => {
+  const changed = () => {
     revision.value++
   }
-
-  // The page's text faces, kept current layer by layer; an edit that changes no face or name
-  // leaves the status as it is.
-  let uses: PageFontUses | null = null
-  let usesGraph: SceneGraph | null = null
-  const pageUses = () => {
-    const pageId = editor.state.currentPageId
-    if (uses?.pageId !== pageId || usesGraph !== editor.graph) {
-      uses = new PageFontUses(editor.graph, pageId)
-      usesGraph = editor.graph
-    }
-    return uses
+  const readAgain = () => {
+    page = null
+    changed()
   }
-  const rebuild = () => {
-    uses = null
-    refresh()
-  }
-  const updateNode = (id: string) => {
-    if (uses?.update(id)) refresh()
-  }
-  const updateSubtree = (id: string) => {
-    if (!uses) return
-    let changed = uses.update(id)
-    for (const { node } of editor.graph.flattenTree(id)) changed = uses.update(node.id) || changed
-    if (changed) refresh()
+  /** Reads these layers again. A page that is still to be read has nothing to bring up to date. */
+  const read = (ids: Iterable<string>) => {
+    if (!page) return
+    let differs = false
+    for (const id of ids) differs = page.uses.update(id) || differs
+    if (differs) changed()
   }
 
-  useEditorEvent('font:resolution-changed', refresh)
-  // A face that arrives later, such as a weight loaded when the text first asks for it, settles
-  // the warning it raised; the canvas's own loads do not all pass through the resolver.
-  tryOnScopeDispose(fontManager.onBrowserFace(refresh))
-  useEditorEvent('graph:replaced', rebuild)
-  useEditorEvent('page:changed', rebuild)
-  useEditorEvent('node:created', (node) => updateNode(node.id))
-  useEditorEvent('node:updated', updateNode)
-  useEditorEvent('node:deleted', updateNode)
-  useEditorEvent('node:reparented', updateSubtree)
-
-  const status = computed(() => {
+  const status = computed((): DocumentFontStatus => {
     void revision.value
-    return pageUses().status()
+    const { graph } = editor
+    const { currentPageId } = editor.state
+    if (page?.uses.pageId !== currentPageId || page.graph !== graph)
+      page = { uses: new PageFontUses(graph, currentPageId), graph }
+    return page.uses.status()
   })
 
-  async function retry() {
+  useEditorEvent('graph:replaced', readAgain)
+  useEditorEvent('page:changed', readAgain)
+  useEditorEvent('nodes:loaded', (ids, parentIds) => {
+    if (page?.uses.load(ids, parentIds)) changed()
+  })
+  useEditorEvent('node:created', ({ id }) => read([id]))
+  useEditorEvent('node:updated', (id) => read([id]))
+  useEditorEvent('node:deleted', (id) => read([id]))
+  useEditorEvent('node:reparented', (id) =>
+    read([id, ...editor.graph.flattenTree(id).map(({ node }) => node.id)])
+  )
+  useEditorEvent('font:resolution-changed', changed)
+  // A weight may be loaded only when a text first asks for it, and not always through the
+  // resolver; once there, it settles the warning it raised.
+  tryOnScopeDispose(fontManager.onBrowserFace(changed))
+
+  return { status, readAgain }
+}
+
+/** Asks again for the fonts the page lacks, on this computer and online, and draws it with them. */
+async function lookAgain(
+  editor: EditorStore,
+  { issues }: DocumentFontStatus,
+  load: EditorPreparationHandle
+): Promise<void> {
+  if (fontManager.localAccessState() === 'prompt') await requestLocalFontAccess().catch(() => [])
+  await Promise.all(
+    issues.map(({ family, style }) => {
+      // What failed before is not tried again until it is forgotten.
+      fontManager.resetWebFontFailures(family, style)
+      fontResolver.reset(fontFaceDemand(family, style))
+      return loadFont(family, style, '', load.signal)
+    })
+  )
+  editor.renderer?.invalidateAllPictures()
+  computeAllLayouts(editor.graph, editor.state.currentPageId)
+  load.update({ phase: 'preparing-render' })
+  editor.requestRender()
+  await load.shown(editor.state.sceneVersion)
+}
+
+/** Which fonts the page shows with another in their place, and what can be done about it. */
+export function useDocumentFontStatus() {
+  const editor = useEditorStore()
+  const retrying = ref(false)
+  const { status, readAgain } = usePageFonts(editor)
+
+  async function retry(): Promise<void> {
     if (retrying.value) return
     retrying.value = true
-    const preparation = editor.preparationController.begin({ kind: 'font-retry' })
-    let succeeded = false
+    const load = editor.preparationController.begin({ kind: 'font-retry' })
     try {
-      if (fontManager.localAccessState() === 'prompt') {
-        await requestLocalFontAccess().catch(() => [])
-      }
-      const issues = status.value.issues
-      await Promise.all(
-        issues.map(async ({ family, style }) => {
-          fontManager.resetWebFontFailures(family, style)
-          fontResolver.reset(fontFaceDemand(family, style))
-          await loadFont(family, style, '', preparation.signal)
-        })
-      )
-      editor.renderer?.invalidateAllPictures()
-      computeAllLayouts(editor.graph, editor.state.currentPageId)
-      preparation.update({ phase: 'preparing-render' })
-      editor.requestRender()
-      // The canvas presents the page as DOM.
-      await editor.preparationController.waitForPresentation(
-        preparation.id,
-        editor.state.sceneVersion
-      )
-      rebuild()
-      succeeded = true
-    } catch (error) {
-      if (!preparation.signal.aborted) {
-        preparation.fail({
-          code: 'font-failed',
-          message: error instanceof Error ? error.message : String(error),
-          retryable: true
-        })
-      }
+      await lookAgain(editor, status.value, load)
+      readAgain()
+      load.complete()
+    } catch {
+      load.fail('font-failed')
     } finally {
-      if (succeeded) preparation.complete()
       retrying.value = false
     }
   }
 
-  function selectAffectedNodes() {
-    editor.select(status.value.issues.flatMap((issue) => issue.nodeIds))
+  return {
+    status,
+    retrying,
+    retry,
+    selectAffectedNodes: () => editor.select(status.value.issues.flatMap(({ nodeIds }) => nodeIds))
   }
-
-  return { status, retrying, retry, selectAffectedNodes }
 }

@@ -6,7 +6,7 @@ import type { OnboardingAccess } from '@/app/ai/models/settings/onboarding/plan'
 import type { OnboardingSignInStatus } from '@/app/ai/models/settings/onboarding/sign-in'
 
 import AISetupConnection from './AISetupConnection.vue'
-import { foundAgent, foundPi } from './found'
+import { foundAgent, foundPi, INSTALLED } from './found'
 
 interface Args {
   providerID: OnboardingAccess
@@ -54,14 +54,14 @@ function shows(present: (string | RegExp)[], absent: (string | RegExp)[] = []): 
   }
 }
 
-export const OpenRouterSignIn: Story = { play: shows(['Sign in with OpenRouter', 'API Key']) }
+export const OpenRouterSignIn: Story = { play: shows(['Sign in to OpenRouter', 'API Key']) }
 export const OpenRouterWaiting: Story = {
   args: { signInStatus: 'waiting' },
-  play: shows(['Cancel', 'API Key'], ['Sign in with OpenRouter'])
+  play: shows(['Cancel', 'API Key'], ['Sign in to OpenRouter'])
 }
 export const OpenRouterVerifying: Story = {
   args: { signInStatus: 'verifying' },
-  play: shows(['Cancel'], ['Sign in with OpenRouter'])
+  play: shows(['Cancel'], ['Sign in to OpenRouter'])
 }
 export const OpenRouterPopupBlocked: Story = { args: { signInStatus: 'blocked' } }
 export const OpenRouterFailed: Story = { args: { signInStatus: 'failed' } }
@@ -69,7 +69,7 @@ export const OpenRouterExpired: Story = { args: { signInStatus: 'expired' } }
 /** The key came with the account: there is nothing to paste or to test. */
 export const OpenRouterSignedIn: Story = {
   args: { signedIn: { label: 'Kalka', freeTier: false } },
-  play: shows([/^Signed in to OpenRouter/], ['API Key', 'Test connection'])
+  play: shows([/^You are signed in to OpenRouter/], ['API Key', 'Test connection'])
 }
 export const OpenRouterSignedInWithoutCredits: Story = {
   args: { signedIn: { label: 'Kalka', freeTier: true } }
@@ -107,7 +107,7 @@ export const CodingAgentChecking: Story = {
   )
 }
 export const CodingAgentInstalled: Story = {
-  args: agent('claude-code', foundAgent('claude-code', 'available', { bridge: true })),
+  args: agent('claude-code', foundAgent('claude-code', 'available', { mcp: INSTALLED })),
   play: shows(['Check again'], ['Install adapter', /npm i -g/])
 }
 export const CodingAgentNeedsAdapter: Story = {
@@ -145,7 +145,7 @@ export const PiNeedsCompanion: Story = {
   play: shows(['Install companion', new RegExp(MODEL)], ['API Key'])
 }
 export const PiReady: Story = {
-  args: pi(foundPi({ defaultModel: MODEL, companion: true, bridge: true })),
+  args: pi(foundPi({ defaultModel: MODEL, harness: INSTALLED, mcp: INSTALLED })),
   play: shows([new RegExp(MODEL)], ['Install companion', /npm i -g/])
 }
 export const PiNeedsNpm: Story = {
@@ -157,15 +157,13 @@ export const PiOutdatedMCPFromBun: Story = {
   args: pi(
     foundPi({
       defaultModel: MODEL,
-      companion: true,
-      bridge: true,
-      bridgeOutdated: true,
-      bridgeCommand: 'bun add -g @kalka/mcp@0.15.1',
-      error: 'canvas-install'
+      harness: INSTALLED,
+      mcp: { ...INSTALLED, outdated: true, command: 'bun add -g @kalka/mcp@0.15.1' },
+      failure: { step: 'install', target: 'mcp' }
     })
   ),
   play: shows([
-    /Kalka MCP server · update needed/,
+    /Kalka MCP server: update needed/,
     'Update MCP server',
     'bun add -g @kalka/mcp@0.15.1'
   ])

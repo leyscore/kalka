@@ -1,57 +1,49 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { boxOf, openEditor } from '#tests/helpers/editor/session'
 import { openAppMenu } from '#tests/helpers/menu'
 
-test.describe('split canvas views', () => {
-  test('splits, resizes, activates, and closes independent canvas views', async ({ page }) => {
-    await page.goto('/')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
-    await expect(page.locator('[data-slot="canvas-pane-header"]')).toHaveCount(0)
-    await canvas.drawRect(140, 180, 180, 120)
+test('the canvas splits into two views, resized by their edge and closed one by one', async ({
+  page
+}) => {
+  const editor = await openEditor(page, '/')
+  const titles = page.locator('[data-slot="canvas-pane-header"]')
+  const views = page.locator('[data-active-pane]')
+  // A view draws and takes the pointer only once its own canvas is ready.
+  const drawing = page.getByTestId('canvas-element').and(page.locator('[data-ready="1"]'))
+  const widths = () =>
+    Promise.all([0, 1].map(async (index) => (await boxOf(views.nth(index))).width))
+  const expectActive = async (index: number) => {
+    await expect(views.nth(index)).toHaveAttribute('data-active-pane', 'true')
+    await expect(titles.nth(index)).toHaveAttribute('data-active', 'true')
+  }
 
-    await openAppMenu(page, 'View')
-    await page.getByRole('menuitem', { name: 'Split right' }).click()
+  await expect(titles).toHaveCount(0)
+  await editor.draw('r', 140, 180, 180, 120)
+  await (await openAppMenu(page, 'View')).getByRole('menuitem', { name: 'Split right' }).click()
+  for (const pair of [titles, views, drawing]) await expect(pair).toHaveCount(2)
+  await expectActive(1)
+  await expect(titles.nth(1)).toContainText('Page 1')
+  await expect(titles.nth(1)).toContainText('100%')
+  const [left, right] = await widths()
+  expect(Math.min(left, right)).toBeGreaterThan(300)
 
-    const headers = page.locator('[data-slot="canvas-pane-header"]')
-    await expect(headers).toHaveCount(2)
-    await expect(headers.nth(1)).toHaveAttribute('data-active', 'true')
-    await expect(headers.nth(1)).toContainText('Page 1')
-    await expect(headers.nth(1)).toContainText('100%')
+  await views.first().click({ position: { x: 100, y: 100 } })
+  await expectActive(0)
 
-    const panes = page.locator('[data-active-pane]')
-    await expect(panes).toHaveCount(2)
-    await expect(panes.nth(1)).toHaveAttribute('data-active-pane', 'true')
-    // Each view draws its own scene and takes its own input once its canvas is ready.
-    const readyCanvases = page.getByTestId('canvas-element').and(page.locator('[data-ready="1"]'))
-    await expect(readyCanvases).toHaveCount(2)
+  const edge = await boxOf(page.locator('[data-split-id]').first())
+  const middle = edge.y + edge.height / 2
+  await page.mouse.move(edge.x, middle)
+  await page.mouse.down()
+  await page.mouse.move(edge.x + 100, middle)
+  await page.mouse.up()
+  const [wider, narrower] = await widths()
+  expect(wider).toBeGreaterThan(left)
+  expect(narrower).toBeLessThan(right)
 
-    const firstBox = await panes.nth(0).boundingBox()
-    const secondBox = await panes.nth(1).boundingBox()
-    expect(firstBox?.width).toBeGreaterThan(300)
-    expect(secondBox?.width).toBeGreaterThan(300)
-
-    await panes.nth(0).click({ position: { x: 100, y: 100 } })
-    await expect(panes.nth(0)).toHaveAttribute('data-active-pane', 'true')
-    await expect(headers.nth(0)).toHaveAttribute('data-active', 'true')
-
-    const handle = page.locator('[data-split-id]').first()
-    const handleBox = await handle.boundingBox()
-    if (!handleBox) throw new Error('Expected split handle')
-    await page.mouse.move(handleBox.x, handleBox.y + handleBox.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(handleBox.x + 100, handleBox.y + handleBox.height / 2)
-    await page.mouse.up()
-
-    const resizedFirstBox = await panes.nth(0).boundingBox()
-    const resizedSecondBox = await panes.nth(1).boundingBox()
-    expect(resizedFirstBox?.width).toBeGreaterThan(firstBox?.width ?? 0)
-    expect(resizedSecondBox?.width).toBeLessThan(secondBox?.width ?? Number.POSITIVE_INFINITY)
-
-    await headers.nth(0).getByRole('button', { name: 'Close view' }).click()
-    await expect(panes).toHaveCount(1)
-    await expect(headers).toHaveCount(0)
-    await expect(readyCanvases).toHaveCount(1)
-  })
+  await titles.first().getByRole('button', { name: 'Close view' }).click()
+  await expect(views).toHaveCount(1)
+  await expect(titles).toHaveCount(0)
+  await expect(drawing).toHaveCount(1)
+  editor.expectNoCrash()
 })

@@ -1,42 +1,43 @@
 import { test, expect } from '@playwright/test'
 
-// Playwright's bundled Chromium on macOS closes the page when a FileSystemFileHandle is read
-// back from IndexedDB, before any app code runs; installed Google Chrome on the same machine
-// reads and compares it correctly.
+// On a Mac, the Chromium that comes with Playwright crashes the page as soon as a kept file
+// handle is read again. Google Chrome on the same Mac does not, so the app is not at fault.
 test.skip(
   ({ browserName, channel }) =>
     browserName === 'chromium' && !channel && process.platform === 'darwin',
-  "Playwright's bundled Chromium closes the page when reading a file handle back from IndexedDB on macOS"
+  'Chromium from Playwright crashes on a Mac when it reads a kept file handle'
 )
 
-test('browser file identity survives reopening and distinguishes same-named files', async ({
+test('a file is known again when it is reopened, and from another of the same name', async ({
   page
 }) => {
   await page.goto('/')
-  const ids = await page.evaluate(async () => {
-    const modulePath = '/src/app/ai/chat/history/idb.ts'
-    const { createConversationStore } = await import(modulePath)
-    const root = await navigator.storage.getDirectory()
-    const directoryName = `chat-identity-${crypto.randomUUID()}`
-    const directory = await root.getDirectoryHandle(directoryName, { create: true })
+  const known = await page.evaluate(async () => {
+    const path = '/src/app/ai/chat/history/idb.ts'
+    const { createConversationStore } = await import(path)
+    // A new store each time, as when the app starts again.
+    const identify = (file: FileSystemFileHandle): Promise<string> =>
+      createConversationStore().resolveFile(file)
+
+    const disk = await navigator.storage.getDirectory()
+    const folder = await disk.getDirectoryHandle('chat-identity-test', { create: true })
+    const design = async (project: string) => {
+      const directory = await folder.getDirectoryHandle(project, { create: true })
+      return directory.getFileHandle('design.fig', { create: true })
+    }
     try {
-      const firstDirectory = await directory.getDirectoryHandle('first', { create: true })
-      const secondDirectory = await directory.getDirectoryHandle('second', { create: true })
-      const file = await firstDirectory.getFileHandle('design.fig', { create: true })
-      const concurrent = await Promise.all(
-        Array.from({ length: 12 }, () => createConversationStore().resolveFile(file))
-      )
-      const first = concurrent[0]
-      const reopened = await firstDirectory.getFileHandle('design.fig')
-      const second = await createConversationStore().resolveFile(reopened)
-      const other = await secondDirectory.getFileHandle('design.fig', { create: true })
-      const third = await createConversationStore().resolveFile(other)
-      return { first, second, third, concurrent }
+      const file = await design('shop')
+      return {
+        // Opened by several windows at the same moment.
+        atOnce: await Promise.all(Array.from({ length: 12 }, () => identify(file))),
+        reopened: await identify(await design('shop')),
+        namesake: await identify(await design('blog'))
+      }
     } finally {
-      await root.removeEntry(directoryName, { recursive: true })
+      await disk.removeEntry(folder.name, { recursive: true })
     }
   })
-  expect(new Set(ids.concurrent).size).toBe(1)
-  expect(ids.first).toBe(ids.second)
-  expect(ids.third).not.toBe(ids.first)
+
+  expect(new Set([...known.atOnce, known.reopened]).size).toBe(1)
+  expect(known.namesake).not.toBe(known.reopened)
 })

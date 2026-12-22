@@ -1,258 +1,237 @@
-import type { Update } from '@tauri-apps/plugin-updater'
+import type { DownloadEvent, Update } from '@tauri-apps/plugin-updater'
 import { shallowRef, type ShallowRef } from 'vue'
 
 import type { UpdateFailureStep } from './messages'
 import type { DownloadProgress } from './progress'
 import { requestRestartApproval } from './restart'
 
-export interface ReleaseInfo {
-  version: string
-  currentVersion: string
+/** Why a macOS copy must be downloaded again: its signature, or where it is kept. */
+export type ManualUpdateReason = 'unsigned' | 'other-volume'
+
+export interface ReleaseInfo extends Pick<Update, 'version' | 'currentVersion'> {
   /** The release's `CHANGELOG.md` section, as Markdown. */
   notes: string
-  /** This copy cannot install updates (an unsigned macOS build): it is downloaded again instead. */
-  manual: boolean
+  /** Why this macOS copy cannot install updates and is downloaded again instead. */
+  manual?: ManualUpdateReason
 }
 
+/** `installed` is on disk (macOS and Linux) and runs once the app restarts. */
+type ReleaseState = { release: ReleaseInfo } & (
+  | { status: 'available' | 'installing' | 'installed' }
+  | { status: 'downloading'; progress: DownloadProgress }
+)
+
 export type UpdaterState =
-  | { status: 'checking' }
-  | { status: 'up-to-date' }
-  | { status: 'available'; release: ReleaseInfo }
-  | { status: 'downloading'; release: ReleaseInfo; progress: DownloadProgress }
-  | { status: 'installing'; release: ReleaseInfo }
-  /** Installed on disk (macOS and Linux); it runs once the app restarts. */
-  | { status: 'installed'; release: ReleaseInfo }
+  | { status: 'checking' | 'up-to-date' }
+  | ReleaseState
   | { status: 'failed'; step: UpdateFailureStep; release?: ReleaseInfo; error: string }
 
 /** The slice of a Tauri `Update` the window uses, and whether it must be installed by hand. */
 export type PendingUpdate = Pick<
   Update,
   'version' | 'currentVersion' | 'body' | 'download' | 'install' | 'close'
-> & { manual?: boolean }
+> & { manual?: ManualUpdateReason }
 
+/** What the session asks of the desktop app. */
 export interface UpdaterBackend {
-  check(): Promise<PendingUpdate | null>
+  check: () => Promise<PendingUpdate | null>
   /** Asks the editor to close its documents, as Quit does; true once they agreed. */
-  confirmRestart(): Promise<boolean>
-  relaunch(): Promise<void>
-  closeWindow(): Promise<void>
+  confirmRestart: () => Promise<boolean>
+  relaunch: () => Promise<void>
+  closeWindow: () => Promise<void>
   /** Windows installers quit the app themselves, so documents must close before installing. */
   installQuitsApp: boolean
 }
 
 export interface UpdaterSession {
   state: ShallowRef<UpdaterState>
-  check(): Promise<void>
-  install(): Promise<void>
+  check: () => Promise<void>
+  install: () => Promise<void>
   /** Stops showing the download; it keeps running and a later install reuses it. */
-  cancel(): void
-  restart(): Promise<void>
+  cancel: () => void
+  restart: () => Promise<void>
   /** Repeats the step that failed. */
-  retry(): Promise<void>
-  dismiss(): Promise<void>
+  retry: () => Promise<void>
+  dismiss: () => Promise<void>
 }
 
-interface Download {
-  done: Promise<void>
-  progress: DownloadProgress
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function describeRelease({
+  version,
+  currentVersion,
+  body = '',
+  manual
+}: PendingUpdate): ReleaseInfo {
+  return { version, currentVersion, notes: body.trim(), manual }
+}
+
+/**
+ * The release being offered and its download. Tauri cannot abort a download, so it outlives the
+ * install that started it, and the next install picks it up where it is.
+ */
+class Offer {
+  readonly release: ReleaseInfo
+  private readonly progress: DownloadProgress = { downloaded: 0 }
+  private download: Promise<void> | null = null
+  /** Called as the download advances, while an install watches it. */
+  private onProgress: (() => void) | null = null
+
+  constructor(readonly update: PendingUpdate) {
+    this.release = describeRelease(update)
+  }
+
+  get downloading(): UpdaterState {
+    return { status: 'downloading', release: this.release, progress: { ...this.progress } }
+  }
+
+  private receive(event: DownloadEvent) {
+    if (event.event === 'Finished') return
+    if (event.event === 'Started') this.progress.total = event.data.contentLength
+    else this.progress.downloaded += event.data.chunkLength
+    this.onProgress?.()
+  }
+
+  /** Forgets the download, so the next install starts another. */
+  discardDownload() {
+    this.download = null
+    this.progress.downloaded = 0
+    this.progress.total = undefined
+  }
+
+  /** Joins the download, starting it when there is none; a failed one is never joined again. */
+  fetch(onProgress: () => void): Promise<void> {
+    this.onProgress = onProgress
+    this.download ??= this.update
+      .download((event) => this.receive(event))
+      .catch((error: unknown) => {
+        this.discardDownload()
+        throw error
+      })
+    return this.download
+  }
 }
 
 export function createUpdaterSession(backend: UpdaterBackend): UpdaterSession {
   const state = shallowRef<UpdaterState>({ status: 'checking' })
-  let pending: PendingUpdate | null = null
-  // Tauri cannot abort a download, so cancelling only detaches the window from it.
-  let download: Download | null = null
-  let attachedTo: Download | null = null
+  let offer: Offer | null = null
+  /** The install on screen: cancelling or dismissing drops it, and what it awaited is then ignored. */
+  let running: symbol | null = null
+  let restarting = false
 
-  async function release() {
-    const update = pending
-    pending = null
-    download = null
-    attachedTo = null
+  function show(next: UpdaterState) {
+    state.value = next
+  }
+
+  function fail(step: UpdateFailureStep, error: unknown, release?: ReleaseInfo) {
+    show({ status: 'failed', step, release, error: errorText(error) })
+  }
+
+  async function withdraw() {
+    const { update } = offer ?? {}
+    offer = null
+    running = null
     await update?.close()
   }
 
   async function check() {
-    state.value = { status: 'checking' }
+    show({ status: 'checking' })
     try {
-      await release()
-      pending = await backend.check()
-      state.value = pending
-        ? { status: 'available', release: releaseInfo(pending) }
-        : { status: 'up-to-date' }
+      await withdraw()
+      const update = await backend.check()
+      offer = update && new Offer(update)
+      show(offer ? { status: 'available', release: offer.release } : { status: 'up-to-date' })
     } catch (error) {
-      state.value = { status: 'failed', step: 'check', error: errorMessage(error) }
+      fail('check', error)
     }
-  }
-
-  function startDownload(update: PendingUpdate): Download {
-    const progress: DownloadProgress = { downloaded: 0 }
-    const info = releaseInfo(update)
-    const current: Download = {
-      progress,
-      done: update.download((event) => {
-        if (event.event === 'Started') progress.total = event.data.contentLength
-        else if (event.event === 'Progress') progress.downloaded += event.data.chunkLength
-        else return
-        if (attachedTo === current) {
-          state.value = { status: 'downloading', release: info, progress: { ...progress } }
-        }
-      })
-    }
-    // A failed download is never reused; the next install starts another.
-    current.done.catch(() => {
-      if (download === current) download = null
-    })
-    return current
-  }
-
-  // A function, so the check reads the current value after an await.
-  function isAttached(target: Download): boolean {
-    return attachedTo === target
   }
 
   async function install() {
-    const update = pending
-    const current = state.value
-    if (!update || update.manual) return
-    if (current.status !== 'available' && current.status !== 'failed') return
-    const info = releaseInfo(update)
+    const current = offer
+    if (!current || current.release.manual) return
+    if (state.value.status !== 'available' && state.value.status !== 'failed') return
+    const { release, update } = current
+    const run = Symbol('install')
+    const isRunning = () => running === run
+    running = run
 
-    download ??= startDownload(update)
-    const active = download
-    attachedTo = active
-    state.value = { status: 'downloading', release: info, progress: { ...active.progress } }
-
+    let step: UpdateFailureStep = 'download'
     try {
-      await active.done
-    } catch (error) {
-      if (isAttached(active)) {
-        attachedTo = null
-        state.value = {
-          status: 'failed',
-          step: 'download',
-          release: info,
-          error: errorMessage(error)
+      show(current.downloading)
+      await current.fetch(() => isRunning() && show(current.downloading))
+      if (!isRunning()) return
+
+      step = 'install'
+      if (backend.installQuitsApp) {
+        // The installer quits the app, so the editor's documents must agree to close first.
+        // Cancel or Later while the editor was asking wins over a late approval.
+        const approved = await backend.confirmRestart()
+        if (!isRunning()) return
+        if (!approved) {
+          running = null
+          show({ status: 'available', release })
+          return
         }
       }
-      return
-    }
-    if (!isAttached(active)) return
 
-    if (backend.installQuitsApp) {
-      // The installer quits the app, so the editor's documents must agree to close first.
-      let approved: boolean
-      try {
-        approved = await backend.confirmRestart()
-      } catch (error) {
-        if (isAttached(active)) {
-          state.value = {
-            status: 'failed',
-            step: 'install',
-            release: info,
-            error: errorMessage(error)
-          }
-        }
-        attachedTo = null
-        return
-      }
-      // Cancel or Later while the editor was asking wins over a late approval.
-      if (!isAttached(active)) return
-      if (!approved) {
-        attachedTo = null
-        state.value = { status: 'available', release: info }
-        return
-      }
-    }
-    attachedTo = null
-
-    state.value = { status: 'installing', release: info }
-    try {
-      await update.install()
+      show({ status: 'installing', release })
+      await update.install().catch((error: unknown) => {
+        current.discardDownload()
+        throw error
+      })
+      show({ status: 'installed', release })
     } catch (error) {
-      download = null
-      state.value = { status: 'failed', step: 'install', release: info, error: errorMessage(error) }
-      return
+      if (!isRunning()) return
+      fail(step, error, release)
     }
-    state.value = { status: 'installed', release: info }
+    running = null
   }
 
   function cancel() {
-    const current = state.value
-    if (current.status !== 'downloading') return
-    attachedTo = null
-    state.value = { status: 'available', release: current.release }
+    if (state.value.status !== 'downloading') return
+    running = null
+    show({ status: 'available', release: state.value.release })
   }
 
-  let restarting = false
-
   async function restart() {
-    const current = state.value
-    if (current.status !== 'installed' || restarting) return
+    if (state.value.status !== 'installed' || restarting) return
+    const { release } = state.value
     restarting = true
     try {
-      if (!(await backend.confirmRestart())) return
-      await backend.relaunch()
+      if (await backend.confirmRestart()) await backend.relaunch()
     } catch (error) {
-      state.value = {
-        status: 'failed',
-        step: 'restart',
-        release: current.release,
-        error: errorMessage(error)
-      }
+      fail('restart', error, release)
     } finally {
       restarting = false
     }
   }
 
   async function retry() {
-    const current = state.value
-    if (current.status !== 'failed') return
-    if (!current.release || !pending || current.step === 'check') return check()
-    if (current.step === 'restart') {
-      state.value = { status: 'installed', release: current.release }
-      return restart()
-    }
-    return install()
+    if (state.value.status !== 'failed') return
+    const { step, release } = state.value
+    if (!offer || !release) return check()
+    if (step !== 'restart') return install()
+    show({ status: 'installed', release })
+    return restart()
   }
 
   async function dismiss() {
     if (state.value.status === 'installing') return
-    await release()
+    await withdraw()
     await backend.closeWindow()
   }
 
   return { state, check, install, cancel, restart, retry, dismiss }
 }
 
-function releaseInfo(update: PendingUpdate): ReleaseInfo {
-  return {
-    version: update.version,
-    currentVersion: update.currentVersion,
-    notes: update.body?.trim() ?? '',
-    manual: update.manual ?? false
-  }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 export function createTauriUpdaterBackend(): UpdaterBackend {
   return {
-    async check() {
-      const { check } = await import('@tauri-apps/plugin-updater')
-      return check()
-    },
+    check: async () => (await import('@tauri-apps/plugin-updater')).check(),
     confirmRestart: requestRestartApproval,
-    async relaunch() {
-      const { relaunch } = await import('@tauri-apps/plugin-process')
-      await relaunch()
-    },
-    async closeWindow() {
-      const { getCurrentWindow } = await import('@tauri-apps/api/window')
-      await getCurrentWindow().close()
-    },
+    relaunch: async () => (await import('@tauri-apps/plugin-process')).relaunch(),
+    closeWindow: async () => (await import('@tauri-apps/api/window')).getCurrentWindow().close(),
     installQuitsApp: navigator.userAgent.includes('Windows')
   }
 }

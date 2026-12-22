@@ -1,184 +1,122 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { selectNode } from '#tests/helpers/components/properties'
+import { variant, variantProperty } from '#tests/helpers/editor/components'
+import { useEditor } from '#tests/helpers/editor/session'
 import { propertySection } from '#tests/helpers/properties'
 
-test('authors multiple variant dimensions and reports duplicate combinations', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+const editor = useEditor()
 
-  const ids = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const componentSet = store.graph.createNode('COMPONENT_SET', pageId, {
+const properties = () => propertySection(editor.page, 'Properties')
+
+/** Opens a property's row, whose popover renames it and lists its values. */
+async function openProperty(name: string) {
+  await properties()
+    .getByRole('button', { name: new RegExp(`^${name}`) })
+    .click()
+  return editor.page.getByRole('dialog', { name })
+}
+
+async function renameProperty(from: string, to: string) {
+  const name = (await openProperty(from)).getByRole('textbox', { name: 'Name' })
+  await name.fill(to)
+  await editor.press('Enter', 'Escape')
+  await expect(properties().getByRole('button', { name: new RegExp(`^${to}`) })).toBeVisible()
+}
+
+test('authors multiple variant dimensions and reports duplicate combinations', async () => {
+  const large = { Variant: 'Primary', 'Property 2': 'Large' }
+  const ids = await editor.arrange([
+    {
+      type: 'COMPONENT_SET',
       name: 'Button',
       componentPropertyDefinitions: [
-        {
-          id: '50:1',
-          name: 'Variant',
-          type: 'VARIANT',
-          defaultValue: 'Primary',
-          variantOptions: ['Primary', 'Secondary']
-        },
-        {
-          id: '50:2',
-          name: 'Property 2',
-          type: 'VARIANT',
-          defaultValue: 'Small',
-          variantOptions: ['Small', 'Large']
-        }
+        variantProperty('Variant', ['Primary', 'Secondary']),
+        variantProperty('Property 2', ['Small', 'Large'])
+      ],
+      holds: [
+        variant({ ...large, 'Property 2': 'Small' }),
+        variant(large, { x: 160 }),
+        variant({ Variant: 'Secondary', 'Property 2': 'Small' }, { y: 120 })
       ]
-    })
-    const primarySmall = store.graph.createNode('COMPONENT', componentSet.id, {
-      name: 'Variant=Primary, Property 2=Small',
-      componentPropertyValues: { Variant: 'Primary', 'Property 2': 'Small' }
-    })
-    const primaryLarge = store.graph.createNode('COMPONENT', componentSet.id, {
-      name: 'Variant=Primary, Property 2=Large',
-      x: 160,
-      componentPropertyValues: { Variant: 'Primary', 'Property 2': 'Large' }
-    })
-    const secondarySmall = store.graph.createNode('COMPONENT', componentSet.id, {
-      name: 'Variant=Secondary, Property 2=Small',
-      y: 120,
-      componentPropertyValues: { Variant: 'Secondary', 'Property 2': 'Small' }
-    })
-    store.select([componentSet.id])
-    return {
-      componentSetId: componentSet.id,
-      primarySmallId: primarySmall.id,
-      primaryLargeId: primaryLarge.id,
-      secondarySmallId: secondarySmall.id
     }
-  })
-  await canvas.waitForRender()
-
-  // The set's variant properties are rows of the Properties list; each opens to rename it.
-  const properties = propertySection(page, 'Properties')
-  async function renameProperty(from: string, to: string) {
-    await properties.getByRole('button', { name: new RegExp(`^${from}`) }).click()
-    const name = page.getByRole('dialog', { name: from }).getByRole('textbox', { name: 'Name' })
-    await name.fill(to)
-    await name.press('Enter')
-    await page.keyboard.press('Escape')
-    await canvas.waitForRender()
-  }
+  ])
+  const largeId = ids['Variant=Primary, Property 2=Large']
+  await editor.select(ids.Button)
   await renameProperty('Variant', 'Type')
   await renameProperty('Property 2', 'Size')
 
-  // The section's + adds a variant property named Property 1 with the value Default.
-  await properties.getByRole('button', { name: 'Create property…' }).click()
-  await page.getByRole('menuitem', { name: 'Variant', exact: true }).click()
-  await canvas.waitForRender()
+  // The + of the section adds a property named Property 1, whose only value is Default.
+  await properties().getByRole('button', { name: 'Create property…' }).click()
+  await editor.page.getByRole('menuitem', { name: 'Variant', exact: true }).click()
   await renameProperty('Property 1', 'State')
+  const names = (await editor.layer(ids.Button)).componentPropertyDefinitions.map(
+    ({ name }) => name
+  )
+  expect(names).toEqual(['Type', 'Size', 'State'])
 
-  const definitions = await page.evaluate((componentSetId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getNode(componentSetId)?.componentPropertyDefinitions
-  }, ids.componentSetId)
-  expect(definitions?.map((definition) => definition.name)).toEqual(['Type', 'Size', 'State'])
+  await editor.select(largeId)
+  const values = propertySection(editor.page, 'Variants')
+  const field = (name: string) => values.getByRole('textbox', { name })
+  const warning = values.getByRole('alert')
+  for (const [name, value] of [
+    ['Type', 'Primary'],
+    ['Size', 'Large'],
+    ['State', 'Default']
+  ])
+    await expect(field(name)).toHaveValue(value)
 
-  await page.evaluate((variantId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.select([variantId])
-  }, ids.primaryLargeId)
-  await canvas.waitForRender()
-
-  const variantSection = propertySection(page, 'Variants')
-  await expect(variantSection.getByRole('textbox', { name: 'Type' })).toHaveValue('Primary')
-  await expect(variantSection.getByRole('textbox', { name: 'Size' })).toHaveValue('Large')
-  await expect(variantSection.getByRole('textbox', { name: 'State' })).toHaveValue('Default')
-  await variantSection.getByRole('textbox', { name: 'Size' }).fill('Small')
-  await variantSection.getByRole('textbox', { name: 'Size' }).blur()
-  await expect(variantSection.getByRole('alert')).toContainText('Duplicate variant values')
-  await expect(variantSection.getByRole('textbox', { name: 'Size' })).toHaveValue('Large')
-
-  const state = await page.evaluate((variantId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const node = store.graph.getNode(variantId)
-    return node
-      ? { name: node.name, values: node.componentPropertyValues, undoLabel: store.undo.undoLabel }
-      : null
-  }, ids.primaryLargeId)
-  expect(state).toEqual({
+  // Small is the first variant's: the value is refused and nothing is recorded.
+  await field('Size').fill('Small')
+  await field('Size').blur()
+  await expect(warning).toContainText('Duplicate variant values')
+  await expect(field('Size')).toHaveValue('Large')
+  expect(await editor.layer(largeId)).toMatchObject({
     name: 'Type=Primary, Size=Large, State=Default',
-    values: { Type: 'Primary', Size: 'Large', State: 'Default' },
-    undoLabel: 'Rename property'
+    componentPropertyValues: { Type: 'Primary', Size: 'Large', State: 'Default' }
   })
+  const lastStep = await editor.page.evaluate(
+    () => window.kalka?.getStore?.()?.undo.undoLabel ?? null
+  )
+  expect(lastStep).toBe('Rename property')
 
-  await variantSection.getByRole('textbox', { name: 'Size' }).fill('Medium')
-  await variantSection.getByRole('textbox', { name: 'Size' }).blur()
-  await canvas.waitForRender()
-  await expect(variantSection.getByRole('alert')).toHaveCount(0)
-  await expect(variantSection.getByRole('textbox', { name: 'Size' })).toHaveValue('Medium')
+  await field('Size').fill('Medium')
+  await field('Size').blur()
+  await expect(warning).toHaveCount(0)
+  await expect
+    .poll(async () => (await editor.layer(largeId)).componentPropertyValues.Size)
+    .toBe('Medium')
 
-  await canvas.pressKey('Meta+z')
-  await canvas.waitForRender()
-  await expect(variantSection.getByRole('alert')).toHaveCount(0)
-  await expect(variantSection.getByRole('textbox', { name: 'Size' })).toHaveValue('Large')
+  await editor.press('Mod+z')
+  await expect(field('Size')).toHaveValue('Large')
+  await expect(warning).toHaveCount(0)
 })
 
-test('adds a variant to a standalone component the way Figma does', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
-  const chipId = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const chip = store.graph.createNode('COMPONENT', store.state.currentPageId, {
-      name: 'Chip',
-      x: 40,
-      y: 40,
-      width: 80,
-      height: 32
-    })
-    return chip.id
-  })
-  await selectNode(page, chipId)
-  await canvas.waitForRender()
-
+test('adds a variant to a standalone component the way Figma does', async () => {
+  const { page } = editor
+  const { Chip } = await editor.arrange([
+    { type: 'COMPONENT', name: 'Chip', x: 40, y: 40, width: 80, height: 32 }
+  ])
+  await editor.select(Chip)
   await page.getByRole('button', { name: 'Add variant' }).click()
-  await canvas.waitForRender()
 
-  const properties = propertySection(page, 'Properties')
-  await selectNode(page, await setOf(page, chipId))
-  await expect(properties.getByRole('button', { name: /^Property 1/ })).toContainText(
+  const set = async () => (await editor.layers())[0]
+  const variants = async () => {
+    const { childIds } = await set()
+    return Promise.all(childIds.map(async (id) => (await editor.layer(id)).name))
+  }
+  await expect.poll(variants).toEqual(['Property 1=Default', 'Property 1=Variant2'])
+  expect((await editor.layer(Chip)).parentId).toBe((await set()).id)
+
+  await editor.select((await set()).id)
+  await expect(properties().getByRole('button', { name: /^Property 1/ })).toContainText(
     'Default, Variant2'
   )
-  expect(await variantNames(page, chipId)).toEqual(['Property 1=Default', 'Property 1=Variant2'])
-
-  // A value variants use moves them to another value first.
-  await properties.getByRole('button', { name: /^Property 1/ }).click()
-  const values = page.getByRole('dialog', { name: 'Property 1' })
-  await values.getByRole('textbox', { name: 'Add value' }).fill('Hover')
-  await values.getByRole('textbox', { name: 'Add value' }).press('Enter')
-  await values.getByRole('button', { name: 'Remove Variant2' }).click()
-  await values.getByRole('combobox', { name: /Move variants with Variant2/ }).click()
+  // Removing a value variants use first asks which value they take instead.
+  const popover = await openProperty('Property 1')
+  await popover.getByRole('textbox', { name: 'Add value' }).fill('Hover')
+  await editor.press('Enter')
+  await popover.getByRole('button', { name: 'Remove Variant2' }).click()
+  await popover.getByRole('combobox', { name: /Variants with Variant2 move to/ }).click()
   await page.getByRole('option', { name: 'Hover', exact: true }).click()
-  await expect
-    .poll(() => variantNames(page, chipId))
-    .toEqual(['Property 1=Default', 'Property 1=Hover'])
+  await expect.poll(variants).toEqual(['Property 1=Default', 'Property 1=Hover'])
 })
-
-async function setOf(page: Page, componentId: string): Promise<string> {
-  const id = await page.evaluate(
-    (nodeId) => window.kalka?.getStore?.()?.graph.getNode(nodeId)?.parentId,
-    componentId
-  )
-  if (!id) throw new Error('Expected a component set')
-  return id
-}
-
-function variantNames(page: Page, componentId: string) {
-  return page.evaluate((nodeId) => {
-    const graph = window.kalka?.getStore?.()?.graph
-    const setId = graph?.getNode(nodeId)?.parentId
-    return setId ? (graph?.getChildren(setId).map((node) => node.name) ?? []) : []
-  }, componentId)
-}

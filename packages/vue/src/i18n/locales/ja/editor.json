@@ -7,7 +7,6 @@
   "leavePreview": "プレビューを終了 ({shortcut})",
   "startPreview": "プレビュー ({shortcut})",
   "openPreviewWindow": "新しいウィンドウで開く",
-  "startPreviewWindow": "新しいウィンドウでプレビュー",
   "previewWindowBlocked": "ブラウザがプレビューウィンドウをブロックしました。このサイトのポップアップを許可してから、もう一度お試しください。",
   "previewWindowTitle": "{name}（プレビュー）",
   "workspaceLayout": "レイアウト",
@@ -24,11 +23,11 @@
   "moveToolbar": "ドラッグしてツールバーを移動",
   "movePanel": "ドラッグして移動",
   "dockPanel": "固定する",
-  "floatPanel": "切り離す",
   "hidePanel": "隠す",
   "resizePanel": "ドラッグしてサイズを変更",
   "resetLayout": "レイアウトをリセット",
   "islandsHint": "{shortcut} で通常の画面に戻ります",
+  "leaveFullCanvas": "全画面キャンバスを終了（{shortcut}）",
   "properties": "プロパティ",
   "keepPropertiesOpen": "プロパティを開いたままにする"
 }

@@ -11,13 +11,19 @@ const row =
  */
 export default {
   slots: {
-    content: ['z-50 p-1.5', floatingSurface, motionStyles.floating],
+    content: [
+      'z-50 max-h-(--reka-popper-available-height) overflow-y-auto p-1.5',
+      floatingSurface,
+      motionStyles.floating
+    ],
     item: [row, 'data-[disabled]:cursor-default data-[disabled]:text-muted/50'],
     subTrigger: row,
     separator: 'mx-1.5 my-1 h-px bg-hairline',
-    label: 'px-2.5 pt-1.5 pb-1 text-[11px] text-muted select-none',
-    shortcut: 'text-[11px] text-muted',
-    icon: 'size-3 text-muted'
+    label: 'px-2.5 pt-1.5 pb-1 text-2xs text-muted select-none',
+    shortcut: 'text-2xs text-muted',
+    icon: 'size-3 text-muted',
+    /** The column of icons before the labels, kept on rows that have none. */
+    iconPlace: 'flex size-3.5 shrink-0 items-center text-muted'
   },
   variants: {
     tone: {
@@ -25,7 +31,8 @@ export default {
       component: {
         item: 'text-component data-[disabled]:text-component/40 data-[highlighted]:bg-component/12',
         subTrigger: 'text-component',
-        shortcut: 'text-component/60'
+        shortcut: 'text-component/60',
+        iconPlace: 'text-component'
       }
     },
     justify: {

@@ -1,81 +1,79 @@
-import type { CodeSource } from '@/app/code/templates'
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 import {
   isSystemIssue,
   issueDetail,
-  ruleTitle,
+  ruleText,
   type DesignCheckMessages
-} from '@/app/editor/design-check/format'
-import type { DesignIssue } from '@/app/editor/design-check/issues'
+} from '@/app/editor/design-check/rules'
 
-/** A design issue on a layer, shown on the code that produces the layer. */
-export interface LayerIssue {
-  nodeId: string
-  severity: 'error' | 'warning' | 'info'
-  message: string
-  /** Attribute names that carry the offending value, most specific first. */
+import type { CodeSource } from '../source'
+
+/** What the design check found wrong with a layer, as the code editor underlines it. */
+export interface LayerIssue extends Pick<DesignIssue, 'nodeId' | 'severity'> {
+  /** The attributes to look for the cause in; the first one written is underlined. */
   props: readonly string[]
+  message: string
 }
 
-const PADDING_PROPS: Record<string, readonly string[]> = {
-  itemSpacing: ['gap'],
-  paddingTop: ['pt', 'py', 'p'],
-  paddingRight: ['pr', 'px', 'p'],
-  paddingBottom: ['pb', 'py', 'p'],
-  paddingLeft: ['pl', 'px', 'p']
-}
+/** The Design JSX properties that hold what each rule is about. */
+const RULE_PROPS = new Map([
+  ['color-contrast', ['color']],
+  ['min-text-size', ['size']],
+  ['touch-target-size', ['w', 'h']],
+  ['consistent-radius', ['rounded']],
+  ['effect-style-required', ['shadow', 'blur']]
+])
+/** The spacing rule names the layer's field instead. */
+const SPACING_PROPS = new Map([
+  ['itemSpacing', ['gap']],
+  ['paddingTop', ['pt', 'py', 'p']],
+  ['paddingRight', ['pr', 'px', 'p']],
+  ['paddingBottom', ['pb', 'py', 'p']],
+  ['paddingLeft', ['pl', 'px', 'p']]
+])
 
-function stringData(issue: DesignIssue, key: string): string | undefined {
-  const value = issue.data?.[key]
-  return typeof value === 'string' ? value : undefined
-}
-
-/** The Design JSX props the exporter writes for the value a rule reports. */
-function designJSXProps(issue: DesignIssue): readonly string[] {
-  switch (issue.ruleId) {
-    case 'color-contrast':
-      return ['color']
-    case 'min-text-size':
-      return ['size']
-    case 'touch-target-size':
-      return ['w', 'h']
-    case 'consistent-radius':
-      return ['rounded']
-    case 'consistent-spacing':
-      return PADDING_PROPS[stringData(issue, 'property') ?? ''] ?? []
-    case 'no-hardcoded-colors':
-      return stringData(issue, 'paint') === 'stroke' ? ['stroke'] : ['bg', 'color']
-    case 'effect-style-required':
-      return ['shadow', 'blur']
-    default:
-      return []
-  }
+function designJSXProps({ ruleId, data }: DesignIssue): readonly string[] {
+  if (ruleId === 'no-hardcoded-colors')
+    return data?.paint === 'stroke' ? ['stroke'] : ['bg', 'color']
+  if (ruleId === 'consistent-spacing') return SPACING_PROPS.get(String(data?.property)) ?? []
+  return RULE_PROPS.get(ruleId) ?? []
 }
 
 /** Tailwind carries every visual value in `className`; names come from `data-name`. */
-function tailwindProps(issue: DesignIssue): readonly string[] {
-  return issue.ruleId === 'no-default-names' ? ['data-name'] : ['className']
+function tailwindProps({ ruleId }: DesignIssue): readonly string[] {
+  return ruleId === 'no-default-names' ? ['data-name'] : ['className']
+}
+
+/** The attributes of each JSX source to look for an issue in. HTML has no layer links to use. */
+const PROPS_BY_SOURCE = {
+  'design-jsx': designJSXProps,
+  'tailwind-jsx': tailwindProps,
+  'html-css': null
+} satisfies Record<CodeSource, unknown>
+
+function describeIssue(issue: DesignIssue, messages: DesignCheckMessages): string {
+  const { title } = ruleText(issue.ruleId, messages, isSystemIssue(issue))
+  const detail = issueDetail(issue, messages)
+  return detail ? `${title}, ${detail}` : title
 }
 
 /**
- * Errors and warnings as code issues, matching the canvas markers: suggestions stay in the
- * Check panel so the editor does not underline most of a generated document.
+ * The issues to underline in code: those the canvas marks too. Suggestions show in the Check panel
+ * only, as nearly every generated document has some.
  */
 export function codeLayerIssues(
-  issues: readonly DesignIssue[],
+  found: readonly DesignIssue[],
   source: CodeSource,
   messages: DesignCheckMessages
 ): LayerIssue[] {
-  if (source === 'html-css') return []
-  return issues
-    .filter((issue) => issue.severity !== 'info')
-    .map((issue) => {
-      const detail = issueDetail(issue, messages)
-      const title = ruleTitle(issue.ruleId, messages, isSystemIssue(issue))
-      return {
-        nodeId: issue.nodeId,
-        severity: issue.severity,
-        message: detail ? `${title} · ${detail}` : title,
-        props: source === 'tailwind-jsx' ? tailwindProps(issue) : designJSXProps(issue)
-      }
-    })
+  const props = PROPS_BY_SOURCE[source]
+  if (!props) return []
+  return found
+    .filter(({ severity }) => severity !== 'info')
+    .map((issue) => ({
+      nodeId: issue.nodeId,
+      severity: issue.severity,
+      props: props(issue),
+      message: describeIssue(issue, messages)
+    }))
 }

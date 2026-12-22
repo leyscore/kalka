@@ -93,12 +93,12 @@ pub fn glyphs(layout: Option<&SavedLayout>, blob_count: usize, characters: &str)
         let Ok(glyph) = glyph else {
             return Vec::new();
         };
-        let number = |name: &str| glyph.get(name).and_then(|value| value.number());
+        let number = |name: &'static str| glyph.get(name).and_then(|value| value.number());
         let blob = number("commandsBlob")
             .filter(|index| *index < blob_count as f64)
             .map(|index| index as usize);
         let position = glyph.get("position");
-        let coordinate = |axis: &str| position.and_then(|p| p.get(axis)?.number());
+        let coordinate = |axis: &'static str| position.and_then(|p| p.get(axis)?.number());
         let (Some(blob), Some(x), Some(y)) = (blob, coordinate("x"), coordinate("y")) else {
             return Vec::new();
         };

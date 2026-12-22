@@ -1,29 +1,37 @@
 export { figmaLosses, type FigmaLoss, type FigmaLossKind } from './document/figma-losses'
 export { materializeFigFragment, type FragmentMaterializationOptions } from './document/fragment'
+export type {
+  DocumentAssemblyOptions,
+  FigSessionCheckpoint,
+  FigSessionResume
+} from './document/assembly'
+export { materializeDocument, materializeFigArchive } from './document/materialize'
+export { createFigDocumentSession, type FigDocumentSession } from './document/session'
+export type { DocumentPage } from './document/read'
 export {
-  materializeDocument,
-  materializeFigArchive,
-  type FigSessionCheckpoint,
-  type FigSessionResume,
-  createFigDocumentSession,
-  type DocumentAssemblyOptions
-} from './document/materialize'
+  openPlainLayers,
+  type PlainLayerGroup,
+  type PlainLayers,
+  type PlainLayerSource
+} from './document/plain-layers'
 export { figCheckpointRecords } from './document/checkpoint-records'
 export {
   compressFigDataSync,
-  figArchiveMetaJSON,
-  FigArchiveMetaSchema,
   KALKA_ARCHIVE_PREFIX,
   parseFigBuffer,
-  readFigArchiveMeta,
   renameFigArchive,
   writeFigArchive,
-  type FigArchiveMeta,
-  type FigArchiveMetaJSON,
   type FigImageEntry,
   type FigParseResult,
   type WriteFigArchiveInput
 } from './archive'
+export {
+  figArchiveMetaJSON,
+  FigArchiveMetaSchema,
+  readFigArchiveMeta,
+  type FigArchiveMeta,
+  type FigArchiveMetaJSON
+} from './archive-meta'
 export {
   figArchiveComponentUsePages,
   figArchiveRecordInfo,

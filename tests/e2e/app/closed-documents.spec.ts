@@ -1,87 +1,49 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import type * as AppTabs from '@/app/tabs'
+import { OpenDocuments } from '#tests/helpers/editor/documents'
+import { openEditor } from '#tests/helpers/editor/session'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { testPath } from '#tests/helpers/paths'
+const renderers = (page: Page) =>
+  page.evaluate(() => window.kalka?.getStore?.()?.canvasRenderers.length ?? 0)
 
-const FIXTURE = 'gold-preview.fig'
-
-async function openFixtureInNewTab(page: Page) {
-  await page.evaluate(async (fixture) => {
-    const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await import(tabsURL)
-    const response = await fetch(`/__fixtures/${fixture}`)
-    await tabs.openFileInNewTab(new File([await response.arrayBuffer()], fixture))
-  }, FIXTURE)
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        return Boolean(store && store.graph.nodes.size > 100 && !store.state.preparation)
-      })
-    )
-    .toBe(true)
-  // CanvasKit loads on demand; the document must release it too.
-  await page.evaluate(async () => {
-    await window.kalka?.getStore?.().loadCanvasKit()
-  })
-}
-
-function activeTabRenderers(page: Page) {
-  return page.evaluate(async () => {
-    const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await import(tabsURL)
-    return tabs.getActiveStore().canvasRenderers.length
-  })
-}
-
-// A closed tab must release its document. CanvasKit's WebGL context table, an editor's global
-// text measurer, store effects created during a component's setup, and app-level event
-// subscriptions each kept every closed document alive: store, graph, canvas, and UI tree. A
-// closing tab's canvas also registered its renderers with the tab that became active, which
-// kept every closed canvas and its whole UI tree alive in the remaining document.
-test('documents closed in tabs are released', async ({ page }) => {
+// Closed documents once stayed in memory for good: held by CanvasKit's table of WebGL contexts,
+// by the text measurer an editor shares with the app, by effects a component starts as it is set
+// up and by subscriptions of the whole app. A canvas closing also handed its renderers to the
+// document that came to the front, which kept the canvas and its interface.
+test('closing a document lets go of it', async ({ page }) => {
   test.setTimeout(90_000)
-  await page.route(`**/__fixtures/${FIXTURE}`, (route) =>
-    route.fulfill({ path: testPath('fixtures', FIXTURE) })
-  )
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  const cdp = await page.context().newCDPSession(page)
-  await page.evaluate(() => Reflect.set(window, '__closedGraphs', []))
+  await openEditor(page)
+  const documents = new OpenDocuments(page)
+  const closed = await page.evaluateHandle((): WeakRef<object>[] => [])
 
-  // The first document replaces the empty startup tab and stays open while others close.
-  await openFixtureInNewTab(page)
-  await expect.poll(() => activeTabRenderers(page)).toBeGreaterThan(0)
-  const remainingRenderers = await activeTabRenderers(page)
+  // The first takes the place of the blank document and stays open.
+  await documents.openFixture('gold-preview.fig')
+  await expect.poll(() => renderers(page)).toBeGreaterThan(0)
+  const kept = await renderers(page)
 
-  for (let cycle = 0; cycle < 3; cycle++) {
-    await openFixtureInNewTab(page)
-    await page.evaluate(async () => {
-      const tabsURL = '/src/app/tabs/index.ts'
-      const tabs: typeof AppTabs = await import(tabsURL)
-      const store = tabs.getActiveStore()
-      const graphs = Reflect.get(window, '__closedGraphs') as WeakRef<object>[]
+  for (const _ of ['one', 'two', 'three']) {
+    await documents.openFixture('gold-preview.fig')
+    await closed.evaluate(async (graphs) => {
+      const store = window.kalka?.getStore?.()
+      if (!store) throw new Error('No open document')
+      // The document loads CanvasKit once it needs it, and must let go of that too.
+      await store.loadCanvasKit()
       graphs.push(new WeakRef(store.graph))
-      await tabs.closeTab(tabs.getActiveTabId(), 'discard')
     })
+    await documents.close()
+    await expect(documents.all).toHaveCount(1)
   }
 
+  const memory = await page.context().newCDPSession(page)
   await expect
     .poll(
       async () => {
-        await cdp.send('HeapProfiler.collectGarbage')
-        return page.evaluate(
-          () =>
-            (Reflect.get(window, '__closedGraphs') as WeakRef<object>[]).filter((ref) =>
-              ref.deref()
-            ).length
-        )
+        await memory.send('HeapProfiler.collectGarbage')
+        return closed.evaluate((graphs) => graphs.map((graph) => Boolean(graph.deref())))
       },
       { timeout: 15_000 }
     )
-    .toBe(0)
-  // The remaining tab's canvas remounts when it becomes active again.
-  await expect.poll(() => activeTabRenderers(page)).toBe(remainingRenderers)
+    .toEqual([false, false, false])
+  // The canvas of the one left open draws again, with as many renderers as before.
+  await expect.poll(() => renderers(page)).toBe(kept)
 })

@@ -1,5 +1,6 @@
 import { computed, watch } from 'vue'
 
+import type { Editor } from '@kalka/core/editor'
 import { exposedInstances, findComponentPropertyTargets } from '@kalka/scene-graph'
 import type { ComponentPropertyDefinition, SceneNode } from '@kalka/scene-graph'
 
@@ -8,162 +9,132 @@ import {
   instanceSwapOptions,
   mergedComponentPropertyValue,
   variantOptions,
-  type ComponentPropertyControl,
-  type ComponentPropertyOption
+  type ComponentPropertyControl
 } from '#vue/controls/component-props/model'
 import { MIXED } from '#vue/controls/node-props/helpers'
 import { useUndoBatch } from '#vue/controls/undo-batch/use'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
+import { singleSelection } from '#vue/internal/single-selection'
 import { useRetainedActivity } from '#vue/lifecycle/retention/context'
 
-interface ResolvedEdit {
-  definition: ComponentPropertyDefinition
-  targets: SceneNode[]
-  label: string
-}
+/**
+ * Builds the controls of the instances' shared properties. A swap choice must suit every layer
+ * that the property swaps, in every instance.
+ */
+function propertyControls(
+  editor: Editor,
+  instances: readonly SceneNode[],
+  definitions: readonly ComponentPropertyDefinition[]
+): ComponentPropertyControl[] {
+  const { graph } = editor
+  const [first] = instances
+  const swaps = definitions.some(({ type }) => type === 'INSTANCE_SWAP')
+  // Every swap property chooses among the same components, and a file can hold thousands.
+  const components = swaps ? graph.nodesOfType('COMPONENT') : []
 
-/** One batch per property and target set, so a new selection starts a new entry. */
-function batchKey(propertyId: string, targets: SceneNode[]): string {
-  return [propertyId, ...targets.map((node) => node.id)].join(':')
+  function options(definition: ComponentPropertyDefinition, value: string) {
+    if (definition.type === 'VARIANT') return variantOptions(editor, first, definition.name)
+    if (definition.type !== 'INSTANCE_SWAP') return []
+    const swapped = instances.flatMap((instance) =>
+      findComponentPropertyTargets(graph, instance, definition.id)
+    )
+    const parentIds = swapped.flatMap(({ node }) => node.parentId ?? [])
+    return instanceSwapOptions(graph, components, definition, value, parentIds)
+  }
+
+  return definitions.map((definition) => {
+    const { id, name, type } = definition
+    const value = mergedComponentPropertyValue(
+      instances.map((instance) => editor.getInstanceComponentPropertyValue(instance.id, definition))
+    )
+    return { id, name, type, value, options: options(definition, value === MIXED ? '' : value) }
+  })
 }
 
 /**
- * Value controls for the selected instances, or for `targets` when given, such as an exposed
- * nested instance shown under the instance that contains it.
+ * The component properties that the selected instances share, and the edits of their values.
+ * `targets` replaces the selection, for a nested instance shown with the one that contains it.
  */
 export function useComponentProperties(targets?: () => SceneNode[]) {
   const editor = useEditor()
-  const batch = useUndoBatch(editor.undo, editor.beginInteractiveEdit)
-  const retainedActivity = useRetainedActivity()
-  // A batch never spans a page change, a new selection, or a paused retained scope.
-  watch([() => editor.state.currentPageId, () => editor.state.selectedIds], batch.flush, {
+  const typing = useUndoBatch(editor.undo, editor.beginInteractiveEdit)
+  const panelIsActive = useRetainedActivity()
+
+  // What is typed belongs to the layers it was typed for, so leaving them ends its undo step.
+  watch([() => editor.state.currentPageId, () => editor.state.selectedIds], typing.flush, {
     flush: 'sync'
   })
-  if (retainedActivity) {
-    watch(
-      retainedActivity,
-      (active) => {
-        if (!active) batch.flush()
-      },
-      { flush: 'sync' }
-    )
-  }
-  const instances = useSceneComputed(() =>
-    (targets ? targets() : editor.getSelectedNodes()).filter((node) => node.type === 'INSTANCE')
+  watch(
+    () => panelIsActive?.value ?? true,
+    (isActive) => {
+      if (!isActive) typing.flush()
+    },
+    { flush: 'sync' }
   )
-  const selectedCount = computed(() => editor.state.selectedIds.size)
-  const allSelectedAreInstances = computed(
-    () =>
-      instances.value.length > 0 && (!!targets || instances.value.length === selectedCount.value)
-  )
-  const definitionSets = useSceneComputed(() =>
-    instances.value.map((instance) => editor.getInstanceComponentPropertyDefinitions(instance.id))
-  )
-  // Slots render as their own rows (useSlotProperties), not as value controls.
-  const definitions = computed(() =>
-    compatibleComponentPropertyDefinitions(definitionSets.value).filter(
-      (definition) => definition.type !== 'SLOT'
-    )
-  )
-  const active = computed(() => allSelectedAreInstances.value && definitions.value.length > 0)
-  const controls = useSceneComputed<ComponentPropertyControl[]>(() => {
-    if (!active.value || instances.value.length === 0) return []
-    const firstInstance = instances.value[0]
-    // Swap options scan the graph, so resolve that list once for every swap control.
-    let componentNodes: SceneNode[] | null = null
-    return definitions.value.map((definition) => {
-      const values = instances.value.map((instance) =>
-        editor.getInstanceComponentPropertyValue(instance.id, definition)
-      )
-      const value = mergedComponentPropertyValue(values)
-      let options: ComponentPropertyOption[] = []
-      if (definition.type === 'VARIANT') {
-        options = variantOptions(editor, firstInstance, definition.name)
-      } else if (definition.type === 'INSTANCE_SWAP') {
-        componentNodes ??= [...editor.graph.getAllNodes()]
-        // Each layer the property swaps, in every selected instance, must not hold its own choice.
-        const parentIds = instances.value.flatMap((instance) =>
-          findComponentPropertyTargets(editor.graph, instance, definition.id).flatMap((target) =>
-            target.node.parentId ? [target.node.parentId] : []
-          )
-        )
-        options = instanceSwapOptions(
-          editor.graph,
-          componentNodes,
-          definition,
-          value === MIXED ? '' : value,
-          parentIds
-        )
-      }
-      return {
-        id: definition.id,
-        name: definition.name,
-        type: definition.type,
-        value,
-        options
-      }
-    })
+
+  const instances = useSceneComputed(() => {
+    const layers = targets ? targets() : editor.getSelectedNodes()
+    return layers.filter(({ type }) => type === 'INSTANCE')
+  })
+  /** None as soon as something else is selected too. Slots have rows of their own. */
+  const definitions = useSceneComputed(() => {
+    if (!targets && instances.value.length !== editor.state.selectedIds.size) return []
+    const own = instances.value.map(({ id }) => editor.getInstanceComponentPropertyDefinitions(id))
+    return compatibleComponentPropertyDefinitions(own).filter(({ type }) => type !== 'SLOT')
   })
 
-  function resolveEdit(propertyId: string): ResolvedEdit | null {
-    if (!active.value) return null
-    const definition = definitions.value.find((item) => item.id === propertyId)
-    if (!definition) return null
-    return { definition, targets: [...instances.value], label: `Change ${definition.name}` }
-  }
-
-  function commitToInstances(edit: ResolvedEdit, propertyId: string, value: string) {
+  function setOnInstances({ id, name }: ComponentPropertyDefinition, value: string) {
+    const layers = [...instances.value]
     const apply = () => {
-      for (const instance of edit.targets) {
-        editor.setInstanceComponentProperty(instance.id, propertyId, value)
-      }
+      for (const layer of layers) editor.setInstanceComponentProperty(layer.id, id, value)
     }
-    if (edit.targets.length > 1) editor.undo.runBatch(edit.label, apply)
+    if (layers.length > 1) editor.undo.runBatch(undoLabel(name), apply)
     else apply()
   }
 
-  function applyDiscrete(edit: ResolvedEdit, propertyId: string, value: string) {
-    batch.flush()
-    commitToInstances(edit, propertyId, value)
-  }
-
-  function hasValueEverywhere(edit: ResolvedEdit, value: string): boolean {
-    return edit.targets.every(
-      (instance) => editor.getInstanceComponentPropertyValue(instance.id, edit.definition) === value
-    )
-  }
-
   function setValue(propertyId: string, value: string) {
-    const edit = resolveEdit(propertyId)
-    if (edit) applyDiscrete(edit, propertyId, value)
+    const definition = definitions.value.find(({ id }) => id === propertyId)
+    if (!definition) return
+    typing.flush()
+    setOnInstances(definition, value)
   }
 
-  /** Apply typing immediately, grouping rapid changes until blur, Enter, or idle. */
+  /** Sets a value as it is typed; what is typed in one go is one undo step. */
   function setTextValue(propertyId: string, value: string) {
-    const edit = resolveEdit(propertyId)
-    if (!edit) return
-    if (edit.definition.type !== 'TEXT') {
-      applyDiscrete(edit, propertyId, value)
+    const definition = definitions.value.find(({ id }) => id === propertyId)
+    if (definition?.type !== 'TEXT') {
+      setValue(propertyId, value)
       return
     }
-    if (hasValueEverywhere(edit, value)) return
-    batch.ensure(batchKey(propertyId, edit.targets), edit.label)
-    commitToInstances(edit, propertyId, value)
+    const ids = instances.value.map(({ id }) => id)
+    const isSet = ids.every(
+      (id) => editor.getInstanceComponentPropertyValue(id, definition) === value
+    )
+    if (isSet) return
+    typing.ensure([propertyId, ...ids].join(':'), undoLabel(definition.name))
+    setOnInstances(definition, value)
   }
 
-  return { active, controls, setValue, setTextValue, flush: batch.flush }
+  return {
+    active: computed(() => definitions.value.length > 0),
+    controls: useSceneComputed(() => propertyControls(editor, instances.value, definitions.value)),
+    setValue,
+    setTextValue,
+    flush: typing.flush
+  }
 }
 
-/** The exposed nested instances of the one selected instance, each shown as its own group. */
+function undoLabel(propertyName: string): string {
+  return `Change ${propertyName}`
+}
+
+/** The nested instances that the selected instance shows with its own properties. */
 export function useExposedInstances() {
   const editor = useEditor()
   return useSceneComputed(() => {
-    const selected = editor.getSelectedNodes()
-    if (selected.length !== 1 || selected[0].type !== 'INSTANCE') return []
-    return exposedInstances(editor.graph, selected[0]).map((node) => ({
-      id: node.id,
-      name: node.name
-    }))
+    const instance = singleSelection(editor)
+    if (instance?.type !== 'INSTANCE') return []
+    return exposedInstances(editor.graph, instance).map(({ id, name }) => ({ id, name }))
   })
 }

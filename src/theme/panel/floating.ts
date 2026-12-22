@@ -9,7 +9,7 @@ export const floatingPanel = tv({
     root: 'group/floating absolute z-20 flex flex-col overflow-hidden rounded-xl border border-glass-strong-border bg-panel shadow-(--toolbar-shadow)',
     header:
       'flex h-8 shrink-0 cursor-grab touch-none items-center gap-0.5 border-b border-hairline pr-1 pl-2 select-none active:cursor-grabbing',
-    title: 'flex min-w-0 flex-1 items-center gap-1.5 truncate text-[11px] text-muted',
+    title: 'flex min-w-0 flex-1 items-center gap-1.5 truncate text-2xs text-muted',
     grip: 'size-3 shrink-0 text-faint',
     action: 'size-6 rounded-md text-muted',
     body: 'flex min-h-0 flex-1 flex-col overflow-hidden',

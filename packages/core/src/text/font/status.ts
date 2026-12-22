@@ -1,4 +1,4 @@
-import type { InterVersion, SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { InterVersion, NodeFields, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
 import { cssFontFamily } from '#core/text/inter'
@@ -22,7 +22,7 @@ export interface DocumentFontFaceStatus extends FaceUsers {
   status: FontFaceStatus
   source: FontLoadedSource | null
   substituteFamily: string | null
-  /** Why the requested face could not be loaded, when the host reported a reason. */
+  /** What the host said kept it from loading, if anything. */
   reason: FontUnavailableReason | null
 }
 
@@ -42,7 +42,26 @@ interface NodeFaces {
   key: string
 }
 
-function nodeFaces(node: SceneNode, interVersion: InterVersion): NodeFaces {
+/** The fields of a text layer `nodeFaces` reads. */
+const FACE_FIELDS = ['type', 'name', 'fontFamily', 'fontWeight', 'italic', 'styleRuns'] as const
+
+type FaceFields = NodeFields<(typeof FACE_FIELDS)[number]>
+
+/** The faces of the texts in one face throughout, as most are, kept while many are read. */
+type PlainFaces = Map<string, Omit<NodeFaces, 'name'>>
+
+function readFaces(node: FaceFields, interVersion: InterVersion, plain: PlainFaces): NodeFaces {
+  if (node.styleRuns.length > 0) return nodeFaces(node, interVersion)
+  const named = `${node.fontFamily}\0${node.fontWeight}\0${node.italic}`
+  let known = plain.get(named)
+  if (!known) {
+    known = nodeFaces(node, interVersion)
+    plain.set(named, known)
+  }
+  return { name: node.name, faces: known.faces, key: known.key }
+}
+
+function nodeFaces(node: FaceFields, interVersion: InterVersion): NodeFaces {
   const faces = collectNodeFontFaces(node, interVersion)
   const key = faces.map(({ family, style }) => `${family}\0${style}`).join('\n')
   return { name: node.name, faces, key }
@@ -139,12 +158,50 @@ export class PageFontUses {
     return before?.key !== after.key || before.name !== after.name
   }
 
+  /**
+   * Reads layers that were loaded together: `parentIds` are the layers they were added to, and
+   * the others are inside them. True when they add faces to the status.
+   */
+  load(nodeIds: readonly string[], parentIds: readonly string[]): boolean {
+    const texts = this.graph.idsOfType(nodeIds, 'TEXT')
+    const ids = parentIds.every((id) => this.#holds(id)) ? texts : this.#among(texts, nodeIds)
+    const plain: PlainFaces = new Map()
+    for (const node of this.graph.readNodeFields(ids, FACE_FIELDS))
+      this.#texts.set(node.id, readFaces(node, this.graph.interVersion, plain))
+    return ids.length > 0
+  }
+
   status(manager: FontManager = fontManager): DocumentFontStatus {
     return statusOf(this.#texts, manager)
   }
 
   #isOnPage(node: SceneNode): boolean {
-    for (let id = node.parentId; id; id = this.graph.getNode(id)?.parentId ?? null)
+    return node.parentId !== null && this.#holds(node.parentId)
+  }
+
+  /** The texts on the page, where the layers `loaded` with them are spread over several. */
+  #among(texts: readonly string[], loaded: readonly string[]): string[] {
+    const nodes = this.graph.readNodeFields(loaded, ['parentId'])
+    const parents = new Map(nodes.map(({ id, parentId }) => [id, parentId]))
+    // What is on the page, by layer, as many texts share their ancestors.
+    const onPage = new Map<string, boolean>([[this.pageId, true]])
+    const isOnPage = (id: string): boolean => {
+      let answer = onPage.get(id)
+      if (answer === undefined) {
+        // Until answered, so parents in a loop in bad data end there.
+        onPage.set(id, false)
+        const parentId = parents.has(id) ? parents.get(id) : this.graph.getNode(id)?.parentId
+        answer = !!parentId && isOnPage(parentId)
+        onPage.set(id, answer)
+      }
+      return answer
+    }
+    return texts.filter(isOnPage)
+  }
+
+  /** Whether a layer is the page or somewhere in it. */
+  #holds(nodeId: string): boolean {
+    for (let id: string | null = nodeId; id; id = this.graph.getNode(id)?.parentId ?? null)
       if (id === this.pageId) return true
     return false
   }

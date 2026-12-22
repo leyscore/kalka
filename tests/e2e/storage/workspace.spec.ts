@@ -1,201 +1,94 @@
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 
-import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { Bucket } from '#tests/helpers/editor/bucket'
+import { openEditor } from '#tests/helpers/editor/session'
+import { expect, SettingsDesk, test } from '#tests/helpers/editor/settings'
 import { openAppMenu } from '#tests/helpers/menu'
+import { testPath } from '#tests/helpers/paths'
 
-test('configured storage lists previews through ranges before opening the document', async ({
+const home = (page: Page) => page.getByTestId('recent-files-home')
+
+/** Goes to the page of the shared storage by its address, and to Settings from there. */
+async function openStorageHome(page: Page): Promise<SettingsDesk> {
+  const settings = new SettingsDesk(await openEditor(page, '/storage?test'))
+  await settings.editor.press('Mod+n')
+  await expect(home(page)).toBeVisible()
+  return settings
+}
+
+async function goToSettings(settings: SettingsDesk): Promise<void> {
+  await settings.page.getByRole('button', { name: 'Settings' }).last().click()
+  await settings.turnTo('Shared storage')
+}
+
+async function pickFromFileMenu(page: Page, name: string): Promise<void> {
+  await (await openAppMenu(page, 'File')).getByRole('menuitem', { name }).click()
+}
+
+test('designs in the shared storage show their picture before they are downloaded', async ({
   page
 }) => {
-  const fixture = readFileSync('tests/fixtures/gold-preview.fig')
-  let fullDocumentGets = 0
-  let rangeGets = 0
-  await page.route('https://s3.example.com/**', async (route) => {
-    const url = new URL(route.request().url())
-    if (url.searchParams.get('list-type') === '2') {
-      await route.fulfill({
-        contentType: 'application/xml',
-        body: `<ListBucketResult>
-          <IsTruncated>false</IsTruncated>
-          <Contents>
-            <Key>kalka_storage/canvases/remote-1.fig</Key>
-            <LastModified>2026-01-02T03:04:05.000Z</LastModified>
-            <Size>${fixture.byteLength}</Size>
-          </Contents>
-        </ListBucketResult>`
-      })
-      return
-    }
-    if (url.pathname.endsWith('/remote-1.meta.json')) {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ name: 'Remote design', updatedAt: '2026-01-02T03:04:05.000Z' })
-      })
-      return
-    }
-    if (url.pathname.endsWith('/remote-1.fig') && route.request().headers().range) {
-      const range = route.request().headers().range
-      const explicit = range?.match(/^bytes=(\d+)-(\d+)$/)
-      const suffix = range?.match(/^bytes=-(\d+)$/)
-      let start: number
-      let end: number
-      if (explicit) {
-        start = Number(explicit[1])
-        end = Math.min(Number(explicit[2]), fixture.byteLength - 1)
-      } else if (suffix) {
-        const length = Math.min(Number(suffix[1]), fixture.byteLength)
-        start = fixture.byteLength - length
-        end = fixture.byteLength - 1
-      } else {
-        await route.fulfill({ status: 416 })
-        return
-      }
-      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start) {
-        await route.fulfill({ status: 416 })
-        return
-      }
-      await route.fulfill({
-        status: 206,
-        headers: {
-          'Content-Range': `bytes ${start}-${end}/${fixture.byteLength}`
-        },
-        contentType: 'application/octet-stream',
-        body: fixture.subarray(start, end + 1)
-      })
-      rangeGets++
-      return
-    }
-    if (url.pathname.endsWith('/remote-1.fig') && route.request().method() === 'HEAD') {
-      await route.fulfill({
-        status: 200,
-        headers: { 'Content-Length': String(fixture.byteLength) }
-      })
-      return
-    }
-    if (url.pathname.endsWith('/remote-1.fig')) {
-      fullDocumentGets++
-      await route.fulfill({ contentType: 'application/octet-stream', body: fixture })
-      return
-    }
-    await route.fulfill({ status: 404 })
-  })
-
-  await page.goto('/storage?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await page.keyboard.press('ControlOrMeta+KeyN')
-  await page.getByRole('button', { name: 'Settings' }).last().click()
-  await page.getByTestId('settings-section-storage').click()
-  const panel = page.getByTestId('settings-storage-panel')
-  await panel.getByRole('button', { name: /S3 storage/ }).click()
-  await panel.getByLabel('Endpoint').fill('https://s3.example.com')
-  await panel.getByLabel('Bucket').fill('designs')
-  await panel.getByLabel('Access key ID').fill('access-key')
-  await panel.getByLabel('Secret access key').fill('secret-key')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-
+  const bucket = new Bucket()
+  bucket.hold('remote-1', 'Remote design', await readFile(testPath('fixtures/gold-preview.fig')))
+  await bucket.serve(page)
+  const settings = await openStorageHome(page)
+  await goToSettings(settings)
+  await bucket.connect(settings)
   await page.getByTestId('settings-storage-open-workspace').click()
-  await expect(page.getByTestId('recent-files-home')).toBeVisible()
-  const entry = page.getByRole('button', { name: /Remote design/ })
-  await expect(entry).toBeVisible()
-  const preview = entry.locator('img')
-  await expect(preview).toBeVisible()
-  await expect(preview).toHaveAttribute('src', /^blob:/)
-  expect(rangeGets).toBe(3)
-  expect(fullDocumentGets).toBe(0)
+  await expect(home(page)).toBeVisible()
 
-  await entry.click()
+  // A picture takes three small reads of the file: its end, the list of its parts, the picture.
+  const design = page.getByRole('button', { name: /Remote design/ })
+  await expect(design.locator('img')).toBeVisible()
+  await expect(design.locator('img')).toHaveAttribute('src', /^blob:/)
+  expect(bucket.read('part')).toBe(3)
+  expect(bucket.read('whole')).toBe(0)
+
+  await design.click()
   await expect(page).toHaveURL(/\/$/)
-  await canvas.waitForInit()
+  await settings.editor.canvas.waitForInit()
   await expect(page.getByTestId('tabbar-tab').filter({ hasText: 'Remote design' })).toBeVisible()
-  expect(fullDocumentGets).toBe(1)
+  expect(bucket.read('whole')).toBe(1)
 })
 
-test('storage workspace directs unconfigured users to Settings', async ({ page }) => {
-  await page.goto('/storage?test')
-  await new CanvasHelper(page).waitForInit()
-  await page.keyboard.press('ControlOrMeta+KeyN')
-
-  await expect(page.getByTestId('recent-files-home')).toBeVisible()
-  await expect(page.getByText('Configure storage before using this workspace.')).toBeVisible()
+test('without a shared storage, its page says to set one up in Settings', async ({ page }) => {
+  const settings = await openStorageHome(page)
   await expect(page.getByTestId('home-files-heading')).toHaveText('Cloud storage')
+  await expect(page.getByText('This workspace needs a storage. Set one up first.')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Settings' }).last().click()
-  await page.getByTestId('settings-section-storage').click()
+  await goToSettings(settings)
   await expect(page.getByTestId('settings-storage-panel')).toBeVisible()
 })
 
-test('Save to shared storage uploads the open document and lists it in the workspace', async ({
-  page
+test('a document is saved to the shared storage, and found again there', async ({
+  page,
+  settings
 }) => {
-  const objects = new Map<string, Buffer>()
-  await page.route('https://s3.example.com/**', async (route) => {
-    const request = route.request()
-    const url = new URL(request.url())
-    const key = decodeURIComponent(url.pathname.replace(/^\/designs\/?/, ''))
-    const prefix = url.searchParams.get('prefix')
-    if (url.searchParams.get('list-type') === '2' && prefix !== null) {
-      const contents = [...objects]
-        .filter(([name]) => name.startsWith(prefix))
-        .map(
-          ([name, body]) =>
-            `<Contents><Key>${name}</Key><LastModified>2026-01-02T03:04:05.000Z</LastModified><Size>${body.byteLength}</Size></Contents>`
-        )
-      await route.fulfill({
-        contentType: 'application/xml',
-        body: `<ListBucketResult><IsTruncated>false</IsTruncated>${contents.join('')}</ListBucketResult>`
-      })
-      return
-    }
-    if (request.method() === 'PUT') {
-      objects.set(key, request.postDataBuffer() ?? Buffer.alloc(0))
-      await route.fulfill({ status: 200, headers: { ETag: '"etag"' } })
-      return
-    }
-    const body = objects.get(key)
-    if (!body) {
-      await route.fulfill({ status: 404 })
-      return
-    }
-    await route.fulfill({
-      status: 200,
-      headers: { 'Content-Length': String(body.byteLength) },
-      body: request.method() === 'HEAD' ? undefined : body
-    })
-  })
+  const bucket = new Bucket()
+  await bucket.serve(page)
+  const saved = () =>
+    Array.from(bucket.files.keys())
+      .filter((key) => key.includes('/canvases/'))
+      .sort((one, other) => one.localeCompare(other))
 
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  // Until there is a storage, saving to it leads to where it is set up.
+  await pickFromFileMenu(page, 'Save to shared storage…')
+  await expect(page.getByTestId('settings-storage-panel')).toBeVisible()
+  expect(saved()).toEqual([])
+  await bucket.connect(settings)
+  await settings.leave()
 
-  // Before storage is configured, the command opens storage settings.
-  let file = await openAppMenu(page, 'File')
-  await file.getByRole('menuitem', { name: 'Save to shared storage…' }).click()
-  const panel = page.getByTestId('settings-storage-panel')
-  await expect(panel).toBeVisible()
-  await panel.getByRole('button', { name: /S3 storage/ }).click()
-  await panel.getByLabel('Endpoint').fill('https://s3.example.com')
-  await panel.getByLabel('Bucket').fill('designs')
-  await panel.getByLabel('Access key ID').fill('access-key')
-  await panel.getByLabel('Secret access key').fill('secret-key')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await page.getByTestId('app-settings-back').click()
+  await pickFromFileMenu(page, 'Save to shared storage…')
+  await expect.poll(() => saved().length).toBe(2)
+  const [document, about] = saved()
+  expect(document).toMatch(/^kalka_storage\/canvases\/[^/]+\.fig$/)
+  expect(about).toBe(document.replace(/\.fig$/, '.meta.json'))
+  // A .fig is a zip archive, which starts with these letters.
+  expect(bucket.files.get(document)?.toString('latin1', 0, 4)).toBe('PK\u0003\u0004')
 
-  file = await openAppMenu(page, 'File')
-  await file.getByRole('menuitem', { name: 'Save to shared storage…' }).click()
-  await expect
-    .poll(() => [...objects.keys()].filter((key) => key.includes('/canvases/')).sort())
-    .toEqual([
-      expect.stringMatching(/^kalka_storage\/canvases\/[^/]+\.fig$/),
-      expect.stringMatching(/^kalka_storage\/canvases\/[^/]+\.meta\.json$/)
-    ])
-  const uploaded = [...objects].find(([key]) => key.endsWith('.fig'))?.[1]
-  // An exported .fig is a zip archive holding the document and its thumbnail.
-  expect(uploaded?.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
-
-  file = await openAppMenu(page, 'File')
-  await file.getByRole('menuitem', { name: 'Open shared storage…' }).click()
-  await expect(page.getByTestId('recent-files-home')).toBeVisible()
+  await pickFromFileMenu(page, 'Open shared storage…')
+  await expect(home(page)).toBeVisible()
   await expect(page.getByRole('button', { name: /^Untitled/ }).first()).toBeVisible()
 })

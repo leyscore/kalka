@@ -4,7 +4,6 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
-import { suggestedMCPConnectionDraft, type SuggestedMCPConnection } from '@/app/integrations/mcp'
 import { useMCPConnectionForm } from '@/app/integrations/mcp/settings/form'
 import { useMCPOAuthSignIn } from '@/app/integrations/mcp/settings/oauth'
 import { useMCPConnectionSettings } from '@/app/integrations/mcp/settings/use'
@@ -17,6 +16,7 @@ import { settingsParts } from '@/theme/settings/layout'
 
 import MCPConnectionEditor from './MCPConnectionEditor.vue'
 import MCPConnectionsList from './MCPConnectionsList.vue'
+import MCPReferences from './MCPReferences.vue'
 
 /** The page of connections, until one is opened: its editor then takes the page over. */
 const { automation, common, settings } = useI18n()
@@ -54,8 +54,8 @@ watch(
   { immediate: true, flush: 'sync' }
 )
 
-function add(suggestion?: SuggestedMCPConnection): void {
-  connection.startAdd(suggestion && suggestedMCPConnectionDraft(suggestion))
+function add(): void {
+  connection.startAdd()
   editing.value = true
 }
 
@@ -109,8 +109,9 @@ async function remove(): Promise<void> {
   />
   <SettingsPage v-else>
     <div :class="settingsParts()">
-      <slot />
+      <MCPReferences @edit="edit" />
       <MCPConnectionsList :busy="busy" @add="add" @edit="edit" />
+      <slot />
     </div>
   </SettingsPage>
 

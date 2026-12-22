@@ -3,64 +3,98 @@ import { computed } from 'vue'
 
 import { useAIMessages } from '@kalka/vue'
 
-import { MAX_AGENTS } from '@/app/ai/chat/team'
+import { maxAgents } from '@/app/ai/chat/team'
+import AddAgent from '@/components/chat/AddAgent.vue'
+import AgentCreature from '@/components/chat/AgentCreature.vue'
 import type { AgentTab } from '@/components/chat/panel/useAgentTeam'
+import IconButton from '@/components/ui/button/IconButton.vue'
+import { slotClasses } from '@/components/ui/styles'
+import { agentTabsTheme } from '@/theme/chat/conversations'
 
+/**
+ * The document's agents, one under the other: who, on what, and whether they work, wait or have
+ * something to show. The one chosen has its conversation below.
+ */
 const { tabs, selected } = defineProps<{ tabs: readonly AgentTab[]; selected: string | null }>()
 const emit = defineEmits<{ select: [name: string | null]; close: [name: string] }>()
-const ai = useAIMessages()
-const working = computed(() => tabs.filter((tab) => tab.working).length)
+
+const t = useAIMessages()
+const classes = slotClasses(agentTabsTheme())
+const working = computed(() => tabs.filter(({ state }) => state === 'working').length)
+const states = computed<Record<AgentTab['state'], string>>(() => ({
+  ready: t.value.agentReady,
+  working: t.value.agentWorking,
+  waiting: t.value.agentWaiting,
+  review: t.value.inboxToReview,
+  stopped: t.value.turnStopped
+}))
 </script>
 
 <template>
-  <div class="flex items-center gap-1 px-3 pt-2.5 pb-2" data-slot="agent-team">
+  <div :class="classes.root" data-slot="agent-team">
+    <header :class="classes.head">
+      <span :class="classes.heading">{{ t.agentsAtWork }}</span>
+      <span
+        :class="classes.count"
+        data-slot="agents-working"
+        :aria-label="t.agentsWorkingOf({ count: working, max: maxAgents() })"
+        role="status"
+        >{{ working }}/{{ maxAgents() }}</span
+      >
+      <AddAgent>
+        <IconButton size="sm" :label="t.addAgent" data-test-id="chat-add-agent">
+          <icon-hugeicons-plus :class="classes.icon" />
+        </IconButton>
+      </AddAgent>
+    </header>
     <div
       role="tablist"
-      :aria-label="ai.agentTabs"
-      class="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]"
+      aria-orientation="vertical"
+      :aria-label="t.agentTabs"
+      :class="classes.list"
       data-slot="agent-tabs"
     >
       <div
         v-for="tab in tabs"
         :key="tab.name ?? ''"
-        class="group flex h-6 shrink-0 items-center rounded-md text-xs transition-colors hover:bg-hover data-[active]:bg-surface/10 data-[active]:text-surface data-[active]:shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-surface)_8%,transparent)]"
-        :class="tab.working ? 'text-surface' : 'text-muted'"
+        :class="classes.item"
         :data-active="selected === tab.name || undefined"
-        :data-working="tab.working || undefined"
+        :data-working="tab.state === 'working' || undefined"
       >
         <button
           type="button"
           role="tab"
-          class="flex h-full min-w-0 cursor-pointer items-center gap-1.5 pl-2"
-          :class="tab.name ? 'pr-1' : 'pr-2'"
+          :class="classes.tab"
           :aria-selected="selected === tab.name"
           :data-agent="tab.name ?? 'main'"
           @click="emit('select', tab.name)"
         >
-          <span
-            v-if="tab.working"
-            aria-hidden="true"
-            class="size-1.5 shrink-0 animate-pulse rounded-full bg-accent"
+          <AgentCreature
+            :seed="tab.label"
+            :class="classes.creature"
+            :data-state="tab.state"
+            :style="{ color: tab.color }"
           />
-          <span class="max-w-32 truncate whitespace-nowrap">{{ tab.label }}</span>
+          <span :class="classes.text">
+            <span :class="classes.name">{{ tab.label }}</span>
+            <span v-if="tab.note" :class="classes.note">{{ tab.note }}</span>
+          </span>
+          <span
+            :class="classes.state"
+            :data-state="tab.state"
+            :data-closes="tab.name !== null || undefined"
+            >{{ states[tab.state] }}</span
+          >
         </button>
-        <button
+        <IconButton
           v-if="tab.name"
-          type="button"
-          class="mr-1 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-100 group-data-[active]:opacity-100 hover:bg-hover focus-visible:opacity-100"
-          :aria-label="ai.closeAgent({ name: tab.name })"
+          :class="classes.close"
+          :label="t.closeAgent({ name: tab.name })"
           @click="emit('close', tab.name)"
         >
-          <icon-hugeicons-cancel-01 class="size-3" />
-        </button>
+          <icon-hugeicons-cancel-01 :class="classes.icon" />
+        </IconButton>
       </div>
     </div>
-    <span
-      class="ml-auto flex shrink-0 items-center gap-1 pl-1 font-mono text-[10px] text-muted tabular-nums"
-      data-slot="agents-working"
-      :aria-label="ai.agentsWorkingOf({ count: working, max: MAX_AGENTS })"
-      role="status"
-      >{{ working }}/{{ MAX_AGENTS }}</span
-    >
   </div>
 </template>

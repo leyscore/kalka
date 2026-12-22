@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import { importStyleRuns } from '#fig/node-change/convert'
+import { importStyleRuns } from '#fig/node-change/style/runs'
 import { exportTextData } from '#fig/node-change/text/data-export'
 
-import type { NodeChange, Paint } from '@kalka/kiwi/fig/codec'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { SceneGraph } from '@kalka/scene-graph'
 
 const URL_LINK = { type: 'URL', value: 'https://kalka.design' } as const
@@ -34,12 +34,8 @@ describe('text hyperlinks in .fig', () => {
       text: 'Read more',
       styleRuns: [{ start: 5, length: 4, style: { hyperlink: URL_LINK } }]
     })
-    const data = exportTextData(
-      node,
-      () => [],
-      () => ({ type: 'SOLID' }) as Paint
-    )
-    expect(data?.styleOverrideTable?.[0]?.hyperlink).toEqual({ url: URL_LINK.value })
-    expect(data?.characterStyleIDs).toEqual([0, 0, 0, 0, 0, 1, 1, 1, 1])
+    const data = exportTextData(node)
+    expect(data.styleOverrideTable?.[0]?.hyperlink).toEqual({ url: URL_LINK.value })
+    expect(data.characterStyleIDs).toEqual([0, 0, 0, 0, 0, 1, 1, 1, 1])
   })
 })

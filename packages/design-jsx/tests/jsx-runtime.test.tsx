@@ -1,41 +1,36 @@
 /** @jsxImportSource @kalka/design-jsx */
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { Frame, Text, solid, type TreeNode } from '#design-jsx/index'
+import { Frame, Text, solid } from '#design-jsx/index'
 
-describe('JSX runtime', () => {
-  test('builds the same tree as the element functions', () => {
-    const tree: TreeNode = (
-      <Frame w={320} p={16} fill={solid('#FFFFFF')}>
-        <Text>Hello</Text>
-      </Frame>
-    )
-    expect(tree).toEqual(
-      Frame({ w: 320, p: 16, fill: solid('#FFFFFF'), children: [Text({ children: 'Hello' })] })
-    )
-  })
+const [first, second] = ['Monday', 'Tuesday'].map((day) => Text({ children: day }))
 
-  test('flattens mapped children', () => {
-    const labels = ['One', 'Two']
-    const tree = (
-      <Frame>
-        {labels.map((label) => (
-          <Text>{label}</Text>
-        ))}
-      </Frame>
-    )
-    expect(tree.children).toEqual(labels.map((label) => Text({ children: label })))
-  })
+test('TSX makes the elements that calling them makes', () => {
+  const paint = solid('#ffcc00')
+  const called = Frame({ w: 90, fill: paint, children: [Text({ size: 9, children: 'Monday' })] })
+  expect(
+    <Frame w={90} fill={paint}>
+      <Text size={9}>Monday</Text>
+    </Frame>
+  ).toEqual(called)
+})
 
-  test('inlines nested fragments into their parent', () => {
-    const tree = (
-      <Frame>
-        <>
-          <Text>One</Text>
-          <Text>Two</Text>
-        </>
-      </Frame>
-    )
-    expect(tree.children).toEqual([Text({ children: 'One' }), Text({ children: 'Two' })])
-  })
+test('lists and fragments in TSX are the elements in them', () => {
+  const listed = (
+    <Frame>
+      {['Monday', 'Tuesday'].map((day) => (
+        <Text>{day}</Text>
+      ))}
+    </Frame>
+  )
+  const grouped = (
+    <Frame>
+      <>
+        <Text>Monday</Text>
+        <Text>Tuesday</Text>
+      </>
+    </Frame>
+  )
+  expect(listed.children).toEqual([first, second])
+  expect(grouped.children).toEqual([first, second])
 })

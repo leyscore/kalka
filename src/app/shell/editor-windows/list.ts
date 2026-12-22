@@ -45,7 +45,7 @@ function reportedDocuments(): EditorWindowDocument[] {
     .map((tab) => ({ id: tab.id, name: tab.name, active: tab.isActive }))
   if (documents.length > 0) return documents
   const home = tabs.find((tab) => tab.isHome)
-  return home ? [{ id: home.id, name: filesMessages.get().dashboard, active: true }] : []
+  return home ? [{ id: home.id, name: filesMessages.get().homePlace, active: true }] : []
 }
 
 /** Shows a document chosen in the Window menu: its own window comes forward (main process). */

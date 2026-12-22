@@ -1,6 +1,9 @@
 import * as v from 'valibot'
 
+import { declarationChanges } from '#core/editor/css-writes'
 import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api'
+import { findPageId } from '#core/io/subgraph'
+import { computeAllLayouts } from '#core/layout'
 import { text, toolNumber } from '#core/tools/input'
 import { setLayerProperties } from '#core/tools/layer-tool'
 import { notFound, type ToolFailure } from '#core/tools/layers'
@@ -33,7 +36,9 @@ const LayerChanges = v.strictObject({
   corner_radius: distance,
   opacity: v.optional(toolNumber(v.pipe(v.number(), v.minValue(0), v.maxValue(1)))),
   auto_resize: v.optional(v.picklist(TEXT_RESIZE_MODES)),
-  direction: v.optional(v.picklist(DIRECTIONS))
+  direction: v.optional(v.picklist(DIRECTIONS)),
+  /** CSS declarations, as update_styles takes them, so many layers' fixes are one call. */
+  styles: v.optional(v.record(v.string(), v.string()))
 })
 
 const Operations = v.pipe(
@@ -60,25 +65,42 @@ function readEdits(figma: FigmaAPI, operations: string): Edit[] | ToolFailure {
   return edits
 }
 
+/** Writes CSS declarations onto a layer, and says whether they changed it. */
+function applyStyles(
+  { graph }: FigmaAPI,
+  { id }: FigmaNodeProxy,
+  styles: Record<string, string>
+): boolean {
+  const node = graph.getNode(id)
+  const changes = node ? declarationChanges(graph, node, styles) : {}
+  if (Object.keys(changes).length === 0) return false
+  graph.updateNode(id, changes)
+  return true
+}
+
 export const batchUpdate = defineTool({
   name: 'batch_update',
   description:
     'Execute multiple modifications in one call, all or nothing: if any operation names a missing node or an invalid prop, nothing changes. ' +
     `Each operation is {id, props} where props can include: ${Object.keys(LayerChanges.entries).join(', ')}. ` +
+    'styles takes CSS declarations in kebab-case as update_styles does ({"font-family":"Inter","color":"#121214"}), so fixes to many layers are one call. ' +
     'Runs all updates with one layout recompute.',
   execution: RUN.properties,
   input: v.strictObject({
     operations: text(
-      'JSON array: [{"id":"0:5","props":{"spacing":8}},{"id":"0:6","props":{"sizing_horizontal":"FILL","grow":1}}]'
+      'JSON array: [{"id":"0:5","props":{"spacing":8}},{"id":"0:6","props":{"sizing_horizontal":"FILL","grow":1}},{"id":"0:7","props":{"styles":{"font-size":"14px","white-space":"nowrap"}}}]'
     )
   }),
   execute(figma, { operations }) {
     const edits = readEdits(figma, operations)
     if ('error' in edits) return edits
 
-    const results: Array<{ id: string; updated: string[] }> = []
+    // The caller knows what it asked for: the layers it reached are enough, however many they are.
+    const results: Array<{ id: string }> = []
+    const styledPages = new Set<string>()
     for (const { layer, changes } of edits) {
-      setLayerProperties(layer, changes, {
+      const { styles, ...properties } = changes
+      setLayerProperties(layer, properties, {
         ...LAYOUT_PROPERTIES,
         ...LAYOUT_CHILD_PROPERTIES,
         name: 'name',
@@ -88,10 +110,12 @@ export const batchUpdate = defineTool({
         auto_resize: 'textAutoResize',
         direction: 'layoutMode'
       })
-      // The caller gets back the names it used, not the properties behind them.
-      const updated = Object.keys(changes)
-      if (updated.length > 0) results.push({ id: layer.id, updated })
+      const styled = styles !== undefined && applyStyles(figma, layer, styles)
+      const pageId = styled ? findPageId(figma.graph, layer.id) : null
+      if (pageId) styledPages.add(pageId)
+      if (styled || Object.keys(properties).length > 0) results.push({ id: layer.id })
     }
+    for (const pageId of styledPages) computeAllLayouts(figma.graph, pageId)
     return { updated: results.length, ...(results.length > 0 && { results }) }
   }
 })

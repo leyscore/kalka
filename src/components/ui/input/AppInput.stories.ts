@@ -3,6 +3,8 @@ import { ref, useTemplateRef } from 'vue'
 import IconSearch from '~icons/hugeicons/search-01'
 import IconX from '~icons/hugeicons/x'
 
+import { stage } from '@/components/ui/story'
+
 import AppButton from '../button/AppButton.vue'
 import IconButton from '../button/IconButton.vue'
 import AppInput from './AppInput.vue'
@@ -53,13 +55,13 @@ type Story = StoryObj<typeof meta>
 
 /** A trailing slot that comes and goes as you type must not cost the field its focus. */
 export const ConditionalTrailing: Story = {
-  render: () => ({
-    components: { AppInput, IconButton, IconX },
-    setup: () => ({ value: ref('') }),
-    template: `<AppInput v-model="value" aria-label="Conditional trailing input">
+  render: stage(
+    { AppInput, IconButton, IconX },
+    `<AppInput v-model="value" aria-label="Conditional trailing input">
       <template v-if="value" #trailing><IconButton label="Clear" @click="value = ''"><IconX class="size-4" /></IconButton></template>
-    </AppInput>`
-  })
+    </AppInput>`,
+    () => ({ value: ref('') })
+  )
 }
 
 export const Default: Story = {}

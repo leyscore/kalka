@@ -1,4 +1,5 @@
 import { expect, test } from '#tests/e2e/fixtures'
+import { browserHolding, PREFERENCES } from '#tests/helpers/editor/browser-state'
 
 const local = ['Landing', 'Roadmap'].map((name, index) => ({
   id: `local:/designs/${name}.fig`,
@@ -22,35 +23,21 @@ const opened = [
 ]
 
 test.use({
-  storageState: async ({ baseURL }, use) => {
-    if (!baseURL) throw new Error('Browser test baseURL is required')
-    await use({
-      cookies: [],
-      origins: [
-        {
-          origin: new URL(baseURL).origin,
-          localStorage: [
-            {
-              name: 'kalka:preferences:v1',
-              value: JSON.stringify({
-                version: 1,
-                onboarding: { aiSetup: 'done', welcome: 'done', tour: 'done' }
-              })
-            },
-            { name: 'kalka:recent-documents', value: JSON.stringify(opened) }
-          ]
-        }
-      ]
-    })
-  }
+  storageState: browserHolding({
+    [PREFERENCES]: {
+      version: 1,
+      onboarding: { aiSetup: 'done', welcome: 'done', tour: 'done' }
+    },
+    'kalka:recent-documents': opened
+  })
 })
 
-test('Home shows the recent files from every place, led by the last one', async ({ page }) => {
+test('Home shows the recent files from every place, the last one first', async ({ page }) => {
   await page.goto('/?recent-files')
 
   const home = page.getByTestId('recent-files-home')
   await expect(home.getByRole('heading', { name: 'Recent', exact: true })).toBeVisible()
-  await expect(home.getByRole('button', { name: /^Landing.*Continue/ })).toBeVisible()
+  await expect(home.locator('[data-slot="document-entry"]').first()).toContainText('Landing')
   await expect(home.getByRole('button', { name: /^Pricing/ })).toBeVisible()
   await expect(home.getByRole('button', { name: /^Roadmap/ })).toBeVisible()
   await expect(home.getByRole('button', { name: 'Open the sample file' })).toBeVisible()
@@ -64,7 +51,7 @@ test('each place in the sidebar lists its files at its own address', async ({ pa
   await sidebar.getByRole('button', { name: 'Cloud storage' }).click()
   await expect(page).toHaveURL(/\/files\/storage\?recent-files/)
   await expect(home.getByRole('heading', { name: 'Cloud storage' })).toBeVisible()
-  await expect(home.getByText('Configure storage before using this workspace.')).toBeVisible()
+  await expect(home.getByText('This workspace needs a storage. Set one up first.')).toBeVisible()
   await expect(home.getByRole('button', { name: /^Landing/ })).toHaveCount(0)
 
   await sidebar.getByRole('button', { name: 'Local files' }).click()

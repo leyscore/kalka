@@ -1,6 +1,6 @@
 {
   "name": "kalka",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "license": "MIT",
   "workspaces": [
@@ -61,8 +61,8 @@
     "bench:engine": "bun tools/dev/engine-bench/src/cli.ts",
     "benchmark:navigation": "bun tools/dev/navigation-benchmark/src/cli.ts run",
     "lint": "bun run lint:structure && oxlint -c oxlint.json --type-aware --type-check src/ packages/engine/src/ packages/scene-graph/src/ packages/core/src/ packages/vue/src/ packages/cli/src/ packages/mcp/src/ packages/harness/src/ packages/dom-css/src/ packages/pen/src/ packages/design-jsx/src/ packages/emit/src/ packages/kiwi/src/ packages/fig/src/",
-    "lint:structure": "oxlint -c oxlint.json commitlint.config.ts vite.config.ts vite/ .storybook/ src/ packages/engine/src/ packages/engine/tests/ packages/engine/scripts/ packages/scene-graph/src/ packages/scene-graph/scripts/ packages/core/src/ packages/vue/src/ packages/cli/src/ packages/mcp/src/ packages/harness/src/ packages/harness/tests/ packages/dom-css/src/ packages/dom-css/tests/ packages/dom-css/scripts/ packages/pen/src/ packages/pen/scripts/ packages/design-jsx/src/ packages/design-jsx/tests/ packages/design-jsx/scripts/ packages/emit/src/ packages/emit/tests/ packages/emit/scripts/ packages/kiwi/src/ packages/kiwi/tests/ packages/kiwi/scripts/ packages/fig/src/ packages/fig/tests/ packages/fig/scripts/ packages/core/tests/ packages/cli/tests/ packages/scene-graph/tests/ packages/vue/tests/ electron/tests/ extension/src/ extension/scripts/ extension/tests/ tests/ scripts/ tools/",
-    "format": "oxfmt --write .oxfmtrc.json commitlint.config.ts vite.config.ts vite/ .storybook/ src/ packages/engine/src/ packages/engine/tests/ packages/engine/scripts/ packages/scene-graph/src/ packages/scene-graph/scripts/ packages/core/src/ packages/cli/src/ packages/mcp/src/ packages/harness/src/ packages/harness/tests/ packages/vue/src/ packages/dom-css/src/ packages/dom-css/tests/ packages/dom-css/scripts/ packages/pen/src/ packages/pen/scripts/ packages/design-jsx/src/ packages/design-jsx/tests/ packages/design-jsx/scripts/ packages/emit/src/ packages/emit/tests/ packages/emit/scripts/ packages/kiwi/src/ packages/kiwi/tests/ packages/kiwi/scripts/ packages/fig/src/ packages/fig/tests/ packages/fig/scripts/ electron/tests/ extension/src/ extension/scripts/ extension/tests/ tests scripts/ tools/",
+    "lint:structure": "oxlint -c oxlint.json commitlint.config.ts vite.config.ts vite/ .storybook/ src/ packages/engine/src/ packages/engine/tests/ packages/engine/scripts/ packages/scene-graph/src/ packages/scene-graph/scripts/ packages/core/src/ packages/vue/src/ packages/cli/src/ packages/mcp/src/ packages/harness/src/ packages/harness/tests/ packages/dom-css/src/ packages/dom-css/tests/ packages/dom-css/scripts/ packages/pen/src/ packages/pen/tests/ packages/pen/scripts/ packages/design-jsx/src/ packages/design-jsx/tests/ packages/design-jsx/scripts/ packages/emit/src/ packages/emit/tests/ packages/emit/scripts/ packages/kiwi/src/ packages/kiwi/tests/ packages/kiwi/scripts/ packages/fig/src/ packages/fig/tests/ packages/fig/scripts/ packages/core/tests/ packages/cli/tests/ packages/scene-graph/tests/ packages/vue/tests/ electron/tests/ extension/src/ extension/scripts/ extension/tests/ tests/ scripts/ tools/",
+    "format": "oxfmt --write .oxfmtrc.json commitlint.config.ts vite.config.ts vite/ .storybook/ src/ packages/engine/src/ packages/engine/tests/ packages/engine/scripts/ packages/scene-graph/src/ packages/scene-graph/scripts/ packages/core/src/ packages/cli/src/ packages/mcp/src/ packages/harness/src/ packages/harness/tests/ packages/vue/src/ packages/dom-css/src/ packages/dom-css/tests/ packages/dom-css/scripts/ packages/pen/src/ packages/pen/tests/ packages/pen/scripts/ packages/design-jsx/src/ packages/design-jsx/tests/ packages/design-jsx/scripts/ packages/emit/src/ packages/emit/tests/ packages/emit/scripts/ packages/kiwi/src/ packages/kiwi/tests/ packages/kiwi/scripts/ packages/fig/src/ packages/fig/tests/ packages/fig/scripts/ electron/tests/ extension/src/ extension/scripts/ extension/tests/ tests scripts/ tools/",
     "format:check": "bun run format && status=$(git status --porcelain -uall) && test -z \"$status\" || (echo \"$status\" && exit 1)",
     "check": "bun run check:icons && bun run build:packages && bun run lint && tsgo --noEmit && bun run check:vue && bun run check:i18n && bun run check:docs && bun run check:changelog && bun run check:packages && bun run check:deps && bun run check:audit && bun run check:secrets && bun run check:monorepo && bun run check:arch && bun run check:test-homes && bun run check:test-types && bun run test:type-shapes && bun run check:tools && bun run --cwd extension typecheck && bun run test:tools && bun run test:dupes",
     "check:commits": "commitlint",
@@ -213,6 +213,7 @@
     "@commitlint/is-ignored": "^21.2.3",
     "@commitlint/types": "^21.2.3",
     "@figma/plugin-typings": "^1.140.0",
+    "@fontsource/cormorant-garamond": "^5.3.1",
     "@hono/node-server": "^1.19.17",
     "@iconify-json/hugeicons": "^1.2.36",
     "@iconify-json/lucide": "^1.2.139",
@@ -248,7 +249,6 @@
     "knip": "6.20.0",
     "mdast": "^3.0.0",
     "mdast-util-from-markdown": "^2.0.3",
-    "mitata": "^1.0.34",
     "oxfmt": "^0.67.0",
     "oxlint": "1.57.0",
     "oxlint-tsgolint": "^0.16.0",
@@ -290,6 +290,7 @@
     "electron"
   ],
   "patchedDependencies": {
+    "app-builder-lib@26.15.3": "patches/app-builder-lib@26.15.3.patch",
     "electron-updater@6.8.10": "patches/electron-updater@6.8.10.patch"
   }
 }

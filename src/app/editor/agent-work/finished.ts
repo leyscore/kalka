@@ -11,7 +11,7 @@ import { toast } from '@/app/shell/ui'
 /**
  * What Kalka does when an agent finishes screens: a new desktop screen gets its
  * tablet and phone versions beside it, and the page's screens are linked into a prototype from
- * their buttons and links. Each is a preference (Settings, Workflow), one undo step, and said in
+ * their buttons and links. Each is a preference (Settings, Agent), one undo step, and said in
  * one notification that can take it back.
  */
 
@@ -45,14 +45,14 @@ export async function afterAgentWork(
   store: EditorStore,
   released: readonly string[]
 ): Promise<void> {
-  const { autoResponsive, autoPrototype } = appPreferences.value.workflow
-  if ((!autoResponsive && !autoPrototype) || store.state.play) return
+  const { agentBreakpoints, autoPrototype } = appPreferences.value.workflow
+  if ((!agentBreakpoints && !autoPrototype) || store.state.play) return
   const screens = finishedScreens(store, released)
   if (screens.length === 0) return
   const seen = handledOf(store)
   try {
     let steps = 0
-    const desktops = autoResponsive
+    const desktops = agentBreakpoints
       ? screens.filter(
           (screen) => !seen.has(screen.id) && needsResponsiveVersions(store.graph, screen)
         )

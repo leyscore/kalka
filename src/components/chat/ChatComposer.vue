@@ -7,7 +7,6 @@ import { computed, ref, useTemplateRef } from 'vue'
 import { useAIMessages } from '@kalka/vue'
 
 import type { InstructionCatalog } from '@/app/document/instructions/invoke'
-import ChatOptionsMenu from '@/components/chat/ChatOptionsMenu.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import InputGroup from '@/components/ui/input/InputGroup.vue'
 import { slotClasses } from '@/components/ui/styles'
@@ -24,11 +23,14 @@ import { useSuggestions } from './input/useSuggestions'
 const {
   catalog,
   disabled = false,
+  label,
   placeholder,
   status
 } = defineProps<{
   status: ChatStatus
   disabled?: boolean
+  /** What the field is for, read aloud; asking for a change by default. */
+  label?: string
   /** What the empty field says, when it asks for something other than a change. */
   placeholder?: string
   /** The skills offered after a slash and the documents offered after an at sign. */
@@ -103,6 +105,14 @@ function onKeyup(event: KeyboardEvent) {
 
 defineExpose({
   focus: () => element.value?.focus(),
+  /** What is typed and not sent. */
+  draft: () => text.value,
+  /** Adds `words` after what is typed, with the caret behind them. */
+  insert(words: string) {
+    const typed = text.value.trimEnd()
+    const message = typed ? `${typed} ${words}` : words
+    writeField(field, message, message.length)
+  },
   /** Puts an unsent message back unless something was typed since; returns whether it did. */
   restoreDraft(message: string): boolean {
     if (text.value.trim()) return false
@@ -146,7 +156,7 @@ defineExpose({
             data-test-id="chat-input"
             rows="2"
             :class="classes.text"
-            :aria-label="t.describeChange"
+            :aria-label="label ?? t.describeChange"
             :aria-controls="offer ? 'chat-suggestions' : undefined"
             :aria-activedescendant="offer ? `chat-suggestion-${highlighted}` : undefined"
             :disabled="busy"
@@ -163,6 +173,7 @@ defineExpose({
           <template #leading><slot name="leading" /></template>
           <template #model><slot name="model" /></template>
           <template #actions>
+            <slot name="options" />
             <IconButton
               data-test-id="chat-dictate"
               size="sm"
@@ -182,7 +193,6 @@ defineExpose({
               </span>
               <icon-hugeicons-mic-01 v-else :class="classes.toolIcon" />
             </IconButton>
-            <ChatOptionsMenu @settings="emit('settings')" />
             <IconButton
               v-if="busy"
               data-test-id="chat-stop-button"
@@ -193,14 +203,14 @@ defineExpose({
             >
               <span :class="classes.stopMark" />
             </IconButton>
+            <!-- An empty field has nothing to send: the microphone is alone until something is written. -->
             <IconButton
-              v-else
+              v-else-if="text.trim()"
               data-test-id="chat-send-button"
               type="submit"
               size="sm"
               :class="classes.send"
               :label="t.sendMessage"
-              :disabled="!text.trim()"
             >
               <icon-hugeicons-arrow-up-02 :class="classes.toolIcon" />
             </IconButton>

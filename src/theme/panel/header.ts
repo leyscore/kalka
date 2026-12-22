@@ -1,24 +1,27 @@
-const panelHeaderTheme = {
-  slots: {
-    root: 'grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3.5 pt-3.5 pb-1.5 text-surface',
-    icon: 'flex min-h-3.5 min-w-3.5 items-center justify-center text-surface',
-    title: 'min-w-0 truncate text-[13px] font-semibold text-surface',
-    actions:
-      'flex min-w-0 items-center justify-end gap-0.5 [&_[data-slot=icon-button]]:size-6 [&_[data-slot=icon-button]]:rounded'
+import { parts } from '../parts'
+import { centered, clipped, row } from '../vocabulary'
+
+const componentTint = { component: { true: 'text-component' } }
+
+/** What is selected, at the top of the properties: its icon, its name, and its actions. */
+const panelHeaderTheme = parts(
+  {
+    title: {
+      base: [clipped, 'text-sm font-semibold text-surface'],
+      on: componentTint
+    },
+    icon: {
+      base: [centered, 'min-h-3.5 min-w-3.5 text-surface'],
+      on: componentTint
+    },
+    actions: [
+      row,
+      'min-w-0 justify-end gap-0.5 [&_[data-slot=icon-button]]:size-6 [&_[data-slot=icon-button]]:rounded'
+    ],
+    root: 'grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2.5 text-surface'
   },
-  variants: {
-    component: {
-      true: {
-        icon: 'text-component',
-        title: 'text-component'
-      },
-      false: {}
-    }
-  },
-  defaultVariants: {
-    component: false
-  }
-}
+  { component: false }
+)
 
 export type PanelHeaderTheme = typeof panelHeaderTheme
 export default panelHeaderTheme

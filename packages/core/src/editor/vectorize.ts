@@ -1,122 +1,111 @@
-import type { SceneNode } from '@kalka/scene-graph'
-import { copyEffects, copyStrokes } from '@kalka/scene-graph/copy'
+import { pick } from 'es-toolkit'
 
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
-import type { EditorContext } from '#core/editor/types'
+import type { SceneNode } from '@kalka/scene-graph'
+
 import {
   createVectorFrameChildren,
   resolveVectorFramePlacement,
   type SVGVectorizeResult
 } from '#core/vector/vectorize'
 
-function hasRoundedCorners(node: SceneNode): boolean {
-  return node.independentCorners
-    ? [node.topLeftRadius, node.topRightRadius, node.bottomRightRadius, node.bottomLeftRadius].some(
-        (radius) => radius > 0
-      )
-    : node.cornerRadius > 0
-}
+import { restoreSubtree, snapshotSubtree } from './history/subtree'
+import type { EditorContext } from './types'
 
-function replacementFrameProps(node: SceneNode) {
-  return {
-    name: node.name,
-    rotation: node.rotation,
-    flipX: node.flipX,
-    flipY: node.flipY,
-    opacity: node.opacity,
-    visible: node.visible,
-    locked: node.locked,
-    blendMode: node.blendMode,
-    effects: copyEffects(node.effects),
-    strokes: copyStrokes(node.strokes),
-    strokeStyleId: node.strokeStyleId,
-    strokeCap: node.strokeCap,
-    strokeJoin: node.strokeJoin,
-    strokeMiterLimit: node.strokeMiterLimit,
-    dashPattern: [...node.dashPattern],
-    cornerRadius: node.cornerRadius,
-    topLeftRadius: node.topLeftRadius,
-    topRightRadius: node.topRightRadius,
-    bottomRightRadius: node.bottomRightRadius,
-    bottomLeftRadius: node.bottomLeftRadius,
-    independentCorners: node.independentCorners,
-    cornerSmoothing: node.cornerSmoothing,
-    clipsContent: node.clipsContent || hasRoundedCorners(node),
-    horizontalConstraint: node.horizontalConstraint,
-    verticalConstraint: node.verticalConstraint,
-    layoutPositioning: node.layoutPositioning,
-    layoutGrow: node.layoutGrow,
-    layoutAlignSelf: node.layoutAlignSelf,
-    minWidth: node.minWidth,
-    maxWidth: node.maxWidth,
-    minHeight: node.minHeight,
-    maxHeight: node.maxHeight,
-    isMask: node.isMask,
-    maskType: node.maskType,
-    maskIsOutline: node.maskIsOutline
-  }
+/** What the frame of paths takes from the layer it stands in for: all but its image. */
+const KEPT_FIELDS = [
+  'name',
+  'visible',
+  'locked',
+  'opacity',
+  'blendMode',
+  'effects',
+  'rotation',
+  'flipX',
+  'flipY',
+  'strokes',
+  'strokeStyleId',
+  'strokeCap',
+  'strokeJoin',
+  'strokeMiterLimit',
+  'dashPattern',
+  'cornerRadius',
+  'independentCorners',
+  'topLeftRadius',
+  'topRightRadius',
+  'bottomRightRadius',
+  'bottomLeftRadius',
+  'cornerSmoothing',
+  'horizontalConstraint',
+  'verticalConstraint',
+  'layoutPositioning',
+  'layoutGrow',
+  'layoutAlignSelf',
+  'minWidth',
+  'maxWidth',
+  'minHeight',
+  'maxHeight',
+  'isMask',
+  'maskType',
+  'maskIsOutline'
+] as const satisfies readonly (keyof SceneNode)[]
+
+function hasRoundCorners(node: SceneNode): boolean {
+  if (!node.independentCorners) return node.cornerRadius > 0
+  const { topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius } = node
+  return Math.max(topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius) > 0
 }
 
 export function createVectorizeActions(ctx: EditorContext) {
+  /**
+   * Puts a frame of the vectorized paths in an image's place and selects it, as one undo step.
+   * Null, with the image left as it is, when there is nothing to draw.
+   */
   function replaceNodeWithVectorFrame(
     nodeId: string,
     vectorized: SVGVectorizeResult
   ): string | null {
-    const node = ctx.graph.getNode(nodeId)
-    const parentId = node?.parentId
-    const parent = parentId ? ctx.graph.getNode(parentId) : null
-    if (!node || !parentId || !parent) return null
+    const { graph } = ctx
+    const image = graph.getNode(nodeId)
+    const parent = image?.parentId ? graph.getNode(image.parentId) : undefined
+    const index = parent?.childIds.indexOf(nodeId) ?? -1
+    if (!image || !parent || index === -1) return null
 
-    const insertIndex = parent.childIds.indexOf(node.id)
-    if (insertIndex === -1) return null
-    const placement = resolveVectorFramePlacement(node, vectorized.contentBounds)
-    const originalSubtree = snapshotSubtree(ctx.graph, node.id)
-    const previousSelection = new Set(ctx.state.selectedIds)
-
-    const frame = ctx.graph.createNode('FRAME', parentId, {
-      ...replacementFrameProps(node),
-      x: placement.x,
-      y: placement.y,
-      width: placement.width,
-      height: placement.height,
+    const placement = resolveVectorFramePlacement(image, vectorized.contentBounds)
+    const frame = graph.createNode('FRAME', parent.id, {
+      ...structuredClone(pick(image, KEPT_FIELDS)),
+      ...pick(placement, ['x', 'y', 'width', 'height']),
+      // The image was cut to its rounded corners, so the paths are too.
+      clipsContent: image.clipsContent || hasRoundCorners(image),
       fills: []
     })
-    ctx.graph.insertChildAt(frame.id, parentId, insertIndex)
-    createVectorFrameChildren(ctx.graph, frame.id, vectorized, placement)
+    graph.insertChildAt(frame.id, parent.id, index)
+    createVectorFrameChildren(graph, frame.id, vectorized, placement)
     if (frame.childIds.length === 0) {
-      ctx.graph.deleteNode(frame.id)
+      graph.deleteNode(frame.id)
       return null
     }
 
-    const frameSubtree = snapshotSubtree(ctx.graph, frame.id)
-    ctx.graph.deleteNode(node.id)
-    ctx.setSelectedIds(new Set([frame.id]))
-
-    ctx.undo.push({
-      label: 'Vectorize image',
-      forward: () => {
-        if (ctx.graph.getNode(node.id)) ctx.graph.deleteNode(node.id)
-        const frameRoot = frameSubtree.get(frame.id)
-        if (frameRoot && !ctx.graph.getNode(frame.id)) {
-          restoreSubtree(ctx.graph, frameRoot, parentId, frameSubtree)
-          ctx.graph.insertChildAt(frame.id, parentId, insertIndex)
-        }
-        ctx.setSelectedIds(new Set([frame.id]))
-        ctx.requestRender()
-      },
-      inverse: () => {
-        if (ctx.graph.getNode(frame.id)) ctx.graph.deleteNode(frame.id)
-        const originalRoot = originalSubtree.get(node.id)
-        if (originalRoot && !ctx.graph.getNode(node.id)) {
-          restoreSubtree(ctx.graph, originalRoot, parentId, originalSubtree)
-          ctx.graph.insertChildAt(node.id, parentId, insertIndex)
-        }
-        ctx.setSelectedIds(previousSelection)
-        ctx.requestRender()
-      }
+    const snapshotOf = (id: string, selection: Iterable<string>) => ({
+      id,
+      layers: snapshotSubtree(graph, id),
+      selection: [...selection]
     })
+    type Snapshot = ReturnType<typeof snapshotOf>
+    const before = snapshotOf(nodeId, ctx.state.selectedIds)
+    const after = snapshotOf(frame.id, [frame.id])
 
-    ctx.requestRender()
+    const replace = (shown: Snapshot, { id, layers, selection }: Snapshot) => {
+      if (ctx.graph.getNode(shown.id)) ctx.graph.deleteNode(shown.id)
+      if (!ctx.graph.getNode(id) && restoreSubtree(ctx.graph, layers, id, parent.id))
+        ctx.graph.insertChildAt(id, parent.id, index)
+      ctx.setSelectedIds(new Set(selection))
+      ctx.requestRender()
+    }
+    ctx.undo.execute({
+      label: 'Vectorize image',
+      forward: () => replace(before, after),
+      inverse: () => replace(after, before)
+    })
     return frame.id
   }
 

@@ -114,9 +114,8 @@ test('annotate a layer, mark its frame ready and keep a measurement and a link',
   // The comments panel lists the annotation apart from comments, and the frame ready for dev.
   await page.getByTestId('left-panel-comments-tab').click()
   const panel = page.locator('[data-slot="comments-panel"]')
-  await panel.getByRole('tab', { name: 'Annotations' }).click()
+  await panel.getByRole('button', { name: 'Handoff' }).click()
   await expect(panel.locator('[data-slot="annotation-row"]')).toHaveCount(1)
-  await panel.getByRole('tab', { name: 'Ready for dev' }).click()
   await expect(panel.locator('[data-slot="dev-status-row"]')).toHaveAttribute(
     'data-status',
     'ready'

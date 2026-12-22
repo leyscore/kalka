@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { isEmptyObject } from 'es-toolkit'
+import { computed, useTemplateRef } from 'vue'
 
 import {
   applyPersona,
@@ -9,21 +10,17 @@ import {
   type PlayPersona,
   type PresentVariables
 } from '@kalka/core/editor'
-import {
-  ALL_ANIMATION_KEYFRAMES_CSS,
-  behaviourControls,
-  controlRoles,
-  sceneNodeToDesignDocument
-} from '@kalka/dom-css/export'
+import { ALL_ANIMATION_KEYFRAMES_CSS, sceneNodeToDesignDocument } from '@kalka/dom-css/export'
 import { findLayerByPath, layerPath, type SceneGraph } from '@kalka/scene-graph'
 
 import { renderNode } from '#vue/canvas/islands/render'
 import { useShadowContainer } from '#vue/canvas/islands/shadow'
-import { createIslandState, instanceStates } from '#vue/canvas/islands/state'
+import { useRunningControls } from '#vue/canvas/islands/state'
 import { useEditor } from '#vue/editor/context'
 import { locale } from '#vue/i18n/locale'
 
 import { usePresentVideos, type PresentMediaEvent } from './media'
+import { playsFromCode, useWrittenScreen } from './written'
 
 /**
  * One frame of a presented prototype, a screen or an overlay: its layers as live DOM in a shadow
@@ -57,20 +54,15 @@ const container = useShadowContainer(
 )
 const videos = usePresentVideos((event) => emit('media', event))
 
-const controls = computed(() => {
-  void editor.state.sceneVersion
-  return behaviourControls(editor.graph, rootId)
-})
-const roles = computed(() => controlRoles(controls.value))
-const state = shallowRef(createIslandState(controls.value))
-watch(
-  () => [rootId, revision, [...controls.value.keys()].join('\n')],
-  () => (state.value = createIslandState(controls.value))
+const { roles, running, instances } = useRunningControls(
+  editor,
+  () => rootId,
+  () => revision
 )
 
 const projection = computed(() => {
   void editor.state.sceneVersion
-  const states = new Map<string, InstanceState>(instanceStates(controls.value, state.value))
+  const states = new Map<string, InstanceState>(instances.value)
   for (const [path, values] of Object.entries(variants ?? {}))
     states.set(path, {
       ...states.get(path),
@@ -90,21 +82,30 @@ const projection = computed(() => {
   return { graph, root }
 })
 
-function Layers() {
-  const { graph, root } = projection.value
-  return root
-    ? renderNode(
-        {
-          graph,
-          rootId,
-          roles: roles.value,
-          state: state.value,
-          media: (nodeId) => videos.videoOf(graph, nodeId)
-        },
-        root,
-        ''
-      )
+/**
+ * The screen's own code plays it when nothing changes its layers: the prototype, its persona and
+ * the controls among them are drawn from the layers.
+ */
+const written = computed(() => {
+  void editor.state.sceneVersion
+  const node = editor.graph.getNode(rootId)
+  const asDesigned =
+    (persona ?? 'default') === 'default' &&
+    running.value.size === 0 &&
+    isEmptyObject(variants ?? {}) &&
+    isEmptyObject({ ...variables?.values, ...variables?.modes })
+  return node && asDesigned && playsFromCode(editor.graph, node)
+    ? { graph: editor.graph, node }
     : null
+})
+useWrittenScreen(container, () => written.value)
+
+function Layers() {
+  if (written.value) return null
+  const { graph, root } = projection.value
+  if (!root) return null
+  const media = (layerId: string) => videos.videoOf(graph, layerId)
+  return renderNode({ graph, rootId, roles: roles.value, state: running.value, media }, root, '')
 }
 
 /** The layers at an element of this frame, innermost first, as the presenter's graph has them. */

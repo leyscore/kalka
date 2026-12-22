@@ -1,5 +1,11 @@
-import { canCreateInstance, cloneInstanceOverrideState } from '@kalka/scene-graph'
-import type { SceneNode, Vector } from '@kalka/scene-graph'
+import { pick } from 'es-toolkit'
+
+import {
+  canCreateInstance,
+  instanceDetachment,
+  type SceneNode,
+  type Vector
+} from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 
@@ -7,138 +13,119 @@ import { prepareSlotEdits } from '#core/editor/components/slots'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
-type DefaultInstancePlacement = {
-  local: Vector
-  world: Vector
-}
+/** Space between a component and an instance placed beside it. */
+const GAP = 40
 
-function defaultInstancePlacement(
-  ctx: EditorContext,
-  component: SceneNode,
-  parentId: string
-): DefaultInstancePlacement {
+/** The top left corner, on the page, of an instance beside its component. */
+function placeBeside({ graph }: EditorContext, component: SceneNode): Vector {
   // A variant's instance goes beside its whole set, not over the variants next to it.
-  const set = component.parentId ? ctx.graph.getNode(component.parentId) : undefined
-  const beside = set?.type === 'COMPONENT_SET' ? set : component
-  const bounds = getAxisAlignedWorldBounds(beside, ctx.graph)
-  const world = {
-    x: bounds.x + bounds.width + 40,
-    y: getAxisAlignedWorldBounds(component, ctx.graph).y
-  }
-  const parent = ctx.graph.getNode(parentId)
-  if (!parent) return { local: world, world }
-  const inverse = Matrix.invert(getWorldMatrix(parent, ctx.graph))
-  return { local: inverse ? Matrix.mapPoint(inverse, world) : world, world }
+  const parent = component.parentId ? graph.getNode(component.parentId) : undefined
+  const { x, width } = getAxisAlignedWorldBounds(
+    parent?.type === 'COMPONENT_SET' ? parent : component,
+    graph
+  )
+  return { x: x + width + GAP, y: getAxisAlignedWorldBounds(component, graph).y }
 }
 
-function alignInstanceWorldBounds(
-  ctx: EditorContext,
-  instance: SceneNode,
-  parentId: string,
-  target: Vector
-): void {
-  const bounds = getAxisAlignedWorldBounds(instance, ctx.graph)
-  const worldDelta = { x: target.x - bounds.x, y: target.y - bounds.y }
-  const parent = ctx.graph.getNode(parentId)
-  const inverse = parent ? Matrix.invert(getWorldMatrix(parent, ctx.graph)) : null
-  if (!inverse) {
-    ctx.graph.updateNode(instance.id, {
-      x: instance.x + worldDelta.x,
-      y: instance.y + worldDelta.y
-    })
-    return
-  }
-  const origin = Matrix.mapPoint(inverse, { x: 0, y: 0 })
-  const delta = Matrix.mapPoint(inverse, worldDelta)
-  ctx.graph.updateNode(instance.id, {
-    x: instance.x + delta.x - origin.x,
-    y: instance.y + delta.y - origin.y
-  })
+/** Brings a point of the page into a layer; one that cannot be drawn leaves it as it is. */
+function pointInside({ graph }: EditorContext, layerId: string): (point: Vector) => Vector {
+  const layer = graph.getNode(layerId)
+  const inverse = layer && Matrix.invert(getWorldMatrix(layer, graph))
+  return (point) => (inverse ? Matrix.mapPoint(inverse, point) : point)
 }
+
+/** Moves a layer so that its bounds start at a point of the page, however its parent is turned. */
+function moveBoundsTo(ctx: EditorContext, layer: SceneNode, inside: Transform, corner: Vector) {
+  const bounds = getAxisAlignedWorldBounds(layer, ctx.graph)
+  const from = inside({ x: 0, y: 0 })
+  const to = inside({ x: corner.x - bounds.x, y: corner.y - bounds.y })
+  ctx.graph.updateNode(layer.id, { x: layer.x + to.x - from.x, y: layer.y + to.y - from.y })
+}
+
+type Transform = ReturnType<typeof pointInside>
 
 export function createComponentInstanceActions(ctx: EditorContext) {
-  function createInstance(
+  function placeInstance(
     componentId: string,
-    x?: number,
-    y?: number,
-    parentId = ctx.state.currentPageId
-  ) {
+    x: number | undefined,
+    y: number | undefined,
+    parentId: string
+  ): string | null {
     const component = ctx.graph.getNode(componentId)
     if (component?.type !== 'COMPONENT') return null
     if (!canCreateInstance(ctx.graph, componentId, parentId)) return null
     if (!prepareSlotEdits(ctx, [parentId])) return null
 
-    const previousSelection = new Set(ctx.state.selectedIds)
-    const defaultPlacement = defaultInstancePlacement(ctx, component, parentId)
+    const selection = new Set(ctx.state.selectedIds)
+    const corner = placeBeside(ctx, component)
+    const inside = pointInside(ctx, parentId)
+    const beside = inside(corner)
     const instance = ctx.graph.createInstance(componentId, parentId, {
-      x: x ?? defaultPlacement.local.x,
-      y: y ?? defaultPlacement.local.y
+      x: x ?? beside.x,
+      y: y ?? beside.y
     })
     if (!instance) return null
-    if (x === undefined && y === undefined) {
-      alignInstanceWorldBounds(ctx, instance, parentId, defaultPlacement.world)
-    }
+    if (x === undefined && y === undefined) moveBoundsTo(ctx, instance, inside, corner)
 
-    const instanceId = instance.id
-    ctx.setSelectedIds(new Set([instanceId]))
+    const { id } = instance
+    ctx.setSelectedIds(new Set([id]))
     // Redo brings back the instance as it was when undone, with its layers' ids, so later steps
     // that edited those layers find them again.
-    let removed: { subtree: Map<string, SceneNode>; index: number } | null = null
-
+    let undone = { layers: new Map<string, SceneNode>(), index: -1 }
     ctx.undo.push({
       label: 'Create instance',
       forward: () => {
-        const root = removed?.subtree.get(instanceId)
-        if (removed && root) {
-          restoreSubtree(ctx.graph, root, parentId, removed.subtree)
-          ctx.graph.reorderChild(instanceId, parentId, removed.index)
+        if (restoreSubtree(ctx.graph, undone.layers, id, parentId))
+          ctx.graph.reorderChild(id, parentId, undone.index)
+        ctx.setSelectedIds(new Set([id]))
+      },
+      inverse: () => {
+        undone = {
+          layers: snapshotSubtree(ctx.graph, id),
+          index: ctx.graph.getNode(parentId)?.childIds.indexOf(id) ?? -1
         }
-        ctx.setSelectedIds(new Set([instanceId]))
-      },
-      inverse: () => {
-        const index = ctx.graph.getNode(parentId)?.childIds.indexOf(instanceId) ?? -1
-        removed = { subtree: snapshotSubtree(ctx.graph, instanceId), index }
-        ctx.graph.deleteNode(instanceId)
-        ctx.setSelectedIds(new Set(previousSelection))
+        ctx.graph.deleteNode(id)
+        ctx.setSelectedIds(new Set(selection))
       }
     })
-    return instanceId
+    return id
   }
 
-  /** Place an instance of a component; claiming a slot it lands in is part of the same undo step. */
-  function createInstanceFromComponent(
-    componentId: string,
-    x?: number,
-    y?: number,
-    parentId = ctx.state.currentPageId
-  ) {
-    return ctx.undo.runBatch('Create instance', () => createInstance(componentId, x, y, parentId))
-  }
-
-  function detachInstance(selectedNode: SceneNode | undefined) {
-    if (selectedNode?.type !== 'INSTANCE') return
-
-    const prevComponentId = selectedNode.componentId
-    const previousOverrides = cloneInstanceOverrideState(selectedNode.instanceOverrides)
-
-    ctx.graph.detachInstance(selectedNode.id)
-    ctx.setSelectedIds(new Set([selectedNode.id]))
-
-    ctx.undo.push({
+  /** Detaches an instance, and those it sits in, keeping every layer as it shows. */
+  function detachInstance(instance: SceneNode | undefined) {
+    if (instance?.type !== 'INSTANCE') return
+    const { id } = instance
+    const after = instanceDetachment(ctx.graph, id)
+    const before = new Map<string, Partial<SceneNode>>()
+    for (const layerId of after.keys()) {
+      const layer = ctx.graph.getNode(layerId)
+      if (layer)
+        before.set(
+          layerId,
+          structuredClone(pick(layer, ['type', 'componentId', 'instanceOverrides']))
+        )
+    }
+    const apply = (changes: ReadonlyMap<string, Partial<SceneNode>>) => {
+      for (const [layerId, fields] of changes)
+        ctx.graph.updateNode(layerId, structuredClone(fields))
+      ctx.requestRender()
+    }
+    ctx.undo.execute({
       label: 'Detach instance',
-      forward: () => {
-        ctx.graph.detachInstance(selectedNode.id)
-        ctx.requestRender()
-      },
-      inverse: () => {
-        ctx.graph.updateNode(selectedNode.id, {
-          type: 'INSTANCE',
-          componentId: prevComponentId,
-          instanceOverrides: cloneInstanceOverrideState(previousOverrides)
-        })
-      }
+      forward: () => apply(after),
+      inverse: () => apply(before)
     })
+    ctx.setSelectedIds(new Set([id]))
   }
 
-  return { createInstanceFromComponent, detachInstance }
+  return {
+    /** Places an instance of a component; claiming a slot it lands in is part of the undo step. */
+    createInstanceFromComponent: (
+      componentId: string,
+      x?: number,
+      y?: number,
+      parentId = ctx.state.currentPageId
+    ) => ctx.undo.runBatch('Create instance', () => placeInstance(componentId, x, y, parentId)),
+    detachInstance
+  }
 }

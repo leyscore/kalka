@@ -1,12 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor, tweakCSSValues } from '@kalka/core/editor'
-import {
-  SceneGraph,
-  TWEAK_FONTS,
-  findArtboardTweaks,
-  tweakTargetValue
-} from '@kalka/scene-graph'
+import { SceneGraph, TWEAK_FONTS, findArtboardTweaks, tweakTargetValue } from '@kalka/scene-graph'
 import { colorToHex8 } from '@kalka/scene-graph/color'
 
 import { readKalkaFolder, writeKalkaFolder } from '#core/io/formats/kalka'

@@ -91,6 +91,7 @@ watch(
     if (!open) return
     await nextTick()
     bar.value?.focus()
+    if (prompt.value?.dictate) bar.value?.dictate()
   },
   { immediate: true }
 )

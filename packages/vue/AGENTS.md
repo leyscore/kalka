@@ -37,7 +37,7 @@ A panel that is costly to update and answers the same change as the canvas calls
 
 - `DomSceneProjector` alone moves artboards between tiers (`packages/vue/src/canvas/dom-scene/tiers.ts`): only those on screen or near it have a live iframe; pictured, far and dormant ones draw a snapshot or the small thumbnail every artboard keeps, a placeholder only until it has one. At most 16 are live at once (`LIVE_IFRAMES` in `slots.ts`). Never assume an artboard has a live document: wake one through `retain`, `whenLive` or `withLiveArtboard`, and leave layout of sleeping artboards to the offscreen engine (`tests/e2e/canvas/artboard-tiers.spec.ts`).
 - A far or dormant artboard's stand-in is `display: none`, its pixels kept, and an artboard's fonts are `FontFace`s built from a shared blob URL, never from bytes: every element left in the page is a layer the browser sorts on each frame, and a face built from bytes is copied and decoded per iframe (`ArtboardSlot.applyReach`, `addArtboardFont` in `frame.ts`, `tests/e2e/canvas/artboard-tiers.spec.ts`).
-- An artboard with a display list (`ThumbnailCache.lists`, a `DisplayListSource`) draws every picture of itself from it, off the page's thread, at any zoom up to `LIST_PICTURE_MAX_PIXELS`, and is drawn again from it during a zoom instead of waking; one whose list names something unsupported keeps the page's snapshots. The canvas asks for a list once per content (`slot.listed`), before snapshots and kept thumbnails (`packages/vue/tests/canvas/dom-scene/picture-jobs.test.ts`).
+- An artboard with a display list (`ThumbnailCache.lists`, a `DisplayListSource`) draws every picture of itself from it, off the page's thread, at any zoom up to `LIST_PICTURE_MAX_PIXELS`, and is drawn again from it during a zoom instead of waking; one whose list names something unsupported, or cannot be drawn, keeps the page's snapshots, which stand in on screen only where they are as sharp as it. The canvas asks for a list once per content (`slot.listed`), before snapshots and kept thumbnails (`packages/vue/tests/canvas/dom-scene/picture-jobs.test.ts`).
 
 ## Commands, menus, i18n
 
@@ -45,6 +45,7 @@ A panel that is costly to update and answers the same change as the canvas calls
 - Canvas menu structure lives in `packages/vue/src/editor/menu-model/canvas.ts`; the app's `CanvasMenu.vue` renders it.
 - `useEditorEvent(event, handler)` in `packages/vue/src/editor/events/use.ts` wraps the editor event bus.
 - i18n uses narrow product-domain catalogs under `packages/vue/src/i18n/messages/` with matching locale files. Inspect existing domains instead of adding generic UI/component namespaces; prefer narrow `use*Messages()` composables over aggregate `useI18n()`. `bun run check:i18n` enforces structure, placeholder parity, and reviewed translation baselines; remove stale baseline identities when fixing existing debt.
+- No middle dot (`·`) in a label or a message: a comma joins two facts, a colon gives a value to a name.
 
 ## Documentation
 

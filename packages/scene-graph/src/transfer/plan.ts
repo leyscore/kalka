@@ -1,130 +1,167 @@
 import type { SceneGraph } from '../index'
-import type { ComponentPropertyType, SceneNode } from '../types'
-import { prepareNodeTransfer } from './nodes'
-import { requireTransferReference } from './references'
+import type { NodeType, SceneNode, Variable, VariableCollection } from '../types'
+import { prepareNodeTransfer } from './layers'
+import {
+  definedPropertyTypes,
+  definedStyleId,
+  modeIds,
+  transferredId,
+  type NodeTransferReferences
+} from './references'
 import { prepareVariableTransfer } from './variables'
 
 export interface GraphTransferInput {
   source: SceneGraph
+  /** The layers to put in `parentId` of the target, with all that they hold. */
   rootIds: readonly string[]
+  /** Hidden pages with what these layers need, such as components. */
   dependencyPageIds: readonly string[]
   target: SceneGraph
   parentId: string
 }
 
-/** A transferred style's props under the ID the transfer gives it. */
-function withStyleId(
-  node: SceneNode,
-  props: Partial<SceneNode>,
-  styles: ReadonlyMap<string, string>
-): Partial<SceneNode> {
-  const id =
-    node.sharedStyleType !== null && node.source.id ? styles.get(node.source.id) : undefined
-  if (!id || id === node.source.id) return props
-  return { ...props, source: { ...(props.source ?? node.source), id } }
+/** A layer to create, listed after its parent. */
+interface TransferredLayer {
+  id: string
+  type: NodeType
+  parentId: string
+  props: Partial<SceneNode>
 }
 
-/** Preflight a self-contained fragment; allocation does not insert anything into the target. */
-export function prepareGraphTransfer(input: GraphTransferInput) {
-  const { source, target, parentId } = input
-  if (!target.getNode(parentId)) throw new Error(`Missing transfer parent ${parentId}`)
-  const reserved = new Set([
-    ...target.nodeIds(),
-    ...target.variables.keys(),
-    ...target.variableCollections.keys()
+/** All that a transfer adds to a document, with the ids that it will have there. */
+export interface GraphTransferPlan {
+  /** The new id of each layer of the source. */
+  nodeIds: Map<string, string>
+  rootIds: string[]
+  dependencyPageIds: string[]
+  nodes: TransferredLayer[]
+  variables: Variable[]
+  collections: VariableCollection[]
+  activeModes: Map<string, string>
+  images: Map<string, Uint8Array>
+}
+
+/** The ids of a document that nothing new in it can have. */
+export function usedIds(graph: SceneGraph): Set<string> {
+  return new Set([
+    ...graph.nodeIds(),
+    ...graph.variables.keys(),
+    ...graph.variableCollections.keys()
   ])
-  for (const collection of target.variableCollections.values())
-    for (const mode of collection.modes) reserved.add(mode.modeId)
-  let sequence = 0
-  const namespace = crypto.randomUUID()
-  const allocate = (): string => {
-    let id = `${namespace}:${sequence++}`
-    while (reserved.has(id)) id = `${namespace}:${sequence++}`
-    reserved.add(id)
+}
+
+/** Makes ids that a document doesn't use yet. */
+function idMaker(graph: SceneGraph): () => string {
+  const used = new Set([...usedIds(graph), ...modeIds(graph.variableCollections.values())])
+  const prefix = crypto.randomUUID()
+  let count = 0
+  return () => {
+    let id: string
+    do id = `${prefix}:${count++}`
+    while (used.has(id))
     return id
   }
-  const ordered: SceneNode[] = []
-  const seen = new Set<string>()
-  const visit = (id: string): void => {
-    if (seen.has(id)) throw new Error(`Repeated transfer node ${id}`)
-    const node = source.getNode(id)
-    if (!node) throw new Error(`Missing transfer source ${id}`)
-    seen.add(id)
-    ordered.push(node)
-    for (const child of node.childIds) visit(child)
+}
+
+/** Layers with all that they hold, each before its own. */
+function layersFrom(graph: SceneGraph, ids: readonly string[]): SceneNode[] {
+  const layers = new Map<string, SceneNode>()
+  const pending = ids.toReversed()
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+    if (layers.has(id)) throw new Error(`Repeated transfer node ${id}`)
+    const layer = graph.getNode(id)
+    if (!layer) throw new Error(`Missing transfer source ${id}`)
+    layers.set(id, layer)
+    for (const childId of layer.childIds.toReversed()) pending.push(childId)
   }
-  for (const id of [...input.dependencyPageIds, ...input.rootIds]) visit(id)
-  const nodes = new Map(ordered.map((node) => [node.id, allocate()]))
-  const variables = new Map([...source.variables.keys()].map((id) => [id, allocate()]))
-  const collections = new Map([...source.variableCollections.keys()].map((id) => [id, allocate()]))
-  const modes = new Map<string, string>()
-  for (const collection of source.variableCollections.values()) {
-    for (const mode of collection.modes)
-      if (!modes.has(mode.modeId)) modes.set(mode.modeId, allocate())
-  }
-  const properties = new Map<string, string>()
-  const propertyTypes = new Map<string, ComponentPropertyType>()
-  for (const node of ordered)
-    for (const definition of node.componentPropertyDefinitions) {
-      if (propertyTypes.has(definition.id) && propertyTypes.get(definition.id) !== definition.type)
-        throw new Error(`Conflicting property type ${definition.id}`)
-      propertyTypes.set(definition.id, definition.type)
-      if (!properties.has(definition.id)) properties.set(definition.id, allocate())
-    }
-  // Layers name a style by the style's own ID, which a transferred style keeps unless the
-  // target already holds another style by it: IDs read from Figma are only unique in one file.
-  const targetStyleIds = new Set<string>()
-  for (const node of target.getAllNodes())
-    if (node.sharedStyleType !== null && node.source.id) targetStyleIds.add(node.source.id)
-  const styles = new Map<string, string>()
-  for (const node of ordered) {
-    const id = node.source.id
-    if (node.sharedStyleType === null || !id) continue
-    styles.set(id, targetStyleIds.has(id) ? allocate() : id)
-  }
+  return [...layers.values()]
+}
+
+/**
+ * New ids for all that is transferred. A shared style keeps its own, which only a style of the
+ * target can force to change: ids read from Figma are unique in their file, not between files.
+ */
+function newReferences(
+  source: SceneGraph,
+  target: SceneGraph,
+  layers: readonly SceneNode[]
+): NodeTransferReferences {
+  const newId = idMaker(target)
+  const withNewIds = (ids: Iterable<string>) => new Map(Array.from(ids, (id) => [id, newId()]))
+  const propertyTypes = definedPropertyTypes(layers)
+
   const references = {
-    nodes,
-    variables,
-    collections,
-    modes,
-    properties,
-    propertyTypes,
-    styles
+    nodes: withNewIds(layers.map(({ id }) => id)),
+    variables: withNewIds(source.variables.keys()),
+    collections: withNewIds(source.variableCollections.keys()),
+    modes: withNewIds(modeIds(source.variableCollections.values())),
+    properties: withNewIds(propertyTypes.keys()),
+    propertyTypes
   }
-  const resources = prepareVariableTransfer(
-    [...source.variables.values()],
-    [...source.variableCollections.values()],
-    references
-  )
-  const mapped = (id: string): string => {
-    const value = nodes.get(id)
-    if (!value) throw new Error(`Missing transfer node mapping ${id}`)
-    return value
+
+  const targetStyles = new Set<string | null>()
+  for (const layer of target.nodesSetting('sharedStyleType'))
+    targetStyles.add(definedStyleId(layer))
+  const styles = new Map<string, string>()
+  for (const layer of layers) {
+    const id = definedStyleId(layer)
+    if (id) styles.set(id, targetStyles.has(id) ? newId() : id)
   }
-  const roots = new Set(input.rootIds)
-  const dependencies = new Set(input.dependencyPageIds)
-  const destinationParent = (node: SceneNode): string => {
-    if (roots.has(node.id)) return parentId
-    if (dependencies.has(node.id)) return target.rootId
-    return mapped(node.parentId ?? '')
+  return { ...references, styles }
+}
+
+/**
+ * Works out how to put layers of one document in another, with the variables and images of their
+ * document. Nothing is added to the target yet.
+ */
+export function prepareGraphTransfer({
+  source,
+  rootIds,
+  dependencyPageIds,
+  target,
+  parentId
+}: GraphTransferInput): GraphTransferPlan {
+  if (!target.getNode(parentId)) throw new Error(`Missing transfer parent ${parentId}`)
+  const layers = layersFrom(source, [...dependencyPageIds, ...rootIds])
+  const references = newReferences(source, target, layers)
+  const nodeId = (id: string) => transferredId(references.nodes, id, 'node')
+
+  const newParents = new Map<string, string>()
+  for (const id of dependencyPageIds) newParents.set(id, target.rootId)
+  for (const id of rootIds) newParents.set(id, parentId)
+
+  const transferLayer = (layer: SceneNode): TransferredLayer => {
+    const props = prepareNodeTransfer(layer, references)
+    const styleId = definedStyleId(layer)
+    const newStyleId = styleId && references.styles.get(styleId)
+    if (newStyleId && newStyleId !== styleId)
+      props.source = { ...(props.source ?? layer.source), id: newStyleId }
+    return {
+      id: nodeId(layer.id),
+      type: layer.type,
+      parentId: newParents.get(layer.id) ?? nodeId(layer.parentId ?? ''),
+      props
+    }
+  }
+
+  const activeModes = new Map<string, string>()
+  for (const [collection, mode] of source.activeMode) {
+    activeModes.set(
+      transferredId(references.collections, collection, 'collection'),
+      transferredId(references.modes, mode, 'mode')
+    )
   }
   return {
-    nodeIds: nodes,
-    rootIds: input.rootIds.map(mapped),
-    dependencyPageIds: input.dependencyPageIds.map(mapped),
-    nodes: ordered.map((node) => ({
-      id: mapped(node.id),
-      type: node.type,
-      parentId: destinationParent(node),
-      props: withStyleId(node, prepareNodeTransfer(node, references), styles)
-    })),
-    ...resources,
-    activeModes: new Map(
-      [...source.activeMode].map(([collection, mode]) => [
-        requireTransferReference(collections, collection, 'collection'),
-        requireTransferReference(modes, mode, 'mode')
-      ])
+    nodeIds: new Map(references.nodes),
+    rootIds: rootIds.map(nodeId),
+    dependencyPageIds: dependencyPageIds.map(nodeId),
+    nodes: layers.map(transferLayer),
+    ...prepareVariableTransfer(
+      [...source.variables.values()],
+      [...source.variableCollections.values()],
+      references
     ),
-    images: new Map([...source.images].map(([hash, bytes]) => [hash, bytes.slice()]))
+    activeModes,
+    images: new Map(Array.from(source.images, ([hash, bytes]) => [hash, bytes.slice()]))
   }
 }

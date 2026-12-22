@@ -1,12 +1,10 @@
 import { count, params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 /**
  * Briefing the agent: a walkthrough recorded while showing layers, and the automations a frame
  * marked ready sets off.
  */
-export const briefMessageDefaults = {
+export const brief = {
   recordBrief: 'Brief',
   recordBriefHint: 'Record a brief: talk while clicking the layers you mean',
   starting: 'Starting the microphone…',
@@ -14,7 +12,6 @@ export const briefMessageDefaults = {
   recording: 'Recording',
   recordingHint: 'Click a layer to show it, then talk about it',
   showing: params('Showing {names}'),
-  showingPage: 'Showing the whole page',
   moments: count({ one: '{count} moment', many: '{count} moments' }),
   finish: 'Finish',
   cancel: 'Cancel',
@@ -32,7 +29,7 @@ export const briefMessageDefaults = {
   failedNoSpeech: 'Nothing was heard. Try again a little closer to the microphone.',
   failedModel: 'The speech model could not be loaded. Try again.',
   failedUnavailable:
-    'Nothing here can turn speech into text yet. Use the desktop app, or connect OpenAI in Settings › AI & agents.',
+    'Nothing here can turn speech into text yet. Use the desktop app, or connect OpenAI in Settings › Models.',
   failed: 'The recording stopped. Try again.',
   automations: 'Automations',
   automationsHint:
@@ -69,5 +66,3 @@ export const briefMessageDefaults = {
   taskBrandCheck: 'brand check',
   taskCustom: 'your instruction'
 } as const
-
-export const briefMessages = i18n('brief', briefMessageDefaults)

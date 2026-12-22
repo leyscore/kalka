@@ -1,49 +1,33 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { inBothThemes, PanelBench } from '#tests/helpers/panel'
+import { propertyField } from '#tests/helpers/properties'
 
-for (const theme of ['light', 'dark']) {
-  test(`letter spacing variable lifecycle in ${theme}`, async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 1200 })
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
-    const id = await page.evaluate(async (mode) => {
-      const path = '/src/app/shell/theme.ts'
-      const module = await import(path)
-      module.useAppTheme().setTheme(mode)
-      const editor = window.kalka?.getStore?.()
-      if (!editor) throw new Error('Editor unavailable')
-      const id = editor.createShape('TEXT', 100, 100, 240, 80)
-      editor.updateNode(id, { text: 'Tracking review', fontSize: 24, letterSpacing: 2 })
-      editor.select([id])
-      return id
-    }, theme)
-    const section = page.getByRole('region', { name: 'Typography', exact: true })
-    const field = section.locator('[data-property="letterSpacing"]')
+test.use({ viewport: { width: 1280, height: 1200 } })
+
+inBothThemes(() => {
+  test('letter spacing is put on a variable, typed over, undone, and detached', async ({
+    page
+  }) => {
+    const bench = await new PanelBench(page).open()
+    const look = { text: 'Tracking review', fontSize: 24, letterSpacing: 2 }
+    const text = await bench.shape('TEXT', [100, 100, 240, 80], look)
+    const field = propertyField(page, 'letterSpacing')
+    const input = page.getByRole('spinbutton', { name: 'Letter spacing', exact: true })
     await expect(field).toContainText('px')
-    await field.getByRole('button', { name: 'Apply variable' }).click()
-    await page.getByRole('button', { name: 'Create number variable from 2', exact: true }).click()
-    await page.getByPlaceholder('Variable name').fill('Typography/Tracking/Comfortable')
-    await page.getByRole('button', { name: 'Create', exact: true }).click()
-    await expect(field).toHaveAttribute('data-bound')
 
-    const input = section.getByRole('spinbutton', { name: 'Letter spacing', exact: true })
+    const name = 'Typography/Tracking/Comfortable'
+    await bench.extractVariable(field, 'Make 2 a number variable', name)
+    await expect(field).toHaveAttribute('data-bound')
     await input.focus()
     await expect(field).toHaveAttribute('data-bound')
 
-    await input.fill('3')
-    await input.press('Enter')
-    await expect
-      .poll(() =>
-        page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.letterSpacing, id)
-      )
-      .toBe(3)
+    await bench.type(input, '3')
+    await expect.poll(() => bench.read(text, 'letterSpacing')).toEqual({ letterSpacing: 3 })
     await expect(field).not.toHaveAttribute('data-bound')
-    await section.getByRole('heading', { name: 'Typography', exact: true }).click()
-    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+    await bench.undoAfter('Typography')
     await expect(field).toHaveAttribute('data-bound')
-    await field.getByRole('button', { name: 'Apply variable' }).click()
-    await page.getByRole('button', { name: 'Detach variable', exact: true }).click()
+    await bench.detachVariable(field)
     await expect(field).not.toHaveAttribute('data-bound')
   })
-}
+})

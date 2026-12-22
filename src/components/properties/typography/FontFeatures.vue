@@ -27,7 +27,7 @@ const switches = computed(() => {
     <label
       v-for="{ enabled, label, tag } in switches"
       :key="tag"
-      class="flex items-center justify-between gap-1.5 text-[11px] text-muted"
+      class="flex items-center justify-between gap-1.5 text-2xs text-muted"
     >
       <span>{{ label }}</span>
       <AppSwitch

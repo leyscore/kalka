@@ -146,9 +146,7 @@ export {
   detectTextDirection,
   resolveTextDirection,
   resolveNodeTextDirection,
-  resolveNodeLayoutDirection,
-  isLogicalTextAlignStart,
-  isLogicalTextAlignEnd
+  resolveNodeLayoutDirection
 } from '@kalka/scene-graph/text-direction'
 export {
   FONT_WEIGHT_NAMES,
@@ -190,12 +188,8 @@ export {
 export {
   resolveOkHCLForPreview,
   resolveRGBAForPreview,
-  resolveNodeFillColor,
-  resolveNodeStrokeColor,
   colorToDisplayCSS,
-  getDefaultRenderColorSpace,
   type RenderColorSpace,
-  type ColorIntentSpace,
   type ColorPreviewOptions,
   type ResolvedRenderColor
 } from '@kalka/scene-graph/color'
@@ -207,28 +201,19 @@ export {
   buildStyleOverrideTable,
   regenerateFillGeometry
 } from './vector'
+export { cubicExtrema, evalCubic, splitCubicAt, type CubicPoints } from './vector/curve'
+export { findAllHandles, findOppositeHandle, mirrorHandle } from './vector/handles'
+export { extractSubNetwork, findConnectedComponents } from './vector/parts'
+export { breakAtVertex, deleteVertex, removeVertex, splitSegmentAt } from './vector/points'
 export {
-  evalCubic,
-  splitCubicAt,
-  segmentToAbsolute,
-  isLineSegment,
-  cubicExtrema,
   computeAccurateBounds,
+  isLineSegment,
   nearestPointOnCubic,
   nearestPointOnNetwork,
-  splitSegmentAt,
-  removeVertex,
-  breakAtVertex,
-  deleteVertex,
-  mirrorHandle,
-  findOppositeHandle,
-  findAllHandles,
-  findConnectedComponents,
-  extractSubNetwork,
-  type CubicPoints,
+  segmentToAbsolute,
   type NearestResult,
   type NetworkNearestResult
-} from './vector/bezier'
+} from './vector/segment'
 export { computeSelectionBounds, computeSnap, type SnapGuide } from '@kalka/scene-graph/snap'
 export { UndoManager, type UndoEntry, type UndoManagerOptions } from '@kalka/scene-graph/undo'
 export { TextEditor, type TextEditorState } from './text/editor'
@@ -272,7 +257,6 @@ export {
   buildFigKiwi,
   parseFigKiwiChunks,
   decompressFigKiwiDataAsync,
-  buildFontDigestMap,
   sceneNodeToKiwi,
   mapToFigmaType
 } from './kiwi/fig/node-change/serialize'

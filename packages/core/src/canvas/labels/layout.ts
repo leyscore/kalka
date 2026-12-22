@@ -6,7 +6,6 @@ import {
   COMPONENT_LABEL_GAP,
   COMPONENT_LABEL_ICON_GAP,
   COMPONENT_LABEL_ICON_SIZE,
-  FRAME_LABEL_MIN_ZOOM,
   LABEL_FONT_SIZE,
   LABEL_OFFSET_Y,
   SECTION_TITLE_FONT_SIZE,
@@ -16,6 +15,12 @@ import {
 } from '#core/constants'
 
 import type { LabelViewport } from './cache'
+
+/**
+ * The zoom below which frames' names are not shown: that far out, names cut to a few letters
+ * would lie over the frames in the row above.
+ */
+const FRAME_LABEL_MIN_ZOOM = 0.1
 
 export type LabelKind = 'section' | 'component' | 'frame'
 
@@ -33,8 +38,8 @@ export interface LabelLayout {
 }
 
 /**
- * Whether a frame shows its name above it: a frame on the page or in a section, as Figma titles
- * them. An icon is a glyph rather than an artboard, so it goes untitled like a vector.
+ * Whether a frame's name is drawn over it. Like in Figma, only artboards have one: frames right on
+ * the page or in a section, but not an icon, which stands there as a drawing.
  */
 export function hasFrameTitle(node: SceneNode, parentType: string | undefined): boolean {
   if (node.type !== 'FRAME' || readIcon(node)) return false
@@ -130,8 +135,8 @@ const REACH = Math.max(
 )
 
 /**
- * The viewport widened by how far labels reach outside their layers, so a layer just outside the
- * view whose name is inside it still has its name drawn and clickable.
+ * The part of the page whose layers can have a label in view: `viewport` and a margin as wide as
+ * labels stand off, for a layer out of view under a name that is not.
  */
 export function labelViewport<T extends LabelViewport>(viewport: T, zoom: number): T {
   const reach = REACH / zoom

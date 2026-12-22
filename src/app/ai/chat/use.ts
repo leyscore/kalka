@@ -1,9 +1,12 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 import { IS_BROWSER } from '@kalka/core/constants'
 
+import { createAgentChoices, latestAgentChoices } from '@/app/ai/chat/agent-choices'
 import type { AIChatFailure } from '@/app/ai/chat/failure'
 import { createConversationHistory } from '@/app/ai/chat/history/controller'
+import type { Answerer } from '@/app/ai/chat/history/types'
+import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import {
   credentialsReady,
   isACPProvider,
@@ -35,6 +38,7 @@ async function createSession(): Promise<ChatSessionManager> {
     providerID: designProviderID,
     credentialsReady,
     getActiveEditorStore,
+    agentChoice: agentChoices.choiceOf,
     failure: chatFailure
   })
   if (transportOverride) created.setOverrideTransport(transportOverride)
@@ -64,24 +68,45 @@ function clearChatFailure(): void {
   tellSession((loaded) => loaded.clearFailure())
 }
 
+function backend(): Answerer['backend'] {
+  if (isHarnessProvider.value) return 'harness'
+  return isACPProvider.value ? 'acp' : 'direct'
+}
+
 const history = createConversationHistory({
-  profileId: () => designModelProfile.value?.id ?? null,
   getEditor: getActiveEditorStore,
   ensureChat: async (...conversation) => (await loadSession()).ensureChat(...conversation),
   resetChat: async () => (await session)?.resetChat(),
-  backend: () => {
-    if (isACPProvider.value) return 'acp'
-    return isHarnessProvider.value ? 'harness' : 'direct'
-  }
+  answerer: () => ({
+    backend: backend(),
+    profileId: designModelProfile.value?.id ?? null,
+    agentChoices: { ...latestAgentChoices.value }
+  })
 })
+const agentChoices = createAgentChoices(history)
 
 registerAIChatEffects(markTransportDirty)
+
+// A coding agent learns its rights as its session starts, so the next message starts another.
+watch([agentAccess, webAccess], () => {
+  if (isACPProvider.value || isHarnessProvider.value) markTransportDirty()
+})
 
 if (IS_BROWSER) {
   exposeChatTransportOverride((factory) => {
     transportOverride = factory
     tellSession((loaded) => loaded.setOverrideTransport(factory))
   })
+}
+
+/**
+ * Starts a connected agent (Claude Code, Codex, Gemini) as the chat opens, so the first message
+ * does not wait the half minute it takes to start and connect Kalka's tools. A failure stays
+ * silent here; the first message tries again and reports it.
+ */
+function warmAgent(): void {
+  if (!isACPProvider.value || !isConfigured.value) return
+  history.ensureChat().catch(() => undefined)
 }
 
 export function useAIChat() {
@@ -91,10 +116,13 @@ export function useAIChat() {
     providerID: designProviderID,
     isConfigured,
     history,
+    /** The model and effort of each coding agent, in this conversation. */
+    agentChoices,
     ensureChat: history.ensureChat,
     chatFailure,
     clearChatFailure,
     /** The next message rebuilds the transport, restarting an agent with its new sign-in. */
-    markTransportDirty
+    markTransportDirty,
+    warmAgent
   }
 }

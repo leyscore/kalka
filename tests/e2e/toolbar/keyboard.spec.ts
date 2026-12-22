@@ -1,23 +1,26 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { openEditor } from '#tests/helpers/open-editor'
 
 test('toolbar arrows move focus without selecting a tool', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
+  const activeTool = () => page.evaluate(() => window.kalka?.getStore?.().state.activeTool)
   const toolbar = page.getByTestId('toolbar')
   await expect(toolbar).toHaveAttribute('role', 'toolbar')
   const buttons = toolbar.getByRole('button')
-  const first = buttons.first()
+  const [first, second, last] = [buttons.first(), buttons.nth(1), buttons.last()]
+  const toolBefore = await activeTool()
+
   await first.focus()
-  const previousTool = await page.evaluate(() => window.kalka?.getStore?.().state.activeTool)
-  await first.press('ArrowRight')
-  await expect(buttons.nth(1)).toBeFocused()
-  expect(await page.evaluate(() => window.kalka?.getStore?.().state.activeTool)).toBe(previousTool)
-  await buttons.nth(1).press('End')
-  await expect(buttons.last()).toBeFocused()
-  await buttons.last().press('Home')
-  await expect(first).toBeFocused()
+  const moves = [
+    { from: first, key: 'ArrowRight', to: second },
+    { from: second, key: 'End', to: last },
+    { from: last, key: 'Home', to: first }
+  ]
+  for (const { from, key, to } of moves) {
+    await from.press(key)
+    await expect(to, `${key} moves focus`).toBeFocused()
+    expect(await activeTool()).toBe(toolBefore)
+  }
   canvas.assertNoErrors()
 })

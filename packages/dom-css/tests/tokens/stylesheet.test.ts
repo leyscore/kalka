@@ -4,101 +4,53 @@ import dedent from 'dedent'
 
 import { compileTailwindCSS } from '@kalka/dom-css'
 import { tokenStylesheet } from '@kalka/dom-css/export'
-import { SceneGraph, type Variable, type VariableValue } from '@kalka/scene-graph'
+import { SceneGraph } from '@kalka/scene-graph'
 
-const BLUE_500 = { r: 0.23, g: 0.51, b: 0.96, a: 1 }
-const BLUE_300 = { r: 0.58, g: 0.77, b: 0.99, a: 1 }
-const WHITE = { r: 1, g: 1, b: 1, a: 1 }
-const INK = { r: 0.07, g: 0.09, b: 0.15, a: 1 }
+import { addTokens, alias, COLOR, type Mode, type Token } from './design-system'
 
-function add(
-  graph: SceneGraph,
-  collectionId: string,
-  id: string,
-  name: string,
-  type: Variable['type'],
-  valuesByMode: Record<string, VariableValue>,
-  extra: Partial<Variable> = {}
-): void {
-  graph.addVariable({
-    id,
-    name,
-    type,
-    collectionId,
-    valuesByMode,
-    description: '',
-    hiddenFromPublishing: false,
-    ...extra
-  })
-}
-
-/** Primitives, a Theme with Light and Dark, and a Space collection with Compact. */
-function designSystem(): SceneGraph {
+/** The blues of the design system, a theme that is light or dark, and lengths by screen width. */
+function themed(): SceneGraph {
   const graph = new SceneGraph()
-  graph.addCollection({
-    id: 'primitives',
-    name: 'Primitives',
-    modes: [{ modeId: 'base', name: 'Base' }],
-    defaultModeId: 'base',
-    variableIds: []
-  })
-  add(graph, 'primitives', 'blue-500', 'Blue/500', 'COLOR', { base: BLUE_500 })
-  add(graph, 'primitives', 'blue-300', 'Blue/300', 'COLOR', { base: BLUE_300 })
-  graph.addCollection({
-    id: 'theme',
-    name: 'Theme',
-    modes: [
-      { modeId: 'light', name: 'Light' },
-      { modeId: 'dark', name: 'Dark' }
-    ],
-    defaultModeId: 'light',
-    variableIds: []
-  })
-  add(graph, 'theme', 'primary', 'Primary', 'COLOR', {
-    light: { aliasId: 'blue-500' },
-    dark: { aliasId: 'blue-300' }
-  })
-  add(graph, 'theme', 'surface', 'Surface', 'COLOR', { light: WHITE, dark: INK })
-  graph.addCollection({
-    id: 'space',
-    name: 'Space',
-    modes: [
-      { modeId: 'comfortable', name: 'Comfortable' },
-      { modeId: 'compact', name: 'Compact', condition: '@media (max-width: 640px)' }
-    ],
-    defaultModeId: 'comfortable',
-    variableIds: []
-  })
-  add(
+  addTokens(
     graph,
-    'space',
-    'gutter',
-    'Gutter',
-    'FLOAT',
-    { comfortable: 24, compact: 16 },
-    { unit: 'rem', scopes: ['GAP'] }
+    'Primitives',
+    { base: 'Base' },
+    { 'blue-500': ['Blue/500', [COLOR.blue500]], 'blue-300': ['Blue/300', [COLOR.blue300]] }
   )
-  add(
+  addTokens(
     graph,
-    'space',
-    'page',
-    'Page',
-    'FLOAT',
-    { comfortable: 32, compact: 32 },
+    'Theme',
+    { light: 'Light', dark: 'Dark' },
     {
-      scopes: ['WIDTH_HEIGHT'],
-      expressions: { comfortable: { css: 'clamp(1rem, 4vw, 2rem)', resolved: 32 } }
+      primary: ['Primary', [alias('blue-500'), alias('blue-300')]],
+      surface: ['Surface', [COLOR.white, COLOR.ink]]
+    }
+  )
+  const wide = { css: 'clamp(1rem, 4vw, 2rem)', resolved: 32 }
+  addTokens(
+    graph,
+    'Space',
+    { comfortable: 'Comfortable', compact: ['Compact', '@media (max-width: 640px)'] },
+    {
+      gutter: ['Gutter', [24, 16], { unit: 'rem', scopes: ['GAP'] }],
+      page: ['Page', [32, 32], { scopes: ['WIDTH_HEIGHT'], expressions: { comfortable: wide } }]
     }
   )
   return graph
 }
 
-describe('token stylesheet', () => {
-  test('writes defaults to :root and every other mode under its condition', async () => {
-    const { css, issues } = await tokenStylesheet(designSystem(), { format: 'css' })
+/** A document with one theme, whose only color differs by mode. */
+function surfaceIn(modes: Record<string, Mode>, ...colors: Token[1]): SceneGraph {
+  const graph = new SceneGraph()
+  addTokens(graph, 'Theme', modes, { surface: ['Surface', colors] })
+  return graph
+}
+
+describe('as CSS', () => {
+  test('the default modes are on the root, and each other one is under its condition', async () => {
+    const { css, issues } = await tokenStylesheet(themed(), { format: 'css' })
     expect(issues).toEqual([])
-    expect(css).toBe(
-      dedent`
+    expect(css.trimEnd()).toBe(dedent`
       :root {
         --color-blue-500: #3B82F5;
         --color-blue-300: #94C4FC;
@@ -121,156 +73,104 @@ describe('token stylesheet', () => {
           --spacing-page: 32px;
         }
       }
-    ` + '\n'
-    )
+    `)
+    expect(css).toEndWith('}\n')
   })
 
-  test('switches manual modes by the attribute the collection names', async () => {
-    const graph = designSystem()
+  test('a collection can name the attribute that sets its mode', async () => {
+    const graph = themed()
     const theme = graph.variableCollections.get('theme')
     if (theme) theme.modeAttribute = 'data-scheme'
-
     const { css } = await tokenStylesheet(graph, { format: 'css' })
-
     expect(css).toContain('[data-scheme="dark"] {')
     expect(css).not.toContain('data-theme')
   })
 
-  test('declares an alias again where a mode changes what it points to', async () => {
+  // A custom property is resolved where it is declared: one that refers to another keeps its
+  // first value further in, unless it is declared there again.
+  test('a mode declares again every token that leads to one it changes', async () => {
     const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'brand',
-      name: 'Brand',
-      modes: [
-        { modeId: 'acme', name: 'Acme' },
-        { modeId: 'globex', name: 'Globex' }
-      ],
-      defaultModeId: 'acme',
-      variableIds: []
-    })
-    add(graph, 'brand', 'accent', 'Accent', 'COLOR', { acme: BLUE_500, globex: INK })
-    graph.addCollection({
-      id: 'semantic',
-      name: 'Semantic',
-      modes: [{ modeId: 'one', name: 'One' }],
-      defaultModeId: 'one',
-      variableIds: []
-    })
-    add(graph, 'semantic', 'link', 'Link', 'COLOR', { one: { aliasId: 'accent' } })
-    add(graph, 'semantic', 'focus', 'Focus', 'COLOR', { one: { aliasId: 'link' } })
-
-    const { css } = await tokenStylesheet(graph, { format: 'css' })
-
-    expect(css).toContain(dedent`
-      [data-brand="globex"] {
-        --color-accent: #121726;
-        --color-link: var(--color-accent);
-        --color-focus: var(--color-link);
-      }
-    `)
-  })
-
-  test('name a mode with no letters or digits after its id, made safe for selectors', async () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'theme',
-      name: 'Theme',
-      modes: [
-        { modeId: '1:1', name: 'Day' },
-        { modeId: '1:2', name: '🌙' }
-      ],
-      defaultModeId: '1:1',
-      variableIds: []
-    })
-    add(graph, 'theme', 'surface', 'Surface', 'COLOR', { '1:1': WHITE, '1:2': INK })
-
-    const { css, issues } = await tokenStylesheet(graph, { format: 'tailwind' })
-
-    expect(issues).toEqual([])
-    expect(css).toContain('[data-theme="mode-1-2"] {')
-    expect(css).toContain(
-      '@custom-variant mode-1-2 (&:where([data-theme="mode-1-2"], [data-theme="mode-1-2"] *));'
-    )
-  })
-
-  test('numbers modes whose names slug alike, so neither overrides the other', async () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'theme',
-      name: 'Theme',
-      modes: [
-        { modeId: 'light', name: 'Light' },
-        { modeId: 'dark', name: 'Dark' },
-        { modeId: 'dark-alt', name: 'dark!' }
-      ],
-      defaultModeId: 'light',
-      variableIds: []
-    })
-    add(graph, 'theme', 'surface', 'Surface', 'COLOR', {
-      light: WHITE,
-      dark: INK,
-      'dark-alt': BLUE_500
-    })
-
-    const { css, issues } = await tokenStylesheet(graph, { format: 'tailwind' })
-
-    expect(issues).toEqual([])
-    expect(css).toContain('[data-theme="dark"] {\n  --color-surface: #121726;')
-    expect(css).toContain('[data-theme="dark-2"] {\n  --color-surface: #3B82F5;')
-    expect(css).toContain('@custom-variant dark (')
-    expect(css).toContain('@custom-variant dark-2 (')
-  })
-
-  test('reports and skips what cannot be written as CSS', async () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'misc',
-      name: 'Misc',
-      modes: [
-        { modeId: 'a', name: 'A' },
-        { modeId: 'b', name: 'B', condition: '.x } body { display: none' }
-      ],
-      defaultModeId: 'a',
-      variableIds: []
-    })
-    add(graph, 'misc', 'flag', 'Flag', 'BOOLEAN', { a: true, b: false })
-    add(
+    addTokens(
       graph,
-      'misc',
-      'gap',
-      'Gap',
-      'FLOAT',
-      { a: 8, b: 4 },
-      {
-        expressions: { a: { css: '1px; } body { display: none', resolved: 8 } }
-      }
+      'Brand',
+      { acme: 'Acme', globex: 'Globex' },
+      { accent: ['Accent', [COLOR.blue500, COLOR.ink]] }
     )
-    add(graph, 'misc', 'label', 'Label', 'STRING', { a: 'Say "hi"', b: 'Bye' })
-
-    const { css, issues } = await tokenStylesheet(graph, { format: 'css' })
-
-    expect(css).toBe(':root {\n  --label: "Say \\"hi\\"";\n}\n')
-    expect(issues.map((issue) => issue.message)).toEqual([
-      'Flag is a boolean, which CSS has no value for',
-      'Gap is not a valid CSS declaration: --gap: 1px; } body { display: none',
-      'Misc: B has a condition that is not a selector or a @media, @supports or @container query: .x } body { display: none'
+    addTokens(
+      graph,
+      'Semantic',
+      { one: 'One' },
+      { link: ['Link', [alias('accent')]], focus: ['Focus', [alias('link')]] }
+    )
+    const { css } = await tokenStylesheet(graph, { format: 'css' })
+    const [, globex] = css.split('[data-brand="globex"]')
+    expect(globex.match(/--[\w-]+: .+;/g)).toEqual([
+      '--color-accent: #121726;',
+      '--color-link: var(--color-accent);',
+      '--color-focus: var(--color-link);'
     ])
   })
 
-  test('puts namespaced tokens in @theme, so Tailwind generates utilities and mode variants', async () => {
-    const { css, issues } = await tokenStylesheet(designSystem(), { format: 'tailwind' })
+  test('what CSS cannot say is left out and reported, and nothing escapes its declaration', async () => {
+    const escaping = '} body { display: none'
+    const graph = new SceneGraph()
+    addTokens(
+      graph,
+      'Misc',
+      { a: 'A', b: ['B', `.x ${escaping}`] },
+      {
+        flag: ['Flag', [true, false]],
+        gap: ['Gap', [8, 4], { expressions: { a: { css: `1px; ${escaping}`, resolved: 8 } } }],
+        label: ['Label', ['Say "hi"', 'Bye']]
+      }
+    )
+    const { css, issues } = await tokenStylesheet(graph, { format: 'css' })
+    expect(css).toBe(':root {\n  --label: "Say \\"hi\\"";\n}\n')
+    expect(issues.map(({ message }) => message)).toEqual([
+      'Flag is a boolean, which CSS has no value for',
+      `Gap is not a valid CSS declaration: --gap: 1px; ${escaping}`,
+      `Misc: B has a condition that is not a selector or a @media, @supports or @container query: .x ${escaping}`
+    ])
+  })
+})
+
+describe('for Tailwind', () => {
+  const variantOf = (mode: string) =>
+    `@custom-variant ${mode} (&:where([data-theme="${mode}"], [data-theme="${mode}"] *));`
+
+  test('tokens make utilities, and modes make variants', async () => {
+    const { css, issues } = await tokenStylesheet(themed(), { format: 'tailwind' })
     expect(issues).toEqual([])
     expect(css).toStartWith('@theme {\n  --color-blue-500: #3B82F5;')
-    expect(css).toContain(
-      '@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));'
-    )
+    expect(css).toContain(variantOf('dark'))
     expect(css).toContain('@custom-variant compact (@media (max-width: 640px));')
 
-    const compiled = await compileTailwindCSS(['bg-primary', 'gap-gutter', 'dark:bg-surface'], {
-      css
-    })
+    const classes = ['bg-primary', 'gap-gutter', 'dark:bg-surface']
+    const compiled = await compileTailwindCSS(classes, { css })
     expect(compiled).toContain('background-color: var(--color-primary)')
     expect(compiled).toContain('gap: var(--spacing-gutter)')
-    expect(compiled).toMatch(/:where\(\[data-theme="dark"\], \[data-theme="dark"\] \*\)/)
+    expect(compiled).toContain(':where([data-theme="dark"], [data-theme="dark"] *)')
+  })
+
+  test('a mode with nothing to name it by goes by its id, in letters a selector takes', async () => {
+    const graph = surfaceIn({ '1:1': 'Day', '1:2': '🌙' }, COLOR.white, COLOR.ink)
+    const { css, issues } = await tokenStylesheet(graph, { format: 'tailwind' })
+    expect(issues).toEqual([])
+    expect(css).toContain('[data-theme="mode-1-2"] {')
+    expect(css).toContain(variantOf('mode-1-2'))
+  })
+
+  test('modes that would get the same name are numbered', async () => {
+    const modes = { light: 'Light', dark: 'Dark', other: 'dark!' }
+    const graph = surfaceIn(modes, COLOR.white, COLOR.ink, COLOR.blue500)
+    const { css, issues } = await tokenStylesheet(graph, { format: 'tailwind' })
+    expect(issues).toEqual([])
+    for (const [mode, color] of [
+      ['dark', '#121726'],
+      ['dark-2', '#3B82F5']
+    ]) {
+      expect(css).toContain(`[data-theme="${mode}"] {\n  --color-surface: ${color};`)
+      expect(css).toContain(variantOf(mode))
+    }
   })
 })

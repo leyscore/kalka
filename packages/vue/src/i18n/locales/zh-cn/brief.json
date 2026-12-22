@@ -6,7 +6,6 @@
   "recording": "正在录制",
   "recordingHint": "点击一个图层来展示它，然后讲讲它",
   "showing": "正在展示 {names}",
-  "showingPage": "正在展示整个页面",
   "moments": {
     "many": "{count} 个片段"
   },
@@ -24,7 +23,7 @@
   "failedDenied": "Kalka 无法使用麦克风。请在系统设置中允许后重试。",
   "failedNoSpeech": "没有听到声音。请靠近麦克风一些再试。",
   "failedModel": "无法加载语音模型。请重试。",
-  "failedUnavailable": "这里还无法把语音转成文字。请使用桌面应用，或在 设置 › AI 与智能体 中连接 OpenAI。",
+  "failedUnavailable": "这里还无法把语音转成文字。请使用桌面应用，或在 设置 › 模型 中连接 OpenAI。",
   "failed": "录制已停止。请重试。",
   "automations": "自动化",
   "automationsHint": "当一个画框被标记为就绪时，智能体会替你完成这些。它生成的内容以草稿形式放在画框旁边，绝不改动画框本身。",

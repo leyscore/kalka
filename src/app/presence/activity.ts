@@ -4,6 +4,7 @@ import type { DocumentChange } from '@kalka/core/editor'
 import type { SceneGraph } from '@kalka/scene-graph'
 import type { AgentWorkMark } from '@kalka/vue'
 
+import { pixelAvatarGrid } from '@/app/collab/avatar'
 import type { RemotePeer } from '@/app/collab/types'
 import type { EditorStore } from '@/app/editor/active-store'
 import { afterAgentWork } from '@/app/editor/agent-work/finished'
@@ -43,6 +44,8 @@ interface PeerAgentSeen {
 interface Activity {
   /** In the order layers were last touched, oldest first. */
   layers: Map<string, LayerActivity>
+  /** Writes `takeWrittenLayers` handed out. */
+  taken: WeakSet<AgentTouch>
   releaseTimers: Map<string, ReturnType<typeof setTimeout>>
   /** What each peer's agent was last seen working on and pointing at. */
   peerAgents: Map<string, PeerAgentSeen>
@@ -57,6 +60,7 @@ function activityOf(store: EditorStore): Activity {
   if (!activity) {
     activity = {
       layers: new Map(),
+      taken: new WeakSet(),
       releaseTimers: new Map(),
       peerAgents: new Map(),
       marks: null
@@ -104,13 +108,17 @@ export function agentHasWritten(store: EditorStore, agentId: string): boolean {
   return false
 }
 
-/** The layers `agentId` wrote at or after `since` that are still remembered, in the order last touched. */
-export function layersWrittenSince(store: EditorStore, agentId: string, since: number): string[] {
-  const ids: string[] = []
-  for (const [nodeId, entry] of activityOf(store).layers) {
-    if (entry.write?.agentId === agentId && entry.write.at >= since) ids.push(nodeId)
-  }
-  return ids
+/**
+ * The layers `agentId` wrote since the last time this was asked and that are still remembered, in
+ * the order last touched. Each write is handed out once, whatever the clock says.
+ */
+export function takeWrittenLayers(store: EditorStore, agentId: string): string[] {
+  const { layers, taken } = activityOf(store)
+  const written = [...layers].flatMap(([nodeId, { write }]) =>
+    write?.agentId === agentId && !taken.has(write) ? [{ nodeId, write }] : []
+  )
+  for (const { write } of written) taken.add(write)
+  return written.map(({ nodeId }) => nodeId)
 }
 
 /**
@@ -270,13 +278,15 @@ export function workingMarks(store: EditorStore, pageId: string): readonly Agent
   if (cached?.key.every((value, index) => Object.is(value, key[index]))) return cached.value
   const marks: AgentWorkMark[] = []
   const add = (agent: AgentPresence, color: AgentWorkMark['color']) => {
+    const { id: agentId, name } = agent
+    const creature = pixelAvatarGrid(name)
     const working = agent.working ?? []
     // Where an agent at work builds now: the newest layer it holds, which carries its loader.
     const current = agent.status === 'idle' ? undefined : working.at(-1)
     for (const nodeId of working) {
       if (pageOf(store.graph, nodeId) !== pageId) continue
       // Its name alone: what it is doing reads in the chat, so several agents stay legible.
-      const mark: AgentWorkMark = { nodeId, agentId: agent.id, name: agent.name, color }
+      const mark: AgentWorkMark = { nodeId, agentId, name, color, creature }
       marks.push(nodeId === current ? { ...mark, busy: true } : mark)
     }
   }

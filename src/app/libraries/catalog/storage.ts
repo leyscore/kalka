@@ -1,214 +1,84 @@
-import { fromUint8Array, toUint8Array } from 'js-base64'
-import * as v from 'valibot'
-
 import {
   createLibraryRevision,
-  deserializeLibraryRevision,
-  MAX_LIBRARY_REVISION_BYTES,
-  SerializedLibraryRevisionSchema,
-  serializeLibraryRevision,
-  StoredLibraryLatestManifestSchema,
-  validateLibraryRevision
-} from '@kalka/core/library'
-import type {
-  ComponentLibraryRevision,
-  LibraryCatalog,
-  LibrarySummary,
-  PublishLibraryInput,
-  StoredLibraryLatestManifest
+  validateLibraryRevision,
+  type ComponentLibraryRevision,
+  type LibraryCatalog,
+  type LibrarySummary,
+  type PublishLibraryInput
 } from '@kalka/core/library'
 
 import type { LibraryObjectStore } from '@/app/integrations/storage'
 
-const PREFIX = 'kalka/libraries'
-const textDecoder = new TextDecoder()
-const textEncoder = new TextEncoder()
+import { refuseStale, summaryOf } from './latest'
+import { decodeLatest, decodeRevision, encodeLatest, encodeRevision } from './revision-json'
 
-function latestKey(libraryId: string): string {
-  return `${PREFIX}/${libraryId}/manifest.json`
-}
+const ROOT = 'kalka/libraries/'
+const LATEST_FILE = '/manifest.json'
+const JSON_TYPE = 'application/json'
 
-function revisionKey(libraryId: string, revisionId: string): string {
-  return `${PREFIX}/${libraryId}/revisions/${revisionId}.json`
-}
+const latestPath = (libraryId: string) => `${ROOT}${libraryId}${LATEST_FILE}`
+const revisionPath = (libraryId: string, revisionId: string) =>
+  `${ROOT}${libraryId}/revisions/${revisionId}.json`
 
-const MAP_TAG = 'kalka/map'
-
-interface EncodedMap {
-  $kalkaType: typeof MAP_TAG
-  entries: unknown[]
-}
-
-function isEncodedMap(value: object): value is EncodedMap {
-  return (
-    '$kalkaType' in value &&
-    value.$kalkaType === MAP_TAG &&
-    'entries' in value &&
-    Array.isArray(value.entries)
-  )
-}
-
-function isMap(value: unknown): value is Map<unknown, unknown> {
-  return value instanceof Map
-}
-
-function isMarkerShapedObject(value: object): boolean {
-  return '$kalkaType' in value
-}
-
-function encodeValue(value: unknown): unknown {
-  if (isMap(value)) {
-    return {
-      $kalkaType: MAP_TAG,
-      entries: [...value].map(([key, entry]) => [encodeValue(key), encodeValue(entry)])
-    }
-  }
-  if (value instanceof Uint8Array) return { $bytes: fromUint8Array(value) }
-  if (Array.isArray(value)) return value.map(encodeValue)
-  if (value && typeof value === 'object') {
-    const encoded = Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, encodeValue(entry)])
-    )
-    return isMarkerShapedObject(value) ? { $kalkaType: 'kalka/object', value: encoded } : encoded
-  }
-  return value
-}
-
-function decodeValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(decodeValue)
-  if (value && typeof value === 'object') {
-    if (
-      '$kalkaType' in value &&
-      value.$kalkaType === 'kalka/object' &&
-      'value' in value &&
-      value.value &&
-      typeof value.value === 'object' &&
-      !Array.isArray(value.value)
-    ) {
-      return Object.fromEntries(
-        Object.entries(value.value).map(([key, entry]) => [key, decodeValue(entry)])
-      )
-    }
-    if (isEncodedMap(value)) {
-      return new Map(
-        value.entries.flatMap((entry) =>
-          Array.isArray(entry) && entry.length === 2
-            ? [[decodeValue(entry[0]), decodeValue(entry[1])] as const]
-            : []
-        )
-      )
-    }
-    if ('$bytes' in value && typeof (value as { $bytes?: unknown }).$bytes === 'string') {
-      return toUint8Array((value as { $bytes: string }).$bytes)
-    }
-    return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, decodeValue(entry)])
-    )
-  }
-  return value
-}
-
-function encodeRevision(revision: ComponentLibraryRevision): Uint8Array {
-  return textEncoder.encode(JSON.stringify(encodeValue(serializeLibraryRevision(revision))))
-}
-
-const RevisionJSON = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.transform(decodeValue),
-  SerializedLibraryRevisionSchema
-)
-
-const LatestManifestJSON = v.pipe(v.string(), v.parseJson(), StoredLibraryLatestManifestSchema)
-
-function decodeRevision(bytes: Uint8Array): ComponentLibraryRevision {
-  const parsed = v.safeParse(RevisionJSON, textDecoder.decode(bytes))
-  if (!parsed.success)
-    throw new Error(`Invalid component library revision: ${v.summarize(parsed.issues)}`)
-  return deserializeLibraryRevision(parsed.output)
-}
-
-function decodeLatest(bytes: Uint8Array): StoredLibraryLatestManifest {
-  const parsed = v.safeParse(LatestManifestJSON, textDecoder.decode(bytes))
-  if (!parsed.success) throw new Error('Invalid component library manifest')
-  return parsed.output
-}
-
+/**
+ * Libraries in the storage a team shares. A revision is a file that never changes; a second file
+ * per library names the latest one and is swapped only if nobody else swapped it meanwhile.
+ */
 export class StorageLibraryCatalog implements LibraryCatalog {
-  readonly #objects: LibraryObjectStore
+  readonly #files: LibraryObjectStore
 
-  constructor(objects: LibraryObjectStore) {
-    this.#objects = objects
+  constructor(files: LibraryObjectStore) {
+    this.#files = files
   }
 
   async listLibraries(): Promise<LibrarySummary[]> {
-    const objects = await this.#objects.listObjects(`${PREFIX}/`)
-    const keys = objects.map((object) => object.key).filter((key) => key.endsWith('/manifest.json'))
-    const summaries: LibrarySummary[] = []
-    for (const key of keys) {
-      const bytes = await this.#objects.getObject(key)
-      if (bytes) summaries.push(decodeLatest(bytes).summary)
-    }
-    return summaries.sort((left, right) => left.name.localeCompare(right.name))
+    const files = await this.#files.listObjects(ROOT)
+    const latest = files.filter(({ key }) => key.endsWith(LATEST_FILE))
+    const contents = await Promise.all(latest.map(({ key }) => this.#files.getObject(key)))
+    return contents
+      .flatMap((bytes) => (bytes ? [decodeLatest(bytes)] : []))
+      .sort((a, b) => a.name.localeCompare(b.name))
   }
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
-    const resolvedRevisionId = revisionId ?? (await this.#latest(libraryId))?.latestRevisionId
-    if (!resolvedRevisionId) throw new Error(`Library not found: ${libraryId}`)
-    const bytes = await this.#objects.getObject(revisionKey(libraryId, resolvedRevisionId))
-    if (!bytes) throw new Error(`Library revision not found: ${libraryId}/${resolvedRevisionId}`)
-    if (bytes.byteLength > MAX_LIBRARY_REVISION_BYTES)
-      throw new Error('Component library revision exceeds size limit')
+    const wanted = revisionId ?? (await this.#latestRevisionId(libraryId))
+    const bytes = await this.#files.getObject(revisionPath(libraryId, wanted))
+    if (!bytes) throw new Error(`Library revision not found: ${libraryId}/${wanted}`)
     const revision = decodeRevision(bytes)
-    if (
-      revision.manifest.libraryId !== libraryId ||
-      revision.manifest.revisionId !== resolvedRevisionId
-    ) {
+    const { manifest } = revision
+    if (manifest.libraryId !== libraryId || manifest.revisionId !== wanted)
       throw new Error('Library revision identity mismatch')
-    }
     await validateLibraryRevision(revision)
     return revision
   }
 
   async publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision> {
-    const manifestKey = latestKey(input.libraryId)
-    const latestValue = this.#objects.getObjectValue
-      ? await this.#objects.getObjectValue(manifestKey)
-      : { bytes: await this.#objects.getObject(manifestKey), etag: null }
-    const latest = latestValue.bytes ? decodeLatest(latestValue.bytes).summary : null
-    if ((input.previousRevisionId ?? null) !== (latest?.latestRevisionId ?? null)) {
-      throw new Error('Library revision conflict: latest revision has changed')
+    const path = latestPath(input.libraryId)
+    const { bytes, etag } = (await this.#files.getObjectValue?.(path)) ?? {
+      bytes: await this.#files.getObject(path),
+      etag: null
     }
-    if (latest && !latestValue.etag) {
+    refuseStale(input, bytes && decodeLatest(bytes))
+    if (bytes && !etag)
       throw new Error('Storage provider does not support conditional library publication')
-    }
+
     const revision = await createLibraryRevision(input)
-    const manifest = revision.manifest
-    await this.#objects.putObject(
-      revisionKey(manifest.libraryId, manifest.revisionId),
+    // What nobody could open again is refused here, before anyone is pointed to it.
+    await validateLibraryRevision(revision)
+    const { libraryId, revisionId } = revision.manifest
+    await this.#files.putObject(
+      revisionPath(libraryId, revisionId),
       encodeRevision(revision),
-      'application/json'
+      JSON_TYPE
     )
-    const summary: LibrarySummary = {
-      libraryId: manifest.libraryId,
-      name: manifest.name,
-      latestRevisionId: manifest.revisionId,
-      publishedAt: manifest.publishedAt,
-      assetCount: manifest.assets.length
-    }
-    await this.#objects.putObject(
-      manifestKey,
-      textEncoder.encode(
-        JSON.stringify({ schemaVersion: 1, summary } satisfies StoredLibraryLatestManifest)
-      ),
-      'application/json',
-      latest ? (latestValue.etag ? { ifMatch: latestValue.etag } : undefined) : { ifNoneMatch: '*' }
-    )
+    const unchanged = etag ? { ifMatch: etag } : { ifNoneMatch: '*' as const }
+    await this.#files.putObject(path, encodeLatest(summaryOf(revision)), JSON_TYPE, unchanged)
     return revision
   }
 
-  async #latest(libraryId: string): Promise<LibrarySummary | null> {
-    const bytes = await this.#objects.getObject(latestKey(libraryId))
-    return bytes ? decodeLatest(bytes).summary : null
+  async #latestRevisionId(libraryId: string): Promise<string> {
+    const bytes = await this.#files.getObject(latestPath(libraryId))
+    if (!bytes) throw new Error(`Library not found: ${libraryId}`)
+    return decodeLatest(bytes).latestRevisionId
   }
 }

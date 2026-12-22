@@ -1,11 +1,5 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
+import { DropdownMenuTrigger } from 'reka-ui'
 import { computed } from 'vue'
 import IconBottom from '~icons/hugeicons/align-end-horizontal'
 import IconRight from '~icons/hugeicons/align-end-vertical'
@@ -14,12 +8,12 @@ import IconTop from '~icons/hugeicons/align-start-horizontal'
 import IconLeft from '~icons/hugeicons/align-start-vertical'
 import IconCenter from '~icons/hugeicons/align-vertical-center'
 
-import { editorCommandMetadata, formatShortcut, useEditorCommands, useI18n } from '@kalka/vue'
-import type { EditorCommandId } from '@kalka/vue'
+import { useI18n, useSelectionState } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
+import { useCommandActions } from '@/components/properties/panel/actions'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 
 type AlignAction = (axis: 'horizontal' | 'vertical', edge: 'min' | 'center' | 'max') => void
 
@@ -32,7 +26,7 @@ const { align } = defineProps<{ align: AlignAction }>()
 
 const store = useEditorStore()
 const { panels } = useI18n()
-const { getCommand, runCommand } = useEditorCommands()
+const { selectedCount } = useSelectionState()
 
 const directions = computed(() => {
   const p = panels.value
@@ -41,7 +35,11 @@ const directions = computed(() => {
       axis: 'horizontal' as const,
       places: [
         { edge: 'min' as const, label: p.alignLeft, icon: IconLeft },
-        { edge: 'center' as const, label: p.alignCenterHorizontally, icon: IconCenter },
+        {
+          edge: 'center' as const,
+          label: p.alignCenterHorizontally,
+          icon: IconCenter
+        },
         { edge: 'max' as const, label: p.alignRight, icon: IconRight }
       ]
     },
@@ -49,7 +47,11 @@ const directions = computed(() => {
       axis: 'vertical' as const,
       places: [
         { edge: 'min' as const, label: p.alignTop, icon: IconTop },
-        { edge: 'center' as const, label: p.alignCenterVertically, icon: IconMiddle },
+        {
+          edge: 'center' as const,
+          label: p.alignCenterVertically,
+          icon: IconMiddle
+        },
         { edge: 'max' as const, label: p.alignBottom, icon: IconBottom }
       ]
     }
@@ -64,18 +66,16 @@ const alignTo: AlignAction = (axis, edge) => {
   else align(axis, edge)
 }
 
-/** Figma keeps distribute in the overflow beside the align buttons. */
-const DISTRIBUTE = {
-  distributeHorizontal: 'selection.distributeHorizontal',
-  distributeVertical: 'selection.distributeVertical'
-} as const satisfies Record<string, EditorCommandId>
-const menu = useMenuUI({ content: 'min-w-56' })
-const row = menuItem({ justify: 'between' })
+/** Figma keeps distribute in the overflow beside the align buttons; it takes several layers. */
+const distribute = useCommandActions({
+  'align-more-distributeHorizontal': 'selection.distributeHorizontal',
+  'align-more-distributeVertical': 'selection.distributeVertical'
+})
 </script>
 
 <template>
-  <div role="toolbar" class="mb-1.5 flex justify-between" :aria-label="panels.position">
-    <div v-for="{ axis, places } in directions" :key="axis" class="flex gap-0.5">
+  <div role="toolbar" class="-mx-1 mb-1.5 flex justify-between" :aria-label="panels.position">
+    <div v-for="{ axis, places } in directions" :key="axis" class="contents">
       <IconButton
         v-for="{ edge, icon, label } in places"
         :key="edge"
@@ -84,30 +84,18 @@ const row = menuItem({ justify: 'between' })
       >
         <component :is="icon" class="size-3.5" />
       </IconButton>
-      <DropdownMenuRoot v-if="axis === 'vertical'" :modal="false">
+      <ActionMenu
+        v-if="axis === 'vertical' && selectedCount > 1"
+        width="min-w-56"
+        :groups="[{ actions: distribute }]"
+        :modal="false"
+      >
         <DropdownMenuTrigger as-child>
           <IconButton :label="panels.alignMore" data-test-id="align-more-trigger">
             <icon-hugeicons-more-horizontal class="size-3.5" />
           </IconButton>
         </DropdownMenuTrigger>
-        <DropdownMenuPortal>
-          <DropdownMenuContent align="end" :side-offset="4" :class="menu.content">
-            <DropdownMenuItem
-              v-for="(command, name) in DISTRIBUTE"
-              :key="name"
-              :data-test-id="`align-more-${name}`"
-              :disabled="!getCommand(command).enabled.value"
-              :class="row"
-              @select="runCommand(command)"
-            >
-              <span>{{ getCommand(command).label }}</span>
-              <span class="ml-6 text-[11px] text-muted">
-                {{ formatShortcut(editorCommandMetadata(command).shortcut) }}
-              </span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenuRoot>
+      </ActionMenu>
     </div>
   </div>
 </template>

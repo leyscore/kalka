@@ -53,6 +53,42 @@ for (const [name, icon] of SHAPES) {
   }
 }
 
+/** What sets each picker apart; the template adds its icons and its footer. */
+const pickers = [
+  {
+    name: 'Components',
+    icon: IconPlus,
+    props: {
+      heading: 'Add instances',
+      items: components,
+      searchPlaceholder: 'Search components',
+      emptyLabel: 'No components found'
+    }
+  },
+  {
+    name: 'Variables',
+    icon: IconDiamond,
+    props: {
+      heading: 'Apply variable',
+      items: variables,
+      density: 'compact',
+      searchPlaceholder: 'Search variables',
+      emptyLabel: 'No variables found'
+    }
+  },
+  {
+    name: 'Shapes',
+    icon: IconShapes,
+    props: {
+      heading: 'Insert shape',
+      items: shapes,
+      layout: 'grid',
+      searchPlaceholder: 'Search shapes',
+      emptyLabel: 'No shapes found'
+    }
+  }
+] as const
+
 const chosen = ref<string>()
 const previewing = ref<string | null>(null)
 </script>
@@ -61,69 +97,42 @@ const previewing = ref<string | null>(null)
   <div
     class="flex w-[240px] flex-col gap-2 rounded-lg border border-border bg-panel p-3 text-xs text-surface"
   >
-    <div class="flex items-center justify-between">
-      Components
+    <div
+      v-for="{ name, icon, props } in pickers"
+      :key="name"
+      class="flex items-center justify-between"
+    >
+      {{ name }}
       <AppPicker
-        heading="Add instances"
-        :items="components"
-        search-placeholder="Search components"
-        empty-label="No components found"
+        v-bind="props"
         close-label="Close"
         @select="chosen = $event"
+        @highlight="name === 'Variables' && (previewing = $event)"
       >
         <template #trigger>
-          <IconButton label="Add instances"><IconPlus class="size-3.5" /></IconButton>
+          <IconButton :label="props.heading"><component :is="icon" class="size-3.5" /></IconButton>
         </template>
-        <template #leading><IconComponent class="size-3.5" /></template>
-      </AppPicker>
-    </div>
-    <div class="flex items-center justify-between">
-      Variables
-      <AppPicker
-        heading="Apply variable"
-        :items="variables"
-        density="compact"
-        search-placeholder="Search variables"
-        empty-label="No variables found"
-        close-label="Close"
-        @select="chosen = $event"
-        @highlight="previewing = $event"
-      >
-        <template #trigger>
-          <IconButton label="Apply variable"><IconDiamond class="size-3.5" /></IconButton>
+        <template #leading="{ item }">
+          <IconDiamond v-if="name === 'Variables'" class="size-3.5 text-component" />
+          <component
+            :is="shapeIcons.get(item.value)"
+            v-else-if="name === 'Shapes'"
+            class="size-4"
+          />
+          <IconComponent v-else class="size-3.5" />
         </template>
-        <template #leading><IconDiamond class="size-3.5 text-component" /></template>
-        <template #footer="{ close }">
-          <AppButton class="w-full justify-start" @click="close()">
+        <template v-if="name !== 'Components'" #footer="{ close, highlighted }">
+          <p v-if="name === 'Shapes'" class="h-5 truncate px-1 text-2xs">
+            {{ highlighted?.label }}
+          </p>
+          <AppButton v-else class="w-full justify-start" @click="close()">
             <template #leading><IconPlus /></template>
             Create number variable
           </AppButton>
         </template>
       </AppPicker>
     </div>
-    <div class="flex items-center justify-between">
-      Shapes
-      <AppPicker
-        heading="Insert shape"
-        :items="shapes"
-        layout="grid"
-        search-placeholder="Search shapes"
-        empty-label="No shapes found"
-        close-label="Close"
-        @select="chosen = $event"
-      >
-        <template #trigger>
-          <IconButton label="Insert shape"><IconShapes class="size-3.5" /></IconButton>
-        </template>
-        <template #leading="{ item }">
-          <component :is="shapeIcons.get(item.value)" class="size-4" />
-        </template>
-        <template #footer="{ highlighted }">
-          <p class="h-5 truncate px-1 text-[11px]">{{ highlighted?.label }}</p>
-        </template>
-      </AppPicker>
-    </div>
-    <p class="text-[11px] text-muted">Chosen: {{ chosen ?? 'none' }}</p>
-    <p class="text-[11px] text-muted">Previewing: {{ previewing ?? 'none' }}</p>
+    <p class="text-2xs text-muted">Chosen: {{ chosen ?? 'none' }}</p>
+    <p class="text-2xs text-muted">Previewing: {{ previewing ?? 'none' }}</p>
   </div>
 </template>

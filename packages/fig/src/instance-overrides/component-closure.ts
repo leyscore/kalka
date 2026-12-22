@@ -14,62 +14,70 @@ import {
   type MaterializedComponentOccurrence
 } from './source-children'
 
+/** The components built, by GUID. */
 export interface MaterializedComponentClosure extends ReadonlyMap<
   string,
   MaterializedComponentOccurrence
 > {
-  /** Unavailable preferred choices remain external keys, not required source dependencies. */
+  /** The keys of components on offer in a library, of which the file has no copy. */
   readonly externalPreferredKeys: ReadonlySet<string>
 }
 
-/** Build effective components and inactive property dependencies needed for later edits. */
+/**
+ * Builds under a parent every component a layer needs: those shown in it, and those its
+ * properties can be set to later.
+ */
 export function materializeComponentClosure(
   graph: SceneGraph,
   parentId: string,
-  changes: readonly NodeChange[],
-  root: InstanceOccurrence,
+  records: readonly NodeChange[],
+  layer: InstanceOccurrence,
   blobs: Uint8Array[] = [],
   options: InterpretInstanceOptions = {}
 ): MaterializedComponentClosure {
-  const interpreter = createOccurrenceInterpreter(changes)
-  const existingNodeIds = new Set(graph.nodeIds())
-  const resolveReference = createResourceResolver(changes)
+  const existing = new Set(graph.nodeIds())
+  const interpreter = createOccurrenceInterpreter(records)
+  const resolve = createResourceResolver(records)
   const externalPreferredKeys = new Set<string>()
-  const propertyDependencies = new Set<string>()
+  /** Everything named so far. It grows while it is gone through. */
+  const named = new Set<string>()
   const components = new Map<string, MaterializedComponentOccurrence>()
-  const ids = new Map<string, string>()
-  const pending = new Set<string>()
-  const visit = (root: InstanceOccurrence): void => {
-    for (const occurrence of occurrences(root)) {
-      for (const dependency of componentDependencies(
-        occurrence.properties,
-        resolveReference,
-        (key) => externalPreferredKeys.add(key)
-      ))
-        propertyDependencies.add(dependency)
-      if (occurrence.mainComponentId !== null) ensure(occurrence.mainComponentId)
+  const layerIds = new Map<string, string>()
+  const started = new Set<string>()
+
+  const buildAllIn = (root: InstanceOccurrence): void => {
+    for (const { properties, mainComponentId } of occurrences(root)) {
+      const names = componentDependencies(properties, resolve, (key) =>
+        externalPreferredKeys.add(key)
+      )
+      for (const id of names) named.add(id)
+      if (mainComponentId !== null) build(mainComponentId)
     }
   }
-  const ensure = (id: string): void => {
+  const build = (id: string): void => {
     if (components.has(id)) return
-    if (pending.has(id)) throw new Error(`Cyclic component dependency ${id}`)
-    pending.add(id)
+    if (started.has(id)) throw new Error(`Cyclic component dependency ${id}`)
+    started.add(id)
     const occurrence = interpreter.component(id, options)
-    visit(occurrence)
-    const materialized = materializeInstance(graph, parentId, occurrence, ids, {
+    buildAllIn(occurrence)
+    const sourceChildren = mapInstanceSourceChildren(occurrence, components)
+    const materialized = materializeInstance(graph, parentId, occurrence, layerIds, {
       blobs,
-      sourceChildren: mapInstanceSourceChildren(occurrence, components)
+      sourceChildren
     })
     linkInstanceSourceChildren(occurrence, materialized, components)
     components.set(id, { occurrence, materialized })
-    ids.set(id, materialized.root.id)
-    pending.delete(id)
+    layerIds.set(id, materialized.root.id)
   }
-  visit(root)
-  // A property default can point back to its own definition without forming a cyclic
-  // occurrence tree. Drain these edges after effective expansion, not on its call stack.
-  for (const dependency of propertyDependencies) ensure(dependency)
-  const materialized = [...graph.getAllNodes()].filter((node) => !existingNodeIds.has(node.id))
-  linkComponentPropertyValues(graph, ids, materialized)
+
+  buildAllIn(layer)
+  // A property may offer the component it is of, so these wait until nothing is half built.
+  for (const id of named) build(id)
+  const added = [...graph.nodeIds()].filter((id) => !existing.has(id))
+  linkComponentPropertyValues(
+    graph,
+    layerIds,
+    added.flatMap((id) => graph.getNode(id) ?? [])
+  )
   return Object.assign(components, { externalPreferredKeys })
 }

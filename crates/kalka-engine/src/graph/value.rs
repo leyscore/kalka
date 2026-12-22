@@ -32,9 +32,11 @@ pub const BYTES: u8 = 8;
 pub const BIGINT: u8 = 9;
 pub const UNDEFINED: u8 = 10;
 pub const BLOB: u8 = 11;
+/// Not a value: stands for a missing one where several are read together.
+pub const UNSET: u8 = 255;
 
 /// Nesting deeper than this is refused rather than risk the stack.
-const MAX_DEPTH: usize = 256;
+pub const MAX_DEPTH: usize = 256;
 
 pub fn write_varint(out: &mut Vec<u8>, mut value: u64) {
     while value >= 0x80 {
@@ -45,7 +47,16 @@ pub fn write_varint(out: &mut Vec<u8>, mut value: u64) {
 }
 
 /// A varint at `at`, and where it ends.
-pub fn read_varint(bytes: &[u8], mut at: usize) -> Option<(u64, usize)> {
+#[inline]
+pub fn read_varint(bytes: &[u8], at: usize) -> Option<(u64, usize)> {
+    // Most are a key or a short length, of one byte.
+    match *bytes.get(at)? {
+        byte if byte & 0x80 == 0 => Some((u64::from(byte), at + 1)),
+        _ => read_long_varint(bytes, at),
+    }
+}
+
+fn read_long_varint(bytes: &[u8], mut at: usize) -> Option<(u64, usize)> {
     let mut value = 0u64;
     let mut shift = 0;
     loop {
@@ -78,6 +89,23 @@ fn skip_at(bytes: &[u8], at: usize, depth: usize) -> Option<usize> {
         return None;
     }
     let tag = *bytes.get(at)?;
+    if tag != ARRAY && tag != OBJECT {
+        return skip_scalar(bytes, at);
+    }
+    let (count, mut at) = read_varint(bytes, at + 1)?;
+    for _ in 0..count {
+        if tag == OBJECT {
+            at = read_varint(bytes, at)?.1;
+        }
+        at = skip_at(bytes, at, depth + 1)?;
+    }
+    Some(at)
+}
+
+/// `skip` for a value that holds no other; `None` for an array or an object.
+#[inline]
+pub fn skip_scalar(bytes: &[u8], at: usize) -> Option<usize> {
+    let tag = *bytes.get(at)?;
     let at = at + 1;
     match tag {
         NULL | FALSE | TRUE | UNDEFINED => Some(at),
@@ -90,21 +118,6 @@ fn skip_at(bytes: &[u8], at: usize, depth: usize) -> Option<usize> {
             }
             Some(at + len)
         }
-        ARRAY => {
-            let (count, mut at) = read_varint(bytes, at)?;
-            for _ in 0..count {
-                at = skip_at(bytes, at, depth + 1)?;
-            }
-            Some(at)
-        }
-        OBJECT => {
-            let (count, mut at) = read_varint(bytes, at)?;
-            for _ in 0..count {
-                at = read_varint(bytes, at)?.1;
-                at = skip_at(bytes, at, depth + 1)?;
-            }
-            Some(at)
-        }
         _ => None,
     }
 }
@@ -112,6 +125,51 @@ fn skip_at(bytes: &[u8], at: usize, depth: usize) -> Option<usize> {
 /// Whether `bytes` hold exactly one value.
 pub fn is_value(bytes: &[u8]) -> bool {
     skip(bytes, 0) == Some(bytes.len())
+}
+
+/// How many bytes `write_varint` writes for a number.
+pub fn varint_length(value: u64) -> usize {
+    (64 - (value | 1).leading_zeros() as usize).div_ceil(7)
+}
+
+/// Whether two values hold the same, whatever order an object's entries come in.
+pub fn same(left: &[u8], right: &[u8]) -> bool {
+    left == right || same_parts(left, right).unwrap_or(false)
+}
+
+fn same_parts(left: &[u8], right: &[u8]) -> Option<bool> {
+    let tag = *left.first()?;
+    if tag != *right.first()? || (tag != ARRAY && tag != OBJECT) {
+        return Some(false);
+    }
+    let left = parts(left, tag)?;
+    let right = parts(right, tag)?;
+    if left.len() != right.len() {
+        return Some(false);
+    }
+    Some(left.iter().enumerate().all(|(index, (key, value))| {
+        let other = match tag {
+            ARRAY => right.get(index),
+            _ => right.iter().find(|(other, _)| other == key),
+        };
+        other.is_some_and(|(_, other)| same(value, other))
+    }))
+}
+
+/// An array's items, each with key 0, or an object's entries.
+fn parts(bytes: &[u8], tag: u8) -> Option<Vec<(u64, &[u8])>> {
+    let (count, mut at) = read_varint(bytes, 1)?;
+    let mut parts = Vec::new();
+    for _ in 0..count {
+        let mut key = 0;
+        if tag == OBJECT {
+            (key, at) = read_varint(bytes, at)?;
+        }
+        let end = skip(bytes, at)?;
+        parts.push((key, &bytes[at..end]));
+        at = end;
+    }
+    Some(parts)
 }
 
 /// A number value: the compact form when the number is a whole i32 and not -0.
@@ -143,6 +201,15 @@ pub fn read_number(bytes: &[u8]) -> Option<f64> {
     }
 }
 
+/// The UTF-8 bytes of an encoded text; `None` for any other value.
+pub fn string_bytes(bytes: &[u8]) -> Option<&[u8]> {
+    if *bytes.first()? != STRING {
+        return None;
+    }
+    let (length, start) = read_varint(bytes, 1)?;
+    bytes.get(start..start.checked_add(usize::try_from(length).ok()?)?)
+}
+
 pub fn write_string(out: &mut Vec<u8>, text: &str) {
     out.push(STRING);
     write_varint(out, text.len() as u64);
@@ -169,6 +236,16 @@ pub fn write_blob(out: &mut Vec<u8>, index: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_values_may_order_their_entries_differently() {
+        let one = [OBJECT, 2, 1, TRUE, 2, ARRAY, 1, INT, 4];
+        let other = [OBJECT, 2, 2, ARRAY, 1, INT, 4, 1, TRUE];
+        assert!(same(&one, &other));
+        assert!(!same(&one, &[OBJECT, 2, 2, ARRAY, 1, INT, 6, 1, TRUE]));
+        assert!(!same(&one, &[OBJECT, 1, 1, TRUE]));
+        assert!(!same(&[ARRAY, 2, TRUE, FALSE], &[ARRAY, 2, FALSE, TRUE]));
+    }
 
     #[test]
     fn numbers_round_trip_in_their_shortest_form() {

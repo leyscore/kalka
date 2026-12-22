@@ -3,17 +3,24 @@ import { ACP_AGENTS, type ACPAgentID } from '@kalka/core/constants'
 import type { DetectedAgent } from '@/app/ai/agents/discovery'
 import type { AgentSetupState, PiSetupState } from '@/app/ai/agents/setup'
 
+/** One of Kalka's own programs, at the version of the app. */
+export const INSTALLED = { installed: true, outdated: false, bundled: false, command: '' }
+
+const missing = (name: string) => ({
+  ...INSTALLED,
+  installed: false,
+  command: `npm i -g @kalka/${name}@0.15.1`
+})
+
 /** What the stories pretend was found on the computer: npm, and none of Kalka's own programs. */
 const COMPUTER = {
   supported: true,
-  checked: true,
   scanning: false,
+  checked: true,
   npm: true,
-  bridge: false,
-  bridgeOutdated: false,
-  bridgeCommand: 'npm i -g @kalka/mcp@0.15.1',
-  installingBridge: false,
-  error: null
+  mcp: missing('mcp'),
+  installing: null,
+  failure: null
 }
 
 export function foundAgent(
@@ -22,23 +29,9 @@ export function foundAgent(
   others: Partial<AgentSetupState> = {}
 ): AgentSetupState {
   const definition = ACP_AGENTS.find((agent) => agent.id === id)
-  return {
-    ...COMPUTER,
-    bridgeBundled: false,
-    installingAgent: false,
-    detected: definition ? { definition, status, cliPath: null, adapterPath: null } : null,
-    ...others
-  }
+  return { ...COMPUTER, detected: definition ? { definition, status } : null, ...others }
 }
 
 export function foundPi(others: Partial<PiSetupState> = {}): PiSetupState {
-  return {
-    ...COMPUTER,
-    companion: false,
-    companionOutdated: false,
-    companionCommand: 'npm i -g @kalka/harness@0.15.1',
-    installingCompanion: false,
-    defaultModel: null,
-    ...others
-  }
+  return { ...COMPUTER, harness: missing('harness'), defaultModel: null, ...others }
 }

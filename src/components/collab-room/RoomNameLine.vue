@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, ref } from 'vue'
 
 import { useCollaborationMessages, useCommonMessages } from '@kalka/vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import { slotClasses } from '@/components/ui/styles'
 import { roomLinks } from '@/theme/collaboration/room'
 
-/** "You'll appear as Teal Fox · Change": the name others will see, and a small form to set it. */
+/** "You'll appear as Teal Fox" and Change: the name others will see, and a small form to set it. */
 const { name } = defineProps<{ name: string }>()
 const emit = defineEmits<{ rename: [name: string] }>()
 
@@ -38,31 +38,26 @@ function save(): void {
 <template>
   <p data-test-id="room-name-line" :class="classes.root">
     <span>{{ messages.appearsAs({ name }) }}</span>
-    <span aria-hidden="true">·</span>
-    <PopoverRoot :open="open" @update:open="toggle">
-      <PopoverTrigger as-child>
+    <AppPopover :open="open" :offset="6" :surface="form.content" @update:open="toggle">
+      <template #trigger>
         <button type="button" data-test-id="room-name-change" :class="classes.link">
           {{ messages.changeName }}
         </button>
-      </PopoverTrigger>
-      <PopoverPortal>
-        <PopoverContent align="center" :side-offset="6" :class="form.content">
-          <label for="room-name-input" class="text-xs text-muted">{{ messages.yourName }}</label>
-          <div class="flex items-center gap-1.5">
-            <AppInput
-              id="room-name-input"
-              v-model="draft"
-              autofocus
-              data-test-id="room-name-input"
-              class="min-w-0 flex-1"
-              @enter="save"
-            />
-            <AppButton variant="solid" color="primary" :disabled="!typed" @click="save">
-              {{ common.save }}
-            </AppButton>
-          </div>
-        </PopoverContent>
-      </PopoverPortal>
-    </PopoverRoot>
+      </template>
+      <label for="room-name-input" class="text-xs text-muted">{{ messages.yourName }}</label>
+      <div class="flex items-center gap-1.5">
+        <AppInput
+          id="room-name-input"
+          v-model="draft"
+          autofocus
+          data-test-id="room-name-input"
+          class="min-w-0 flex-1"
+          @enter="save"
+        />
+        <AppButton variant="solid" color="primary" :disabled="!typed" @click="save">
+          {{ common.save }}
+        </AppButton>
+      </div>
+    </AppPopover>
   </p>
 </template>

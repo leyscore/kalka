@@ -4,11 +4,16 @@ import { ref, type Ref } from 'vue'
 import { fallbackTitle, snapshotMessages } from '@/app/ai/chat/history/messages'
 import type { Conversation, ConversationStore } from '@/app/ai/chat/history/types'
 
-interface SaveOptions {
-  store: ConversationStore
+/** The conversation that shows. */
+export interface OpenConversation {
   current: Ref<Conversation | null>
   messages: Ref<UIMessage[]>
+  /** It belongs to another document: it is read, never added to. */
   readOnly: Ref<boolean>
+}
+
+interface SaveOptions {
+  store: Pick<ConversationStore, 'write' | 'select'>
   /** The conversation's messages as they are now, and whether its last reply was cut off. */
   content: () => { messages: UIMessage[]; interrupted: boolean }
   saved: () => Promise<void>
@@ -24,14 +29,10 @@ interface PendingWrite {
  * so what follows, such as switching conversations, cannot change it. A failed write shows as
  * `storageError` until a later one succeeds.
  */
-export function createHistoryPersistence({
-  store,
-  current,
-  messages,
-  readOnly,
-  content,
-  saved
-}: SaveOptions) {
+export function createHistoryPersistence(
+  { current, messages, readOnly }: OpenConversation,
+  { store, content, saved }: SaveOptions
+) {
   const storageError = ref(false)
   let tail: Promise<void> = Promise.resolve()
   let waiting: PendingWrite | null = null

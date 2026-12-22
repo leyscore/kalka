@@ -1,54 +1,38 @@
-import type { AIProviderID } from '@kalka/core/constants'
+import type { InferOutput } from 'valibot'
 
-export const AI_MODEL_ROLES = ['design', 'review', 'fast', 'vision'] as const
-export const AI_MODEL_CAPABILITIES = ['tools', 'vision'] as const
-/** `default` leaves the effort to the provider; the rest follow the AI SDK reasoning levels. */
-export const THINKING_LEVELS = [
-  'default',
-  'off',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh'
-] as const
-export const HARNESS_PERMISSION_MODES = ['allow-reads', 'allow-edits', 'allow-all'] as const
+import type * as shape from '@/app/ai/models/shape'
 
-export type ThinkingLevel = (typeof THINKING_LEVELS)[number]
-export type HarnessPermissionMode = (typeof HARNESS_PERMISSION_MODES)[number]
+export type AIModelCapability = (typeof shape.AI_MODEL_CAPABILITIES)[number]
+export type ThinkingLevel = (typeof shape.THINKING_LEVELS)[number]
 
+export type AIModelConnection = InferOutput<typeof shape.Connection>
+export type AIModelProfile = InferOutput<typeof shape.Profile>
+export type AIModelProfileId = AIModelProfile['id']
+
+/** A model being set up or edited, together with the connection it asks for. */
+export type AIModelProfileDraft = Omit<
+  Required<AIModelProfile> & AIModelConnection,
+  'id' | 'connectionId' | 'credentialProfileId'
+> & {
+  /** The model it edits; null for a new one. */
+  profileId: AIModelProfileId | null
+  sourceConnectionId: string | null
+}
+
+/** What the app asks models to do: draw, draw beside the main agent, look over a design, do small tasks, read images. */
+export const AI_MODEL_ROLES = ['design', 'team', 'review', 'fast', 'vision'] as const
 export type AIModelRole = (typeof AI_MODEL_ROLES)[number]
-export type AIModelProfileId = `model-${string}`
-export type AIModelRoleAssignment = AIModelProfileId | 'design' | null
-export type AIModelCapability = (typeof AI_MODEL_CAPABILITIES)[number]
+/** The roles the guided setup asks about: added agents follow the Design model until changed. */
+export const SETUP_MODEL_ROLES = ['design', 'review', 'fast', 'vision'] as const
+export type SetupModelRole = (typeof SETUP_MODEL_ROLES)[number]
 export type OptionalAIModelRole = Exclude<AIModelRole, 'design'>
 
-export type AIModelConnection = {
-  id: string
-  providerID: AIProviderID
-  customBaseURL: string
-  customAPIType: 'completions' | 'responses'
-  credentialProfileId: string
-}
-
-export type AIModelProfile = {
-  id: AIModelProfileId
-  name: string
-  connectionId: string
-  modelID: string
-  customModelID: string
-  maxOutputTokens: number
-  thinkingLevel: ThinkingLevel
-  harnessPermissionMode?: HarnessPermissionMode
-  capabilities: AIModelCapability[]
-}
-
-export type AIModelAssignments = {
-  design: AIModelProfileId
-  review: AIModelRoleAssignment
-  fast: AIModelRoleAssignment
-  vision: AIModelRoleAssignment
-}
+/** The model that takes a role besides Design: its own, the Design model, or none. */
+export type AIModelRoleAssignment = AIModelProfileId | 'design' | null
+export type AIModelAssignments = { design: AIModelProfileId } & Record<
+  OptionalAIModelRole,
+  AIModelRoleAssignment
+>
 
 export type AIModelSettings = {
   version: 1
@@ -57,23 +41,8 @@ export type AIModelSettings = {
   assignments: AIModelAssignments
 }
 
-export type AIModelProfileDraft = {
-  profileId: AIModelProfileId | null
-  sourceConnectionId: string | null
-  name: string
-  providerID: AIProviderID
-  modelID: string
-  customModelID: string
-  customBaseURL: string
-  customAPIType: 'completions' | 'responses'
-  maxOutputTokens: number
-  thinkingLevel: ThinkingLevel
-  harnessPermissionMode: HarnessPermissionMode
-  capabilities: AIModelCapability[]
-}
-
+/** Who answers in a role, and how to reach it. */
 export type ResolvedAIModelRole = {
-  requestedRole: AIModelRole
   profile: AIModelProfile
   connection: AIModelConnection
 }

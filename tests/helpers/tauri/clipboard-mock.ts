@@ -1,19 +1,16 @@
 import type { Page } from '@playwright/test'
 
-type ClipboardWrite = {
-  args: unknown
-  cmd: string
-}
-
-export type TauriClipboardSnapshot = {
-  html: string
+/** What the desktop app's clipboard holds, and every call the page made to the main process. */
+export interface TauriClipboardSnapshot {
   text: string
-  writes: ClipboardWrite[]
+  html: string
+  writes: { cmd: string; args: unknown }[]
 }
 
-export type TauriClipboardMock = {
-  rejectHTMLWrites: () => void
-  snapshot: () => TauriClipboardSnapshot
+export interface TauriClipboardMock {
+  snapshot(): TauriClipboardSnapshot
+  /** Makes writing HTML fail from now on, as when another app holds the clipboard. */
+  rejectHTMLWrites(): void
 }
 
 const NATIVE_BINDING = '__playwrightKalkaNative'
@@ -25,9 +22,11 @@ const NATIVE_BINDING = '__playwrightKalkaNative'
 const APP_CALL_RESULTS: Record<string, unknown> = {
   'command.take_pending_open': [],
   'command.take_pending_rooms': [],
+  'command.take_pending_servers': [],
   'command.credential_status': 'missing',
   'command.set_native_menu_checked': null,
   'window.interceptClose': null,
+  'window.setTheme': null,
   'process.exit': null,
   'process.relaunch': null
 }
@@ -37,11 +36,7 @@ const APP_CALL_RESULTS: Record<string, unknown> = {
  * runs as the desktop app and its clipboard goes through the main process, recorded here.
  */
 export async function installTauriClipboardMock(page: Page): Promise<TauriClipboardMock> {
-  const state: TauriClipboardSnapshot = {
-    text: '',
-    html: '',
-    writes: []
-  }
+  const state: TauriClipboardSnapshot = { text: '', html: '', writes: [] }
   let rejectHTMLWrites = false
 
   await page.exposeBinding(NATIVE_BINDING, (_, cmd: string, args: unknown[] = []) => {

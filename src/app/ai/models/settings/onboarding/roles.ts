@@ -1,6 +1,6 @@
 import { computed, shallowRef, type ComputedRef } from 'vue'
 
-import { AI_MODEL_ROLES, type AIModelRole } from '@/app/ai/models/types'
+import { SETUP_MODEL_ROLES, type SetupModelRole } from '@/app/ai/models/types'
 
 import {
   planConnections,
@@ -19,10 +19,10 @@ export function useOnboardingRoles(
   recommended: ComputedRef<OnboardingPlan>,
   configured: PlannedModel[]
 ) {
-  const picked = shallowRef<ReadonlyMap<AIModelRole, string>>(new Map())
-  const options = (role: AIModelRole) => roleOptions(role, recommended.value, configured)
+  const picked = shallowRef<ReadonlyMap<SetupModelRole, string>>(new Map())
+  const options = (role: SetupModelRole) => roleOptions(role, recommended.value, configured)
 
-  function settled(role: AIModelRole): PlannedRole {
+  function settled(role: SetupModelRole): PlannedRole {
     const key = picked.value.get(role)
     if (key !== undefined) {
       const choice = options(role).find((option) => roleChoiceKey(option) === key)
@@ -42,7 +42,7 @@ export function useOnboardingRoles(
     return { ...roles, connections: planConnections(roles) }
   })
   const isRecommended = computed(() =>
-    AI_MODEL_ROLES.map((role) => [plan.value[role], recommended.value[role]]).every(
+    SETUP_MODEL_ROLES.map((role) => [plan.value[role], recommended.value[role]]).every(
       ([chosen, proposed]) => roleChoiceKey(chosen) === roleChoiceKey(proposed)
     )
   )
@@ -51,7 +51,7 @@ export function useOnboardingRoles(
     plan,
     options,
     isRecommended,
-    choose(role: AIModelRole, key: string): void {
+    choose(role: SetupModelRole, key: string): void {
       picked.value = new Map(picked.value).set(role, key)
     },
     useRecommended(): void {

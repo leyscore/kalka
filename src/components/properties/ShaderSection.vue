@@ -254,7 +254,7 @@ function removeColor(index: number): void {
               editable
               @update="setColor(index, $event)"
             />
-            <span v-if="isBackground(index)" class="shrink-0 text-[11px] text-muted">
+            <span v-if="isBackground(index)" class="shrink-0 text-2xs text-muted">
               {{ panels.shaderBackground }}
             </span>
             <IconButton

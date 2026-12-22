@@ -1,3 +1,5 @@
+import { maxBy, sortBy } from 'es-toolkit'
+
 import {
   applyComponentPropertyValue,
   componentPropertyDefinitions,
@@ -26,6 +28,16 @@ export interface InstanceState {
   reveal?: string[]
 }
 
+type VariantValues = Readonly<Record<string, string>>
+
+/** The component an instance draws, through the instances it may be nested in. */
+function mainComponent(graph: SceneGraph, instance: SceneNode): SceneNode | undefined {
+  let node: SceneNode | undefined = instance
+  while (node?.type === 'INSTANCE')
+    node = node.componentId ? graph.getNode(node.componentId) : undefined
+  return node?.type === 'COMPONENT' ? node : undefined
+}
+
 /**
  * The variant of the instance's set that shows `required`, and `prefer` too when one does, and
  * otherwise keeps as many of the instance's values as it can.
@@ -33,69 +45,62 @@ export interface InstanceState {
 function variantFor(
   graph: SceneGraph,
   instance: SceneNode,
-  required: Record<string, string>,
-  prefer: Record<string, string>
+  { variants: required = {}, prefer = {} }: InstanceState
 ): SceneNode | undefined {
-  let current = instance.componentId ? graph.getNode(instance.componentId) : undefined
-  while (current?.type === 'INSTANCE' && current.componentId)
-    current = graph.getNode(current.componentId)
-  const set = current?.parentId ? graph.getNode(current.parentId) : undefined
-  if (current?.type !== 'COMPONENT' || set?.type !== 'COMPONENT_SET') return undefined
-  const values = current.componentPropertyValues
-  const variants = graph.getChildren(set.id).filter((variant) => variant.type === 'COMPONENT')
-  const showing = (wanted: Record<string, string>) => (variant: SceneNode) =>
-    Object.entries(wanted).every(([key, value]) => variant.componentPropertyValues[key] === value)
-  const kept = (variant: SceneNode) =>
-    Object.entries(values).filter(([key, value]) => variant.componentPropertyValues[key] === value)
+  const shown = mainComponent(graph, instance)
+  const set = shown?.parentId ? graph.getNode(shown.parentId) : undefined
+  if (!shown || set?.type !== 'COMPONENT_SET') return undefined
+  const variants = graph.getChildren(set.id).filter(({ type }) => type === 'COMPONENT')
+  /** How many of the values a variant has. */
+  const matches = (variant: SceneNode, values: VariantValues) =>
+    Object.keys(values).filter((name) => variant.componentPropertyValues[name] === values[name])
       .length
-  const best = (candidates: SceneNode[]) =>
-    candidates.reduce<SceneNode | undefined>(
-      (found, variant) => (!found || kept(variant) > kept(found) ? variant : found),
-      undefined
+  const closest = (wanted: VariantValues) =>
+    maxBy(
+      variants.filter((variant) => matches(variant, wanted) === Object.keys(wanted).length),
+      (variant) => matches(variant, shown.componentPropertyValues)
     )
-  return (
-    best(variants.filter(showing({ ...required, ...prefer }))) ??
-    best(variants.filter(showing(required)))
-  )
+  return closest({ ...required, ...prefer }) ?? closest(required)
 }
 
-/** Let auto layout size a changed layer's ancestors again, not as a `.fig` file recorded them. */
+/** Let auto layout size a changed layer and its ancestors again, not as a `.fig` file recorded them. */
 function reflow(graph: SceneGraph, nodeId: string): void {
-  let current = graph.getNode(nodeId)
-  while (current) {
-    if (current.derivedLayout) graph.updateNode(current.id, { derivedLayout: null })
-    current = current.parentId ? graph.getNode(current.parentId) : undefined
+  let node = graph.getNode(nodeId)
+  while (node) {
+    if (node.derivedLayout) graph.updateNode(node.id, { derivedLayout: null })
+    node = node.parentId ? graph.getNode(node.parentId) : undefined
   }
 }
 
-function applyState(
+/**
+ * Shows an instance in its state, naming each layer it changes as it goes: the variant first, which
+ * rebuilds the instance's layers, then the properties, then the layers to reveal.
+ */
+function* showState(
   graph: SceneGraph,
   rootId: string,
   instance: SceneNode,
   state: InstanceState
-): void {
-  if (state.variants || state.prefer) {
-    const variant = variantFor(graph, instance, state.variants ?? {}, state.prefer ?? {})
-    if (variant && variant.id !== instance.componentId) {
-      // Its layer path names the control, so the instance keeps its name in every variant.
-      graph.swapInstanceComponent(instance.id, variant.id, { keepName: true })
-      reflow(graph, instance.id)
-    }
+): Generator<string> {
+  const variant = (state.variants ?? state.prefer) && variantFor(graph, instance, state)
+  if (variant && variant.id !== instance.componentId) {
+    // Its layer path names the control, so the instance keeps its name in every variant.
+    graph.swapInstanceComponent(instance.id, variant.id, { keepName: true })
+    yield instance.id
   }
-  for (const [propertyId, value] of Object.entries(state.properties ?? {})) {
-    const definition = componentPropertyDefinitions(graph, instance).find(
-      (item) => item.id === propertyId
-    )
-    if (!definition) continue
-    applyComponentPropertyValue(graph, instance.id, definition, value)
-    reflow(graph, instance.id)
+  const values = state.properties ?? {}
+  for (const id of Object.keys(values)) {
+    // Read again for each: a property may swap the component that defines the next one.
+    const property = componentPropertyDefinitions(graph, instance).find((one) => one.id === id)
+    if (!property) continue
+    applyComponentPropertyValue(graph, instance.id, property, values[id])
+    yield instance.id
   }
   for (const path of state.reveal ?? []) {
-    const layer = findLayerByPath(graph, rootId, path)
-    if (layer && !layer.visible) {
-      graph.updateNode(layer.id, { visible: true })
-      reflow(graph, layer.id)
-    }
+    const hidden = findLayerByPath(graph, rootId, path)
+    if (hidden?.visible !== false) continue
+    graph.updateNode(hidden.id, { visible: true })
+    yield hidden.id
   }
 }
 
@@ -113,19 +118,19 @@ export function resolvePlayState(
   /** Changes the copy before it is laid out, such as a persona's content. */
   prepare?: (graph: SceneGraph) => void
 ): SceneGraph {
-  // The root's page context with every variant its instances can switch to, reading the
-  // document's own variables and images, since a state never changes them.
-  const pageId = findPageId(source, rootId) ?? source.rootId
-  const graph = extractPageContext(source, pageId, [rootId], {
-    componentSets: true,
-    shareTables: true
-  })
-  const ordered = [...states].sort(([a], [b]) => a.split('/').length - b.split('/').length)
-  for (const [path, state] of ordered) {
+  // Every variant its instances can switch to comes along. The variables and images stay the
+  // document's own, since a state never changes them.
+  const options = { componentSets: true, shareTables: true }
+  const page = findPageId(source, rootId) ?? source.rootId
+  const graph = extractPageContext(source, page, [rootId], options)
+  const outerFirst = sortBy([...states], [([path]) => path.split('/').length])
+  for (const [path, state] of outerFirst) {
     const instance = findLayerByPath(graph, rootId, path)
-    if (instance?.type === 'INSTANCE') applyState(graph, rootId, instance, state)
+    if (instance?.type !== 'INSTANCE') continue
+    for (const layerId of showState(graph, rootId, instance, state)) reflow(graph, layerId)
   }
-  if (variables) for (const id of applyPresentVariables(graph, rootId, variables)) reflow(graph, id)
+  if (variables)
+    for (const layerId of applyPresentVariables(graph, rootId, variables)) reflow(graph, layerId)
   prepare?.(graph)
   computeAllLayouts(graph, rootId)
   return graph

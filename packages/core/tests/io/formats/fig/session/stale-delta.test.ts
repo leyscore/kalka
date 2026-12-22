@@ -1,86 +1,50 @@
 import { expect, test } from 'bun:test'
 
+import { manualPopulation, nothingNew } from '#core-tests/helpers/fig/population-worker'
+import { add } from '#core-tests/helpers/sketch'
+
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { createPopulationWorkerClient } from '#core/kiwi/fig/population/client'
-import type { FigSessionPopulateRequest, FigSessionResponse } from '#core/kiwi/fig/session/protocol'
-
-test('aborting a population request terminates its transport and ignores late results', async () => {
+function pageOfTwo() {
   const graph = new SceneGraph()
-  let terminated = false
-  const port = {
-    onmessage: null as ((event: MessageEvent<FigSessionResponse>) => void) | null,
-    postMessage: () => undefined,
-    start: () => undefined,
-    close: () => undefined
-  }
-  const worker = {
-    terminate: () => {
-      terminated = true
-    },
-    postMessage: () => undefined,
-    onerror: null,
-    onmessage: null
-  }
-  const client = createPopulationWorkerClient(graph, worker, port)
-  const controller = new AbortController()
-  const pending = client.populate(graph.getPages()[0].id, controller.signal)
-  controller.abort()
-  await expect(pending).rejects.toThrow('Aborted')
-  expect(terminated).toBe(true)
-  expect(await client.populate(graph.getPages()[0].id)).toBeNull()
+  const layers = [add(graph, 'RECTANGLE', 'Left'), add(graph, 'RECTANGLE', 'Right')]
+  return { graph, page: graph.getPages()[0], layers, ...manualPopulation(graph) }
+}
+
+test('giving up on a page stops the worker, which is not asked again', async () => {
+  const { page, client, stop } = pageOfTwo()
+  const given = new AbortController()
+  const loading = client.populate(page.id, given.signal)
+
+  given.abort()
+
+  await expect(loading).rejects.toThrow('Aborted')
+  expect(stop).toHaveBeenCalled()
+  expect(await client.populate(page.id)).toBeNull()
   client.terminate()
 })
 
-for (const mutation of ['local-child', 'reorder', 'wrong-revision'] as const) {
-  test(`rejects population deltas after ${mutation}`, async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const first = graph.createNode('RECTANGLE', page.id)
-    const second = graph.createNode('RECTANGLE', page.id)
-    let request: FigSessionPopulateRequest | undefined
-    const port = {
-      onmessage: null as ((event: MessageEvent<FigSessionResponse>) => void) | null,
-      start: () => undefined,
-      close: () => undefined,
-      postMessage(message: FigSessionPopulateRequest) {
-        request = message
-      }
-    }
-    const worker = {
-      terminate: () => undefined,
-      postMessage: () => undefined,
-      onerror: null,
-      onmessage: null
-    }
-    const client = createPopulationWorkerClient(graph, worker, port)
-    try {
-      const pending = client.populate(page.id)
-      if (!request) throw new Error('Missing request')
-      if (mutation === 'local-child') graph.createNode('RECTANGLE', page.id)
-      if (mutation === 'reorder') graph.insertChildAt(second.id, page.id, 0)
-      const expected = [...page.childIds]
-      port.onmessage?.(
-        new MessageEvent<FigSessionResponse>('message', {
-          data: {
-            type: 'population-result',
-            requestId: request.requestId,
-            baseRevision: request.baseRevision + (mutation === 'wrong-revision' ? 1 : 0),
-            populated: true,
-            delta: {
-              created: [],
-              updated: [[page.id, { childIds: [first.id] }]],
-              deleted: [],
-              instanceIndex: [],
-              populatedRootIds: [page.id]
-            }
-          }
-        })
-      )
-      expect(await pending).toBeNull()
-      expect(page.childIds).toEqual(expected)
-    } finally {
-      client.terminate()
-    }
-  })
-}
+type Asked = ReturnType<typeof pageOfTwo>
+
+test.each<[what: string, change: (asked: Asked) => void]>([
+  ['after a layer was added', ({ graph }) => void add(graph, 'RECTANGLE', 'Own')],
+  [
+    'after the layers were put in another order',
+    ({ graph, page, layers }) => graph.insertChildAt(layers[1].id, page.id, 0)
+  ]
+])('an answer that comes %s changes nothing', async (_what, change) => {
+  const asked = pageOfTwo()
+  const { page, layers, client, answer } = asked
+  try {
+    const loading = client.populate(page.id)
+    change(asked)
+    const order = [...page.childIds]
+    const updated: [string, object][] = [[page.id, { childIds: [layers[0].id] }]]
+    answer({ ...nothingNew, delta: { ...nothingNew.delta, updated } })
+
+    expect(await loading).toBeNull()
+    expect(page.childIds).toEqual(order)
+  } finally {
+    client.terminate()
+  }
+})

@@ -1,335 +1,290 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@kalka/core/editor'
-import type { SceneNode } from '@kalka/scene-graph'
-import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
-import Matrix from '@kalka/scene-graph/matrix'
+import { expectDefined } from '#core-tests/helpers/assert'
+import { at, box, component, frame, section, stage, type Drawing } from '#core-tests/helpers/stage'
 
-// Each case matches Cmd+D or Cmd+V observed in Figma desktop 126.
+import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
-let editor: Editor
+// Where Figma desktop 126 puts what Cmd+D and Cmd+V make, seen in a view 800 wide and 600 high.
 
-afterEach(() => editor.dispose())
-
-function setup() {
-  editor = createEditor({ getViewportSize: () => ({ width: 800, height: 600 }) })
-  return editor.state.currentPageId
-}
-
-function node(type: SceneNode['type'], parentId: string, props: Partial<SceneNode> = {}) {
-  return editor.graph.createNode(type, parentId, { width: 40, height: 40, ...props })
-}
-
-/** Where a layer's centre is drawn on the canvas. */
-function worldCenter(layer: SceneNode) {
-  const center = Matrix.mapPoint(getWorldMatrix(layer, editor.graph), {
-    x: layer.width / 2,
-    y: layer.height / 2
-  })
-  return { x: Math.round(center.x), y: Math.round(center.y) }
-}
-
-function selected() {
-  const [id] = editor.state.selectedIds
-  const found = editor.graph.getNode(id)
-  if (!found) throw new Error('Expected a selected layer')
-  return found
-}
-
-async function copy(id: string) {
-  editor.select([id])
-  const payload = await editor.prepareCopy()
-  if (!payload.snapshot) throw new Error('Missing snapshot')
-  return payload.snapshot
-}
-
-describe('duplicate placement', () => {
-  test('duplicates a layer on top of the original', () => {
-    const page = setup()
-    const frame = node('FRAME', page, { width: 200, height: 200 })
-    for (const original of [
-      node('RECTANGLE', page, { x: 100, y: 100 }),
-      node('FRAME', frame.id, { x: 50, y: 50 })
-    ]) {
-      editor.select([original.id])
+function canvas(...drawings: Drawing[]) {
+  const drawn = stage(drawings, { getViewportSize: () => ({ width: 800, height: 600 }) })
+  const { editor, page, select, id } = drawn
+  const { graph, state } = editor
+  const made = () => [...state.selectedIds].map((each) => expectDefined(graph.getNode(each), each))
+  return {
+    ...drawn,
+    /** What is selected, as `[holder, x, y]`: a duplicate or a paste selects what it made. */
+    made: () =>
+      made().map(({ parentId, x, y }) => [
+        parentId === page ? 'page' : graph.getNode(parentId ?? '')?.name,
+        x,
+        y
+      ]),
+    makes: made,
+    /** The middle of the selected layer, on the page. */
+    middle: () => {
+      const { x, y, width, height } = getAxisAlignedWorldBounds(made()[0], graph)
+      return [x + width / 2, y + height / 2].map(Math.round)
+    },
+    duplicate: (...names: string[]) => {
+      if (names.length > 0) select(...names)
       editor.duplicateSelected()
-      expect(selected()).toMatchObject({
-        parentId: original.parentId,
-        x: original.x,
-        y: original.y
-      })
+    },
+    copy: async (name: string) => {
+      select(name)
+      const { snapshot, html } = await editor.prepareCopy()
+      return { snapshot: expectDefined(snapshot, 'what was copied'), html }
+    },
+    paste: async (
+      { snapshot }: { snapshot: Parameters<typeof editor.pasteSnapshot>[0] },
+      over: string[],
+      cursor?: Vector
+    ) => {
+      editor.select(over.map(id))
+      await editor.pasteSnapshot(snapshot, cursor)
     }
-  })
+  }
+}
 
-  test('puts a duplicated top-level frame in the first free place to its right', () => {
-    const page = setup()
-    const frame = node('FRAME', page, { width: 200, height: 150 })
-    editor.select([frame.id])
-    editor.duplicateSelected()
-    expect(selected()).toMatchObject({ x: 240, y: 0 })
-  })
-
-  test('skips past top-level layers in the way', () => {
-    const page = setup()
-    const frame = node('FRAME', page, { width: 200, height: 150 })
-    node('FRAME', page, { x: 250, width: 100, height: 100 })
-    editor.select([frame.id])
-    editor.duplicateSelected()
-    expect(selected()).toMatchObject({ x: 390, y: 0 })
-  })
-
-  test('treats a frame in a section as top-level', () => {
-    const page = setup()
-    const section = node('SECTION', page, { width: 600, height: 300 })
-    node('FRAME', section.id, { x: 140, y: 50, width: 100, height: 100 })
-    const frame = node('FRAME', section.id, { x: 20, y: 50, width: 100, height: 100 })
-    editor.select([frame.id])
-    editor.duplicateSelected()
-    expect(selected()).toMatchObject({ parentId: section.id, x: 280, y: 50 })
-  })
-
-  test('puts copies of several top-level frames to the right of the whole selection', () => {
-    const page = setup()
-    const a = node('FRAME', page, { name: 'A', width: 100, height: 100 })
-    const b = node('FRAME', page, { name: 'B', x: 140, width: 100, height: 100 })
-    editor.select([a.id, b.id])
-    editor.duplicateSelected()
-    const copies = [...editor.state.selectedIds].map((id) => editor.graph.getNode(id))
-    expect(copies.map((n) => [n?.name, n?.x, n?.y])).toEqual([
-      ['A', 280, 0],
-      ['B', 420, 0]
+describe('a duplicate', () => {
+  test('of a layer covers it', () => {
+    const { duplicate, made } = canvas(
+      box('Alone', at(100, 110, 40, 40)),
+      box('Other', at(190, 110, 40, 40)),
+      frame('Card', at(0, 300, 200, 200), frame('Inner', at(50, 60, 40, 40)))
+    )
+    duplicate('Alone')
+    expect(made()).toEqual([['page', 100, 110]])
+    duplicate('Inner')
+    expect(made()).toEqual([['Card', 50, 60]])
+    duplicate('Alone', 'Other')
+    expect(made()).toEqual([
+      ['page', 100, 110],
+      ['page', 190, 110]
     ])
   })
 
-  test('duplicates several layers that are not top-level frames in place', () => {
-    const page = setup()
-    const a = node('RECTANGLE', page, { x: 10 })
-    const b = node('RECTANGLE', page, { x: 90 })
-    editor.select([a.id, b.id])
-    editor.duplicateSelected()
-    const copies = [...editor.state.selectedIds].map((id) => editor.graph.getNode(id)?.x)
-    expect(copies).toEqual([10, 90])
+  type Free = [string, Drawing[], names: string[], made: [string, number, number][]]
+  const free: Free[] = [
+    ['next to it', [frame('Home', at(0, 0, 200, 150))], ['Home'], [['page', 240, 0]]],
+    [
+      'past what is in the way',
+      [frame('Home', at(0, 0, 200, 150)), frame('Next', at(250, 0, 100, 100))],
+      ['Home'],
+      [['page', 390, 0]]
+    ],
+    [
+      'in the same section',
+      [
+        section(
+          'Flow',
+          at(0, 0, 600, 300),
+          frame('Next', at(140, 50, 100, 100)),
+          frame('Home', at(20, 50, 100, 100))
+        )
+      ],
+      ['Home'],
+      [['Flow', 280, 50]]
+    ],
+    [
+      'past all that are duplicated',
+      [frame('Home', at(0, 0, 100, 100)), frame('Next', at(140, 0, 100, 100))],
+      ['Home', 'Next'],
+      [
+        ['page', 280, 0],
+        ['page', 420, 0]
+      ]
+    ]
+  ]
+  test.each(free)('of a screen goes to the first free place, %s', (_, drawings, names, places) => {
+    const { duplicate, made } = canvas(...drawings)
+    duplicate(...names)
+    expect(made()).toEqual(places)
   })
 
-  test('duplicates a main component as an instance, but a variant as a variant', () => {
-    const page = setup()
-    const component = node('COMPONENT', page, { name: 'C', width: 100, height: 100 })
-    editor.select([component.id])
-    editor.duplicateSelected()
-    expect(selected()).toMatchObject({ type: 'INSTANCE', componentId: component.id, name: 'C' })
-
-    const set = node('COMPONENT_SET', page, { y: 300, width: 300, height: 140 })
-    const variant = node('COMPONENT', set.id, { name: 'v=a', width: 60, height: 60 })
-    editor.select([variant.id])
-    editor.duplicateSelected()
-    expect(selected()).toMatchObject({ type: 'COMPONENT', parentId: set.id })
+  test('of a component is an instance, and of a variant another variant', () => {
+    const { editor, page, duplicate, makes, id } = canvas(component('Button', at(0, 0, 100, 100)))
+    duplicate('Button')
+    expect(makes()).toMatchObject([{ type: 'INSTANCE', componentId: id('Button'), name: 'Button' }])
+    const set = editor.graph.createNode('COMPONENT_SET', page, at(0, 300, 300, 140))
+    const small = editor.graph.createNode('COMPONENT', set.id, { name: 'Size=S' })
+    editor.select([small.id])
+    duplicate()
+    expect(makes()).toMatchObject([{ type: 'COMPONENT', parentId: set.id }])
   })
 })
 
-describe('paste placement', () => {
-  test('keeps the offset a layer had inside its frame', async () => {
-    const page = setup()
-    const source = node('FRAME', page, { width: 200, height: 200 })
-    const box = node('RECTANGLE', source.id, { x: 20, y: 30 })
-    const target = node('FRAME', page, { x: 300, width: 200, height: 200 })
-    const snapshot = await copy(box.id)
-    editor.select([target.id])
-    await editor.pasteSnapshot(snapshot)
-    expect(selected()).toMatchObject({ parentId: target.id, x: 20, y: 30 })
+describe('duplicating again after the copies were moved', () => {
+  test('makes an evenly spaced row of one layer', () => {
+    const { editor, duplicate, made, makes } = canvas(box('A', at(100, 100, 40, 40)))
+    duplicate('A')
+    editor.graph.updateNode(makes()[0].id, { x: 160, y: 120 })
+    const row = [2, 3].map(() => {
+      duplicate()
+      return made()
+    })
+    expect(row).toEqual([[['page', 220, 140]], [['page', 280, 160]]])
   })
 
-  test('centers each axis that does not fit in the frame', async () => {
-    const page = setup()
-    const source = node('FRAME', page, { width: 200, height: 200 })
-    const box = node('RECTANGLE', source.id, { x: 150, y: 150 })
-    const target = node('FRAME', page, { x: 300, width: 100, height: 100 })
-    const snapshot = await copy(box.id)
-    editor.select([target.id])
-    await editor.pasteSnapshot(snapshot)
-    expect(selected()).toMatchObject({ parentId: target.id, x: 30, y: 30 })
+  test('moves the next ones as much, each time', () => {
+    const { editor, duplicate, made, makes } = canvas(
+      frame('Card', at(0, 0, 900, 900), box('A', at(10, 10, 40, 40)), box('B', at(60, 10, 40, 40)))
+    )
+    duplicate('A', 'B')
+    for (const { id, x, y } of makes()) editor.graph.updateNode(id, { x: x + 7, y: y + 50 })
+    duplicate()
+    expect(made()).toEqual([
+      ['Card', 24, 110],
+      ['Card', 74, 110]
+    ])
+    duplicate()
+    expect(made()).toEqual([
+      ['Card', 31, 160],
+      ['Card', 81, 160]
+    ])
   })
 
-  test('keeps the canvas position of a top-level layer', async () => {
-    const page = setup()
-    const box = node('RECTANGLE', page, { x: 20, y: 30 })
-    const target = node('FRAME', page, { x: 300, width: 200, height: 200 })
-    const leaf = node('RECTANGLE', target.id, { x: 100, y: 100 })
-    const snapshot = await copy(box.id)
-    await editor.pasteSnapshot(snapshot)
-    expect(selected()).toMatchObject({ parentId: page, x: 20, y: 30 })
-
-    // Inside a frame its x falls outside, so only x is centered.
-    editor.select([leaf.id])
-    await editor.pasteSnapshot(snapshot)
-    expect(selected()).toMatchObject({ parentId: target.id, x: 80, y: 30 })
+  test('does so for turned screens, whose places are rounded', () => {
+    const turned = { width: 55, height: 20, rotation: 30 }
+    const { editor, duplicate, makes } = canvas(
+      frame('A', { x: 0, ...turned }),
+      frame('B', { x: 120, ...turned })
+    )
+    duplicate('A', 'B')
+    for (const { id, x } of makes()) editor.graph.updateNode(id, { x: x + 7 })
+    const [{ x: moved }] = makes()
+    duplicate()
+    expect(makes()[0].x).toBeCloseTo(moved * 2, 6)
   })
 
-  test('centers layers that would land out of view', async () => {
-    const page = setup()
-    const box = node('RECTANGLE', page, { x: 5000, y: 5000 })
-    const snapshot = await copy(box.id)
-    await editor.pasteSnapshot(snapshot)
-    expect(selected()).toMatchObject({ parentId: page, x: 380, y: 280 })
+  test('covers the copy when it was not moved, or another layer was selected', () => {
+    const { editor, duplicate, made, makes } = canvas(
+      box('A', at(100, 100, 40, 40)),
+      box('B', at(300, 300, 40, 40))
+    )
+    duplicate('A')
+    duplicate()
+    expect(made()).toEqual([['page', 100, 100]])
+    editor.graph.updateNode(makes()[0].id, { x: 160 })
+    duplicate('B')
+    expect(made()).toEqual([['page', 300, 300]])
+  })
+})
+
+describe('a paste over a selected frame', () => {
+  const card = (x: number, y: number) =>
+    frame('Card', at(0, 0, 200, 200), box('Tag', at(x, y, 40, 40)))
+
+  type Fit = [string, Drawing, size: number, place: [number, number]]
+  const fits: Fit[] = [
+    ['keeps the place it had in its own frame', card(20, 30), 200, [20, 30]],
+    ['is centred where that is outside', card(150, 150), 100, [30, 30]],
+    ['is centred on the one axis where that is outside', card(20, 150), 100, [20, 30]]
+  ]
+  test.each(fits)('%s', async (_, source, size, [x, y]) => {
+    const { copy, paste, made } = canvas(source, frame('Target', at(300, 0, size, size)))
+    await paste(await copy('Tag'), ['Target'])
+    expect(made()).toEqual([['Target', x, y]])
   })
 
-  test('Paste here centers on the cursor inside the target frame', async () => {
-    const page = setup()
-    const box = node('RECTANGLE', page)
-    const target = node('FRAME', page, { x: 300, y: 100, width: 200, height: 200 })
-    const snapshot = await copy(box.id)
-    editor.select([target.id])
-    await editor.pasteSnapshot(snapshot, { x: 400, y: 200 })
-    expect(selected()).toMatchObject({ parentId: target.id, x: 80, y: 80 })
+  test('lands in the frame of the layer selected, at its place on the page if it can', async () => {
+    const { copy, paste, made } = canvas(
+      box('Tag', at(20, 30, 40, 40)),
+      frame('Target', at(300, 0, 200, 200), box('Inner', at(100, 100, 40, 40)))
+    )
+    // On the page it was to the left of the frame, and at a height within it.
+    await paste(await copy('Tag'), ['Inner'])
+    expect(made()).toEqual([['Target', 80, 30]])
   })
 
-  test('Paste here centers on the cursor inside a rotated or flipped frame', async () => {
-    const page = setup()
-    const box = node('RECTANGLE', page, { width: 50, height: 30 })
-    const target = node('FRAME', page, { x: 300, y: 100, width: 200, height: 200 })
-    const snapshot = await copy(box.id)
-    for (const transform of [{ rotation: 90 }, { rotation: 0, flipX: true }]) {
-      editor.graph.updateNode(target.id, transform)
-      editor.select([target.id])
-      await editor.pasteSnapshot(snapshot, { x: 420, y: 160 })
-      expect(selected().parentId).toBe(target.id)
-      expect(worldCenter(selected())).toEqual({ x: 420, y: 160 })
+  test('goes under the cursor, however the frame is turned', async () => {
+    const { editor, id, copy, paste, middle, made } = canvas(
+      box('Tag', at(0, 0, 50, 30)),
+      frame('Target', at(300, 100, 200, 200))
+    )
+    const tag = await copy('Tag')
+    for (const turn of [{}, { rotation: 90 }, { rotation: 0, flipX: true }]) {
+      editor.graph.updateNode(id('Target'), turn)
+      await paste(tag, ['Target'], { x: 420, y: 160 })
+      expect(made()[0][0]).toBe('Target')
+      expect(middle()).toEqual([420, 160])
     }
   })
 
-  test('an instance pasted into its own main component lands over it in its parent', async () => {
-    const page = setup()
-    const card = node('COMPONENT', page, { x: 260, width: 160, height: 100 })
-    const instance = editor.graph.createInstance(card.id, page, { x: 460 })
-    if (!instance) throw new Error('Expected an instance')
-    const snapshot = await copy(instance.id)
-    editor.select([card.id])
-    await editor.pasteSnapshot(snapshot)
-    expect(selected()).toMatchObject({ type: 'INSTANCE', parentId: page, x: 260, y: 0 })
-
-    // Inside a frame in the component, the paste climbs to the component's own parent.
-    const frame = node('FRAME', card.id, { x: 10, y: 10, width: 100, height: 60 })
-    editor.select([frame.id])
-    await editor.pasteSnapshot(snapshot)
-    expect(selected()).toMatchObject({ parentId: page, x: 240, y: -10 })
-    expect(editor.graph.getChildren(card.id).map((child) => child.id)).toEqual([frame.id])
-  })
-
-  test('a paste read back from the Figma clipboard lands inside the selected frame', async () => {
-    const page = setup()
-    const card = node('RECTANGLE', page, { x: 600, y: 600, width: 240, height: 160 })
-    const holder = node('FRAME', page, { x: 1000, y: 1000, width: 400, height: 240 })
-    editor.state.panX = -900
-    editor.state.panY = -900
-    editor.select([card.id])
-    const { html } = await editor.prepareCopy()
-    editor.select([holder.id])
+  test('does the same when it comes back from the Figma clipboard', async () => {
+    const { editor, copy, select, made } = canvas(
+      box('Tag', at(600, 600, 240, 160)),
+      frame('Target', at(1000, 1000, 400, 240))
+    )
+    Object.assign(editor.state, { panX: -900, panY: -900 })
+    const { html } = await copy('Tag')
+    select('Target')
     await editor.pasteFromHTML(html)
-    expect(selected()).toMatchObject({ parentId: holder.id, x: 80, y: 40 })
+    expect(made()).toEqual([['Target', 80, 40]])
   })
 })
 
-// Repeats Figma desktop 126: a paste with nothing selected.
-describe('paste with nothing selected', () => {
-  function sourceSetup() {
-    const page = setup()
-    editor.state.zoom = 0.2
-    const frame = node('FRAME', page, { x: 1000, y: 100, width: 300, height: 200 })
-    const box = node('RECTANGLE', frame.id, { x: 40, y: 50, width: 60, height: 30 })
-    return { page, frame, box }
-  }
+test('an instance never lands inside its own component, but over it', async () => {
+  const { editor, page, id, copy, paste, made, stack } = canvas(
+    component('Card', at(260, 0, 160, 100), frame('Body', at(10, 10, 100, 60)))
+  )
+  const placed = expectDefined(
+    editor.graph.createInstance(id('Card'), page, { x: 460 }),
+    'instance'
+  )
+  editor.select([placed.id])
+  const { snapshot } = await editor.prepareCopy()
+  const instance = { snapshot: expectDefined(snapshot, 'what was copied') }
+  const inside = stack(id('Card'))
 
-  async function pasteWithNothingSelected(snapshot: Awaited<ReturnType<typeof copy>>) {
-    editor.select([])
-    await editor.pasteSnapshot(snapshot)
-    return selected()
-  }
-
-  test('a layer copied out of a frame or section goes back into it', async () => {
-    const { page, frame, box } = sourceSetup()
-    expect(await pasteWithNothingSelected(await copy(box.id))).toMatchObject({
-      parentId: frame.id,
-      x: 40,
-      y: 50
-    })
-    const section = node('SECTION', page, { x: 1400, y: 100, width: 400, height: 300 })
-    const inSection = node('RECTANGLE', section.id, { x: 30, y: 40 })
-    expect(await pasteWithNothingSelected(await copy(inSection.id))).toMatchObject({
-      parentId: section.id,
-      x: 30,
-      y: 40
-    })
-  })
-
-  test('out of view it goes onto the page, in the middle of the view', async () => {
-    const { page, box } = sourceSetup()
-    const snapshot = await copy(box.id)
-    editor.state.panX = -20000
-    editor.state.panY = -20000
-    const pasted = await pasteWithNothingSelected(snapshot)
-    expect(pasted.parentId).toBe(page)
-    expect(worldCenter(pasted)).toEqual({ x: 102000, y: 101500 })
-  })
-
-  test('a layer whose frame is gone goes onto the page', async () => {
-    const { page, frame, box } = sourceSetup()
-    const snapshot = await copy(box.id)
-    editor.graph.deleteNode(frame.id)
-    expect((await pasteWithNothingSelected(snapshot)).parentId).toBe(page)
-  })
+  await paste(instance, ['Card'])
+  expect(made()).toEqual([['page', 260, 0]])
+  await paste(instance, ['Body'])
+  expect(made()).toEqual([['page', 240, -10]])
+  expect(stack(id('Card'))).toEqual(inside)
+  expect(await copy('Body')).toBeDefined()
 })
 
-describe('duplicate after moving a copy', () => {
-  test('repeats the offset the copy was moved by', () => {
-    const page = setup()
-    const original = node('RECTANGLE', page, { x: 100, y: 100 })
-    editor.select([original.id])
-    editor.duplicateSelected()
-    const copy = selected()
-    editor.graph.updateNode(copy.id, { x: 160, y: 120 })
-    editor.duplicateSelected()
-    expect(selected()).toMatchObject({ x: 220, y: 140 })
-    // And again, from the copy just made.
-    editor.duplicateSelected()
-    expect(selected()).toMatchObject({ x: 280, y: 160 })
+describe('a paste over nothing', () => {
+  const far = (editor: ReturnType<typeof canvas>['editor']) =>
+    Object.assign(editor.state, { panX: -20000, panY: -20000 })
+  const screens = () => [
+    box('Loose', at(20, 30, 40, 40)),
+    frame('Screen', at(100, 100, 300, 200), box('Title', at(40, 50, 60, 30))),
+    section('Flow', at(420, 100, 300, 300), box('Note', at(30, 40, 40, 40)))
+  ]
+
+  test.each([
+    ['Loose', 'page', 20, 30],
+    ['Title', 'Screen', 40, 50],
+    ['Note', 'Flow', 30, 40]
+  ])('puts %s back where it was, in the %s', async (name, holder, x, y) => {
+    const { copy, paste, made } = canvas(...screens())
+    await paste(await copy(name), [])
+    expect(made()).toEqual([[holder, x, y]])
   })
 
-  test('repeats it inside a frame and for several layers', () => {
-    const page = setup()
-    const frame = node('FRAME', page, { width: 400, height: 400 })
-    const a = node('RECTANGLE', frame.id, { x: 10, y: 10 })
-    const b = node('RECTANGLE', frame.id, { x: 60, y: 10 })
-    editor.select([a.id, b.id])
-    editor.duplicateSelected()
-    for (const id of editor.state.selectedIds) {
-      const copy = editor.graph.getNode(id)
-      if (copy) editor.graph.updateNode(id, { y: copy.y + 50 })
+  test.each(['Loose', 'Title'])(
+    'puts %s in the middle of the view if it was out of it',
+    async (name) => {
+      const { editor, copy, paste, made, middle } = canvas(...screens())
+      const copied = await copy(name)
+      editor.state.zoom = 0.2
+      far(editor)
+      await paste(copied, [])
+      expect(made()[0][0]).toBe('page')
+      // 20000 and half the view, at a fifth of the size.
+      expect(middle()).toEqual([102000, 101500])
     }
-    editor.duplicateSelected()
-    const copies = [...editor.state.selectedIds].map((id) => editor.graph.getNode(id))
-    expect(copies.map((n) => [n?.parentId, n?.x, n?.y])).toEqual([
-      [frame.id, 10, 110],
-      [frame.id, 60, 110]
-    ])
-  })
+  )
 
-  test('a copy left where it was put duplicates as usual', () => {
-    const page = setup()
-    const original = node('RECTANGLE', page, { x: 100, y: 100 })
-    editor.select([original.id])
-    editor.duplicateSelected()
-    editor.duplicateSelected()
-    expect(selected()).toMatchObject({ x: 100, y: 100 })
-  })
-
-  test('another layer than the last copies duplicates as usual', () => {
-    const page = setup()
-    const original = node('RECTANGLE', page, { x: 100, y: 100 })
-    const other = node('RECTANGLE', page, { x: 300, y: 300 })
-    editor.select([original.id])
-    editor.duplicateSelected()
-    editor.graph.updateNode(selected().id, { x: 160 })
-    editor.select([other.id])
-    editor.duplicateSelected()
-    expect(selected()).toMatchObject({ x: 300, y: 300 })
+  test('uses the page when the frame it came from is gone', async () => {
+    const { editor, id, copy, paste, made } = canvas(...screens())
+    const copied = await copy('Title')
+    editor.graph.deleteNode(id('Screen'))
+    await paste(copied, [])
+    expect(made()[0][0]).toBe('page')
   })
 })

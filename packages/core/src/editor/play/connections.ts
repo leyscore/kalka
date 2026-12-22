@@ -69,7 +69,7 @@ export function createPrototypeActions(ctx: EditorContext, updateNodeWithUndo: N
 
   /** Whether any layer already opens this frame as an overlay. */
   function isOverlayTarget(frameId: string): boolean {
-    for (const node of ctx.graph.getAllNodes())
+    for (const node of ctx.graph.nodesSetting('reactions'))
       if (overlayDestinations(node.reactions).includes(frameId)) return true
     return false
   }

@@ -63,6 +63,10 @@ export function useIconSet() {
   }
   useEditorEvent('graph:replaced', refresh)
   useEditorEvent('node:created', (node) => refreshIf(isIcon(node)))
+  useEditorEvent('nodes:loaded', (ids) => {
+    const loaded = new Set(ids)
+    refreshIf(idsWithIconData(editor.graph).some((id) => loaded.has(id)))
+  })
   useEditorEvent('node:deleted', (id) => refreshIf(found.has(id) || !!page?.ids.has(id)))
   useEditorEvent('node:updated', (_id, changes, previous) =>
     refreshIf(
@@ -128,21 +132,34 @@ function isIconData(entries: SceneNode['pluginData'] | undefined): boolean {
 }
 
 /** Whether the node is an icon, checking for its entry before reading it, which is far cheaper. */
-function isIcon(node: SceneNode): boolean {
+function isIcon(node: Pick<SceneNode, 'pluginData'>): boolean {
   return isIconData(node.pluginData) && !!readIcon(node)
+}
+
+/** The layers with an icon's entry in their plugin data, and maybe a few without. */
+function idsWithIconData(graph: SceneGraph): string[] {
+  return graph.nodeIdsHolding('pluginData', KALKA_PLUGIN_DATA.icon.key)
 }
 
 /** The icons under the scope's layers, in document order, without the inside of an icon. */
 function findIcons(graph: SceneGraph, scopeIds: readonly string[]): SceneNode[] {
+  // Only the layers above an icon are walked: a page may hold a hundred thousand others.
+  const candidates = new Set(idsWithIconData(graph))
+  const above = new Map<string, readonly string[]>()
+  for (let level = [...candidates]; level.length > 0;) {
+    const layers = graph.readNodeFields(level, ['parentId', 'childIds'])
+    for (const { id, childIds } of layers) above.set(id, childIds)
+    const parents = new Set(layers.map(({ parentId }) => parentId))
+    level = [...parents].filter((id): id is string => id !== null && !above.has(id))
+  }
   // A layer selected with its parent is walked twice; its icons are kept once, where first met.
   const found = new Set<SceneNode>()
   const visit = (id: string) => {
-    const node = graph.getNode(id)
-    if (!node) return
-    if (isIcon(node)) found.add(node)
-    else for (const childId of node.childIds) visit(childId)
+    const node = candidates.has(id) ? graph.getNode(id) : undefined
+    if (node && isIcon(node)) found.add(node)
+    else above.get(id)?.forEach(visit)
   }
-  for (const id of scopeIds) visit(id)
+  scopeIds.forEach(visit)
   return [...found]
 }
 

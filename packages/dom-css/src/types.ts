@@ -81,6 +81,16 @@ export interface CSSComputeOptions {
    * Without it the content is a fragment, in a box 1000px wide, and stays one.
    */
   viewportWidth?: number
+  /**
+   * How wide the window is that content keeping its own root renders in, which `@media` rules and
+   * viewport units read. 1000px when left out; {@link viewportWidth} sets its own.
+   */
+  windowWidth?: number
+  /**
+   * The layer the content is written into. A root with `inset: 0` fills its content box, and the
+   * content inherits its text styles, such as `color`.
+   */
+  container?: { width: number; height: number; style: Record<string, string> }
 }
 
 /** Something that knows CSS: the browser, or what stands in for it elsewhere. */

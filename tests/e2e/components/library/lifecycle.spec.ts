@@ -1,290 +1,152 @@
 import { expect, test, type Page } from '@playwright/test'
-import * as v from 'valibot'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { variant, variantProperty } from '#tests/helpers/editor/components'
+import { answerOpenDialog, answerSaveDialog, savedFile } from '#tests/helpers/editor/files'
+import { place } from '#tests/helpers/editor/layout'
+import { LibraryDesk } from '#tests/helpers/editor/libraries'
+import { openEditor, type EditorSession } from '#tests/helpers/editor/session'
+import { textLayer } from '#tests/helpers/editor/text'
+import { propertySection } from '#tests/helpers/properties'
 
-const PublicationJSON = v.pipe(v.string(), v.parseJson(), v.object({ revisionId: v.string() }))
-
-async function openAssets(page: Page) {
-  await page.getByTestId('left-panel-assets-tab').click()
+/** Libraries stay in the browser, so each story has a browser of its own. */
+async function openDesk(page: Page) {
+  const editor = await openEditor(page)
+  return { editor, desk: new LibraryDesk(editor) }
 }
 
-async function openLibraries(page: Page) {
-  await page.getByRole('button', { name: 'Manage libraries' }).click()
+async function saveAs(editor: EditorSession, file: string) {
+  await answerSaveDialog(editor.page, file)
+  await editor.press('Mod+Shift+s')
+  await expect.poll(async () => (await savedFile(editor.page, file)).size).toBeGreaterThan(0)
+}
+
+/** Saves the document to a new file, then opens that file in an app started again. */
+async function saveAndReopen(editor: EditorSession, file: string) {
+  const { page } = editor
+  await saveAs(editor, file)
+  await page.reload()
+  await editor.canvas.waitForInit()
+  expect(await editor.layers()).toEqual([])
+  await answerOpenDialog(page, file)
+  await editor.press('Mod+o')
+  await expect.poll(() => editor.layers().then((layers) => layers.length)).toBeGreaterThan(0)
 }
 
 test('preserves source publication identity across FIG save and reopen', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
-  const componentId = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageNode = store.graph.getNode(store.state.currentPageId)
-    if (!pageNode) throw new Error('Current page missing')
-    return store.graph.createNode('COMPONENT', pageNode.id, {
+  const { editor, desk } = await openDesk(page)
+  await editor.arrange([
+    {
+      type: 'COMPONENT',
       name: 'Source button',
       componentKey: 'source-button',
-      width: 80,
-      height: 32
-    }).id
-  })
+      ...place(0, 0, 80, 32)
+    }
+  ])
+  await desk.publishAs('source-lifecycle', 'Source lifecycle')
+  const firstRevision = await desk.publishedRevision()
 
-  await openAssets(page)
-  await openLibraries(page)
-  await page.getByRole('button', { name: 'Publish library' }).click()
-  const publish = page.getByRole('dialog').filter({ hasText: 'Publish library' })
-  await publish.getByLabel('Library ID').fill('source-lifecycle')
-  await publish.getByLabel('Library name').fill('Source lifecycle')
-  await publish.getByRole('button', { name: 'Publish library' }).click()
-  await expect(publish.getByLabel('Library ID')).toBeHidden()
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('asset-libraries-dialog')).toBeHidden()
-  const firstPublication = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    const value = store?.graph
-      .getNode(store.graph.rootId)
-      ?.pluginData.find((entry) => entry.key === 'sourceLibraryPublication')?.value
-    return value ?? null
-  })
-  const firstRevision = firstPublication && v.parse(PublicationJSON, firstPublication).revisionId
-  expect(firstRevision).toBeTruthy()
+  await saveAndReopen(editor, 'source.fig')
+  // The file still knows which library it is, and that nothing changed since.
+  const { publishDialog: dialog } = desk
+  await desk.openPublish()
+  await expect(dialog.getByLabel('Library ID')).toHaveValue('source-lifecycle')
+  await expect(dialog.getByLabel('Library ID')).toBeDisabled()
+  await expect(dialog.getByText('No asset changes')).toBeVisible()
+  await editor.press('Escape')
+  await expect(dialog).toBeHidden()
+  await desk.closeManager()
 
-  const saved = await page.evaluate(async () => {
-    const writes: Uint8Array[] = []
-    window.showSaveFilePicker = async () =>
-      ({
-        name: 'source.fig',
-        getFile: async () => new File([], 'source.fig'),
-        createWritable: async (): Promise<
-          Pick<FileSystemWritableFileStream, 'write' | 'close'>
-        > => ({
-          write: async (data: FileSystemWriteChunkType) => {
-            if (!(data instanceof Uint8Array)) throw new Error('Unexpected write chunk')
-            writes.push(data)
-          },
-          close: async () => undefined
-        })
-      }) as FileSystemFileHandle
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    await store.saveFigFileAs()
-    return Array.from(writes[0] ?? [])
-  })
-  expect(saved.length).toBeGreaterThan(0)
+  const [button] = await editor.layers()
+  await editor.change(button.id, { width: 144, name: 'Source button updated' })
+  await desk.openPublish()
+  await expect(dialog.getByLabel('Source button updated')).toBeChecked()
+  // The same asset, changed: not a new one beside a removed one.
+  await expect(dialog.getByText('Modified')).toBeVisible()
+  await desk.confirmPublish()
+  expect(await desk.publishedRevision()).not.toBe(firstRevision)
+  editor.expectNoCrash()
+})
 
-  await page.evaluate((bytes) => {
-    const file = new File([new Uint8Array(bytes)], 'source.fig')
-    window.showOpenFilePicker = async () => [{ getFile: async () => file } as FileSystemFileHandle]
-  }, saved)
-  await page.keyboard.press('ControlOrMeta+KeyO')
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        const root = store?.graph.getNode(store.graph.rootId)
-        return root?.pluginData.find((entry) => entry.key === 'sourceLibraryPublication')?.value
-      })
-    )
-    .toContain('source-lifecycle')
+test('a document never published starts without the library ID of the last one', async ({
+  page
+}) => {
+  const { editor, desk } = await openDesk(page)
+  await editor.arrange([{ type: 'COMPONENT', name: 'Badge', ...place(0, 0, 40, 20) }])
+  await desk.publishAs('badges', 'Badges')
+  await desk.startDocument()
+  await editor.arrange([{ type: 'COMPONENT', name: 'Chip', ...place(0, 0, 40, 20) }])
 
-  await openAssets(page)
-  await openLibraries(page)
-  await page.getByRole('button', { name: 'Publish library' }).click()
-  await expect(publish.getByLabel('Library ID')).toHaveValue('source-lifecycle')
-  await expect(publish.getByLabel('Library ID')).toBeDisabled()
-  await expect(publish.getByText('No asset changes')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
-
-  await page.evaluate((sourceId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const component = [...store.graph.getAllNodes()].find(
-      (node) => node.source.id === sourceId || node.componentKey === 'source-button'
-    )
-    if (!component) throw new Error('Reopened source component missing')
-    store.graph.updateNode(component.id, { width: 144, name: 'Source button updated' })
-  }, componentId)
-  await openAssets(page)
-  await openLibraries(page)
-  await page.getByRole('button', { name: 'Publish library' }).click()
-  await expect(publish.getByLabel('Source button updated')).toBeChecked()
-  await expect(publish.getByText('Modified')).toBeVisible()
-  await publish.getByRole('button', { name: 'Publish library' }).click()
-  await expect(publish.getByLabel('Library ID')).toBeHidden()
-
-  const secondPublication = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    const value = store?.graph
-      .getNode(store.graph.rootId)
-      ?.pluginData.find((entry) => entry.key === 'sourceLibraryPublication')?.value
-    return value ?? null
-  })
-  const secondRevision = secondPublication && v.parse(PublicationJSON, secondPublication).revisionId
-  expect(secondRevision).toBeTruthy()
-  expect(secondRevision).not.toBe(firstRevision)
+  await desk.openPublish()
+  await expect(desk.publishDialog.getByLabel('Library ID')).toBeEnabled()
+  await expect(desk.publishDialog.getByLabel('Library ID')).toHaveValue('')
+  editor.expectNoCrash()
 })
 
 test('publishes, consumes, saves, and reopens a multidimensional library instance offline', async ({
   page
 }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
-
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageNode = store.graph.getNode(store.state.currentPageId)
-    if (!pageNode) throw new Error('Current page not found')
-    const set = store.graph.createNode('COMPONENT_SET', pageNode.id, {
+  const { editor, desk } = await openDesk(page)
+  const sizes = { Small: { width: 96, height: 32 }, Large: { width: 144, height: 48 } }
+  const tones = ['Neutral', 'Brand']
+  await editor.arrange([
+    {
+      type: 'COMPONENT_SET',
       name: 'Button',
+      ...place(0, 0, 320, 160),
       componentPropertyDefinitions: [
-        {
-          id: 'size',
-          name: 'Size',
-          type: 'VARIANT',
-          defaultValue: 'Small',
-          variantOptions: ['Small', 'Large']
-        },
-        {
-          id: 'tone',
-          name: 'Tone',
-          type: 'VARIANT',
-          defaultValue: 'Neutral',
-          variantOptions: ['Neutral', 'Brand']
-        }
-      ]
-    })
-    for (const [index, [size, tone]] of [
-      ['Small', 'Neutral'],
-      ['Small', 'Brand'],
-      ['Large', 'Neutral'],
-      ['Large', 'Brand']
-    ].entries()) {
-      const component = store.graph.createNode('COMPONENT', set.id, {
-        name: `Size=${size}, Tone=${tone}`,
-        x: (index % 2) * 160,
-        y: Math.floor(index / 2) * 80,
-        width: size === 'Large' ? 144 : 96,
-        height: size === 'Large' ? 48 : 32,
-        componentPropertyValues: { Size: size, Tone: tone }
-      })
-      store.graph.createNode('TEXT', component.id, {
-        name: 'Label',
-        text: `${size} ${tone}`,
-        width: 90,
-        height: 20
-      })
-    }
-    store.requestRender()
-  })
-
-  await openAssets(page)
-  await openLibraries(page)
-  await page.getByRole('button', { name: 'Publish library' }).click()
-  const publish = page.getByRole('dialog').filter({ hasText: 'Publish library' })
-  await publish.getByLabel('Library ID').fill('e2e-design-system')
-  await publish.getByLabel('Library name').fill('E2E design system')
-  await publish.getByRole('button', { name: 'Publish library' }).click()
-  await expect(publish.getByLabel('Library ID')).toBeHidden()
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('asset-libraries-dialog')).toBeHidden()
-
-  await page.keyboard.press('ControlOrMeta+KeyN')
-  await page.getByTestId('home-new-document').click()
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        return store ? [...store.graph.getAllNodes()].length : 0
-      })
-    )
-    .toBeGreaterThan(0)
-  await openAssets(page)
-  await openLibraries(page)
-  const libraryRow = page.getByText('E2E design system').locator('..').locator('..')
-  await libraryRow.getByRole('button', { name: 'Enable library' }).click()
-  await libraryRow.getByRole('button', { name: 'Prefer this library' }).click()
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('asset-libraries-dialog')).toBeHidden()
-
-  await page.getByRole('button', { name: 'List view' }).click()
-  const asset = page.getByTestId('asset-item').filter({ hasText: 'Button' })
-  await asset.getByTestId('asset-insert').click()
-  await canvas.waitForRender()
-  const variants = page.getByRole('region', { name: 'Variants' })
-  await variants.getByRole('combobox', { name: 'Size' }).click()
-  await page.getByRole('option', { name: 'Large' }).click()
-  await variants.getByRole('combobox', { name: 'Tone' }).click()
-  await page.getByRole('option', { name: 'Brand' }).click()
-
-  const saved = await page.evaluate(async () => {
-    const writes: Uint8Array[] = []
-    window.showSaveFilePicker = async () =>
-      ({
-        name: 'consumer.fig',
-        getFile: async () => new File([], 'consumer.fig'),
-        createWritable: async (): Promise<
-          Pick<FileSystemWritableFileStream, 'write' | 'close'>
-        > => ({
-          write: async (data: FileSystemWriteChunkType) => {
-            if (!(data instanceof Uint8Array)) throw new Error('Unexpected write chunk')
-            writes.push(data)
-          },
-          close: async () => undefined
-        })
-      }) as FileSystemFileHandle
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    await store.saveFigFileAs()
-    return Array.from(writes[0] ?? [])
-  })
-  expect(saved.length).toBeGreaterThan(0)
-
-  await page.evaluate(async (bytes) => {
-    const file = new File([new Uint8Array(bytes)], 'consumer.fig')
-    const originalFetch = window.fetch
-    // The page's `fetch` has no Bun namespace properties, so the stub is asserted, not widened.
-    window.fetch = (async (...args) => {
-      const url = String(args[0])
-      if (url.includes('library')) throw new Error('offline')
-      return originalFetch(...args)
-    }) as typeof window.fetch
-    window.showOpenFilePicker = async () => [{ getFile: async () => file } as FileSystemFileHandle]
-  }, saved)
-  await page.keyboard.press('ControlOrMeta+KeyO')
-
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        if (!store) return null
-        const instance = [...store.graph.getAllNodes()].find((node) => node.type === 'INSTANCE')
-        const component = instance?.componentId ? store.graph.getNode(instance.componentId) : null
-        const definitions = [...store.graph.getAllNodes()].filter((node) => node.librarySource)
-        return instance && component
-          ? {
-              values: component.componentPropertyValues,
-              libraryId: component.librarySource?.identity.libraryId,
-              revisionId: component.librarySource?.identity.revisionId,
-              readOnly: component.librarySource?.readOnly,
-              definitions: definitions.map((node) => ({
-                name: node.name,
-                libraryId: node.librarySource?.identity.libraryId
-              })),
-              enabled: store.graph.enabledLibraries.get('e2e-design-system')?.enabled
+        variantProperty('Size', Object.keys(sizes)),
+        variantProperty('Tone', tones)
+      ],
+      holds: Object.entries(sizes).flatMap(([Size, look], row) =>
+        tones.map((Tone, column) =>
+          variant(
+            { Size, Tone },
+            {
+              ...look,
+              x: column * 160,
+              y: row * 80,
+              holds: [textLayer(`${Size} ${Tone}`, place(0, 0, 90, 20))]
             }
-          : null
-      })
-    )
-    .toMatchObject({
-      values: { Size: 'Large', Tone: 'Brand' },
-      definitions: expect.arrayContaining([
-        expect.objectContaining({ libraryId: 'e2e-design-system' })
-      ])
-    })
+          )
+        )
+      )
+    }
+  ])
+  await desk.publishAs('e2e-design-system', 'E2E design system')
+  await saveAs(editor, 'design-system.fig')
 
+  await desk.startDocument()
+  await desk.openManager()
+  await desk.enable('E2E design system')
+  await desk.row('E2E design system').getByRole('button', { name: 'Prefer this library' }).click()
+  await desk.closeManager()
+  await page.getByRole('button', { name: 'List view' }).click()
+  await desk.insert(desk.assets('Button'))
+  const variants = propertySection(page, 'Variants')
+  for (const [property, value] of [
+    ['Size', 'Large'],
+    ['Tone', 'Brand']
+  ]) {
+    await variants.getByRole('combobox', { name: property }).click()
+    await page.getByRole('option', { name: value }).click()
+    await expect(variants.getByRole('combobox', { name: property })).toHaveText(value)
+  }
+
+  // From here on, nothing about libraries can be fetched.
+  await page.route(/library/, (route) =>
+    route.request().resourceType() === 'fetch' ? route.abort() : route.fallback()
+  )
+  await saveAndReopen(editor, 'consumer.fig')
+
+  const [instance] = await editor.layers()
+  expect(instance).toMatchObject({ type: 'INSTANCE', ...sizes.Large })
+  const [label] = instance.childIds
+  expect((await editor.layer(label)).text).toBe('Large Brand')
+  expect((await editor.layer(instance.componentId ?? '')).componentPropertyValues).toEqual({
+    Size: 'Large',
+    Tone: 'Brand'
+  })
+  expect(await desk.sourceOf(instance)).toBe('e2e-design-system')
   await expect(page.getByText(/send was called before connect/i)).toHaveCount(0)
+  editor.expectNoCrash()
 })

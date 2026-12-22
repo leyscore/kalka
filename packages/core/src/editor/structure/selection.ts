@@ -1,20 +1,45 @@
 import type { SceneNode } from '@kalka/scene-graph'
 
+import { acceptsChildren, prepareSlotEdits } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
 
-export function topLevelSelectedNodes(selectedNodes: SceneNode[]): SceneNode[] {
-  const selectedSet = new Set(selectedNodes.map((node) => node.id))
-  return selectedNodes.filter((node) => !node.parentId || !selectedSet.has(node.parentId))
+/** The selected layers, in the order they were selected. */
+export function selectedLayers(ctx: EditorContext): SceneNode[] {
+  return Array.from(ctx.state.selectedIds).flatMap((id) => ctx.graph.getNode(id) ?? [])
 }
 
-export function selectedNodesInSharedParent(ctx: EditorContext, selectedNodes: SceneNode[]) {
-  const topLevel = topLevelSelectedNodes(selectedNodes)
-  if (topLevel.length === 0 || topLevel.some((node) => node.locked)) return null
+/** These layers without those whose parent is among them, which go wherever it does. */
+export function outermost(layers: readonly SceneNode[]): SceneNode[] {
+  const ids = new Set(layers.map((layer) => layer.id))
+  return layers.filter(({ parentId }) => parentId === null || !ids.has(parentId))
+}
 
-  const parentId = topLevel[0].parentId ?? ctx.state.currentPageId
-  if (!topLevel.every((node) => (node.parentId ?? ctx.state.currentPageId) === parentId))
-    return null
+/** The parent all these layers have, or null when they are not siblings. */
+export function sharedParent(ctx: EditorContext, layers: readonly SceneNode[]): string | null {
+  const parents = new Set(layers.map((layer) => layer.parentId ?? ctx.state.currentPageId))
+  const [parentId] = parents
+  return parents.size === 1 ? parentId : null
+}
 
-  const parent = ctx.graph.getNode(parentId)
-  return parent ? { topLevel, parentId, parent } : null
+/**
+ * The layers a command replaces with one: those not inside another of them, with their parent.
+ * Null when one is locked, they are not siblings, or they sit in the locked part of an instance.
+ */
+export function replaceableSiblings(ctx: EditorContext, layers: readonly SceneNode[]) {
+  const siblings = outermost(layers)
+  if (siblings.some((layer) => layer.locked)) return null
+  const parentId = sharedParent(ctx, siblings)
+  const parent = parentId ? ctx.graph.getNode(parentId) : undefined
+  return parent && acceptsChildren(ctx, parent.id) ? { siblings, parent } : null
+}
+
+/**
+ * Runs a command on the layers in the parent `id` as one undo step, which claims the slot of an
+ * instance they are in first.
+ */
+export function editLayersIn<T>(ctx: EditorContext, id: string, label: string, edit: () => T) {
+  return ctx.undo.runBatch(label, () => {
+    prepareSlotEdits(ctx, [id])
+    return edit()
+  })
 }

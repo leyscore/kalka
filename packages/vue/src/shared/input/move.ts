@@ -1,6 +1,6 @@
-import { AUTO_LAYOUT_BREAK_THRESHOLD } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
 import {
   autoLayoutInsertIndex,
@@ -12,23 +12,22 @@ import { dropMovedLayers } from '#vue/shared/input/move/drop'
 import { startsDrag } from '#vue/shared/input/press'
 import { applyMoveSnap } from '#vue/shared/input/snap/move'
 import type { DragMove } from '#vue/shared/input/types'
-import type { PixelDelta } from '#vue/shared/input/wheel'
+
+const MAIN_AXIS_REACH = 8
 
 export { MOVE_DRAG_START_THRESHOLD_PX } from '#vue/shared/input/press'
 
 /** How far across its flow a layer is dragged before it leaves its auto layout frame. */
 const CROSS_AXIS_REACH = 96
 
-/** Keys held during a move. Figma maps Control to both, Shift to an axis lock. */
-export interface MoveModifiers {
-  /** Turns off snapping and drops into auto layout as an absolute-positioned layer. */
-  ctrlKey?: boolean
-  /** Locks the move to the axis it has travelled furthest along. */
-  shiftKey?: boolean
-}
+/**
+ * Keys held during a move, as in Figma. Control turns off snapping and drops into auto layout as
+ * an absolute-positioned layer; Shift locks the move to the axis it has travelled furthest along.
+ */
+export type MoveModifiers = Partial<Pick<MouseEvent, 'ctrlKey' | 'shiftKey'>>
 
-function lockToAxis({ dx, dy }: PixelDelta): PixelDelta {
-  return Math.abs(dx) >= Math.abs(dy) ? { dx, dy: 0 } : { dx: 0, dy }
+function lockToAxis({ x, y }: Vector): Vector {
+  return Math.abs(x) >= Math.abs(y) ? { x, y: 0 } : { x: 0, y }
 }
 
 /** Whether the pointer is still over the frame, or near enough to only reorder its layers. */
@@ -37,8 +36,8 @@ function staysInFlow(frameId: string, cx: number, cy: number, editor: Editor): b
   if (!frame) return false
   const { x, y } = editor.graph.getAbsolutePosition(frameId)
   const isRow = frame.layoutMode === 'HORIZONTAL'
-  const reachX = isRow ? AUTO_LAYOUT_BREAK_THRESHOLD : CROSS_AXIS_REACH
-  const reachY = isRow ? CROSS_AXIS_REACH : AUTO_LAYOUT_BREAK_THRESHOLD
+  const reachX = isRow ? MAIN_AXIS_REACH : CROSS_AXIS_REACH
+  const reachY = isRow ? CROSS_AXIS_REACH : MAIN_AXIS_REACH
   return (
     cx >= x - reachX &&
     cx <= x + frame.width + reachX &&
@@ -67,25 +66,20 @@ function absoluteIndex(
     : autoLayoutInsertIndex(target, cx, cy, editor, moving)
 }
 
-/** Shows the layers over an auto layout frame that will place them: on whole pixels, unsnapped. */
-function previewOverFlow(d: DragMove, { dx, dy }: PixelDelta, editor: Editor) {
-  let first = true
-  for (const [id, { x, y }] of d.originals) {
-    const shown = { x: Math.round(x + dx), y: Math.round(y + dy) }
-    if (first) {
-      d.appliedDx = shown.x - x
-      d.appliedDy = shown.y - y
-      first = false
-    }
-    editor.graph.updateNodePositionPreview(id, shown.x, shown.y)
-  }
+function shifted({ x, y }: Vector, by: Vector): Vector {
+  return { x: x + by.x, y: y + by.y }
 }
 
-function previewMove(d: DragMove, { dx, dy }: PixelDelta, editor: Editor) {
-  d.appliedDx = dx
-  d.appliedDy = dy
-  for (const [id, { x, y }] of d.originals)
-    editor.graph.updateNodePositionPreview(id, x + dx, y + dy)
+function onPixels({ x, y }: Vector): Vector {
+  return { x: Math.round(x), y: Math.round(y) }
+}
+
+/** Shows each layer where `place` puts it, from where it was pressed. */
+function showLayers(d: DragMove, editor: Editor, place: (pressed: Vector) => Vector) {
+  for (const [id, pressed] of d.originals) {
+    const { x, y } = place(pressed)
+    editor.graph.updateNodePositionPreview(id, x, y)
+  }
 }
 
 /** Follows the pointer: shows the layers where they would land, and what they would land in. */
@@ -98,34 +92,40 @@ export function handleMoveMove(
   editor: Editor,
   { ctrlKey = false, shiftKey = false }: MoveModifiers = {}
 ) {
-  d.currentX = cx
-  d.currentY = cy
+  d.pointer = { x: cx, y: cy }
   d.ignoreAutoLayout = ctrlKey
-  d.dragStarted ||= startsDrag(sx - d.startScreenX, sy - d.startScreenY)
-  if (!d.dragStarted) return
+  d.dragging ||= startsDrag(sx - d.pressed.x, sy - d.pressed.y)
+  if (!d.dragging) return
 
-  if (d.autoLayoutParentId && !d.brokeFromAutoLayout) {
-    if (!ctrlKey && staysInFlow(d.autoLayoutParentId, cx, cy, editor)) {
+  if (d.flowId) {
+    if (!ctrlKey && staysInFlow(d.flowId, cx, cy, editor)) {
       computeAutoLayoutIndicator(d, cx, cy, editor)
       return
     }
-    d.brokeFromAutoLayout = true
+    d.flowId = undefined
   }
 
-  const pulled = { dx: cx - d.startX, dy: cy - d.startY }
-  const delta = shiftKey ? lockToAxis(pulled) : pulled
+  const travelled = { x: cx - d.start.x, y: cy - d.start.y }
+  const wanted = shiftKey ? lockToAxis(travelled) : travelled
   const moving = new Set(d.originals.keys())
   const target = d.keepParents ? null : findMoveDropTarget(cx, cy, editor, moving)
   d.absoluteInsertIndex = absoluteIndex(d, target, cx, cy, editor, moving)
 
   if (target && target.layoutMode !== 'NONE' && !ctrlKey) {
+    // The frame will place the layers, so nothing snaps: they only stay on whole pixels.
     computeAutoLayoutIndicatorForFrame(target, cx, cy, editor)
-    previewOverFlow(d, delta, editor)
+    showLayers(d, editor, (pressed) => onPixels(shifted(pressed, wanted)))
+    // The drop moves them all as far as the first one is shown to go.
+    const first = d.originals.values().next().value
+    const landed = first && onPixels(shifted(first, wanted))
+    if (landed) d.offset = { x: landed.x - first.x, y: landed.y - first.y }
   } else {
     editor.setLayoutInsertIndicator(null)
-    const snapped = applyMoveSnap(d, delta.dx, delta.dy, editor, ctrlKey)
+    const snapped = applyMoveSnap(d, wanted, editor, ctrlKey)
     // Snapping must not pull the layers off a locked axis.
-    previewMove(d, shiftKey ? lockToAxis(snapped) : snapped, editor)
+    const offset = shiftKey ? lockToAxis(snapped) : snapped
+    showLayers(d, editor, (pressed) => shifted(pressed, offset))
+    d.offset = offset
   }
   editor.setDropTarget(target?.id ?? null)
   editor.requestRepaint()
@@ -136,11 +136,11 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
   const slot = editor.state.layoutInsertIndicator
   editor.setLayoutInsertIndicator(null)
   editor.setSnapGuides([])
-  if (!d.dragStarted) {
+  if (!d.dragging) {
     if (d.selectOnClick) editor.select([d.selectOnClick])
   } else if (slot) {
     // Shaking a layer in place is not a reorder.
-    if (startsDrag(d.currentX - d.startX, d.currentY - d.startY)) {
+    if (startsDrag(d.pointer.x - d.start.x, d.pointer.y - d.start.y)) {
       // Claiming a slot records its own step; the batch makes it one undo with the reorder.
       editor.undo.runBatch('Reorder', () => {
         for (const id of d.originals.keys())

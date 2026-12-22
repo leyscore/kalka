@@ -62,6 +62,104 @@ describe('HTML tools', () => {
     expect(frame.fills[0]).toMatchObject({ type: 'SOLID' })
   })
 
+  it('write_html keeps a class name two pages use apart, and each page beside the last', async () => {
+    const { graph, figma } = setup()
+    const named = (name: string) =>
+      expectDefined(
+        [...graph.getAllNodes()].find((node) => node.name === name),
+        name
+      )
+    const write = async (html: string, replaced?: string) => {
+      const replace_id = replaced && named(replaced).id
+      const result = (await tool('write_html').execute(figma, { html, replace_id })) as {
+        layers: { id: string }[]
+      }
+      return expectDefined(graph.getNode(result.layers[0].id), 'written layer')
+    }
+    await write(
+      '<style>.track{width:800px;height:20px;padding:30px;background:#f00}</style><div style="width:900px;height:100px"><div class="track"></div></div>'
+    )
+    const second = await write(
+      '<div style="width:300px;height:200px"><div id="First" style="height:100px"></div><div id="Second" style="height:100px"></div></div>'
+    )
+    await write(
+      '<style>.track, .row{height:40px}</style><div><div id="A" class="track"></div></div>',
+      'First'
+    )
+    await write('<div><div id="B" class="track"></div></div>', 'Second')
+    expect(second).toMatchObject({ x: 1000, y: 0 })
+    for (const name of ['A', 'B'])
+      expect(named(name)).toMatchObject({ height: 40, paddingLeft: 0, fills: [] })
+  })
+
+  it('write_html names layers with data-kalka-name', async () => {
+    const { graph, figma } = setup()
+    const result = (await tool('write_html').execute(figma, {
+      html: '<div data-kalka-name="Player" class="bar"><p data-kalka-name="Track title">Glass Tide</p><svg data-kalka-name="Play icon" viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg><div class="meter"></div></div>'
+    })) as { layers: { id: string; name: string }[] }
+    expect(result.layers[0].name).toBe('Player')
+    expect(graph.getChildren(result.layers[0].id).map((layer) => layer.name)).toEqual([
+      'Track title',
+      'Play icon',
+      'meter'
+    ])
+  })
+
+  it('write_html fills an empty placeholder by name, and never a layer that holds something', async () => {
+    const { graph, figma } = setup()
+    const page = graph.getPages()[0].id
+    const earlier = graph.createNode('FRAME', page, { name: 'Hero' })
+    graph.createNode('TEXT', earlier.id, { text: 'Kept' })
+    const written = (await tool('write_html').execute(figma, {
+      html: '<div data-kalka-name="Home"><div data-kalka-name="Hero" style="height:300px"></div><div data-kalka-name="Footer" style="height:80px"></div></div>'
+    })) as { layers: { id: string }[] }
+    await tool('write_html').execute(figma, {
+      replace_id: 'Hero',
+      html: '<section data-kalka-name="Hero"><h1>Signal</h1></section>'
+    })
+    const [home] = written.layers
+    const [hero, footer] = graph.getChildren(home.id)
+    expect(hero).toMatchObject({ name: 'Hero', htmlTag: 'section' })
+    expect(footer.name).toBe('Footer')
+    expect(graph.getNode(earlier.id)?.childIds).toHaveLength(1)
+    // Both layers named Hero hold something now: only an id may replace them.
+    expect(
+      tool('write_html').execute(figma, { replace_id: 'Hero', html: '<p>Again</p>' })
+    ).rejects.toThrow('no empty layer has that name')
+  })
+
+  it('write_html says once what CSS its classes do not hold, naming only the properties', async () => {
+    const { figma } = setup()
+    const result = await tool('write_html').execute(figma, {
+      html: '<style>.card { width: 120px; position: relative; padding: 8px }</style><div class="card">A</div>'
+    })
+    expect(result).toMatchObject({
+      class_css_not_kept: { properties: { card: ['width', 'position'] } }
+    })
+  })
+
+  it('get_screenshot comes with the lint and the layers, so a fix needs no other read', async () => {
+    const { graph, figma } = setup()
+    const page = graph.getPages()[0].id
+    const frame = graph.createNode('FRAME', page, { name: 'Home', width: 400, height: 300 })
+    const label = graph.createNode('TEXT', frame.id, {
+      name: 'Label',
+      text: 'Hi',
+      fontSize: 6,
+      width: 20,
+      height: 10
+    })
+    figma.exportImage = async () => new Uint8Array([1])
+    const shot = (await tool('get_screenshot').execute(figma, { id: frame.id })) as {
+      base64: string
+      issues: string[]
+      layers: string[]
+    }
+    expect(shot.base64).toBe('AQ==')
+    expect(shot.layers).toEqual([`${frame.id} Home 400x300`, ` ${label.id} Label 20x10`])
+    expect(shot.issues.some((issue) => issue.startsWith(`${label.id} Label: `))).toBe(true)
+  })
+
   it('write_html keeps several elements written into a frame as its children', async () => {
     const { graph, figma } = setup()
     const page = graph.getPages()[0].id

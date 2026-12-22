@@ -1,11 +1,8 @@
 {
   "count": "{count} 个版本",
-  "countOne": "1 个版本",
   "countLabel": "智能体要写几个版本",
   "countHint": "并排生成，每个方向不同。留下你喜欢的那个。",
-  "statesItem": "状态：空、加载中、错误、长文本",
-  "statesHint": "请先选择一个画面",
-  "placeholder": "描述你想要的：将并排生成 {count} 个版本",
+  "placeholder": "描述你想要的内容，将生成 {count} 个版本",
   "makeThree": "为此生成 3 个版本",
   "makeStates": "生成它的状态：空、加载中、错误、长文本",
   "versionName": "版本 {letter}（{look}）",
@@ -39,5 +36,12 @@
   "decisionTitle": "“{request}”的版本",
   "decisionOriginal": "{name}（之前的画面）",
   "decisionKeptAll": "保留所有版本，以便继续修改。",
-  "handedBack": "接下来：{names}"
+  "handedBack": "接下来：{names}",
+  "states": "状态",
+  "statesBeside": "在屏幕旁创建",
+  "statesAll": "全部四种",
+  "stateEmptyHint": "暂无内容",
+  "stateLoadingHint": "内容即将到来",
+  "stateErrorHint": "出了点问题",
+  "stateLongTextHint": "很长的名称和标题"
 }

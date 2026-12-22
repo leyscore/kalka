@@ -1,17 +1,21 @@
 import { tv } from 'tailwind-variants'
 
+import { centered, column } from '@/theme/vocabulary'
+
 /** A room tab until its document arrives, centered like the app's other empty states. */
 export const roomScreen = tv({
   slots: {
-    root: 'absolute inset-0 z-20 flex overflow-y-auto bg-canvas',
-    title: 'text-sm font-semibold',
-    description: 'mt-1.5 text-balance',
-    icon: 'size-5',
-    hints:
-      'mx-auto flex w-fit list-disc flex-col gap-1 pl-4 text-left text-xs leading-relaxed text-muted',
+    buttons: [centered, 'gap-2'],
+    actions: [column, 'items-center gap-3'],
     others: 'mt-3 text-xs text-muted',
-    actions: 'flex flex-col items-center gap-3',
-    buttons: 'flex items-center justify-center gap-2'
+    hints: [
+      column,
+      'mx-auto w-fit list-disc gap-1 pl-4 text-left text-xs leading-relaxed text-muted'
+    ],
+    icon: 'size-5',
+    description: 'mt-1.5 text-balance',
+    title: 'text-md font-semibold',
+    root: 'absolute inset-0 z-20 flex overflow-y-auto bg-canvas'
   },
   variants: {
     working: { true: { icon: 'animate-spin motion-reduce:animate-none' } }
@@ -21,7 +25,7 @@ export const roomScreen = tv({
 /** A line of small links, under the room's screen and in the Share panel. */
 export const roomLinks = tv({
   slots: {
-    root: 'flex items-center gap-3 text-[11px] text-muted',
+    root: 'flex items-center gap-3 text-2xs text-muted',
     link: 'text-primary underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none'
   },
   variants: {
@@ -39,7 +43,7 @@ export const roomNotice = tv({
     icon: 'size-4 shrink-0 text-muted',
     text: 'flex min-w-0 flex-col',
     title: 'text-xs font-medium text-surface',
-    description: 'text-[11px] text-muted'
+    description: 'text-2xs text-muted'
   }
 })
 

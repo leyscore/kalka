@@ -10,7 +10,7 @@ How the built-in AI chat turns a message into edits, how a reply ends, and how w
 
 ## A run
 
-`transports.ts` starts a run (`tools/run.ts`) when the message is sent, before the model is reached, so a Stop at any point ends a run that exists. A `Run` belongs to one reply and holds:
+`tool-loop.ts` starts a run (`tools/run.ts`) when the message is sent, before the model is reached, so a Stop at any point ends a run that exists. A `Run` belongs to one reply and holds:
 
 - the page it works on, which your navigation does not move and the agent's `switch_page` does;
 - the step budget captured when the message started;
@@ -24,6 +24,8 @@ The chat's agent is one presence entry per document (`presence/registry.ts`). It
 
 For direct providers that stream tool arguments, `preview/controller.ts` coalesces partial JSON per call. A `render` preview stages JSX on a private graph and can be shared with a room. A `write_html` preview stays local. The DOM scene displays a filtered fragment in its sandboxed preview frame. It defers images, component resolution and final parent layout to the real import. Neither preview writes to the document or undo history.
 
+ACP adapters pass a tool call's input only once it is complete, so a connected agent (Claude Code, Codex, Gemini) is told to write its HTML in a `kalka-html` block of its reply and call `write_html` with `@reply:<name>` (`acp/reply-html.md`). `acp/reply-html.ts` takes the block out of the transcript as it streams, feeds it to the same `write_html` preview, and keeps it until the automation bridge (`automation/bridge/tool-handlers.ts`) swaps it into the call; a block no call writes is dropped when the reply ends. The ACP transport also starts its agent as the chat opens (`ACPChatTransport.warm`), so the first message does not wait for it.
+
 An HTML draft stays visible through import. A call with a visible draft skips the creation hold and second reveal. Stop, request failure, a tab change or a replaced graph disposes the draft. The ordinary tool execution owns validation and undo, including when a provider sends no deltas or the input exceeds the preview limits.
 
 ## Progress, time and tokens
@@ -32,7 +34,7 @@ Every transport stamps its reply's stream with `stampRunTimes` (`chat/progress/s
 
 While a reply runs, `useRunProgress` (`chat/progress/live.ts`) reads the reply on screen: the clock from the moment the message was sent, its tokens, the sections it announced with `plan_sections` and which are built (`plannedSections`), and an estimate of what is left from the pace of the sections built so far (`estimate.ts`). `ChatRunProgress.vue` shows it over the composer.
 
-The chat's time limit (Settings › Chat, or the composer's gear) is a preference, `chat.runTimeLimit`. `useRunTimeLimit` (`chat/progress/enforce.ts`) holds the main chat and each named agent to it every second, stops a reply that passes it as Stop would, and marks the reply with `run.timeLimit` once it ends, so the transcript says why and offers Continue.
+The chat's time limit (Settings › Agent) is a preference, `chat.runTimeLimit`. `useRunTimeLimit` (`chat/progress/enforce.ts`) holds the main chat and each named agent to it every second, stops a reply that passes it as Stop would, and marks the reply with `run.timeLimit` once it ends, so the transcript says why and offers Continue.
 
 On the desktop app, `useDesktopRunStatus` (`chat/progress/desktop.ts`) sends the same progress to the main process each second as ready-made words (`agentStatus.update`), and `null` once the reply ends. The main process (`electron/src/handlers/agent-status`) fills the Dock or taskbar icon's bar with the share of sections built, shows a star in the menu bar or notification area while a reply runs (with its clock on macOS, a tooltip elsewhere, and a menu to show Kalka, float the progress, or stop the reply), and opens the floating progress, `agent-progress.html`, a small window over the others. The floating window is opt-in, from the progress card's button or the icon's menu, and lasts until it is closed; Stop there reaches the editor as `agent-status:stop`, which stops the reply as the chat's Stop would.
 
@@ -72,7 +74,7 @@ A 401, the ACP code -32000 (`RequestError.authRequired`), or a message that says
 
 - an ACP agent starts on its own and signs in with ACP `authenticate`, using the method it advertises in `initialize` (`acp/auth.ts`). Claude Code's adapter signs in only from a terminal, so the chat shows the command from the agent's `terminalSignIn`;
 - OpenRouter runs its OAuth sign-in again and saves the new key;
-- a provider with a pasted key opens Settings › AI & agents on the Design model, explaining that the key was rejected.
+- a provider with a pasted key opens Settings › Models on the Design model, explaining that the key was rejected.
 
 Afterwards the chat offers to resend the last message. The transport is rebuilt for it, so an agent restarts with its new sign-in.
 
@@ -88,10 +90,10 @@ Edit → Undo and the chat's **Revert changes** therefore end in the same state:
 
 ## Versions and states
 
-A message sent while the composer's versions pill asks for 2 or 3 (`src/app/ai/versions/requests.ts`) does not reach the chat as is. `useVersionRequests` (`versions/use.ts`) hands it to `startVersions` (`versions/start.ts`):
+A message sent while the composer's options ask for 2 or 3 versions (`src/app/ai/versions/requests.ts`) does not reach the chat as is. `useVersionRequests` (`versions/use.ts`) hands it to `startVersions` (`versions/start.ts`):
 
 - `createVersionFrames` (`versions/frames.ts`) puts one artboard per version to the right of the page's content, as one undo step: empty ones that hug their content, or copies of the screen when the message is about layers, each pointing at the copy of the layer the person selected.
-- `freeHelpers` (`versions/helpers.ts`) finds the named agents free to help, within `MAX_AGENTS`; none when the Design model is an ACP or Pi agent, which cannot be a named agent.
+- `freeHelpers` (`versions/helpers.ts`) finds the named agents free to help, within the number of agents set in Settings; none when the model of added agents (the `team` role, Design unless changed) is an ACP or Pi agent, which cannot be a named agent.
 - `runVersionSet` (`versions/run.ts`) shares the artboards out with `assignLanes`, and sends each agent its own `versionPrompt` (`versions/prompt.ts`): the request, the versions it writes and their direction (`THEME_BRIEFS`), and the frames others write at the same time. The main chat's message goes through `submit` like any other. Versions a named agent could not take go back to the main chat once its reply ends.
 
 The set (`versions/set.ts`) is app state, not document data: when every reply has ended it is `ready`, and `VersionBar.vue` offers its choice on the canvas. `keepVersion` (`versions/keep.ts`) moves the other versions, and the screen they were copies of, to a page of set-aside versions, gives the kept one the screen's place and name, records the decision with `recordDecision`, and pushes one undo step that also takes the decision out of the journal. `keepAllVersions` records every version as kept, in one undo step too. Once chosen, a notification says what happened, with Undo. States (`startStates`) and mixes (`startMix`) are sets made the same way, started from the canvas menu or the bar through `queueVersionJob`; a job waits until the main chat is free.
@@ -112,6 +114,6 @@ A step's request is not stored. It is the conversation through the run's last me
 
 ## A review
 
-**Get a review** under the last reply that made something starts a second agent, named after the reviewer, in a place of the team (`src/app/review/run.ts`). It talks to the Review model when the person assigned one that takes tools, the Design model otherwise, and its toolset (`AgentToolset` in `chat/transports.ts`) offers only tools that leave the document alone, without those that move the person's view or take comment requests, plus `add_review_note` and `finish_review`, which are off for every other chat.
+**Get a review** under the last reply that made something starts a second agent, named after the reviewer, in a place of the team (`src/app/review/run.ts`). It talks to the Review model when the person assigned one that takes tools, the Design model otherwise, and its toolset (`AgentToolset` in `chat/tool-loop.ts`) offers only tools that leave the document alone, without those that move the person's view or take comment requests, plus `add_review_note` and `finish_review`, which are off for every other chat.
 
 The review lives in the document as comment threads (`packages/scene-graph/src/review/`): a verdict thread, working until `finish_review` gives it a score, and one numbered finding per note. A reviewer that ends without a score leaves its review marked stopped. Fix hands findings to the main chat through `queueChatPrompt`, marked as working for `agent`, so `settleAgentComments` answers them when the reply ends; Ignore resolves a finding. Both write to the project's decision journal and give an Undo.

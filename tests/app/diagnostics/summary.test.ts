@@ -2,131 +2,92 @@ import { describe, expect, test } from 'bun:test'
 
 import { diagnosticsMessages } from '@kalka/vue'
 
-import { summarizeDiagnosticEvent } from '@/app/diagnostics'
-import type { DiagnosticEvent } from '@/app/diagnostics/types'
+import { summarizeDiagnosticEvent, type DiagnosticEvent } from '@/app/diagnostics'
+import { DIAGNOSTIC_EVENTS } from '@/app/diagnostics/catalog'
 
-function event(fields: Partial<DiagnosticEvent>): DiagnosticEvent {
-  return {
-    id: 'event',
-    timestamp: 0,
-    category: 'ai',
-    level: 'info',
-    name: 'chat.completed',
-    attributes: {},
-    ...fields
-  }
+function row(
+  name: string,
+  attributes: DiagnosticEvent['attributes'] = {},
+  more: Partial<DiagnosticEvent> = {}
+) {
+  return summarizeDiagnosticEvent(
+    { id: '1', timestamp: 5, category: 'ai', level: 'info', name, attributes, ...more },
+    diagnosticsMessages.get()
+  )
 }
 
-const summarize = (fields: Partial<DiagnosticEvent>) =>
-  summarizeDiagnosticEvent(event(fields), diagnosticsMessages.get())
+const words = (...event: Parameters<typeof row>) => {
+  const { label, detail } = row(...event)
+  return [label, detail]
+}
 
-describe('diagnostic event summaries', () => {
-  test.each([
-    [
-      {
-        name: 'tool.completed',
-        attributes: { tool: 'render', durationMs: 161.6, mutates: true, failed: false }
-      },
-      'Tool: render',
-      '162 ms'
-    ],
-    [
-      {
-        name: 'tool.completed',
-        attributes: { tool: 'eval', durationMs: 3, mutates: true, failed: true }
-      },
-      'Tool failed: eval',
-      '3 ms'
-    ],
-    [
-      {
-        name: 'tool.completed',
-        level: 'error' as const,
-        attributes: {
-          tool: 'render',
-          durationMs: 3,
-          mutates: true,
-          failed: true,
-          errorName: 'TypeError',
-          message: 'stops.map is not a function'
-        }
-      },
+describe('an event in words', () => {
+  test('a model step tells its tokens', () => {
+    const step = { model: 'opus', inputTokens: 900, outputTokens: null }
+    expect(words('model.step.completed', step)).toEqual(['Step of opus', '900 tokens in, ? out'])
+  })
+
+  test('a tool call tells how long it took, or what broke in Kalka', () => {
+    const call = { tool: 'render', durationMs: 41.7, failed: false }
+    expect(words('tool.completed', call)).toEqual(['Tool: render', '42 ms'])
+    const failed = { ...call, failed: true, errorName: 'TypeError' }
+    expect(words('tool.completed', failed)).toEqual(['Tool failed: render', '42 ms'])
+    expect(words('tool.completed', { ...failed, message: 'x is null' })).toEqual([
       'Tool failed: render',
-      'TypeError: stops.map is not a function'
-    ],
-    [
-      {
-        name: 'model.step.completed',
-        attributes: { model: 'claude', inputTokens: 120, outputTokens: 30 }
-      },
-      'Model step · claude',
-      '120 in · 30 out tokens'
-    ],
-    [
-      {
-        name: 'chat.failed',
-        level: 'error' as const,
-        attributes: { errorName: 'TypeError', message: 'not extensible' }
-      },
-      'AI chat failed',
-      'TypeError: not extensible'
-    ],
-    [
-      {
-        name: 'runtime.error',
-        category: 'runtime' as const,
-        level: 'error' as const,
-        attributes: { errorName: 'TypeError', message: 'boom' }
-      },
-      'Error: TypeError',
-      'boom'
-    ],
-    [
-      {
-        name: 'editor.preparation.finished',
-        category: 'document' as const,
-        attributes: { kind: 'page-switch', outcome: 'completed', durationBucket: '100ms-1s' }
-      },
-      'Switch page',
-      'Completed · 0.1–1 s'
-    ],
-    [
-      {
-        name: 'editor.preparation.finished',
-        category: 'document' as const,
-        level: 'error' as const,
-        attributes: {
-          kind: 'document-open',
-          outcome: 'failed',
-          failureCode: 'decode-failed',
-          durationBucket: 'over-30s'
-        }
-      },
-      'Open document',
-      'Failed: decode-failed · > 30 s'
-    ],
-    // An event an older version recorded keeps its own name.
-    [{ name: 'preparation.outcome', attributes: {} }, 'preparation.outcome', null]
-  ])('%#: %o', (fields, label, detail) => {
-    expect(summarize(fields)).toMatchObject({ label, detail })
+      'TypeError: x is null'
+    ])
   })
 
-  test('lists the recorded fields and keeps the stack apart', () => {
-    const summary = summarize({
-      name: 'runtime.error',
-      runId: 'run-1',
-      attributes: {
-        errorName: 'TypeError',
-        message: 'boom',
-        stack: 'TypeError: boom\n  at x',
-        info: null
-      }
-    })
-    expect(summary.fields).toEqual([
-      ['errorName', 'TypeError'],
-      ['message', 'boom'],
-      ['runId', 'run-1']
+  test('a failure tells the most it knows', () => {
+    const label = 'AI chat failed'
+    expect(words('chat.failed', { errorName: 'Error', message: 'Offline' })).toEqual([
+      label,
+      'Error: Offline'
     ])
-    expect(summary.stack).toBe('TypeError: boom\n  at x')
+    expect(words('chat.failed', { errorName: 'Error', errorCode: '5' })).toEqual([label, 'Error'])
+    expect(words('chat.failed', { errorCode: '5' })).toEqual([label, '5'])
+    expect(words('chat.failed')).toEqual([label, null])
   })
+
+  test('an uncaught error is named in its label', () => {
+    const error = { errorName: 'RangeError', message: 'Too deep' }
+    expect(words('runtime.error', error)).toEqual(['Error: RangeError', 'Too deep'])
+  })
+
+  test('a preparation tells how it ended, and about how long it took', () => {
+    const name = 'editor.preparation.finished'
+    const facts = { kind: 'page-switch', durationBucket: 'under-100ms' }
+    expect(words(name, { ...facts, outcome: 'completed' })).toEqual([
+      'Switch page',
+      'Completed, < 100 ms'
+    ])
+    const failed = { ...facts, outcome: 'failed', failureCode: 'read-failed' }
+    expect(words(name, failed)[1]).toBe('Failed after < 100 ms: read-failed')
+    const later = { kind: 'not-yet-known', durationBucket: 'days', outcome: 'cancelled' }
+    expect(words(name, later)).toEqual(['not-yet-known', expect.stringContaining('days')])
+  })
+
+  test('every event Kalka records has a label, even when its facts are gone', () => {
+    for (const name of Object.keys(DIAGNOSTIC_EVENTS)) {
+      expect(row(name).label).not.toBe(name)
+      expect(row(name).label).not.toBe('')
+    }
+  })
+
+  test('one that Kalka no longer records keeps its name', () => {
+    expect(words('sync.finished', { took: 3 })).toEqual(['sync.finished', null])
+    expect(words('toString')).toEqual(['toString', null])
+  })
+})
+
+test('a row unfolds to every fact there is, the stack apart', () => {
+  const facts = { errorName: 'Error', retryable: false, stack: 'Error\n    at x', info: null }
+  const { fields, stack } = row('runtime.error', facts, { runId: 'run', durationMs: 0 })
+  expect(fields).toEqual([
+    ['errorName', 'Error'],
+    ['retryable', 'false'],
+    ['durationMs', '0'],
+    ['runId', 'run']
+  ])
+  expect(stack).toBe('Error\n    at x')
 })

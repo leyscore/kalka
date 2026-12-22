@@ -1,36 +1,25 @@
 import { panelFieldBase, panelFieldState } from '../panel/field'
+import { row } from '../vocabulary'
 
-/** A form field outside the properties panel: the panel's field with a quiet placeholder. */
-const defaultInputBase = [panelFieldBase, 'placeholder:text-muted']
-
+/** What sits inside a field's edges, such as an icon before the text or a button after it. */
 export const inputAdornment = {
-  root: 'relative flex min-w-0 shrink-0 items-center',
-  leading: 'pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted',
-  trailing: 'absolute inset-y-0 right-2 flex items-center gap-1 text-muted'
+  root: [row, 'relative min-w-0 shrink-0'].join(' '),
+  trailing: [row, 'absolute inset-y-0 right-2 gap-1 text-muted'].join(' '),
+  leading: [row, 'pointer-events-none absolute inset-y-0 left-3 text-muted'].join(' ')
 }
 
+/**
+ * A field that is typed in. Text longer than a narrow panel ends in an ellipsis rather than a
+ * cut letter, and digits keep their columns.
+ */
 export default {
-  // A placeholder or value wider than a narrow panel ends in an ellipsis rather than a cut letter.
-  base: 'w-full text-ellipsis tabular-nums',
+  base: [panelFieldBase, 'w-full text-ellipsis tabular-nums'],
   variants: {
-    tone: {
-      default: defaultInputBase,
-      panel: panelFieldBase
-    },
-    size: {
-      xs: 'h-6 px-2 text-[11px]',
-      sm: 'h-7 px-2.5 text-xs',
-      md: 'h-8 px-3 text-xs'
-    },
-    density: {
-      compact: '',
-      comfortable: 'h-12 px-3.5 text-base'
-    },
+    // The panel's own fields leave the placeholder at the text's strength.
+    tone: { default: 'placeholder:text-muted', panel: '' },
+    size: { md: 'h-8 px-3 text-xs', sm: 'h-7 px-2.5 text-xs', xs: 'h-6 px-2 text-2xs' },
+    density: { comfortable: 'h-12 px-3.5 text-base', compact: '' },
     state: panelFieldState
   },
-  defaultVariants: {
-    tone: 'default' as const,
-    size: 'xs' as const,
-    state: 'idle' as const
-  }
+  defaultVariants: { state: 'idle' as const, size: 'xs' as const, tone: 'default' as const }
 }

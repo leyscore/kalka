@@ -9,10 +9,11 @@ import { useI18n } from '@kalka/vue'
 import { useEditorStore } from '@/app/editor/active-store'
 import { focusNodes } from '@/app/editor/selection/focus'
 import { finishedWork } from '@/app/presence/finished'
+import AgentCreature from '@/components/chat/AgentCreature.vue'
 import { agentDoneTheme } from '@/theme/presence/done'
 
 /**
- * A "Fern finished" tag above the top-right corner of each screen an agent finished and the person has not
+ * An outline around, and a "Fern finished" tag above the top-right corner of each screen an agent finished and the person has not
  * looked at yet, in the agent's color. Clicking it selects the screen, which counts
  * as looking at it. A screen with a dev status keeps that badge instead.
  */
@@ -29,8 +30,10 @@ interface Badge {
   id: string
   agent: string
   color: string
+  left: number
   right: number
   top: number
+  height: number
 }
 
 /** Kept while unchanged, so an edit elsewhere in the scene does not re-render the badges. */
@@ -50,8 +53,10 @@ const badges = computed<Badge[]>((previous) => {
             id,
             agent: entry.agentName,
             color: colorToCSS(entry.color),
+            left: origin.x * zoom + panX,
             right: (origin.x + node.width) * zoom + panX,
-            top: origin.y * zoom + panY
+            top: origin.y * zoom + panY,
+            height: node.height * zoom
           }
         ]
       })
@@ -62,6 +67,20 @@ const badges = computed<Badge[]>((previous) => {
 
 <template>
   <div class="pointer-events-none absolute inset-0 overflow-hidden">
+    <span
+      v-for="{ color, height, id, left, right, top } in badges"
+      :key="`outline-${id}`"
+      aria-hidden="true"
+      :class="ui.outline()"
+      data-slot="agent-done-outline"
+      :style="{
+        left: `${left}px`,
+        top: `${top}px`,
+        width: `${right - left}px`,
+        height: `${height}px`,
+        '--agent': color
+      }"
+    />
     <button
       v-for="badge in badges"
       :key="badge.id"
@@ -72,7 +91,7 @@ const badges = computed<Badge[]>((previous) => {
       :style="{ left: `${badge.right}px`, top: `${badge.top}px`, '--agent': badge.color }"
       @click="focusNodes(store, [badge.id])"
     >
-      <icon-hugeicons-checkmark-circle-02 :class="ui.icon()" aria-hidden="true" />
+      <AgentCreature :seed="badge.agent" :class="ui.icon()" />
       <span>{{ ai.inboxFinished({ agent: badge.agent }) }}</span>
     </button>
   </div>

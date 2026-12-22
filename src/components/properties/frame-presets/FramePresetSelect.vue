@@ -4,52 +4,43 @@ import { computed } from 'vue'
 import { useI18n, useSelectionState } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import {
-  findFrameResizePreset,
-  FRAME_RESIZE_PRESET_CATEGORIES,
-  FRAME_RESIZE_PRESETS
-} from '@/app/editor/frame-presets'
+import { FRAME_SIZE_CATEGORIES, presetOfSize } from '@/app/editor/frame-presets'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppGroupedSelect from '@/components/ui/select/AppGroupedSelect.vue'
 
-const store = useEditorStore()
-const { selectedNode } = useSelectionState()
+/** The screen size a frame matches, and the menu that gives it another one. */
 const { panels } = useI18n()
+const { selectedNode: frame } = useSelectionState()
+const store = useEditorStore()
 
-const selectedPreset = computed(() => {
-  const node = selectedNode.value
-  return node ? findFrameResizePreset(node.width, node.height, node.name) : undefined
-})
-const selectedPresetId = computed({
-  get: () => selectedPreset.value?.id ?? 'custom',
-  set: (id: string) => {
-    const node = selectedNode.value
-    const preset = FRAME_RESIZE_PRESETS.find((candidate) => candidate.id === id)
-    if (node?.type === 'FRAME' && preset) store.resizeFrameToPreset(node.id, preset)
-  }
-})
-const groups = computed(() =>
-  FRAME_RESIZE_PRESET_CATEGORIES.map((category) => ({
-    label: panels.value[category.labelKey],
-    items: category.presets.map((preset) => ({ value: preset.id, label: preset.name }))
+/** The value of a frame whose size is no preset's. No preset has this name. */
+const CUSTOM = 'custom'
+const matched = computed(() => frame.value && presetOfSize(frame.value))
+const menu = computed(() =>
+  FRAME_SIZE_CATEGORIES.map(({ labelKey, presets }) => ({
+    label: panels.value[labelKey],
+    items: presets.map(({ name }) => ({ value: name, label: name }))
   }))
 )
-const displayValue = computed(() => selectedPreset.value?.name ?? panels.value.framePresetCustom)
-const selectUI = {
-  content: 'max-h-80',
-  viewport: 'max-h-80'
+
+function resize(chosen: string) {
+  const size = FRAME_SIZE_CATEGORIES.flatMap(({ presets }) => presets).find(
+    ({ name }) => name === chosen
+  )
+  if (size && frame.value?.type === 'FRAME') store.resizeFrameToPreset(frame.value.id, size)
 }
 </script>
 
 <template>
   <PanelSection :label="panels.frame">
     <AppGroupedSelect
-      v-model="selectedPresetId"
       data-property="frame-preset"
       :aria-label="panels.framePreset"
-      :groups="groups"
-      :display-value="displayValue"
-      :ui="selectUI"
+      :display-value="matched?.name ?? panels.framePresetCustom"
+      :groups="menu"
+      :model-value="matched?.name ?? CUSTOM"
+      :ui="{ content: 'max-h-80', viewport: 'max-h-80' }"
+      @update:model-value="resize"
     />
   </PanelSection>
 </template>

@@ -156,14 +156,16 @@ describe('text as outlines', () => {
 
   test('draws a character its font lacks with a fallback that has it', () => {
     const fallbacks = fontManager.getCJKFallbackFamilies()
-    fallbacks.push(HAN)
+    // Other tests may have loaded some.
+    const others = fallbacks.splice(0)
     try {
+      expect(textNodeToOutlineLayout(layer('a你'))).toBeNull()
+      fallbacks.push(HAN)
       const [, han] = layoutOf('a你').glyphs
       const [own] = expectDefined(getGlyphOutlineMetricsSync(HAN, 'Regular', '你', 20))
       expect(han.commands).toEqual(own.commands)
     } finally {
-      fallbacks.splice(fallbacks.indexOf(HAN), 1)
+      fallbacks.splice(0, fallbacks.length, ...others)
     }
-    expect(textNodeToOutlineLayout(layer('a你'))).toBeNull()
   })
 })

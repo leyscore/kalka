@@ -183,6 +183,8 @@
     "kalka/no-app-vue-core-barrel-imports": "error",
     "kalka/no-direct-graph-emitter-subscriptions": "error",
     "kalka/no-direct-graph-nodes": "error",
+    "kalka/no-searching-every-node": "error",
+    "kalka/no-created-without-loaded": "error",
     "kalka/no-on-unmounted-in-composition-roots": "error",
     "kalka/no-composable-state-wrappers": "error",
     "kalka/prefer-vueuse-intervals": "error",
@@ -448,23 +450,6 @@
       }
     },
     {
-      "files": ["**/kiwi/schema-runtime/**", "**/kiwi/src/schema-runtime/**"],
-      "rules": {
-        "typescript/no-explicit-any": "off",
-        "typescript/no-non-null-assertion": "off",
-        "typescript/no-implied-eval": "off",
-        "typescript/prefer-for-of": "off",
-        "typescript/prefer-optional-chain": "off",
-        "typescript/consistent-type-imports": "off",
-        "typescript/no-unnecessary-condition": "off",
-        "import/no-mutable-exports": "off",
-        "complexity": "off",
-        "prefer-const": "off",
-        "eqeqeq": "off",
-        "radix": "off"
-      }
-    },
-    {
       "files": ["packages/cli/src/**", "packages/mcp/src/**"],
       "rules": {
         "no-console": "off"
@@ -505,17 +490,14 @@
       }
     },
     {
-      "files": [
-        "tests/**",
-        "tools/**"
-      ],
+      "files": ["tests/**", "tools/**"],
       "rules": {
         "kalka/no-direct-graph-nodes": "off"
       }
     },
     {
       "files": [
-        "packages/core/src/io/formats/fig/export.ts",
+        "packages/core/src/io/formats/fig/compress.ts",
         "packages/core/src/kiwi/fig/parse/worker.ts"
       ],
       "rules": {

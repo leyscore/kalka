@@ -1,60 +1,30 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { expectPicture, SHAPES_ONLY } from '#tests/helpers/editor/picture'
+import { useEditor } from '#tests/helpers/editor/session'
 
-test('regular partial full and independent corner smoothing', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const smoothingValues = [0, 0.5, 1]
-    for (const [index, cornerSmoothing] of smoothingValues.entries()) {
-      store.graph.createNode('RECTANGLE', pageId, {
-        name: `Corner smoothing ${cornerSmoothing}`,
-        x: 70 + index * 180,
-        y: 90,
-        width: 140,
-        height: 120,
-        cornerRadius: 42,
-        cornerSmoothing,
-        fills: [
-          {
-            type: 'SOLID',
-            color: { r: 0.23, g: 0.51, b: 0.96, a: 1 },
-            visible: true,
-            opacity: 1
-          }
-        ]
-      })
-    }
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-    store.graph.createNode('RECTANGLE', pageId, {
-      name: 'Independent smoothed corners',
-      x: 610,
-      y: 90,
-      width: 160,
-      height: 120,
+test('corners go from round to smooth, together or each with its own radius', async () => {
+  await editor.arrange([
+    ...[0, 0.5, 1].map((cornerSmoothing, index) => ({
+      ...box(`Smooth at ${cornerSmoothing * 100} %`, 140, 120, 70 + index * 180, 90),
+      cornerRadius: 42,
+      cornerSmoothing,
+      fills: [solidPaint(0.23, 0.51, 0.96)]
+    })),
+    {
+      ...box('Four radii', 160, 120, 610, 90),
       independentCorners: true,
+      cornerSmoothing: 1,
       topLeftRadius: 50,
       topRightRadius: 20,
       bottomRightRadius: 50,
       bottomLeftRadius: 8,
-      cornerSmoothing: 1,
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 0.96, g: 0.35, b: 0.12, a: 1 },
-          visible: true,
-          opacity: 1
-        }
-      ]
-    })
-
-    store.clearSelection()
-    store.requestRender()
-  })
-  await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('corner-smoothing-profiles.png')
+      fills: [solidPaint(0.96, 0.35, 0.12)]
+    }
+  ])
+  await expectPicture(editor, 'corner-smoothing-profiles', SHAPES_ONLY)
 })

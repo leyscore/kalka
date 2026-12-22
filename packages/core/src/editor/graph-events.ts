@@ -9,9 +9,10 @@ import type { SkiaRenderer } from '#core/canvas/renderer'
 
 import type { ResponsiveSync } from './responsive-sync'
 
-type EmittedGraphEventName = keyof SceneGraphEvents
+type NodeFields = Partial<SceneNode>
+type FieldName = keyof SceneNode
 
-/** The renderer surface graph events invalidate; tests provide a double of just this. */
+/** What of a renderer graph events make stale; tests provide a double of just this. */
 export type GraphEventRenderer = Pick<
   SkiaRenderer,
   'invalidateVectorPath' | 'invalidateNodePicture'
@@ -24,137 +25,135 @@ type GraphEventOptions = {
   /** Breakpoint artboards follow their primary's edits; see `responsive-sync.ts`. */
   responsive?: ResponsiveSync
   requestRender: () => void
-  emitEditorEvent: <K extends EmittedGraphEventName>(
-    event: K,
-    ...args: Parameters<SceneGraphEvents[K]>
+  emitEditorEvent: <Name extends keyof SceneGraphEvents>(
+    event: Name,
+    ...args: Parameters<SceneGraphEvents[Name]>
   ) => void
 }
 
-const GEOMETRY_CACHE_KEYS = new Set<keyof SceneNode>([
-  'vectorNetwork',
-  'fillGeometry',
-  'strokeGeometry'
-])
-
-const NODE_PICTURE_STABLE_PREVIEW_KEYS = new Set<keyof SceneNode>([...TRANSFORM_FIELDS, 'parentId'])
+/** The fields a layer's cached paths are made from. */
+const PATH_FIELDS = new Set<FieldName>(['vectorNetwork', 'fillGeometry', 'strokeGeometry'])
+/** The fields that only move a layer: while it is dragged, its picture is drawn elsewhere as is. */
+const PLACE_FIELDS = new Set<FieldName>([...TRANSFORM_FIELDS, 'parentId'])
 
 export type RendererInvalidation = {
   geometryCache: boolean
   nodePicture: boolean
 }
 
+/** What a renderer kept of a layer that a change to it makes stale. */
 export function rendererInvalidationForChanges(
-  changes: Partial<SceneNode>,
-  options: { preview: boolean }
+  changes: NodeFields,
+  { preview }: { preview: boolean }
 ): RendererInvalidation {
-  const keys = Object.keys(changes) as (keyof SceneNode)[]
-  const geometryCache = keys.some((key) => GEOMETRY_CACHE_KEYS.has(key))
-  const nodePicture = options.preview
-    ? keys.some((key) => !NODE_PICTURE_STABLE_PREVIEW_KEYS.has(key))
-    : true
-  return { geometryCache, nodePicture }
-}
-
-function invalidateRenderersForChange(
-  renderers: Iterable<GraphEventRenderer>,
-  id: string,
-  changes: Partial<SceneNode>,
-  invalidateNodePicture: boolean
-) {
-  const invalidation = rendererInvalidationForChanges(changes, { preview: !invalidateNodePicture })
-  for (const renderer of renderers) {
-    if (invalidation.geometryCache) renderer.invalidateVectorPath(id)
-    if (invalidation.nodePicture)
-      renderer.invalidateNodePicture(id, Object.keys(changes) as (keyof SceneNode)[])
+  const fields = Object.keys(changes) as FieldName[]
+  return {
+    geometryCache: fields.some((field) => PATH_FIELDS.has(field)),
+    nodePicture: !preview || fields.some((field) => !PLACE_FIELDS.has(field))
   }
 }
 
+/**
+ * Keeps the editor in step with its document: each change to a layer drops what renderers kept
+ * of it, goes on to the editor's own listeners, and has the components and the breakpoints that
+ * follow the layer updated.
+ */
 export function createGraphEventSubscription(options: GraphEventOptions) {
-  let unbindGraphEvents: (() => void) | null = null
-  let batchRenderPending = false
+  const { getGraph, getRenderers, scheduleComponentSync, responsive, emitEditorEvent } = options
+  let unsubscribe: (() => void) | undefined
+  let isRenderQueued = false
 
   /**
    * A layout pass or a page's layers loading updates many layers at once, and each render
    * request bumps reactive versions; the batch asks for one render after it, before the next
    * frame draws.
    */
-  function requestRenderFor(graph: SceneGraph) {
-    if (!graph.isApplyingLayout && !graph.isApplyingImportedState) {
-      options.requestRender()
-      return
-    }
-    if (batchRenderPending) return
-    batchRenderPending = true
+  function requestRender() {
+    const { isApplyingLayout, isApplyingImportedState } = getGraph()
+    if (!isApplyingLayout && !isApplyingImportedState) return options.requestRender()
+    if (isRenderQueued) return
+    isRenderQueued = true
     queueMicrotask(() => {
-      batchRenderPending = false
+      isRenderQueued = false
       options.requestRender()
     })
   }
 
-  function onNodeUpdated(id: string, changes: Partial<SceneNode>, previous: Partial<SceneNode>) {
-    const graph = options.getGraph()
-    invalidateRenderersForChange(options.getRenderers(), id, changes, true)
-    options.emitEditorEvent('node:updated', id, changes, previous)
-    options.responsive?.onUpdated(id, changes, previous)
-    options.scheduleComponentSync(id)
-    requestRenderFor(graph)
-  }
-
-  function onNodePreviewUpdated(id: string, changes: Partial<SceneNode>) {
-    const { nodePicture } = rendererInvalidationForChanges(changes, { preview: true })
-    invalidateRenderersForChange(options.getRenderers(), id, changes, nodePicture)
-    options.emitEditorEvent('node:previewUpdated', id, changes)
-  }
-
-  function onNodeStructureChanged(nodeId: string) {
-    for (const renderer of options.getRenderers()) {
-      renderer.invalidateNodePicture(nodeId)
+  function repaint(id: string, changes: NodeFields, preview: boolean) {
+    const stale = rendererInvalidationForChanges(changes, { preview })
+    const fields = Object.keys(changes) as FieldName[]
+    for (const renderer of getRenderers()) {
+      if (stale.geometryCache) renderer.invalidateVectorPath(id)
+      if (stale.nodePicture) renderer.invalidateNodePicture(id, fields)
     }
-    options.scheduleComponentSync(nodeId)
-    requestRenderFor(options.getGraph())
+  }
+
+  function repaintAll(ids: Iterable<string>) {
+    for (const renderer of getRenderers()) for (const id of ids) renderer.invalidateNodePicture(id)
+  }
+
+  /** A layer came, went or changed place. */
+  function restructured(id: string) {
+    repaintAll([id])
+    scheduleComponentSync(id)
+    requestRender()
   }
 
   function subscribeToGraph() {
-    unbindGraphEvents?.()
-    options.responsive?.indexDocument()
-    unbindGraphEvents = options.getGraph().onNodeEvents({
-      fontsChanged: (family) => options.emitEditorEvent('fonts:changed', family),
-      updated: onNodeUpdated,
-      previewUpdated: onNodePreviewUpdated,
-      styleGaveWay: (id, previous) => options.emitEditorEvent('node:styleGaveWay', id, previous),
+    unsubscribe?.()
+    responsive?.indexDocument()
+    unsubscribe = getGraph().onNodeEvents({
+      fontsChanged: (family) => emitEditorEvent('fonts:changed', family),
+      styleGaveWay: (id, previous) => emitEditorEvent('node:styleGaveWay', id, previous),
+      previewUpdated: (id, changes, previous) => {
+        repaint(id, changes, true)
+        emitEditorEvent('node:previewUpdated', id, changes, previous)
+      },
+      updated: (id, changes, previous) => {
+        repaint(id, changes, false)
+        emitEditorEvent('node:updated', id, changes, previous)
+        responsive?.onUpdated(id, changes, previous)
+        scheduleComponentSync(id)
+        requestRender()
+      },
+      // Layers read from the document's file: nothing is drawn of them yet, and components and
+      // breakpoints follow edits only.
+      loaded: (ids, parentIds) => {
+        emitEditorEvent('nodes:loaded', ids, parentIds)
+        repaintAll(parentIds)
+        requestRender()
+      },
       created: (node) => {
-        options.emitEditorEvent('node:created', node)
-        onNodeStructureChanged(node.id)
-        options.responsive?.onCreated(node)
+        emitEditorEvent('node:created', node)
+        restructured(node.id)
+        responsive?.onCreated(node)
       },
       // A layer that leaves a component, deleted or moved out, changes the component it left;
       // the parent it had finds that component when the sync runs.
       deleted: (id, parentId) => {
-        options.emitEditorEvent('node:deleted', id, parentId)
-        onNodeStructureChanged(id)
-        options.responsive?.onDeleted(id, parentId)
-        if (parentId) options.scheduleComponentSync(parentId)
+        emitEditorEvent('node:deleted', id, parentId)
+        restructured(id)
+        responsive?.onDeleted(id, parentId)
+        if (parentId) scheduleComponentSync(parentId)
       },
-      reparented: (nodeId, oldParentId, newParentId) => {
-        options.emitEditorEvent('node:reparented', nodeId, oldParentId, newParentId)
-        onNodeStructureChanged(nodeId)
-        options.responsive?.onReparented(nodeId, oldParentId, newParentId)
-        if (oldParentId) options.scheduleComponentSync(oldParentId)
+      reparented: (id, from, to) => {
+        emitEditorEvent('node:reparented', id, from, to)
+        restructured(id)
+        responsive?.onReparented(id, from, to)
+        if (from) scheduleComponentSync(from)
       },
-      reordered: (nodeId, parentId, index, previousParentId) => {
-        options.emitEditorEvent('node:reordered', nodeId, parentId, index, previousParentId)
-        onNodeStructureChanged(nodeId)
-        options.responsive?.onReordered(nodeId, parentId, index)
-        if (previousParentId && previousParentId !== parentId) {
-          options.scheduleComponentSync(previousParentId)
-        }
+      reordered: (id, parentId, index, from) => {
+        emitEditorEvent('node:reordered', id, parentId, index, from)
+        restructured(id)
+        responsive?.onReordered(id, parentId, index)
+        if (from && from !== parentId) scheduleComponentSync(from)
       }
     })
   }
 
   function unsubscribeFromGraph() {
-    unbindGraphEvents?.()
-    unbindGraphEvents = null
+    unsubscribe?.()
+    unsubscribe = undefined
   }
 
   return { subscribeToGraph, unsubscribeFromGraph }

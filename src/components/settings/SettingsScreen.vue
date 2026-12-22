@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { tryOnScopeDispose } from '@vueuse/core'
 import { AlertDialogCancel, DialogDescription, DialogTitle } from 'reka-ui'
-import { computed, type Component } from 'vue'
+import { computed, useTemplateRef, type Component } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
@@ -15,6 +15,8 @@ import {
   settingsSection,
   type SettingsSection
 } from '@/app/settings/open'
+import { useSettingsTrail } from '@/app/settings/trail'
+import { homeSidebarCollapsed, toggleHomeSidebar } from '@/app/shell/sidebar/collapsed'
 import ShellFrame from '@/components/shell/ShellFrame.vue'
 import { initialsOf } from '@/components/shell/sidebar'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -27,37 +29,51 @@ import {
 import AppTabsContent from '@/components/ui/tabs/AppTabsContent.vue'
 import AppTabsRoot from '@/components/ui/tabs/AppTabsRoot.vue'
 import { IS_TAURI } from '@/constants'
-import { settingsColumn, settingsShell } from '@/theme/settings/shell'
+import { settingsShell } from '@/theme/settings/shell'
 
 import AccountSettingsPage from './account/AccountSettingsPage.vue'
+import AgentSettingsPage from './agent/AgentSettingsPage.vue'
 import DiagnosticsSettingsPage from './diagnostics/DiagnosticsSettingsPage.vue'
-import GeneralSettingsPanel from './general/GeneralSettingsPanel.vue'
+import DictationSettingsPage from './dictation/DictationSettingsPage.vue'
+import AppearancePage from './general/AppearancePage.vue'
+import EditingPage from './general/EditingPage.vue'
 import { useSettingsSections } from './layout/sections'
+import SettingsBar from './layout/SettingsBar.vue'
 import SettingsSidebar from './layout/SettingsSidebar.vue'
 import MCPWorkspacePanel from './mcp/MCPWorkspacePanel.vue'
 import MediaSettingsPanel from './media/MediaSettingsPanel.vue'
 import AISettingsPage from './models/AISettingsPage.vue'
+import ShortcutsPage from './shortcuts/ShortcutsPage.vue'
+import SkillsPage from './skills/SkillsPage.vue'
 import StorageSettingsPanel from './storage/StorageSettingsPanel.vue'
 import ToolAccessSettingsPanel from './tool-access/ToolAccessSettingsPanel.vue'
+import UpdatesPage from './updates/UpdatesPage.vue'
+import UsageSettingsPage from './usage/UsageSettingsPage.vue'
 
 /**
- * Settings, a page at `/settings/<section>` in the app's shell: the sidebar holds the way back,
- * the person and the sections; the section itself sits on a frosted panel beside it.
+ * Settings, a page at `/settings/<section>` in the app's shell: a bar says where one is, the
+ * sidebar holds the way back, the person and the sections, and the page stands beside it.
  */
 const { settings, common, files } = useI18n()
-const { groups, parent, title, purpose, isListed } = useSettingsSections()
+const { groups, parent, title, isListed } = useSettingsSections()
 const ui = settingsShell()
 
-/** The page of every section; usage has none of its own, it ends the AI one. */
-const PAGES: Record<Exclude<SettingsSection, 'usage'>, Component> = {
-  general: GeneralSettingsPanel,
+const PAGES: Record<SettingsSection, Component> = {
+  server: AccountSettingsPage,
+  appearance: AppearancePage,
+  editing: EditingPage,
+  shortcuts: ShortcutsPage,
   ai: AISettingsPage,
-  diagnostics: DiagnosticsSettingsPage,
+  agent: AgentSettingsPage,
   mcp: MCPWorkspacePanel,
   tools: ToolAccessSettingsPanel,
-  media: MediaSettingsPanel,
+  skills: SkillsPage,
+  dictation: DictationSettingsPage,
+  usage: UsageSettingsPage,
   storage: StorageSettingsPanel,
-  server: AccountSettingsPage
+  media: MediaSettingsPanel,
+  updates: UpdatesPage,
+  diagnostics: DiagnosticsSettingsPage
 }
 
 // An editor with unsaved changes gets a say before anything takes its place.
@@ -66,15 +82,25 @@ tryOnScopeDispose(registerSettingsNavigation(navigation.request))
 const { editing, confirming } = navigation
 
 function show(section: string): void {
-  if (!isListed(section) || section === settingsSection.value) return
+  if (isListed(section)) open(section)
+}
+function open(section: SettingsSection): void {
+  if (section === settingsSection.value) return
   navigation.request(() => {
     settingsSection.value = section
   })
 }
+const trail = useSettingsTrail(settingsSection, open)
 function leave(): void {
   navigation.request(() => {
     settingsOpen.value = false
   })
+}
+
+/** The keyboard starts on the open section; on a phone the sections wait in the drawer. */
+const sidebar = useTemplateRef('sidebar')
+function focusSection(event: Event): void {
+  if (sidebar.value?.focusActive()) event.preventDefault()
 }
 
 const identity = useCollabIdentity()
@@ -97,6 +123,7 @@ const person = computed(() => {
     :open="settingsOpen"
     size="shell"
     data-test-id="app-settings"
+    @open-auto-focus="focusSection"
     @update:open="$event ? (settingsOpen = true) : leave()"
   >
     <DialogTitle class="sr-only">{{ settings.title }}</DialogTitle>
@@ -107,15 +134,36 @@ const person = computed(() => {
       :ui="{ root: 'flex-col' }"
       @update:model-value="show"
     >
-      <ShellFrame :label="settings.title" :menu-label="files.openMenu" :title-bar="IS_TAURI">
+      <ShellFrame
+        :label="settings.title"
+        :menu-label="files.openMenu"
+        joined
+        :collapsed="homeSidebarCollapsed"
+        :title-bar="IS_TAURI"
+      >
+        <template #bar>
+          <SettingsBar
+            :heading="title"
+            :parent="parent"
+            :collapsed="homeSidebarCollapsed"
+            :can-go-back="trail.canGoBack.value"
+            :can-go-forward="trail.canGoForward.value"
+            @fold="toggleHomeSidebar"
+            @back="trail.goBack"
+            @forward="trail.goForward"
+            @open="show"
+          />
+        </template>
         <template #sidebar>
           <SettingsSidebar
+            ref="sidebar"
             :groups="groups"
             :profile="person"
             :label="settings.title"
             :back-label="common.back"
             :can-leave="!editing"
-            :parent="parent"
+            :parent="parent?.value"
+            :collapsed="homeSidebarCollapsed"
             @back="leave"
           />
         </template>
@@ -133,27 +181,14 @@ const person = computed(() => {
           </button>
         </template>
 
-        <div :class="ui.panel()" data-test-id="settings-panel">
-          <header :class="ui.header()">
-            <div :class="settingsColumn">
-              <button
-                v-if="parent"
-                type="button"
-                :class="ui.parent()"
-                data-test-id="settings-parent"
-                @click="show(parent)"
-              >
-                <icon-hugeicons-arrow-left-01 class="size-3.5" aria-hidden="true" />
-                {{ settings.navAgents }}
-              </button>
-              <h1 :class="ui.heading()">{{ title }}</h1>
-              <p :class="ui.description()">{{ purpose }}</p>
-            </div>
-          </header>
-          <AppTabsContent v-for="(page, section) in PAGES" :key="section" :value="section" as-child>
-            <component :is="page" />
-          </AppTabsContent>
+        <div v-if="parent" :class="ui.phoneParent()">
+          <button type="button" :class="ui.pathLink()" @click="show(parent.value)">
+            {{ parent.label }}
+          </button>
         </div>
+        <AppTabsContent v-for="(page, section) in PAGES" :key="section" :value="section" as-child>
+          <component :is="page" />
+        </AppTabsContent>
       </ShellFrame>
     </AppTabsRoot>
   </AppDialogRoot>

@@ -6,7 +6,6 @@
   "recording": "Nagrywanie",
   "recordingHint": "Kliknij warstwę, aby ją pokazać, a potem o niej opowiedz",
   "showing": "Pokazuje {names}",
-  "showingPage": "Pokazuje całą stronę",
   "moments": {
     "one": "{count} moment",
     "few": "{count} momenty",
@@ -26,7 +25,7 @@
   "failedDenied": "Kalka nie może użyć mikrofonu. Zezwól na to w ustawieniach systemu i spróbuj ponownie.",
   "failedNoSpeech": "Nic nie usłyszano. Spróbuj trochę bliżej mikrofonu.",
   "failedModel": "Nie udało się wczytać modelu mowy. Spróbuj ponownie.",
-  "failedUnavailable": "Nic tutaj nie zamieni jeszcze mowy na tekst. Użyj aplikacji na komputer albo połącz OpenAI w Ustawienia › AI i agenci.",
+  "failedUnavailable": "Nic tutaj nie zamieni jeszcze mowy na tekst. Użyj aplikacji na komputer albo połącz OpenAI w Ustawienia › Modele.",
   "failed": "Nagrywanie zostało przerwane. Spróbuj ponownie.",
   "automations": "Automatyzacje",
   "automationsHint": "Gdy ramka zostanie oznaczona jako gotowa, agent zrobi to za ciebie. To, co stworzy, trafia jako szkice obok ramki, nigdy do samej ramki.",

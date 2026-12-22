@@ -1,83 +1,81 @@
 <script setup lang="ts">
-import type { BindingProvider, BindingTarget, BoundEditPolicy } from '@kalka/vue'
-import { BindableValueRoot, NumberFieldInput, NumberFieldRoot, NumberFieldValue } from '@kalka/vue'
+import {
+  BindableValueRoot,
+  NumberFieldInput,
+  NumberFieldRoot,
+  NumberFieldValue,
+  type BindingProvider,
+  type BindingTarget,
+  type BoundEditPolicy
+} from '@kalka/vue'
 
 import VariableBindingPicker from '@/components/properties/binding/VariableBindingPicker.vue'
-import { BindingPill } from '@/components/ui/binding'
+import { BindingPill, useBindingFieldUI } from '@/components/ui/binding'
 
-const {
-  provider,
-  targets,
-  label,
-  policy = 'detach-on-edit',
-  disabled = false,
-  derived = false
-} = defineProps<{
+/** A size in pixels that can follow a variable, put together from the parts of the panel's own. */
+const { layers, name, provider, status } = defineProps<{
+  name: string
   provider: BindingProvider<number>
-  targets: BindingTarget[]
-  label: string
+  /** The layers whose width the field shows. */
+  layers: readonly string[]
   policy?: BoundEditPolicy
-  disabled?: boolean
-  derived?: boolean
+  /** Why the field cannot be edited freely. */
+  status?: 'disabled' | 'derived'
 }>()
+const size = defineModel<number>({ required: true })
 
-const value = defineModel<number>({ required: true })
+const { root } = useBindingFieldUI()
+const targets = layers.map((nodeId): BindingTarget => ({ nodeId, path: 'width' }))
+const flags = { disabled: status === 'disabled', derived: status === 'derived' }
 
-function tooltip(variableName: string, resolvedValue: unknown) {
-  return typeof resolvedValue === 'number' ? `${variableName} · ${resolvedValue}px` : variableName
+/** Dragging anywhere on the field changes its number, except on a button inside it. */
+function scrub(event: PointerEvent, start: (event: PointerEvent) => void) {
+  const onButton = event.target instanceof Element && event.target.closest('button') !== null
+  if (!onButton) start(event)
 }
 </script>
 
 <template>
   <BindableValueRoot
-    v-slot="binding"
-    :provider="provider"
-    :targets="targets"
-    :value="value"
-    :policy="policy"
+    v-slot="{ resolvedValue, state, stateAttrs, variable }"
+    :policy
+    :provider
+    :targets
+    :value="size"
   >
-    <NumberFieldRoot
-      v-slot="{ attrs, editing, actions }"
-      v-model="value"
-      :aria-label="label"
-      :disabled="disabled"
-    >
+    <NumberFieldRoot v-slot="field" v-model="size" :aria-label="name" :disabled="flags.disabled">
       <div
-        v-bind="{ ...attrs, ...binding.stateAttrs }"
-        class="group/binding flex h-6 min-w-0 items-center rounded border border-transparent bg-panel-field text-xs text-surface outline-none hover:bg-panel-field-hover focus-within:border-panel-focus data-[derived]:text-muted"
-        :data-derived="derived ? '' : undefined"
-        @pointerdown="
-          !editing &&
-          !($event.target as HTMLElement)?.closest?.('button') &&
-          actions.startScrub($event)
-        "
+        v-bind="{ ...field.attrs, ...stateAttrs }"
+        :class="[
+          'flex h-6 min-w-0 items-center rounded border border-transparent bg-panel-field text-xs text-surface outline-none tab-within:border-panel-focus hover:bg-panel-field-hover',
+          root,
+          flags.derived && 'text-muted'
+        ]"
+        @pointerdown="!field.editing && scrub($event, field.actions.startScrub)"
       >
         <NumberFieldInput class="min-w-0 flex-1 border-0 bg-transparent px-2 outline-none" />
         <NumberFieldValue class="flex min-w-0 flex-1 items-center overflow-hidden px-1">
-          <template #default="display">
+          <template #default="{ isMixed, value }">
             <BindingPill
-              v-if="binding.state === 'bound' && binding.variable"
-              :label="binding.variable.name"
-              :tooltip="tooltip(binding.variable.name, binding.resolvedValue)"
-              :disabled="disabled"
-              :derived="derived"
+              v-if="variable && state === 'bound'"
+              v-bind="flags"
+              :label="variable.name"
+              :tooltip="`${variable.name}: ${resolvedValue}px`"
             />
-            <span v-else-if="display.isMixed" class="min-w-0 flex-1 truncate px-1 text-muted">
-              Mixed
+            <span v-else :class="['min-w-0 flex-1 truncate px-1', isMixed && 'text-muted']">
+              {{ isMixed ? 'Mixed' : value }}
             </span>
-            <span v-else class="min-w-0 flex-1 truncate px-1">{{ display.value }}</span>
           </template>
         </NumberFieldValue>
         <VariableBindingPicker
-          trigger-label="Apply variable"
-          search-placeholder="Search variables"
-          empty-label="No variables found"
-          detach-label="Detach variable"
+          v-bind="flags"
           create-label="Create number variable"
           create-name-placeholder="Variable name"
           create-submit-label="Create"
-          :disabled="disabled"
-          :derived="derived"
+          detach-label="Detach variable"
+          empty-label="No variables found"
+          search-placeholder="Search variables"
+          trigger-label="Apply variable"
         />
       </div>
     </NumberFieldRoot>

@@ -7,6 +7,38 @@ import type { DesignStyleDeclaration } from '../types'
 const MOVES_PLACED_BOX = /^(?:margin(?:-.*)?|grid-(?:area|column|row)(?:-start|-end)?)$/
 
 /**
+ * The CSS a layer keeps over what its fields write. A `border` its author wrote goes before the
+ * sides the fields write one by one, as after them it would make them all the same again.
+ */
+function keptOver(
+  written: DesignStyleDeclaration,
+  kept: DesignStyleDeclaration
+): DesignStyleDeclaration {
+  const { border, ...rest } = kept
+  if (!('border' in kept && 'border-left-width' in written)) return { ...written, ...kept }
+  return { border, ...written, ...rest }
+}
+
+/**
+ * A layer's size counts its padding and border, as `border-box` does. Under a kept `content-box`
+ * they would be added to it on every read of the layout, and the layer would grow without end.
+ */
+function sizedByBorderBox(
+  kept: DesignStyleDeclaration,
+  written: DesignStyleDeclaration,
+  layer: SceneNode
+): DesignStyleDeclaration {
+  if (kept['box-sizing'] !== 'content-box') return keptOver(written, kept)
+  const style: DesignStyleDeclaration = {
+    ...keptOver(written, kept),
+    'box-sizing': 'border-box'
+  }
+  for (const side of ['width', 'height'] as const)
+    if (kept[side]?.endsWith('px')) style[side] = `${layer[side]}px`
+  return style
+}
+
+/**
  * A layer's CSS: its fields as the shared mapping writes them, under the CSS it keeps itself.
  *
  * A layer placed by its x and y is there already, margin and grid cell counted in. Were either
@@ -14,7 +46,7 @@ const MOVES_PLACED_BOX = /^(?:margin(?:-.*)?|grid-(?:area|column|row)(?:-start|-
  * cell; reading that layout back would then move it further each time.
  */
 export function layerStyle(layer: SceneNode, context: WriteContext): DesignStyleDeclaration {
-  const style = { ...writeLayerStyle(layer, context), ...layer.style }
+  const style = sizedByBorderBox(layer.style, writeLayerStyle(layer, context), layer)
   const outOfFlow = style.position === 'absolute' || style.position === 'fixed'
   if (!outOfFlow || !('left' in style || 'top' in style)) return style
   return Object.fromEntries(

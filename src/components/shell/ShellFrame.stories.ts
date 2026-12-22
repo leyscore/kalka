@@ -34,13 +34,30 @@ const meta = {
         </ShellFrame>
       </div>`
   })
-} satisfies Meta<{ label: string; menuLabel: string }>
+} satisfies Meta<{ label: string; menuLabel: string; joined?: boolean }>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 /** A desktop window: the sidebar beside the page. */
 export const Desktop: Story = {}
+
+/** Settings: the sidebar and the page as one panel, under a bar that says where one is. */
+export const Joined: Story = {
+  args: { joined: true },
+  render: (args) => ({
+    components: { ShellFrame },
+    setup: () => ({ args }),
+    template: `
+      <div class="relative isolate flex h-[640px] w-full overflow-hidden rounded-2xl [transform:translateZ(0)]">
+        <ShellFrame v-bind="args">
+          <template #bar><span class="text-sm text-surface">Settings / Agent</span></template>
+          <template #sidebar><p class="m-0 p-4 text-sm text-surface">Sections</p></template>
+          <h1 class="m-0 p-10 font-display text-2xl font-semibold text-surface">Agent</h1>
+        </ShellFrame>
+      </div>`
+  })
+}
 
 /** A phone: the sidebar behind the menu button. */
 export const Phone: Story = {

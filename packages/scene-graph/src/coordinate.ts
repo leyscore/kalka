@@ -1,291 +1,196 @@
+import { degToRad, Extent, radToDeg, turningPoint } from './geometry'
 import type { SceneGraph, SceneNode } from './index'
 import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
-import type { Rect, Vector } from './primitives'
+import type { Rect, Size, Vector } from './primitives'
 
-export function getWorldMatrix(node: SceneNode, graph: Pick<SceneGraph, 'getNode'>): Mat3 {
-  const chain: SceneNode[] = []
-  let current: SceneNode | undefined = node
+type LayerReader = Pick<SceneGraph, 'getNode'>
 
-  while (current) {
-    chain.unshift(current)
-    if (!current.parentId) break
-    current = graph.getNode(current.parentId)
-  }
+const ORIGIN: Vector = { x: 0, y: 0 }
 
-  let matrix = Matrix.identity()
-
-  for (const n of chain) {
-    const local = getNodeLocalMatrix(n)
-    matrix = Matrix.multiply(matrix, local)
-  }
-
-  return matrix
+function parentOf(node: SceneNode, graph: LayerReader): SceneNode | undefined {
+  return node.parentId ? graph.getNode(node.parentId) : undefined
 }
 
-/** Axis-aligned box around interleaved `x, y` points; empty input gives an empty box at the origin. */
-function boundsOfPoints(points: readonly number[]): Rect {
-  if (points.length === 0) return { x: 0, y: 0, width: 0, height: 0 }
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (let i = 0; i < points.length; i += 2) {
-    minX = Math.min(minX, points[i])
-    minY = Math.min(minY, points[i + 1])
-    maxX = Math.max(maxX, points[i])
-    maxY = Math.max(maxY, points[i + 1])
-  }
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+/**
+ * Maps a layer's own axes into its parent's: turned about its origin, mirrored within its box, then
+ * moved to `position`. A renderer that places the layer itself passes a zero position.
+ */
+export function getNodeLocalMatrix(node: SceneNode, position: Vector = node): Mat3 {
+  const { width, height, rotation, flipX, flipY } = node
+  const mirrorX = flipX ? -1 : 1
+  const mirrorY = flipY ? -1 : 1
+  // Mirrored within its box, a layer starts from the box's far side.
+  const x = flipX ? position.x + width : position.x
+  const y = flipY ? position.y + height : position.y
+  if (!rotation) return [mirrorX, 0, x, 0, mirrorY, y, 0, 0, 1]
+
+  const pivot = turningPoint(node)
+  const [xx, yx, dx, xy, yy, dy] = Matrix.rotated(degToRad(rotation), pivot.x, pivot.y)
+  return [
+    mirrorX * xx,
+    mirrorX * yx,
+    mirrorX * dx + x,
+    mirrorY * xy,
+    mirrorY * yy,
+    mirrorY * dy + y,
+    0,
+    0,
+    1
+  ]
 }
 
-function cornersOf(node: Pick<SceneNode, 'width' | 'height'>): number[] {
-  return [0, 0, node.width, 0, node.width, node.height, 0, node.height]
+/** Maps a layer's own axes onto the canvas, through every layer it sits in. */
+export function getWorldMatrix(node: SceneNode, graph: LayerReader): Mat3 {
+  const parent = parentOf(node, graph)
+  const outer = parent ? getWorldMatrix(parent, graph) : Matrix.identity()
+  return Matrix.multiply(outer, getNodeLocalMatrix(node))
 }
 
-export function getAxisAlignedWorldBounds(node: SceneNode, graph: Pick<SceneGraph, 'getNode'>) {
-  return getAxisAlignedBoundsThrough(getWorldMatrix(node, graph), node)
-}
-
-/** Axis-aligned box of the node's bounds mapped through `matrix`, such as its world matrix. */
-export function getAxisAlignedBoundsThrough(
-  matrix: Mat3,
-  node: Pick<SceneNode, 'width' | 'height'>
-): Rect {
-  return boundsOfPoints(Matrix.mapPoints(matrix, cornersOf(node)))
-}
-
-/** World matrix of a parent; the document root and a missing parent are the identity. */
+/** The world matrix of a parent. The document root and a missing parent add nothing. */
 export function getParentWorldMatrix(
   parent: SceneNode | undefined,
   graph: Pick<SceneGraph, 'getNode' | 'rootId'>
 ): Mat3 {
-  if (!parent || parent.id === graph.rootId) return Matrix.identity()
-  return getWorldMatrix(parent, graph)
+  const atRoot = !parent || parent.id === graph.rootId
+  return atRoot ? Matrix.identity() : getWorldMatrix(parent, graph)
 }
 
 /**
- * Axis-aligned box of `nodes` in `parentId`'s own axes: where a group, frame, or boolean operation
- * made from them sits. Each node's corners are mapped through the parent's inverse world matrix,
- * so a rotated or flipped parent gets a box in its own axes and the nodes keep their drawn places
- * once they move into the container.
+ * Maps a layer's parent space into its container's, through the groups and booleans around it,
+ * which set no space of their own. Figma's plugin API gives the `x`, `y` and `relativeTransform`
+ * of their children in the container's space.
+ */
+export function getParentToContainerMatrix(node: SceneNode, graph: LayerReader): Mat3 {
+  let toContainer = Matrix.identity()
+  let parent = parentOf(node, graph)
+  while (parent && FITTED_CONTAINER_TYPES.has(parent.type)) {
+    toContainer = Matrix.multiply(getNodeLocalMatrix(parent), toContainer)
+    parent = parentOf(parent, graph)
+  }
+  return toContainer
+}
+
+export function isTranslationOnly([xx, yx, , xy, yy]: Mat3): boolean {
+  return xx === 1 && yy === 1 && yx === 0 && xy === 0
+}
+
+function addCorners(extent: Extent, matrix: Mat3, { width, height }: Size): void {
+  for (const corner of [ORIGIN, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }]) {
+    const { x, y } = Matrix.mapPoint(matrix, corner)
+    extent.addPoint(x, y)
+  }
+}
+
+/** The upright box around a layer's own box, once mapped through `matrix`. */
+export function getAxisAlignedBoundsThrough(matrix: Mat3, size: Size): Rect {
+  const extent = new Extent()
+  addCorners(extent, matrix, size)
+  return extent.toRect()
+}
+
+export function getAxisAlignedWorldBounds(node: SceneNode, graph: LayerReader): Rect {
+  return getAxisAlignedBoundsThrough(getWorldMatrix(node, graph), node)
+}
+
+/** The upright box around a layer, in its parent's axes. */
+export function getNodeWorldBounds(node: SceneNode): Rect {
+  return getAxisAlignedBoundsThrough(getNodeLocalMatrix(node), node)
+}
+
+/**
+ * The box around the layers in the axes of `parentId`, where a group, frame or boolean made from
+ * them goes. In a turned or mirrored parent the box follows the parent, so the layers stay where
+ * they are drawn once inside it.
  */
 export function getAxisAlignedBoundsInParent(
   nodes: readonly SceneNode[],
   parentId: string,
   graph: Pick<SceneGraph, 'getNode' | 'rootId'>
 ): Rect {
-  const toParent =
-    Matrix.invert(getParentWorldMatrix(graph.getNode(parentId), graph)) ?? Matrix.identity()
-  const points = nodes.flatMap((node) =>
-    Matrix.mapPoints(Matrix.multiply(toParent, getWorldMatrix(node, graph)), cornersOf(node))
-  )
-  return boundsOfPoints(points)
+  const parentWorld = getParentWorldMatrix(graph.getNode(parentId), graph)
+  const toParent = Matrix.invert(parentWorld) ?? Matrix.identity()
+  const extent = new Extent()
+  for (const node of nodes) {
+    addCorners(extent, Matrix.multiply(toParent, getWorldMatrix(node, graph)), node)
+  }
+  return extent.toRect()
 }
 
-export function getAbsolutePosition(node: SceneNode, graph: SceneGraph): Vector {
-  const matrix = getWorldMatrix(node, graph)
-  const p = Matrix.mapPoints(matrix, [0, 0])
+/** Where a layer's own top left corner lands on the canvas. */
+export function getAbsolutePosition(node: SceneNode, graph: LayerReader): Vector {
+  return Matrix.mapPoint(getWorldMatrix(node, graph), ORIGIN)
+}
 
+/** A layer on the canvas: its corner, its center, its turn and the upright box around it. */
+export function getAbsolutePositionFull(node: SceneNode, graph: LayerReader) {
+  const world = getWorldMatrix(node, graph)
+  const box = getAxisAlignedBoundsThrough(world, node)
+  const center = Matrix.mapPoint(world, { x: node.width / 2, y: node.height / 2 })
+  const [xx, yx, , xy, yy] = world
+  const isMirrored = xx * yy - yx * xy < 0
+  const turn = Math.atan2(xy, xx)
   return {
-    x: p[0],
-    y: p[1]
+    ...Matrix.mapPoint(world, ORIGIN),
+    boundX: box.x,
+    boundY: box.y,
+    width: box.width,
+    height: box.height,
+    rotation: (isMirrored ? -turn : turn) * radToDeg(1),
+    centerX: center.x,
+    centerY: center.y
   }
-}
-export function getAbsoluteRotation(node: SceneNode, graph: SceneGraph): number {
-  const matrix = getWorldMatrix(node, graph)
-  const a = matrix[0]
-  const b = matrix[1]
-  const angle = Math.atan2(b, a)
-  let deg = (angle * 180) / Math.PI
-  deg = (deg + 360) % 360
-
-  return deg
-}
-
-export function getAbsolutePositionFull(node: SceneNode, graph: SceneGraph) {
-  const matrix = getWorldMatrix(node, graph)
-
-  const origin = Matrix.mapPoints(matrix, [0, 0])
-  const x = origin[0]
-  const y = origin[1]
-
-  const pts = Matrix.mapPoints(matrix, [
-    0,
-    0,
-    node.width,
-    0,
-    node.width,
-    node.height,
-    0,
-    node.height
-  ])
-
-  const [x1, y1, x2, y2, x3, y3, x4, y4] = pts
-
-  const minX = Math.min(x1, x2, x3, x4)
-  const maxX = Math.max(x1, x2, x3, x4)
-  const minY = Math.min(y1, y2, y3, y4)
-  const maxY = Math.max(y1, y2, y3, y4)
-
-  const width = maxX - minX
-  const height = maxY - minY
-
-  let angle = Math.atan2(matrix[3], matrix[0])
-
-  const det = matrix[0] * matrix[4] - matrix[1] * matrix[3]
-  if (det < 0) {
-    angle = -angle
-  }
-
-  const rotation = angle * (180 / Math.PI)
-
-  const center = Matrix.mapPoints(matrix, [node.width / 2, node.height / 2])
-
-  const centerX = center[0]
-  const centerY = center[1]
-
-  return {
-    x,
-    y,
-
-    // AABB
-    boundX: minX,
-    boundY: minY,
-    width,
-    height,
-
-    rotation,
-
-    centerX,
-    centerY
-  }
-}
-/** Lines retain their origin pivot; other shapes rotate around their center. */
-export function getNodeRotationOrigin(node: SceneNode): Vector {
-  return node.type === 'LINE' ? { x: 0, y: 0 } : { x: node.width / 2, y: node.height / 2 }
-}
-
-/** Position can be applied separately by renderers before setting up local opacity layers. */
-export function getNodeLocalMatrix(n: SceneNode, position: Vector = n) {
-  let matrix = Matrix.translated(position.x, position.y)
-  if (n.flipX || n.flipY) {
-    matrix = Matrix.multiply(
-      matrix,
-      Matrix.scaled(n.flipX ? -1 : 1, n.flipY ? -1 : 1, n.width / 2, n.height / 2)
-    )
-  }
-  if (n.rotation) {
-    const pivot = getNodeRotationOrigin(n)
-    matrix = Matrix.multiply(matrix, Matrix.rotated((n.rotation * Math.PI) / 180, pivot.x, pivot.y))
-  }
-  return matrix
-}
-export function getNodeWorldBounds(node: SceneNode) {
-  return boundsOfPoints(Matrix.mapPoints(getNodeLocalMatrix(node), cornersOf(node)))
 }
 
 /**
- * World-space positions of the 8 selection handles. `localRect` overrides the
- * node-local box the handles sit on — text-on-path draws its handles on the
- * glyph-fitted path box, not node bounds, so its hit-test must pass that box
- * or the visible handles are ~25px off and unclickable. Defaults to full node
- * bounds.
+ * Where a layer's eight resize handles are on the canvas. They sit on the layer's box, or on
+ * `box` in its own axes: text on a path is drawn with handles around its letters.
  */
 export function getWorldHandles(
   node: SceneNode,
-  graph: Pick<SceneGraph, 'getNode'>,
-  localRect?: Rect
+  graph: LayerReader,
+  { x: left, y: top, width, height }: Rect = { ...ORIGIN, width: node.width, height: node.height }
 ) {
-  const matrix = getWorldMatrix(node, graph)
-
-  const x0 = localRect?.x ?? 0
-  const y0 = localRect?.y ?? 0
-  const w = localRect?.width ?? node.width
-  const h = localRect?.height ?? node.height
-  const mx = x0 + w / 2
-  const my = y0 + h / 2
-  const x1 = x0 + w
-  const y1 = y0 + h
-
-  const localPts = [
-    x0,
-    y0, // nw
-    mx,
-    y0, // n
-    x1,
-    y0, // ne
-    x1,
-    my, // e
-    x1,
-    y1, // se
-    mx,
-    y1, // s
-    x0,
-    y1, // sw
-    x0,
-    my // w
-  ]
-
-  const pts = Matrix.mapPoints(matrix, localPts)
-
+  const world = getWorldMatrix(node, graph)
+  const at = (x: number, y: number) => Matrix.mapPoint(world, { x, y })
+  const middle = left + width / 2
+  const center = top + height / 2
+  const right = left + width
+  const bottom = top + height
   return {
-    nw: { x: pts[0], y: pts[1] },
-    n: { x: pts[2], y: pts[3] },
-    ne: { x: pts[4], y: pts[5] },
-    e: { x: pts[6], y: pts[7] },
-    se: { x: pts[8], y: pts[9] },
-    s: { x: pts[10], y: pts[11] },
-    sw: { x: pts[12], y: pts[13] },
-    w: { x: pts[14], y: pts[15] }
+    nw: at(left, top),
+    n: at(middle, top),
+    ne: at(right, top),
+    e: at(right, center),
+    se: at(right, bottom),
+    s: at(middle, bottom),
+    sw: at(left, bottom),
+    w: at(left, center)
   }
 }
 
-type LocalTransform = Pick<SceneNode, 'x' | 'y' | 'rotation' | 'flipX' | 'flipY'>
-
 /**
- * Local transform that draws `node` with the given world matrix once it sits under a parent
- * whose world matrix is `parentWorld`. Keeps the node's own `flipX` when the matrix allows it.
+ * The place, turn and flips that draw a layer with the given world matrix under a parent whose own
+ * is `parentWorld`, or null when that parent has no inverse. The layer keeps its horizontal flip:
+ * a mirrored result is told by the vertical one.
  */
 export function localTransformFromWorld(
   node: SceneNode,
   world: Mat3,
   parentWorld: Mat3
-): LocalTransform | null {
-  const parentInverse = Matrix.invert(parentWorld)
-  if (!parentInverse) return null
-  const local = Matrix.multiply(parentInverse, world)
-  const [a, b, , c, d] = local
-  const sx = node.flipX ? -1 : 1
-  const sy = a * d - b * c < 0 ? -sx : sx
-  let rotation = (Math.atan2(sy * c, sx * a) * 180) / Math.PI
-  if (Math.abs(rotation) < 1e-9) rotation = 0
-  const transform = { rotation, flipX: sx < 0, flipY: sy < 0 }
-  const origin = getNodeLocalMatrix({ ...node, ...transform }, { x: 0, y: 0 })
-  return { ...transform, x: local[2] - origin[2], y: local[5] - origin[5] }
-}
-
-export function isTranslationOnly(matrix: Mat3): boolean {
-  return matrix[0] === 1 && matrix[1] === 0 && matrix[3] === 0 && matrix[4] === 1
-}
-
-/**
- * Maps a node's parent space into its container's: through the groups and booleans around it,
- * which set no coordinate space of their own. Figma's plugin API reports `x`, `y`, and
- * `relativeTransform` of their children in the container's space. The identity when the parent is
- * not a group.
- */
-export function getParentToContainerMatrix(
-  node: SceneNode,
-  graph: Pick<SceneGraph, 'getNode'>
-): Mat3 {
-  let matrix = Matrix.identity()
-  for (
-    let parent = node.parentId ? graph.getNode(node.parentId) : undefined;
-    parent && FITTED_CONTAINER_TYPES.has(parent.type);
-    parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
-  ) {
-    matrix = Matrix.multiply(getNodeLocalMatrix(parent), matrix)
+): Pick<SceneNode, 'x' | 'y' | 'rotation' | 'flipX' | 'flipY'> | null {
+  const toParent = Matrix.invert(parentWorld)
+  if (!toParent) return null
+  const [xx, yx, x, xy, yy, y] = Matrix.multiply(toParent, world)
+  const mirrorX = node.flipX ? -1 : 1
+  const mirrorY = xx * yy - yx * xy < 0 ? -mirrorX : mirrorX
+  const degrees = radToDeg(Math.atan2(mirrorY * xy, mirrorX * xx))
+  const turned = {
+    // What is left of an upright layer after two matrix products.
+    rotation: Math.abs(degrees) < 1e-9 ? 0 : degrees,
+    flipX: mirrorX < 0,
+    flipY: mirrorY < 0
   }
-  return matrix
+  const [, , startX, , , startY] = getNodeLocalMatrix({ ...node, ...turned }, ORIGIN)
+  return { ...turned, x: x - startX, y: y - startY }
 }

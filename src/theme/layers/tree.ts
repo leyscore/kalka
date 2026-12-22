@@ -22,10 +22,8 @@ export const layerRow = tv({
     root: [
       'group/row relative flex w-full items-center gap-[7px] rounded-md pr-1.5 text-left text-xs',
       'cursor-pointer text-subtle transition-colors duration-150',
-      'data-selected:bg-row-selected data-selected:font-semibold',
-      'data-selected:not-data-[drop-position=child]:text-row-selected-text',
-      // Softer once the tree loses the focus.
-      'data-selected:not-data-focused:bg-row-selected/70',
+      'data-selected:bg-accent data-selected:font-medium',
+      'data-selected:not-data-[drop-position=child]:text-white',
       // Takes in the layer being dragged.
       'data-[drop-position=child]:text-surface',
       'data-[drop-position=child]:not-data-selected:bg-row-selected/60',
@@ -40,11 +38,12 @@ export const layerRow = tv({
     leaf: 'w-4 shrink-0',
     // Icons recede until their row is selected, except those that tell a component or a slot.
     icon: [
-      'size-[13px] shrink-0 text-faint group-data-selected/row:not-data-kind:text-inherit',
-      'data-[kind=component]:text-component data-[kind=slot]:text-slot',
+      'size-[13px] shrink-0 text-faint group-data-selected/row:text-inherit',
+      'group-not-data-selected/row:data-[kind=component]:text-component',
+      'group-not-data-selected/row:data-[kind=slot]:text-slot',
       'group-data-selected/row:group-data-hidden/row:opacity-50'
     ],
-    name: 'min-w-0 flex-1 truncate data-[kind=slot]:text-slot',
+    name: 'min-w-0 flex-1 truncate group-not-data-selected/row:data-[kind=slot]:text-slot',
     actions: [
       // Out of sight they take no room, so a narrow panel spends its width on the name.
       'hidden shrink-0 items-center gap-0.5 data-persistent:flex',
@@ -78,7 +77,7 @@ export const layerRenameRow = tv({
 /** The class or tag a layer has in the page's HTML, beside its name. */
 export const layerElementMark = tv({
   base: [
-    'max-w-[45%] shrink-0 truncate rounded bg-track px-1 font-mono text-[10px] leading-4 font-normal',
-    'text-faint data-[kind=class]:text-link group-data-selected/row:text-current'
+    'max-w-[45%] shrink-0 truncate font-mono text-3xs leading-4 font-normal',
+    'text-muted group-data-selected/row:text-current'
   ]
 })

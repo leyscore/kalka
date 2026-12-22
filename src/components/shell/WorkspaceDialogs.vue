@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AboutDialog from '@/components/about/AboutDialog.vue'
+import AutomaticAgentCard from '@/components/agents/AutomaticAgentCard.vue'
 import DataFillDialog from '@/components/canvas/DataFillDialog.vue'
 import CommandPalette from '@/components/commands/CommandPalette.vue'
 import FrameAutomationsDialog from '@/components/handoff/FrameAutomationsDialog.vue'
@@ -27,6 +28,7 @@ import { IS_TAURI } from '@/constants'
   <SimplifyVectorDialog />
   <DataFillDialog />
   <FrameAutomationsDialog />
+  <AutomaticAgentCard />
   <FlowMapDialog />
   <AccountSwitchDialog />
   <AboutDialog v-if="!IS_TAURI" />

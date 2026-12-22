@@ -13,11 +13,19 @@ import { defineTool, RUN } from '#core/tools/schema'
 import { analysisLimitInput } from './input'
 
 export interface ColorUsageEntry {
-  hex: string
-  color: Color
+  /** How many paints use the color. */
   count: number
+  color: Color
+  hex: string
   /** The first variable found behind this color; null when every use writes the color out. */
   variableName: string | null
+}
+
+/** Colors close enough to be one, and the one of them to keep. */
+export interface ColorCluster {
+  colors: ColorUsageEntry[]
+  suggestedHex: string
+  totalCount: number
 }
 
 /** The colors a layer shows as solid fills and as strokes, each with the variable behind it. */
@@ -57,8 +65,11 @@ function palette(graph: SceneGraph, layers: readonly SceneNode[]): ColorUsageEnt
  * Groups of colors close enough to be one, for those no variable names. The most used color left
  * gathers those within `threshold` of it, so it is also the one to keep.
  */
-function similarColors(colors: readonly ColorUsageEntry[], threshold: number) {
-  const clusters = []
+export function similarColors(
+  colors: readonly ColorUsageEntry[],
+  threshold: number
+): ColorCluster[] {
+  const clusters: ColorCluster[] = []
   let left = colors.filter((entry) => !entry.variableName)
   while (left.length > 0) {
     const [kept, ...others] = left
@@ -70,9 +81,9 @@ function similarColors(colors: readonly ColorUsageEntry[], threshold: number) {
     if (near.length === 0) continue
     const merged = [kept, ...near]
     clusters.push({
-      colors: merged.map(({ hex }) => hex),
-      totalCount: sumBy(merged, ({ count }) => count),
-      suggestedHex: kept.hex
+      colors: merged,
+      suggestedHex: kept.hex,
+      totalCount: sumBy(merged, ({ count }) => count)
     })
   }
   return orderBy(clusters, [(cluster) => cluster.colors.length], ['desc'])
@@ -81,12 +92,16 @@ function similarColors(colors: readonly ColorUsageEntry[], threshold: number) {
 export const analyzeColors = defineTool({
   name: 'analyze_colors',
   description:
-    'Analyze color palette usage across the current page. Shows frequency, variable bindings, and optionally clusters similar colors.',
+    'List the colors the current page uses, most used first, with the variable behind each. Can also group colors so close that one would do.',
   execution: RUN.read,
   input: v.strictObject({
     limit: analysisLimitInput,
-    show_similar: v.optional(flag('Include similar-color clusters for potential merging')),
-    threshold: v.optional(number('Distance threshold for clustering (0-50, default: 15)'))
+    show_similar: v.optional(
+      flag('Also return groups of nearly equal colors, with the one to keep')
+    ),
+    threshold: v.optional(
+      number('How far apart colors of a group may be, from 0 to 50 (default: 15)')
+    )
   }),
   execute(figma, { limit, show_similar: showSimilar, threshold = 15 }) {
     const layers = pageLayers(figma)
@@ -97,7 +112,13 @@ export const analyzeColors = defineTool({
       colors: colors
         .slice(0, limit)
         .map(({ hex, count, variableName }) => ({ hex, count, variableName })),
-      ...(showSimilar && { similarClusters: similarColors(colors, threshold) })
+      ...(showSimilar && {
+        similarClusters: similarColors(colors, threshold).map((cluster) => ({
+          colors: cluster.colors.map(({ hex }) => hex),
+          totalCount: cluster.totalCount,
+          suggestedHex: cluster.suggestedHex
+        }))
+      })
     }
   }
 })

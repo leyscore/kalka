@@ -1,5 +1,5 @@
 import { iconToSVG } from '@iconify/utils'
-import { DOMImplementation, type Document as XMLDocument, type Element } from '@xmldom/xmldom'
+import { DOMImplementation, type Element } from '@xmldom/xmldom'
 import svgpath from 'svgpath'
 
 import { parseSVGPath } from '@kalka/scene-graph/parse-path'
@@ -7,389 +7,112 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { parseSVGFragment } from '#core/io/formats/svg/document'
 
-import {
-  combinedTransform,
-  DEFAULT_PRESENTATION,
-  isElement,
-  normalizeSVGPaint,
-  num,
-  opacityValue,
-  presentationFor
-} from './svg/presentation'
-import { elementLayer, type Scope, type Traversal } from './svg/scope'
-import { textInfo } from './svg/text'
-import type {
-  IconData,
-  IconifyIconEntry,
-  IconPathInfo,
-  SVGClipPathRegion,
-  SVGElementLayer,
-  SVGTextInfo
-} from './types'
-
-interface SVGElementInput {
-  type: string
-  props: Readonly<Record<string, unknown>>
-  children: readonly (SVGElementInput | string)[]
-}
+import { readSVG } from './svg/reader'
+import { paintIn } from './svg/style'
+import type { IconData, IconifyIconEntry, IconPath, IconPathInfo, SVGContent } from './types'
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
-const JSX_ATTRIBUTE_NAMES: Readonly<Record<string, string>> = {
-  className: 'class',
-  fillRule: 'fill-rule',
-  strokeLinecap: 'stroke-linecap',
-  strokeLinejoin: 'stroke-linejoin',
-  strokeWidth: 'stroke-width',
-  xlinkHref: 'xlink:href'
+
+/** JSX props whose SVG attribute has another name. */
+const ATTRIBUTE_OF_PROP = new Map([
+  ['className', 'class'],
+  ['xlinkHref', 'xlink:href'],
+  ['fillRule', 'fill-rule'],
+  ['strokeWidth', 'stroke-width'],
+  ['strokeLinecap', 'stroke-linecap'],
+  ['strokeLinejoin', 'stroke-linejoin']
+])
+
+/** An SVG element as JSX makes it. */
+interface JSXElement {
+  type: string
+  props: Readonly<Record<string, unknown>>
+  children: readonly (JSXElement | string)[]
 }
 
-const SHAPE_NAMES = new Set(['path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline'])
-const NON_RENDERED_CONTAINERS = new Set(['defs', 'clipPath', 'mask', 'symbol'])
-
-function circleToD(element: Element): string | null {
-  const cx = num(element, 'cx')
-  const cy = num(element, 'cy')
-  const r = num(element, 'r')
-  return r > 0
-    ? `M${cx - r},${cy}A${r},${r},0,1,0,${cx + r},${cy}A${r},${r},0,1,0,${cx - r},${cy}Z`
-    : null
+/** The shapes and text of SVG markup, a whole document or the inside of one. */
+export function extractSVGContent(markup: string): SVGContent {
+  const root = parseSVGFragment(markup)?.documentElement
+  return root ? readSVG(root) : { paths: [], texts: [] }
 }
 
-function ellipseToD(element: Element): string | null {
-  const cx = num(element, 'cx')
-  const cy = num(element, 'cy')
-  const rx = num(element, 'rx')
-  const ry = num(element, 'ry')
-  return rx > 0 && ry > 0
-    ? `M${cx - rx},${cy}A${rx},${ry},0,1,0,${cx + rx},${cy}A${rx},${ry},0,1,0,${cx - rx},${cy}Z`
-    : null
+export function extractPaths(markup: string): IconPathInfo[] {
+  return extractSVGContent(markup).paths
 }
 
-function rectToD(element: Element): string | null {
-  const x = num(element, 'x')
-  const y = num(element, 'y')
-  const width = num(element, 'width')
-  const height = num(element, 'height')
-  if (width <= 0 || height <= 0) return null
-  const rx = Math.min(num(element, 'rx'), width / 2)
-  const ry = Math.min(num(element, 'ry', rx), height / 2)
-  if (rx > 0 || ry > 0) {
-    const arcX = rx || ry
-    const arcY = ry || rx
-    return `M${x + arcX},${y}H${x + width - arcX}A${arcX},${arcY},0,0,1,${x + width},${y + arcY}V${y + height - arcY}A${arcX},${arcY},0,0,1,${x + width - arcX},${y + height}H${x + arcX}A${arcX},${arcY},0,0,1,${x},${y + height - arcY}V${y + arcY}A${arcX},${arcY},0,0,1,${x + arcX},${y}Z`
-  }
-  return `M${x},${y}H${x + width}V${y + height}H${x}Z`
-}
-
-function pointsToD(element: Element, close: boolean): string | null {
-  const points = element.getAttribute('points')
-  if (!points) return null
-  const values = points
-    .trim()
-    .split(/[\s,]+/)
-    .map(Number)
-  if (values.length < 4 || values.length % 2 !== 0) return null
-  let path = `M${values[0]},${values[1]}`
-  for (let index = 2; index < values.length; index += 2) {
-    path += `L${values[index]},${values[index + 1]}`
-  }
-  return close ? `${path}Z` : path
-}
-
-function shapeToD(tagName: string, element: Element): string | null {
-  switch (tagName) {
-    case 'circle':
-      return circleToD(element)
-    case 'ellipse':
-      return ellipseToD(element)
-    case 'rect':
-      return rectToD(element)
-    case 'line':
-      return `M${num(element, 'x1')},${num(element, 'y1')}L${num(element, 'x2')},${num(element, 'y2')}`
-    case 'polygon':
-      return pointsToD(element, true)
-    case 'polyline':
-      return pointsToD(element, false)
-    default:
-      return null
-  }
-}
-
-function appendShapePath(
-  tagName: string,
-  element: Element,
-  scope: Scope,
-  layer: SVGElementLayer,
-  result: IconPathInfo[]
-): void {
-  const pathData = tagName === 'path' ? element.getAttribute('d') : shapeToD(tagName, element)
-  if (!pathData) return
-  const { presentation } = scope
-  const strokeWidth = Number.parseFloat(presentation.strokeWidth)
-  result.push({
-    d: pathData,
-    fill: normalizeSVGPaint(presentation.fill),
-    stroke: normalizeSVGPaint(presentation.stroke),
-    strokeWidth: Number.isFinite(strokeWidth) ? strokeWidth : 1,
-    strokeCap: presentation.strokeCap,
-    strokeJoin: presentation.strokeJoin,
-    fillRule: presentation.fillRule === 'evenodd' ? 'EVENODD' : 'NONZERO',
-    fillOpacity: opacityValue(presentation.fillOpacity),
-    strokeOpacity: opacityValue(presentation.strokeOpacity),
-    transform: scope.transform,
-    clipPaths: scope.clipPaths.length > 0 ? scope.clipPaths : undefined,
-    elements: [...scope.elements, layer]
-  })
-}
-
-function collectUsePaths(
-  element: Element,
-  scope: Scope,
-  traversal: Traversal,
-  result: IconPathInfo[]
-): void {
-  const x = num(element, 'x')
-  const y = num(element, 'y')
-  const transform =
-    x !== 0 || y !== 0 ? `${scope.transform ?? ''} translate(${x} ${y})`.trim() : scope.transform
-  const href = element.getAttribute('href') ?? element.getAttribute('xlink:href')
-  const target = href?.startsWith('#') ? traversal.elementsById.get(href.slice(1)) : null
-  if (target && !scope.useStack.has(target)) {
-    collectPaths(
-      target,
-      { ...scope, transform, useStack: new Set([...scope.useStack, target]), referenced: true },
-      traversal,
-      result
-    )
-  }
-}
-
-function collectClipPath(
-  value: string | null,
-  parentTransform: string | null,
-  traversal: Traversal
-): SVGClipPathRegion | null {
-  const match = value?.trim().match(/^url\(\s*['"]?#([^'")\s]+)['"]?\s*\)$/)
-  const target = match ? traversal.elementsById.get(match[1]) : null
-  if (!match || !target || (target.localName || target.tagName) !== 'clipPath') return null
-
-  const units =
-    target.getAttribute('clipPathUnits') === 'objectBoundingBox'
-      ? 'objectBoundingBox'
-      : 'userSpaceOnUse'
-  const paths: IconPathInfo[] = []
-  collectPaths(
-    target,
-    {
-      presentation: { ...DEFAULT_PRESENTATION, fill: '#000000' },
-      transform: units === 'objectBoundingBox' ? null : parentTransform,
-      clipPaths: [],
-      elements: [],
-      useStack: new Set([target]),
-      referenced: true
-    },
-    traversal,
-    paths
-  )
-  return {
-    id: match[1],
-    paths: paths.map(({ d, fillRule, transform }) => ({ d, fillRule, transform })),
-    units
-  }
-}
-
-function collectPaths(
-  element: Element,
-  inherited: Scope,
-  traversal: Traversal,
-  result: IconPathInfo[]
-): void {
-  const tagName = element.localName || element.tagName
-  if (NON_RENDERED_CONTAINERS.has(tagName) && !inherited.referenced) return
-
-  const transform = combinedTransform(inherited.transform, element)
-  const ownClipPath = collectClipPath(element.getAttribute('clip-path'), transform, traversal)
-  const clipPaths = ownClipPath ? [...inherited.clipPaths, ownClipPath] : inherited.clipPaths
-  const clip = ownClipPath ? clipPaths.length - 1 : null
-  const scope: Scope = {
-    ...inherited,
-    presentation: presentationFor(element, inherited.presentation),
-    transform,
-    clipPaths
-  }
-
-  if (tagName === 'text') {
-    const text = textInfo(element, scope, result.length)
-    if (text) {
-      const layer = elementLayer(traversal, element, 'shape', scope, clip)
-      traversal.texts.push({ ...text, elements: [...scope.elements, layer] })
-    }
-    return
-  }
-  if (SHAPE_NAMES.has(tagName)) {
-    appendShapePath(
-      tagName,
-      element,
-      scope,
-      elementLayer(traversal, element, 'shape', scope, clip),
-      result
-    )
-    return
-  }
-  // A group is a layer; another container only becomes one to keep its clip or opacity.
-  const layer = elementLayer(traversal, element, 'group', scope, clip)
-  const isLayer =
-    tagName === 'g' || clip !== null || (layer.opacity !== 1 && element !== traversal.root)
-  const childScope = isLayer ? { ...scope, elements: [...scope.elements, layer] } : scope
-  if (tagName === 'use') {
-    collectUsePaths(element, childScope, traversal, result)
-    return
-  }
-  for (const child of Array.from(element.childNodes)) {
-    if (isElement(child)) collectPaths(child, childScope, traversal, result)
-  }
-}
-
-function appendSVGElement(svgDocument: XMLDocument, parent: Element, input: SVGElementInput): void {
-  if (!/^[A-Za-z][\w:.-]*$/.test(input.type)) return
-  const element = svgDocument.createElementNS(SVG_NAMESPACE, input.type)
-  for (const [propName, value] of Object.entries(input.props)) {
-    if (typeof value !== 'string' && typeof value !== 'number') continue
-    const attributeName = JSX_ATTRIBUTE_NAMES[propName] ?? propName
-    element.setAttribute(attributeName, String(value))
-  }
-  if (input.type === 'path' && !element.hasAttribute('d') && typeof input.props.body === 'string') {
-    element.setAttribute('d', input.props.body)
-  }
-  for (const child of input.children) {
-    if (typeof child !== 'string') appendSVGElement(svgDocument, element, child)
-  }
-  parent.appendChild(element)
-}
-
-/** The shapes and text an SVG draws, in drawing order. */
-export interface SVGContent {
-  paths: IconPathInfo[]
-  texts: SVGTextInfo[]
-}
-
-function collectDocument(root: Element): SVGContent {
-  const elementsById = new Map<string, Element>()
-  for (const element of Array.from(root.getElementsByTagName('*'))) {
-    const id = element.getAttribute('id')
-    if (id) elementsById.set(id, element)
-  }
-  const paths: IconPathInfo[] = []
-  const traversal: Traversal = { root, elementsById, nextKey: 0, texts: [] }
-  collectPaths(
-    root,
-    {
-      presentation: DEFAULT_PRESENTATION,
-      transform: null,
-      clipPaths: [],
-      elements: [],
-      useStack: new Set(),
-      referenced: false
-    },
-    traversal,
-    paths
-  )
-  return { paths, texts: traversal.texts }
-}
-
+/** The shapes of an `<svg>` written in JSX, with the props it has. */
 export function extractPathsFromElements(
-  elements: readonly SVGElementInput[],
-  rootProps: Readonly<Record<string, unknown>> = {}
+  children: JSXElement['children'],
+  props: JSXElement['props'] = {}
 ): IconPathInfo[] {
-  const svgDocument = new DOMImplementation().createDocument(SVG_NAMESPACE, 'svg')
-  const root = svgDocument.documentElement
-  if (!root) return []
-  appendSVGElement(svgDocument, root, { type: 'svg', props: rootProps, children: elements })
-  return collectDocument(root).paths
+  const root = new DOMImplementation().createDocument(SVG_NAMESPACE, 'svg').documentElement
+  const svg = root && appendJSX(root, { type: 'svg', props, children })
+  return svg ? readSVG(root).paths : []
 }
 
-export function extractSVGContent(svgBody: string): SVGContent {
-  const root = parseSVGFragment(svgBody)?.documentElement
-  return root ? collectDocument(root) : { paths: [], texts: [] }
+/** Adds an element with all that is in it, unless its name could not be one of an element. */
+function appendJSX(parent: Element, { type, props, children }: JSXElement): Element | null {
+  if (!/^[A-Za-z][\w:.-]*$/.test(type) || !parent.ownerDocument) return null
+  const element = parent.ownerDocument.createElementNS(SVG_NAMESPACE, type)
+  // Icon data in JSX can give a path as its `body`, which its `d` then replaces.
+  const attributes = Object.entries(props)
+  if (type === 'path' && typeof props.body === 'string') attributes.unshift(['d', props.body])
+  for (const [prop, value] of attributes)
+    if (typeof value === 'string' || typeof value === 'number')
+      element.setAttribute(ATTRIBUTE_OF_PROP.get(prop) ?? prop, String(value))
+  for (const child of children) if (typeof child === 'object') appendJSX(element, child)
+  parent.appendChild(element)
+  return element
 }
 
-export function extractPaths(svgBody: string): IconPathInfo[] {
-  return extractSVGContent(svgBody).paths
-}
-
+/** An icon's paths at a size, both ways: one that is not square is stretched to it. */
 export function buildIconData(
-  iconEntry: IconifyIconEntry,
+  entry: IconifyIconEntry,
   prefix: string,
-  iconName: string,
-  defaultW: number,
-  defaultH: number,
+  name: string,
+  defaultWidth: number,
+  defaultHeight: number,
   size: number
 ): IconData {
-  const rendered = iconToSVG({
-    body: iconEntry.body,
-    width: iconEntry.width ?? defaultW,
-    height: iconEntry.height ?? defaultH
-  })
-  const [, , viewBoxWidth, viewBoxHeight] = rendered.viewBox
-  const scaleX = size / viewBoxWidth
-  const scaleY = size / viewBoxHeight
-
-  const pathInfos = extractPaths(rendered.body)
-
-  return {
-    prefix,
-    name: iconName,
-    width: size,
-    height: size,
-    paths: scalePathInfos(pathInfos, scaleX, scaleY)
-  }
+  const { width = defaultWidth, height = defaultHeight } = entry
+  const { body, viewBox } = iconToSVG({ body: entry.body, width, height })
+  const paths = scalePathInfos(extractPaths(body), size / viewBox[2], size / viewBox[3])
+  return { prefix, name, width: size, height: size, paths }
 }
 
-function transformStrokeScale(transform: string | null | undefined): number {
-  if (!transform || transform === 'none') return 1
-
-  const points: Vector[] = []
-  svgpath('M0 0 L1 0 M0 0 L0 1')
-    .transform(transform)
-    .abs()
-    .iterate((segment) => {
-      if (segment[0] === 'M' || segment[0] === 'L') {
-        points.push({ x: segment[1], y: segment[2] })
-      }
-    })
-  if (points.length < 4) return 1
-
-  const xScale = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y)
-  const yScale = Math.hypot(points[3].x - points[2].x, points[3].y - points[2].y)
-  return Math.min(xScale, yScale)
-}
-
-/** Scale extracted SVG path info into IconData paths (shared by buildIconData and design-jsx <svg>). */
+/** Makes paths of what an SVG draws, each with its transform applied, and then scaled. */
 export function scalePathInfos(
-  pathInfos: IconPathInfo[],
+  drawn: readonly IconPathInfo[],
   scaleX: number,
   scaleY: number
-): IconData['paths'] {
-  return pathInfos.map((path) => {
-    let transformedPath = svgpath(path.d)
-    if (path.transform && path.transform !== 'none') {
-      transformedPath = transformedPath.transform(path.transform)
-    }
-    if (scaleX !== 1 || scaleY !== 1) transformedPath = transformedPath.scale(scaleX, scaleY)
-    const scaledD = transformedPath.round(2).toString()
-    const fill = normalizeSVGPaint(path.fill)
-    const stroke = normalizeSVGPaint(path.stroke)
+): IconPath[] {
+  return drawn.map((path) => {
+    const [fill, stroke] = [paintIn(path.fill), paintIn(path.stroke)]
+    const transform = paintIn(path.transform) ?? ''
+    const outline = svgpath(path.d).transform(transform).scale(scaleX, scaleY).round(2).toString()
     return {
       // A stroke would also trace the closing edge of an open subpath in the fill region.
-      vectorNetwork: parseSVGPath(scaledD, path.fillRule, {
+      vectorNetwork: parseSVGPath(outline, path.fillRule, {
         includeOpenRegions: fill !== null && stroke === null
       }),
       fill,
       stroke,
-      strokeWidth:
-        path.strokeWidth * transformStrokeScale(path.transform) * Math.min(scaleX, scaleY),
+      strokeWidth: path.strokeWidth * leastScale(transform) * Math.min(scaleX, scaleY),
       strokeCap: path.strokeCap,
       strokeJoin: path.strokeJoin
     }
   })
+}
+
+/** How much a transform scales lengths, in the direction where it does so least. */
+function leastScale(transform: string): number {
+  if (!transform) return 1
+  const corners: Vector[] = []
+  svgpath('M0 0L1 0L0 1')
+    .transform(transform)
+    .iterate(([, x = 0, y = 0]) => {
+      corners.push({ x, y })
+    })
+  const [origin, ...ends] = corners
+  return Math.min(...ends.map(({ x, y }) => Math.hypot(x - origin.x, y - origin.y)))
 }

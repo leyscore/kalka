@@ -1,77 +1,55 @@
 <script setup lang="ts">
 import { AnimatePresence, motion } from 'motion-v'
-import { ToolbarRoot } from 'reka-ui'
+import { ToolbarButton, ToolbarRoot } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import IconChevronLeft from '~icons/hugeicons/chevron-left'
-import IconChevronRight from '~icons/hugeicons/chevron-right'
+import { computed } from 'vue'
 
 import type { EditorToolDef } from '@kalka/core/editor'
-import { getToolbarToolSelection, toolbarToolTestId, ToolbarItem } from '@kalka/vue'
-import type { Tool } from '@kalka/vue'
+import { useToolbarState, vTestId } from '@kalka/vue'
 
 import { animationsEnabled } from '@/app/shell/motion'
 import { useMotionTransitions } from '@/app/shell/motion/transitions'
-import ToolbarActionGroup from '@/components/Toolbar/ToolbarActionGroup.vue'
-import ToolButton from '@/components/Toolbar/ToolButton.vue'
-import ToolFlyout from '@/components/Toolbar/ToolFlyout.vue'
-import type {
-  ToolbarActionItem,
-  ToolbarUI,
-  ToolIconMap,
-  ToolLabels
-} from '@/components/Toolbar/types'
-import toolbarTheme from '@/theme/toolbar'
+import { useActionToast } from '@/app/shell/toast/action'
+import { useToolbarActions, type ToolbarAction } from '@/components/Toolbar/actions'
+import MobileToolbarPager from '@/components/Toolbar/MobileToolbarPager.vue'
+import ToolbarTool from '@/components/Toolbar/ToolbarTool.vue'
+import theme from '@/theme/toolbar'
 
-const {
-  tools,
-  activeTool,
-  flyoutSelections,
-  toolIcons,
-  toolLabels,
-  toolShortcuts,
-  ui,
-  mobileCategory,
-  slideDirection,
-  hasPrev,
-  hasNext,
-  editActions,
-  arrangeActions
-} = defineProps<{
+/**
+ * The toolbar of a phone: one page at a time of tools, editing and arranging, which slide by as
+ * the arrows turn them. The slot follows every page, for commands such as placing an icon.
+ */
+const { editable } = defineProps<{
   tools: EditorToolDef[]
-  activeTool: Tool
-  flyoutSelections: ReadonlyMap<Tool, Tool>
-  toolIcons: ToolIconMap
-  toolLabels: ToolLabels
-  toolShortcuts: Record<Tool, string>
-  ui?: ToolbarUI
-  mobileCategory: number
-  slideDirection: number
-  hasPrev: boolean
-  hasNext: boolean
-  editActions: ToolbarActionItem[]
-  arrangeActions: ToolbarActionItem[]
+  /** A document open to view only has nothing to edit or arrange. */
+  editable: boolean
 }>()
 
-const toolbar = tv(toolbarTheme)
-const styles = toolbar()
+const PAGES = ['tools', 'edit', 'arrange'] as const
+const { mobileCategory, slideDirection, hasPrev, hasNext, goPrev, goNext } = useToolbarState()
+const page = computed(() => PAGES[mobileCategory.value])
 
-const emit = defineEmits<{
-  setTool: [tool: Tool]
-  prev: []
-  next: []
-  action: [item: ToolbarActionItem]
-}>()
+const { edit, arrange } = useToolbarActions()
+const actions = computed(() => {
+  if (!editable) return []
+  return page.value === 'edit' ? edit.value : arrange.value
+})
 
-const { quick: itemTransition, layout: layoutTransition } = useMotionTransitions()
-
-const slideVariants = {
-  initial: (dir: unknown) => ({ opacity: 0, x: (dir as number) * 20 }),
-  animate: { opacity: 1, x: 0 },
-  exit: (dir: unknown) => ({ opacity: 0, x: (dir as number) * -20 })
+const showActionToast = useActionToast()
+/** Icons alone say little on a phone, so what an action did shows by name for a moment. */
+function run(action: ToolbarAction) {
+  action.run()
+  showActionToast(action.label)
 }
 
-function navigationClass(disabled: boolean) {
-  return toolbar({ disabled }).navigationAction({ class: ui?.navigationAction })
+const styles = tv(theme)()
+const { quick, layout } = useMotionTransitions()
+/** Pages come in from the side turned to and leave by the other. */
+const SLIDE = 20
+const slide = {
+  initial: (direction: unknown) => ({ opacity: 0, x: Number(direction) * SLIDE }),
+  animate: { opacity: 1, x: 0 },
+  exit: (direction: unknown) => ({ opacity: 0, x: Number(direction) * -SLIDE })
 }
 </script>
 
@@ -79,127 +57,53 @@ function navigationClass(disabled: boolean) {
   <div
     data-test-id="mobile-toolbar"
     data-canvas-obstacle
-    class="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5"
-    :style="{
-      maxWidth: 'calc(100vw - 2rem)',
-      bottom: `calc(56px + env(safe-area-inset-bottom) + 0.75rem)`
-    }"
+    class="fixed bottom-[calc(56px+env(safe-area-inset-bottom)+0.75rem)] left-1/2 z-20 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5"
   >
-    <motion.button
-      data-test-id="mobile-toolbar-prev"
-      :disabled="!hasPrev"
-      :data-disabled="!hasPrev || undefined"
-      :class="navigationClass(!hasPrev)"
-      :animate="{ opacity: hasPrev ? 1 : 0 }"
-      :transition="itemTransition"
-      @click="emit('prev')"
-    >
-      <IconChevronLeft :class="styles.navigationIcon({ class: ui?.navigationIcon })" />
-    </motion.button>
+    <MobileToolbarPager data-test-id="mobile-toolbar-prev" :available="hasPrev" @click="goPrev">
+      <icon-hugeicons-chevron-left :class="styles.navigationIcon()" />
+    </MobileToolbarPager>
 
     <ToolbarRoot as-child>
       <motion.div
-        :layout="animationsEnabled"
         data-test-id="mobile-toolbar-container"
+        :layout="animationsEnabled"
+        :transition="layout"
         class="relative flex h-11 items-center overflow-hidden rounded-xl border border-glass-strong-border bg-glass-strong px-2 shadow-(--toolbar-shadow) backdrop-blur-[28px] backdrop-saturate-150"
-        :transition="layoutTransition"
       >
         <AnimatePresence mode="popLayout" :custom="slideDirection">
           <motion.div
-            v-if="mobileCategory === 0"
-            key="tools"
-            data-test-id="mobile-toolbar-tools"
+            :key="page"
+            v-test-id="`mobile-toolbar-${page}`"
             class="flex gap-0.5"
-            :variants="slideVariants"
             initial="initial"
             animate="animate"
             exit="exit"
-            :transition="itemTransition"
+            :variants="slide"
+            :transition="quick"
           >
-            <template v-for="tool in tools" :key="tool.key">
-              <ToolFlyout
-                v-if="tool.flyout && tool.flyout.length > 1"
-                mobile
-                :tool="tool"
-                :active-tool="activeTool"
-                :selected-tool="getToolbarToolSelection(tool, activeTool, flyoutSelections)"
-                :tool-icons="toolIcons"
-                :tool-labels="toolLabels"
-                :tool-shortcuts="toolShortcuts"
-                :ui="ui"
-                @select="emit('setTool', $event)"
-              />
-
-              <ToolbarItem v-else v-slot="{ active, actions }" :tool="tool.key">
-                <ToolButton
-                  mobile
-                  :data-test-id="toolbarToolTestId(tool.key, true)"
-                  :icon="toolIcons[tool.key]"
-                  :label="toolLabels[tool.key]"
-                  :active="
-                    active ||
-                    getToolbarToolSelection(tool, activeTool, flyoutSelections) === activeTool
-                  "
-                  :ui="ui"
-                  @click="actions.select"
-                />
-              </ToolbarItem>
+            <template v-if="page === 'tools'">
+              <ToolbarTool v-for="tool in tools" :key="tool.key" mobile :tool="tool" />
+            </template>
+            <template v-else>
+              <ToolbarButton
+                v-for="action in actions"
+                :key="action.label"
+                v-test-id="`mobile-toolbar-${action.label.toLowerCase()}`"
+                :aria-label="action.label"
+                :class="styles.action()"
+                @click="run(action)"
+              >
+                <component :is="action.icon" :class="styles.actionIcon()" />
+              </ToolbarButton>
             </template>
           </motion.div>
-
-          <motion.div
-            v-else-if="mobileCategory === 1"
-            key="edit"
-            data-test-id="mobile-toolbar-edit"
-            class="flex gap-0.5"
-            :variants="slideVariants"
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            :transition="itemTransition"
-          >
-            <ToolbarActionGroup
-              :actions="editActions"
-              :ui="ui"
-              test-prefix="mobile-toolbar"
-              @action="emit('action', $event)"
-            />
-          </motion.div>
-
-          <motion.div
-            v-else
-            key="arrange"
-            data-test-id="mobile-toolbar-arrange"
-            class="flex gap-0.5"
-            :variants="slideVariants"
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            :transition="itemTransition"
-          >
-            <ToolbarActionGroup
-              :actions="arrangeActions"
-              :ui="ui"
-              test-prefix="mobile-toolbar"
-              @action="emit('action', $event)"
-            />
-          </motion.div>
         </AnimatePresence>
-        <!-- Inserting rather than drawing, in every category: commands such as placing an icon. -->
-        <slot name="end" />
+        <slot />
       </motion.div>
     </ToolbarRoot>
 
-    <motion.button
-      data-test-id="mobile-toolbar-next"
-      :disabled="!hasNext"
-      :data-disabled="!hasNext || undefined"
-      :class="navigationClass(!hasNext)"
-      :animate="{ opacity: hasNext ? 1 : 0 }"
-      :transition="itemTransition"
-      @click="emit('next')"
-    >
-      <IconChevronRight :class="styles.navigationIcon({ class: ui?.navigationIcon })" />
-    </motion.button>
+    <MobileToolbarPager data-test-id="mobile-toolbar-next" :available="hasNext" @click="goNext">
+      <icon-hugeicons-chevron-right :class="styles.navigationIcon()" />
+    </MobileToolbarPager>
   </div>
 </template>

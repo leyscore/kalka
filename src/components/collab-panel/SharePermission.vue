@@ -41,7 +41,7 @@ function choose(value: ServerLinkRole) {
     :data-permission="server ? linkRole : 'edit'"
   >
     <div v-if="server && editable" class="flex items-center justify-between gap-2">
-      <span class="text-[11px] text-muted">{{ messages.shareLinkRoleLabel }}</span>
+      <span class="text-2xs text-muted">{{ messages.shareLinkRoleLabel }}</span>
       <AppSelect
         :model-value="linkRole"
         :label="messages.shareLinkRoleLabel"
@@ -51,7 +51,7 @@ function choose(value: ServerLinkRole) {
         @update:model-value="choose"
       />
     </div>
-    <p class="flex items-start gap-1.5 text-[11px] text-muted">
+    <p class="flex items-start gap-1.5 text-2xs text-muted">
       <icon-hugeicons-view
         v-if="server && linkRole === 'view'"
         class="mt-px size-3 shrink-0"

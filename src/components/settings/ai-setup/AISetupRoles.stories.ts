@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, within } from 'storybook/test'
 
 import { planOnboarding, roleOptions } from '@/app/ai/models/settings/onboarding/plan'
-import type { AIModelRole } from '@/app/ai/models/types'
+import type { SetupModelRole } from '@/app/ai/models/types'
 
 import AISetupRoles from './AISetupRoles.vue'
 
@@ -20,10 +20,10 @@ const meta = {
     components: { AISetupRoles },
     setup: () => {
       const plan = planOnboarding(
-        { access: ['openrouter'], goals: ['design', 'vision'], spending: 'existing' },
+        { access: ['openrouter'], goals: ['design', 'vision'] },
         { agentsAvailable: false }
       )
-      return { args, plan, options: (role: AIModelRole) => roleOptions(role, plan, []) }
+      return { args, plan, options: (role: SetupModelRole) => roleOptions(role, plan, []) }
     },
     template: `
       <div class="flex w-[34rem] max-w-full flex-col gap-3">
@@ -35,12 +35,12 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Fast tasks get a cheaper model than design does. */
+/** Small tasks get a cheaper model than design does. */
 export const RecommendedOpenRouter: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const fast = canvas.getByRole('combobox', { name: 'Fast tasks' })
-    await expect(fast).not.toHaveTextContent('Same as Design')
+    const fast = canvas.getByRole('combobox', { name: 'Small tasks' })
+    await expect(fast).not.toHaveTextContent('Same as the agent')
     await expect(canvas.queryByRole('button', USE_RECOMMENDED)).toBeNull()
   }
 }

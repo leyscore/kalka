@@ -1,12 +1,11 @@
 import type { CanvasKit, TypefaceFontProvider } from 'canvaskit-wasm'
 import { uniq } from 'es-toolkit/array'
 
-import type { FontVariation, InterVersion, SceneGraph } from '@kalka/scene-graph'
+import type { FontVariation, InterVersion } from '@kalka/scene-graph'
 
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
 import type { FontFallbackScript } from '#core/text/fallbacks'
 import { INTER_3_FAMILY } from '#core/text/inter'
-import { collectGraphFontKeys } from '#core/text/requirements'
 import { unicodeRangeCovers } from '#core/text/unicode-range'
 import {
   normalizedCoverageText,
@@ -96,7 +95,7 @@ export class FontManager {
     return this.#providers.current
   }
 
-  /** The latest attached provider made by `canvasKit`; another build's provider cannot shape with it. */
+  /** The newest provider that `canvasKit` made: one build of it cannot use what another made. */
   providerFor(canvasKit: CanvasKit): TypefaceFontProvider | null {
     return this.#providers.madeBy(canvasKit)
   }
@@ -362,7 +361,7 @@ export class FontManager {
     return this.#faces.get(family, style)?.source ?? null
   }
 
-  /** Why the host could not load an installed face, when it reported a reason. */
+  /** What the host said kept an installed face from loading, if anything. */
   unavailableReason(family: string, style: string): FontUnavailableReason | null {
     return this.#installed.unavailable(family, style)
   }
@@ -380,13 +379,9 @@ export class FontManager {
     return this.#faces.lacks(family, style, characters)
   }
 
-  /** Axis coordinates for `style` when the loaded face is a variable font, otherwise `null`. */
+  /** Where a loaded variable font's axes stand for `style`; null for any other font. */
   namedInstanceVariations(family: string, style: string): FontVariation[] | null {
     return this.#faces.variations(family, style)
-  }
-
-  collectFontKeys(graph: SceneGraph, nodeIds: string[]): Array<[string, string]> {
-    return collectGraphFontKeys(graph, nodeIds)
   }
 
   // Fallbacks, for characters a text's own font lacks
@@ -453,7 +448,7 @@ export class FontManager {
     return this.#browser.listen(listener)
   }
 
-  /** Makes a face available to the page's own text, such as fields over canvas labels. */
+  /** Hands a file to the browser, whose own text needs it too: a rename field, for one. */
   registerFontInBrowser(family: string, style: string, data: ArrayBuffer): void {
     const slant = /italic/i.test(style) ? 'italic' : 'normal'
     this.addBrowserFace({ family, weight: String(styleToWeight(style)), style: slant, data })

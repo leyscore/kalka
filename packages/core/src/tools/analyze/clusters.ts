@@ -2,10 +2,9 @@ import { groupBy, orderBy } from 'es-toolkit/array'
 import { meanBy, sumBy } from 'es-toolkit/math'
 import * as v from 'valibot'
 
-import type { SceneNode } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import type { Size } from '@kalka/scene-graph/primitives'
 
-import type { FigmaAPI } from '#core/figma-api'
 import { number } from '#core/tools/input'
 import { pageLayers } from '#core/tools/layers'
 import { defineTool, RUN } from '#core/tools/schema'
@@ -37,7 +36,7 @@ export function calcClusterConfidence([first, ...others]: Sized[]): number {
 const toTen = (length: number): number => Math.round(length / 10) * 10
 
 /** Layers built the same way read the same: their type, rounded size, and kinds of children. */
-function signatureOf({ graph }: FigmaAPI, layer: SceneNode): string {
+export function signatureOf(graph: SceneGraph, layer: SceneNode): string {
   const children = tally(graph.getChildren(layer.id).map((child) => child.type))
     .map(([type, count]) => `${type}:${count}`)
     .sort()
@@ -66,13 +65,13 @@ function describeCluster(signature: string, layers: SceneNode[]) {
 export const analyzeClusters = defineTool({
   name: 'analyze_clusters',
   description:
-    'Find repeated design patterns (potential components). Groups nodes by structural signature — type, size, and child structure.',
+    'Find layers built alike that could become one component: same type, near the same size, same children. Returns each group with a few of its layers.',
   execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({
-    min_count: v.optional(number('Min instances to form a cluster (default: 2)')),
-    min_size: v.optional(number('Min node size in px (default: 30)')),
-    limit: v.optional(number('Max clusters to return (default: 20)'))
+    min_count: v.optional(number('How many layers alike make a group (default: 2)')),
+    min_size: v.optional(number('Skip layers narrower or lower than this, in px (default: 30)')),
+    limit: v.optional(number('How many groups to return, largest first (default: 20)'))
   }),
   execute(figma, { min_count: least = 2, min_size: smallest = 30, limit = 20 }) {
     const layers = pageLayers(figma)
@@ -80,7 +79,7 @@ export const analyzeClusters = defineTool({
       ({ type, width, height }) =>
         type !== 'INSTANCE' && type !== 'CANVAS' && !(width < smallest || height < smallest)
     )
-    const clusters = Object.entries(groupBy(candidates, (layer) => signatureOf(figma, layer)))
+    const clusters = Object.entries(groupBy(candidates, (layer) => signatureOf(figma.graph, layer)))
       .filter(([, alike]) => alike.length >= least)
       .map(([signature, alike]) => describeCluster(signature, alike))
     return {

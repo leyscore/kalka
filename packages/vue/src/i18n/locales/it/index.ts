@@ -1,5 +1,6 @@
 import type { ComponentsJSON } from '@nanostores/i18n'
 
+import agents from './agents.json'
 import ai from './ai.json'
 import automation from './automation.json'
 import brief from './brief.json'
@@ -11,6 +12,7 @@ import common from './common.json'
 import credentials from './credentials.json'
 import designCheck from './design-check.json'
 import diagnostics from './diagnostics.json'
+import dictation from './dictation.json'
 import drawing from './drawing.json'
 import editor from './editor.json'
 import effects from './effects.json'
@@ -38,6 +40,7 @@ import versions from './versions.json'
 import welcome from './welcome.json'
 
 export default {
+  agents,
   ai,
   automation,
   brief,
@@ -49,6 +52,7 @@ export default {
   credentials,
   designCheck,
   diagnostics,
+  dictation,
   drawing,
   editor,
   effects,

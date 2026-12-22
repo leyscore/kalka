@@ -1,73 +1,60 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
-import type { Component } from 'vue'
-import IconCheck from '~icons/hugeicons/check'
-import IconChevronDown from '~icons/hugeicons/chevron-down'
+import { DropdownMenuTrigger } from 'reka-ui'
+import { computed, ref, type Component } from 'vue'
 
-import { layerTypeOptions, type LayerType } from '@kalka/core/editor'
+import { layerTypeOptions } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
-import { useI18n, useRetainedPopup } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { NODE_ICONS } from '@/app/editor/icons'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { IconFrame, IconGroup, IconSection } from '@/app/editor/icons/layers'
+import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
+import type { MenuAction } from '@/components/properties/panel/actions'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
-// Figma's layer type menu: a frame, a group, and a section switch to one another in place.
-const { node, icon } = defineProps<{ node: SceneNode; icon: Component | undefined }>()
-
+/** As in Figma, a frame, a group and a section turn into one another in place. */
+const { node } = defineProps<{ node: SceneNode; icon: Component | undefined }>()
 const store = useEditorStore()
 const { panels, tools } = useI18n()
-const { open: popupOpen, portalActive } = useRetainedPopup()
 
-const types = [
-  { type: 'SECTION', icon: NODE_ICONS.SECTION, label: () => tools.value.section },
-  { type: 'FRAME', icon: NODE_ICONS.FRAME, label: () => panels.value.frame },
-  { type: 'GROUP', icon: NODE_ICONS.GROUP, label: () => panels.value.group }
-] as const
-
-// Read when the menu renders, so it reflects where the layer sits now.
-const disabled = (type: LayerType) => !layerTypeOptions(store.graph, node)[type]
-
-const menuCls = useMenuUI({ content: 'min-w-36' })
-const itemCls = menuItem({ justify: 'between' })
+const open = ref(false)
+const kinds = computed(() => [
+  { type: 'SECTION' as const, icon: IconSection, label: tools.value.section },
+  { type: 'FRAME' as const, icon: IconFrame, label: panels.value.frame },
+  { type: 'GROUP' as const, icon: IconGroup, label: panels.value.group }
+])
+/** Read again at each opening: what a layer may become depends on where it sits now. */
+const actions = computed(() => {
+  const allowed = open.value ? layerTypeOptions(store.graph, node) : undefined
+  return kinds.value.map(({ icon, label, type }): MenuAction => {
+    const checked = type === node.type
+    return {
+      id: `layer-type-${type}`,
+      label,
+      icon,
+      checked,
+      disabled: !allowed?.[type],
+      run: () => {
+        if (!checked) store.convertLayerType(node.id, type)
+      }
+    }
+  })
+})
 </script>
 
 <template>
-  <DropdownMenuRoot v-model:open="popupOpen">
+  <ActionMenu v-model:open="open" align="start" width="min-w-36" :groups="[{ actions }]">
     <Tip :label="panels.layerType">
-      <DropdownMenuTrigger as-child>
-        <button
-          :aria-label="panels.layerType"
-          class="-mx-1 -my-1.5 flex h-6 items-center gap-0.5 rounded-md px-1 text-muted hover:bg-hover hover:text-surface data-[state=open]:bg-active data-[state=open]:text-surface"
-        >
-          <component :is="icon" class="size-3.5" />
-          <IconChevronDown class="size-3" />
-        </button>
+      <DropdownMenuTrigger
+        :aria-label="panels.layerType"
+        class="-mx-1 -my-1.5 flex h-6 items-center gap-0.5 rounded-md px-1 text-muted hover:bg-hover hover:text-surface data-[state=open]:bg-active data-[state=open]:text-surface"
+      >
+        <component :is="icon" class="size-3.5" />
+        <icon-hugeicons-chevron-down class="size-3" />
       </DropdownMenuTrigger>
     </Tip>
-    <DropdownMenuPortal v-if="portalActive">
-      <DropdownMenuContent align="start" side="bottom" :side-offset="4" :class="menuCls.content">
-        <DropdownMenuItem
-          v-for="item in types"
-          :key="item.type"
-          :class="itemCls"
-          :disabled="disabled(item.type)"
-          @select="item.type !== node.type && store.convertLayerType(node.id, item.type)"
-        >
-          <div class="flex min-w-0 items-center gap-2">
-            <component :is="item.icon" class="size-3.5 shrink-0 text-muted" />
-            <span>{{ item.label() }}</span>
-          </div>
-          <IconCheck v-if="item.type === node.type" class="ml-4 size-3.5" />
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
+    <template #icon="{ action }">
+      <component :is="action.icon" class="size-3.5 shrink-0 text-muted" />
+    </template>
+  </ActionMenu>
 </template>

@@ -1,123 +1,88 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
-import { setTextMeasurer } from '@kalka/core/layout'
-
-import { getNodeOrThrow } from '#core-tests/helpers/assert'
 import { keepStoredLayout } from '#core-tests/helpers/layout'
+import { doAndUndo, stage, words } from '#core-tests/helpers/stage'
 
-// The sizes text gives itself from the measurer, before any browser lays it out again.
-let restoreLayout: (() => void) | undefined
+import { setTextMeasurer } from '@kalka/core/layout'
+import type { SceneNode } from '@kalka/scene-graph'
+
+// Text is measured here by a rule, and no browser lays it out after that: as wide as four of its
+// letters, unless its width is set, and as high as its line.
+let letLayoutRun: () => void
 beforeEach(() => {
-  restoreLayout = keepStoredLayout()
+  letLayoutRun = keepStoredLayout()
+  setTextMeasurer(({ fontSize, lineHeight, textAutoResize, width }) => ({
+    width: textAutoResize === 'HEIGHT' ? width : fontSize * 4,
+    height: lineHeight ?? fontSize * 2
+  }))
 })
 afterEach(() => {
-  restoreLayout?.()
   setTextMeasurer(null)
+  letLayoutRun()
 })
 
-describe('editor text auto-resize updates', () => {
-  test('lineHeight changes resize auto-height text', () => {
-    setTextMeasurer((node) => ({ width: node.width, height: node.lineHeight ?? 20 }))
+function label(look: Partial<SceneNode>) {
+  const { editor, id, layer } = stage([
+    words('Label', { text: 'Text', width: 120, height: 20, fontSize: 10, ...look })
+  ])
+  return {
+    editor,
+    edit: (changes: Partial<SceneNode>) => editor.updateNode(id('Label'), changes),
+    editWithUndo: (changes: Partial<SceneNode>) =>
+      editor.updateNodeWithUndo(id('Label'), changes, 'Edit'),
+    layer: () => layer('Label'),
+    size: () => [layer('Label').width, layer('Label').height]
+  }
+}
 
-    const editor = createEditor()
-    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
-      text: 'Hello',
-      textAutoResize: 'HEIGHT',
-      width: 120,
-      height: 20,
-      lineHeight: 20
-    })
+const cases: [SceneNode['textAutoResize'], Partial<SceneNode>, size: [number, number]][] = [
+  ['HEIGHT', { lineHeight: 48 }, [120, 48]],
+  ['HEIGHT', { fontSize: 16 }, [120, 32]],
+  ['WIDTH_AND_HEIGHT', { fontSize: 16 }, [64, 32]],
+  ['WIDTH_AND_HEIGHT', { lineHeight: 48 }, [120, 48]],
+  ['NONE', { fontSize: 16, lineHeight: 48 }, [120, 20]]
+]
+test.each(cases)('text that fits %s given %p is then %p', (textAutoResize, changes, size) => {
+  const { edit, layer, size: now } = label({ textAutoResize })
+  edit(changes)
+  expect(layer()).toMatchObject(changes)
+  expect(now()).toEqual(size)
+})
 
-    editor.updateNode(text.id, { lineHeight: 48 })
+test('the size goes back and forth with the edit that made it', () => {
+  const { editor, editWithUndo, layer, size } = label({ textAutoResize: 'HEIGHT', lineHeight: 20 })
+  const look = () => [layer().lineHeight, ...size()]
+  expect(doAndUndo(editor, look, () => editWithUndo({ lineHeight: 48 }))).toEqual([48, 120, 48])
+})
 
-    expect(getNodeOrThrow(editor.graph, text.id).lineHeight).toBe(48)
-    expect(getNodeOrThrow(editor.graph, text.id).height).toBe(48)
+// Letters are set along a path again only in a font that is loaded, which this one never is.
+test('text on a path loses its path and drawn letters when its words change, not its size', () => {
+  const still = { x: 0, y: 0 }
+  const ends = [
+    { x: 0, y: 100 },
+    { x: 200, y: 100 }
+  ]
+  const segment = { start: 0, end: 1, tangentStart: still, tangentEnd: still }
+  const { edit, layer, size } = label({
+    fontFamily: 'A font nobody has',
+    textAutoResize: 'HEIGHT',
+    width: 200,
+    height: 200,
+    textPathData: {
+      network: { vertices: ends, segments: [segment], regions: [] },
+      normalizedSize: { x: 200, y: 200 },
+      tValue: 0,
+      forward: true
+    },
+    textPathBox: { ...still, width: 200, height: 200 },
+    derivedTextGlyphs: ends.map((place) => ({
+      ...place,
+      commandsBlob: new Uint8Array([1, 0, 0, 0, 0]),
+      fontSize: 80
+    }))
   })
-
-  test('lineHeight changes on auto-height text are undoable with height', () => {
-    setTextMeasurer((node) => ({ width: node.width, height: node.lineHeight ?? 20 }))
-
-    const editor = createEditor()
-    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
-      text: 'Hello',
-      textAutoResize: 'HEIGHT',
-      width: 120,
-      height: 20,
-      lineHeight: 20
-    })
-
-    editor.updateNodeWithUndo(text.id, { lineHeight: 48 }, 'Change lineHeight')
-
-    expect(getNodeOrThrow(editor.graph, text.id).height).toBe(48)
-    editor.undo.undo()
-    expect(getNodeOrThrow(editor.graph, text.id).lineHeight).toBe(20)
-    expect(getNodeOrThrow(editor.graph, text.id).height).toBe(20)
-    editor.undo.redo()
-    expect(getNodeOrThrow(editor.graph, text.id).lineHeight).toBe(48)
-    expect(getNodeOrThrow(editor.graph, text.id).height).toBe(48)
-  })
-
-  test('direct edits drop stale path glyphs without paragraph auto-resize', () => {
-    // A mutation outside the font-gated canvas edit session cannot reflow the
-    // glyphs. It must clear stale outlines/path identity without applying
-    // paragraph auto-resize to the imported path-text box.
-    setTextMeasurer((node) => ({ width: node.width, height: node.lineHeight ?? 20 }))
-
-    const editor = createEditor()
-    const glyphs = [
-      { commandsBlob: new Uint8Array([1, 0, 0, 0, 0]), x: 0, y: 0, fontSize: 80 },
-      { commandsBlob: new Uint8Array([1, 0, 0, 0, 0]), x: 40, y: 5, fontSize: 80 }
-    ]
-    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
-      text: 'ab',
-      textAutoResize: 'HEIGHT',
-      width: 200,
-      height: 200,
-      fontFamily: 'NoSuchFont',
-      fontSize: 80,
-      textPathData: {
-        network: {
-          vertices: [
-            { x: 0, y: 100 },
-            { x: 200, y: 100 }
-          ],
-          segments: [
-            { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-          ],
-          regions: []
-        },
-        normalizedSize: { x: 200, y: 200 },
-        tValue: 0,
-        forward: true
-      },
-      textPathBox: { x: 0, y: 0, width: 200, height: 200 },
-      derivedTextGlyphs: glyphs
-    })
-
-    editor.updateNode(text.id, { text: 'abc' })
-
-    const updated = getNodeOrThrow(editor.graph, text.id)
-    expect(updated.derivedTextGlyphs).toBeNull()
-    expect(updated.textPathData).toBeNull()
-    expect(updated.height).toBe(200)
-  })
-
-  test('font size changes resize width-and-height text', () => {
-    setTextMeasurer((node) => ({ width: node.fontSize * 4, height: node.fontSize * 2 }))
-
-    const editor = createEditor()
-    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
-      text: 'Text',
-      textAutoResize: 'WIDTH_AND_HEIGHT',
-      width: 40,
-      height: 20,
-      fontSize: 10
-    })
-
-    editor.updateNode(text.id, { fontSize: 16 })
-
-    expect(getNodeOrThrow(editor.graph, text.id).width).toBe(64)
-    expect(getNodeOrThrow(editor.graph, text.id).height).toBe(32)
-  })
+  edit({ text: 'Texts' })
+  const { text, textPathData, derivedTextGlyphs } = layer()
+  expect([text, textPathData, derivedTextGlyphs]).toEqual(['Texts', null, null])
+  expect(size()).toEqual([200, 200])
 })

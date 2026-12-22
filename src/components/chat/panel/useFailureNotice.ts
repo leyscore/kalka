@@ -9,9 +9,12 @@ import { needsReconnect, type AIChatFailureReason } from '@/app/ai/chat/failure'
 import { chatReconnectRoute, useChatReconnect } from '@/app/ai/chat/reconnect'
 import { useAIChat } from '@/app/ai/chat/use'
 import { designModelProfile } from '@/app/ai/models'
+import { modelProviderName } from '@/app/ai/models/provider-name'
 import { openModelProfileSettings } from '@/app/ai/models/settings/request'
 import { openSettings } from '@/app/settings/open'
 import { toast, type ToastAction } from '@/app/shell/ui'
+
+import { failureText } from './failureText'
 
 interface FailureNoticeOptions {
   chat: Readonly<Ref<Chat<UIMessage> | null>>
@@ -49,17 +52,8 @@ export function useFailureNotice({ chat, regenerate, status }: FailureNoticeOpti
       : t.value.chatAuthenticationFailed
   }
   function explain(reason: AIChatFailureReason): string {
-    const reasons: Record<AIChatFailureReason, string> = {
-      authentication: expiredSignIn(),
-      forbidden: t.value.chatForbidden,
-      'insufficient-credit': t.value.chatInsufficientCredit,
-      'model-not-found': t.value.chatModelNotFound,
-      network: t.value.chatNetworkFailed,
-      'output-limit': t.value.chatOutputLimit,
-      'rate-limit': t.value.chatRateLimited,
-      'request-failed': t.value.chatRequestFailed
-    }
-    return reasons[reason]
+    if (reason === 'authentication') return expiredSignIn()
+    return failureText(t.value, reason, modelProviderName(providerID.value))
   }
 
   let shownToast: number | null = null

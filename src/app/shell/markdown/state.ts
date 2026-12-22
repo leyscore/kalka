@@ -1,12 +1,9 @@
 export type MarkdownSurface = 'message' | 'reasoning'
 
-export interface MarkdownRenderOptions {
-  mode: 'static' | 'streaming'
+/** One parser per surface while its text streams, and a fresh one once the text has settled. */
+export function markdownRenderKey(text: {
   surface: MarkdownSurface
-}
-
-const STREAMING_HISTORY_KEY = 'streaming'
-
-export function markdownRenderKey({ mode, surface }: MarkdownRenderOptions): string {
-  return `${surface}-${mode === 'static' ? 'static' : STREAMING_HISTORY_KEY}`
+  mode: 'static' | 'streaming'
+}): string {
+  return `${text.surface}-${text.mode}`
 }

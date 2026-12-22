@@ -1,42 +1,44 @@
 import * as v from 'valibot'
 
-/** The settings Pi's CLI keeps next to its sign-ins; only non-secret fields are read. */
-const piSettingsSchema = v.object({
-  defaultModel: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1)))
-})
+/** Pi's `settings.json`, of which only the default model is read; anything unusable counts as none. */
+const piSettings = v.fallback(
+  v.pipe(
+    v.string(),
+    v.parseJson(),
+    v.object({ defaultModel: v.pipe(v.string(), v.trim(), v.nonEmpty()) })
+  ),
+  { defaultModel: '' }
+)
 
-export interface PiAccount {
-  /** Pi's agent folder; the Harness companion reuses the sign-ins stored there. */
-  agentDir: string
-  /** Pi's default model, used when an Kalka Pi profile names none. */
-  defaultModel: string | null
-  /** Pi keeps sign-ins in `auth.json`; only whether it exists is checked, never its contents. */
-  signedIn: boolean
-}
-
-/** Reads the default model from Pi's `settings.json`; never touches `auth.json`. */
 export function parsePiSettings(text: string): string | null {
-  const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), piSettingsSchema), text)
-  return parsed.success ? (parsed.output.defaultModel ?? null) : null
+  return v.parse(piSettings, text).defaultModel || null
 }
 
 /**
- * Finds the Pi CLI's agent folder (`~/.pi/agent`), its default model, and whether anyone signed
- * in there, on the desktop. Null where there is no home folder to look in.
+ * Looks at Pi's folder (`~/.pi/agent`) on this computer, or answers null without a home folder.
+ * The desktop shell allows no more than reading `settings.json` and checking for `auth.json`.
  */
-export async function readPiAccount(): Promise<PiAccount | null> {
-  const [{ homeDir, join }, { exists, readTextFile }] = await Promise.all([
+export async function readPiAccount() {
+  const [paths, files] = await Promise.all([
     import('@tauri-apps/api/path'),
     import('@tauri-apps/plugin-fs')
   ])
-  const home = await homeDir().catch(() => '')
+  const home = await paths.homeDir().catch(() => '')
   if (!home) return null
-  const agentDir = await join(home, '.pi', 'agent')
-  // The desktop capability allows reading only settings.json from Pi's folder, and checking
-  // only that auth.json exists.
-  const [settings, signedIn] = await Promise.all([
-    readTextFile(await join(agentDir, 'settings.json')).catch(() => null),
-    exists(await join(agentDir, 'auth.json')).catch(() => false)
+  const agentDir = await paths.join(home, '.pi', 'agent')
+  const [settingsPath, signInsPath] = await Promise.all([
+    paths.join(agentDir, 'settings.json'),
+    paths.join(agentDir, 'auth.json')
   ])
-  return { agentDir, defaultModel: settings ? parsePiSettings(settings) : null, signedIn }
+  const [settings, signedIn] = await Promise.all([
+    files.readTextFile(settingsPath).catch(() => ''),
+    files.exists(signInsPath).catch(() => false)
+  ])
+  return {
+    /** Where the companion finds Pi's sign-ins, which Kalka never reads itself. */
+    agentDir,
+    /** What Pi runs when the model chosen in Kalka names none. */
+    defaultModel: parsePiSettings(settings),
+    signedIn
+  }
 }

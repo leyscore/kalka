@@ -1,4 +1,3 @@
-import { DEFAULT_TEXT_HEIGHT, DEFAULT_TEXT_WIDTH } from '@kalka/core/constants'
 import type { Editor, Tool } from '@kalka/core/editor'
 import type { NodeType, SceneNode } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
@@ -10,6 +9,9 @@ import { findDrawParent } from '#vue/shared/input/drop-target'
 import { snapMovingEdges } from '#vue/shared/input/resize/snap'
 import { optionalEditorState } from '#vue/shared/input/snap'
 import type { DragDraw, DragState } from '#vue/shared/input/types'
+
+/** Size a text has until its first letter, when a click made it. */
+const CLICKED_TEXT = { width: 200, height: 24 }
 
 type SetDrag = (d: DragState) => void
 
@@ -47,7 +49,7 @@ function parentSpace(editor: Editor, parentId: string): DragDraw['toLocal'] {
 function lineChanges(d: DragDraw, dx: number, dy: number, shiftKey: boolean): Partial<SceneNode> {
   const angle = (Math.atan2(dy, dx) * 180) / Math.PI
   const rotation = shiftKey ? Math.round(angle / LINE_ANGLE_STEP) * LINE_ANGLE_STEP : angle
-  return { x: d.startX, y: d.startY, width: Math.hypot(dx, dy), height: 0, rotation }
+  return { ...d.start, width: Math.hypot(dx, dy), height: 0, rotation }
 }
 
 export function handleDrawMove(
@@ -58,8 +60,8 @@ export function handleDrawMove(
   disableSnapping = false
 ) {
   const pointer = d.toLocal(cx, cy)
-  const dx = d.snap(pointer.x) - d.startX
-  const dy = d.snap(pointer.y) - d.startY
+  const dx = d.snap(pointer.x) - d.start.x
+  const dy = d.snap(pointer.y) - d.start.y
   if (d.line) {
     d.update(lineChanges(d, dx, dy, shiftKey))
     return
@@ -69,8 +71,8 @@ export function handleDrawMove(
   const width = shiftKey ? Math.abs(Math.sign(dx)) * side : Math.abs(dx)
   const height = shiftKey ? Math.abs(Math.sign(dy)) * side : Math.abs(dy)
   const rect = {
-    x: dx < 0 ? d.startX - width : d.startX,
-    y: dy < 0 ? d.startY - height : d.startY,
+    x: dx < 0 ? d.start.x - width : d.start.x,
+    y: dy < 0 ? d.start.y - height : d.start.y,
     width,
     height
   }
@@ -85,8 +87,8 @@ function settledSize(node: SceneNode, clicked: boolean): Partial<SceneNode> | nu
     const { width, height } = node
     return clicked
       ? {
-          width: DEFAULT_TEXT_WIDTH,
-          height: DEFAULT_TEXT_HEIGHT,
+          width: CLICKED_TEXT.width,
+          height: CLICKED_TEXT.height,
           textAutoResize: 'WIDTH_AND_HEIGHT'
         }
       : { width, height, textAutoResize: 'NONE' }
@@ -118,7 +120,7 @@ function placeInFlow(editor: Editor, node: SceneNode, at: Vector) {
   editor.runLayoutForNode(parent.id)
 }
 
-interface Drawing extends Pick<DragDraw, 'nodeId' | 'startX' | 'startY' | 'toLocal' | 'snap'> {
+interface Drawing extends Pick<DragDraw, 'nodeId' | 'start' | 'toLocal' | 'snap'> {
   line: boolean
   /** The press on the canvas. */
   pressedAt: Vector
@@ -130,7 +132,7 @@ interface Drawing extends Pick<DragDraw, 'nodeId' | 'startX' | 'startY' | 'toLoc
  */
 function drawDrag(editor: Editor, drawing: Drawing): DragDraw {
   const { graph } = editor
-  const { nodeId, startX, startY, pressedAt, ...drawn } = drawing
+  const { nodeId, start, pressedAt, ...drawn } = drawing
   const preview = editor.beginNodePreview('Draw dimensions')
   let open = true
 
@@ -184,7 +186,7 @@ function drawDrag(editor: Editor, drawing: Drawing): DragDraw {
 
   // Creation itself is already an edit: avoid rebuilding the backing on the first held frame.
   try {
-    preview.update(nodeId, { x: startX, y: startY })
+    preview.update(nodeId, { ...start })
   } catch (error) {
     cancel()
     throw error
@@ -194,8 +196,7 @@ function drawDrag(editor: Editor, drawing: Drawing): DragDraw {
     type: 'draw',
     ...drawn,
     nodeId,
-    startX,
-    startY,
+    start,
     snapEdges: (rect, handle, disable) =>
       snapMovingEdges(drag, nodeId, handle, rect, editor, disable),
     update(changes) {
@@ -232,8 +233,7 @@ function startDraw(
   if (type === 'TEXT') editor.graph.updateNode(nodeId, { text: '' })
   editor.select([nodeId])
   const line = type === 'LINE'
-  const { x: startX, y: startY } = start
-  setDrag(drawDrag(editor, { nodeId, startX, startY, toLocal, snap, line, pressedAt }))
+  setDrag(drawDrag(editor, { nodeId, start, toLocal, snap, line, pressedAt }))
 }
 
 export function startTextDraw(cx: number, cy: number, editor: Editor, setDrag: SetDrag) {

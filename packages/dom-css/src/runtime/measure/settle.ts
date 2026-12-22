@@ -1,0 +1,54 @@
+import type { DesignElement, DesignStyleDeclaration } from '#dom-css/types'
+
+/** Turns the CSS read for an element into what a layer holds, where the two count differently. */
+
+const SIZE_PROPERTY = /^(?:(?:min|max)-)?(width|height)$/
+const PIXELS = /^(?:0|([\d.]+)px)$/
+const LENGTH = /^(?:calc\(.*\)|[\d.]+(?:%|[a-z]+))$/i
+
+/** A size in a font's characters, another one while the canvas is still loading that font. */
+const OF_FONT = /\d(?:ch|ex|ic|cap|rch|rex)\b/
+
+const SIDES = ['top', 'right', 'bottom', 'left']
+
+/** Sizes that leave padding and borders out, as layers hold them: with both. */
+export function sizeWithBorders(element: DesignElement, computed: CSSStyleDeclaration): void {
+  const around = (...sides: string[]) =>
+    sides
+      .flatMap((side) => [`padding-${side}`, `border-${side}-width`])
+      .reduce((sum, name) => sum + (Number.parseFloat(computed.getPropertyValue(name)) || 0), 0)
+  const extra = { width: around('left', 'right'), height: around('top', 'bottom') }
+  for (const style of [element.computedStyle, element.inlineStyle])
+    for (const [property, value] of Object.entries(style ?? {})) {
+      const axis = SIZE_PROPERTY.exec(property)?.[1]
+      if (!style || (axis !== 'width' && axis !== 'height') || extra[axis] === 0) continue
+      // The computed size itself is the browser's word; layers take theirs from the measured box.
+      if (style === element.computedStyle && property === axis) continue
+      const pixels = PIXELS.exec(value.trim())
+      if (pixels) style[property] = `${Number.parseFloat(pixels[1] ?? '0') + extra[axis]}px`
+      else if (LENGTH.test(value.trim())) style[property] = `calc(${value} + ${extra[axis]}px)`
+    }
+  if (element.inlineStyle) Reflect.deleteProperty(element.inlineStyle, 'box-sizing')
+}
+
+/** Sizes in a font's characters, as the page's font made them. */
+export function resolveFontSizes(
+  { inlineStyle }: DesignElement,
+  computed: CSSStyleDeclaration
+): void {
+  if (!inlineStyle) return
+  for (const [property, value] of Object.entries(inlineStyle))
+    if (SIZE_PROPERTY.test(property) && OF_FONT.test(value))
+      inlineStyle[property] = computed.getPropertyValue(property)
+}
+
+/**
+ * Removes the insets nobody set: a browser computes all four sides of a placed box in pixels,
+ * and one that names both of an axis reads as stretched between them.
+ */
+export function dropAutoInsets(style: DesignStyleDeclaration, element: Element): void {
+  if (!('computedStyleMap' in element)) return
+  const written = element.computedStyleMap()
+  for (const side of SIDES)
+    if (written.get(side)?.toString() === 'auto') Reflect.deleteProperty(style, side)
+}

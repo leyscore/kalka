@@ -1,59 +1,37 @@
-import type { SceneGraph, SceneNode, Vector } from '@kalka/scene-graph'
+import type { SceneNode, Vector } from '@kalka/scene-graph'
 
-type FixtureNode = Pick<
+type Placed = Pick<
   SceneNode,
   'type' | 'name' | 'x' | 'y' | 'width' | 'height' | 'rotation' | 'flipX' | 'flipY'
 >
 
+/** A turned section and a frame in it turned the other way, each mirrored on demand. */
 export function nestedGeometryData(flipX = false, flipY = false) {
-  const section: FixtureNode = {
-    type: 'SECTION',
-    name: 'Rotated section',
-    x: 140,
-    y: 140,
-    width: 500,
-    height: 350,
-    rotation: 25,
-    flipX,
-    flipY: false
-  }
-  const frame: FixtureNode = {
-    type: 'FRAME',
-    name: 'Nested frame',
-    x: 100,
-    y: 100,
-    width: 220,
-    height: 120,
-    rotation: -55,
-    flipX: false,
-    flipY
-  }
-  return { section, frame }
-}
-
-export function nestedGeometryFixture(
-  graph: SceneGraph,
-  parentId: string,
-  flipX = false,
-  flipY = false
-) {
-  const data = nestedGeometryData(flipX, flipY)
-  const section = graph.createNode('SECTION', parentId, data.section)
-  const frame = graph.createNode('FRAME', section.id, data.frame)
-  return { section, frame }
-}
-
-/** Independent scalar oracle, not the production matrix/geometry implementation. */
-export function applyFixtureTransform(node: FixtureNode, point: Vector): Vector {
-  const pivotX = node.type === 'LINE' ? 0 : node.width / 2
-  const pivotY = node.type === 'LINE' ? 0 : node.height / 2
-  const x = point.x - pivotX
-  const y = point.y - pivotY
-  const angle = (node.rotation * Math.PI) / 180
-  const rotatedX = pivotX + x * Math.cos(angle) - y * Math.sin(angle)
-  const rotatedY = pivotY + x * Math.sin(angle) + y * Math.cos(angle)
+  const placed = (
+    type: 'SECTION' | 'FRAME',
+    name: string,
+    [x, y, width, height]: number[],
+    rotation: number
+  ): Placed => ({ type, name, x, y, width, height, rotation, flipX: false, flipY: false })
   return {
-    x: node.x + (node.flipX ? node.width - rotatedX : rotatedX),
-    y: node.y + (node.flipY ? node.height - rotatedY : rotatedY)
+    section: { ...placed('SECTION', 'Rotated section', [140, 140, 500, 350], 25), flipX },
+    frame: { ...placed('FRAME', 'Nested frame', [100, 100, 220, 120], -55), flipY }
+  }
+}
+
+/**
+ * Where a point of a layer is on its parent, worked out by hand: turned around the center (a
+ * line around its start), then mirrored. It must not call Kalka's geometry, which it checks.
+ */
+export function applyFixtureTransform(layer: Placed, { x, y }: Vector): Vector {
+  const { width, height, rotation } = layer
+  const [centerX, centerY] = layer.type === 'LINE' ? [0, 0] : [width / 2, height / 2]
+  const [sin, cos] = [Math.sin, Math.cos].map((of) => of((rotation / 180) * Math.PI))
+  const [right, down] = [x - centerX, y - centerY]
+  const across = centerX + cos * right - sin * down
+  const along = centerY + sin * right + cos * down
+  return {
+    x: layer.x + (layer.flipX ? width - across : across),
+    y: layer.y + (layer.flipY ? height - along : along)
   }
 }

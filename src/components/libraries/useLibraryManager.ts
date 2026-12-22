@@ -1,144 +1,129 @@
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 
 import type { EditorStore } from '@/app/editor/session'
 import { notificationMessages } from '@/app/i18n/notifications'
-import { createActiveStorageAdapter, storagePreferencesComplete } from '@/app/integrations/storage'
-import { activeStorageProviderID } from '@/app/integrations/storage/preferences'
+import {
+  activeStorageProviderID,
+  connectStorage,
+  storagePreferencesComplete
+} from '@/app/integrations/storage'
 import {
   readLibraryCatalogSource,
   readLibraryPriority,
   StorageLibraryCatalog,
+  type LibraryCatalogSource,
   type LibraryService
 } from '@/app/libraries'
-import type { LibraryAssetUpdateGroup } from '@/app/libraries/update-groups'
-import { scopeLibraryUpdateGroups } from '@/app/libraries/update-groups'
+import { updateGroupsOnPage, type LibraryAssetUpdateGroup } from '@/app/libraries/updates'
 import { toast } from '@/app/shell/ui'
 
-function errorDetail(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
+/** Says why something about libraries failed. */
+export function reportLibraryError(cause: unknown): void {
+  const error = cause instanceof Error ? cause.message : String(cause)
+  toast.error(notificationMessages.get().operationFailed({ error }))
 }
 
+/** The shared libraries of the storage set up in Settings. */
+function storageCatalog(): StorageLibraryCatalog {
+  const provider = activeStorageProviderID.value
+  if (!storagePreferencesComplete(provider)) throw new Error('Storage is not configured')
+  const { libraryObjects } = connectStorage(provider)
+  if (!libraryObjects) throw new Error('Storage libraries are unavailable')
+  return new StorageLibraryCatalog(libraryObjects)
+}
+
+/** What the libraries window shows and does, read again each time it opens or the page changes. */
 export function useLibraryManager(
   open: Ref<boolean>,
   editor: EditorStore,
   service: LibraryService
 ) {
-  const section = ref<'browse' | 'updates'>('browse')
   const loading = ref(false)
+  const applying = ref(false)
   const showAllPages = ref(false)
-  const applying = ref<string | null>(null)
-  const updateGroups = ref<LibraryAssetUpdateGroup[]>([])
-  let requestId = 0
-  const visibleUpdateGroups = computed(() =>
-    scopeLibraryUpdateGroups(editor, updateGroups.value, showAllPages.value)
+  const groups = shallowRef<LibraryAssetUpdateGroup[]>([])
+  const updates = computed(() =>
+    showAllPages.value
+      ? groups.value
+      : updateGroupsOnPage(editor.graph, groups.value, editor.state.currentPageId)
   )
 
-  async function refresh() {
-    const request = ++requestId
+  /** Runs one action at a time as far as `busy` shows, and reports why it failed. */
+  async function run(busy: Ref<boolean>, action: () => Promise<unknown>): Promise<void> {
+    busy.value = true
+    try {
+      await action()
+    } catch (cause) {
+      reportLibraryError(cause)
+    } finally {
+      busy.value = false
+    }
+  }
+
+  let refreshes = 0
+  async function refresh(): Promise<void> {
+    const refreshed = ++refreshes
+    const isCurrent = () => refreshed === refreshes
     loading.value = true
     try {
       await service.refresh(editor)
-      const groups = await service.getUpdateGroups(editor)
-      if (request === requestId) updateGroups.value = groups
+      const found = await service.getUpdateGroups(editor)
+      if (isCurrent()) groups.value = found
     } catch (cause) {
-      if (request === requestId) {
-        toast.error(notificationMessages.get().operationFailed({ error: errorDetail(cause) }))
-      }
+      if (isCurrent()) reportLibraryError(cause)
     } finally {
-      if (request === requestId) loading.value = false
+      if (isCurrent()) loading.value = false
     }
   }
 
-  async function runOperation(operation: () => Promise<void>): Promise<void> {
-    try {
-      await operation()
-    } catch (cause) {
-      toast.error(notificationMessages.get().operationFailed({ error: errorDetail(cause) }))
-    }
-  }
-
-  async function setSource(source: 'local' | 'storage') {
-    await runOperation(async () => {
-      if (source === 'local') service.useLocalCatalog()
-      else {
-        const providerId = activeStorageProviderID.value
-        if (!storagePreferencesComplete(providerId)) throw new Error('Storage is not configured')
-        const objects = createActiveStorageAdapter(providerId).libraryObjects
-        if (!objects) throw new Error('Storage libraries are unavailable')
-        service.useStorageCatalog(new StorageLibraryCatalog(objects))
-      }
+  const setSource = (source: LibraryCatalogSource) =>
+    run(loading, async () => {
+      if (source === 'storage') service.useStorageCatalog(storageCatalog())
+      else service.useLocalCatalog()
       await refresh()
     })
+
+  const isEnabled = (libraryId: string) =>
+    editor.graph.enabledLibraries.get(libraryId)?.enabled === true
+
+  const toggleLibrary = (libraryId: string) =>
+    run(loading, async () => {
+      await (isEnabled(libraryId)
+        ? service.disable(editor, libraryId)
+        : service.enable(editor, libraryId))
+      await refresh()
+    })
+
+  /** Lists a library's assets before those of every other one. */
+  function preferLibrary(libraryId: string): void {
+    const priorities = service.summaries.value.map((item) => readLibraryPriority(item.libraryId))
+    service.setPriority(libraryId, Math.max(0, ...priorities) + 1)
   }
 
-  async function toggleLibrary(libraryId: string) {
-    loading.value = true
-    try {
-      await runOperation(async () => {
-        if (editor.graph.enabledLibraries.get(libraryId)?.enabled)
-          await service.disable(editor, libraryId)
-        else await service.enable(editor, libraryId)
-        await refresh()
-      })
-    } finally {
-      loading.value = false
-    }
-  }
-
-  function preferLibrary(libraryId: string) {
-    const priority = Math.max(
-      0,
-      ...service.summaries.value.map((item) => readLibraryPriority(item.libraryId))
-    )
-    service.setPriority(libraryId, priority + 1)
-  }
-
-  async function updateAsset(group: LibraryAssetUpdateGroup) {
-    applying.value = `${group.libraryId}:${group.assetKey}`
-    try {
-      await runOperation(async () => {
-        await service.applyUpdateGroups(editor, [group], `Update ${group.name}`)
-        await refresh()
-      })
-    } finally {
-      applying.value = null
-    }
-  }
-
-  async function updateAll() {
-    applying.value = 'all'
-    try {
-      await runOperation(async () => {
-        await service.applyUpdateGroups(
-          editor,
-          visibleUpdateGroups.value,
-          'Update all library assets'
-        )
-        await refresh()
-      })
-    } finally {
-      applying.value = null
-    }
-  }
+  const apply = (toUpdate: LibraryAssetUpdateGroup[], label: string) =>
+    run(applying, async () => {
+      await service.applyUpdateGroups(editor, toUpdate, label)
+      await refresh()
+    })
+  const updateAsset = (group: LibraryAssetUpdateGroup) => apply([group], `Update ${group.name}`)
+  const updateAll = () => apply(updates.value, 'Update all library assets')
 
   watch(
-    () => [open.value, editor.state.currentPageId] as const,
-    ([isOpen]) => {
-      if (isOpen) void refresh()
+    [open, () => editor.state.currentPageId],
+    () => {
+      if (open.value) void refresh()
     },
     { immediate: true }
   )
-
-  const source = readLibraryCatalogSource()
-  if (source === 'storage' && !open.value) void setSource('storage')
+  // The window is mounted with the app, closed: the storage picked last time is connected then.
+  if (!open.value && readLibraryCatalogSource() === 'storage') void setSource('storage')
 
   return {
-    section,
     loading,
-    showAllPages,
     applying,
-    visibleUpdateGroups,
-    refresh,
+    showAllPages,
+    updates,
+    isEnabled,
     setSource,
     toggleLibrary,
     preferLibrary,

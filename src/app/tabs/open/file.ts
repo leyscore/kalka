@@ -1,14 +1,15 @@
 import { BUILTIN_IO_FORMATS, IORegistry } from '@kalka/core/io'
 import { computeAllLayouts } from '@kalka/core/layout'
 
-import type { DocumentSourceIdentity } from '@/app/document/io/types'
+import type { DocumentSourceIdentity } from '@/app/document/io/place'
 import {
   abandonDocumentPreview,
   forgetOfferedPreview,
   settleDocumentPreview,
   showOfferedPreview
 } from '@/app/document/preview'
-import type { EditorPreparationHandle, EditorPreparationKind } from '@/app/editor/preparation/types'
+import type { EditorPreparationHandle } from '@/app/editor/preparation/controller'
+import type { EditorPreparationKind } from '@/app/editor/preparation/types'
 import type { EditorStore } from '@/app/editor/session'
 import { createDeferred } from '@/app/runtime/deferred'
 
@@ -17,7 +18,7 @@ import { getTabForStore, getTabsSnapshot, showTab } from '../strip'
 import { followFigCover, keepFigCover } from './cover'
 import { findTabByFileIdentity } from './identity'
 import { addPendingFile, decideInTurn, findPendingFile } from './pending'
-import { dropFailedSession, failLoad, FIG_ON_CANVAS, readFig, showDocument } from './show'
+import { dropFailedSession, FIG_ON_CANVAS, readFig, showDocument } from './show'
 
 const formats = new IORegistry(BUILTIN_IO_FORMATS)
 
@@ -161,7 +162,7 @@ export async function openFileInNewTab(
     load.complete()
   } catch (error) {
     abandonDocumentPreview(store, path)
-    failLoad(load, 'decode-failed', error)
+    load.fail('decode-failed')
     claim.reject(error)
     await dropFailedSession(session)
     throw error

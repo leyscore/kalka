@@ -1,3 +1,4 @@
+import { useDevicePixelRatio } from '@vueuse/core'
 import { onScopeDispose, watch, type Ref } from 'vue'
 
 import type { Editor, EditorState } from '@kalka/core/editor'
@@ -110,6 +111,9 @@ export function useDomScene(
   const redraw = () => frames.request()
   const modes = new ViewModes(() => projector, options.vectorElement, redraw)
 
+  // A window moved to a screen of another density: pictures are drawn again for its pixels.
+  const { pixelRatio } = useDevicePixelRatio()
+
   // What the view shows, the graph's versions, a gesture's preview and agents' work: one frame each.
   watch(
     () => {
@@ -118,6 +122,7 @@ export function useDomScene(
         state.panX,
         state.panY,
         state.zoom,
+        pixelRatio.value,
         state.currentPageId,
         state.sceneVersion,
         state.renderVersion,
@@ -231,8 +236,8 @@ export function useDomScene(
     /** Redraws the page's boolean operations, once path operations can combine their operands. */
     redrawBooleanOperations() {
       if (!projector) return
-      for (const node of editor.graph.getAllNodes()) {
-        if (node.type === 'BOOLEAN_OPERATION') projector.nodeUpdated(node.id, {})
+      for (const node of editor.graph.nodesOfType('BOOLEAN_OPERATION')) {
+        projector.nodeUpdated(node.id, {})
       }
       redraw()
     },

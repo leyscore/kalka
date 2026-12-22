@@ -3,41 +3,22 @@ import { expect, test } from 'bun:test'
 
 import { migrateLegacyNames, migrateLocalStorage } from '@/app/storage/legacy-names'
 
-class MemoryStorage implements Storage {
-  private readonly values = new Map<string, string>()
-  get length() {
-    return this.values.size
-  }
-  clear() {
-    this.values.clear()
-  }
-  getItem(key: string) {
-    return this.values.get(key) ?? null
-  }
-  key(index: number) {
-    return [...this.values.keys()][index] ?? null
-  }
-  removeItem(key: string) {
-    this.values.delete(key)
-  }
-  setItem(key: string, value: string) {
-    this.values.set(key, value)
-  }
-}
+import { entriesOf, textStorage } from '#tests/helpers/storage'
 
 test('settings saved under the previous names move to kalka keys, newer values winning', () => {
-  const storage = new MemoryStorage()
-  storage.setItem('open-pencil:theme', 'light')
-  storage.setItem('open-pencil:preferences:v1', '{"old":true}')
-  storage.setItem('kalka:preferences:v1', '{"new":true}')
-  storage.setItem('unrelated', 'kept')
-
+  const storage = textStorage({
+    'open-pencil:theme': 'light',
+    'open-pencil:preferences:v1': '{"old":true}',
+    'kalka:preferences:v1': '{"new":true}',
+    unrelated: 'kept'
+  })
   migrateLocalStorage(storage)
-
-  expect(storage.getItem('kalka:theme')).toBe('light')
-  expect(storage.getItem('kalka:preferences:v1')).toBe('{"new":true}')
+  expect(entriesOf(storage)).toMatchObject({
+    'kalka:theme': 'light',
+    'kalka:preferences:v1': '{"new":true}',
+    unrelated: 'kept'
+  })
   expect(storage.getItem('open-pencil:theme')).toBeNull()
-  expect(storage.getItem('unrelated')).toBe('kept')
 })
 
 test('a database saved under the previous name moves with its records', async () => {

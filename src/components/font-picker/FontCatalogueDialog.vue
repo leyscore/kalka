@@ -193,7 +193,7 @@ function chooseFiles(event: Event) {
           class="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-hover"
         >
           <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2 text-[11px] text-muted">
+            <div class="flex items-center gap-2 text-2xs text-muted">
               <span class="truncate font-medium text-surface">{{ font.family }}</span>
               <span class="shrink-0 rounded bg-input px-1.5 py-px">{{ font.license }}</span>
               <span class="shrink-0">{{ weightsLabel(font) }}</span>

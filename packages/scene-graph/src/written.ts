@@ -1,0 +1,154 @@
+import { isEqual, pick } from 'es-toolkit'
+
+import { HTMLSource } from '@kalka/engine'
+
+import type { SceneGraph } from './index'
+import type { SceneNode } from './types'
+
+/**
+ * HTML and CSS an artboard was written as, kept as it was. It is the design: the artboard's
+ * layers are what a browser makes of it. Replace the object whole, never change it in place.
+ */
+export interface WrittenHTML {
+  html: string
+  /**
+   * The ids of its elements and texts in document order, which `writtenElement` names. Absent
+   * until an edit adds or takes one away: they are then 0, 1, 2…
+   */
+  ids?: readonly number[]
+}
+
+/** The attribute that carries an element's id from the code to what a browser makes of it. */
+export const WRITTEN_ELEMENT_ATTR = 'data-kalka-element'
+
+/** The attribute that carries a layer's id in the HTML agents read and write back. */
+export const LAYER_MARK = 'data-kalka-node-id'
+
+/** A window no wider than this is a phone's. */
+const PHONE_WIDTH = 500
+
+/**
+ * How tall the window of an artboard this wide is, for `100vh` and the like: the artboard itself
+ * is as tall as its content.
+ */
+export function writtenWindowHeight(width: number): number {
+  return width <= PHONE_WIDTH ? 844 : 900
+}
+
+const sources = new WeakMap<WrittenHTML, HTMLSource>()
+
+/** The code read by the engine, once; undefined where the engine is off. */
+export function writtenSource(written: WrittenHTML): HTMLSource | undefined {
+  let source = sources.get(written)
+  if (!source) {
+    source = HTMLSource.create(written.html, written.ids)
+    if (source) sources.set(written, source)
+  }
+  return source
+}
+
+/**
+ * The code to have a browser lay out for an artboard `width` wide, each element with its id in
+ * {@link WRITTEN_ELEMENT_ATTR}; undefined where the engine is off. With `rem`, the font size of
+ * its root, it is to be shown in a document and window that are not its own.
+ */
+export function writtenMarkup(
+  written: WrittenHTML,
+  width: number,
+  rem?: number
+): string | undefined {
+  return writtenSource(written)?.shown(WRITTEN_ELEMENT_ATTR, {
+    height: writtenWindowHeight(width),
+    ...(rem !== undefined && { width, rem })
+  })
+}
+
+/**
+ * The code after `change` edited it, everything else left as it was written; the same object when
+ * nothing changes or the page refuses it.
+ */
+export function editWritten(
+  written: WrittenHTML,
+  change: (source: HTMLSource) => void
+): WrittenHTML {
+  const source = HTMLSource.create(written.html, written.ids)
+  if (!source) return written
+  change(source)
+  const html = source.text
+  if (html === written.html) {
+    source.dispose()
+    return written
+  }
+  const { ids } = source
+  const edited: WrittenHTML = ids ? { html, ids } : { html }
+  sources.set(edited, source)
+  return edited
+}
+
+/** The artboard whose code a layer is part of; null for a layer that is in none. */
+export function writtenArtboard(graph: SceneGraph, node: SceneNode): SceneNode | null {
+  let layer: SceneNode | undefined = node
+  while (layer && !layer.written) layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
+  return layer ?? null
+}
+
+/** Documents whose layers are being read from their code. */
+const reading = new WeakSet<SceneGraph>()
+
+/** Changes layers to what their code says, which is then not to be written into it again. */
+export function readingWritten(graph: SceneGraph, change: () => void): void {
+  reading.add(graph)
+  try {
+    change()
+  } finally {
+    reading.delete(graph)
+  }
+}
+
+export function isReadingWritten(graph: SceneGraph): boolean {
+  return reading.has(graph)
+}
+
+/**
+ * What the layers a gesture is changing were like before it: their code is written only once the
+ * gesture ends, so until then it still says that.
+ */
+export class PreviewedLayers {
+  private readonly fields = new Map<string, Partial<SceneNode>>()
+
+  /** Notes what a preview of `node` changed, `previous` holding those fields as they were. */
+  changed(node: SceneNode, previous: Partial<SceneNode>): void {
+    const before = { ...previous, ...this.fields.get(node.id) }
+    // A gesture that is given up puts every field back.
+    if (isEqual(pick(node, Object.keys(before) as (keyof SceneNode)[]), before))
+      this.fields.delete(node.id)
+    else this.fields.set(node.id, before)
+  }
+
+  /** The changed fields as the layer's code still has them. */
+  before(id: string): Partial<SceneNode> | undefined {
+    return this.fields.get(id)
+  }
+
+  forget(id: string): void {
+    this.fields.delete(id)
+  }
+
+  clear(): void {
+    this.fields.clear()
+  }
+}
+
+let keeps = false
+
+/**
+ * Turns on keeping the code of the pages written into a design, which then draws them. Off until
+ * every edit of a layer is written into that code.
+ */
+export function setKeepsWrittenHTML(value: boolean): void {
+  keeps = value
+}
+
+export function keepsWrittenHTML(): boolean {
+  return keeps
+}

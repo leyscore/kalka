@@ -19,7 +19,13 @@ interface Args {
 /** One model that leads nowhere, which setup replaces with a real one. */
 const FRESH_INSTALL: AIModelSettings = {
   version: 1,
-  assignments: { design: 'model-default', vision: null, review: 'design', fast: 'design' },
+  assignments: {
+    design: 'model-default',
+    team: 'design',
+    vision: null,
+    review: 'design',
+    fast: 'design'
+  },
   models: [
     {
       id: 'model-default',
@@ -44,7 +50,7 @@ const FRESH_INSTALL: AIModelSettings = {
 }
 
 /**
- * Setup as someone new to Kalka goes through it. It writes to the settings that Settings › AI
+ * Setup as someone new to Kalka goes through it. It writes to the settings that Settings › Models
  * shows, so each story begins with those of a fresh install, and puts back the ones it found.
  */
 const meta = {
@@ -72,7 +78,7 @@ type Story = StoryObj<typeof meta>
 const dialog = () => within(document.body)
 const button = (name: string) => dialog().getByRole('button', { name })
 const card = (name: string | RegExp) => dialog().queryByRole('checkbox', { name })
-const ADD_OPENROUTER = 'Add OpenRouter (pay as you go)'
+const ADD_OPENROUTER = 'Add OpenRouter, billed by use'
 
 async function press(...names: string[]) {
   for (const name of names) await userEvent.click(button(name))
@@ -118,7 +124,7 @@ export const RecommendOpenRouter: Story = {
   play: async () => {
     await tick(/Review designs visually/)
     await press('Continue', 'Continue', ADD_OPENROUTER)
-    await expect(button('Sign in with OpenRouter')).toBeVisible()
+    await expect(button('Sign in to OpenRouter')).toBeVisible()
     await expect(button('Continue')).toBeDisabled()
   }
 }
@@ -127,10 +133,10 @@ export const ServerWithoutVision: Story = {
   play: async () => {
     await tick(/Review designs visually/)
     await press('Continue')
-    await tick('Local model or company server')
+    await tick('A model on your computer or your company’s server')
     await press('Continue')
     await expect(button(ADD_OPENROUTER)).toBeVisible()
-    await tick('This model can read images')
+    await tick('The model understands images')
     await expect(dialog().queryByRole('button', { name: ADD_OPENROUTER })).toBeNull()
   }
 }
@@ -144,7 +150,7 @@ export const ConnectAgentAndFinish: Story = {
     await expect(dialog().getByRole('heading', { name: 'Connect your AI' })).toBeVisible()
     await expect(dialog().getByText('npm i -g @agentclientprotocol/codex-acp')).toBeVisible()
     await press('Continue')
-    await expect(dialog().getByText('Codex · Model chosen by the agent')).toBeVisible()
+    await expect(dialog().getByText('Codex: The agent picks its model')).toBeVisible()
     await press('Finish setup')
     await expect(dialog().getByRole('heading', { name: 'AI is ready' })).toBeVisible()
     await expect(aiModelSettings.value.models.map(({ name }) => name)).toEqual(['Codex'])

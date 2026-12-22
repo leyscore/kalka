@@ -2,51 +2,54 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { createCanvasPreview, previewFocus } from '@/app/ai/preview/canvas'
+import { createCanvasPreview } from '@/app/ai/preview/canvas'
+import { previewFocus } from '@/app/ai/preview/focus'
 import { createEditorStore } from '@/app/editor/session'
 import { scenePreviews } from '@/app/presence/canvas-scene'
 import { MAX_OUTLINE } from '@/app/presence/schema'
 
 import { expectDefined } from '#tests/helpers/assert'
 
-function page(graph: SceneGraph) {
-  return expectDefined(graph.getPages()[0], 'page').id
+/** Layers on a page of their own, for the focus of what was drawn last. */
+function drawn(draw: (graph: SceneGraph, pageId: string) => string[]) {
+  const graph = new SceneGraph()
+  const pageId = expectDefined(graph.getPages()[0], 'page').id
+  return previewFocus({ graph, renderedIds: draw(graph, pageId) })
 }
 
-describe('streamed JSX focus', () => {
-  test('points at the element that appeared last and outlines what the JSX builds', () => {
-    const graph = new SceneGraph()
-    const card = graph.createNode('FRAME', page(graph), { x: 100, y: 50, width: 300, height: 200 })
-    graph.createNode('TEXT', card.id, { x: 16, y: 16, width: 100, height: 20 })
-    const footer = graph.createNode('FRAME', card.id, { x: 16, y: 120, width: 268, height: 60 })
-    const button = graph.createNode('RECTANGLE', footer.id, { x: 8, y: 8, width: 80, height: 32 })
-
-    const focus = expectDefined(previewFocus({ graph, renderedIds: [card.id] }), 'focus')
-    // The source's last element: the button, the last child of the card's last child. The
-    // cursor sits at its trailing corner, where content grows.
-    expect(focus.cursor).toEqual({ x: 204, y: 210 })
-    expect(focus.outline).toEqual([
-      { x: 100, y: 50, width: 300, height: 200 },
-      { x: 124, y: 178, width: 80, height: 32 }
-    ])
-    expect(button.id).toBeString()
+describe('where the agent points while it draws', () => {
+  test('at the trailing corner of the newest layer, outlining it and the whole drawing', () => {
+    const card = { x: 100, y: 50, width: 300, height: 200 }
+    const button = { x: 8, y: 8, width: 80, height: 32 }
+    const focus = drawn((graph, pageId) => {
+      const { id } = graph.createNode('FRAME', pageId, card)
+      graph.createNode('TEXT', id, { x: 16, y: 16, width: 100, height: 20 })
+      const footer = graph.createNode('FRAME', id, { x: 16, y: 120, width: 268, height: 60 })
+      graph.createNode('RECTANGLE', footer.id, button)
+      return [id]
+    })
+    // The last child of the last child, placed on the page: where the drawing grows.
+    const newest = { ...button, x: 100 + 16 + 8, y: 50 + 120 + 8 }
+    expect(focus).toMatchObject({
+      cursor: { x: newest.x + newest.width, y: newest.y + newest.height },
+      outline: [card, newest]
+    })
   })
 
-  test('a lone element is both the cursor and the outline, and outlines stay bounded', () => {
-    const graph = new SceneGraph()
-    const roots = Array.from({ length: MAX_OUTLINE + 4 }, (_, index) =>
-      graph.createNode('RECTANGLE', page(graph), { x: index * 10, y: 0, width: 8, height: 8 })
+  test('at the last of many layers, outlining no more than the room is sent', () => {
+    const count = MAX_OUTLINE + 4
+    const focus = drawn((graph, pageId) =>
+      Array.from({ length: count }, (_, index) => {
+        const box = { x: index * 10, y: 0, width: 8, height: 8 }
+        return graph.createNode('RECTANGLE', pageId, box).id
+      })
     )
-    const focus = expectDefined(
-      previewFocus({ graph, renderedIds: roots.map((root) => root.id) }),
-      'focus'
-    )
-    expect(focus.cursor).toEqual({ x: (MAX_OUTLINE + 3) * 10 + 8, y: 8 })
-    expect(focus.outline).toHaveLength(MAX_OUTLINE)
+    expect(focus?.cursor).toEqual({ x: (count - 1) * 10 + 8, y: 8 })
+    expect(focus?.outline).toHaveLength(MAX_OUTLINE)
   })
 
-  test('nothing rendered yet has no focus', () => {
-    expect(previewFocus({ graph: new SceneGraph(), renderedIds: [] })).toBeNull()
+  test('nowhere before there is a layer', () => {
+    expect(drawn(() => [])).toBeNull()
   })
 })
 

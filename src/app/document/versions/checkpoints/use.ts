@@ -56,12 +56,6 @@ function previewEntry(store: EditorStore): VersionPreview | undefined {
 /** Bumped whenever a version is kept, so open version lists read their document's again. */
 const written = ref(0)
 
-const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-
-export function checkpointTime(checkpoint: Pick<CheckpointMeta, 'createdAt'>): string {
-  return timeFormat.format(checkpoint.createdAt)
-}
-
 /**
  * Whether a document keeps versions on this device: not a server file, whose versions the server
  * keeps, not a preview of a version, and not one this person may only view.
