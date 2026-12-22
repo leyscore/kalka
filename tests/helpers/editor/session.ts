@@ -57,7 +57,15 @@ export class EditorSession {
 
   /** Back to an empty first page at 100 %, with the Move tool and nothing open. */
   async startOver(): Promise<void> {
-    await this.page.keyboard.press('Escape')
+    await this.page.evaluate(() => {
+      const state = window.kalka?.getStore?.()?.state
+      if (state) state.variablesOpen = false
+    })
+    // A popover over a dialog takes the first Escape.
+    await expect(async () => {
+      await this.page.keyboard.press('Escape')
+      await expect(this.page.getByRole('dialog')).toHaveCount(0, { timeout: 250 })
+    }).toPass()
     await expect(this.page.getByRole('menu')).toHaveCount(0)
     await this.waitForStillView()
     await this.page.evaluate(() => {
@@ -67,6 +75,8 @@ export class EditorSession {
       store.switchPage(first.id)
       for (const page of others) store.deletePage(page.id)
       for (const id of first.childIds.slice()) store.graph.deleteNode(id)
+      for (const id of Array.from(store.graph.variableCollections.keys()))
+        store.graph.removeCollection(id)
       store.renamePage(first.id, 'Page 1')
       store.clearSelection()
       store.setTool('SELECT')
