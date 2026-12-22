@@ -1,22 +1,11 @@
+import { pick } from 'es-toolkit'
+
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { copyFills } from '@kalka/scene-graph/copy'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { canMakeBooleanSourceNode } from '#core/canvas/boolean'
 import { flattenNodesToVectorProps } from '#core/canvas/flatten'
-
-/** Without a renderer there are no outlines to merge: the vector takes the first node's box. */
-function placeholderVector(graph: SceneGraph, nodes: SceneNode[], parentId: string): SceneNode {
-  const first = nodes[0]
-  return graph.createNode('VECTOR', parentId, {
-    name: 'Flatten',
-    x: first.x,
-    y: first.y,
-    width: first.width,
-    height: first.height,
-    fills: copyFills(first.fills)
-  })
-}
 
 /** The vector `figma.flatten` makes of `nodes` in `parentId`, before the nodes are removed. */
 export function flattenedVector(
@@ -25,11 +14,20 @@ export function flattenedVector(
   nodes: SceneNode[],
   parentId: string
 ): SceneNode {
-  if (!renderer) return placeholderVector(graph, nodes, parentId)
-  if (nodes.some((node) => !canMakeBooleanSourceNode(node, graph))) {
-    throw new Error('Cannot flatten unsupported node type')
-  }
-  const vectorProps = flattenNodesToVectorProps(renderer, graph, nodes)
-  if (!vectorProps) throw new Error('Cannot flatten empty node path')
-  return graph.createNode('VECTOR', parentId, vectorProps)
+  const merged = renderer ? mergedOutline(graph, renderer, nodes) : placeholder(nodes)
+  return graph.createNode('VECTOR', parentId, merged)
+}
+
+function mergedOutline(graph: SceneGraph, renderer: SkiaRenderer, nodes: SceneNode[]) {
+  const drawable = nodes.every((node) => canMakeBooleanSourceNode(node, graph))
+  if (!drawable) throw new Error('Cannot flatten unsupported node type')
+  const outline = flattenNodesToVectorProps(renderer, graph, nodes)
+  if (outline) return outline
+  throw new Error('Cannot flatten empty node path')
+}
+
+/** Without a renderer there are no outlines to merge: the vector takes the first node's box. */
+function placeholder([first]: SceneNode[]): Partial<SceneNode> {
+  const box = pick(first, ['x', 'y', 'width', 'height'])
+  return { name: 'Flatten', ...box, fills: copyFills(first.fills) }
 }

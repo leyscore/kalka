@@ -277,7 +277,9 @@ export function createPopulationWorkerClient(
       event: 'populate',
       durationMs: performance.now() - request.startedAt,
       applyMs: performance.now() - applyStartedAt,
-      created: result.delta.packed?.ids.length ?? result.delta.created.length,
+      created:
+        result.delta.packed?.reduce((count, { ids }) => count + ids.length, 0) ??
+        result.delta.created.length,
       updated: result.delta.updated.length,
       deleted: result.delta.deleted.length
     })

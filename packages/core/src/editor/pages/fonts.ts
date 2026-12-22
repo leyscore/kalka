@@ -21,9 +21,8 @@ export async function loadLayerFonts(
   { onProgress, signal }: Pick<PreparePageOptions, 'onProgress' | 'signal'>
 ): Promise<void> {
   const { graph } = ctx
-  const faces = fontManager.collectFontKeys(graph, layerIds)
   const requirements = collectGraphFontRequirements(graph, layerIds)
-  const { characters } = requirements
+  const { characters, faces } = requirements
 
   async function loadFaces(): Promise<boolean> {
     let loaded = 0
