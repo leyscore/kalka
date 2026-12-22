@@ -31,7 +31,7 @@ export const layerRow = tv({
       'data-dragging:opacity-30',
       // Dimmed, its name still reads at 4.5:1. Selected, fading the row would fade its highlight
       // too, so only its icon dims.
-      'data-hidden:not-data-selected:opacity-65'
+      'data-hidden:not-data-selected:opacity-75'
     ],
     fold: 'flex w-4 shrink-0 cursor-pointer items-center justify-center transition-transform data-expanded:rotate-90',
     foldIcon: 'size-3',

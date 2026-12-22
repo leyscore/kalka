@@ -340,17 +340,15 @@ export class LayerBuilder {
     return layer
   }
 
-  /** A table, as a grid of cells: tracks and cells both hug what is in them (`./table`). */
+  /** A table, as a grid of cells that hug what is in them (`./table`). */
   #table(parentId: string, pending: Pending, table: TableGrid): Readonly<SceneNode> {
     const graph = this.#graph
     const layer = this.#frame(parentId, pending)
-    const tracks = (length: number): SceneNode['gridTemplateColumns'] =>
-      Array.from({ length }, () => ({ sizing: 'AUTO', value: 0 }))
     graph.setNodeFieldsRaw(layer.id, {
       ...HUGS_CONTENT,
       layoutMode: 'GRID',
-      gridTemplateColumns: tracks(table.columns),
-      gridTemplateRows: tracks(table.rows),
+      gridTemplateColumns: table.columns,
+      gridTemplateRows: table.rows,
       gridColumnGap: table.gap.column,
       gridRowGap: table.gap.row
     })

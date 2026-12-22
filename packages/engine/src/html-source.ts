@@ -108,6 +108,20 @@ export interface HTMLNode {
   kind: (typeof NODE_KINDS)[number]
 }
 
+/** An element of a page as a browser reads it, or a text in it. */
+export interface HTMLElementNode {
+  id: number
+  parent: number | null
+  /** False for an element the browser added, such as a `<tbody>`, which no edit can name. */
+  written: boolean
+  /** The tag, for an element. */
+  name?: string
+  /** The attributes of an element, character references resolved. */
+  attributes?: Readonly<Record<string, string>>
+  /** The words, for a text. */
+  text?: string
+}
+
 const REFUSALS = ['not-found', 'not-written', 'misread'] as const
 
 /**
@@ -207,6 +221,22 @@ export class HTMLSource {
         kind: NODE_KINDS[answer.getUint32(at * 12 + 8, true)] ?? 'other'
       }
     })
+  }
+
+  /** An element and all in it, in document order; nothing for an id the page does not have. */
+  elements(id: number): HTMLElementNode[] {
+    return this.told(id, false)
+  }
+
+  /** An element, or a text, without what is in it. */
+  element(id: number): HTMLElementNode | undefined {
+    return this.told(id, true)[0]
+  }
+
+  private told(id: number, alone: boolean): HTMLElementNode[] {
+    const { engine, handle } = this
+    const answer = takeResult(engine, engine.engine_source_elements(handle, id, Number(alone)))
+    return JSON.parse(decoder.decode(answer))
   }
 
   /** The rules of its `<style>` elements in the order they are written, each after the one it is in. */

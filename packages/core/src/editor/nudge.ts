@@ -1,6 +1,9 @@
+import { uniq } from 'es-toolkit'
+
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { positionsOf, recordStates } from './history/layer-states'
+import { movingLayer } from './page-elements/containers'
 import { fitEnclosingGroupsWithUndo } from './structure/group-bounds'
 import type { EditorContext } from './types'
 
@@ -30,7 +33,8 @@ export function createNudgeActions(ctx: EditorContext) {
   }
 
   function nudgeSelected(dx: number, dy: number) {
-    const ids = [...ctx.state.selectedIds].filter((id) => {
+    const selected = Array.from(ctx.state.selectedIds, (id) => movingLayer(ctx.graph, id))
+    const ids = uniq(selected).filter((id) => {
       const node = ctx.graph.getNode(id)
       return node && !node.locked
     })
