@@ -11,24 +11,28 @@ mod schema;
 pub mod value;
 
 pub use buffer::Reader;
-pub use compact::{compact, CompactRequest, Compacted};
+pub use compact::{compact, CompactRequest, Compacted, Only};
 pub use schema::{Kind, Schema, Type};
 pub use value::{Object, Objects, Shape, Value};
 
-/// Reads a packed request: `[u32 config length][config][u32 schema length][schema][message]`,
-/// all lengths little-endian. The config is NUL-separated names: root type, records field,
-/// watched field (empty for none), then each kept field.
+/// Reads a packed request: config, picked records and schema, each after its little-endian `u32`
+/// length, then the message. The config is NUL-separated names: root type, records field,
+/// watched field (empty for none), then each kept field. The picked records are the enum field
+/// to pick by, then each member to pick, also NUL-separated; empty for every record.
 ///
 /// The answer is `[u32 count][count × u32 starts][count watched bytes][padding to 4][message]`.
 pub fn compact_packed(input: &[u8]) -> Result<Vec<u8>, String> {
     let (config, rest) = take_part(input)?;
+    let (only, rest) = take_part(rest)?;
     let (schema_bytes, message) = take_part(rest)?;
-    let config = std::str::from_utf8(config).map_err(|_| "Config is not UTF-8".to_string())?;
-    let mut names = config.split('\0');
+    let mut names = text(config)?.split('\0');
     let root = names.next().unwrap_or_default();
     let records = names.next().unwrap_or_default();
     let watch = names.next().filter(|name| !name.is_empty());
     let keep: Vec<&str> = names.filter(|name| !name.is_empty()).collect();
+    let mut only = text(only)?.split('\0');
+    let only_field = only.next().filter(|field| !field.is_empty());
+    let only_values: Vec<&str> = only.collect();
     let schema = Schema::decode(schema_bytes)?;
     let compacted = compact(
         &schema,
@@ -38,6 +42,10 @@ pub fn compact_packed(input: &[u8]) -> Result<Vec<u8>, String> {
             records,
             keep: &keep,
             watch,
+            only: only_field.map(|field| Only {
+                field,
+                values: &only_values,
+            }),
         },
     )?;
     let count = compacted.starts.len();
@@ -52,6 +60,10 @@ pub fn compact_packed(input: &[u8]) -> Result<Vec<u8>, String> {
     out.resize(padded, 0);
     out.extend_from_slice(&compacted.message);
     Ok(out)
+}
+
+fn text(part: &[u8]) -> Result<&str, String> {
+    std::str::from_utf8(part).map_err(|_| "Config is not UTF-8".to_string())
 }
 
 pub(crate) fn take_part(input: &[u8]) -> Result<(&[u8], &[u8]), String> {

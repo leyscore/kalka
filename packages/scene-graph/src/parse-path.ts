@@ -1,199 +1,183 @@
 import svgpath from 'svgpath'
 
-import type { VectorNetwork, VectorVertex, VectorSegment, VectorRegion, WindingRule } from './index'
-
-interface SubPath {
-  startVertexIndex: number
-  segmentIndices: number[]
-  closed: boolean
-}
+import type { Vector } from './primitives'
+import type { VectorNetwork, VectorSegment, VectorVertex, WindingRule } from './types'
 
 export type VectorPathWindingRule = WindingRule | 'NONE'
 export type SVGPathParseResult = { ok: true; network: VectorNetwork } | { ok: false; error: string }
 
-interface ParseOptions {
-  includeOpenRegions: boolean
-  strictCommands: boolean
+/** The commands that Figma's VectorPath takes, all of them absolute. */
+const PLUGIN_COMMANDS: ReadonlySet<string> = new Set(['M', 'L', 'Q', 'C', 'Z'])
+
+/** How far from its start a subpath may end and still count as closed. */
+const CLOSING_GAP = 0.001
+
+interface SubPath {
+  start: Vector
+  segments: number[]
+  isClosed: boolean
+}
+
+function minus(point: Vector, origin: Vector): Vector {
+  return { x: point.x - origin.x, y: point.y - origin.y }
+}
+
+/** The handle that a curve's end takes to follow a quadratic: two thirds of the way to its own. */
+function towards(end: Vector, control: Vector): Vector {
+  return {
+    x: end.x + (2 / 3) * (control.x - end.x),
+    y: end.y + (2 / 3) * (control.y - end.y)
+  }
+}
+
+/** Draws a path into a network, where every visit to a place is one and the same vertex. */
+class NetworkPen {
+  readonly vertices: VectorVertex[] = []
+  readonly segments: VectorSegment[] = []
+  readonly subPaths: SubPath[] = []
+  private readonly vertexByPlace = new Map<string, number>()
+  private at: Vector = { x: 0, y: 0 }
+
+  private vertexAt({ x, y }: Vector): number {
+    const place = `${x},${y}`
+    const known = this.vertexByPlace.get(place)
+    if (known !== undefined) return known
+    this.vertexByPlace.set(place, this.vertices.length)
+    return this.vertices.push({ x, y }) - 1
+  }
+
+  moveTo(point: Vector): void {
+    const { x, y } = this.vertices[this.vertexAt(point)]
+    this.at = point
+    this.subPaths.push({ start: { x, y }, segments: [], isClosed: false })
+  }
+
+  curveTo(leaving: Vector, arriving: Vector, end: Vector): void {
+    const start = this.vertexAt(this.at)
+    this.subPaths.at(-1)?.segments.push(this.segments.length)
+    this.segments.push({
+      start,
+      end: this.vertexAt(end),
+      tangentStart: minus(leaving, this.at),
+      tangentEnd: minus(arriving, end)
+    })
+    this.at = end
+  }
+
+  lineTo(end: Vector): void {
+    this.curveTo(this.at, end, end)
+  }
+
+  lineToX(x: number): void {
+    this.lineTo({ x, y: this.at.y })
+  }
+
+  lineToY(y: number): void {
+    this.lineTo({ x: this.at.x, y })
+  }
+
+  quadraticTo(control: Vector, end: Vector): void {
+    this.curveTo(towards(this.at, control), towards(end, control), end)
+  }
+
+  close(): void {
+    const subPath = this.subPaths.at(-1)
+    if (!subPath) return
+    const gap = minus(this.at, subPath.start)
+    if (Math.max(Math.abs(gap.x), Math.abs(gap.y)) > CLOSING_GAP) this.lineTo(subPath.start)
+    subPath.isClosed = true
+    this.at = subPath.start
+  }
+}
+
+/** Draws every command; relative ones, arcs and smooth curves become plain ones first. */
+function draw(path: ReturnType<typeof svgpath>): NetworkPen {
+  const pen = new NetworkPen()
+  path
+    .abs()
+    .unshort()
+    .unarc()
+    .iterate((segment) => {
+      switch (segment[0]) {
+        case 'M':
+          pen.moveTo({ x: segment[1], y: segment[2] })
+          break
+        case 'L':
+          pen.lineTo({ x: segment[1], y: segment[2] })
+          break
+        case 'H':
+          pen.lineToX(segment[1])
+          break
+        case 'V':
+          pen.lineToY(segment[1])
+          break
+        case 'Q':
+          pen.quadraticTo({ x: segment[1], y: segment[2] }, { x: segment[3], y: segment[4] })
+          break
+        case 'C':
+          pen.curveTo(
+            { x: segment[1], y: segment[2] },
+            { x: segment[3], y: segment[4] },
+            { x: segment[5], y: segment[6] }
+          )
+          break
+        case 'Z':
+        case 'z':
+          pen.close()
+          break
+        default:
+      }
+    })
+  return pen
+}
+
+/** One region holds every filled subpath, so that the fill rule cuts holes between them. */
+function toNetwork(
+  { vertices, segments, subPaths }: NetworkPen,
+  windingRule: VectorPathWindingRule,
+  fillsOpenSubPaths: boolean
+): VectorNetwork {
+  const loops = subPaths
+    .filter((subPath) => subPath.segments.length > 0 && (subPath.isClosed || fillsOpenSubPaths))
+    .map((subPath) => subPath.segments)
+  const isFilled = windingRule !== 'NONE' && loops.length > 0
+  return { vertices, segments, regions: isFilled ? [{ windingRule, loops }] : [] }
+}
+
+function readPath(d: string) {
+  const path = svgpath(d)
+  const error = 'err' in path && typeof path.err === 'string' ? path.err : ''
+  return { path, error }
 }
 
 /**
- * Parse an SVG path `d` attribute into a VectorNetwork.
+ * Reads the `d` of an SVG path; one that cannot be read gives an empty network.
  *
- * Uses `svgpath` to normalize all commands to absolute M/L/C/Z
- * (arcs → cubics via `.unarc()`, smooth curves → explicit via `.unshort()`).
- *
- * Only closed subpaths form the fill region unless `includeOpenRegions` is set. SVG fills every
- * subpath as if it were closed, so set it for a filled path to keep holes that an open subpath and
- * a closed one cut together under the path's fill rule.
+ * Only closed subpaths are filled, unless `includeOpenRegions` is set. SVG itself fills an open one
+ * as if it were closed: ask for it when the path has a fill, or a hole cut between an open subpath
+ * and a closed one is lost.
  */
 export function parseSVGPath(
   d: string,
   windingRule: WindingRule = 'NONZERO',
   options: { includeOpenRegions?: boolean } = {}
 ): VectorNetwork {
-  const parsed = parsePath(d, windingRule, {
-    includeOpenRegions: options.includeOpenRegions ?? false,
-    strictCommands: false
-  })
-  return parsed.ok ? parsed.network : { vertices: [], segments: [], regions: [] }
+  const { path, error } = readPath(d)
+  if (error) return { vertices: [], segments: [], regions: [] }
+  return toNetwork(draw(path), windingRule, options.includeOpenRegions ?? false)
 }
 
-/** Parse the strict absolute command subset accepted by Figma's VectorPath API. */
+/** Reads the path of a plugin, and refuses the commands that Figma refuses. */
 export function parsePluginVectorPath(
   d: string,
   windingRule: VectorPathWindingRule
 ): SVGPathParseResult {
-  return parsePath(d, windingRule, {
-    includeOpenRegions: windingRule !== 'NONE',
-    strictCommands: true
+  const { path, error } = readPath(d)
+  if (error) return { ok: false, error }
+  const refused: string[] = []
+  path.iterate(([command]) => {
+    if (!PLUGIN_COMMANDS.has(command)) refused.push(command)
   })
-}
-
-function parsePath(
-  d: string,
-  windingRule: VectorPathWindingRule,
-  options: ParseOptions
-): SVGPathParseResult {
-  const vertices: VectorVertex[] = []
-  const segments: VectorSegment[] = []
-  const subPaths: SubPath[] = []
-
-  let currentSubPath: SubPath | null = null
-  let cx = 0
-  let cy = 0
-
-  const vertexMap = new Map<string, number>()
-
-  function getOrCreateVertex(x: number, y: number): number {
-    const key = `${x},${y}`
-    const existing = vertexMap.get(key)
-    if (existing !== undefined) return existing
-    const idx = vertices.length
-    vertices.push({ x, y })
-    vertexMap.set(key, idx)
-    return idx
-  }
-
-  function addSegment(
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    tx1: number,
-    ty1: number,
-    tx2: number,
-    ty2: number
-  ): void {
-    const startIdx = getOrCreateVertex(x1, y1)
-    const endIdx = getOrCreateVertex(x2, y2)
-    const segIdx = segments.length
-    segments.push({
-      start: startIdx,
-      end: endIdx,
-      tangentStart: { x: tx1 - x1, y: ty1 - y1 },
-      tangentEnd: { x: tx2 - x2, y: ty2 - y2 }
-    })
-    if (currentSubPath) {
-      currentSubPath.segmentIndices.push(segIdx)
-    }
-  }
-
-  function addLine(x1: number, y1: number, x2: number, y2: number): void {
-    addSegment(x1, y1, x2, y2, x1, y1, x2, y2)
-  }
-
-  function addCubic(
-    x1: number,
-    y1: number,
-    cp1x: number,
-    cp1y: number,
-    cp2x: number,
-    cp2y: number,
-    x2: number,
-    y2: number
-  ): void {
-    addSegment(x1, y1, x2, y2, cp1x, cp1y, cp2x, cp2y)
-  }
-
-  const parsed = svgpath(d)
-  const parseError = 'err' in parsed && typeof parsed.err === 'string' ? parsed.err : null
-  if (parseError) return { ok: false, error: parseError }
-  if (options.strictCommands) {
-    const unsupportedCommands = new Set<string>()
-    parsed.iterate((segment) => {
-      if (!['M', 'L', 'Q', 'C', 'Z'].includes(segment[0])) unsupportedCommands.add(segment[0])
-    })
-    const unsupportedCommand = unsupportedCommands.values().next().value
-    if (unsupportedCommand !== undefined) {
-      return { ok: false, error: `Unsupported path command ${unsupportedCommand}` }
-    }
-  }
-  const normalized = parsed.abs().unshort().unarc()
-
-  normalized.iterate((seg) => {
-    const cmd = seg[0]
-
-    if (cmd === 'M') {
-      cx = seg[1]
-      cy = seg[2]
-      currentSubPath = {
-        startVertexIndex: getOrCreateVertex(cx, cy),
-        segmentIndices: [],
-        closed: false
-      }
-      subPaths.push(currentSubPath)
-    } else if (cmd === 'L') {
-      addLine(cx, cy, seg[1], seg[2])
-      cx = seg[1]
-      cy = seg[2]
-    } else if (cmd === 'H') {
-      addLine(cx, cy, seg[1], cy)
-      cx = seg[1]
-    } else if (cmd === 'V') {
-      addLine(cx, cy, cx, seg[1])
-      cy = seg[1]
-    } else if (cmd === 'C') {
-      addCubic(cx, cy, seg[1], seg[2], seg[3], seg[4], seg[5], seg[6])
-      cx = seg[5]
-      cy = seg[6]
-    } else if (cmd === 'Q') {
-      const qx = seg[1]
-      const qy = seg[2]
-      const ex = seg[3]
-      const ey = seg[4]
-      const cp1x = cx + (2 / 3) * (qx - cx)
-      const cp1y = cy + (2 / 3) * (qy - cy)
-      const cp2x = ex + (2 / 3) * (qx - ex)
-      const cp2y = ey + (2 / 3) * (qy - ey)
-      addCubic(cx, cy, cp1x, cp1y, cp2x, cp2y, ex, ey)
-      cx = ex
-      cy = ey
-    } else if (cmd === 'Z' || cmd === 'z') {
-      if (currentSubPath) {
-        const startVert = vertices[currentSubPath.startVertexIndex]
-        if (Math.abs(cx - startVert.x) > 0.001 || Math.abs(cy - startVert.y) > 0.001) {
-          addLine(cx, cy, startVert.x, startVert.y)
-        }
-        currentSubPath.closed = true
-        cx = startVert.x
-        cy = startVert.y
-      }
-    }
-  })
-
-  const regions: VectorRegion[] = []
-  const regionPaths = subPaths.filter(
-    (subPath) =>
-      windingRule !== 'NONE' &&
-      subPath.segmentIndices.length > 0 &&
-      (subPath.closed || options.includeOpenRegions)
-  )
-  if (regionPaths.length > 0 && windingRule !== 'NONE') {
-    regions.push({
-      windingRule,
-      loops: regionPaths.map((subPath) => subPath.segmentIndices)
-    })
-  }
-
-  return { ok: true, network: { vertices, segments, regions } }
+  if (refused.length > 0) return { ok: false, error: `Unsupported path command ${refused[0]}` }
+  return { ok: true, network: toNetwork(draw(path), windingRule, true) }
 }

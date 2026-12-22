@@ -72,6 +72,8 @@ export interface ShellSidebarProps {
   label: string
   /** Icons only; each place names itself in a tooltip. */
   collapsed?: boolean
+  /** Part of the frame's own panel rather than a card on the ground. */
+  joined?: boolean
 }
 
 /** Two letters for an avatar: the first and last names' initials, or a single name's first two. */
