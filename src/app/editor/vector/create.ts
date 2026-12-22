@@ -3,73 +3,22 @@ import type { Editor } from '@kalka/core/editor'
 import { createVectorEditHandleActions } from './handle-actions'
 import { createVectorEditHistoryActions } from './history'
 import { createVectorEditLifecycle } from './lifecycle'
-import { createVectorEditNetworkActions, getLiveNetwork, setNodeEditNetwork } from './network'
 import { createVectorEditPathActions } from './path-actions'
-import { createVectorEditSelectionActions } from './selection'
+import { createVectorEditPointActions } from './point-actions'
 import type { VectorEditState } from './types'
 
+/** Editing the points and handles of one vector layer, as its double click opens it. */
 export function createVectorEditActions(editor: Editor, state: VectorEditState) {
-  const { getNodeEditState, commitNodeEditChanges, enterNodeEditMode, exitNodeEditMode } =
-    createVectorEditLifecycle(editor, state)
-  const {
-    nodeEditSelectVertex,
-    nodeEditAlignVertices,
-    nodeEditDeleteSelected,
-    nodeEditBreakAtVertex
-  } = createVectorEditSelectionActions(editor, state)
-
-  const {
-    nodeEditSetHandle,
-    nodeEditBendHandle,
-    nodeEditZeroVertexHandles,
-    nodeEditToggleVertexSmooth
-  } = createVectorEditHandleActions(editor, getNodeEditState)
-  const { nodeEditPushHistory, nodeEditUndo, nodeEditRedo } = createVectorEditHistoryActions(
-    editor,
-    state
-  )
-  const { nodeEditConnectEndpoints, nodeEditAddVertex, nodeEditRemoveVertex } =
-    createVectorEditNetworkActions(editor, state, getNodeEditState)
-  const pathActions = createVectorEditPathActions(editor, state)
-
-  function cancelNodeEditDrag() {
-    const editState = getNodeEditState()
-    if (!editState) return
-    const previous = editState.history.at(-1)
-    if (!previous) return
-    setNodeEditNetwork(editState, previous)
-    editState.history.pop()
-    editor.requestRender()
-  }
-
+  const { commitNodeEditChanges, ...lifecycle } = createVectorEditLifecycle(editor, state)
   return {
-    getNodeEditState,
-    setNodeEditNetwork,
-    getLiveNetwork,
-    commitNodeEditChanges: () => {
-      const editState = getNodeEditState()
-      if (editState) commitNodeEditChanges(editState)
+    ...lifecycle,
+    /** Writes the open path to its layer, as one step of the document's undo. */
+    commitNodeEditChanges() {
+      if (state.nodeEditState) commitNodeEditChanges(state.nodeEditState)
     },
-    nodeEditCancelDrag: () => {
-      const editState = getNodeEditState()
-      if (editState) cancelNodeEditDrag()
-    },
-    enterNodeEditMode,
-    exitNodeEditMode,
-    nodeEditSelectVertex,
-    nodeEditSetHandle,
-    nodeEditBendHandle,
-    nodeEditZeroVertexHandles,
-    nodeEditToggleVertexSmooth,
-    nodeEditConnectEndpoints,
-    nodeEditAddVertex,
-    nodeEditRemoveVertex,
-    nodeEditAlignVertices,
-    nodeEditDeleteSelected,
-    nodeEditBreakAtVertex,
-    nodeEditPushHistory,
-    nodeEditUndo,
-    nodeEditRedo,
-    ...pathActions
+    ...createVectorEditPointActions(editor, state),
+    ...createVectorEditHandleActions(editor, lifecycle.getNodeEditState),
+    ...createVectorEditHistoryActions(editor, state),
+    ...createVectorEditPathActions(editor, state)
   }
 }
