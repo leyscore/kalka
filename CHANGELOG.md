@@ -37,6 +37,7 @@
 - A Video action can be set back to This layer after another video was chosen; before, that choice was ignored.
 - Variables: Rename and New group… in a row's menu leave the field ready to type in, a mode can go from a ready-made condition to Custom CSS, and changing a number's unit updates the number shown beside it.
 - Image exports: a stroke with an odd number of dash lengths, such as 4, 2, 4, exports instead of failing; the shadow and the underline of text filled with a gradient or an image take the right color, and a dashed stroke no longer leaves its dashes on the next section or boolean shape.
+- Text in title case downloads the small letters of its web font too, instead of drawing them in a fallback font.
 
 ### Performance
 

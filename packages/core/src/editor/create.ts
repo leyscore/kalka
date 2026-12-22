@@ -327,7 +327,7 @@ export function createEditor(options?: EditorOptions) {
     _ck = ck
     _renderer = renderer
     _renderers.add(renderer)
-    _textEditor ??= new TextEditor(ck)
+    _textEditor ??= new TextEditor()
     uninstallTextMeasurer?.()
     uninstallTextMeasurer =
       typeof renderer.measureTextNode === 'function'
