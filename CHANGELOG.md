@@ -17,6 +17,10 @@
 
 ### Fixed
 
+- An agent that copies, groups or makes a component of a layer inside an instance no longer leaves a document that cannot be saved as `.fig`.
+- A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
+- A file opened on the first launch loads behind the welcome, instead of its loading screen covering part of it.
+- A padded frame whose HTML asks for `box-sizing: content-box` keeps its size. It grew by its padding each time the canvas drew it.
 - A PNG or JPG exported at 2x or more in the desktop app always fills the image, instead of sometimes coming out small in the corner of an empty one.
 - Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
 - A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
@@ -39,6 +43,7 @@
 - Undo pressed while a menu is open no longer takes back, without a word, what was typed in a field left earlier, such as a variable's new name.
 - Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
 - Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
+- Undoing Flatten or Outline stroke puts every layer back in its place in the stack, also when other layers sat between them.
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
 - An instance follows its component again once detaching it is undone.
 - Closing a large file soon after opening it frees its memory at once instead of minutes later.
@@ -84,6 +89,9 @@
 - Text in title case downloads the small letters of its web font too, instead of drawing them in a fallback font.
 - Fields that open to be typed in take the keyboard every time: a link or a document added in the Project panel, and the dialogs for a text link, a theme, Offset path, Simplify and the font catalogue, which gave it to their Close button.
 - When an agent that runs on your computer stops by itself in the middle of a reply, or while it starts, the chat says so, keeps what the agent wrote and offers Retry, instead of staying on Working. A permission question it left open closes with it.
+- In a split view, the active canvas shows its own zoom in its header, instead of the one it had when it was split.
+- In the desktop app, pasting after copying layers brings the layers even when they also read as SVG code, and still works while another app keeps the clipboard busy.
+- Closing one canvas of a split view leaves the sizes of the others around it as you dragged them.
 - A text's line height stays as set in a `.fig` file: Auto no longer becomes a fixed height, and a line of two sizes no longer grows when the file is opened.
 
 ### Performance

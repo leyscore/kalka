@@ -1,40 +1,48 @@
-import { describe, expect, mock, test } from 'bun:test'
+import { expect, mock, test } from 'bun:test'
 
-import { createBrowserSystemClipboard } from '@/app/editor/clipboard/system/browser'
-import { createEditorStore } from '@/app/editor/session/create'
+import type { ClipboardContents } from '@/app/editor/clipboard/last-copy'
+import { browserDevice, type ClipboardReader } from '@/app/editor/clipboard/system/browser'
 
-const SVG = '<svg viewBox="0 0 10 10"><rect id="square" width="10" height="10"/></svg>'
+import { layersHTML } from '#tests/helpers/clipboard'
+import { asDouble } from '#tests/helpers/doubles'
 
-describe('browser clipboard paste', () => {
-  test('pastes SVG markup copied as text as layers at the cursor', async () => {
-    const store = createEditorStore()
-    const clipboard = createBrowserSystemClipboard({
-      write: async () => true,
-      read: async () => ({ available: true, html: null, text: SVG })
-    })
+const HTML = 'text/html'
+const TEXT = 'text/plain'
+const layers = layersHTML('CARD')
 
-    expect(await clipboard.paste(store, { x: 50, y: 50 })).toBe(true)
+/** A browser's clipboard with these items, each with what it holds by type. */
+function clipboardOf(...items: Record<string, string>[]) {
+  return {
+    read: mock<ClipboardReader['read']>(async () =>
+      items.map((held) =>
+        asDouble<ClipboardItem>({
+          types: Object.keys(held),
+          getType: async (type: string) => new Blob([held[type]], { type })
+        })
+      )
+    )
+  }
+}
 
-    const [frame] = store.graph.getChildren(store.state.currentPageId)
-    expect(frame).toMatchObject({ type: 'FRAME', x: 45, y: 45 })
-    expect(store.graph.getChildren(frame?.id ?? '').map((node) => node.name)).toEqual(['square'])
-  })
+test('asks for the HTML as it was written, or the browser would strip the layers', async () => {
+  const clipboard = clipboardOf({ [HTML]: layers })
+  expect(await browserDevice(clipboard).read()).toEqual({ html: layers, text: '' })
+  expect(clipboard.read).toHaveBeenCalledWith({ unsanitized: [HTML] })
+})
 
-  test('prefers copied Kalka layers over SVG text', async () => {
-    const store = createEditorStore()
-    const paste = mock(async () => undefined)
-    store.pasteFromHTML = paste
-    const clipboard = createBrowserSystemClipboard({
-      write: async () => true,
-      read: async () => ({
-        available: true,
-        html: '<!--(kalka)layers(/kalka)-->',
-        text: SVG
-      })
-    })
+/** What the clipboard holds, and what is found there. */
+const cases: [items: Record<string, string>[], contents: ClipboardContents][] = [
+  [[], { html: '', text: '' }],
+  [[{ 'image/png': 'pixels' }], { html: '', text: '' }],
+  [[{ [TEXT]: 'Hi', [HTML]: '<p>Hi</p>' }], { html: '<p>Hi</p>', text: 'Hi' }],
+  [[{ [HTML]: '<p>Hi</p>' }, { [HTML]: layers }], { html: layers, text: '' }],
+  [[{ [HTML]: layers }, { [HTML]: '<p>Hi</p>', [TEXT]: 'Hi' }], { html: layers, text: 'Hi' }]
+]
+test.each(cases)('finds the layers and the text among %j', async (items, contents) => {
+  expect(await browserDevice(clipboardOf(...items)).read()).toEqual(contents)
+})
 
-    expect(await clipboard.paste(store)).toBe(true)
-    expect(paste).toHaveBeenCalledTimes(1)
-    expect(store.graph.getChildren(store.state.currentPageId)).toHaveLength(0)
-  })
+test('cannot be read when the person refuses', async () => {
+  const refused = { read: () => Promise.reject(new Error('Read permission denied')) }
+  expect(await browserDevice(refused).read()).toBeNull()
 })

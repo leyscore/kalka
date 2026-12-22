@@ -20,20 +20,17 @@ import { computed, ref } from 'vue'
 import { fuzzySearch, useRetainedPopup } from '@kalka/vue'
 
 import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
-import theme, { type AppComboboxTheme } from '@/theme/select/combobox'
+import theme from '@/theme/select/combobox'
 
-import { groupInOrder } from './options'
+import { groupInOrder, type AppComboboxOption } from './options'
 
-export type AppComboboxOption = {
-  value: string
-  label: string
-  /** A second line under the label; the value is shown there when it differs from the label. */
-  description?: string
-  /** A short note on the trailing edge, such as a size or a provider. */
-  meta?: string
-  group?: string
-  disabled?: boolean
-}
+/** Names and codes are searched as typed, without the browser's help. */
+const AS_TYPED = {
+  spellcheck: 'false',
+  autocapitalize: 'off',
+  autocorrect: 'off',
+  autocomplete: 'off'
+} as const
 
 /**
  * A select with a search field at the top of its list, for long lists such as models. The query
@@ -42,26 +39,23 @@ export type AppComboboxOption = {
 defineOptions({ inheritAttrs: false })
 const {
   align = 'start',
-  disabled = false,
   emptyLabel = 'No results',
   resultLimit = 100,
-  label,
   options,
-  placeholder,
-  searchPlaceholder,
   ui
 } = defineProps<{
-  options: AppComboboxOption[]
+  /** Names the field. */
   label?: string
-  placeholder?: string
-  searchPlaceholder?: string
-  emptyLabel?: string
-  disabled?: boolean
+  options: AppComboboxOption[]
   /** The most options listed at once; the query narrows the rest. */
   resultLimit?: number
+  disabled?: boolean
+  placeholder?: string
+  emptyLabel?: string
+  searchPlaceholder?: string
   /** How the list lines up with the trigger; `end` for a trigger at the end of a field. */
   align?: 'start' | 'center' | 'end'
-  ui?: ThemeUI<AppComboboxTheme>
+  ui?: ThemeUI<typeof theme>
 }>()
 const value = defineModel<string>({ required: true })
 
@@ -79,6 +73,10 @@ const groups = computed(() => {
   return groupInOrder(found.slice(0, resultLimit))
 })
 
+function secondLine({ description, label, value: id }: AppComboboxOption) {
+  return description || (id === label ? undefined : id)
+}
+
 function setOpen(opening: boolean) {
   open.value = opening
   if (!opening) query.value = ''
@@ -91,12 +89,12 @@ function choose(picked: AcceptableValue) {
 
 <template>
   <ComboboxRoot
-    :model-value="value"
-    :open="open"
-    :disabled="disabled"
     ignore-filter
-    @update:model-value="choose"
+    :disabled="disabled"
+    :open="open"
+    :model-value="value"
     @update:open="setOpen"
+    @update:model-value="choose"
   >
     <ComboboxAnchor as-child>
       <ComboboxTrigger v-bind="$attrs" :aria-label="label" :class="classes.trigger">
@@ -108,19 +106,16 @@ function choose(picked: AcceptableValue) {
     </ComboboxAnchor>
 
     <ComboboxPortal v-if="portalActive">
-      <ComboboxContent position="popper" :align="align" :side-offset="2" :class="classes.content">
+      <ComboboxContent position="popper" :side-offset="2" :align="align" :class="classes.content">
         <div :class="classes.search">
           <icon-hugeicons-search-01 :class="classes.searchIcon" />
           <ComboboxInput
+            v-bind="AS_TYPED"
             v-model="query"
-            :aria-label="searchPlaceholder ?? label"
-            :placeholder="searchPlaceholder"
-            :display-value="() => ''"
-            autocomplete="off"
-            autocorrect="off"
-            autocapitalize="off"
-            spellcheck="false"
             :class="classes.input"
+            :placeholder="searchPlaceholder"
+            :aria-label="searchPlaceholder ?? label"
+            :display-value="() => ''"
           />
         </div>
 
@@ -128,15 +123,14 @@ function choose(picked: AcceptableValue) {
           <ComboboxEmpty :class="classes.empty">
             <slot name="empty" :query="query">{{ emptyLabel }}</slot>
           </ComboboxEmpty>
-          <ComboboxGroup v-for="([group, entries], index) in groups" :key="group || index">
+          <ComboboxGroup v-for="([group, members], index) in groups" :key="group || index">
             <ComboboxLabel v-if="group" :class="classes.groupLabel">
               <slot name="group-label" :group="group">{{ group }}</slot>
             </ComboboxLabel>
             <ComboboxItem
-              v-for="option in entries"
+              v-for="option in members"
+              v-bind="{ value: option.value, disabled: option.disabled }"
               :key="option.value"
-              :value="option.value"
-              :disabled="option.disabled"
               :class="classes.item"
             >
               <ComboboxItemIndicator :class="classes.indicator">
@@ -145,11 +139,8 @@ function choose(picked: AcceptableValue) {
               <slot name="option" :option="option">
                 <div class="min-w-0 flex-1">
                   <div class="truncate text-surface">{{ option.label }}</div>
-                  <div
-                    v-if="option.description || option.value !== option.label"
-                    :class="classes.description"
-                  >
-                    {{ option.description ?? option.value }}
+                  <div v-if="secondLine(option)" :class="classes.description">
+                    {{ secondLine(option) }}
                   </div>
                 </div>
                 <span v-if="option.meta" :class="classes.meta">{{ option.meta }}</span>

@@ -93,7 +93,6 @@ function activate() {
 }
 
 useViewportSize(canvasRef, (width, height) => {
-  if (paneId) store.resizePane(paneId, width, height)
   if (isActive.value) store.setViewportSize(width, height)
 })
 
