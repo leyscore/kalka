@@ -1,67 +1,25 @@
-import { randomHex } from '@kalka/scene-graph/random'
-
-import { useVariableBinding } from '#vue/controls/variable-binding/use'
-
-const FALLBACK_COLOR_VARIABLE_NAME = 'New color'
-
-import type { VariableCollection } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
-type ColorBindingKind = 'fills' | 'strokes'
+import { createAndBindColorVariable } from '#vue/controls/binding-provider/color'
+import { useVariableBinding } from '#vue/controls/variable-binding/use'
 
-export function useColorVariableBinding(kind: ColorBindingKind) {
-  const binding = useVariableBinding({
-    type: 'COLOR',
-    path: (index) => `${kind}/${index}/color`
-  })
-
-  function colorCollection(): VariableCollection {
-    const existing = binding.store
-      .getCollections()
-      .find((collection) =>
-        collection.variableIds.some(
-          (variableId) => binding.store.getVariable(variableId)?.type === 'COLOR'
-        )
-      )
-    if (existing) return existing
-
-    const collection: VariableCollection = {
-      id: `col:${randomHex(8)}`,
-      name: 'Colors',
-      modes: [{ modeId: 'default', name: 'Mode 1' }],
-      defaultModeId: 'default',
-      variableIds: []
-    }
-    binding.store.addCollection(collection)
-    return collection
-  }
-
-  function createAndBindVariable(
-    nodeId: string,
-    index: number,
-    color: Color,
-    name = FALLBACK_COLOR_VARIABLE_NAME
-  ) {
-    const collection = colorCollection()
-    const id = `var:${randomHex(8)}`
-    binding.store.addVariable({
-      id,
-      name: name.trim() || FALLBACK_COLOR_VARIABLE_NAME,
-      type: 'COLOR',
-      collectionId: collection.id,
-      valuesByMode: Object.fromEntries(collection.modes.map((mode) => [mode.modeId, color])),
-      description: '',
-      hiddenFromPublishing: false
-    })
-    binding.bindVariable(nodeId, id, index)
-  }
+/** The color variables a layer's fills or strokes can follow, addressed by the paint's index. */
+export function useColorVariableBinding(kind: 'fills' | 'strokes') {
+  const path = (index: number) => `${kind}/${index}/color`
+  const binding = useVariableBinding({ type: 'COLOR', path })
 
   return {
     ...binding,
     colorVariables: binding.variables,
-    bindVariable: (nodeId: string, index: number, variableId: string) =>
-      binding.bindVariable(nodeId, variableId, index),
-    unbindVariable: (nodeId: string, index: number) => binding.unbindVariable(nodeId, index),
-    createAndBindVariable
+    bindVariable(nodeId: string, index: number, variableId: string) {
+      binding.bindVariable(nodeId, variableId, index)
+    },
+    unbindVariable(nodeId: string, index: number) {
+      binding.unbindVariable(nodeId, index)
+    },
+    /** Makes a variable of the paint's color, in the first collection that holds colors. */
+    createAndBindVariable(nodeId: string, index: number, color: Color, name?: string) {
+      createAndBindColorVariable(binding.store, { nodeId, path: path(index) }, { ...color }, name)
+    }
   }
 }
