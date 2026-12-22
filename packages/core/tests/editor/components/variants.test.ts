@@ -357,6 +357,10 @@ describe('the values a set offers', () => {
     const options = () => editor.getVariantOptions(setId, property)
     expect([add(), add()]).toEqual([true, false])
     expect(options()).toEqual(['Default', 'Hover', 'Pressed'])
+    expect(editor.getComponentSetPropertyDefs(setId)).toMatchObject([
+      { id: property, variantOptions: ['Default', 'Hover', 'Pressed'] }
+    ])
+    expect(editor.getComponentSetPropertyDefs('no set')).toEqual([])
     expect(editor.removeVariantValue(setId, property, 'Pressed')).toEqual({ kind: 'changed' })
     expect(options()).toEqual(['Default', 'Hover'])
   })

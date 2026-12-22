@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { drawnStage } from '#core-tests/helpers/canvas/editor'
 import {
   at,
   box,
@@ -11,36 +12,15 @@ import {
   type Drawing
 } from '#core-tests/helpers/stage'
 
-import { SkiaRenderer } from '@kalka/core/canvas'
 import { BLACK, TRANSPARENT } from '@kalka/core/constants'
-import { initCanvasKit } from '@kalka/core/io'
 import { fontManager } from '@kalka/core/text'
 import type { Fill, SceneNode, Stroke } from '@kalka/scene-graph'
 
 import { textNodeToOutlineLayout } from '#core/text/outlines'
 
-const cleanups: (() => void)[] = []
-
-// A renderer measures text for every editor until its own is closed; left open, it would do so
-// in the files tested after this one, without their fonts.
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup()
-})
-
-/** A stage that can draw, as flattening asks the renderer for the shape of each layer. */
 async function drawn(...drawings: Drawing[]) {
-  const all = stage(drawings)
-  const { editor, stack, selected } = all
-  const canvasKit = await initCanvasKit()
-  const surface = canvasKit.MakeSurface(200, 200)
-  if (!surface) throw new Error('No surface to draw on')
-  const renderer = new SkiaRenderer(canvasKit, surface)
-  editor.setCanvasKit(canvasKit, renderer)
-  cleanups.push(() => {
-    editor.dispose()
-    renderer.destroy()
-  })
-  return { ...all, seen: () => [stack(), new Set(selected())] }
+  const all = await drawnStage(...drawings)
+  return { ...all, seen: () => [all.stack(), new Set(all.selected())] }
 }
 
 const FONTS = {

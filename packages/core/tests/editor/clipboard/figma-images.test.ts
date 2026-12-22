@@ -1,125 +1,88 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
+import { expectDefined, getNodeOrThrow } from '#core-tests/helpers/assert'
+import { box, frame, stage } from '#core-tests/helpers/stage'
 
 import { initCodec } from '@kalka/core'
 import { buildFigmaClipboardHTML } from '@kalka/core/clipboard'
-import { createEditor } from '@kalka/core/editor'
-import type { ClipboardImageResolution } from '@kalka/core/editor'
+import { createEditor, type ClipboardImageResolution, type EditorOptions } from '@kalka/core/editor'
 
-const IMAGE_HASH_A = '1111111111111111111111111111111111111111'
-const IMAGE_HASH_B = '2222222222222222222222222222222222222222'
+beforeAll(initCodec)
 
-async function imageClipboardHTML(hashes: string[]) {
-  const source = createEditor()
-  const frame = source.graph.createNode('FRAME', source.state.currentPageId, {
-    name: 'Images',
-    width: 200,
-    height: 200
+// Figma's clipboard names pictures by the hash of their bytes, and leaves the bytes out.
+const CAT = 'c'.repeat(40)
+const DOG = 'd'.repeat(40)
+const BYTES = new Uint8Array([1, 2, 3])
+
+/** Pastes a frame of these pictures into a new document. */
+async function pastePictures(
+  hashes: string[],
+  resolve?: EditorOptions['resolveFigmaClipboardImages']
+) {
+  const picture = (imageHash: string) => ({
+    type: 'IMAGE' as const,
+    imageHash,
+    imageScaleMode: 'FILL' as const,
+    color: { r: 0, g: 0, b: 0, a: 1 },
+    opacity: 1,
+    visible: true
   })
-  for (const [index, hash] of hashes.entries()) {
-    source.graph.createNode('RECTANGLE', frame.id, {
-      name: `Image ${index}`,
-      x: index * 20,
-      width: 20,
-      height: 20,
-      fills: [
-        {
-          type: 'IMAGE',
-          imageHash: hash,
-          imageScaleMode: 'FILL',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true
-        }
-      ]
-    })
+  const album = hashes.map((hash) => box('Picture', { fills: [picture(hash)] }))
+  const { editor: source, id } = stage([frame('Album', {}, ...album)])
+  const copied = await buildFigmaClipboardHTML(
+    [getNodeOrThrow(source.graph, id('Album'))],
+    source.graph
+  )
+
+  const editor = createEditor({ resolveFigmaClipboardImages: resolve })
+  const missing: ClipboardImageResolution[] = []
+  editor.onEditorEvent('clipboard:images-missing', (told) => missing.push(told))
+  return {
+    editor,
+    missing,
+    pasted: editor.pasteFromHTML(expectDefined(copied, 'what was copied')),
+    held: () => [...editor.graph.images.keys()]
   }
-  return expectDefined(await buildFigmaClipboardHTML([frame], source.graph), 'Figma clipboard HTML')
 }
 
-describe('Figma clipboard images', () => {
-  beforeAll(async () => {
-    await initCodec()
+test('pictures are asked for once each, and kept', async () => {
+  const asked: unknown[] = []
+  const { editor, pasted, missing } = await pastePictures([CAT, CAT], async (...ask) => {
+    asked.push(ask)
+    return new Map([[CAT, BYTES]])
   })
+  await pasted
+  expect(asked).toEqual([['kalka', [CAT]]])
+  expect(editor.graph.images.get(CAT)).toEqual(BYTES)
+  expect(missing).toEqual([])
+})
 
-  test('finalizes structural paste before image resolution completes', async () => {
-    const html = await imageClipboardHTML([IMAGE_HASH_A])
-    let startResolution: (() => void) | undefined
-    const resolutionStarted = new Promise<void>((resolve) => {
-      startResolution = resolve
-    })
-    let finishResolution: ((images: ReadonlyMap<string, Uint8Array>) => void) | undefined
-    const pendingResolution = new Promise<ReadonlyMap<string, Uint8Array>>((resolve) => {
-      finishResolution = resolve
-    })
-    const editor = createEditor({
-      resolveFigmaClipboardImages: () => {
-        startResolution?.()
-        return pendingResolution
-      }
-    })
-
-    const paste = editor.pasteFromHTML(html)
-    await resolutionStarted
-
-    expect(editor.graph.getChildren(editor.state.currentPageId)).toHaveLength(1)
-    expect(editor.state.selectedIds.size).toBe(1)
-    expect(editor.undo.undoLabel).toBe('Paste')
-
-    finishResolution?.(new Map([[IMAGE_HASH_A, new Uint8Array([1, 2, 3])]]))
-    await paste
+test('the layers are there before their pictures', async () => {
+  const asked = Promise.withResolvers<true>()
+  const found = Promise.withResolvers<ReadonlyMap<string, Uint8Array>>()
+  const { editor, pasted, held } = await pastePictures([CAT], () => {
+    asked.resolve(true)
+    return found.promise
   })
+  await asked.promise
+  const [album, ...others] = editor.graph.getChildren(editor.state.currentPageId)
+  expect([album.name, others.length]).toEqual(['Album', 0])
+  expect([...editor.state.selectedIds]).toEqual([album.id])
+  expect(editor.undo.undoLabel).toBe('Paste')
+  expect(held()).toEqual([])
 
-  test('resolves and stores missing images before completing paste', async () => {
-    const html = await imageClipboardHTML([IMAGE_HASH_A, IMAGE_HASH_A])
-    const imageBytes = new Uint8Array([1, 2, 3])
-    const calls: Array<{ fileKey: string; hashes: string[] }> = []
-    const resolutions: ClipboardImageResolution[] = []
-    const editor = createEditor({
-      resolveFigmaClipboardImages: async (fileKey, hashes) => {
-        calls.push({ fileKey, hashes })
-        return new Map([[IMAGE_HASH_A, imageBytes]])
-      }
-    })
-    editor.onEditorEvent('clipboard:images-missing', (resolution) => {
-      resolutions.push(resolution)
-    })
+  found.resolve(new Map([[CAT, BYTES]]))
+  await pasted
+  expect(held()).toEqual([CAT])
+})
 
-    await editor.pasteFromHTML(html)
+test('the editor tells how many pictures it lacks, and whether it looked for them', async () => {
+  const unasked = await pastePictures([CAT])
+  await unasked.pasted
+  expect(unasked.missing).toEqual([{ total: 1, missing: 1, fetchAttempted: false }])
 
-    expect(calls).toEqual([{ fileKey: 'kalka', hashes: [IMAGE_HASH_A] }])
-    expect(editor.graph.images.get(IMAGE_HASH_A)).toEqual(imageBytes)
-    expect(resolutions).toEqual([])
-  })
-
-  test('reports images that cannot be fetched without a resolver', async () => {
-    const html = await imageClipboardHTML([IMAGE_HASH_A])
-    const resolutions: ClipboardImageResolution[] = []
-    const editor = createEditor()
-    editor.onEditorEvent('clipboard:images-missing', (resolution) => {
-      resolutions.push(resolution)
-    })
-
-    await editor.pasteFromHTML(html)
-
-    expect(resolutions).toEqual([{ total: 1, missing: 1, fetchAttempted: false }])
-  })
-
-  test('stores partial results and reports remaining images', async () => {
-    const html = await imageClipboardHTML([IMAGE_HASH_A, IMAGE_HASH_B])
-    const editor = createEditor({
-      resolveFigmaClipboardImages: async () => new Map([[IMAGE_HASH_A, new Uint8Array([4, 5, 6])]])
-    })
-    const resolutions: ClipboardImageResolution[] = []
-    editor.onEditorEvent('clipboard:images-missing', (resolution) => {
-      resolutions.push(resolution)
-    })
-
-    await editor.pasteFromHTML(html)
-
-    expect(editor.graph.images.has(IMAGE_HASH_A)).toBe(true)
-    expect(editor.graph.images.has(IMAGE_HASH_B)).toBe(false)
-    expect(resolutions).toEqual([{ total: 2, missing: 1, fetchAttempted: true }])
-  })
+  const partly = await pastePictures([CAT, DOG], async () => new Map([[CAT, BYTES]]))
+  await partly.pasted
+  expect(partly.held()).toEqual([CAT])
+  expect(partly.missing).toEqual([{ total: 2, missing: 1, fetchAttempted: true }])
 })

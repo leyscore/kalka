@@ -29,6 +29,7 @@ export const box = drawing('RECTANGLE')
 export const oval = drawing('ELLIPSE')
 export const frame = drawing('FRAME')
 export const group = drawing('GROUP')
+export const section = drawing('SECTION')
 export const words = drawing('TEXT')
 export const component = drawing('COMPONENT')
 
@@ -70,6 +71,12 @@ export function stage(drawings: Drawing[], options?: EditorOptions) {
       const [only = 'nothing is selected', ...others] = editor.state.selectedIds
       expect(others).toEqual([])
       return getNodeOrThrow(editor.graph, only)
+    },
+    /** An instance of a component on the page, or in one of the layers, called by a name. */
+    place(of: string, name: string, into?: string, look: Look = {}): SceneNode {
+      const placed = editor.graph.createInstance(id(of), into ? id(into) : page, { ...look, name })
+      ids.set(name, placed?.id ?? `${of} is no component`)
+      return layer(name)
     },
     /** One field of each of these layers. */
     each: <Field extends keyof SceneNode>(field: Field, ...names: string[]) =>
