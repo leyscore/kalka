@@ -1,18 +1,16 @@
 import { symbolOverridesOf } from '@kalka/fig/instance-overrides'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 
-import fixture from '#tests/fixtures/nested-binding-ownership-records.json' with { type: 'json' }
+import records from '#tests/fixtures/nested-binding-ownership-records.json' with { type: 'json' }
 import { expectDefined } from '#tests/helpers/assert'
 
-/** Remove only the placed owner's declaration, retaining the saved inherited expression. */
+/** The captured records, where the placed owner 293733:8 no longer says what its overrides bind. */
 export function inheritedNestedBindingRecords(): NodeChange[] {
-  const changes = structuredClone(fixture.nodeChanges) as NodeChange[]
-  const owner = expectDefined(
-    changes.find((node) => node.guid?.sessionID === 293733 && node.guid.localID === 8),
-    'captured owner'
-  )
-  for (const override of symbolOverridesOf(owner)) {
+  const all = structuredClone(records.nodeChanges) as NodeChange[]
+  const isOwner = ({ guid }: NodeChange) => guid?.sessionID === 293733 && guid.localID === 8
+  const owner = expectDefined(all.find(isOwner), 'placed owner')
+  symbolOverridesOf(owner).forEach((override) =>
     Reflect.deleteProperty(override, 'parameterConsumptionMap')
-  }
-  return changes
+  )
+  return all
 }
