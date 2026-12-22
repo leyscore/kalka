@@ -1,10 +1,13 @@
-import type { SymbolData } from '@kalka/fig/instance-overrides'
+import type { DerivedSymbolOverride, SymbolOverride } from '@kalka/fig/instance-overrides'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 
 import { guid } from './guid'
 
-type Overrides = Pick<SymbolData, 'symbolOverrides'> & Pick<NodeChange, 'derivedSymbolData'>
+interface Overrides {
+  symbolOverrides?: SymbolOverride[]
+  derivedSymbolData?: DerivedSymbolOverride[]
+}
 
 /** A record of a file, in the one numbered `parent`, after those that come before it there. */
 export function record(
@@ -27,8 +30,8 @@ export function instanceRecord(
   { symbolOverrides, derivedSymbolData }: Overrides = {},
   parent?: number
 ): NodeChange {
-  const symbolData: SymbolData = { symbolID: guid(componentId) }
-  if (symbolOverrides) symbolData.symbolOverrides = symbolOverrides
+  const own = { symbolID: guid(componentId) }
+  const symbolData = symbolOverrides ? { ...own, symbolOverrides } : own
   const fields: Partial<NodeChange> = { symbolData }
   if (derivedSymbolData) fields.derivedSymbolData = derivedSymbolData
   return record(id, 'INSTANCE', fields, parent)
