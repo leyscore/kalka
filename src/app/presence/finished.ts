@@ -5,7 +5,7 @@ import type { Color } from '@kalka/scene-graph/primitives'
 
 import type { EditorStore } from '@/app/editor/active-store'
 
-import { layersWrittenSince } from './activity'
+import { takeWrittenLayers } from './activity'
 import { ownAgentColor, presenceOf } from './registry'
 import type { AgentPresence } from './types'
 
@@ -32,8 +32,6 @@ export const MAX_FINISHED_LAYERS = 12
 
 interface Finishes {
   work: ShallowRef<FinishedWork[]>
-  /** When each of our agents last finished: what it wrote since is what it finishes next. */
-  last: Map<string, number>
   /** Layers of agents that turned out to be still at work, to finish again with what follows. */
   reopened: Map<string, string[]>
 }
@@ -67,7 +65,7 @@ function without(work: FinishedWork[], ids: ReadonlySet<string>): FinishedWork[]
 function finishesOf(store: EditorStore): Finishes {
   const existing = finishesByStore.get(store)
   if (existing) return existing
-  const finishes: Finishes = { work: shallowRef([]), last: new Map(), reopened: new Map() }
+  const finishes: Finishes = { work: shallowRef([]), reopened: new Map() }
   finishesByStore.set(store, finishes)
   // Detached: the store outlives the component that first asked, and its own scope ends with it.
   effectScope(true).run(() => {
@@ -87,11 +85,8 @@ function finishesOf(store: EditorStore): Finishes {
 export function agentWorkEnded(store: EditorStore, { id: agentId }: Pick<AgentPresence, 'id'>) {
   const agent = presenceOf(store).agents.value.find((present) => present.id === agentId)
   if (!agent) return
-  const { work, last, reopened } = finishesOf(store)
-  const at = Date.now()
-  const written = layersWrittenSince(store, agentId, last.get(agentId) ?? 0)
-  const layers = [...(reopened.get(agentId) ?? []), ...written]
-  last.set(agentId, at + 1)
+  const { work, reopened } = finishesOf(store)
+  const layers = [...(reopened.get(agentId) ?? []), ...takeWrittenLayers(store, agentId)]
   reopened.delete(agentId)
   const roots = layers.flatMap((id) => topLevelOf(store, id) ?? [])
   if (roots.length === 0) return
@@ -102,7 +97,7 @@ export function agentWorkEnded(store: EditorStore, { id: agentId }: Pick<AgentPr
     color: ownAgentColor(store, agent),
     pageId,
     nodeIds: uniq(entries.map((entry) => entry.id)).slice(-MAX_FINISHED_LAYERS),
-    at
+    at: Date.now()
   }))
   const finished = new Set(fresh.flatMap((entry) => entry.nodeIds))
   work.value = [...without(work.value, finished), ...fresh].slice(-MAX_FINISHED_WORK)

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { nextTick } from 'vue'
 
@@ -23,7 +23,6 @@ beforeEach(() => {
 
 afterEach(() => {
   store.preparationController.dispose()
-  setSystemTime()
 })
 
 function screen(name: string) {
@@ -117,7 +116,6 @@ describe('work agents finished', () => {
     agentWorkEnded(store, fern)
     agentWorkResumed(store, fern)
     expect(work.value).toEqual([])
-    setSystemTime(Date.now() + 1000)
     recordLayerActivity(store, fern, 'write', [pricing.frame.id])
     agentWorkEnded(store, fern)
     expect(work.value.map(({ nodeIds }) => nodeIds)).toEqual([[home.frame.id, pricing.frame.id]])
