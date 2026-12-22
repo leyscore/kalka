@@ -1,16 +1,13 @@
 import { safeDestr } from 'destr'
 
+import { reporting, type ToolFailure } from '#core/tools/layers'
+
 import type { PhotoRequest } from './apply'
 
-export function parsePhotoRequests(value: unknown): PhotoRequest[] | { error: string } {
-  let parsed: unknown
-  try {
-    parsed = safeDestr(String(value))
-  } catch {
-    return { error: 'Invalid JSON in requests' }
-  }
-
-  const requests = Array.isArray(parsed) ? parsed : [parsed]
-  if (requests.length === 0) return { error: 'Empty requests array' }
-  return requests as PhotoRequest[]
+/** Reads one request or a list of them; JSON that would touch a prototype is not JSON here. */
+export function parsePhotoRequests(json: string): PhotoRequest[] | ToolFailure {
+  const read = reporting(() => ({ value: safeDestr<PhotoRequest | PhotoRequest[]>(json) }))
+  if ('error' in read) return { error: 'Invalid JSON in requests' }
+  const requests = [read.value].flat()
+  return requests.length > 0 ? requests : { error: 'Empty requests array' }
 }

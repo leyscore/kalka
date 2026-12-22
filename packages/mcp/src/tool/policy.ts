@@ -3,25 +3,25 @@ import { compact, uniq } from 'es-toolkit/array'
 import type { ToolDescriptor, ToolPolicy } from '#mcp/tool/metadata'
 import { isSelectionScopeTool, parseToolScope } from '#mcp/tool/scope'
 
+/** The tool names of a comma-separated list, each once. */
 export function parseDisabledTools(value: string | undefined): string[] {
-  if (!value) return []
-  return uniq(compact(value.split(',').map((name) => name.trim())))
+  return uniq(compact((value ?? '').split(',').map((name) => name.trim())))
 }
 
-export function isToolEnabled(descriptor: ToolDescriptor, policy: ToolPolicy): boolean {
-  if (policy.scope === 'selection' && !isSelectionScopeTool(descriptor.name)) return false
-  if (policy.disabledTools.includes(descriptor.name)) return false
-  return descriptor.availability !== 'eval' || policy.allowEval
+export function isToolEnabled(
+  { name, availability }: ToolDescriptor,
+  { scope, disabledTools, allowEval }: ToolPolicy
+): boolean {
+  const inScope = scope === 'document' || isSelectionScopeTool(name)
+  return inScope && !disabledTools.includes(name) && (allowEval || availability !== 'eval')
 }
 
+/** Marks which of the tools the policy lets clients use. */
 export function applyToolPolicy(
-  descriptors: readonly ToolDescriptor[],
+  tools: readonly ToolDescriptor[],
   policy: ToolPolicy
 ): ToolDescriptor[] {
-  return descriptors.map((descriptor) => ({
-    ...descriptor,
-    enabled: isToolEnabled(descriptor, policy)
-  }))
+  return tools.map((tool) => ({ ...tool, enabled: isToolEnabled(tool, policy) }))
 }
 
 export function serializeDisabledTools(names: readonly string[]): string {
