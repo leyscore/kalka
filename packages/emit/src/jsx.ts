@@ -1,129 +1,130 @@
-import { print } from 'esrap'
+import * as esrap from 'esrap'
 import tsx from 'esrap/languages/tsx'
 
-import { isNode, type SyntaxNode } from './estree'
+import { mapChildren, type SyntaxNode } from './tree'
+
+const INDENT = '  '
+
+// --- Values ---
+
+export function literal(value: string | number | boolean): SyntaxNode {
+  return { type: 'Literal', value }
+}
+
+/** `{expression}`, as an attribute's value or among children. */
+export function container(expression: SyntaxNode): SyntaxNode {
+  return { type: 'JSXExpressionContainer', expression }
+}
+
+/** Text printed exactly as given, for the line breaks and indents between children. */
+export function whitespace(value: string): SyntaxNode {
+  return { type: 'JSXText', raw: value, value }
+}
 
 /**
- * JSX attribute strings end at `"`, decode `&` entities, and keep backslashes literally,
- * so the printer's escapes for backslashes and line breaks would change the value. JSX
- * text also treats braces and angle brackets as syntax and trims whitespace at line
- * edges. Anything else is written as a string literal, which the printer escapes.
+ * JSX reads an attribute's quoted string its own way: it ends at the next `"`, `&` starts an
+ * entity, and a backslash is only a backslash, so what the printer escapes would read back as
+ * something else. A value with none of those is safe between quotes.
  */
-const LITERAL_ATTRIBUTE = /^[^"&\\\r\n]*$/
-const LITERAL_TEXT = /^[^{}<>&\r\n]*$/
+const CHANGED_IN_QUOTES = /["&\\\r\n]/
 
-export const identifier = (name: string): SyntaxNode => ({ type: 'JSXIdentifier', name })
-
-/** A tag name; a dotted one such as `Switch.Root` is a member of a namespace. */
-function tagName(tag: string): SyntaxNode {
-  const [first = tag, ...rest] = tag.split('.')
-  return rest.reduce<SyntaxNode>(
-    (object, property) => ({ type: 'JSXMemberExpression', object, property: identifier(property) }),
-    identifier(first)
-  )
+/** A string attribute value, in quotes when JSX reads it back unchanged and in braces if not. */
+export function stringValue(value: string): SyntaxNode {
+  const string = literal(value)
+  return CHANGED_IN_QUOTES.test(value) ? container(string) : string
 }
 
-export const literal = (value: string | number | boolean): SyntaxNode => ({
-  type: 'Literal',
-  value
-})
+/** Between tags, braces and angle brackets are syntax and `&` starts an entity. */
+const CHANGED_IN_TEXT = /[{}<>&\r\n]/
 
-export const container = (expression: SyntaxNode): SyntaxNode => ({
-  type: 'JSXExpressionContainer',
-  expression
-})
-
-/** Raw JSX text, printed as is. */
-export const whitespace = (value: string): SyntaxNode => ({ type: 'JSXText', value, raw: value })
-
-/** A string attribute value: quoted when JSX keeps it as written, an expression otherwise. */
-export const stringValue = (value: string): SyntaxNode =>
-  LITERAL_ATTRIBUTE.test(value) ? literal(value) : container(literal(value))
-
-/** `{...expression}`, passing an object's properties on as attributes. */
-export const spread = (argument: SyntaxNode): SyntaxNode => ({
-  type: 'JSXSpreadAttribute',
-  argument
-})
-
-/** An attribute; a null value prints the bare name, as for `true`. */
-export const attribute = (name: string, value: SyntaxNode | null): SyntaxNode => ({
-  type: 'JSXAttribute',
-  name: identifier(name),
-  value
-})
-
-/** Text content: plain JSX text when it survives as written, a string expression otherwise. */
+/** Text content, as bare text when JSX keeps every character of it, spaces at its ends included. */
 export function text(value: string): SyntaxNode {
-  const plain = LITERAL_TEXT.test(value) && value.trim() === value && value.length > 0
-  return plain ? whitespace(value) : container(literal(value))
+  const padded = value !== value.trim()
+  const kept = value !== '' && !padded && !CHANGED_IN_TEXT.test(value)
+  return kept ? whitespace(value) : container(literal(value))
 }
 
-/** Children on their own lines; JSX drops whitespace-only lines between elements. */
-function indented(children: SyntaxNode[], depth: number): SyntaxNode[] {
-  const inner = `\n${'  '.repeat(depth + 1)}`
-  return [
-    ...children.flatMap((child) => [whitespace(inner), child]),
-    whitespace(`\n${'  '.repeat(depth)}`)
-  ]
+// --- Elements ---
+
+export function identifier(name: string): SyntaxNode {
+  return { type: 'JSXIdentifier', name }
+}
+
+/** The name an element is written with, `Switch.Root` being `Root` of the `Switch` namespace. */
+function elementName(tag: string): SyntaxNode {
+  return tag
+    .split('.')
+    .map(identifier)
+    .reduce((object, property) => ({ type: 'JSXMemberExpression', object, property }))
+}
+
+/** `name={value}`, or the name alone, which JSX reads as `true`, for a null value. */
+export function attribute(name: string, value: SyntaxNode | null): SyntaxNode {
+  return { type: 'JSXAttribute', name: identifier(name), value }
+}
+
+/** `{...argument}` among attributes: each of the object's properties as one. */
+export function spread(argument: SyntaxNode): SyntaxNode {
+  return { type: 'JSXSpreadAttribute', argument }
+}
+
+/** Gives each child a line of its own; JSX ignores whitespace that holds a line break. */
+function onOwnLines(nodes: SyntaxNode[], depth: number): SyntaxNode[] {
+  if (nodes.length === 0) return []
+  const lineAt = (level: number) => whitespace(`\n${INDENT.repeat(level)}`)
+  const lines = nodes.flatMap((node) => [lineAt(depth + 1), node])
+  return [...lines, lineAt(depth)]
 }
 
 /**
- * An element at nesting `depth`. Children go on their own lines unless `inline`, as for a
- * lone text child; without children the element self-closes.
+ * An element whose own line is indented `depth` levels. `inline` keeps the children on that line,
+ * as a lone text child wants; an element with no children closes itself.
  */
 export function element(
   tag: string,
   attributes: SyntaxNode[],
-  children: SyntaxNode[],
+  nodes: SyntaxNode[],
   depth: number,
   inline = false
 ): SyntaxNode {
-  const name = tagName(tag)
-  const content = inline || children.length === 0 ? children : indented(children, depth)
+  const name = elementName(tag)
+  const selfClosing = nodes.length === 0
   return {
     type: 'JSXElement',
-    openingElement: {
-      type: 'JSXOpeningElement',
-      name,
-      attributes,
-      selfClosing: content.length === 0
-    },
-    closingElement: content.length > 0 ? { type: 'JSXClosingElement', name } : null,
-    children: content
+    openingElement: { type: 'JSXOpeningElement', name, attributes, selfClosing },
+    children: inline ? nodes : onOwnLines(nodes, depth),
+    closingElement: selfClosing ? null : { type: 'JSXClosingElement', name }
   }
 }
 
-/** `<>…</>`: children without an element around them, laid out as an element's are. */
-export function fragment(children: SyntaxNode[], depth: number): SyntaxNode {
+/** Children side by side in `<>…</>`, on lines of their own as an element's are. */
+export function fragment(nodes: SyntaxNode[], depth: number): SyntaxNode {
   return {
     type: 'JSXFragment',
     openingFragment: { type: 'JSXOpeningFragment' },
-    closingFragment: { type: 'JSXClosingFragment' },
-    children: children.length === 0 ? [] : indented(children, depth)
+    children: onOwnLines(nodes, depth),
+    closingFragment: { type: 'JSXClosingFragment' }
   }
 }
 
+// --- Printing ---
+
+/** Prints with `"` around every string, the way JSX attributes are usually written. */
 export function printJSX(node: SyntaxNode): string {
-  return print(node, tsx({ quotes: 'double' }), { indent: '  ' }).code
-}
-
-/** A copy without strings' source spelling, so the printer quotes every string the same way. */
-function withoutRawStrings(node: SyntaxNode): SyntaxNode {
-  const copy: SyntaxNode = { ...node }
-  if (node.type === 'Literal' && typeof node.value === 'string') delete copy.raw
-  for (const [key, value] of Object.entries(node)) {
-    if (Array.isArray(value))
-      copy[key] = value.map((item: unknown) => (isNode(item) ? withoutRawStrings(item) : item))
-    else if (isNode(value)) copy[key] = withoutRawStrings(value)
-  }
-  return copy
+  return esrap.print(node, tsx({ quotes: 'double' }), { indent: INDENT }).code
 }
 
 /**
- * A TSX module, such as a component built with `es` templates and JSX from this module. Strings
- * parsed from a template and strings built here print with the same double quotes.
+ * Drops how strings were spelled in the source they were parsed from. The printer repeats that
+ * spelling when it has it, which would mix a template's quotes with the ones it picks itself.
  */
-export function printModule(program: SyntaxNode): string {
-  return print(withoutRawStrings(program), tsx({ quotes: 'double' }), { indent: '  ' }).code
+function respelled(node: SyntaxNode): SyntaxNode {
+  const copy = mapChildren(node, respelled)
+  if (copy.type === 'Literal' && typeof copy.value === 'string') delete copy.raw
+  return copy
+}
+
+/** A whole TSX module: a filled `es` template with JSX from here in it, its quotes all alike. */
+export function printModule(module: SyntaxNode): string {
+  return printJSX(respelled(module))
 }
