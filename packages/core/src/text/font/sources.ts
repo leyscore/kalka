@@ -26,15 +26,15 @@ export interface DownloadedFontCache {
 /** Reads one of the computer's fonts; null when it is not installed. */
 export type HostFontLoader = (family: string, style: string) => Promise<ArrayBuffer | null>
 
-/** Why an installed face could not be loaded, when the host can tell. */
+/** What can be wrong with an installed font: `unsupported-format` has outlines Kalka cannot draw. */
 export type FontUnavailableReason = 'unsupported-format'
 
-/** Thrown by a {@link HostFontLoader} for an installed face whose outlines cannot be drawn. */
+/** What a {@link HostFontLoader} throws for a font that is installed but cannot be drawn. */
 export class UnsupportedFontFormatError extends Error {
   override readonly name = 'UnsupportedFontFormatError'
   readonly reason: FontUnavailableReason = 'unsupported-format'
 
   constructor(family: string, style: string) {
-    super(`Font outlines are in an unsupported format: ${family} ${style}`)
+    super(`Kalka cannot draw the outlines of ${family} ${style}`)
   }
 }

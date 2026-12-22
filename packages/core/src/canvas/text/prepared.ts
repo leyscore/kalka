@@ -5,11 +5,16 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { fontManager } from '#core/text/fonts'
 
 import type { ParagraphBuildOptions } from './paragraph'
-import type { PreparedText, TextPreparationCache } from './preparation-cache'
+import type { FontSnapshot, PreparedText, TextPreparationCache } from './preparation-cache'
 
 interface PreparationFonts {
   textPreparationCache?: TextPreparationCache
   fontProvider?: TypefaceFontProvider | null
+}
+
+/** A renderer's fonts as they are now. */
+export function fontSnapshot(provider: TypefaceFontProvider): FontSnapshot {
+  return { provider, generation: fontManager.generation() }
 }
 
 function lendOnce<T>(paragraph: Paragraph, use: (prepared: PreparedText) => T): T {
@@ -29,7 +34,7 @@ export function withPreparedText<T>(
   use: (prepared: PreparedText) => T
 ): T {
   if (!cache || !fontProvider) return lendOnce(build(), use)
-  return cache.use(node, variant, fontManager.generation(), fontProvider, build, use)
+  return cache.use(node, variant, fontSnapshot(fontProvider), build, use)
 }
 
 interface DrawingFonts extends PreparationFonts {
