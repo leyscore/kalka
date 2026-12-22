@@ -1,8 +1,7 @@
 import { useLocalStorage, usePreferredDark } from '@vueuse/core'
-import { computed, watch } from 'vue'
+import { computed, watch, watchEffect } from 'vue'
 
 import type { RulerTheme } from '@kalka/core/canvas'
-import { IS_BROWSER } from '@kalka/core/constants'
 import { parseColor } from '@kalka/scene-graph/color'
 
 import { getActiveEditorStoreOrNull, useActiveEditorStoreRef } from '@/app/editor/active-store'
@@ -10,69 +9,79 @@ import { getActiveEditorStoreOrNull, useActiveEditorStoreRef } from '@/app/edito
 export const APP_THEMES = ['dark', 'light', 'auto'] as const
 export type AppTheme = (typeof APP_THEMES)[number]
 
-const THEME_STORAGE_KEY = 'kalka:theme'
-const DEFAULT_THEME: AppTheme = 'dark'
-
-const theme = useLocalStorage<AppTheme>(THEME_STORAGE_KEY, DEFAULT_THEME)
+/** The person's choice, where `auto` follows the system. */
+const chosen = useLocalStorage<AppTheme>('kalka:theme', 'dark')
 const prefersDark = usePreferredDark()
-export const resolvedAppTheme = computed<'dark' | 'light'>(() => {
-  if (theme.value === 'auto') return prefersDark.value ? 'dark' : 'light'
-  return theme.value
+
+/** The theme on screen. */
+export const resolvedAppTheme = computed(() => {
+  if (chosen.value !== 'auto') return chosen.value
+  return prefersDark.value ? 'dark' : 'light'
 })
 
-function readRulerTheme(): RulerTheme | null {
-  if (!IS_BROWSER || !('document' in globalThis)) return null
-  const style = getComputedStyle(document.documentElement)
+export function getAppTheme(): AppTheme {
+  return chosen.value
+}
+
+export function setAppTheme(theme: AppTheme): void {
+  chosen.value = theme
+}
+
+/** The page the theme shows on; there is none in a worker or a unit test. */
+function page(): HTMLElement | null {
+  return 'document' in globalThis ? document.documentElement : null
+}
+
+/**
+ * The rulers are painted with the canvas, so their colors are read from the page's tokens. Each
+ * name is written out: Tailwind leaves out of the stylesheet a token it finds nowhere.
+ */
+function rulerTheme(root: HTMLElement): RulerTheme {
+  const style = getComputedStyle(root)
+  const color = (token: string) => parseColor(style.getPropertyValue(token))
   return {
-    background: parseColor(style.getPropertyValue('--color-ruler-bg')),
-    tick: parseColor(style.getPropertyValue('--color-ruler-tick')),
-    text: parseColor(style.getPropertyValue('--color-ruler-text')),
-    label: parseColor(style.getPropertyValue('--color-ruler-label'))
+    background: color('--color-ruler-bg'),
+    tick: color('--color-ruler-tick'),
+    text: color('--color-ruler-text'),
+    label: color('--color-ruler-label')
   }
 }
 
-function updateCanvasTheme(): void {
-  if (!IS_BROWSER) return
+function paintCanvas(): void {
+  const root = page()
   const store = getActiveEditorStoreOrNull()
-  if (!store) return
-  store.state.rulerTheme = readRulerTheme() ?? undefined
+  if (!root || !store) return
   store.state.theme = resolvedAppTheme.value
+  store.state.rulerTheme = rulerTheme(root)
   store.requestRepaint()
 }
 
-export function getAppTheme(): AppTheme {
-  return theme.value
+function paintPage(): void {
+  const root = page()
+  if (!root) return
+  root.dataset.theme = resolvedAppTheme.value
+  root.dataset.themeSetting = chosen.value
+  root.style.colorScheme = resolvedAppTheme.value
 }
 
-export function setAppTheme(value: AppTheme): void {
-  theme.value = value
-}
-
-function applyTheme(value: 'dark' | 'light', setting: AppTheme): void {
-  if (!IS_BROWSER || !('document' in globalThis)) return
-  document.documentElement.dataset.theme = value
-  document.documentElement.dataset.themeSetting = setting
-  document.documentElement.style.colorScheme = value
-  updateCanvasTheme()
-}
-
+/** Keeps the page and the canvas in the app's theme while the calling component lives. */
 export function useAppTheme() {
-  watch([resolvedAppTheme, theme], ([value, setting]) => applyTheme(value, setting), {
-    immediate: true
+  watchEffect(paintPage)
+  // An editor can open after the theme was set, so a change of document repaints its canvas too.
+  watch([useActiveEditorStoreRef(), resolvedAppTheme], paintCanvas, {
+    immediate: true,
+    flush: 'post'
   })
 
-  // Editors may mount after the theme was applied; push the canvas (ruler)
-  // theme whenever the active editor changes so rulers always match.
-  const activeStoreRef = useActiveEditorStoreRef()
-  watch([activeStoreRef, resolvedAppTheme], () => updateCanvasTheme(), { flush: 'post' })
-
   const isLight = computed(() => resolvedAppTheme.value === 'light')
-
-  function toggleTheme(): void {
-    theme.value = isLight.value ? 'dark' : 'light'
+  return {
+    theme: chosen,
+    resolvedTheme: resolvedAppTheme,
+    isLight,
+    setTheme: setAppTheme,
+    toggleTheme: () => setAppTheme(isLight.value ? 'dark' : 'light')
   }
-
-  return { theme, resolvedTheme: resolvedAppTheme, isLight, setTheme: setAppTheme, toggleTheme }
 }
 
-applyTheme(resolvedAppTheme.value, theme.value)
+// The first paint already has the theme, before any component is set up.
+paintPage()

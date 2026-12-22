@@ -37,3 +37,22 @@ export const toolbarDock = tv({
     ]
   }
 })
+
+/** The agent's button at the end of the bar: named, with its key; an icon alone when vertical. */
+export const askButton = tv({
+  slots: {
+    root: [
+      'group/ask relative ml-0.5 flex h-8 cursor-pointer items-center gap-2 rounded-[9px] border-none pr-1.5 pl-2.5',
+      'bg-surface/[0.07] text-xs font-medium text-surface shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-surface)_10%,transparent)]',
+      'transition-[background-color,scale] duration-150 outline-none hover:bg-surface/[0.12]',
+      'focus-visible:ring-1 focus-visible:ring-panel-focus active:scale-[0.96] motion-reduce:active:scale-100',
+      'group-data-[orientation=vertical]/toolbar:mt-0.5 group-data-[orientation=vertical]/toolbar:ml-0 group-data-[orientation=vertical]/toolbar:w-8 group-data-[orientation=vertical]/toolbar:justify-center group-data-[orientation=vertical]/toolbar:px-0'
+    ],
+    icon: 'size-3.5 text-surface',
+    label: 'whitespace-nowrap group-data-[orientation=vertical]/toolbar:hidden',
+    key: [
+      'flex h-5 min-w-5 items-center justify-center rounded-[5px] px-1 group-data-[orientation=vertical]/toolbar:hidden',
+      'bg-surface/[0.08] font-mono text-[10px] font-normal text-muted transition-colors group-hover/ask:text-surface'
+    ]
+  }
+})
