@@ -4,50 +4,47 @@ import type { Rect, Size } from '@kalka/scene-graph/primitives'
 
 import { parseSVGDocument, stripXMLProlog } from './document'
 
-function rootElement(svg: string): Element | null {
-  return parseSVGDocument(svg)?.documentElement ?? null
+function rootOf(markup: string): Element | null {
+  return parseSVGDocument(markup)?.documentElement ?? null
 }
 
-function parseViewBoxValue(value: string | null): Rect | null {
-  if (!value) return null
-  const values = value
-    .trim()
+/** Four numbers with a box to them, or null: a `viewBox` without an area shows nothing. */
+function viewBoxOf(root: Element | null): Rect | null {
+  const numbers = root
+    ?.getAttribute('viewBox')
+    ?.trim()
     .split(/[\s,]+/)
     .map(Number)
-  if (values.length !== 4 || values.some((entry) => !Number.isFinite(entry))) return null
-  const [x = 0, y = 0, width = 0, height = 0] = values
-  if (width <= 0 || height <= 0) return null
-  return { x, y, width, height }
+  if (numbers?.length !== 4 || !numbers.every(Number.isFinite)) return null
+  const [x, y, width, height] = numbers
+  return width > 0 && height > 0 ? { x, y, width, height } : null
 }
 
-export function parseSVGViewBox(svg: string): Rect | null {
-  return parseViewBoxValue(rootElement(svg)?.getAttribute('viewBox') ?? null)
+/** The root's size in pixels, whatever its unit; null unless it sets both lengths. */
+function sizeOf(root: Element | null): Size | null {
+  const width = Number.parseFloat(root?.getAttribute('width') ?? '')
+  const height = Number.parseFloat(root?.getAttribute('height') ?? '')
+  const isSet = (length: number) => length > 0 && Number.isFinite(length)
+  return isSet(width) && isSet(height) ? { width, height } : null
 }
 
-function parseSVGDimension(root: Element | null, attribute: string): number | null {
-  const value = root?.getAttribute(attribute)
-  if (!value) return null
-  const parsed = Number.parseFloat(value)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+export function parseSVGViewBox(markup: string): Rect | null {
+  return viewBoxOf(rootOf(markup))
 }
 
-export function parseSVGSize(svg: string, fallback: Size = { width: 24, height: 24 }): Size {
-  const root = rootElement(svg)
-  const viewBox = parseViewBoxValue(root?.getAttribute('viewBox') ?? null)
-  const width = parseSVGDimension(root, 'width')
-  const height = parseSVGDimension(root, 'height')
-  if (width && height) return { width, height }
-  if (viewBox) return { width: viewBox.width, height: viewBox.height }
-  return fallback
+/** The size an SVG is drawn at: its own, its `viewBox`'s, or `fallback`. */
+export function parseSVGSize(markup: string, fallback: Size = { width: 24, height: 24 }): Size {
+  const root = rootOf(markup)
+  const { width, height } = sizeOf(root) ?? viewBoxOf(root) ?? fallback
+  return { width, height }
 }
 
 /** The root `<svg>` element's `id`. */
-export function svgRootId(svg: string): string | null {
-  return rootElement(svg)?.getAttribute('id') || null
+export function svgRootId(markup: string): string | null {
+  return rootOf(markup)?.getAttribute('id') || null
 }
 
 /** Whether text is an SVG document, such as markup copied from a code editor or Figma's Copy as SVG. */
 export function isSVGMarkup(text: string): boolean {
-  if (!/^<svg[\s>]/i.test(stripXMLProlog(text))) return false
-  return (rootElement(text)?.localName ?? '') === 'svg'
+  return /^<svg[\s>]/i.test(stripXMLProlog(text)) && rootOf(text) !== null
 }
