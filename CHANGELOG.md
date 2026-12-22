@@ -5,6 +5,7 @@
 ### Fixed
 
 - Deleting the last layer of a component that another component shows no longer stops the document from being saved as `.fig`. A frame or a component emptied of its layers is empty in its instances too.
+- An agent can no longer group, ungroup, flatten or move out layers that an instance takes from its component, which left a document that could not be saved as `.fig`. A copy of one goes on the page and follows its component, and so do instances in a slot with content of its own.
 
 ## 0.2.4 — 2026-12-22
 

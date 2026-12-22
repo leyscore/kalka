@@ -25,7 +25,8 @@ const WRAPS: Array<[string, (layers: Setup) => unknown]> = [
   ['flatten', ({ api, shownBody, shownLabel }) => api.flatten([shownLabel], shownBody)],
   [
     'union',
-    ({ api, shownLabel }) => api.union([shownLabel, api.createRectangle()], api.currentPage)
+    ({ api, shownLabel }) =>
+      api.booleanOperation('UNION', [shownLabel.id, api.createRectangle().id])
   ],
   ['createComponentFromNode', ({ api, shownLabel }) => api.createComponentFromNode(shownLabel)]
 ]
@@ -34,7 +35,9 @@ describe('layers inside an instance', () => {
   test.each(WRAPS)('%s refuses the ones that come from its component', async (name, wrap) => {
     const layers = setup('fixed')
     expect(() => wrap(layers)).toThrow(`in ${name}: Cannot move node`)
-    expect(layers.shownBody.children.map((node) => node.name)).toEqual(['Label'])
+    expect(layers.shownBody.children.map(({ name: shown }: { name: string }) => shown)).toEqual([
+      'Label'
+    ])
     expect((await exportFigFile(layers.api.graph)).length).toBeGreaterThan(0)
   })
 
