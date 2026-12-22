@@ -26,6 +26,11 @@ export class LayerBatchWriter {
     (bytes) => this.blobs.indexOf(bytes)
   )
 
+  constructor() {
+    // Values the layers share: none, as finding them is left to the store.
+    this.writer.writeCount(0)
+  }
+
   private key(name: string): number {
     const known = this.keys.get(name)
     if (known !== undefined) return known

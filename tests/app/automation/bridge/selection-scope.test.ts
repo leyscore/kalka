@@ -1,95 +1,75 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { limitToSelection } from '@/app/automation/bridge/selection-scope'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 
-import { expectDefined } from '#tests/helpers/assert'
+type Args = Record<string, unknown>
 
+/** A selected card with a title, and a layer beside it. */
 let store: EditorStore
-let ids: { card: string; title: string; other: string }
+let card: string
+let title: string
+let other: string
 
-beforeEach(() => {
-  store = createEditorStore(new SceneGraph())
-  const page = expectDefined(store.graph.getPages()[0], 'page').id
-  const card = store.graph.createNode('FRAME', page, { name: 'Card', width: 200, height: 200 })
-  const title = store.graph.createNode('TEXT', card.id, { name: 'Title', width: 100, height: 20 })
-  const other = store.graph.createNode('FRAME', page, {
-    name: 'Other',
-    x: 300,
-    width: 100,
-    height: 100
-  })
-  ids = { card: card.id, title: title.id, other: other.id }
-  store.select([card.id])
+beforeAll(() => {
+  const graph = new SceneGraph()
+  const add = (name: string, parent: string) => graph.createNode('FRAME', parent, { name }).id
+  const [page] = graph.getPages()
+  card = add('Card', page.id)
+  title = add('Title', card)
+  other = add('Other', page.id)
+  store = createEditorStore(graph)
+  store.select([card])
 })
 
-afterEach(() => {
-  store.preparationController.dispose()
-})
+const limit = (tool: string, args: Args = {}) => limitToSelection(store, tool, args)
 
-describe('limitToSelection', () => {
-  test('lets a call reach the selected layers and what they hold', () => {
-    expect(limitToSelection(store, 'get_node', { id: ids.title })).toEqual({ id: ids.title })
-    expect(limitToSelection(store, 'get_page_tree', { root_id: ids.card })).toEqual({
-      root_id: ids.card
-    })
-    expect(limitToSelection(store, 'get_selection', {})).toEqual({})
+describe('an MCP server that shares only the selection', () => {
+  test('lets calls name the selected layers and those inside', () => {
+    const calls: [tool: string, args: Args][] = [
+      ['get_node', { id: title }],
+      ['get_page_tree', { root_id: card }],
+      ['get_variable_defs', { nodeId: title }],
+      // As in the links of Figma.
+      ['get_metadata', { nodeId: title.replace(':', '-') }],
+      ['find_nodes', { root_id: title, page: 'Page 1' }]
+    ]
+    for (const [tool, args] of calls) expect(limit(tool, args)).toEqual(args)
   })
 
-  test('rejects nodes outside the selection', () => {
-    expect(() => limitToSelection(store, 'get_node', { id: ids.other })).toThrow(/outside/)
-    expect(() => limitToSelection(store, 'describe', { ids: [ids.title, ids.other] })).toThrow(
-      /outside/
-    )
-  })
-
-  test('reads the selection when a call names no nodes', () => {
-    expect(limitToSelection(store, 'export_image', { scale: 2 })).toEqual({
-      scale: 2,
-      ids: [ids.card]
-    })
-    expect(limitToSelection(store, 'describe', {})).toEqual({ ids: [ids.card] })
-    expect(() => limitToSelection(store, 'get_page_tree', {})).toThrow(/root_id/)
-  })
-
-  test("lets Figma's tools read the selection themselves or a node inside it", () => {
-    expect(limitToSelection(store, 'get_metadata', {})).toEqual({})
-    expect(limitToSelection(store, 'get_variable_defs', { nodeId: ids.title })).toEqual({
-      nodeId: ids.title
-    })
-    expect(() => limitToSelection(store, 'get_metadata', { nodeId: ids.other })).toThrow(/outside/)
-    const linkForm = ids.title.replace(':', '-')
-    expect(limitToSelection(store, 'get_metadata', { nodeId: linkForm })).toEqual({
-      nodeId: linkForm
-    })
-    expect(() => limitToSelection(store, 'search_design_system', { query: 'x' })).toThrow(
-      /unavailable/
-    )
-  })
-
-  test('keeps find_nodes searching inside the selection', () => {
-    expect(limitToSelection(store, 'find_nodes', { name: 'Title', within: 'document' })).toEqual({
+  test('points the calls that name no layer at the selection', () => {
+    expect(limit('describe')).toEqual({ ids: [card] })
+    expect(limit('export_image', { scale: 2 })).toEqual({ scale: 2, ids: [card] })
+    expect(limit('find_nodes', { name: 'Title', within: 'document' })).toEqual({
       name: 'Title',
       within: 'selection'
     })
-    expect(limitToSelection(store, 'find_nodes', { root_id: ids.title, page: 'Page 1' })).toEqual({
-      root_id: ids.title,
-      page: 'Page 1'
-    })
-    expect(() => limitToSelection(store, 'find_nodes', { root_id: ids.other })).toThrow(/outside/)
+    // These read it by themselves.
+    for (const tool of ['get_selection', 'get_metadata']) expect(limit(tool)).toEqual({})
   })
 
-  test('rejects writing an export to a file', () => {
-    expect(() =>
-      limitToSelection(store, 'export_image', { ids: [ids.card], path: 'card.png' })
-    ).toThrow(/Writing files/)
+  test('refuses what reaches further', () => {
+    const refused: [tool: string, args: Args, why: RegExp][] = [
+      ['get_node', { id: other }, /outside/],
+      ['describe', { ids: [title, other] }, /outside/],
+      ['get_metadata', { nodeId: other }, /outside/],
+      ['find_nodes', { root_id: other }, /outside/],
+      ['get_page_tree', {}, /root_id/],
+      ['export_image', { ids: [card], path: 'card.png' }, /Writing files/],
+      ['search_design_system', { query: 'x' }, /unavailable/],
+      ['delete_node', { id: title }, /unavailable/]
+    ]
+    for (const [tool, args, why] of refused) expect(() => limit(tool, args)).toThrow(why)
   })
 
-  test('rejects other tools and calls without a selection', () => {
-    expect(() => limitToSelection(store, 'delete_node', { id: ids.title })).toThrow(/unavailable/)
+  test('shares nothing when nothing is selected', () => {
     store.clearSelection()
-    expect(() => limitToSelection(store, 'get_selection', {})).toThrow(/Nothing is selected/)
+    try {
+      expect(() => limit('get_selection')).toThrow(/Nothing is selected/)
+    } finally {
+      store.select([card])
+    }
   })
 })

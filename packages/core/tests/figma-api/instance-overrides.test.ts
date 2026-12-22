@@ -3,11 +3,7 @@ import { expect, test } from 'bun:test'
 import { expectDefined } from '#core-tests/helpers/assert'
 
 import { FigmaAPI, type FigmaNodeProxy } from '@kalka/core/figma-api'
-import {
-  createComponentPropertyId,
-  hasInstanceOverride,
-  SceneGraph
-} from '@kalka/scene-graph'
+import { createComponentPropertyId, hasInstanceOverride, SceneGraph } from '@kalka/scene-graph'
 
 // Recorded with the same script in Figma desktop 126.
 

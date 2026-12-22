@@ -42,7 +42,9 @@ export function buildFigmaClipboardHTML(
 ): Promise<string | null> {
   const keyed = withLibraryKeys(withDeletedComponents(graph))
   return withFigExportRuntime(keyed, undefined, async (runtime) => {
-    const { records, blobs } = await clipboardRecords(nodes, keyed, runtime)
+    // Bringing back a deleted component can change which one a copied layer shows.
+    const copied = nodes.map((node) => keyed.getNode(node.id) ?? node)
+    const { records, blobs } = await clipboardRecords(copied, keyed, runtime)
     embedClipboardImages(records, blobs, keyed.images)
     return encodeFigmaClipboard(records, blobs, randomInt(), assetType)
   })
@@ -158,7 +160,8 @@ function missingComponents(
       const component = graph.getNode(node.componentId)
       if (!component) throw new Error(`Missing clipboard component ${node.componentId}`)
       known.add(component.id)
-      missing.push(component)
+      // An instance within a component can stand for its own copies: that component has it.
+      if (component.type !== 'INSTANCE') missing.push(component)
       search(component)
     }
     for (const child of graph.getChildren(node.id)) search(child)
