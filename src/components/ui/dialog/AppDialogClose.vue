@@ -4,8 +4,8 @@ import { computed } from 'vue'
 
 import { useDialogUI } from './ui'
 
-/** A close button for dialogs that draw their own header. */
-const { ariaLabel, class: className } = defineProps<{ ariaLabel: string; class?: string }>()
+/** The dialog's close button; a dialog that draws its own header places it itself. */
+const { ariaLabel, class: className } = defineProps<{ ariaLabel?: string; class?: string }>()
 const classes = computed(() => useDialogUI({ close: className }))
 </script>
 

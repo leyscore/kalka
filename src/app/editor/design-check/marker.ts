@@ -1,7 +1,7 @@
 import type { PlacedIssueMarker } from '@kalka/core/canvas'
 import type { Vector } from '@kalka/scene-graph'
 
-import { compareIssueSeverity, type DesignIssue } from './issues'
+import { isProblem, mildness, type DesignIssue } from './issue'
 
 /** Issues a marker's tooltip lists before it counts the rest. */
 const LISTED = 4
@@ -26,7 +26,7 @@ export function summarizeMarker(
   issues: readonly DesignIssue[]
 ): MarkerSummary {
   const counted = issues
-    .filter(({ nodeId, severity }) => severity !== 'info' && nodeIds.includes(nodeId))
-    .toSorted(compareIssueSeverity)
+    .filter((issue) => isProblem(issue) && nodeIds.includes(issue.nodeId))
+    .toSorted((a, b) => mildness(a) - mildness(b))
   return { listed: counted.slice(0, LISTED), more: Math.max(counted.length - LISTED, 0) }
 }

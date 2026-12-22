@@ -13,10 +13,10 @@ import type { PlacedIssueMarker } from '@kalka/core/canvas'
 import { useDesignCheckMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { isSystemIssue, issueDetail, ruleTitle } from '@/app/editor/design-check/format'
-import type { DesignIssue } from '@/app/editor/design-check/issues'
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 import { edgeTowards, summarizeMarker, type CanvasEdge } from '@/app/editor/design-check/marker'
-import { sceneNodeIcon } from '@/app/editor/icons'
+import { isSystemIssue, issueDetail, ruleText } from '@/app/editor/design-check/rules'
+import { sceneLayerIcon } from '@/app/editor/icons/layers'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
 import { issueTooltip } from '@/theme/design-check'
 
@@ -94,7 +94,7 @@ function detail(issue: DesignIssue): string {
         >
           <div :class="styles.header()">
             <component
-              :is="sceneNodeIcon(layer)"
+              :is="sceneLayerIcon(layer)"
               v-if="layer"
               aria-hidden="true"
               :class="styles.headerIcon()"
@@ -105,7 +105,7 @@ function detail(issue: DesignIssue): string {
             <SeverityIcon :severity="issue.severity" :class="styles.itemIcon()" />
             <div :class="styles.itemBody()">
               <div :class="styles.itemTitle()">
-                {{ ruleTitle(issue.ruleId, messages, isSystemIssue(issue)) }}
+                {{ ruleText(issue.ruleId, messages, isSystemIssue(issue)).title }}
               </div>
               <div v-if="detail(issue)" :class="styles.itemDetail()">{{ detail(issue) }}</div>
             </div>

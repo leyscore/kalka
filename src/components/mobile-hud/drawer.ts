@@ -3,7 +3,7 @@ import type { PanInfo } from 'motion-v'
 import { computed, ref, type Ref } from 'vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import type { AppEditorState } from '@/app/editor/session/types'
+import type { AppEditorState } from '@/app/editor/session/state'
 
 /** Where the drawer comes to rest, from the lowest up. */
 const STOPS = ['closed', 'half', 'full'] as const
