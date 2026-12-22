@@ -6,6 +6,7 @@ import { useProjectMessages } from '@kalka/vue'
 
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import { useFocusOnShow } from '@/components/ui/input/useFocusOnShow'
 import { projectPanel } from '@/theme/panel/project'
 
 import ProjectReferenceTile from './ProjectReferenceTile.vue'
@@ -47,6 +48,7 @@ const { dragging } = useImageDrop(zone, {
 const adding = ref(false)
 const typed = ref('')
 const invalid = ref(false)
+useFocusOnShow(useTemplateRef<HTMLInputElement>('link'))
 
 function submit(): void {
   emit('link', typed.value, (accepted) => {
@@ -82,8 +84,8 @@ function submit(): void {
     <form v-if="adding" :class="styles.composer()" @submit.prevent="submit">
       <icon-hugeicons-link-01 class="size-3 shrink-0" />
       <input
+        ref="link"
         v-model="typed"
-        autofocus
         inputmode="url"
         data-test-id="project-reference-input"
         :aria-label="m.addLink"
