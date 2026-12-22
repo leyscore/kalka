@@ -11,15 +11,13 @@ const {
   value,
   placeholder = '',
   label,
-  single = false,
-  autofocus = false
+  single = false
 } = defineProps<{
   value: string
   placeholder?: string
   /** Accessible name when no visible label names the field. */
   label?: string
   single?: boolean
-  autofocus?: boolean
 }>()
 
 const emit = defineEmits<{ commit: [value: string]; done: [] }>()
@@ -69,7 +67,6 @@ defineExpose({
     rows="1"
     :placeholder="placeholder"
     :aria-label="label"
-    :autofocus="autofocus"
     data-slot="project-text"
     @keydown="onKeydown"
     @blur="onBlur"

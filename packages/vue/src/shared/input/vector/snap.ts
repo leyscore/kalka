@@ -9,7 +9,7 @@ import type { NodeEditState } from '#vue/shared/input/vector/state'
 
 /** The box around the dragged points once they have moved. */
 function draggedBounds(drag: DragEditNode, dx: number, dy: number): Rect | null {
-  const points = [...drag.origPositions.values()]
+  const points = [...drag.points.values()]
   if (points.length === 0) return null
   const xs = points.map((point) => point.x)
   const ys = points.map((point) => point.y)
@@ -60,7 +60,7 @@ export function applyNodeEditSnap(
     siblingTargets(parentId, editor, moving),
     editor,
     explicitSnapTargets(parentId, editor),
-    editor.state.snappingPreferences.geometry ? pointLines(editState, drag.origPositions) : []
+    editor.state.snappingPreferences.geometry ? pointLines(editState, drag.points) : []
   )
   editor.setSnapGuides(guides)
   return { x: dx + correction.x, y: dy + correction.y }

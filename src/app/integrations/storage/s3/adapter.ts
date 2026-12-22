@@ -1,311 +1,178 @@
+import { mapAsync } from 'es-toolkit/array'
 import * as v from 'valibot'
 
 import { extractFigThumbnailFromReader } from '@kalka/fig'
 
-import { isTauri } from '@/app/tauri/env'
+import { errorFacts } from '@/app/runtime/error'
 
-import {
-  NAMESPACE_MARKER_BODY,
-  STORAGE_DOCUMENTS_PREFIX,
-  STORAGE_NAMESPACE,
-  STORAGE_NAMESPACE_MARKER,
-  documentFigKey,
-  documentIdFromFigKey,
-  documentMetaKey,
-  documentThumbnailKey
-} from '../namespace'
 import type {
+  LibraryObjectStore,
   StorageAdapter,
   StorageDocument,
   StorageDocumentMetadata,
   StorageProviderRuntime
 } from '../types'
-import {
-  S3HttpError,
-  deleteObject,
-  getObject,
-  getObjectValue,
-  getObjectRange,
-  headObject,
-  headObjectSize,
-  listObjects,
-  putObject
-} from './client'
-import { CloudCORSError, formatBrowserCORSHelpMessage, isLikelyCORSOrNetworkError } from './cors'
-import type { S3CompatibleConfig, S3ConnectionResult } from './types'
+import { S3Bucket } from './bucket'
+import { BucketUnreachableError, gotNoReply, S3HttpError } from './failure'
+import { documentIdOfKey, documentKeys, DOCUMENTS_FOLDER, FOLDER_MARKER } from './layout'
 
-const ENDPOINT_FIELD = 'endpoint'
-const BUCKET_FIELD = 'bucket'
-const REGION_FIELD = 'region'
-const ACCESS_KEY_FIELD = 'access-key-id'
-const SECRET_KEY_FIELD = 'secret-access-key'
+/** How many documents have their name read at once: a large bucket has hundreds. */
+const DETAILS_AT_ONCE = 12
 
-function requiredPreference(runtime: StorageProviderRuntime, field: string): string {
-  const value = runtime.preferences[field]?.trim()
-  if (!value) throw new Error(`S3 ${field} is required`)
-  return value
-}
-
-async function resolveConfig(runtime: StorageProviderRuntime): Promise<S3CompatibleConfig> {
-  const [accessKeyId, secretAccessKey] = await Promise.all([
-    runtime.resolveCredential(ACCESS_KEY_FIELD),
-    runtime.resolveCredential(SECRET_KEY_FIELD)
-  ])
-  if (!accessKeyId || !secretAccessKey) throw new Error('S3 credentials are required')
-
-  const region = runtime.preferences[REGION_FIELD]?.trim()
-  return {
-    endpoint: requiredPreference(runtime, ENDPOINT_FIELD),
-    bucket: requiredPreference(runtime, BUCKET_FIELD),
-    accessKeyId,
-    secretAccessKey,
-    ...(region ? { region } : {})
-  }
-}
-
-/** Each field falls back on its own; only a document with both fields is authoritative. */
-const DocumentMetadataJSON = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({
-    name: v.fallback(
-      v.nullable(
-        v.pipe(
-          v.string(),
-          v.check((name) => name.trim() !== '')
-        )
-      ),
-      null
-    ),
-    updatedAt: v.fallback(v.nullable(v.pipe(v.string(), v.nonEmpty())), null)
-  })
+const Text = v.fallback(
+  v.pipe(
+    v.string(),
+    v.check((text) => text.trim() !== '')
+  ),
+  ''
 )
+const Details = v.pipe(v.string(), v.parseJson(), v.object({ name: Text, updatedAt: Text }))
 
-function parseMetadata(
-  bytes: Uint8Array | null,
-  fallback: StorageDocumentMetadata
-): { metadata: StorageDocumentMetadata; authoritative: boolean } {
-  if (!bytes) return { metadata: fallback, authoritative: false }
-  const parsed = v.safeParse(DocumentMetadataJSON, new TextDecoder().decode(bytes))
-  if (!parsed.success) return { metadata: fallback, authoritative: false }
-  const { name, updatedAt } = parsed.output
-  return {
-    metadata: { name: name ?? fallback.name, updatedAt: updatedAt ?? fallback.updatedAt },
-    authoritative: name !== null && updatedAt !== null
+/** The name and date kept beside a document, each left out when it cannot be read. */
+function readDetails(bytes: Uint8Array | null): Partial<StorageDocumentMetadata> {
+  if (!bytes) return {}
+  const details = v.safeParse(Details, new TextDecoder().decode(bytes))
+  if (!details.success) return {}
+  const { name, updatedAt } = details.output
+  return { ...(name && { name }), ...(updatedAt && { updatedAt }) }
+}
+
+async function openBucket(runtime: StorageProviderRuntime): Promise<S3Bucket> {
+  const [accessKeyId, secretAccessKey] = await Promise.all(
+    ['access-key-id', 'secret-access-key'].map((field) => runtime.resolveCredential(field))
+  )
+  if (!accessKeyId || !secretAccessKey) throw new Error('S3 credentials are required')
+  const preferences: Partial<Record<string, string>> = runtime.preferences
+  const required = (field: string) => {
+    const value = preferences[field]?.trim()
+    if (!value) throw new Error(`S3 ${field} is required`)
+    return value
   }
+  return new S3Bucket({
+    endpoint: required('endpoint'),
+    bucket: required('bucket'),
+    region: preferences.region,
+    accessKeyId,
+    secretAccessKey
+  })
 }
 
-function connectionErrorMessage(error: unknown, isCORS: boolean): string {
-  if (isCORS) return formatBrowserCORSHelpMessage()
-  return error instanceof Error ? error.message : String(error)
-}
-
-async function ensureNamespace(config: S3CompatibleConfig): Promise<void> {
-  if (await headObject(config, STORAGE_NAMESPACE_MARKER)) return
+/** Marks the folder as Kalka's, which also shows that the keys may write. */
+async function claimFolder(bucket: S3Bucket): Promise<void> {
+  const { key, body } = FOLDER_MARKER
+  if (await bucket.look(key)) return
   try {
-    await putObject(config, STORAGE_NAMESPACE_MARKER, NAMESPACE_MARKER_BODY, 'application/json')
+    await bucket.write(key, body, 'application/json')
   } catch (error) {
-    if (error instanceof S3HttpError && (error.status === 403 || error.status === 401)) {
-      throw new Error('Cannot write to this bucket. Check access permissions and bucket name.')
-    }
-    throw error
+    const forbidden = error instanceof S3HttpError && [401, 403].includes(error.status)
+    if (!forbidden) throw error
+    throw new Error('Cannot write to this bucket. Check access permissions and bucket name.', {
+      cause: error
+    })
   }
 }
 
-export interface S3StorageAdapter extends StorageAdapter {
-  testConnection(): Promise<S3ConnectionResult>
+/** The files of component libraries, in the same bucket but in a folder of their own. */
+function libraryObjects(open: () => Promise<S3Bucket>): LibraryObjectStore {
+  return {
+    listObjects: async (prefix) => (await open()).list(prefix),
+    getObject: async (key) => (await open()).read(key),
+    getObjectValue: async (key) => (await open()).readRevision(key),
+    async putObject(key, bytes, contentType, conditions) {
+      const bucket = await open()
+      try {
+        await bucket.write(key, bytes, contentType, { conditions })
+      } catch (error) {
+        const outrun = error instanceof S3HttpError && [409, 412].includes(error.status)
+        if (!outrun) throw error
+        throw new Error('Library revision conflict: latest revision has changed', { cause: error })
+      }
+    }
+  }
 }
 
-export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3StorageAdapter {
+/** A bucket as a place for documents, each one a `.fig` with its name in a file beside it. */
+export function createS3StorageAdapter(runtime: StorageProviderRuntime): StorageAdapter {
+  const open = () => openBucket(runtime)
+
   return {
     async testConnection() {
-      const config = await resolveConfig(runtime)
+      const bucket = await open()
       try {
-        await ensureNamespace(config)
-        await listObjects(config, STORAGE_DOCUMENTS_PREFIX)
+        await claimFolder(bucket)
+        await bucket.list(DOCUMENTS_FOLDER)
+        return { ok: true, message: 'Connected. Storage namespace is ready.' }
       } catch (error) {
-        const isCORS =
-          error instanceof CloudCORSError || (!isTauri() && isLikelyCORSOrNetworkError(error))
-        return {
-          ok: false,
-          message: connectionErrorMessage(error, isCORS),
-          corsApplied: false,
-          isCORSFailure: isCORS,
-          corsError: null
-        }
-      }
-
-      return {
-        ok: true,
-        message: 'Connected. Storage namespace is ready.',
-        corsApplied: false,
-        isCORSFailure: false,
-        corsError: null
+        const { message } = gotNoReply(error) ? new BucketUnreachableError() : errorFacts(error)
+        return { ok: false, message }
       }
     },
 
     async listDocuments() {
-      const config = await resolveConfig(runtime)
-      const objects = await listObjects(config, STORAGE_DOCUMENTS_PREFIX)
-      const entries = objects
-        .map((object) => {
-          const id = documentIdFromFigKey(object.key)
-          return id ? { id, lastModified: object.lastModified } : null
-        })
-        .filter((entry): entry is { id: string; lastModified: string | null } => entry !== null)
-
-      const documents: StorageDocument[] = []
-      // Bound sidecar reads so large buckets do not open hundreds of requests at once.
-      for (let offset = 0; offset < entries.length; offset += 12) {
-        const batch = entries.slice(offset, offset + 12)
-        documents.push(
-          ...(await Promise.all(
-            batch.map(async ({ id, lastModified }) => {
-              const fallback = {
-                name: id,
-                updatedAt: lastModified ?? new Date(0).toISOString()
-              }
-              const metadataBytes = await getObject(config, documentMetaKey(id)).catch(
-                (error: unknown) => {
-                  console.warn('[Storage] Document metadata fetch failed:', id, error)
-                  return null
-                }
-              )
-              const { metadata, authoritative } = parseMetadata(metadataBytes, fallback)
-              return {
-                id,
-                ...metadata,
-                metadataAuthoritative: authoritative
-              } satisfies StorageDocument
-            })
-          ))
-        )
-      }
-      return documents.sort((first, second) => second.updatedAt.localeCompare(first.updatedAt))
+      const bucket = await open()
+      const files = (await bucket.list(DOCUMENTS_FOLDER)).flatMap(({ key, lastModified }) => {
+        const id = documentIdOfKey(key)
+        return id ? { id, lastModified } : []
+      })
+      const documents = await mapAsync(
+        files,
+        async ({ id, lastModified }): Promise<StorageDocument> => {
+          const bytes = await bucket.read(documentKeys(id).details).catch((error: unknown) => {
+            console.warn('[Storage] Document metadata fetch failed:', id, error)
+            return null
+          })
+          const { name, updatedAt } = readDetails(bytes)
+          return {
+            id,
+            name: name ?? id,
+            updatedAt: updatedAt ?? lastModified ?? new Date(0).toISOString(),
+            metadataAuthoritative: name !== undefined && updatedAt !== undefined
+          }
+        },
+        { concurrency: DETAILS_AT_ONCE }
+      )
+      return documents.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     },
 
     async getDocument(id, onProgress, signal) {
       signal?.throwIfAborted()
-      const config = await resolveConfig(runtime)
-      signal?.throwIfAborted()
-      const bytes = await getObject(
-        config,
-        documentFigKey(id),
-        onProgress
-          ? (progress) =>
-              onProgress({
-                transferredBytes: progress.receivedBytes,
-                totalBytes: progress.totalBytes
-              })
-          : undefined,
-        signal
-      )
+      const bytes = await (await open()).download(documentKeys(id).file, onProgress, signal)
       if (!bytes) throw new Error(`Document not found: ${id}`)
       return bytes
     },
 
-    async putDocument(id, bytes, metadata, onProgress) {
-      const config = await resolveConfig(runtime)
-      await putObject(
-        config,
-        documentFigKey(id),
-        bytes,
-        'application/octet-stream',
-        onProgress
-          ? (progress) =>
-              onProgress({
-                transferredBytes: progress.sentBytes,
-                totalBytes: progress.totalBytes
-              })
-          : undefined
-      )
-      await putObject(
-        config,
-        documentMetaKey(id),
-        JSON.stringify({
-          name: metadata.name,
-          updatedAt: metadata.updatedAt || new Date().toISOString()
-        }),
-        'application/json'
-      )
-    },
-
-    async getDocumentMetadata(id) {
-      const config = await resolveConfig(runtime)
-      const bytes = await getObject(config, documentMetaKey(id))
-      if (!bytes) return null
-      const parsed = parseMetadata(bytes, {
-        name: id,
-        updatedAt: new Date(0).toISOString()
-      })
-      return parsed.authoritative ? parsed.metadata : null
+    /** The file goes first: a document is listed by it, and one without a name still opens. */
+    async putDocument(id, bytes, { name, updatedAt }) {
+      const bucket = await open()
+      const { file, details } = documentKeys(id)
+      await bucket.write(file, bytes, 'application/octet-stream', { large: true })
+      await bucket.write(details, JSON.stringify({ name, updatedAt }), 'application/json')
     },
 
     async deleteDocument(id) {
-      const config = await resolveConfig(runtime)
-      const results = await Promise.allSettled([
-        deleteObject(config, documentFigKey(id)),
-        deleteObject(config, documentMetaKey(id)),
-        deleteObject(config, documentThumbnailKey(id))
-      ])
-      const failure = results.find(
-        (result): result is PromiseRejectedResult => result.status === 'rejected'
+      const bucket = await open()
+      const removals = await Promise.allSettled(
+        Object.values(documentKeys(id)).map((key) => bucket.delete(key))
       )
-      if (failure) throw failure.reason
-    },
-
-    async getUsage() {
-      const config = await resolveConfig(runtime)
-      const objects = await listObjects(config, `${STORAGE_NAMESPACE}/`)
-      return {
-        bytesUsed: objects.reduce((total, object) => total + (object.size ?? 0), 0),
-        objectCount: objects.length,
-        documentCount: objects.filter((object) => documentIdFromFigKey(object.key)).length
-      }
+      for (const removal of removals) if (removal.status === 'rejected') throw removal.reason
     },
 
     async putThumbnail(id, bytes) {
-      const config = await resolveConfig(runtime)
-      await putObject(config, documentThumbnailKey(id), bytes, 'image/jpeg')
+      await (await open()).write(documentKeys(id).picture, bytes, 'image/jpeg')
     },
 
+    /** Read out of the document, of which only the parts that hold the picture are fetched. */
     async getThumbnail(id) {
-      const config = await resolveConfig(runtime)
-      const figKey = documentFigKey(id)
-      const size = await headObjectSize(config, figKey)
-      if (size == null) return null
+      const bucket = await open()
+      const { file } = documentKeys(id)
+      const size = (await bucket.look(file))?.size
+      if (size === null || size === undefined) return null
       return extractFigThumbnailFromReader({
         size,
-        async read(start: number, endExclusive: number) {
-          return (await getObjectRange(config, figKey, start, endExclusive)) ?? new Uint8Array()
-        }
+        read: async (start, end) => (await bucket.readRange(file, start, end)) ?? new Uint8Array()
       })
     },
 
-    libraryObjects: {
-      async getObject(key) {
-        return getObject(await resolveConfig(runtime), key)
-      },
-      async getObjectValue(key) {
-        return getObjectValue(await resolveConfig(runtime), key)
-      },
-      async putObject(key, bytes, contentType, options) {
-        try {
-          await putObject(await resolveConfig(runtime), key, bytes, contentType, undefined, options)
-        } catch (error) {
-          if (error instanceof S3HttpError && (error.status === 409 || error.status === 412)) {
-            throw new Error('Library revision conflict: latest revision has changed')
-          }
-          throw error
-        }
-      },
-      async listObjects(prefix) {
-        return (await listObjects(await resolveConfig(runtime), prefix)).map((object) => ({
-          key: object.key,
-          size: object.size,
-          etag: null
-        }))
-      }
-    }
+    libraryObjects: libraryObjects(open)
   }
 }

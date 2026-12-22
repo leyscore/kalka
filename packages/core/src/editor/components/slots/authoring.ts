@@ -1,98 +1,62 @@
 import {
   canCreateSlot,
+  createComponentPropertyId,
   createSlotProperty,
   removeComponentProperty,
   slotOwner,
   slotPropertyId,
   updateSlotProperty,
   type SceneNode,
-  type SlotPropertyPatch,
-  createComponentPropertyId
+  type SlotPropertyPatch
 } from '@kalka/scene-graph'
 
+import { ownLayers } from '#core/editor/components/authoring/context'
+import { recordLayerFields } from '#core/editor/components/layer-fields'
 import { wrapInAutoLayout } from '#core/editor/structure/auto-layout-wrap'
 import type { EditorContext } from '#core/editor/types'
 
 import { recordSubtreeEdit } from './history'
 
-type PropertyFields = Pick<
-  SceneNode,
-  'componentPropertyDefinitions' | 'componentPropertyReferences'
->
-
-function propertyFields(ctx: EditorContext, ids: readonly string[]): Map<string, PropertyFields> {
-  const fields = new Map<string, PropertyFields>()
-  for (const id of ids) {
-    const node = ctx.graph.getNode(id)
-    if (!node) continue
-    fields.set(id, {
-      componentPropertyDefinitions: structuredClone(node.componentPropertyDefinitions),
-      componentPropertyReferences: structuredClone(node.componentPropertyReferences)
-    })
-  }
-  return fields
-}
-
 /**
- * Run a change to a component's slot definitions as one undo step. The component's own
- * definitions and its frames' bindings are restored field by field; instances follow them on
- * sync, so only the instances in `instanceIds`, whose content the change drops, are recorded.
+ * Runs a change to a component's slots as one undo step. It covers the properties of the
+ * component and the frames bound to them; instances follow those by themselves.
  */
-function recordDefinitionEdit(
+function recordSlotEdit(
   ctx: EditorContext,
   label: string,
-  nodeIds: readonly string[],
-  instanceIds: readonly string[],
-  mutate: () => void
+  layerIds: string[],
+  change: () => void
 ): void {
-  const apply = (fields: Map<string, PropertyFields>) => {
-    for (const [id, values] of fields) ctx.graph.updateNode(id, structuredClone(values))
-    ctx.requestRender()
-  }
-  ctx.undo.runBatch(label, () => {
-    const before = propertyFields(ctx, nodeIds)
-    if (instanceIds.length) recordSubtreeEdit(ctx, label, instanceIds, mutate)
-    else mutate()
-    const after = propertyFields(ctx, nodeIds)
-    ctx.requestRender()
-    ctx.undo.push({ label, forward: () => apply(after), inverse: () => apply(before) })
-  })
-}
-
-/** Frames bound to this slot property in the component that defines it. */
-function boundFrames(ctx: EditorContext, owner: SceneNode, propertyId: string): SceneNode[] {
-  const frames: SceneNode[] = []
-  const visit = (node: SceneNode): void => {
-    for (const child of ctx.graph.getChildren(node.id)) {
-      if (slotPropertyId(child) === propertyId) frames.push(child)
-      if (child.type !== 'INSTANCE') visit(child)
-    }
-  }
-  visit(owner)
-  return frames
+  recordLayerFields(
+    ctx,
+    label,
+    layerIds,
+    ['componentPropertyDefinitions', 'componentPropertyReferences'],
+    change
+  )
 }
 
 export function createSlotAuthoringActions(ctx: EditorContext) {
-  /** Make a frame of a main component a slot. */
+  /** Makes a frame of a main component a slot. */
   function convertToSlot(frameId: string): string | null {
     const frame = ctx.graph.getNode(frameId)
     const owner = frame && canCreateSlot(ctx.graph, frame) ? slotOwner(ctx.graph, frame) : undefined
-    if (!frame || !owner) return null
-    const id = createComponentPropertyId()
-    recordDefinitionEdit(ctx, 'Create slot', [owner.id, frame.id], [], () => {
-      createSlotProperty(ctx.graph, frame.id, id)
-    })
-    return id
+    if (!owner) return null
+    const slotId = createComponentPropertyId()
+    recordSlotEdit(ctx, 'Create slot', [owner.id, frameId], () =>
+      createSlotProperty(ctx.graph, frameId, slotId)
+    )
+    return slotId
   }
 
   /**
-   * Turn the selection into a slot, as Figma's Create slot does: a selected frame of a main
+   * Turns the selection into a slot, as Figma's Create slot does: a selected frame of a main
    * component becomes one; other layers are first wrapped in a new auto layout frame.
    */
   function createSlot(nodes: SceneNode[]): string | null {
-    const first = nodes.at(0)
-    if (!first) return null
-    if (nodes.length === 1 && canCreateSlot(ctx.graph, first)) return convertToSlot(first.id)
+    const [first, ...others] = nodes
+    if (nodes.length === 0) return null
+    if (others.length === 0 && canCreateSlot(ctx.graph, first)) return convertToSlot(first.id)
     if (!slotOwner(ctx.graph, first)) return null
     return ctx.undo.runBatch('Create slot', () => {
       const frameId = wrapInAutoLayout(ctx, nodes)
@@ -102,37 +66,42 @@ export function createSlotAuthoringActions(ctx: EditorContext) {
     })
   }
 
-  /** Change a slot property's name, description, preferred components, or limits. */
+  /** Changes a slot property's name, description, preferred components, or limits. */
   function updateSlot(ownerId: string, propertyId: string, patch: SlotPropertyPatch): void {
-    recordDefinitionEdit(ctx, 'Edit slot', [ownerId], [], () => {
+    recordSlotEdit(ctx, 'Edit slot', [ownerId], () =>
       updateSlotProperty(ctx.graph, ownerId, propertyId, patch)
-    })
+    )
   }
 
   /**
-   * Remove a slot property; its frames become ordinary frames again and instances go back to
-   * the component's content.
+   * Removes a slot property. Its frames become ordinary frames again, and the instances that had
+   * their own content there go back to the component's.
    */
   function removeSlot(ownerId: string, propertyId: string): void {
-    const owner = ctx.graph.getNode(ownerId)
-    if (!owner) return
-    const frames = boundFrames(ctx, owner, propertyId)
-    const owning = ctx.graph
+    if (!ctx.graph.getNode(ownerId)) return
+    const label = 'Remove slot'
+    const frames = ownLayers(ctx.graph, ownerId).filter(
+      (layer) => slotPropertyId(layer) === propertyId
+    )
+    const filled = ctx.graph
       .nodesOfType('INSTANCE')
       .filter(
-        (node) =>
-          node.componentId === owner.id &&
-          Object.hasOwn(node.componentPropertyAssignments, propertyId)
+        ({ componentId, componentPropertyAssignments }) =>
+          componentId === ownerId && Object.hasOwn(componentPropertyAssignments, propertyId)
       )
-      .map((instance) => instance.id)
-    recordDefinitionEdit(
-      ctx,
-      'Remove slot',
-      [owner.id, ...frames.map((frame) => frame.id)],
-      owning,
-      () => {
-        removeComponentProperty(ctx.graph, owner.id, propertyId)
-      }
+    const remove = () => {
+      removeComponentProperty(ctx.graph, ownerId, propertyId)
+    }
+    ctx.undo.runBatch(label, () =>
+      recordSlotEdit(ctx, label, [ownerId, ...frames.map(({ id }) => id)], () => {
+        if (filled.length === 0) return remove()
+        recordSubtreeEdit(
+          ctx,
+          label,
+          filled.map(({ id }) => id),
+          remove
+        )
+      })
     )
   }
 

@@ -10,7 +10,7 @@ import type { RecoverySnapshot, RecoverySnapshotMeta } from '@/app/document/reco
 import { recoveryEnabled } from '@/app/document/recovery/preferences'
 import { useNotificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
-import { formatStorageBytes } from '@/app/storage/format-bytes'
+import { fileSizeText } from '@/app/storage/file-size'
 import {
   discardRecoverySnapshot,
   keepRecoverySnapshot,
@@ -112,7 +112,7 @@ onMounted(async () => {
             <p class="truncate text-xs font-medium text-surface">{{ snapshot.documentName }}</p>
             <p class="flex flex-wrap gap-x-3 text-[11px] text-muted">
               <span>{{ updatedLabel(snapshot) }}</span>
-              <span>{{ formatStorageBytes(snapshot.byteLength) }}</span>
+              <span>{{ fileSizeText(snapshot.byteLength) }}</span>
             </p>
           </div>
           <template v-if="discarded.has(snapshot.id)">
