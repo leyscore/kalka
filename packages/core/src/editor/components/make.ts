@@ -1,13 +1,15 @@
 import type { SceneNode } from '@kalka/scene-graph'
 
+import { prepareSlotEdits } from '#core/editor/components/slots'
 import { wrapSelectionInContainer } from '#core/editor/structure/container-wrap'
 import type { EditorContext } from '#core/editor/types'
 
 import { becomesComponent, componentWrapProps } from './create'
 import { applyVariantProperties, variantSetProps } from './variant-set'
 
-/** Makes a frame or a group the component itself. */
-function convertToComponent(ctx: EditorContext, { id, type }: SceneNode) {
+/** Makes a frame or a group the component itself, unless it is in the fixed part of an instance. */
+function convertToComponent(ctx: EditorContext, { id, type, parentId }: SceneNode) {
+  if (parentId && !prepareSlotEdits(ctx, [parentId])) return
   const selection = new Set(ctx.state.selectedIds)
   const become = (nodeType: SceneNode['type'], selected: Set<string>) => () => {
     ctx.graph.updateNode(id, { type: nodeType })
@@ -25,7 +27,8 @@ export function createComponentMakingActions(ctx: EditorContext) {
   function createComponentFromSelection(layers: SceneNode[]) {
     const [first, ...others] = layers
     if (layers.length === 0 || (others.length === 0 && first.type === 'COMPONENT')) return
-    if (others.length === 0 && becomesComponent(first)) convertToComponent(ctx, first)
+    if (others.length === 0 && becomesComponent(first))
+      ctx.undo.runBatch('Create component', () => convertToComponent(ctx, first))
     else wrapSelectionInContainer(ctx, 'COMPONENT', layers, componentWrapProps(layers))
   }
 
@@ -39,9 +42,11 @@ export function createComponentMakingActions(ctx: EditorContext) {
     return ctx.undo.runBatch('Create multiple components', () => {
       const created = targets.flatMap((layer) => {
         createComponentFromSelection([layer])
-        return [...ctx.state.selectedIds]
+        return [...ctx.state.selectedIds].filter(
+          (id) => ctx.graph.getNode(id)?.type === 'COMPONENT'
+        )
       })
-      ctx.setSelectedIds(new Set(created))
+      if (created.length > 0) ctx.setSelectedIds(new Set(created))
       return created
     })
   }

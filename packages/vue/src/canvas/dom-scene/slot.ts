@@ -1,5 +1,5 @@
 import type { DisplayList } from '@kalka/core/display-list'
-import type { SceneNode } from '@kalka/scene-graph'
+import type { SceneNode, WrittenHTML } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
 
 import { createArtboardFrame, placeBox, type ArtboardFrameBox } from './frame'
@@ -78,6 +78,8 @@ export class ArtboardSlot {
    */
   derived = true
   observer: ResizeObserver | null = null
+  /** The code its document shows, when it is drawn from code rather than from its layers. */
+  written: WrittenHTML | null = null
   /** Whether its layout was read since it was placed on the page, live or offscreen. */
   measured = false
   /** Counts the changes to what it draws, so a snapshot knows whether it still shows it. */
@@ -191,6 +193,7 @@ export class ArtboardSlot {
     this.frame?.remove()
     this.frame = null
     this.doc = null
+    this.written = null
     this.ready = false
     if (node) this.showPlaceholder(node)
   }

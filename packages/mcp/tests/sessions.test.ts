@@ -27,16 +27,12 @@ function post(body: unknown, sessionId?: string): Request {
   })
 }
 
-const initialize = post({
-  jsonrpc: '2.0',
-  id: 1,
-  method: 'initialize',
-  params: {
-    protocolVersion: '2025-06-18',
-    capabilities: {},
-    clientInfo: { name: 't', version: '1' }
-  }
-})
+const greeting = {
+  clientInfo: { name: 't', version: '1' },
+  capabilities: {},
+  protocolVersion: '2025-06-18'
+}
+const initialize = post({ method: 'initialize', params: greeting, id: 1, jsonrpc: '2.0' })
 
 type Sessions = ReturnType<typeof manager>
 

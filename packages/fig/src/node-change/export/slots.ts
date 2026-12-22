@@ -36,11 +36,16 @@ export function slotDefinition({ slotSettings }: ComponentPropertyDefinition) {
   return { varValue, slotPropConfig: { ...settings, displayByDefault } }
 }
 
-/** The frame an instance filled a slot of its own with; nested instances fill theirs themselves. */
+/**
+ * The frame an instance filled a slot of its own with. Nested instances fill theirs themselves,
+ * and a slot in the content of another is written with that content.
+ */
 function filledSlot(graph: SceneGraph, parent: SceneNode, property: string): SceneNode | undefined {
   for (const layer of graph.getChildren(parent.id)) {
-    if (slotPropertyId(layer) === property && ownsSlotContent(graph, layer)) return layer
-    const inside = layer.type === 'INSTANCE' ? undefined : filledSlot(graph, layer, property)
+    const isFilled = ownsSlotContent(graph, layer)
+    if (isFilled && slotPropertyId(layer) === property) return layer
+    if (isFilled || layer.type === 'INSTANCE') continue
+    const inside = filledSlot(graph, layer, property)
     if (inside) return inside
   }
   return undefined

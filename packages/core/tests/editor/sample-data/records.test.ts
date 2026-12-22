@@ -41,7 +41,12 @@ describe('reading data', () => {
       })
     )
     expect(table?.columns).toEqual(['title', 'price', 'seller.name', 'tags'])
-    expect(table?.rows[0]).toEqual({ title: 'Lamp', price: '49', 'seller.name': 'Ada', tags: 'new, sale' })
+    expect(table?.rows[0]).toEqual({
+      title: 'Lamp',
+      price: '49',
+      'seller.name': 'Ada',
+      tags: 'new, sale'
+    })
   })
 
   test('rejects what is not data', () => {
