@@ -65,13 +65,15 @@ export function attachGlide(container: HTMLElement, options: GlideOptions): () =
     }
     const box = container.getBoundingClientRect()
     const rect = item.getBoundingClientRect()
-    const x = rect.left - box.left - container.clientLeft + container.scrollLeft
-    const y = rect.top - box.top - container.clientTop + container.scrollTop
+    // Measured while a dialog around it still zooms in, the boxes are as small as they look.
+    const scale = box.width / container.offsetWidth || 1
+    const x = (rect.left - box.left) / scale - container.clientLeft + container.scrollLeft
+    const y = (rect.top - box.top) / scale - container.clientTop + container.scrollTop
     // Appearing, it starts where it is shown rather than gliding in from the last place it left.
     if (!shown) pill.style.transition = 'none'
     pill.style.transform = `translate(${x}px, ${y}px)`
-    pill.style.width = `${rect.width}px`
-    pill.style.height = `${rect.height}px`
+    pill.style.width = `${rect.width / scale}px`
+    pill.style.height = `${rect.height / scale}px`
     // The pill takes the corners of the item it rests on.
     pill.style.borderRadius = getComputedStyle(item).borderRadius
     pill.style.opacity = '1'

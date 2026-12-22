@@ -9,7 +9,7 @@ test('Settings has an address that Back, Forward and a typed link follow', async
 
   await page.getByTestId('app-settings-trigger').click()
   await expect(settings).toBeVisible()
-  await expect(page).toHaveURL(/\/settings\/general\?test/)
+  await expect(page).toHaveURL(/\/settings\/appearance\?test/)
 
   await page.getByTestId('settings-section-ai').click()
   await expect(page).toHaveURL(/\/settings\/ai\?test/)

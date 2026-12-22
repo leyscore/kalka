@@ -11,9 +11,9 @@ export function isVariableFont(data: ArrayBuffer): boolean {
 const comparable = (style: string) => style.toLowerCase().replaceAll(/\s+/g, '')
 
 /**
- * Returns the axis coordinates a variable font needs to render `style`, preferring the named
- * instance with that name (for example SF Pro `Medium` is `wght` 510) and otherwise clamping the
- * style's weight to the `wght` axis. Returns `null` for static fonts.
+ * Where a variable font's axes stand for a style: where the font itself puts the style of that
+ * name, since SF Pro's Medium is 510 and not 500, or else at the style's weight, as near as the
+ * font goes. Null for a font that does not vary.
  */
 export function namedInstanceVariations(data: ArrayBuffer, style: string): FontVariation[] | null {
   const font = new SfntFile(data)

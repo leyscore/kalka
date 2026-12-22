@@ -11,7 +11,7 @@ import { toast } from '@/app/shell/ui'
 /**
  * What Kalka does when an agent finishes screens: a new desktop screen gets its
  * tablet and phone versions beside it, and the page's screens are linked into a prototype from
- * their buttons and links. Each is a preference (Settings, Workflow), one undo step, and said in
+ * their buttons and links. Each is a preference (Settings, Agent), one undo step, and said in
  * one notification that can take it back.
  */
 

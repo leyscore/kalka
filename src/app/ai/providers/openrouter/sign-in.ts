@@ -2,30 +2,24 @@ import * as v from 'valibot'
 
 import { IS_TAURI } from '@kalka/core/constants'
 
-import { createDeferred } from '@/app/runtime/deferred'
-import { openExternalLink } from '@/app/shell/ui'
-import { WEB_APP_ORIGIN } from '@/constants'
-
 import {
-  createOpenRouterPKCE,
   exchangeOpenRouterCode,
   openRouterAuthorizationURL,
   OPENROUTER_CODE_LIFETIME_MS,
-  parseOpenRouterCallback,
-  type OpenRouterPKCE
-} from './oauth'
+  parseOpenRouterCallback
+} from '@/app/ai/providers/openrouter/oauth'
+import { createDeferred } from '@/app/runtime/deferred'
+import { createPKCEFlow } from '@/app/runtime/pkce'
+import { openExternalLink } from '@/app/shell/ui'
+import { WEB_APP_ORIGIN } from '@/constants'
 
 /** Served from `public/`; it relays the redirect to the editor over this channel. */
 export const OPENROUTER_CALLBACK_PATH = '/oauth/openrouter.html'
 export const OPENROUTER_CALLBACK_CHANNEL = 'kalka:openrouter-oauth'
 /** Served from `public/` on the web app; it hands the redirect to the desktop app's deep link. */
 export const OPENROUTER_DESKTOP_CALLBACK_PATH = '/oauth/openrouter-desktop.html'
-/** Emitted by the desktop shell for an `kalka://oauth/<provider>?…` link. */
-const OAUTH_CALLBACK_EVENT = 'oauth-callback'
-const POPUP_NAME = 'kalka-openrouter'
 /** The name OpenRouter gives the key it creates for this app. */
 export const OPENROUTER_KEY_LABEL = 'Kalka'
-const POPUP_FEATURES = 'popup,width=520,height=720'
 
 export type OpenRouterSignInFailure = 'cancelled' | 'blocked' | 'expired' | 'failed'
 export type OpenRouterSignInResult =
@@ -38,141 +32,147 @@ export interface OpenRouterSignInOptions {
   keyLabel: string
 }
 
-/** What the desktop shell forwards from an `kalka://oauth/<provider>?…` link. */
-const oauthCallbackSchema = v.object({ provider: v.string(), query: v.string() })
-
 export interface OpenRouterSignIn {
   /** Opens the OpenRouter sign-in page again for the same attempt. */
   reopen: () => void
   result: Promise<OpenRouterSignInResult>
 }
 
-class SignInAbortedError extends Error {
-  constructor() {
-    super('OpenRouter sign-in was cancelled')
-    this.name = 'SignInAbortedError'
+/** How a sign-in leaves the app, and how OpenRouter's answer finds its way back. */
+interface SignInRoute {
+  callbackURL: string
+  open: (authorizationURL: string) => void | Promise<void>
+  /** Passes on the redirect's query until the function it gives is called. */
+  listen: (receive: (query: string) => void) => (() => void) | Promise<() => void>
+}
+
+/** Ends an attempt early, saying why there is no key. */
+class SignInEndedError extends Error {
+  override name = 'SignInEndedError'
+  constructor(readonly reason: OpenRouterSignInFailure) {
+    super(`OpenRouter sign-in ended: ${reason}`)
   }
 }
 
-async function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) throw new SignInAbortedError()
-  const aborted = createDeferred<never>()
-  const abort = () => aborted.reject(new SignInAbortedError())
-  signal.addEventListener('abort', abort, { once: true })
+/** `work`, unless the person gives up on the sign-in first. */
+async function unlessCancelled<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  const cancelled = createDeferred<never>()
+  const cancel = () => cancelled.reject(new SignInEndedError('cancelled'))
+  if (signal.aborted) cancel()
+  signal.addEventListener('abort', cancel, { once: true })
   try {
-    return await Promise.race([promise, aborted.promise])
+    return await Promise.race([cancelled.promise, work])
   } finally {
-    signal.removeEventListener('abort', abort)
+    signal.removeEventListener('abort', cancel)
   }
 }
 
-async function finish(
-  query: string | null,
-  pkce: OpenRouterPKCE,
-  signal: AbortSignal
-): Promise<OpenRouterSignInResult> {
-  if (query === null) return { ok: false, reason: 'expired' }
-  const callback = parseOpenRouterCallback(query, pkce.state)
-  if (!callback.ok)
-    return { ok: false, reason: callback.reason === 'cancelled' ? 'cancelled' : 'failed' }
-  return {
-    ok: true,
-    key: await abortable(exchangeOpenRouterCode(callback.code, pkce.verifier), signal)
+/** One attempt, from OpenRouter's page to the key it issues. `opened` hears the page's address. */
+async function attempt(
+  route: SignInRoute,
+  { signal, keyLabel }: OpenRouterSignInOptions,
+  opened: (authorizationURL: string) => void
+): Promise<string> {
+  const answered = createDeferred<string>()
+  const [pkce, stopListening] = await Promise.all([
+    createPKCEFlow(48),
+    route.listen(answered.resolve)
+  ])
+  const expiry = setTimeout(
+    () => answered.reject(new SignInEndedError('expired')),
+    OPENROUTER_CODE_LIFETIME_MS
+  )
+  try {
+    const authorizationURL = openRouterAuthorizationURL(route.callbackURL, pkce, keyLabel)
+    opened(authorizationURL)
+    await route.open(authorizationURL)
+    const query = await unlessCancelled(answered.promise, signal)
+    const callback = parseOpenRouterCallback(query, pkce.state)
+    if (!callback.ok) {
+      throw new SignInEndedError(callback.reason === 'cancelled' ? 'cancelled' : 'failed')
+    }
+    return await unlessCancelled(exchangeOpenRouterCode(callback.code, pkce.verifier), signal)
+  } finally {
+    clearTimeout(expiry)
+    stopListening()
   }
 }
 
-function settle(run: () => Promise<OpenRouterSignInResult>): Promise<OpenRouterSignInResult> {
-  return run().catch((error: unknown) => ({
-    ok: false as const,
-    reason: error instanceof SignInAbortedError ? ('cancelled' as const) : ('failed' as const)
-  }))
-}
-
-/** Waits for the callback page in this origin to relay the redirect query. */
-function browserCallback(signal: AbortSignal): Promise<string | null> {
+/** The callback page is in this origin and relays the redirect over a channel. */
+function listenToChannel(receive: (query: string) => void): () => void {
   const channel = new BroadcastChannel(OPENROUTER_CALLBACK_CHANNEL)
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const received = new Promise<string | null>((resolve) => {
-    timer = setTimeout(() => resolve(null), OPENROUTER_CODE_LIFETIME_MS)
-    channel.addEventListener('message', (event: MessageEvent<unknown>) => {
-      if (typeof event.data === 'string') resolve(event.data)
-    })
+  channel.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
+    if (typeof data === 'string') receive(data)
   })
-  return abortable(received, signal).finally(() => {
-    clearTimeout(timer)
-    channel.close()
-  })
+  return () => channel.close()
 }
 
-/**
- * Opens OpenRouter in a popup that returns to this origin. Must be called from the click that
- * starts sign-in, before anything is awaited, or the browser blocks the popup.
- */
-function browserSignIn({ signal, keyLabel }: OpenRouterSignInOptions): OpenRouterSignIn {
-  let popup = window.open('', POPUP_NAME, POPUP_FEATURES)
-  let authorizationURL = ''
-  const reopen = () => {
-    if (authorizationURL) popup = window.open(authorizationURL, POPUP_NAME, POPUP_FEATURES) ?? popup
-  }
-  const result = settle(async () => {
-    if (!popup) return { ok: false, reason: 'blocked' }
-    const pkce = await createOpenRouterPKCE()
-    const callbackURL = new URL(OPENROUTER_CALLBACK_PATH, window.location.origin).href
-    authorizationURL = openRouterAuthorizationURL(callbackURL, pkce, keyLabel)
-    popup.location.href = authorizationURL
-    try {
-      return await finish(await browserCallback(signal), pkce, signal)
-    } finally {
-      popup.close()
-    }
-  })
-  return { reopen, result }
-}
+/** What the desktop shell forwards from a `kalka://oauth/<provider>?…` link. */
+const DeepLink = v.object({ provider: v.literal('openrouter'), query: v.string() })
 
-/**
- * Listens for the `kalka://oauth/openrouter` link the hosted callback page opens; the
- * desktop shell forwards its query as an `oauth-callback` event.
- */
-async function listenForDesktopCallback() {
+/** The hosted callback page opens a deep link, which the desktop shell forwards as an event. */
+async function listenToDeepLinks(receive: (query: string) => void): Promise<() => void> {
   const { listen } = await import('@tauri-apps/api/event')
-  const received = createDeferred<string | null>()
-  const timer = setTimeout(() => received.resolve(null), OPENROUTER_CODE_LIFETIME_MS)
-  const unlisten = await listen<unknown>(OAUTH_CALLBACK_EVENT, (event) => {
-    const callback = v.safeParse(oauthCallbackSchema, event.payload)
-    if (callback.success && callback.output.provider === 'openrouter') {
-      received.resolve(callback.output.query)
-    }
+  return listen<unknown>('oauth-callback', ({ payload }) => {
+    if (v.is(DeepLink, payload)) receive(payload.query)
   })
+}
+
+function openPopup(url: string): Window | null {
+  return window.open(url, 'kalka-openrouter', 'popup,width=520,height=720')
+}
+
+/** A popup that returns to this origin. */
+function popupRoute(popup: Window): SignInRoute {
   return {
-    query: (signal: AbortSignal) => abortable(received.promise, signal),
-    stop: () => {
-      clearTimeout(timer)
-      unlisten()
-    }
+    callbackURL: new URL(OPENROUTER_CALLBACK_PATH, window.location.origin).href,
+    open: (authorizationURL) => {
+      popup.location.href = authorizationURL
+    },
+    listen: listenToChannel
   }
 }
 
-/** Opens OpenRouter in the system browser, which returns to the app through a deep link. */
-function desktopSignIn({ signal, keyLabel }: OpenRouterSignInOptions): OpenRouterSignIn {
-  let authorizationURL = ''
-  const reopen = () => {
-    if (authorizationURL) void openExternalLink(authorizationURL)
-  }
-  const result = settle(async () => {
-    const [pkce, callback] = await Promise.all([createOpenRouterPKCE(), listenForDesktopCallback()])
-    try {
-      const callbackURL = new URL(OPENROUTER_DESKTOP_CALLBACK_PATH, WEB_APP_ORIGIN).href
-      authorizationURL = openRouterAuthorizationURL(callbackURL, pkce, keyLabel)
-      await openExternalLink(authorizationURL)
-      return await finish(await callback.query(signal), pkce, signal)
-    } finally {
-      callback.stop()
-    }
-  })
-  return { reopen, result }
+/** The system browser, which returns to the app through a deep link. */
+const systemBrowserRoute: SignInRoute = {
+  callbackURL: new URL(OPENROUTER_DESKTOP_CALLBACK_PATH, WEB_APP_ORIGIN).href,
+  open: async (authorizationURL) => {
+    await openExternalLink(authorizationURL)
+  },
+  listen: listenToDeepLinks
 }
 
-/** Signs in to OpenRouter with OAuth PKCE and returns a new API key for this app. */
+/**
+ * Signs in to OpenRouter with OAuth PKCE and returns a new API key for this app. In a browser it
+ * must be called from the click that starts it, before anything is awaited, or the browser
+ * blocks the popup.
+ */
 export function signInWithOpenRouter(options: OpenRouterSignInOptions): OpenRouterSignIn {
-  return IS_TAURI ? desktopSignIn(options) : browserSignIn(options)
+  let popup = IS_TAURI ? null : openPopup('')
+  let authorizationURL = ''
+
+  async function signIn(): Promise<OpenRouterSignInResult> {
+    const route = popup ? popupRoute(popup) : systemBrowserRoute
+    if (!popup && !IS_TAURI) return { ok: false, reason: 'blocked' }
+    try {
+      const key = await attempt(route, options, (url) => {
+        authorizationURL = url
+      })
+      return { ok: true, key }
+    } catch (error) {
+      if (!(error instanceof SignInEndedError)) console.warn('[OpenRouter] Sign-in failed:', error)
+      return { ok: false, reason: error instanceof SignInEndedError ? error.reason : 'failed' }
+    } finally {
+      popup?.close()
+    }
+  }
+
+  return {
+    result: signIn(),
+    reopen() {
+      if (!authorizationURL) return
+      if (IS_TAURI) void openExternalLink(authorizationURL)
+      else popup = openPopup(authorizationURL) ?? popup
+    }
+  }
 }
