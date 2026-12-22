@@ -3,6 +3,7 @@ import * as v from 'valibot'
 import { KALKA_PROJECT_FILE, zipKalkaFiles, type KalkaFile } from '@kalka/core/io/formats/kalka'
 
 import { withFolder } from '@/app/document/io/folder-lock'
+import { folderStateChanged, rememberFolderState } from '@/app/document/io/folder-state'
 
 /** Folders a Kalka document owns and rewrites on every save; files in them that are no longer saved go. */
 const OWNED_FOLDERS = ['pages', 'assets/images', 'fonts']
@@ -109,7 +110,10 @@ export async function readKalkaFolderAsFile(folder: string): Promise<File> {
   const { readFile } = await import('@tauri-apps/plugin-fs')
   const files = await withFolder(folder, async () => {
     const read: KalkaFile[] = []
-    for (const path of await listFolderFiles(folder))
+    const paths = await listFolderFiles(folder)
+    // Noted before the files are read: one that changes meanwhile is a change to read again.
+    await rememberFolderState(folder, paths, (path) => joinFolderPath(folder, path))
+    for (const path of paths)
       read.push({ path, content: await readFile(joinFolderPath(folder, path)) })
     return read
   })
@@ -144,6 +148,20 @@ export function writeKalkaFolderFiles(folder: string, files: readonly KalkaFile[
   return withFolder(folder, () => saveFolder(folder, files))
 }
 
+/**
+ * Whether something else, such as git moving to another branch, changed the folder since this
+ * window read or saved it. A save under way ends first, so it is never taken for such a change.
+ */
+export function kalkaFolderChangedOutside(folder: string): Promise<boolean> {
+  return withFolder(folder, () =>
+    folderStateChanged(
+      folder,
+      () => listFolderFiles(folder),
+      (path) => joinFolderPath(folder, path)
+    )
+  )
+}
+
 async function saveFolder(folder: string, files: readonly KalkaFile[]): Promise<void> {
   const { exists, mkdir, remove, writeFile } = await import('@tauri-apps/plugin-fs')
   const staging = joinFolderPath(folder, STAGING_FOLDER)
@@ -163,6 +181,9 @@ async function saveFolder(folder: string, files: readonly KalkaFile[]): Promise<
     new TextEncoder().encode(JSON.stringify(manifest))
   )
   await moveStagedSave(folder, manifest.files)
+  await rememberFolderState(folder, await listFolderFiles(folder), (path) =>
+    joinFolderPath(folder, path)
+  )
   // A folder starts with instructions for its agents; later saves leave them to the person.
   const { startInstructions } = await import('@/app/document/instructions/starter')
   await startInstructions(folder)

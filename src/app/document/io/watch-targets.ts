@@ -1,5 +1,7 @@
 import { useIntervalFn } from '@vueuse/core'
 
+import { kalkaFolderChangedOutside } from '@/app/document/io/kalka-folder'
+
 const RECENT_WRITE_MS = 1000
 const BROWSER_POLL_MS = 2000
 const TAURI_WATCH_DELAY_MS = 500
@@ -20,6 +22,26 @@ export async function watchTauriFile(
     { delayMs: TAURI_WATCH_DELAY_MS }
   )
   return () => unwatch()
+}
+
+/**
+ * Follows a Kalka folder and everything in it. A save writes many files, over any time, so the
+ * folder's files, not the clock, tell whether a change is another app's.
+ */
+export async function watchTauriFolder(folder: string, reloadFromDisk: () => void) {
+  const { watch: tauriWatch } = await import('@tauri-apps/plugin-fs')
+  let stopped = false
+  const reloadIfChanged = async () => {
+    if ((await kalkaFolderChangedOutside(folder)) && !stopped) reloadFromDisk()
+  }
+  const unwatch = await tauriWatch(folder, () => void reloadIfChanged(), {
+    delayMs: TAURI_WATCH_DELAY_MS,
+    recursive: true
+  })
+  return () => {
+    stopped = true
+    unwatch()
+  }
 }
 
 export async function watchBrowserFile(

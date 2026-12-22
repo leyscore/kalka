@@ -15,6 +15,7 @@ import {
   canHoldKalkaFolder,
   folderName,
   isKalkaFolderPath,
+  kalkaFolderChangedOutside,
   readKalkaFolderBeforeSave
 } from '@/app/document/io/kalka-folder'
 import {
@@ -44,6 +45,7 @@ import { notificationMessages } from '@/app/i18n/notifications'
 import type { StorageDocumentBinding, StorageProviderID } from '@/app/integrations/storage/types'
 import { toast } from '@/app/shell/ui'
 import { createCanvasId } from '@/app/storage/id'
+import { isTauri } from '@/app/tauri/env'
 import { IS_TAURI } from '@/constants'
 
 type DocumentSourceState = EditorState & {
@@ -66,6 +68,8 @@ type DocumentSourceOptions = DocumentSourceAccess & {
   state: DocumentSourceState
   stopWatchingFile: () => void
   startWatchingFile: () => Promise<void>
+  /** Told when an autosave finds that another app changed the document's folder since. */
+  onChangedOutside: () => void
   getRenderer: () => Editor['renderer']
   getSourceFormat: () => DocumentFileFormat
   setSourceFormat: (format: DocumentFileFormat) => void
@@ -76,6 +80,7 @@ export function createDocumentSourceActions({
   state,
   stopWatchingFile,
   startWatchingFile,
+  onChangedOutside,
   getFileHandle,
   setFileHandle,
   getFilePath,
@@ -93,11 +98,20 @@ export function createDocumentSourceActions({
   setSourceFormat
 }: DocumentSourceOptions) {
   const changes = createDocumentChanges(editor)
+  /**
+   * Whether another app changed the document's place while edits here were unsaved. Only the
+   * person may replace its version then, by saving; an autosave would do it seconds after they
+   * were told.
+   */
+  let held = false
 
   async function saveAndTrack(save: () => Promise<boolean>) {
     const revision = changes.capture()
     const saved = await save()
-    if (saved) changes.markSaved(revision)
+    if (saved) {
+      changes.markSaved(revision)
+      held = false
+    }
     return saved
   }
 
@@ -149,6 +163,7 @@ export function createDocumentSourceActions({
     isAutosaved: () =>
       isRecoveryKeptElsewhere(state) ||
       (state.autosaveEnabled &&
+        !held &&
         !autosave.isFailing() &&
         (!!getFileHandle() || !!getFilePath() || !!getStorageBinding())),
     sourcePath: () => restorableFilePath(getFilePath())
@@ -189,8 +204,13 @@ export function createDocumentSourceActions({
     state,
     version: changes.capture,
     getSavedVersion,
-    hasWritableSource: () => !!getFileHandle() || !!getFilePath() || !!getStorageBinding(),
+    hasWritableSource: () =>
+      !held && (!!getFileHandle() || !!getFilePath() || !!getStorageBinding()),
     saveCurrentDocument: async (version) => {
+      const folder = getSourceFormat() === 'kalka-folder' ? getFilePath() : null
+      // The watch tells of a change a moment late, or never on some disks.
+      if (folder && isTauri() && (await kalkaFolderChangedOutside(folder)))
+        return onChangedOutside()
       const revision = changes.capture()
       const place = documentPlace({ getFilePath, getFileHandle, getStorageBinding })
       const data = await buildDocumentFile()
@@ -199,8 +219,15 @@ export function createDocumentSourceActions({
     onFailure: reportAutosaveFailure
   })
 
+  /** Leaves another app's version in place until the person saves over it or reloads. */
+  function holdAutosave() {
+    held = true
+    recovery.persistNow().catch((cause) => console.warn('[Recovery] Snapshot failed:', cause))
+  }
+
   /** The document as it is now is saved: nothing to autosave, and nothing to recover. */
   function markDocumentSaved() {
+    held = false
     changes.markSaved()
     setSavedVersion(changes.capture())
     void recovery.markProtectedVersion(changes.capture())
@@ -226,8 +253,7 @@ export function createDocumentSourceActions({
     setDownloadName(figDownloadName(fileName, sourceFormat))
     setSourceIdentity({ handle: handle ?? null, path: path ?? null })
     markDocumentSaved()
-    // A folder has no single file to watch; it is read again when opened again.
-    if (savesInPlace && !isFolder && (handle || path)) {
+    if (savesInPlace && (handle || path)) {
       void startWatchingFile()
     }
   }
@@ -360,7 +386,10 @@ export function createDocumentSourceActions({
       setDownloadName(`${state.documentName}.kalka`)
       setSourceFormat('kalka-folder')
     })
-    if (saved) setSourceIdentity({ handle: null, path: folder })
+    if (saved) {
+      setSourceIdentity({ handle: null, path: folder })
+      void startWatchingFile()
+    }
     return saved
   }
 
@@ -389,6 +418,7 @@ export function createDocumentSourceActions({
     saveFigFileAs,
     hasUnsavedChanges: changes.hasUnsavedChanges,
     markDocumentSaved,
+    holdAutosave,
     getStorageBinding,
     getRecoveryId: () => recovery.getRecoveryId(),
     /**
