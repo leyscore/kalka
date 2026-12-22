@@ -1,34 +1,13 @@
-import type { SceneNode, VectorNetwork, VectorSegment, VectorVertex } from '@kalka/scene-graph'
+import type { VectorNetwork, VectorSegment, VectorVertex } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import { BLACK } from '#core/constants'
 import type { EditorContext } from '#core/editor/types'
-import { computeAccurateBounds, fitCubics } from '#core/vector'
+import { fitCubics } from '#core/vector'
+
+import { createDrawnPath, DRAWN_STROKE, type CreateShape } from './draw-path'
 
 /** How far, in screen pixels, the smoothed stroke may stray from the pointer's path. */
 const PENCIL_TOLERANCE_PX = 1.5
-
-const PENCIL_DEFAULT_STROKE: SceneNode['strokes'][number] = {
-  type: 'SOLID',
-  color: BLACK,
-  weight: 2,
-  opacity: 1,
-  visible: true,
-  align: 'CENTER',
-  cap: 'ROUND',
-  join: 'ROUND'
-}
-
-type CreateShape = (
-  type: 'VECTOR',
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  parentId?: string,
-  name?: string,
-  extra?: Partial<SceneNode>
-) => string
 
 /** The pointer's path as a smooth open vector network, page-absolute. */
 export function pencilNetwork(points: readonly Vector[], tolerance: number): VectorNetwork | null {
@@ -85,21 +64,8 @@ export function createPencilActions(ctx: EditorContext, createShape: CreateShape
       ctx.requestRepaint()
       return null
     }
-    const bounds = computeAccurateBounds(network)
-    const vectorNetwork: VectorNetwork = {
-      ...network,
-      vertices: network.vertices.map((v) => ({ ...v, x: v.x - bounds.x, y: v.y - bounds.y }))
-    }
-    const id = createShape(
-      'VECTOR',
-      bounds.x,
-      bounds.y,
-      bounds.width,
-      bounds.height,
-      undefined,
-      undefined,
-      { vectorNetwork, fills: [], strokes: [{ ...PENCIL_DEFAULT_STROKE }] }
-    )
+    const strokes = [{ ...DRAWN_STROKE, cap: 'ROUND', join: 'ROUND' } as const]
+    const id = createDrawnPath(createShape, network, { fills: [], strokes })
     ctx.setSelectedIds(new Set([id]))
     ctx.requestRender()
     return id
