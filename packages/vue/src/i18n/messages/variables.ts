@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const variablesMessageDefaults = {
+export const variables = {
   createCollection: 'Create collection',
   theme: 'Theme',
   themeAuto: 'Auto',
@@ -187,5 +185,3 @@ export const variablesMessageDefaults = {
   tweaksRefresh: 'Include new layers',
   tweaksRemove: 'Remove tweaks'
 } as const
-
-export const variablesMessages = i18n('variables', variablesMessageDefaults)

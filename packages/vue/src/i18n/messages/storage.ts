@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const storageMessageDefaults = {
+export const storage = {
   workspace: 'Storage workspace',
   tab: 'Cloud storage',
   openWorkspace: 'Open workspace',
@@ -20,5 +18,3 @@ export const storageMessageDefaults = {
   accessKeyID: 'Access key ID',
   secretAccessKey: 'Secret access key'
 } as const
-
-export const storageMessages = i18n('storage', storageMessageDefaults)

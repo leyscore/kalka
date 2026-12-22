@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const designCheckMessageDefaults = {
+export const designCheck = {
   tab: 'Lint',
   tabCount: params('errors and warnings: {count}'),
   scope: 'Scope',
@@ -131,5 +129,3 @@ export const designCheckMessageDefaults = {
   ruleButtonGlowHelp:
     'A coloured shadow under a button reads as generated. Keep the button flat, or use a neutral shadow.'
 } as const
-
-export const designCheckMessages = i18n('designCheck', designCheckMessageDefaults)

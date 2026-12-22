@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const codeMessageDefaults = {
+export const code = {
   source: 'Code source',
   sourceDesignJSX: 'Design JSX',
   sourceTailwindJSX: 'Tailwind JSX',
@@ -24,5 +22,3 @@ export const codeMessageDefaults = {
   noSelectionHTMLCSS: 'HTML and CSS are generated for the selected layers.',
   writeJSX: 'Write JSX'
 } as const
-
-export const codeMessages = i18n('code', codeMessageDefaults)

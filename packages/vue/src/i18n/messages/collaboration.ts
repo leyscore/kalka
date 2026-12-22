@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const collaborationMessageDefaults = {
+export const collaboration = {
   inThisRoom: 'In this room',
   onThisPage: 'On this page',
   yourName: 'Your name',
@@ -335,5 +333,3 @@ export const collaborationMessageDefaults = {
   handoffPageNone: 'None on this page.',
   handoffCommit: params('Handoff: {name}')
 } as const
-
-export const collaborationMessages = i18n('collaboration', collaborationMessageDefaults)

@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const aiMessageDefaults = {
+export const ai = {
   jumpToLatest: 'Jump to latest',
   chatSettings: 'Chat',
   maxAgentSteps: 'Maximum steps per message',
@@ -494,5 +492,3 @@ export const aiMessageDefaults = {
   startPromptPlaceholder: 'Describe a page, a screen or a component',
   startPromptBlank: 'Start from an empty canvas'
 } as const
-
-export const aiMessages = i18n('ai', aiMessageDefaults)

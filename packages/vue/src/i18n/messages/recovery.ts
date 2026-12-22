@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const recoveryMessageDefaults = {
+export const recovery = {
   dialogTitle: 'Recover unsaved work',
   dialogDescription: 'Kalka found documents from a previous session.',
   restoreFailed: 'Could not restore this document.',
@@ -14,5 +12,3 @@ export const recoveryMessageDefaults = {
   discarded: 'Discarded',
   undoDiscard: 'Undo'
 } as const
-
-export const recoveryMessages = i18n('recovery', recoveryMessageDefaults)

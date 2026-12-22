@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const mediaMessageDefaults = {
+export const media = {
   vectorization: 'Image vectorization',
   vectorizationDescription:
     'Send image layers to Recraft or fal.ai and return editable vectors. Provider charges may apply.',
@@ -15,5 +13,3 @@ export const mediaMessageDefaults = {
   agentReferencesDescription:
     'When Kalka AI asks about the look of a design, it shows photos from the service above so you pick by eye. Needs a Pexels or Unsplash key.'
 } as const
-
-export const mediaMessages = i18n('media', mediaMessageDefaults)

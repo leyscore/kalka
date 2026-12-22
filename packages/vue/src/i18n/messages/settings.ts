@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const settingsMessageDefaults = {
+export const settings = {
   appearance: 'Appearance',
   animations: 'Animations',
   animationsSystem: 'Follow system',
@@ -105,5 +103,3 @@ export const settingsMessageDefaults = {
   smallNudge: 'Small nudge',
   bigNudge: 'Big nudge'
 } as const
-
-export const settingsMessages = i18n('settings', settingsMessageDefaults)

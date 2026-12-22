@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const menuMessageDefaults = {
+export const menu = {
   file: 'File',
   edit: 'Edit',
   view: 'View',
@@ -182,5 +180,3 @@ export const menuMessageDefaults = {
   offsetPathJoinRound: 'Round',
   offsetPathJoinBevel: 'Bevel'
 } as const
-
-export const menuMessages = i18n('menu', menuMessageDefaults)

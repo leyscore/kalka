@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const fontsMessageDefaults = {
+export const fonts = {
   settingsTitle: 'Font settings',
   issueFound: '1 font face is unavailable or substituted',
   issuesFound: params('{count} font faces are unavailable or substituted'),
@@ -88,5 +86,3 @@ export const fontsMessageDefaults = {
   replaceApply: 'Replace',
   dismiss: 'Not now'
 } as const
-
-export const fontsMessages = i18n('fonts', fontsMessageDefaults)

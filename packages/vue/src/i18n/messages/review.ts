@@ -1,9 +1,7 @@
 import { count, params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 /** Design review and comparison: the second agent's notes on the canvas, and Compare. */
-export const reviewMessageDefaults = {
+export const review = {
   askReview: 'Get a review',
   askReviewHint: 'A second agent reviews what was just made and pins its notes on the canvas',
   reviewerName: 'Reviewer',
@@ -58,5 +56,3 @@ export const reviewMessageDefaults = {
   nothingToCompare: 'Another frame is needed to compare with.',
   renderFailed: 'These frames could not be rendered for comparison.'
 } as const
-
-export const reviewMessages = i18n('review', reviewMessageDefaults)

@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const updatesMessageDefaults = {
+export const updates = {
   upToDate: 'Kalka is up to date',
   windowTitle: 'Software Update',
   checking: 'Checking for updates…',
@@ -30,5 +28,3 @@ export const updatesMessageDefaults = {
   unavailable: 'Updates are not available yet. Publish a signed release with latest.json first.',
   checkFailed: params('Could not check for updates: {error}')
 } as const
-
-export const updatesMessages = i18n('updates', updatesMessageDefaults)

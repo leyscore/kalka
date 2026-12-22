@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const renderingMessageDefaults = {
+export const rendering = {
   settingsTitle: 'Rendering',
   settingsDescription: 'Choose how Kalka presents large canvases.',
   documentPageColor: "Page's own background",
@@ -10,5 +8,3 @@ export const renderingMessageDefaults = {
   instantPreviewsDescription:
     'Draw zoomed-out artboards from what the browser painted, and show a document you opened before while it loads. Desktop app only.'
 } as const
-
-export const renderingMessages = i18n('rendering', renderingMessageDefaults)

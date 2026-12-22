@@ -1,8 +1,6 @@
 import { count, params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const commentsMessageDefaults = {
+export const comments = {
   tool: 'Comment',
   commentOnLayer: 'Comment',
   askAgent: 'Ask the agent about this',
@@ -126,5 +124,3 @@ export const commentsMessageDefaults = {
   clientLabel: 'Client',
   clientLabelTip: 'Left through the client link, without a Kalka account'
 } as const
-
-export const commentsMessages = i18n('comments', commentsMessageDefaults)

@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const welcomeMessageDefaults = {
+export const welcome = {
   heroTitle: 'Your agents design. In real code.',
   intro:
     'Welcome to Kalka. Everything you draw here is real HTML and CSS, and your agents work on the same canvas as you.',
@@ -188,5 +186,3 @@ export const welcomeMessageDefaults = {
   tourHistoryBody:
     'Record a version when something works. Connect GitHub once and every version is kept online too.'
 } as const
-
-export const welcomeMessages = i18n('welcome', welcomeMessageDefaults)

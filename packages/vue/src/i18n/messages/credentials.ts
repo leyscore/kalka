@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const credentialsMessageDefaults = {
+export const credentials = {
   checkFailed: 'Could not check access to saved credentials.',
   retryCheck: 'Retry check',
   retryAccess: 'Retry access',
@@ -21,5 +19,3 @@ export const credentialsMessageDefaults = {
   accessKey: 'Access key',
   getAPIKey: 'Get API key'
 } as const
-
-export const credentialsMessages = i18n('credentials', credentialsMessageDefaults)

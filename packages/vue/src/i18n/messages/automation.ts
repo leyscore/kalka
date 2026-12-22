@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const automationMessageDefaults = {
+export const automation = {
   toolAccessDescription:
     'Configure design tools independently for built-in AI and the local MCP server.',
   toolAccessTarget: 'Configure tool access for',
@@ -209,5 +207,3 @@ export const automationMessageDefaults = {
   remoteActivityEntry: params('{agent}, {date}'),
   remoteActivityFailed: 'Failed'
 } as const
-
-export const automationMessages = i18n('automation', automationMessageDefaults)

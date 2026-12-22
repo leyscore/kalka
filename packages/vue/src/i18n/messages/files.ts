@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const filesMessageDefaults = {
+export const files = {
   importLabel: 'Import',
   importHTMLCSS: 'Import HTML/CSS',
   importHTMLCSSDescription: 'Paste HTML plus optional CSS or compiled Tailwind CSS.',
@@ -80,5 +78,3 @@ export const filesMessageDefaults = {
   browserFileAPINotSupported:
     "Your browser doesn't support the local file API. Files will be downloaded instead of saved in place."
 } as const
-
-export const filesMessages = i18n('files', filesMessageDefaults)

@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const commandMessageDefaults = {
+export const commands = {
   undo: 'Undo',
   redo: 'Redo',
   selectAll: 'Select all',
@@ -75,5 +73,3 @@ export const commandMessageDefaults = {
   removeStroke: 'Remove stroke',
   hideOtherLayers: 'Hide other layers'
 } as const
-
-export const commandMessages = i18n('commands', commandMessageDefaults)
