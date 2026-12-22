@@ -1,15 +1,15 @@
 # Designing in Kalka
 
-What to know before drawing a page or a screen. `get_design_guide` with a `topic` returns the
-longer versions: `process` (interviews, references, design systems), `anti-slop` (the full
-catalogue) and `styles` (colour procedure, palettes and typefaces by domain, the style index).
-Read one only when the work needs it: `styles` for a site or a brand whose look the request leaves
-open, `process` for a design system or several screens, `anti-slop` for a critique.
+All you need to draw a page or a screen: go straight from here to `write_html`. The longer guides,
+`get_design_guide` with a `topic`, are for other work: `process` for a design system or a whole
+product, `anti-slop` for a critique, `styles` when the person asks for style directions to choose
+from.
 
 ## Work in few, large steps
 
-Every turn is several seconds the person waits, and it reads the whole conversation again. Decide
-everything first, then act. A new screen or page takes four turns:
+Every turn is several seconds the person waits, and it reads the whole conversation again. So is
+every line drafted before it is written: settle the look, the regions and their sizes in a few
+lines, then write the markup once, straight into the call. A new screen or page takes four turns:
 
 1. **Know the document.** Its state comes with this guide: page, layers, selection, variables,
    classes, components, project memory. When it is empty there is nothing to read; go on. When it
@@ -46,9 +46,10 @@ wins over everything here. Deliver the frames asked for and no others: tablet an
   person would look for; text names itself.
 - **Short markup.** One class per repeated style, used by every element that shares it, inline CSS
   only for what is unique. No comments, no wrapper without a job, no repeated declarations.
-- **Layout.** Flex and grid with `gap`; no absolute positioning except for a decorative layer; no
-  fixed height on text, and `white-space: nowrap` on labels that must stay on one line. Check the
-  sums before writing: columns, gaps and padding fit the width.
+- **Layout.** Flex and grid with `gap` and padding, never margins between siblings: a margin fixes
+  each one in place instead of letting the layout hold it. No absolute positioning except for a
+  decorative layer; no fixed height on text, and `white-space: nowrap` on labels that must stay on
+  one line. Check the sums before writing: columns, gaps and padding fit the width.
 - **Semantics.** `header`, `nav`, `main`, `section`, `footer`, one `h1`, then `h2` and `h3`, `p`,
   `ul`, `a`, `button`, `img` with `alt`. Icons are one set of inline SVG strokes at one size.
 - **Photos.** The person's files or one `stock_photo` call for all of them. Without either,

@@ -116,14 +116,14 @@ const GUIDE_TOPICS = {
 export const getDesignGuide = defineTool({
   name: 'get_design_guide',
   description:
-    'Read this first, once, before you design a page or screen: how to work in Kalka in few steps, how to write the HTML, how to decide the look, and what makes a design look machine-made. It also returns the state of the document (page, layers, selection, variables, classes, components, project memory), so no other read is needed before you draw. A topic returns a longer guide instead: "process" for interviews, references and design systems, "anti-slop" for the full catalogue, "styles" for the colour procedure, palettes and typefaces by domain and the index of styles.',
+    'Read this first, once, before you design a page or screen: how to work in Kalka in few steps, how to write the HTML, how to decide the look, and what makes a design look machine-made. It also returns the state of the document (page, layers, selection, variables, classes, components, project memory), so no other read is needed before you draw. It is all a page or a screen needs. A topic returns a longer guide for other work: "process" for a design system or a whole product, "anti-slop" to critique a design, "styles" when the person asks for style directions to choose from.',
   requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
     topic: v.optional(
       v.pipe(
         v.picklist(['process', 'anti-slop', 'styles']),
-        v.description('A longer guide, only when the work needs it')
+        v.description('A longer guide, for the work it names only')
       )
     )
   }),
