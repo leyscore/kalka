@@ -1,152 +1,112 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { createFigDocumentSession } from '@kalka/fig'
-import { SceneGraph } from '@kalka/scene-graph'
+import { draw, PagedFile } from '#core-tests/helpers/fig/file'
+import { add } from '#core-tests/helpers/sketch'
 
-test('loading a later page keeps the derived sizes of instances earlier pages placed', async () => {
-  await initCodec()
-  const source = new SceneGraph()
-  const first = source.getPages()[0]
-  const component = source.createNode('COMPONENT', first.id, { name: 'Field', width: 200 })
-  source.createNode('RECTANGLE', component.id, { name: 'Box', width: 100, height: 20 })
-  const placed = source.createInstance(component.id, first.id)
-  if (!placed) throw new Error('Missing instance')
-  // The instance's box is wider than the component's, as a fill child of a resized instance is;
-  // export saves that as the size Figma derived for it.
-  const box = source.getChildren(placed.id)[0]
-  source.updateNode(box.id, { width: 150 })
-  source.createInstance(component.id, source.addPage('Second').id)
-  const bytes = await exportFigFile(source)
+/** Widens the first layer of an instance, as Figma does for one that fills a resized instance. */
+const DERIVED_WIDTH = 150
 
-  // The app's sessions read the sizes Figma derived, as this one does.
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer, { derivedBounds: true })
-  session.loadPage(session.pages[0].id)
-  const firstPageId = session.graphPageId(session.pages[0].id)
-  const instance = session.graph
-    .getChildren(firstPageId ?? '')
-    .find((node) => node.type === 'INSTANCE')
-  if (!instance) throw new Error('Missing loaded instance')
-  const loadedBox = () => session.graph.getChildren(instance.id)[0]
-  expect(loadedBox().width).toBe(150)
+describe('the size Figma derived for a layer in an instance', () => {
+  test('stays as another page with an instance of the component is read', async () => {
+    const paged = new PagedFile(
+      await draw((graph, page) => {
+        const field = add(graph, 'COMPONENT', 'Field', { width: 200 })
+        add(graph, 'RECTANGLE', 'Box', { width: 100, height: 20 }, field)
+        const [box] = graph.getChildren(graph.createInstance(field.id, page.id)?.id ?? '')
+        graph.updateNode(box.id, { width: DERIVED_WIDTH })
+        graph.createInstance(field.id, graph.addPage('Annex').id)
+      }),
+      // As in the app.
+      { derivedBounds: true }
+    )
+    const instance = paged.load(0).find(({ type }) => type === 'INSTANCE')
+    const boxWidth = () => paged.graph.getChildren(instance?.id ?? '')[0].width
+    expect(boxWidth()).toBe(DERIVED_WIDTH)
 
-  session.loadPage(session.pages[1].id)
-  expect(loadedBox().width).toBe(150)
-})
+    paged.load(1)
 
-test('loading a later page keeps a live edit to a nested instance layer over its derived size', async () => {
-  await initCodec()
-  const source = new SceneGraph()
-  const library = source.getPages()[0]
-  const inner = source.createNode('COMPONENT', library.id, { name: 'Inner', width: 100 })
-  source.createNode('RECTANGLE', inner.id, { name: 'Box', width: 100, height: 20 })
-  const outer = source.createNode('COMPONENT', library.id, { name: 'Outer', width: 300 })
-  const layer = source.createInstance(inner.id, outer.id)
-  if (!layer) throw new Error('Missing nested instance layer')
-  const placed = source.createInstance(outer.id, source.addPage('Placed').id)
-  if (!placed) throw new Error('Missing placed instance')
-  // Figma derived a wider nested instance in the placed copy, as a fill child would be.
-  const nested = source.getChildren(placed.id)[0]
-  source.updateNode(nested.id, { width: 150 })
-  const bytes = await exportFigFile(source)
+    expect(boxWidth()).toBe(DERIVED_WIDTH)
+  })
 
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer, { derivedBounds: true })
-  session.loadPage(session.pages[0].id)
-  const libraryId = session.graphPageId(session.pages[0].id) ?? ''
-  const loadedOuter = session.graph.getChildren(libraryId).find((node) => node.name === 'Outer')
-  const loadedLayer = loadedOuter ? session.graph.getChildren(loadedOuter.id)[0] : undefined
-  if (!loadedLayer) throw new Error('Missing loaded nested instance layer')
-  // Editing the component's layer live, after the file opened.
-  session.graph.updateNode(loadedLayer.id, { width: 120 })
-  expect(session.graph.getNode(loadedLayer.id)?.source.editedFields).toContain('width')
+  test('gives way to an edit made to the component since the file was opened', async () => {
+    const paged = new PagedFile(
+      await draw((graph) => {
+        const icon = add(graph, 'COMPONENT', 'Icon', { width: 100 })
+        add(graph, 'RECTANGLE', 'Shape', { width: 100, height: 20 }, icon)
+        const row = add(graph, 'COMPONENT', 'Row', { width: 300 })
+        graph.createInstance(icon.id, row.id)
+        const placed = graph.createInstance(row.id, graph.addPage('Screens').id)
+        const [iconInRow] = graph.getChildren(placed?.id ?? '')
+        graph.updateNode(iconInRow.id, { width: DERIVED_WIDTH })
+      }),
+      { derivedBounds: true }
+    )
+    const { graph } = paged
+    const row = paged.load(0).find(({ name }) => name === 'Row')
+    const [icon] = graph.getChildren(row?.id ?? '')
+    graph.updateNode(icon.id, { width: 120 })
+    expect(icon.source.editedFields).toContain('width')
 
-  const placedPage = session.pages.find((page) => page.name === 'Placed')
-  if (!placedPage) throw new Error('Missing placed page')
-  session.loadPage(placedPage.id)
-  const placedId = session.graphPageId(placedPage.id) ?? ''
-  const loadedPlaced = session.graph.getChildren(placedId)[0]
-  expect(session.graph.getChildren(loadedPlaced.id)[0].width).toBe(120)
-})
+    const [placed] = paged.load(1)
 
-async function sessionWithPlacedInstances() {
-  await initCodec()
-  const source = new SceneGraph()
-  const library = source.getPages()[0]
-  const component = source.createNode('COMPONENT', library.id, { name: 'Badge' })
-  source.createNode('TEXT', component.id, { name: 'Label', text: 'Badge' })
-  const page = source.addPage('Placed')
-  for (let index = 0; index < 8; index++) source.createInstance(component.id, page.id)
-  const bytes = await exportFigFile(source)
-
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
-  const synced: string[] = []
-  const wholeComponents: string[] = []
-  const syncInstance = session.graph.syncInstance.bind(session.graph)
-  session.graph.syncInstance = (instanceId: string) => {
-    synced.push(instanceId)
-    return syncInstance(instanceId)
-  }
-  const syncInstances = session.graph.syncInstances.bind(session.graph)
-  session.graph.syncInstances = (componentId: string) => {
-    wholeComponents.push(componentId)
-    return syncInstances(componentId)
-  }
-  const pageNamed = (name: string) => {
-    const found = session.pages.find((candidate) => candidate.name === name)
-    if (!found) throw new Error(`Missing page ${name}`)
-    return found
-  }
-  const loadPlaced = () => {
-    const placed = pageNamed('Placed')
-    session.loadPage(placed.id)
-    const pageId = session.graphPageId(placed.id)
-    if (!pageId) throw new Error('Missing materialized page')
-    return session.graph.getChildren(pageId)
-  }
-  return { session, synced, wholeComponents, pageNamed, loadPlaced }
-}
-
-/**
- * Syncing a whole component visits every instance of it in the graph, including those earlier
- * pages placed, whose sizes Figma derived. A page loaded into an edited graph syncs only the
- * instances it places, each once.
- */
-test('a page load into an edited graph syncs each instance it places once, never a whole component', async () => {
-  const { session, synced, wholeComponents, pageNamed, loadPlaced } =
-    await sessionWithPlacedInstances()
-  session.loadPage(pageNamed('Page 1').id)
-  const libraryId = session.graphPageId(pageNamed('Page 1').id) ?? ''
-  const component = session.graph.getChildren(libraryId)[0]
-  session.graph.updateNode(component.id, { name: 'Badge 2' })
-
-  const instances = loadPlaced()
-  expect(instances).toHaveLength(8)
-  expect(wholeComponents).toEqual([])
-  expect(synced.toSorted()).toEqual(instances.map((instance) => instance.id).toSorted())
-  for (const instance of instances)
-    expect(session.graph.getChildren(instance.id)[0].text).toBe('Badge')
+    expect(graph.getChildren(placed.id)[0].width).toBe(120)
+  })
 })
 
 /**
- * Nothing in a graph only page loads and their layout wrote can differ from the file, so a
- * page load has nothing to reconcile its instances with; on a design kit that sync was most
- * of the time a large page took to load.
+ * Syncing a component goes through each of its instances, also those of the pages read before,
+ * whose sizes Figma derived. On a large design kit it was most of the time a page took to read.
  */
-test('a page load into a graph only loads and derived layout wrote syncs no instances', async () => {
-  const { session, synced, wholeComponents, pageNamed, loadPlaced } =
-    await sessionWithPlacedInstances()
-  session.loadPage(pageNamed('Page 1').id)
-  const libraryId = session.graphPageId(pageNamed('Page 1').id) ?? ''
-  const component = session.graph.getChildren(libraryId)[0]
-  session.graph.applyDerivedLayoutDuring(() =>
-    session.graph.updateNode(component.id, { height: component.height + 1 })
-  )
+describe('reading a page of eight instances', () => {
+  async function badges() {
+    const paged = new PagedFile(
+      await draw((graph) => {
+        const badge = add(graph, 'COMPONENT', 'Badge')
+        add(graph, 'TEXT', 'Label', { text: 'Beta' }, badge)
+        const screens = graph.addPage('Screens')
+        for (let left = 8; left > 0; left--) graph.createInstance(badge.id, screens.id)
+      })
+    )
+    const { graph } = paged
+    const synced = { instances: [] as string[], components: [] as string[] }
+    const syncInstance = graph.syncInstance.bind(graph)
+    graph.syncInstance = (id) => {
+      synced.instances.push(id)
+      return syncInstance(id)
+    }
+    const syncInstances = graph.syncInstances.bind(graph)
+    graph.syncInstances = (id) => {
+      synced.components.push(id)
+      return syncInstances(id)
+    }
+    const [badge] = paged.load(0)
+    /** The ids of the instances, once they are read. */
+    const read = () => {
+      const instances = paged.load(1)
+      expect(instances.map(({ id }) => graph.getChildren(id)[0].text)).toEqual(
+        Array.from({ length: 8 }, () => 'Beta')
+      )
+      return instances.map(({ id }) => id)
+    }
+    return { graph, badge, synced, read }
+  }
 
-  const instances = loadPlaced()
-  expect(instances).toHaveLength(8)
-  expect(synced).toEqual([])
-  expect(wholeComponents).toEqual([])
-  for (const instance of instances)
-    expect(session.graph.getChildren(instance.id)[0].text).toBe('Badge')
+  test('syncs each of them once, and no other, when the document was edited', async () => {
+    const { graph, badge, synced, read } = await badges()
+    graph.updateNode(badge.id, { name: 'Edited badge' })
+
+    const ids = read()
+
+    expect(synced.instances.toSorted()).toEqual(ids.toSorted())
+    expect(synced.components).toEqual([])
+  })
+
+  test('syncs none when only a layout wrote in the document', async () => {
+    const { graph, badge, synced, read } = await badges()
+    graph.applyDerivedLayoutDuring(() => graph.updateNode(badge.id, { height: badge.height + 1 }))
+
+    read()
+
+    expect(synced).toEqual({ instances: [], components: [] })
+  })
 })
