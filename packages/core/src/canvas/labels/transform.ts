@@ -67,8 +67,8 @@ function labelToPage({ x, y, rotation }: LabelPlacement, zoom: number): Mat3 {
 }
 
 /**
- * Where a label draws on screen. An upright label starts on a whole pixel, so its text is crisp
- * and lines up with the field that renames it, which the page also places on whole pixels.
+ * From a label's own pixels to the screen's. Unless it is tilted, a label is moved to the nearest
+ * whole pixel: its letters stay sharp, and the rename field opens exactly over them.
  */
 export function labelScreenMatrix(label: LabelPlacement, view: ViewportTransform): Mat3 {
   const matrix = Matrix.multiply(viewportMatrix(view), labelToPage(label, view.zoom))

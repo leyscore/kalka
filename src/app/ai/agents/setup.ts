@@ -7,52 +7,45 @@ import { readPiAccount } from '@/app/ai/harness/pi-settings'
 
 import { agentDiscovery, type DetectedAgent, type DiscoveryError } from './discovery'
 
-type AgentDiscovery = typeof agentDiscovery
+const PI = 'harness:pi'
 
-/** What setup knows about one coding agent and the MCP server it needs. */
-export interface AgentSetupState {
+/** What setup knows whichever agent it is for: the checks, npm, and Kalka's MCP server. */
+interface SetupState {
   /** False where agents cannot run, so only manual instructions apply. */
   supported: boolean
   /** A check has finished, so a later one keeps showing its results. */
   checked: boolean
   scanning: boolean
-  detected: DetectedAgent | null
+  /** npm, which one-click installation runs. */
+  npm: boolean
   /** Kalka's MCP server, through which agents reach the canvas. */
   bridge: boolean
   /** The installed MCP server does not match this app's version. */
   bridgeOutdated: boolean
-  /** The app's own MCP server answers agents, so nothing needs installing for it. */
-  bridgeBundled: boolean
   /** Installs or updates the MCP server by hand. */
   bridgeCommand: string
-  /** npm, which one-click installation runs. */
-  npm: boolean
-  installingAgent: boolean
   installingBridge: boolean
   error: DiscoveryError | null
 }
 
-/** What setup knows about Pi: the Harness companion that runs it and Pi's own settings. */
-export interface PiSetupState {
-  supported: boolean
-  checked: boolean
-  scanning: boolean
+export interface AgentSetupState extends SetupState {
+  detected: DetectedAgent | null
+  /** The app's own MCP server answers agents, so nothing needs installing for it. */
+  bridgeBundled: boolean
+  installingAgent: boolean
+}
+
+export interface PiSetupState extends SetupState {
   /** The `kalka-harness` companion that runs Pi. */
   companion: boolean
   companionOutdated: boolean
   companionCommand: string
-  bridge: boolean
-  bridgeOutdated: boolean
-  bridgeCommand: string
-  npm: boolean
   installingCompanion: boolean
-  installingBridge: boolean
   /** The default model set in Pi, used unless Kalka names another. */
   defaultModel: string | null
-  error: DiscoveryError | null
 }
 
-/** An Kalka companion as setup presents it, with the one-click fix that applies. */
+/** A Kalka companion as setup presents it, with the one-click fix that applies. */
 export interface CompanionCheck {
   /** Installed and matching this app. */
   ready: boolean
@@ -65,27 +58,44 @@ export interface CompanionCheck {
 /** Why setup cannot finish on its own, in the order the person should address it. */
 export type SetupProblem = 'needs-npm' | 'install-failed' | 'mcp-start-failed' | 'lookup-failed'
 
-function companionCheck(
-  installed: boolean,
-  outdated: boolean,
-  installing: boolean,
-  npm: boolean
-): CompanionCheck {
-  const ready = installed && !outdated
-  if (ready || !npm) return { ready, outdated, installing, action: null }
-  return { ready, outdated, installing, action: outdated ? 'update' : 'install' }
+const PROBLEMS: Record<DiscoveryError, SetupProblem> = {
+  npm: 'needs-npm',
+  install: 'install-failed',
+  'canvas-install': 'install-failed',
+  'harness-install': 'install-failed',
+  'canvas-start': 'mcp-start-failed',
+  lookup: 'lookup-failed'
 }
 
+/** The problem to show, leaving out an installation of something this setup has no part in. */
 function setupProblem(
-  error: DiscoveryError | null,
+  { error }: SetupState,
   needsNpm: boolean,
-  installErrors: readonly DiscoveryError[]
+  elsewhere: DiscoveryError
 ): SetupProblem | null {
-  if (error === 'npm' || needsNpm) return 'needs-npm'
-  if (error !== null && installErrors.includes(error)) return 'install-failed'
-  if (error === 'canvas-start') return 'mcp-start-failed'
-  if (error === 'lookup') return 'lookup-failed'
-  return null
+  if (needsNpm) return 'needs-npm'
+  return error && error !== elsewhere ? PROBLEMS[error] : null
+}
+
+function companionCheck(
+  npm: boolean,
+  {
+    installed,
+    outdated,
+    installing
+  }: { installed: boolean; outdated: boolean; installing: boolean }
+): CompanionCheck {
+  const ready = installed && !outdated
+  const fix = outdated ? 'update' : 'install'
+  return { ready, outdated, installing, action: ready || !npm ? null : fix }
+}
+
+function bridgeCheck(setup: SetupState): CompanionCheck {
+  return companionCheck(setup.npm, {
+    installed: setup.bridge,
+    outdated: setup.bridgeOutdated,
+    installing: setup.installingBridge
+  })
 }
 
 /** A coding agent's setup: its CLI and adapter, the MCP server, and what to run by hand. */
@@ -100,33 +110,29 @@ export interface AgentSetupView {
   manualBridgeCommand: string | null
 }
 
+function manualAgentCommand(agent: ACPAgentDef, setup: AgentSetupState): string | null {
+  if (setup.detected?.status === 'available') return null
+  const oneClick = agent.adapterPackage && setup.supported && setup.npm && setup.error !== 'install'
+  return oneClick ? null : (agent.installCommand ?? null)
+}
+
+function manualBridgeCommand(ready: boolean, setup: AgentSetupState): string | null {
+  if (!setup.supported) return MCP_INSTALL_COMMAND
+  const oneClick = setup.npm && setup.error !== 'canvas-install'
+  return ready || oneClick ? null : setup.bridgeCommand
+}
+
 export function agentSetupView(agent: ACPAgentDef, setup: AgentSetupState): AgentSetupView {
-  const bridge = companionCheck(
-    setup.bridge,
-    setup.bridgeOutdated,
-    setup.installingBridge,
-    setup.npm
-  )
-  const status = setup.detected?.status
-  const needsNpm =
-    !setup.npm && (status === 'needs-adapter' || (setup.detected !== null && !bridge.ready))
-  let manualAgentCommand: string | null = null
-  if (agent.installCommand && status !== 'available') {
-    const oneClick = setup.supported && setup.npm && setup.error !== 'install'
-    manualAgentCommand = oneClick && agent.adapterPackage ? null : agent.installCommand
-  }
-  let manualBridgeCommand: string | null = null
-  if (!setup.supported) manualBridgeCommand = MCP_INSTALL_COMMAND
-  else if (!bridge.ready && (!setup.npm || setup.error === 'canvas-install')) {
-    manualBridgeCommand = setup.bridgeCommand
-  }
+  const bridge = bridgeCheck(setup)
+  const needsAdapter = setup.detected?.status === 'needs-adapter'
+  const needsNpm = !setup.npm && (needsAdapter || (setup.detected !== null && !bridge.ready))
   return {
     bridge,
-    canInstallAdapter: status === 'needs-adapter' && setup.npm,
+    canInstallAdapter: needsAdapter && setup.npm,
     busy: setup.installingAgent || setup.installingBridge,
-    problem: setupProblem(setup.error, needsNpm, ['install', 'canvas-install']),
-    manualAgentCommand,
-    manualBridgeCommand
+    problem: setupProblem(setup, needsNpm, 'harness-install'),
+    manualAgentCommand: manualAgentCommand(agent, setup),
+    manualBridgeCommand: manualBridgeCommand(bridge.ready, setup)
   }
 }
 
@@ -140,98 +146,85 @@ export interface PiSetupView {
 }
 
 export function piSetupView(setup: PiSetupState): PiSetupView {
-  const companion = companionCheck(
-    setup.companion,
-    setup.companionOutdated,
-    setup.installingCompanion,
-    setup.npm
-  )
-  const bridge = companionCheck(
-    setup.bridge,
-    setup.bridgeOutdated,
-    setup.installingBridge,
-    setup.npm
-  )
-  const missing = !companion.ready || !bridge.ready
-  const manual = !setup.npm || setup.error === 'harness-install' || setup.error === 'canvas-install'
+  const bridge = bridgeCheck(setup)
+  const companion = companionCheck(setup.npm, {
+    installed: setup.companion,
+    outdated: setup.companionOutdated,
+    installing: setup.installingCompanion
+  })
+  const missing: string[] = []
+  if (!companion.ready) missing.push(setup.companionCommand)
+  if (!bridge.ready) missing.push(setup.bridgeCommand)
+  const oneClick =
+    setup.npm && setup.error !== 'harness-install' && setup.error !== 'canvas-install'
   return {
     companion,
     bridge,
     busy: setup.installingCompanion || setup.installingBridge,
-    problem: setupProblem(setup.error, setup.checked && !setup.npm && missing, [
-      'harness-install',
-      'canvas-install'
-    ]),
-    manualCommands: manual
-      ? [
-          ...(companion.ready ? [] : [setup.companionCommand]),
-          ...(bridge.ready ? [] : [setup.bridgeCommand])
-        ]
-      : []
+    problem: setupProblem(setup, setup.checked && !setup.npm && missing.length > 0, 'install'),
+    manualCommands: oneClick ? [] : missing
   }
 }
 
 /** Setup state of the coding agents and Pi, for guided setup and model settings. */
-export function useAgentSetup(
-  discovery: AgentDiscovery = agentDiscovery,
-  readPi: typeof readPiAccount = readPiAccount
-) {
+export function useAgentSetup(discovery = agentDiscovery, readPi = readPiAccount) {
   const piDefaultModel = ref<string | null>(null)
   const readingPi = ref(false)
 
-  function agentID(providerID: string) {
-    return providerID.startsWith('acp:') ? providerID.slice('acp:'.length) : null
-  }
-
-  function agentSetup(providerID: string): AgentSetupState {
-    const id = agentID(providerID)
+  function sharedState(): SetupState {
     return {
       supported: discovery.supported,
       checked: discovery.checked.value,
       scanning: discovery.scanning.value,
-      detected: discovery.agents.value.find((agent) => agent.definition.id === id) ?? null,
+      npm: discovery.npmAvailable.value,
       bridge: discovery.canvasBridgeAvailable.value,
       bridgeOutdated: discovery.canvasBridgeOutdated.value,
-      bridgeBundled: discovery.canvasBridgeBundled.value,
       bridgeCommand: discovery.canvasBridgeCommand.value,
-      npm: discovery.npmAvailable.value,
-      installingAgent: discovery.installing.value === id,
       installingBridge: discovery.installing.value === 'canvas',
       error: discovery.error.value
+    }
+  }
+
+  function detectedAgent(providerID: string): DetectedAgent | null {
+    return (
+      discovery.agents.value.find(({ definition }) => `acp:${definition.id}` === providerID) ?? null
+    )
+  }
+
+  function agentSetup(providerID: string): AgentSetupState {
+    const detected = detectedAgent(providerID)
+    return {
+      ...sharedState(),
+      detected,
+      bridgeBundled: discovery.canvasBridgeBundled.value,
+      installingAgent: detected?.definition.id === discovery.installing.value
     }
   }
 
   function piSetup(providerID: string): PiSetupState | undefined {
-    if (providerID !== 'harness:pi') return undefined
+    if (providerID !== PI) return undefined
     return {
-      supported: discovery.supported,
-      checked: discovery.checked.value,
+      ...sharedState(),
       scanning: discovery.scanning.value || readingPi.value,
       companion: discovery.harnessAvailable.value,
       companionOutdated: discovery.harnessOutdated.value,
       companionCommand: discovery.harnessCommand.value,
-      bridge: discovery.canvasBridgeAvailable.value,
-      bridgeOutdated: discovery.canvasBridgeOutdated.value,
-      bridgeCommand: discovery.canvasBridgeCommand.value,
-      npm: discovery.npmAvailable.value,
       installingCompanion: discovery.installing.value === 'harness',
-      installingBridge: discovery.installing.value === 'canvas',
-      defaultModel: piDefaultModel.value,
-      error: discovery.error.value
+      defaultModel: piDefaultModel.value
     }
   }
 
-  function installAgent(providerID: string): Promise<void> {
-    if (providerID === 'harness:pi') return discovery.setupHarness()
-    const detected = agentSetup(providerID).detected
-    return detected ? discovery.install(detected.definition.id) : Promise.resolve()
+  async function installAgent(providerID: string): Promise<void> {
+    const detected = detectedAgent(providerID)
+    if (providerID === PI) await discovery.setupHarness()
+    else if (detected) await discovery.install(detected.definition.id)
   }
 
   async function refreshAgents(): Promise<void> {
     if (!discovery.supported) return
     readingPi.value = true
     try {
-      const [, account] = await Promise.all([discovery.refresh(true), readPi().catch(() => null)])
+      const [account] = await Promise.all([readPi().catch(() => null), discovery.refresh(true)])
       piDefaultModel.value = account?.defaultModel ?? null
     } finally {
       readingPi.value = false
@@ -252,10 +245,6 @@ export function useAgentSetup(
  * app, where Pi cannot run and there is nothing to check.
  */
 export function usePiSetup(active: MaybeRefOrGetter<boolean>, setup = useAgentSetup()) {
-  const state = computed(() => {
-    const pi = toValue(active) ? setup.piSetup('harness:pi') : undefined
-    return pi?.supported ? pi : undefined
-  })
   watch(
     () => toValue(active),
     (on) => {
@@ -264,9 +253,12 @@ export function usePiSetup(active: MaybeRefOrGetter<boolean>, setup = useAgentSe
     { immediate: true }
   )
   return {
-    state,
+    state: computed(() => {
+      const pi = toValue(active) ? setup.piSetup(PI) : undefined
+      return pi?.supported ? pi : undefined
+    }),
     refresh: setup.refreshAgents,
-    installCompanion: () => setup.installAgent('harness:pi'),
+    installCompanion: () => setup.installAgent(PI),
     installBridge: setup.setupCanvasBridge
   }
 }

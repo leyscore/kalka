@@ -9,95 +9,127 @@ import {
   type RenderPreviewInput
 } from './input'
 
-const PREVIEW_INTERVAL_MS = 120
-const HTML_INTERVAL_MS = 80
-const MAX_INPUT_LENGTH = 256_000
-const MAX_PREVIEW_CALLS = 4
+type PreviewTool = 'render' | 'write_html'
 
+/** At most one picture per interval; HTML is cheaper to draw, so it is drawn more often. */
+const INTERVAL_MS: Record<PreviewTool, number> = { render: 120, write_html: 80 }
+const MAX_INPUT_LENGTH = 256_000
+const MAX_CALLS = 4
+
+/** One drawn picture of a draft. */
 export interface PreviewArtifact {
-  show(): void
-  dispose(): void
+  show: () => void
+  dispose: () => void
 }
 
 interface PreviewDependencies<Target> {
-  onIdle?(): void
-  capture(): Target | null
-  isCurrent(target: Target): boolean
-  buildHTML?(target: Target, input: HTMLPreviewInput, callId: string): PreviewArtifact | null
-  build(
+  /** What a draft that starts now would be drawn in, or null where nothing can be. */
+  capture: () => Target | null
+  isCurrent: (target: Target) => boolean
+  build: (
     target: Target,
     tree: JSXPreviewNode,
     input: RenderPreviewInput,
     signal: AbortSignal,
     /** The tool call previewed: each build of one call replaces the one before. */
     callId: string
-  ): Promise<PreviewArtifact | null>
+  ) => Promise<PreviewArtifact | null>
+  buildHTML?: (target: Target, input: HTMLPreviewInput, callId: string) => PreviewArtifact | null
+  /** The last draft ended. */
+  onIdle?: () => void
 }
 
 interface PreviewCall<Target> {
+  tool: PreviewTool
   target: Target
+  /** The tool's arguments as streamed so far: JSON that usually stops midway. */
   input: string
-  jsx: string
-  parser: ReturnType<typeof createStreamingJSXParser> | null
+  /** Changes with every reason to draw again. */
   revision: number
-  busy: boolean
-  /** Coalesces deltas into at most one preview per interval. */
-  schedule(): void
+  drawing: boolean
+  draw: (input: string) => Promise<PreviewArtifact | null>
+  schedule: () => unknown
   abort: AbortController
-  stopAbortListener(): void
+  forgetSignal: () => void
   artifact?: PreviewArtifact
+}
+
+/** Reads a growing JSX draft, parsing only what was added since the last time. */
+function createJSXReader() {
+  const parser = createStreamingJSXParser()
+  let parsed = ''
+  return (source: string) => {
+    const input = readPreviewInput(source)
+    if (!input) return null
+    // Partial JSON decoders may revise an incomplete escape.
+    if (!input.jsx.startsWith(parsed)) {
+      parser.reset()
+      parsed = ''
+    }
+    const { tree } = parser.append(input.jsx.slice(parsed.length))
+    parsed = input.jsx
+    return tree ? { tree, input } : null
+  }
 }
 
 /** Owns one bounded set of speculative tool calls. Never waits for rendering in a model callback. */
 export function createPreviewController<Target>(deps: PreviewDependencies<Target>) {
   const calls = new Map<string, PreviewCall<Target>>()
 
+  function drawer(id: string, tool: PreviewTool, target: Target, signal: AbortSignal) {
+    if (tool === 'write_html') {
+      return async (source: string) => {
+        const input = readHTMLPreviewInput(source)
+        return (input && deps.buildHTML?.(target, input, id)) ?? null
+      }
+    }
+    const read = createJSXReader()
+    return async (source: string) => {
+      const draft = read(source)
+      return draft ? deps.build(target, draft.tree, draft.input, signal, id) : null
+    }
+  }
+
+  function replaceArtifact(call: PreviewCall<Target>, artifact?: PreviewArtifact): void {
+    call.artifact?.dispose()
+    call.artifact = artifact
+    artifact?.show()
+  }
+
+  function redraw(call: PreviewCall<Target>): void {
+    call.revision += 1
+    // A drawing under way schedules the next one itself.
+    if (!call.drawing) call.schedule()
+  }
+
   function finish(id: string): void {
     const call = calls.get(id)
     if (!call) return
     calls.delete(id)
     call.abort.abort()
-    call.stopAbortListener()
-    call.artifact?.dispose()
+    call.forgetSignal()
+    replaceArtifact(call)
     if (calls.size === 0) deps.onIdle?.()
   }
 
-  function clear(): void {
-    for (const id of calls.keys()) finish(id)
-  }
-
-  /** The document changed under the previews: drop what they show and rebuild, keeping the calls. */
-  function invalidate(): void {
-    for (const call of calls.values()) {
-      // HTML has no graph copy to invalidate. Keep it visible during the final import.
-      if (!call.parser) continue
-      call.artifact?.dispose()
-      call.artifact = undefined
-      call.revision++
-      if (!call.busy) call.schedule()
-    }
-  }
-
-  function start(id: string, signal?: AbortSignal, tool: 'render' | 'write_html' = 'render'): void {
+  function start(id: string, signal?: AbortSignal, tool: PreviewTool = 'render'): void {
     finish(id)
-    if (signal?.aborted || calls.size >= MAX_PREVIEW_CALLS) return
+    if (signal?.aborted || calls.size >= MAX_CALLS) return
     const target = deps.capture()
     if (!target) return
-    // Trailing with a cap: a lone delta still flushes, and a burst flushes once per interval.
-    const interval = tool === 'write_html' ? HTML_INTERVAL_MS : PREVIEW_INTERVAL_MS
-    const scheduledFlush = useDebounceFn(() => flush(id), interval, {
-      maxWait: interval
-    })
+    const abort = new AbortController()
+    const wait = INTERVAL_MS[tool]
     calls.set(id, {
+      tool,
       target,
       input: '',
-      jsx: '',
-      parser: tool === 'render' ? createStreamingJSXParser() : null,
       revision: 0,
-      busy: false,
-      schedule: () => void scheduledFlush(),
-      abort: new AbortController(),
-      stopAbortListener: signal
+      drawing: false,
+      draw: drawer(id, tool, target, abort.signal),
+      // Trailing with a cap: a lone delta still draws, and a burst draws once per interval.
+      schedule: useDebounceFn(() => flush(id), wait, { maxWait: wait }),
+      abort,
+      forgetSignal: signal
         ? useEventListener(signal, 'abort', () => finish(id), { once: true })
         : noop
     })
@@ -106,58 +138,33 @@ export function createPreviewController<Target>(deps: PreviewDependencies<Target
   function delta(id: string, chunk: string): void {
     const call = calls.get(id)
     if (!call) return
-    if (!deps.isCurrent(call.target) || call.input.length + chunk.length > MAX_INPUT_LENGTH) {
-      finish(id)
-      return
-    }
     call.input += chunk
-    call.revision++
-    if (!call.busy) call.schedule()
+    if (call.input.length <= MAX_INPUT_LENGTH && deps.isCurrent(call.target)) redraw(call)
+    else finish(id)
   }
 
+  /** Draws what a call has streamed, now. */
   async function flush(id: string): Promise<void> {
     const call = calls.get(id)
-    if (!call || call.busy) return
+    if (!call || call.drawing) return
     if (!deps.isCurrent(call.target)) {
       finish(id)
       return
     }
-    const revision = call.revision
-    call.busy = true
+    const { revision } = call
+    const isOpen = () => calls.get(id) === call
+    call.drawing = true
     try {
-      let artifact: PreviewArtifact | null
-      if (call.parser) {
-        const input = readPreviewInput(call.input)
-        if (!input) return
-        // Partial JSON decoders may revise an incomplete escape.
-        if (!input.jsx.startsWith(call.jsx)) {
-          call.parser.reset()
-          call.jsx = ''
-        }
-        const snapshot = call.parser.append(input.jsx.slice(call.jsx.length))
-        call.jsx = input.jsx
-        if (!snapshot.tree) return
-        artifact = await deps.build(call.target, snapshot.tree, input, call.abort.signal, id)
-      } else {
-        const input = readHTMLPreviewInput(call.input)
-        if (!input || !deps.buildHTML) return
-        artifact = deps.buildHTML(call.target, input, id)
-      }
-      if (!artifact) return
-      // A newer revision still shows this artifact; `finally` renders the newer one next.
-      if (calls.get(id) !== call || call.abort.signal.aborted || !deps.isCurrent(call.target)) {
-        artifact.dispose()
-        return
-      }
-      call.artifact?.dispose()
-      call.artifact = artifact
-      artifact.show()
+      const artifact = await call.draw(call.input)
+      // A newer revision still shows this artifact; the newer one is drawn next.
+      if (artifact && isOpen() && deps.isCurrent(call.target)) replaceArtifact(call, artifact)
+      else artifact?.dispose()
     } catch {
       // Disable this speculative call; authoritative execution still reports any actual error.
-      if (calls.get(id) === call) finish(id)
+      if (isOpen()) finish(id)
     } finally {
-      call.busy = false
-      if (calls.get(id) === call && revision !== call.revision) call.schedule()
+      call.drawing = false
+      if (isOpen() && revision !== call.revision) call.schedule()
     }
   }
 
@@ -165,12 +172,22 @@ export function createPreviewController<Target>(deps: PreviewDependencies<Target
     start,
     delta,
     finish,
-    clear,
-    invalidate,
     flush,
-    showingHTML(id: string) {
+    clear(): void {
+      for (const id of calls.keys()) finish(id)
+    },
+    /** The document changed under the previews: drop what they show and rebuild, keeping the calls. */
+    invalidate(): void {
+      for (const call of calls.values()) {
+        // HTML has no graph copy to invalidate. Keep it visible during the final import.
+        if (call.tool === 'write_html') continue
+        replaceArtifact(call)
+        redraw(call)
+      }
+    },
+    showingHTML(id: string): boolean {
       const call = calls.get(id)
-      return !!call?.artifact && !call.parser
+      return call?.tool === 'write_html' && call.artifact !== undefined
     }
   }
 }

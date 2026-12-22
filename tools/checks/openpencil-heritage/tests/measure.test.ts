@@ -1,20 +1,26 @@
 import { describe, expect, test } from 'bun:test'
 
+import { significantLines } from '../src/lines'
 import {
   groupOf,
+  indexUpstream,
   lineKind,
   measureHeritage,
   regressions,
-  significantLines,
-  upstreamLines,
   type HeritageReport
 } from '../src/measure'
 import { formatReport } from '../src/report'
 
-const upstream = upstreamLines([
-  { path: 'packages/core/src/a.ts', source: 'export const answer = 42\n}\nconst inherited = true' },
-  { path: 'README.md', source: 'export const fromDocs = 1' }
-])
+const upstream = indexUpstream(
+  [
+    {
+      path: 'packages/core/src/a.ts',
+      source: 'export const answer = 42\n}\nconst inherited = true'
+    },
+    { path: 'README.md', source: 'export const fromDocs = 1' }
+  ],
+  'abc'
+)
 
 describe('significantLines', () => {
   test('collapses whitespace and drops short lines', () => {
@@ -24,10 +30,10 @@ describe('significantLines', () => {
   })
 })
 
-describe('upstreamLines', () => {
+describe('indexUpstream', () => {
   test('reads only source files', () => {
-    expect(upstream.has('export const answer = 42')).toBe(true)
-    expect(upstream.has('export const fromDocs = 1')).toBe(false)
+    expect(upstream.lines.has('export const answer = 42')).toBe(true)
+    expect(upstream.lines.has('export const fromDocs = 1')).toBe(false)
   })
 })
 
@@ -59,16 +65,15 @@ describe('measureHeritage', () => {
         { path: 'packages/fig/tests/a.test.ts', source: 'const inherited = true' },
         { path: 'packages/fig/src/notes.md', source: 'export const answer = 42' }
       ],
-      upstream,
-      'abc'
+      upstream
     )
-    expect(report.code).toEqual({ lines: 2, inherited: 1 })
-    expect(report.tests).toEqual({ lines: 1, inherited: 1 })
+    expect(report.code).toEqual({ lines: 2, inherited: 1, copied: 0 })
+    expect(report.tests).toEqual({ lines: 1, inherited: 1, copied: 0 })
     expect(report.groups).toEqual([
       {
         group: 'packages/fig',
-        code: { lines: 2, inherited: 1 },
-        tests: { lines: 1, inherited: 1 },
+        code: { lines: 2, inherited: 1, copied: 0 },
+        tests: { lines: 1, inherited: 1, copied: 0 },
         files: 1,
         untouchedFiles: 0
       }
@@ -79,9 +84,10 @@ describe('measureHeritage', () => {
 describe('regressions', () => {
   const report = (lines: number, inherited: number): HeritageReport => ({
     upstream: 'abc',
-    code: { lines, inherited },
-    tests: { lines: 0, inherited: 0 },
-    groups: []
+    code: { lines, inherited, copied: 0 },
+    tests: { lines: 0, inherited: 0, copied: 0 },
+    groups: [],
+    blocks: []
   })
 
   test('fails when a change adds inherited lines and raises the share', () => {

@@ -14,7 +14,7 @@ import {
 import { useI18n } from '@kalka/vue'
 
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
-import { useAfterClose } from '@/components/variables/menu/useAfterClose'
+import { useAfterClose } from '@/components/ui/menu/useAfterClose'
 import { useTokensPanel } from '@/components/variables/useTokensPanel'
 
 /** The context menu of the list, around it: what can be done to the selected tokens. */

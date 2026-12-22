@@ -32,7 +32,7 @@
   "decisionIgnored": "Garder tel quel (remarque {number})",
   "nothingToReview": "Sélectionnez un artboard à relire, ou demandez d’abord à un agent d’en faire un.",
   "reviewBusy": "{max} agents travaillent déjà. Réessayez quand l’un d’eux a fini.",
-  "reviewNeedsModel": "La relecture a besoin d’un modèle connecté par clé API dans Réglages › IA et agents.",
+  "reviewNeedsModel": "La relecture a besoin d’un modèle connecté par clé API dans Réglages › Modèles.",
   "openAISettings": "Ouvrir les réglages",
   "sentToAgent": "Envoyé à l’agent",
   "noteIgnored": "Remarque ignorée",
