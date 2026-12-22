@@ -5,7 +5,7 @@ import {
   APP_DATABASE_NAMES,
   binaryStorage,
   connectAppDatabase,
-  defineAppDatabase,
+  type AppDatabaseDefinition,
   readStoredBinary,
   type StoredBinary
 } from '@/app/storage/idb'
@@ -18,17 +18,15 @@ interface RecoveryDatabase extends DBSchema {
 
 const TABLES = ['meta', 'fig'] as const
 
-const recoveryDatabase = defineAppDatabase<RecoveryDatabase>({
+const recoveryDatabase: AppDatabaseDefinition<RecoveryDatabase> = {
   name: APP_DATABASE_NAMES.recovery,
   version: 1,
-  callbacks: {
-    upgrade(database) {
-      const made = database.objectStoreNames
-      if (!made.contains('meta')) database.createObjectStore('meta', { keyPath: 'id' })
-      if (!made.contains('fig')) database.createObjectStore('fig')
-    }
+  upgrade(database) {
+    const made = database.objectStoreNames
+    if (!made.contains('meta')) database.createObjectStore('meta', { keyPath: 'id' })
+    if (!made.contains('fig')) database.createObjectStore('fig')
   }
-})
+}
 
 /** Snapshots in this browser's database, which outlive the page and a crash. */
 export function createDatabaseShelf(): SnapshotShelf {

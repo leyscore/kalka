@@ -71,7 +71,6 @@ test('a Switch behaviour flips in preview and leaves the document alone', async 
   const { off, instance, island } = await setUpSwitch()
   await preview.start()
 
-  // It runs as Reka UI's Switch, drawn by the set's variants.
   const control = island.getByRole('switch')
   await expect(control).not.toBeChecked()
   await control.click()
@@ -85,12 +84,11 @@ test('a Switch behaviour flips in preview and leaves the document alone', async 
   expect((await editor.layer(instance)).componentId).toBe(off)
 
   await preview.leave('Escape')
-  // Editing again: the panels and their Preview button are back.
   await expect(editor.page.getByRole('button', { name: /^Preview/ })).toBeVisible()
 })
 
 test('a switch inside a frame, named after its variant, toggles both ways in preview', async () => {
-  // Its layer path includes its name, which a variant switch used to rename to State=On.
+  // Turning it on swaps its variant, which once renamed the layer and lost track of the control.
   const { island } = await setUpSwitch({ inRow: true })
   await preview.start()
   const control = island.getByRole('switch')
@@ -190,7 +188,7 @@ test('a Button behaviour maps its states and shows them in preview', async () =>
   const section = await preview.addBehaviour(/Button/)
   await section.getByRole('combobox', { name: 'States' }).click()
   await page.getByRole('option', { name: 'Interaction' }).click()
-  // Values named like states are mapped to them.
+  // Nobody chose these: they were matched by name.
   for (const state of ['Hover', 'Pressed', 'Disabled'])
     await expect(section.getByRole('combobox', { name: `${state} state` })).toHaveText(
       new RegExp(state)
@@ -250,8 +248,7 @@ test('a Text field takes typing in preview without triggering shortcuts', async 
   const instance = await placeInstance(editor, Field, { x: 120, y: 220 })
   await preview.start()
 
-  // A real input: typing, the caret and the selection are the browser's. R, T and V are tools
-  // on the canvas.
+  // " Vera T" has the shortcuts of three tools in it, none of which may be picked.
   const input = preview.island(instance).locator('input')
   await expect(input).toHaveValue('Name')
   await input.click()

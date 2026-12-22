@@ -10,14 +10,13 @@ interface EffectOptions {
   visible?: boolean
 }
 
-export interface ShadowEffectOptions extends EffectOptions {
-  color?: EffectColor
-  /** Shorthands for `offset`, which wins over them. */
-  x?: number
-  y?: number
-  offset?: Vector
-  radius?: number
+/** How far a shadow falls: by `offset`, which wins over the shorthands `x` and `y`. */
+type ShadowOffset = Partial<Vector> & { offset?: Vector }
+
+export interface ShadowEffectOptions extends EffectOptions, ShadowOffset {
   spread?: number
+  radius?: number
+  color?: EffectColor
   blendMode?: BlendMode
   showShadowBehindNode?: boolean
 }

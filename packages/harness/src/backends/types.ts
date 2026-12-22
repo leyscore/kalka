@@ -13,13 +13,13 @@ export type HarnessResumeState = {
   type: 'resume-session'
   specificationVersion: 'harness-v1'
   harnessId: string
-  data: JSONValue
-  continueFrom?: JSONValue
-}
+} & Record<'data', JSONValue> &
+  Partial<Record<'continueFrom', JSONValue>>
 
 export interface BackendSession {
-  readonly sessionId: string
+  /** Whether it goes on from a saved state. */
   readonly isResume: boolean
+  readonly sessionId: string
   runTurn(prompt: string, signal?: AbortSignal): AsyncIterable<BackendEvent>
   /** Ends the session, and tells how to resume it. */
   stop(): Promise<HarnessResumeState>

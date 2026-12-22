@@ -1,4 +1,4 @@
-import type { SceneGraphToDesignOptions } from '#dom-css/export/projection'
+import type { EngineDrawing } from '#dom-css/export/projection'
 
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
@@ -22,12 +22,12 @@ export function ownerVariants(graph: SceneGraph, owner: SceneNode): SceneNode[] 
 export function stateStyles(
   graph: SceneGraph,
   set: SceneNode,
-  options: Pick<SceneGraphToDesignOptions, 'vectorElement'> = {}
+  engine?: EngineDrawing
 ): StateStyles | null {
   const conditionsOf = variantConditions(graph, set)
   const variants = ownerVariants(graph, set).flatMap((variant) => {
     const conditions = variant.visible ? conditionsOf(variant) : null
-    const layer = conditions && projectVariant(graph, variant, options)
+    const layer = conditions && projectVariant(graph, variant, engine)
     return layer ? [{ id: variant.id, conditions, layer }] : []
   })
   const rest = variants.find(({ conditions }) => conditions.length === 0)

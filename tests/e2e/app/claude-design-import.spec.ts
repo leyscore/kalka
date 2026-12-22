@@ -24,7 +24,6 @@ async function exportedProject(): Promise<number[]> {
   return [...zipSync(files)]
 }
 
-/** Drops a file on the window the way a drag from the desktop delivers it. */
 async function dropFile(page: Page, name: string, bytes: number[]) {
   await page.getByTestId('canvas-element').evaluate(
     (canvas, dropped) => {

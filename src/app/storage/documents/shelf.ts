@@ -4,7 +4,7 @@ import {
   APP_DATABASE_NAMES,
   binaryStorage,
   connectAppDatabase,
-  defineAppDatabase,
+  type AppDatabaseDefinition,
   readStoredBinary,
   type StoredBinary
 } from '@/app/storage/idb'
@@ -43,19 +43,17 @@ interface DocumentDatabase extends DBSchema {
   thumb: { key: string; value: StoredBinary }
 }
 
-const documentDatabase = defineAppDatabase<DocumentDatabase>({
+const documentDatabase: AppDatabaseDefinition<DocumentDatabase> = {
   name: APP_DATABASE_NAMES.localCanvas,
   version: 1,
-  callbacks: {
-    upgrade(database) {
-      const stores = database.objectStoreNames
-      if (!stores.contains('meta')) database.createObjectStore('meta', { keyPath: 'id' })
-      for (const kind of ['fig', 'thumb'] as const) {
-        if (!stores.contains(kind)) database.createObjectStore(kind)
-      }
+  upgrade(database) {
+    const stores = database.objectStoreNames
+    if (!stores.contains('meta')) database.createObjectStore('meta', { keyPath: 'id' })
+    for (const kind of ['fig', 'thumb'] as const) {
+      if (!stores.contains(kind)) database.createObjectStore(kind)
     }
   }
-})
+}
 
 export function createDatabaseShelf(): DocumentShelf {
   const database = connectAppDatabase(documentDatabase)

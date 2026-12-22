@@ -3,13 +3,13 @@ import { computed } from 'vue'
 
 import { colorToCSS } from '@kalka/scene-graph/color'
 
-import type { PagePresenceEntry } from '@/app/presence/registry'
+import type { Figure } from '@/app/presence/room'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { slotClasses } from '@/components/ui/styles'
 import { presenceMarkers } from '@/theme/collaboration/presence'
 
 /** Who works on a page, small enough for its row; the tooltip names everyone. */
-const { entries } = defineProps<{ entries: PagePresenceEntry[] }>()
+const { entries } = defineProps<{ entries: Figure[] }>()
 
 /** A row has room for this many before "+N". */
 const ROOM_FOR = 3

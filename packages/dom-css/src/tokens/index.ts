@@ -1,6 +1,6 @@
 // Variables as design tokens: what they are called in CSS, their units, and their stylesheet.
 export * from './conditions'
-export { defaultModeAttributeName, defaultModeCondition, modeAttribute } from './modes'
+export { attributeForCollection, modeSwitch } from './modes'
 export {
   collectionVariables,
   cssNameCodeSyntax,

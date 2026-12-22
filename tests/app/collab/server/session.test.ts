@@ -19,7 +19,7 @@ import {
   SERVER_PEER,
   SERVER_PENDING
 } from '@/app/collab/transport/server-protocol'
-import type { CollabActionReceiver } from '@/app/collab/transport/types'
+import type { ReceiveMessage } from '@/app/collab/transport/types'
 import { isRecoveryKeptElsewhere } from '@/app/document/recovery/kept-elsewhere'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 
@@ -32,7 +32,7 @@ const encoder = new TextEncoder()
 type Connection = {
   id: string
   role: ServerRole
-  receivers: Map<string, CollabActionReceiver[]>
+  receivers: Map<string, ReceiveMessage>
   joinHandlers: ((peerId: string) => void)[]
   goneHandlers: (() => void)[]
   signInHandlers: ((needed: boolean) => void)[]
@@ -59,10 +59,26 @@ function createServerRoom() {
   const deliver = (connection: Connection, namespace: string, data: Uint8Array, from: string) => {
     const copy = data.slice()
     queueMicrotask(() => {
-      for (const receive of connection.receivers.get(namespace) ?? []) receive(copy, from)
+      connection.receivers.get(namespace)?.(copy, from)
     })
   }
   const withKind = (kind: number, data: Uint8Array) => Uint8Array.of(kind, ...data)
+
+  /** What a window says to the server alone: a comment to pass on, or that one was written in. */
+  function toServer(from: Connection, name: string, data: Uint8Array) {
+    if (name === SERVER_COMMENT) {
+      const id = `comment-${comments.length + 1}`
+      const author = from.role === 'viewer' ? 'Viewer' : 'Editor'
+      const frame = Uint8Array.of(...stamp(id), ...stamp(from.id), ...stamp(author), ...data)
+      comments.push({ id, frame })
+      for (const other of connections)
+        if (other !== from) deliver(other, SERVER_COMMENT, frame, SERVER_PEER)
+    } else if (name === SERVER_COMMENT_ACK && from.role !== 'viewer') {
+      const acked = new TextDecoder().decode(data)
+      const at = comments.findIndex(({ id }) => id === acked)
+      if (at !== -1) comments.splice(at, 1)
+    }
+  }
 
   function join(role: ServerRole): ServerRoomTransport {
     const self: Connection = {
@@ -98,41 +114,20 @@ function createServerRoom() {
       onGone: (handler) => void self.goneHandlers.push(handler),
       onSignInNeeded: (handler) => void self.signInHandlers.push(handler),
       retryNow: () => undefined,
-      makeAction(namespace) {
-        return [
-          (data, target) => {
-            if (target === SERVER_PEER) {
-              if (namespace === SERVER_COMMENT) {
-                const id = `comment-${comments.length + 1}`
-                const name = role === 'viewer' ? 'Viewer' : 'Editor'
-                const frame = Uint8Array.of(
-                  ...stamp(id),
-                  ...stamp(self.id),
-                  ...stamp(name),
-                  ...data
-                )
-                comments.push({ id, frame })
-                for (const other of connections)
-                  if (other !== self) deliver(other, SERVER_COMMENT, frame, SERVER_PEER)
-              } else if (namespace === SERVER_COMMENT_ACK && role !== 'viewer') {
-                const acked = new TextDecoder().decode(data)
-                const at = comments.findIndex((comment) => comment.id === acked)
-                if (at !== -1) comments.splice(at, 1)
-              }
-              return
-            }
-            if (namespace.startsWith('srv-')) return
-            if (role === 'viewer' && namespace === YJS_UPDATE) return
-            for (const other of connections) {
-              if (other === self || (target && other.id !== target)) continue
-              deliver(other, namespace, data, self.id)
-            }
-            if (namespace === YJS_UPDATE && !target) log.push(data.slice())
-          },
-          (handler) => {
-            self.receivers.set(namespace, [...(self.receivers.get(namespace) ?? []), handler])
+      channel(name, receive) {
+        if (receive) self.receivers.set(name, receive)
+        return (data, target) => {
+          if (target === SERVER_PEER) {
+            toServer(self, name, data)
+            return
           }
-        ]
+          if (name.startsWith('srv-') || (role === 'viewer' && name === YJS_UPDATE)) return
+          for (const other of connections) {
+            if (other === self || (target && other.id !== target)) continue
+            deliver(other, name, data, self.id)
+          }
+          if (name === YJS_UPDATE && !target) log.push(data.slice())
+        }
       },
       onPeerJoin: (handler) => void self.joinHandlers.push(handler),
       onPeerLeave: () => undefined,
@@ -229,7 +224,7 @@ async function withServer(
         const session = openRoomSession({
           roomId: ROOM,
           store,
-          origin: 'joined',
+          joined: true,
           openSavedCopy: noSavedCopy,
           joinRoom: () => server.join(role),
           takePendingVersion: () => server.take(),
@@ -336,7 +331,7 @@ describe('server documents', () => {
           needSignIn = handler
         },
         retryNow: () => undefined,
-        makeAction: () => [() => undefined, () => undefined],
+        channel: () => () => undefined,
         onPeerJoin: () => undefined,
         onPeerLeave: () => undefined,
         signalingConnected: () => false,
@@ -346,7 +341,7 @@ describe('server documents', () => {
       const session = openRoomSession({
         roomId: 'dddddddddddddddddddddddddddddddd',
         store,
-        origin: 'joined',
+        joined: true,
         openSavedCopy: noSavedCopy,
         joinRoom: () => signedOut
       })

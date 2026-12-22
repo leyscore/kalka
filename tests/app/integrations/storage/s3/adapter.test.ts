@@ -147,13 +147,20 @@ describe('testing the connection', () => {
 test('a library published by someone else in the meantime is not written over', async () => {
   const { libraryObjects } = storage
   if (!libraryObjects) throw new Error('S3 storage keeps libraries')
-  await libraryObjects.putObject('libraries/a', text('1'), 'text/plain')
-  expect(await libraryObjects.getObjectValue?.('libraries/a')).toEqual({
+  await libraryObjects.putObject('libraries/a', {
+    bytes: text('1'),
+    contentType: 'text/plain'
+  })
+  expect(await libraryObjects.getRevision?.('libraries/a')).toEqual({
     bytes: text('1'),
     etag: '"1"'
   })
   server.intercept = () => s3Error(412, 'PreconditionFailed', 'Changed')
   await expect(
-    libraryObjects.putObject('libraries/a', text('2'), 'text/plain', { ifMatch: '"0"' })
+    libraryObjects.putObject(
+      'libraries/a',
+      { bytes: text('2'), contentType: 'text/plain' },
+      { ifMatch: '"0"' }
+    )
   ).rejects.toThrow('Library revision conflict: latest revision has changed')
 })

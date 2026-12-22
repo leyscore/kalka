@@ -3,22 +3,20 @@ import { expect, test } from 'bun:test'
 
 import type { DBSchema } from 'idb'
 
-import { connectAppDatabase, defineAppDatabase } from '@/app/storage/idb'
+import { connectAppDatabase, type AppDatabaseDefinition } from '@/app/storage/idb'
 
 interface NotesDatabase extends DBSchema {
   notes: { key: string; value: string }
 }
 
-function notesDatabase(name: string) {
-  return defineAppDatabase<NotesDatabase>({
+function notesDatabase(name: string): AppDatabaseDefinition<NotesDatabase> {
+  return {
     name,
     version: 1,
-    callbacks: {
-      upgrade(database) {
-        database.createObjectStore('notes')
-      }
+    upgrade(database) {
+      database.createObjectStore('notes')
     }
-  })
+  }
 }
 
 test('the same connection serves every use while it is open', async () => {

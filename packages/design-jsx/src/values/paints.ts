@@ -24,15 +24,13 @@ export interface GradientPaintOptions extends SolidPaintOptions {
   transform?: GradientTransform
 }
 
-/** The gradients a layer can be filled with, and the helper that makes each. */
-export const GRADIENT_HELPER_NAMES = {
-  GRADIENT_LINEAR: 'linearGradient',
-  GRADIENT_RADIAL: 'radialGradient',
-  GRADIENT_ANGULAR: 'angularGradient',
-  GRADIENT_DIAMOND: 'diamondGradient'
-} as const
+export type GradientType = Extract<Fill['type'], `GRADIENT_${string}`>
 
-export type GradientType = keyof typeof GRADIENT_HELPER_NAMES
+export const isGradient = (type: Fill['type']): type is GradientType => type.startsWith('GRADIENT_')
+
+/** The helper that makes a gradient: `linearGradient` for `GRADIENT_LINEAR`. */
+export const gradientHelperName = (type: GradientType) =>
+  `${type.slice('GRADIENT_'.length).toLowerCase()}Gradient`
 
 const channel = v.number()
 const stopColor = v.union([
@@ -63,7 +61,7 @@ export function gradient(
   options: GradientPaintOptions = {}
 ): Fill {
   // Scripts guess at the shape of the stops, so the error shows one that works.
-  const heading = `${GRADIENT_HELPER_NAMES[type]}() expects an array of stops, such as [['#3b82f6', 0], ['#8b5cf6', 1]]`
+  const heading = `${gradientHelperName(type)}() expects an array of stops, such as [['#3b82f6', 0], ['#8b5cf6', 1]]`
   const { blendMode, opacity, transform, visible } = options
   return {
     type,

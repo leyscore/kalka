@@ -5,7 +5,7 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 const card =
   '<Frame name="Plan" w={320} h={200} bg="#ffffff" flex="col" p={20} gap={10}><Text size={20}>Pro plan</Text><Text size={14}>Everything you need to ship.</Text><Rect w={120} h={32} bg="#9747ff"/></Frame>'
 
-/** A tool call as the MCP bridge delivers it from an outside client's session. */
+/** Runs a tool for Claude Code, connected over MCP. */
 function callAsAgent(page: Page, name: string, args: Record<string, unknown>) {
   return page.evaluate(
     (call) =>

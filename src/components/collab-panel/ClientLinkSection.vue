@@ -33,7 +33,7 @@ const hint = computed(() => {
   if (collab.serverName) {
     // A file shared in a room of its own goes to the server once its room is left.
     const server = collab.serverName
-    return collab.state.inRoom && !collab.inServerRoom
+    return collab.room.roomId !== null && !collab.inServerRoom
       ? messages.value.clientLinkLeaveRoomFirst({ server })
       : messages.value.clientLinkNeedsServer({ server })
   }

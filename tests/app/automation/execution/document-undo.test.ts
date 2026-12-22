@@ -1,12 +1,10 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { executeWithDocumentUndo } from '@/app/automation/execution/editor'
-import { createEditorStore } from '@/app/editor/session'
 
-const stores: ReturnType<typeof createEditorStore>[] = []
-afterEach(() => {
-  for (const store of stores.splice(0)) store.dispose()
-})
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
+const openDocument = documentsPerTest()
 
 const tick = () =>
   new Promise<void>((resolve) => {
@@ -15,8 +13,7 @@ const tick = () =>
 
 describe('two agents editing the same document at once', () => {
   test('each undo step holds only its own agent edit', async () => {
-    const store = createEditorStore()
-    stores.push(store)
+    const store = openDocument()
     const pageId = store.state.currentPageId
     const hero = store.graph.createNode('TEXT', pageId, { name: 'Hero', text: 'Hero' })
     const footer = store.graph.createNode('TEXT', pageId, { name: 'Footer', text: 'Footer' })

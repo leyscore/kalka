@@ -78,10 +78,7 @@ function isColor(value: unknown): value is Color {
   return (
     typeof value === 'object' &&
     value !== null &&
-    'r' in value &&
-    'g' in value &&
-    'b' in value &&
-    'a' in value
+    ['r', 'g', 'b', 'a'].every((channel) => channel in value)
   )
 }
 

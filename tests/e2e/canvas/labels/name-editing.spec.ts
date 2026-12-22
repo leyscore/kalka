@@ -48,7 +48,6 @@ for (const [shade, fill, ground, ink] of [
   })
 }
 
-// As in Figma desktop 126.
 for (const { type, name, renamed, at } of [
   { type: 'FRAME', name: 'Card', renamed: 'Pricing card', at: { x: 126, y: 147 } },
   // A component's name comes after its icon.

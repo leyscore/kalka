@@ -11,9 +11,9 @@ const PILL_RADIUS = 9999
 
 /** The fix a row offers with one click. */
 export interface IssueAction {
-  request: LintFixRequest
+  /** What the fix does, in words. */
   label: string
-  kind: LintFix['kind']
+  request: LintFixRequest
 }
 
 type FixOf<Kind extends LintFix['kind']> = Extract<LintFix, { kind: Kind }>
@@ -58,7 +58,5 @@ export function issueAction(
   messages: DesignCheckMessages
 ): IssueAction | null {
   const offered = fix ?? suggestions?.[0]
-  if (!offered) return null
-  const { kind } = offered
-  return { kind, label: fixLabel(offered, messages), request: { nodeId, fix: offered } }
+  return offered ? { label: fixLabel(offered, messages), request: { nodeId, fix: offered } } : null
 }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
 import type { SkiaRenderer } from '@kalka/core/canvas'
 import { initCanvasKit } from '@kalka/core/io'
-import { SceneGraph, type Fill } from '@kalka/scene-graph'
+import { SceneGraph } from '@kalka/scene-graph'
 
 import { createEditorStore } from '@/app/editor/session'
 import { canVectorizeImageNode, vectorizeImageNode } from '@/app/editor/vectorize'
@@ -13,19 +13,13 @@ import { toast } from '@/app/shell/ui'
 
 import { getNodeOrThrow } from '#tests/helpers/assert'
 import { asDouble } from '#tests/helpers/doubles'
+import { imagePaint } from '#tests/helpers/editor/paint'
 import { fetchStub } from '#tests/helpers/fetch'
 
 const DOT = Uint8Array.fromBase64(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 )
-const PICTURE: Fill = {
-  type: 'IMAGE',
-  color: { r: 0, g: 0, b: 0, a: 1 },
-  opacity: 1,
-  visible: true,
-  imageHash: 'dot',
-  imageScaleMode: 'FILL'
-}
+const PICTURE = imagePaint('dot', 'FILL')
 const DRAWING =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path fill="#f00" d="M0 0H10V10Z"/></svg>'
 

@@ -1,16 +1,10 @@
 import { openDB, type DBSchema, type IDBPDatabase, type OpenDBCallbacks } from 'idb'
 
-export type AppDatabaseDefinition<Database extends DBSchema> = {
+/** A database as the feature that owns it describes it, beside the schema of its rows. */
+export interface AppDatabaseDefinition<Schema extends DBSchema> extends OpenDBCallbacks<Schema> {
+  /** One of `APP_DATABASE_NAMES`. */
   name: string
   version: number
-  callbacks: OpenDBCallbacks<Database>
-}
-
-/** Keep database definitions explicit and colocated with their feature schema. */
-export function defineAppDatabase<Database extends DBSchema>(
-  definition: AppDatabaseDefinition<Database>
-): AppDatabaseDefinition<Database> {
-  return definition
 }
 
 /** A typed app database whose connection is opened again once the browser closes it. */
@@ -49,12 +43,13 @@ export function connectAppDatabase<Database extends DBSchema>(
   const drop = (closed: Promise<IDBPDatabase<Database>>) => {
     if (connection === closed) connection = undefined
   }
+  const { name, version, ...callbacks } = definition
   const connect = (): Promise<IDBPDatabase<Database>> => {
-    const opening: Promise<IDBPDatabase<Database>> = openDB(definition.name, definition.version, {
-      ...definition.callbacks,
+    const opening: Promise<IDBPDatabase<Database>> = openDB(name, version, {
+      ...callbacks,
       terminated() {
         drop(opening)
-        definition.callbacks.terminated?.()
+        callbacks.terminated?.()
       }
     })
     connection = opening

@@ -28,8 +28,8 @@ export async function usedTokensCSS(
   { tokens, sourceGraph }: DesignDocument,
   format: TokenStylesheetFormat
 ): Promise<string> {
-  if (!sourceGraph || !tokens?.used.size) return ''
-  const declared = tokens.stylesheetVariables()
+  const declared = tokens?.stylesheetVariables()
+  if (!sourceGraph || !declared?.size) return ''
   const include = ({ id }: { id: string }) => declared.has(id)
   return (await tokenStylesheet(sourceGraph, { format, include })).css
 }
