@@ -1,6 +1,6 @@
 {
   "name": "@kalka/engine",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "MIT",
   "type": "module",
   "description": "Kalka's document engine, written in Rust and compiled to WebAssembly: the computing work that Chromium does not need to do.",
