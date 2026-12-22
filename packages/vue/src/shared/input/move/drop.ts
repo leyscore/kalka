@@ -14,7 +14,7 @@ function hasMoved(d: DragMove, editor: Editor): boolean {
 /** Takes back the copies an Alt-press made, when they never went anywhere. */
 function discardCopies(d: DragMove, editor: Editor) {
   for (const id of [...d.originals.keys()].toReversed()) editor.graph.deleteNode(id)
-  editor.select([...(d.duplicatedPreviousSelection ?? [])])
+  editor.select([...(d.copiedFrom ?? [])])
   editor.requestRender()
 }
 
@@ -46,7 +46,7 @@ function writePositions(d: DragMove, editor: Editor) {
   for (const [id, { x, y, style }] of d.originals)
     graph.updateNodePreview(id, { x, y, ...(style && { style: { ...style } }) })
   for (const [id, { x, y }] of d.originals) {
-    const position = { x: x + d.appliedDx, y: y + d.appliedDy }
+    const position = { x: x + d.offset.x, y: y + d.offset.y }
     // Laying out now would snap the layer back into its slot before it leaves the frame.
     if (leavesItsFlow(d, id, editor)) graph.updateNode(id, position)
     else editor.updateNode(id, position)
@@ -95,18 +95,18 @@ function touchedParents(d: DragMove, editor: Editor): Set<string> {
 export function dropMovedLayers(d: DragMove, editor: Editor) {
   const moved = hasMoved(d, editor)
   if (!moved) {
-    if (d.duplicated) discardCopies(d, editor)
+    if (d.copiedFrom) discardCopies(d, editor)
     return
   }
   // The batch keeps a slot claim in the same undo step; it carries the edit's own name.
-  editor.undo.runBatch(d.duplicated ? 'Duplicate' : 'Move', () => {
+  editor.undo.runBatch(d.copiedFrom ? 'Duplicate' : 'Move', () => {
     leaveFlowOfTarget(d, editor)
     writePositions(d, editor)
     if (!d.keepParents) changeParents(d, editor)
     closeGaps(d, editor)
-    if (d.duplicated) {
+    if (d.copiedFrom) {
       const copies = [...d.originals.keys()]
-      editor.commitDuplicateMove(copies, d.duplicatedPreviousSelection ?? new Set())
+      editor.commitDuplicateMove(copies, new Set(d.copiedFrom))
     } else {
       editor.commitMoveWithReparent(d.originals)
     }

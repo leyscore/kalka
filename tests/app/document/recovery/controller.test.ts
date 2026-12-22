@@ -278,7 +278,8 @@ describe('when a snapshot is kept', () => {
     await Bun.sleep(1200)
     expect(await snapshots()).toEqual({ poster: 1 })
     expect(recovery.id()).toBe('poster')
-    expect(warned).not.toHaveBeenCalled()
+    // Documents of other tests may still be open, and have warnings of their own.
+    expect(warned).not.toHaveBeenCalledWith('[Recovery] Snapshot failed:', expect.anything())
     warned.mockRestore()
   })
 })
