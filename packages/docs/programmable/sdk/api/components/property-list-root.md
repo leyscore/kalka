@@ -25,11 +25,7 @@ mutation and undo behavior stay in `useEditorPropertyList()` or an application a
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { Fill } from '@kalka/scene-graph'
-import {
-  PropertyListItem,
-  PropertyListRemove,
-  PropertyListRoot
-} from '@kalka/vue'
+import { PropertyListItem, PropertyListRemove, PropertyListRoot } from '@kalka/vue'
 
 const fills = ref<Fill[]>([])
 </script>

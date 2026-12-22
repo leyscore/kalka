@@ -1,9 +1,3 @@
-import { defineComponentMetaLoader } from '#docs/sdk/component-meta'
+import { primitive } from '#docs/sdk/component-meta'
 
-const sources = [
-  'packages/vue/src/primitives/BindableValue/BindableValueRoot.vue',
-  'packages/vue/src/primitives/BindableValue/BindableValueTrigger.vue',
-  'packages/vue/src/primitives/BindableValue/BindableValuePicker.vue'
-]
-
-export default defineComponentMetaLoader(sources)
+export default primitive('BindableValue', ['Root', 'Trigger', 'Picker'])

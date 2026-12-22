@@ -11,7 +11,6 @@
   "dependencies": {
     "@kalka/core": "workspace:*",
     "@kalka/design-jsx": "workspace:*",
-    "@kalka/package-artifacts-tools": "workspace:*",
-    "dedent": "^1.7.2"
+    "@kalka/package-artifacts-tools": "workspace:*"
   }
 }

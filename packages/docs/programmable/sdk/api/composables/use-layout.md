@@ -27,13 +27,7 @@ const layout = useLayout()
 ## Axis sizing
 
 ```ts
-const {
-  widthSizing,
-  heightSizing,
-  setAxisSizing,
-  updateAxisSize,
-  commitAxisSize,
-} = useLayout()
+const { widthSizing, heightSizing, setAxisSizing, updateAxisSize, commitAxisSize } = useLayout()
 
 setAxisSizing('width', 'HUG')
 setAxisSizing('height', 'FILL')

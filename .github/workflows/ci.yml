@@ -368,7 +368,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [changes, commit-messages, documentation, source-quality, package-quality, repository-quality, storybook, desktop, unit-tests, fig-regression, openpencil-heritage]
+    needs: [changes, commit-messages, documentation, source-quality, package-quality, repository-quality, storybook, desktop, unit-tests, fig-regression, rust-engine, openpencil-heritage]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 3
