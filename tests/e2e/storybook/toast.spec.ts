@@ -1,85 +1,85 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-test('determinate progress exposes its value and bar width', async ({ page }) => {
-  await page.goto('/iframe.html?id=design-system-feedback-toast--download-progress&viewMode=story')
+import { openStory } from '#tests/helpers/storybook'
 
+/** Longer than a toast stays by itself. */
+const TOAST_LIFE_MS = 3500
+
+async function openToast(page: Page, story: string) {
+  await openStory(page, `design-system-feedback-toast--${story}`)
   const toast = page.locator('[data-slot="toast"]')
-  await expect(toast).toHaveAttribute('data-progress', 'determinate')
-  await expect(toast.locator('[data-slot="progress-label"]')).toHaveText(
-    '42% · 9.6 MiB of 22.9 MiB'
-  )
-
   const bar = toast.getByRole('progressbar')
-  await expect(bar).toHaveAttribute('aria-valuenow', '42')
+  const label = toast.locator('[data-slot="progress-label"]')
+  return {
+    toast,
+    bar,
+    press: (name: string) => page.getByRole('button', { name, exact: true }).click(),
+    /** The toast measures its work: `percent` of it is done, and the label says how much that is. */
+    expectShare: async (percent: number, says?: string) => {
+      await expect(toast).toHaveAttribute('data-progress', 'determinate')
+      await expect(bar).toHaveAttribute('aria-valuenow', String(percent))
+      if (says) await expect(label).toHaveText(says)
+    },
+    /** The toast works without knowing for how long. */
+    expectNoShare: async (says?: string) => {
+      await expect(toast).toHaveAttribute('data-progress', 'indeterminate')
+      await expect(bar).toBeVisible()
+      await expect(bar).not.toHaveAttribute('aria-valuenow', /\d/)
+      if (says) await expect(label).toHaveText(says)
+    }
+  }
+}
+
+test('a download of a known size shows how far it is', async ({ page }) => {
+  const { toast, bar, expectShare } = await openToast(page, 'download-progress')
+  await expectShare(42, '42% · 9.6 MiB of 22.9 MiB')
   await expect(bar).toHaveAttribute('aria-valuemin', '0')
   await expect(bar).toHaveAttribute('aria-valuemax', '100')
   await expect(toast.locator('[data-slot="progress-fill"]')).toHaveAttribute('style', /width: 42%/)
 })
 
-test('progress without a known total stays indeterminate', async ({ page }) => {
-  await page.goto(
-    '/iframe.html?id=design-system-feedback-toast--download-progress-unknown-total&viewMode=story'
-  )
-
-  const toast = page.locator('[data-slot="toast"]')
-  await expect(toast).toHaveAttribute('data-progress', 'indeterminate')
-  await expect(toast.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow', /\d/)
-  await expect(toast.locator('[data-slot="progress-label"]')).toHaveText('4.2 MiB downloaded')
+test('a download of an unknown size only shows what came in', async ({ page }) => {
+  const { expectNoShare } = await openToast(page, 'download-progress-unknown-total')
+  await expectNoShare('4.2 MiB downloaded')
 })
 
-test('a reported total flips between determinate, indeterminate, and cleared', async ({ page }) => {
+test('a toast stays as long as its work lasts, then leaves by itself', async ({ page }) => {
   await page.clock.install()
-  await page.goto('/iframe.html?id=design-system-feedback-toast--progress-lifecycle&viewMode=story')
-
-  const toast = page.locator('[data-slot="toast"]')
-  const bar = toast.getByRole('progressbar')
-  await expect(toast).toHaveAttribute('data-progress', 'determinate')
-  await expect(bar).toHaveAttribute('aria-valuenow', '0')
-
-  // The bar follows the reported work and keeps the toast open instead of expiring.
-  await page.getByRole('button', { name: 'Advance download' }).click()
-  await expect(bar).toHaveAttribute('aria-valuenow', '13')
-  await expect(toast.locator('[data-slot="progress-label"]')).toHaveText(
-    '13% · 2.9 MiB of 22.9 MiB'
+  const { toast, bar, press, expectShare, expectNoShare } = await openToast(
+    page,
+    'progress-lifecycle'
   )
-  await page.clock.fastForward(3_500)
+  await expectShare(0)
+  await press('Advance download')
+  await expectShare(13, '13% · 2.9 MiB of 22.9 MiB')
+  await page.clock.fastForward(TOAST_LIFE_MS)
   await expect(toast).toBeVisible()
 
-  // Losing the total must drop the value rather than pinning the bar at 13%.
-  await page.getByRole('button', { name: 'Unknown total' }).click()
-  await expect(toast).toHaveAttribute('data-progress', 'indeterminate')
-  await expect(bar).not.toHaveAttribute('aria-valuenow', /\d/)
-
-  // Clearing progress removes the bar and returns the toast to auto-dismissal.
-  await page.getByRole('button', { name: 'Clear progress' }).click()
+  // Once the size is no longer known, the last share must not stay on screen.
+  await press('Unknown total')
+  await expectNoShare()
+  await press('Clear progress')
   await expect(toast).toHaveAttribute('data-progress', 'none')
-  await expect(toast.getByRole('progressbar')).toHaveCount(0)
-  await page.clock.fastForward(3_500)
+  await expect(bar).toHaveCount(0)
+  await page.clock.fastForward(TOAST_LIFE_MS)
   await expect(toast).toBeHidden()
 })
 
-test('resuming progress cancels the pending auto-dismissal', async ({ page }) => {
+test('work that starts again keeps a toast that was about to leave', async ({ page }) => {
   await page.clock.install()
-  await page.goto('/iframe.html?id=design-system-feedback-toast--progress-lifecycle&viewMode=story')
-
-  const toast = page.locator('[data-slot="toast"]')
-  await expect(toast).toHaveAttribute('data-progress', 'determinate')
-  await page.getByRole('button', { name: 'Clear progress' }).click()
+  const { toast, press, expectShare } = await openToast(page, 'progress-lifecycle')
+  await press('Clear progress')
   await expect(toast).toHaveAttribute('data-progress', 'none')
-  await page.getByRole('button', { name: 'Reset', exact: true }).click()
-  await expect(toast).toHaveAttribute('data-progress', 'determinate')
-
-  // Advance beyond the timer installed before progress resumed.
-  await page.clock.fastForward(3_500)
+  await press('Reset')
+  await expectShare(0)
+  await page.clock.fastForward(TOAST_LIFE_MS)
   await expect(toast).toBeVisible()
-  await page.getByRole('button', { name: 'Advance download' }).click()
-  await expect(toast.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '13')
+  await press('Advance download')
+  await expectShare(13)
 })
 
-test('an action toast renders its action', async ({ page }) => {
-  await page.goto('/iframe.html?id=design-system-feedback-toast--with-action&viewMode=story')
-
-  const toast = page.locator('[data-slot="toast"]')
+test('a toast can offer to undo what it tells', async ({ page }) => {
+  const { toast } = await openToast(page, 'with-action')
   await expect(toast).toContainText('Design file moved to Trash.')
   await expect(toast.getByRole('button', { name: 'Undo' })).toBeVisible()
 })
