@@ -9,6 +9,8 @@ import {
 } from '@kalka/scene-graph'
 import { fieldsOwning } from '@kalka/scene-graph/css-model'
 
+import { rootRule } from '#core/tools/html/page-css'
+
 /**
  * Classes from CSS as an agent writes it. Declarations go through the same CSS engine as
  * `write_html`, so shorthands (`padding: 0 28px`, `background: #fff`), relative units and the
@@ -100,7 +102,9 @@ export interface ClassFromCSS {
 export async function cssClassFromDeclarations(
   name: string,
   kind: CSSClassKind,
-  declarations: Record<string, string>
+  declarations: Record<string, string>,
+  /** The page's custom properties the declarations may read. */
+  variables: Record<string, string> = {}
 ): Promise<ClassFromCSS> {
   const { htmlToSceneGraph } = await import('@kalka/dom-css')
   const ignored: Record<string, string> = {}
@@ -139,7 +143,7 @@ export async function cssClassFromDeclarations(
       ? '<p class="kalka-class">Aa</p>'
       : '<div class="kalka-class"><span>Aa</span></div>'
   const imported = await htmlToSceneGraph(
-    `<style>${cssRule('.kalka-class', kept)}</style>${markup}`,
+    `<style>${rootRule(variables)}${cssRule('.kalka-class', kept)}</style>${markup}`,
     { pageName: 'Class' }
   )
   const layer = findLayer(imported, kind)
