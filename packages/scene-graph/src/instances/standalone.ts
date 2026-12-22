@@ -164,6 +164,6 @@ export function instanceDetachment(
     }
   }
   visit(outermost)
-  for (const [id, { type }] of [...changes]) if (type) detachCopies(graph, id, changes)
+  for (const [id, { type }] of changes) if (type) detachCopies(graph, id, changes)
   return changes
 }
