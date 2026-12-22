@@ -26,10 +26,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macOS app
-            os: macos-latest
+          - name: Windows app
+            os: windows-latest
             artifacts: |
-              electron/release-experimental/*.dmg
+              electron/release-experimental/*.exe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -156,6 +156,33 @@ jobs:
 
       - name: Smoke test
         run: bun run --cwd electron smoke
+
+      # As on a computer that already has Kalka: the public app first, then this one beside it.
+      - name: Install beside the public Kalka
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download v0.2.4 --repo leyscore/kalka --pattern '*.exe' --dir "$env:RUNNER_TEMP/public"
+          $public = Get-ChildItem "$env:RUNNER_TEMP/public/*.exe" | Select-Object -First 1
+          $new = Get-ChildItem electron/release-experimental/*.exe | Select-Object -First 1
+          function Show($when) {
+            Write-Host "== $when"
+            Get-ChildItem "$env:LOCALAPPDATA/Programs/*/*.exe" | ForEach-Object { "$($_.FullName) $($_.VersionInfo.ProductName) $($_.VersionInfo.ProductVersion) $($_.Length)" }
+            Get-ChildItem "$env:APPDATA/Microsoft/Windows/Start Menu/Programs" -Recurse -Filter '*.lnk' | ForEach-Object { $_.Name }
+          }
+          Start-Process $public.FullName -ArgumentList '/S' -Wait; Show 'public'
+          $kalka = Get-ChildItem "$env:LOCALAPPDATA/Programs/*/Kalka.exe" | Select-Object -First 1
+          $hash = (Get-FileHash $kalka.FullName).Hash
+          Start-Process $new.FullName -ArgumentList '/S' -Wait; Show 'both'
+          if ((Get-FileHash $kalka.FullName).Hash -ne $hash) { throw 'The public Kalka changed' }
+          $experimental = Get-ChildItem "$env:LOCALAPPDATA/Programs/*/Kalka Experimental.exe" | Select-Object -First 1
+          if ($experimental.DirectoryName -eq $kalka.DirectoryName) { throw 'Both apps share a folder' }
+          Get-AuthenticodeSignature $experimental.FullName | Format-List Status, StatusMessage
+          $env:KALKA_SMOKE_APP = $kalka.FullName; bun run --cwd electron smoke; if ($LASTEXITCODE) { throw 'The public Kalka no longer starts' }
+          $env:KALKA_SMOKE_APP = $experimental.FullName; bun run --cwd electron smoke; if ($LASTEXITCODE) { throw 'Kalka Experimental does not start' }
 
       - name: Upload the smoke screenshot
         if: always()

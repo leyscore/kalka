@@ -24,13 +24,14 @@ const RELEASE = join(import.meta.dirname, '..', 'release-experimental')
 const TIMEOUT_MS = 60_000
 
 function executable(): string {
+  if (process.env.KALKA_SMOKE_APP) return process.env.KALKA_SMOKE_APP
   const candidates =
     process.platform === 'darwin'
       ? ['mac-arm64', 'mac', 'mac-universal'].map((dir) =>
           join(RELEASE, dir, 'Kalka Experimental.app', 'Contents', 'MacOS', 'Kalka Experimental')
         )
       : process.platform === 'win32'
-        ? [join(RELEASE, 'win-unpacked', 'Kalka.exe')]
+        ? [join(RELEASE, 'win-unpacked', 'Kalka Experimental.exe')]
         : [join(RELEASE, 'linux-unpacked', 'kalka')]
   const found = candidates.find((path) => existsSync(path))
   if (!found) throw new Error(`No packaged app in ${RELEASE}; run package:dir first`)
