@@ -5,79 +5,82 @@ import {
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
+import { radToDeg } from '@kalka/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
+type LayerReader = Pick<SceneGraph, 'getNode'>
+
 /**
- * Figma's rotation of a transform: counterclockwise degrees in (-180, 180]. The plugin API and the
- * properties panel both report it; our nodes store a clockwise angle about their center.
+ * The angle that Figma gives a transform, in its plugin API and its properties panel: degrees
+ * counterclockwise, above -180 and up to 180. Our layers store theirs clockwise.
  */
-export function figmaRotation(matrix: Mat3): number {
-  const degrees = (Math.atan2(-matrix[3], matrix[0]) * 180) / Math.PI
-  // Figma reports the angle a script set, not its floating-point round trip.
-  const rounded = Math.round(degrees * 1e6) / 1e6
-  return Math.abs(degrees - rounded) < 1e-9 ? rounded + 0 : degrees
+export function figmaRotation([xx, , , xy]: Mat3): number {
+  const degrees = radToDeg(Math.atan2(-xy, xx))
+  // A script reads back the angle it set, without what sines and cosines added to it.
+  const written = Math.round(degrees * 1e6) / 1e6
+  return Math.abs(degrees - written) < 1e-9 ? written + 0 : degrees
 }
 
-/** The nearest ancestor that sets a coordinate space: groups and booleans set none. */
-function containerOf(node: SceneNode, graph: Pick<SceneGraph, 'getNode'>): SceneNode | undefined {
-  let parent = node.parentId ? graph.getNode(node.parentId) : undefined
-  while (parent && FITTED_CONTAINER_TYPES.has(parent.type)) {
-    parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
+function parentOf(node: SceneNode, graph: LayerReader): SceneNode | undefined {
+  return node.parentId ? graph.getNode(node.parentId) : undefined
+}
+
+/** Where the panel counts X and Y from: the container's box, past groups and booleans. */
+function panelOrigin(node: SceneNode, graph: LayerReader): Vector {
+  let container = parentOf(node, graph)
+  while (container && FITTED_CONTAINER_TYPES.has(container.type)) {
+    container = parentOf(container, graph)
   }
-  return parent
+  return !container || container.type === 'CANVAS'
+    ? { x: 0, y: 0 }
+    : getAxisAlignedWorldBounds(container, graph)
 }
 
 /**
- * X and Y as Figma's properties panel shows them: the top-left of the node's box on the canvas,
- * measured from its container's box, so a turned node reads where it starts on screen.
+ * X and Y as in Figma's properties panel: from the top left of the container's box on the canvas
+ * to that of the layer's, so a turned layer reads where it starts on screen.
  */
-export function panelPosition(node: SceneNode, graph: Pick<SceneGraph, 'getNode'>): Vector {
-  const bounds = getAxisAlignedWorldBounds(node, graph)
-  const container = containerOf(node, graph)
-  const origin =
-    container && container.type !== 'CANVAS'
-      ? getAxisAlignedWorldBounds(container, graph)
-      : { x: 0, y: 0 }
-  return { x: bounds.x - origin.x, y: bounds.y - origin.y }
+export function panelPosition(node: SceneNode, graph: LayerReader): Vector {
+  const box = getAxisAlignedWorldBounds(node, graph)
+  const origin = panelOrigin(node, graph)
+  return { x: box.x - origin.x, y: box.y - origin.y }
 }
 
-/** Rotation as Figma's properties panel shows it: on the canvas, counterclockwise, -180 as 180. */
-export function panelRotation(node: SceneNode, graph: Pick<SceneGraph, 'getNode'>): number {
+/** The angle in Figma's properties panel: the layer's on the canvas, half a turn reading 180. */
+export function panelRotation(node: SceneNode, graph: LayerReader): number {
   const degrees = figmaRotation(getWorldMatrix(node, graph))
   return degrees === -180 ? 180 : degrees
 }
 
-/** The move that makes the panel show `value` for `axis`, as typing it in Figma's panel does. */
+/** The place that a layer takes when `value` is typed for an axis in the panel. */
 export function panelPositionChange(
   node: SceneNode,
-  graph: Pick<SceneGraph, 'getNode'>,
+  graph: LayerReader,
   axis: 'x' | 'y',
   value: number
-): Pick<SceneNode, 'x' | 'y'> {
-  const delta = value - panelPosition(node, graph)[axis]
-  // The canvas move, in the axes of the node's parent.
-  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
-  const parentWorld =
+): Vector {
+  const move = { x: 0, y: 0, [axis]: value - panelPosition(node, graph)[axis] }
+  const parent = parentOf(node, graph)
+  // The move is on the canvas, and the layer's place in its parent's axes, turned and mirrored.
+  const [xx, yx, , xy, yy] =
     parent && parent.type !== 'CANVAS' ? getWorldMatrix(parent, graph) : Matrix.identity()
-  const linear = [parentWorld[0], parentWorld[1], 0, parentWorld[3], parentWorld[4], 0, 0, 0, 1]
-  const toParent = Matrix.invert(linear) ?? Matrix.identity()
-  const [dx, dy] = Matrix.mapPoints(toParent, axis === 'x' ? [delta, 0] : [0, delta])
-  return { x: node.x + dx, y: node.y + dy }
+  const toParent = Matrix.invert([xx, yx, 0, xy, yy, 0, 0, 0, 1]) ?? Matrix.identity()
+  const { x, y } = Matrix.mapPoint(toParent, move)
+  return { x: node.x + x, y: node.y + y }
 }
 
-/**
- * The turn that makes the panel show `degrees`: about the node's center, as Figma's panel turns
- * it. A flip on the node or its ancestors reverses which way the stored angle goes.
- */
+/** The stored angle that a layer takes when `degrees` is typed in the panel. */
 export function panelRotationChange(
   node: SceneNode,
-  graph: Pick<SceneGraph, 'getNode'>,
+  graph: LayerReader,
   degrees: number
 ): Pick<SceneNode, 'rotation'> {
-  const world = getWorldMatrix(node, graph)
-  const mirrored = world[0] * world[4] - world[1] * world[3] < 0
-  // The shortest way round, so the stored angle stays within a turn.
-  const turn = ((((degrees - panelRotation(node, graph) + 180) % 360) + 360) % 360) - 180
-  return { rotation: node.rotation + (mirrored ? turn : -turn) }
+  const [xx, yx, , xy, yy] = getWorldMatrix(node, graph)
+  const isMirrored = xx * yy - yx * xy < 0
+  // The short way round, which keeps the stored angle within a turn.
+  const past = (degrees - panelRotation(node, graph) + 180) % 360
+  const turn = ((past + 360) % 360) - 180
+  // The panel counts against the stored angle, and a flip here or around turns that over.
+  return { rotation: isMirrored ? node.rotation + turn : node.rotation - turn }
 }

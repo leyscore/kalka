@@ -11,7 +11,7 @@ export const toolbarDock = tv({
   slots: {
     root: [
       'absolute z-10 flex items-center',
-      'data-[edge=bottom]:bottom-[18px] data-[edge=bottom]:left-1/2 data-[edge=bottom]:-translate-x-1/2',
+      'data-[edge=bottom]:bottom-[var(--toolbar-inset-bottom,18px)] data-[edge=bottom]:left-1/2 data-[edge=bottom]:-translate-x-1/2',
       'data-[edge=top]:top-[var(--toolbar-inset-top,30px)] data-[edge=top]:left-1/2 data-[edge=top]:-translate-x-1/2',
       'data-[edge=left]:top-1/2 data-[edge=left]:left-[var(--toolbar-inset-left,30px)] data-[edge=left]:-translate-y-1/2',
       'data-[edge=right]:top-1/2 data-[edge=right]:right-[var(--toolbar-inset-right,18px)] data-[edge=right]:-translate-y-1/2',
