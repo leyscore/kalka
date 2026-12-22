@@ -10,7 +10,7 @@ import { dictationLevel } from '@/app/ai/dictation/level'
 import { localSpeech } from '@/app/ai/dictation/local/state'
 import type { DictationFailure } from '@/app/ai/dictation/types'
 import { useDictation } from '@/app/ai/dictation/use'
-import { runAgentName } from '@/app/ai/tools/run'
+import { leadAgentName } from '@/app/ai/tools/run'
 import { useEditorStore } from '@/app/editor/active-store'
 import { namedAgentColor } from '@/app/presence/registry'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
@@ -38,7 +38,7 @@ const input = ref('')
 const { triggerResize } = useTextareaAutosize({ element: textarea, input })
 
 // The agent the chat shows for this document, so it looks the same here.
-const creatureSeed = computed(() => runAgentName(store) ?? ai.value.designAgent)
+const creatureSeed = computed(() => leadAgentName(store))
 const creatureColor = computed(() => colorToCSS(namedAgentColor(store, creatureSeed.value)))
 
 let dictationBase = { before: '', after: '' }

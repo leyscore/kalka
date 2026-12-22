@@ -62,11 +62,6 @@ tests/engine/app/external-link.test.ts
 tests/engine/app/font-loading.test.ts
 tests/engine/app/integrations/mcp-connections.test.ts
 tests/engine/app/integrations/pi-mcp.test.ts
-tests/engine/app/integrations/storage/cancellation.test.ts
-tests/engine/app/integrations/storage/cors.test.ts
-tests/engine/app/integrations/storage/namespace.test.ts
-tests/engine/app/integrations/storage/region.test.ts
-tests/engine/app/integrations/storage/registry.test.ts
 tests/engine/app/recent-files/store.test.ts
 tests/engine/app/runtime/config.test.ts
 tests/engine/app/settings/ai-tool-access.test.ts
@@ -86,13 +81,6 @@ tests/engine/app/shell/menu/file-batch.test.ts
 tests/engine/app/shell/menu/schema.test.ts
 tests/engine/app/shell/menu/shortcut.test.ts
 tests/engine/app/shell/toast.test.ts
-tests/engine/app/storage/cache-eviction.test.ts
-tests/engine/app/storage/format-bytes.test.ts
-tests/engine/app/storage/local-store.test.ts
-tests/engine/app/storage/persist.test.ts
-tests/engine/app/storage/reconcile.test.ts
-tests/engine/app/storage/sync-outbox.test.ts
-tests/engine/app/storage/unique-name.test.ts
 tests/engine/app/tabs/open-file-dedup.test.ts
 tests/engine/app/tauri/http.test.ts
 tests/engine/app/usage/summarize.test.ts
@@ -163,9 +151,6 @@ tests/engine/figma/api/tree/operations.test.ts
 tests/engine/figma/api/variable-binding-extended.test.ts
 tests/engine/figma/api/variables.test.ts
 tests/engine/figma/api/vector/paths.test.ts
-tests/engine/geometry/arrow-caps.test.ts
-tests/engine/geometry/matrix.test.ts
-tests/engine/geometry/scene.test.ts
 tests/engine/hit-test/basic.test.ts
 tests/engine/hit-test/scope.test.ts
 tests/engine/icons/api.test.ts
@@ -334,7 +319,6 @@ tests/engine/render/jsx/reference.test.ts
 tests/engine/render/jsx/render-tree.test.ts
 tests/engine/render/jsx/scalar-variables.test.ts
 tests/engine/render/jsx/text-props.test.ts
-tests/engine/snap/basic.test.ts
 tests/engine/tauri/acp-transport.test.ts
 tests/engine/tauri/automation-files.test.ts
 tests/engine/tauri/command.test.ts
@@ -374,8 +358,6 @@ tests/engine/tools/structure.test.ts
 tests/engine/tools/xpath/basic.test.ts
 tests/engine/vector/blob/mutation.test.ts
 tests/engine/vector/blob/roundtrip.test.ts
-tests/engine/vector/normalize.test.ts
-tests/engine/vector/validate.test.ts
 tests/engine/vector/vectorize.test.ts
 tests/engine/vue/controls/appearance.test.ts
 tests/engine/vue/controls/binding-mode-edit.test.ts

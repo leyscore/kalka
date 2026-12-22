@@ -76,8 +76,6 @@ const shownRecents = computed(() =>
 const nothingFound = computed(() => shownDrafts.value.length + shownRecents.value.length === 0)
 /** An empty list shows as the grid does, with the sample file. */
 const layout = computed(() => (nothingFound.value ? 'grid' : view))
-/** The last file opened takes a double cell, while nothing is being searched. */
-const leadId = computed(() => (search.value ? null : listed.value.at(0)?.id))
 
 async function openRecent(recent: RecentDocument): Promise<void> {
   const opened = await attempt(() => {
@@ -160,8 +158,6 @@ async function deleteDraftDocument(draft: DraftDocument): Promise<void> {
           :name="recent.name"
           :metadata="dateOf(recent.updatedAt)"
           :previewURL="previewURL(recent.id)"
-          :lead="recent.id === leadId"
-          :class="recent.id === leadId ? 'sm:col-span-2 lg:row-span-2' : undefined"
           @open="openRecent(recent)"
         >
           <template v-if="recent.kind === 'local'" #actions>

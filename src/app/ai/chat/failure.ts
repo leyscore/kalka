@@ -3,6 +3,7 @@ import { APICallError, StreamProviderError } from 'ai'
 import { errorFacts, JSONRPC_AUTH_REQUIRED_CODE } from '@/app/runtime/error'
 
 export type AIChatFailureReason =
+  | 'agent-exited'
   | 'authentication'
   | 'forbidden'
   | 'insufficient-credit'
@@ -69,6 +70,7 @@ const CREDIT_PHRASES = [
 
 /** What an error without a telling status says, the most specific reason first. */
 const REASON_PHRASES: readonly (readonly [AIChatFailureReason, readonly string[]])[] = [
+  ['agent-exited', ['exited unexpectedly']],
   ['insufficient-credit', CREDIT_PHRASES],
   ['rate-limit', ['rate limit', 'too many requests']],
   ['model-not-found', ['model not found', 'unknown model']],
