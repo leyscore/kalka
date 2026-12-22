@@ -1,11 +1,9 @@
 import type { KeyBindingMap } from 'tinykeys'
 
-import { editorCommandMetadata, useEditorCommands, type EditorCommandId } from '@kalka/vue'
+import { editorCommandMetadata, useEditorCommands } from '@kalka/vue'
 
 import { isEditing } from '@/app/shell/keyboard/focus'
 import { createLayoutKeybindingsHandler } from '@/app/shell/keyboard/layout'
-
-const DOCUMENT_COMMANDS = ['edit.undo', 'edit.redo'] as const satisfies EditorCommandId[]
 
 /**
  * A keydown listener for a dialog that edits the document, such as the variables dialog: undo
@@ -15,16 +13,15 @@ const DOCUMENT_COMMANDS = ['edit.undo', 'edit.redo'] as const satisfies EditorCo
  */
 export function useDocumentShortcuts(): (event: KeyboardEvent) => void {
   const { runCommand } = useEditorCommands()
-  const bindings: KeyBindingMap = {}
-  for (const command of DOCUMENT_COMMANDS) {
-    for (const keys of [editorCommandMetadata(command).keybinding ?? []].flat()) {
-      bindings[keys] = (event) => {
+  const history: KeyBindingMap = {}
+  for (const id of ['edit.undo', 'edit.redo'] as const) {
+    for (const keys of [editorCommandMetadata(id).keybinding ?? []].flat()) {
+      history[keys] = (event) => {
         if (isEditing(event)) return
+        runCommand(id)
         event.preventDefault()
-        runCommand(command)
       }
     }
   }
-  const handler = createLayoutKeybindingsHandler(bindings)
-  return (event) => handler(event)
+  return createLayoutKeybindingsHandler(history)
 }

@@ -1,58 +1,41 @@
-import { compact } from 'es-toolkit/array'
 export type ShortcutPlatform = 'mac' | 'windows' | 'linux'
 
-const MODIFIER_DISPLAY: Record<ShortcutPlatform, Record<string, string>> = {
-  mac: {
-    MOD: '⌘',
-    SHIFT: '⇧',
-    ALT: '⌥',
-    CTRL: '⌃'
-  },
-  windows: {
-    MOD: 'Ctrl',
-    SHIFT: 'Shift',
-    ALT: 'Alt',
-    CTRL: 'Ctrl'
-  },
-  linux: {
-    MOD: 'Ctrl',
-    SHIFT: 'Shift',
-    ALT: 'Alt',
-    CTRL: 'Ctrl'
-  }
-}
+/** Modifier tokens and the names a platform shows for them, in the order it lists them. */
+type ModifierNames = readonly (readonly [token: string, name: string])[]
 
-const MAC_MODIFIER_ORDER = ['CTRL', 'ALT', 'SHIFT', 'MOD']
-const STANDARD_MODIFIER_ORDER = ['MOD', 'CTRL', 'ALT', 'SHIFT']
+const MAC_MODIFIERS: ModifierNames = [
+  ['CTRL', '⌃'],
+  ['ALT', '⌥'],
+  ['SHIFT', '⇧'],
+  ['MOD', '⌘']
+]
+const PC_MODIFIERS: ModifierNames = [
+  ['MOD', 'Ctrl'],
+  ['CTRL', 'Ctrl'],
+  ['ALT', 'Alt'],
+  ['SHIFT', 'Shift']
+]
 
 export function shortcutPlatform(userAgent = navigator.userAgent): ShortcutPlatform {
-  if (/Mac|iPhone|iPad|iPod/u.test(userAgent)) return 'mac'
-  if (/Win/u.test(userAgent)) return 'windows'
-  return 'linux'
+  if (/Mac|iP(?:hone|ad|od)/.test(userAgent)) return 'mac'
+  return userAgent.includes('Win') ? 'windows' : 'linux'
 }
 
-function sortModifiers(modifiers: string[], platform: ShortcutPlatform): string[] {
-  const order = platform === 'mac' ? MAC_MODIFIER_ORDER : STANDARD_MODIFIER_ORDER
-  return [...modifiers].sort((a, b) => order.indexOf(a) - order.indexOf(b))
+/** `MOD+SHIFT+Z` as the platform writes it: ⇧⌘Z on a Mac, Ctrl+Shift+Z elsewhere. */
+function formatCombo(combo: string, mac: boolean): string {
+  const names = mac ? MAC_MODIFIERS : PC_MODIFIERS
+  const tokens = combo.split('+').filter((token) => token !== '')
+  const held = names.filter(([token]) => tokens.includes(token)).map(([, name]) => name)
+  const keys = tokens.filter((token) => !names.some(([modifier]) => modifier === token))
+  return [...held, ...keys].join(mac ? '' : '+')
 }
 
+/** A menu's shortcut for people to read; one of several presses keeps the spaces between them. */
 export function formatShortcut(
   shortcut: string | undefined,
   platform = shortcutPlatform()
 ): string | undefined {
   if (!shortcut) return undefined
-
-  return shortcut
-    .split(' ')
-    .map((combo) => {
-      const parts = compact(combo.split('+'))
-      const modifiers = parts.filter((part) => part in MODIFIER_DISPLAY[platform])
-      const keys = parts.filter((part) => !(part in MODIFIER_DISPLAY[platform]))
-      const formattedModifiers = sortModifiers(modifiers, platform).map(
-        (part) => MODIFIER_DISPLAY[platform][part]
-      )
-      const separator = platform === 'mac' ? '' : '+'
-      return [...formattedModifiers, ...keys].join(separator)
-    })
-    .join(' ')
+  const combos = shortcut.split(' ').map((combo) => formatCombo(combo, platform === 'mac'))
+  return combos.join(' ')
 }
