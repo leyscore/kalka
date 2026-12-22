@@ -75,9 +75,9 @@ export const setFontRange = layerTool({
 
 export const setTextResize = layerTool({
   name: 'set_text_resize',
-  description: 'Set text auto-resize mode.',
+  description: 'Choose how the box of a text layer follows its text.',
   changes: 'properties',
-  input: { mode: oneOf(TEXT_RESIZE_MODES, 'Resize mode') },
+  input: { mode: oneOf(TEXT_RESIZE_MODES, 'What the box does when the text changes') },
   run(layer, { id, mode }) {
     layer.textAutoResize = mode
     return { id, textAutoResize: mode }
@@ -87,7 +87,7 @@ export const setTextResize = layerTool({
 export const setTextProperties = layerTool({
   name: 'set_text_properties',
   description:
-    'Set text layout properties: alignment, auto-resize, text case, decoration, truncation.',
+    'Change how a text layer lays its text out: alignment, resizing, writing direction, underline or strikethrough.',
   changes: 'properties',
   id: 'Text node ID',
   input: {

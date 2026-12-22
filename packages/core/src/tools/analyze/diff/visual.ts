@@ -1,5 +1,4 @@
 import { round } from 'es-toolkit/math'
-import { fromUint8Array } from 'js-base64'
 import pixelmatch from 'pixelmatch'
 import * as v from 'valibot'
 
@@ -8,11 +7,16 @@ import type { Rect } from '@kalka/scene-graph/primitives'
 import type { FigmaAPI } from '#core/figma-api'
 import { computeContentBounds, type RGBAImage } from '#core/io/formats/raster'
 import { findPageId } from '#core/io/subgraph'
-import { nodeComparisonInput, toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
-import { boundedRasterScale, rasterScaleInputs } from '#core/tools/vector/export'
-
-import { messageOf } from './check'
+import { nodeComparisonInput, number } from '#core/tools/input'
+import { reportingAsync } from '#core/tools/layers'
+import { RUN, defineTool } from '#core/tools/schema'
+import {
+  boundedRasterScale,
+  rasterFile,
+  rasterScaleInputs,
+  type RasterFile,
+  type RasterLimits
+} from '#core/tools/vector/export'
 
 type Bounds = NonNullable<ReturnType<typeof computeContentBounds>>
 
@@ -61,68 +65,60 @@ function changedBox(painted: Uint8Array, width: number): Bounds | null {
   return found ? box : null
 }
 
-const thresholdInput = v.pipe(
-  v.number(),
-  v.minValue(0),
-  v.maxValue(1),
-  v.description('Per-pixel color tolerance from 0 to 1; smaller is stricter (default: 0.1)')
-)
-
 /** A pixel comparison of two layers; its image shows the changes over the first. */
-export interface VisualDiff {
-  mimeType: 'image/png'
-  base64: string
-  byteLength: number
-  width: number
-  height: number
-  scale: number
+export interface VisualDiff extends RasterFile {
   changedPixels: number
   totalPixels: number
   changedRatio: number
+  sizeChanged: boolean
   /** The changed region in the first layer's coordinates, or `null` without changes. */
   changedBounds: Rect | null
-  sizeChanged: boolean
+}
+
+/** The scale to render both layers at, so equal designs give equal pixels; 0 if one is empty. */
+function commonScale(boxes: Array<Bounds | null>, limits: RasterLimits): number {
+  const drawn = boxes.filter((box) => box !== null)
+  if (drawn.length < boxes.length) return 0
+  const edges = drawn.flatMap(({ minX, minY, maxX, maxY }) => [maxX - minX, maxY - minY])
+  return boundedRasterScale(Math.max(...edges), limits)
 }
 
 export const diffVisual = defineTool({
   name: 'diff_visual',
   description:
-    'Pixel diff between two rendered nodes. Returns a PNG with changed pixels in red over a faded copy of the source, the changed pixel ratio, and the changed region in source-node coordinates. Use it to confirm an edit only touched the intended area.',
+    'Compare how two layers look, pixel by pixel, for instance to see that an edit stayed in its area. Returns a PNG of the first layer, faded, with every difference in red, along with the share of pixels that differ and the region they are in, measured from the first layer.',
+  execution: RUN.readAsync,
   output: 'file',
-  execution: { kind: 'async', mutation: 'none' },
   input: v.strictObject({
     ...nodeComparisonInput.entries,
     ...rasterScaleInputs,
-    threshold: v.optional(toolNumber(thresholdInput), 0.1)
+    threshold: v.optional(
+      number('How different a pixel may be and still count as equal, from 0 to 1 (default: 0.1)', {
+        min: 0,
+        max: 1
+      }),
+      0.1
+    )
   }),
-  execute: async (figma, { from, to, scale: wantedScale, maxEdge, threshold }) => {
+  execute: async (figma, args) => {
+    const { from, to, threshold } = args
     const { graph, rasterCodec } = figma
     if (!figma.exportImage || !rasterCodec)
       return { error: 'Visual diff is not available in this environment' }
     const missing = [from, to].find((id) => !graph.hasNode(id))
     if (missing !== undefined) return { error: `Node "${missing}" not found` }
 
-    const [bounds, otherBounds] = [from, to].map((id) => computeContentBounds(graph, [id]))
-    // One scale for both sides, so equal designs produce equal pixels.
-    const scale =
-      bounds && otherBounds
-        ? boundedRasterScale(
-            Math.max(bounds.maxX - bounds.minX, otherBounds.maxX - otherBounds.minX),
-            Math.max(bounds.maxY - bounds.minY, otherBounds.maxY - otherBounds.minY),
-            wantedScale,
-            maxEdge
-          )
-        : 0
+    const boxes = [from, to].map((id) => computeContentBounds(graph, [id]))
+    const scale = commonScale(boxes, args)
+    const [bounds] = boxes
     if (!bounds || scale <= 0) return { error: 'Both nodes need visible content to compare' }
 
-    let before: RGBAImage
-    let after: RGBAImage
-    try {
-      before = await renderLayer(figma, from, scale)
-      after = await renderLayer(figma, to, scale)
-    } catch (error) {
-      return { error: messageOf(error) }
-    }
+    const renders = await reportingAsync(async () => ({
+      before: await renderLayer(figma, from, scale),
+      after: await renderLayer(figma, to, scale)
+    }))
+    if ('error' in renders) return renders
+    const { before, after } = renders
 
     const width = Math.max(before.width, after.width)
     const height = Math.max(before.height, after.height)
@@ -137,22 +133,17 @@ export const diffVisual = defineTool({
     const box = changedBox(painted, width)
     const origin = graph.getAbsolutePosition(from)
     const comparison: VisualDiff = {
-      mimeType: 'image/png',
-      base64: fromUint8Array(png),
-      byteLength: png.length,
-      width,
-      height,
-      scale,
+      ...rasterFile(png, { width, height, scale }),
       changedPixels,
       totalPixels,
-      changedRatio: totalPixels > 0 ? round(changedPixels / totalPixels, 4) : 0,
+      changedRatio: round(changedPixels / Math.max(1, totalPixels), 4),
+      sizeChanged: before.width !== after.width || before.height !== after.height,
       changedBounds: box && {
         x: round(bounds.minX - origin.x + box.minX / scale, 2),
         y: round(bounds.minY - origin.y + box.minY / scale, 2),
         width: round((box.maxX - box.minX) / scale, 2),
         height: round((box.maxY - box.minY) / scale, 2)
-      },
-      sizeChanged: before.width !== after.width || before.height !== after.height
+      }
     }
     return comparison
   }

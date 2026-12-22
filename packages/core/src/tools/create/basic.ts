@@ -33,21 +33,25 @@ function place(figma: FigmaAPI, layer: FigmaNodeProxy, placement: Placement): vo
   if (placement.parent_id) figma.getNodeById(placement.parent_id)?.appendChild(layer)
 }
 
+/** Where a new layer goes, and how large it is. */
+const boxInputs = {
+  ...positionInputs,
+  width: number('Width in px', { min: 1 }),
+  height: number('Height in px', { min: 1 }),
+  parent_id: v.optional(text('ID of the layer to put it in (default: the page)'))
+}
+
 export const createShape = defineTool({
   name: 'create_shape',
   description:
-    'Create a shape on the canvas. Use FRAME for containers/cards, RECTANGLE for solid blocks, ' +
-    'ELLIPSE for circles, TEXT for labels, LINE for rules and dividers, STAR for starbursts and ' +
-    'badges, POLYGON for triangles and regular polygons, and SECTION for page sections. Use ' +
-    'create_vector with an SVG path for arbitrary shapes.',
+    'Draw a basic layer. A FRAME holds other layers, as a card or a screen does; a SECTION ' +
+    'gathers frames on the page. RECTANGLE, ELLIPSE, POLYGON and STAR are plain shapes, LINE is ' +
+    'a rule and TEXT a label. For any other outline, give create_vector an SVG path.',
   execution: RUN.edit,
   input: v.strictObject({
-    type: oneOf(SHAPE_TYPES, 'Node type'),
-    ...positionInputs,
-    width: number('Width in pixels', { min: 1 }),
-    height: number('Height in pixels', { min: 1 }),
-    name: v.optional(text('Node name shown in layers panel')),
-    parent_id: v.optional(text('Parent node ID to nest inside'))
+    type: oneOf(SHAPE_TYPES, 'What to draw'),
+    ...boxInputs,
+    name: v.optional(text('Name to show in the layers panel'))
   }),
   execute(figma, { type, name, ...placement }) {
     const shape = figma[SHAPES[type]]()
@@ -59,14 +63,11 @@ export const createShape = defineTool({
 
 export const createSlice = defineTool({
   name: 'create_slice',
-  description: 'Create a slice (export region) on the canvas.',
+  description: 'Mark an area of the canvas to export as one image.',
   execution: RUN.edit,
   input: v.strictObject({
-    ...positionInputs,
-    width: number('Width', { min: 1 }),
-    height: number('Height', { min: 1 }),
-    name: v.optional(text('Slice name')),
-    parent_id: v.optional(text('Parent node ID'))
+    ...boxInputs,
+    name: v.optional(text('Name of the area (default: Slice)'))
   }),
   execute(figma, { name = 'Slice', ...placement }) {
     const region = Object.assign(figma.createFrame(), { name, fills: [] })
@@ -77,9 +78,9 @@ export const createSlice = defineTool({
 
 export const createPage = defineTool({
   name: 'create_page',
-  description: 'Create a new page.',
+  description: 'Add an empty page to the document.',
   execution: RUN.edit,
-  input: v.strictObject({ name: text('Page name') }),
+  input: v.strictObject({ name: text('Name for the page') }),
   execute(figma, { name }) {
     const { id } = Object.assign(figma.createPage(), { name })
     return { id, name }

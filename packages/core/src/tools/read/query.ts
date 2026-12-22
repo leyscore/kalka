@@ -5,25 +5,36 @@ import { messageOf } from '#core/tools/layers'
 import { RUN, defineTool } from '#core/tools/schema'
 import { queryByXPath } from '#core/xpath'
 
+const ATTRIBUTES = [
+  'id, name, text, x, y, width, height, rotation',
+  'visible, locked, opacity, blendMode, cornerRadius, strokeWeight',
+  'fontFamily, fontSize, fontWeight, lineHeight, letterSpacing',
+  'layoutMode, itemSpacing, paddingTop, paddingRight, paddingBottom, paddingLeft'
+].join(', ')
+
+const EXAMPLES = {
+  "//TEXT[contains(@text, 'Sign up')]": 'text layers that say "Sign up"',
+  "//INSTANCE[starts-with(@name, 'Icon')]": 'instances named Icon and something',
+  '//FRAME[@width < 300]': 'narrow frames',
+  '//*[@cornerRadius > 0]': 'anything rounded',
+  '//SECTION/FRAME': 'frames right inside a section; //SECTION//FRAME takes those deeper down too',
+  "//*[@id='1:2']//TEXT[not(ancestor-or-self::*[@visible='false'])]":
+    'the text that shows in one layer, from bottom to top'
+}
+
 export const queryNodes = defineTool({
   name: 'query_nodes',
-  description: `Query nodes using XPath selectors. Returns id, name, and type, plus text for TEXT nodes. Node types are element names (FRAME, TEXT, RECTANGLE, ELLIPSE, etc.). Attributes: id, name, width, height, x, y, visible, opacity, cornerRadius, fontSize, fontFamily, fontWeight, layoutMode, itemSpacing, paddingTop/Right/Bottom/Left, strokeWeight, rotation, locked, blendMode, text, lineHeight, letterSpacing.
-
-Examples:
-//FRAME — all frames
-//FRAME[@width < 300] — frames narrower than 300px
-//COMPONENT[starts-with(@name, 'Button')] — components starting with "Button"
-//SECTION/FRAME — direct frame children of sections
-//SECTION//TEXT — all text nodes inside sections
-//*[@cornerRadius > 0] — any node with corner radius
-//TEXT[contains(@text, 'Hello')] — text nodes containing "Hello"
-//*[@id='1:2']//TEXT[not(ancestor-or-self::*[@visible='false'])] — visible text inside a frame, in layer order`,
+  description: [
+    'Find layers with an XPath selector. An element is a layer type in capitals (FRAME, TEXT, RECTANGLE, ELLIPSE, …) and holds the layers inside it. The answer has the id, name and type of each layer, and what a TEXT layer says.',
+    `Attributes: ${ATTRIBUTES}.`,
+    ...Object.entries(EXAMPLES).map(([selector, finds]) => `${selector} finds ${finds}.`)
+  ].join('\n'),
   execution: RUN.readAsync,
   exposure: { webmcp: false },
   input: v.strictObject({
-    selector: text('XPath selector'),
-    page: v.optional(text('Page name (default: current page)')),
-    limit: v.optional(number('Max results (default: 1000)'))
+    selector: text('The XPath selector'),
+    page: v.optional(text('Name of the page to search (default: the current one)')),
+    limit: v.optional(number('How many layers to return (default: 1000)'))
   }),
   async execute(figma, { selector, page = figma.currentPage.name, limit }) {
     try {
