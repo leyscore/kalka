@@ -43,7 +43,6 @@ const existing = (layers: (LayerFields | null)[]) => layers.filter((layer) => la
 /** How many layers are selected. */
 export const getSelectedIds = async (page: Page) => (await selection(page)).length
 
-/** The first selected layer, or null when there is none. */
 export async function getSelectedNode(page: Page): Promise<LayerFields | null> {
   const [first] = await readLayers(page, (await selection(page)).slice(0, 1))
   return first ?? null
