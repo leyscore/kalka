@@ -22,6 +22,7 @@ const TEXT_EDIT_FIELDS: ReadonlySet<PropertyKey> = new Set([
   'width',
   'height'
 ])
+import { placeInTree, putInTree, type TreePlace } from './history/place'
 import { collectNodePositions, pushPositionUndo } from './history/position'
 import {
   restorePageFromSnapshot as restorePageSnapshot,
@@ -34,16 +35,26 @@ import { textAutoResizeChanges } from './text/auto-resize'
 import type { EditorContext } from './types'
 
 /** Where a moved layer was, or ends up; its CSS when the move recorded it. */
-export interface MoveOriginal {
+export interface MoveOriginal extends TreePlace {
   x: number
   y: number
-  parentId: string
   style?: CSSDeclarations
 }
 
 function movedTo({ x, y, style }: MoveOriginal): Partial<SceneNode> {
   // A copy: the move's record may come from reactive state, which cannot be cloned.
   return style ? { x, y, style: { ...style } } : { x, y }
+}
+
+/** Puts layers where a move recorded them: parent, place in its stack, position and CSS. */
+function moveToRecorded(ctx: EditorContext, records: ReadonlyMap<string, MoveOriginal>) {
+  // Lowest first, so those below a layer are back when its own place is counted.
+  const lowestFirst = [...records].toSorted(([, a], [, b]) => (a.index ?? 0) - (b.index ?? 0))
+  for (const [id, record] of lowestFirst) {
+    putInTree(ctx, id, record)
+    ctx.graph.updateNode(id, movedTo(record))
+    ctx.runLayoutForNode(id)
+  }
 }
 
 type ResizeOriginal = Rect &
@@ -113,26 +124,14 @@ export function createUndoActions(ctx: EditorContext) {
         finals.set(id, {
           x: n.x,
           y: n.y,
-          parentId: n.parentId ?? ctx.state.currentPageId,
+          ...placeInTree(ctx, n),
           style: { ...n.style }
         })
     }
     ctx.undo.push({
       label: 'Move',
-      forward: () => {
-        for (const [id, pos] of finals) {
-          ctx.graph.reparentNode(id, pos.parentId)
-          ctx.graph.updateNode(id, movedTo(pos))
-          ctx.runLayoutForNode(id)
-        }
-      },
-      inverse: () => {
-        for (const [id, pos] of originals) {
-          ctx.graph.reparentNode(id, pos.parentId)
-          ctx.graph.updateNode(id, movedTo(pos))
-          ctx.runLayoutForNode(id)
-        }
-      }
+      forward: () => moveToRecorded(ctx, finals),
+      inverse: () => moveToRecorded(ctx, originals)
     })
   }
 

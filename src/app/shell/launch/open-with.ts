@@ -1,7 +1,7 @@
 import { until } from '@vueuse/core'
 import { noop } from 'es-toolkit'
 
-import { openPendingFiles, type PendingOpenFile } from '@/app/document/io/pending-open'
+import { openQueuedFiles, type QueuedFile } from '@/app/document/links/queue'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { createDeferred } from '@/app/runtime/deferred'
 import { holdBootSplash } from '@/app/shell/support/splash'
@@ -42,15 +42,15 @@ export function holdForOpenedFiles(): () => Promise<() => void> {
 
   async function openQueued(): Promise<void> {
     const { invoke } = await import('@tauri-apps/api/core')
-    const files = await invoke<PendingOpenFile[]>(TAKE_QUEUED)
+    const files = await invoke<QueuedFile[]>(TAKE_QUEUED)
     if (files.length === 0) return
     void until(activeTab)
       .toMatch((tab) => tab?.kind !== 'home')
       .then(showFirstScreen)
-    await openPendingFiles(files, {
+    await openQueuedFiles(files, {
       openPaths,
       selectByName: showNamedLayer,
-      notify: toast.info
+      notify: (message, level) => toast[level](message)
     })
   }
 

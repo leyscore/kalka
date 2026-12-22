@@ -3,10 +3,10 @@ import { computed, ref } from 'vue'
 
 import { appPreferences } from '@/app/settings/preferences/store'
 
-import { enqueueMCPConnectionMutation } from './mutations'
+import { createMCPConnectionDraft } from './draft'
 import { isOAuthConnection, isSignedIn, signInMCPConnection } from './oauth'
 import {
-  createMCPConnectionDraft,
+  changeMCPConnection,
   enabledMCPConnections,
   mcpConnectionSettings,
   saveMCPConnectionDraft
@@ -88,7 +88,7 @@ export function useReferenceLibraries(services = signInServices) {
     errors.value[suggestion.key] = ''
     const id: MCPConnectionID = saved(suggestion)?.id ?? `mcp-${crypto.randomUUID()}`
     try {
-      const connection = await enqueueMCPConnectionMutation(id, async () =>
+      const connection = await changeMCPConnection(id, async () =>
         saveMCPConnectionDraft({ ...suggestedMCPConnectionDraft(suggestion), id })
       )
       if (isOAuthConnection(connection)) {
@@ -106,7 +106,7 @@ export function useReferenceLibraries(services = signInServices) {
   async function turn(suggestion: SuggestedMCPConnection, enabled: boolean): Promise<void> {
     const connection = saved(suggestion)
     if (!connection) return
-    await enqueueMCPConnectionMutation(connection.id, async () =>
+    await changeMCPConnection(connection.id, async () =>
       saveMCPConnectionDraft({ ...createMCPConnectionDraft(connection), enabled })
     )
   }

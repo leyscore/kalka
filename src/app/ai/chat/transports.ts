@@ -7,11 +7,16 @@ import { ACP_AGENTS, type AIProviderID } from '@kalka/core/constants'
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/readiness'
 import { createAIModelRuntime, resolveModelConnectionAPIKey } from '@/app/ai/models'
 import type { ResolvedAIModelRole } from '@/app/ai/models/types'
+import { createRunPreview } from '@/app/ai/preview/run'
 import { restAgents } from '@/app/automation/agents'
 import { builtInAgentName } from '@/app/comments/service'
 import { diagnosticErrorDetails } from '@/app/diagnostics'
-import { recordChatCompleted, recordChatFailed, recordChatStopped } from '@/app/diagnostics/events'
-import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
+import {
+  recordChatCompleted,
+  recordChatFailed,
+  recordChatStopped,
+  type AIDiagnosticContext
+} from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
 import type { AgentAccess } from '@/app/settings/preferences/choices'
 import { countUsage } from '@/app/usage'
@@ -31,6 +36,8 @@ type ReportError = (error: unknown) => void
 export async function createACPTransport(
   providerID: AIProviderID,
   onError?: ReportError,
+  /** The document the agent works on: the HTML it writes in its reply is drawn there. */
+  store?: EditorStore,
   conversation: string | null = null
 ) {
   const agentDef = ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID)
@@ -45,7 +52,8 @@ export async function createACPTransport(
     agentDef,
     cwd: await homeDir(),
     onError,
-    onUsage: (counts) => countUsage({ ...used, ...counts })
+    onUsage: (counts) => countUsage({ ...used, ...counts }),
+    replyHTML: store && createRunPreview(store).html
   })
 }
 
@@ -150,8 +158,10 @@ export function createChatSessionManager({
     if (isACPProvider.value) {
       await releaseAgent()
       await assertAgentReady('acp')
-      const transport = await createACPTransport(providerID.value, onError, sessionId)
+      const transport = await createACPTransport(providerID.value, onError, store, sessionId)
       stopAgent = () => transport.destroy()
+      // The agent starts now, before the first message needs it.
+      transport.warm()
       return { transport, agentKind: 'acp' as const }
     }
     if (isHarnessProvider.value) {

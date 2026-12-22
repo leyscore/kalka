@@ -1,166 +1,77 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { expectDefined } from '#tests/helpers/assert'
-import { getSelectedNode } from '#tests/helpers/store'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup()
+import { useEditor } from '#tests/helpers/editor/session'
+import { TextDesk, textLayer } from '#tests/helpers/editor/text'
 
-function getPageChildren() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((n) => ({
-      type: n.type,
-      name: n.name,
-      text: n.text
-    }))
-  })
-}
+const editor = useEditor('/')
+const desk = new TextDesk(editor)
 
 test('pressing T activates text tool', async () => {
-  await editor.page.keyboard.press('t')
-
-  const tool = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.activeTool
-  })
-  expect(tool).toBe('TEXT')
+  await editor.press('t')
+  expect((await editor.view()).tool).toBe('TEXT')
 })
 
 test('clicking with text tool creates a text node', async () => {
-  await editor.canvas.click(200, 200)
-  await editor.canvas.waitForRender()
-
-  // Typing goes into the new layer; one left empty would be removed when its edit ends.
+  await editor.press('t')
+  await editor.click(200, 200)
   await editor.canvas.waitForTextEditor()
   await editor.page.keyboard.type('Hello')
+  await expect.poll(async () => (await desk.openText())?.text).toBe('Hello')
 
-  await expect
-    .poll(async () => (await getPageChildren()).find((c) => c.type === 'TEXT')?.text)
-    .toBe('Hello')
-})
-
-test('point text is selected and auto-sizes after creation', async () => {
-  const node = await getSelectedNode(editor.page)
-  expect(node?.type).toBe('TEXT')
-  expect(node?.textAutoResize).toBe('WIDTH_AND_HEIGHT')
+  await editor.press('Escape')
+  await desk.expectClosed()
+  expect(await editor.layers()).toMatchObject([
+    // A clicked text is as wide as its words, in the font a new text gets.
+    { type: 'TEXT', text: 'Hello', textAutoResize: 'WIDTH_AND_HEIGHT', fontFamily: 'Inter' }
+  ])
+  const written = await editor.selected()
+  expect(written.fontSize).toBeGreaterThan(0)
+  expect(written.width).toBeGreaterThan(written.fontSize)
 })
 
 test('typography section appears for text node', async () => {
-  // Exit text editing mode
-  await editor.page.keyboard.press('Escape')
-  await editor.canvas.waitForRender()
-
-  // Re-select the text node
-  await editor.canvas.click(205, 205)
-  await editor.canvas.waitForRender()
-
-  const typoSection = editor.page.getByRole('region', { name: 'Typography' })
-  await expect(typoSection).toBeVisible()
-})
-
-test('text node has default font properties', async () => {
-  const node = await getSelectedNode(editor.page)
-  expect(node?.fontSize).toBeGreaterThan(0)
-  expect(node?.fontFamily).toBeTruthy()
+  await editor.arrange([
+    textLayer('Hello', { fontSize: 18 }),
+    { type: 'RECTANGLE', name: 'Box', x: 400, y: 200, width: 80, height: 80 }
+  ])
+  await editor.click(440, 240)
+  await expect(desk.typography).toBeHidden()
+  await editor.click(210, 212)
+  await expect(desk.typography).toBeVisible()
 })
 
 test('dragging with the text tool creates a fixed-width text box', async () => {
-  await editor.page.keyboard.press('Escape')
-  await editor.page.keyboard.press('t')
-  await editor.canvas.drag(300, 120, 520, 240)
-  await editor.canvas.waitForRender()
+  const box = await editor.draw('t', 300, 120, 220, 120)
 
-  const node = expectDefined(await getSelectedNode(editor.page), 'selected text box')
-  expect(node.type).toBe('TEXT')
-  expect(node.width).toBeCloseTo(220)
-  expect(node.height).toBeCloseTo(120)
-  expect(node.textAutoResize).toBe('NONE')
-
-  const editingTextId = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.editingTextId
-  })
-  expect(editingTextId).toBe(node.id)
-})
-
-test('creating text via store works', async () => {
-  await editor.page.keyboard.press('Escape')
-  await editor.canvas.waitForRender()
-
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = store.createShape('TEXT', 100, 300, 200, 30)
-    store.graph.updateNode(id, { text: 'Hello World', fontSize: 24, fontFamily: 'Inter' })
-    store.select([id])
-  })
-  await editor.canvas.waitForRender()
-
-  const node = await getSelectedNode(editor.page)
-  expect(node?.text).toBe('Hello World')
-  expect(node?.fontSize).toBe(24)
+  expect(box).toMatchObject({ type: 'TEXT', textAutoResize: 'NONE' })
+  expect(box.width).toBeCloseTo(220)
+  expect(box.height).toBeCloseTo(120)
+  await desk.expectOpen(box.id)
 })
 
 test('undo removes text node', async () => {
-  const beforeCount = (await getPageChildren()).length
+  await editor.press('t')
+  await editor.click(200, 200)
+  await editor.canvas.waitForTextEditor()
+  await editor.page.keyboard.type('Hello')
+  await editor.press('Escape')
+  await desk.expectClosed()
+  expect(await editor.layers()).toHaveLength(1)
 
-  await editor.canvas.undo()
-  await editor.canvas.waitForRender()
-
-  const afterCount = (await getPageChildren()).length
-  expect(afterCount).toBe(beforeCount - 1)
-})
-
-test('frame tool creates FRAME node', async () => {
-  await editor.page.keyboard.press('f')
-  await editor.canvas.drag(400, 100, 600, 250)
-  await editor.canvas.waitForRender()
-
-  const node = expectDefined(await getSelectedNode(editor.page), 'selected frame')
-  expect(node.type).toBe('FRAME')
-  expect(node.width).toBeGreaterThan(0)
-  expect(node.height).toBeGreaterThan(0)
-
-  editor.canvas.assertNoErrors()
+  // The words, then the layer they were typed in.
+  await editor.press('Mod+z', 'Mod+z')
+  await expect.poll(() => editor.layers()).toEqual([])
 })
 
 test('Enter key opens text editing and selects all without erasing', async () => {
-  await editor.page.keyboard.press('Escape')
-  await editor.canvas.waitForRender()
+  const words = 'Keep this text'
+  const { [words]: id } = await editor.arrange([textLayer(words)])
+  await editor.select(id)
+  await editor.press('Enter')
+  await desk.expectOpen(id)
+  expect(await desk.openText()).toEqual({ id, text: words })
 
-  const textId = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = store.createShape('TEXT', 300, 300, 200, 30)
-    store.graph.updateNode(id, { text: 'Keep this text' })
-    store.select([id])
-    store.requestRender()
-    return id
-  })
-  await editor.canvas.waitForRender()
-
-  const before = await getSelectedNode(editor.page)
-  expect(before?.text).toBe('Keep this text')
-  expect(before?.type).toBe('TEXT')
-
-  await editor.page.keyboard.press('Enter')
-  await editor.page.waitForTimeout(200)
-
-  const editing = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.editingTextId
-  })
-  expect(editing).toBe(textId)
-
-  const after = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = store.state.editingTextId
-    if (!id) return null
-    return store.graph.getNode(id)?.text ?? null
-  })
-  expect(after).toBe('Keep this text')
+  // All of it is selected: the first letter typed takes its place.
+  await editor.page.keyboard.type('New')
+  await expect.poll(() => desk.openText()).toEqual({ id, text: 'New' })
 })
