@@ -25,8 +25,38 @@ function renameFile(files: Map<string, Uint8Array>, args: unknown): void {
   files.set(to, content)
 }
 
-/** A file system in memory, answering plugin-fs the way the desktop shell does. */
-export async function memoryFileSystem(initial: Record<string, string> = {}) {
+/** A date for each content a file was given, later for each one seen later. */
+const dates = new WeakMap<Uint8Array, number>()
+let lastDate = 0
+
+/** What plugin-fs's stat says of a file or a folder. */
+function fileInfo(content: Uint8Array | undefined, isDirectory: boolean) {
+  if (!content && !isDirectory) throw new Error('No such file')
+  if (content && !dates.has(content)) dates.set(content, ++lastDate)
+  return {
+    isFile: Boolean(content),
+    isDirectory: !content,
+    isSymlink: false,
+    size: content?.length ?? 0,
+    mtime: content ? dates.get(content) : null
+  }
+}
+
+/** A watch the app asked for, whose events a test sends. */
+export interface MemoryWatch {
+  paths: string[]
+  options: { delayMs: number; recursive: boolean }
+  onEvent: { onmessage: (event: unknown) => void }
+}
+
+/**
+ * A file system in memory, answering plugin-fs the way the desktop shell does. The watches asked
+ * for are added to `watches`.
+ */
+export async function memoryFileSystem(
+  initial: Record<string, string> = {},
+  watches: MemoryWatch[] = []
+) {
   const files = new Map<string, Uint8Array>(
     Object.entries(initial).map(([path, text]) => [path, new TextEncoder().encode(text)])
   )
@@ -40,6 +70,9 @@ export async function memoryFileSystem(initial: Record<string, string> = {}) {
         return null
       case 'plugin:fs|read_file':
         return [...(files.get(path) ?? [])]
+      case 'plugin:fs|watch':
+        return watches.push(args as MemoryWatch)
+      case 'plugin:resources|close':
       case 'plugin:fs|mkdir':
         return null
       case 'plugin:fs|remove':
@@ -49,6 +82,8 @@ export async function memoryFileSystem(initial: Record<string, string> = {}) {
       case 'plugin:fs|rename':
         renameFile(files, args)
         return null
+      case 'plugin:fs|stat':
+        return fileInfo(files.get(path), isDirectory(path))
       case 'plugin:fs|exists':
         return files.has(path) || isDirectory(path)
       case 'plugin:fs|read_dir': {
