@@ -5,6 +5,7 @@ import { figPopulationWorker, type FigPopulationWorker } from '#core/kiwi/fig/po
 import { isReaderPagePending, recoverReaderPage } from '#core/kiwi/fig/session/document-state'
 import { computeAllLayouts, getLayoutEngine, presentsPages } from '#core/layout'
 
+import { bringFirstFonts, bringFonts, fontsArrived } from './arriving-fonts'
 import { loadLayerFonts } from './fonts'
 
 export interface PageSwitchProgress {
@@ -75,6 +76,16 @@ export function createPageLoading(ctx: EditorContext) {
   }
 
   /**
+   * Loads the fonts of a page about to be shown. Its first artboards, on a canvas that draws them
+   * again as each font arrives, do not wait for those that take long.
+   */
+  function loadPageFonts(page: SceneNode, isFirstPart: boolean, options: PreparePageOptions) {
+    const redraws = options.laidOutOnCanvas === true || presentsPages(ctx.graph)
+    const load = isFirstPart && redraws ? bringFirstFonts : loadLayerFonts
+    return load(ctx, page.name, layerIds(page.id), options)
+  }
+
+  /**
    * Loads what a page needs to be shown. Null when it is no page, or when another switch started
    * before this one was ready.
    */
@@ -98,7 +109,7 @@ export function createPageLoading(ctx: EditorContext) {
     const populated = showLoaded || (await populate(pageId, signal, superseded))
     if (populated === null || superseded()) return null
 
-    await loadLayerFonts(ctx, page.name, layerIds(pageId), options)
+    await loadPageFonts(page, showLoaded, options)
     signal?.throwIfAborted()
     if (superseded()) return null
     // A page shown on a canvas is laid out each time it is shown; CanvasKit may not have loaded
@@ -161,8 +172,13 @@ export function createPageLoading(ctx: EditorContext) {
   async function prepareAddedLayers(graph: SceneGraph, pageId: string, ids: string[]) {
     const page = graph.getNode(pageId)
     if (!page || ids.length === 0) return
+    // The canvas draws them now, and again as each font arrives.
+    if (presentsPages(graph)) {
+      bringFonts(ctx, page.name, ids)
+      return
+    }
     await loadLayerFonts(ctx, page.name, ids, {})
-    if (graph !== ctx.graph || presentsPages(graph)) return
+    if (graph !== ctx.graph) return
     if (!ctx.getRenderer() && !getLayoutEngine()) return
     graph.applyDerivedLayoutDuring(() => {
       for (const id of ids) computeAllLayouts(graph, id)
@@ -171,7 +187,8 @@ export function createPageLoading(ctx: EditorContext) {
 
   /**
    * Adds the rest of a page shown before all its layers loaded, a few artboards at a time, each
-   * with its fonts and layout, so the canvas fills in while the person already works. Without
+   * with its fonts and layout, so the canvas fills in while the person already works. A canvas
+   * that lays pages out itself shows them before their fonts are there. Without
    * the worker, or once an edit retired it, the rest loads on the main thread in one go.
    */
   async function streamPageLayers(pageId: string, signal?: AbortSignal): Promise<void> {
@@ -189,6 +206,7 @@ export function createPageLoading(ctx: EditorContext) {
       ctx.requestRender()
       whole = !step || step.complete
     }
+    await fontsArrived(graph)
   }
 
   /** Advances whenever a page switch starts, so a caller can tell it was overtaken. */
