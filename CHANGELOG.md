@@ -12,6 +12,9 @@
 
 ### Fixed
 
+- A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
+- A frame set left to right inside a right-to-left one is laid out left to right.
+- Importing HTML without a browser, as the CLI and the MCP server do, reads a `gap` written for rows and columns at once.
 - A large document in S3 storage opens over a slow connection: its download is no longer cut off after 20 seconds.
 - Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
 - A component added to a file since its library was last published can be published too, instead of stopping the publication.
