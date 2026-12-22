@@ -150,7 +150,7 @@ export const ConnectAgentAndFinish: Story = {
     await expect(dialog().getByRole('heading', { name: 'Connect your AI' })).toBeVisible()
     await expect(dialog().getByText('npm i -g @agentclientprotocol/codex-acp')).toBeVisible()
     await press('Continue')
-    await expect(dialog().getByText('Codex · The agent picks its model')).toBeVisible()
+    await expect(dialog().getByText('Codex: The agent picks its model')).toBeVisible()
     await press('Finish setup')
     await expect(dialog().getByRole('heading', { name: 'AI is ready' })).toBeVisible()
     await expect(aiModelSettings.value.models.map(({ name }) => name)).toEqual(['Codex'])

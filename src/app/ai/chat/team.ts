@@ -4,10 +4,11 @@ import { shallowRef, type ShallowRef } from 'vue'
 
 import { agentsAtOnce } from '@/app/ai/chat/preferences'
 import type { AgentToolset } from '@/app/ai/chat/tool-loop'
+import type { DirectAIModelRuntime } from '@/app/ai/models/runtime'
 import type { AIModelRole } from '@/app/ai/models/types'
 import { BUILT_IN_AGENT_MENTION } from '@/app/comments/service'
 import type { EditorStore } from '@/app/editor/active-store'
-import type { AgentAccess } from '@/app/settings/preferences/choices'
+import type { AgentAccess, WebAccess } from '@/app/settings/preferences/choices'
 
 /** Agents that work in one document at once, the main chat's included, as the person chose. */
 export const maxAgents = () => agentsAtOnce.value
@@ -96,6 +97,25 @@ export function teamInstructions(systemPrompt: string, name: string): string {
 
 export type JoinTeamResult = { agent: TeamAgent } | { error: 'full' } | { error: 'unsupported' }
 
+/** The model a named agent talks to: its own, else the role's, else the Design model. */
+async function teamRuntime(
+  role: AIModelRole,
+  modelId: string | undefined
+): Promise<DirectAIModelRuntime | null> {
+  const { createAIModelRuntime, createProfileRuntime } = await import('@/app/ai/models')
+  const tries = [
+    () => (modelId === undefined ? null : createProfileRuntime(modelId)),
+    () => createAIModelRuntime(role)
+  ]
+  for (const read of tries) {
+    const runtime = await Promise.resolve(read()).catch(() => null)
+    if (runtime?.kind === 'direct' && runtime.role.profile.capabilities.includes('tools'))
+      return runtime
+  }
+  const design = await createAIModelRuntime('design')
+  return design?.kind === 'direct' ? design : null
+}
+
 /**
  * Add a named agent to the document, or return the one already there. It talks to the Design
  * model the person set up, through a direct connection, in a conversation kept in memory.
@@ -108,7 +128,9 @@ export async function joinTeam(
     role = 'design',
     instructions,
     toolset,
-    access
+    access,
+    web,
+    modelId
   }: {
     onError: (error: unknown) => void
     /**
@@ -122,6 +144,10 @@ export async function joinTeam(
     toolset?: AgentToolset
     /** Its own rights, for an agent the person set up apart from the chat's. */
     access?: AgentAccess
+    /** Whether it goes online, when that was chosen for it. */
+    web?: WebAccess
+    /** A model of its own, before the role's; one that is gone or cannot draw is passed over. */
+    modelId?: string
   }
 ): Promise<JoinTeamResult> {
   const existing = findTeamAgent(store, name)
@@ -129,20 +155,15 @@ export async function joinTeam(
   const team = teamOf(store)
   if (team.value.length >= maxTeam()) return { error: 'full' }
 
-  const [{ Chat }, { createAIModelRuntime }, toolLoop, { settleReply }, { default: systemPrompt }] =
+  const [{ Chat }, runtime, toolLoop, { settleReply }, { default: systemPrompt }] =
     await Promise.all([
       import('@ai-sdk/vue'),
-      import('@/app/ai/models'),
+      teamRuntime(role, modelId),
       import('@/app/ai/chat/tool-loop'),
       import('@/app/ai/chat/ended'),
       import('@/app/ai/chat/system-prompt')
     ])
-  const preferred = role === 'design' ? null : await createAIModelRuntime(role).catch(() => null)
-  const runtime =
-    preferred?.kind === 'direct' && preferred.role.profile.capabilities.includes('tools')
-      ? preferred
-      : await createAIModelRuntime('design')
-  if (runtime?.kind !== 'direct') return { error: 'unsupported' }
+  if (!runtime) return { error: 'unsupported' }
   // Another call may have added the same agent while the model loaded.
   const raced = findTeamAgent(store, name)
   if (raced) return { agent: raced }
@@ -157,7 +178,8 @@ export async function joinTeam(
       .filter((part) => part !== undefined)
       .join('\n\n'),
     toolset,
-    access
+    access,
+    web
   })
   const chat: Chat<UIMessage> = new Chat<UIMessage>({
     transport,

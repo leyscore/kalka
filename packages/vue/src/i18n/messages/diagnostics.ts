@@ -57,7 +57,7 @@ export const diagnostics = {
   preparationDomImport: 'Import HTML',
   preparationClaudeDesignImport: 'Import a Claude Design project',
   preparationDemoLoad: 'Load demo document',
-  preparationCompleted: params('Completed · {duration}'),
+  preparationCompleted: params('Completed, {duration}'),
   preparationCancelled: params('Cancelled after {duration}: {reason}'),
   preparationFailed: params('Failed after {duration}: {code}'),
   filterLevel: 'Event level',

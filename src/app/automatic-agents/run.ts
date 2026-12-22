@@ -1,4 +1,5 @@
 import { until } from '@vueuse/core'
+import { partition } from 'es-toolkit'
 
 import { agentsMessages } from '@kalka/vue'
 
@@ -15,6 +16,7 @@ import {
   shownAgent,
   teamOf
 } from '@/app/ai/chat/team'
+import { resolveTeamModel } from '@/app/ai/models/store'
 import type { EditorStore } from '@/app/editor/active-store'
 import { reviewTargets, startReview } from '@/app/review/run'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
@@ -68,7 +70,9 @@ async function runAgent(
   if (agent.access === 'look') {
     const started = await startReview(store, frames, agent.name, {
       onError: reportError,
-      task: agent.task
+      task: agent.task,
+      modelId: agent.modelId,
+      web: agent.web
     })
     if ('error' in started) reportError()
     else if (show) shownAgent(store).value = agent.name
@@ -79,6 +83,9 @@ async function runAgent(
   if (idle) await leaveTeam(store, idle.name)
   const joined = await joinTeam(store, agent.name, {
     onError: reportError,
+    role: 'team',
+    modelId: agent.modelId,
+    web: agent.web,
     instructions: DRAWING_INSTRUCTIONS.trim(),
     // The person let it draw as they set it up, whatever the chat may do now.
     access: 'ask'
@@ -93,9 +100,13 @@ async function runAgent(
   )
 }
 
-/** Whether the agents answer in the main chat: a subscription or a coding agent has no other. */
-export function sharesConversation(): boolean {
-  return isACPProvider.value || isHarnessProvider.value
+/**
+ * Whether an agent answers in the main chat: a subscription or a coding agent has no other
+ * conversation, unless this agent was given a model reached directly.
+ */
+export function sharesConversation(agent: AutomaticAgent): boolean {
+  if (!isACPProvider.value && !isHarnessProvider.value) return false
+  return agent.modelId === undefined || resolveTeamModel(agent.modelId) === null
 }
 
 /** One agent's task in a request that several share. */
@@ -141,19 +152,19 @@ export function startAutomaticAgents(
   const names = new Intl.ListFormat([navigator.language || 'en']).format(
     agents.map(({ name }) => name)
   )
-  if (sharesConversation()) {
-    queueChatPrompt(store, sharedRequest(store, agents, framesOf(store, frameId)), {
-      displayText: agents.map(({ name, task }) => `${name}: ${task}`).join('\n')
+  const [shared, apart] = partition(agents, sharesConversation)
+  if (shared.length > 0) {
+    queueChatPrompt(store, sharedRequest(store, shared, framesOf(store, frameId)), {
+      displayText: shared.map(({ name, task }) => `${name}: ${task}`).join('\n')
     })
-  } else {
-    let line = lines.get(store) ?? Promise.resolve()
-    for (const agent of agents) {
-      line = line
-        .then(() => runAgent(store, agent, { frameId, show: agents.length === 1 }))
-        .catch(() => undefined)
-    }
-    lines.set(store, line)
   }
+  let line = lines.get(store) ?? Promise.resolve()
+  for (const agent of apart) {
+    line = line
+      .then(() => runAgent(store, agent, { frameId, show: agents.length === 1 }))
+      .catch(() => undefined)
+  }
+  lines.set(store, line)
   useLeftPanel().show('ai')
   toast.info(messages.started({ names }))
   return true

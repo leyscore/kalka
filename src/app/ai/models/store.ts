@@ -62,7 +62,16 @@ function assignedProfile(assignment: AIModelRoleAssignment): AIModelProfile | nu
 
 /** Who answers in a role: its model and how to reach it, or null while it has none that can. */
 export function resolveAIModelRole(role: AIModelRole): ResolvedAIModelRole | null {
-  const profile = assignedProfile(aiModelSettings.value.assignments[role])
+  return resolved(role, assignedProfile(aiModelSettings.value.assignments[role]))
+}
+
+/** One model by itself, to draw with as an added agent does; null when it is gone or cannot. */
+export function resolveTeamModel(profileId: string): ResolvedAIModelRole | null {
+  const profile = modelProfile(profileId)
+  return canTake('team', profile) ? resolved('team', profile) : null
+}
+
+function resolved(role: AIModelRole, profile: AIModelProfile | null): ResolvedAIModelRole | null {
   if (!profile) return null
   if (role === 'design' && !isDesignModelProfile(profile)) return null
   if (role === 'vision' && !profile.capabilities.includes('vision')) return null

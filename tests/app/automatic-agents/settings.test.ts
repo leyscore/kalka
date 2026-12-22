@@ -32,6 +32,12 @@ describe('automatic agents', () => {
     expect(parseAutomaticAgents('{}')).toEqual([])
   })
 
+  test('the model and the Internet access picked for one are kept', () => {
+    const own: AutomaticAgent = { ...reader, modelId: 'model-b', web: 'off' }
+    expect(parseAutomaticAgents(JSON.stringify([own]))).toEqual([own])
+    expect(parseAutomaticAgents(JSON.stringify([{ ...own, web: 'sometimes' }]))).toEqual([])
+  })
+
   test('a name becomes one an @mention can carry', () => {
     expect(agentNameOf('  Text checker! ')).toBe('Text-checker')
     expect(agentNameOf('1st Éditeur')).toBe('st-Éditeur')

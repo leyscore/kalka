@@ -460,7 +460,7 @@ export const ai = {
   aiSetupOpenRouterExpired: 'The sign-in ran out of time. Try again.',
   aiSetupOpenRouterFailed: 'OpenRouter didn’t sign you in. Try again, or use an API key.',
   aiSetupOpenRouterSignedInTitle: 'You are signed in to OpenRouter',
-  aiSetupOpenRouterKeyLabel: params('· key “{label}”'),
+  aiSetupOpenRouterKeyLabel: params('key “{label}”'),
   aiSetupOpenRouterVerifying: 'Checking the key from OpenRouter…',
   aiSetupOpenRouterNoCredits:
     'Your OpenRouter account is empty. Paid models, the recommended one included, need credits: add some on OpenRouter.',

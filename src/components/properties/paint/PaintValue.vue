@@ -28,7 +28,7 @@ const { hex, updateHex } = useColorModel({
     class="min-w-0 flex-1"
     :unresolved="Boolean(unavailableLabel)"
     :label="variableName ?? unavailableLabel ?? label"
-    :tooltip="unavailableLabel ?? `${variableName} · #${hex}`"
+    :tooltip="unavailableLabel ?? `${variableName}: #${hex}`"
   />
   <input
     v-else

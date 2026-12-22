@@ -38,7 +38,7 @@ export const comments = {
   taskDone: 'Done',
   markReady: 'Mark ready for dev',
   moveToDraft: 'Move to draft',
-  ready: params('Ready for dev · {name}'),
+  ready: params('Ready for dev: {name}'),
   needsReview: 'Changed since approval: needs review',
   agentChanges: 'What agents changed',
   changeLabel: params('{name} changed {page}'),
@@ -106,7 +106,7 @@ export const comments = {
   statusReady: 'Ready for dev',
   statusCompleted: 'Completed',
   statusChanged: 'Changed',
-  completedBadge: params('Completed · {name}'),
+  completedBadge: params('Completed: {name}'),
   filterAll: 'All',
   noReady:
     'Nothing has a dev status yet. Mark a frame or section ready for dev from its context menu or the Code tab.',
