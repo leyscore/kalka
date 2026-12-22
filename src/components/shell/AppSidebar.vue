@@ -42,7 +42,7 @@ const route = useRoute()
 const router = useRouter()
 const identity = useCollabIdentity()
 const avatar = useAvatar()
-const ui = computed(() => shellSidebar({ collapsed: homeSidebarCollapsed.value }))
+const ui = computed(() => shellSidebar({ joined: true, collapsed: homeSidebarCollapsed.value }))
 
 const workspace = computed(() => {
   const account = serverAccount.value
@@ -127,6 +127,7 @@ function openDocs(): void {
     :selected="selected"
     :account="account"
     :label="files.placesLabel"
+    joined
     :collapsed="homeSidebarCollapsed"
     @select="select"
     @account="openSettings()"

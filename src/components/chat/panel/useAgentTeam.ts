@@ -1,6 +1,6 @@
 import type { Chat } from '@ai-sdk/vue'
 import type { UIMessage } from 'ai'
-import { computed, shallowRef, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 
 import { useAIMessages } from '@kalka/vue'
 
@@ -16,6 +16,7 @@ import {
   MAX_AGENTS,
   MAX_TEAM,
   namesLeadAgent,
+  shownAgent,
   teamOf,
   workingTeamAgents
 } from '@/app/ai/chat/team'
@@ -49,14 +50,20 @@ export function openDocumentStore() {
  */
 export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
   const t = useAIMessages()
-  const shown = shallowRef<string | null>(null)
   const mainWorking = () => isChatWorking(chat.value?.status ?? '')
 
   const team = computed(() => {
     const store = openDocumentStore()
     return store ? teamOf(store).value : []
   })
-  const current = computed(() => team.value.find(({ name }) => name === shown.value))
+  const current = computed(() => {
+    const store = openDocumentStore()
+    return store ? team.value.find(({ name }) => name === shownAgent(store).value) : undefined
+  })
+  function show(name: string | null) {
+    const store = openDocumentStore()
+    if (store) shownAgent(store).value = name
+  }
 
   /** The strip of tabs, which a document without named agents does without. */
   const tabs = computed<AgentTab[]>(() => {
@@ -104,7 +111,7 @@ export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
       )
       return 'refused'
     }
-    shown.value = joined.agent.name
+    show(joined.agent.name)
     flyToNextCreation(store)
     const reply = sendShowing(joined.agent.chat, message.modelText, message.displayText)
     releaseImages(message.images)
@@ -123,7 +130,7 @@ export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
     if (mention && !namesLeadAgent(mention, runAgentName(store))) {
       return sendTo(findTeamAgent(store, mention)?.name ?? mention, message)
     }
-    shown.value = null
+    show(null)
     return 'main'
   }
 
@@ -133,11 +140,9 @@ export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
     current,
     mainWorking,
     route,
-    show(name: string | null) {
-      shown.value = name
-    },
+    show,
     async close(name: string) {
-      if (shown.value === name) shown.value = null
+      if (current.value?.name === name) show(null)
       await leaveTeam(getActiveEditorStore(), name)
     }
   }
