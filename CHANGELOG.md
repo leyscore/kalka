@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- A padded frame whose HTML asks for `box-sizing: content-box` keeps its size. It grew by its padding each time the canvas drew it.
 - A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
 - A PNG or JPG exported at 2x or more in the desktop app always fills the image, instead of sometimes coming out small in the corner of an empty one.
 - Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
