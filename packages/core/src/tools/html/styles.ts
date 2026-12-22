@@ -4,6 +4,7 @@ import { declarationChanges } from '#core/editor/css-writes'
 import { findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 import { nodeIdInput } from '#core/tools/input'
+import { writeLayer } from '#core/tools/layers'
 import { defineTool } from '#core/tools/schema'
 
 export const updateStyles = defineTool({
@@ -24,7 +25,7 @@ export const updateStyles = defineTool({
     const changes = declarationChanges(figma.graph, node, styles)
     const changed = Object.keys(changes)
     if (changed.length > 0) {
-      figma.graph.updateNode(id, changes)
+      writeLayer(figma.graph, id, changes)
       const pageId = findPageId(figma.graph, id)
       if (pageId) computeAllLayouts(figma.graph, pageId)
     }
