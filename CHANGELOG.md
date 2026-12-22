@@ -100,6 +100,7 @@
 - What an agent changes on a layer inside an instance stays when the component changes and in a `.fig` file. Agents can no longer ungroup or move out the layers an instance has from its component, which stopped the file from saving, or ungroup a text, which deleted it.
 - A duplicated button from inside an instance follows its own component, and an instance can no longer go into another one of the same component once that component is deleted, which stopped the `.fig` file from saving.
 - Edit a component while a `.fig` file is still loading its other pages: those pages open and the document saves, even when a layer their instances changed was deleted or moved. Before, such a page stayed closed and saving failed. A small edit no longer shifts layers on the pages loaded after it.
+- Pointed corners of a stroke follow their miter limit, on the canvas and in SVG and HTML, and the points of a star or the square ends of a slanted line are no longer cut off at the edge of their layer. An open line drawn beside a closed shape in the same vector shows again.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Moving, duplicating or adding thousands of layers on one page is many times faster: each one had the editor look through the whole page for tablet and phone versions.
 - Publishing a library from a second document no longer starts with the ID of the first.

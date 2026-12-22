@@ -11,6 +11,7 @@ export {
 } from './rotation'
 export { polygonVertices } from './polygon'
 export { effectOverflow, strokeOverflow } from './overflow'
+export { strokeTipBounds } from './stroke-tips'
 export { geometryBlobBounds, geometryCommandCoordCount } from './path-blob'
 export type { VisualBoundsNode } from './visual'
 export {

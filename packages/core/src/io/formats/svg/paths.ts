@@ -152,6 +152,14 @@ function connectedChains({ segments }: VectorNetwork): number[][] {
   return chains
 }
 
+/** Path data for the segments beside the regions of a network, which enclose nothing. */
+export function looseSegmentsToSVGPath(network: VectorNetwork, decimals: Precision = 2): string {
+  const enclosing = new Set(network.regions.flatMap(({ loops }) => loops.flat()))
+  if (enclosing.size === 0) return ''
+  const segments = network.segments.filter((_, index) => !enclosing.has(index))
+  return vectorNetworkToSVGPaths({ ...network, segments, regions: [] }, decimals).join('')
+}
+
 /** Path data for each region of a network, or for all its segments when nothing is enclosed. */
 export function vectorNetworkToSVGPaths(network: VectorNetwork, decimals: Precision = 2): string[] {
   const joined = (chains: readonly number[][]) =>
