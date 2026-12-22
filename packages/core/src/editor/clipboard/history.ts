@@ -34,8 +34,7 @@ export function restoreDeletedEntries(ctx: EditorContext, entries: DeletedEntry[
     const ready = pending.filter((entry) => ctx.graph.getNode(entry.parentId))
     const batch = ready.length > 0 ? ready : pending
     for (const { id, parentId, index, subtree } of batch) {
-      const rootSnap = subtree.get(id)
-      if (rootSnap) restoreSubtree(ctx.graph, rootSnap, parentId, subtree)
+      restoreSubtree(ctx.graph, subtree, id, parentId)
       if (index >= 0) ctx.graph.reorderChild(id, parentId, index)
     }
     pending = pending.filter((entry) => !batch.includes(entry))

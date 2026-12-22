@@ -37,7 +37,9 @@ test('Settings exports correlated chat telemetry without conversation content', 
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-diagnostics').click()
   await page.getByRole('button', { name: 'Copy diagnostics', exact: true }).click()
-  await expect(page.getByText('Diagnostics copied to clipboard.', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('The diagnostics are on your clipboard.', { exact: true })
+  ).toBeVisible()
   const text = await page.evaluate(() => navigator.clipboard.readText())
   const { environment, events } = v.parse(ReportJSON, text)
   expect(environment).toMatchObject({ app: expect.any(String), shell: 'browser' })
@@ -90,7 +92,7 @@ test('diagnostics retention offers presets and accepts a bounded custom value', 
   const row = page
     .locator('[data-slot="settings-row"]')
     .filter({ hasText: 'Diagnostics retention' })
-  await expect(row).toContainText('Keep up to this many recent events locally.')
+  await expect(row).toContainText('How many recent events this device keeps at most.')
   const retention = row.getByRole('combobox', { name: 'Diagnostics retention' })
   await expect(retention).toHaveText('500')
 
@@ -101,7 +103,7 @@ test('diagnostics retention offers presets and accepts a bounded custom value', 
   await custom.fill('10')
   await custom.press('Enter')
   await expect(custom).toHaveAttribute('aria-invalid', 'true')
-  await expect(custom).toHaveAccessibleDescription(/Enter a whole number from 50 to 20000/)
+  await expect(custom).toHaveAccessibleDescription(/Pick a whole number between 50 and 20000/)
 
   await custom.fill('750')
   await custom.press('Enter')
@@ -143,7 +145,7 @@ test('uncaught errors are listed with their stack and can be filtered and copied
   await failure.click()
   await expect(events.locator('pre')).toContainText('TypeError')
   // Events recorded before Settings opened are counted.
-  await expect(page.getByText(/^[1-9]\d* events · /)).toBeVisible()
+  await expect(page.getByText(/^[1-9]\d* events, /)).toBeVisible()
 
   // Info events such as the completed chat drop out when only problems are shown.
   await expect(events.getByRole('button', { name: /AI chat completed/ })).toBeVisible()
@@ -153,7 +155,9 @@ test('uncaught errors are listed with their stack and can be filtered and copied
 
   await page.getByRole('button', { name: 'Copy diagnostics', exact: true }).click()
   // The clipboard outlives the test's page, so read it only once this copy has finished.
-  await expect(page.getByText('Diagnostics copied to clipboard.', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('The diagnostics are on your clipboard.', { exact: true })
+  ).toBeVisible()
   const report = v.parse(ReportJSON, await page.evaluate(() => navigator.clipboard.readText()))
   const runtime = report.events.find((event) => event.name === 'runtime.error')
   expect(runtime?.attributes).toMatchObject({ source: 'window', errorName: 'TypeError' })

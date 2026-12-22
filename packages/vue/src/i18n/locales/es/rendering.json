@@ -4,5 +4,7 @@
   "documentPageColor": "Fondo propio de la página",
   "documentPageColorDescription": "Mostrar detrás de los artboards el color de fondo guardado en cada página, en lugar del lienzo de Kalka.",
   "instantPreviews": "Vistas previas instantáneas",
-  "instantPreviewsDescription": "Dibuja las mesas de trabajo alejadas a partir de lo que pintó el navegador y muestra un documento ya abierto mientras se carga. Solo en la aplicación de escritorio."
+  "instantPreviewsDescription": "Dibuja las mesas de trabajo alejadas a partir de lo que pintó el navegador y muestra un documento ya abierto mientras se carga. Solo en la aplicación de escritorio.",
+  "compactLayers": "Compactar documentos grandes",
+  "compactLayersDescription": "Guardar de forma compacta las capas de los documentos grandes que nadie está editando: se abren más rápido y usan menos memoria. Para los documentos que abras después."
 }

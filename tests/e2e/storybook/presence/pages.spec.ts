@@ -17,6 +17,6 @@ test('page markers render nothing for an empty page', async ({ page }) => {
 
 test('the chat names the page its reply works on and offers to go there', async ({ page }) => {
   await page.goto(story('app-chat-run-location--on-another-page'))
-  await expect(page.getByRole('status')).toHaveText(/Fern is working on “Checkout”/)
+  await expect(page.getByRole('status')).toHaveText(/Fern is busy on “Checkout”/)
   await expect(page.getByRole('button', { name: 'Go to page' })).toBeVisible()
 })

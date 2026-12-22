@@ -116,7 +116,7 @@ describe('the variants of a control', () => {
     // The words left once the cascade has gone through the rules, the longest conditions last.
     const shown = (...met: string[]) =>
       allElements(root).flatMap(({ base, rules, children }) => {
-        const [text] = children.filter((child) => child.type === 'text')
+        const text = children.find((child) => child.type === 'text')
         const applied = rules.filter(({ conditions }) =>
           conditions.every((condition) => met.includes(inShort(condition)))
         )

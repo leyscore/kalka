@@ -21,6 +21,8 @@ const GHOST_OPACITY = '0.88'
 /** A local HTML draft. Only its sandboxed frame ever displays the inert fragment. */
 interface HTMLDraft {
   fragment: DocumentFragment
+  /** Text styles the draft inherits from the layer it is written into. */
+  inherited?: Record<string, string>
   x: number
   y: number
   width: number
@@ -240,7 +242,12 @@ function drawHTML(frame: HTMLIFrameElement, doc: Document, draft: HTMLDraft): vo
   frame.style.top = draft.y + 'px'
   frame.style.width = draft.width + 'px'
   if (!frame.style.height) frame.style.height = '768px'
-  doc.body.replaceChildren(draft.fragment.cloneNode(true))
+  const inherited = doc.createElement('div')
+  inherited.style.display = 'contents'
+  for (const [property, value] of Object.entries(draft.inherited ?? {}))
+    inherited.style.setProperty(property, value)
+  inherited.append(draft.fragment.cloneNode(true))
+  doc.body.replaceChildren(inherited)
   // Use body dimensions rather than documentElement, whose minimum size is the old viewport.
   const width = Math.max(draft.width, doc.body.scrollWidth)
   const height = Math.max(1, doc.body.scrollHeight)

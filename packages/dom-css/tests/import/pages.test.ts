@@ -154,6 +154,16 @@ describe('a page on its own', () => {
     ])
   })
 
+  test('has round layers whole, whether or not their size is one in pixels', async () => {
+    const graph = await htmlToSceneGraph(
+      ['inset:0', 'padding:40px', 'width:64px;height:64px']
+        .map((size) => `<button style="${size};border-radius:50%;background:teal"></button>`)
+        .join('')
+    )
+
+    expect([0, 1, 2].map((index) => layerAt(graph, index).cornerRadius)).toEqual([9999, 9999, 32])
+  })
+
   test('is not even read once the caller has given up', async () => {
     const signal = AbortSignal.abort()
 

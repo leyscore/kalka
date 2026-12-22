@@ -190,15 +190,14 @@ export function claimReplyHTML(
   const html = typeof args.html === 'string' ? args.html.trim() : ''
   const reference = REPLY_REFERENCE.exec(html)
   if (!reference) return null
-  const name = reference[1]
+  // The name is an optional group, which a match may leave undefined.
+  const name = reference.at(1)
   const block = name
     ? blocks.find((candidate) => candidate.name === name)
     : blocks.find((candidate) => candidate.complete)
   if (!block?.complete || !block.html.trim())
     return {
-      error: name
-        ? `No finished ${REPLY_HTML_FENCE} block named "${name}" in your reply. Write the block first, then call write_html with html "@reply:${name}".`
-        : `No finished ${REPLY_HTML_FENCE} block in your reply. Write the block first, then call write_html with html "@reply".`
+      error: `Your message has no finished ${REPLY_HTML_FENCE} block${name ? ` named "${name}"` : ''}. Write "${REPLY_HTML_FENCE} name=${name || 'screen'}", the HTML and the closing fence as text of your message, then call write_html again with the same html. Do not pass the HTML in the call: the person would not see it being drawn.`
     }
   blocks.splice(blocks.indexOf(block), 1)
   return {
