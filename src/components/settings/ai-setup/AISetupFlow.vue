@@ -1,190 +1,133 @@
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
 import { computed, ref } from 'vue'
 
 import { IS_TAURI } from '@kalka/core/constants'
-import { useI18n } from '@kalka/vue'
+import { useAIMessages, useCommonMessages } from '@kalka/vue'
 
 import type { AISetupEntry } from '@/app/ai/models/settings/onboarding/dialog'
-import type { OnboardingAccess } from '@/app/ai/models/settings/onboarding/plan'
 import { AI_SETUP_STEPS, useAIOnboarding } from '@/app/ai/models/settings/onboarding/use'
-import { OPENROUTER_KEY_LABEL } from '@/app/ai/providers/openrouter/sign-in'
 import SettingsSaveFeedback from '@/components/settings/layout/SettingsSaveFeedback.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogBody, AppDialogFooter, AppDialogHeader } from '@/components/ui/dialog'
-import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppCheckboxCard from '@/components/ui/toggle/AppCheckboxCard.vue'
-import theme from '@/theme/settings/ai-setup/flow'
+import { aiSetup } from '@/theme/settings/ai-setup'
 
 import AISetupAccess from './AISetupAccess.vue'
-import AISetupConnection from './AISetupConnection.vue'
+import AISetupConnect from './AISetupConnect.vue'
 import AISetupReview from './AISetupReview.vue'
 import AISetupRoles from './AISetupRoles.vue'
 
+/**
+ * Sets up AI in four steps: what for, with what, connecting it, and which model does what. A
+ * page before them introduces it to newcomers, and one after them says what was set.
+ */
 const { entry, agentsAvailable = IS_TAURI } = defineProps<{
   entry: AISetupEntry
   agentsAvailable?: boolean
 }>()
 const emit = defineEmits<{ close: []; advanced: [] }>()
-const { ai, common } = useI18n()
-const styles = tv(theme)()
+const ai = useAIMessages()
+const common = useCommonMessages()
+const ui = aiSetup()
 
-const onboarding = useAIOnboarding({ agentsAvailable })
-const { answers, step, recommended, plan, roles, gaps, hasDesign, busy, saveResult, canContinue } =
-  onboarding
+const setup = useAIOnboarding({ agentsAvailable })
+const { answers, busy, canContinue, plan, roles, saveResult, step } = setup
 const { isRecommended } = roles
-const phase = ref<'welcome' | 'wizard' | 'saved'>(entry === 'welcome' ? 'welcome' : 'wizard')
+/** The page around the steps that is showing, if one is. */
+const aside = ref<'welcome' | 'saved' | null>(entry === 'welcome' ? 'welcome' : null)
+const page = computed(() => aside.value ?? step.value)
 
-const goals = computed(() => [
-  {
-    id: 'design' as const,
-    label: ai.value.aiSetupGoalDesign,
-    description: ai.value.aiSetupGoalDesignDescription
-  },
-  {
-    id: 'vision' as const,
-    label: ai.value.aiSetupGoalVision,
-    description: ai.value.aiSetupGoalVisionDescription
-  }
-])
-const header = computed(() => {
-  if (phase.value === 'welcome') {
-    return {
-      heading: ai.value.aiSetupWelcomeTitle,
-      description: ai.value.aiSetupWelcomeDescription
-    }
-  }
-  if (phase.value === 'saved') {
-    return { heading: ai.value.aiSetupSavedTitle, description: ai.value.aiSetupSavedDescription }
-  }
-  const headings = {
-    goals: ai.value.aiSetupGoalsTitle,
-    access: ai.value.aiSetupAccessTitle,
-    connect: ai.value.aiSetupConnectTitle,
-    review: ai.value.aiSetupReviewTitle
-  }
+const titles = computed(() => {
+  const say = ai.value
   return {
-    heading: headings[step.value],
-    description: ai.value.aiSetupProgress({
-      current: AI_SETUP_STEPS.indexOf(step.value) + 1,
-      total: AI_SETUP_STEPS.length
-    })
+    welcome: say.aiSetupWelcomeTitle,
+    goals: say.aiSetupGoalsTitle,
+    access: say.aiSetupAccessTitle,
+    connect: say.aiSetupConnectTitle,
+    review: say.aiSetupReviewTitle,
+    saved: say.aiSetupSavedTitle
   }
 })
+const subtitle = computed(() => {
+  if (aside.value === 'welcome') return ai.value.aiSetupWelcomeDescription
+  if (aside.value === 'saved') return ai.value.aiSetupSavedDescription
+  const current = AI_SETUP_STEPS.indexOf(step.value) + 1
+  return ai.value.aiSetupProgress({ current, total: AI_SETUP_STEPS.length })
+})
+const goals = computed(() => {
+  const say = ai.value
+  return [
+    {
+      goal: 'design' as const,
+      label: say.aiSetupGoalDesign,
+      description: say.aiSetupGoalDesignDescription
+    },
+    {
+      goal: 'vision' as const,
+      label: say.aiSetupGoalVision,
+      description: say.aiSetupGoalVisionDescription
+    }
+  ]
+})
 
-/** Runs in the click handler, so the browser allows the sign-in popup. */
-function signIn(providerID: OnboardingAccess): void {
-  onboarding.signIn(providerID, { keyLabel: OPENROUTER_KEY_LABEL })
-}
-
-function back(): void {
-  if (onboarding.back()) return
-  if (entry === 'welcome') phase.value = 'welcome'
+function goBack(): void {
+  if (setup.back()) return
+  if (entry === 'welcome') aside.value = 'welcome'
   else emit('close')
 }
 
-async function finish(): Promise<void> {
-  if ((await onboarding.apply()) === 'saved') phase.value = 'saved'
+async function save(): Promise<void> {
+  const result = await setup.apply()
+  if (result === 'saved') aside.value = 'saved'
 }
+
+/** The button that leads on from the page showing. */
+const forward = computed(() => {
+  switch (page.value) {
+    case 'welcome':
+      return { label: ai.value.aiSetupStart, run: () => (aside.value = null) }
+    case 'saved':
+      return { label: common.value.done, run: () => emit('close') }
+    case 'review':
+      return { label: ai.value.aiSetupFinish, run: save, disabled: busy.value }
+    default:
+      return { label: ai.value.aiSetupContinue, run: setup.next, disabled: !canContinue.value }
+  }
+})
 </script>
 
 <template>
-  <AppDialogHeader
-    :heading="header.heading"
-    :description="header.description"
-    :close-label="common.close"
-  >
+  <AppDialogHeader :heading="titles[page]" :description="subtitle" :close-label="common.close">
     <template #actions>
-      <AppButton v-if="phase === 'wizard'" size="xs" class="mr-1 ml-auto" @click="emit('advanced')">
+      <AppButton v-if="!aside" :class="ui.advanced()" size="xs" @click="emit('advanced')">
         {{ ai.aiSetupAdvanced }}
       </AppButton>
     </template>
   </AppDialogHeader>
 
   <AppDialogBody>
-    <div :class="styles.body()" :data-ai-setup-step="phase === 'wizard' ? step : phase">
-      <section v-if="phase === 'welcome'" :class="styles.intro()">
-        <h3 :class="styles.introHeading()">{{ ai.aiSetupWelcomeAITitle }}</h3>
-        <p :class="styles.introText()">{{ ai.aiSetupWelcomeAIDescription }}</p>
+    <div :class="ui.root()" :data-ai-setup-step="page">
+      <section v-if="page === 'welcome'" :class="ui.welcome()">
+        <h3 :class="ui.welcomeTitle()">{{ ai.aiSetupWelcomeAITitle }}</h3>
+        <p :class="ui.welcomeWords()">{{ ai.aiSetupWelcomeAIDescription }}</p>
       </section>
-
-      <template v-else-if="phase === 'saved'">
-        <AISetupReview :plan="plan" />
-      </template>
-
-      <template v-else-if="step === 'goals'">
+      <template v-else-if="page === 'goals'">
         <AppCheckboxCard
-          v-for="goal in goals"
-          :key="goal.id"
-          :label="goal.label"
-          :description="goal.description"
-          :model-value="answers.goals.includes(goal.id)"
-          @update:model-value="onboarding.setGoal(goal.id, $event)"
+          v-for="{ goal, label, description } in goals"
+          :key="goal"
+          :label="label"
+          :description="description"
+          :model-value="answers.goals.includes(goal)"
+          @update:model-value="setup.setGoal(goal, $event)"
         />
       </template>
-
-      <template v-else-if="step === 'access'">
-        <p :class="styles.help()">{{ ai.aiSetupAccessDescription }}</p>
+      <template v-else-if="page === 'access'">
+        <p :class="ui.words()">{{ ai.aiSetupAccessDescription }}</p>
         <AISetupAccess v-model="answers.access" :agents-available="agentsAvailable" />
       </template>
-
-      <template v-else-if="step === 'connect'">
-        <AppAlert
-          v-if="gaps.length && answers.spending === 'metered'"
-          :heading="ai.aiSetupGapCoveredByOpenRouter"
-          data-slot="setup-gap"
-        >
-          <template #actions>
-            <AppButton size="xs" @click="answers.spending = 'existing'">
-              {{ ai.aiSetupGapRemoveOpenRouter }}
-            </AppButton>
-          </template>
-        </AppAlert>
-        <AppAlert
-          v-else-if="gaps.length"
-          :tone="hasDesign ? 'info' : 'warning'"
-          :heading="gaps.includes('design') ? ai.aiSetupGapDesign : ai.aiSetupGapVision"
-          :description="hasDesign ? ai.aiSetupGapContinue : ai.aiSetupNothingDescription"
-          data-slot="setup-gap"
-        >
-          <template #actions>
-            <AppButton size="xs" variant="outline" @click="answers.spending = 'metered'">
-              {{ ai.aiSetupGapAddOpenRouter }}
-            </AppButton>
-          </template>
-        </AppAlert>
-        <AppAlert
-          v-if="hasDesign && !recommended.connections.length"
-          tone="success"
-          :heading="ai.aiSetupAlreadyConnected"
-        />
-        <AISetupConnection
-          v-for="providerID in recommended.connections"
-          :key="providerID"
-          :provider-i-d="providerID"
-          :state="onboarding.connection(providerID)"
-          :has-saved-key="onboarding.hasSavedKey(providerID)"
-          :sign-in-status="onboarding.signInStatus(providerID)"
-          :server-vision="answers.serverVision ?? false"
-          :agent-setup="onboarding.agentSetup(providerID)"
-          :pi-setup="onboarding.piSetup(providerID)"
-          :recommended="!answers.access.includes(providerID)"
-          :disabled="busy"
-          @update="onboarding.updateConnection(providerID, $event)"
-          @test="onboarding.testConnection(providerID)"
-          @sign-in="signIn(providerID)"
-          @reopen-sign-in="onboarding.reopenSignIn(providerID)"
-          @cancel-sign-in="onboarding.cancelSignIn(providerID)"
-          @sign-out="onboarding.signOut(providerID)"
-          @server-vision="answers.serverVision = $event"
-          @check-agent="onboarding.refreshAgents()"
-          @install-agent="onboarding.installAgent(providerID)"
-          @install-bridge="onboarding.setupCanvasBridge()"
-        />
-      </template>
-
-      <template v-else>
-        <p :class="styles.help()">{{ ai.aiSetupRolesDescription }}</p>
+      <AISetupConnect v-else-if="page === 'connect'" :setup="setup" />
+      <template v-else-if="page === 'review'">
+        <p :class="ui.words()">{{ ai.aiSetupRolesDescription }}</p>
         <AISetupRoles
           :plan="plan"
           :options="roles.options"
@@ -197,41 +140,27 @@ async function finish(): Promise<void> {
           :error="saveResult === 'saved' ? null : saveResult"
         />
       </template>
+      <AISetupReview v-else :plan="plan" />
     </div>
   </AppDialogBody>
 
   <AppDialogFooter :ui="{ footer: 'justify-between' }">
-    <template v-if="phase === 'welcome'">
-      <AppButton variant="outline" @click="emit('close')">{{ ai.aiSetupSkip }}</AppButton>
-      <AppButton color="primary" variant="solid" @click="phase = 'wizard'">
-        {{ ai.aiSetupStart }}
-      </AppButton>
-    </template>
-    <template v-else-if="phase === 'saved'">
-      <AppButton class="ml-auto" color="primary" variant="solid" @click="emit('close')">
-        {{ common.done }}
-      </AppButton>
-    </template>
-    <template v-else>
-      <AppButton :disabled="busy" @click="back">{{ common.back }}</AppButton>
-      <AppButton
-        v-if="step === 'review'"
-        color="primary"
-        variant="solid"
-        :disabled="busy"
-        @click="finish"
-      >
-        {{ ai.aiSetupFinish }}
-      </AppButton>
-      <AppButton
-        v-else
-        color="primary"
-        variant="solid"
-        :disabled="!canContinue"
-        @click="onboarding.next()"
-      >
-        {{ ai.aiSetupContinue }}
-      </AppButton>
-    </template>
+    <AppButton v-if="page === 'welcome'" variant="outline" @click="emit('close')">
+      {{ ai.aiSetupSkip }}
+    </AppButton>
+    <AppButton v-else-if="page !== 'saved'" :disabled="busy" @click="goBack">
+      {{ common.back }}
+    </AppButton>
+    <!-- A button of its own at each end, so that holding Enter on Continue stops at the review. -->
+    <AppButton
+      :key="forward.label"
+      variant="solid"
+      color="primary"
+      :class="page === 'saved' ? 'ml-auto' : undefined"
+      :disabled="forward.disabled"
+      @click="forward.run()"
+    >
+      {{ forward.label }}
+    </AppButton>
   </AppDialogFooter>
 </template>

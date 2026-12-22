@@ -4,6 +4,8 @@ import { computed, onScopeDispose, shallowRef, type Ref } from 'vue'
 import type { PlacedIssueMarker } from '@kalka/core/canvas'
 import type { Editor } from '@kalka/core/editor'
 
+import { getPointerCoords } from '#vue/shared/input/geometry'
+
 export interface CanvasIssueMarkerOptions {
   /** Marker under a point in canvas-element CSS pixels; `useCanvas()` returns one. */
   hitTest: (screenX: number, screenY: number) => PlacedIssueMarker | null
@@ -21,69 +23,70 @@ export interface CanvasIssueMarkerOptions {
  * marker layout it refers to is replaced on the next frame.
  */
 export function useCanvasIssueMarkers(
-  canvasRef: Ref<HTMLCanvasElement | null>,
+  canvasRef: Readonly<Ref<HTMLCanvasElement | null>>,
   editor: Editor,
-  options: CanvasIssueMarkerOptions
+  { hitTest, onHover, onActivate }: CanvasIssueMarkerOptions
 ) {
   const hoveredMarker = shallowRef<PlacedIssueMarker | null>(null)
-  /** Set by a click; the marker's details stay closed until the pointer moves to another one. */
-  const dismissed = shallowRef(false)
+  /** The marker whose details a click closed, until the pointer moves to another one. */
+  const dismissedKey = shallowRef<string | null>(null)
 
-  function localPoint(event: MouseEvent) {
-    const canvas = canvasRef.value
-    if (!canvas) return null
-    const rect = canvas.getBoundingClientRect()
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
-  }
-
-  function setHovered(marker: PlacedIssueMarker | null) {
-    const previous = hoveredMarker.value
-    if (previous?.key === marker?.key && previous?.count === marker?.count) return
+  function hover(marker: PlacedIssueMarker | null) {
+    const shown = hoveredMarker.value
+    if (marker?.key !== shown?.key) dismissedKey.value = null
+    else if (marker?.count === shown?.count) return
     hoveredMarker.value = marker
     editor.setHoveredIssueMarker(marker?.key ?? null)
-    options.onHover?.(marker)
+    onHover?.(marker)
   }
 
-  function onMouseMove(event: MouseEvent) {
-    if (event.buttons !== 0) {
-      setHovered(null)
-      return
-    }
-    const point = localPoint(event)
-    const marker = point ? options.hitTest(point.x, point.y) : null
-    if (marker?.key !== hoveredMarker.value?.key) dismissed.value = false
-    setHovered(marker)
-    if (!marker) return
-    editor.setHoveredNode(null)
-    event.stopImmediatePropagation()
+  function markerUnder(event: MouseEvent): PlacedIssueMarker | null {
+    const { sx, sy } = getPointerCoords(event, canvasRef.value, editor)
+    return hitTest(sx, sy)
   }
 
-  function onMouseDown(event: MouseEvent) {
-    if (event.button !== 0) return
-    const point = localPoint(event)
-    const marker = point ? options.hitTest(point.x, point.y) : null
-    if (!marker) return
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    dismissed.value = true
-    options.onActivate?.(marker, event)
-  }
+  useEventListener(
+    canvasRef,
+    'mousemove',
+    (event) => {
+      // A drag passes over markers.
+      const marker = event.buttons === 0 ? markerUnder(event) : null
+      hover(marker)
+      if (!marker) return
+      editor.setHoveredNode(null)
+      event.stopImmediatePropagation()
+    },
+    { capture: true }
+  )
+  useEventListener(
+    canvasRef,
+    'mousedown',
+    (event) => {
+      const marker = event.button === 0 ? markerUnder(event) : null
+      if (!marker) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      dismissedKey.value = marker.key
+      onActivate?.(marker, event)
+    },
+    { capture: true }
+  )
 
-  useEventListener(canvasRef, 'mousemove', onMouseMove, { capture: true })
-  useEventListener(canvasRef, 'mousedown', onMouseDown, { capture: true })
-  useEventListener(canvasRef, 'mouseleave', () => setHovered(null))
-  const stopViewport = editor.onEditorEvent('viewport:changed', () => setHovered(null))
-  const stopPage = editor.onEditorEvent('page:changed', () => setHovered(null))
+  const leave = () => hover(null)
+  useEventListener(canvasRef, 'mouseleave', leave)
+  onScopeDispose(editor.onEditorEvent('viewport:changed', leave))
+  onScopeDispose(editor.onEditorEvent('page:changed', leave))
   onScopeDispose(() => {
-    stopViewport()
-    stopPage()
     if (hoveredMarker.value) editor.setHoveredIssueMarker(null)
   })
 
   return {
     hoveredMarker,
     /** The hovered marker unless a click dismissed its details. */
-    detailMarker: computed(() => (dismissed.value ? null : hoveredMarker.value)),
+    detailMarker: computed(() => {
+      const marker = hoveredMarker.value
+      return marker?.key === dismissedKey.value ? null : marker
+    }),
     cursor: computed(() => (hoveredMarker.value ? 'pointer' : null))
   }
 }

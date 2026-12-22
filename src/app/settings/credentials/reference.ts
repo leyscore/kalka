@@ -1,29 +1,32 @@
-import type { CredentialRef } from '@/app/settings/credentials/types'
-import { CredentialStoreError } from '@/app/settings/credentials/types'
+import { CredentialStoreError, type CredentialRef } from './types'
 
-const CREDENTIAL_SEGMENT_PATTERN = /^[a-z0-9._-]{1,64}$/
-const MAX_CREDENTIAL_LENGTH = 16 * 1024
+const LONGEST_SECRET_BYTES = 16 * 1024
+/** Names end up in a keychain account, so nothing that could point at another one gets through. */
+const NAME = /^[a-z0-9._-]{1,64}$/
 
-export function credentialKey(reference: CredentialRef): string {
-  const segments = [reference.integrationId, reference.profileId, reference.field]
-  if (!segments.every((segment) => CREDENTIAL_SEGMENT_PATTERN.test(segment))) {
+/** The name a secret is stored under. Changing it would lose every secret already saved. */
+export function credentialKey({ integrationId, profileId, field }: CredentialRef): string {
+  const names = [integrationId, profileId, field]
+  if (names.some((name) => !NAME.test(name))) {
     throw new CredentialStoreError('invalid-reference', 'Credential reference is invalid')
   }
-  return `v1:${segments.join(':')}`
+  return ['v1', ...names].join(':')
 }
 
-export function validateCredentialValue(value: string): void {
-  if (!value || new TextEncoder().encode(value).byteLength > MAX_CREDENTIAL_LENGTH) {
-    throw new CredentialStoreError('invalid-value', 'Credential value is invalid')
-  }
-}
-
+/** Names a secret, checking the names at once rather than when it is first saved. */
 export function credentialRef(
   integrationId: string,
   field: string,
   profileId = 'default'
 ): CredentialRef {
-  const reference = { integrationId, profileId, field }
-  credentialKey(reference)
-  return reference
+  const named: CredentialRef = { integrationId, profileId, field }
+  credentialKey(named)
+  return named
+}
+
+export function validateCredentialValue(secret: string): void {
+  const { byteLength } = new TextEncoder().encode(secret)
+  if (byteLength === 0 || byteLength > LONGEST_SECRET_BYTES) {
+    throw new CredentialStoreError('invalid-value', 'Credential value is invalid')
+  }
 }

@@ -64,7 +64,8 @@ export const platformRules: RuleSet = {
         'packages/core/src/editor/create.ts',
         'packages/core/src/figma-api/viewport.ts',
         'packages/core/src/profiler/render-profiler.ts',
-        'packages/core/src/text/fonts.ts'
+        'packages/core/src/text/font/browser-faces.ts',
+        'packages/core/src/text/font/installed.ts'
       )(path),
     visit: ({ flag }) => ({
       Identifier(identifier) {

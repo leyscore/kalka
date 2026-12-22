@@ -10,11 +10,8 @@ import { AppDialogRoot } from '@/components/ui/dialog'
 
 import AISetupFlow from './AISetupFlow.vue'
 
-function onOpenChange(open: boolean): void {
-  if (!open) closeAISetup()
-}
-
-function openAdvancedSettings(): void {
+/** The app's one AI setup dialog, whichever way it was opened. */
+function goToSettings(): void {
   closeAISetup()
   openSettings('ai')
 }
@@ -22,22 +19,17 @@ function openAdvancedSettings(): void {
 
 <template>
   <AppDialogRoot
-    :open="aiSetupDialogOpen"
     size="md"
     data-test-id="ai-setup-dialog"
-    @update:open="onOpenChange"
+    :open="aiSetupDialogOpen"
+    @update:open="$event || closeAISetup()"
   >
     <ConnectAgent
       v-if="aiSetupEntry === 'connect'"
       placement="dialog"
+      @advanced="goToSettings"
       @connected="closeAISetup"
-      @advanced="openAdvancedSettings"
     />
-    <AISetupFlow
-      v-else
-      :entry="aiSetupEntry"
-      @close="closeAISetup"
-      @advanced="openAdvancedSettings"
-    />
+    <AISetupFlow v-else :entry="aiSetupEntry" @advanced="goToSettings" @close="closeAISetup" />
   </AppDialogRoot>
 </template>

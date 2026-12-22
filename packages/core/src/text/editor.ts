@@ -1,104 +1,41 @@
-import type { CanvasKit, Paragraph } from 'canvaskit-wasm'
+import type { Paragraph } from 'canvaskit-wasm'
 
 import type { SceneNode } from '@kalka/scene-graph'
-import type { Rect } from '@kalka/scene-graph/primitives'
-import { resolveNodeTextDirection } from '@kalka/scene-graph/text-direction'
 
 import type { SkiaRenderer } from '#core/canvas'
-
-export interface TextCaret {
-  x: number
-  y0: number
-  y1: number
-}
 
 export interface TextEditorState {
   nodeId: string
   text: string
   cursor: number
+  /** Where the selection began, or null while there is only a cursor. */
   selectionAnchor: number | null
+  /** The text as Skia lays it out, or null while no renderer is attached. */
   paragraph: Paragraph | null
-  paragraphFontGeneration: number
-  textDirection: 'LTR' | 'RTL'
 }
 
+const WORD_SEPARATOR = /[\s.,;:!?()[\]{}"'`<>/\\|@#$%^&*~+=\-_]/
+
+/**
+ * The text edit of a host that brings no editor of its own, such as a headless one: the text,
+ * its cursor and selection, and the paragraph that maps a point to a character.
+ */
 export class TextEditor {
-  private ck: CanvasKit
+  private edit: TextEditorState | null = null
+  /** The layer the paragraph was built from, and the renderer's fonts at that time. */
+  private laidOut: { node: SceneNode; fontGeneration: number } | null = null
   private renderer: SkiaRenderer | null = null
-  private _state: TextEditorState | null = null
-  private paragraphNode: SceneNode | null = null
-  caretVisible = true
-
-  constructor(ck: CanvasKit) {
-    this.ck = ck
-  }
-
-  private paragraphVerticalOffset(): number {
-    const s = this._state
-    const node = this.paragraphNode
-    if (!s?.paragraph || !node) return 0
-    const available = Math.max(0, node.height - s.paragraph.getHeight())
-    if (node.textAlignVertical === 'CENTER') return available / 2
-    if (node.textAlignVertical === 'BOTTOM') return available
-    return 0
-  }
-
-  private paragraphY(y: number): number {
-    return y - this.paragraphVerticalOffset()
-  }
-
-  private prepareMove(extend: boolean): TextEditorState | null {
-    const s = this._state
-    if (!s) return null
-    if (extend && s.selectionAnchor === null) s.selectionAnchor = s.cursor
-    if (!extend) s.selectionAnchor = null
-    return s
-  }
-
-  private replaceRange(start: number, end: number, text: string): TextEditorState | null {
-    const s = this._state
-    if (!s) return null
-    s.text = s.text.slice(0, start) + text + s.text.slice(end)
-    s.cursor = start + text.length
-    s.selectionAnchor = null
-    return s
-  }
-
-  private currentLineMetrics() {
-    const s = this._state
-    if (!s?.paragraph) return null
-    const lineNum = s.paragraph.getLineNumberAt(s.cursor)
-    return lineNum < 0 ? null : s.paragraph.getLineMetricsAt(lineNum)
-  }
-
-  private collapseSelectionTo(edge: 0 | 1): boolean {
-    const s = this._state
-    if (!s || !this.hasSelection()) return false
-    const range = this.getSelectionRange()
-    if (range) s.cursor = range[edge]
-    s.selectionAnchor = null
-    return true
-  }
-
-  get state(): TextEditorState | null {
-    const state = this._state
-    if (
-      state &&
-      this.renderer &&
-      this.paragraphNode &&
-      state.paragraphFontGeneration !== this.renderer.fontGeneration
-    ) {
-      this.rebuildParagraph(this.paragraphNode)
-    }
-    return state
-  }
 
   get isActive(): boolean {
-    return this._state !== null
+    return this.edit !== null
   }
 
-  get nodeId(): string | null {
-    return this._state?.nodeId ?? null
+  /** The edit in progress, its paragraph rebuilt when a font arrived since it was laid out. */
+  get state(): TextEditorState | null {
+    if (this.laidOut && this.renderer?.fontGeneration !== this.laidOut.fontGeneration) {
+      this.layOut(this.laidOut.node)
+    }
+    return this.edit
   }
 
   setRenderer(renderer: SkiaRenderer | null): void {
@@ -106,327 +43,102 @@ export class TextEditor {
   }
 
   start(node: SceneNode): void {
-    this._state = {
+    this.stop()
+    this.edit = {
       nodeId: node.id,
       text: node.text,
       cursor: node.text.length,
       selectionAnchor: null,
-      paragraph: null,
-      paragraphFontGeneration: -1,
-      textDirection: resolveNodeTextDirection(node)
+      paragraph: null
     }
-    this.rebuildParagraph(node)
+    this.layOut(node)
   }
 
-  stop(): { nodeId: string; text: string } | null {
-    if (!this._state) return null
-    const result = { nodeId: this._state.nodeId, text: this._state.text }
-    this._state.paragraph?.delete()
-    this._state = null
-    this.paragraphNode = null
-    return result
+  stop(): void {
+    this.edit?.paragraph?.delete()
+    this.edit = null
+    this.laidOut = null
   }
 
-  rebuildParagraph(node: SceneNode): void {
-    const s = this._state
-    if (!s || !this.renderer) return
-    s.paragraph?.delete()
-    this.paragraphNode = node
-    s.textDirection = resolveNodeTextDirection(node)
-    s.paragraph = this.renderer.buildParagraph({ ...node, text: s.text })
-    s.paragraphFontGeneration = this.renderer.fontGeneration
+  /** Types `text` over the selection, or at the cursor. */
+  insert(text: string, node: SceneNode): void {
+    const { edit } = this
+    if (!edit) return
+    const [start, end] = selectedRange(edit)
+    this.replace(edit, start, end, text, node)
   }
 
-  hasSelection(): boolean {
-    const s = this._state
-    return s !== null && s.selectionAnchor !== null && s.selectionAnchor !== s.cursor
-  }
-
-  /** Character index of the caret, or null when not editing. */
-  get caretIndex(): number | null {
-    return this._state?.cursor ?? null
-  }
-
-  getSelectionRange(): [number, number] | null {
-    const s = this._state
-    if (!s || s.selectionAnchor === null || s.selectionAnchor === s.cursor) return null
-    const lo = Math.min(s.cursor, s.selectionAnchor)
-    const hi = Math.max(s.cursor, s.selectionAnchor)
-    return [lo, hi]
-  }
-
-  getSelectedText(): string {
-    const range = this.getSelectionRange()
-    if (!range || !this._state) return ''
-    return this._state.text.slice(range[0], range[1])
+  /** Deletes the selection, or the character before the cursor. */
+  backspace(node: SceneNode): void {
+    const { edit } = this
+    if (!edit) return
+    const [start, end] = selectedRange(edit)
+    this.replace(edit, start === end ? Math.max(0, start - 1) : start, end, '', node)
   }
 
   selectAll(): void {
-    const s = this._state
-    if (!s) return
-    s.selectionAnchor = 0
-    s.cursor = s.text.length
+    if (this.edit) select(this.edit, 0, this.edit.text.length)
   }
 
-  selectWord(pos: number): void {
-    const s = this._state
-    if (!s) return
-    const text = s.text
-    let start = pos
-    let end = pos
-    while (start > 0 && !isWordBoundary(text[start - 1])) start--
-    while (end < text.length && !isWordBoundary(text[end])) end++
-    s.selectionAnchor = start
-    s.cursor = end
-  }
-
+  /** Puts the cursor at a point of the layer, or drags the selection there with `extend`. */
   setCursorAt(x: number, y: number, extend = false): void {
-    const s = this._state
-    if (!s?.paragraph) return
-    const pos = s.paragraph.getGlyphPositionAtCoordinate(x, this.paragraphY(y)).pos
-    if (extend) {
-      if (s.selectionAnchor === null) s.selectionAnchor = s.cursor
-    } else {
-      s.selectionAnchor = null
-    }
-    s.cursor = pos
-  }
-
-  selectLine(pos: number): void {
-    const s = this._state
-    if (!s?.paragraph) return
-    const lineNum = s.paragraph.getLineNumberAt(pos)
-    if (lineNum < 0) return
-    const metrics = s.paragraph.getLineMetricsAt(lineNum)
-    if (!metrics) return
-    s.selectionAnchor = metrics.startIndex
-    s.cursor = metrics.endExcludingWhitespaces
+    const { edit } = this
+    const position = this.characterAt(x, y)
+    if (!edit || position === null) return
+    select(edit, extend ? (edit.selectionAnchor ?? edit.cursor) : null, position)
   }
 
   selectWordAt(x: number, y: number): void {
-    const s = this._state
-    if (!s?.paragraph) return
-    const pos = s.paragraph.getGlyphPositionAtCoordinate(x, this.paragraphY(y)).pos
-    this.selectWord(pos)
+    const { edit } = this
+    const position = this.characterAt(x, y)
+    if (!edit || position === null) return
+    let start = position
+    while (start > 0 && !WORD_SEPARATOR.test(edit.text[start - 1])) start--
+    const length = edit.text.slice(position).search(WORD_SEPARATOR)
+    select(edit, start, length < 0 ? edit.text.length : position + length)
   }
 
-  selectLineAt(x: number, y: number): void {
-    const s = this._state
-    if (!s?.paragraph) return
-    const pos = s.paragraph.getGlyphPositionAtCoordinate(x, this.paragraphY(y)).pos
-    this.selectLine(pos)
-  }
-
-  insert(text: string, node: SceneNode): void {
-    const s = this._state
-    if (!s) return
-    const range = this.getSelectionRange() ?? [s.cursor, s.cursor]
-    this.replaceRange(range[0], range[1], text)
-    this.rebuildParagraph(node)
-  }
-
-  backspace(node: SceneNode): void {
-    const s = this._state
-    if (!s) return
-    const range = this.getSelectionRange() ?? (s.cursor > 0 ? [s.cursor - 1, s.cursor] : null)
-    if (range) this.replaceRange(range[0], range[1], '')
-    this.rebuildParagraph(node)
-  }
-
-  delete(node: SceneNode): void {
-    const s = this._state
-    if (!s) return
-    const range =
-      this.getSelectionRange() ?? (s.cursor < s.text.length ? [s.cursor, s.cursor + 1] : null)
-    if (range) this.replaceRange(range[0], range[1], '')
-    this.rebuildParagraph(node)
-  }
-
-  private moveHorizontal(extend: boolean, visualDirection: 'left' | 'right'): void {
-    const s = this._state
-    if (!s) return
-    if (!extend && this.collapseSelectionTo(visualDirection === 'left' ? 0 : 1)) return
-    this.prepareMove(extend)
-    const movesForward = (visualDirection === 'left') === (s.textDirection === 'RTL')
-    const step = movesForward ? 1 : -1
-    const next = s.cursor + step
-    if (next >= 0 && next <= s.text.length) s.cursor = next
-  }
-
-  moveLeft(extend = false): void {
-    this.moveHorizontal(extend, 'left')
-  }
-
-  moveRight(extend = false): void {
-    this.moveHorizontal(extend, 'right')
-  }
-
-  private moveVertical(extend: boolean, edge: 'up' | 'down'): void {
-    const s = this._state
-    if (!s?.paragraph) return
-    this.prepareMove(extend)
-    const caret = this.getCaretRect()
-    if (!caret) return
-    const fontSize = s.paragraph.getLineMetrics()[0]?.height ?? 14
-    const y = edge === 'up' ? caret.y0 - fontSize / 2 : caret.y1 + fontSize / 2
-    s.cursor = s.paragraph.getGlyphPositionAtCoordinate(caret.x, this.paragraphY(y)).pos
-  }
-
-  moveUp(extend = false): void {
-    this.moveVertical(extend, 'up')
-  }
-
-  moveDown(extend = false): void {
-    this.moveVertical(extend, 'down')
-  }
-
-  private moveToLineEdge(extend: boolean, edge: 'start' | 'end'): void {
-    const s = this._state
-    if (!s?.paragraph) return
-    this.prepareMove(extend)
-    const metrics = this.currentLineMetrics()
-    if (!metrics) return
-    const isRTLStart = s.textDirection === 'RTL' && edge === 'start'
-    const isLTREnd = s.textDirection !== 'RTL' && edge === 'end'
-    s.cursor = isRTLStart || isLTREnd ? metrics.endExcludingWhitespaces : metrics.startIndex
-  }
-
-  moveToLineStart(extend = false): void {
-    this.moveToLineEdge(extend, 'start')
-  }
-
-  moveToLineEnd(extend = false): void {
-    this.moveToLineEdge(extend, 'end')
-  }
-
-  private moveWord(extend: boolean, direction: 'left' | 'right'): void {
-    const s = this.prepareMove(extend)
-    if (!s) return
-    const movingLeft = direction === 'left'
-    let pos = this.skipWordBoundaryRun(s.text, s.cursor, movingLeft)
-    pos = this.skipWordInteriorRun(s.text, pos, movingLeft)
-    s.cursor = pos
-  }
-
-  private skipWordBoundaryRun(text: string, start: number, movingLeft: boolean): number {
-    return this.advanceWhile(text, start, movingLeft, (boundary) => movingLeft === boundary)
-  }
-
-  private skipWordInteriorRun(text: string, start: number, movingLeft: boolean): number {
-    return this.advanceWhile(text, start, movingLeft, (boundary) => movingLeft !== boundary)
-  }
-
-  private advanceWhile(
-    text: string,
+  private replace(
+    edit: TextEditorState,
     start: number,
-    movingLeft: boolean,
-    shouldMove: (isBoundary: boolean) => boolean
-  ): number {
-    let pos = start
-    const step = movingLeft ? -1 : 1
-    while (movingLeft ? pos > 0 : pos < text.length) {
-      const char = movingLeft ? text[pos - 1] : text[pos]
-      if (!shouldMove(isWordBoundary(char))) break
-      pos += step
-    }
-    return pos
+    end: number,
+    text: string,
+    node: SceneNode
+  ): void {
+    edit.text = `${edit.text.slice(0, start)}${text}${edit.text.slice(end)}`
+    select(edit, null, start + text.length)
+    this.layOut(node)
   }
 
-  moveWordLeft(extend = false): void {
-    this.moveWord(extend, 'left')
+  private layOut(node: SceneNode): void {
+    const { edit, renderer } = this
+    if (!edit || !renderer) return
+    edit.paragraph?.delete()
+    edit.paragraph = renderer.buildParagraph({ ...node, text: edit.text })
+    this.laidOut = { node, fontGeneration: renderer.fontGeneration }
   }
 
-  moveWordRight(extend = false): void {
-    this.moveWord(extend, 'right')
+  private characterAt(x: number, y: number): number | null {
+    const paragraph = this.edit?.paragraph
+    if (!paragraph) return null
+    return paragraph.getGlyphPositionAtCoordinate(x, y - this.textTop(paragraph)).pos
   }
 
-  /**
-   * The caret of empty text. CanvasKit lays out no line for an empty paragraph, so a line
-   * holding one space gives the caret's height, and the alignment its place.
-   */
-  private emptyCaret(paragraph: Paragraph): TextCaret | null {
-    const node = this.paragraphNode
-    const line = paragraph.getLineMetrics().at(0)
-    if (line) {
-      const offsetY = this.paragraphVerticalOffset()
-      return { x: line.left, y0: offsetY, y1: offsetY + line.height }
-    }
-    if (!node || !this.renderer) return null
-    const probe = this.renderer.buildParagraph({ ...node, text: ' ' })
-    const height = probe.getLineMetrics()[0]?.height ?? probe.getHeight()
-    probe.delete()
-    const available = Math.max(0, node.height - height)
-    let offsetY = 0
-    if (node.textAlignVertical === 'CENTER') offsetY = available / 2
-    if (node.textAlignVertical === 'BOTTOM') offsetY = available
-    let x = 0
-    if (node.textAlignHorizontal === 'CENTER') x = node.width / 2
-    if (node.textAlignHorizontal === 'RIGHT') x = node.width
-    return { x, y0: offsetY, y1: offsetY + height }
-  }
-
-  getCaretRect(): TextCaret | null {
-    const s = this._state
-    if (!s?.paragraph) return null
-
-    const text = s.text
-    const cursor = s.cursor
-
-    if (text.length === 0) return this.emptyCaret(s.paragraph)
-
-    let lo: number
-    let hi: number
-    let useRight = false
-
-    if (cursor === 0) {
-      lo = 0
-      hi = 1
-      useRight = s.textDirection === 'RTL'
-    } else if (cursor >= text.length) {
-      lo = text.length - 1
-      hi = text.length
-      useRight = s.textDirection !== 'RTL'
-    } else {
-      lo = cursor
-      hi = cursor + 1
-    }
-
-    const rects = s.paragraph.getRectsForRange(
-      lo,
-      hi,
-      this.ck.RectHeightStyle.Max,
-      this.ck.RectWidthStyle.Tight
-    )
-    if (rects.length === 0) return null
-    const [left, top, right, bottom] = rects[0].rect
-    const offsetY = this.paragraphVerticalOffset()
-    return {
-      x: useRight ? right : left,
-      y0: top + offsetY,
-      y1: bottom + offsetY
-    }
-  }
-
-  getSelectionRects(): Rect[] {
-    const s = this._state
-    if (!s?.paragraph) return []
-    const range = this.getSelectionRange()
-    if (!range) return []
-
-    const rects = s.paragraph.getRectsForRange(
-      range[0],
-      range[1],
-      this.ck.RectHeightStyle.Max,
-      this.ck.RectWidthStyle.Tight
-    )
-    const offsetY = this.paragraphVerticalOffset()
-    return rects.map((r) => {
-      const [left, top, right, bottom] = r.rect
-      return { x: left, y: top + offsetY, width: right - left, height: bottom - top }
-    })
+  /** How far the vertical alignment pushes the text down its box. */
+  private textTop(paragraph: Paragraph): number {
+    const node = this.laidOut?.node
+    if (!node || node.textAlignVertical === 'TOP') return 0
+    const room = Math.max(0, node.height - paragraph.getHeight())
+    return node.textAlignVertical === 'BOTTOM' ? room : room / 2
   }
 }
 
-function isWordBoundary(ch: string): boolean {
-  return /\s|[.,;:!?()[\]{}"'`<>/\\|@#$%^&*~+=\-_]/.test(ch)
+function select(edit: TextEditorState, anchor: number | null, cursor: number): void {
+  edit.selectionAnchor = anchor
+  edit.cursor = cursor
+}
+
+function selectedRange({ cursor, selectionAnchor }: TextEditorState): [start: number, end: number] {
+  const anchor = selectionAnchor ?? cursor
+  return [Math.min(anchor, cursor), Math.max(anchor, cursor)]
 }

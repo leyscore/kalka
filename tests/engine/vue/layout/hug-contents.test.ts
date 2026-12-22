@@ -2,11 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-import {
-  axisSizingForNode,
-  axisSizingPatchForNode,
-  sizingOptionsForNode
-} from '#vue/controls/layout/helpers'
+import { axisSizing, axisSizingChanges, sizingChoices } from '#vue/controls/layout/sizing'
 
 function setup(parentMode: SceneNode['layoutMode'], child: Partial<SceneNode> = {}) {
   const graph = new SceneGraph()
@@ -21,7 +17,7 @@ function setup(parentMode: SceneNode['layoutMode'], child: Partial<SceneNode> = 
 }
 
 function options(graph: SceneGraph, node: SceneNode) {
-  return sizingOptionsForNode(graph, node).map((option) => option.value)
+  return sizingChoices(graph, node)
 }
 
 describe('layout sizing controls', () => {
@@ -42,8 +38,8 @@ describe('layout sizing controls', () => {
   test('fill is stored on the child per axis, as grow along the parent and stretch across it', () => {
     const { graph, node } = setup('HORIZONTAL')
 
-    expect(axisSizingPatchForNode(graph, node, 'width', 'FILL')).toEqual({ layoutGrow: 1 })
-    expect(axisSizingPatchForNode(graph, node, 'height', 'FILL')).toEqual({
+    expect(axisSizingChanges(graph, node, 'width', 'FILL')).toEqual({ layoutGrow: 1 })
+    expect(axisSizingChanges(graph, node, 'height', 'FILL')).toEqual({
       layoutAlignSelf: 'STRETCH'
     })
   })
@@ -51,9 +47,9 @@ describe('layout sizing controls', () => {
   test('grid cells fill their width by grow and their height by stretch', () => {
     const { graph, node } = setup('GRID', { layoutAlignSelf: 'STRETCH' })
 
-    expect(axisSizingForNode(graph, node, 'width')).toBe('FIXED')
-    expect(axisSizingForNode(graph, node, 'height')).toBe('FILL')
-    expect(axisSizingPatchForNode(graph, node, 'width', 'FILL')).toEqual({ layoutGrow: 1 })
+    expect(axisSizing(graph, node, 'width')).toBe('FIXED')
+    expect(axisSizing(graph, node, 'height')).toBe('FILL')
+    expect(axisSizingChanges(graph, node, 'width', 'FILL')).toEqual({ layoutGrow: 1 })
   })
 
   test('editing a filled and hugged stack switches only that axis to fixed', () => {
@@ -64,10 +60,10 @@ describe('layout sizing controls', () => {
       layoutGrow: 1
     })
 
-    expect(axisSizingForNode(graph, node, 'width')).toBe('FILL')
-    expect(axisSizingForNode(graph, node, 'height')).toBe('HUG')
-    expect(axisSizingPatchForNode(graph, node, 'width', 'FIXED')).toEqual({ layoutGrow: 0 })
-    expect(axisSizingPatchForNode(graph, node, 'height', 'FIXED')).toEqual({
+    expect(axisSizing(graph, node, 'width')).toBe('FILL')
+    expect(axisSizing(graph, node, 'height')).toBe('HUG')
+    expect(axisSizingChanges(graph, node, 'width', 'FIXED')).toEqual({ layoutGrow: 0 })
+    expect(axisSizingChanges(graph, node, 'height', 'FIXED')).toEqual({
       primaryAxisSizing: 'FIXED'
     })
   })
@@ -78,7 +74,7 @@ describe('layout sizing controls', () => {
       layoutAlignSelf: 'STRETCH'
     })
 
-    expect(axisSizingPatchForNode(graph, node, 'width', 'HUG')).toEqual({
+    expect(axisSizingChanges(graph, node, 'width', 'HUG')).toEqual({
       layoutAlignSelf: 'AUTO',
       primaryAxisSizing: 'HUG'
     })

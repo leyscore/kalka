@@ -1,38 +1,39 @@
 import {
   createUnifont,
   providers,
+  type FontFaceData,
   type GoogleFamilyOptions,
   type RemoteFontSource,
   type ResolveFontOptions,
   type Unifont
 } from 'unifont'
 
-import type { WebFontProviderId } from '#core/text/web-fonts'
+import type { WebFontProviderId } from './settings'
 
-export type WebFontProvider =
-  | ReturnType<typeof providers.google>
-  | ReturnType<typeof providers.fontsource>
-  | ReturnType<typeof providers.bunny>
-  | ReturnType<typeof providers.fontshare>
+const SERVICES = {
+  google: () => providers.google(),
+  fontsource: () => providers.fontsource(),
+  bunny: () => providers.bunny(),
+  fontshare: () => providers.fontshare()
+} satisfies Record<WebFontProviderId, unknown>
+
+type WebFontProvider = ReturnType<(typeof SERVICES)[WebFontProviderId]>
+
+/** A client that lists and finds the fonts of one service. */
 export type WebUnifont = Unifont<[WebFontProvider]>
+
 export type WebFontResolveOptions = Pick<
   ResolveFontOptions<{ google?: GoogleFamilyOptions }>,
   'weights' | 'styles' | 'formats' | 'subsets' | 'options'
 >
 
-export const providerFactories = {
-  google: providers.google,
-  fontsource: providers.fontsource,
-  bunny: providers.bunny,
-  fontshare: providers.fontshare
-} satisfies Record<WebFontProviderId, () => WebFontProvider>
-
-export async function createProviderUnifont(provider: WebFontProviderId): Promise<WebUnifont> {
-  return createUnifont([providerFactories[provider]()], { throwOnError: false })
+export function createProviderUnifont(provider: WebFontProviderId): Promise<WebUnifont> {
+  return createUnifont([SERVICES[provider]()], { throwOnError: false })
 }
 
+/** Whether a source is a file to download, not a font the reader may have installed. */
 export function isRemoteFontSource(
-  source: RemoteFontSource | { name: string }
+  source: FontFaceData['src'][number]
 ): source is RemoteFontSource {
   return 'url' in source
 }

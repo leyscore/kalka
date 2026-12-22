@@ -3,11 +3,7 @@ import type { SceneNode } from '@kalka/scene-graph'
 
 import { weightToStyle } from '#core/text/fonts'
 import { getGlyphOutlineMetricsSync } from '#core/text/opentype'
-import {
-  calibratePathTextLayout,
-  getTextPathData,
-  layoutPathTextFromAdvances
-} from '#core/text/path'
+import { calibratePathTextLayout, layoutPathTextFromAdvances } from '#core/text/path'
 
 /**
  * Re-flow imported path text when its characters change: rebuild glyph
@@ -27,7 +23,7 @@ export function pathTextEditChanges(
     return node.textPathBox ? { derivedTextGlyphs: null, strokeGeometry: [] } : {}
   }
   if (!node.textPathBox || !node.derivedTextGlyphs?.length) return {}
-  const data = getTextPathData(node)
+  const data = node.textPathData
   if (!data) return {}
 
   // Prefer pending typography from the same update batch over the pre-update

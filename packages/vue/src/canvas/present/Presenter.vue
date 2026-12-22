@@ -141,6 +141,18 @@ onBeforeUnmount(() => {
 
 defineExpose(presentTargets(screens, () => scale.value))
 
+/** What a frame is drawn with, whether it is the screen, the one leaving or an overlay. */
+function frameProps(rootId: string) {
+  return {
+    rootId,
+    revision,
+    variants: present.value.variants[rootId],
+    variables: present.value.variables,
+    persona,
+    width: persona === 'mobile' ? box.value.width : undefined
+  }
+}
+
 function overlayStyle(overlay: (typeof overlays.value)[number]) {
   const trigger = overlay.triggerId
     ? instances.get(screen.value.key)?.elementOf(overlay.triggerId)
@@ -211,24 +223,14 @@ function overlayBackground(frameId: string): string {
                   v-if="leaving"
                   :key="leaving.shown.key"
                   :ref="(value) => register(leaving?.shown.key ?? '', value)"
-                  :root-id="leaving.shown.rootId"
-                  :revision="revision"
-                  :variants="present.variants[leaving.shown.rootId]"
-                  :variables="present.variables"
-                  :persona="persona"
-                  :width="persona === 'mobile' ? box.width : undefined"
+                  v-bind="frameProps(leaving.shown.rootId)"
                   class="absolute top-0 left-0"
                   :style="{ zIndex: leaving.onTop ? 2 : 0 }"
                 />
                 <PresentScreen
                   :key="screen.key"
                   :ref="(value) => register(screen.key, value)"
-                  :root-id="screen.rootId"
-                  :revision="revision"
-                  :variants="present.variants[screen.rootId]"
-                  :variables="present.variables"
-                  :persona="persona"
-                  :width="persona === 'mobile' ? box.width : undefined"
+                  v-bind="frameProps(screen.rootId)"
                   class="absolute top-0 left-0"
                   :style="{ zIndex: 1 }"
                   @media="onMedia(screen.key, $event)"
@@ -244,12 +246,7 @@ function overlayBackground(frameId: string): string {
               >
                 <PresentScreen
                   :ref="(value) => register(overlay.key, value)"
-                  :root-id="overlay.frameId"
-                  :revision="revision"
-                  :variants="present.variants[overlay.frameId]"
-                  :variables="present.variables"
-                  :persona="persona"
-                  :width="persona === 'mobile' ? box.width : undefined"
+                  v-bind="frameProps(overlay.frameId)"
                   class="absolute"
                   :style="overlayStyle(overlay)"
                   @media="onMedia(overlay.key, $event)"

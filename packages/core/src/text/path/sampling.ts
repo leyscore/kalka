@@ -3,97 +3,95 @@ import { svgPathProperties } from 'svg-path-properties'
 import type { TextPathData } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
-type PathProperties = InstanceType<typeof svgPathProperties>
-
+/** The curve a text runs along, in its layer's coordinates, with points sampled at even steps. */
 export interface SampledPath {
-  properties: PathProperties
+  properties: InstanceType<typeof svgPathProperties>
   xs: Float64Array
   ys: Float64Array
-  /** Arc lengths corresponding to the sampled points. */
-  cum: Float64Array
   length: number
+  /** Whether the curve ends where it starts, so that a text may run past its end. */
   closed: boolean
 }
 
+/** A point of a curve, `s` along it, with the unit vector the curve goes in there. */
 export interface PathPoint {
   x: number
   y: number
-  /** Unit tangent along increasing arc length. */
   tx: number
   ty: number
   s: number
 }
 
-function svgPath(data: TextPathData, box: Rect): string | null {
-  if (!(data.normalizedSize.x > 0) || !(data.normalizedSize.y > 0)) return null
-  const sx = box.width / data.normalizedSize.x
-  const sy = box.height / data.normalizedSize.y
+/** The curve as SVG path data, its network stretched from its own size into `box`. */
+function pathData({ network, normalizedSize }: TextPathData, box: Rect): string | null {
+  if (!(normalizedSize.x > 0 && normalizedSize.y > 0)) return null
+  const scaleX = box.width / normalizedSize.x
+  const scaleY = box.height / normalizedSize.y
+  const at = (x: number, y: number) => `${box.x + x * scaleX} ${box.y + y * scaleY}`
+
   const commands: string[] = []
-  let previousEnd: number | null = null
-
-  for (const segment of data.network.segments) {
-    const start = data.network.vertices.at(segment.start)
-    const end = data.network.vertices.at(segment.end)
-    if (!start || !end) return null
-    const startX = box.x + start.x * sx
-    const startY = box.y + start.y * sy
-    if (previousEnd !== segment.start) commands.push(`M${startX} ${startY}`)
-    commands.push(
-      `C${box.x + (start.x + segment.tangentStart.x) * sx} ${box.y + (start.y + segment.tangentStart.y) * sy} ` +
-        `${box.x + (end.x + segment.tangentEnd.x) * sx} ${box.y + (end.y + segment.tangentEnd.y) * sy} ` +
-        `${box.x + end.x * sx} ${box.y + end.y * sy}`
-    )
-    previousEnd = segment.end
+  let pen: number | undefined
+  for (const { start, end, tangentStart, tangentEnd } of network.segments) {
+    const from = network.vertices.at(start)
+    const to = network.vertices.at(end)
+    if (!from || !to) return null
+    if (pen !== start) commands.push(`M${at(from.x, from.y)}`)
+    const leaving = at(from.x + tangentStart.x, from.y + tangentStart.y)
+    const arriving = at(to.x + tangentEnd.x, to.y + tangentEnd.y)
+    commands.push(`C${leaving} ${arriving} ${at(to.x, to.y)}`)
+    pen = end
   }
-
   return commands.length > 0 ? commands.join(' ') : null
 }
 
-/** Build headless SVG path metrics for the vector network mapped into `box`. */
+/** How many steps to sample a curve in: two for each unit of its length, within bounds. */
+function sampleSteps(length: number): number {
+  return Math.min(Math.max(Math.ceil(length * 2), 64), 2048)
+}
+
+/** The curve of `data` in `box`, or null when it has no length to set a text on. */
 export function sampleTextPath(data: TextPathData, box: Rect): SampledPath | null {
-  const source = svgPath(data, box)
-  if (!source) return null
-  const properties = new svgPathProperties(source)
+  const commands = pathData(data, box)
+  if (commands === null) return null
+  const properties = new svgPathProperties(commands)
   const length = properties.getTotalLength()
-  if (!(length > 0) || !Number.isFinite(length)) return null
-  const start = properties.getPointAtLength(0)
-  const end = properties.getPointAtLength(length)
-  const closed = Math.hypot(end.x - start.x, end.y - start.y) < length / 1024 + 1e-6
-  const sampleCount = Math.max(64, Math.min(2048, Math.ceil(length * 2)))
-  const xs = new Float64Array(sampleCount + 1)
-  const ys = new Float64Array(sampleCount + 1)
-  const cum = new Float64Array(sampleCount + 1)
-  for (let index = 0; index <= sampleCount; index++) {
-    const distance = (length * index) / sampleCount
-    const point = properties.getPointAtLength(distance)
-    xs[index] = point.x
-    ys[index] = point.y
-    cum[index] = distance
+  if (!(length > 0 && Number.isFinite(length))) return null
+
+  const steps = sampleSteps(length)
+  const xs = new Float64Array(steps + 1)
+  const ys = new Float64Array(steps + 1)
+  for (let step = 0; step <= steps; step++) {
+    const { x, y } = properties.getPointAtLength((length * step) / steps)
+    xs[step] = x
+    ys[step] = y
   }
-  return { properties, xs, ys, cum, length, closed }
+  const gap = Math.hypot(xs[steps] - xs[0], ys[steps] - ys[0])
+  return { properties, xs, ys, length, closed: gap < length / 1024 + 1e-6 }
 }
 
-/** Node-local point and unit tangent at absolute arc length `sIn`. */
-export function pointAtArc(path: SampledPath, sIn: number): PathPoint {
-  let s = sIn
-  if (path.closed) s = ((s % path.length) + path.length) % path.length
-  else s = Math.min(Math.max(s, 0), path.length)
-  const point = path.properties.getPropertiesAtLength(s)
-  return { x: point.x, y: point.y, tx: point.tangentX, ty: point.tangentY, s }
+/** The point `distance` along a curve: round again on a closed one, at an end past an open one. */
+export function pointAtArc(
+  { properties, length, closed }: SampledPath,
+  distance: number
+): PathPoint {
+  const s = closed
+    ? ((distance % length) + length) % length
+    : Math.min(Math.max(distance, 0), length)
+  const { x, y, tangentX, tangentY } = properties.getPropertiesAtLength(s)
+  return { x, y, tx: tangentX, ty: tangentY, s }
 }
 
-/** Closest sampled/refined path point, used to calibrate imported glyph baselines. */
-export function nearestArcPoint(path: SampledPath, px: number, py: number): PathPoint {
-  let best = 0
-  let bestD = Infinity
-  for (let index = 0; index < path.xs.length; index++) {
-    const d = (path.xs[index] - px) ** 2 + (path.ys[index] - py) ** 2
-    if (d < bestD) {
-      bestD = d
-      best = index
-    }
+/** The point of a curve nearest to (`x`, `y`): the nearest sample, moved along its tangent. */
+export function nearestArcPoint(path: SampledPath, x: number, y: number): PathPoint {
+  const { xs, ys, length } = path
+  let nearest = 0
+  let least = Infinity
+  for (let index = 0; index < xs.length; index++) {
+    const squared = (xs[index] - x) ** 2 + (ys[index] - y) ** 2
+    if (squared >= least) continue
+    least = squared
+    nearest = index
   }
-  const point = pointAtArc(path, path.cum[best])
-  const along = (px - point.x) * point.tx + (py - point.y) * point.ty
-  return pointAtArc(path, point.s + along)
+  const sample = pointAtArc(path, (length * nearest) / (xs.length - 1))
+  return pointAtArc(path, sample.s + (x - sample.x) * sample.tx + (y - sample.y) * sample.ty)
 }

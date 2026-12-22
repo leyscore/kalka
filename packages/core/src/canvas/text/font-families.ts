@@ -4,7 +4,7 @@ import { DEFAULT_INTER_VERSION, type InterVersion } from '@kalka/scene-graph'
 
 import { ResourceCache } from '#core/cache/resource'
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
-import { fontManager, weightToStyle } from '#core/text/fonts'
+import { fontManager } from '#core/text/fonts'
 import { fontFamilyKey } from '#core/text/inter'
 
 const MAX_FAMILY_LISTS = 256
@@ -35,18 +35,12 @@ export function loadedFontFallbacks(
 /** The families text in `family` tries in order, under the names the renderer knows them by. */
 export function resolveParagraphFontFamilies(
   family: string,
-  style: string,
   { inter, arabic, cjk, symbols }: FontFallbacks = loadedFontFallbacks()
 ): string[] {
   const scripts = [...arabic, ...cjk, ...symbols]
   // Inter 4 stays last before the script fallbacks: it is always loaded, so a glyph the
   // document's Inter 3.19 lacks, or a style of it not loaded yet, still draws.
-  const families = uniq([
-    fontManager.renderFamily(family, style),
-    inter,
-    DEFAULT_FONT_FAMILY,
-    ...scripts.map((script) => fontManager.renderFamily(script, 'Regular'))
-  ])
+  const families = uniq([family, inter, DEFAULT_FONT_FAMILY, ...scripts])
   const key = families.join('\0')
   const known = familyLists.peek(key)
   if (known) return known
@@ -57,10 +51,6 @@ export function resolveParagraphFontFamilies(
 /** Resolves the families of each run of one paragraph, reading the fallbacks only once. */
 export function paragraphFontFamilyResolver(interVersion: InterVersion = DEFAULT_INTER_VERSION) {
   const fallbacks = loadedFontFallbacks(interVersion)
-  return (family: string, weight: number, italic = false) =>
-    resolveParagraphFontFamilies(
-      fontFamilyKey(family, interVersion),
-      weightToStyle(weight, italic),
-      fallbacks
-    )
+  return (family: string) =>
+    resolveParagraphFontFamilies(fontFamilyKey(family, interVersion), fallbacks)
 }
