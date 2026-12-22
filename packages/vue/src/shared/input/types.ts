@@ -3,19 +3,10 @@ import type { Effect, PrototypeReaction, SceneNode, StrokeWidthPoint } from '@ka
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 import type { ResizeSnapshot } from '@kalka/scene-graph/resize'
 
+import type { CornerPosition, CornerRadii } from '#vue/shared/corners'
 import type { AutoLayoutValueField } from '#vue/shared/input/auto-layout-hover'
 
 export type HandlePosition = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
-
-export type CornerPosition = 'nw' | 'ne' | 'se' | 'sw'
-
-export type CornerKey =
-  | 'topLeftRadius'
-  | 'topRightRadius'
-  | 'bottomRightRadius'
-  | 'bottomLeftRadius'
-
-export type CornerRadii = Pick<SceneNode, CornerKey | 'cornerRadius' | 'independentCorners'>
 
 /** A padding or the gap of an auto layout frame dragged on the canvas, as Figma's handles are. */
 export interface DragAutoLayoutValue {
