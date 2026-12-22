@@ -7,10 +7,7 @@ import { ownsComponentTree } from './place'
 import type { BindVariableFix, LintFix, LintMessage } from './types'
 
 /** A fix for the layer it was reported on. A `LintMessage` with a `fix` is one. */
-export interface LintFixRequest {
-  nodeId: string
-  fix: LintFix
-}
+export type LintFixRequest = Required<Pick<LintMessage, 'nodeId' | 'fix'>>
 
 /**
  * How fixes write to a document. The editor passes actions that can be undone; code without an

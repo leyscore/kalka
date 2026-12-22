@@ -18,8 +18,7 @@ export { weightToFigmaStyle } from '@kalka/scene-graph'
  */
 export function chooseLocalFontMatch<T extends FontFamilyStyle>(
   fonts: T[],
-  family: string,
-  style?: string
+  { family, style }: { family: string; style?: string }
 ): T | undefined {
   const wanted = parseFontStyle(style)
   for (const name of new Set([family, normalizeFontFamily(family)])) {

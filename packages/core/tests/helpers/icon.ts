@@ -15,7 +15,7 @@ const INK = parseColor('#000000')
 
 /** An icon of the set `test`, drawn from the inside of an SVG with a 24 px view box. */
 const drawn = (body: string, name: string, size: number) =>
-  buildIconData({ body }, 'test', name, BOX, BOX, size)
+  buildIconData({ body, width: BOX, height: BOX }, { prefix: 'test', name }, size)
 
 /** An icon on the first page of a document, looked at as it is now rather than when placed. */
 export class PlacedIcon {

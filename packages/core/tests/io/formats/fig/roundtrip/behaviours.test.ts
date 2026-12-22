@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { add } from '#core-tests/helpers/sketch'
+import { add, variantProperty } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
 import {
@@ -31,13 +31,7 @@ test('a text field still knows its properties once it is saved and opened again'
   ])
   const field = add(graph, 'COMPONENT_SET', 'Field', {
     componentPropertyDefinitions: [
-      {
-        id: 'filled',
-        name: 'Filled',
-        type: 'VARIANT',
-        defaultValue: 'No',
-        variantOptions: ['No', 'Yes']
-      },
+      variantProperty('Filled', ['No', 'Yes'], 'filled'),
       {
         id: 'interaction',
         name: 'Interaction',

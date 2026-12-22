@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 
 import { keepStoredLayout } from '#core-tests/helpers/layout'
+import { stacked } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
 
@@ -22,9 +23,7 @@ function setup() {
   const editor = createEditor()
   const graph = editor.graph
   const frame = graph.createNode('FRAME', editor.state.currentPageId, {
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG',
+    ...stacked('HORIZONTAL'),
     paddingLeft: 16,
     paddingRight: 16,
     paddingTop: 12,

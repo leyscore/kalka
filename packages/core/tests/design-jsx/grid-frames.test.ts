@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { drawn } from '#core-tests/helpers/drawn'
 import { placeOf } from '#core-tests/helpers/laid-out'
+import { paddedBy } from '#core-tests/helpers/sketch'
 
 import { Frame, Rectangle, sceneNodeToJSX } from '@kalka/design-jsx'
 import type { GridTrack } from '@kalka/scene-graph'
@@ -37,10 +38,7 @@ describe('the tracks of a grid', () => {
     const { layer } = await drawn('<Frame w={300} grid columns="1fr 1fr" p={18} />')
     expect(layer).toMatchObject({
       layoutMode: 'GRID',
-      paddingTop: 18,
-      paddingRight: 18,
-      paddingBottom: 18,
-      paddingLeft: 18
+      ...paddedBy(18)
     })
   })
 })

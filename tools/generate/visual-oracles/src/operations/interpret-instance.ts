@@ -88,11 +88,8 @@ export default defineCommand({
       await renderer.loadFonts()
       const fonts = await prepareGraphFonts(graph, [root.id])
       if (!fonts.faithful) throw new Error(`Missing fonts: ${JSON.stringify(fonts)}`)
-      const png = renderNodesToImage(kit, renderer, graph, page.id, [root.id], {
-        scale,
-        format: 'PNG',
-        trimTransparent: false
-      })
+      const drawn = { graph, pageId: page.id, nodeIds: [root.id] }
+      const png = renderNodesToImage(renderer, drawn, { scale, format: 'PNG' })
       if (!png) throw new Error('No rendered image')
       if (JSON.stringify(bounds()) !== interpreted)
         throw new Error('Preparing the render moved the interpreted layers')

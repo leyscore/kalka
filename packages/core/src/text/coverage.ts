@@ -53,7 +53,8 @@ export function textNeededFallbackScripts(node: FontText): FontFallbackScript[] 
   for (const { character, script, guessed, style } of scriptCharacters(node)) {
     const family = style.fontFamily ?? (node.fontFamily || DEFAULT_FONT_FAMILY)
     const { fontWeight = node.fontWeight, italic = node.italic } = style
-    const coverage = fontGlyphCoverageSync(family, weightToStyle(fontWeight, italic), character)
+    const face = { family, style: weightToStyle(fontWeight, italic) }
+    const coverage = fontGlyphCoverageSync(face, character)
     if (coverage === 'missing') (guessed ? guesses : scripts).add(script)
   }
   // One Traditional character says the ones both ways of writing share are Traditional too.

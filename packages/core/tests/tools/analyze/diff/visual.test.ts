@@ -18,8 +18,8 @@ beforeAll(async () => {
 function renderedPair() {
   const { graph, figma, page, menu, logo } = menuDocument()
   figma.rasterCodec = codec
-  figma.exportImage = (ids, options) =>
-    headlessRenderNodes(graph, options.pageId ?? page.id, ids, options)
+  figma.exportImage = (nodeIds, { pageId = page.id, ...image }) =>
+    headlessRenderNodes({ graph, pageId, nodeIds }, image)
   graph.updateNode(logo.id, { x: 60, y: 20, width: 20, fills: solid(0, 0, 1) })
   const copy = graph.cloneTree(menu.id, page.id)
   if (!copy) throw new Error('The menu was not copied')

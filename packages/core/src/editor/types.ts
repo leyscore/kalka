@@ -8,9 +8,11 @@ import type { SkiaRenderer } from '#core/canvas/renderer'
 import type { RotationPreview, ViewportTransform } from '#core/geometry'
 import type { IconProvider } from '#core/icons/provider'
 import type { TextEditor } from '#core/text/editor'
+import type { FontManager } from '#core/text/font/manager'
 import type { FontResolutionEvent, FontResolutionSnapshot } from '#core/text/resolver'
 
-import type { EditorState, NavigationPhase, NavigationState } from './state/types'
+import type { EditorSignals } from './session/signals'
+import type { EditorState, NavigationState } from './state/types'
 import type { ExternalTextEditor } from './text/external'
 
 export type {
@@ -49,18 +51,13 @@ export interface ClipboardImageResolution {
 }
 
 export type FigmaClipboardImageResolver = (
-  fileKey: string,
-  hashes: string[]
+  file: string,
+  imageHashes: string[]
 ) => Promise<ReadonlyMap<string, Uint8Array>>
 
 /** What the app around an editor does for it. */
 interface EditorHost {
-  loadFont: (
-    family: string,
-    style: string,
-    characters?: string,
-    signal?: AbortSignal
-  ) => Promise<ArrayBuffer | null>
+  loadFont: FontManager['loadFont']
   getViewportSize: () => { width: number; height: number }
   /** Where icons are searched and fetched; Iconify unless given. */
   icons: IconProvider
@@ -105,7 +102,7 @@ export interface EditorEvents extends SceneGraphEvents {
 export type EditorEventName = keyof EditorEvents
 
 /** What the editor's commands work with. */
-export interface EditorContext extends EditorHost {
+export interface EditorContext extends EditorHost, EditorSignals {
   /** Read it each time: opening another document replaces it. */
   graph: SceneGraph
   state: EditorState
@@ -117,17 +114,6 @@ export interface EditorContext extends EditorHost {
   getTextEditor: () => TextEditor | null
   getExternalTextEditor: () => ExternalTextEditor | null
 
-  requestRender: () => void
-  /** A document change the canvas does not draw: views and saving follow, nothing is redrawn. */
-  requestRefresh: () => void
-  requestRepaint: () => void
-  /** Returns what ends the edit. */
-  beginInteractiveEdit: () => () => void
-
-  setSelectedIds: (ids: Set<string>) => void
-  setActiveTool: (tool: Tool) => void
-  setNavigationPhase: (phase: NavigationPhase, inputAt?: number) => void
-
   runLayoutForNode: (id: string) => void
   /** Runs an operation, then lays out what it changed, or `fallbackId` when that calls for no layout. */
   runMutationWithLayout: <Result>(
@@ -135,14 +121,5 @@ export interface EditorContext extends EditorHost {
     fallbackId?: string,
     beforeLayout?: (result: Result) => Promise<void> | void
   ) => Promise<Result>
-
-  onEditorEvent: <Name extends EditorEventName>(
-    event: Name,
-    handler: EditorEvents[Name]
-  ) => () => void
-  emitEditorEvent: <Name extends EditorEventName>(
-    event: Name,
-    ...args: Parameters<EditorEvents[Name]>
-  ) => void
   subscribeToGraph: () => void
 }

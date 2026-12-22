@@ -6,7 +6,6 @@ import {
   stylesPageId,
   type SceneGraph,
   type SceneNode,
-  type TokenExpression,
   type Variable,
   type VariableCollection,
   type VariableValue
@@ -21,18 +20,22 @@ import type {
   PlannedCollection,
   PlannedValue,
   PlannedVariable,
-  TokenImportPlan
+  TokenImportPlan,
+  VariableTraits
 } from './plan'
 import type { PlannedStyle } from './plan-styles'
 import { TEXT_STYLE_FIELDS } from './styles'
 
 /** What an import sets on a variable apart from its values; undefined clears a field. */
-export type ImportedTokenFields = Pick<
-  PlannedVariable,
-  'unit' | 'scopes' | 'codeSyntax' | 'hiddenFromPublishing' | 'description'
-> & {
-  /** By mode id. */
-  expressions?: Record<string, TokenExpression>
+export type ImportedTokenFields = VariableTraits & Pick<Variable, 'expressions'>
+
+type NodeChanges = Partial<SceneNode>
+
+/** What an import can say about a mode; what it leaves out stays as it is. */
+export interface ModeChanges {
+  name?: string
+  condition?: string
+  isDefault?: true
 }
 
 /**
@@ -41,25 +44,24 @@ export type ImportedTokenFields = Pick<
  */
 export interface TokenImportTarget {
   graph: SceneGraph
-  addCollection(name: string): VariableCollection
-  addMode(collectionId: string, name: string): string | undefined
-  renameMode(collectionId: string, modeId: string, name: string): void
-  setDefaultMode(collectionId: string, modeId: string): void
-  setModeCondition(collectionId: string, modeId: string, condition: string): void
-  setModeAttribute(collectionId: string, name: string): void
-  addVariable(planned: PlannedVariable, collectionId: string): Variable
-  setValue(variableId: string, modeId: string, value: VariableValue): void
-  setTokenFields(variableId: string, fields: ImportedTokenFields): void
-  addStyle(style: PlannedStyle, fields: Partial<SceneNode>): SceneNode
-  updateNode(nodeId: string, changes: Partial<SceneNode>): void
-  bindVariable(nodeId: string, field: string, variableId: string): void
+  add: {
+    collection(name: string): VariableCollection
+    /** Returns the mode's id, or undefined when it cannot be added. */
+    mode(collectionId: string, name: string): string | undefined
+    variable(planned: PlannedVariable, collectionId: string): Variable
+    style(style: PlannedStyle, fields: NodeChanges): SceneNode
+  }
+  change: {
+    modeAttribute(collectionId: string, name: string): void
+    mode(collectionId: string, modeId: string, changes: ModeChanges): void
+    value(variableId: string, modeId: string, value: VariableValue): void
+    tokenFields(variableId: string, fields: ImportedTokenFields): void
+    node(nodeId: string, changes: NodeChanges): void
+    binding(nodeId: string, field: string, variableId: string): void
+  }
 }
 
-export interface TokenImportResult {
-  collectionIds: string[]
-  variableIds: string[]
-  styleNodeIds: string[]
-}
+export type TokenImportResult = ReturnType<typeof applyTokenImport>
 
 // --- Variables ---
 
@@ -84,19 +86,19 @@ function importModes(
   const modeIds = modes.map((mode) => {
     if (mode.target.kind === 'existing') return mode.target.modeId
     const { name } = mode.target
-    if (!spare) return target.addMode(id, name) ?? ''
+    if (!spare) return target.add.mode(id, name) ?? ''
     const taken = spare
     spare = undefined
-    target.renameMode(id, taken, name)
+    target.change.mode(id, taken, { name })
     return taken
   })
   for (const [index, { condition }] of modes.entries()) {
-    if (condition) target.setModeCondition(id, modeIds[index], condition)
+    if (condition) target.change.mode(id, modeIds[index], { condition })
   }
   if (isNew) {
     const chosen = modes.findIndex(({ isDefault }) => isDefault)
-    if (chosen > 0) target.setDefaultMode(id, modeIds[chosen])
-    if (modeAttribute) target.setModeAttribute(id, modeAttribute)
+    if (chosen > 0) target.change.mode(id, modeIds[chosen], { isDefault: true })
+    if (modeAttribute) target.change.modeAttribute(id, modeAttribute)
   }
   return modeIds
 }
@@ -108,7 +110,7 @@ function importModes(
 function importCollections(target: TokenImportTarget, plan: TokenImportPlan): ImportedCollection[] {
   const collections = plan.collections.map((planned) => {
     const place = planned.target
-    const id = place.kind === 'new' ? target.addCollection(place.name).id : place.collectionId
+    const id = place.kind === 'new' ? target.add.collection(place.name).id : place.collectionId
     return { planned, id }
   })
   const withModes = collections.map(({ planned, id }) => {
@@ -119,7 +121,7 @@ function importCollections(target: TokenImportTarget, plan: TokenImportPlan): Im
     variables: collection.planned.variables.map(
       (variable) =>
         target.graph.variables.get(variable.existingId ?? '') ??
-        target.addVariable(variable, collection.id)
+        target.add.variable(variable, collection.id)
     )
   }))
 }
@@ -153,7 +155,7 @@ function importValues(
     const modeId = modeIds[index]
     const value = planned && valueOf(planned, collections)
     if (!modeId || value === undefined || isEqual(valuesByMode[modeId], value)) continue
-    target.setValue(id, modeId, value)
+    target.change.value(id, modeId, value)
   }
 }
 
@@ -164,13 +166,11 @@ function tokenFields(
   modeIds: readonly string[]
 ): ImportedTokenFields {
   const fields: ImportedTokenFields = {
-    unit: planned.unit,
-    scopes: planned.scopes,
-    codeSyntax: planned.codeSyntax,
+    ...pick(planned, ['unit', 'scopes', 'codeSyntax']),
     hiddenFromPublishing: planned.hiddenFromPublishing ?? false,
     description: planned.description ?? description
   }
-  const expressions: Record<string, TokenExpression> = {}
+  const expressions: NonNullable<Variable['expressions']> = {}
   for (const [index, css] of planned.expressions.entries()) {
     const modeId = modeIds[index]
     const resolved = valuesByMode[modeId]
@@ -185,7 +185,7 @@ function importVariables(target: TokenImportTarget, plan: TokenImportPlan): Impo
     for (const [index, variable] of variables.entries()) {
       const source = planned.variables[index]
       importValues(target, source, variable, modeIds, collections)
-      target.setTokenFields(variable.id, tokenFields(source, variable, modeIds))
+      target.change.tokenFields(variable.id, tokenFields(source, variable, modeIds))
     }
   }
   return collections
@@ -196,7 +196,7 @@ function importVariables(target: TokenImportTarget, plan: TokenImportPlan): Impo
 /** The field a layer names its style of each kind in. */
 const STYLE_REFERENCE = { TEXT: 'textStyleId', EFFECT: 'effectStyleId' } as const
 
-function changesTo(node: SceneNode, fields: Partial<SceneNode>): Partial<SceneNode> {
+function changesTo(node: SceneNode, fields: NodeChanges): NodeChanges {
   return pickBy(fields, (value, field) => !isEqual(node[field], value))
 }
 
@@ -225,7 +225,7 @@ function updateStyleUsers(
   for (const user of users) {
     const changes = changesTo(user, values)
     // A layer whose styled fields change without its reference is detached from the style.
-    if (!isEmptyObject(changes)) target.updateNode(user.id, { ...changes, [reference]: styleId })
+    if (!isEmptyObject(changes)) target.change.node(user.id, { ...changes, [reference]: styleId })
   }
 }
 
@@ -236,14 +236,14 @@ function importStyle(
 ): string {
   const { kind, name, fields, bindings, existingNodeId } = style
   const existing = existingNodeId ? target.graph.getNode(existingNodeId) : undefined
-  const node = existing ?? target.addStyle(style, { ...fields, name })
+  const node = existing ?? target.add.style(style, { ...fields, name })
   const changes = existing ? changesTo(existing, fields) : {}
   const isChanged = !isEmptyObject(changes)
-  if (isChanged) target.updateNode(node.id, changes)
+  if (isChanged) target.change.node(node.id, changes)
   for (const [field, alias] of Object.entries(bindings)) {
     const variableId = aliasedId(alias, collections)
     const isBound = node.boundVariables[field] === variableId
-    if (variableId && !isBound) target.bindVariable(node.id, field, variableId)
+    if (variableId && !isBound) target.change.binding(node.id, field, variableId)
   }
   if (isChanged) updateStyleUsers(target, kind, node)
   return node.id
@@ -253,10 +253,7 @@ function importStyle(
  * Makes the changes an import plan describes: collections, modes, variables, their values, and
  * then styles, which variables can set fields of. Nothing is deleted.
  */
-export function applyTokenImport(
-  target: TokenImportTarget,
-  plan: TokenImportPlan
-): TokenImportResult {
+export function applyTokenImport(target: TokenImportTarget, plan: TokenImportPlan) {
   const collections = importVariables(target, plan)
   return {
     collectionIds: collections.map(({ id }) => id),
@@ -266,10 +263,7 @@ export function applyTokenImport(
 }
 
 /** A style's layer as `.fig` files have it: found by its style id, and never listed. */
-export function styleNodeProps(
-  { kind }: PlannedStyle,
-  fields: Partial<SceneNode>
-): Partial<SceneNode> {
+export function styleNodeProps({ kind }: PlannedStyle, fields: NodeChanges): NodeChanges {
   return { ...fields, sharedStyleType: kind, internalOnly: true }
 }
 
@@ -279,73 +273,51 @@ export function styleNodeType({ kind }: PlannedStyle): 'TEXT' | 'RECTANGLE' {
 
 // --- Without an editor ---
 
-/** Changes a graph itself; `changed` collects the variables whose values do. */
-class GraphImportTarget implements TokenImportTarget {
-  readonly changed = new Set<string>()
-
-  constructor(readonly graph: SceneGraph) {}
-
-  addCollection(name: string) {
-    return this.graph.createCollection(name)
-  }
-
-  addMode(collectionId: string, name: string) {
-    return this.graph.createMode(collectionId, name)
-  }
-
-  renameMode(collectionId: string, modeId: string, name: string) {
-    this.graph.renameMode(collectionId, modeId, name)
-  }
-
-  setDefaultMode(collectionId: string, modeId: string) {
-    this.graph.setDefaultMode(collectionId, modeId)
-  }
-
-  setModeCondition(collectionId: string, modeId: string, condition: string) {
-    const modes = this.graph.variableCollections.get(collectionId)?.modes
-    const mode = modes?.find((candidate) => candidate.modeId === modeId)
-    if (mode) mode.condition = condition
-  }
-
-  setModeAttribute(collectionId: string, name: string) {
-    const collection = this.graph.variableCollections.get(collectionId)
-    if (collection) collection.modeAttribute = name
-  }
-
-  addVariable({ name, type }: PlannedVariable, collectionId: string) {
-    return this.graph.createVariable(name, type, collectionId)
-  }
-
-  setValue(variableId: string, modeId: string, value: VariableValue) {
-    const variable = this.graph.variables.get(variableId)
-    if (!variable) return
-    variable.valuesByMode[modeId] = structuredClone(value)
-    this.changed.add(variableId)
-  }
-
-  setTokenFields(variableId: string, fields: ImportedTokenFields) {
-    const variable = this.graph.variables.get(variableId)
-    if (!variable) return
-    for (const [field, value] of Object.entries<unknown>(fields)) {
-      if (value === undefined) Reflect.deleteProperty(variable, field)
-      else Reflect.set(variable, field, structuredClone(value))
+/** Changes a graph itself. `changed` collects the variables whose values do. */
+function graphTarget(graph: SceneGraph, changed: Set<string>): TokenImportTarget {
+  return {
+    graph,
+    add: {
+      collection: (name) => graph.createCollection(name),
+      mode: (collectionId, name) => graph.createMode(collectionId, name),
+      variable: ({ name, type }, collectionId) => graph.createVariable(name, type, collectionId),
+      style(style, fields) {
+        const props = styleNodeProps(style, fields)
+        const node = graph.createNode(styleNodeType(style), stylesPageId(graph), props)
+        const source = { ...node.source, id: `style:${randomHex(12)}` }
+        graph.setNodeFieldsRaw(node.id, { source })
+        return node
+      }
+    },
+    change: {
+      modeAttribute(collectionId, name) {
+        const collection = graph.variableCollections.get(collectionId)
+        if (collection) collection.modeAttribute = name
+      },
+      mode(collectionId, modeId, { name, condition, isDefault }) {
+        if (name !== undefined) graph.renameMode(collectionId, modeId, name)
+        if (isDefault) graph.setDefaultMode(collectionId, modeId)
+        const modes = graph.variableCollections.get(collectionId)?.modes
+        const mode = modes?.find((candidate) => candidate.modeId === modeId)
+        if (mode && condition !== undefined) mode.condition = condition
+      },
+      value(variableId, modeId, value) {
+        const variable = graph.variables.get(variableId)
+        if (!variable) return
+        variable.valuesByMode[modeId] = structuredClone(value)
+        changed.add(variableId)
+      },
+      tokenFields(variableId, fields) {
+        const variable = graph.variables.get(variableId)
+        if (!variable) return
+        for (const [field, value] of Object.entries<unknown>(fields)) {
+          if (value === undefined) Reflect.deleteProperty(variable, field)
+          else Reflect.set(variable, field, structuredClone(value))
+        }
+      },
+      node: (nodeId, changes) => graph.updateNode(nodeId, changes),
+      binding: (nodeId, field, variableId) => graph.bindVariable(nodeId, field, variableId)
     }
-  }
-
-  addStyle(style: PlannedStyle, fields: Partial<SceneNode>) {
-    const props = styleNodeProps(style, fields)
-    const node = this.graph.createNode(styleNodeType(style), stylesPageId(this.graph), props)
-    const source = { ...node.source, id: `style:${randomHex(12)}` }
-    this.graph.setNodeFieldsRaw(node.id, { source })
-    return node
-  }
-
-  updateNode(nodeId: string, changes: Partial<SceneNode>) {
-    this.graph.updateNode(nodeId, changes)
-  }
-
-  bindVariable(nodeId: string, field: string, variableId: string) {
-    this.graph.bindVariable(nodeId, field, variableId)
   }
 }
 
@@ -354,9 +326,8 @@ class GraphImportTarget implements TokenImportTarget {
  * a variable whose value changed are laid out again.
  */
 export function importTokensIntoGraph(graph: SceneGraph, plan: TokenImportPlan): TokenImportResult {
-  const target = new GraphImportTarget(graph)
-  const result = applyTokenImport(target, plan)
-  const { changed: variables } = target
+  const variables = new Set<string>()
+  const result = applyTokenImport(graphTarget(graph, variables), plan)
   if (variables.size > 0) reconcileVariableLayouts(graph, { variables })
   return result
 }

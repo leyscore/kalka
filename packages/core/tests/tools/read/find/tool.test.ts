@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paddedBy } from '#core-tests/helpers/sketch'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
@@ -73,10 +74,7 @@ function setup() {
     cornerRadius: 8,
     layoutMode: 'VERTICAL',
     itemSpacing: 16,
-    paddingTop: 16,
-    paddingRight: 16,
-    paddingBottom: 16,
-    paddingLeft: 16
+    ...paddedBy(16)
   })
   const button = graph.createNode('RECTANGLE', card.id, {
     name: 'Button Primary',

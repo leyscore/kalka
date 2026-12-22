@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { edges } from '#core-tests/helpers/sketch'
+
 import { ExportSession, writeLayer } from '@kalka/fig/node-change'
 import type { SceneNode, Stroke } from '@kalka/scene-graph'
 
@@ -86,11 +88,7 @@ describe('strokes', () => {
 
 const SIDES = ['Top', 'Right', 'Bottom', 'Left'] as const
 const OWN_SIDES = {
-  independentStrokeWeights: true,
-  borderTopWeight: 1,
-  borderRightWeight: 2,
-  borderBottomWeight: 3,
-  borderLeftWeight: 4
+  ...edges(1, 2, 3, 4)
 }
 
 /** Whether the sides have weights of their own, then these weights from the top clockwise. */

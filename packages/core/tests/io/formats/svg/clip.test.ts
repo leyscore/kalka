@@ -1,16 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { renderNodesToSVG } from '@kalka/core'
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-const WHITE = {
-  type: 'SOLID' as const,
-  color: { r: 1, g: 1, b: 1, a: 1 },
-  opacity: 1,
-  visible: true
-}
+const WHITE = paintOf({ r: 1, g: 1, b: 1, a: 1 })
 
 /** A clipping frame with one child, exported to SVG. */
 function exportedFrame(frame: Partial<SceneNode>): string {
@@ -18,7 +14,7 @@ function exportedFrame(frame: Partial<SceneNode>): string {
   const page = graph.getPages()[0].id
   const node = graph.createNode('FRAME', page, { clipsContent: true, fills: [WHITE], ...frame })
   graph.createNode('RECTANGLE', node.id, { width: node.width, height: node.height })
-  return expectDefined(renderNodesToSVG(graph, page, [node.id]), 'SVG output')
+  return expectDefined(renderNodesToSVG(graph, [node.id]), 'SVG output')
 }
 
 describe('SVG export of a clipping frame', () => {

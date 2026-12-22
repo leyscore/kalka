@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import type { FigmaNodeProxy } from '@kalka/core/figma-api'
 import { encodePathCommandsBlob } from '@kalka/fig/node-change'
 
@@ -108,7 +110,7 @@ describe('vectorNetwork', () => {
       [10, 40]
     ]
     const color = { r: 1, g: 0, b: 0, a: 1 }
-    const red = { type: 'SOLID', color, opacity: 1, visible: true }
+    const red = paintOf(color)
     const shape = vector({ vectorNetwork: filled(corners, { fills: [red] }) })
     expect(place(shape)).toEqual([10, 20])
     expect(shape.vectorNetwork.regions?.[0]?.fills?.[0]?.color).toEqual(color)

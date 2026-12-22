@@ -21,7 +21,7 @@ export function flattenedVector(
 function mergedOutline(graph: SceneGraph, renderer: SkiaRenderer, nodes: SceneNode[]) {
   const drawable = nodes.every((node) => canMakeBooleanSourceNode(node, graph))
   if (!drawable) throw new Error('Cannot flatten unsupported node type')
-  const outline = flattenNodesToVectorProps(renderer, graph, nodes)
+  const outline = flattenNodesToVectorProps({ r: renderer, graph }, nodes)
   if (outline) return outline
   throw new Error('Cannot flatten empty node path')
 }

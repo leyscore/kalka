@@ -230,24 +230,24 @@ function drawnSegments({ segments, vertices }: PenState, toScreen: ToScreen): st
 
 /** The rubber band from the last vertex to the cursor, or back to the first when closing. */
 function rubberBand(state: PenState, last: Vector, toScreen: ToScreen): string {
-  const { vertices, dragTangent, cursorX, cursorY } = state
+  const { vertices, pulled, cursorX, cursorY } = state
   const path = pathWriter(toScreen)
   if (state.pendingClose && vertices.length > 2) {
     const [first] = vertices
     path.move(last)
-    if (dragTangent) path.curve(last, add(first, dragTangent), first)
+    if (pulled) path.curve(last, add(first, pulled.handle), first)
     else path.line(first)
   } else if (typeof cursorX === 'number' && typeof cursorY === 'number') {
     const cursor = { x: cursorX, y: cursorY }
     path.move(last)
-    if (dragTangent) path.curve(add(last, dragTangent), cursor, cursor)
+    if (pulled) path.curve(add(last, pulled.handle), cursor, cursor)
     else path.line(cursor)
   }
   return path.data()
 }
 
 function penHandles(state: PenState, last: Vector, toScreen: ToScreen): OverlayShape[] {
-  const { segments, vertices, dragTangent } = state
+  const { segments, vertices, pulled } = state
   const paint = { stroke: css(SELECTION_COLOR, CONTEXT_ALPHA), strokeWidth: 1 }
   const arm = (anchor: Vector, tangent: Vector): [OverlayShape, OverlayShape] => {
     const tip = add(anchor, tangent)
@@ -261,11 +261,11 @@ function penHandles(state: PenState, last: Vector, toScreen: ToScreen): OverlayS
     ...(isZero(tangentStart) ? [] : arm(vertices[start], tangentStart)),
     ...(isZero(tangentEnd) ? [] : arm(vertices[end], tangentEnd))
   ])
-  if (!dragTangent) return shapes
+  if (!pulled) return shapes
   // While closing, the handles belong to the first vertex; otherwise to the last.
   const anchor = state.pendingClose ? vertices[0] : last
-  const opposite = state.oppositeDragTangent ?? { x: -dragTangent.x, y: -dragTangent.y }
-  const [pulledLine, pulledDot] = arm(anchor, dragTangent)
+  const { handle, opposite } = pulled
+  const [pulledLine, pulledDot] = arm(anchor, handle)
   const [oppositeLine, oppositeDot] = arm(anchor, opposite)
   // Both dots go over both lines.
   const lines = isZero(opposite) ? [pulledLine] : [pulledLine, oppositeLine]

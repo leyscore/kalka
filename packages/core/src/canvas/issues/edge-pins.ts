@@ -2,7 +2,7 @@ import { orderBy } from 'es-toolkit/array'
 
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
-import { ISSUE_EDGE_MERGE_GAP, ISSUE_MARKER_GAP } from '#core/constants'
+import { ISSUE_EDGE_PIN, ISSUE_MARKER } from '#core/constants'
 
 import { areClose, bottom, placeInside, right } from './boxes'
 import { issueSeverityRank, markerSize, type MeasureLabel } from './label'
@@ -37,8 +37,8 @@ function besideObstacle(
   [from, to]: readonly [number, number],
   [areaFrom, areaTo]: readonly [number, number]
 ): number {
-  const before = from - ISSUE_MARKER_GAP - length
-  const after = to + ISSUE_MARKER_GAP
+  const before = from - ISSUE_MARKER.mergeWithin - length
+  const after = to + ISSUE_MARKER.mergeWithin
   const goesBefore = before >= areaFrom && Math.abs(before - at) <= Math.abs(after - at)
   return goesBefore ? before : Math.min(after, areaTo - length)
 }
@@ -46,7 +46,7 @@ function besideObstacle(
 /** Slides a pin along its edge of the view, past the interface floating over it. */
 function slideClear(pin: Rect, area: Rect, obstacles: readonly Rect[]): Rect {
   return obstacles.reduce((at, obstacle) => {
-    if (!areClose(at, obstacle, ISSUE_MARKER_GAP)) return at
+    if (!areClose(at, obstacle, ISSUE_MARKER.mergeWithin)) return at
     if (at.y <= area.y + 1 || bottom(at) >= bottom(area) - 1) {
       const across = [obstacle.x, right(obstacle)] as const
       return { ...at, x: besideObstacle(at.x, at.width, across, [area.x, right(area)]) }
@@ -81,7 +81,7 @@ export function layoutEdgePins(
   for (const { marker, direction, exit } of worstFirst) {
     const { nodeId, severity, count } = marker
     const rect = place(exit, count)
-    const pin = pins.find((other) => areClose(other.rect, rect, ISSUE_EDGE_MERGE_GAP))
+    const pin = pins.find((other) => areClose(other.rect, rect, ISSUE_EDGE_PIN.mergeWithin))
     if (pin) {
       pin.nodeIds.push(nodeId)
       pin.count += count

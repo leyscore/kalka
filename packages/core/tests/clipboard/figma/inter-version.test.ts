@@ -9,12 +9,9 @@ import { prepareClipboardImport } from '#core/clipboard/fig-import'
 const fixture = readFixture('nested-binding-ownership-records.json', CapturedFigRecords)
 
 function paste(graph: SceneGraph) {
-  return prepareClipboardImport(
-    fixture.nodeChanges,
-    graph,
-    graph.getPages()[0].id,
-    fixture.blobs.map((value) => Uint8Array.fromBase64(value))
-  )
+  const blobs = fixture.blobs.map((value) => Uint8Array.fromBase64(value))
+  const place = { graph, parentId: graph.getPages()[0].id }
+  return prepareClipboardImport({ nodes: fixture.nodeChanges, blobs }, place)
 }
 
 test("a Figma paste into a document without Inter text keeps Figma's Inter, until undone", () => {

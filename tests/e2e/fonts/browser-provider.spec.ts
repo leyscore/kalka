@@ -15,7 +15,7 @@ for (const family of ['Geist', 'Geist Mono', 'Roboto Mono']) {
       const { fontManager }: { fontManager: FontManager } = await import(path)
       const others = { google: false, bunny: false, fontshare: false }
       fontManager.setOnlineFontProviders({ ...others, fontsource: true })
-      const file = await fontManager.loadRemoteFont(name, 'Regular', 'Browser font')
+      const file = await fontManager.loadRemoteFont(name, 'Regular', { characters: 'Browser font' })
       return { size: file?.byteLength, from: fontManager.loadedFontSource(name, 'Regular') }
     }, family)
 

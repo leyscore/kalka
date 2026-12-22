@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { add, box, color, readFrom, shadow, solid } from '#core-tests/helpers/sketch'
+import { add, box, color, edges, readFrom, shadow, solid } from '#core-tests/helpers/sketch'
 import { pick } from 'es-toolkit/object'
 import * as v from 'valibot'
 
@@ -245,11 +245,7 @@ describe('what was edited is saved in place of what the file had', () => {
       'the weight of each side',
       { fillGeometry: geometry, strokeGeometry: geometry },
       {
-        independentStrokeWeights: true,
-        borderTopWeight: 2,
-        borderRightWeight: 4,
-        borderBottomWeight: 6,
-        borderLeftWeight: 8
+        ...edges(2, 4, 6, 8)
       },
       'strokeGeometry'
     ],

@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 import { SceneGraph } from '@kalka/scene-graph'
 
@@ -12,7 +14,7 @@ function boundFill() {
   const accent = graph.createVariable('accent', 'COLOR', brand.id, BLUE)
   const page = graph.getPages()[0].id
   const button = graph.createNode('RECTANGLE', page, {
-    fills: [{ type: 'SOLID', color: BLUE, opacity: 1, visible: true }],
+    fills: [paintOf(BLUE)],
     boundVariables: { 'fills/0/color': accent.id }
   })
   return { editor: createEditor({ graph }), brand, accent, button }

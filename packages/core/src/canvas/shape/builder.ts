@@ -33,7 +33,7 @@ export function canBuildShapeFrom(node: SceneNode, graph: SceneGraph): boolean {
 
 /** A layer's filled area on the page. */
 export function pageShapePath(r: SkiaRenderer, graph: SceneGraph, node: SceneNode): Path | null {
-  const local = makeBooleanSourcePath(r, node, graph)
+  const local = makeBooleanSourcePath({ r, graph }, node)
   return local ? placeOnPage(r, graph, node, local) : null
 }
 
@@ -54,7 +54,7 @@ export interface ShapeBuilderPart {
 function strokeArea(r: SkiaRenderer, graph: SceneGraph, node: SceneNode): Path | null {
   const stroke = node.strokes.find((item) => item.visible && item.weight > 0)
   if (stroke && drawsStrokeOutline(node)) return strokeOutlinePath(r, node, stroke)
-  return makeStrokeOutlinePath(r, node, graph)
+  return makeStrokeOutlinePath({ r, graph }, node)
 }
 
 /**

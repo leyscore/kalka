@@ -31,7 +31,7 @@ describe('a font request that is no longer wanted', () => {
   test('ends at once while its service has not answered', async () => {
     const { resolver, asked, answer } = waitingResolver()
     const abort = new AbortController()
-    const loading = resolver.fetchFont(['Inter'], 'Regular', '', abort.signal)
+    const loading = resolver.fetchFont(['Inter'], 'Regular', abort)
     await asked
     abort.abort()
     await expect(loading).rejects.toHaveProperty('name', 'AbortError')
@@ -43,7 +43,7 @@ describe('a font request that is no longer wanted', () => {
     const listing = resolver.listFamilies('google')
     await asked
     const abort = new AbortController()
-    const queued = resolver.fetchFont(['Inter'], 'Regular', '', abort.signal)
+    const queued = resolver.fetchFont(['Inter'], 'Regular', abort)
     abort.abort()
     await expect(queued).rejects.toHaveProperty('name', 'AbortError')
     answer()

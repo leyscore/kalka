@@ -1,7 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
 import { bufferOf, draw, recordsIn } from '#core-tests/helpers/fig/file'
-import { add, box, color } from '#core-tests/helpers/sketch'
+import { add, box, color, pictureOf } from '#core-tests/helpers/sketch'
 import { deflateSync } from 'fflate'
 
 import { exportFigFile } from '@kalka/core/io'
@@ -280,16 +280,7 @@ describe('a file whose images have names Figma cannot read', () => {
       for (const [index, name] of ['Left', 'Right'].entries())
         add(graph, 'RECTANGLE', name, {
           ...box(index * 50, 0, 40, 40),
-          fills: [
-            {
-              type: 'IMAGE',
-              color: color(0, 0, 0),
-              opacity: 1,
-              visible: true,
-              imageHash: NAME,
-              imageScaleMode: 'FILL'
-            }
-          ]
+          fills: [pictureOf(NAME)]
         })
     })
     const { nodeChanges, thumbnailPNG, metaJSON } = parseFigBuffer(bufferOf(file))
