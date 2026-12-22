@@ -55,7 +55,7 @@ test('the size goes back and forth with the edit that made it', () => {
   expect(doAndUndo(editor, look, () => editWithUndo({ lineHeight: 48 }))).toEqual([48, 120, 48])
 })
 
-// Such an edit comes from outside the canvas, which alone can set letters along a path again.
+// Letters are set along a path again only in a font that is loaded, which this one never is.
 test('text on a path loses its path and drawn letters when its words change, not its size', () => {
   const still = { x: 0, y: 0 }
   const ends = [
@@ -64,6 +64,7 @@ test('text on a path loses its path and drawn letters when its words change, not
   ]
   const segment = { start: 0, end: 1, tangentStart: still, tangentEnd: still }
   const { edit, layer, size } = label({
+    fontFamily: 'A font nobody has',
     textAutoResize: 'HEIGHT',
     width: 200,
     height: 200,
@@ -81,6 +82,7 @@ test('text on a path loses its path and drawn letters when its words change, not
     }))
   })
   edit({ text: 'Texts' })
-  expect(layer()).toMatchObject({ text: 'Texts', textPathData: null, derivedTextGlyphs: null })
+  const { text, textPathData, derivedTextGlyphs } = layer()
+  expect([text, textPathData, derivedTextGlyphs]).toEqual(['Texts', null, null])
   expect(size()).toEqual([200, 200])
 })
