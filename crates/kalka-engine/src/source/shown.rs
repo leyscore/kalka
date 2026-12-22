@@ -31,27 +31,51 @@ fn number_end(bytes: &[u8], at: usize) -> usize {
     whole
 }
 
-/// A length in a unit of the window's height, written for a window `height` pixels tall.
-fn fixed(number: &str, unit: &str, height: f64) -> Option<String> {
-    let hundredth = height / 100.0;
-    match unit.to_ascii_lowercase().as_str() {
-        "vh" | "svh" | "lvh" | "dvh" | "vb" | "svb" | "lvb" | "dvb" => {
-            Some(format!("{}px", number.parse::<f64>().ok()? * hundredth))
+/// The window a page is laid out for, in pixels.
+#[derive(Debug, Clone, Copy)]
+pub struct Window {
+    pub height: f64,
+    /// Given when the page is shown in a window of another width, whose `100vw` is not its own.
+    pub width: Option<f64>,
+    /// Given when the page is shown in a document whose root has another font size.
+    pub rem: Option<f64>,
+}
+
+impl Window {
+    /// A window as wide as the one the page is shown in, `height` pixels tall.
+    pub fn tall(height: f64) -> Self {
+        Self {
+            height,
+            width: None,
+            rem: None,
         }
-        "vmin" | "svmin" | "lvmin" | "dvmin" => {
-            Some(format!("calc({number}*min(1vw,{hundredth}px))"))
+    }
+
+    /// A length in a unit of the window, written as the pixels it is in this one.
+    fn fixed(&self, number: &str, unit: &str) -> Option<String> {
+        let hundredth = self.height / 100.0;
+        let times = |pixels: f64| Some(format!("{}px", number.parse::<f64>().ok()? * pixels));
+        let either = |pick: fn(f64, f64) -> f64, name: &str| match self.width {
+            Some(width) => times(pick(width / 100.0, hundredth)),
+            None => Some(format!("calc({number}*{name}(1vw,{hundredth}px))")),
+        };
+        match unit.to_ascii_lowercase().as_str() {
+            "vh" | "svh" | "lvh" | "dvh" | "vb" | "svb" | "lvb" | "dvb" => times(hundredth),
+            "vw" | "svw" | "lvw" | "dvw" | "vi" | "svi" | "lvi" | "dvi" => {
+                times(self.width? / 100.0)
+            }
+            "vmin" | "svmin" | "lvmin" | "dvmin" => either(f64::min, "min"),
+            "vmax" | "svmax" | "lvmax" | "dvmax" => either(f64::max, "max"),
+            "rem" => times(self.rem?),
+            _ => None,
         }
-        "vmax" | "svmax" | "lvmax" | "dvmax" => {
-            Some(format!("calc({number}*max(1vw,{hundredth}px))"))
-        }
-        _ => None,
     }
 }
 
 type Splices = Vec<(Range<usize>, String)>;
 
 /// Fixes the lengths of the value at `value` in `css`, which starts at `start` in the page.
-fn fix_value(css: &str, value: Range<usize>, start: usize, height: f64, into: &mut Splices) {
+fn fix_value(css: &str, value: Range<usize>, start: usize, window: &Window, into: &mut Splices) {
     let bytes = &css.as_bytes()[..value.end];
     let mut at = value.start;
     while at < value.end {
@@ -78,7 +102,7 @@ fn fix_value(css: &str, value: Range<usize>, start: usize, height: f64, into: &m
             if end > at {
                 if let Some(with) = css
                     .get(end..stop)
-                    .and_then(|unit| fixed(&css[at..end], unit, height))
+                    .and_then(|unit| window.fixed(&css[at..end], unit))
                 {
                     into.push((start + at..start + stop, with));
                 }
@@ -103,7 +127,7 @@ fn fix_root_height(
     css: &str,
     declaration: &Declaration,
     start: usize,
-    height: f64,
+    window: &Window,
     into: &mut Splices,
 ) {
     let name = css[declaration.name.clone()].to_ascii_lowercase();
@@ -113,26 +137,26 @@ fn fix_root_height(
     let value = &declaration.value;
     let percent = css[value.clone()].strip_suffix('%');
     if let Some(percent) = percent.and_then(|number| number.parse::<f64>().ok()) {
-        let with = format!("{}px", percent * height / 100.0);
+        let with = format!("{}px", percent * window.height / 100.0);
         into.push((start + value.start..start + value.end, with));
     }
 }
 
-fn fix_items(css: &str, items: &[Item], start: usize, height: f64, into: &mut Splices) {
+fn fix_items(css: &str, items: &[Item], start: usize, window: &Window, into: &mut Splices) {
     for item in items {
         match item {
             Item::Rule(rule) => {
-                fix_items(css, &rule.items, start, height, into);
+                fix_items(css, &rule.items, start, window, into);
                 if styles_root(&css[rule.prelude.clone()]) {
                     for item in &rule.items {
                         if let Item::Declaration(declaration) = item {
-                            fix_root_height(css, declaration, start, height, into);
+                            fix_root_height(css, declaration, start, window, into);
                         }
                     }
                 }
             }
             Item::Declaration(declaration) => {
-                fix_value(css, declaration.value.clone(), start, height, into);
+                fix_value(css, declaration.value.clone(), start, window, into);
             }
         }
     }
@@ -181,13 +205,13 @@ impl Source {
         Some((name..name, format!(" {mark}=\"{}\"", node.id)))
     }
 
-    /// The text to show in a frame of any height, laid out as in a window `height` pixels tall,
+    /// The text to show in a frame of any height, laid out as in `window`,
     /// with the id of each written element in the attribute `mark`.
-    pub fn shown(&self, mark: &str, height: f64) -> String {
+    pub fn shown(&self, mark: &str, window: &Window) -> String {
         let mut splices = Splices::new();
         for sheet in self.sheets() {
             let css = &self.text[sheet.clone()];
-            fix_items(css, &css::sheet(css), sheet.start, height, &mut splices);
+            fix_items(css, &css::sheet(css), sheet.start, window, &mut splices);
         }
         for (index, node) in self.nodes.iter().enumerate() {
             let Some(marked) = self.mark(node, mark) else {
@@ -200,7 +224,7 @@ impl Source {
                 };
                 if self.text[attribute.name].eq_ignore_ascii_case("style") {
                     let css = &self.text[value.clone()];
-                    fix_items(css, &css::block(css), value.start, height, &mut splices);
+                    fix_items(css, &css::block(css), value.start, window, &mut splices);
                 }
             }
         }

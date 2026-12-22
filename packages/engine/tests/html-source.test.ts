@@ -17,7 +17,7 @@ function read(html: string): HTMLSource {
 
 /** The id `shown` marks the first element of a kind with. */
 function idOf(source: HTMLSource, tag: string): number {
-  const id = new RegExp(`<${tag} k="(\\d+)"`).exec(source.shown('k', 900))?.[1]
+  const id = new RegExp(`<${tag} k="(\\d+)"`).exec(source.shown('k', { height: 900 }))?.[1]
   if (!id) throw new Error(`No <${tag}>`)
   return Number(id)
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isEmptyObject } from 'es-toolkit'
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 
 import {
@@ -24,6 +25,7 @@ import { useEditor } from '#vue/editor/context'
 import { locale } from '#vue/i18n/locale'
 
 import { usePresentVideos, type PresentMediaEvent } from './media'
+import { playsFromCode, useWrittenScreen } from './written'
 
 /**
  * One frame of a presented prototype, a screen or an overlay: its layers as live DOM in a shadow
@@ -90,7 +92,26 @@ const projection = computed(() => {
   return { graph, root }
 })
 
+/**
+ * The screen's own code plays it when nothing changes its layers: the prototype, its persona and
+ * the controls among them are drawn from the layers.
+ */
+const written = computed(() => {
+  void editor.state.sceneVersion
+  const node = editor.graph.getNode(rootId)
+  const asDesigned =
+    (persona ?? 'default') === 'default' &&
+    controls.value.size === 0 &&
+    isEmptyObject(variants ?? {}) &&
+    isEmptyObject({ ...variables?.values, ...variables?.modes })
+  return node && asDesigned && playsFromCode(editor.graph, node)
+    ? { graph: editor.graph, node }
+    : null
+})
+useWrittenScreen(container, () => written.value)
+
 function Layers() {
+  if (written.value) return null
   const { graph, root } = projection.value
   return root
     ? renderNode(

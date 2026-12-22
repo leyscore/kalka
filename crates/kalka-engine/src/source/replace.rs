@@ -3,6 +3,9 @@
 use super::edit::{same_kind, spliced, Splice};
 use super::{Node, NodeKind, Refusal, Source};
 
+/// Whether a node can be one that was there before.
+type Likeness<'a> = dyn Fn(&Node, &Node) -> bool + 'a;
+
 impl Source {
     /// Writes `html` where an element is, or in place of the whole page for the document's id.
     /// The elements of it that were there before, changed or not, keep their ids.
@@ -34,7 +37,7 @@ impl Source {
         let mut left = old.nodes[was].children.clone();
         let mut pairs = vec![None; self.nodes[index].children.len()];
         // One left as it was is surely the same; then one of the same class, then of the same name.
-        let likeness: [&dyn Fn(&Node, &Node) -> bool; 3] = [
+        let likeness: [&Likeness; 3] = [
             &|new, before| match (&new.range, &before.range) {
                 (Some(new), Some(before)) => self.text[new.clone()] == old.text[before.clone()],
                 _ => false,

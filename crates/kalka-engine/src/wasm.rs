@@ -652,7 +652,8 @@ pub extern "C" fn engine_source_text(handle: u32) -> u32 {
     }))
 }
 
-/// `Source::shown`, with the name of the attribute as input.
+/// `Source::shown`, with the name of the attribute as input; a `width` or `rem` of 0 leaves
+/// lengths in it as they are.
 ///
 /// # Safety
 /// See `input`.
@@ -662,10 +663,18 @@ pub unsafe extern "C" fn engine_source_shown(
     ptr: *const u8,
     len: usize,
     height: f64,
+    width: f64,
+    rem: f64,
 ) -> u32 {
+    let given = |value: f64| (value > 0.0).then_some(value);
+    let window = crate::source::Window {
+        height,
+        width: given(width),
+        rem: given(rem),
+    };
     finish(
         utf8(input(ptr, len))
-            .and_then(|mark| with_source(handle, |source| Ok(source.shown(mark, height).into()))),
+            .and_then(|mark| with_source(handle, |source| Ok(source.shown(mark, &window).into()))),
     )
 }
 

@@ -49,10 +49,18 @@ export function writtenSource(written: WrittenHTML): HTMLSource | undefined {
 
 /**
  * The code to have a browser lay out for an artboard `width` wide, each element with its id in
- * {@link WRITTEN_ELEMENT_ATTR}; undefined where the engine is off.
+ * {@link WRITTEN_ELEMENT_ATTR}; undefined where the engine is off. With `rem`, the font size of
+ * its root, it is to be shown in a document and window that are not its own.
  */
-export function writtenMarkup(written: WrittenHTML, width: number): string | undefined {
-  return writtenSource(written)?.shown(WRITTEN_ELEMENT_ATTR, writtenWindowHeight(width))
+export function writtenMarkup(
+  written: WrittenHTML,
+  width: number,
+  rem?: number
+): string | undefined {
+  return writtenSource(written)?.shown(WRITTEN_ELEMENT_ATTR, {
+    height: writtenWindowHeight(width),
+    ...(rem !== undefined && { width, rem })
+  })
 }
 
 /**

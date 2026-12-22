@@ -296,3 +296,62 @@ test('layers deleted, duplicated, added and grouped change the code that draws t
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
   canvas.assertNoErrors()
 })
+
+test('a page is presented from its own code, its hovers and links among it', async ({ page }) => {
+  await write(
+    page,
+    `<style>
+      :root { --ink: #0a141e }
+      html { font-size: 10px }
+      a { color: var(--ink); font-size: 2rem; display: block; width: 50vw }
+      a:hover { color: #c80000 }
+      @media (max-width: 1100px) { p { letter-spacing: 3px } }
+      @media (min-width: 1100px) { p { word-spacing: 9px } }
+    </style>
+    <main><a href="https://example.com/">Visit</a><p>Open daily</p></main>`
+  )
+  const id = await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    const node = store && [...store.graph.getAllNodes()].find((node) => node.written)
+    if (!store || !node) return ''
+    store.startPlay({ startId: node.id })
+    return node.id
+  })
+  const link = page.locator(`[data-present-frame="${id}"]`).getByRole('link')
+  await expect(link).toHaveCSS('color', 'rgb(10, 20, 30)')
+  await expect(link).toHaveCSS('font-size', '20px')
+  await expect(link).toHaveCSS('width', '500px')
+  const text = page.locator(`[data-present-frame="${id}"] p`)
+  await expect(text).toHaveCSS('letter-spacing', '3px')
+  await expect(text).toHaveCSS('word-spacing', '0px')
+  await link.hover()
+  await expect(link).toHaveCSS('color', 'rgb(200, 0, 0)')
+  await link.click()
+  await expect(link).toBeVisible()
+})
+
+test('an agent changes a rule of the page and the canvas shows it on the same layers', async ({
+  page
+}) => {
+  const canvas = await write(
+    page,
+    '<style>.card { padding: 24px }</style><main><div class="card"><p>One <b>bold</b></p></div></main>'
+  )
+  const edited = await page.evaluate(async () => {
+    const graph = window.kalka?.getStore?.().graph
+    const node = graph && [...graph.getAllNodes()].find((node) => node.written)
+    if (!graph || !node) return null
+    const ids = () => graph.flattenTree(node.id).map(({ node }) => node.id)
+    const before = ids()
+    await window.kalka?.test?.automation?.('tool', {
+      name: 'edit_html',
+      args: { id: node.id, find: 'padding: 24px', replace: 'padding: 60px' }
+    })
+    return { before, after: ids() }
+  })
+  await canvas.waitForRender()
+  expect(edited?.after).toEqual(edited?.before)
+  expect(await drawn(page, '.card', 'padding-top')).toBe('60px')
+  expect(await code(page)).toContain('.card { padding: 60px }')
+  expect(await largestGap(page)).toBeLessThan(1)
+})

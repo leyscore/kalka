@@ -22,6 +22,7 @@ use std::ops::Range;
 pub use content::LetterStyle;
 pub use edit::Refusal;
 pub use lexer::Attribute;
+pub use shown::Window;
 
 /// An element, a run of text or a comment.
 #[derive(Debug, Clone, PartialEq, Eq)]

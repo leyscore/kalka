@@ -55,6 +55,15 @@ const REFUSALS = ['not-found', 'not-written', 'misread'] as const
  */
 export type HTMLEditRefusal = (typeof REFUSALS)[number]
 
+/** The window a page is laid out for, in pixels. */
+export interface PageWindow {
+  height: number
+  /** Given when the page is shown in a window of another width, whose `100vw` is not its own. */
+  width?: number
+  /** Given when the page is shown in a document whose root has another font size. */
+  rem?: number
+}
+
 /** Frees a page's memory in the engine once the object that names it is collected. */
 const released = new FinalizationRegistry<{ engine: EngineExports; handle: number }>(
   ({ engine, handle }) => engine.engine_source_drop(handle)
@@ -99,13 +108,13 @@ export class HTMLSource {
 
   /**
    * The HTML to show in a frame as tall as its content. Each element has its id in the attribute
-   * `mark`, and lengths such as `100vh` are those of a window `windowHeight` pixels tall.
+   * `mark`, and lengths such as `100vh` are those of `window`.
    */
-  shown(mark: string, windowHeight: number): string {
+  shown(mark: string, { height, width = 0, rem = 0 }: PageWindow): string {
     const { engine, handle } = this
     return decoder.decode(
       lend(engine, encoder.encode(mark), (ptr, length) =>
-        engine.engine_source_shown(handle, ptr, length, windowHeight)
+        engine.engine_source_shown(handle, ptr, length, height, width, rem)
       )
     )
   }
