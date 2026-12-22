@@ -149,6 +149,8 @@
   "modelAssignments": "Przypisania",
   "modelAssignmentsDescription": "Wybierz model obsługujący każdy rodzaj pracy.",
   "modelRoleDesign": "Agent projektowy",
+  "modelRoleTeam": "Dodani agenci",
+  "modelRoleTeamDescription": "Agenci pracujący obok głównego",
   "modelRoleReview": "Recenzja",
   "modelRoleFast": "Szybkie zadania",
   "modelRoleVision": "Wizja",

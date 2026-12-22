@@ -149,6 +149,8 @@
   "modelAssignments": "Zuweisungen",
   "modelAssignmentsDescription": "Lege fest, welches Modell welche Aufgabe übernimmt.",
   "modelRoleDesign": "Design-Agent",
+  "modelRoleTeam": "Hinzugefügte Agenten",
+  "modelRoleTeamDescription": "Agenten, die neben dem Hauptagenten arbeiten",
   "modelRoleReview": "Prüfung",
   "modelRoleFast": "Schnelle Aufgaben",
   "modelRoleVision": "Vision",

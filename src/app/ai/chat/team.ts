@@ -2,20 +2,21 @@ import type { Chat } from '@ai-sdk/vue'
 import type { UIMessage } from 'ai'
 import { shallowRef, type ShallowRef } from 'vue'
 
+import { agentsAtOnce } from '@/app/ai/chat/preferences'
 import type { AgentToolset } from '@/app/ai/chat/tool-loop'
 import type { AIModelRole } from '@/app/ai/models/types'
 import { BUILT_IN_AGENT_MENTION } from '@/app/comments/service'
 import type { EditorStore } from '@/app/editor/active-store'
 import type { AgentAccess } from '@/app/settings/preferences/choices'
 
-/** Agents that work in one document at once, the main chat's included. */
-export const MAX_AGENTS = 3
+/** Agents that work in one document at once, the main chat's included, as the person chose. */
+export const maxAgents = () => agentsAtOnce.value
 
 /**
  * Named agents beside the main chat. One that has finished stays, idle, and takes the next task
  * rather than a new agent joining.
  */
-export const MAX_TEAM = MAX_AGENTS - 1
+export const maxTeam = () => maxAgents() - 1
 
 /** The first named agent that is not working, to hand a new task to. */
 export function idleTeamAgent(store: EditorStore): TeamAgent | undefined {
@@ -126,7 +127,7 @@ export async function joinTeam(
   const existing = findTeamAgent(store, name)
   if (existing) return { agent: existing }
   const team = teamOf(store)
-  if (team.value.length >= MAX_TEAM) return { error: 'full' }
+  if (team.value.length >= maxTeam()) return { error: 'full' }
 
   const [{ Chat }, { createAIModelRuntime }, toolLoop, { settleReply }, { default: systemPrompt }] =
     await Promise.all([
@@ -145,7 +146,7 @@ export async function joinTeam(
   // Another call may have added the same agent while the model loaded.
   const raced = findTeamAgent(store, name)
   if (raced) return { agent: raced }
-  if (team.value.length >= MAX_TEAM) return { error: 'full' }
+  if (team.value.length >= maxTeam()) return { error: 'full' }
 
   const transport = toolLoop.createToolLoopTransport({
     store,

@@ -7,6 +7,7 @@ import { resolveAgentStepLimit } from '@/app/ai/chat/step-limit'
 
 import {
   AGENT_ACCESS,
+  AGENTS_AT_ONCE,
   ANIMATION_PREFERENCES,
   CANVAS_BACKGROUNDS,
   CHANGE_PREVIEW_SIZES,
@@ -83,6 +84,8 @@ const appPreferencesSchema = group({
     /** Only the person changes these two: `settings/automation.ts` must not offer them. */
     access: choice(AGENT_ACCESS, 'ask'),
     web: choice(WEB_ACCESS, 'ask'),
+    /** Each one costs its own tokens, so agents do not get to raise it either. */
+    agentsAtOnce: v.fallback(v.picklist(AGENTS_AT_ONCE), 3),
     /** Where the agent looks for references before the others. */
     firstLibrary: choice(REFERENCE_LIBRARIES, 'inspo'),
     reasoningDisplay: choice(REASONING_DISPLAYS, 'collapsed'),

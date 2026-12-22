@@ -149,6 +149,8 @@
   "modelAssignments": "Assegnazioni",
   "modelAssignmentsDescription": "Scegli quale modello gestisce ogni tipo di attività.",
   "modelRoleDesign": "Agente di design",
+  "modelRoleTeam": "Agenti aggiunti",
+  "modelRoleTeamDescription": "Gli agenti che lavorano accanto a quello principale",
   "modelRoleReview": "Revisione",
   "modelRoleFast": "Attività rapide",
   "modelRoleVision": "Visione",

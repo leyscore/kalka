@@ -149,6 +149,8 @@
   "modelAssignments": "分配",
   "modelAssignmentsDescription": "选择每类工作使用的已配置模型。",
   "modelRoleDesign": "设计代理",
+  "modelRoleTeam": "添加的智能体",
+  "modelRoleTeamDescription": "与主智能体并行工作的智能体",
   "modelRoleReview": "审查",
   "modelRoleFast": "快速任务",
   "modelRoleVision": "视觉",

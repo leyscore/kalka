@@ -59,7 +59,7 @@ const modelsFixture: AIModelSettings = {
     modelProfile('model-second', 'Second', 'connection-api'),
     modelProfile('model-agent', 'Agent', 'connection-acp')
   ],
-  assignments: { design: 'model-main', review: null, fast: null, vision: null }
+  assignments: { design: 'model-main', team: 'design', review: null, fast: null, vision: null }
 }
 
 beforeEach(() => {

@@ -67,3 +67,19 @@ test('chat step limit validates, persists and preserves reasoning preferences', 
   await reloadAndOpenChatSettings(page)
   await expect(limit).toHaveText('200')
 })
+
+test('the number of agents at once and their model are kept', async ({ page }) => {
+  await page.goto('/?test')
+  await new CanvasHelper(page).waitForInit()
+  await openChatSettings(page)
+  const team = page.getByTestId('settings-agent-team')
+  const count = team.getByRole('combobox', { name: 'Agents at the same time' })
+  const model = team.getByRole('combobox', { name: 'Added agents' })
+  await expect(count).toHaveText('3')
+  await expect(model).toHaveText('Same as Design')
+
+  await count.click()
+  await page.getByRole('option', { name: '5', exact: true }).click()
+  await reloadAndOpenChatSettings(page)
+  await expect(count).toHaveText('5')
+})

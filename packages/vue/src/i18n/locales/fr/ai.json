@@ -149,6 +149,8 @@
   "modelAssignments": "Affectations",
   "modelAssignmentsDescription": "Choisissez le modèle configuré pour chaque type de tâche.",
   "modelRoleDesign": "Agent de design",
+  "modelRoleTeam": "Agents ajoutés",
+  "modelRoleTeamDescription": "Les agents qui travaillent à côté du principal",
   "modelRoleReview": "Révision",
   "modelRoleFast": "Tâches rapides",
   "modelRoleVision": "Vision",

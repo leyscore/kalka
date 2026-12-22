@@ -732,6 +732,7 @@ zh-cn:review.sameWidth
 zh-cn:settings.accountDescription
 zh-cn:settings.agentDoneDescription
 zh-cn:settings.agentPlace
+zh-cn:settings.agentsAtOnceDescription
 zh-cn:settings.aiDescription
 zh-cn:settings.appearanceDescription
 zh-cn:settings.baseURLHint

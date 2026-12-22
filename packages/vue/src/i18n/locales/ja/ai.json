@@ -149,6 +149,8 @@
   "modelAssignments": "割り当て",
   "modelAssignmentsDescription": "作業の種類ごとに使用するモデルを選択します。",
   "modelRoleDesign": "デザインエージェント",
+  "modelRoleTeam": "追加したエージェント",
+  "modelRoleTeamDescription": "メインと並んで作業するエージェント",
   "modelRoleReview": "レビュー",
   "modelRoleFast": "高速タスク",
   "modelRoleVision": "ビジョン",

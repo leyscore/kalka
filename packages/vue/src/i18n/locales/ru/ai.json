@@ -149,6 +149,8 @@
   "modelAssignments": "Назначения",
   "modelAssignmentsDescription": "Выберите модель для каждого типа работы.",
   "modelRoleDesign": "Дизайн-агент",
+  "modelRoleTeam": "Добавленные агенты",
+  "modelRoleTeamDescription": "Агенты, которые работают рядом с основным",
   "modelRoleReview": "Проверка",
   "modelRoleFast": "Быстрые задачи",
   "modelRoleVision": "Зрение",

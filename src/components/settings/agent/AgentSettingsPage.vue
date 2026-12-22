@@ -19,6 +19,8 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import { settingsLine, settingsParts } from '@/theme/settings/layout'
 
+import AgentTeamSection from './AgentTeamSection.vue'
+
 /** Settings › Agent: what Kalka's agent may do, how it works, and the place it takes. */
 const settings = useSettingsMessages()
 const ai = useAIMessages()
@@ -80,6 +82,7 @@ const focusDescription = computed(
           </SettingsRow>
         </SettingsGroup>
       </SettingsSection>
+      <AgentTeamSection />
       <ChatSettingsSection />
       <SettingsSection>
         <template #title>{{ settings.agentDone }}</template>
