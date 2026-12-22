@@ -24,10 +24,7 @@ const words = (...event: Parameters<typeof row>) => {
 describe('an event in words', () => {
   test('a model step tells its tokens', () => {
     const step = { model: 'opus', inputTokens: 900, outputTokens: null }
-    expect(words('model.step.completed', step)).toEqual([
-      'Model step: opus',
-      '900 in, ? out tokens'
-    ])
+    expect(words('model.step.completed', step)).toEqual(['Step of opus', '900 tokens in, ? out'])
   })
 
   test('a tool call tells how long it took, or what broke in Kalka', () => {
@@ -65,7 +62,7 @@ describe('an event in words', () => {
       'Completed, < 100 ms'
     ])
     const failed = { ...facts, outcome: 'failed', failureCode: 'read-failed' }
-    expect(words(name, failed)[1]).toBe('Failed: read-failed, < 100 ms')
+    expect(words(name, failed)[1]).toBe('Failed after < 100 ms: read-failed')
     const later = { kind: 'not-yet-known', durationBucket: 'days', outcome: 'cancelled' }
     expect(words(name, later)).toEqual(['not-yet-known', expect.stringContaining('days')])
   })

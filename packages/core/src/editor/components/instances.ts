@@ -75,11 +75,8 @@ export function createComponentInstanceActions(ctx: EditorContext) {
     ctx.undo.push({
       label: 'Create instance',
       forward: () => {
-        const root = undone.layers.get(id)
-        if (root) {
-          restoreSubtree(ctx.graph, root, parentId, undone.layers)
+        if (restoreSubtree(ctx.graph, undone.layers, id, parentId))
           ctx.graph.reorderChild(id, parentId, undone.index)
-        }
         ctx.setSelectedIds(new Set([id]))
       },
       inverse: () => {

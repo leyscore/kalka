@@ -1,16 +1,11 @@
 <script setup lang="ts" generic="T extends string | number">
 import {
-  SelectContent,
   SelectItem,
   SelectItemIndicator,
   SelectItemText,
-  SelectPortal,
   SelectRoot,
-  SelectScrollDownButton,
-  SelectScrollUpButton,
   SelectTrigger,
-  SelectValue,
-  SelectViewport
+  SelectValue
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, shallowRef } from 'vue'
@@ -19,6 +14,8 @@ import { useRetainedPopup } from '@kalka/vue'
 
 import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme, { type AppSelectTheme } from '@/theme/select/app'
+
+import SelectList from './SelectList.vue'
 
 defineOptions({ inheritAttrs: false })
 const { displayLabel, label, modelValue, options, placeholder, preview, ui } = defineProps<{
@@ -81,32 +78,22 @@ function tryOut(option: { value: T; disabled?: boolean }) {
       </SelectValue>
       <icon-hugeicons-chevron-down class="ml-1 size-3 shrink-0 text-muted" />
     </SelectTrigger>
-    <SelectPortal v-if="portalActive">
-      <SelectContent position="popper" :side-offset="2" :class="classes.content">
-        <SelectScrollUpButton class="flex items-center justify-center py-0.5 text-muted">
-          <icon-hugeicons-chevron-up class="size-3.5" />
-        </SelectScrollUpButton>
-        <SelectViewport :class="classes.viewport">
-          <SelectItem
-            v-for="option in options"
-            :key="String(option.value)"
-            :value="option.value"
-            :disabled="option.disabled"
-            :class="classes.item"
-            @pointerenter="tryOut(option)"
-            @focus="tryOut(option)"
-          >
-            <SelectItemIndicator :class="classes.indicator">
-              <icon-hugeicons-check class="size-3 text-primary" />
-            </SelectItemIndicator>
-            <SelectItemText>{{ option.label }}</SelectItemText>
-            <slot name="option-end" :option="option" />
-          </SelectItem>
-        </SelectViewport>
-        <SelectScrollDownButton class="flex items-center justify-center py-0.5 text-muted">
-          <icon-hugeicons-chevron-down class="size-3.5" />
-        </SelectScrollDownButton>
-      </SelectContent>
-    </SelectPortal>
+    <SelectList :active="portalActive" :classes="classes" arrows>
+      <SelectItem
+        v-for="option in options"
+        :key="String(option.value)"
+        :value="option.value"
+        :disabled="option.disabled"
+        :class="classes.item"
+        @pointerenter="tryOut(option)"
+        @focus="tryOut(option)"
+      >
+        <SelectItemIndicator :class="classes.indicator">
+          <icon-hugeicons-check class="size-3 text-primary" />
+        </SelectItemIndicator>
+        <SelectItemText>{{ option.label }}</SelectItemText>
+        <slot name="option-end" :option="option" />
+      </SelectItem>
+    </SelectList>
   </SelectRoot>
 </template>

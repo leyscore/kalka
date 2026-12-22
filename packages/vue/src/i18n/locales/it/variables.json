@@ -91,7 +91,6 @@
   "copyStylesheet": "Copia foglio di stile",
   "expand": "Espandi",
   "collapse": "Comprimi",
-  "rowActions": "Azioni di {name}",
   "modeAttribute": "Attributo di attivazione",
   "modeAttributeHint": "Le modalità attivate manualmente si attivano con {example}.",
   "modeAttributeInvalid": "Usa lettere, cifre, trattini e trattini bassi, iniziando con una lettera.",
@@ -170,7 +169,6 @@
   "tweaksMore": "Altre opzioni",
   "tweaksResetAll": "Ripristina tutti i cursori",
   "tweaksChoose": "Scegli quali cursori mostrare",
-  "tweaksNotOnScreen": "Niente da regolare in questa schermata",
   "tweaksRefresh": "Includi i nuovi livelli",
   "tweaksRemove": "Rimuovi regolazioni"
 }

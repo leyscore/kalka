@@ -3,8 +3,6 @@
   "commentOnLayer": "Commenter",
   "askAgent": "Demander à l’agent",
   "title": "Commentaires",
-  "showPins": "Afficher les commentaires",
-  "hidePins": "Masquer les commentaires",
   "open": "Ouverts",
   "resolved": "Résolus",
   "empty": "Aucun commentaire. Appuyez sur C et cliquez sur le design pour en laisser un.",
@@ -111,7 +109,6 @@
   "statusCompleted": "Terminé",
   "statusChanged": "Modifié",
   "completedBadge": "Terminé : {name}",
-  "statusNote": "Note pour les développeurs",
   "filterAll": "Tous",
   "noReady": "Rien n’a encore de statut de développement. Marquez un cadre ou une section prêt pour le dev depuis son menu contextuel ou l’onglet Code.",
   "devResources": "Ressources de développement",
@@ -125,5 +122,7 @@
   "inheritedFrom": "De {name}",
   "handoff": "Transmission aux devs",
   "clientLabel": "Client",
-  "clientLabelTip": "Laissé via le lien client, sans compte Kalka"
+  "clientLabelTip": "Laissé via le lien client, sans compte Kalka",
+  "showPins": "Afficher les commentaires",
+  "hidePins": "Masquer les commentaires"
 }

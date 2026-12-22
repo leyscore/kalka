@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import { useDesignCheckMessages } from '@kalka/vue'
 
-import type { DesignIssue } from '@/app/editor/design-check/issues'
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { designCheck } from '@/theme/design-check'
 import { panelPage } from '@/theme/panel/page'

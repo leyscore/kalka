@@ -22,8 +22,8 @@ test('MCP startup failures are explained and translated instead of one generic m
   // Starting the app already attempted the server; the alert carries its own
   // restart action instead of the standalone button.
   await expect(
-    page.getByRole('alert', { name: 'MCP server did not respond in time' })
-  ).toContainText('It did not become ready within the startup timeout.')
+    page.getByRole('alert', { name: 'The MCP server is taking too long' })
+  ).toContainText('It should have been ready by now.')
   await expect(
     page.getByTestId('settings-mcp-automation-panel').getByRole('alert')
   ).not.toContainText('did not become healthy')

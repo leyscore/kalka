@@ -76,14 +76,26 @@ const CORNERS = [
   ['border-bottom-left-radius', 'bottomLeftRadius']
 ] as const
 
+/** A radius past any box, which CSS and the canvas scale down to round the sides fully. */
+const FULL_RADIUS = 9999
+
+/** Whether the style sizes both sides in pixels, so a percentage of the box is known. */
+function hasPixelSize(style: CSSDeclarations): boolean {
+  return ['width', 'height'].every(
+    (property) => parseCSSNumber(pickStyle(style, property)) !== null
+  )
+}
+
 /**
  * A corner radius in pixels. A percentage is of the box, as `border-radius: 50%` draws a circle;
- * an elliptical corner keeps its horizontal radius.
+ * a box sized by its content or its parent has no size yet, so there half or more is fully round.
+ * An elliptical corner keeps its horizontal radius.
  */
 function cornerRadiusOf(node: SceneNode, style: CSSDeclarations, property: string) {
   const value = pickStyle(style, property)?.trim().split(/\s+/)[0]
   if (value?.endsWith('%')) {
     const percent = Number.parseFloat(value)
+    if (percent >= 50 && !hasPixelSize(style)) return FULL_RADIUS
     return Number.isFinite(percent) ? (Math.min(node.width, node.height) * percent) / 100 : null
   }
   return parseCSSNumber(value)

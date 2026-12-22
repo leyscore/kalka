@@ -1,9 +1,7 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 /** Settings › Dictation. */
-export const dictationMessageDefaults = {
+export const dictation = {
   engine: 'Engine',
   engineDescription: 'What turns your voice into text.',
   engineUsed: 'Engine used',
@@ -35,5 +33,3 @@ export const dictationMessageDefaults = {
   keyUse: params('Saving the key makes {service} the engine used.'),
   keyFailed: 'The key could not be saved. Try again.'
 } as const
-
-export const dictationMessages = i18n('dictation', dictationMessageDefaults)

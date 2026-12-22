@@ -1,18 +1,14 @@
-import { i18n } from '#vue/i18n/create'
-
-export const recoveryMessageDefaults = {
+export const recovery = {
   dialogTitle: 'Recover unsaved work',
-  dialogDescription: 'Kalka found documents from a previous session.',
-  restoreFailed: 'Could not restore this document.',
+  dialogDescription: 'Some documents were still open when Kalka last closed.',
+  restoreFailed: 'This document couldn’t be brought back.',
   settingsTitle: 'Recovery',
-  settingsDescription: 'Control local crash-recovery copies for unsaved documents.',
-  preserveUnsavedWork: 'Automatically preserve unsaved work',
+  settingsDescription: 'Copies of unsaved documents, kept on this device in case Kalka crashes.',
+  preserveUnsavedWork: 'Keep copies of unsaved work',
   preserveUnsavedWorkDescription:
-    'Store local recovery copies so documents can be restored after an unexpected shutdown.',
+    'If Kalka closes unexpectedly, your documents can be brought back from these local copies.',
   restore: 'Restore',
   discard: 'Discard',
   discarded: 'Discarded',
   undoDiscard: 'Undo'
 } as const
-
-export const recoveryMessages = i18n('recovery', recoveryMessageDefaults)

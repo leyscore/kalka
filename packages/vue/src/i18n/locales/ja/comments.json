@@ -3,8 +3,6 @@
   "commentOnLayer": "コメント",
   "askAgent": "エージェントに相談",
   "title": "コメント",
-  "showPins": "コメントを表示",
-  "hidePins": "コメントを非表示",
   "open": "未解決",
   "resolved": "解決済み",
   "empty": "まだコメントはありません。C を押してデザインをクリックすると追加できます。",
@@ -109,7 +107,6 @@
   "statusCompleted": "完了",
   "statusChanged": "変更あり",
   "completedBadge": "完了：{name}",
-  "statusNote": "開発者へのメモ",
   "filterAll": "すべて",
   "noReady": "開発ステータスはまだありません。フレームやセクションのコンテキストメニューまたはコードタブで設定します。",
   "devResources": "開発リソース",
@@ -123,5 +120,7 @@
   "inheritedFrom": "{name} から",
   "handoff": "ハンドオフ",
   "clientLabel": "クライアント",
-  "clientLabelTip": "クライアント用リンクから、Kalka アカウントなしで投稿"
+  "clientLabelTip": "クライアント用リンクから、Kalka アカウントなしで投稿",
+  "showPins": "コメントを表示",
+  "hidePins": "コメントを非表示"
 }

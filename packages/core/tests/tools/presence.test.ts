@@ -15,6 +15,7 @@ import {
   readStyle,
   styleNamed,
   STYLE_NAMES,
+  DESIGN_BRIEF,
   STYLE_SYSTEM,
   styleGuide
 } from '@kalka/core/tools'
@@ -250,11 +251,21 @@ describe('read_style', () => {
     expect(readStyle.execute(figma, {})).toMatchObject({ recorded: null })
   })
 
-  test('comes with the design guide, which carries the anti-slop catalogue and the style index', () => {
+  test('the design guide is a brief with the state of the document, and longer guides by topic', () => {
     expect(CORE_TOOLS).toContain(readStyle)
     expect(isToolExposed(readStyle, 'mcp')).toBe(true)
     expect(isToolExposed(readStyle, 'ai')).toBe(true)
     const designGuide = CORE_TOOLS.find((tool) => tool.name === 'get_design_guide')
-    expect(designGuide?.execute(figma, {})).toMatchObject({ styles: STYLE_SYSTEM })
+    expect(designGuide?.execute(figma, {})).toMatchObject({
+      guide: DESIGN_BRIEF,
+      state: { page: { id: figma.currentPageId } }
+    })
+    expect(designGuide?.execute(figma, { topic: 'styles' })).toEqual({
+      topic: 'styles',
+      guide: STYLE_SYSTEM
+    })
+    // Read again on every turn of a run, so it must stay short.
+    expect(DESIGN_BRIEF.length).toBeLessThan(10_000)
+    for (const name of STYLE_NAMES) expect(DESIGN_BRIEF).toContain(name)
   })
 })

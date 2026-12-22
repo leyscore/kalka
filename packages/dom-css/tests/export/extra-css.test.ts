@@ -33,3 +33,22 @@ test('a layer placed at its position drops the margin its position already inclu
   expect(rowHTML).toContain('cursor: pointer')
   expect(rowHTML).not.toContain('margin')
 })
+
+test('a layer kept under content-box draws at its own size, padding counted in', () => {
+  const graph = new SceneGraph()
+  const card = graph.createNode('FRAME', graph.getPages()[0].id, {
+    width: 700,
+    height: 140,
+    layoutMode: 'VERTICAL',
+    paddingTop: 50,
+    paddingRight: 50,
+    paddingBottom: 50,
+    paddingLeft: 50,
+    style: { 'box-sizing': 'content-box', width: '600px', cursor: 'pointer' }
+  })
+  const html = serializeHTML(sceneNodeToDesignDocument(graph, card.id, { includeSourceIds: false }))
+  expect(html).toContain('width: 700px')
+  expect(html).toContain('height: 140px')
+  expect(html).toContain('box-sizing: border-box')
+  expect(html).not.toContain('content-box')
+})
