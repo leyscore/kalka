@@ -130,4 +130,12 @@ test('Frame flyout shows Frame and Section items', async () => {
   await option('SECTION').hover()
   await expect(option('SECTION')).toHaveAttribute('data-highlighted', '')
   await expectOption('FRAME', { chosen: true })
+  await closeFlyout()
+})
+
+test('the hand is chosen in the menu of the move tool, whose button then gives it', async () => {
+  await editor.canvas.pressKey('v')
+  await arrow('SELECT').click()
+  await option('HAND').click()
+  await expect(button('HAND')).toHaveAttribute('aria-pressed', 'true')
 })

@@ -19,6 +19,7 @@
 
 ### Changed
 
+- The toolbar goes from ten tools to seven, in the same places as in Figma, beside Ask AI: move, frame, shapes, pen, text, comment and More tools. The hand is in the move menu; inserting an icon, comparing two frames and recording a brief are under More tools. The pen wears a nib. Every shortcut stays the same.
 - Agents use fewer tokens. The write that completes a screen returns its picture, its problems and its layers, so an agent no longer spends a step on looking. A coding agent connected to Kalka from your computer gets a short list of tools and searches for the others; set `KALKA_MCP_TOOL_LIST=full` to list them all.
 - The skills and helper agents of Claude Code and Codex stay out of Kalka's chat, where they weighed on every reply. Settings › Agent brings them back; files, Git and the terminal work as before.
 - Variables are easier to read: collections and their groups on the left, values drawn as what they are (a color, a bar, a corner, letters) in cards, and settings only when something is selected. Click the top of a column to rename a mode or say when it applies; CSS names and the stylesheet wait behind **Show the code**. An empty document offers to find variables in your screens, import a file, or start from scratch.
