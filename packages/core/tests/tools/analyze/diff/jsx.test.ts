@@ -14,13 +14,16 @@ test('lists the top-level layers whose JSX differs, the deleted ones last', () =
   const old = graph.createNode('RECTANGLE', pageId, { name: 'Old' })
   graph.createNode('RECTANGLE', pageId, { name: 'Same' })
   const start = expectDefined(graphFromPageSnapshot(graph, editor.snapshotPage(pageId)))
-  expect(diffPageLayersJSX(start, graph, pageId)).toEqual([])
+  expect(diffPageLayersJSX({ before: start, after: graph }, pageId)).toEqual([])
 
   graph.updateNode(heading.id, { text: 'Spring' })
   graph.deleteNode(old.id)
   const fresh = graph.createNode('ELLIPSE', pageId, { name: 'Fresh' })
 
-  const [edited, added, deleted, ...rest] = diffPageLayersJSX(start, graph, pageId)
+  const [edited, added, deleted, ...rest] = diffPageLayersJSX(
+    { before: start, after: graph },
+    pageId
+  )
   expect(rest).toEqual([])
   expect(edited.id).toBe(hero.id)
   expect(edited.patch).toMatch(/^-.*Winter/m)

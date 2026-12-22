@@ -1,158 +1,64 @@
-import { test, expect } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
 import type * as AppFonts from '@/app/editor/fonts'
 
-import type { FontManager } from '#core/text/fonts'
+import { FontDesk } from '#tests/helpers/editor/fonts'
+import { textLayer } from '#tests/helpers/editor/text'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { trackFontModuleResources } from '#tests/helpers/fonts/runtime'
-
-test.beforeEach(async ({ page }) => {
-  await trackFontModuleResources(page)
-})
-
-test('tool-created CJK text requests fallback through app font loading', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test&no-chrome&no-rulers')
-  await canvas.waitForInit()
-
-  const result = await page.evaluate(async () => {
+test('Chinese text a tool writes asks for Chinese letters, and is drawn again', async ({
+  page
+}) => {
+  const fonts = await FontDesk.open(page)
+  // A tool writes in the graph itself, where a picture of the text can already be kept.
+  const written = await page.evaluate(async () => {
     const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-
-    const appFontsURL = '/src/app/editor/fonts/index.ts'
-    const { ensureGraphFonts, loadFont }: typeof AppFonts = await import(appFontsURL)
-    await loadFont('Inter', 'Regular')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    const originalEnsureFallbackPack = fontManager.ensureFallbackPack.bind(fontManager)
-    let requestedScripts: string[] = []
-
-    fontManager.ensureFallbackPack = async (scripts = ['cjk', 'arabic']) => {
-      requestedScripts = [...scripts]
-      return { cjk: ['Noto Sans CJK SC'], arabic: [] }
-    }
-
-    const pageNode = store.graph.getNode(store.state.currentPageId)
-    if (!pageNode) throw new Error(`Page ${store.state.currentPageId} not found`)
-    const text = store.graph.createNode('TEXT', pageNode.id, {
-      name: 'Tool CJK Regression',
-      x: 80,
-      y: 80,
-      width: 300,
-      height: 60,
+    if (!store) throw new Error('No open document')
+    const { id } = store.graph.createNode('TEXT', store.state.currentPageId, {
+      name: 'Greeting',
       text: '你好世界',
-      fontSize: 32,
-      fontFamily: 'Inter',
-      textPicture: new Uint8Array([1, 2, 3]),
-      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
-    })
-
-    try {
-      const changed = await ensureGraphFonts(store.graph, [text.id])
-      return {
-        changed,
-        requestedScripts,
-        textPictureCleared: store.graph.getNode(text.id)?.textPicture === null
-      }
-    } finally {
-      fontManager.ensureFallbackPack = originalEnsureFallbackPack
-    }
-  })
-
-  expect(result).toEqual({
-    changed: true,
-    requestedScripts: ['cjk-sc'],
-    textPictureCleared: true
-  })
-  canvas.assertNoErrors()
-})
-
-test('CJK text waits for fallback fonts and repaints after they load', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test&no-chrome&no-rulers')
-  await canvas.waitForInit()
-
-  const result = await page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    // CanvasKit loads on demand behind the DOM canvas.
-    await store?.loadCanvasKit()
-    if (!store?.renderer) throw new Error('Kalka renderer not initialized')
-    const renderer = store.renderer
-    const response = await fetch('/tests/fixtures/fonts/NotoSansCJK-Test.otf')
-    const fallbackData = await response.arrayBuffer()
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    const cjkFallbackFamilies = fontManager.getCJKFallbackFamilies()
-    const originalFamilies = [...cjkFallbackFamilies]
-    const originalEnsureFallbackPack = fontManager.ensureFallbackPack.bind(fontManager)
-
-    let releaseFallback: () => void = () => undefined
-    const fallbackGate = new Promise<void>((resolve) => {
-      releaseFallback = resolve
-    })
-    cjkFallbackFamilies.length = 0
-
-    let fallbackRenderCount = 0
-    fontManager.ensureFallbackPack = async (scripts = ['cjk', 'arabic']) => {
-      await fallbackGate
-      fontManager.markLoaded('Noto Sans CJK SC', 'Regular', fallbackData)
-      fontManager.setCJKFallbackFamily('Noto Sans CJK SC')
-      return Object.fromEntries(scripts.map((script) => [script, ['Noto Sans CJK SC']]))
-    }
-    const text = store.graph.createNode('TEXT', store.state.currentPageId, {
-      name: 'CJK Regression',
-      x: 80,
-      y: 80,
       width: 300,
       height: 60,
-      text: '你好世界App',
-      textLanguage: 'zh-Hans',
-      fontSize: 32,
-      fontFamily: 'Inter',
-      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
+      textPicture: new Uint8Array([1, 2, 3])
     })
+    const path = '/src/app/editor/fonts/index.ts'
+    const app: typeof AppFonts = await import(path)
+    await app.loadFont('Inter', 'Regular')
+    const changed = await app.ensureGraphFonts(store.graph, [id])
+    return { changed, picture: store.graph.getNode(id)?.textPicture }
+  })
 
-    try {
-      await renderer.loadFonts(() => {
-        fallbackRenderCount += 1
+  expect(written).toEqual({ changed: true, picture: null })
+  expect(new Set(await fonts.fallbacks.evaluate(({ asked }) => asked))).toEqual(new Set(['cjk-sc']))
+  fonts.editor.expectNoCrash()
+})
+
+test('Chinese text waits for its letters, and is drawn once more when they come', async ({
+  page
+}) => {
+  const fonts = await FontDesk.open(page, { late: true })
+  const redraws = await page.evaluateHandle(
+    async (plan) => {
+      const store = window.kalka?.getStore?.()
+      if (!store?.renderer) throw new Error('Nothing draws the document')
+      const { id } = store.graph.createNode('TEXT', store.state.currentPageId, plan)
+      const seen = { id, count: 0 }
+      await store.renderer.loadFonts(() => {
+        seen.count += 1
         store.requestRender()
       })
-      const loadedBeforeFallback = renderer.isNodeFontLoaded(text)
-      releaseFallback()
-      await fallbackGate
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 0)
-      })
-      await new Promise(requestAnimationFrame)
-      return {
-        loadedBeforeFallback,
-        loadedAfterFallback: renderer.isNodeFontLoaded(text),
-        readiness: renderer.nodeFontReadiness(text),
-        fallbackRenderCount
-      }
-    } finally {
-      cjkFallbackFamilies.length = 0
-      cjkFallbackFamilies.push(...originalFamilies)
-      fontManager.ensureFallbackPack = originalEnsureFallbackPack
-    }
-  })
+      return seen
+    },
+    textLayer('你好世界App', { textLanguage: 'zh-Hans', fontSize: 32 })
+  )
+  const text = await redraws.evaluate(({ id }) => id)
+  const drawn = () => redraws.evaluate(({ count }) => count)
+  expect(await fonts.readiness(text)).not.toBe('ready')
+  expect(await drawn()).toBe(0)
 
-  expect(result.loadedBeforeFallback).toBe(false)
-  expect(result.readiness).toBe('ready')
-  expect(result.loadedAfterFallback).toBe(true)
-  expect(result.fallbackRenderCount).toBe(1)
-  canvas.assertNoErrors()
+  await fonts.fallbacks.evaluate((library) => library.deliver())
+
+  await expect.poll(() => fonts.readiness(text)).toBe('ready')
+  await fonts.editor.canvas.waitForRender()
+  expect(await drawn()).toBe(1)
+  fonts.editor.expectNoCrash()
 })
