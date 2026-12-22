@@ -99,12 +99,12 @@ function onKeydown(event: KeyboardEvent) {
       </template>
     </span>
     <div v-if="view === 'list'" :class="classes.actions">
-      <Tip v-if="own?.docsURL" :label="panels.openDocumentation">
+      <Tip v-if="asset.link && !asset.link.displayName" :label="panels.openDocumentation">
         <AppButton
           shape="square"
           data-test-id="asset-docs"
           @pointerdown.stop
-          @click.stop="openExternalLink(own.docsURL)"
+          @click.stop="openExternalLink(asset.link.uri)"
         >
           <icon-hugeicons-book-open-01 class="size-3" />
         </AppButton>
