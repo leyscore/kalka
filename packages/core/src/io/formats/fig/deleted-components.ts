@@ -1,0 +1,304 @@
+import { isEqual, pick } from 'es-toolkit'
+
+import {
+  cloneInstanceOverrideState,
+  createInstanceOverrideState,
+  getInstanceOverride,
+  INSTANCE_OVERRIDE_FIELDS,
+  ownsSlotContent,
+  recordInstanceOverride,
+  setInstanceOverride,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
+
+import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
+
+type Node = Readonly<SceneNode>
+/** The layers of an instance by the component layer each one shows. */
+type LayersBySource = Map<string, Node>
+
+/** What sets a component made from an instance apart from it. */
+const COMPONENT_FIELDS = {
+  type: 'COMPONENT',
+  componentId: null,
+  componentPropertyAssignments: {},
+  x: 0,
+  y: 0,
+  rotation: 0,
+  visible: true,
+  locked: false
+} satisfies Partial<SceneNode>
+
+type OverrideField = (typeof INSTANCE_OVERRIDE_FIELDS)[number]
+
+const INTERNAL_PAGE = 'Internal Only Canvas'
+
+function isOrphan(graph: SceneGraph, node: Node): boolean {
+  return !!node.componentId && node.childIds.length > 0 && !graph.nodes.has(node.componentId)
+}
+
+/** Whether an instance still shows a component that is no longer in the document. */
+export function hasDeletedComponents(graph: SceneGraph): boolean {
+  for (const [componentId, instances] of graph.instanceIndex) {
+    if (graph.nodes.has(componentId)) continue
+    for (const id of instances) {
+      const node = graph.getNode(id)
+      if (node?.type === 'INSTANCE' && isOrphan(graph, node)) return true
+    }
+  }
+  return false
+}
+
+/** The component layer a layer of `instance` shows, which a swapped layer keeps apart. */
+function sourceIdOf(instance: Node, layer: Node): string | null {
+  const swapped = getInstanceOverride(
+    instance.instanceOverrides,
+    instance.id,
+    layer.id,
+    'sourceComponentId'
+  )
+  return typeof swapped === 'string' ? swapped : layer.componentId
+}
+
+function layersBySource(graph: SceneGraph, instance: Node): LayersBySource {
+  const layers: LayersBySource = new Map()
+  const visit = (parent: Node) => {
+    for (const child of graph.getChildren(parent.id)) {
+      const source = sourceIdOf(instance, child)
+      if (!source || ownsSlotContent(graph, child)) continue
+      layers.set(source, child)
+      if (child.type !== 'INSTANCE') visit(child)
+    }
+  }
+  visit(instance)
+  return layers
+}
+
+/** How many fields an instance changed, those of the instances inside it included. */
+function overrideCount(graph: SceneGraph, { instanceOverrides, childIds }: Node): number {
+  let count = instanceOverrides.self.size
+  for (const fields of instanceOverrides.descendants.values()) count += fields.size
+  for (const id of childIds) {
+    const child = graph.getNode(id)
+    if (child) count += overrideCount(graph, child)
+  }
+  return count
+}
+
+/** The fields an instance may change in which two layers differ. */
+function differences(a: Node, b: Node, ignored: readonly string[]): OverrideField[] {
+  return INSTANCE_OVERRIDE_FIELDS.filter(
+    (field) => !ignored.includes(field) && !isEqual(a[field], b[field])
+  )
+}
+
+/** A layer's own fields, for a layer made from it elsewhere. */
+function ownFields(node: Node): Partial<SceneNode> {
+  const { id: _id, parentId: _parent, childIds: _children, ...fields } = node
+  return { ...structuredClone(fields), instanceOverrides: createInstanceOverrideState() }
+}
+
+/** The instances of deleted components, by component; those inside another one come later. */
+function orphansByComponent(graph: SceneGraph): Map<string, Node[]> {
+  const orphans = [...graph.getAllNodes()]
+    .filter(({ type }) => type === 'INSTANCE')
+    .filter((node) => isOrphan(graph, node))
+  const ids = new Set(orphans.map(({ id }) => id))
+  const isInside = (node: Node) => {
+    let parent = node.parentId ? graph.getNode(node.parentId) : undefined
+    while (parent) {
+      if (ids.has(parent.id)) return true
+      parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
+    }
+    return false
+  }
+  const groups = new Map<string, Node[]>()
+  for (const node of orphans) {
+    if (!node.componentId || isInside(node)) continue
+    const group = groups.get(node.componentId)
+    if (group) group.push(node)
+    else groups.set(node.componentId, [node])
+  }
+  return groups
+}
+
+/**
+ * Makes a deleted component again from its instances, under the IDs it had, so each instance
+ * still finds the layer it shows. The instance with the fewest changes gives the layers; a field
+ * it changed is read from an instance that did not.
+ */
+function rebuildComponent(
+  graph: SceneGraph,
+  pageId: string,
+  componentId: string,
+  instances: readonly Node[]
+): void {
+  const model = instances.reduce((least, node) =>
+    overrideCount(graph, node) < overrideCount(graph, least) ? node : least
+  )
+  const others = instances
+    .filter((node) => node !== model)
+    .map((instance) => ({ instance, layers: layersBySource(graph, instance) }))
+
+  const unchanged = (source: string, layer: Node): Partial<SceneNode> => {
+    const isSelf = layer.id === model.id
+    const { self, descendants } = model.instanceOverrides
+    const fields: Partial<SceneNode> = {}
+    for (const field of (isSelf ? self : descendants.get(layer.id))?.keys() ?? []) {
+      if (field === 'sourceComponentId' || !Reflect.has(layer, field)) continue
+      for (const { instance, layers } of others) {
+        const same = isSelf ? instance : layers.get(source)
+        const state = instance.instanceOverrides
+        if (!same || getInstanceOverride(state, instance.id, same.id, field) !== undefined) continue
+        Reflect.set(fields, field, structuredClone(Reflect.get(same, field)))
+        break
+      }
+    }
+    return fields
+  }
+
+  const component = graph.createNode('COMPONENT', pageId, {
+    ...ownFields(model),
+    ...unchanged(componentId, model),
+    ...COMPONENT_FIELDS,
+    id: componentId
+  })
+  const moved = new Map<string, string>()
+
+  /** `shown` is the component layer the copies of a nested instance's layers link to. */
+  const addLayers = (parent: Node, targetId: string, shown?: Node) => {
+    for (const child of graph.getChildren(parent.id)) {
+      const source = sourceIdOf(model, child)
+      if (!source || ownsSlotContent(graph, child)) continue
+      const shownId = shown?.childIds.at(parent.childIds.indexOf(child.id))
+      const main = child.componentId === source ? undefined : mainOf(child)
+      const nested = child.type === 'INSTANCE' && !shown ? (main ?? copyAsComponent(child)) : null
+      const layer = graph.createNode(child.type, targetId, {
+        ...ownFields(child),
+        ...unchanged(source, child),
+        // A layer moved out of the component before the deletion keeps its ID where it is now.
+        id: graph.nodes.has(source) ? undefined : source,
+        componentId: nested?.id ?? shownId ?? null
+      })
+      if (layer.id !== source) moved.set(source, layer.id)
+      if (nested && nested === main) followMain(child, layer, main)
+      else addLayers(child, layer.id, nested ?? (shownId ? graph.getNode(shownId) : undefined))
+    }
+  }
+
+  /** Which component a nested instance was of went with the deleted one, so it gets its own. */
+  const copyAsComponent = (instance: Node) => {
+    const copy = graph.cloneTree(instance.id, pageId, COMPONENT_FIELDS)
+    if (copy) unlink(graph, copy)
+    return copy
+  }
+
+  /** The component of a nested instance, made again first when it was deleted too. */
+  const mainOf = ({ componentId: id }: Node): Node | undefined => {
+    if (!id) return undefined
+    if (!graph.nodes.has(id)) {
+      const shows = (node: Node) => node.componentId === id && node.childIds.length > 0
+      const same = [...graph.getAllNodes()].filter(({ type }) => type === 'INSTANCE').filter(shows)
+      if (same.length > 0) rebuildComponent(graph, pageId, id, same)
+    }
+    return graph.getNode(id)
+  }
+
+  /** Fills a nested instance from its component, keeping what `shown` has different. */
+  const followMain = (shown: Node, instance: Node, main: Node) => {
+    graph.populateInstanceChildren(instance.id, main.id)
+    const compare = (from: Node, to: Node) => {
+      for (const [index, id] of to.childIds.entries()) {
+        const layer = graph.getNode(id)
+        const look = graph.getNode(from.childIds.at(index) ?? '')
+        if (!layer || !look) continue
+        const fields = differences(look, layer, ['boundVariables'])
+        if (fields.length > 0) {
+          graph.updateNode(id, structuredClone(pick(look, fields)))
+          recordInstanceOverride(graph, id, fields)
+        }
+        compare(look, layer)
+      }
+    }
+    compare(shown, instance)
+  }
+
+  addLayers(model, component.id)
+  for (const instance of instances) {
+    if (moved.size > 0) relink(graph, instance, moved)
+    keepLook(graph, instance)
+  }
+}
+
+/**
+ * Records what an instance shows differently from the component made again, which took a change
+ * for its own where every instance had one. Sizes follow from the layout.
+ */
+function keepLook(graph: SceneGraph, instance: Node): void {
+  const compare = (layer: Node, shown: Node) => {
+    const fields = differences(layer, shown, ['boundVariables', 'width', 'height'])
+    if (fields.length > 0) recordInstanceOverride(graph, layer.id, fields)
+  }
+  const compareInside = (parent: Node, shownParent: Node) => {
+    if (parent.childIds.length !== shownParent.childIds.length) return
+    for (const [index, id] of parent.childIds.entries()) {
+      const layer = graph.getNode(id)
+      const shown = graph.getNode(shownParent.childIds[index] ?? '')
+      if (!layer || shown?.type !== layer.type) continue
+      compare(layer, shown)
+      compareInside(layer, shown)
+    }
+  }
+  for (const [source, layer] of layersBySource(graph, instance)) {
+    const shown = graph.getNode(source)
+    if (!shown) continue
+    compare(layer, shown)
+    // A swapped layer shows another component, which has layers of its own.
+    const isSwapped = layer.componentId !== source && layer.componentId !== shown.componentId
+    if (layer.type === 'INSTANCE' && !isSwapped) compareInside(layer, shown)
+  }
+}
+
+/** Makes the layers copied from an instance a component's own. */
+function unlink(graph: SceneGraph, component: Node): void {
+  const visit = (node: Node) => {
+    const instanceOverrides = createInstanceOverrideState()
+    graph.updateNode(node.id, { componentId: null, instanceOverrides })
+    for (const child of graph.getChildren(node.id)) if (child.type !== 'INSTANCE') visit(child)
+  }
+  visit(component)
+}
+
+/** Points the layers of an instance at the component layers that got another ID. */
+function relink(graph: SceneGraph, instance: Node, moved: ReadonlyMap<string, string>): void {
+  const instanceOverrides = cloneInstanceOverrideState(instance.instanceOverrides)
+  for (const [source, layer] of layersBySource(graph, instance)) {
+    const target = moved.get(source)
+    if (!target) continue
+    if (layer.componentId === source) graph.updateNode(layer.id, { componentId: target })
+    else setInstanceOverride(instanceOverrides, instance.id, layer.id, 'sourceComponentId', target)
+  }
+  graph.updateNode(instance.id, { instanceOverrides })
+}
+
+/**
+ * The document to write when an instance shows a component that was deleted: a copy that holds
+ * the component again on the page Figma never shows, as Figma keeps a deleted one. A `.fig`
+ * instance has no layers of its own, so without its component it opened empty, or stopped the
+ * file from being written at all.
+ */
+export function withDeletedComponents(graph: SceneGraph): SceneGraph {
+  if (!hasDeletedComponents(graph)) return graph
+  const copy = cloneSceneGraphForFigExport(graph)
+  let page = copy.getPages(true).find(({ internalOnly }) => internalOnly)
+  if (!page) {
+    page = copy.addPage(INTERNAL_PAGE)
+    copy.updateNode(page.id, { internalOnly: true })
+  }
+  // A component made again may hold instances of another deleted one, which the next round makes.
+  for (let groups = orphansByComponent(copy); groups.size > 0; groups = orphansByComponent(copy))
+    for (const [componentId, instances] of groups)
+      if (!copy.nodes.has(componentId)) rebuildComponent(copy, page.id, componentId, instances)
+  return copy
+}
