@@ -4,8 +4,7 @@ import type { Effect } from '@kalka/scene-graph'
 
 import { Script, write } from './helpers/script'
 
-// Accepted shapes, read-back values and rejections were recorded by running the
-// same assignments against a rectangle in live Figma.
+// What is accepted, refused and read back was all tried on a rectangle in Figma.
 
 const CLEAR = { r: 0, g: 0, b: 0, a: 0 }
 const FAINT = { ...CLEAR, a: 0.25 }

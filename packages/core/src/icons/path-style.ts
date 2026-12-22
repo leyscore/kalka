@@ -28,8 +28,8 @@ export function strokeOf({ width, linecap, linejoin }: PathStroke, color: Color)
 }
 
 /**
- * The cap and join a layer needs for its stroke. `.fig` files store these on the node, not on the
- * stroke paint, so a vector that sets only `Stroke.cap`/`Stroke.join` loses them when reopened.
+ * A stroke's cap and join as fields of the layer. Without them there, a saved `.fig` would forget
+ * both.
  */
 export function pathStrokeLineStyle({
   cap = 'NONE',

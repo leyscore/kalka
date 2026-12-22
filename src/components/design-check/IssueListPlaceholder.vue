@@ -11,7 +11,7 @@ import { appPreferences } from '@/app/settings/preferences/store'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 
-import { usePresetLabels } from './usePresetLabels'
+import { PRESET_NAMES } from './presets'
 
 type EmptyListing = Exclude<LintListing, 'checking' | 'issues'>
 
@@ -20,7 +20,6 @@ const { listing, scope } = defineProps<{ listing: EmptyListing; scope: LintScope
 const emit = defineEmits<{ showAll: [] }>()
 
 const messages = useDesignCheckMessages()
-const presets = usePresetLabels()
 
 const ICONS: Record<EmptyListing, Component> = {
   'nothing-selected': IconPointer,
@@ -35,7 +34,7 @@ const text = computed((): { label: string; description?: string } => {
     return { label: t.noSelection, description: t.noSelectionDescription }
   }
   const clean = { page: t.emptyPage, selection: t.emptySelection, document: t.emptyDocument }
-  const preset = presets.value[appPreferences.value.designCheck.preset]
+  const preset = t[PRESET_NAMES[appPreferences.value.designCheck.preset]]
   return { label: clean[scope], description: t.emptyDescription({ preset }) }
 })
 </script>

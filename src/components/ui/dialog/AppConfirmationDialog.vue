@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { AlertDialogAction, AlertDialogCancel, AlertDialogDescription } from 'reka-ui'
+import { AlertDialogAction, AlertDialogDescription } from 'reka-ui'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 
+import AppAlertDialogFooter from './AppAlertDialogFooter.vue'
 import AppAlertDialogHeading from './AppAlertDialogHeading.vue'
 import AppAlertDialogRoot from './AppAlertDialogRoot.vue'
 import AppDialogBody from './AppDialogBody.vue'
-import AppDialogFooter from './AppDialogFooter.vue'
 
 /** The confirm button's colour for each tone: a warning still confirms in the accent. */
 const TONES = {
@@ -40,10 +40,7 @@ const open = defineModel<boolean>('open', { default: false })
         {{ description }}
       </AlertDialogDescription>
     </AppDialogBody>
-    <AppDialogFooter>
-      <AlertDialogCancel as-child>
-        <AppButton @click="$emit('cancel')">{{ cancelLabel }}</AppButton>
-      </AlertDialogCancel>
+    <AppAlertDialogFooter :back="cancelLabel" @back="$emit('cancel')">
       <AlertDialogAction as-child>
         <AppButton
           variant="solid"
@@ -55,6 +52,6 @@ const open = defineModel<boolean>('open', { default: false })
           {{ confirmLabel }}
         </AppButton>
       </AlertDialogAction>
-    </AppDialogFooter>
+    </AppAlertDialogFooter>
   </AppAlertDialogRoot>
 </template>

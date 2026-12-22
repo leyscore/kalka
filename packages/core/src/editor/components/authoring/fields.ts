@@ -32,7 +32,9 @@ const FIELD_NAMES = Object.keys(LAYER_FIELDS) as ExposableComponentField[]
 export const offeredFields = (layer: SceneNode): ExposableComponentField[] =>
   FIELD_NAMES.filter((field) => LAYER_FIELDS[field].isOn(layer))
 
-/** The types a layer field can drive; variants and slots have their own authoring. */
+/**
+ * Whether a layer's field can follow a property of this type, which leaves out variants and slots.
+ */
 export const isAuthoredType = (type: ComponentPropertyDefinition['type']): boolean =>
   FIELD_NAMES.some((field) => LAYER_FIELDS[field].type === type)
 

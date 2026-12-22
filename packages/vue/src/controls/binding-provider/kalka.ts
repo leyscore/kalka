@@ -7,6 +7,7 @@ import type { VariableType } from '@kalka/scene-graph'
 import { createBindingPreview } from '#vue/controls/binding-provider/preview'
 import { resolveEffectiveBindingValue } from '#vue/controls/binding-provider/resolution'
 import type {
+  BindingBatch,
   BindingProvider,
   BindingState,
   BindingTarget,
@@ -54,13 +55,20 @@ export function createKalkaBindingProvider<V>(
     return values.every((value) => isEqual(value, values[0])) ? 'bound' : 'mixed'
   }
 
-  /** For each batch that is open, how to tell the editor that its edit ended. */
-  const openEdits: (() => void)[] = []
-  function closeBatch(close: () => void): void {
-    try {
-      close()
-    } finally {
-      openEdits.pop()?.()
+  /** While it is open, the editor also knows that an edit is under way. */
+  function startBatch(label: string): BindingBatch {
+    editor.undo.beginBatch(label)
+    const endEdit = editor.beginInteractiveEdit()
+    const closing = (close: () => void) => () => {
+      try {
+        close()
+      } finally {
+        endEdit()
+      }
+    }
+    return {
+      keep: closing(() => editor.undo.commitBatch()),
+      drop: closing(() => editor.undo.rollbackBatch())
     }
   }
 
@@ -85,14 +93,7 @@ export function createKalkaBindingProvider<V>(
     preview: createBindingPreview(editor, (id, target) => resolve(editor, id, target)),
     create: create && ((target, value, name) => create(editor, target, value, name)),
     prepareEdit: prepareEdit && ((variableId, target) => prepareEdit(editor, variableId, target)),
-
-    runBatch: (label, action) => editor.undo.runBatch(label, action),
-    beginBatch: (label) => {
-      editor.undo.beginBatch(label)
-      openEdits.push(editor.beginInteractiveEdit())
-    },
-    commitBatch: () => closeBatch(() => editor.undo.commitBatch()),
-    rollbackBatch: () => closeBatch(() => editor.undo.rollbackBatch())
+    startBatch
   }
 }
 

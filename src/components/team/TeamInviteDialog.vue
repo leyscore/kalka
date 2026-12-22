@@ -19,6 +19,7 @@ import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppCopyField from '@/components/ui/input/AppCopyField.vue'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { namedChoices } from '@/components/ui/select/choices'
 
 /**
  * Inviting people to the team: addresses and a role send invitations by email, or, with no
@@ -35,11 +36,13 @@ const busy = ref(false)
 const error = ref('')
 const created = ref<CreatedInvite[]>([])
 
-const roleOptions = computed(() => [
-  { value: 'editor', label: messages.value.serverRoleEditor },
-  { value: 'viewer', label: messages.value.serverRoleViewer },
-  { value: 'admin', label: messages.value.serverRoleAdmin }
-])
+const roleOptions = computed(() =>
+  namedChoices(messages.value, {
+    editor: 'serverRoleEditor',
+    viewer: 'serverRoleViewer',
+    admin: 'serverRoleAdmin'
+  })
+)
 const addresses = computed(() => compact(emails.value.split(/[\s,;]+/)))
 const links = computed(() => created.value.filter((invite) => !invite.emailed))
 

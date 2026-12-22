@@ -12,18 +12,13 @@ import { peopleControls } from '@/theme/collaboration/people'
 import { presenceCard } from '@/theme/collaboration/presence'
 
 /** A collaborator in the avatar stack: clicking follows them, pointing shows their agents. */
-const { person, clientId, following } = defineProps<{
-  person: PresencePersonRow
-  clientId: number
-  following: FollowTarget | null
-}>()
-const emit = defineEmits<{ follow: [target: FollowTarget | null] }>()
+const { person, clientId } = defineProps<{ person: PresencePersonRow; clientId: number }>()
 
 const controls = slotClasses(peopleControls())
 const card = slotClasses(presenceCard())
-const toggle = useFollowToggle(() => following)
+const { isOn, label, toggle } = useFollowToggle()
 const target = computed<FollowTarget>(() => ({ kind: 'person', clientId }))
-const followed = computed(() => toggle.isOn(target.value))
+const followed = computed(() => isOn(target.value))
 </script>
 
 <template>
@@ -33,9 +28,9 @@ const followed = computed(() => toggle.isOn(target.value))
         type="button"
         data-test-id="collab-peer-avatar"
         :data-following="followed || undefined"
-        :aria-label="toggle.label(target, person.name)"
+        :aria-label="label(target, person.name)"
         :class="controls.trigger"
-        @click="emit('follow', toggle.toggled(target))"
+        @click="toggle(target)"
       >
         <PersonAvatar :person="person" :name="person.name" :followed="followed" interactive />
       </button>
@@ -47,7 +42,7 @@ const followed = computed(() => toggle.isOn(target.value))
         :class="card.root"
         data-test-id="collab-peer-card"
       >
-        <PresenceList :rows="[person]" :following="following" @follow="emit('follow', $event)" />
+        <PresenceList :rows="[person]" />
       </HoverCardContent>
     </HoverCardPortal>
   </HoverCardRoot>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { WEB_FONT_PROVIDER_IDS, WEB_FONT_PROVIDER_LABELS } from '@kalka/core/text'
+import { WEB_FONT_PROVIDERS } from '@kalka/core/text'
 import type { WebFontProviderId } from '@kalka/core/text'
 import { vTestId } from '@kalka/vue'
 
@@ -19,18 +19,18 @@ function onChange(provider: WebFontProviderId, { target }: Event) {
 <template>
   <div class="grid gap-1 border-t border-border pt-2">
     <label
-      v-for="provider in WEB_FONT_PROVIDER_IDS"
-      :key="provider"
+      v-for="{ id, name } in WEB_FONT_PROVIDERS"
+      :key="id"
       class="flex items-center justify-between gap-2 text-3xs text-muted"
     >
-      <span>{{ WEB_FONT_PROVIDER_LABELS[provider] }}</span>
+      <span>{{ name }}</span>
       <input
-        v-test-id="`font-settings-provider-${provider}`"
+        v-test-id="`font-settings-provider-${id}`"
         type="checkbox"
         class="size-3 accent-accent disabled:opacity-50"
-        :checked="enabled[provider]"
+        :checked="enabled[id]"
         :disabled="disabled"
-        @change="onChange(provider, $event)"
+        @change="onChange(id, $event)"
       />
     </label>
   </div>

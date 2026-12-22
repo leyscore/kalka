@@ -1,6 +1,7 @@
 import { serializeHTML } from '#dom-css/export/html'
 import type { CSSComputeOptions, DesignDocument, DesignElement, DesignNode } from '#dom-css/types'
 
+import { designEmbedSheet } from '../embeds'
 import { readElementBoxes } from './boxes'
 import { addListMarkers } from './markers'
 import { readComputedStyle } from './properties'
@@ -128,7 +129,7 @@ export async function measureDocument(
   const { viewportWidth: width, windowWidth, container } = options
   const scene = {
     html: serializeHTML(measured),
-    cssText,
+    cssText: designEmbedSheet(elements) + cssText,
     width: width ?? windowWidth,
     container,
     fragment: width === undefined

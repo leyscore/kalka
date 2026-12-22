@@ -6,8 +6,8 @@ import IconUnlink from '~icons/hugeicons/unlink-01'
 
 import { usePanelMessages } from '@kalka/vue'
 
+import type { MenuAction } from '@/components/menu-rows/rows'
 import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
-import type { MenuAction } from '@/components/properties/panel/actions'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 
@@ -75,7 +75,7 @@ const CHIP =
           :key="action.id"
           :disabled="action.disabled"
           :label="action.label"
-          @click="action.run()"
+          @click="action.run?.()"
         >
           <component :is="action.icon" class="size-3.5" />
         </IconButton>

@@ -10,8 +10,8 @@ import type { EditorContext } from '#core/editor/types'
 import { pairCopiedTree, pasteLayerHandoff } from './handoff'
 
 /**
- * A copy of the layer under `parentId`, keeping its name as Figma does. A main component outside a
- * component set duplicates as an instance of itself.
+ * Copies a layer into `parentId` under the same name. For a main component that is not a variant,
+ * the copy is an instance.
  */
 export function duplicateNode(
   { graph }: Pick<EditorContext, 'graph'>,

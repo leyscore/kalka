@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { FigmaAPI, type FigmaNodeProxy } from '@kalka/core/figma-api'
 import { hasInstanceOverride, SceneGraph } from '@kalka/scene-graph'
 
-// Recorded with the same script in Figma desktop 126.
+// Values read in Figma desktop 126.
 
 function setup(kind: 'frame' | 'component', graph = new SceneGraph()) {
   const figma = new FigmaAPI(graph)

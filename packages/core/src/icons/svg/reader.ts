@@ -93,7 +93,8 @@ class SVGReader {
     if (tag === 'text') return this.#addText(element, inside, () => layered('shape'))
     if (isShape(tag)) return this.#addPath(outlineOf(tag, element), layered('shape'))
 
-    // A group is a layer; another container only becomes one to keep its clip or opacity.
+    // Of the containers, only `<g>` always gives a layer. Others need a reason: a clip, or an
+    // opacity.
     const group = layered('group')
     const fades = group.elements[group.elements.length - 1].opacity !== 1 && element !== this.#root
     const within = tag === 'g' || clip || fades ? group : inside

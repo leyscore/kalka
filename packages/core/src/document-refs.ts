@@ -6,6 +6,11 @@ export interface PageRef {
   pageId: string
 }
 
+/** Some layers of a page. */
+export interface LayersOfPage extends PageRef {
+  nodeIds: string[]
+}
+
 /** A layer and what is inside it, in the document that holds them. */
 export interface LayerRef {
   graph: SceneGraph

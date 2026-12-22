@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useCommonMessages } from '@kalka/vue'
 
-import type { FollowTarget } from '@/app/presence/types'
 import { slotClasses } from '@/components/ui/styles'
 import { personPicture } from '@/theme/collaboration/people'
 import { presenceList } from '@/theme/collaboration/presence'
@@ -11,15 +10,7 @@ import PresenceAgent from './PresenceAgent.vue'
 import type { PresencePersonRow } from './rows'
 
 /** People, each followed by their agents, any of whom but yourself can be followed. */
-const { rows, following } = defineProps<{
-  rows: PresencePersonRow[]
-  /** Who the view follows now. */
-  following: FollowTarget | null
-}>()
-const emit = defineEmits<{
-  follow: [target: FollowTarget | null]
-  rename: [agentId: string, name: string]
-}>()
+const { rows } = defineProps<{ rows: PresencePersonRow[] }>()
 
 const common = useCommonMessages()
 const classes = slotClasses(presenceList())
@@ -40,12 +31,7 @@ const classes = slotClasses(presenceList())
         </template>
         <template v-else>
           <span :class="classes.personName">{{ name }}</span>
-          <FollowButton
-            :target="{ kind: 'person', clientId }"
-            :name="name"
-            :following="following"
-            @follow="emit('follow', $event)"
-          />
+          <FollowButton :target="{ kind: 'person', clientId }" :name="name" />
         </template>
       </div>
       <ul v-if="agents.length > 0">
@@ -54,9 +40,6 @@ const classes = slotClasses(presenceList())
           :key="agent.id"
           :agent="agent"
           :owner-color="color"
-          :following="following"
-          @follow="emit('follow', $event)"
-          @rename="(agentId, name) => emit('rename', agentId, name)"
         />
       </ul>
     </li>

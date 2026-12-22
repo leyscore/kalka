@@ -13,18 +13,18 @@ import { computeAllLayouts } from '#core/layout'
 
 import { applyPresentVariables, type PresentVariables } from './variables'
 
-/** How one instance of an island is shown: the variant, properties, and layers it displays. */
+/** What a preview changes in one instance. */
 export interface InstanceState {
-  /** Variant values by property name the instance must show. */
+  /** By name, the variant values it cannot do without. */
   variants?: Record<string, string>
   /**
-   * Variant values shown when the set draws them together with `variants`, such as a hover
-   * state; otherwise those properties keep the instance's own values where a variant allows.
+   * Values wanted on top of those, when a variant has them all. The hover look is one: a set may
+   * have no variant for it, and the control then stays as it is.
    */
   prefer?: Record<string, string>
-  /** Component property values by property id, such as a boolean that shows a layer. */
+  /** By id, values for the component's other properties. */
   properties?: Record<string, string>
-  /** Layers, by path below the island root, shown even where the design hides them. */
+  /** Hidden layers to show, as paths from the island's root. */
   reveal?: string[]
 }
 
@@ -39,8 +39,8 @@ function mainComponent(graph: SceneGraph, instance: SceneNode): SceneNode | unde
 }
 
 /**
- * The variant of the instance's set that shows `required`, and `prefer` too when one does, and
- * otherwise keeps as many of the instance's values as it can.
+ * Picks a variant for a state: one with all the required values, with the preferred ones if there
+ * is such a variant, and the closest to what the instance shows now.
  */
 function variantFor(
   graph: SceneGraph,
@@ -63,7 +63,7 @@ function variantFor(
   return closest({ ...required, ...prefer }) ?? closest(required)
 }
 
-/** Let auto layout size a changed layer and its ancestors again, not as a `.fig` file recorded them. */
+/** Drops the sizes a file recorded, from a layer up to the page, so that layout works them out. */
 function reflow(graph: SceneGraph, nodeId: string): void {
   let node = graph.getNode(nodeId)
   while (node) {
@@ -84,7 +84,7 @@ function* showState(
 ): Generator<string> {
   const variant = (state.variants ?? state.prefer) && variantFor(graph, instance, state)
   if (variant && variant.id !== instance.componentId) {
-    // Its layer path names the control, so the instance keeps its name in every variant.
+    // Controls are found by the names on their path, which must not change here.
     graph.swapInstanceComponent(instance.id, variant.id, { keepName: true })
     yield instance.id
   }
@@ -105,10 +105,9 @@ function* showState(
 }
 
 /**
- * A private graph of the layer `rootId` with its instances shown in the given states, by layer
- * path below the root, and laid out again. Outer instances are applied before the layers inside
- * them, since a variant switch rebuilds what an instance contains. A prototype's `variables`
- * then give bound layers the values and modes it set. The document is untouched.
+ * What a preview shows for `rootId`: a copy with each instance in its state and the prototype's
+ * `variables` applied, after layout. `states` has the instances by path from the root. The shallow
+ * ones go first, because a new variant replaces all the layers under it.
  */
 export function resolvePlayState(
   source: SceneGraph,
@@ -121,8 +120,8 @@ export function resolvePlayState(
   // Every variant its instances can switch to comes along. The variables and images stay the
   // document's own, since a state never changes them.
   const options = { componentSets: true, shareTables: true }
-  const page = findPageId(source, rootId) ?? source.rootId
-  const graph = extractPageContext(source, page, [rootId], options)
+  const pageId = findPageId(source, rootId) ?? source.rootId
+  const graph = extractPageContext({ graph: source, pageId, nodeIds: [rootId] }, options)
   const outerFirst = sortBy([...states], [([path]) => path.split('/').length])
   for (const [path, state] of outerFirst) {
     const instance = findLayerByPath(graph, rootId, path)

@@ -5,6 +5,7 @@
 ### Breaking changes
 
 - `@kalka/vue` no longer exports `buildLayerTreeModel` and `indexLayerNodes`; `visibleLayerRows(items, open)` lists the rows of the open layers from the tree itself, and `layerSelectionForTarget(target, mode, { rows, selected, anchor })` takes the state of the selection as one object.
+- A `BindingProvider` of `@kalka/vue` groups the changes of an edit with one optional `startBatch(label)`, whose batch is kept or dropped, in place of `runBatch`, `beginBatch`, `commitBatch` and `rollbackBatch`.
 
 ### Added
 
@@ -66,6 +67,7 @@
 
 ### Fixed
 
+- In a page written as HTML, what you change on the canvas always shows: words typed in a list, a color or a size its styles insist on with `!important` or set in a container query, the width of a link. An embedded page or a chart keeps its room, a shadow root is drawn, and a button written alone grows with its words.
 - An animation, hover or press effect set in the Prototype tab on a layer of a page written as HTML plays in the preview and in the exported page.
 - Text that was too pale is easier to read: hidden layers and slots in the light theme, the file counts of Home, deleted layers in the design check, the name of a code block's language, and the message shown while you drag a file over a field.
 - A table with a width of its own keeps the widths of its columns once saved as a .fig and opened again.

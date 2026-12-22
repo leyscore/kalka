@@ -20,7 +20,7 @@ const FIT_PADDING = 80
 /** How far the wheel turns to zoom by a factor of e; one event zooms by a quarter at most. */
 const WHEEL_PER_ZOOM_STEP = 50
 
-/** Space kept between revealed layers and the viewport edge. */
+/** How close to the screen's edge a revealed layer may be. */
 const REVEAL_MARGIN = 48
 
 /** Top-level layers Figma's next and previous frame keys go through. */
@@ -119,14 +119,14 @@ export function createViewportActions(ctx: EditorContext) {
   const zoomToBounds = (bounds: Rect, maxZoom = 1, motion: ViewportMotion = {}) =>
     fit(bounds, maxZoom, motion)
 
-  /** Put the world point (x, y) at the center of the viewport, at `zoom` (the current one by default). */
+  /** Looks at a point of the page, from as far as now unless `zoom` says otherwise. */
   function centerOn(x: number, y: number, zoom = ctx.state.zoom) {
     const view = ctx.getViewportSize()
     const level = clampZoom(zoom)
     const panX = view.width / 2 - x * level
     const panY = view.height / 2 - y * level
     glide.stop()
-    // Remote cursors are finite but unbounded; a point that overflows leaves the view alone.
+    // Another person's cursor can be so far away that the pan is no longer a number.
     if (Number.isFinite(panX) && Number.isFinite(panY)) show({ panX, panY, zoom: level })
   }
 
@@ -159,8 +159,8 @@ export function createViewportActions(ctx: EditorContext) {
   }
 
   /**
-   * Brings layers into view: pans to center them when they fit at the current zoom and are not
-   * already visible, and zooms out to fit them only when they do not fit.
+   * Shows some layers with as little movement as possible: none if they are in view, a pan if they
+   * would fit, and a zoom out only for layers larger than the screen.
    */
   function revealNodes(nodeIds: readonly string[], margin = REVEAL_MARGIN) {
     const nodes = layersOf(nodeIds)

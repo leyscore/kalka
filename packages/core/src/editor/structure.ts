@@ -46,7 +46,6 @@ export function createStructureActions(ctx: EditorContext) {
 
     wrapSelectionInContainer: wrap,
     groupSelected: (layers: SceneNode[]) => wrap('GROUP', layers),
-    /** Figma frames a selection without a fill or clipping, unlike a drawn frame. */
     frameSelection: (layers: SceneNode[]) => wrap('FRAME', layers),
     wrapInAutoLayout: (layers: SceneNode[]) => wrapInAutoLayout(ctx, layers),
     ungroupSelected: (layer: SceneNode | undefined) => ungroupSelected(ctx, layer),

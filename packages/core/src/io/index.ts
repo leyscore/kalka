@@ -43,6 +43,7 @@ export {
   renderNodesToPPTX,
   type PPTXExportOptions,
   type PPTXExportStats,
+  type PPTXPicture,
   type PPTXRasterize
 } from './formats/pptx'
 export type {

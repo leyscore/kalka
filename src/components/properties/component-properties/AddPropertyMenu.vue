@@ -6,8 +6,8 @@ import IconComponent from '~icons/hugeicons/component'
 import type { ComponentPropertyType } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
+import type { MenuAction, MenuActionGroup } from '@/components/menu-rows/rows'
 import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
-import type { MenuAction, MenuActionGroup } from '@/components/properties/panel/actions'
 import IconButton from '@/components/ui/button/IconButton.vue'
 
 import PropertyTypeIcon from './PropertyTypeIcon.vue'
