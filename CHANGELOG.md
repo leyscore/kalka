@@ -9,6 +9,8 @@
 ### Fixed
 
 - Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
+- A component added to a file since its library was last published can be published too, instead of stopping the publication.
+- Publishing after duplicating a frame, a page or a component set gives the copied components their own library keys. They kept the originals', and a shared library with two components under one key could no longer be opened.
 - Instances of a component set's variants are offered their library updates again, and Update moves them to the same variant of the new version.
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.

@@ -444,6 +444,7 @@ export class LibraryService implements ComponentCatalog {
   }> {
     const publication = readSourceLibraryPublication(editor.graph)
     if (!publication) return { publication: null, changes: [] }
+    ensureLibraryAssetKeys(editor.graph)
     const previous = await this.#getRevision(publication.libraryId, publication.revisionId)
     const { changes } = await discoverPublishableLibraryChanges(previous, editor.graph)
     return { publication, changes }
@@ -461,6 +462,7 @@ export class LibraryService implements ComponentCatalog {
     const publication = readSourceLibraryPublication(editor.graph)
     let revision: ComponentLibraryRevision
     if (publication) {
+      ensureLibraryAssetKeys(editor.graph)
       const previous = await this.#getRevision(publication.libraryId, publication.revisionId)
       revision = await createSelectiveLibraryRevision({
         previous,
