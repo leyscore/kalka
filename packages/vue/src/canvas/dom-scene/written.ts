@@ -21,11 +21,13 @@ import {
  * What the canvas adds to a page's own styles. Its frame is as tall as the page, so nothing
  * scrolls, and what moves is shown where it comes to rest.
  */
-const PAGE_CSS = [
+const STILL_CSS = [
   'html{overflow:hidden!important;color-scheme:light}',
-  ':where(body){margin:0}',
   '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}'
 ].join('')
+
+/** The canvas draws no margin around a page whose own rules set none. */
+const PAGE_CSS = ':where(body){margin:0}'
 
 /** An artboard that is one element of its page leaves out the box of the `body` around it. */
 const BARE_BODY_CSS =
@@ -119,13 +121,17 @@ export interface WrittenPage {
   root: Element
 }
 
-/** The page an artboard was written as, each element carrying the id of its layer. */
+/**
+ * The page an artboard was written as, each element carrying the id of its layer. It rests as the
+ * canvas shows it, or with `rem`, the font size of its root, plays in a document not its own.
+ */
 export function writtenPage(
   graph: SceneGraph,
   artboard: SceneNode,
-  owner: Document
+  owner: Document,
+  rem?: number
 ): WrittenPage | null {
-  const html = artboard.written ? writtenMarkup(artboard.written, artboard.width) : undefined
+  const html = artboard.written ? writtenMarkup(artboard.written, artboard.width, rem) : undefined
   const Parser = owner.defaultView?.DOMParser
   if (html === undefined || !Parser) return null
   const page = new Parser().parseFromString(html, 'text/html')
@@ -150,7 +156,7 @@ export function writtenPage(
 
   const style = page.createElement('style')
   style.setAttribute(PAGE_STYLE_ATTR, '')
-  style.textContent = PAGE_CSS
+  style.textContent = rem === undefined ? STILL_CSS + PAGE_CSS : PAGE_CSS
   page.head.prepend(style)
   if (root !== page.body) {
     const bare = page.createElement('style')

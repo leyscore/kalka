@@ -112,9 +112,9 @@ function contained(
 ): HTMLElement {
   if (!container) return content
   const { width, height, style } = container
-  for (const [property, value] of Object.entries(style)) content.style.setProperty(property, value)
-  // Roots in the flow have the room they have without a layer.
+  // Roots in the flow have the room they have without a layer, unless its style says how much.
   content.style.width = `${windowWidth}px`
+  for (const [property, value] of Object.entries(style)) content.style.setProperty(property, value)
   const box = content.ownerDocument.createElement('div')
   box.style.cssText = `position:relative;width:${width}px;height:${height}px`
   box.append(content)
