@@ -3,15 +3,15 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
-/** Writes HTML with the setting that draws a page from its own code, and gives its artboard's id. */
-async function write(page: Page, html: string) {
+/** Writes HTML with, or without, the setting that draws a page from its own code. */
+async function write(page: Page, html: string, fromCode = true) {
   // The icon list isn't what is tested, and a machine without a network can't fetch it.
   await page.route('https://api.iconify.design/**', (route) => route.fulfill({ json: {} }))
-  await page.addInitScript(() => {
+  await page.addInitScript((fromCode) => {
     if (window !== window.top) return
     // oxlint-disable-next-line kalka/no-direct-storage-access -- Seeds the page's own storage before the app loads.
-    localStorage.setItem('kalka:written-html', 'true')
-  })
+    localStorage.setItem('kalka:written-html', String(fromCode))
+  }, fromCode)
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
@@ -454,3 +454,38 @@ test('a layer its page lays out stays on its element when the arrow keys push it
   expect(await largestGap(page)).toBeLessThan(0.6)
   canvas.assertNoErrors()
 })
+
+for (const fromCode of [true, false])
+  test(`layers in frames with borders stay on their elements, ${fromCode ? 'drawn from code' : 'as layers'}`, async ({
+    page
+  }) => {
+    const canvas = await write(
+      page,
+      `<section style="position: relative; width: 600px; padding: 40px; border: 4px solid #111">
+        <p>Open</p>
+        <div style="padding: 10px; border: 3px solid #d00; border-left-width: 9px"><p>Daily</p></div>
+        <i style="position: absolute; left: 12px; top: 6px; width: 30px; height: 20px"></i>
+        <b style="position: absolute; right: 12px; bottom: 6px; width: 30px; height: 20px"></b>
+      </section>`,
+      fromCode
+    )
+    await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+    // Placed again after an edit, layers do not creep away from the border.
+    const places = () =>
+      page.evaluate(() => {
+        const graph = window.kalka?.getStore?.().graph
+        const nodes = graph ? [...graph.getAllNodes()] : []
+        return nodes.filter((node) => node.width === 30).map((node) => [node.x, node.y])
+      })
+    const before = await places()
+    expect(before[0]).toEqual([16, 10])
+    await page.evaluate(() => {
+      const store = window.kalka?.getStore?.()
+      const small = store && [...store.graph.getAllNodes()].filter((node) => node.width === 30)
+      for (const node of small ?? []) store?.updateNodeWithUndo(node.id, { opacity: 0.5 }, 'Fade')
+    })
+    await canvas.waitForRender()
+    expect(await places()).toEqual(before)
+    await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+    canvas.assertNoErrors()
+  })

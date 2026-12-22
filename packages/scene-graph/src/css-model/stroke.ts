@@ -142,9 +142,13 @@ function readStroke(style: CSSDeclarations, node: SceneNode): void {
   if (outline.dashed) node.dashPattern = [outline.stroke.weight * 3, outline.stroke.weight * 2]
 }
 
-/** How far a layer's border holds its content in on a side: not at all when it takes no room. */
+/**
+ * How wide the CSS border of a layer is on a side, as `writeStroke` draws it: none when an outline
+ * draws the stroke. CSS counts insets from inside it, layers count places from their parent's corner.
+ */
 export function borderInset(node: SceneNode, side: (typeof SIDES)[number]): number {
-  if (!node.strokesIncludedInLayout || node.strokes.length === 0) return 0
+  const isBorder = node.strokesIncludedInLayout || node.independentStrokeWeights
+  if (!isBorder || node.type === 'LINE' || !strokeColorToCSS(node.strokes.at(0))) return 0
   return node.independentStrokeWeights ? node[SIDE_WEIGHTS[side]] : node.strokeWeight
 }
 

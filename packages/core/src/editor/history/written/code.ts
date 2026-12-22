@@ -107,15 +107,19 @@ export function createWrittenCodeJournal() {
 
   function onWillChange(node: SceneNode): void {
     if (!context || node.writtenElement === null || !keepsWrittenHTML() || !isEdit(context)) return
-    // A step that moves a layer also changes it: what counts is how it was before all of that.
-    if (leaving.has(node.id)) return
     const artboard = writtenArtboard(context.graph, node)
     if (!artboard) return
+    if (leaving.size === 0) queueMicrotask(() => leaving.clear())
+    // A step that moves a layer also changes it: what counts is how it was before all of that.
+    const { layer, parent } = leaving.get(node.id) ?? {
+      layer: { ...node, ...previewed.before(node.id) },
+      parent: node.parentId ? context.graph.getNode(node.parentId) : undefined
+    }
     leaving.set(node.id, {
       element: node.writtenElement,
       artboardId: artboard.id,
-      layer: { ...node },
-      parent: node.parentId ? context.graph.getNode(node.parentId) : undefined
+      layer,
+      parent
     })
   }
 
