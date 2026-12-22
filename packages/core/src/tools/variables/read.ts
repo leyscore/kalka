@@ -18,27 +18,27 @@ function listed(figma: FigmaAPI, type: VariableTypeName | undefined, named = '')
 
 export const listVariables = defineTool({
   name: 'list_variables',
-  description: 'List all design variables (colors, numbers, strings, booleans).',
+  description: 'List the variables of the document, with their values in each mode.',
   execution: RUN.read,
-  input: v.strictObject({ type: v.optional(oneOf(VARIABLE_TYPES, 'Filter by variable type')) }),
+  input: v.strictObject({ type: v.optional(oneOf(VARIABLE_TYPES, 'Only variables of this type')) }),
   execute: (figma, { type }) => listed(figma, type)
 })
 
 export const getVariable = defineTool({
   name: 'get_variable',
-  description: 'Get a variable by ID.',
+  description: 'Look up one variable, with its values in each mode.',
   execution: RUN.read,
-  input: v.strictObject({ id: text('Variable ID') }),
+  input: v.strictObject({ id: text('ID of the variable') }),
   execute: (figma, { id }) => figma.getVariableById(id) ?? notFound(id, 'Variable')
 })
 
 export const findVariables = defineTool({
   name: 'find_variables',
-  description: 'Find variables by name pattern.',
+  description: 'Search the variables of the document by name.',
   execution: RUN.read,
   input: v.strictObject({
-    query: text('Name substring (case-insensitive)'),
-    type: v.optional(oneOf(VARIABLE_TYPES, 'Filter by type'))
+    query: text('Part of the name, in any case'),
+    type: v.optional(oneOf(VARIABLE_TYPES, 'Only variables of this type'))
   }),
   execute: (figma, { query, type }) => listed(figma, type, query)
 })

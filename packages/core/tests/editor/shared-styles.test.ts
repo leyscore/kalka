@@ -375,7 +375,11 @@ describe('colour styles over variables', () => {
     const { graph, editor, rect, brand } = setupBound()
     const style = editor.createSharedStyle('fill', 'Brand/Primary', [rect.id])
     if (!style) throw new Error('No style')
-    editor.updateVariableValue(brand.id, graph.variableCollections.get(brand.collectionId)?.defaultModeId ?? '', green)
+    editor.updateVariableValue(
+      brand.id,
+      graph.variableCollections.get(brand.collectionId)?.defaultModeId ?? '',
+      green
+    )
     expect(graph.getNode(rect.id)?.fills[0]?.color).toEqual(green)
     expect(graph.getNode(rect.id)?.fillStyleId).toBe(style.id)
   })

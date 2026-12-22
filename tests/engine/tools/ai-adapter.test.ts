@@ -2,251 +2,126 @@ import { describe, expect, test } from 'bun:test'
 
 import { tool } from 'ai'
 
-import { ALL_TOOLS, FigmaAPI, SceneGraph, toolsToAI } from '@kalka/core'
+import { ALL_TOOLS, toolsToAI } from '@kalka/core/tools'
 
-import { expectDefined } from '#tests/helpers/assert'
+import { getTool } from '#tests/helpers/tools'
+import { Workbench } from '#tests/helpers/workbench'
 
-type AdapterTool = { execute(args: Record<string, unknown>): Promise<unknown>; description: string }
-type SDKTool = {
-  execute(args: Record<string, unknown>, call: { toolCallId: string }): Promise<unknown>
-  description: string
-}
+type AdapterOptions = Omit<Parameters<typeof toolsToAI>[1], 'getFigma'>
 
-interface PageTreeToolResult {
-  page: unknown
-  children: unknown[]
-}
+/** The tools of a document as the AI SDK gets them, called as it calls them. */
+class Agent {
+  readonly bench = new Workbench()
+  readonly tools: ReturnType<typeof toolsToAI>
 
-/** Calls a tool as the AI SDK does, with the call's options. */
-function adapterTool(tools: Record<string, unknown>, name: string): AdapterTool {
-  const sdkTool = tools[name] as SDKTool
-  return {
-    description: sdkTool.description,
-    execute: (args) => sdkTool.execute(args, { toolCallId: `${name}-call` })
+  constructor(options: AdapterOptions = {}, definitions = ALL_TOOLS) {
+    this.tools = toolsToAI(definitions, { getFigma: () => this.bench.figma, ...options }, { tool })
+  }
+
+  async call(name: string, args: object = {}): Promise<Record<string, unknown>> {
+    const { execute } = this.tools[name]
+    if (!execute) throw new Error(`${name} has nothing to run`)
+    return execute(args as never, { toolCallId: `${name}-call`, messages: [], context: {} })
   }
 }
 
-function setup() {
-  const graph = new SceneGraph()
-  const figma = new FigmaAPI(graph)
+describe('the tools a model is given', () => {
+  test('are all of them, each described and ready to run', () => {
+    const { tools } = new Agent()
+    expect(Object.keys(tools)).toEqual(ALL_TOOLS.map(({ name }) => name))
+    for (const { description, execute } of Object.values(tools)) {
+      expect(description).not.toBeEmpty()
+      expect(execute).toBeFunction()
+    }
+  })
 
-  const tools = toolsToAI(
-    ALL_TOOLS,
-    {
-      getFigma: () => figma,
-      onAfterExecute: () => undefined
-    },
-    { tool }
-  )
-
-  return { graph, figma, tools }
-}
-
-describe('AI adapter', () => {
-  test('honors AI exclusions independently of MCP and WebMCP exposure', () => {
-    const base = ALL_TOOLS[0]
-    if (!base) throw new Error('Missing tool fixture')
-    const { figma } = setup()
-    const tools = toolsToAI(
-      [
-        { ...base, name: 'default', exposure: {} },
-        { ...base, name: 'hidden', exposure: { ai: false } },
-        { ...base, name: 'other-interface', exposure: { webmcp: false, mcp: false } }
-      ],
-      { getFigma: () => figma },
-      { tool }
-    )
+  test('leave out those that opt out of AI, but not of other interfaces', () => {
+    const base = getTool('list_pages')
+    const { tools } = new Agent({}, [
+      { ...base, name: 'default', exposure: {} },
+      { ...base, name: 'hidden', exposure: { ai: false } },
+      { ...base, name: 'other-interface', exposure: { webmcp: false, mcp: false } }
+    ])
     expect(Object.keys(tools)).toEqual(['default', 'other-interface'])
   })
+})
 
-  test('generates tool for every definition', () => {
-    const { tools } = setup()
-    for (const def of ALL_TOOLS) {
-      expect(tools[def.name]).toBeDefined()
-    }
-    expect(Object.keys(tools).length).toBe(ALL_TOOLS.length)
+describe('a call from a model', () => {
+  test('runs on the document', async () => {
+    const agent = new Agent()
+    const { bench } = agent
+    const box = { x: 10, y: 20, width: 100, height: 50 }
+    const drawn = await agent.call('create_shape', { type: 'RECTANGLE', name: 'Bar', ...box })
+    expect(drawn).toMatchObject({ type: 'RECTANGLE', name: 'Bar' })
+
+    const id = String(drawn.id)
+    await agent.call('set_fill', { id, color: '#00ff00' })
+    expect(bench.stored(id)).toMatchObject({ ...box, fills: [{ color: { r: 0, g: 1, b: 0 } }] })
+    expect(bench.stored(id).fills).toHaveLength(1)
+
+    await agent.call('delete_node', { id })
+    const { error } = await agent.call('get_node', { id })
+    expect(error).toContain('not found')
   })
 
-  test('each tool has description and execute', () => {
-    const { tools } = setup()
-    for (const aiTool of Object.values(tools)) {
-      expect(aiTool.description).toBeTruthy()
-      expect(typeof aiTool.execute).toBe('function')
-    }
-  })
-
-  test('create_shape tool works through adapter', async () => {
-    const { tools, figma } = setup()
-    const createShape = adapterTool(tools, 'create_shape')
-    const result = (await createShape.execute({
-      type: 'RECTANGLE',
-      x: 10,
-      y: 20,
-      width: 100,
-      height: 50,
-      name: 'Test Rect'
-    })) as { id: string; type: string; name: string }
-
-    expect(result.id).toBeTruthy()
-    expect(result.type).toBe('RECTANGLE')
-    expect(result.name).toBe('Test Rect')
-
-    const node = expectDefined(figma.getNodeById(result.id), 'created node')
-    expect(node.x).toBe(10)
-    expect(node.y).toBe(20)
-    expect(node.width).toBe(100)
-  })
-
-  test('set_fill tool works through adapter', async () => {
-    const { tools, figma } = setup()
-    const rect = figma.createRectangle()
-    rect.resize(100, 100)
-
-    const setFill = adapterTool(tools, 'set_fill')
-    await setFill.execute({ id: rect.id, color: '#00ff00' })
-
-    const fills = expectDefined(figma.getNodeById(rect.id), 'filled rectangle').fills
-    expect(fills.length).toBe(1)
-    expect(fills[0].color.g).toBeCloseTo(1)
-  })
-
-  test('get_page_tree tool returns structure', async () => {
-    const { tools, figma } = setup()
-    const frame = figma.createFrame()
-    frame.name = 'TestFrame'
-    frame.resize(200, 200)
-    const rect = figma.createRectangle()
-    rect.resize(50, 50)
-    frame.appendChild(rect)
-
-    const getTree = adapterTool(tools, 'get_page_tree')
-    const result = (await getTree.execute({})) as PageTreeToolResult
-    expect(result.page).toBeTruthy()
-    expect(result.children.length).toBeGreaterThan(0)
-  })
-
-  test('uses an execution wrapper when provided', async () => {
-    const calls: string[] = []
-    const graph = new SceneGraph()
-    const figma = new FigmaAPI(graph)
-    const createShape = ALL_TOOLS.find((candidate) => candidate.name === 'create_shape')
-    if (!createShape) throw new Error('create_shape tool missing')
-    const tools = toolsToAI(
-      [createShape],
-      {
-        getFigma: () => figma,
-        executeTool: async (def, target, args) => {
-          calls.push(def.name)
-          return def.execute(target, args)
-        }
-      },
-      { tool }
-    )
-
-    await adapterTool(tools, 'create_shape').execute({ type: 'RECTANGLE' })
-
-    expect(calls).toEqual(['create_shape'])
-  })
-
-  test('onBeforeExecute and onAfterExecute are called', async () => {
-    const graph = new SceneGraph()
-    const figma = new FigmaAPI(graph)
-    const calls: string[] = []
-
-    const tools = toolsToAI(
-      ALL_TOOLS,
-      {
-        getFigma: () => figma,
-        onBeforeExecute: () => calls.push('before'),
-        onAfterExecute: () => {
-          calls.push('after')
-        }
-      },
-      { tool }
-    )
-
-    const listPages = adapterTool(tools, 'list_pages')
-    await listPages.execute({})
-
-    expect(calls).toEqual(['before', 'after'])
-  })
-
-  test('onAfterExecute called even on error', async () => {
-    const graph = new SceneGraph()
-    const figma = new FigmaAPI(graph)
-    let afterCalled = false
-
-    const tools = toolsToAI(
-      ALL_TOOLS,
-      {
-        getFigma: () => figma,
-        onAfterExecute: () => {
-          afterCalled = true
-        }
-      },
-      { tool }
-    )
-
-    const evalTool = adapterTool(tools, 'eval')
-    try {
-      await evalTool.execute({ code: 'throw new Error("test")' })
-    } catch (error) {
-      expect(error).toBeInstanceOf(Error)
-    }
-
-    expect(afterCalled).toBe(true)
-  })
-
-  test('find_nodes works through adapter', async () => {
-    const { tools, figma } = setup()
-    figma.createRectangle().name = 'Button'
-    figma.createText().name = 'Label'
-    figma.createRectangle().name = 'Button Secondary'
-
-    const findNodes = adapterTool(tools, 'find_nodes')
-    const result = (await findNodes.execute({ name: 'button' })) as { count: number }
-    expect(result.count).toBe(2)
-  })
-
-  test('set_layout works through adapter', async () => {
-    const { tools, figma } = setup()
-    const frame = figma.createFrame()
-    frame.resize(300, 200)
-
-    const setLayout = adapterTool(tools, 'set_layout')
-    await setLayout.execute({
-      id: frame.id,
-      direction: 'HORIZONTAL',
-      spacing: 8,
-      padding: 16
+  test('sets up a layout', async () => {
+    const agent = new Agent()
+    const id = agent.bench.add('FRAME')
+    await agent.call('set_layout', { id, direction: 'HORIZONTAL', spacing: 8, padding: 16 })
+    expect(agent.bench.stored(id)).toMatchObject({
+      layoutMode: 'HORIZONTAL',
+      itemSpacing: 8,
+      paddingLeft: 16
     })
-
-    const node = expectDefined(figma.getNodeById(frame.id), 'layout frame')
-    expect(node.layoutMode).toBe('HORIZONTAL')
-    expect(node.itemSpacing).toBe(8)
-    expect(node.paddingLeft).toBe(16)
   })
 
-  test('render JSX works through adapter', async () => {
-    const { tools } = setup()
-    const render = adapterTool(tools, 'render')
-    const result = (await render.execute({
-      jsx: '<Frame name="Card" w={200} h={100}><Text>Hello</Text></Frame>'
-    })) as { name: string; type: string }
-    expect(result.name).toBe('Card')
-    expect(result.type).toBe('FRAME')
+  test('draws from JSX', async () => {
+    const jsx = '<Frame name="Card" w={200} h={100}><Text>Hello</Text></Frame>'
+    expect(await new Agent().call('render', { jsx })).toMatchObject({ name: 'Card', type: 'FRAME' })
   })
 
-  test('delete + get returns error for removed node', async () => {
-    const { tools, figma } = setup()
-    const rect = figma.createRectangle()
-    const id = rect.id
+  test('looks around the page', async () => {
+    const agent = new Agent()
+    const card = agent.bench.add('FRAME', { name: 'Card' })
+    agent.bench.add('RECTANGLE', { name: 'Button' }, card)
+    agent.bench.add('RECTANGLE', { name: 'Button Secondary' })
+    agent.bench.add('TEXT', { name: 'Label' })
 
-    const deleteTool = adapterTool(tools, 'delete_node')
-    await deleteTool.execute({ id })
+    expect(await agent.call('find_nodes', { name: 'button' })).toMatchObject({ count: 2 })
+    const { page, children } = await agent.call('get_page_tree')
+    expect(page).toBe('Page 1')
+    expect(children).toHaveLength(3)
+  })
+})
 
-    const getNode = adapterTool(tools, 'get_node')
-    const result = (await getNode.execute({ id })) as { error: string }
-    expect(result.error).toContain('not found')
+describe('what surrounds a call', () => {
+  test('hears of it before and after', async () => {
+    const heard: string[] = []
+    const agent = new Agent({
+      onBeforeExecute: () => heard.push('before'),
+      onAfterExecute: () => void heard.push('after')
+    })
+    await agent.call('list_pages')
+    expect(heard).toEqual(['before', 'after'])
+  })
+
+  test('hears of the end of a call that fails', async () => {
+    let ended = 0
+    const agent = new Agent({ onAfterExecute: () => void ended++ })
+    const { error } = await agent.call('eval', { code: 'throw new Error("broken script")' })
+    expect(error).toContain('broken script')
+    expect(ended).toBe(1)
+  })
+
+  test('can run it in its own way', async () => {
+    const ran: string[] = []
+    const agent = new Agent({
+      executeTool: async (definition, figma, args) => {
+        ran.push(definition.name)
+        return definition.execute(figma, args)
+      }
+    })
+    await agent.call('create_shape', { type: 'RECTANGLE' })
+    expect(ran).toEqual(['create_shape'])
   })
 })

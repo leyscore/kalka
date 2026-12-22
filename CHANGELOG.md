@@ -21,7 +21,10 @@
 
 ### Fixed
 
+- A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
+- A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
 - Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.
+- An instance made from the copy of a component inside another instance shows the component itself, making a component of a layer that belongs to an instance no longer breaks the instance, and Restore main component links every layer again. Each of these left layers that a `.fig` file lost.
 - A round button or picture that takes its size from its content or its parent stays round when an agent writes it with `border-radius: 50%`, instead of becoming a rounded square.
 - A section an agent writes after its CSS classes keeps what they said: circles stay round, a border on one side stays on that side, and a corner radius set on the layer itself wins over its class.
 - A section an agent writes into a frame takes the frame's text color and font, and a layer set to fill the frame fills it, as if it were nested in the frame's own HTML
@@ -33,7 +36,6 @@
 - A file opened on the first launch loads behind the welcome, instead of its loading screen covering part of it.
 - A padded frame whose HTML asks for `box-sizing: content-box` keeps its size. It grew by its padding each time the canvas drew it.
 - What an instance inside another one has in its slot is kept in `.fig` files, and a document whose component with a slot was deleted can be saved as `.fig` again.
-- A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
 - A PNG or JPG exported at 2x or more in the desktop app always fills the image, instead of sometimes coming out small in the corner of an empty one.
 - Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
 - A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
@@ -58,6 +60,11 @@
 - Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
 - Undoing Flatten or Outline stroke puts every layer back in its place in the stack, also when other layers sat between them.
 - Taking a page back to before an agent's change leaves alone the layers moved to another page since, instead of listing them on both.
+- Undo takes back a link, an underline style or a font feature given to part of a text, also when nothing else in the text changed.
+- Undoing an edit of a text on a path gives it back the lettering it had.
+- Pasting layers with several styles into another document brings all of them, instead of keeping only the last.
+- Pasting from Figma, or from Kalka in another window, works when a layer uses a style or a variable mode that is not in the copy, instead of pasting nothing. The layer keeps its look.
+- Duplicating a layer in a slot is one undo step.
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
 - An instance follows its component again once detaching it is undone.
 - Closing a large file soon after opening it frees its memory at once instead of minutes later.

@@ -23,15 +23,17 @@ export const VARIABLE_TYPES = [
   'BOOLEAN'
 ] as const satisfies VariableType[]
 
+const WRITTEN_VALUE = 'Written as text: #1a2b3c for COLOR, 16 for FLOAT, true or false for BOOLEAN'
+
 export const createVariable = defineTool({
   name: 'create_variable',
-  description: 'Create a new variable in a collection.',
+  description: 'Add a variable to a collection.',
   execution: RUN.edit,
   input: v.strictObject({
-    name: text('Variable name'),
-    type: oneOf(VARIABLE_TYPES, 'Variable type'),
-    collection_id: text('Collection ID'),
-    value: v.optional(text('Initial value (hex for COLOR, number for FLOAT, etc.)'))
+    collection_id: text('ID of the collection it goes in'),
+    name: text('Name for the variable; slashes make groups, as in color/text/muted'),
+    type: oneOf(VARIABLE_TYPES, 'What it holds'),
+    value: v.optional(text(`Value it starts with. ${WRITTEN_VALUE}`))
   }),
   execute(figma, { name, type, collection_id: collection, value: written }) {
     const value = written === undefined ? undefined : READ_VALUE[type](written)
@@ -41,12 +43,12 @@ export const createVariable = defineTool({
 
 export const setVariable = defineTool({
   name: 'set_variable',
-  description: 'Set the value of a variable for a specific mode.',
+  description: 'Change what a variable is worth in one mode of its collection.',
   execution: RUN.properties,
   input: v.strictObject({
-    id: text('Variable ID'),
-    mode: text('Mode ID'),
-    value: text('Value (hex for COLOR, number for FLOAT, etc.)')
+    id: text('ID of the variable'),
+    value: text(`The new value. ${WRITTEN_VALUE}`),
+    mode: text('ID of the mode')
   }),
   execute(figma, { id, mode, value: written }) {
     const target = figma.getVariableById(id)
@@ -59,9 +61,9 @@ export const setVariable = defineTool({
 
 export const deleteVariable = defineTool({
   name: 'delete_variable',
-  description: 'Delete a variable.',
+  description: 'Remove a variable from the document.',
   execution: RUN.edit,
-  input: v.strictObject({ id: text('Variable ID') }),
+  input: v.strictObject({ id: text('ID of the variable') }),
   execute(figma, { id }) {
     figma.deleteVariable(id)
     return { deleted: id }
