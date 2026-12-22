@@ -78,7 +78,12 @@ export function createWrittenCodeJournal() {
       const styles = Object.entries(pageStyleEdits(from, node, parent, inline))
       const dressed = styles.length > 0 || !isEqual(from.styleRuns, node.styleRuns)
       if (dressed) element = styleable(source, element)
-      for (const [name, value] of styles) source.edit({ op: 'style', id: element, name, value })
+      const { width } = artboard
+      for (const [name, value] of styles) {
+        source.edit({ op: 'style', id: element, name, value })
+        // A button painted anew still changes under the pointer.
+        if (value !== null) source.edit({ op: 'outrank', id: element, name, width })
+      }
       if (node.type === 'TEXT') writeWords(source, element, from, node)
     })
     if (element !== node.writtenElement) setElement(id, element)

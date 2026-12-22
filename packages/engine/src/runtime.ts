@@ -76,6 +76,7 @@ export interface EngineExports {
   ): number
   engine_source_marked(handle: number, id: number, ptr: number, len: number): number
   engine_source_rules(handle: number): number
+  engine_source_states(handle: number, id: number): number
   engine_source_edit(handle: number, ptr: number, len: number): number
 }
 

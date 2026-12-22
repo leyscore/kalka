@@ -8,6 +8,9 @@ export {
   type HTMLEdit,
   type HTMLEditRefusal,
   type HTMLNode,
+  type HTMLDeclaration,
+  type HTMLState,
+  type NewHTMLState,
   type HTMLRule,
   type LetterStyle
 } from './html-source'

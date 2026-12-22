@@ -28,6 +28,34 @@ describe('HTMLSource', () => {
     expect(read('').text).toBe('')
   })
 
+  test('tells the states of an element and gives it others', () => {
+    const source = read('<style>a:hover { top: 0 }</style><a>x</a>')
+    const id = idOf(source, 'a')
+    expect(source.states(id)).toEqual([
+      {
+        rule: 0,
+        part: 0,
+        parts: 1,
+        media: [],
+        states: [{ name: 'hover', element: id }],
+        pseudo: null,
+        reach: 1,
+        declarations: [{ name: 'top', value: '0', important: false }]
+      }
+    ])
+    const media = '(max-width: 600px)'
+    expect(source.edit({ op: 'add-state', id, media, name: 'top', value: '1px' })).toBeUndefined()
+    expect(source.states(id).flatMap((state) => state.media)).toEqual([
+      { text: `@media ${media}`, min: null, max: 600 }
+    ])
+    expect(source.rules()[1]).toMatchObject({ min: null, max: 600 })
+    source.edit({ op: 'state', id, rule: 0, name: 'left', value: '2px' })
+    source.edit({ op: 'outrank', id, name: 'left', width: 1200 })
+    expect(source.text).toContain('left: 2px !important')
+    expect(source.edit({ op: 'remove-rule', id: 0, part: 0 })).toBeUndefined()
+    expect(source.states(id)).toHaveLength(1)
+  })
+
   test('tells its rules, changes one and adds another beside it', () => {
     const source = read(PAGE)
     expect(source.rules()).toEqual([

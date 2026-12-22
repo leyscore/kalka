@@ -640,7 +640,7 @@ fn rules_are_told_with_what_is_around_them() {
         concat!(
             r#"[{"selector":".a","around":[],"declarations":[{"name":"color","value":"red","important":true}]},"#,
             r#"{"selector":"&:hover","around":[".a"],"declarations":[{"name":"opacity","value":".5","important":false}]},"#,
-            r#"{"selector":"@media (width < 9px)","around":[],"declarations":[]},"#,
+            r#"{"selector":"@media (width < 9px)","around":[],"declarations":[],"min":null,"max":8.98},"#,
             r#"{"selector":".a::before","around":["@media (width < 9px)"],"declarations":[{"name":"content","value":"'}'","important":false}]}]"#
         )
     );

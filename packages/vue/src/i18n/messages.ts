@@ -30,6 +30,7 @@ import { rendering } from '#vue/i18n/messages/rendering'
 import { review } from '#vue/i18n/messages/review'
 import { settings } from '#vue/i18n/messages/settings'
 import { shortcuts } from '#vue/i18n/messages/shortcuts'
+import { states } from '#vue/i18n/messages/states'
 import { storage } from '#vue/i18n/messages/storage'
 import { tools } from '#vue/i18n/messages/tools'
 import { updates } from '#vue/i18n/messages/updates'
@@ -71,6 +72,7 @@ export const messageDefaults = {
   review,
   settings,
   shortcuts,
+  states,
   storage,
   tools,
   updates,
@@ -116,6 +118,7 @@ export const renderingMessages = inUse('rendering')
 export const reviewMessages = inUse('review')
 export const settingsMessages = inUse('settings')
 export const shortcutsMessages = inUse('shortcuts')
+export const statesMessages = inUse('states')
 export const storageMessages = inUse('storage')
 export const toolMessages = inUse('tools')
 export const updatesMessages = inUse('updates')

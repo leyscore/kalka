@@ -5,23 +5,24 @@ use std::ops::Range;
 
 use super::css::{self, Item, Rule};
 use super::edit::{line_start, Splice};
+use super::media::{media, Media};
 use super::{Refusal, Source};
 use crate::json::Json;
 
 /// A rule as it lies in the page, its ranges in the whole text.
-struct Placed {
-    prelude: Range<usize>,
+pub(super) struct Placed {
+    pub prelude: Range<usize>,
     /// The heads of the rules around it, such as `@media (width < 600px)`, outermost first.
-    around: Vec<Range<usize>>,
-    block: Range<usize>,
-    range: Range<usize>,
+    pub around: Vec<Range<usize>>,
+    pub block: Range<usize>,
+    pub range: Range<usize>,
     /// Name, value and whether it is `!important`, for each declaration of its own.
-    declarations: Vec<(Range<usize>, Range<usize>, bool)>,
+    pub declarations: Vec<(Range<usize>, Range<usize>, bool)>,
 }
 
 impl Placed {
     /// Where the rule is, its selector and what it sets, as written in `text`.
-    fn says(&self, text: &str) -> Vec<String> {
+    pub fn says(&self, text: &str) -> Vec<String> {
         let heads = self.around.iter().chain([&self.prelude]);
         let sets = self.declarations.iter().map(|(name, value, important)| {
             let mark = if *important { " !important" } else { "" };
@@ -31,6 +32,21 @@ impl Placed {
             .map(|head| text[head.clone()].to_string())
             .chain(sets)
             .collect()
+    }
+}
+
+impl Placed {
+    /// What it sets, as the `declarations` of the object being written.
+    pub fn write_declarations(&self, text: &str, json: &mut Json) {
+        json.key("declarations").begin_array();
+        for (name, value, important) in &self.declarations {
+            json.begin_object();
+            json.key("name").string(&text[name.clone()]);
+            json.key("value").string(&text[value.clone()]);
+            json.key("important").bool(*important);
+            json.end_object();
+        }
+        json.end_array();
     }
 }
 
@@ -72,7 +88,7 @@ fn place(rules: &mut Vec<Placed>, rule: &Rule, around: &[Range<usize>], sheet: u
 impl Source {
     /// Every rule with a block, in the order they are written, nested ones after the one they
     /// are in. An edit names a rule by its place here.
-    fn placed_rules(&self) -> Vec<Placed> {
+    pub(super) fn placed_rules(&self) -> Vec<Placed> {
         let mut rules = Vec::new();
         for sheet in self.sheets() {
             for item in css::sheet(&self.text[sheet.clone()]) {
@@ -84,7 +100,16 @@ impl Source {
         rules
     }
 
-    /// The rules as JSON: `[{ selector, around, declarations: [{ name, value, important }] }]`.
+    fn media_of(&self, prelude: &Range<usize>) -> Media {
+        let head = &self.text[prelude.clone()];
+        match head.get(..6) {
+            Some(word) if word.eq_ignore_ascii_case("@media") => media(&head[6..]),
+            _ => Media::Other,
+        }
+    }
+
+    /// The rules as JSON: `[{ selector, around, declarations: [{ name, value, important }] }]`,
+    /// an `@media` about the width of the window with the widths it applies at, `min` and `max`.
     pub fn rules(&self) -> String {
         let text = |range: &Range<usize>| &self.text[range.clone()];
         let mut json = Json::new();
@@ -97,15 +122,11 @@ impl Source {
                 json.string(text(head));
             }
             json.end_array();
-            json.key("declarations").begin_array();
-            for (name, value, important) in &rule.declarations {
-                json.begin_object();
-                json.key("name").string(text(name));
-                json.key("value").string(text(value));
-                json.key("important").bool(*important);
-                json.end_object();
+            rule.write_declarations(&self.text, &mut json);
+            if let Media::Widths(widths) = self.media_of(&rule.prelude) {
+                json.key("min").number_or_null(widths.min);
+                json.key("max").number_or_null(widths.max);
             }
-            json.end_array();
             json.end_object();
         }
         json.end_array();
