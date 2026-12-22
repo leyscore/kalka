@@ -19,6 +19,8 @@
   "delete": "スレッドを削除",
   "close": "閉じる",
   "ask": "@{name} に依頼",
+  "askName": "{name}に依頼",
+  "reply": "返信",
   "willPickUp": "@{name} が対応します",
   "waiting": "{name} を待っています",
   "working": "{name} が対応中",
@@ -29,18 +31,18 @@
   "pageLabel": "{page} 上",
   "openCount": "未解決 {count} 件",
   "pin": "{name} のコメント: {text}",
-  "tasks": "エージェント",
-  "noTasks": "まだありません。エージェントの作業内容が新しい順にここに表示されます。",
+  "tasks": "エージェントの作業",
   "taskRunning": "作業中",
   "taskDone": "完了",
   "markReady": "開発準備完了にする",
   "moveToDraft": "下書きに戻す",
   "ready": "開発準備完了 · {name}",
   "needsReview": "承認後に変更されました: 要レビュー",
-  "changes": "変更",
-  "noChanges": "エージェントの変更はまだありません。各変更はここから元に戻せます。",
+  "agentChanges": "エージェントによる変更",
   "changeLabel": "{name} が {page} を変更",
-  "edits": "{count} 件の編集",
+  "edits": {
+    "many": "{count} 件の編集"
+  },
   "replies": {
     "many": "返信 {count} 件"
   },

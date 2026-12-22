@@ -19,6 +19,8 @@
   "delete": "Eliminar hilo",
   "close": "Cerrar",
   "ask": "Preguntar a @{name}",
+  "askName": "Preguntar a {name}",
+  "reply": "Responder",
   "willPickUp": "@{name} se encargará",
   "waiting": "Esperando a {name}",
   "working": "{name} está en ello",
@@ -29,18 +31,19 @@
   "pageLabel": "En {page}",
   "openCount": "{count} abiertos",
   "pin": "Comentario de {name}: {text}",
-  "tasks": "Agentes",
-  "noTasks": "Nada todavía. Lo que los agentes dicen que hacen aparece aquí, lo más reciente primero.",
+  "tasks": "En qué trabajan los agentes",
   "taskRunning": "En curso",
   "taskDone": "Hecho",
   "markReady": "Marcar como listo para desarrollo",
   "moveToDraft": "Volver a borrador",
   "ready": "Listo para desarrollo · {name}",
   "needsReview": "Cambiado desde la aprobación: hay que revisarlo",
-  "changes": "Cambios",
-  "noChanges": "Aún no hay cambios de agentes. Cada uno se puede deshacer desde aquí.",
+  "agentChanges": "Lo que cambiaron los agentes",
   "changeLabel": "{name} cambió {page}",
-  "edits": "{count} ediciones",
+  "edits": {
+    "one": "{count} edición",
+    "many": "{count} ediciones"
+  },
   "replies": {
     "one": "{count} respuesta",
     "many": "{count} respuestas"

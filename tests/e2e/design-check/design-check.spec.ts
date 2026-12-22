@@ -368,7 +368,7 @@ test('Other pages are checked for the page list and the Document scope', async (
 
   await openLint(editor.page)
   const panel = lintPanel(editor.page)
-  await panel.getByRole('button', { name: 'Document' }).click()
+  await panel.getByRole('tab', { name: 'Document' }).click()
   const cartRow = panel.locator(`[data-node-id="${cartCaptionId}"]`)
   await expect(cartRow).toContainText('On Checkout')
 

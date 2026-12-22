@@ -3,6 +3,7 @@ import { useDesignCheckMessages } from '@kalka/vue'
 
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { designCheck } from '@/theme/design-check'
+import { panelPage } from '@/theme/panel/page'
 
 import type { IssueRowView } from './types'
 
@@ -15,6 +16,7 @@ const emit = defineEmits<{
 
 const messages = useDesignCheckMessages()
 const styles = designCheck()
+const shared = panelPage()
 </script>
 
 <template>
@@ -37,60 +39,37 @@ const styles = designCheck()
       @click="emit('open')"
     >
       <component :is="row.layerIcon" :class="styles.rowIcon()" aria-hidden="true" />
-      <span :class="styles.rowName()">{{
-        row.missing ? messages.missingLayer : row.layerName
-      }}</span>
-      <span v-if="row.hidden" :class="styles.rowTag()">{{ messages.hiddenLayer }}</span>
-      <span v-if="row.pageLabel" :class="styles.rowTag()" data-slot="page">{{
-        row.pageLabel
-      }}</span>
-      <span v-if="row.detail" :class="styles.rowDetail()">
-        <span
-          v-if="row.swatch?.kind === 'color'"
-          :class="styles.swatch()"
-          :style="{ backgroundColor: row.swatch.color }"
-          aria-hidden="true"
-        />
-        <span
-          v-else-if="row.swatch?.kind === 'contrast'"
-          :class="styles.contrastSwatch()"
-          :style="{ backgroundColor: row.swatch.background, color: row.swatch.foreground }"
-          data-contrast-sample
-          aria-hidden="true"
-        >
-          Aa
+      <span :class="styles.rowText()">
+        <span :class="styles.rowName()">{{
+          row.missing ? messages.missingLayer : row.layerName
+        }}</span>
+        <span :class="styles.rowDetail()">
+          <span
+            v-if="row.swatch?.kind === 'color'"
+            :class="styles.swatch()"
+            :style="{ backgroundColor: row.swatch.color }"
+            aria-hidden="true"
+          />
+          <span
+            v-else-if="row.swatch?.kind === 'contrast'"
+            :class="styles.contrastSwatch()"
+            :style="{ backgroundColor: row.swatch.background, color: row.swatch.foreground }"
+            data-contrast-sample
+            aria-hidden="true"
+          >
+            Aa
+          </span>
+          <span v-if="row.detail" :class="styles.rowDetailText()">{{ row.detail }}</span>
+          <span v-if="row.hidden" :class="styles.rowTag()">{{ messages.hiddenLayer }}</span>
+          <span v-if="row.pageLabel" :class="styles.rowTag()" data-slot="page">{{
+            row.pageLabel
+          }}</span>
         </span>
-        <span :class="styles.rowDetailText()">{{ row.detail }}</span>
       </span>
     </button>
     <Tip v-if="row.action" as-child :label="row.action.label">
-      <button
-        type="button"
-        :aria-label="row.action.label"
-        :class="styles.rowAction()"
-        @click="emit('fix')"
-      >
-        <icon-hugeicons-link
-          v-if="row.action.kind === 'bind-variable'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-frame
-          v-else-if="row.action.kind === 'convert-to-frame'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-delete-02
-          v-else-if="row.action.kind === 'delete'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-component
-          v-else-if="row.action.kind === 'use-component'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-wand-sparkles v-else class="size-3" aria-hidden="true" />
+      <button type="button" :class="[shared.action(), styles.rowAction()]" @click="emit('fix')">
+        {{ row.action.label }}
       </button>
     </Tip>
   </li>

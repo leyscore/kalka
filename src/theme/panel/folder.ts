@@ -7,7 +7,7 @@ import { tv } from 'tailwind-variants'
 export const folderPanel = tv({
   slots: {
     root: 'flex min-h-0 flex-1 flex-col',
-    heading: 'flex shrink-0 items-center px-4 pt-3 pb-1.5 text-[11px] font-semibold text-muted',
+    heading: 'flex min-h-10 shrink-0 items-center px-4 pt-2 text-xs font-semibold text-surface',
     refresh: '-my-1 ms-auto size-6 rounded-md',
     note: 'px-4 pb-3 text-xs leading-relaxed text-muted',
     tree: 'flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2',
@@ -68,6 +68,24 @@ export const folderFileBar = tv({
     icon: 'size-3.5 shrink-0',
     path: 'min-w-0 truncate font-mono text-xs text-surface',
     close: 'size-7 shrink-0 rounded-md'
+  }
+})
+
+/** The versions kept beside the file: who made each and when, a press away from seeing it again. */
+export const versionList = tv({
+  slots: {
+    form: 'flex shrink-0 flex-col gap-2 border-b border-hairline px-4 pt-1 pb-4 mb-2',
+    hint: 'text-[11px] leading-relaxed text-muted',
+    list: 'scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-3',
+    row: 'group/version relative flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-hover',
+    face: 'size-4 shrink-0 text-muted',
+    open: 'flex min-w-0 flex-1 cursor-pointer flex-col text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-1 focus-visible:after:ring-panel-focus',
+    subject: 'truncate text-xs font-medium text-surface',
+    detail: 'truncate text-[11px] text-muted',
+    /** Above the row's own press; Compare waits for the pointer, Restore stays in sight. */
+    action: 'relative z-10 shrink-0 text-muted',
+    quiet:
+      'relative z-10 shrink-0 text-muted opacity-0 group-hover/version:opacity-100 focus-visible:opacity-100'
   }
 })
 
