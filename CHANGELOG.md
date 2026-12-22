@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- Agents size a design's columns right the first time: their HTML counts padding and borders inside a width and leaves out the browser's margins on headings, so they no longer resize what they just drew.
+- When `batch_update` refuses a sizing, it names the layer and changes nothing.
+
 ## 0.2.3 — 2026-12-22
 
 ### Fixed
