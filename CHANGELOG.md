@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- Deleting the last layer inside a component's frame removes it from every instance, instead of leaving it there for good.
 - Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
 - Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
 - Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
