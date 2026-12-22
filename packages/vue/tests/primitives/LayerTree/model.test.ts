@@ -65,4 +65,30 @@ describe('layer tree model', () => {
     const third = graph.createNode('FRAME', pageId, { name: 'Third' })
     expect(index.items().map((row) => row.id)).toEqual([third.id, first.id])
   })
+
+  test('lists the layers in another only once they are read', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const frame = graph.createNode('FRAME', pageId, { name: 'Frame' })
+    const group = graph.createNode('FRAME', frame.id, { name: 'Group' })
+    const title = graph.createNode('TEXT', group.id, { name: 'Title' })
+    const hidden = graph.createNode('TEXT', frame.id, { internalOnly: true })
+    const index = createLayerTreeIndex(graph, pageId)
+    const [row] = index.items()
+    expect([...index.byId.keys()]).toEqual([frame.id])
+    expect(index.holds(title.id)).toBe(true)
+    expect(index.holds(hidden.id)).toBe(false)
+    expect(index.holds(pageId)).toBe(false)
+
+    expect(row.children?.map((child) => child.id)).toEqual([group.id])
+    expect(row.children).toBe(row.children)
+    expect([...index.byId.keys()]).toEqual([frame.id, group.id])
+
+    // A row kept after its artboard was listed again stays out of the index.
+    const oldGroup = row.children?.[0]
+    index.touch(title.id)
+    index.items()
+    expect(oldGroup?.children?.map((child) => child.id)).toEqual([title.id])
+    expect(index.byId.has(title.id)).toBe(false)
+  })
 })

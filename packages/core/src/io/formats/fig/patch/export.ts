@@ -114,7 +114,7 @@ function addVariableUsers(
 ): void {
   for (const node of layersUsingVariables(graph, changes.changedVariables)) add(node.id)
   if (!changes.collectionsChanged) return
-  for (const node of graph.getAllNodes())
+  for (const node of graph.nodesSetting('variableModes'))
     if (Object.keys(node.variableModes).length > 0) add(node.id)
 }
 

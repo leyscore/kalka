@@ -68,7 +68,7 @@ export function scrollTargets(graph: SceneGraph, pageId: string, layerId: string
 /** The page's layers with a video paint. */
 export function videoLayers(graph: SceneGraph, pageId: string): SceneNode[] {
   const found: SceneNode[] = []
-  for (const layer of graph.getAllNodes())
+  for (const layer of graph.nodesSetting('fills'))
     if (layer.fills.some(({ type }) => type === 'VIDEO') && graph.isDescendant(layer.id, pageId))
       found.push(layer)
   return found

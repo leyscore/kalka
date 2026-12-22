@@ -78,6 +78,7 @@ export function registerOriginalArchiveRequest(
   }
   entry.unbind = graph.onNodeEvents({
     created: invalidate,
+    loaded: invalidate,
     updated: invalidate,
     deleted: invalidate,
     reparented: invalidate,
@@ -234,6 +235,7 @@ export function createPopulationWorkerClient(
   }
   unbind = graph.onNodeEvents({
     created: invalidate,
+    loaded: invalidate,
     updated: invalidate,
     deleted: invalidate,
     reparented: invalidate,
@@ -275,7 +277,7 @@ export function createPopulationWorkerClient(
       event: 'populate',
       durationMs: performance.now() - request.startedAt,
       applyMs: performance.now() - applyStartedAt,
-      created: result.delta.created.length,
+      created: result.delta.packed?.ids.length ?? result.delta.created.length,
       updated: result.delta.updated.length,
       deleted: result.delta.deleted.length
     })
@@ -313,7 +315,8 @@ export function createPopulationWorkerClient(
         startedAt: performance.now(),
         timeout: watchForStall()
       })
-      const message = { type: 'populate', requestId, baseRevision, pageId, step } as const
+      const packs = graph.packsIdleNodes
+      const message = { type: 'populate', requestId, baseRevision, pageId, step, packs } as const
       if (port) port.postMessage(message)
       else worker.postMessage(message, [])
     })

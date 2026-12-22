@@ -51,7 +51,7 @@ export function useLayerRows(editor: Editor) {
   function list() {
     listingDue = false
     items.value = index.items()
-    expanded.value = expanded.value.filter((id) => index.byId.has(id))
+    expanded.value = expanded.value.filter((id) => index.holds(id))
     treeVersion.value++
   }
 
@@ -103,6 +103,7 @@ export function useLayerRows(editor: Editor) {
   useEditorEvent('graph:replaced', reset)
   useEditorEvent('page:changed', reset)
   useEditorEvent('node:created', (layer) => touch(layer.parentId))
+  useEditorEvent('nodes:loaded', (_ids, parentIds) => touch(...parentIds))
   useEditorEvent('node:deleted', (_id, parentId) => touch(parentId))
   useEditorEvent('node:reparented', (id, from, to) => touch(id, from, to))
   useEditorEvent('node:reordered', (id, to, _position, from) => touch(id, to, from))

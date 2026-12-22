@@ -24,7 +24,7 @@ export interface KiwiSymbolOverridePayload {
 /** Library styles by source id, built once with the rest of the context. */
 export function buildStyleReferences(graph: SceneGraph): ReadonlyMap<string, StyleReference> {
   const references = new Map<string, StyleReference>()
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.nodesSetting('sharedStyleType')) {
     if (node.sharedStyleType === null || !node.source.id) continue
     const raw = effectiveFigmaRawNodeFields(node)
     if (typeof raw.key !== 'string') continue
@@ -49,7 +49,7 @@ export function styleReferenceGuid(
 ): GUID {
   if (!context.styleNodeIds) {
     const styleNodeIds = new Map<string, string>()
-    for (const node of context.graph.getAllNodes())
+    for (const node of context.graph.nodesSetting('sharedStyleType'))
       if (node.sharedStyleType !== null && node.source.id) styleNodeIds.set(node.source.id, node.id)
     context.styleNodeIds = styleNodeIds
   }

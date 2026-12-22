@@ -33,9 +33,9 @@ function lockedSelectionError(store: EditorStore, ids: string[]): string | null 
   const locked = ids.some((id) => {
     const node = store.graph.getNode(id)
     if (node?.locked) return true
-    return [...store.graph.getAllNodes()].some(
-      (candidate) => candidate.locked && store.graph.isDescendant(candidate.id, id)
-    )
+    return store.graph
+      .nodesSetting('locked')
+      .some((candidate) => candidate.locked && store.graph.isDescendant(candidate.id, id))
   })
   return locked ? 'Unlock the selected layers and their contents before editing code.' : null
 }
