@@ -24,7 +24,11 @@ import { slotClasses } from '@/components/ui/styles'
 import { chatVersionsTheme } from '@/theme/chat/versions'
 
 /** How many versions of the next request to write, and the states of the screen selected. */
-const { disabled = false } = defineProps<{ disabled?: boolean }>()
+const { disabled = false, countOnly = false } = defineProps<{
+  disabled?: boolean
+  /** Leaves out the states of a screen, where no document is open. */
+  countOnly?: boolean
+}>()
 
 const t = useVersionsMessages()
 const store = useEditorStore()
@@ -90,8 +94,9 @@ function makeStates() {
             </span>
           </MenuChoice>
         </MenuChoices>
-        <MenuSeparator :class="menu.separator" />
+        <MenuSeparator v-if="!countOnly" :class="menu.separator" />
         <MenuItem
+          v-if="!countOnly"
           data-test-id="chat-versions-states"
           :class="[menu.item, classes.item]"
           :disabled="!screen"

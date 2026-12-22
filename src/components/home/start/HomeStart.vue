@@ -7,7 +7,7 @@ import { FRAME_PRESETS, startBlank, startWithFrame, type FramePresetID } from '@
 import { importClaudeDesignDialog, openFileDialog, openFolderDialog } from '@/app/shell/menu/use'
 import { isTauri } from '@/app/tauri/env'
 import HomeJoinRoom from '@/components/home/search/HomeJoinRoom.vue'
-import { homeAction, sizeChip } from '@/theme/home/start'
+import { homeAction, homeActions, homeSizes, sizeChip } from '@/theme/home/start'
 
 import HomeOpenURLDialog from './HomeOpenURLDialog.vue'
 import HomePasteHTMLDialog from './HomePasteHTMLDialog.vue'
@@ -54,9 +54,9 @@ const presets = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col items-center gap-3">
+  <div class="flex w-full flex-col items-center gap-2.5">
     <span id="home-sizes" class="text-[13px] text-muted">{{ welcome.orStartWithSize }}</span>
-    <div aria-labelledby="home-sizes" role="group" class="flex flex-wrap justify-center gap-2">
+    <div aria-labelledby="home-sizes" role="group" :class="homeSizes">
       <button
         v-for="preset in presets"
         :key="preset.id"
@@ -90,7 +90,7 @@ const presets = computed(() => {
     </div>
   </div>
 
-  <div class="flex flex-wrap items-center justify-center gap-0.5">
+  <div :class="homeActions">
     <HomeJoinRoom />
     <button type="button" :class="homeAction" data-test-id="home-open-file" @click="openFileDialog">
       <icon-hugeicons-file-import class="size-4" />{{ menu.open }}

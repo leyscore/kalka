@@ -21,6 +21,7 @@ import { chatHeaderTheme } from '@/theme/chat/history'
 const {
   disabled = false,
   saved = false,
+  plain = false,
   conversations,
   selectedId
 } = defineProps<{
@@ -30,6 +31,8 @@ const {
   disabled?: boolean
   /** The conversation on screen is kept, so it can be renamed, exported or deleted. */
   saved?: boolean
+  /** Without the sky, where something else says whose conversation it is. */
+  plain?: boolean
 }>()
 const emit = defineEmits<{
   select: [id: string]
@@ -76,8 +79,8 @@ function confirmDeletion() {
 </script>
 
 <template>
-  <div :class="classes.root">
-    <ChatSky v-if="$slots.default" />
+  <div :class="classes.root" :data-sky="!plain || undefined">
+    <ChatSky v-if="$slots.default && !plain" />
     <div :class="classes.bar">
       <ConversationPicker
         :rows="conversations"
