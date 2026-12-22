@@ -1,6 +1,6 @@
-import { describeDiagnosticError, recordFailure } from '@/app/diagnostics'
+import { recordFailure } from '@/app/diagnostics'
 import type { AttributesOf } from '@/app/diagnostics/catalog'
-import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
+import type { EditorPreparationHandle } from '@/app/editor/preparation/controller'
 import { toast } from '@/app/shell/ui'
 
 /** How a load ended. A stopped one was cancelled, such as by closing its tab. */
@@ -24,11 +24,7 @@ export async function carryOutLoad(
   } catch (error) {
     if (load.signal.aborted) return { status: 'stopped', error }
     const message = error instanceof Error ? error.message : String(error)
-    load.fail({
-      code: 'decode-failed',
-      message,
-      retryable: describeDiagnosticError(error).retryable ?? true
-    })
+    load.fail('decode-failed')
     recordFailure('document.operation.failed', { operation, format }, error)
     console.error(`[Document] Could not ${operation} a ${format} document:`, error)
     toast.error(say(message))

@@ -3,7 +3,7 @@ import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui
 
 import { usePanelMessages, type ComponentBinding, type ComponentBindingGroup } from '@kalka/vue'
 
-import { sceneNodeIcon } from '@/app/editor/icons'
+import { sceneLayerIcon } from '@/app/editor/icons/layers'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
 
@@ -49,7 +49,7 @@ function reach(count: number) {
             :data-open="open || undefined"
             class="size-3.5 shrink-0 transition-transform data-[open]:rotate-90 motion-reduce:transition-none"
           />
-          <component :is="sceneNodeIcon(node)" aria-hidden="true" class="size-3.5 shrink-0" />
+          <component :is="sceneLayerIcon(node)" aria-hidden="true" class="size-3.5 shrink-0" />
           <span class="min-w-0 truncate">{{ name }}</span>
           <span class="ml-auto text-[10px] text-muted">{{ reach(bindings.length) }}</span>
         </AppButton>

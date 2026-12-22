@@ -17,7 +17,7 @@ import {
 } from '@kalka/scene-graph'
 import type { GUID, Vector } from '@kalka/scene-graph/primitives'
 
-import { instanceExportAddress } from '../instance/geometry'
+import { instanceExportAddress, sourceOf } from '../instance/geometry'
 import { mergeVariableConsumptionMaps } from '../variable/bindings'
 import { overrideVariableBindingEntry } from '../variable/export'
 import {
@@ -33,6 +33,7 @@ import {
 } from './context'
 import { fillsOwnSizingAxis } from './fill-sizing'
 import { exportedNode } from './resolved-bindings'
+import { nestedSlotAssignments } from './slots'
 
 function unscaledRootSize(instance: SceneNode, target: SceneNode): Vector {
   const scale = instance.componentScale
@@ -279,7 +280,14 @@ export function serializeRuntimePropertyOverrides(
     const found = targets.get(targetId)
     return found && { target: found.target, path: [...found.path] }
   }
-  const visit = (node: SceneNode): void => {
+  const claimSlots = (nested: SceneNode, owner: SceneNode): void => {
+    const source = context.graph.getNode(sourceOf(owner, nested) ?? '')
+    const assignments = nestedSlotAssignments(context, nested, source, localIdCounter)
+    const path = assignments.length > 0 ? findTarget(nested.id)?.path : undefined
+    if (path) result.push({ guidPath: { guids: path }, componentPropAssignments: assignments })
+  }
+  const visit = (node: SceneNode, owner?: SceneNode): void => {
+    if (node.type === 'INSTANCE' && owner) claimSlots(node, owner)
     if (node.type === 'INSTANCE')
       forEachInstanceOverride(node.instanceOverrides, (nodeId, field, value) => {
         const resolved = resolveTarget(node, nodeId)
@@ -294,7 +302,8 @@ export function serializeRuntimePropertyOverrides(
       })
     // Slot content the instance owns carries its own values; it has no component address.
     if (ownsSlotContent(context.graph, node)) return
-    for (const child of context.graph.getChildren(node.id)) visit(child)
+    const inside = node.type === 'INSTANCE' ? node : owner
+    for (const child of context.graph.getChildren(node.id)) visit(child, inside)
   }
   visit(instance)
   return result
@@ -305,6 +314,16 @@ function overridePathKey(payload: KiwiSymbolOverridePayload): string | null {
   return guids?.length
     ? guids.map(({ sessionID, localID }) => `${sessionID}:${localID}`).join('/')
     : null
+}
+
+/** Two claims on one layer may each assign some of its component's properties. */
+function mergeAssignments(
+  { componentPropAssignments: earlier = [] }: KiwiSymbolOverridePayload,
+  { componentPropAssignments: later }: KiwiSymbolOverridePayload
+): Pick<KiwiSymbolOverridePayload, 'componentPropAssignments'> {
+  if (!later) return {}
+  const kept = earlier.filter(({ defID }) => !later.some((entry) => isEqual(entry.defID, defID)))
+  return { componentPropAssignments: [...kept, ...later] }
 }
 
 export function mergeOverrides(
@@ -327,6 +346,7 @@ export function mergeOverrides(
       symbolOverrides[existingIndex] = {
         ...symbolOverrides[existingIndex],
         ...override,
+        ...mergeAssignments(symbolOverrides[existingIndex], override),
         ...mergeVariableConsumptionMaps(symbolOverrides[existingIndex], override)
       }
   }

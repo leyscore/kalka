@@ -3,7 +3,7 @@ import { onMounted, useTemplateRef } from 'vue'
 
 import { useI18n, type LayerNode, type useInlineRename } from '@kalka/vue'
 
-import { nodeIcon } from '@/app/editor/icons'
+import { layerIcon } from '@/app/editor/icons/layers'
 import { LAYER_INDENT, LAYER_ROW_HEIGHT, layerRenameRow } from '@/theme/layers/tree'
 
 import LayerFold from './LayerFold.vue'
@@ -31,7 +31,7 @@ onMounted(() => void edit.focusInput(field.value))
     :style="{ height: `${LAYER_ROW_HEIGHT}px`, paddingLeft: `${(level - 1) * LAYER_INDENT}px` }"
   >
     <LayerFold :name="layer.name" :foldable :expanded @toggle="emit('fold')" />
-    <component :is="nodeIcon(layer)" data-slot="rename-icon" :class="icon()" />
+    <component :is="layerIcon(layer)" data-slot="rename-icon" :class="icon()" />
     <input
       ref="field"
       data-layer-edit

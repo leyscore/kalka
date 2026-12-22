@@ -1,28 +1,24 @@
 import { effectScope } from 'vue'
 
 /**
- * Wraps a store factory so each store runs in an effect scope of its own, stopped by `dispose`.
- * Effects a store creates inside a component's setup would otherwise join that component's
- * scope and keep the store, with its whole document, alive after its tab closes.
+ * Has each store a factory builds live in an effect scope of its own, which `dispose` stops. What
+ * a store sets up joins that scope and cleans up with it. Built inside a component's setup, it
+ * would join the component's instead, which keeps the store, with its whole document, alive after
+ * its tab closes.
  */
-export function scopedStoreFactory<Args extends unknown[], Store extends { dispose(): void }>(
+export function inScopeOfItsOwn<Args extends unknown[], Store extends object>(
   build: (...args: Args) => Store
-): (...args: Args) => Store {
-  return (...args) => {
+) {
+  return (...args: Args): Store & { dispose(): void } => {
     const scope = effectScope(true)
+    const dispose = () => scope.stop()
     let store: Store | undefined
     try {
       store = scope.run(() => build(...args))
-    } catch (error) {
-      scope.stop()
-      throw error
+    } finally {
+      if (!store) dispose()
     }
-    if (!store) throw new Error('Editor store scope is inactive')
-    const dispose = store.dispose.bind(store)
-    store.dispose = () => {
-      dispose()
-      scope.stop()
-    }
-    return store
+    if (!store) throw new Error('The store was built in a scope that has ended')
+    return Object.assign(store, { dispose })
   }
 }

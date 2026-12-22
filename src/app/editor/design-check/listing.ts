@@ -1,6 +1,6 @@
 import type { LintFixRequest } from '@kalka/core/lint'
 
-import type { DesignIssue } from './issues'
+import type { DesignIssue } from './issue'
 
 export const LINT_SCOPES = ['page', 'selection', 'document'] as const
 /** Where the Lint panel looks: the current page, the selected layers, or every checked page. */

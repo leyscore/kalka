@@ -122,6 +122,27 @@ describe('undo/redo multi-step sequences', () => {
     expect(getNodeOrThrow(editor.graph, frame.id).childIds).toEqual([child.id])
   })
 
+  test('page snapshot restore leaves a layer that moved to another page there', () => {
+    const { editor, pageId } = setupEditorPage()
+    const { graph } = editor
+    const moved = createHistoryFrame(editor, pageId)
+    const label = graph.createNode('TEXT', moved.id, { text: 'Hello' })
+    const elsewhere = graph.addPage('Elsewhere').id
+
+    const snapshot = editor.snapshotPage(pageId)
+    graph.reparentNode(moved.id, elsewhere)
+    editor.restorePageFromSnapshot(snapshot)
+
+    expect(graph.getNode(elsewhere)?.childIds).toEqual([moved.id])
+    expect(graph.getNode(moved.id)?.parentId).toBe(elsewhere)
+    expect(graph.getNode(moved.id)?.childIds).toEqual([label.id])
+    const [back, ...others] = graph.getChildren(pageId)
+    expect(others).toEqual([])
+    expect(back?.id).not.toBe(moved.id)
+    expect(back?.name).toBe(moved.name)
+    expect(back && graph.getChildren(back.id).map((layer) => layer.text)).toEqual(['Hello'])
+  })
+
   test('delete frame with children → undo restores subtree', () => {
     const { editor, pageId } = setupEditorPage()
 
