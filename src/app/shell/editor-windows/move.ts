@@ -8,7 +8,7 @@ import { restorableFilePath } from '@/app/document/recovery/source-path'
 import type { EditorStore } from '@/app/editor/session'
 import { openFileFromPath } from '@/app/shell/menu/files'
 import { toast } from '@/app/shell/ui'
-import { createCanvasId } from '@/app/storage/id'
+import { randomUUID } from '@/app/runtime/uuid'
 import { activeTab, closeTab, getTabById, restoreRecoverySnapshot } from '@/app/tabs'
 import { isTauri } from '@/app/tauri/env'
 
@@ -46,7 +46,7 @@ async function prepareMove(store: EditorStore): Promise<TabMove | null> {
   const path = store.getDocumentFilePath()
   if (kind === 'path' && path) return { kind, path }
   if (kind !== 'snapshot') return null
-  const id = createCanvasId()
+  const id = randomUUID()
   const figBytes = await exportFigFile(store.graph, {
     pageId: store.state.currentPageId,
     documentName: store.state.documentName

@@ -31,7 +31,7 @@ import { toast } from '@/app/shell/ui'
 import { useRestartApprovals } from '@/app/shell/updater/approvals'
 import { scheduleStartupUpdateCheck } from '@/app/shell/updater/check'
 import { useWindowTheme } from '@/app/shell/window-theme'
-import { kickSyncEngine } from '@/app/storage/sync'
+import { startStorageSync } from '@/app/storage/sync'
 import { prepareForReload } from '@/app/tabs'
 import UnsavedChangesDialog from '@/components/document/UnsavedChangesDialog.vue'
 import RecoveryDialog from '@/components/recovery/RecoveryDialog.vue'
@@ -95,7 +95,7 @@ onMounted(() => {
   stopMenuGlide = installMenuGlide()
   toast.setupGlobalErrorHandler()
   scheduleStartupUpdateCheck(updates)
-  void kickSyncEngine()
+  void startStorageSync()
 })
 </script>
 

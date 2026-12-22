@@ -42,7 +42,7 @@ import { restorableFilePath } from '@/app/document/recovery/source-path'
 import { notificationMessages } from '@/app/i18n/notifications'
 import type { StorageDocumentBinding, StorageProviderID } from '@/app/integrations/storage/types'
 import { toast } from '@/app/shell/ui'
-import { createCanvasId } from '@/app/storage/id'
+import { randomUUID } from '@/app/runtime/uuid'
 import { IS_TAURI } from '@/constants'
 
 type DocumentSourceState = EditorState & {
@@ -333,7 +333,7 @@ export function createDocumentSourceActions({
       setFilePath(null)
       setDownloadName(`${state.documentName}.fig`)
       setSourceFormat('fig')
-      setStorageBinding({ providerId, documentId: createCanvasId() })
+      setStorageBinding({ providerId, documentId: randomUUID() })
     })
     if (saved) {
       setSourceIdentity({ handle: null, path: null })
