@@ -1,272 +1,107 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup()
+import { useEditor } from '#tests/helpers/editor/session'
 
-function getPages() {
-  return editor.page.evaluate(() => {
+const editor = useEditor('/')
+
+const rows = () => editor.page.getByTestId('pages-row')
+const names = async () => (await editor.pages()).map((page) => page.name)
+const openPage = async () => (await editor.pages()).find((page) => page.open)?.name
+
+/** Adds pages from the panel and names the document's pages, the last one being open. */
+async function writePages(...titles: string[]) {
+  for (let count = 1; count < titles.length; count++) {
+    await editor.page.getByTestId('pages-add').click()
+    await expect(rows()).toHaveCount(count + 1)
+  }
+  await editor.page.evaluate((all) => {
     const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getPages().map((p) => ({ id: p.id, name: p.name }))
-  })
+    if (!store) throw new Error('No open document')
+    store.graph.getPages().forEach((page, index) => store.renamePage(page.id, all[index]))
+  }, titles)
+  await expect(rows()).toHaveText(titles)
 }
 
-function getCurrentPageId() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.currentPageId
-  })
+async function openRowMenu(title: string) {
+  await rows().filter({ hasText: title }).click({ button: 'right' })
+  return editor.page.getByTestId('pages-context-delete')
 }
 
-function getPageChildCount() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).length
-  })
-}
-
-function pagesPanel() {
-  return editor.page.getByTestId('pages-panel')
-}
-
-function pageItems() {
-  return editor.page.getByTestId('pages-item')
-}
-
-function pageRows() {
-  return editor.page.getByTestId('pages-row')
-}
-
-function addPageButton() {
-  return editor.page.getByTestId('pages-add')
-}
-
-test('initial state has one page', async () => {
-  const pages = await getPages()
-  expect(pages).toHaveLength(1)
-  expect(pages[0].name).toBe('Page 1')
+test('a document starts with one page, named in the panel', async () => {
+  await expect(editor.page.getByTestId('pages-panel')).toBeVisible()
+  await expect(rows()).toHaveText(['Page 1'])
+  expect(await editor.pages()).toMatchObject([{ name: 'Page 1', open: true }])
 })
 
-test('pages panel shows current page', async () => {
-  await expect(pagesPanel()).toBeVisible()
-  await expect(pageItems().first()).toContainText('Page 1')
-})
+test('an added page opens empty and keeps what is drawn on it to itself', async () => {
+  await editor.page.getByTestId('pages-add').click()
+  await expect(rows()).toHaveCount(2)
+  expect((await editor.pages()).map((page) => page.open)).toEqual([false, true])
+  expect(await editor.layers()).toEqual([])
 
-test('add page creates a second page', async () => {
-  await addPageButton().click()
-  await editor.canvas.waitForRender()
+  const drawn = await editor.draw('r', 300, 200, 80, 60)
+  await rows().first().click()
+  await expect.poll(openPage).toBe('Page 1')
+  expect(await editor.layers()).toEqual([])
 
-  const pages = await getPages()
-  expect(pages).toHaveLength(2)
-
-  expect(await pageItems().count()).toBe(2)
-})
-
-test('new page is auto-selected', async () => {
-  const pages = await getPages()
-  const currentId = await getCurrentPageId()
-  expect(currentId).toBe(pages[1].id)
-})
-
-test('new page is empty', async () => {
-  expect(await getPageChildCount()).toBe(0)
-})
-
-test('drawing on new page adds nodes only to it', async () => {
-  await editor.canvas.drawRect(100, 100, 80, 60)
-  await editor.canvas.waitForRender()
-
-  expect(await getPageChildCount()).toBe(1)
-})
-
-test('switching to first page shows its content', async () => {
-  await pageItems().first().click()
-  await editor.canvas.waitForRender()
-
-  const pages = await getPages()
-  const currentId = await getCurrentPageId()
-  expect(currentId).toBe(pages[0].id)
-})
-
-test('first page has no shapes (we never drew on it)', async () => {
-  expect(await getPageChildCount()).toBe(0)
-})
-
-test('switching back to second page shows its shape', async () => {
-  await pageItems().nth(1).click()
-  await editor.canvas.waitForRender()
-
-  expect(await getPageChildCount()).toBe(1)
-})
-
-test('add a third page', async () => {
-  await addPageButton().click()
-  await editor.canvas.waitForRender()
-
-  const pages = await getPages()
-  expect(pages).toHaveLength(3)
-  expect(await pageItems().count()).toBe(3)
+  await rows().nth(1).click()
+  await expect.poll(async () => (await editor.layers()).map(({ id }) => id)).toEqual([drawn.id])
 })
 
 test('delete current page switches to adjacent', async () => {
-  const pagesBefore = await getPages()
-  const deletingId = await getCurrentPageId()
-
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.deletePage(store.state.currentPageId)
-  })
-  await editor.canvas.waitForRender()
-
-  const pagesAfter = await getPages()
-  expect(pagesAfter).toHaveLength(pagesBefore.length - 1)
-  expect(pagesAfter.find((p) => p.id === deletingId)).toBeUndefined()
-
-  const currentId = await getCurrentPageId()
-  expect(pagesAfter.some((p) => p.id === currentId)).toBe(true)
-})
-
-test('rename page via store', async () => {
-  const currentId = await getCurrentPageId()
-
-  await editor.page.evaluate(
-    ([id, name]) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.renamePage(id, name)
-    },
-    [currentId, 'Renamed Page'] as [string, string]
-  )
-  await editor.canvas.waitForRender()
-
-  const updated = await getPages()
-  const renamed = updated.find((p) => p.id === currentId)
-  expect(renamed?.name).toBe('Renamed Page')
-
-  editor.canvas.assertNoErrors()
-})
-
-test('double-click page to rename', async () => {
-  const item = pageItems().first()
-  await item.dblclick()
-
-  const input = editor.page.getByTestId('pages-item-input')
-  await expect(input).toBeFocused()
-  // Typed straight after the double-click, as a person does: the field has the keys.
-  await editor.page.keyboard.type('My Page')
-  await editor.page.keyboard.press('Enter')
-
-  await editor.canvas.waitForRender()
-  const pages = await getPages()
-  expect(pages.some((p) => p.name === 'My Page')).toBe(true)
-
-  editor.canvas.assertNoErrors()
-})
-
-test('clicking outside page rename input commits', async () => {
-  const item = pageItems().first()
-  await item.dblclick()
-
-  const input = editor.page.getByTestId('pages-item-input')
-  await expect(input).toBeVisible()
-  await input.fill('Outside Click Page')
-
-  // Click on the page header label to trigger blur (outside the input but still in the panel)
-  await editor.page.getByTestId('pages-header').click()
-  await editor.canvas.waitForRender()
-
-  await expect(input).not.toBeVisible()
-  const pages = await getPages()
-  expect(pages.some((p) => p.name === 'Outside Click Page')).toBe(true)
-
-  editor.canvas.assertNoErrors()
-})
-
-test('cannot delete the last page', async () => {
-  // Delete until 1 remains
-  let pages = await getPages()
-  while (pages.length > 1) {
-    await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.deletePage(store.state.currentPageId)
-    })
-    await editor.canvas.waitForRender()
-    pages = await getPages()
-  }
-
-  expect(pages).toHaveLength(1)
-
-  // Try deleting the last one — should be a no-op
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.deletePage(store.state.currentPageId)
-  })
-  await editor.canvas.waitForRender()
-
-  const after = await getPages()
-  expect(after).toHaveLength(1)
-
-  await pageRows().first().click({ button: 'right' })
-  await expect(editor.page.getByTestId('pages-context-delete')).toHaveAttribute('data-disabled', '')
-
-  editor.canvas.assertNoErrors()
+  await writePages('Home', 'Pricing', 'Contact')
+  await (await openRowMenu('Contact')).click()
+  await expect(rows()).toHaveText(['Home', 'Pricing'])
+  expect(await openPage()).toBe('Pricing')
 })
 
 test('page context menu deletes a page', async () => {
-  await addPageButton().click()
-  await addPageButton().click()
-  await editor.canvas.waitForRender()
+  await writePages('Home', 'Pricing', 'Contact')
+  await (await openRowMenu('Pricing')).click()
+  await expect(rows()).toHaveText(['Home', 'Contact'])
+  expect(await openPage()).toBe('Contact')
+})
 
-  const before = await getPages()
-  const deletedId = before[1].id
+test('cannot delete the last page', async () => {
+  await expect(await openRowMenu('Page 1')).toHaveAttribute('data-disabled', '')
+  await editor.press('Escape')
 
-  await pageRows().nth(1).click({ button: 'right' })
-  await editor.page.getByTestId('pages-context-delete').click()
-  await editor.canvas.waitForRender()
+  // Nor through a command that does not look at the menu.
+  await editor.page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    store?.deletePage(store.state.currentPageId)
+  })
+  expect(await names()).toEqual(['Page 1'])
+})
 
-  const after = await getPages()
-  expect(after).toHaveLength(before.length - 1)
-  expect(after.some((page) => page.id === deletedId)).toBe(false)
+test('double-click page to rename', async () => {
+  await rows().getByTestId('pages-item').dblclick()
+  await expect(editor.page.getByTestId('pages-item-input')).toBeFocused()
+  // Typed straight after the double-click, as a person does: the field has the keys.
+  await editor.page.keyboard.type('My Page')
+  await editor.press('Enter')
+  await expect(rows()).toHaveText(['My Page'])
+  expect(await names()).toEqual(['My Page'])
+})
 
-  editor.canvas.assertNoErrors()
+test('clicking outside page rename input commits', async () => {
+  await rows().getByTestId('pages-item').dblclick()
+  const field = editor.page.getByTestId('pages-item-input')
+  await field.fill('Outside Click Page')
+  await editor.page.getByTestId('pages-header').click()
+  await expect(field).toBeHidden()
+  expect(await names()).toEqual(['Outside Click Page'])
 })
 
 test('dragging a page row reorders pages', async () => {
-  const currentPageId = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    while (store.graph.getPages().length < 3) store.addPage()
-    for (const [index, page] of store.graph.getPages().entries()) {
-      store.renamePage(page.id, `Order ${index + 1}`)
-    }
-    const page = store.graph.getPages()[1]
-    if (!page) throw new Error('Expected at least two pages')
-    store.switchPage(page.id)
-    return page.id
-  })
-  await editor.canvas.waitForRender()
+  await writePages('First', 'Second', 'Third')
+  await rows().nth(1).click()
+  await expect.poll(openPage).toBe('Second')
 
-  await pageRows()
+  // Dropped on the lower half of the last row, so after it.
+  await rows()
     .first()
-    .dragTo(pageRows().nth(2), {
-      targetPosition: { x: 12, y: 18 }
-    })
-  await editor.canvas.waitForRender()
-
-  const pages = await getPages()
-  const names = pages.map((page) => page.name)
-  const currentAfterReorder = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.currentPageId
-  })
-
-  expect(names).toEqual(['Order 2', 'Order 3', 'Order 1'])
-  expect(currentAfterReorder).toBe(currentPageId)
-
-  editor.canvas.assertNoErrors()
+    .dragTo(rows().last(), { targetPosition: { x: 12, y: 18 } })
+  await expect.poll(names).toEqual(['Second', 'Third', 'First'])
+  expect(await openPage()).toBe('Second')
 })
