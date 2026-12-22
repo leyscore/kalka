@@ -93,6 +93,29 @@ function treeOf(graph: SceneGraph, node: SceneNode): LayerTree {
   }
 }
 
+/** What linking an instance to its main component changes, by layer. */
+function mainComponentLinks(
+  graph: SceneGraph,
+  instance: SceneNode
+): Map<string, Partial<SceneNode>> {
+  const tree = treeOf(graph, instance)
+  linkToMainComponents(graph, tree)
+  const changed = layersOf(tree).filter(
+    ({ id, componentId }) => graph.getNode(id)?.componentId !== componentId
+  )
+  return new Map(
+    changed.map(({ id, componentId, instanceOverrides }) => [
+      id,
+      { componentId, instanceOverrides }
+    ])
+  )
+}
+
+/** Links an instance that no longer follows the one it was copied from to its main component. */
+export function followMainComponent(graph: SceneGraph, instance: SceneNode): void {
+  for (const [id, change] of mainComponentLinks(graph, instance)) graph.updateNode(id, change)
+}
+
 /**
  * Copies of a detached instance, in the instances of a component it sits in, follow a frame from
  * now on and become one. What was changed on them is then kept by the instance around them.
@@ -144,23 +167,13 @@ export function instanceDetachment(
     })
   }
 
-  const relink = (tree: LayerTree) => {
-    for (const layer of layersOf(tree)) {
-      const live = graph.getNode(layer.id)
-      if (live?.componentId === layer.componentId) continue
-      const { componentId, instanceOverrides } = layer
-      changes.set(layer.id, { componentId, instanceOverrides })
-    }
-  }
   const visit = (parent: SceneNode) => {
     for (const child of graph.getChildren(parent.id)) {
       if (child.type !== 'INSTANCE' || changes.has(child.id)) {
         visit(child)
         continue
       }
-      const tree = treeOf(graph, child)
-      linkToMainComponents(graph, tree)
-      relink(tree)
+      for (const [id, change] of mainComponentLinks(graph, child)) changes.set(id, change)
     }
   }
   visit(outermost)
