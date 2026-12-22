@@ -3,29 +3,24 @@ import type { PluginOption } from 'vite'
 
 import { ensureBrandAssets } from '@kalka/brand-tools'
 
-function flattenPlugins(plugins: PluginOption[]): PluginOption[] {
-  return plugins.flatMap((plugin) => (Array.isArray(plugin) ? flattenPlugins(plugin) : [plugin]))
-}
-
 await ensureBrandAssets(['web'])
 
-const config: StorybookConfig = {
-  staticDirs: ['../public'],
-  stories: ['../src/**/*.stories.@(js|ts)', '../packages/vue/src/**/*.stories.@(js|ts)'],
-  addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@storybook/addon-themes'],
-  framework: {
-    name: '@storybook/vue3-vite',
-    options: { docgen: false }
-  },
-  viteFinal(config) {
-    const excludedPluginPrefixes = ['kalka-automation', 'vite-plugin-pwa']
+/** Parts of the app's build that stories do without: agents' server and the offline copy. */
+const APP_ONLY = /^(?:kalka-automation|vite-plugin-pwa)/
 
-    config.plugins = flattenPlugins(config.plugins ?? []).filter((plugin) => {
-      if (!plugin || typeof plugin !== 'object' || !('name' in plugin)) return true
-      return !excludedPluginPrefixes.some((prefix) => plugin.name.startsWith(prefix))
-    })
-    return config
-  }
+/** Leaves the app's own plugins out, however deep in the lists plugins come in. */
+function withoutAppOnly(plugins: PluginOption[]): PluginOption[] {
+  return plugins.flatMap((plugin) => {
+    if (Array.isArray(plugin)) return withoutAppOnly(plugin)
+    const isLeftOut = plugin && 'name' in plugin && APP_ONLY.test(plugin.name)
+    return isLeftOut ? [] : [plugin]
+  })
 }
 
-export default config
+export default {
+  framework: { name: '@storybook/vue3-vite', options: { docgen: false } },
+  addons: ['docs', 'a11y', 'themes'].map((name) => `@storybook/addon-${name}`),
+  stories: ['src', 'packages/vue/src'].map((folder) => `../${folder}/**/*.stories.@(js|ts)`),
+  staticDirs: ['../public'],
+  viteFinal: (vite) => ({ ...vite, plugins: withoutAppOnly(vite.plugins ?? []) })
+} satisfies StorybookConfig

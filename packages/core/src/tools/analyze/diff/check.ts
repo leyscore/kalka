@@ -18,7 +18,7 @@ import type { TreeEdit } from './edits'
 
 export type EditStatus = 'applied' | 'removed' | 'moved' | 'added' | 'unchanged' | 'failed'
 
-export interface EditResult {
+export interface PatchedLayer {
   path: string
   id: string | null
   status: EditStatus
@@ -47,7 +47,7 @@ export interface Placement {
 
 /** An edit checked against the document, with what carrying it out takes. */
 export interface CheckedEdit {
-  result: EditResult
+  result: PatchedLayer
   update?: LayerUpdate
   placement?: Placement
 }

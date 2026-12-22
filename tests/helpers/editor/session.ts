@@ -112,6 +112,15 @@ export class EditorSession {
     return ids
   }
 
+  /** Changes fields of a layer, as an edit made earlier would have. */
+  async change(id: string, fields: Partial<SceneNode>): Promise<void> {
+    await this.page.evaluate(
+      ([layer, next]) => window.kalka?.getStore?.()?.graph.updateNode(layer, next),
+      [id, fields] as const
+    )
+    await this.canvas.waitForRender()
+  }
+
   /** Selects layers by id, as clicking their rows would. */
   async select(...ids: string[]): Promise<void> {
     await this.page.evaluate((wanted) => window.kalka?.getStore?.()?.select(wanted), ids)
@@ -223,6 +232,14 @@ export class EditorSession {
   expectNoCrash(): void {
     expect(this.crashes).toEqual([])
   }
+}
+
+/** Opens the editor in a page of a test's own, for a story that needs a fresh browser. */
+export async function openEditor(page: Page, url = '/?test'): Promise<EditorSession> {
+  const session = new EditorSession(page)
+  await page.goto(url)
+  await session.canvas.waitForInit()
+  return session
 }
 
 /** The box of an element that must be on screen. */
