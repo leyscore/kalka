@@ -12,7 +12,6 @@ tests/engine/app/ai/model-roles.test.ts
 tests/engine/app/ai/model-settings.test.ts
 tests/engine/app/ai/model.test.ts
 tests/engine/app/ai/profile-selection.test.ts
-tests/engine/app/ai/vision.test.ts
 tests/engine/app/automation/child-ready.test.ts
 tests/engine/app/automation/mcp-runtime.test.ts
 tests/engine/app/automation/mcp-vite-plugin.test.ts

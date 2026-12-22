@@ -15,6 +15,8 @@ interface GuideInputOptions {
   canvasToLocal: (cx: number, cy: number, scopeId: string) => { lx: number; ly: number }
   setDrag: (drag: DragState) => void
   setCursor: (cursor: string | null) => void
+  /** Whether the canvas draws its rulers now; without them, its edges are plain canvas. */
+  rulersShown?: () => boolean
 }
 
 const GUIDE_CURSOR: Record<Axis, string> = { x: 'ew-resize', y: 'ns-resize' }
@@ -36,7 +38,11 @@ function rulerAxis(sx: number, sy: number): Axis | null {
 
 /** Ruler guides on the canvas: pulled out of a ruler, moved, copied with Alt, or thrown back. */
 export function createGuideInput(options: GuideInputOptions) {
-  const { canvasRef, editor, canvasToLocal, setDrag, setCursor } = options
+  const { canvasRef, editor, canvasToLocal, setDrag, setCursor, rulersShown = () => true } = options
+
+  function rulerAt(sx: number, sy: number): Axis | null {
+    return rulersShown() ? rulerAxis(sx, sy) : null
+  }
 
   function guideAt(sx: number, sy: number) {
     const { panX, panY, zoom, currentPageId } = editor.state
@@ -71,7 +77,7 @@ export function createGuideInput(options: GuideInputOptions) {
   }
 
   function updateHover(sx: number, sy: number): string | null {
-    const axis = rulerAxis(sx, sy)
+    const axis = rulerAt(sx, sy)
     const hit = axis ? null : guideAt(sx, sy)
     editor.setHoveredGuide(hit && { ownerId: hit.ownerId, guideId: hit.guideId })
     const pointed = axis ?? hit?.axis
@@ -79,7 +85,7 @@ export function createGuideInput(options: GuideInputOptions) {
   }
 
   function tryStartExisting(sx: number, sy: number, duplicate = false): boolean {
-    const hit = rulerAxis(sx, sy) ? null : guideAt(sx, sy)
+    const hit = rulerAt(sx, sy) ? null : guideAt(sx, sy)
     if (!hit) return false
     const { axis, ownerId, guideId, position } = hit
     editor.setSelectedGuide({ ownerId, guideId })
@@ -90,7 +96,7 @@ export function createGuideInput(options: GuideInputOptions) {
   }
 
   function tryStartFromRuler(sx: number, sy: number, cx: number, cy: number): boolean {
-    const axis = 'showRulers' in editor.state && editor.state.showRulers ? rulerAxis(sx, sy) : null
+    const axis = 'showRulers' in editor.state && editor.state.showRulers ? rulerAt(sx, sy) : null
     if (!axis) return false
     const ownerId = ownerAt(cx, cy)
     const position = positionIn(ownerId, axis, cx, cy)

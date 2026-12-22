@@ -4,31 +4,31 @@ import { computed } from 'vue'
 
 import { configurableAITools, isAIToolEnabled } from './catalog'
 
-const OverridesJSON = v.pipe(v.string(), v.parseJson(), v.record(v.string(), v.boolean()))
+type ToolOverrides = Record<string, boolean>
 
-export const aiToolOverrides = useLocalStorage<Record<string, boolean>>(
-  'kalka:ai:tool-access',
-  {},
-  {
-    serializer: {
-      read: (raw) => {
-        const result = v.safeParse(OverridesJSON, raw)
-        return result.success ? result.output : {}
-      },
-      write: JSON.stringify
-    }
-  }
+/** What is stored, or no choice at all when it cannot be read. */
+const storedOverrides = v.fallback(
+  v.pipe(v.string(), v.parseJson(), v.record(v.string(), v.boolean())),
+  {}
 )
 
-export const disabledAITools = computed({
-  get: () =>
-    configurableAITools
-      .filter((tool) => !isAIToolEnabled(tool.name, aiToolOverrides.value))
-      .map((tool) => tool.name),
-  set: (names: string[]) => {
-    const disabled = new Set(names)
+/** The tools the person turned on or off, by name; the others keep their default. */
+export const aiToolOverrides = useLocalStorage<ToolOverrides>(
+  'kalka:ai:tool-access',
+  {},
+  { serializer: { read: (stored) => v.parse(storedOverrides, stored), write: JSON.stringify } }
+)
+
+export const disabledAITools = computed<string[]>({
+  get() {
+    const overrides = aiToolOverrides.value
+    return configurableAITools.flatMap(({ name }) =>
+      isAIToolEnabled(name, overrides) ? [] : [name]
+    )
+  },
+  set(disabled) {
     aiToolOverrides.value = Object.fromEntries(
-      configurableAITools.map((tool) => [tool.name, !disabled.has(tool.name)])
+      configurableAITools.map(({ name }) => [name, !disabled.includes(name)])
     )
   }
 })
