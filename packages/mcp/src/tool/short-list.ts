@@ -1,6 +1,7 @@
 // eslint-disable-next-line kalka/no-mixed-case-acronym-identifiers -- Upstream export spelling.
 import { toJsonSchema as toJSONSchema } from '@valibot/to-json-schema'
 import { orderBy, uniq } from 'es-toolkit/array'
+import { omit } from 'es-toolkit/object'
 import * as v from 'valibot'
 
 import type { ToolDescriptor } from '#mcp/tool/metadata'
@@ -35,31 +36,46 @@ export const SHORT_LIST_TOOLS: ReadonlySet<string> = new Set([
   'list_documents'
 ])
 
-export const FIND_TOOLS = 'find_tools'
-export const RUN_TOOL = 'run_tool'
+/** Finds the tools that are not listed. */
+export const FIND_TOOLS: ToolDescriptor = {
+  name: 'find_tools',
+  description:
+    'Find Kalka tools that are not in your list: variables, design tokens, components, prototypes, vectors, icons, photos, comments, reviews, pages, files, exports, settings. Returns the best matches with their description and input schema; call one with run_tool.',
+  effect: 'read',
+  availability: 'default',
+  capabilities: [],
+  enabled: true
+}
+
+/** Runs one of them. It may be any, so a client asks the person as for the strongest one. */
+export const RUN_TOOL: ToolDescriptor = {
+  name: 'run_tool',
+  description:
+    'Run a Kalka tool that find_tools returned, by name. Its result is the result of that tool.',
+  effect: 'write',
+  availability: 'default',
+  capabilities: ['document:write', 'filesystem:write', 'network:access'],
+  enabled: true
+}
 
 /** Said after the server's instructions when only the short list is offered. */
-export const SHORT_LIST_INSTRUCTIONS = `The tools listed are the ones a design needs. Kalka has many more, for variables, components, prototypes, vectors, comments, pages, files and exports: ${FIND_TOOLS} returns the ones that match a few words, with their input, and ${RUN_TOOL} runs one by name.`
+export const SHORT_LIST_INSTRUCTIONS =
+  'The tools listed are the ones a design needs. Kalka has many more, for variables, components, prototypes, vectors, comments, pages, files and exports: find_tools returns the ones that match a few words, with their input, and run_tool runs one by name.'
 
-export const findToolsInput = v.strictObject({
+export const findToolsInput = {
   query: v.pipe(
     v.string(),
     v.minLength(1),
     v.description('What you want to do in a few words, such as "bind variable", or tool names')
   )
-})
+}
 
-export const runToolInput = v.strictObject({
+export const runToolInput = {
   name: v.pipe(v.string(), v.minLength(1), v.description('The tool, as find_tools names it')),
   arguments: v.optional(
     v.pipe(v.record(v.string(), v.unknown()), v.description('Its arguments, as its input says'))
   )
-})
-
-export const FIND_TOOLS_DESCRIPTION =
-  'Find Kalka tools that are not in your list: variables, design tokens, components, prototypes, vectors, icons, photos, comments, reviews, pages, files, exports, settings. Returns the best matches with their description and input schema; call one with run_tool.'
-export const RUN_TOOL_DESCRIPTION =
-  'Run a Kalka tool that find_tools returned, by name. Its result is the result of that tool.'
+}
 
 /** How many tools a search returns in full; more names follow without their input. */
 const MAX_FOUND = 5
@@ -67,7 +83,7 @@ const MAX_MORE = 12
 
 export interface FindableTool {
   descriptor: ToolDescriptor
-  inputSchema: v.GenericSchema
+  input: v.ObjectEntries
 }
 
 function wordsOf(text: string): string[] {
@@ -108,9 +124,9 @@ export function findTools(tools: readonly FindableTool[], query: string) {
     }
   const more = ranked.filter((tool) => !found.includes(tool)).slice(0, MAX_MORE)
   return {
-    tools: found.map(({ descriptor, inputSchema }) => {
-      const { $schema: _schema, ...input } = toJSONSchema(inputSchema, { errorMode: 'ignore' })
-      return { name: descriptor.name, description: descriptor.description, input }
+    tools: found.map(({ descriptor: { name, description }, input }) => {
+      const schema = toJSONSchema(v.strictObject(input), { errorMode: 'ignore' })
+      return { name, description, input: omit(schema, ['$schema']) }
     }),
     ...(more.length > 0 ? { also: more.map((tool) => tool.descriptor.name) } : {})
   }

@@ -37,6 +37,15 @@ import {
 import { resolveSafePath } from '#mcp/tool/safe-path'
 import { SELECTION_SCOPE_FILE_OUTPUT_ERROR } from '#mcp/tool/scope'
 import { targetInput, type AppReply, type ServerTool } from '#mcp/tool/server-tools'
+import {
+  FIND_TOOLS,
+  RUN_TOOL,
+  SHORT_LIST_TOOLS,
+  findTools,
+  findToolsInput,
+  runToolInput,
+  type MCPToolList
+} from '#mcp/tool/short-list'
 import { writeToolOutput } from '#mcp/tool/write-output'
 
 export type MCPToolSettled = (context: ServerContext) => Promise<void>
@@ -48,6 +57,8 @@ export interface RegisterToolsOptions {
   /** The folder tools may read and write files in; without one they touch no file. */
   mcpRoot?: string | null
   policy: ToolPolicy
+  /** Lists every tool (default), or the ones a design needs with a search for the others. */
+  toolList?: MCPToolList
   /**
    * Whether the transport can carry a request from the server while a tool call is open, which
    * asking the user (elicitation) or the client's model (sampling) needs. Defaults to true; an HTTP
@@ -130,12 +141,22 @@ export function registerTools(
     ...getMCPToolDefinitions().map((def) => coreOffer(def, workplace)),
     ...getServerTools(root !== null).map((tool) => serverOffer(tool, workplace))
   ]
+  const unlisted = () =>
+    offers.filter((offer) => isOffered(offer) && !SHORT_LIST_TOOLS.has(offer.descriptor.name))
+  const searchOffers = toolSearchOffers(unlisted)
+  // The selection scope has a handful of tools, all of them listed.
+  const isShort = () => options.toolList === 'short' && policy.scope === 'document'
 
   const isOffered = ({ descriptor, requires }: Offer) =>
     isToolEnabled(descriptor, policy) &&
     !(agentSession?.readOnly && !toolAnnotations(descriptor).readOnlyHint) &&
     !(agentSession?.remote && LOCAL_ONLY_TOOLS.has(descriptor.name)) &&
     (!requires || clientCan(mcpServer, requires, transportCarriesRequests))
+
+  const isListed = (offer: Offer) => {
+    if (searchOffers.includes(offer)) return isShort()
+    return isOffered(offer) && (!isShort() || SHORT_LIST_TOOLS.has(offer.descriptor.name))
+  }
 
   const register = ({ descriptor, description, input, answer }: Offer) =>
     mcpServer.registerTool(
@@ -165,9 +186,9 @@ export function registerTools(
   const registered = new Map<Offer, RegisteredTool>()
   const applyPolicy = (next: ToolPolicy) => {
     policy = next
-    for (const offer of offers) {
+    for (const offer of [...offers, ...searchOffers]) {
       const current = registered.get(offer)
-      if (!isOffered(offer)) {
+      if (!isListed(offer)) {
         current?.remove()
         registered.delete(offer)
       } else if (!current) registered.set(offer, register(offer))
@@ -182,6 +203,40 @@ export function registerTools(
     applyPolicy(policy)
   }
   return { applyPolicy }
+}
+
+/** `find_tools` and `run_tool`, which reach the tools a short list leaves out. */
+function toolSearchOffers(unlisted: () => Offer[]): Offer[] {
+  return [
+    {
+      descriptor: FIND_TOOLS,
+      description: FIND_TOOLS.description,
+      input: findToolsInput,
+      answer: async (args) => {
+        const { query } = v.parse(v.strictObject(findToolsInput), args)
+        return ok(findTools(unlisted(), query), FIND_TOOLS.name)
+      }
+    },
+    {
+      descriptor: RUN_TOOL,
+      description: RUN_TOOL.description,
+      input: runToolInput,
+      async answer(given, context) {
+        const { name, arguments: args = {} } = v.parse(v.strictObject(runToolInput), given)
+        const offer = unlisted().find(({ descriptor }) => descriptor.name === name)
+        if (!offer) {
+          throw new Error(
+            SHORT_LIST_TOOLS.has(name)
+              ? `${name} is in your own list: call it directly`
+              : `No tool is named "${name}": search with ${FIND_TOOLS.name}`
+          )
+        }
+        const parsed = v.safeParse(v.strictObject(offer.input), args)
+        if (parsed.success) return offer.answer(parsed.output, context)
+        throw new Error(`Invalid arguments for ${name}:\n${v.summarize(parsed.issues)}`)
+      }
+    }
+  ]
 }
 
 /** What the app answered, when it did not report an error. */
