@@ -1,100 +1,119 @@
 import type PptxGenJS from 'pptxgenjs'
 
-import type { Color, Fill, SceneNode, Stroke } from '@kalka/scene-graph'
+import type { Color, Effect, Fill, SceneNode, Stroke } from '@kalka/scene-graph'
 import { colorToHex } from '@kalka/scene-graph/color'
 
-/** Scene paint/effect/text style → PPT property mapping (no slide geometry). */
+/** A layer's paints, effects, and text settings as PowerPoint's properties name them. */
 
-export function firstVisibleFill(node: SceneNode): Fill | null {
-  return node.fills.find((f) => f.visible) ?? null
+const isShown = ({ visible }: { visible: boolean }) => visible
+
+export function visibleFills({ fills }: { fills?: readonly Fill[] }): Fill[] {
+  return fills?.filter(isShown) ?? []
 }
 
-export function firstVisibleStroke(node: SceneNode): Stroke | null {
-  return node.strokes.find((s) => s.visible) ?? null
+export function firstVisibleFill(node: SceneNode): Fill | undefined {
+  return node.fills.find(isShown)
 }
 
-export function isRounded(node: SceneNode): boolean {
-  return effectiveRadius(node) > 0
+export function firstVisibleStroke(node: SceneNode): Stroke | undefined {
+  return node.strokes.find(isShown)
 }
 
-export function hasAsymmetricCorners(node: SceneNode): boolean {
-  if (!node.independentCorners) return false
-  const radii = [
-    node.topLeftRadius,
-    node.topRightRadius,
-    node.bottomRightRadius,
-    node.bottomLeftRadius
-  ]
-  return radii.some((radius) => Math.abs(radius - radii[0]) > 1e-6)
+export function round2(value: number): number {
+  return Math.round(value * 100) / 100
 }
 
-export function effectiveRadius(node: SceneNode): number {
+const unit = (value: number) => Math.min(Math.max(value, 0), 1)
+
+/** A color as six hexadecimal digits; PowerPoint keeps its transparency apart. */
+export function hex(color: Color): string {
+  return colorToHex(color).slice(1, 7)
+}
+
+/** The percentage PowerPoint calls transparency, for an opacity from 0 to 1. */
+export function transparency(opacity: number): number {
+  return Math.round((1 - unit(opacity)) * 100)
+}
+
+/** What a fill or a line takes to show a color at an opacity. */
+export function solid(color: Color, opacity: number) {
+  return { color: hex(color), transparency: transparency(opacity * color.a) }
+}
+
+/** What an element without a fill or a line takes, since PowerPoint gives it one otherwise. */
+export const CLEAR = { color: 'FFFFFF', transparency: 100 } as const
+
+// --- Corners ---
+
+/** The one radius a rounded PowerPoint box has. */
+export function cornerRadius(node: SceneNode): number {
   return node.independentCorners ? node.topLeftRadius : node.cornerRadius
 }
 
-/** DROP_SHADOW without blur (design-system solid offset shadow) — drawn as a separate shape. */
-export function getSolidOffsetShadow(node: SceneNode) {
-  const e = node.effects.find((fx) => fx.visible && fx.type === 'DROP_SHADOW')
-  if (!e) return null
-  if (e.radius > 1) return null
-  if (Math.abs(e.offset.x) < 0.5 && Math.abs(e.offset.y) < 0.5 && e.spread <= 0) return null
-  return e
+export function hasUnevenCorners(node: SceneNode): boolean {
+  const { independentCorners, topLeftRadius } = node
+  const others = [node.topRightRadius, node.bottomRightRadius, node.bottomLeftRadius]
+  const differs = (radius: number) => Math.abs(radius - topLeftRadius) > 1e-6
+  return independentCorners && others.some(differs)
 }
 
+// --- Shadows ---
+
+export const isShadow = ({ type }: Effect) => type === 'DROP_SHADOW' || type === 'INNER_SHADOW'
+
+/**
+ * A drop shadow without blur, which PowerPoint would still draw soft: it is drawn as a shape
+ * under the layer instead. Undefined for a layer without one, or one the layer hides.
+ */
+export function hardShadow({ effects }: SceneNode): Effect | undefined {
+  const shadow = effects.find((effect) => effect.visible && effect.type === 'DROP_SHADOW')
+  if (!shadow || shadow.radius > 1) return undefined
+  const { offset, spread } = shadow
+  const peeksOut = spread > 0 || Math.abs(offset.x) >= 0.5 || Math.abs(offset.y) >= 0.5
+  return peeksOut ? shadow : undefined
+}
+
+/** PowerPoint's own shadow, within the blur and distance it accepts. */
 export function mapShadow(node: SceneNode, opacity: number): PptxGenJS.ShadowProps | undefined {
-  const e = node.effects.find(
-    (fx) => fx.visible && (fx.type === 'DROP_SHADOW' || fx.type === 'INNER_SHADOW')
-  )
-  if (!e) return undefined
-  const angleRaw = (Math.atan2(e.offset.y, e.offset.x) * 180) / Math.PI
+  const shadow = node.effects.find((effect) => effect.visible && isShadow(effect))
+  if (!shadow) return undefined
+  const { type, color, radius, offset } = shadow
+  const direction = (Math.atan2(offset.y, offset.x) * 180) / Math.PI
   return {
-    type: e.type === 'INNER_SHADOW' ? 'inner' : 'outer',
-    color: hex(e.color),
-    opacity: clamp01(e.color.a * opacity),
-    blur: Math.min(Math.max(e.radius, 0), 100),
-    offset: Math.min(Math.hypot(e.offset.x, e.offset.y), 200),
-    angle: angleRaw < 0 ? angleRaw + 360 : angleRaw
+    type: type === 'INNER_SHADOW' ? 'inner' : 'outer',
+    color: hex(color),
+    opacity: unit(color.a * opacity),
+    blur: Math.min(Math.max(radius, 0), 100),
+    offset: Math.min(Math.hypot(offset.x, offset.y), 200),
+    angle: direction < 0 ? direction + 360 : direction
   }
 }
 
-export function mapHAlign(
-  a: SceneNode['textAlignHorizontal']
-): 'left' | 'center' | 'right' | 'justify' {
-  if (a === 'CENTER') return 'center'
-  if (a === 'RIGHT') return 'right'
-  if (a === 'JUSTIFIED') return 'justify'
-  return 'left'
-}
+// --- Text ---
 
-export function mapVAlign(a: SceneNode['textAlignVertical']): 'top' | 'middle' | 'bottom' {
-  if (a === 'CENTER') return 'middle'
-  if (a === 'BOTTOM') return 'bottom'
-  return 'top'
-}
+export const HORIZONTAL_ALIGN = {
+  LEFT: 'left',
+  CENTER: 'center',
+  RIGHT: 'right',
+  JUSTIFIED: 'justify'
+} as const satisfies Record<SceneNode['textAlignHorizontal'], PptxGenJS.HAlign>
 
-export function applyTextCase(text: string, textCase: SceneNode['textCase']): string {
-  if (textCase === 'UPPER') return text.toUpperCase()
-  if (textCase === 'LOWER') return text.toLowerCase()
-  if (textCase === 'TITLE') return text.replace(/\b\w/g, (c) => c.toUpperCase())
-  return text
-}
+export const VERTICAL_ALIGN = {
+  TOP: 'top',
+  CENTER: 'middle',
+  BOTTOM: 'bottom'
+} as const satisfies Record<SceneNode['textAlignVertical'], PptxGenJS.VAlign>
 
-export function hex(color: Color): string {
-  return colorToHex(color).replace('#', '').slice(0, 6)
-}
-
-export function transparency(alpha: number): number {
-  return Math.min(Math.max(Math.round((1 - clamp01(alpha)) * 100), 0), 100)
-}
-
-export function clamp01(v: number): number {
-  return Math.min(Math.max(v, 0), 1)
-}
-
-export function clampRot(deg: number): number {
-  return Math.min(Math.max(deg, -360), 360)
-}
-
-export function round2(v: number): number {
-  return Math.round(v * 100) / 100
+/** The characters a text shows once its case is applied. */
+export function casedText({ text, textCase }: SceneNode): string {
+  switch (textCase) {
+    case 'UPPER':
+      return text.toUpperCase()
+    case 'LOWER':
+      return text.toLowerCase()
+    case 'TITLE':
+      return text.replace(/\b\w/g, (letter) => letter.toUpperCase())
+    default:
+      return text
+  }
 }
