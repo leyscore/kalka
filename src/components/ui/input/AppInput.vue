@@ -6,6 +6,8 @@ import { computed, normalizeClass, useSlots, useTemplateRef, type HTMLAttributes
 import type { ControlSize } from '@/theme/control'
 import theme, { inputAdornment } from '@/theme/input/input'
 
+import { useFocusOnShow } from './useFocusOnShow'
+
 /**
  * A one-line text or number field. With a `leading` or `trailing` slot it is wrapped so an icon
  * or button can sit inside its edge; `class` then styles the wrapper, otherwise the field.
@@ -35,6 +37,7 @@ const {
   ariaLabel?: string
   readonly?: boolean
   disabled?: boolean
+  /** Takes the keyboard each time the field appears. */
   autofocus?: boolean
   min?: number
   max?: number
@@ -59,6 +62,7 @@ const emit = defineEmits<{
 }>()
 
 const input = useTemplateRef<HTMLInputElement>('input')
+useFocusOnShow(input, () => autofocus)
 defineExpose({
   focus: (options?: FocusOptions) => input.value?.focus(options),
   select: () => input.value?.select(),
@@ -102,7 +106,6 @@ const wrapperClass = computed(() => [inputAdornment.root, className, ui?.root])
       :aria-label="ariaLabel"
       :readonly="readonly"
       :disabled="disabled"
-      :autofocus="autofocus"
       :min="min"
       :max="max"
       :step="step"

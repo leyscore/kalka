@@ -1,264 +1,104 @@
-import { test, expect } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { expectDefined } from '#tests/helpers/assert'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { useEditor, type LayerPlan } from '#tests/helpers/editor/session'
 
-const NODE_COUNT = 200
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-test.describe('Zoom and pan', () => {
-  let helper: CanvasHelper
+const GREY_BLUE = solidPaint(0.5, 0.5, 0.8)
 
-  test.beforeAll(async ({ browser }) => {
-    const page = await browser.newPage()
-    helper = new CanvasHelper(page)
-    await page.goto('/?test&no-chrome&no-rulers')
-    await helper.waitForInit()
+/** 200 squares in rows of 15, enough for a gesture to move real content. */
+const FIELD: LayerPlan[] = Array.from({ length: 200 }, (_, index) => ({
+  type: 'RECTANGLE',
+  name: `Square ${index}`,
+  x: (index % 15) * 60,
+  y: Math.floor(index / 15) * 60,
+  width: 50,
+  height: 50,
+  fills: [GREY_BLUE]
+}))
 
-    await page.evaluate((count: number) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const cols = Math.ceil(Math.sqrt(count))
-      for (let i = 0; i < count; i++) {
-        store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-          x: (i % cols) * 60,
-          y: Math.floor(i / cols) * 60,
-          width: 50,
-          height: 50,
-          fills: [
-            { type: 'SOLID', color: { r: 0.5, g: 0.5, b: 0.8, a: 1 }, visible: true, opacity: 1 }
-          ]
-        })
-      }
-      store.requestRender()
-    }, NODE_COUNT)
-    await helper.waitForRender()
-  })
+let squares: Record<string, string>
 
-  test.afterAll(async () => {
-    await helper.page.close()
-  })
+test.beforeEach(async () => {
+  squares = await editor.arrange(FIELD)
+  const pointer = await editor.spot(400, 300)
+  await editor.page.mouse.move(pointer.x, pointer.y)
+})
 
-  test('wheel zoom updates viewport correctly', async () => {
-    const before = await helper.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      return { panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }
-    })
+async function wheelZoom(...steps: number[]) {
+  await editor.page.keyboard.down('Control')
+  for (const step of steps) await editor.page.mouse.wheel(0, step)
+  await editor.page.keyboard.up('Control')
+}
 
-    // Use Playwright's native mouse.wheel with Control key held for zoom
-    const box = expectDefined(await helper.canvas.boundingBox(), 'canvas bounds')
-    await helper.page.mouse.move(box.x + 400, box.y + 300)
-    await helper.page.keyboard.down('Control')
-    await helper.page.mouse.wheel(0, -100)
-    await helper.page.keyboard.up('Control')
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(50)
+test('wheel zoom updates viewport correctly', async () => {
+  await wheelZoom(-100)
+  await expect.poll(async () => (await editor.view()).zoom).toBeGreaterThan(1)
+  await editor.canvas.waitForRender()
 
-    const after = await helper.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      return { panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }
-    })
+  // The point under the pointer stays under it.
+  const at = await editor.spot(400, 300)
+  await editor.lookAt({ zoom: 1, panX: 0, panY: 0 })
+  const start = await editor.spot(400, 300)
+  expect(at.x).toBeCloseTo(start.x, 0)
+  expect(at.y).toBeCloseTo(start.y, 0)
 
-    expect(after.zoom).not.toBe(before.zoom)
-    helper.assertNoErrors()
-  })
+  await wheelZoom(100)
+  await expect.poll(async () => (await editor.view()).zoom).toBeLessThan(1)
+})
 
-  test('wheel pan updates viewport correctly', async () => {
-    const before = await helper.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      return { panX: store.state.panX, panY: store.state.panY }
-    })
+test('wheel pan updates viewport correctly', async () => {
+  await editor.page.mouse.wheel(100, 50)
+  await expect.poll(() => editor.view()).toMatchObject({ zoom: 1, panX: -100, panY: -50 })
+})
 
-    const box = expectDefined(await helper.canvas.boundingBox(), 'canvas bounds')
-    await helper.page.mouse.move(box.x + 400, box.y + 300)
+test('rapid wheel events are coalesced without errors', async () => {
+  await wheelZoom(...Array.from({ length: 50 }, () => -5))
+  await expect.poll(async () => (await editor.view()).zoom).toBeGreaterThan(1)
+  await editor.canvas.waitForRender()
+  const { zoom, panX, panY } = await editor.view()
+  expect(zoom).toBeLessThan(256)
+  expect([panX, panY].every(Number.isFinite)).toBe(true)
+})
 
-    // Playwright wheel without ctrl → pan
-    await helper.page.mouse.wheel(100, 50)
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(50)
+test('the canvas redraws a layer whose colour changed', async () => {
+  const before = await editor.canvas.screenshotCanvas()
+  await editor.page.evaluate(
+    ({ id, fills }) => window.kalka?.getStore?.()?.updateNode(id, { fills }),
+    { id: squares['Square 0'], fills: [solidPaint(1, 0, 0)] }
+  )
+  await expect.poll(async () => (await editor.canvas.screenshotCanvas()).equals(before)).toBe(false)
+})
 
-    const after = await helper.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      return { panX: store.state.panX, panY: store.state.panY }
-    })
+test('the canvas draws the selection and drops it again', async () => {
+  const before = await editor.canvas.screenshotCanvas()
+  const looksAsBefore = async () => (await editor.canvas.screenshotCanvas()).equals(before)
+  await editor.select(squares['Square 0'])
+  await expect.poll(looksAsBefore).toBe(false)
+  await editor.press('Escape')
+  await expect.poll(() => editor.selection()).toEqual([])
+  await expect.poll(looksAsBefore).toBe(true)
+})
 
-    expect(after.panX).toBeLessThan(before.panX)
-    expect(after.panY).toBeLessThan(before.panY)
-    helper.assertNoErrors()
-  })
-
-  test('rapid wheel events are coalesced without errors', async () => {
-    const box = expectDefined(await helper.canvas.boundingBox(), 'canvas bounds')
-    await helper.page.mouse.move(box.x + 400, box.y + 300)
-    await helper.page.keyboard.down('Control')
-    for (let i = 0; i < 50; i++) {
-      await helper.page.mouse.wheel(0, -5)
+test('benchmark: zoom/pan pipeline throughput', async () => {
+  // Each gesture step runs on the main thread, so a slow one drops frames: keep it under 1 ms.
+  const perCall = await editor.page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    const canvas = document.querySelector('canvas[data-ready="1"]')
+    if (!store || !canvas) throw new Error('No open document')
+    const average = (step: (turn: number) => void) => {
+      const calls = 500
+      const start = performance.now()
+      for (let turn = 0; turn < calls; turn++) step(turn)
+      return (performance.now() - start) / calls
     }
-    await helper.page.keyboard.up('Control')
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(50)
-
-    const state = await helper.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      return { zoom: store.state.zoom }
-    })
-
-    expect(state.zoom).toBeGreaterThan(0)
-    expect(state.zoom).toBeLessThan(256)
-    helper.assertNoErrors()
-  })
-
-  test('shallowReactive: selection replace triggers UI update', async () => {
-    const result = await helper.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const pageNode = store.graph.getNode(store.state.currentPageId)
-      if (!pageNode) throw new Error(`Page ${store.state.currentPageId} not found`)
-      const firstId = pageNode.childIds[0]
-      if (!firstId) throw new Error('First page child not found')
-
-      store.select([firstId])
-      const after = store.state.selectedIds.has(firstId)
-      const size = store.state.selectedIds.size
-
-      store.clearSelection()
-      const cleared = store.state.selectedIds.size
-
-      return { after, size, cleared }
-    })
-
-    expect(result.after).toBe(true)
-    expect(result.size).toBe(1)
-    expect(result.cleared).toBe(0)
-  })
-
-  test('useRafFn loop picks up renderVersion changes', async () => {
-    // Ensure clean state, wait for any pending renders
-    await helper.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.state.panX = 0
-      store.state.panY = 0
-      store.state.zoom = 1
-      store.clearSelection()
-      store.requestRender()
-    })
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(100)
-    const before = await helper.screenshotCanvas()
-
-    // Change fill color — always visible
-    await helper.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const pageNode = store.graph.getNode(store.state.currentPageId)
-      if (!pageNode) throw new Error(`Page ${store.state.currentPageId} not found`)
-      const firstId = pageNode.childIds[0]
-      if (!firstId) throw new Error('First page child not found')
-      store.graph.updateNode(firstId, {
-        fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
-      })
-      store.requestRender()
-    })
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(100)
-
-    const after = await helper.screenshotCanvas()
-    expect(Buffer.from(before)).not.toEqual(Buffer.from(after))
-
-    // Restore
-    await helper.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const pageNode = store.graph.getNode(store.state.currentPageId)
-      if (!pageNode) throw new Error(`Page ${store.state.currentPageId} not found`)
-      const firstId = pageNode.childIds[0]
-      if (!firstId) throw new Error('First page child not found')
-      store.graph.updateNode(firstId, {
-        fills: [
-          { type: 'SOLID', color: { r: 0.5, g: 0.5, b: 0.8, a: 1 }, visible: true, opacity: 1 }
-        ]
-      })
-      store.requestRender()
-    })
-    await helper.waitForRender()
-  })
-
-  test('useRafFn loop picks up selection changes', async () => {
-    const before = await helper.screenshotCanvas()
-
-    await helper.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const pageNode = store.graph.getNode(store.state.currentPageId)
-      if (!pageNode) throw new Error(`Page ${store.state.currentPageId} not found`)
-      const firstId = pageNode.childIds[0]
-      if (!firstId) throw new Error('First page child not found')
-      store.select([firstId])
-    })
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(50)
-
-    const after = await helper.screenshotCanvas()
-    // Selection border should change the rendering
-    expect(Buffer.from(before)).not.toEqual(Buffer.from(after))
-
-    await helper.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.clearSelection()
-    })
-    await helper.waitForRender()
-  })
-
-  test('benchmark: zoom/pan pipeline throughput', async () => {
-    const ITERATIONS = 500
-
-    const results = await helper.page.evaluate((iterations: number) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-
-      // Reset viewport
-      store.state.panX = 0
-      store.state.panY = 0
-      store.state.zoom = 1
-      store.requestRepaint()
-
-      // Benchmark: applyZoom calls (store → state mutation → renderVersion bump)
-      const zoomStart = performance.now()
-      for (let i = 0; i < iterations; i++) {
-        store.applyZoom(i % 2 === 0 ? -1 : 1, 400, 300)
-      }
-      const zoomMs = performance.now() - zoomStart
-
-      // Reset
-      store.state.zoom = 1
-      store.state.panX = 0
-      store.state.panY = 0
-
-      // Benchmark: pan calls
-      const panStart = performance.now()
-      for (let i = 0; i < iterations; i++) {
-        store.pan(1, 1)
-      }
-      const panMs = performance.now() - panStart
-
-      // Benchmark: simulated wheel coalescing — many wheel events in one frame
-      store.state.zoom = 1
-      store.state.panX = 0
-      store.state.panY = 0
-
-      const canvas = document.querySelector<HTMLCanvasElement>('[data-ready="1"]')
-      if (!canvas) throw new Error('Canvas element not found')
-      const wheelStart = performance.now()
-      for (let i = 0; i < iterations; i++) {
+    return {
+      zoom: average((turn) => store.applyZoom(turn % 2 ? 1 : -1, 400, 300)),
+      pan: average(() => store.pan(1, 1)),
+      wheel: average(() =>
         canvas.dispatchEvent(
           new WheelEvent('wheel', {
-            deltaX: 0,
             deltaY: -2,
             ctrlKey: true,
             clientX: 400,
@@ -267,36 +107,8 @@ test.describe('Zoom and pan', () => {
             cancelable: true
           })
         )
-      }
-      const wheelMs = performance.now() - wheelStart
-
-      return {
-        zoom: {
-          ms: Math.round(zoomMs * 100) / 100,
-          avg: Math.round((zoomMs / iterations) * 1000) / 1000
-        },
-        pan: {
-          ms: Math.round(panMs * 100) / 100,
-          avg: Math.round((panMs / iterations) * 1000) / 1000
-        },
-        wheel: {
-          ms: Math.round(wheelMs * 100) / 100,
-          avg: Math.round((wheelMs / iterations) * 1000) / 1000
-        }
-      }
-    }, ITERATIONS)
-
-    console.log(`\n═══ ZOOM/PAN PIPELINE BENCHMARK (${ITERATIONS} iterations) ═══`)
-    console.log(`  applyZoom:     ${results.zoom.avg}ms/call  (${results.zoom.ms}ms total)`)
-    console.log(`  pan:           ${results.pan.avg}ms/call  (${results.pan.ms}ms total)`)
-    console.log(`  wheel events:  ${results.wheel.avg}ms/event  (${results.wheel.ms}ms total)`)
-    console.log(`═══════════════════════════════════════════════════════\n`)
-
-    // Each call should be sub-millisecond
-    expect(results.zoom.avg).toBeLessThan(1)
-    expect(results.pan.avg).toBeLessThan(1)
-    expect(results.wheel.avg).toBeLessThan(1)
-
-    helper.assertNoErrors()
+      )
+    }
   })
+  for (const [gesture, ms] of Object.entries(perCall)) expect(ms, gesture).toBeLessThan(1)
 })
