@@ -1,63 +1,36 @@
-import { expect, test, type Page } from '@playwright/test'
+import { test as base, expect, type Locator } from '@playwright/test'
 
-import type * as AppTabs from '@/app/tabs'
+import { OpenDocuments } from '#tests/helpers/editor/documents'
+import { openEditor } from '#tests/helpers/editor/session'
+import { visitPage } from '#tests/helpers/pages'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { testPath } from '#tests/helpers/paths'
-
-async function openFixture(page: Page, fixture: string) {
-  await page.route(`**/__fixtures/${fixture}`, (route) =>
-    route.fulfill({ path: testPath('fixtures', fixture) })
-  )
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  await page.evaluate(async (name) => {
-    const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await import(tabsURL)
-    const response = await fetch(`/__fixtures/${name}`)
-    await tabs.openFileInNewTab(new File([await response.arrayBuffer()], name))
-  }, fixture)
-  const tab = page
-    .locator('[data-slot="tab-item"]')
-    .filter({ hasText: fixture.replace(/\.fig$/, '') })
-  await expect(tab).toBeVisible()
-  await waitForPreparation(page)
-  return tab
-}
-
-async function waitForPreparation(page: Page) {
-  await expect
-    .poll(() => page.evaluate(() => window.kalka?.getStore?.()?.state.preparation ?? null))
-    .toBeNull()
-}
-
-// Opening a page lays it out, which updates node sizes and positions but is not an edit.
-test('an opened .fig file stays saved until it is edited', async ({ page }) => {
-  // An auto-layout file whose layout the app recomputes on its first page.
-  const tab = await openFixture(page, 'gold-preview.fig')
-  await expect(tab.getByRole('img', { name: 'Unsaved changes' })).toHaveCount(0)
-
-  await tab.getByTestId('tabbar-close').click()
-  await expect(page.getByRole('alertdialog')).toHaveCount(0)
-  await expect(tab).toHaveCount(0)
+const test = base.extend<{ documents: OpenDocuments }>({
+  documents: async ({ page }, use) => {
+    await openEditor(page)
+    await use(new OpenDocuments(page))
+  }
 })
 
-// A page's layers load from the opened file the first time it is shown.
-test('showing another page of an opened .fig file keeps it saved', async ({ page }) => {
-  const tab = await openFixture(page, 'slots.fig')
-  await page.getByTestId('pages-item').filter({ hasText: 'Slots fixture' }).click()
-  await waitForPreparation(page)
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        return store ? store.graph.getChildren(store.state.currentPageId).length : 0
-      })
-    )
-    .toBeGreaterThan(0)
-  await expect(tab.getByRole('img', { name: 'Unsaved changes' })).toHaveCount(0)
-
-  await tab.getByTestId('tabbar-close').click()
-  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+/** A document without changes shows no dot and closes without a question. */
+async function expectSaved(documents: OpenDocuments, tab: Locator) {
+  await expect(documents.unsaved(tab)).toHaveCount(0)
+  await documents.close(tab)
   await expect(tab).toHaveCount(0)
+  await expect(documents.question).toHaveCount(0)
+}
+
+// Showing a page lays it out, which moves and sizes its layers again. That is not an edit.
+test('a .fig file that was only opened has nothing to save', async ({ documents }) => {
+  await expectSaved(documents, await documents.openFixture('gold-preview.fig'))
+})
+
+// The layers of a page are read from the file once the page is first shown.
+test('a .fig file whose other page was looked at has nothing to save', async ({
+  page,
+  documents
+}) => {
+  const tab = await documents.openFixture('slots.fig')
+  await visitPage(page, 'Slots fixture')
+  await documents.untilReady()
+  await expectSaved(documents, tab)
 })

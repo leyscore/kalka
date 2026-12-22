@@ -1,110 +1,88 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToDesignDocument, type DesignElement } from '#dom-css/export/index'
+import { frame } from '#dom-css-tests/drawing'
+import { exported, type Exported } from '#dom-css-tests/export/exported'
+import { cardFields, COLOR, designSystem } from '#dom-css-tests/tokens/design-system'
 
-import type { SceneGraph } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 
-import { BLUE_300, BLUE_500, card, designSystem } from '../token-fixtures'
+const PRIMARY = 'var(--color-primary)'
+const BLUE_500 = '#3B82F5'
+const BLUE_300 = '#94C4FC'
 
-function element(graph: SceneGraph, nodeId: string, tokens?: boolean): DesignElement {
-  const [node] = sceneNodeToDesignDocument(graph, nodeId, { tokens }).children
-  if (node?.type !== 'element') throw new Error('Expected an element')
-  return node
+/** A card drawn in the blue that its theme gives, or another one. */
+const card = (name: string, drawn = COLOR.blue500, more: Partial<SceneNode> = {}) =>
+  frame(name, { ...cardFields(drawn), ...more })
+const inMode = (theme: string) => ({ variableModes: { theme } })
+
+/** A card with others in it, each in a mode of its own. */
+function nested(outer: ReturnType<typeof card>, ...inner: ReturnType<typeof card>[]) {
+  return { ...outer, children: inner }
 }
 
-function child(node: DesignElement, index = 0): DesignElement {
-  const found = node.children[index]
-  if (found?.type !== 'element') throw new Error('Expected a child element')
-  return found
-}
+const colorOf = ({ inlineStyle }: Exported['element']) => inlineStyle?.['background-color']
 
-describe('token references in design-to-code', () => {
-  test('writes bound colors and lengths as the tokens the stylesheet declares', () => {
-    const graph = designSystem()
-    const frame = card(graph, graph.getPages()[0].id, BLUE_500)
-
-    const { inlineStyle, attrs } = element(graph, frame.id)
-
-    expect(inlineStyle).toMatchObject({
-      'background-color': 'var(--color-primary)',
+describe('a layer bound to tokens', () => {
+  test('is written with their variables', () => {
+    const { element } = exported(card('Card'), {}, designSystem())
+    expect(element.inlineStyle).toMatchObject({
+      'background-color': PRIMARY,
       padding: 'var(--spacing-gutter)'
     })
-    expect(attrs).not.toHaveProperty('data-theme')
+    expect(element.attrs).not.toHaveProperty('data-theme')
   })
 
-  test('keeps the literal value where the node no longer draws the token', () => {
-    const graph = designSystem()
-    const frame = card(graph, graph.getPages()[0].id, BLUE_300)
+  test('is written with what it draws instead when asked to be, or when that is not theirs', () => {
+    const literal = exported(card('Card'), { tokens: false }, designSystem()).element
+    expect(literal.inlineStyle).toMatchObject({ 'background-color': BLUE_500, padding: '24px' })
+    const stale = exported(card('Card', COLOR.blue300), {}, designSystem()).element
+    expect(colorOf(stale)).toBe(BLUE_300)
+    // A number without a unit is no length.
+    const boundVariables = { 'fills/0/color': 'primary', paddingTop: 'count' }
+    const unitless = exported(card('Card', undefined, { boundVariables }), {}, designSystem())
+    expect(unitless.element.inlineStyle).toMatchObject({ padding: '24px' })
+  })
+})
 
-    expect(element(graph, frame.id).inlineStyle?.['background-color']).toBe('#94C4FC')
+describe('the mode of a layer', () => {
+  const dark = card('Dark', COLOR.blue300, inMode('dark'))
+
+  test('is an attribute on it, so that the token is there what the layer draws', () => {
+    const { at } = exported(nested(card('Card'), dark), {}, designSystem())
+    expect(at('Dark').attrs).toMatchObject({ 'data-theme': 'dark' })
+    expect(colorOf(at('Dark'))).toBe(PRIMARY)
   })
 
-  test('keeps a length literal when the token is unitless', () => {
-    const graph = designSystem()
-    const frame = card(graph, graph.getPages()[0].id, BLUE_500, {
-      boundVariables: { 'fills/0/color': 'primary', paddingTop: 'count' }
-    })
-
-    expect(element(graph, frame.id).inlineStyle?.padding).toBe('24px')
-  })
-
-  test('puts a node in its mode, so the token resolves as the canvas draws it', () => {
-    const graph = designSystem()
-    const outer = card(graph, graph.getPages()[0].id, BLUE_500)
-    card(graph, outer.id, BLUE_300, { variableModes: { theme: 'dark' } })
-
-    const inner = child(element(graph, outer.id))
-
-    expect(inner.attrs['data-theme']).toBe('dark')
-    expect(inner.inlineStyle?.['background-color']).toBe('var(--color-primary)')
-  })
-
-  test('puts a node in its mode with the attribute its collection names', () => {
+  test('is in the attribute that its collection names', () => {
     const graph = designSystem()
     const theme = graph.variableCollections.get('theme')
     if (theme) theme.modeAttribute = 'data-scheme'
-    const outer = card(graph, graph.getPages()[0].id, BLUE_500)
-    card(graph, outer.id, BLUE_300, { variableModes: { theme: 'dark' } })
-
-    const inner = child(element(graph, outer.id))
-
-    expect(inner.attrs['data-scheme']).toBe('dark')
-    expect(inner.attrs).not.toHaveProperty('data-theme')
+    const { attrs } = exported(nested(card('Card'), dark), {}, graph).at('Dark')
+    expect(attrs).toMatchObject({ 'data-scheme': 'dark' })
+    expect(attrs).not.toHaveProperty('data-theme')
   })
 
-  test('keeps literals where no attribute can bring back the mode the node is in', () => {
-    const graph = designSystem()
-    const outer = card(graph, graph.getPages()[0].id, BLUE_300, {
-      variableModes: { theme: 'dark' }
-    })
-    card(graph, outer.id, BLUE_500, { variableModes: { theme: 'light' } })
-    card(graph, outer.id, BLUE_300, { variableModes: { theme: 'contrast' } })
-
-    const projected = element(graph, outer.id)
-
-    expect(projected.attrs['data-theme']).toBe('dark')
-    expect(child(projected, 0).inlineStyle?.['background-color']).toBe('#3B82F5')
-    expect(child(projected, 1).inlineStyle?.['background-color']).toBe('#94C4FC')
+  // Dark is an attribute, light is the lack of one, and the contrast is up to the reader.
+  test('leaves the values as drawn where it cannot be set', () => {
+    const { at } = exported(
+      nested(
+        dark,
+        card('Light', COLOR.blue500, inMode('light')),
+        card('Contrast', COLOR.blue300, inMode('contrast'))
+      ),
+      {},
+      designSystem()
+    )
+    expect(at('Dark').attrs).toMatchObject({ 'data-theme': 'dark' })
+    expect(colorOf(at('Light'))).toBe(BLUE_500)
+    expect(colorOf(at('Contrast'))).toBe(BLUE_300)
   })
 
-  test('starts an exported node in the modes the editor is showing', () => {
+  test('is by default the one that the editor shows', () => {
     const graph = designSystem()
     graph.setActiveMode('theme', 'dark')
-    const frame = card(graph, graph.getPages()[0].id, BLUE_300)
-
-    const projected = element(graph, frame.id)
-
-    expect(projected.attrs['data-theme']).toBe('dark')
-    expect(projected.inlineStyle?.['background-color']).toBe('var(--color-primary)')
-  })
-
-  test('writes literal values when tokens are turned off', () => {
-    const graph = designSystem()
-    const frame = card(graph, graph.getPages()[0].id, BLUE_500)
-
-    expect(element(graph, frame.id, false).inlineStyle).toMatchObject({
-      'background-color': '#3B82F5',
-      padding: '24px'
-    })
+    const { element } = exported(card('Card', COLOR.blue300), {}, graph)
+    expect(element.attrs).toMatchObject({ 'data-theme': 'dark' })
+    expect(colorOf(element)).toBe(PRIMARY)
   })
 })
