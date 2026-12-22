@@ -3,6 +3,8 @@ import { computed } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import { slotClasses } from '@/components/ui/styles'
+import { sharePanel } from '@/theme/collaboration/share'
 
 import { useCollabPanelContext } from './context'
 import RoomName from './RoomName.vue'
@@ -13,6 +15,7 @@ import SharePermission from './SharePermission.vue'
  * else's. The first of these on offer is the main action.
  */
 const panel = useCollabPanelContext()
+const classes = slotClasses(sharePanel())
 const PROBLEM_ID = 'collab-join-error'
 
 const joinField = computed(() => {
@@ -27,6 +30,7 @@ const joinField = computed(() => {
 </script>
 
 <template>
+  <h2 :class="classes.title">{{ panel.messages.shareThisFile }}</h2>
   <template v-if="panel.serverName">
     <AppButton
       class="w-full"
@@ -39,7 +43,7 @@ const joinField = computed(() => {
       <template #leading><icon-hugeicons-server-stack-01 class="size-3.5" /></template>
       {{ panel.messages.serverShareOn({ server: panel.serverName }) }}
     </AppButton>
-    <p class="mt-1 text-[11px] text-muted">{{ panel.messages.serverShareOnDescription }}</p>
+    <p :class="classes.note" class="mt-1.5">{{ panel.messages.serverShareOnDescription }}</p>
     <SharePermission
       v-model:link-role="panel.linkRoleDraft"
       class="mt-1 mb-3"
@@ -48,55 +52,55 @@ const joinField = computed(() => {
     />
   </template>
 
-  <AppButton
-    class="w-full"
-    :variant="panel.serverName ? 'outline' : 'solid'"
-    :color="panel.serverName ? 'neutral' : 'primary'"
-    size="md"
-    data-test-id="collab-share-file"
-    @click="panel.share"
-  >
-    <template #leading><icon-hugeicons-share-01 class="size-3.5" /></template>
-    {{ panel.messages.shareThisFile }}
-  </AppButton>
-  <p class="mt-1 text-[11px] text-muted">{{ panel.messages.shareThisFileDescription }}</p>
-  <SharePermission class="mt-1 mb-3" />
-
-  <div class="mb-3">
-    <RoomName input-id="collab-name-input" @enter="panel.share" />
-  </div>
-
-  <p
-    class="mb-2 flex items-center gap-2 text-[11px] text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"
-  >
-    {{ panel.messages.orJoinRoom }}
-  </p>
-
-  <div class="flex items-center gap-1.5">
+  <div :class="classes.field">
     <AppInput
-      v-model="panel.joinInput"
-      v-bind="joinField"
       class="min-w-0 flex-1"
-      :state="panel.joinError ? 'invalid' : 'idle'"
-      data-test-id="collab-join-input"
-      @enter="panel.join"
+      readonly
+      model-value=""
+      :placeholder="panel.messages.roomLink"
+      :aria-label="panel.messages.roomLink"
     />
     <AppButton
-      variant="soft"
-      :disabled="panel.joinInput.trim() === ''"
-      data-test-id="collab-join-room-button"
-      @click="panel.join"
+      :variant="panel.serverName ? 'soft' : 'solid'"
+      :color="panel.serverName ? 'neutral' : 'primary'"
+      data-test-id="collab-share-file"
+      @click="panel.share"
     >
-      {{ panel.messages.join }}
+      {{ panel.messages.copyLink }}
     </AppButton>
   </div>
-  <p
-    v-if="panel.joinError"
-    :id="PROBLEM_ID"
-    role="alert"
-    class="mt-1.5 text-xs text-error"
-    data-test-id="collab-join-error"
-  >
-    {{ panel.messages.invalidRoomLink }}
-  </p>
+  <p :class="classes.note" class="mt-1.5">{{ panel.messages.shareThisFileDescription }}</p>
+  <SharePermission class="mt-1" />
+  <RoomName input-id="collab-name-input" />
+
+  <section :class="classes.section">
+    <p :class="classes.lead">{{ panel.messages.orJoinRoom }}</p>
+    <div :class="classes.field">
+      <AppInput
+        v-model="panel.joinInput"
+        v-bind="joinField"
+        class="min-w-0 flex-1"
+        :state="panel.joinError ? 'invalid' : 'idle'"
+        data-test-id="collab-join-input"
+        @enter="panel.join"
+      />
+      <AppButton
+        variant="soft"
+        :disabled="panel.joinInput.trim() === ''"
+        data-test-id="collab-join-room-button"
+        @click="panel.join"
+      >
+        {{ panel.messages.join }}
+      </AppButton>
+    </div>
+    <p
+      v-if="panel.joinError"
+      :id="PROBLEM_ID"
+      role="alert"
+      :class="classes.problem"
+      data-test-id="collab-join-error"
+    >
+      {{ panel.messages.invalidRoomLink }}
+    </p>
+  </section>
 </template>
