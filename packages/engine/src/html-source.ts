@@ -38,6 +38,19 @@ export type HTMLEdit =
    */
   | { op: 'move' | 'copy'; id: number; parent: number; before: number | null }
   | { op: 'remove'; id: number }
+  /** Sets a property in a rule of the page's `<style>`; `id` is its place in {@link HTMLSource.rules}. */
+  | { op: 'rule'; id: number; name: string; value: string | null }
+  /** Writes a rule that sets one property, right after the one at the place `id`. */
+  | { op: 'add-rule'; id: number; selector: string; name: string; value: string }
+
+/** A rule of a page's `<style>`, as written. */
+export interface HTMLRule {
+  /** The selector, or the head of an at-rule such as `@media (width < 600px)`. */
+  selector: string
+  /** The heads of the rules it is in, outermost first. */
+  around: string[]
+  declarations: { name: string; value: string; important: boolean }[]
+}
 
 const NODE_KINDS = ['other', 'element', 'body', 'text'] as const
 
@@ -148,6 +161,12 @@ export class HTMLSource {
         kind: NODE_KINDS[answer.getUint32(at * 12 + 8, true)] ?? 'other'
       }
     })
+  }
+
+  /** The rules of its `<style>` elements in the order they are written, each after the one it is in. */
+  rules(): HTMLRule[] {
+    const { engine, handle } = this
+    return JSON.parse(decoder.decode(takeResult(engine, engine.engine_source_rules(handle))))
   }
 
   /**

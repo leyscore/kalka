@@ -56,7 +56,7 @@ fn blank_before(text: &str, at: usize) -> &str {
 }
 
 /// The line break and indent before `at`, or nothing when it does not start its line.
-fn line_start(text: &str, at: usize) -> &str {
+pub(super) fn line_start(text: &str, at: usize) -> &str {
     let blank = blank_before(text, at);
     blank.rfind('\n').map_or("", |line| {
         let line = if blank[..line].ends_with('\r') {
@@ -447,6 +447,13 @@ fn declaration_splice(block: &str, property: &str, value: Option<&str>) -> Optio
         }
     }
     let Some(last) = all.last() else {
+        // The spaces that an emptied block keeps stay on both sides of what comes in it.
+        if block.trim().is_empty() {
+            return Some(Splice {
+                range: 0..block.len(),
+                with: format!("{block}{property}: {value};{block}"),
+            });
+        }
         return Some(Splice::insert(0, format!("{property}: {value};")));
     };
     let blank = blank_before(block, last.range.start);

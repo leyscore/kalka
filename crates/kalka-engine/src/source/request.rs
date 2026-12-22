@@ -87,6 +87,13 @@ impl Source {
             "copy" => self.copy(id, index(request, "parent")?, next(request)?),
             "replace" => self.replace(id, text(request, "html")?),
             "remove" => self.remove(id),
+            "rule" => self.set_rule(id, text(request, "name")?, value(request)?),
+            "add-rule" => self.add_rule(
+                id,
+                text(request, "selector")?,
+                text(request, "name")?,
+                text(request, "value")?,
+            ),
             other => return Err(format!("A page has no edit `{other}`")),
         })
     }

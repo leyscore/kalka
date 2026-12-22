@@ -13,6 +13,7 @@ mod moved;
 mod read;
 mod replace;
 mod request;
+mod rules;
 mod shown;
 #[cfg(test)]
 mod tests;
