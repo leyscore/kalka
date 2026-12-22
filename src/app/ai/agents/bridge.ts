@@ -1,9 +1,10 @@
 import { promiseTimeout } from '@vueuse/core'
 import { onMounted, ref, type Ref } from 'vue'
 
-import { AUTOMATION_HTTP_PORT, IS_TAURI } from '@kalka/core/constants'
+import { IS_TAURI } from '@kalka/core/constants'
 
-const HEALTH_URL = `http://127.0.0.1:${AUTOMATION_HTTP_PORT}/health`
+import { HEALTH_URL } from '@/app/automation/mcp/address'
+
 const ATTEMPTS = 3
 const PATIENCE_MS = 2000
 const PAUSE_MS = 1000

@@ -1,184 +1,140 @@
 <script setup lang="ts">
-import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
-import { useI18n, useRetainedPopup } from '@kalka/vue'
+import { usePanelMessages } from '@kalka/vue'
 import type { SlotDefinitionControl, SlotInstanceOption } from '@kalka/vue'
 
+import DraftField from '@/components/properties/fields/DraftField.vue'
+import SettingsFlyout from '@/components/properties/panel/SettingsFlyout.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import AppInput from '@/components/ui/input/AppInput.vue'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
-import { usePopoverUI } from '@/components/ui/overlay/popover'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
-import AppPicker, { type AppPickerItem } from '@/components/ui/select/AppPicker.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
-/** A main component's slot settings: description, layer limits, and preferred components. */
-const { slot, options } = defineProps<{
+import SlotComponentPicker from './SlotComponentPicker.vue'
+
+type Limits = Pick<SlotDefinitionControl, 'minChildren' | 'maxChildren'>
+
+/** What a slot is for, how many layers it takes, and which components suit it. */
+const { options, slot } = defineProps<{
   slot: SlotDefinitionControl
+  /** Every component that could be preferred. */
   options: SlotInstanceOption[]
 }>()
 const emit = defineEmits<{
-  describe: [description: string]
-  setLimits: [limits: { minChildren?: number; maxChildren?: number }]
-  setPreferredOnly: [value: boolean]
-  setPreferred: [componentId: string, preferred: boolean]
+  describe: [text: string]
+  limit: [limits: Limits]
+  prefer: [componentId: string, preferred: boolean]
+  /** Whether the slot takes nothing but its preferred components. */
+  restrict: [only: boolean]
 }>()
 defineSlots<{ thumbnail?(props: { id: string }): unknown }>()
-const { panels, common } = useI18n()
-const { open: popupOpen, portalActive } = useRetainedPopup()
-const styles = usePopoverUI({
-  content: 'w-64 max-w-[calc(100vw-1rem)]',
-  header: 'flex items-center gap-1.5 border-b border-border px-3 py-2',
-  body: 'flex flex-col gap-3 p-3'
-})
+const panels = usePanelMessages()
 
-const description = ref(slot.description)
-const minimum = ref<string | number>(slot.minChildren ?? '')
-const maximum = ref<string | number>(slot.maxChildren ?? '')
+const LIMITS = [
+  { key: 'minChildren', label: 'slotMinimum', property: 'slot-minimum' },
+  { key: 'maxChildren', label: 'slotMaximum', property: 'slot-maximum' }
+] as const
+
+const others = computed(() => [{ options: options.filter((option) => !option.preferred) }])
+
+const text = ref('')
 watch(
   () => slot,
-  (current) => {
-    description.value = current.description
-    minimum.value = current.minChildren ?? ''
-    maximum.value = current.maxChildren ?? ''
-  }
+  () => {
+    text.value = slot.description
+  },
+  { immediate: true }
 )
-
-/** A limit field's value: a whole number of layers, or none when left empty. */
-function limit(value: string | number): number | undefined {
-  const parsed = typeof value === 'number' ? value : Number.parseInt(value, 10)
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : undefined
+function leaveDescription() {
+  text.value = text.value.trim()
+  if (text.value !== slot.description) emit('describe', text.value)
 }
 
-function commitLimits() {
-  emit('setLimits', { minChildren: limit(minimum.value), maxChildren: limit(maximum.value) })
+/** A blank field, or one that is no number of layers, sets no limit. */
+function acceptLimit(key: keyof Limits, entry: string) {
+  const count = entry.trim() ? Math.floor(Number(entry)) : Number.NaN
+  const limit = count >= 0 && Number.isFinite(count) ? count : undefined
+  if (limit === slot[key]) return false
+  const { maxChildren, minChildren } = slot
+  emit('limit', { minChildren, maxChildren, [key]: limit })
+  return true
 }
-
-function commitDescription() {
-  const next = description.value.trim()
-  description.value = next
-  if (next !== slot.description) emit('describe', next)
-}
-
-const candidates = computed<AppPickerItem[]>(() =>
-  options
-    .filter((option) => !option.preferred)
-    .map((option) => ({ value: option.id, label: option.name, description: option.source }))
-)
 </script>
 
 <template>
-  <PopoverRoot v-model:open="popupOpen">
-    <PopoverTrigger as-child>
-      <IconButton :label="panels.slotSettings" data-property="slot-settings">
+  <SettingsFlyout :heading="slot.name" :label="panels.slotSettings" persistent>
+    <template #trigger>
+      <IconButton data-property="slot-settings" :label="panels.slotSettings">
         <icon-hugeicons-sliders-horizontal class="size-3.5" />
       </IconButton>
-    </PopoverTrigger>
-    <PopoverPortal v-if="portalActive">
-      <PopoverContent
-        side="left"
-        align="start"
-        :side-offset="8"
-        :aria-label="panels.slotSettings"
-        :class="styles.content"
-        @focus-outside.prevent
-      >
-        <div :class="styles.header">
-          <icon-hugeicons-square-dashed class="size-3.5 text-slot" />
-          <h3 class="truncate text-xs font-semibold text-surface">{{ slot.name }}</h3>
-          <PopoverClose as-child>
-            <AppButton :aria-label="common.close" class="ml-auto">
-              <icon-hugeicons-x class="size-3.5" />
+    </template>
+    <template #icon><icon-hugeicons-square-dashed class="size-3.5 text-slot" /></template>
+    <div class="flex flex-col gap-3 p-3">
+      <PanelFieldGroup :label="panels.slotDescription">
+        <AppTextarea
+          v-model="text"
+          :aria-label="panels.slotDescription"
+          :rows="2"
+          @blur="leaveDescription"
+        />
+      </PanelFieldGroup>
+      <div class="grid grid-cols-2 gap-2">
+        <PanelFieldGroup
+          v-for="{ key, label, property } in LIMITS"
+          :key="key"
+          :label="panels[label]"
+        >
+          <DraftField
+            type="number"
+            :accept="(entry) => acceptLimit(key, entry)"
+            :data-property="property"
+            :label="panels[label]"
+            :min="0"
+            :placeholder="panels.slotNoLimit"
+            :value="String(slot[key] ?? '')"
+          />
+        </PanelFieldGroup>
+      </div>
+      <PanelFieldGroup :label="panels.preferredInstances">
+        <ul class="flex flex-col gap-0.5">
+          <li
+            v-for="{ id, name } in slot.preferred"
+            :key="id"
+            class="flex h-7 items-center gap-1.5 rounded px-1 text-xs text-surface hover:bg-hover"
+          >
+            <icon-hugeicons-diamond class="size-3.5 shrink-0 text-component" />
+            <span class="min-w-0 flex-1 truncate">{{ name }}</span>
+            <IconButton :label="panels.removePreferredInstance" @click="emit('prefer', id, false)">
+              <icon-hugeicons-minus class="size-3.5" />
+            </IconButton>
+          </li>
+        </ul>
+        <SlotComponentPicker
+          :groups="others"
+          :heading="panels.addPreferredInstances"
+          @pick="(id) => emit('prefer', id, true)"
+        >
+          <template #trigger>
+            <AppButton class="self-start" data-property="slot-add-preferred" variant="soft">
+              <icon-hugeicons-plus class="size-3.5" />
+              {{ panels.addPreferredInstances }}
             </AppButton>
-          </PopoverClose>
-        </div>
-        <div :class="styles.body">
-          <PanelFieldGroup :label="panels.slotDescription">
-            <AppTextarea
-              v-model="description"
-              :rows="2"
-              :aria-label="panels.slotDescription"
-              @blur="commitDescription"
-            />
-          </PanelFieldGroup>
-          <div class="grid grid-cols-2 gap-2">
-            <PanelFieldGroup :label="panels.slotMinimum">
-              <AppInput
-                v-model="minimum"
-                type="number"
-                size="sm"
-                tone="panel"
-                :min="0"
-                :placeholder="panels.slotNoLimit"
-                :aria-label="panels.slotMinimum"
-                data-property="slot-minimum"
-                @change="commitLimits"
-              />
-            </PanelFieldGroup>
-            <PanelFieldGroup :label="panels.slotMaximum">
-              <AppInput
-                v-model="maximum"
-                type="number"
-                size="sm"
-                tone="panel"
-                :min="0"
-                :placeholder="panels.slotNoLimit"
-                :aria-label="panels.slotMaximum"
-                data-property="slot-maximum"
-                @change="commitLimits"
-              />
-            </PanelFieldGroup>
-          </div>
-          <PanelFieldGroup :label="panels.preferredInstances">
-            <ul class="flex flex-col gap-0.5">
-              <li
-                v-for="option in slot.preferred"
-                :key="option.id"
-                class="flex h-7 items-center gap-1.5 rounded px-1 text-xs text-surface hover:bg-hover"
-              >
-                <icon-hugeicons-diamond class="size-3.5 shrink-0 text-component" />
-                <span class="min-w-0 flex-1 truncate">{{ option.name }}</span>
-                <IconButton
-                  :label="panels.removePreferredInstance"
-                  @click="emit('setPreferred', option.id, false)"
-                >
-                  <icon-hugeicons-minus class="size-3.5" />
-                </IconButton>
-              </li>
-            </ul>
-            <AppPicker
-              :heading="panels.addPreferredInstances"
-              :items="candidates"
-              :search-placeholder="panels.searchInstances"
-              :empty-label="panels.noInstancesFound"
-              :close-label="common.close"
-              @select="emit('setPreferred', $event, true)"
-            >
-              <template #trigger>
-                <AppButton variant="soft" class="self-start" data-property="slot-add-preferred">
-                  <icon-hugeicons-plus class="size-3.5" />
-                  {{ panels.addPreferredInstances }}
-                </AppButton>
-              </template>
-              <template #leading="{ item }">
-                <slot name="thumbnail" :id="item.value">
-                  <icon-hugeicons-component class="size-3.5" />
-                </slot>
-              </template>
-            </AppPicker>
-          </PanelFieldGroup>
-          <label class="flex items-center justify-between gap-2 text-xs text-surface">
-            {{ panels.slotPreferredOnly }}
-            <AppSwitch
-              :model-value="slot.preferredOnly"
-              :label="panels.slotPreferredOnly"
-              @update:model-value="emit('setPreferredOnly', $event)"
-            />
-          </label>
-        </div>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+          </template>
+          <template v-if="$slots.thumbnail" #thumbnail="{ id }">
+            <slot name="thumbnail" :id="id" />
+          </template>
+        </SlotComponentPicker>
+      </PanelFieldGroup>
+      <label class="flex items-center justify-between gap-2 text-xs text-surface">
+        {{ panels.slotPreferredOnly }}
+        <AppSwitch
+          :label="panels.slotPreferredOnly"
+          :model-value="slot.preferredOnly"
+          @update:model-value="(only) => emit('restrict', only)"
+        />
+      </label>
+    </div>
+  </SettingsFlyout>
 </template>

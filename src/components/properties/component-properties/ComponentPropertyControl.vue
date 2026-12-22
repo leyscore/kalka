@@ -1,81 +1,86 @@
 <script setup lang="ts">
-import { MIXED, useI18n } from '@kalka/vue'
-import type { ComponentPropertyControl } from '@kalka/vue'
+import { computed } from 'vue'
 
-import type { AppPickerItem } from '@/components/ui/select/AppPicker.vue'
+import { MIXED, useI18n, type ComponentPropertyControl } from '@kalka/vue'
+
 import AppPickerField from '@/components/ui/select/AppPickerField.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 import ComponentPropertyTextField from './ComponentPropertyTextField.vue'
 
-/** The value control of one instance property, in the right column of its row. */
+/** Sets one property of an instance, with the control its type calls for. */
 const { control } = defineProps<{ control: ComponentPropertyControl }>()
 const emit = defineEmits<{
   set: [propertyId: string, value: string]
   text: [propertyId: string, value: string]
   flush: []
 }>()
-const { panels, common } = useI18n()
+const { common, panels } = useI18n()
 
-function preferredGroup(preferred: boolean | undefined) {
-  return preferred ? panels.value.preferredInstances : panels.value.allInstances
-}
+/** Stands for instances that disagree in a list of variants. */
+const DISAGREE = 'MIXED'
+const mixed = computed(() => control.value === MIXED)
+const current = computed(() => (control.value === MIXED ? '' : control.value))
 
-/** Swap choices with the definition's preferred components first, as Figma lists them. */
-function swapItems(): AppPickerItem[] {
-  const anyPreferred = control.options.some((option) => option.preferred)
-  return control.options.map((option) => ({
-    value: option.value,
-    label: option.label,
-    disabled: option.disabled,
-    group: anyPreferred ? preferredGroup(option.preferred) : undefined
-  }))
-}
-
-function selectOptions() {
-  return control.value === MIXED
-    ? [{ value: 'MIXED', label: panels.value.mixed }, ...control.options]
+/** Every value of a variant, after an entry for instances that disagree. */
+const variants = computed(() =>
+  mixed.value
+    ? [{ value: DISAGREE, label: panels.value.mixed }, ...control.options]
     : control.options
+)
+
+/** Components to swap to; as soon as some are preferred, the list is split in two. */
+const swaps = computed(() => {
+  const split = control.options.some((option) => option.preferred)
+  const { allInstances, preferredInstances } = panels.value
+  return control.options.map(({ disabled, label, preferred, value }) => {
+    const heading = preferred ? preferredInstances : allInstances
+    return { disabled, label, value, group: split ? heading : undefined }
+  })
+})
+
+function set(value: string) {
+  if (value !== DISAGREE || control.type !== 'VARIANT') emit('set', control.id, value)
 }
 </script>
 
 <template>
-  <div v-if="control.type === 'BOOLEAN'" class="flex">
+  <ComponentPropertyTextField
+    v-if="control.type === 'TEXT'"
+    :data-property="control.id"
+    :label="control.name"
+    :value="control.value"
+    @commit="emit('flush')"
+    @update="(text) => emit('text', control.id, text)"
+  />
+  <div v-else-if="control.type === 'BOOLEAN'" class="flex">
     <AppSwitch
-      :model-value="control.value !== MIXED && control.value === 'true'"
-      :label="control.name"
-      :state="control.value === MIXED ? 'mixed' : 'idle'"
       :data-property="control.id"
-      @update:model-value="emit('set', control.id, String($event))"
+      :label="control.name"
+      :model-value="current === 'true'"
+      :state="mixed ? 'mixed' : 'idle'"
+      @update:model-value="(on) => set(String(on))"
     />
   </div>
-  <ComponentPropertyTextField
-    v-else-if="control.type === 'TEXT'"
-    :value="control.value"
-    :label="control.name"
-    :data-property="control.id"
-    @update="emit('text', control.id, $event)"
-    @commit="emit('flush')"
-  />
   <AppPickerField
     v-else-if="control.type === 'INSTANCE_SWAP'"
-    :model-value="control.value === MIXED ? '' : control.value"
-    :items="swapItems()"
-    :label="control.name"
-    :placeholder="control.value === MIXED ? panels.mixed : undefined"
-    :search-placeholder="panels.searchInstances"
-    :empty-label="panels.noComponentsFound"
     :close-label="common.close"
     :data-property="control.id"
-    @update:model-value="emit('set', control.id, $event)"
+    :empty-label="panels.noComponentsFound"
+    :items="swaps"
+    :label="control.name"
+    :model-value="current"
+    :placeholder="mixed ? panels.mixed : undefined"
+    :search-placeholder="panels.searchInstances"
+    @update:model-value="set"
   />
   <AppSelect
     v-else
-    :label="control.name"
-    :model-value="control.value === MIXED ? 'MIXED' : control.value"
-    :options="selectOptions()"
     :data-property="control.id"
-    @update:model-value="$event !== 'MIXED' && emit('set', control.id, $event)"
+    :label="control.name"
+    :model-value="mixed ? DISAGREE : current"
+    :options="variants"
+    @update:model-value="set"
   />
 </template>

@@ -4,107 +4,80 @@ import { tokensFingerprint } from '@kalka/scene-graph'
 import type { EditorStore } from '@/app/editor/active-store'
 import { getTabById, getTabForStore, getTabsSnapshot } from '@/app/tabs'
 
-export type UnknownRecord = { [key: string]: unknown }
+export type UnknownRecord = Record<string, unknown>
 
-export type AutomationTargetArgs = {
-  document_id?: unknown
-  page_id?: unknown
-}
+export const isUnknownRecord = (value: unknown): value is UnknownRecord =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
-export function isUnknownRecord(value: unknown): value is UnknownRecord {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
-export type AutomationTarget = {
-  store: EditorStore
+/** A document as a client is told of it: its tab, its name and, once saved, its file. */
+interface NamedDocument {
   documentId: string
   documentName: string
   path?: string
+}
+
+/** The document and page a command works on. */
+export interface AutomationTarget extends NamedDocument {
+  store: EditorStore
   pageId: string
   pageName: string
 }
 
-/** The document and page a command ran on, with a fingerprint of the document's tokens. */
-export type AutomationTargetResult = Omit<AutomationTarget, 'store'> & { tokensHash: string }
+/** What every answer says of its target, and a fingerprint of the document's tokens then. */
+type AnsweredTarget = Omit<AutomationTarget, 'store'> & { tokensHash: string }
 
-export function stripAutomationTargetArgs(args: UnknownRecord): UnknownRecord {
-  const { document_id: _documentId, page_id: _pageId, ...rest } = args
-  return rest
+type Tab = NonNullable<ReturnType<typeof getTabById>>
+
+function named({ id, store }: Tab): NamedDocument {
+  const path = store.getDocumentFilePath()
+  return { documentId: id, documentName: store.state.documentName, ...(path && { path }) }
 }
 
-export function targetToResult(target: AutomationTarget): AutomationTargetResult {
-  return {
-    documentId: target.documentId,
-    documentName: target.documentName,
-    ...(target.path ? { path: target.path } : {}),
-    pageId: target.pageId,
-    pageName: target.pageName,
-    tokensHash: tokensFingerprint(target.store.graph)
-  }
+/** A command's answer with the document and page it ran on, whose state it describes. */
+export function answerFrom({ store, ...target }: AutomationTarget, result: unknown) {
+  const described: AnsweredTarget = { ...target, tokensHash: tokensFingerprint(store.graph) }
+  return { ok: true, result, target: described }
 }
 
-export function responseWithTarget(
-  body: unknown,
-  target: AutomationTarget
-): Record<string, unknown> {
-  const targetResult = targetToResult(target)
-  if (isUnknownRecord(body)) {
-    return { ...body, target: targetResult }
-  }
-  return { ok: true, result: body, target: targetResult }
-}
-
+/** Every open document, with its pages. */
 export function listAutomationDocuments(activeStore: EditorStore): AutomationDocumentSummary[] {
-  const activeTab = getTabForStore(activeStore)
+  const front = getTabForStore(activeStore)
   return getTabsSnapshot().map((tab) => {
-    const pages = tab.store.graph.getPages().map((page) => ({ id: page.id, name: page.name }))
-    const currentPage = tab.store.graph.getNode(tab.store.state.currentPageId)
-    const path = tab.store.getDocumentFilePath()
+    const { graph, state } = tab.store
+    const { documentId, documentName, ...file } = named(tab)
+    const { currentPageId } = state
     return {
-      id: tab.id,
-      name: tab.store.state.documentName,
-      ...(path ? { path } : {}),
-      active: tab.id === activeTab?.id,
+      id: documentId,
+      name: documentName,
+      ...file,
+      active: documentId === front?.id,
       unsaved: tab.store.hasUnsavedChanges(),
-      current_page_id: tab.store.state.currentPageId,
-      current_page_name: currentPage?.name ?? '',
-      pages
+      current_page_id: currentPageId,
+      current_page_name: graph.getNode(currentPageId)?.name ?? '',
+      pages: graph.getPages().map(({ id, name }) => ({ id, name }))
     }
   })
 }
 
-function readString(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length > 0 ? value : undefined
+/** The id a client gave for `field`; an empty or odd one counts as none. */
+const idIn = (args: UnknownRecord, field: string) => {
+  const id = args[field]
+  return typeof id === 'string' && id ? id : null
 }
 
+/** The document and page `args` name; the document in front, and the page it shows, by default. */
 export function resolveAutomationTarget(
   activeStore: EditorStore,
-  args: AutomationTargetArgs | undefined
+  args: UnknownRecord = {}
 ): AutomationTarget {
-  const requestedDocumentId = readString(args?.document_id)
-  const tab = requestedDocumentId ? getTabById(requestedDocumentId) : getTabForStore(activeStore)
+  const documentId = idIn(args, 'document_id')
+  const tab = documentId ? getTabById(documentId) : getTabForStore(activeStore)
   if (!tab) {
-    throw new Error(
-      requestedDocumentId
-        ? `Document "${requestedDocumentId}" not found`
-        : 'No active Kalka document'
-    )
+    throw new Error(documentId ? `Document "${documentId}" not found` : 'No active Kalka document')
   }
-
-  const requestedPageId = readString(args?.page_id)
-  const pageId = requestedPageId ?? tab.store.state.currentPageId
-  const page = tab.store.graph.getNode(pageId)
-  if (page?.type !== 'CANVAS') {
-    throw new Error(`Page "${pageId}" not found in document "${tab.id}"`)
-  }
-
-  const path = tab.store.getDocumentFilePath()
-  return {
-    store: tab.store,
-    documentId: tab.id,
-    documentName: tab.store.state.documentName,
-    ...(path ? { path } : {}),
-    pageId,
-    pageName: page.name
-  }
+  const { store } = tab
+  const pageId = idIn(args, 'page_id') ?? store.state.currentPageId
+  const page = store.graph.getNode(pageId)
+  if (page?.type === 'CANVAS') return { store, ...named(tab), pageId, pageName: page.name }
+  throw new Error(`Page "${pageId}" not found in document "${tab.id}"`)
 }

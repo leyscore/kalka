@@ -1,41 +1,34 @@
+const DEFAULT_REGION = 'us-east-1'
+
 /**
- * Infer SigV4 signing region from a common S3-compatible endpoint host.
- * Region is not shown in the UI — most providers encode it in the URL.
+ * Hosts that name the region requests are signed for: Backblaze B2, then Amazon with the bucket
+ * in the path or in front of the host. Amazon also has `dualstack` and `control` at that place.
  */
-export function inferS3Region(endpoint: string, fallback = 'us-east-1'): string {
-  const trimmed = endpoint.trim()
-  if (!trimmed) return fallback
+const REGION_IN_HOST = [
+  /^s3\.([a-z\d-]+)\.backblazeb2\.com$/,
+  /^s3[.-](?!(?:dualstack|control)\.)([a-z\d-]+)\.amazonaws\.com$/,
+  /\.s3[.-](?!dualstack\.)([a-z\d-]+)\.amazonaws\.com$/
+]
 
-  let host: string
-  try {
-    const withProto =
-      trimmed.startsWith('http://') || trimmed.startsWith('https://')
-        ? trimmed
-        : `https://${trimmed}`
-    host = new URL(withProto).hostname.toLowerCase()
-  } catch {
-    return fallback
+const CLOUDFLARE_R2 = /(?:^|\.)r2\.cloudflarestorage\.com$/
+
+/** An address as people type it: with or without a scheme, spaces, or a slash at the end. */
+export function endpointURL(typed: string): string {
+  const address = typed.trim().replace(/\/+$/, '')
+  if (!address) throw new Error('S3 endpoint is required')
+  return /^https?:\/\//.test(address) ? address : `https://${address}`
+}
+
+/** The region an endpoint is in, so that people rarely have to know it. */
+export function regionOfEndpoint(typed: string): string {
+  const address = typed.trim() && endpointURL(typed)
+  if (!URL.canParse(address)) return DEFAULT_REGION
+  const { hostname } = new URL(address)
+  if (CLOUDFLARE_R2.test(hostname)) return 'auto'
+  for (const pattern of REGION_IN_HOST) {
+    const region = pattern.exec(hostname)?.[1]
+    if (region) return region
   }
-
-  // Backblaze B2: s3.eu-central-003.backblazeb2.com
-  const b2 = host.match(/^s3\.([a-z0-9-]+)\.backblazeb2\.com$/)
-  if (b2?.[1]) return b2[1]
-
-  // AWS path-style: s3.eu-west-1.amazonaws.com / s3-eu-west-1.amazonaws.com
-  const awsPath = host.match(/^s3[.-]([a-z0-9-]+)\.amazonaws\.com$/)
-  if (awsPath?.[1] && awsPath[1] !== 'dualstack' && awsPath[1] !== 'control') {
-    return awsPath[1]
-  }
-
-  // AWS virtual-hosted: bucket.s3.eu-west-1.amazonaws.com
-  const awsVirtual = host.match(/\.s3[.-]([a-z0-9-]+)\.amazonaws\.com$/)
-  if (awsVirtual?.[1] && awsVirtual[1] !== 'dualstack') return awsVirtual[1]
-
-  // Cloudflare R2
-  if (host.endsWith('.r2.cloudflarestorage.com') || host === 'r2.cloudflarestorage.com') {
-    return 'auto'
-  }
-
-  // MinIO / custom: no region in host — SigV4 still wants a string.
-  return fallback
+  // A server of one's own signs with any region, as long as there is one.
+  return DEFAULT_REGION
 }

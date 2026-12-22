@@ -5,20 +5,11 @@ import { tags } from '@lezer/highlight'
 
 /** Syntax colors that read on the panel's glass, over light and dark. */
 const SYNTAX = {
-  dark: {
-    keyword: '#c4a7e7',
-    tag: '#82aaff',
-    text: '#a3d9a5',
-    number: '#e5bc8b',
-    comment: '#969eaa'
-  },
-  light: {
-    keyword: '#7947a7',
-    tag: '#145ca4',
-    text: '#276b3b',
-    number: '#965212',
-    comment: '#69727f'
-  }
+  keyword: { light: '#7947a7', dark: '#c4a7e7' },
+  tag: { light: '#145ca4', dark: '#82aaff' },
+  text: { light: '#276b3b', dark: '#a3d9a5' },
+  number: { light: '#965212', dark: '#e5bc8b' },
+  comment: { light: '#69727f', dark: '#969eaa' }
 }
 
 const token = (name: string) => `var(--color-${name})`
@@ -89,13 +80,13 @@ const popups = {
 }
 
 function look(dark: boolean): Extension {
-  const syntax = SYNTAX[dark ? 'dark' : 'light']
+  const syntax = (kind: keyof typeof SYNTAX) => SYNTAX[kind][dark ? 'dark' : 'light']
   const colors = HighlightStyle.define([
-    { tag: tags.keyword, color: syntax.keyword },
-    { tag: [tags.tagName, tags.typeName, tags.className], color: syntax.tag },
-    { tag: [tags.string, tags.attributeValue], color: syntax.text },
-    { tag: [tags.number, tags.bool, tags.null], color: syntax.number },
-    { tag: tags.comment, color: syntax.comment, fontStyle: 'italic' },
+    { tag: tags.keyword, color: syntax('keyword') },
+    { tag: [tags.tagName, tags.typeName, tags.className], color: syntax('tag') },
+    { tag: [tags.string, tags.attributeValue], color: syntax('text') },
+    { tag: [tags.number, tags.bool, tags.null], color: syntax('number') },
+    { tag: tags.comment, color: syntax('comment'), fontStyle: 'italic' },
     { tag: [tags.attributeName, tags.propertyName, tags.variableName], color: token('surface') },
     { tag: [tags.punctuation, tags.operator], color: token('muted') }
   ])
@@ -112,11 +103,11 @@ export const codeEditorTheme = (dark: boolean) => looks[dark ? 'dark' : 'light']
 
 /** Compact read-only code, as in chat tool calls, layered over `codeEditorTheme`. */
 export const codeViewerTheme = EditorView.theme({
-  '&': { maxHeight: '16rem', fontSize: '10.5px', backgroundColor: token('input') },
-  '.cm-scroller': { lineHeight: '1.55' },
+  '&, .cm-gutters': { backgroundColor: token('input') },
+  '&': { fontSize: '10.5px', maxHeight: '16rem' },
   '.cm-content': { padding: '6px 0' },
-  '.cm-line': { padding: '0 6px' },
-  '.cm-gutters': { backgroundColor: token('input') }
+  '.cm-scroller': { lineHeight: '1.55' },
+  '.cm-line': { padding: '0 6px' }
 })
 
 /** For a viewer that fills its container rather than stopping at the 16rem cap. */
