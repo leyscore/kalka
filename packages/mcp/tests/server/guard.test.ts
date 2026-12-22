@@ -2,11 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import { WebSocket } from 'ws'
 
-import { startServer, type ServerHandle } from '#mcp/server'
-import { isAllowedOrigin, isLoopbackHost } from '#mcp/server/guard'
-import { DESKTOP_APP_ORIGINS } from '#mcp/transport/origins'
-
-import { tcpRequest, testSocketPath } from '#tests/helpers/mcp/server'
+import { isAllowedOrigin, isLoopbackHost } from '../../src/server/guard'
+import { DESKTOP_APP_ORIGINS } from '../../src/transport/origins'
+import { rawRequest } from '../helpers/http'
+import { runServer, type RunningServer } from '../helpers/running-server'
 
 const AUTH_TOKEN = 'test-guard-token'
 const APP_ORIGIN = 'kalka-app://app'
@@ -30,22 +29,12 @@ function handshakeStatus(port: number, headers: Record<string, string>): Promise
 
 describe('MCP request guard rules', () => {
   test('accepts loopback hosts and refuses other names', () => {
-    for (const host of [
-      undefined,
-      'localhost',
-      '127.0.0.1:7600',
-      '[::1]:7600',
-      'mcp.kalka.localhost'
-    ])
-      expect(isLoopbackHost(host)).toBe(true)
-    for (const host of [
-      'evil.example',
-      'evil.example:7600',
-      '127.0.0.1.nip.io',
-      'localhost.evil.example',
-      ''
-    ])
-      expect(isLoopbackHost(host)).toBe(false)
+    const loopback = [undefined, 'localhost', '127.0.0.1:7600', '[::1]:7600', 'mcp.kalka.localhost']
+    const elsewhere = ['', 'evil.example', 'evil.example:7600']
+    // Names made to look like one of this computer.
+    const disguised = ['127.0.0.1.nip.io', 'localhost.evil.example']
+    expect(loopback.filter((host) => !isLoopbackHost(host))).toEqual([])
+    expect([...elsewhere, ...disguised].filter(isLoopbackHost)).toEqual([])
   })
 
   test('lets through requests without Origin and from listed origins only', () => {
@@ -58,92 +47,71 @@ describe('MCP request guard rules', () => {
 })
 
 describe('MCP server request guard', () => {
-  let handle: ServerHandle
+  let server: RunningServer
   let port = 0
 
   beforeAll(async () => {
-    handle = await startServer({
-      httpPort: 0,
-      withTcp: true,
-      socketPath: testSocketPath(),
-      authToken: AUTH_TOKEN,
-      corsOrigin: DESKTOP_APP_ORIGINS,
-      enableEval: false,
-      mcpRoot: null
-    })
-    port = handle.httpPort
+    server = await runServer({ authToken: AUTH_TOKEN, corsOrigin: DESKTOP_APP_ORIGINS })
+    port = server.handle.httpPort
   })
-
-  afterAll(async () => {
-    await handle.close()
-  })
+  afterAll(() => server[Symbol.asyncDispose]())
 
   const auth = { authorization: `Bearer ${AUTH_TOKEN}` }
 
   test('serves requests from programs, which send no Origin', async () => {
-    const health = await tcpRequest(port, 'GET', '/health', undefined, auth)
+    const health = await rawRequest(port, '/health', { headers: auth })
     expect(health.status).toBe(200)
   })
 
   test('serves the desktop app origin, preflight included', async () => {
-    const health = await tcpRequest(port, 'GET', '/health', undefined, {
-      ...auth,
-      origin: APP_ORIGIN
+    const health = await rawRequest(port, '/health', {
+      headers: {
+        ...auth,
+        origin: APP_ORIGIN
+      }
     })
     expect(health.status).toBe(200)
 
-    const preflight = await fetch(`http://127.0.0.1:${port}/health`, {
-      method: 'OPTIONS',
-      headers: {
-        origin: APP_ORIGIN,
-        'access-control-request-method': 'GET',
-        'access-control-request-headers': 'authorization'
-      }
-    })
+    const preflight = await server.preflight('/health', APP_ORIGIN)
     expect(preflight.status).toBe(204)
     expect(preflight.headers.get('access-control-allow-origin')).toBe(APP_ORIGIN)
   })
 
   test('refuses a foreign Origin even with a valid token', async () => {
     for (const path of ['/health', '/rpc', '/mcp']) {
-      const response = await tcpRequest(
-        port,
-        'POST',
-        path,
-        { command: 'list_documents', args: {} },
-        { ...auth, origin: FOREIGN_ORIGIN }
-      )
+      const response = await rawRequest(port, path, {
+        method: 'POST',
+        body: { command: 'list_documents', args: {} },
+        headers: { ...auth, origin: FOREIGN_ORIGIN }
+      })
       expect(response.status).toBe(403)
       expect(response.data).toEqual({ error: 'Origin not allowed' })
     }
-    const opaque = await tcpRequest(port, 'GET', '/health', undefined, { origin: 'null' })
+    const opaque = await rawRequest(port, '/health', { headers: { origin: 'null' } })
     expect(opaque.status).toBe(403)
   })
 
   test('refuses CORS preflights from other origins', async () => {
-    const preflight = await fetch(`http://127.0.0.1:${port}/mcp`, {
-      method: 'OPTIONS',
-      headers: {
-        origin: FOREIGN_ORIGIN,
-        'access-control-request-method': 'POST',
-        'access-control-request-headers': 'authorization, content-type'
-      }
-    })
+    const preflight = await server.preflight('/mcp', FOREIGN_ORIGIN, 'POST')
     expect(preflight.status).toBe(403)
     expect(preflight.headers.get('access-control-allow-origin')).toBeNull()
   })
 
   test('refuses a Host that is not loopback, as DNS rebinding sends', async () => {
-    const rebound = await tcpRequest(port, 'GET', '/health', undefined, {
-      ...auth,
-      host: `rebind.evil.example:${port}`
+    const rebound = await rawRequest(port, '/health', {
+      headers: {
+        ...auth,
+        host: `rebind.evil.example:${port}`
+      }
     })
     expect(rebound.status).toBe(403)
     expect(rebound.data).toEqual({ error: 'Host not allowed' })
 
-    const portless = await tcpRequest(port, 'GET', '/health', undefined, {
-      ...auth,
-      host: 'mcp.kalka.localhost'
+    const portless = await rawRequest(port, '/health', {
+      headers: {
+        ...auth,
+        host: 'mcp.kalka.localhost'
+      }
     })
     expect(portless.status).toBe(200)
   })
@@ -170,28 +138,9 @@ describe('MCP server request guard', () => {
 
 describe('MCP server without configured origins', () => {
   test('refuses every request that carries an Origin', async () => {
-    const handle = await startServer({
-      httpPort: 0,
-      withTcp: true,
-      socketPath: testSocketPath(),
-      authToken: null,
-      enableEval: false,
-      mcpRoot: null
-    })
-    try {
-      const page = await tcpRequest(
-        handle.httpPort,
-        'POST',
-        '/rpc',
-        { command: 'list_documents' },
-        {
-          origin: 'http://localhost:3000'
-        }
-      )
-      expect(page.status).toBe(403)
-      expect(await handshakeStatus(handle.httpPort, { origin: 'http://localhost:3000' })).toBe(403)
-    } finally {
-      await handle.close()
-    }
+    const origin = 'http://localhost:3000'
+    await using server = await runServer({ authToken: null })
+    expect((await server.rpc('list_documents', {}, { headers: { origin } })).status).toBe(403)
+    expect(await handshakeStatus(server.handle.httpPort, { origin })).toBe(403)
   })
 })
