@@ -1,6 +1,5 @@
 import { params } from '@nanostores/i18n'
 
-
 export const diagnostics = {
   usageDescription: 'What your AI requests used, counted on this device.',
   usageByModel: 'By model',

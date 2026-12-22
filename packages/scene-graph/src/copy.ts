@@ -309,6 +309,7 @@ export function cloneNodeProps(
     shader: src.shader ? structuredClone(src.shader) : null,
     htmlClasses: [...src.htmlClasses],
     keptHTML: src.keptHTML.map((kept) => ({ ...kept })),
+    written: src.written ? { ...src.written } : null,
     cssClasses: structuredClone(src.cssClasses),
     comments: structuredClone(src.comments),
     frameReviews: structuredClone(src.frameReviews),

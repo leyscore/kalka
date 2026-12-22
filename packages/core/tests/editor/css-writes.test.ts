@@ -100,4 +100,3 @@ describe('editing a layer’s fields writes its CSS', () => {
     expect(cell.style).toEqual({ width: '50%', 'flex-grow': '2' })
   })
 })
-
