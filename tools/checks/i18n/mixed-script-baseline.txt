@@ -301,6 +301,7 @@ ja:review.reviewNeedsModel
 ja:review.sameWidth
 ja:settings.accountDescription
 ja:settings.agentDoneDescription
+ja:settings.agentOwnSkillsDescription
 ja:settings.agentPlace
 ja:settings.aiDescription
 ja:settings.appearanceDescription
@@ -700,6 +701,7 @@ zh-cn:review.reviewNeedsModel
 zh-cn:review.sameWidth
 zh-cn:settings.accountDescription
 zh-cn:settings.agentDoneDescription
+zh-cn:settings.agentOwnSkillsDescription
 zh-cn:settings.agentPlace
 zh-cn:settings.agentsAtOnceDescription
 zh-cn:settings.aiDescription

@@ -1,33 +1,44 @@
 import type { TextDecoration } from '@kalka/scene-graph'
 
-export function mapTextDecoration(d?: string): TextDecoration {
-  switch (d) {
-    case 'UNDERLINE':
-      return 'UNDERLINE'
-    case 'STRIKETHROUGH':
-      return 'STRIKETHROUGH'
+/** A measure of a text, with what it is measured in. */
+interface TextMeasure {
+  value: number
+  units: string
+}
+
+/** The font size of a text whose record names none. */
+const USUAL_FONT_SIZE = 14
+
+const DRAWN_DECORATIONS: ReadonlySet<string | undefined> = new Set<TextDecoration>([
+  'UNDERLINE',
+  'STRIKETHROUGH'
+])
+
+const isDrawn = (decoration: string | undefined): decoration is TextDecoration =>
+  DRAWN_DECORATIONS.has(decoration)
+
+export const mapTextDecoration = (decoration?: string): TextDecoration =>
+  isDrawn(decoration) ? decoration : 'NONE'
+
+const shareOf = (fontSize: number, percent: number) => (percent / 100) * fontSize
+
+/** The height of a line in pixels, or null for one that follows the font. */
+export function convertLineHeight(height?: TextMeasure, fontSize = USUAL_FONT_SIZE): number | null {
+  switch (height?.units) {
+    case 'PERCENT':
+      return shareOf(fontSize, height.value)
+    // A multiple of the font size, as CSS has without a unit.
+    case 'RAW':
+      return height.value * fontSize
+    case 'PIXELS':
+      return height.value
     default:
-      return 'NONE'
+      return null
   }
 }
 
-export function convertLineHeight(
-  lh?: { value: number; units: string },
-  fontSize?: number
-): number | null {
-  if (!lh) return null
-  if (lh.units === 'PIXELS') return lh.value
-  if (lh.units === 'PERCENT') return (lh.value / 100) * (fontSize ?? 14)
-  if (lh.units === 'RAW') return lh.value * (fontSize ?? 14)
-  return null
-}
-
-export function convertLetterSpacing(
-  ls?: { value: number; units: string },
-  fontSize?: number
-): number {
-  if (!ls) return 0
-  if (ls.units === 'PIXELS') return ls.value
-  if (ls.units === 'PERCENT') return (ls.value / 100) * (fontSize ?? 14)
-  return ls.value
+/** The space between letters in pixels, which a unit other than percent already is in. */
+export function convertLetterSpacing(spacing?: TextMeasure, fontSize = USUAL_FONT_SIZE): number {
+  const { value, units } = spacing ?? { value: 0, units: 'PIXELS' }
+  return units === 'PERCENT' ? shareOf(fontSize, value) : value
 }
