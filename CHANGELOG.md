@@ -13,6 +13,7 @@
 - Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
 - A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
 - A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
+- Turned lines and shapes placed freely in an auto layout stay where they are: they slid by a fraction of a pixel each time the canvas drew them, several pixels after a few zooms.
 - Converting a document to another color space keeps the opacity of its fills and strokes, and converts gradients on part of a text too.
 - Arrow keys pressed right after selecting another layer move it in a step that Undo takes back.
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
