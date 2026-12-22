@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- A layer that follows a property of its component pastes into another window. Nothing was pasted.
 - A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
 - Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.
 - A round button or picture that takes its size from its content or its parent stays round when an agent writes it with `border-radius: 50%`, instead of becoming a rounded square.
