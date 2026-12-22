@@ -35,7 +35,13 @@ const set = computed(
 </script>
 
 <template>
-  <AppPopover side="left" align="end" :surface="content" :aria-label="panels.textDetails">
+  <AppPopover
+    side="left"
+    align="end"
+    :offset="18"
+    :surface="content"
+    :aria-label="panels.textDetails"
+  >
     <template #anchor>
       <div class="flex items-center gap-1.5">
         <slot />
