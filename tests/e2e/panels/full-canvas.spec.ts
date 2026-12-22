@@ -98,7 +98,12 @@ test('an agent waiting on a permission is named, and asks inside its conversatio
     const { requestPermissionFromUser } = await import(path)
     return requestPermissionFromUser({
       sessionId: 'session',
-      toolCall: { toolCallId: 'call', kind: 'fetch', title: 'Fetch', rawInput: { url: 'stripe.com' } },
+      toolCall: {
+        toolCallId: 'call',
+        kind: 'fetch',
+        title: 'Fetch',
+        rawInput: { url: 'stripe.com' }
+      },
       options: [
         { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
         { optionId: 'no', name: 'Reject', kind: 'reject_once' }
