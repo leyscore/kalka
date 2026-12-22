@@ -5,7 +5,6 @@ import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue'
 
 import { useAIMessages, useReviewMessages } from '@kalka/vue'
 
-import { inviteAgent } from '@/app/ai/chat/invite'
 import { useDesktopRunStatus } from '@/app/ai/chat/progress/desktop'
 import { useRunTimeLimit } from '@/app/ai/chat/progress/enforce'
 import { useRunProgress } from '@/app/ai/chat/progress/live'
@@ -27,6 +26,7 @@ import { flyToNextCreation } from '@/app/presence/fly-to-work'
 import { requestReview } from '@/app/review/use'
 import { openSettings } from '@/app/settings/open'
 import { toast } from '@/app/shell/ui'
+import AddAgent from '@/components/chat/AddAgent.vue'
 import AgentQuestions from '@/components/chat/AgentQuestions.vue'
 import AgentTabs from '@/components/chat/AgentTabs.vue'
 import ChatAgentBanner from '@/components/chat/ChatAgentBanner.vue'
@@ -52,6 +52,7 @@ import { useMessageInbox, type MessageComposer } from '@/components/chat/panel/u
 import { useOpenConversation } from '@/components/chat/panel/useOpenConversation'
 import PermissionCard from '@/components/chat/PermissionCard.vue'
 import ProjectKnowledgeLine from '@/components/project/ProjectKnowledgeLine.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import { slotClasses } from '@/components/ui/styles'
 import { chatPanelTheme } from '@/theme/chat/panel'
 
@@ -148,15 +149,6 @@ function runAgent(agent: AutomaticAgent) {
   startAutomaticAgents(getActiveEditorStore(), [agent])
 }
 
-/** Another agent joins: the main chat's field waits for its first task. */
-function addAgent() {
-  agents.show(null)
-  inviteAgent(
-    getActiveEditorStore(),
-    tabs.value.map(({ label }) => label)
-  )
-}
-
 function stop() {
   if (teammate.value) void teammate.value.chat.stop()
   else submission.stop()
@@ -239,7 +231,15 @@ useRunTimeLimit(() => {
         @save-trace="saveTrace"
         @select="conversation.open"
       >
-        <template #actions><FollowAgentsToggle /></template>
+        <template #actions>
+          <FollowAgentsToggle />
+          <!-- Once there are several, their list has this button. -->
+          <AddAgent v-if="isConfigured && !tabs.length">
+            <IconButton size="sm" :label="t.addAgent" data-test-id="chat-add-agent">
+              <icon-hugeicons-user-add-01 class="size-3.5" />
+            </IconButton>
+          </AddAgent>
+        </template>
         <ChatAgentBanner
           v-if="banner && !card && !tabs.length"
           v-bind="banner"
@@ -254,7 +254,6 @@ useRunTimeLimit(() => {
         v-if="tabs.length && !card"
         :selected="teammate?.name ?? null"
         :tabs="tabs"
-        @add="addAgent"
         @close="agents.close"
         @select="agents.show"
       />
