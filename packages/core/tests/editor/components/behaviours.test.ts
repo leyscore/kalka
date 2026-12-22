@@ -3,12 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { expectDefined } from '#core-tests/helpers/assert'
 
 import { createEditor } from '@kalka/core/editor'
-import {
-  emptyBehaviour,
-  missingBindings,
-  readBehaviour,
-  type Behaviour
-} from '@kalka/scene-graph'
+import { emptyBehaviour, missingBindings, readBehaviour, type Behaviour } from '@kalka/scene-graph'
 
 describe('setBehaviour', () => {
   test('adds, edits, and removes as single undo steps', () => {
