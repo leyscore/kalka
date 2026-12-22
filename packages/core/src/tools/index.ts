@@ -1,6 +1,7 @@
 export {
   ANTI_SLOP_GUIDE,
   CODEGEN_PROMPT,
+  DESIGN_BRIEF,
   DESIGN_GUIDE,
   STYLE_NAMES,
   STYLE_SYSTEM,
@@ -80,4 +81,5 @@ export {
   searchReferences,
   type VisualReference
 } from './references'
+export { documentSummary, type DocumentSummary } from './document-summary'
 export { addReviewNote, claimWaitingComments, finishReview } from './comments'

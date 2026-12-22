@@ -20,10 +20,6 @@ export default {
   },
   variants: {
     size: {
-      sm: { content: 'w-[min(24rem,92vw)]' },
-      md: { content: 'w-[min(32rem,94vw)]' },
-      lg: { content: 'w-[min(46rem,94vw)]' },
-      xl: { content: 'w-[min(64rem,96vw)]' },
       /** Nearly the whole window, for editors such as the variables dialog when expanded. */
       screen: { content: 'w-[98vw]' },
       /** A panel along the left edge, full height, such as the app's sidebar on a phone. */
@@ -42,7 +38,12 @@ export default {
         overlay: 'bg-canvas',
         content:
           'top-0 left-0 h-dvh max-h-dvh w-screen translate-x-0 translate-y-0 rounded-none bg-panel shadow-none backdrop-blur-none data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100'
-      }
+      },
+      /** From a form that compares things side by side down to a question with two answers. */
+      xl: { content: 'w-[min(64rem,96vw)]' },
+      lg: { content: 'w-[min(46rem,94vw)]' },
+      md: { content: 'w-[min(32rem,94vw)]' },
+      sm: { content: 'w-[min(24rem,92vw)]' }
     },
     height: {
       auto: {},

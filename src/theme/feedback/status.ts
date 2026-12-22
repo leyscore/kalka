@@ -1,19 +1,23 @@
-const statusTheme = {
-  slots: {
-    text: 'text-[10px] leading-snug'
-  },
-  variants: {
-    tone: {
-      neutral: { text: 'text-muted' },
-      success: { text: 'text-[var(--color-success)]' },
-      warning: { text: 'text-[var(--color-warning-text)]' },
-      error: { text: 'text-[var(--color-error)]' }
+import { parts } from '../parts'
+import { noteText } from '../vocabulary'
+
+/** A line on how something went, such as a connection test, under the control that ran it. */
+const statusTheme = parts(
+  {
+    text: {
+      base: [noteText, 'leading-snug'],
+      on: {
+        tone: {
+          error: 'text-[var(--color-error)]',
+          warning: 'text-[var(--color-warning-text)]',
+          success: 'text-[var(--color-success)]',
+          neutral: 'text-muted'
+        }
+      }
     }
   },
-  defaultVariants: {
-    tone: 'neutral' as const
-  }
-}
+  { tone: 'neutral' }
+)
 
 export type StatusTheme = typeof statusTheme
 export default statusTheme

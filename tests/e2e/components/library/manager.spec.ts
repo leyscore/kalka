@@ -82,7 +82,7 @@ test('publishing lets one pick the changes that go out, and keeps the others for
   await desk.openPublish()
   await dialog.getByLabel('Library ID').fill('manager-e2e')
   await dialog.getByLabel('Library name').fill(LIBRARY)
-  await expect(dialog.getByText('Changes')).toBeVisible()
+  await expect(dialog.getByText('Changes', { exact: true })).toBeVisible()
   await expect(dialog.getByLabel('Button')).toBeChecked()
   await expect(dialog.getByLabel('Card')).toBeChecked()
   await desk.confirmPublish()
@@ -147,7 +147,7 @@ test('library manager scopes populated updates and does not mutate on discovery'
 
   const count = manager.getByTestId('library-update-instance-count')
   await expect(count).toHaveText('Instances: 1')
-  await manager.getByRole('switch', { name: 'Show updates for all pages' }).click()
+  await manager.getByRole('switch', { name: 'Include the updates of other pages' }).click()
   await expect(count).toHaveText('Instances: 2')
   expect(await everyLayer()).toEqual(before)
 

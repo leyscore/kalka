@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const shortcutsMessageDefaults = {
+export const shortcuts = {
   title: 'Keyboard shortcuts',
   description: 'Shortcuts you have already used are highlighted.',
   filter: 'Filter shortcuts',
@@ -34,5 +32,3 @@ export const shortcutsMessageDefaults = {
   commentPins: 'Show or hide comments',
   annotate: 'Annotate the selection'
 }
-
-export const shortcutsMessages = i18n('shortcuts', shortcutsMessageDefaults)

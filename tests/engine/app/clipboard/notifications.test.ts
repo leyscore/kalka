@@ -19,7 +19,7 @@ describe('clipboard image notifications', () => {
     expect(toast.toasts.value[0]).toMatchObject({
       variant: 'warning',
       message:
-        'Pasted design includes 2 images that cannot be loaded in the web app. Use the desktop app to include them.'
+        '2 images of the pasted design can’t load in the browser. The desktop app can bring them in.'
     })
   })
 
@@ -30,7 +30,7 @@ describe('clipboard image notifications', () => {
     expect(toast.toasts.value[0]).toMatchObject({
       variant: 'error',
       message:
-        'Failed to fetch 1 image from Figma. Check that the source file is accessible and try again.'
+        'Figma didn’t give Kalka one of the images. See if you can still open the file it comes from, then try again.'
     })
   })
 })

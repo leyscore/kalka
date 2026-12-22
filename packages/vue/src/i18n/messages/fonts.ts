@@ -1,11 +1,9 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const fontsMessageDefaults = {
+export const fonts = {
   settingsTitle: 'Font settings',
-  issueFound: '1 font face is unavailable or substituted',
-  issuesFound: params('{count} font faces are unavailable or substituted'),
+  issueFound: '1 font face is missing or replaced',
+  issuesFound: params('{count} font faces are missing or replaced'),
   selectAffectedLayers: 'Select layers',
   retry: 'Retry fonts',
   retrying: 'Retrying…',
@@ -13,36 +11,34 @@ export const fontsMessageDefaults = {
   collapseIssues: 'Hide font issues',
   noSubstitute: 'no substitute available',
   unsupportedFormatShort: 'unsupported format',
-  unsupportedFormat: 'Installed, but in a format Kalka can’t draw yet',
+  unsupportedFormat: 'Installed, in a format Kalka doesn’t draw yet',
   affectedLayer: '1 affected layer',
   affectedLayerCount: params('{count} affected layers'),
   settingsDesktopDescription:
-    'Access system fonts, online providers, fallback packs, and cached downloads.',
+    'The fonts of your system and of online providers, fallback packs, and what was downloaded.',
   settingsBrowserDescription:
-    'Allow browser access to local fonts and manage online font providers.',
+    'Which fonts the browser may use from your computer, and which online providers.',
   localFonts: 'Local fonts',
   onlineFonts: 'Online fonts',
   downloadedCache: 'Downloaded cache',
   systemFontAccess: 'System font access',
-  systemFontsAvailable: 'System fonts are available.',
-  allowBrowserFontAccess: 'Allow browser font access when system fonts are missing.',
+  systemFontsAvailable: 'Kalka can use your system’s fonts.',
+  allowBrowserFontAccess: 'If system fonts are missing, let the browser read them.',
   onlineFontProviders: 'Online font providers',
-  downloadMissingWebFonts: 'Download missing web fonts through enabled providers.',
-  webFontProvidersRequireDesktopApp:
-    'Online font provider catalogs are unavailable in the web app. Download the desktop app to browse and load provider fonts.',
+  downloadMissingWebFonts: 'Get missing web fonts from the providers that are on.',
   fallbackPacks: 'Fallback packs',
   downloadFallbackPacksDescription:
-    'Download CJK and Arabic fallbacks before opening files that need them.',
-  localFontAccessEnabled: 'Local font access enabled.',
-  localFontAccessNotGranted: 'Local font access was not granted.',
-  onlineFontProvidersEnabled: 'Online font providers enabled.',
-  onlineFontProvidersDisabled: 'Online font providers disabled.',
+    'Get Arabic and CJK fallbacks now, for the files that will need them.',
+  localFontAccessEnabled: 'Kalka can now use your local fonts.',
+  localFontAccessNotGranted: 'Kalka wasn’t allowed to use your local fonts.',
+  onlineFontProvidersEnabled: 'Online font providers are on.',
+  onlineFontProvidersDisabled: 'Online font providers are off.',
   providerEnabled: params('Enabled {provider}.'),
   providerDisabled: params('Disabled {provider}.'),
   fallbackDownloaded: 'Fallback fonts downloaded.',
-  fallbackDownloadFailed: 'Could not download fallback fonts.',
-  downloadedFontCacheCleared: 'Downloaded font cache cleared.',
-  downloadedFontCacheClearFailed: 'Could not clear downloaded font cache.',
+  fallbackDownloadFailed: 'The fallback fonts didn’t download.',
+  downloadedFontCacheCleared: 'The downloaded fonts were deleted.',
+  downloadedFontCacheClearFailed: 'The downloaded fonts couldn’t be deleted.',
   clearCache: 'Clear cache',
   addFont: 'Add font…',
   addFontTitle: 'Add a font',
@@ -88,5 +84,3 @@ export const fontsMessageDefaults = {
   replaceApply: 'Replace',
   dismiss: 'Not now'
 } as const
-
-export const fontsMessages = i18n('fonts', fontsMessageDefaults)

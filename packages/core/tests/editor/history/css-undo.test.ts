@@ -19,31 +19,35 @@ function setup(style: CSSDeclarations) {
  * Edits whose history records only the fields they set: the CSS kept as written for those fields
  * gives way, the rest stays, and undo brings back what gave way.
  */
-const EDITS: [string, CSSDeclarations, keyof CSSDeclarations, (editor: Editor, id: string) => void][] =
+const EDITS: [
+  string,
+  CSSDeclarations,
+  keyof CSSDeclarations,
+  (editor: Editor, id: string) => void
+][] = [
+  ['opacity', { opacity: 'var(--fade)' }, 'opacity', (editor) => editor.setOpacity(0.5)],
   [
-    ['opacity', { opacity: 'var(--fade)' }, 'opacity', (editor) => editor.setOpacity(0.5)],
-    [
-      'rotation',
-      { transform: 'rotate(10deg) scale(2)' },
-      'transform',
-      (editor, id) => editor.rotateNodes([id], 15)
-    ],
-    [
-      'auto layout',
-      { gap: '1rem', padding: '2rem' },
-      'gap',
-      (editor, id) => editor.setLayoutMode(id, 'HORIZONTAL')
-    ],
-    [
-      'nudge',
-      { left: '10%', top: '5%' },
-      'left',
-      (editor) => {
-        editor.nudgeSelected(10, 0)
-        editor.flushNudge()
-      }
-    ]
+    'rotation',
+    { transform: 'rotate(10deg) scale(2)' },
+    'transform',
+    (editor, id) => editor.rotateNodes([id], 15)
+  ],
+  [
+    'auto layout',
+    { gap: '1rem', padding: '2rem' },
+    'gap',
+    (editor, id) => editor.setLayoutMode(id, 'HORIZONTAL')
+  ],
+  [
+    'nudge',
+    { left: '10%', top: '5%' },
+    'left',
+    (editor) => {
+      editor.nudgeSelected(10, 0)
+      editor.flushNudge()
+    }
   ]
+]
 
 describe('undo restores the CSS an edit let give way', () => {
   for (const [name, written, property, edit] of EDITS) {

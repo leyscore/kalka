@@ -6,7 +6,6 @@
   "usageOutputTokens": "Выходные токены",
   "usageByModel": "По модели",
   "usageNoData": "Данных об использовании нет.",
-  "usageNotReported": "Не сообщается",
   "usageCacheNote": "Значения кэша отображаются только если их сообщает провайдер.",
   "localDiagnostics": "Локальная диагностика",
   "localDiagnosticsDescription": "Сохранять последние технические события на этом устройстве.",

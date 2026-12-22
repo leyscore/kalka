@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import type { SceneNode } from '@kalka/scene-graph'
 
 import type { LayerTraits } from '@/app/editor/design-panel/subject'
-import { sceneNodeIcon } from '@/app/editor/icons'
+import { sceneLayerIcon } from '@/app/editor/icons/layers'
 import PropertyBoundField from '@/components/properties/component-properties/PropertyBoundField.vue'
 import { usePropertyBinding } from '@/components/properties/component-properties/usePropertyBinding'
 import LayerTypeMenu from '@/components/properties/LayerTypeMenu.vue'
@@ -17,7 +17,7 @@ import LayerActions from './LayerActions.vue'
 const { layer, traits } = defineProps<{ layer: SceneNode; traits: LayerTraits }>()
 
 const { definition: linkedSwap } = usePropertyBinding('INSTANCE_SWAP')
-const icon = computed(() => sceneNodeIcon(layer))
+const icon = computed(() => sceneLayerIcon(layer))
 const classes = designPanel()
 </script>
 

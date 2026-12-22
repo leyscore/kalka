@@ -1,39 +1,11 @@
-<script lang="ts">
-import type { HTMLAttributes } from 'vue'
-
-import type { ThemeUI } from '@/components/ui/styles'
-import type { PresetNumberTheme } from '@/theme/input/preset-number'
-
-export type PresetNumberUI = ThemeUI<PresetNumberTheme> & {
-  /** Widths handed to the select and to the custom field. */
-  select?: string
-  field?: string
-}
-
-export interface PresetNumberFieldProps {
-  /** The values offered in the list. */
-  presets: readonly number[]
-  min: number
-  max: number
-  /** Names both the list and the custom field. */
-  label: string
-  /** The list's last option, which opens a field for any whole number in range. */
-  customLabel: string
-  /** Shown under the field when a custom value falls outside `min` to `max`. */
-  rangeMessage: string
-  disabled?: boolean
-  class?: HTMLAttributes['class']
-  ui?: PresetNumberUI
-}
-</script>
-
 <script setup lang="ts">
+import { tv } from 'tailwind-variants'
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 
 import AppInput from '@/components/ui/input/AppInput.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
-import { useSlotClasses } from '@/components/ui/styles'
-import { presetNumber, presetNumberSizes } from '@/theme/input/preset-number'
+import { useSlotClasses, type Restyled, type ThemeUI } from '@/components/ui/styles'
+import theme, { presetNumberSizes } from '@/theme/input/preset-number'
 
 /** The list's value for "Custom": a word, so it can never be mistaken for a preset number. */
 const CUSTOM = 'custom'
@@ -44,21 +16,39 @@ const CUSTOM = 'custom'
  */
 defineOptions({ inheritAttrs: false })
 const {
-  disabled = false,
   class: className,
   customLabel,
   label,
   max,
   min,
   presets,
-  rangeMessage,
   ui
-} = defineProps<PresetNumberFieldProps>()
+} = defineProps<
+  Omit<Restyled<typeof theme>, 'ui'> & {
+    /** Names both the list and the field. */
+    label: string
+    /** The values offered in the list. */
+    presets: readonly number[]
+    /** The list's last option, which opens a field for any whole number in range. */
+    customLabel: string
+    min: number
+    max: number
+    /** Shown under the field when a typed value falls outside `min` to `max`. */
+    rangeMessage: string
+    disabled?: boolean
+    /** `select` and `field` replace the widths of the list and of the field. */
+    ui?: ThemeUI<typeof theme> & Partial<typeof presetNumberSizes>
+  }
+>()
+const widths = computed(() => ({
+  select: ui?.select ?? presetNumberSizes.select,
+  field: ui?.field ?? presetNumberSizes.field
+}))
 const emit = defineEmits<{ commit: [value: number] }>()
 const value = defineModel<number>('number', { required: true })
 
 const classes = useSlotClasses(
-  presetNumber,
+  tv(theme),
   () => ui,
   () => ({ slot: 'root', class: className })
 )
@@ -116,27 +106,23 @@ function commitDraft() {
     <div :class="classes.row">
       <AppSelect
         v-model="choice"
-        :options="options"
         :label="label"
+        :options="options"
+        :ui="{ trigger: widths.select }"
         :disabled="disabled"
-        :ui="{ trigger: ui?.select ?? presetNumberSizes.select }"
       />
       <AppInput
         v-if="custom"
         ref="field"
         v-model="draft"
-        type="number"
-        :min="min"
-        :max="max"
-        :step="1"
-        :disabled="disabled"
-        :aria-label="`${label}: ${customLabel}`"
-        :aria-invalid="outOfRange"
-        :aria-describedby="outOfRange ? errorId : undefined"
+        v-bind="{ type: 'number', step: 1, min, max, disabled }"
+        :class="widths.field"
         :state="outOfRange ? 'invalid' : 'idle'"
-        :class="ui?.field ?? presetNumberSizes.field"
-        @enter="commitDraft"
+        :aria-label="`${label}: ${customLabel}`"
+        :aria-describedby="outOfRange ? errorId : undefined"
+        :aria-invalid="outOfRange"
         @blur="commitDraft"
+        @enter="commitDraft"
       />
     </div>
     <p v-if="outOfRange" :id="errorId" role="alert" :class="classes.error">

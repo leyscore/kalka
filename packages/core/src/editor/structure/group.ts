@@ -3,63 +3,49 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import type { EditorContext } from '#core/editor/types'
 
 /**
- * Moves a container's children into its parent, in the container's place in the stack, and
- * deletes the container. Returns the children, or null when the container has no parent. Shared
- * by the editor's Ungroup command and the plugin API's `ungroup`.
+ * Takes the layers out of a container, into its place in the stack, and deletes it. Returns the
+ * layers, or null when the container has no parent. The editor's Ungroup and Remove frame and the
+ * plugin API's `ungroup` share it.
  */
-export function ungroupNode(graph: SceneGraph, nodeId: string): string[] | null {
-  const node = graph.getNode(nodeId)
-  const parent = node?.parentId ? graph.getNode(node.parentId) : undefined
-  if (!node || !parent) return null
-  const index = parent.childIds.indexOf(node.id)
-  const childIds = [...node.childIds]
-  childIds.forEach((id, i) => {
+export function ungroupNode(graph: SceneGraph, containerId: string): string[] | null {
+  const container = graph.getNode(containerId)
+  const parent = container?.parentId ? graph.getNode(container.parentId) : undefined
+  if (!container || !parent) return null
+  const released = Array.from(container.childIds)
+  let place = parent.childIds.indexOf(containerId)
+  for (const id of released) {
     graph.reparentNode(id, parent.id)
-    graph.insertChildAt(id, parent.id, index + i)
-  })
-  graph.deleteNode(node.id)
-  return childIds
+    graph.insertChildAt(id, parent.id, place++)
+  }
+  graph.deleteNode(containerId)
+  return released
 }
 
-export function ungroupSelected(ctx: EditorContext, selectedNode: SceneNode | undefined) {
-  if (selectedNode?.type !== 'GROUP') return
-
-  const node = selectedNode
-  const parentId = node.parentId ?? ctx.state.currentPageId
-  const parent = ctx.graph.getNode(parentId)
-  if (!parent) return
-
-  const groupIndex = parent.childIds.indexOf(node.id)
-  const prevSelection = new Set(ctx.state.selectedIds)
-  const origPositions = node.childIds.map((id) => {
-    const child = ctx.graph.getNode(id)
-    if (!child) return { id, x: 0, y: 0 }
-    return { id, x: child.x, y: child.y }
-  })
-  const groupId = node.id
-  const groupSnapshot = { ...node, childIds: [...node.childIds] }
+/** Ungroups a group and selects its layers, as one undo step. */
+export function ungroupSelected(ctx: EditorContext, group: SceneNode | undefined) {
+  const parent = group?.parentId ? ctx.graph.getNode(group.parentId) : undefined
+  if (group?.type !== 'GROUP' || !parent) return
+  const before = new Set(ctx.state.selectedIds)
+  const place = parent.childIds.indexOf(group.id)
+  const removed = { ...group, childIds: [] }
+  const layers = ctx.graph.getChildren(group.id).map(({ id, x, y }) => ({ id, at: { x, y } }))
 
   const ungroup = () => {
-    const childIds = ungroupNode(ctx.graph, groupId)
-    if (childIds) ctx.setSelectedIds(new Set(childIds))
+    const released = ungroupNode(ctx.graph, removed.id)
+    if (released) ctx.setSelectedIds(new Set(released))
   }
   ungroup()
-
   ctx.undo.push({
     label: 'Ungroup',
     forward: ungroup,
     inverse: () => {
-      const g = ctx.graph.createNode('GROUP', parentId, {
-        ...groupSnapshot,
-        childIds: [],
-        id: groupId
-      })
-      ctx.graph.insertChildAt(g.id, parentId, groupIndex)
-      for (const orig of origPositions) {
-        ctx.graph.reparentNode(orig.id, g.id)
-        ctx.graph.updateNode(orig.id, { x: orig.x, y: orig.y })
+      ctx.graph.createNode('GROUP', parent.id, removed)
+      ctx.graph.insertChildAt(removed.id, parent.id, place)
+      for (const { id, at } of layers) {
+        ctx.graph.reparentNode(id, removed.id)
+        ctx.graph.updateNode(id, at)
       }
-      ctx.setSelectedIds(prevSelection)
+      ctx.setSelectedIds(new Set(before))
     }
   })
 }

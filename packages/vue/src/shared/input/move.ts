@@ -1,4 +1,3 @@
-import { AUTO_LAYOUT_BREAK_THRESHOLD } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
@@ -13,6 +12,8 @@ import { dropMovedLayers } from '#vue/shared/input/move/drop'
 import { startsDrag } from '#vue/shared/input/press'
 import { applyMoveSnap } from '#vue/shared/input/snap/move'
 import type { DragMove } from '#vue/shared/input/types'
+
+const MAIN_AXIS_REACH = 8
 
 export { MOVE_DRAG_START_THRESHOLD_PX } from '#vue/shared/input/press'
 
@@ -37,8 +38,8 @@ function staysInFlow(frameId: string, cx: number, cy: number, editor: Editor): b
   if (!frame) return false
   const { x, y } = editor.graph.getAbsolutePosition(frameId)
   const isRow = frame.layoutMode === 'HORIZONTAL'
-  const reachX = isRow ? AUTO_LAYOUT_BREAK_THRESHOLD : CROSS_AXIS_REACH
-  const reachY = isRow ? CROSS_AXIS_REACH : AUTO_LAYOUT_BREAK_THRESHOLD
+  const reachX = isRow ? MAIN_AXIS_REACH : CROSS_AXIS_REACH
+  const reachY = isRow ? CROSS_AXIS_REACH : MAIN_AXIS_REACH
   return (
     cx >= x - reachX &&
     cx <= x + frame.width + reachX &&
