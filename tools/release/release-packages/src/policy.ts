@@ -1,5 +1,5 @@
-/** Official releases always target public npm with provenance; ambient npmrc cannot redirect them. */
-export const NPM_RELEASE_POLICY = {
+/** Where releases go, whatever npm is configured to do on the machine that publishes them. */
+export const RELEASE_POLICY = {
   access: 'public',
   provenance: true,
   registry: 'https://registry.npmjs.org/'

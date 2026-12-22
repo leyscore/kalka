@@ -1,33 +1,28 @@
 #!/usr/bin/env bun
 /**
- * Fails when a unit test is added under `tests/engine` instead of its owner's canonical home,
- * or when the baseline lists a file that has moved.
+ * Refuses new tests in `tests/engine`, and a list of its tests that is out of date.
  *
  *   bun tools/checks/test-homes/src/index.ts          # check
- *   bun tools/checks/test-homes/src/index.ts --write  # rewrite the baseline from the current tree
+ *   bun tools/checks/test-homes/src/index.ts --write  # list the tests that are there now
  */
-import { writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import path from 'node:path'
 
 import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools'
 
-import { ENGINE_BASELINE_PATH, checkTestHomes, formatBaseline, listEngineTests } from './homes'
+import { formatList, homeErrors, LIST, parseList, sharedTests } from './homes.ts'
 
-const repoRoot = await resolveWorkspaceRoot(process.cwd())
+const root = await resolveWorkspaceRoot(process.cwd())
+const list = Bun.file(path.join(root, LIST))
+const tests = await sharedTests(root)
 
-if (process.argv.includes('--write')) {
-  const files = await listEngineTests(repoRoot)
-  await writeFile(resolve(repoRoot, ENGINE_BASELINE_PATH), formatBaseline(files))
-  console.log(`Wrote ${files.length} tests/engine files to ${ENGINE_BASELINE_PATH}.`)
-  process.exit(0)
+if (Bun.argv.includes('--write')) {
+  await list.write(formatList(tests))
+  console.log(`Wrote ${tests.length} tests/engine files to ${LIST}.`)
+} else {
+  const errors = homeErrors(tests, parseList(await list.text()))
+  if (errors.length > 0) {
+    console.error(['Test placement check failed:', ...errors].join('\n- '))
+    process.exit(1)
+  }
+  console.log(`Test placement check passed; ${tests.length} tests/engine files remain to migrate.`)
 }
-
-const result = await checkTestHomes({ repoRoot })
-if (result.errors.length > 0) {
-  console.error('Test placement check failed:')
-  for (const error of result.errors) console.error(`- ${error}`)
-  process.exit(1)
-}
-console.log(
-  `Test placement check passed; ${result.remaining} tests/engine files remain to migrate.`
-)

@@ -44,7 +44,10 @@ const { menu, locale, availableLocales, localeLabels, setLocale } = useI18n()
 <template>
   <label class="flex items-center gap-2">
     <span>{{ menu.view }}</span>
-    <select :value="locale" @change="setLocale(($event.target as HTMLSelectElement).value as typeof locale)">
+    <select
+      :value="locale"
+      @change="setLocale(($event.target as HTMLSelectElement).value as typeof locale)"
+    >
       <option v-for="code in availableLocales" :key="code" :value="code">
         {{ localeLabels[code] }}
       </option>
