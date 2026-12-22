@@ -3,14 +3,14 @@ export default {
   slots: {
     root: 'flex shrink-0 flex-col gap-4 overflow-y-auto p-4',
     section: 'flex flex-col gap-2',
-    heading: 'text-[11px] font-semibold text-muted',
+    heading: 'text-2xs font-semibold text-muted',
     /** A heading or a field with a button at its end. */
     headingRow: 'flex items-center justify-between',
     fieldRow: 'flex items-center gap-1',
     field: 'flex flex-col gap-1',
-    label: 'text-[11px] text-muted',
-    hint: 'text-[10px] text-muted',
-    problem: 'text-[10px] text-error',
+    label: 'text-2xs text-muted',
+    hint: 'text-3xs text-muted',
+    problem: 'text-3xs text-error',
     check: 'flex items-center gap-2 text-xs text-surface',
     /** The `--` a CSS name always starts with, fixed inside its field. */
     prefix: 'font-mono text-xs text-muted',
@@ -19,7 +19,7 @@ export default {
     alias: 'flex min-w-0 items-center gap-1.5',
     mode: 'flex flex-col gap-1.5 border-b border-border pb-3 last:border-b-0 last:pb-0',
     /** The CSS a mode is written under, wrapped so that it always reads in full. */
-    modeCSS: 'font-mono text-[11px] break-all text-muted'
+    modeCSS: 'font-mono text-2xs break-all text-muted'
   },
   variants: {
     /** `full` is the inspector behind the back button of a compact panel. */

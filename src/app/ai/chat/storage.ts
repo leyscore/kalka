@@ -5,16 +5,13 @@ import {
   HARNESS_PROVIDER_ID,
   IS_TAURI,
   isAPIKeyOptional,
-  KALKA_AI_PROVIDER_ID
+  KALKA_AI_PROVIDER_ID,
+  type AIProviderID
 } from '@kalka/core/constants'
 
 import {
-  designCustomAPIType,
-  designCustomBaseURL,
-  designCustomModelID,
-  designMaxOutputTokens,
   designModelConnection,
-  designModelID,
+  designModelProfile,
   designProviderID,
   modelConnectionCredentialRef,
   modelCredentialRevision,
@@ -42,6 +39,15 @@ export const isACPProvider = computed(() => isACPProviderID(designProviderID.val
 export const isHarnessProvider = computed(() => designProviderID.value === HARNESS_PROVIDER_ID)
 export const isAgentProvider = computed(() => isACPProvider.value || isHarnessProvider.value)
 
+/**
+ * A server of the person's own is asked without a key when none is saved, and when this computer
+ * has nowhere to keep one. A locked store may hold a key, so that one has to be opened first.
+ */
+function hasKeyItNeeds(providerID: AIProviderID, status: CredentialStatus): boolean {
+  if (status === 'configured') return true
+  return isAPIKeyOptional(providerID) && status !== 'locked'
+}
+
 /** Whether a message can be sent: an agent, an offered Kalka AI, or a model with what it needs. */
 export const isConfigured = computed(() => {
   // Agents run on this computer with their own sign-in, so they need no key.
@@ -49,9 +55,10 @@ export const isConfigured = computed(() => {
   const providerID = designProviderID.value
   // Kalka AI needs no key, only a Cloud workspace that offers it.
   if (providerID === KALKA_AI_PROVIDER_ID) return kalkaCloudAI.value !== null
-  const status = apiKeyStatus.value
-  const keyReady = status === 'configured' || (status === 'missing' && isAPIKeyOptional(providerID))
-  return keyReady && !needsServerAddress({ providerID, customBaseURL: designCustomBaseURL.value })
+  const connection = designModelConnection.value
+  return (
+    hasKeyItNeeds(providerID, apiKeyStatus.value) && !(connection && needsServerAddress(connection))
+  )
 })
 
 function designCredential(): CredentialRef | null {
@@ -74,15 +81,16 @@ async function credentialStatus(reference: CredentialRef): Promise<CredentialSta
 export async function refreshAIProviderStatus(): Promise<void> {
   const reference = designCredential()
   const status = reference ? await credentialStatus(reference) : 'missing'
-  // A connection chosen while the lookup ran owns the status now.
+  // Another connection may have been chosen meanwhile, whose status this is not.
   if (isEqual(designCredential(), reference)) apiKeyStatus.value = status
 }
 
-// Startup checks metadata only. Secret migration/resolution belongs to explicit provider use.
-export const credentialsReady = Promise.all([
-  refreshAIProviderStatus(),
-  refreshMediaCredentials()
-]).then(() => undefined)
+/** Which keys there are, once known. Starting up reads no key, and moves none to a new place. */
+export const credentialsReady = lookForKeys()
+
+async function lookForKeys(): Promise<void> {
+  await Promise.all([refreshAIProviderStatus(), refreshMediaCredentials()])
+}
 
 /** Keeps the key's status and the chat's transport in step with the Design model's settings. */
 export function registerAIChatEffects(markTransportDirty: () => void) {
@@ -90,15 +98,11 @@ export function registerAIChatEffects(markTransportDirty: () => void) {
   // A key saved in Settings, or moved between this session and the computer's store.
   const credentials = [connectionId, credentialPersistenceRevision, modelCredentialRevision]
   watch(credentials, () => void refreshAIProviderStatus())
-  watch(
-    [
-      ...credentials,
-      designModelID,
-      designCustomModelID,
-      designCustomAPIType,
-      designCustomBaseURL,
-      designMaxOutputTokens
-    ],
-    () => markTransportDirty()
+  const model = (['modelID', 'customModelID', 'maxOutputTokens'] as const).map(
+    (field) => () => designModelProfile.value?.[field]
   )
+  const server = (['customBaseURL', 'customAPIType'] as const).map(
+    (field) => () => designModelConnection.value?.[field]
+  )
+  watch([...credentials, ...model, ...server], () => markTransportDirty())
 }

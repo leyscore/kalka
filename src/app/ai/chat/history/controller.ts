@@ -1,4 +1,3 @@
-import type { UIMessage } from 'ai'
 import { ref, shallowRef } from 'vue'
 
 import {
@@ -8,9 +7,10 @@ import {
 } from '@/app/ai/chat/history/document'
 import { createConversationStore } from '@/app/ai/chat/history/idb'
 import { restoreMessages } from '@/app/ai/chat/history/messages'
-import { createHistoryPersistence } from '@/app/ai/chat/history/persistence'
+import { createHistoryPersistence, type OpenConversation } from '@/app/ai/chat/history/persistence'
 import { createHistorySession } from '@/app/ai/chat/history/session'
 import type {
+  AgentChoices,
   Conversation,
   ConversationMeta,
   ConversationStore,
@@ -34,11 +34,13 @@ export function createConversationHistory<TChat extends HistoryChat>(
   runtime: HistoryRuntime<TChat>,
   store: ConversationStore = createConversationStore()
 ) {
-  const current = shallowRef<Conversation | null>(null)
-  const messages = shallowRef<UIMessage[]>([])
+  const shown: OpenConversation = {
+    current: shallowRef(null),
+    messages: shallowRef([]),
+    readOnly: ref(false)
+  }
+  const { current, messages, readOnly } = shown
   const conversations = ref<ConversationMeta[]>([])
-  /** The open conversation belongs to another document: it is read, never added to. */
-  const readOnly = ref(false)
   const busy = ref(false)
   let owner: Owner | null = null
 
@@ -46,11 +48,8 @@ export function createConversationHistory<TChat extends HistoryChat>(
     save: () => flush(),
     release: () => runtime.resetChat()
   })
-  const { flush, storageError } = createHistoryPersistence({
+  const { flush, storageError } = createHistoryPersistence(shown, {
     store,
-    current,
-    messages,
-    readOnly,
     saved: refresh,
     content: () => ({
       messages: session.chat?.messages ?? messages.value,
@@ -78,34 +77,44 @@ export function createConversationHistory<TChat extends HistoryChat>(
     owner = { editor: new WeakRef(editor), recoveryId: editor.getRecoveryId() }
   }
 
+  function present(conversation: Conversation | null, foreign = false): void {
+    readOnly.value = foreign
+    current.value = conversation
+    messages.value = conversation ? restoreMessages(conversation.messages) : []
+  }
+
   async function show(conversation: Conversation): Promise<void> {
     const editor = runtime.getEditor()
     ownBy(editor)
     session.restoreInterrupted(conversation.interrupted)
-    readOnly.value = conversation.documentId !== chatDocumentId(editor)
-    current.value = conversation
-    messages.value = restoreMessages(conversation.messages)
+    present(conversation, conversation.documentId !== chatDocumentId(editor))
     // A draft nobody wrote in or named has no saved row to select.
     const draft = conversation.messages.length === 0 && conversation.titleSource === 'fallback'
     if (!draft) await store.select(conversation.documentId, conversation.id)
   }
 
-  async function showDraft(): Promise<void> {
+  /** The document in front, under the name its conversations are kept by. */
+  async function documentShown() {
     const editor = runtime.getEditor()
-    const documentId = await resolveChatDocumentId(editor, store)
-    const now = new Date().toISOString()
+    const documentId = await resolveChatDocumentId(editor, (handle) => store.resolveFile(handle))
+    return { editor, documentId }
+  }
+
+  async function showDraft(): Promise<void> {
+    const { editor, documentId } = await documentShown()
+    const { documentName } = editor.state
+    const createdAt = new Date().toISOString()
     await show({
+      ...runtime.answerer(),
       id: crypto.randomUUID(),
-      documentId,
-      documentName: editor.state.documentName,
       title: '',
       titleSource: 'fallback',
-      createdAt: now,
-      updatedAt: now,
-      profileId: runtime.profileId(),
-      backend: runtime.backend(),
+      messages: [],
       interrupted: false,
-      messages: []
+      documentId,
+      documentName,
+      createdAt,
+      updatedAt: createdAt
     })
     await refresh()
   }
@@ -130,8 +139,7 @@ export function createConversationHistory<TChat extends HistoryChat>(
 
   /** Shows the conversation last open in the editor's document, or a new one. */
   async function showDocument(): Promise<void> {
-    const editor = runtime.getEditor()
-    const documentId = await resolveChatDocumentId(editor, store)
+    const { editor, documentId } = await documentShown()
     if (documentMoved(editor, documentId)) await followDocument(editor, documentId)
     if (current.value?.documentId === documentId) {
       readOnly.value = false
@@ -153,7 +161,7 @@ export function createConversationHistory<TChat extends HistoryChat>(
    */
   function resumable(): boolean {
     if (session.chat || !current.value?.messages.length) return true
-    return runtime.backend() !== 'harness' && current.value.backend !== 'harness'
+    return runtime.answerer().backend !== 'harness' && current.value.backend !== 'harness'
   }
 
   async function connect(): Promise<TChat | null> {
@@ -196,11 +204,17 @@ export function createConversationHistory<TChat extends HistoryChat>(
     await refresh()
   }
 
+  /** Keeps what this conversation's agents run on, with it and not with the others. */
+  async function setAgentChoices(agentChoices: AgentChoices): Promise<void> {
+    if (!current.value || readOnly.value) return
+    current.value = { ...current.value, agentChoices }
+    await flush()
+  }
+
   async function remove(id: string): Promise<void> {
     if (current.value?.id === id) {
       await session.detach()
-      current.value = null
-      messages.value = []
+      present(null)
     }
     await store.remove(id)
     if (current.value) await refresh()
@@ -215,6 +229,7 @@ export function createConversationHistory<TChat extends HistoryChat>(
     busy,
     storageError,
     flush,
+    setAgentChoices,
     initialize: () => inTurn(showDocument),
     ensureChat: () => inTurn(connect),
     newChat: () =>

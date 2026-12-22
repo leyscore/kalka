@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 
 import type { Fill } from '@kalka/scene-graph'
-import { useI18n } from '@kalka/vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
@@ -46,7 +45,6 @@ const emit = defineEmits<{
   create: [name: string]
 }>()
 
-const { common } = useI18n()
 const classes = useSlotClasses(
   () => bindingField({ state, open: open.value, disabled, derived }),
   () => ui
@@ -86,25 +84,16 @@ function detach() {
       v-model:open="open"
       density="compact"
       :items="options"
-      :selected="selected"
+      v-bind="{ selected, side, searchPlaceholder, emptyLabel, closeLabel }"
       :heading="triggerLabel"
       :tooltip="triggerLabel"
-      :search-placeholder="searchPlaceholder"
-      :empty-label="emptyLabel"
-      :close-label="closeLabel ?? common.close"
-      :side="side"
       @select="emit('select', $event)"
       @highlight="emit('highlight', $event)"
     >
       <template #trigger>
         <BindingTrigger
-          v-bind="$attrs"
+          v-bind="{ ...$attrs, state, open, disabled, derived, ui }"
           :label="triggerLabel"
-          :state="state"
-          :open="open"
-          :disabled="disabled"
-          :derived="derived"
-          :ui="ui"
         />
       </template>
       <template #leading="{ item }">

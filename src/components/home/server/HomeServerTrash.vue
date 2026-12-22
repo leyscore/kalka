@@ -73,7 +73,7 @@ function askToErase(document: TrashedDocument): void {
         <icon-hugeicons-file-01 class="size-4" />
       </span>
       <div class="flex min-w-0 flex-1 flex-col">
-        <span class="truncate text-[13px] font-medium text-surface">{{ document.name }}</span>
+        <span class="truncate text-sm font-medium text-surface">{{ document.name }}</span>
         <span class="truncate text-xs text-muted">{{ historyOf(document) }}</span>
       </div>
       <AppButton variant="ghost" @click="askToErase(document)">{{ files.eraseFile }}</AppButton>

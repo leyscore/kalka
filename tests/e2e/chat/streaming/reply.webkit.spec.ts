@@ -1,16 +1,18 @@
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { test, expect } from '#tests/helpers/chat/fixture'
-import { finishReasoning, installReasoningTransport } from '#tests/helpers/chat/reasoning'
+import { expect, test } from '#tests/helpers/chat/fixture'
+import { transportsIn } from '#tests/helpers/chat/in-page'
 
-test('streams reasoning and a reply in WebKit without page errors', async ({
+test('WebKit shows a reply thinking, then answering, without a page error', async ({
   configuredChat: chat,
   page
 }) => {
   const canvas = new CanvasHelper(page)
-  await installReasoningTransport(page)
+  const transports = await transportsIn(page)
+  const thinking = await transports.evaluateHandle((play) => play.thinkAloud())
   await chat.submit('Inspect the layout')
-  await expect(page.locator('[data-slot="chat-reasoning-trigger"]').last()).toBeVisible()
-  await finishReasoning(page)
+  await expect(page.locator('[data-slot="chat-reasoning-trigger"]')).toBeVisible()
+
+  await thinking.evaluate((reply) => reply.conclude())
   await expect(chat.assistantMessage()).toContainText('Finished inspecting')
   canvas.assertNoErrors()
 })

@@ -1,10 +1,7 @@
 import type { UIMessage } from 'ai'
 import { toRaw } from 'vue'
 
-import {
-  attachmentsForMessage,
-  setMessageAttachments
-} from '@/app/ai/attachment/presentation/store'
+import { messageAttachments } from '@/app/ai/attachment/presentation/store'
 import type { ConversationMessage } from '@/app/ai/chat/history/types'
 import { isToolUIPart } from '@/app/ai/chat/parts'
 import {
@@ -44,7 +41,7 @@ export function snapshotMessages(messages: UIMessage[]): ConversationMessage[] {
     return {
       message: copyMessage(message, index === messages.length - 1),
       displayText: shown(id, messageText(message)),
-      attachments: attachmentsForMessage(id).value.map((item) => structuredClone(toRaw(item))),
+      attachments: (messageAttachments.get(id) ?? []).map((item) => structuredClone(toRaw(item))),
       toolChanges: calls.flatMap(({ toolCallId }) => {
         const change = readToolChange(toolCallId)
         return change ? structuredClone(toRaw(change)) : []
@@ -57,10 +54,10 @@ export function snapshotMessages(messages: UIMessage[]): ConversationMessage[] {
 export function restoreMessages(messages: ConversationMessage[]): UIMessage[] {
   return messages.map(({ message, displayText, attachments, toolChanges = [] }) => {
     if (displayText !== undefined) setVisibleMessageText(message.id, displayText)
-    setMessageAttachments(message.id, attachments)
+    messageAttachments.set(message.id, attachments)
     for (const change of toolChanges) setToolChange(change)
     // Nothing runs in a reopened conversation; a reply saved mid-way no longer reads as running.
-    return settleMessage(structuredClone(message), { stopped: false })
+    return settleMessage(structuredClone(message))
   })
 }
 

@@ -4,67 +4,55 @@ import * as v from 'valibot'
 
 import { test, expect } from '#tests/helpers/chat/fixture'
 
-test('mobile conversation menu stays attached to its trigger and inside the viewport', async ({
+test('on a phone the menu of a conversation stays by its button and on the screen', async ({
   configuredChat: chat,
   page
 }) => {
-  await chat.submit('Mobile menu conversation')
-  await expect(chat.assistantMessage()).toBeVisible()
-  await page.setViewportSize({ width: 390, height: 844 })
+  const screen = { width: 390, height: 844 }
+  await chat.ask('Mobile menu conversation')
+  await page.setViewportSize(screen)
   await page.getByTestId('mobile-ribbon-ai').click()
-  const trigger = page.getByRole('button', { name: 'Conversation actions' })
-  await expect(trigger).toBeVisible()
-  const triggerBox = await trigger.boundingBox()
-  await trigger.click()
+  await expect(chat.actions).toBeVisible()
+  const button = await chat.actions.boundingBox()
+  await chat.actions.click()
+
   const menu = page.getByRole('menu')
-  await expect(menu).toBeVisible()
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  const rightEdge = (box: typeof button) => (box ? box.x + box.width : Number.NaN)
   await expect
-    .poll(async () => {
-      const box = await menu.boundingBox()
-      if (!box || !triggerBox) return false
-      return (
-        box.x >= 0 &&
-        box.x + box.width <= 390 &&
-        box.y >= 0 &&
-        box.y + box.height <= 844 &&
-        Math.abs(box.x + box.width - triggerBox.x - triggerBox.width) < 2
-      )
-    })
-    .toBe(true)
+    .poll(async () => Math.abs(rightEdge(await menu.boundingBox()) - rightEdge(button)))
+    .toBeLessThan(2)
 })
 
-test('deleting a conversation asks in a confirmation dialog', async ({
+test('a conversation is deleted for good, once that is confirmed', async ({
   configuredChat: chat,
   page
 }) => {
-  await chat.submit('Conversation to keep')
-  await expect(chat.assistantMessage()).toBeVisible()
-  await page.getByRole('button', { name: 'New chat', exact: true }).first().click()
-  await chat.submit('Conversation to delete')
-  await expect(chat.assistantMessage()).toBeVisible()
-  const actions = page.getByRole('button', { name: 'Conversation actions' })
-
-  await actions.click()
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await chat.ask('Conversation to keep')
+  await chat.newChat()
+  await chat.ask('Conversation to delete')
   const dialog = page.getByRole('alertdialog', { name: 'Delete this conversation for good?' })
-  await expect(dialog).toContainText('You will lose “Conversation to delete” and all its messages')
+  const askToDelete = async () => {
+    await chat.actions.click()
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    await expect(dialog).toContainText(
+      'You will lose “Conversation to delete” and all its messages'
+    )
+  }
+
+  await askToDelete()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()
   await expect(chat.userMessage()).toContainText('Conversation to delete')
 
-  await actions.click()
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await askToDelete()
   await dialog.getByRole('button', { name: 'Delete' }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByTestId('chat-message-user')).toHaveCount(0)
+  await expect(chat.messages('user')).toHaveCount(0)
 
-  // The conversation is gone from storage, not only from the panel.
-  await page.reload()
-  await chat.chatTab.click()
-  await page.getByRole('button', { name: 'Conversation history', exact: true }).click()
-  await page.getByRole('button', { name: 'All documents', exact: true }).click()
-  await expect(page.getByRole('button', { name: /Conversation to keep/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Conversation to delete/ })).toHaveCount(0)
+  await chat.reloadToHistory()
+  await expect(chat.conversation('Conversation to keep')).toBeVisible()
+  await expect(chat.conversation('Conversation to delete')).toHaveCount(0)
 })
 
 const TraceJSON = v.pipe(

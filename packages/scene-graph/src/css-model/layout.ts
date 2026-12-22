@@ -4,12 +4,13 @@ import { layoutSizingInParent } from '../layout-sizing'
 import { stacksFirstOnTop } from '../stacking'
 import { resolveNodeTextDirection } from '../text-direction'
 import type { SceneNode } from '../types'
-import { edgeFromCSS } from './edges'
+import { acrossCell, crossAxis, mainAxis, ownCrossAxis } from './alignment'
 import { pickStyle } from './from-css'
 import { addGridContainer, addGridPlacement } from './grid'
 import { layerTransformFromCSS } from './paint-from-css'
 import {
   type CSSDeclarations,
+  declare,
   type FieldCSS,
   type PropertyFamily,
   firstCSSNumber,
@@ -17,64 +18,6 @@ import {
   laysOutChildren,
   px
 } from './types'
-
-/**
- * Cross-axis alignment of a container's children, or of one child. Auto layout starts children
- * at the start while flexbox stretches them, so start is written out: a child that hugs its
- * content keeps its own size.
- */
-function alignToCSS(
-  value: SceneNode['counterAxisAlign'] | SceneNode['layoutAlignSelf']
-): string | undefined {
-  if (value === 'MIN') return 'flex-start'
-  if (value === 'CENTER') return 'center'
-  if (value === 'MAX') return 'flex-end'
-  if (value === 'STRETCH') return 'stretch'
-  if (value === 'BASELINE') return 'baseline'
-  return undefined
-}
-
-function layoutAlignSelfFromCSS(value: string | undefined): SceneNode['layoutAlignSelf'] {
-  if (value === 'center') return 'CENTER'
-  if (value === 'stretch') return 'STRETCH'
-  if (value === 'baseline') return 'BASELINE'
-  return edgeFromCSS(value) ?? 'AUTO'
-}
-
-/** A grid child's place across its cell. */
-function justifySelfToCSS(value: SceneNode['gridChildHorizontalAlign']): string | undefined {
-  if (value === 'MIN') return 'start'
-  if (value === 'CENTER') return 'center'
-  if (value === 'MAX') return 'end'
-  return undefined
-}
-
-function gridChildAlignFromCSS(value: string | undefined): SceneNode['gridChildHorizontalAlign'] {
-  if (value === 'left') return 'MIN'
-  if (value === 'center') return 'CENTER'
-  if (value === 'right') return 'MAX'
-  return edgeFromCSS(value) ?? 'AUTO'
-}
-
-function justifyContentToCSS(value: SceneNode['primaryAxisAlign']): string | undefined {
-  if (value === 'CENTER') return 'center'
-  if (value === 'MAX') return 'flex-end'
-  if (value === 'SPACE_BETWEEN') return 'space-between'
-  return undefined
-}
-
-function primaryAxisAlignFromCSS(value: string | undefined): SceneNode['primaryAxisAlign'] {
-  if (value === 'center') return 'CENTER'
-  if (value === 'space-between') return 'SPACE_BETWEEN'
-  return edgeFromCSS(value) ?? 'MIN'
-}
-
-function counterAxisAlignFromCSS(value: string | undefined): SceneNode['counterAxisAlign'] {
-  if (value === 'center') return 'CENTER'
-  if (value === 'stretch') return 'STRETCH'
-  if (value === 'baseline') return 'BASELINE'
-  return edgeFromCSS(value) ?? 'MIN'
-}
 
 /** Whether a layer fills its flex parent's main axis, sharing the free space with its peers. */
 function growsAlongParent(node: SceneNode, parent: SceneNode | undefined): boolean {
@@ -141,12 +84,10 @@ export const layoutChild: PropertyFamily = {
     'transform-origin'
   ],
   write(style, node, { parent }) {
-    const alignSelf = alignToCSS(node.layoutAlignSelf)
-    if (alignSelf) style['align-self'] = alignSelf
+    declare(style, { 'align-self': ownCrossAxis.write(node.layoutAlignSelf) })
     if (parent?.layoutMode === 'GRID') {
       addGridPlacement(style, node)
-      const justifySelf = justifySelfToCSS(node.gridChildHorizontalAlign)
-      if (justifySelf) style['justify-self'] = justifySelf
+      declare(style, { 'justify-self': acrossCell.write(node.gridChildHorizontalAlign) })
     } else if (parent && parent.layoutMode !== 'NONE' && node.layoutPositioning !== 'ABSOLUTE') {
       const minimum = parent.layoutMode === 'HORIZONTAL' ? 'min-width' : 'min-height'
       if (!growsAlongParent(node, parent)) style['flex-shrink'] = '0'
@@ -180,10 +121,10 @@ export const layoutChild: PropertyFamily = {
     }
   },
   read(style, node, { projected }) {
-    const alignSelf = layoutAlignSelfFromCSS(pickStyle(style, 'align-self'))
+    const alignSelf = ownCrossAxis.read(pickStyle(style, 'align-self'))
     if (alignSelf !== 'AUTO') node.layoutAlignSelf = alignSelf
 
-    node.gridChildHorizontalAlign = gridChildAlignFromCSS(pickStyle(style, 'justify-self'))
+    node.gridChildHorizontalAlign = acrossCell.read(pickStyle(style, 'justify-self'))
 
     const grow = parseCSSNumber(pickStyle(style, 'flex-grow'))
     if (grow !== null && grow > 0) node.layoutGrow = grow
@@ -229,71 +170,60 @@ export const textDirection: PropertyFamily = {
   }
 }
 
+/** The properties for the space between children, and for the space between the rows of a wrap. */
+function gapProperties({ layoutMode }: SceneNode): [between: string, across: string] {
+  return layoutMode === 'HORIZONTAL' ? ['column-gap', 'row-gap'] : ['row-gap', 'column-gap']
+}
+
 function writeFlexGap(style: CSSDeclarations, node: SceneNode, css: FieldCSS): void {
-  // Figma leaves the spacing between wrapped rows unset when it follows the item spacing.
+  const { itemSpacing } = node
+  // Figma leaves the spacing across unset while it follows the one between children.
   const counterSpacing = Number.isFinite(node.counterAxisSpacing)
     ? node.counterAxisSpacing
-    : node.itemSpacing
-  if (node.itemSpacing <= 0 && counterSpacing <= 0) return
-  const item = css('itemSpacing', px(node.itemSpacing))
-  // Without wrapping there is one line, so the spacing across it does not matter.
-  const sameSpacing =
-    counterSpacing === node.itemSpacing || (counterSpacing <= 0 && node.layoutWrap !== 'WRAP')
-  if (sameSpacing) {
-    style.gap = item
-    return
-  }
-
-  const counter = counterSpacing > 0 ? css('counterAxisSpacing', px(counterSpacing)) : null
-  const [itemGap, counterGap] =
-    node.layoutMode === 'HORIZONTAL'
-      ? (['column-gap', 'row-gap'] as const)
-      : (['row-gap', 'column-gap'] as const)
-  if (node.itemSpacing > 0) style[itemGap] = item
-  if (counter) style[counterGap] = counter
+    : itemSpacing
+  const item = itemSpacing > 0 ? css('itemSpacing', px(itemSpacing)) : undefined
+  const counter = counterSpacing > 0 ? css('counterAxisSpacing', px(counterSpacing)) : undefined
+  // Without a wrap there is a single row, and nothing across it to space out.
+  const single = counterSpacing === itemSpacing || (!counter && node.layoutWrap !== 'WRAP')
+  const [between, across] = gapProperties(node)
+  declare(style, single ? { gap: item } : { [between]: item, [across]: counter })
 }
 
 function readFlexGap(style: CSSDeclarations, node: SceneNode): void {
-  const gap = firstCSSNumber(style, 'gap')
-  const rowGap = firstCSSNumber(style, 'row-gap')
-  const columnGap = firstCSSNumber(style, 'column-gap')
-  const isHorizontal = node.layoutMode === 'HORIZONTAL'
-  const isWrapped = node.layoutWrap === 'WRAP'
-
-  node.itemSpacing = (isHorizontal ? columnGap : rowGap) ?? gap ?? 0
-  node.counterAxisSpacing = (isHorizontal ? rowGap : columnGap) ?? (isWrapped ? (gap ?? 0) : 0)
+  const [between, across] = gapProperties(node)
+  node.itemSpacing = firstCSSNumber(style, between, 'gap') ?? 0
+  const spacingAcross =
+    node.layoutWrap === 'WRAP'
+      ? firstCSSNumber(style, across, 'gap')
+      : firstCSSNumber(style, across)
+  node.counterAxisSpacing = spacingAcross ?? 0
 }
 
-const PADDING_FIELDS = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'] as const
+/** Each padding with the properties that set it, the most specific first. */
+const PADDINGS = [
+  ['paddingTop', 'padding-top', 'padding-block'],
+  ['paddingRight', 'padding-right', 'padding-inline'],
+  ['paddingBottom', 'padding-bottom', 'padding-block'],
+  ['paddingLeft', 'padding-left', 'padding-inline']
+] as const
 
-/** Sides compare by their CSS, so a token and a literal of the same size stay separate. */
+/** The fewest declarations that set the padding. Those of 0 are left out. */
 function writePadding(style: CSSDeclarations, node: SceneNode, css: FieldCSS): void {
-  const [top, right, bottom, left] = PADDING_FIELDS.map((field) => css(field, px(node[field])))
-  const zero = px(0)
-  if ([top, right, bottom, left].every((value) => value === zero)) return
-
-  if (top === right && right === bottom && bottom === left) {
-    style.padding = top
-    return
-  }
-
-  if (top === bottom && right === left) {
-    if (top !== zero) style['padding-block'] = top
-    if (right !== zero) style['padding-inline'] = right
-    return
-  }
-
-  if (top !== zero) style['padding-top'] = top
-  if (right !== zero) style['padding-right'] = right
-  if (bottom !== zero) style['padding-bottom'] = bottom
-  if (left !== zero) style['padding-left'] = left
+  // They are compared as CSS: a variable isn't the same as a number it happens to equal.
+  const sides = PADDINGS.map(([field, side, axis]) => {
+    const value = css(field, px(node[field]))
+    return { side, axis, value: value === px(0) ? undefined : value }
+  })
+  const [top, right, bottom, left] = sides.map(({ value }) => value)
+  if (top !== bottom || left !== right)
+    declare(style, Object.fromEntries(sides.map(({ side, value }) => [side, value])))
+  else if (top === right) declare(style, { padding: top })
+  else declare(style, Object.fromEntries(sides.map(({ axis, value }) => [axis, value])))
 }
 
 function readPadding(style: CSSDeclarations, node: SceneNode): void {
-  node.paddingTop = firstCSSNumber(style, 'padding-top', 'padding-block', 'padding') ?? 0
-  node.paddingRight = firstCSSNumber(style, 'padding-right', 'padding-inline', 'padding') ?? 0
-  node.paddingBottom = firstCSSNumber(style, 'padding-bottom', 'padding-block', 'padding') ?? 0
-  node.paddingLeft = firstCSSNumber(style, 'padding-left', 'padding-inline', 'padding') ?? 0
+  for (const [field, side, axis] of PADDINGS)
+    node[field] = firstCSSNumber(style, side, axis, 'padding') ?? 0
 }
 
 /** Auto layout is flexbox, grid layout is CSS grid; either way padding insets the children. */
@@ -340,13 +270,12 @@ export const container: PropertyFamily = {
     if (node.layoutMode === 'NONE') return
     if (node.layoutMode === 'GRID') addGridContainer(style, node, css)
     else {
-      style.display = 'flex'
-      // Row is the flexbox default.
-      if (node.layoutMode === 'VERTICAL') style['flex-direction'] = 'column'
-      const justifyContent = justifyContentToCSS(node.primaryAxisAlign)
-      const alignItems = alignToCSS(node.counterAxisAlign)
-      if (justifyContent) style['justify-content'] = justifyContent
-      if (alignItems) style['align-items'] = alignItems
+      declare(style, {
+        display: 'flex',
+        'flex-direction': node.layoutMode === 'VERTICAL' ? 'column' : undefined,
+        'justify-content': mainAxis.write(node.primaryAxisAlign),
+        'align-items': crossAxis.write(node.counterAxisAlign)
+      })
       if (node.layoutWrap === 'WRAP') {
         style['flex-wrap'] = 'wrap'
         // Figma packs wrapped rows at the start; flexbox would spread them over a taller box.
@@ -362,8 +291,8 @@ export const container: PropertyFamily = {
     const display = pickStyle(style, 'display')
     if (display !== 'flex' && display !== 'inline-flex') return
     node.layoutMode = pickStyle(style, 'flex-direction') === 'column' ? 'VERTICAL' : 'HORIZONTAL'
-    node.primaryAxisAlign = primaryAxisAlignFromCSS(pickStyle(style, 'justify-content'))
-    node.counterAxisAlign = counterAxisAlignFromCSS(pickStyle(style, 'align-items'))
+    node.primaryAxisAlign = mainAxis.read(pickStyle(style, 'justify-content'))
+    node.counterAxisAlign = crossAxis.read(pickStyle(style, 'align-items'))
     node.layoutWrap = pickStyle(style, 'flex-wrap') === 'wrap' ? 'WRAP' : 'NO_WRAP'
     node.counterAxisAlignContent =
       pickStyle(style, 'align-content') === 'space-between' ? 'SPACE_BETWEEN' : 'AUTO'

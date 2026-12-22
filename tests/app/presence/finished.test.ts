@@ -6,7 +6,13 @@ import { SceneGraph } from '@kalka/scene-graph'
 
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { recordLayerActivity } from '@/app/presence/activity'
-import { clearFinishedWork, finishedWork, markReviewed } from '@/app/presence/finished'
+import {
+  agentWorkEnded,
+  agentWorkResumed,
+  clearFinishedWork,
+  finishedWork,
+  markReviewed
+} from '@/app/presence/finished'
 import { addAgent } from '@/app/presence/registry'
 
 let store: EditorStore
@@ -30,17 +36,18 @@ function screen(name: string) {
 }
 
 describe('work agents finished', () => {
-  test('an agent coming to rest leaves the screens it wrote to review', () => {
+  test('an agent whose work ends leaves the screens it wrote to review', () => {
     const work = finishedWork(store)
     const fern = addAgent(store, 'chat')
     const before = screen('Before')
-    recordLayerActivity(store, fern, 'write', [before.frame.id], Date.now() - 1000)
+    recordLayerActivity(store, fern, 'write', [before.frame.id])
+    agentWorkEnded(store, fern)
+    clearFinishedWork(store)
 
-    fern.update({ status: 'thinking' })
     const pricing = screen('Pricing')
     const about = screen('About')
     recordLayerActivity(store, fern, 'write', [pricing.heading.id, about.frame.id])
-    fern.update({ status: 'idle' })
+    agentWorkEnded(store, fern)
 
     expect(work.value).toHaveLength(1)
     expect(work.value[0]).toMatchObject({
@@ -54,9 +61,7 @@ describe('work agents finished', () => {
   test('a reply that wrote nothing leaves nothing to review', () => {
     const work = finishedWork(store)
     const fern = addAgent(store, 'mcp')
-    fern.update({ status: 'thinking' })
-    fern.update({ status: 'editing' })
-    fern.update({ status: 'idle' })
+    agentWorkEnded(store, fern)
     expect(work.value).toEqual([])
   })
 
@@ -67,12 +72,10 @@ describe('work agents finished', () => {
     const home = screen('Home')
     const pricing = screen('Pricing')
 
-    fern.update({ status: 'thinking' })
     recordLayerActivity(store, fern, 'write', [home.frame.id, pricing.frame.id])
-    fern.update({ status: 'idle' })
-    ash.update({ status: 'thinking' })
+    agentWorkEnded(store, fern)
     recordLayerActivity(store, ash, 'write', [pricing.heading.id])
-    ash.update({ status: 'idle' })
+    agentWorkEnded(store, ash)
 
     expect(work.value.map((entry) => [entry.agentName, entry.nodeIds])).toEqual([
       [fern.name, [home.frame.id]],
@@ -89,11 +92,32 @@ describe('work agents finished', () => {
   test('everything can be dismissed at once', () => {
     const work = finishedWork(store)
     const fern = addAgent(store, 'chat')
-    fern.update({ status: 'thinking' })
     recordLayerActivity(store, fern, 'write', [screen('Home').frame.id])
-    fern.update({ status: 'idle' })
+    agentWorkEnded(store, fern)
     expect(work.value).toHaveLength(1)
     clearFinishedWork(store)
     expect(work.value).toEqual([])
+  })
+
+  test('an agent only at rest has finished nothing', () => {
+    const work = finishedWork(store)
+    const fern = addAgent(store, 'mcp')
+    fern.update({ status: 'editing' })
+    recordLayerActivity(store, fern, 'write', [screen('Home').frame.id])
+    fern.update({ status: 'idle' })
+    expect(work.value).toEqual([])
+  })
+
+  test('an agent that goes on takes back what it finished, and ends with all of it', () => {
+    const work = finishedWork(store)
+    const fern = addAgent(store, 'mcp')
+    const [home, pricing] = [screen('Home'), screen('Pricing')]
+    recordLayerActivity(store, fern, 'write', [home.frame.id])
+    agentWorkEnded(store, fern)
+    agentWorkResumed(store, fern)
+    expect(work.value).toEqual([])
+    recordLayerActivity(store, fern, 'write', [pricing.frame.id])
+    agentWorkEnded(store, fern)
+    expect(work.value.map(({ nodeIds }) => nodeIds)).toEqual([[home.frame.id, pricing.frame.id]])
   })
 })

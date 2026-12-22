@@ -41,7 +41,7 @@ test('an unsaved document is a draft in Recent, open or after a reload', async (
   })
   await expect(recovery).toBeVisible()
   await recovery.getByRole('button', { name: 'Close', exact: true }).click()
-  await page.getByRole('button', { name: 'Dashboard', exact: true }).click()
+  await page.getByTestId('tabbar-home').click()
   await expect(home.getByTestId('home-draft')).toHaveCount(2)
   await expect(
     home.getByTestId('home-draft').filter({ hasText: 'Untitled copy' }).locator('img')
@@ -57,7 +57,7 @@ test('an unsaved document is a draft in Recent, open or after a reload', async (
   await expect(tab.getByRole('img', { name: 'Unsaved changes' })).toHaveCount(0)
   await tab.getByTestId('tabbar-close').click()
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Dashboard', exact: true }).click()
+  await page.getByTestId('tabbar-home').click()
   await expect(home.getByTestId('home-draft')).toHaveCount(2)
 
   await context.close()
@@ -83,7 +83,7 @@ test('a kept draft is deleted from its menu, and Undo brings it back', async ({
     name: 'Recover unsaved work'
   })
   await recovery.getByRole('button', { name: 'Close', exact: true }).click()
-  await page.getByRole('button', { name: 'Dashboard', exact: true }).click()
+  await page.getByTestId('tabbar-home').click()
 
   const home = page.getByTestId('recent-files-home')
   const draft = home.getByTestId('home-draft')

@@ -45,7 +45,7 @@ test('the image fill picker is named in the chosen language', async ({ page }) =
   await page.getByTestId('fill-picker-tab-image').click()
   const picker = page.locator('[data-picker-content]')
   await expect(picker.getByTestId('fill-picker-choose-image')).toHaveText(effects.chooseImage)
-  await picker.getByRole('combobox').click()
+  await picker.getByRole('combobox').last().click()
   for (const key of ['imageFill', 'imageFit', 'imageCrop', 'imageTile'])
     await expect(page.getByRole('option', { name: effects[key], exact: true })).toBeVisible()
 })

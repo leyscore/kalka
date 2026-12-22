@@ -23,10 +23,7 @@ test('someone without files starts from Home and finds it again beside their doc
   await page.goto('/?recent-files')
   const documents = new OpenDocuments(page)
   await expect(documents.home).toContainText('You haven’t opened a file yet')
-  await expect(page.getByRole('button', { name: 'Dashboard' })).toHaveAttribute(
-    'aria-current',
-    'page'
-  )
+  await expect(page.getByTestId('tabbar-home')).toHaveAttribute('aria-current', 'page')
   await expect(documents.all).toHaveCount(0)
 
   await page.getByTestId('home-new-document').click()

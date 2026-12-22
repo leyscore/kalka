@@ -1,16 +1,17 @@
+import { clamp } from 'es-toolkit/math'
+
 /**
- * Bounds for export scale multipliers. A huge multiplier would allocate an
- * enormous canvas and crash the renderer, so clamp at every boundary the value
- * can enter from: the UI (edits) and the file format (imported/plugin .fig data).
+ * How far an export can shrink or grow a layer. Past these, the canvas it is drawn on takes more
+ * memory than there is, so a scale is held to them wherever it comes in: from a field or a file.
  */
 export const MIN_EXPORT_SCALE = 0.01
 export const MAX_EXPORT_SCALE = 1024
 
 export function clampExportScale(scale: number): number {
-  return Math.min(MAX_EXPORT_SCALE, Math.max(MIN_EXPORT_SCALE, scale))
+  return clamp(scale, MIN_EXPORT_SCALE, MAX_EXPORT_SCALE)
 }
 
-/** Accept a scale only if it is finite and within bounds (no silent clamping). */
+/** Whether a scale can be used as it is; a script that asks for another one is told so. */
 export function isValidExportScale(scale: number): boolean {
-  return Number.isFinite(scale) && scale >= MIN_EXPORT_SCALE && scale <= MAX_EXPORT_SCALE
+  return clampExportScale(scale) === scale
 }

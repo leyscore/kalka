@@ -1,32 +1,24 @@
 import { expect, test } from '#tests/helpers/chat/fixture'
 
-test('⌘J opens and closes the agent', async ({ chat }) => {
+test('⌘J opens and closes the agent', async ({ chat, page }) => {
   await chat.chatTab.waitFor()
-  await chat.page.keyboard.press('Meta+j')
-  await expect(chat.chatTab).toHaveAttribute('data-state', 'active')
-  await chat.page.keyboard.press('Meta+j')
-  await expect(chat.chatTab).toHaveAttribute('data-state', 'inactive')
+  for (const state of ['active', 'inactive']) {
+    await page.keyboard.press('Meta+j')
+    await expect(chat.chatTab).toHaveAttribute('data-state', state)
+  }
 })
 
-test('AI tab directs provider setup to unified settings', async ({ chat }) => {
+test('without a model the chat leads to Settings, and is ready on the way back', async ({
+  chat,
+  page
+}) => {
   await chat.chatTab.click()
-  await expect(chat.page.getByText('To chat, connect an AI provider first.')).toBeVisible()
-  await expect(chat.page.getByTestId('provider-setup-open-settings')).toBeVisible()
+  await expect(page.getByText('To chat, connect an AI provider first.')).toBeVisible()
+  await expect(page.getByTestId('provider-setup-open-settings')).toBeVisible()
   await expect(chat.apiKeyInput).toBeHidden()
-})
 
-test('saving an API key in Settings opens the chat interface', async ({ chat }) => {
-  await chat.chatTab.click()
-  await chat.page.getByTestId('provider-setup-open-settings').click()
-  await expect(chat.page.getByTestId('app-settings')).toBeVisible()
-  await chat.page.locator('[data-model-id]').first().click()
-  await chat.page.getByTestId('settings-model-provider').click()
-  await chat.page.getByRole('option', { name: 'OpenRouter' }).click()
-  await chat.page.getByLabel('Name').fill('Claude Sonnet')
-  await chat.apiKeyInput.fill('sk-or-test-key-12345')
-  await chat.page.getByRole('button', { name: 'Save model' }).click()
-  await chat.page.getByTestId('app-settings-back').click()
-
-  await expect(chat.input).toBeVisible()
-  await expect(chat.page.getByText('Say what to design, or what to change.')).toBeVisible()
+  await chat.configureOpenRouter('sk-or-test-key-12345')
+  await expect(page.locator('[data-slot="chat-ideas"]')).toContainText(
+    'What do you want to create?'
+  )
 })

@@ -1,15 +1,20 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+
 import { useI18n, type useAppearance } from '@kalka/vue'
 
 import NumberField from '@/components/inputs/NumberField.vue'
-import LayerNumberField from '@/components/properties/fields/LayerNumberField.vue'
 import VariableNumberField from '@/components/properties/VariableNumberField.vue'
-import IconButton from '@/components/ui/button/IconButton.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
+import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 
-/** The radius of the selection's corners, as one number or one by one, and their smoothing. */
-const { appearance } = defineProps<{ appearance: ReturnType<typeof useAppearance> }>()
+/**
+ * What the radius's button opens under it: the corners one by one, and their smoothing. A layer
+ * whose corners are smoothed shows that without being asked.
+ */
+const { appearance } = defineProps<{
+  appearance: ReturnType<typeof useAppearance>
+}>()
 const { panels } = useI18n()
 
 const CORNERS = [
@@ -18,37 +23,25 @@ const CORNERS = [
   { path: 'bottomLeftRadius', label: 'BL' },
   { path: 'bottomRightRadius', label: 'BR' }
 ] as const
+
+const selection = computed(() => appearance.nodes.value.map(({ id }) => id).join(','))
+const smooths = computed(
+  () =>
+    appearance.showIndependentCorners.value ||
+    appearance.independentCorners.value !== false ||
+    appearance.cornerSmoothingPercent.value !== 0
+)
+/** Stays while the same layers are selected, so a drag down to zero does not take the field away. */
+const smoothing = ref(smooths.value)
+watch([selection, smooths], ([layers, now], [before]) => {
+  smoothing.value = now || (layers === before && smoothing.value)
+})
 </script>
 
 <template>
-  <PanelGrid v-if="!appearance.showIndependentCorners.value" class="mt-1.5" :columns="2">
-    <PanelFieldGroup :label="panels.radius">
-      <LayerNumberField
-        path="cornerRadius"
-        :paths="appearance.cornerRadiusBindingPaths.value"
-        :node-id="appearance.isMulti.value ? undefined : appearance.node.value?.id"
-        :label="panels.radius"
-        :model-value="appearance.cornerRadiusValue.value"
-        :min="0"
-        @update:model-value="appearance.updateUniformRadius"
-        @commit="appearance.commitUniformRadius"
-      >
-        <template #icon><icon-hugeicons-square-round-corner class="size-3" /></template>
-      </LayerNumberField>
-    </PanelFieldGroup>
-    <div class="flex h-6 items-center justify-end">
-      <IconButton
-        size="xs"
-        :label="panels.independentCornerRadii"
-        @click="appearance.toggleIndependentCorners"
-      >
-        <icon-hugeicons-square-round-corner class="size-3" />
-      </IconButton>
-    </div>
-  </PanelGrid>
   <PanelGrid
-    v-else-if="appearance.node.value"
-    class="mt-1.5 [&>[data-slot=actions]]:self-start"
+    v-if="appearance.showIndependentCorners.value && appearance.node.value"
+    class="mt-1.5"
     :columns="2"
     data-corner-grid
   >
@@ -63,20 +56,10 @@ const CORNERS = [
       @update:model-value="appearance.updateCornerProp(path, $event)"
       @commit="(radius, before) => appearance.commitCornerProp(path, radius, before)"
     />
-    <template #actions>
-      <IconButton
-        active
-        size="xs"
-        :label="panels.independentCornerRadii"
-        @click="appearance.toggleIndependentCorners"
-      >
-        <icon-hugeicons-square-round-corner class="size-3" />
-      </IconButton>
-    </template>
   </PanelGrid>
 
-  <PanelGrid class="mt-1.5" :columns="2">
-    <PanelFieldGroup :label="panels.cornerSmoothing">
+  <PanelGrid v-if="smoothing" class="mt-1.5" :columns="2">
+    <Tip :label="panels.cornerSmoothing">
       <NumberField
         data-property="corner-smoothing"
         suffix="%"
@@ -92,6 +75,6 @@ const CORNERS = [
       >
         <template #icon><icon-hugeicons-squircle class="size-3" /></template>
       </NumberField>
-    </PanelFieldGroup>
+    </Tip>
   </PanelGrid>
 </template>

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '#tests/helpers/chat/fixture'
 
 async function openHomePrompt(page: Page) {
-  await page.getByTestId('tabbar-dashboard').click()
+  await page.getByTestId('tabbar-home').click()
   const home = page.getByTestId('recent-files-home')
   await expect(home).toBeVisible()
   return {
@@ -51,10 +51,10 @@ test('the request takes the keyboard, and its versions go with it', async ({
   const { home, prompt } = await openHomePrompt(chat.page)
   await expect(prompt).toBeFocused()
 
-  await home.getByTestId('chat-versions-selector').click()
-  await expect(chat.page.getByTestId('chat-versions-states')).toHaveCount(0)
-  await chat.page.getByTestId('chat-versions-2').click()
-  await expect(home.getByTestId('chat-versions-selector')).toContainText('2 versions')
+  await home.getByTestId('chat-options-trigger').click()
+  const options = chat.page.getByTestId('chat-options')
+  await options.getByRole('button', { name: '2', exact: true }).click()
+  await expect(prompt).toHaveAttribute('placeholder', /2 versions/)
 })
 
 test('a link alone offers three things to do with it', async ({ configuredChat: chat }) => {
@@ -79,7 +79,7 @@ test('a link alone offers three things to do with it', async ({ configuredChat: 
   await expect(page.locator('[data-slot="tab-item"]').filter({ hasText: 'studio' })).toBeVisible()
 
   // The link is used up: Home asks its question again.
-  await page.getByTestId('tabbar-dashboard').click()
+  await page.getByTestId('tabbar-home').click()
   await expect(prompt).toHaveValue('')
 })
 
@@ -90,7 +90,7 @@ test('a request half written waits on Home while a design is open', async ({
   await prompt.fill('A landing page for a')
   await chat.page.getByTestId('tabbar-tab').first().click()
   await expect(prompt).toHaveCount(0)
-  await chat.page.getByTestId('tabbar-dashboard').click()
+  await chat.page.getByTestId('tabbar-home').click()
   await expect(prompt).toHaveValue('A landing page for a')
 })
 
@@ -118,4 +118,22 @@ test('a link that does not open says why beside the choices', async ({ chat }) =
   await expect(home.getByRole('alert')).toContainText('404')
   await prompt.fill('https://studio.example.test/other')
   await expect(home.getByRole('alert')).toHaveCount(0)
+})
+
+test('the prompt keeps its quiet border when clicked, and shows it when reached with Tab', async ({
+  chat
+}) => {
+  const { prompt } = await openHomePrompt(chat.page)
+  const box = chat.page.locator('[data-slot="home-prompt"] [data-slot="input-group"]').first()
+  const border = () => box.evaluate((element) => getComputedStyle(element).borderTopColor)
+
+  await prompt.blur()
+  const quiet = await border()
+  await prompt.click()
+  expect(await border()).toBe(quiet)
+
+  await chat.page.keyboard.press('Shift+Tab')
+  await chat.page.keyboard.press('Tab')
+  await expect(prompt).toBeFocused()
+  expect(await border()).not.toBe(quiet)
 })

@@ -1,4 +1,6 @@
-import { boundedImageScale, IMAGE_ATTACHMENT_MAX_EDGE } from '@/app/ai/attachment/image/scale'
+import type { Size } from '@kalka/scene-graph/primitives'
+
+import { IMAGE_ATTACHMENT_MAX_EDGE, shrinkingScale } from '@/app/ai/attachment/image/scale'
 import {
   isImageAttachmentMediaType,
   type ImageAttachmentMediaType,
@@ -63,23 +65,23 @@ async function withImage<T>(blob: Blob, use: (image: HTMLImageElement) => Promis
 /** Draws a picture at `scale` and encodes it. */
 async function redraw(
   image: HTMLImageElement,
-  source: { width: number; height: number },
+  { width, height }: Size,
   scale: number,
   mediaType: ImageAttachmentMediaType
-) {
-  const canvas = document.createElement('canvas')
-  const width = Math.max(1, Math.round(source.width * scale))
-  const height = Math.max(1, Math.round(source.height * scale))
-  canvas.width = width
-  canvas.height = height
+): Promise<Blob> {
+  const pixels = (length: number) => Math.max(1, Math.round(length * scale))
+  const canvas = Object.assign(document.createElement('canvas'), {
+    width: pixels(width),
+    height: pixels(height)
+  })
   const context = canvas.getContext('2d')
   if (!context) throw new Error(FAILED)
-  context.drawImage(image, 0, 0, width, height)
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
   const blob = await new Promise<Blob | null>((resolve) => {
     canvas.toBlob(resolve, mediaType, mediaType === 'image/png' ? undefined : 0.88)
   })
   if (!blob) throw new Error(FAILED)
-  return { blob, width, height }
+  return blob
 }
 
 /**
@@ -95,7 +97,7 @@ export function rasterizeSVGAttachment(
     const width = image.naturalWidth || SVG_FALLBACK_EDGE
     const height = image.naturalHeight || SVG_FALLBACK_EDGE
     const scale = maxEdge / Math.max(width, height)
-    const { blob } = await redraw(image, { width, height }, scale, 'image/png')
+    const blob = await redraw(image, { width, height }, scale, 'image/png')
     return new File([blob], `${file.name.replace(/\.svg$/i, '')}.png`, { type: 'image/png' })
   })
 }
@@ -109,15 +111,12 @@ export async function prepareImageAttachment(
   const mediaType = file.type
   if (refusal || !isImageAttachmentMediaType(mediaType)) throw new Error(refusal ?? UNSUPPORTED)
   return withImage(file, async (image) => {
-    const { naturalWidth: originalWidth, naturalHeight: originalHeight } = image
-    if (originalWidth * originalHeight > MAX_PIXELS) {
-      throw new Error('Image dimensions are too large.')
-    }
-    const scale = boundedImageScale(originalWidth, originalHeight, maxEdge)
+    const { naturalWidth: width, naturalHeight: height } = image
+    if (width * height > MAX_PIXELS) throw new Error('Image dimensions are too large.')
+    const scale = shrinkingScale({ width, height }, maxEdge)
     if (scale === 0) throw new Error('Image has invalid dimensions.')
-    const source = { width: originalWidth, height: originalHeight }
-    const drawn = await redraw(image, source, scale, mediaType)
-    const data = new Uint8Array(await drawn.blob.arrayBuffer())
-    return { ...drawn, data, mediaType, originalWidth, originalHeight }
+    const blob = await redraw(image, { width, height }, scale, mediaType)
+    const data = new Uint8Array(await blob.arrayBuffer())
+    return { mediaType, blob, data, originalSize: { x: width, y: height } }
   })
 }

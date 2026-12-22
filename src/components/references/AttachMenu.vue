@@ -20,6 +20,10 @@ const { disabled = false, full = false } = defineProps<{
   full?: boolean
 }>()
 const emit = defineEmits<{ image: []; site: [address: string] }>()
+defineSlots<{
+  /** What a message can carry only from an open document, as rows like the others. */
+  canvas?(row: { choice: string; icon: string; close: () => void }): unknown
+}>()
 const open = defineModel<boolean>('open', { default: false })
 
 const t = useAIMessages()
@@ -58,7 +62,7 @@ function addSite() {
   <PopoverRoot v-model:open="open">
     <PopoverTrigger as-child>
       <IconButton size="sm" data-test-id="chat-attach" :label="t.attach" :disabled="disabled">
-        <icon-hugeicons-image-plus :class="ui.trigger()" />
+        <icon-hugeicons-plus :class="ui.trigger()" />
       </IconButton>
     </PopoverTrigger>
     <PopoverPortal>
@@ -93,6 +97,7 @@ function addSite() {
           <icon-hugeicons-link-01 :class="ui.icon()" aria-hidden="true" />
           {{ t.attachSite }}
         </button>
+        <slot name="canvas" :choice="ui.choice()" :icon="ui.icon()" :close="() => (open = false)" />
         <div :class="ui.line()" role="separator" />
         <p :class="ui.heading()">{{ t.attachLibraries }}</p>
         <LibraryList :libraries="libraries" place="menu" @connect="connect" @turn="turn" />

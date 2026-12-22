@@ -77,7 +77,7 @@ test('an MCP connection keeps its token to itself until it is deleted', async ({
     'Delete this MCP connection along with its bearer token?'
   )
   await settings.question.getByRole('button', { name: 'Delete connection' }).click()
-  await expect(settings.window).toContainText('You have no external MCP connection yet')
+  await expect(settings.window).toContainText('No service added yet')
 })
 
 test('the tools offered to other apps are found by name, turned off and restored', async ({

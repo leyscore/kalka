@@ -1,39 +1,32 @@
 import type { SceneGraph } from '../index'
-import type { GraphTransferPlan } from './apply'
-import { semanticTransferReferences } from './nodes'
+import { variableValueReferences } from '../variables/unsupported'
+import { takeOut } from './apply'
+import { referencedIds } from './layers'
+import type { GraphTransferPlan } from './plan'
 
-/** Refuse to remove transferred content that has acquired external dependents. */
+/**
+ * Undoes a transfer, unless something else in the document has come to need what it brought. Its
+ * images stay, since other layers can show them.
+ */
 export function removeGraphTransfer(graph: SceneGraph, plan: GraphTransferPlan): void {
-  const nodes = new Set(plan.nodes.map((node) => node.id))
-  const variables = new Set(plan.variables.map((variable) => variable.id))
-  const collections = new Set(plan.collections.map((collection) => collection.id))
-  const referencesOwned = (value: unknown): boolean => {
-    if (typeof value === 'string')
-      return nodes.has(value) || variables.has(value) || collections.has(value)
-    if (!value || typeof value !== 'object' || ArrayBuffer.isView(value)) return false
-    if (value instanceof Map)
-      return [...value].some(([key, item]) => referencesOwned(key) || referencesOwned(item))
-    return Object.values(value).some(referencesOwned)
-  }
-  for (const node of graph.getAllNodes()) {
-    if (nodes.has(node.id)) {
-      if (node.childIds.some((id) => !nodes.has(id)))
+  const layers = new Set(plan.nodes.map(({ id }) => id))
+  const variables = new Set(plan.variables.map(({ id }) => id))
+  const brought = new Set([...layers, ...variables, ...plan.collections.map(({ id }) => id)])
+
+  graph.forEachNode((layer) => {
+    if (layers.has(layer.id)) {
+      if (layer.childIds.some((id) => !layers.has(id)))
         throw new Error('Transferred node has non-owned children')
-      continue
+      return
     }
-    if (semanticTransferReferences(node).some(referencesOwned))
-      throw new Error(`Transferred content is referenced by ${node.id}`)
-  }
-  for (const variable of graph.variables.values()) {
-    if (!variables.has(variable.id) && referencesOwned(variable.valuesByMode))
+    for (const id of referencedIds(layer))
+      if (brought.has(id)) throw new Error(`Transferred content is referenced by ${layer.id}`)
+  })
+  for (const { id, valuesByMode } of graph.variables.values()) {
+    if (variables.has(id)) continue
+    const aliases = Object.values(valuesByMode).flatMap(variableValueReferences)
+    if (aliases.some((alias) => brought.has(alias)))
       throw new Error('Transferred variable has external aliases')
   }
-  graph.withBufferedEvents(() => {
-    for (const node of plan.nodes.toReversed()) graph.deleteNode(node.id)
-    for (const id of variables) graph.variables.delete(id)
-    for (const id of collections) {
-      graph.variableCollections.delete(id)
-      graph.activeMode.delete(id)
-    }
-  })
+  graph.withBufferedEvents(() => takeOut(graph, plan))
 }

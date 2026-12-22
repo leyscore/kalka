@@ -1,132 +1,133 @@
-import type { LayoutGrid, SceneNode } from './types'
+import { clamp } from 'es-toolkit/math'
 
+import type { Size } from './primitives'
+import type { LayoutGrid } from './types'
+
+/** One edge of a layout guide, across the whole frame. */
 export interface LayoutGuideLine {
   axis: 'x' | 'y'
   position: number
 }
 
-const MAX_LAYOUT_GUIDE_LINES = 10_000
-
-/** Figma's Auto count, as its archive stores it: as many sections as fit. */
-export const AUTO_LAYOUT_GRID_COUNT = 2_147_483_647
-
-/** Whether a guide's count is Auto: the archive's value, or the plugin API's `Infinity` or `null`. */
-export function isAutoGridCount(count: number | null | undefined): boolean {
-  return count === null || count === Infinity || (count ?? 0) >= AUTO_LAYOUT_GRID_COUNT
-}
-
-/**
- * A guide's count, set in Figma's plugin shape (`count`) or read from a file (`numSections`); an
- * edit's `count` wins over the count the file had. Auto is {@link AUTO_LAYOUT_GRID_COUNT}.
- */
-export function layoutGridCount(grid: LayoutGrid): number {
-  const count = grid.count === undefined ? grid.numSections : grid.count
-  return isAutoGridCount(count) ? AUTO_LAYOUT_GRID_COUNT : (count ?? 1)
-}
-
-function pattern(grid: LayoutGrid): 'COLUMNS' | 'ROWS' | 'GRID' {
-  if (grid.pattern === 'GRID' || grid.pattern === 'ROWS') return grid.pattern
-  if (grid.axis === 'Y') return 'ROWS'
-  return 'COLUMNS'
-}
-
-function alignment(grid: LayoutGrid): 'MIN' | 'CENTER' | 'MAX' | 'STRETCH' {
-  const value = grid.alignment ?? grid.type
-  if (value === 'CENTER' || value === 'MAX' || value === 'STRETCH') return value
-  return 'MIN'
-}
-
-/**
- * How many sections a guide draws. Auto fits as many fixed sections as the frame holds, counting
- * the offset once from the aligned edge, as Figma desktop 126 draws them.
- */
-function sectionCount(nodeSize: number, grid: LayoutGrid): number {
-  const value = layoutGridCount(grid)
-  if (value === AUTO_LAYOUT_GRID_COUNT) {
-    const size = grid.sectionSize ?? 0
-    if (alignment(grid) === 'STRETCH' || size <= 0) return 0
-    const gutter = grid.gutterSize ?? 0
-    const offset = alignment(grid) === 'CENTER' ? 0 : (grid.offset ?? 0)
-    return Math.min(
-      MAX_LAYOUT_GUIDE_LINES,
-      Math.max(0, Math.floor((nodeSize - offset + gutter) / (size + gutter)))
-    )
-  }
-  if (!Number.isFinite(value)) return 0
-  return Math.min(MAX_LAYOUT_GUIDE_LINES, Math.max(0, Math.floor(value)))
-}
-
-function sectionSize(nodeSize: number, grid: LayoutGrid, count: number): number {
-  const fixed = grid.sectionSize ?? 0
-  if (alignment(grid) !== 'STRETCH') return fixed
-  const gutter = grid.gutterSize ?? 0
-  const offset = grid.offset ?? 0
-  return (nodeSize - offset * 2 - Math.max(0, count - 1) * gutter) / count
-}
-
-function start(nodeSize: number, grid: LayoutGrid, size: number, count: number): number {
-  const gutter = grid.gutterSize ?? 0
-  const offset = grid.offset ?? 0
-  const span = count * size + Math.max(0, count - 1) * gutter
-  if (alignment(grid) === 'CENTER') return (nodeSize - span) / 2 + offset
-  if (alignment(grid) === 'MAX') return nodeSize - span - offset
-  return offset
-}
-
+/** One column or row of a layout guide. */
 export interface LayoutGuideSection {
   axis: 'x' | 'y'
   start: number
   end: number
 }
 
-export function layoutGuideSections(
-  node: Pick<SceneNode, 'width' | 'height'>,
-  grid: LayoutGrid
-): LayoutGuideSection[] {
-  if (grid.visible === false || pattern(grid) === 'GRID') return []
-  const axis = pattern(grid) === 'ROWS' ? 'y' : 'x'
-  const nodeSize = axis === 'x' ? node.width : node.height
-  const count = sectionCount(nodeSize, grid)
-  const size = sectionSize(nodeSize, grid, count)
-  if (count <= 0 || size <= 0) return []
-  const first = start(nodeSize, grid, size, count)
-  const step = size + (grid.gutterSize ?? 0)
-  return Array.from({ length: count }, (_, index) => {
-    const sectionStart = first + index * step
-    return { axis, start: sectionStart, end: sectionStart + size }
-  })
+/** Past this many a guide is a solid block, and drawing it takes forever. */
+const MOST_LINES = 10_000
+
+/** The count that stands for Auto in a `.fig` file: as many sections as the frame has room for. */
+export const AUTO_LAYOUT_GRID_COUNT = 2_147_483_647
+
+/** Whether a count is Auto, which the plugin API writes `Infinity`, or `null` once in JSON. */
+export function isAutoGridCount(count: number | null | undefined): boolean {
+  return count === null || (count !== undefined && count >= AUTO_LAYOUT_GRID_COUNT)
 }
 
-export function layoutGuideLines(node: Pick<SceneNode, 'width' | 'height'>, grid: LayoutGrid) {
-  if (grid.visible === false) return []
-  const gridPattern = pattern(grid)
-  const lines: LayoutGuideLine[] = []
-  if (gridPattern === 'GRID') {
-    const size = grid.sectionSize ?? 0
-    if (size <= 0) return lines
-    for (
-      let index = 0, x = grid.offset ?? 0;
-      x <= node.width && index < MAX_LAYOUT_GUIDE_LINES;
-      index++, x += size
-    ) {
-      lines.push({ axis: 'x', position: x })
-    }
-    for (
-      let index = 0, y = grid.offset ?? 0;
-      y <= node.height && index < MAX_LAYOUT_GUIDE_LINES;
-      index++, y += size
-    ) {
-      lines.push({ axis: 'y', position: y })
-    }
-    return lines
+/**
+ * How many sections a guide asks for, with Auto as {@link AUTO_LAYOUT_GRID_COUNT}. An edit writes
+ * `count`, which wins over the `numSections` that came with the file.
+ */
+export function layoutGridCount({ count, numSections }: LayoutGrid): number {
+  const asked = count === undefined ? numSections : count
+  return isAutoGridCount(asked) ? AUTO_LAYOUT_GRID_COUNT : (asked ?? 1)
+}
+
+/** What a guide draws. Files say so with an axis where the plugin API has a pattern. */
+function patternOf({ pattern, axis }: LayoutGrid): 'COLUMNS' | 'ROWS' | 'GRID' {
+  if (pattern === 'GRID' || pattern === 'ROWS') return pattern
+  return axis === 'Y' ? 'ROWS' : 'COLUMNS'
+}
+
+/** The columns or rows of a guide along `length`, before any is drawn. */
+class Sections {
+  private readonly gutter: number
+  private readonly offset: number
+  private readonly alignment: string | undefined
+  readonly count: number
+  readonly size: number
+
+  constructor(
+    private readonly length: number,
+    private readonly grid: LayoutGrid
+  ) {
+    this.gutter = grid.gutterSize ?? 0
+    this.offset = grid.offset ?? 0
+    this.alignment = grid.alignment ?? grid.type
+    this.count = this.countSections()
+    // Stretched sections share what the margins and gutters leave them.
+    this.size =
+      this.alignment === 'STRETCH'
+        ? (length - this.offset * 2 - this.gutters) / this.count
+        : (grid.sectionSize ?? 0)
   }
 
-  const sections = layoutGuideSections(node, grid)
-  for (const section of sections) {
-    lines.push(
-      { axis: section.axis, position: section.start },
-      { axis: section.axis, position: section.end }
-    )
+  private countSections(): number {
+    const asked = layoutGridCount(this.grid)
+    const count = asked === AUTO_LAYOUT_GRID_COUNT ? this.fittingCount() : asked
+    return Number.isFinite(count) ? clamp(Math.floor(count), 0, MOST_LINES) : 0
   }
-  return lines
+
+  /** Figma takes the offset off the side that sections start from, and none when centered. */
+  private fittingCount(): number {
+    const size = this.grid.sectionSize ?? 0
+    if (this.alignment === 'STRETCH' || size <= 0) return 0
+    const room = this.alignment === 'CENTER' ? this.length : this.length - this.offset
+    return (room + this.gutter) / (size + this.gutter)
+  }
+
+  private get gutters(): number {
+    return Math.max(0, this.count - 1) * this.gutter
+  }
+
+  /** Where the first section starts. */
+  get start(): number {
+    const rest = this.length - (this.count * this.size + this.gutters)
+    if (this.alignment === 'CENTER') return rest / 2 + this.offset
+    return this.alignment === 'MAX' ? rest - this.offset : this.offset
+  }
+
+  get step(): number {
+    return this.size + this.gutter
+  }
+}
+
+/** The columns or rows that a guide draws on a frame; a square grid has none. */
+export function layoutGuideSections(node: Size, grid: LayoutGrid): LayoutGuideSection[] {
+  const pattern = patternOf(grid)
+  if (grid.visible === false || pattern === 'GRID') return []
+  const axis = pattern === 'ROWS' ? 'y' : 'x'
+  const sections = new Sections(axis === 'x' ? node.width : node.height, grid)
+  const { count, size, start, step } = sections
+  if (count <= 0 || size <= 0) return []
+  const drawn: LayoutGuideSection[] = []
+  for (let index = 0; index < count; index++) {
+    const from = start + index * step
+    drawn.push({ axis, start: from, end: from + size })
+  }
+  return drawn
+}
+
+function* gridLines(axis: 'x' | 'y', length: number, grid: LayoutGrid): Generator<LayoutGuideLine> {
+  const size = grid.sectionSize ?? 0
+  if (size <= 0) return
+  let position = grid.offset ?? 0
+  for (let left = MOST_LINES; left > 0 && position <= length; left--) {
+    yield { axis, position }
+    position += size
+  }
+}
+
+/** Every line of a guide: both edges of each section, or the two ways of a square grid. */
+export function layoutGuideLines(node: Size, grid: LayoutGrid): LayoutGuideLine[] {
+  if (grid.visible !== false && patternOf(grid) === 'GRID') {
+    return [...gridLines('x', node.width, grid), ...gridLines('y', node.height, grid)]
+  }
+  return layoutGuideSections(node, grid).flatMap(({ axis, start, end }) => [
+    { axis, position: start },
+    { axis, position: end }
+  ])
 }

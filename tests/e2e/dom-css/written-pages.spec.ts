@@ -98,6 +98,22 @@ test('a section is sized, placed and styled by the frame it goes into', async ({
   expect(layers.Root?.height).toBeCloseTo(80 + 90 + (layers.Plan?.height ?? 0), 0)
 })
 
+test('a section takes the text color its page sets with a variable', async ({ page }) => {
+  const layers = await writePage(page, [
+    {
+      html: `<style>:root { --ink: #f1ece4 }</style>
+      <main data-kalka-name="Root" style="width: 640px; color: var(--ink); background: #171719">
+        <div data-kalka-name="Text" style="height: 20px"></div>
+      </main>`
+    },
+    {
+      html: '<section data-kalka-name="Text"><h1>Solar Drift</h1></section>',
+      replace_id: 'Text'
+    }
+  ])
+  expect(layers['Solar Drift']?.color).toBe('rgb(241, 236, 228)')
+})
+
 test('sections without a size push each other down, and one pinned to the bottom grows up', async ({
   page
 }) => {

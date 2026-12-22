@@ -4,6 +4,7 @@ export const variables = {
   createCollection: 'Create collection',
   theme: 'Theme',
   themeAuto: 'Auto',
+  themeLikePage: 'same as the page',
   themeOf: params('{collection} theme'),
   createTheme: 'Create theme',
   createThemeDescription:

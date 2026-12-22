@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
 import {
   breakpointsOf,
@@ -47,6 +47,40 @@ describe('breakpoints', () => {
     graph.setNodeFieldsRaw(loose.id, { parentId: title.id })
     edit(graph, title.id, { text: 'Changed' })
     expect(graph.getNode(title.id)?.text).toBe('Changed')
+  })
+
+  test('an edit leaves the other artboards of the page unread', () => {
+    const { graph, title } = page()
+    const pageId = graph.getPages()[0].id
+    const others = Array.from({ length: 50 }, () => graph.createNode('FRAME', pageId))
+    edit(graph, title.id, { text: 'First' })
+    const read = spyOn(graph, 'getNode')
+    edit(graph, title.id, { text: 'Second' })
+    const ids = new Set(read.mock.calls.map(([id]) => id))
+    read.mockRestore()
+    expect(others.filter((other) => ids.has(other.id))).toEqual([])
+  })
+
+  test('a copy is found however its link came', () => {
+    const names = (graph: SceneGraph, id: string) =>
+      breakpointsOf(graph, id).map((b) => b.root.name)
+    const { graph, desktop } = page()
+    const pageId = graph.getPages()[0].id
+    expect(names(graph, desktop.id)).toEqual([])
+    graph.createNode('FRAME', pageId, { name: 'Made', width: 900, responsiveSource: desktop.id })
+    expect(names(graph, desktop.id)).toEqual(['Made'])
+
+    const raw = page()
+    expect(names(raw.graph, raw.desktop.id)).toEqual([])
+    const linked = raw.graph.createNode('FRAME', raw.graph.getPages()[0].id, { name: 'Raw' })
+    raw.graph.setNodeFieldsRaw(linked.id, { responsiveSource: raw.desktop.id })
+    expect(names(raw.graph, raw.desktop.id)).toEqual(['Raw'])
+
+    // Every layer replaced at once, as a snapshot restore does.
+    const replaced = new SceneGraph()
+    expect(names(replaced, desktop.id)).toEqual([])
+    replaced.replaceNodes(graph.copyNodeMap())
+    expect(names(replaced, desktop.id)).toEqual(['Made'])
   })
 
   test('a breakpoint is a linked copy at its width, after the primary', () => {
