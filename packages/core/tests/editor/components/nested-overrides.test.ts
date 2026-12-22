@@ -5,7 +5,7 @@ import { getNodeOrThrow } from '#core-tests/helpers/assert'
 import { createEditor } from '@kalka/core/editor'
 import type { Color } from '@kalka/scene-graph'
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+const settle = () => Bun.sleep(0)
 const solid = (color: Color) => ({
   type: 'SOLID' as const,
   color,
