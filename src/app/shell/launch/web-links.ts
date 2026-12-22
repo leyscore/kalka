@@ -12,7 +12,7 @@ import {
   type ServerLaunchStart
 } from '@/app/collab/server/launch'
 import { offerLinkedServer, takeWebServerLink } from '@/app/collab/server/links'
-import { openWebLinkFromLocation, withoutWebLinkParams } from '@/app/document/io/web/link'
+import { followWebLink, withoutWebLinkParams } from '@/app/document/links/web'
 import { homeFilesTab } from '@/app/home/files-tab'
 import { fillNewDocument } from '@/app/home/start'
 import { openSettings } from '@/app/settings/open'
@@ -111,9 +111,9 @@ export async function followWebLinks(router: Router, start: WindowStart): Promis
     await launchFromServerLink(hash, origin, () => void rewrite({ hash: '' }), launchActions(start))
     if (!start.fromCloud) await showCloudWorkspace(start)
     const dropFile = () => void rewrite({ query: withoutWebLinkParams(address().query) })
-    await openWebLinkFromLocation(window.location.search, dropFile, {
+    await followWebLink(window.location.search, dropFile, {
       selectByName: showNamedLayer,
-      notify: (message, level) => (level === 'error' ? toast.error : toast.info)(message)
+      notify: (message, level) => toast[level](message)
     })
   } catch (error) {
     console.error('[Web link]', error)

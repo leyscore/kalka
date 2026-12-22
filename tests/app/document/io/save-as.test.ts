@@ -2,10 +2,14 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createEditorStore } from '@/app/editor/session'
 
+import { memoryFileSystem } from '#tests/helpers/tauri/memory-fs'
+import { clearTauriMocks } from '#tests/helpers/tauri/mocks'
+
 const stores: ReturnType<typeof createEditorStore>[] = []
-afterEach(() => {
+afterEach(async () => {
   for (const store of stores.splice(0)) store.dispose()
   Reflect.deleteProperty(globalThis, 'prompt')
+  await clearTauriMocks()
 })
 
 describe('Save As', () => {
@@ -29,5 +33,22 @@ describe('Save As', () => {
     Object.assign(globalThis, { prompt: () => null })
     expect(await store.saveFigFileAs()).toBe(false)
     expect(store.getDocumentFilePath()).toBe('/work/poster.fig')
+  })
+
+  test('each file gets its own format when a save of the old one is still under way', async () => {
+    const files = await memoryFileSystem()
+    const store = createEditorStore()
+    stores.push(store)
+    store.setPlannedFilePath('/work/poster.fig')
+    const saving = store.saveFigFile()
+    const savingAs = store.saveFigFileToPath('/work/poster.kalka')
+    expect(await Promise.all([saving, savingAs])).toEqual([true, true])
+    const first = [...files].map(
+      ([path, bytes]) => [path, new TextDecoder().decode(bytes)] as const
+    )
+    const isKalka = Object.fromEntries(
+      first.map(([path, text]) => [path, text.includes('project.json')])
+    )
+    expect(isKalka).toEqual({ '/work/poster.fig': false, '/work/poster.kalka': true })
   })
 })

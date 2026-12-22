@@ -5,6 +5,7 @@ import { defineCommand } from 'citty'
 import { ok } from '#cli/format'
 import { io, openDocument } from '#cli/headless'
 import { saveKalkaFolder } from '#cli/kalka-folder'
+import { input, option } from '#cli/options'
 import { print, printWarnings, stop } from '#cli/output'
 import { saveAs } from '#cli/save-document'
 
@@ -14,23 +15,12 @@ const FOLDER = 'folder'
 export default defineCommand({
   meta: { description: 'Convert a document to another writable format' },
   args: {
-    file: {
-      type: 'positional',
-      description: 'Input document file path, or a Kalka folder',
-      required: true
-    },
-    output: {
-      type: 'string',
-      alias: 'o',
-      description: 'Output file path (default: <name>.<format>)',
-      required: false
-    },
-    format: {
-      type: 'string',
+    file: input('Input document file path, or a Kalka folder'),
+    output: option('Output file path (default: <name>.<format>)', { alias: 'o' }),
+    format: option('Output format: fig, kalka, or folder for a Kalka folder (default: fig)', {
       alias: 'f',
-      description: 'Output format: fig, kalka, or folder for a Kalka folder (default: fig)',
       default: 'fig'
-    }
+    })
   },
   async run({ args: { file, output, format: asked } }) {
     const format = asked.toLowerCase()

@@ -9,16 +9,18 @@ const DEFAULT_FONT_FAMILY: &str = "Inter";
 
 pub fn write(json: &mut Json, record: &Record) {
     let font_name = record.get("fontName");
-    let field = |name: &str| font_name.and_then(|font| font.get(name)?.text());
+    let field = |name: &'static str| font_name.and_then(|font| font.get(name)?.text());
     json.key("fontFamily")
         .string(field("family").unwrap_or(DEFAULT_FONT_FAMILY));
     let style = field("style");
     json.key("fontWeight")
         .number(f64::from(style_weight(style.unwrap_or_default())));
-    json.key("italic")
-        .bool(style.is_some_and(|style| style.to_lowercase().contains("italic")));
-    write_variations(json, record);
-    write_features(json, record);
+    json.key("italic").bool(style.is_some_and(is_italic));
+}
+
+/// Whether a font style's name says its letters slant.
+pub fn is_italic(style: &str) -> bool {
+    style.to_lowercase().contains("italic")
 }
 
 /// `FONT_WEIGHT_ALIASES`: the weights a style's name stands for, once lowercased and stripped.
@@ -88,8 +90,8 @@ fn axis_tag(tag: f64) -> String {
 }
 
 /// `convertFontVariations`: the axes set by tag or by name, with a value.
-fn write_variations(json: &mut Json, record: &Record) {
-    json.key("fontVariations").begin_array();
+pub fn variations(record: &Record) -> Vec<(String, f64)> {
+    let mut variations = Vec::new();
     for variation in record
         .get("fontVariations")
         .and_then(|variations| variations.objects())
@@ -109,11 +111,19 @@ fn write_variations(json: &mut Json, record: &Record) {
                 .to_string(),
         };
         if !axis.is_empty() {
-            json.begin_object();
-            json.key("axis").string(&axis);
-            json.key("value").number(value);
-            json.end_object();
+            variations.push((axis, value));
         }
+    }
+    variations
+}
+
+pub fn write_variations(json: &mut Json, variations: &[(String, f64)]) {
+    json.key("fontVariations").begin_array();
+    for (axis, value) in variations {
+        json.begin_object();
+        json.key("axis").string(axis);
+        json.key("value").number(*value);
+        json.end_object();
     }
     json.end_array();
 }
@@ -156,7 +166,7 @@ const ENUM_FEATURE_FIELDS: [&str; 4] = [
 
 /// `convertFontFeatures`: each tag once, the first setting of it winning, in the order the
 /// JavaScript code meets them.
-fn write_features(json: &mut Json, record: &Record) {
+pub fn features(record: &Record) -> Vec<(String, bool)> {
     let mut features: Vec<(String, bool)> = Vec::new();
     let mut add = |tag: &str, enabled: bool| {
         let tag = tag.to_uppercase();
@@ -191,8 +201,12 @@ fn write_features(json: &mut Json, record: &Record) {
             }
         }
     }
+    features
+}
+
+pub fn write_features(json: &mut Json, features: &[(String, bool)]) {
     json.key("fontFeatures").begin_array();
-    for (tag, enabled) in &features {
+    for (tag, enabled) in features {
         json.begin_object();
         json.key("tag").string(tag);
         json.key("enabled").bool(*enabled);
