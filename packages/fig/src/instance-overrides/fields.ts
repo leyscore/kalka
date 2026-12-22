@@ -23,6 +23,8 @@ export interface OverrideField {
     | 'layout-distance'
     | 'layout-mode'
     | 'node'
+    | 'reactions'
+    | 'plugin-data'
   /** A placed-space distance that an instance's uniform scale multiplies. */
   readonly length?: true
   /**
@@ -31,6 +33,9 @@ export interface OverrideField {
    */
   readonly absent?: unknown
 }
+
+/** A decoration's thickness or offset left to the font: no length of Figma's is without a unit. */
+const AUTOMATIC = { value: 0, units: 'RAW' }
 
 /** Raw override fields an instance owner may claim, keyed by their Kiwi name. */
 export const OVERRIDE_FIELDS = {
@@ -78,7 +83,7 @@ export const OVERRIDE_FIELDS = {
   },
   rectangleCornerRadiiIndependent: { scene: ['independentCorners'], kind: 'node', absent: false },
   cornerSmoothing: { scene: ['cornerSmoothing'], kind: 'node', absent: 0 },
-  strokeWeight: { scene: ['strokeWeight'], kind: 'node', length: true },
+  strokeWeight: { scene: ['strokeWeight'], kind: 'node', length: true, absent: 1 },
   strokeAlign: { scene: ['strokeAlign'], kind: 'node', absent: 'CENTER' },
   borderTopWeight: { scene: ['borderTopWeight'], kind: 'node', length: true },
   borderRightWeight: { scene: ['borderRightWeight'], kind: 'node', length: true },
@@ -91,13 +96,14 @@ export const OVERRIDE_FIELDS = {
   },
   strokeCap: { scene: ['strokeCap'], kind: 'node', absent: 'NONE' },
   strokeJoin: { scene: ['strokeJoin'], kind: 'node', absent: 'MITER' },
-  miterLimit: { scene: ['strokeMiterLimit'], kind: 'node' },
+  miterLimit: { scene: ['strokeMiterLimit'], kind: 'node', absent: 4 },
   dashPattern: { scene: ['dashPattern'], kind: 'node', length: true, absent: [] },
   blendMode: { scene: ['blendMode'], kind: 'node', absent: 'PASS_THROUGH' },
   effects: { scene: ['effects'], kind: 'node', absent: [] },
   locked: { scene: ['locked'], kind: 'node', absent: false },
   frameMaskDisabled: { scene: ['clipsContent'], kind: 'node' },
   layoutGrids: { scene: ['layoutGrids'], kind: 'node', absent: [] },
+  styleIdForGrid: { scene: ['gridStyleId'], kind: 'node', absent: CLEARED_STYLE },
   // An instance that clears a style the component applies claims the unset GUID (desktop 126).
   styleIdForFill: { scene: ['fillStyleId'], kind: 'node', absent: CLEARED_STYLE },
   styleIdForStrokeFill: { scene: ['strokeStyleId'], kind: 'node', absent: CLEARED_STYLE },
@@ -105,16 +111,68 @@ export const OVERRIDE_FIELDS = {
   stackPrimaryAlignItems: { scene: ['primaryAxisAlign'], kind: 'node' },
   stackCounterAlignItems: { scene: ['counterAxisAlign'], kind: 'node' },
   stackPositioning: { scene: ['layoutPositioning'], kind: 'node' },
+  stackMode: { scene: ['layoutMode'], kind: 'node', absent: 'NONE' },
+  stackWrap: { scene: ['layoutWrap'], kind: 'node', absent: 'NO_WRAP' },
+  stackReverseZIndex: { scene: ['itemReverseZIndex'], kind: 'node', absent: false },
+  bordersTakeSpace: { scene: ['strokesIncludedInLayout'], kind: 'node', absent: false },
+  minSize: {
+    scene: ['minWidth', 'minHeight'],
+    kind: 'node',
+    length: true,
+    absent: { value: { x: 0, y: 0 } }
+  },
+  maxSize: {
+    scene: ['maxWidth', 'maxHeight'],
+    kind: 'node',
+    length: true,
+    absent: { value: { x: Number.POSITIVE_INFINITY, y: Number.POSITIVE_INFINITY } }
+  },
+  gridColumns: { scene: ['gridTemplateColumns'], kind: 'node' },
+  gridColumnsSizing: { scene: ['gridTemplateColumns'], kind: 'node' },
+  gridRows: { scene: ['gridTemplateRows'], kind: 'node' },
+  gridRowsSizing: { scene: ['gridTemplateRows'], kind: 'node' },
+  gridColumnGap: { scene: ['gridColumnGap'], kind: 'node', length: true },
+  gridRowGap: { scene: ['gridRowGap'], kind: 'node', length: true },
+  // Without an anchor, the unset GUID: no track has it, so the cell is placed automatically.
+  gridColumnAnchor: { scene: ['gridPosition'], kind: 'node', absent: { ...UNSET_GUID } },
+  gridRowAnchor: { scene: ['gridPosition'], kind: 'node', absent: { ...UNSET_GUID } },
+  gridColumnSpan: { scene: ['gridPosition'], kind: 'node' },
+  gridRowSpan: { scene: ['gridPosition'], kind: 'node' },
+  gridChildHorizontalAlign: { scene: ['gridChildHorizontalAlign'], kind: 'node' },
+  gridChildVerticalAlign: { scene: ['layoutAlignSelf'], kind: 'node' },
+  scrollDirection: { scene: ['overflowDirection'], kind: 'node', absent: 'NONE' },
+  scrollBehavior: { scene: ['scrollBehavior'], kind: 'node', absent: 'SCROLLS' },
   fontName: { scene: ['fontFamily', 'fontWeight', 'italic'], kind: 'node' },
   fontVariations: { scene: ['fontVariations'], kind: 'node', absent: [] },
-  lineHeight: { scene: ['lineHeight'], kind: 'node', absent: { value: 100, units: 'PERCENT' } },
-  letterSpacing: { scene: ['letterSpacing'], kind: 'node' },
+  lineHeight: {
+    scene: ['lineHeight', 'lineHeightUnit'],
+    kind: 'node',
+    absent: { value: 100, units: 'PERCENT' }
+  },
+  letterSpacing: { scene: ['letterSpacing', 'letterSpacingUnit'], kind: 'node' },
+  paragraphSpacing: { scene: ['paragraphSpacing'], kind: 'node', absent: 0 },
+  paragraphIndent: { scene: ['paragraphIndent'], kind: 'node', absent: 0 },
+  listSpacing: { scene: ['listSpacing'], kind: 'node', absent: 0 },
+  leadingTrim: { scene: ['leadingTrim'], kind: 'node', absent: 'NONE' },
+  textDecorationStyle: { scene: ['textDecorationStyle'], kind: 'node', absent: 'SOLID' },
+  textDecorationThickness: { scene: ['textDecorationThickness'], kind: 'node', absent: AUTOMATIC },
+  textUnderlineOffset: { scene: ['textUnderlineOffset'], kind: 'node', absent: AUTOMATIC },
+  textDecorationSkipInk: { scene: ['textDecorationSkipInk'], kind: 'node' },
+  textDecorationFillPaints: { scene: ['textDecorationFills'], kind: 'node', absent: [] },
+  toggledOnOTFeatures: { scene: ['fontFeatures'], kind: 'node', absent: [] },
+  toggledOffOTFeatures: { scene: ['fontFeatures'], kind: 'node', absent: [] },
   textCase: { scene: ['textCase'], kind: 'node', absent: 'ORIGINAL' },
   textDecoration: { scene: ['textDecoration'], kind: 'node', absent: 'NONE' },
   textAlignHorizontal: { scene: ['textAlignHorizontal'], kind: 'node' },
   textAlignVertical: { scene: ['textAlignVertical'], kind: 'node' },
   textTruncation: { scene: ['textTruncation'], kind: 'node', absent: 'DISABLED' },
-  maxLines: { scene: ['maxLines'], kind: 'node' }
+  maxLines: { scene: ['maxLines'], kind: 'node', absent: 0 },
+  prototypeInteractions: { scene: ['reactions'], kind: 'reactions' },
+  // What Figma has no field for: a claim carries all the plugin data of the layer.
+  pluginData: {
+    scene: ['textDirection', 'layoutDirection', 'htmlTag', 'htmlClasses', 'shader', 'strokeBrush'],
+    kind: 'plugin-data'
+  }
 } as const satisfies Record<string, OverrideField>
 
 export type RawOverrideField = keyof typeof OVERRIDE_FIELDS
