@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { openAppMenu } from '#tests/helpers/menu'
 
-test('language can be changed from General settings and persists', async ({ page }) => {
+test('language can be changed from Appearance and persists', async ({ page }) => {
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
@@ -29,13 +29,14 @@ test('language can be changed from General settings and persists', async ({ page
   await expect(page.getByRole('combobox', { name: 'Animations' })).toHaveText('Follow system')
 })
 
-test('general snapping preferences persist and apply to editor sessions', async ({ page }) => {
+test('snapping preferences persist and apply to editor sessions', async ({ page }) => {
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
 
   await page.getByTestId('app-settings-trigger').click()
-  await expect(page.getByTestId('settings-general-panel')).toBeVisible()
+  await page.getByTestId('settings-section-editing').click()
+  await expect(page.getByTestId('settings-editing-panel')).toBeVisible()
   const geometry = page.getByRole('switch', { name: 'Snap to geometry' })
   const objects = page.getByRole('switch', { name: 'Snap to objects' })
   const pixelGrid = page.getByRole('switch', { name: 'Snap to pixel grid' })
@@ -54,6 +55,7 @@ test('general snapping preferences persist and apply to editor sessions', async 
   await page.reload()
   await canvas.waitForInit()
   await page.getByTestId('app-settings-trigger').click()
+  await page.getByTestId('settings-section-editing').click()
   await expect(geometry).not.toBeChecked()
   await expect(objects).not.toBeChecked()
   await expect(pixelGrid).not.toBeChecked()
@@ -82,6 +84,7 @@ test('Preferences menu snapping controls use the same preferences', async ({ pag
   await objects.click()
 
   await page.getByTestId('app-settings-trigger').click()
+  await page.getByTestId('settings-section-editing').click()
   await expect(page.getByRole('switch', { name: 'Snap to objects' })).not.toBeChecked()
   await page.getByRole('switch', { name: 'Snap to objects' }).click()
 })
@@ -97,4 +100,35 @@ test('settings shortcut preserves the last visited section', async ({ page }) =>
 
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
   await expect(page.getByTestId('settings-media-panel')).toBeVisible()
+})
+
+test('the sidebar folds, and the arrows go between the pages opened', async ({ page }) => {
+  await page.goto('/settings/appearance?test')
+  await new CanvasHelper(page).waitForInit()
+  const path = page.getByTestId('settings-path')
+  const previous = page.getByTestId('settings-previous-page')
+  const next = page.getByTestId('settings-next-page')
+  // The keyboard starts on the open section rather than on the first button of the bar.
+  await expect(page.getByTestId('settings-section-appearance')).toBeFocused()
+  await expect(previous).toBeDisabled()
+
+  await page.getByTestId('settings-section-agent').click()
+  await page.getByTestId('settings-agent-tools').click()
+  await expect(path).toContainText(/Agent\s*\/\s*Tool access/)
+  await previous.click()
+  await expect(page.getByTestId('settings-agent-panel')).toBeVisible()
+  await previous.click()
+  await expect(page.getByTestId('settings-appearance-panel')).toBeVisible()
+  await expect(previous).toBeDisabled()
+  await next.click()
+  await expect(page.getByTestId('settings-agent-panel')).toBeVisible()
+
+  const toggle = page.getByTestId('settings-sidebar-toggle')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  // Folded, the sections keep their names.
+  await page.getByRole('tab', { name: 'Models', exact: true }).click()
+  await expect(page.getByTestId('settings-ai-panel')).toBeVisible()
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
 })

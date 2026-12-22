@@ -32,7 +32,7 @@ Every transport stamps its reply's stream with `stampRunTimes` (`chat/progress/s
 
 While a reply runs, `useRunProgress` (`chat/progress/live.ts`) reads the reply on screen: the clock from the moment the message was sent, its tokens, the sections it announced with `plan_sections` and which are built (`plannedSections`), and an estimate of what is left from the pace of the sections built so far (`estimate.ts`). `ChatRunProgress.vue` shows it over the composer.
 
-The chat's time limit (Settings › Chat, or the composer's gear) is a preference, `chat.runTimeLimit`. `useRunTimeLimit` (`chat/progress/enforce.ts`) holds the main chat and each named agent to it every second, stops a reply that passes it as Stop would, and marks the reply with `run.timeLimit` once it ends, so the transcript says why and offers Continue.
+The chat's time limit (Settings › Agent, or the composer's gear) is a preference, `chat.runTimeLimit`. `useRunTimeLimit` (`chat/progress/enforce.ts`) holds the main chat and each named agent to it every second, stops a reply that passes it as Stop would, and marks the reply with `run.timeLimit` once it ends, so the transcript says why and offers Continue.
 
 On the desktop app, `useDesktopRunStatus` (`chat/progress/desktop.ts`) sends the same progress to the main process each second as ready-made words (`agentStatus.update`), and `null` once the reply ends. The main process (`electron/src/handlers/agent-status`) fills the Dock or taskbar icon's bar with the share of sections built, shows a star in the menu bar or notification area while a reply runs (with its clock on macOS, a tooltip elsewhere, and a menu to show Kalka, float the progress, or stop the reply), and opens the floating progress, `agent-progress.html`, a small window over the others. The floating window is opt-in, from the progress card's button or the icon's menu, and lasts until it is closed; Stop there reaches the editor as `agent-status:stop`, which stops the reply as the chat's Stop would.
 
@@ -72,7 +72,7 @@ A 401, the ACP code -32000 (`RequestError.authRequired`), or a message that says
 
 - an ACP agent starts on its own and signs in with ACP `authenticate`, using the method it advertises in `initialize` (`acp/auth.ts`). Claude Code's adapter signs in only from a terminal, so the chat shows the command from the agent's `terminalSignIn`;
 - OpenRouter runs its OAuth sign-in again and saves the new key;
-- a provider with a pasted key opens Settings › AI & agents on the Design model, explaining that the key was rejected.
+- a provider with a pasted key opens Settings › Models on the Design model, explaining that the key was rejected.
 
 Afterwards the chat offers to resend the last message. The transport is rebuilt for it, so an agent restarts with its new sign-in.
 

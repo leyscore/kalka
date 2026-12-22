@@ -61,6 +61,7 @@ import { workingMarks } from '@/app/presence/activity'
 import { attachCanvasScene, scenePreviews } from '@/app/presence/canvas-scene'
 import { useFollowView } from '@/app/presence/follow-view'
 import { appRuntimeConfig } from '@/app/runtime/config'
+import { islandsOn } from '@/app/shell/workspace/layout'
 import { artboardThumbnails } from '@/app/storage/thumbnails'
 import IssueMarkerTooltip from '@/components/design-check/IssueMarkerTooltip.vue'
 import DocumentPreview from '@/components/preparation/canvas/DocumentPreview.vue'
@@ -125,13 +126,19 @@ const { updateCursor } = useCanvasCollaborationAwareness(store)
 /** What the document showed the last time it was open, drawn until its artboards are. */
 const documentPreview = documentPreviewOf(store)
 
+/** Full canvas keeps the whole window for the design, so its rulers step aside. */
+const rulersShown = () =>
+  appRuntimeConfig.showRulers &&
+  store.state.showRulers &&
+  !islandsOn.value &&
+  paneView.value.play === null
+
 // Where floating UI sits over the canvas, read again only when it may have moved.
 const overlayObstacles = useCanvasOverlayObstacles(canvasRef)
 // Editor chrome over the DOM scene: selection, labels, rulers and every other overlay.
 const svgOverlay = useSVGOverlay(svgOverlayRef, store, {
   getRenderState,
-  showRulers: () =>
-    appRuntimeConfig.showRulers && store.state.showRulers && paneView.value.play === null,
+  showRulers: rulersShown,
   getOverlayObstacles: overlayObstacles,
   getCanvasColor: canvasBackgroundColor,
   // Layers agents are still building, with their names.
@@ -198,7 +205,8 @@ const {
   updatePaneCursor,
   activatePane,
   () => isActivePane.value,
-  (from, measurement) => pinMeasurement(store, from, measurement) !== null
+  (from, measurement) => pinMeasurement(store, from, measurement) !== null,
+  rulersShown
 )
 
 watch(isActivePane, (active) => {

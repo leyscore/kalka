@@ -83,7 +83,9 @@ export function useCanvasInput(
   onActivate?: () => void,
   isEnabled: () => boolean = () => true,
   /** Keeps a measurement Alt-clicked on the canvas; true when it was pinned. */
-  onPinMeasurement?: (from: string, measurement: CommentMeasurement) => boolean
+  onPinMeasurement?: (from: string, measurement: CommentMeasurement) => boolean,
+  /** Whether this canvas draws its rulers now, so its edges start guides only when it does. */
+  rulersShown?: () => boolean
 ) {
   const drag = ref<DragState | null>(null)
   // Canvas chrome that explains layout, such as auto layout child outlines, steps aside while
@@ -138,7 +140,8 @@ export function useCanvasInput(
     setDrag,
     setCursor: (cursor) => {
       cursorOverride.value = cursor
-    }
+    },
+    rulersShown
   })
 
   const { handleTextEditClick, onDblClick: onTextDblClick } = createTextEditInput({

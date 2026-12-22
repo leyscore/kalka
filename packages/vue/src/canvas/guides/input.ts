@@ -13,6 +13,8 @@ interface GuideInputOptions {
   canvasToLocal: (cx: number, cy: number, scopeId: string) => { lx: number; ly: number }
   setDrag: (drag: DragState) => void
   setCursor: (cursor: string | null) => void
+  /** Whether the canvas draws its rulers now; without them, its edges are plain canvas. */
+  rulersShown?: () => boolean
 }
 
 export function selectedTopLevelGuideFrameId(editor: Editor): string | null {
@@ -27,7 +29,8 @@ export function createGuideInput({
   editor,
   canvasToLocal,
   setDrag,
-  setCursor
+  setCursor,
+  rulersShown = () => true
 }: GuideInputOptions) {
   function viewport() {
     const canvas = canvasRef.value
@@ -64,6 +67,7 @@ export function createGuideInput({
   }
 
   function rulerAxis(sx: number, sy: number): DragGuide['axis'] | null {
+    if (!rulersShown()) return null
     if (sx < RULER_SIZE && sy < RULER_SIZE) return null
     if (sy < RULER_SIZE) return 'y'
     if (sx < RULER_SIZE) return 'x'
