@@ -4,7 +4,7 @@ import type { BehaviourKind } from '@kalka/scene-graph'
 export type RekaRole =
   /** Its root: a main component that behaves as this control. */
   | { behavesAs: BehaviourKind }
-  /** The slot that draws a part, such as a switch's thumb. */
+  /** The slot for one of its parts, as `thumb` in a switch. */
   | { slot: string }
   /** One of several like it in a slot, such as a trigger in a tab list. */
   | { inside: string }
