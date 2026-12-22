@@ -106,7 +106,7 @@ import { BufferedSceneEmitter } from './buffered-events'
 import { DEFAULT_INTER_VERSION } from './constants'
 import { cloneNodeProps } from './copy'
 import { styleAfterFieldChanges } from './css-model/sync'
-import { bindNodeEvents } from './events'
+import { bindNodeEvents, createdOneByOne } from './events'
 import type { ProjectFont } from './fonts'
 import * as HitTest from './hit-test'
 import { LayerIndex } from './spatial'
@@ -115,6 +115,9 @@ import * as Instances from './instances'
 import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
 import { editableCopy, isLockingNodeWrites, lockNode, relockNode, writingNodes } from './node-lock'
+import type { PackedLayers } from './packed/batch'
+import { type NodeFields, type ReadableField, type SearchField, setsField } from './packed/layer'
+import { PackedNodeMap } from './packed/map'
 import { fontRelativeChanges } from './paragraphs'
 import { updateNodePreview, type NodePreviewObserver } from './preview'
 import { randomIndex } from './random'
@@ -305,6 +308,35 @@ export class SceneGraph {
   forEachNode(fn: (node: Readonly<SceneNode>, id: string) => unknown): void {
     for (const [id, node] of this.nodes) if (fn(node, id) === false) return
   }
+  /** The nodes of one of `types`, in insertion order. Cheaper than filtering every node. */
+  nodesOfType(...types: NodeType[]): Array<Readonly<SceneNode>> {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.ofType(types)
+    return [...this.nodes.values()].filter((node) => types.includes(node.type))
+  }
+  /**
+   * The nodes, in insertion order, where at least one of `fields` differs from what a new node
+   * of the type has, such as `nodesSetting('shader')`. Cheaper than filtering every node.
+   */
+  nodesSetting(...fields: SearchField[]): Array<Readonly<SceneNode>> {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.setting(fields)
+    return [...this.nodes.values()].filter((node) => setsField(node, fields))
+  }
+  /** The nodes whose name starts with `prefix`, in insertion order. */
+  nodesNamed(prefix: string): Array<Readonly<SceneNode>> {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.named(prefix)
+    return [...this.nodes.values()].filter((node) => node.name.startsWith(prefix))
+  }
+  /**
+   * `fields` of the nodes with `ids`, in that order, ids the graph lacks left out. For a few
+   * fields of many nodes: on a graph that packs its nodes it makes no object of any of them.
+   */
+  readNodeFields<Field extends ReadableField>(
+    ids: Iterable<string>,
+    fields: readonly Field[]
+  ): NodeFields<Field>[] {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.readFields(ids, fields)
+    return Array.from(ids).flatMap((id) => this.nodes.get(id) ?? [])
+  }
   /** Node ids in insertion order, without copying them into an array. */
   nodeIds(): IterableIterator<string> {
     return this.nodes.keys()
@@ -339,6 +371,7 @@ export class SceneGraph {
   ): void {
     const node = this.nodes.get(id)
     if (!node) return
+    this.keepNodeObject(id)
     writingNodes(() => {
       Object.assign(node, changes)
       for (const key of absent) Reflect.deleteProperty(node, key)
@@ -369,12 +402,55 @@ export class SceneGraph {
   /** Replaces every node at once, as a snapshot restore or a library revision load does. */
   replaceNodes(nodes: Map<string, SceneNode>): void {
     if (isLockingNodeWrites()) for (const node of nodes.values()) lockNode(node, nodes.size)
-    this.nodes = nodes
+    this.nodes = (this.packsIdleNodes && PackedNodeMap.create(nodes)) || nodes
     this.absPosCache.clear()
     this.layerIndex.reset()
   }
+  /**
+   * From now on keeps the layers no one edits in the engine's memory, about a third of what
+   * their objects take, as the host calls `packIdleNodes`. Does nothing where the engine cannot
+   * run. A layer read again may be another object, equal to the one before, once nothing held it.
+   */
+  enableNodePacking(): void {
+    if (this.packsIdleNodes) return
+    this.nodes = PackedNodeMap.create(this.nodes) ?? this.nodes
+  }
+  /** Whether `enableNodePacking` took effect. */
+  get packsIdleNodes(): boolean {
+    return this.nodes instanceof PackedNodeMap
+  }
+  /**
+   * Packs up to `limit` layers no one edited for a round, some 50 µs each; for a host to call
+   * when it is idle. Returns whether the round has more to pack; the next call starts another.
+   */
+  packIdleNodes(limit: number): boolean {
+    if (!(this.nodes instanceof PackedNodeMap)) return false
+    return this.nodes.settle(limit)
+  }
+  /**
+   * Adds the layers `packLayers` packed on another thread, straight into the engine's memory of
+   * a graph that packs its nodes: `nodes:loaded` tells of them, not `node:created`. The layers
+   * they go in, and `instanceIndex`, are the caller's to update. Throws, and adds none, when the
+   * graph does not pack or has one of them already.
+   */
+  loadPackedNodes(layers: PackedLayers): void {
+    if (!(this.nodes instanceof PackedNodeMap)) throw new Error('The graph does not pack its nodes')
+    this.nodes.load(layers)
+    this.layerIndex.reset()
+    const { ids, parentIds } = layers
+    for (const observer of this.changeObservers) {
+      if (observer.loaded) observer.loaded(ids)
+      else createdOneByOne(this, (node) => observer.created(node))(ids)
+    }
+    this.emitter.emit('nodes:loaded', ids, parentIds)
+  }
+
+  /** Tells a packing graph a node is about to be written, for writes no observer hears of. */
+  private keepNodeObject(id: string): void {
+    if (this.nodes instanceof PackedNodeMap) this.nodes.wake(id)
+  }
   onNodeEvents(handlers: SceneGraphEventHandlers): () => void {
-    return bindNodeEvents(this.emitter, handlers)
+    return bindNodeEvents(this, this.emitter, handlers)
   }
 
   /**
@@ -391,6 +467,7 @@ export class SceneGraph {
   /** Tells `observeNodeChanges` observers that `node` is about to change. */
   willChangeNode(node: SceneNode | undefined): void {
     if (!node) return
+    this.keepNodeObject(node.id)
     for (const observer of this.changeObservers) observer.before(node)
   }
 
@@ -639,20 +716,24 @@ export class SceneGraph {
     }
     return false
   }
+  /** Rebuilds `instanceIndex` from the layers, after they were replaced without the graph hearing. */
+  indexInstances(): void {
+    this.instanceIndex.clear()
+    for (const node of this.nodesOfType('INSTANCE')) this.indexInstance(node)
+  }
+  private indexInstance(node: Readonly<SceneNode>): void {
+    if (node.type !== 'INSTANCE' || !node.componentId) return
+    const instances = this.instanceIndex.get(node.componentId)
+    if (instances) instances.add(node.id)
+    else this.instanceIndex.set(node.componentId, new Set([node.id]))
+  }
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
     lockNode(node, this.nodes.size)
     this.nodes.set(node.id, node)
     this.layerIndex.moved(node.id)
     for (const observer of this.changeObservers) observer.created(node)
-    if (node.type === 'INSTANCE' && node.componentId) {
-      let set = this.instanceIndex.get(node.componentId)
-      if (!set) {
-        set = new Set()
-        this.instanceIndex.set(node.componentId, set)
-      }
-      set.add(node.id)
-    }
+    this.indexInstance(node)
     this.emitter.emit('node:created', node)
     return node
   }
@@ -812,7 +893,10 @@ export class SceneGraph {
   }
   updateNodePreview(id: string, changes: Partial<SceneNode>): void {
     const node = this.nodes.get(id)
-    if (node) changes = fontRelativeChanges(node, changes)
+    if (node) {
+      this.keepNodeObject(id)
+      changes = fontRelativeChanges(node, changes)
+    }
     const appliedChanges = updateNodePreview(this, id, changes, (node, applied) => {
       for (const observe of this.previewObservers) observe(node, applied)
     })
@@ -1225,6 +1309,8 @@ export class SceneGraph {
 export * from './annotations'
 export * from './class-styles'
 export * from './comments'
+export { type PackedLayers, packLayers } from './packed/batch'
+export type { NodeFields } from './packed/layer'
 export * from './review'
 export * from './dev-resources'
 export * from './frame-reviews'

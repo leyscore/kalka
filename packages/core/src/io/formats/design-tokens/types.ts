@@ -1,9 +1,9 @@
 /**
- * W3C Design Tokens (DTCG 2025.10) as Kalka reads and writes them: one token file per
- * collection mode, a resolver document tying them together, and a file of composite style tokens.
+ * Design tokens in the W3C format (DTCG 2025.10), as Kalka reads and writes them: a token file
+ * for each mode of a collection, a file of styles, and a resolver that says how they combine.
  */
 
-/** The `$type` values Kalka writes, plus `string`, which Figma reads and writes. */
+/** What Kalka writes as a token's `$type`. `string` is not DTCG's; Figma reads and writes it. */
 export type DesignTokenType =
   | 'color'
   | 'dimension'
@@ -15,7 +15,6 @@ export type DesignTokenType =
   | 'typography'
   | 'shadow'
 
-/** A token as written: its value and the metadata DTCG and tools attach to it. */
 export interface DesignToken {
   $type: DesignTokenType
   $value: unknown
@@ -23,46 +22,55 @@ export interface DesignToken {
   $extensions?: Record<string, unknown>
 }
 
-/** A token document or group: tokens and nested groups by name, and `$` properties. */
+/** A group, or a whole file: tokens and groups by name, beside properties that start with `$`. */
 export type DesignTokenGroup = { [name: string]: unknown }
 
-/** A file of the export, by its path relative to the export's root. */
 export interface DesignTokenFile {
+  /** Relative to the folder the export is saved in. */
   path: string
   content: DesignTokenGroup
 }
 
-/** Why a token, mode, or style was left out or changed; the names are as the document has them. */
+/** Why something was left out of an export, naming it as the document does. */
 export type DesignTokenIssue =
-  | { kind: 'missing-value'; collection: string; mode: string; token: string }
-  | { kind: 'missing-alias'; collection: string; mode: string; token: string }
-  | { kind: 'unsupported-expression'; collection: string; mode: string; token: string }
+  | {
+      kind: 'missing-value' | 'missing-alias' | 'unsupported-expression'
+      collection: string
+      mode: string
+      token: string
+    }
   | { kind: 'duplicate-path'; collection: string; token: string }
   | { kind: 'unsupported-effect'; style: string }
 
-/** An issue as one line of text, for the CLI and tool output. */
+const VALUE_PROBLEMS = {
+  'missing-value': 'has no value in this mode',
+  'missing-alias': 'points at a variable that is gone',
+  'unsupported-expression': 'is an expression Kalka cannot compute'
+} as const
+
+/** An issue in a sentence, for the CLI and the tools agents use. */
 export function designTokenIssueMessage(issue: DesignTokenIssue): string {
-  if (issue.kind === 'missing-value')
-    return `${issue.collection} / ${issue.mode}: ${issue.token} has no value in this mode`
-  if (issue.kind === 'missing-alias')
-    return `${issue.collection} / ${issue.mode}: ${issue.token} points at a variable that is gone`
-  if (issue.kind === 'unsupported-expression')
-    return `${issue.collection} / ${issue.mode}: ${issue.token} is an expression Kalka cannot compute`
-  if (issue.kind === 'duplicate-path')
-    return `${issue.collection}: ${issue.token} has the same token path as another variable`
-  return `${issue.style}: an effect style with no visible shadow has no token`
+  switch (issue.kind) {
+    case 'unsupported-effect':
+      return `${issue.style}: an effect style with no visible shadow has no token`
+    case 'duplicate-path':
+      return `${issue.collection}: ${issue.token} has the same token path as another variable`
+    default: {
+      const { kind, collection, mode, token } = issue
+      return `${collection} / ${mode}: ${token} ${VALUE_PROBLEMS[kind]}`
+    }
+  }
 }
 
-/** The key Kalka's own token data is kept under in `$extensions`. */
+/** The `$extensions` key for what Kalka keeps about a token that DTCG has no place for. */
 export const KALKA_EXTENSION = 'design.kalka'
 
-/** The extension key tokens carried before the app was renamed Kalka, still read. */
-const LEGACY_EXTENSION = 'dev.openpencil'
+/** The same key in files saved before the app was named Kalka. */
+const FORMER_EXTENSION = 'dev.openpencil'
 
-/** Kalka's own fields in a token's `$extensions`, under the current key or the legacy one. */
 export function kalkaExtension(extensions: Record<string, unknown> | undefined): unknown {
-  return extensions?.[KALKA_EXTENSION] ?? extensions?.[LEGACY_EXTENSION]
+  return extensions && (extensions[KALKA_EXTENSION] ?? extensions[FORMER_EXTENSION])
 }
 
-/** The resolver document version DTCG 2025.10 requires. */
+/** The only `version` a DTCG 2025.10 resolver can have. */
 export const RESOLVER_VERSION = '2025-11-01'

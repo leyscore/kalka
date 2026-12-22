@@ -1,35 +1,25 @@
 import { SNAP_THRESHOLD_SCREEN_PX } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
-import { computeSnap } from '@kalka/scene-graph'
-import type { SceneNode } from '@kalka/scene-graph'
-import { getAxisAlignedWorldBounds, getWorldMatrix } from '@kalka/scene-graph/coordinate'
+import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 import type { SnapGuide } from '@kalka/scene-graph/snap'
 
-export interface PixelSnapResult {
-  delta: Vector
-  guides: SnapGuide[]
-}
+import { alignToTargets, nearestLine, type SnapTarget } from '#vue/shared/input/snap/align'
 
-/**
- * Lands the bounds on whole pixels, as Figma's Snap to pixel grid does at any zoom: a move ends on
- * a whole position and a resized edge on a whole size, even from a fractional start.
- */
-export function computePixelGridSnap(bounds: Rect): PixelSnapResult {
-  return {
-    delta: { x: Math.round(bounds.x) - bounds.x, y: Math.round(bounds.y) - bounds.y },
-    // Pixel rounding is not alignment with another object or an explicit guide.
-    guides: []
-  }
-}
-
+/** A guide of the canvas or of a frame's layout grid. */
 export interface ExplicitSnapTarget extends SnapGuide {
   kind: 'canvas-guide' | 'layout-guide'
 }
 
+/** A line through a point of the path being edited. */
 export interface GeometrySnapTarget extends SnapGuide {
   kind: 'geometry'
+}
+
+export interface PixelSnapResult {
+  delta: Vector
+  guides: SnapGuide[]
 }
 
 export interface ObjectPixelSnapResult {
@@ -37,170 +27,84 @@ export interface ObjectPixelSnapResult {
   guides: SnapGuide[]
 }
 
-function deduplicateGuides(guides: SnapGuide[]): SnapGuide[] {
-  const merged = new Map<string, SnapGuide>()
-  for (const guide of guides) {
-    const key = `${guide.axis}:${guide.position}`
-    const current = merged.get(key)
-    if (!current) merged.set(key, { ...guide })
-    else {
-      current.from = Math.min(current.from, guide.from)
-      current.to = Math.max(current.to, guide.to)
-    }
-  }
-  return [...merged.values()]
+/**
+ * Lands the bounds on whole pixels, as Figma's Snap to pixel grid does at any zoom: a move ends on
+ * a whole position and a resized edge on a whole size, even from a fractional start. It shows no
+ * guide: rounding is not alignment with anything drawn.
+ */
+export function computePixelGridSnap({ x, y }: Rect): PixelSnapResult {
+  return { delta: { x: Math.round(x) - x, y: Math.round(y) - y }, guides: [] }
 }
 
-export function worldBoundsNode(node: SceneNode, editor: Editor): SceneNode {
-  const bounds = getAxisAlignedWorldBounds(node, editor.graph)
-  return { ...node, ...bounds, rotation: 0, flipX: false, flipY: false }
+/** Guides on the same line become one, long enough for all of them. */
+function mergeGuides(guides: readonly SnapGuide[]): SnapGuide[] {
+  const lines = new Map<string, SnapGuide>()
+  for (const guide of guides) {
+    const line = lines.get(`${guide.axis}${guide.position}`)
+    if (line) {
+      line.from = Math.min(line.from, guide.from)
+      line.to = Math.max(line.to, guide.to)
+    } else {
+      lines.set(`${guide.axis}${guide.position}`, { ...guide })
+    }
+  }
+  return [...lines.values()]
 }
 
 /**
- * What a layer in `parentId` snaps to, as in Figma: its visible siblings, and the frame it is
- * in, whose edges and center catch a layer dragged or resized up to them.
+ * How far moving bounds go to land on what is near them. On each axis the first of these that is
+ * close enough wins: a point of the edited path, a guide, another layer, the pixel grid.
  */
-export function snapTargetsIn(
-  parentId: string,
-  editor: Editor,
-  exclude: (node: SceneNode) => boolean = () => false
-): SceneNode[] {
-  const siblings = editor.graph
-    .getChildren(parentId)
-    .filter((node) => node.visible && !exclude(node))
-  const parent = editor.graph.getNode(parentId)
-  const frame = parent && parent.type !== 'CANVAS' ? [parent] : []
-  return [...frame, ...siblings].map((node) => worldBoundsNode(node, editor))
-}
-
-function winningCorrection(
-  geometry: { delta: number } | null,
-  explicit: { delta: number } | null,
-  objectMatched: boolean,
-  objectDelta: number,
-  pixelDelta: number
-): number {
-  if (geometry) return geometry.delta
-  if (explicit) return explicit.delta
-  return objectMatched ? objectDelta : pixelDelta
-}
-
-interface AxisCandidate<T extends SnapGuide> {
-  delta: number
-  target: T
-}
-
-function nearestPerAxis<T extends SnapGuide>(
-  targets: readonly T[],
-  xAnchors: readonly number[],
-  yAnchors: readonly number[],
-  threshold: number
-): { x: AxisCandidate<T> | null; y: AxisCandidate<T> | null } {
-  let x: AxisCandidate<T> | null = null
-  let y: AxisCandidate<T> | null = null
-  for (const target of targets) {
-    const anchors = target.axis === 'x' ? xAnchors : yAnchors
-    for (const anchor of anchors) {
-      const delta = target.position - anchor
-      if (Math.abs(delta) >= threshold) continue
-      const current = target.axis === 'x' ? x : y
-      if (current && Math.abs(delta) >= Math.abs(current.delta)) continue
-      if (target.axis === 'x') x = { delta, target }
-      else y = { delta, target }
-    }
-  }
-  return { x, y }
-}
-
 export function resolveObjectPixelSnap(
-  movingIds: Set<string>,
-  movingBounds: Rect,
-  targets: SceneNode[],
+  movingIds: ReadonlySet<string>,
+  bounds: Rect,
+  targets: readonly SnapTarget[],
   editor: Editor,
-  explicitTargets: ExplicitSnapTarget[] = [],
-  geometryTargets: GeometrySnapTarget[] = []
+  explicitTargets: readonly ExplicitSnapTarget[] = [],
+  geometryTargets: readonly GeometrySnapTarget[] = []
 ): ObjectPixelSnapResult {
+  const { objects, pixelGrid } = editor.state.snappingPreferences
   const threshold = snappingThreshold(editor)
-  const xAnchors = [
-    movingBounds.x,
-    movingBounds.x + movingBounds.width / 2,
-    movingBounds.x + movingBounds.width
-  ]
-  const yAnchors = [
-    movingBounds.y,
-    movingBounds.y + movingBounds.height / 2,
-    movingBounds.y + movingBounds.height
-  ]
-  const { x: geometryX, y: geometryY } = nearestPerAxis(
-    geometryTargets,
-    xAnchors,
-    yAnchors,
-    threshold
-  )
-  const { x: explicitX, y: explicitY } = nearestPerAxis(
-    explicitTargets,
-    xAnchors,
-    yAnchors,
-    threshold
-  )
-  const objectSnap = editor.state.snappingPreferences.objects
-    ? computeSnap(movingIds, movingBounds, targets, threshold)
-    : { dx: 0, dy: 0, guides: [] }
-  const pixelSnap = editor.state.snappingPreferences.pixelGrid
-    ? computePixelGridSnap(movingBounds)
-    : { delta: { x: 0, y: 0 }, guides: [] }
-  const objectX = objectSnap.guides.some((guide) => guide.axis === 'x')
-  const objectY = objectSnap.guides.some((guide) => guide.axis === 'y')
-  const explicitGuides = [explicitX?.target, explicitY?.target].flatMap((guide) =>
-    guide ? [guide] : []
-  )
-  const geometryGuides = [geometryX?.target, geometryY?.target].flatMap((guide) =>
-    guide ? [guide] : []
-  )
-  const xBlockedByGeometry = Boolean(geometryX)
-  const yBlockedByGeometry = Boolean(geometryY)
+  const pixels = pixelGrid ? computePixelGridSnap(bounds).delta : { x: 0, y: 0 }
+
+  const snapAxis = (axis: SnapGuide['axis']) => {
+    const line =
+      nearestLine(axis, bounds, geometryTargets, threshold) ??
+      nearestLine(axis, bounds, explicitTargets, threshold)
+    if (line) return line
+    const layers = objects ? alignToTargets(axis, bounds, targets, movingIds, threshold) : null
+    return layers ?? { delta: pixels[axis], guides: [] }
+  }
+
+  const x = snapAxis('x')
+  const y = snapAxis('y')
   return {
-    correction: {
-      x: winningCorrection(geometryX, explicitX, objectX, objectSnap.dx, pixelSnap.delta.x),
-      y: winningCorrection(geometryY, explicitY, objectY, objectSnap.dy, pixelSnap.delta.y)
-    },
-    guides: deduplicateGuides([
-      ...geometryGuides,
-      ...explicitGuides.filter((guide) =>
-        guide.axis === 'x' ? !xBlockedByGeometry : !yBlockedByGeometry
-      ),
-      ...objectSnap.guides.filter((guide) =>
-        guide.axis === 'x' ? !xBlockedByGeometry && !explicitX : !yBlockedByGeometry && !explicitY
-      ),
-      ...pixelSnap.guides.filter((guide) =>
-        guide.axis === 'x'
-          ? !xBlockedByGeometry && !explicitX && !objectX
-          : !yBlockedByGeometry && !explicitY && !objectY
-      )
-    ])
+    correction: { x: x.delta, y: y.delta },
+    guides: mergeGuides([...x.guides, ...y.guides])
   }
 }
 
+/** A movement on the canvas, measured along the axes of the layer that holds what moves. */
 export function worldDeltaToParentLocal(
   delta: Vector,
   parentId: string | null | undefined,
   editor: Editor
 ): Vector {
-  const parent = parentId ? editor.graph.getNode(parentId) : undefined
-  if (!parent || editor.isTopLevel(parent.id)) return delta
-  const inverse = Matrix.invert(getWorldMatrix(parent, editor.graph))
-  if (!inverse) return delta
-  const origin = Matrix.mapPoint(inverse, { x: 0, y: 0 })
-  const endpoint = Matrix.mapPoint(inverse, delta)
-  return { x: endpoint.x - origin.x, y: endpoint.y - origin.y }
+  if (!parentId || editor.isTopLevel(parentId)) return delta
+  const parent = editor.graph.getNode(parentId)
+  const toLocal = parent && Matrix.invert(getWorldMatrix(parent, editor.graph))
+  if (!toLocal) return delta
+  const from = Matrix.mapPoint(toLocal, { x: 0, y: 0 })
+  const to = Matrix.mapPoint(toLocal, delta)
+  return { x: to.x - from.x, y: to.y - from.y }
 }
 
-type EditorWithOptionalState = Omit<Editor, 'state'> & { state?: Editor['state'] }
-
-export function optionalEditorState(editor: Editor): Editor['state'] | undefined {
-  return (editor as EditorWithOptionalState).state
+/** The editor's state, which editors that only hold a document do not have. */
+export function optionalEditorState(editor: Omit<Editor, 'state'> & { state?: Editor['state'] }) {
+  return editor.state
 }
 
+/** How near, on the canvas, something has to be to catch what moves. */
 export function snappingThreshold(editor: Editor): number {
   return SNAP_THRESHOLD_SCREEN_PX / Math.max(editor.state.zoom, Number.EPSILON)
 }

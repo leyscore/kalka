@@ -17,9 +17,7 @@
     "@kalka/package-artifacts-tools": "workspace:*",
     "@kalka/package-quality-tools": "workspace:*",
     "citty": "^0.1.6",
-    "es-toolkit": "^1.52.0",
-    "js-base64": "^3.9.3",
-    "valibot": "^1.5.0"
+    "es-toolkit": "^1.52.0"
   },
   "devDependencies": {
     "nanotar": "^0.3.0"

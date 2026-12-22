@@ -1,72 +1,61 @@
 import type { Editor } from '@kalka/core/editor'
-import { cloneVectorNetwork, vectorNetworksEqual } from '@kalka/scene-graph'
-import type { VectorNetwork } from '@kalka/scene-graph'
+import { cloneVectorNetwork, vectorNetworksEqual, type VectorNetwork } from '@kalka/scene-graph'
 
+import { rememberShape, selectPoints, showNetwork } from './session'
 import type { NodeEditState, VectorEditState } from './types'
 
-function snapshot(es: NodeEditState): VectorNetwork {
-  return cloneVectorNetwork({ vertices: es.vertices, segments: es.segments, regions: es.regions })
+/** Forgets what redo would show once the path has changed since the last undo or redo. */
+function dropStaleRedo(session: NodeEditState, shape: VectorNetwork) {
+  const { futureBaseline, future } = session
+  if (!futureBaseline || future.length === 0 || vectorNetworksEqual(futureBaseline, shape)) return
+  session.future = []
+  session.futureBaseline = null
 }
 
-/** Snapshot the current geometry onto the session undo stack (call BEFORE mutating).
- *  Redo entries are NOT cleared here — pointer-down alone is not a change; stale
- *  redo entries are dropped lazily once a real geometry change is observed. */
-export function pushNodeEditHistory(es: NodeEditState) {
-  es.history.push(snapshot(es))
-}
-
-/** Drop redo entries when the geometry diverged from the last undo/redo restore
- *  point — i.e. a real change happened, which invalidates the redo timeline. */
-function invalidateStaleFuture(es: NodeEditState, current: VectorNetwork) {
-  if (!es.futureBaseline || es.future.length === 0) return
-  if (!vectorNetworksEqual(es.futureBaseline, current)) {
-    es.future = []
-    es.futureBaseline = null
-  }
-}
-
+/** Undo and redo within the open path, apart from the document's own. */
 export function createVectorEditHistoryActions(editor: Editor, state: VectorEditState) {
-  function nodeEditPushHistory() {
-    const es = state.nodeEditState
-    if (es) pushNodeEditHistory(es)
-  }
-
-  function restore(es: NodeEditState, network: VectorNetwork) {
-    const clone = cloneVectorNetwork(network)
-    es.vertices = clone.vertices
-    es.segments = clone.segments
-    es.regions = clone.regions
-    es.futureBaseline = cloneVectorNetwork(network)
-    // indices may no longer exist in the restored geometry
-    es.selectedVertexIndices = new Set()
-    es.selectedHandles = new Set()
-    es.hoveredHandleInfo = null
+  /** Shows the shape `take` finds, and keeps the current one on the opposite stack. */
+  function travel(
+    keepOn: 'history' | 'future',
+    take: (session: NodeEditState, shape: VectorNetwork) => VectorNetwork | undefined
+  ) {
+    const session = state.nodeEditState
+    if (!session) return
+    const shape = cloneVectorNetwork(session)
+    dropStaleRedo(session, shape)
+    const target = take(session, shape)
+    if (!target) return
+    session[keepOn].push(shape)
+    showNetwork(session, target)
+    session.futureBaseline = target
+    // The points and handles of the other shape may not exist in this one.
+    selectPoints(session)
+    session.hoveredHandleInfo = null
     editor.requestRender()
   }
 
-  function nodeEditUndo() {
-    const es = state.nodeEditState
-    if (!es) return
-    const current = snapshot(es)
-    invalidateStaleFuture(es, current)
-    // Drag-start snapshots can be no-ops (click without move) — skip those
-    let entry = es.history.pop()
-    while (entry && vectorNetworksEqual(entry, current)) entry = es.history.pop()
-    if (!entry) return
-    es.future.push(current)
-    restore(es, entry)
+  return {
+    nodeEditPushHistory() {
+      if (state.nodeEditState) rememberShape(state.nodeEditState)
+    },
+    nodeEditUndo() {
+      travel('future', ({ history }, shape) => {
+        // A press that moved nothing left the same shape behind.
+        let last = history.pop()
+        while (last && vectorNetworksEqual(last, shape)) last = history.pop()
+        return last
+      })
+    },
+    nodeEditRedo() {
+      travel('history', ({ future }) => future.pop())
+    },
+    /** Puts back the shape from before the drag in progress, which leaves no undo step. */
+    nodeEditCancelDrag() {
+      const session = state.nodeEditState
+      const before = session?.history.pop()
+      if (!session || !before) return
+      showNetwork(session, before)
+      editor.requestRender()
+    }
   }
-
-  function nodeEditRedo() {
-    const es = state.nodeEditState
-    if (!es) return
-    const current = snapshot(es)
-    invalidateStaleFuture(es, current)
-    const next = es.future.pop()
-    if (!next) return
-    es.history.push(current)
-    restore(es, next)
-  }
-
-  return { nodeEditPushHistory, nodeEditUndo, nodeEditRedo }
 }

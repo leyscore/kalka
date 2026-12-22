@@ -12,7 +12,7 @@ import {
   createStrokeGeometryActions,
   createStrokeGeometryState,
   isStrokeCapValue
-} from '#vue/controls/stroke/helpers'
+} from '#vue/controls/stroke/geometry'
 
 import { firstPageId, makeSceneGraph } from '#tests/helpers/scene'
 

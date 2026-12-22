@@ -2,12 +2,10 @@
 export { MCP_VERSION, startServer, type ServerHandle, type ServerOptions } from './http'
 export { fail, ok, type MCPContent, type MCPResult } from '#mcp/result'
 
+export type { RPCSender } from '#mcp/json'
+export { MCP_AGENT_KINDS, type MCPAgentKind, type MCPAgentSession } from '#mcp/tool/metadata'
 export {
-  MCP_AGENT_KINDS,
   registerTools,
-  type MCPAgentKind,
-  type MCPAgentSession,
   type RegisterToolsOptions,
-  type ToolRegistration,
-  type RPCSender
+  type ToolRegistration
 } from '#mcp/tool/registration'

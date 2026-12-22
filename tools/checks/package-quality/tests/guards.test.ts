@@ -1,96 +1,52 @@
 import { describe, expect, test } from 'bun:test'
 
-import { packagingGuardMismatches, packagingGuards } from '#package-quality/smoke/guards'
+import { guardErrors, guards, type Observation } from '#package-quality/guards'
 
-const BUN_MISSING_TARGET =
-  "error: Cannot find module '@fixture/resolution' from '/tmp/consumer/[eval]'\n\nBun v1.4.2"
-const BUN_UNRELATED = "error: Unexpected token '}' in /tmp/consumer/[eval]"
+const [built, , , promised] = guards
+if (!built || !promised) throw new Error('Expected the guards of a built and a broken package')
 
-const sourceOnlyGuard = packagingGuards.find(({ name }) =>
-  name.startsWith('a source-only Bun condition')
-)
+const missing = 'exports["."].bun target is missing (./src/index.ts)'
+const unresolved = "error: Cannot find module '@fixture/resolution' from '/tmp/[eval]'\n\nBun v1.4"
 
-function requireSourceOnlyGuard() {
-  if (!sourceOnlyGuard) throw new Error('Expected the source-only Bun condition guard')
-  return sourceOnlyGuard
-}
-
-describe('packaging guards', () => {
-  test('cover a source-only Bun condition', () => {
-    const guard = requireSourceOnlyGuard()
-    expect(guard).toMatchObject({
-      files: ['dist'],
-      bunTarget: './src/index.ts',
-      diagnostics: [{ field: 'exports["."].bun', message: 'target is missing (./src/index.ts)' }]
-    })
-    expect(guard.runtimes.node).toBe('imports')
-    const bun = guard.runtimes.bun
-    if (bun === 'imports') throw new Error('Expected Bun to fail')
-    expect(bun.failsWith.test(BUN_MISSING_TARGET)).toBe(true)
-    expect(bun.failsWith.test(BUN_UNRELATED)).toBe(false)
+test('one guard promises Bun a source file that it does not ship', () => {
+  expect(promised).toMatchObject({
+    files: ['dist'],
+    bunEntry: './src/index.ts',
+    problems: [missing]
   })
+})
 
-  test('accept an observation that matches the guard', () => {
-    const guard = requireSourceOnlyGuard()
-    expect(
-      packagingGuardMismatches(guard, {
-        diagnostics: guard.diagnostics,
-        runtimes: { node: 'imports', bun: { failed: BUN_MISSING_TARGET } }
-      })
-    ).toEqual([])
-  })
-
-  test('report a silent inspector and an unexpected import separately', () => {
-    const guard = requireSourceOnlyGuard()
-    const mismatches = packagingGuardMismatches(guard, {
-      diagnostics: [],
-      runtimes: { node: 'imports', bun: 'imports' }
-    })
-    expect(mismatches).toHaveLength(2)
-    expect(mismatches[0]).toContain('expected diagnostics [exports["."].bun target is missing')
-    expect(mismatches[0]).toContain('reported []')
-    expect(mismatches[1]).toContain('bun should fail with')
-    expect(mismatches[1]).toContain('but imported')
-  })
-
-  test('reject a Bun failure that is not the expected resolution failure', () => {
-    const guard = requireSourceOnlyGuard()
-    const bun = guard.runtimes.bun
-    if (bun === 'imports') throw new Error('Expected Bun to fail')
-    expect(
-      packagingGuardMismatches(guard, {
-        diagnostics: guard.diagnostics,
-        runtimes: { node: 'imports', bun: { failed: BUN_UNRELATED } }
-      })
-    ).toEqual([
-      `${guard.name}: bun should fail with ${bun.failsWith} but failed with: ${BUN_UNRELATED}`
-    ])
-  })
-
-  test('report a runtime that should import but failed', () => {
-    const [cleanGuard] = packagingGuards
-    if (!cleanGuard) throw new Error('Expected at least one guard')
-    expect(
-      packagingGuardMismatches(cleanGuard, {
-        diagnostics: [],
-        runtimes: {
-          node: { failed: 'Error: fixture export missing\n    at [eval]' },
-          bun: 'imports'
-        }
-      })
-    ).toEqual([`${cleanGuard.name}: node should import but failed: Error: fixture export missing`])
-  })
-
-  test('report diagnostics that appear when none are expected', () => {
-    const [cleanGuard] = packagingGuards
-    if (!cleanGuard) throw new Error('Expected at least one guard')
-    expect(
-      packagingGuardMismatches(cleanGuard, {
-        diagnostics: [{ field: 'main', message: 'target is missing (./index.js)' }],
-        runtimes: { node: 'imports', bun: 'imports' }
-      })
-    ).toEqual([
-      `${cleanGuard.name}: expected diagnostics [] but the inspector reported [main target is missing (./index.js)]`
-    ])
+describe('a guard', () => {
+  test.each<[string, typeof built, Observation, string[]]>([
+    ['accepts a sound package', built, { problems: [], failures: {} }, []],
+    [
+      'accepts the failure it expects',
+      promised,
+      { problems: [missing], failures: { bun: unresolved } },
+      []
+    ],
+    [
+      'notices checks that stay silent',
+      promised,
+      { problems: [], failures: {} },
+      [`the inspection missed "${missing}"`, 'bun imported it']
+    ],
+    [
+      'notices another failure than the one it expects',
+      promised,
+      { problems: [missing], failures: { bun: "error: Unexpected token '}'\nat [eval]" } },
+      ["bun failed with: error: Unexpected token '}'"]
+    ],
+    [
+      'notices failures of a sound package',
+      built,
+      { problems: ['main target is missing (./index.js)'], failures: { node: 'Error: x\n at y' } },
+      [
+        'the inspection reported "main target is missing (./index.js)"',
+        'node failed with: Error: x'
+      ]
+    ]
+  ])('%s', (_case, guard, observation, errors) => {
+    expect(guardErrors(guard, observation)).toEqual(errors.map((it) => `${guard.about}: ${it}`))
   })
 })

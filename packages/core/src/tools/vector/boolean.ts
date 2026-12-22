@@ -1,59 +1,46 @@
 import * as v from 'valibot'
 
-import { defineTool, nodeSummary } from '#core/tools/schema'
+import type { FigmaAPI } from '#core/figma-api'
+import { textList } from '#core/tools/input'
+import { nodeSummary } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
 
-export const booleanUnion = defineTool({
-  name: 'boolean_union',
+type Operation = Parameters<FigmaAPI['booleanOperation']>[0]
 
-  description: 'Union (combine) multiple nodes.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    ids: v.pipe(v.array(v.string()), v.minLength(2), v.description('Node IDs to union'))
-  }),
-  execute: (figma, { ids }) => {
-    const result = figma.booleanOperation('UNION', ids)
-    return nodeSummary(result)
-  }
-})
+/** The four operations differ only in the shape they compute, so one function defines them all. */
+const booleanTool = (operation: Operation, name: string, description: string, ids: string) =>
+  defineTool({
+    name,
+    description,
+    execution: RUN.edit,
+    input: v.strictObject({ ids: textList(ids, 2) }),
+    execute: (figma, args) => nodeSummary(figma.booleanOperation(operation, args.ids))
+  })
 
-export const booleanSubtract = defineTool({
-  name: 'boolean_subtract',
+export const booleanUnion = booleanTool(
+  'UNION',
+  'boolean_union',
+  'Union (combine) multiple nodes.',
+  'Node IDs to union'
+)
 
-  description: 'Subtract the second node from the first.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    ids: v.pipe(v.array(v.string()), v.minLength(2), v.description('Node IDs (first minus rest)'))
-  }),
-  execute: (figma, { ids }) => {
-    const result = figma.booleanOperation('SUBTRACT', ids)
-    return nodeSummary(result)
-  }
-})
+export const booleanSubtract = booleanTool(
+  'SUBTRACT',
+  'boolean_subtract',
+  'Subtract the second node from the first.',
+  'Node IDs (first minus rest)'
+)
 
-export const booleanIntersect = defineTool({
-  name: 'boolean_intersect',
+export const booleanIntersect = booleanTool(
+  'INTERSECT',
+  'boolean_intersect',
+  'Intersect multiple nodes.',
+  'Node IDs to intersect'
+)
 
-  description: 'Intersect multiple nodes.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    ids: v.pipe(v.array(v.string()), v.minLength(2), v.description('Node IDs to intersect'))
-  }),
-  execute: (figma, { ids }) => {
-    const result = figma.booleanOperation('INTERSECT', ids)
-    return nodeSummary(result)
-  }
-})
-
-export const booleanExclude = defineTool({
-  name: 'boolean_exclude',
-
-  description: 'Exclude (XOR) multiple nodes.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    ids: v.pipe(v.array(v.string()), v.minLength(2), v.description('Node IDs to exclude'))
-  }),
-  execute: (figma, { ids }) => {
-    const result = figma.booleanOperation('EXCLUDE', ids)
-    return nodeSummary(result)
-  }
-})
+export const booleanExclude = booleanTool(
+  'EXCLUDE',
+  'boolean_exclude',
+  'Exclude (XOR) multiple nodes.',
+  'Node IDs to exclude'
+)

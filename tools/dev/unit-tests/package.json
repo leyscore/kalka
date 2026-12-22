@@ -9,7 +9,6 @@
     "test": "bun test tests"
   },
   "dependencies": {
-    "@kalka/package-artifacts-tools": "workspace:*",
-    "es-toolkit": "^1.52.0"
+    "@kalka/package-artifacts-tools": "workspace:*"
   }
 }

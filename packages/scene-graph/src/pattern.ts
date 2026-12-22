@@ -85,7 +85,7 @@ export function patternSource(graph: SceneGraph, node: SceneNode, fill: Fill): S
   if (sourceId === node.id || sourceId === node.source.id) return null
   let source = graph.getNode(sourceId)
   if (!source) {
-    for (const candidate of graph.getAllNodes()) {
+    for (const candidate of graph.nodesSetting('source')) {
       if (candidate.source.id === sourceId) {
         source = candidate
         break

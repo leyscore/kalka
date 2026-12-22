@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { GraphStore, type GraphValue } from '@kalka/engine'
+import { GraphStore, type GraphValue, LayerBatchWriter } from '@kalka/engine'
 
 function newStore(): GraphStore {
   const store = GraphStore.create()
@@ -107,11 +107,74 @@ describe('GraphStore', () => {
     store.dispose()
   })
 
+  test('refuses what would not read back as it was', () => {
+    const store = newStore()
+    const slot = store.create('1:1')
+    for (const value of [new Map(), new Date(0), '\uD800', [new Float32Array(1)]])
+      expect(() => store.set(slot, 'field', value as never)).toThrow(TypeError)
+    expect(store.get(slot, 'field')).toBeUndefined()
+    store.dispose()
+  })
+
+  test('keeps bytes many layers share once', () => {
+    const store = newStore()
+    const outline = new Uint8Array(10_000).fill(7)
+    const slots = Array.from({ length: 50 }, (_, index) => store.create(`1:${index}`))
+    for (const slot of slots) store.set(slot, 'outline', outline)
+    expect(store.byteSize).toBeLessThan(20_000)
+    for (const slot of slots) expect(store.get(slot, 'outline')).toEqual(outline)
+    store.dispose()
+  })
+
   test('stores hold separate layers', () => {
     const [first, second] = [newStore(), newStore()]
     first.create('1:1')
     expect(second.slotOf('1:1')).toBeUndefined()
     first.dispose()
     second.dispose()
+  })
+
+  test('takes in a batch written elsewhere, under its own keys and blobs', () => {
+    const store = newStore()
+    // Keys and a blob of its own first, so that none has the number it has in the batch.
+    const own = store.create('own')
+    store.set(own, 'locked', true)
+    store.set(own, 'bytes', new Uint8Array(100).fill(1))
+    store.setDefault('name', 'Rectangle')
+
+    const shared = new Uint8Array(100).fill(9)
+    const layers: Record<string, Record<string, GraphValue>> = {
+      '1:1': { name: 'Card', x: 12.5, bytes: shared, fills: [{ type: 'SOLID', opacity: 0.5 }] },
+      '1:2': { name: 'Rectangle', locked: false, bytes: shared, nested: { a: [1, null, 'é'] } }
+    }
+    const writer = new LayerBatchWriter()
+    for (const [id, fields] of Object.entries(layers)) expect(writer.add(id, fields)).toBe(true)
+    const batch = structuredClone(writer.finish())
+    expect(batch.blobs).toHaveLength(1)
+
+    const slots = store.loadBatch(batch)
+    expect(slots).toHaveLength(2)
+    expect(store.number(slots[0], 'x')).toBe(12.5)
+    for (const [index, fields] of Object.values(layers).entries())
+      for (const [field, value] of Object.entries(fields))
+        expect(store.get(slots[index], field)).toEqual(value)
+    expect(store.ownFields(slots[1])).not.toHaveProperty('name')
+    expect(store.ownFields(own)).toEqual({ locked: true, bytes: new Uint8Array(100).fill(1) })
+
+    const [first, second] = store.readFields(slots, ['name', 'nested'])
+    expect(first).toEqual({ name: 'Card' })
+    expect(second).toEqual({ name: 'Rectangle', nested: { a: [1, null, 'é'] } })
+    store.dispose()
+  })
+
+  test('adds none of a batch that is cut short', () => {
+    const store = newStore()
+    const writer = new LayerBatchWriter()
+    writer.add('1:1', { name: 'Whole' })
+    writer.add('1:2', { name: 'Cut' })
+    const batch = writer.finish()
+    expect(() => store.loadBatch({ ...batch, layers: batch.layers.slice(0, -2) })).toThrow()
+    expect(store.size).toBe(0)
+    store.dispose()
   })
 })

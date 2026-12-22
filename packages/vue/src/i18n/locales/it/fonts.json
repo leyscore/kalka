@@ -63,6 +63,8 @@
   "missingFontTitle": "1 font non è salvato con questo documento",
   "missingFontsTitle": "{count} font non sono salvati con questo documento",
   "missingFontsDescription": "Aggiungili perché il design appaia esattamente come previsto, offline e per il tuo team.",
+  "showMissingFonts": "Mostra i font",
+  "hideMissingFonts": "Nascondi i font",
   "addMissingFont": "Aggiungi font",
   "addMissingFonts": "Aggiungi i font",
   "addingFonts": "Aggiunta dei font…",

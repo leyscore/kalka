@@ -1,116 +1,83 @@
-import { DEFAULT_INTER_VERSION } from '@kalka/scene-graph'
-import type { InterVersion, SceneGraph, SceneNode } from '@kalka/scene-graph'
+import {
+  DEFAULT_INTER_VERSION,
+  type CharacterStyleOverride,
+  type FontFamilyStyle,
+  type InterVersion,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
-import { transformTextCase } from '#core/text/case'
-import {
-  cjkFallbackScriptForLanguage,
-  SYMBOL_CHAR_RE,
-  type FontFallbackScript
-} from '#core/text/fallbacks'
-import { weightToStyle } from '#core/text/font/style'
-import { fontFamilyKey } from '#core/text/inter'
+
+import { transformTextCase } from './case'
+import { weightToStyle } from './font/style'
+import { fontFamilyKey } from './inter'
+
+/** The fields of a text that say which faces it names. */
+type FaceFields = Pick<SceneNode, 'type' | 'fontFamily' | 'fontWeight' | 'italic' | 'styleRuns'>
+
+/** Faces by what they are called, so one named twice is kept once. */
+type Faces = Map<string, FontFamilyStyle>
+
+function addFaces(faces: Faces, node: FaceFields, interVersion: InterVersion): void {
+  if (node.type !== 'TEXT') return
+  const own: CharacterStyleOverride = {}
+  for (const run of [own, ...node.styleRuns.map(({ style }) => style)]) {
+    const weight = run.fontWeight ?? (node.fontWeight || 400)
+    const family = run.fontFamily ?? (node.fontFamily || DEFAULT_FONT_FAMILY)
+    const face = {
+      family: fontFamilyKey(family, interVersion),
+      style: weightToStyle(weight, run.italic ?? node.italic)
+    }
+    faces.set(`${face.family}\0${face.style}`, face)
+  }
+}
 
 /**
  * The faces a text names, each once, by the family Kalka loads it under: in a document using
  * Figma's Inter 3.19, Inter is `INTER_3_FAMILY`.
  */
 export function collectNodeFontFaces(
-  node: SceneNode,
+  node: FaceFields,
   interVersion: InterVersion = DEFAULT_INTER_VERSION
-): Array<{ family: string; style: string }> {
-  if (node.type !== 'TEXT') return []
-  const family = node.fontFamily || DEFAULT_FONT_FAMILY
-  const faces = new Map<string, { family: string; style: string }>()
-  const add = (nodeFamily: string, style: string) => {
-    const faceFamily = fontFamilyKey(nodeFamily, interVersion)
-    faces.set(`${faceFamily}\0${style}`, { family: faceFamily, style })
-  }
-  add(family, weightToStyle(node.fontWeight || 400, node.italic))
-  for (const run of node.styleRuns) {
-    const runFamily = run.style.fontFamily ?? family
-    const weight = run.style.fontWeight ?? node.fontWeight
-    const italic = run.style.italic ?? node.italic
-    add(runFamily, weightToStyle(weight, italic))
-  }
+): FontFamilyStyle[] {
+  const faces: Faces = new Map()
+  addFaces(faces, node, interVersion)
   return [...faces.values()]
 }
 
+/** The text layers among some layers and everything in them. */
+function* textLayers(graph: SceneGraph, ids: readonly string[]): Generator<SceneNode> {
+  for (const id of ids) {
+    const node = graph.getNode(id)
+    if (node?.type === 'TEXT') yield node
+    if (node) yield* textLayers(graph, node.childIds)
+  }
+}
+
+/** The family and style of every face the text under some layers names. */
 export function collectGraphFontKeys(
   graph: SceneGraph,
   nodeIds: readonly string[]
-): Array<[string, string]> {
-  const fontKeys = new Set<string>()
-  const collect = (nodeId: string) => {
-    const node = graph.getNode(nodeId)
-    if (!node) return
-    if (node.type === 'TEXT') {
-      for (const { family, style } of collectNodeFontFaces(node, graph.interVersion)) {
-        fontKeys.add(`${family}\0${style}`)
-      }
-    }
-    for (const childId of node.childIds) collect(childId)
-  }
-  for (const nodeId of nodeIds) collect(nodeId)
-  return Array.from(fontKeys, (key) => key.split('\0') as [string, string])
+): Array<[family: string, style: string]> {
+  const faces: Faces = new Map()
+  for (const node of textLayers(graph, nodeIds)) addFaces(faces, node, graph.interVersion)
+  return Array.from(faces.values(), ({ family, style }) => [family, style])
 }
 
-function fallbackScriptForCharacter(
-  character: string,
-  language?: string | null
-): FontFallbackScript | null {
-  if (/\p{Script=Arabic}/u.test(character)) return 'arabic'
-  if (/\p{Script=Hangul}/u.test(character)) return 'cjk-kr'
-  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(character)) return 'cjk-jp'
-  if (/\p{Script=Han}/u.test(character)) return cjkFallbackScriptForLanguage(language) ?? 'cjk-sc'
-  if (SYMBOL_CHAR_RE.test(character)) return 'symbols'
-  return null
-}
-
-function textLanguageAt(node: SceneNode, index: number): string | null {
-  const run = node.styleRuns.find((item) => index >= item.start && index < item.start + item.length)
-  return run?.style.textLanguage ?? node.textLanguage
-}
-
-function transformedCharactersWithSourceOffsets(
-  node: SceneNode
-): Array<{ character: string; sourceIndex: number }> {
-  const result: Array<{ character: string; sourceIndex: number }> = []
-  let sourceIndex = 0
-  for (const sourceCharacter of node.text) {
-    for (const character of transformTextCase(sourceCharacter, node.textCase)) {
-      result.push({ character, sourceIndex })
-    }
-    sourceIndex += sourceCharacter.length
-  }
-  return result
-}
 export interface GraphFontRequirements {
+  /** Every character drawn, once, as the text's case draws it. */
   characters: string
+  /** The text layers they are in. */
   nodes: SceneNode[]
-  scripts: FontFallbackScript[]
 }
 
+/** What the fonts of the text under some layers have to draw. */
 export function collectGraphFontRequirements(
   graph: SceneGraph,
   nodeIds: readonly string[]
 ): GraphFontRequirements {
-  const characters = new Set<string>()
-  const nodes: SceneNode[] = []
-  const scripts = new Set<FontFallbackScript>()
-  const collect = (nodeId: string) => {
-    const node = graph.getNode(nodeId)
-    if (!node) return
-    nodes.push(node)
-    if (node.type === 'TEXT') {
-      for (const { character, sourceIndex } of transformedCharactersWithSourceOffsets(node)) {
-        characters.add(character)
-        const script = fallbackScriptForCharacter(character, textLanguageAt(node, sourceIndex))
-        if (script) scripts.add(script)
-      }
-    }
-    for (const childId of node.childIds) collect(childId)
-  }
-  for (const nodeId of nodeIds) collect(nodeId)
-  return { characters: Array.from(characters).join(''), nodes, scripts: Array.from(scripts) }
+  const nodes = [...textLayers(graph, nodeIds)]
+  const drawn = nodes.map(({ text, textCase }) => transformTextCase(text, textCase))
+  return { characters: [...new Set(drawn.join(''))].join(''), nodes }
 }

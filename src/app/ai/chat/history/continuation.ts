@@ -1,26 +1,25 @@
 import type { ChatTransport, UIMessage } from 'ai'
 
-/** The history a new request sends: partial tool activity stays in history, unpaired calls do not. */
-export function requestMessages(messages: UIMessage[]): UIMessage[] {
-  return messages
-    .map((message) => ({
-      ...message,
-      parts: message.parts.filter(
-        (part) =>
-          !('toolCallId' in part) ||
-          part.state === 'output-available' ||
-          part.state === 'output-error' ||
-          part.state === 'output-denied'
-      )
-    }))
-    .filter((message) => message.parts.length > 0)
+type MessagePart = UIMessage['parts'][number]
+
+/** Whether a model can be sent the part again: anything but a call that never got its answer. */
+function isComplete(part: MessagePart): boolean {
+  return !('toolCallId' in part) || part.state.startsWith('output-')
 }
 
-/** Preserve partial tool activity in history but omit unpaired calls from new requests. */
+/** The history a new request sends: partial tool activity stays in history, unpaired calls do not. */
+export function requestMessages(messages: UIMessage[]): UIMessage[] {
+  return messages.flatMap((message) => {
+    const parts = message.parts.filter(isComplete)
+    return parts.length > 0 ? { ...message, parts } : []
+  })
+}
+
+/** `transport`, sending only what a model can be sent of a conversation that was cut off. */
 export function resumableTransport(transport: ChatTransport<UIMessage>): ChatTransport<UIMessage> {
   return {
-    reconnectToStream: (options) => transport.reconnectToStream(options),
-    sendMessages: (options) =>
-      transport.sendMessages({ ...options, messages: requestMessages(options.messages) })
+    sendMessages: (request) =>
+      transport.sendMessages({ ...request, messages: requestMessages(request.messages) }),
+    reconnectToStream: (request) => transport.reconnectToStream(request)
   }
 }

@@ -6,7 +6,7 @@
     "#package-quality/*": "./src/*.ts"
   },
   "exports": {
-    "./consumer": "./src/smoke/consumer.ts"
+    "./consumer": "./src/consumer/verify.ts"
   },
   "scripts": {
     "test": "bun test tests"

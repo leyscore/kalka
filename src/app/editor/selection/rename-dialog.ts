@@ -1,11 +1,8 @@
 import type { EditorStore } from '@/app/editor/active-store'
 
-export function requestRenameSelection(store: EditorStore): void {
-  const selectedIds = [...store.state.selectedIds]
-  if (selectedIds.length === 0) return
-  if (selectedIds.length === 1) {
-    store.state.renameNodeId = selectedIds[0]
-    return
-  }
-  store.state.renameSelectionOpen = true
+/** One selected layer is renamed in place, several in the Rename dialog. */
+export function requestRenameSelection({ state }: EditorStore): void {
+  const [first] = state.selectedIds
+  if (state.selectedIds.size > 1) state.renameSelectionOpen = true
+  else if (first) state.renameNodeId = first
 }

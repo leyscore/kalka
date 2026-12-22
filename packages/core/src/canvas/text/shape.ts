@@ -144,8 +144,8 @@ export function shapeText(
 }
 
 function needsShaping(graph: SceneGraph): boolean {
-  for (const node of graph.getAllNodes()) {
-    if (node.type === 'TEXT' && node.text && !node.derivedTextGlyphs?.length) return true
+  for (const node of graph.nodesOfType('TEXT')) {
+    if (node.text && !node.derivedTextGlyphs?.length) return true
   }
   return false
 }

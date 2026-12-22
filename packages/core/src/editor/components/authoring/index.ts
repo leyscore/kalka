@@ -221,12 +221,20 @@ export function createComponentAuthoringActions(ctx: EditorContext) {
 
   function deleteComponentProperty(ownerId: string, propertyId: string): boolean {
     if (!editableProperty(ownerId, propertyId)) return false
-    const affected = [...ctx.graph.getAllNodes()].filter(
-      (node) =>
-        node.id === ownerId ||
-        node.componentPropertyReferences.some((reference) => reference.propertyId === propertyId) ||
-        Object.hasOwn(node.componentPropertyAssignments, propertyId)
-    )
+    const affected = ctx.graph
+      .nodesSetting(
+        'componentPropertyReferences',
+        'componentPropertyAssignments',
+        'componentPropertyDefinitions'
+      )
+      .filter(
+        (node) =>
+          node.id === ownerId ||
+          node.componentPropertyReferences.some(
+            (reference) => reference.propertyId === propertyId
+          ) ||
+          Object.hasOwn(node.componentPropertyAssignments, propertyId)
+      )
     const before = new Map(affected.map((node) => [node.id, metadata(node)]))
     removeComponentProperty(ctx.graph, ownerId, propertyId)
     const after = new Map(affected.map((node) => [node.id, metadata(node)]))

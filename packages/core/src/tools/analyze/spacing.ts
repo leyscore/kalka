@@ -1,72 +1,51 @@
-import { orderBy } from 'es-toolkit/array'
 import * as v from 'valibot'
 
-import { toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { number } from '#core/tools/input'
+import { pageLayers } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
+
+import { tally } from './tally'
+
+/** How often each distance is used, and which of them miss the grid; none at all says nothing. */
+function measure(distances: number[], grid: number) {
+  const uses = tally(distances.filter((distance) => distance > 0)).map(([value, count]) => ({
+    value,
+    count,
+    onGrid: value % grid === 0
+  }))
+  return { uses, offGrid: uses.flatMap(({ value, onGrid }) => (onGrid ? [] : value)) }
+}
 
 export const analyzeSpacing = defineTool({
   name: 'analyze_spacing',
   description:
     'Analyze spacing values (gap, padding) across the current page. Checks grid compliance.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   input: v.strictObject({
-    grid: v.optional(
-      toolNumber(
-        v.pipe(
-          v.number(),
-          v.gtValue(0),
-          v.description('Base grid size to check against (default: 8)')
-        )
-      )
-    )
+    grid: v.optional(number('Base grid size to check against (default: 8)', { above: 0 }))
   }),
-  execute: (figma, args) => {
-    const gridSize = args.grid ?? 8
-    const page = figma.currentPage
-    const gapMap = new Map<number, number>()
-    const paddingMap = new Map<number, number>()
-    let totalNodes = 0
-
-    page.findAll((node) => {
-      totalNodes++
-      const raw = figma.graph.getNode(node.id)
-      if (!raw) return false
-
-      if (raw.layoutMode !== 'NONE' && raw.itemSpacing > 0) {
-        gapMap.set(raw.itemSpacing, (gapMap.get(raw.itemSpacing) ?? 0) + 1)
-      }
-
-      for (const padding of [
-        raw.paddingTop,
-        raw.paddingRight,
-        raw.paddingBottom,
-        raw.paddingLeft
-      ]) {
-        if (padding > 0) {
-          paddingMap.set(padding, (paddingMap.get(padding) ?? 0) + 1)
-        }
-      }
-      return false
-    })
-
-    const gaps = orderBy([...gapMap.entries()], [(entry) => entry[1]], ['desc']).map(
-      ([value, count]) => ({ value, count, onGrid: value % gridSize === 0 })
+  execute(figma, { grid = 8 }) {
+    const layers = pageLayers(figma)
+    const gaps = measure(
+      layers.flatMap((layer) => (layer.layoutMode === 'NONE' ? [] : layer.itemSpacing)),
+      grid
     )
-
-    const paddings = orderBy([...paddingMap.entries()], [(entry) => entry[1]], ['desc']).map(
-      ([value, count]) => ({ value, count, onGrid: value % gridSize === 0 })
+    const paddings = measure(
+      layers.flatMap(({ paddingTop, paddingRight, paddingBottom, paddingLeft }) => [
+        paddingTop,
+        paddingRight,
+        paddingBottom,
+        paddingLeft
+      ]),
+      grid
     )
-
-    const offGridGaps = gaps.filter((gap) => !gap.onGrid)
-    const offGridPaddings = paddings.filter((padding) => !padding.onGrid)
-
     return {
-      totalNodes,
-      gridSize,
-      gaps,
-      paddings,
-      offGridGaps: offGridGaps.map((gap) => gap.value),
-      offGridPaddings: offGridPaddings.map((padding) => padding.value)
+      totalNodes: layers.length,
+      gridSize: grid,
+      gaps: gaps.uses,
+      paddings: paddings.uses,
+      offGridGaps: gaps.offGrid,
+      offGridPaddings: paddings.offGrid
     }
   }
 })
