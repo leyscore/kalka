@@ -80,7 +80,7 @@ export const componentUsageSection = tv({
   slots: {
     hint: 'text-[11px] leading-relaxed text-muted',
     field:
-      'flex flex-col gap-0.5 rounded-md bg-panel-field px-2 py-1.5 hover:bg-panel-field-hover focus-within:ring-1 focus-within:ring-panel-focus',
+      'flex flex-col gap-0.5 rounded-md bg-panel-field px-2 py-1.5 hover:bg-panel-field-hover tab-within:ring-1 tab-within:ring-panel-focus',
     label: 'text-[11px] text-muted',
     textarea:
       'w-full resize-none bg-transparent text-[11px] leading-relaxed text-surface outline-none placeholder:text-faint'

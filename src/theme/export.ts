@@ -27,9 +27,9 @@ export const exportScale = tv({
   slots: {
     root: [
       'flex min-w-0 flex-1 overflow-hidden rounded border border-border bg-input',
-      'focus-within:border-panel-focus'
+      'tab-within:border-panel-focus'
     ],
-    input: 'min-w-0 flex-1 rounded-none border-0 bg-transparent focus:border-transparent',
+    input: 'min-w-0 flex-1 rounded-none border-0 bg-transparent tab-focus:border-transparent',
     trigger: [
       'flex shrink-0 cursor-pointer items-center border-l border-border px-1.5 text-surface',
       'hover:bg-hover'

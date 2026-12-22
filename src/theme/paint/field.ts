@@ -11,7 +11,7 @@ export default {
     root: [
       row,
       fills,
-      'h-7 overflow-hidden rounded-md border border-transparent bg-panel-field text-xs transition-colors hover:bg-panel-field-hover focus-within:border-panel-focus focus-within:bg-panel-field-hover'
+      'h-7 overflow-hidden rounded-md border border-transparent bg-panel-field text-xs transition-colors hover:bg-panel-field-hover tab-within:border-panel-focus focus-within:bg-panel-field-hover'
     ]
   }
 }

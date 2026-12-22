@@ -239,7 +239,7 @@ defineExpose({ focus: () => field.value?.focus() })
       ref="field"
       v-model="text"
       rows="2"
-      class="w-full resize-none rounded-lg border border-border bg-input px-2 py-1.5 text-sm outline-none focus:border-accent"
+      class="w-full resize-none rounded-lg border border-border bg-input px-2 py-1.5 text-sm outline-none tab-focus:border-accent"
       :aria-label="thread ? messages.replyPlaceholder : messages.placeholder"
       :placeholder="thread ? messages.replyPlaceholder : messages.placeholder"
     />

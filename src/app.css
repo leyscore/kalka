@@ -6,6 +6,13 @@
 @import 'vue-stream-markdown/index.css' layer(components);
 @import './theme/markdown/markdown.css';
 
+/*
+ * Focus the person reached with the Tab key. A field clicked with the pointer shows its caret and
+ * a lighter ground, without a border around it; `followTabFocus` sets the attribute.
+ */
+@custom-variant tab-focus (:where(html[data-tab-focus]) &:focus);
+@custom-variant tab-within (:where(html[data-tab-focus]) &:focus-within);
+
 @custom-variant motion-safe {
   @media (prefers-reduced-motion: no-preference) {
     &:where(:root:not([data-motion='off']), :root:not([data-motion='off']) *) {

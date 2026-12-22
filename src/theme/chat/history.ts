@@ -41,4 +41,4 @@ export const conversationPickerTheme = tv({
 
 /** A one-line field of the chat's header: the search and the new name. */
 export const chatHeaderField =
-  'w-full rounded-md border border-transparent bg-panel-field px-2.5 py-1.5 text-xs outline-none placeholder:text-muted focus:border-panel-focus'
+  'w-full rounded-md border border-transparent bg-panel-field px-2.5 py-1.5 text-xs outline-none placeholder:text-muted tab-focus:border-panel-focus'

@@ -119,3 +119,21 @@ test('a link that does not open says why beside the choices', async ({ chat }) =
   await prompt.fill('https://studio.example.test/other')
   await expect(home.getByRole('alert')).toHaveCount(0)
 })
+
+test('the prompt keeps its quiet border when clicked, and shows it when reached with Tab', async ({
+  chat
+}) => {
+  const { prompt } = await openHomePrompt(chat.page)
+  const box = chat.page.locator('[data-slot="home-prompt"] [data-slot="input-group"]').first()
+  const border = () => box.evaluate((element) => getComputedStyle(element).borderTopColor)
+
+  await prompt.blur()
+  const quiet = await border()
+  await prompt.click()
+  expect(await border()).toBe(quiet)
+
+  await chat.page.keyboard.press('Shift+Tab')
+  await chat.page.keyboard.press('Tab')
+  await expect(prompt).toBeFocused()
+  expect(await border()).not.toBe(quiet)
+})
