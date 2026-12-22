@@ -1,31 +1,19 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup('/?test&no-chrome&no-rulers')
+import { openInWindow } from '#tests/helpers/editor/documents'
+import { expectPicture } from '#tests/helpers/editor/picture'
+import { openEditor } from '#tests/helpers/editor/session'
 
-test('renders imported .pen variable colors and fonts like literal values', async () => {
-  await editor.page.evaluate(() => window.kalka?.openFile?.('/tests/fixtures/pen-variables.pen'))
-  await editor.canvas.waitForInit()
-  expect(
-    await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      return ['literal-text', 'plain-text', 'dashed-text'].map(
-        (id) => store?.graph.getNode(id)?.fontFamily
-      )
-    })
-  ).toEqual(['Noto Naskh Arabic', 'Noto Naskh Arabic', 'Noto Naskh Arabic'])
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.state.zoom = 1
-    store.state.panX = 0
-    store.state.panY = 0
-    store.clearSelection()
-    store.requestRender()
-  })
+test('colors and fonts that a Pen file keeps in variables show as plain ones', async ({ page }) => {
+  const editor = await openEditor(page, '/?test&no-chrome&no-rulers')
+  await openInWindow(page, 'pen-variables.pen')
+  for (const id of ['literal-text', 'plain-text', 'dashed-text']) {
+    expect((await editor.layer(id)).fontFamily).toBe('Noto Naskh Arabic')
+  }
+
+  await editor.select()
+  await editor.lookAt({ zoom: 1, panX: 0, panY: 0 })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-
-  expect(await editor.canvas.screenshotCanvasRegion(860, 300)).toMatchSnapshot(
-    'pen-variable-colors-and-fonts.png'
-  )
+  await expectPicture(editor, 'pen-variable-colors-and-fonts', {}, [860, 300])
+  editor.expectNoCrash()
 })

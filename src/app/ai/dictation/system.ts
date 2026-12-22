@@ -27,7 +27,8 @@ const Status = v.object({
   installed: v.nullable(v.object({ app: v.string(), model: v.string() })),
   catalog: v.optional(v.array(v.picklist(SPEECH_MODELS)), []),
   downloaded: v.optional(v.array(v.picklist(SPEECH_MODELS)), []),
-  download: v.optional(v.nullable(Download), null)
+  download: v.optional(v.nullable(Download), null),
+  firstModel: v.optional(v.picklist(SPEECH_MODELS))
 })
 
 export type ComputerSpeech = v.InferOutput<typeof Status>

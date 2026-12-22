@@ -1,0 +1,14 @@
+diff --git a/scheme.json b/scheme.json
+index bee12b6..934d006 100644
+--- a/scheme.json
++++ b/scheme.json
+@@ -978,7 +978,8 @@
+             "UDRO",
+             "UDRW",
+             "UDZO",
+-            "ULFO"
++            "ULFO",
++            "ULMO"
+           ],
+           "type": "string"
+         },

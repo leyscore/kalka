@@ -1,29 +1,16 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup()
+import { LayersPanel } from '#tests/helpers/editor/layers-panel'
+import { useEditor } from '#tests/helpers/editor/session'
 
-test('Shift-click in the layers panel extends from a layer just drawn on the canvas', async () => {
-  await editor.canvas.drawRect(100, 100, 60, 60)
-  await editor.canvas.drawRect(200, 100, 60, 60)
-  await editor.canvas.drawRect(300, 100, 60, 60)
-  const ids = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('kalka store not available')
-    return store.graph.getChildren(store.state.currentPageId).map((node) => node.id)
-  })
-  expect(ids).toHaveLength(3)
+const editor = useEditor()
 
-  await editor.page
-    .locator(`[data-node-id="${ids[0]}"]`)
-    .first()
-    .click({ modifiers: ['Shift'] })
-  await expect
-    .poll(() =>
-      editor.page.evaluate(() =>
-        [...(window.kalka?.getStore?.().state.selectedIds ?? [])].toSorted((a, b) =>
-          a.localeCompare(b)
-        )
-      )
-    )
-    .toEqual(ids.toSorted((a, b) => a.localeCompare(b)))
+test('Shift-click extends the selection from a layer just drawn on the canvas', async () => {
+  for (const x of [100, 200, 300]) await editor.draw('r', x, 100, 60, 60)
+  const panel = new LayersPanel(editor)
+  await expect(panel.chosen).toHaveText(['Rectangle 3'])
+
+  await panel.named('Rectangle 1').click({ modifiers: ['Shift'] })
+  await expect(panel.chosen).toHaveText(['Rectangle 3', 'Rectangle 2', 'Rectangle 1'])
+  expect(await editor.selection()).toHaveLength(3)
 })

@@ -17,11 +17,13 @@ for (const theme of ['light', 'dark'] as const) {
 
 test('a button that appears while typing does not take the keyboard', async ({ page }) => {
   await openStory(page, `${INPUT}--conditional-trailing`)
-  const input = page.getByRole('textbox', { name: 'Conditional trailing input' })
-  await input.focus()
-  await page.keyboard.type('Continuous typing')
-  await expect(input).toHaveValue('Continuous typing')
-  await expect(input).toBeFocused()
+  const field = page.getByRole('textbox', { name: 'Conditional trailing input' })
+  await field.click()
+  // The button shows from the first letter on, so the others tell whether the field kept focus.
+  await field.press('a')
+  await expect(page.locator('#storybook-root').getByRole('button')).toBeVisible()
+  await page.keyboard.type('bcd')
+  await expect(field).toHaveValue('abcd')
 })
 
 test('a search is cleared, focused and selected from its buttons', async ({ page }) => {
