@@ -1,10 +1,10 @@
-export function inputValue(e: Event): string {
-  return e.target instanceof HTMLInputElement ? e.target.value : ''
+/** What is typed in the field an event comes from; an event from elsewhere has no text. */
+export function inputValue({ target }: Event): string {
+  return target instanceof HTMLInputElement ? target.value : ''
 }
 
-export function inputNumberValue(e: Event): number {
-  return +inputValue(e)
-}
+/** The same as a number: 0 for an empty field, NaN for what is not a number. */
+export const inputNumberValue = (event: Event): number => Number(inputValue(event))
 
 export function blurTarget(e: Event) {
   if (e.target instanceof HTMLElement) e.target.blur()

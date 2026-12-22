@@ -90,7 +90,11 @@ export function populateInstanceChildren(
  * Notes a swap in the instance around, for its syncs to leave it. The `componentId` of a nested
  * instance said which layer it copies, so that is noted too, now that it says something else.
  */
-function noteSwap(graph: SceneGraph, instance: SceneNode, componentId: string): void {
+export function recordNestedSwap(
+  graph: SceneGraph,
+  instance: SceneNode,
+  componentId: string
+): void {
   const outer = closestAround(graph, instance, isInstance)
   if (!outer) return
   const { instanceOverrides } = outer
@@ -132,7 +136,7 @@ export function swapInstanceComponent(
   updates.componentId = componentId
   if (instance.name === formerName && !keepName) updates.name = component.name
 
-  noteSwap(graph, instance, componentId)
+  recordNestedSwap(graph, instance, componentId)
   const formerLayers = Array.from(instance.childIds)
   const slotContent = detachOwnedSlotContent(graph, instance)
   for (const id of formerLayers) graph.deleteNode(id)

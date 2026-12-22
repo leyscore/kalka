@@ -1,82 +1,59 @@
-import { chromium, type Browser, type Page, type BrowserContext } from '@playwright/test'
+import { chromium, type Browser, type Page } from '@playwright/test'
 
-const FIGMA_CDP_PORT = 9222
+/** Figma's own debugging port, once started with `bun run figma:debug`. */
+const FIGMA = 'http://localhost:9222'
 
+/** The file open in the Figma app, to draw in and compare with. */
 export class FigmaHelper {
-  private browser!: Browser
-  private context!: BrowserContext
-  page!: Page
+  private browser?: Browser
+  private editor?: Page
 
-  async connect() {
-    this.browser = await chromium.connectOverCDP(`http://localhost:${FIGMA_CDP_PORT}`)
-    const contexts = this.browser.contexts()
-    if (contexts.length === 0) throw new Error('No Figma contexts found')
-    this.context = contexts[0]
-
-    const pages = this.context.pages()
-    const editorPage = pages.find((p) => p.url().includes('figma.com/design'))
-    if (!editorPage) {
-      throw new Error(
-        `No Figma editor page found. Open a file in Figma first.\nPages: ${pages.map((p) => p.url()).join(', ')}`
-      )
-    }
-    this.page = editorPage
+  async connect(): Promise<void> {
+    this.browser = await chromium.connectOverCDP(FIGMA)
+    const windows = this.browser.contexts().flatMap((context) => context.pages())
+    this.editor = windows.find((window) => window.url().includes('figma.com/design'))
+    if (!this.editor) throw new Error('Open a design file in Figma first')
   }
 
-  async disconnect() {
+  async disconnect(): Promise<void> {
     await this.browser?.close()
+  }
+
+  get page(): Page {
+    if (!this.editor) throw new Error('Not connected to Figma')
+    return this.editor
   }
 
   get canvas() {
     return this.page.locator('canvas.gpu-view-content')
   }
 
-  async screenshotCanvas() {
-    return this.canvas.screenshot()
+  /** Figma does not say when it has drawn. */
+  waitForRender(): Promise<void> {
+    return this.page.waitForTimeout(500)
   }
 
-  private async canvasBounds() {
-    const bounds = await this.canvas.boundingBox()
-    if (!bounds) throw new Error('Figma canvas bounds unavailable')
-    return bounds
+  async drawRect(left: number, top: number, width: number, height: number): Promise<void> {
+    await this.press('r')
+    const canvas = await this.canvas.boundingBox()
+    if (!canvas) throw new Error('Figma shows no canvas')
+    const { mouse } = this.page
+    const [x, y] = [canvas.x + left, canvas.y + top]
+    await mouse.move(x, y)
+    await mouse.down()
+    await mouse.move(x + width, y + height, { steps: 10 })
+    await mouse.up()
+    await this.waitForRender()
   }
 
-  async waitForRender() {
-    await this.page.waitForTimeout(500)
+  /** Deletes everything on the page. */
+  async deleteSelection(): Promise<void> {
+    await this.press('Meta+a')
+    await this.press('Backspace')
   }
 
-  async click(canvasX: number, canvasY: number) {
-    const box = await this.canvasBounds()
-    await this.page.mouse.click(box.x + canvasX, box.y + canvasY)
-  }
-
-  async drag(fromX: number, fromY: number, toX: number, toY: number, steps = 10) {
-    const box = await this.canvasBounds()
-    await this.page.mouse.move(box.x + fromX, box.y + fromY)
-    await this.page.mouse.down()
-    await this.page.mouse.move(box.x + toX, box.y + toY, { steps })
-    await this.page.mouse.up()
-  }
-
-  async pressKey(key: string) {
+  private async press(key: string): Promise<void> {
     await this.page.keyboard.press(key)
-  }
-
-  async drawRect(x: number, y: number, width: number, height: number) {
-    await this.pressKey('r')
-    await this.waitForRender()
-    await this.drag(x, y, x + width, y + height)
-    await this.waitForRender()
-  }
-
-  async selectAll() {
-    await this.pressKey('Meta+a')
-    await this.waitForRender()
-  }
-
-  async deleteSelection() {
-    await this.selectAll()
-    await this.pressKey('Backspace')
     await this.waitForRender()
   }
 }

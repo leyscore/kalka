@@ -2,18 +2,18 @@ import { createToolLoopTransport } from '@/app/ai/chat/tool-loop'
 
 import { createRenderStreamModel, type RenderStreamScenario } from './model'
 
-/** Test-only browser entrypoint. Uses the existing transport override, not production test hooks. */
+/** Has a scripted model draw in the open document. It runs in the browser: `installRenderStream`. */
 export function installBrowserRenderStream(scenario: RenderStreamScenario) {
-  const store = window.kalka?.getStore?.()
-  const setTransport = window.kalka?.setChatTransport
-  if (!store || !setTransport) throw new Error('Editor/chat bridge unavailable')
+  const { getStore, setChatTransport } = window.kalka ?? {}
+  const store = getStore?.()
+  if (!store || !setChatTransport) throw new Error('The chat does not take another model here')
   const { model, ...controls } = createRenderStreamModel(scenario)
-  setTransport(() =>
+  const connection = { providerID: 'openrouter', effectiveModelID: 'streaming-jsx' } as const
+  setChatTransport(() =>
     createToolLoopTransport({
+      ...connection,
       store,
       model,
-      providerID: 'openrouter',
-      effectiveModelID: 'streaming-jsx',
       maxOutputTokens: 4096,
       thinkingLevel: () => 'default'
     })

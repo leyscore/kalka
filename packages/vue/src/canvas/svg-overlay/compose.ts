@@ -126,15 +126,10 @@ export interface ComposedOverlay {
   issueMarkers: PlacedIssueMarker[]
 }
 
-function measuring(context: OverlayContext): boolean {
-  const { overlays } = context
-  return (
-    overlays.measurementMode !== undefined &&
-    overlays.measurementMode !== 'off' &&
-    !overlays.editingTextId &&
-    !overlays.nodeEditState &&
-    !overlays.penState
-  )
+/** Distances are asked for, and no text or path is being edited under them. */
+function measuring({ overlays }: OverlayContext): boolean {
+  const { measurementMode = 'off', editingTextId, nodeEditState, penState } = overlays
+  return measurementMode !== 'off' && !(editingTextId || nodeEditState || penState)
 }
 
 /** Every SVG overlay for a frame, bottom to top, in the order the Skia passes draw them. */

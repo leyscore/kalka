@@ -4,14 +4,14 @@ import {
   createSceneGeometry,
   rotationHandleLayout,
   selectionHandleRect,
-  type RotationPreview,
   type SceneGeometry
 } from '@kalka/core/geometry'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
+import { CORNER_POSITIONS, type CornerPosition } from '#vue/shared/corners'
 import { rotateCursor } from '#vue/shared/input/cursors'
-import type { CornerPosition, HandlePosition } from '#vue/shared/input/types'
+import type { HandlePosition } from '#vue/shared/input/types'
 
 /** How far from a handle's middle, in screen pixels, the pointer still takes it. */
 export const HANDLE_REACH = 6
@@ -92,27 +92,24 @@ const RESIZES_ALONG: Record<HandlePosition, Vector> = {
 }
 /** In the order they are tested: the first of two handles that overlap wins. */
 const HANDLES = Object.keys(RESIZES_ALONG) as HandlePosition[]
-const CORNERS: readonly CornerPosition[] = ['nw', 'ne', 'se', 'sw']
 
 function degrees({ x, y }: Vector): number {
   return (Math.atan2(y, x) * 180) / Math.PI
 }
 
-function isWithin(point: Vector, cx: number, cy: number, radius: number): boolean {
-  return (cx - point.x) ** 2 + (cy - point.y) ** 2 <= radius ** 2
+function isWithin(radius: number, a: Vector, b: Vector): boolean {
+  return (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= radius ** 2
 }
 
 /** The resize handle at a point, and the angle its cursor turns to on the canvas. */
 export function resizeHandleAt(
-  cx: number,
-  cy: number,
+  at: Vector,
   node: SceneNode,
   geometry: SceneGeometry,
   zoom: number
 ): { handle: HandlePosition; rotation: number } | null {
   const points = geometry.handles(node, selectionHandleRect(node))
-  const radius = HANDLE_REACH / zoom
-  const handle = HANDLES.find((position) => isWithin(points[position], cx, cy, radius))
+  const handle = HANDLES.find((position) => isWithin(HANDLE_REACH / zoom, at, points[position]))
   if (!handle) return null
   return {
     handle,
@@ -120,41 +117,25 @@ export function resizeHandleAt(
   }
 }
 
-export function getHitHandleByMatrix(
-  cx: number,
-  cy: number,
+/** Whether a point is on the handle above the layer, which turns it. */
+export function isOnRotationHandle(
+  at: Vector,
   node: SceneNode,
-  graph: SceneGraph,
-  zoom = 1,
-  preview?: RotationPreview | null
-) {
-  return resizeHandleAt(cx, cy, node, createSceneGeometry(graph, preview), zoom)
-}
-
-export function hitTestTopRotationHandleByMatrix(
-  cx: number,
-  cy: number,
-  node: SceneNode,
-  graph: SceneGraph,
-  zoom = 1,
-  preview?: RotationPreview | null
+  geometry: SceneGeometry,
+  zoom: number
 ): boolean {
-  const geometry = createSceneGeometry(graph, preview)
   const { handle } = rotationHandleLayout(node, geometry, zoom)
-  return isWithin(geometry.toWorld(node, handle), cx, cy, HANDLE_REACH / zoom)
+  return isWithin(HANDLE_REACH / zoom, at, geometry.toWorld(node, handle))
 }
 
 /** The corner a point rotates the layer from: near it, past its resize handle, and outside. */
-export function hitTestCornerRotationByMatrix(
-  cx: number,
-  cy: number,
+export function rotatingCornerAt(
+  at: Vector,
   node: SceneNode,
-  graph: SceneGraph,
-  zoom = 1,
-  preview?: RotationPreview | null
+  geometry: SceneGeometry,
+  zoom: number
 ): CornerPosition | null {
-  const geometry = createSceneGeometry(graph, preview)
-  const pointer = geometry.toLocal(node, { x: cx, y: cy })
+  const pointer = geometry.toLocal(node, at)
   if (!pointer) return null
   const points = geometry.handles(node, selectionHandleRect(node))
   const turnsFrom = (position: CornerPosition) => {
@@ -170,7 +151,7 @@ export function hitTestCornerRotationByMatrix(
       away.y * inward.y < 0
     )
   }
-  return CORNERS.find(turnsFrom) ?? null
+  return CORNER_POSITIONS.find(turnsFrom) ?? null
 }
 
 export function cornerRotationCursor(

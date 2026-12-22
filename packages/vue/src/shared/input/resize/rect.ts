@@ -1,4 +1,4 @@
-import type { Rect } from '@kalka/scene-graph/primitives'
+import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
 import type { HandlePosition } from '#vue/shared/input/types'
 
@@ -34,23 +34,21 @@ function resizeSpan([start, size]: Span, edge: MovedEdge, next: number): number 
  */
 export function constrainToAspectRatio(
   handle: HandlePosition,
-  origRect: Rect,
-  width: number,
-  height: number,
-  dx: number,
-  dy: number
+  from: Rect,
+  { width, height }: Pick<Rect, 'width' | 'height'>,
+  dragged: Vector
 ): Rect {
   const edges = movedEdges(handle)
-  const aspect = origRect.width / origRect.height
+  const aspect = from.width / from.height
   const isCorner = edges.x !== null && edges.y !== null
-  const widthLeads = isCorner ? Math.abs(dx) > Math.abs(dy) : edges.x !== null
+  const widthLeads = isCorner ? Math.abs(dragged.x) > Math.abs(dragged.y) : edges.x !== null
   const size = { width, height }
   // A corner pulled past the opposite one keeps its sign, which flips the box afterwards.
   if (widthLeads) size.height = (Math.abs(width) / aspect) * (isCorner ? Math.sign(height || 1) : 1)
   else size.width = Math.abs(height) * aspect * (isCorner ? Math.sign(width || 1) : 1)
   return {
-    x: resizeSpan([origRect.x, origRect.width], edges.x, size.width),
-    y: resizeSpan([origRect.y, origRect.height], edges.y, size.height),
+    x: resizeSpan([from.x, from.width], edges.x, size.width),
+    y: resizeSpan([from.y, from.height], edges.y, size.height),
     ...size
   }
 }
@@ -60,19 +58,19 @@ function settle([start, size]: Span): Span {
   return [size < 0 ? start + size : start, Math.max(1, Math.abs(size))]
 }
 
+/** The box once a handle of it was dragged, which `constrain` (Shift) keeps in proportion. */
 export function calculateResizeRect(
   handle: HandlePosition,
-  origRect: Rect,
-  dx: number,
-  dy: number,
+  from: Rect,
+  dragged: Vector,
   constrain: boolean
 ): Rect {
   const edges = movedEdges(handle)
-  const [left, wide] = moveEdge([origRect.x, origRect.width], edges.x, dx)
-  const [top, tall] = moveEdge([origRect.y, origRect.height], edges.y, dy)
-  const keepsRatio = constrain && origRect.width > 0 && origRect.height > 0
+  const [left, wide] = moveEdge([from.x, from.width], edges.x, dragged.x)
+  const [top, tall] = moveEdge([from.y, from.height], edges.y, dragged.y)
+  const keepsRatio = constrain && from.width > 0 && from.height > 0
   const rect = keepsRatio
-    ? constrainToAspectRatio(handle, origRect, wide, tall, dx, dy)
+    ? constrainToAspectRatio(handle, from, { width: wide, height: tall }, dragged)
     : { x: left, y: top, width: wide, height: tall }
   const [x, width] = settle([rect.x, rect.width])
   const [y, height] = settle([rect.y, rect.height])
