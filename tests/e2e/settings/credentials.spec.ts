@@ -49,8 +49,6 @@ test('MCP connections keep bearer tokens out of ordinary settings', async ({ pag
 
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-mcp').click()
-  // The local server's own settings wait under Advanced settings.
-  await page.getByTestId('settings-mcp-advanced').getByRole('button').first().click()
   const section = page.getByTestId('app-settings')
   await section.getByRole('button', { name: 'Add connection' }).click()
   await section.getByLabel('Connection name').fill('GitHub')
@@ -73,8 +71,6 @@ test('MCP connections keep bearer tokens out of ordinary settings', async ({ pag
   await canvas.waitForInit()
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-mcp').click()
-  // The local server's own settings wait under Advanced settings.
-  await page.getByTestId('settings-mcp-advanced').getByRole('button').first().click()
   await expect(section).toContainText('https://example.com/mcp')
   await expect(section).toContainText('Enabled')
   await section.getByRole('button', { name: /GitHub/ }).click()
@@ -126,8 +122,6 @@ test('MCP automation settings filter and persist tool availability', async ({ pa
 
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-mcp').click()
-  // The local server's own settings wait under Advanced settings.
-  await page.getByTestId('settings-mcp-advanced').getByRole('button').first().click()
 
   const authentication = page.getByTestId('settings-mcp-authentication')
   await expect(authentication).toHaveAttribute('data-state', 'checked')
@@ -137,12 +131,10 @@ test('MCP automation settings filter and persist tool availability', async ({ pa
   // Settings has an address, so a reload reopens it.
   await expect(page.getByTestId('app-settings')).toBeVisible()
   await page.getByTestId('settings-section-mcp').click()
-  // The local server's own settings wait under Advanced settings.
-  await page.getByTestId('settings-mcp-advanced').getByRole('button').first().click()
   await expect(authentication).toHaveAttribute('data-state', 'unchecked')
   await authentication.click()
 
-  await page.getByRole('button', { name: 'Tool access', exact: true }).click()
+  await page.getByTestId('settings-choose-tools').click()
   const search = page.getByRole('searchbox', { name: 'Search tools' })
   await search.fill('create_shape')
   await expect(search).toHaveValue('create_shape')
@@ -155,9 +147,7 @@ test('MCP automation settings filter and persist tool availability', async ({ pa
   await canvas.waitForInit()
   await expect(page.getByTestId('app-settings')).toBeVisible()
   await page.getByTestId('settings-section-mcp').click()
-  // The local server's own settings wait under Advanced settings.
-  await page.getByTestId('settings-mcp-advanced').getByRole('button').first().click()
-  await page.getByRole('button', { name: 'Tool access', exact: true }).click()
+  await page.getByTestId('settings-choose-tools').click()
   await expect(createShape).toHaveAttribute('data-state', 'unchecked')
 
   await page.getByRole('button', { name: 'Restore defaults' }).click()
@@ -214,10 +204,8 @@ test('remembered browser credentials survive reload and clear centrally', async 
   await page.getByRole('tab', { name: 'AI' }).click()
   await page.getByTestId('provider-setup-open-settings').click()
 
-  await page.getByTestId('settings-section-general').click()
   const remember = page.getByRole('switch', { name: 'Remember API keys on this device' })
   await expect(remember).toHaveAttribute('aria-checked', 'true')
-  await page.getByTestId('settings-section-ai').click()
 
   await page.locator('[data-model-id]').first().click()
   await page.getByTestId('settings-model-provider').click()
@@ -241,7 +229,6 @@ test('remembered browser credentials survive reload and clear centrally', async 
     .getByTestId('settings-model-editor')
     .getByRole('button', { name: 'Cancel', exact: true })
     .click()
-  await page.getByTestId('settings-section-general').click()
   await remember.click()
   await page.getByTestId('app-settings-back').click()
 
@@ -251,11 +238,12 @@ test('remembered browser credentials survive reload and clear centrally', async 
   await expect(page.getByTestId('provider-setup-open-settings')).toBeVisible()
 })
 
-test('browser credential preferences live in General, not the footer', async ({ page }) => {
+test('browser credential preferences live with the models, not the footer', async ({ page }) => {
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()
   await page.keyboard.press('ControlOrMeta+,')
-  const panel = page.getByTestId('settings-general-panel')
+  await page.getByTestId('settings-section-ai').click()
+  const panel = page.getByTestId('settings-ai-panel')
   const remember = panel.getByRole('switch', { name: 'Remember API keys on this device' })
   await expect(remember).toBeVisible()
   if ((await remember.getAttribute('aria-checked')) === 'true') await remember.click()

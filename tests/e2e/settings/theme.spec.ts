@@ -10,7 +10,7 @@ test('Appearance groups theme and animation controls and uses the persisted app 
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
   await page.getByTestId('app-settings-trigger').click()
-  const appearance = page.getByRole('region', { name: 'Appearance', exact: true })
+  const appearance = page.getByTestId('settings-appearance-panel')
   await expect(appearance.getByRole('combobox', { name: 'Animations', exact: true })).toBeVisible()
   const theme = appearance.getByRole('radiogroup', { name: 'Theme', exact: true })
   await theme.getByRole('radio', { name: 'Light', exact: true }).click()
