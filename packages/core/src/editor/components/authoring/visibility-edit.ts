@@ -3,12 +3,13 @@ import { isEqual } from 'es-toolkit/predicate'
 import {
   applyComponentPropertyValue,
   cloneInstanceOverrideState,
-  componentPropertyDefinitions,
   findComponentPropertyTargets
 } from '@kalka/scene-graph'
 import type { SceneNode } from '@kalka/scene-graph'
 
 import type { EditorContext } from '#core/editor/types'
+
+import { instanceOfProperty } from './context'
 
 /** Whether a boolean property drives the layer's visibility. */
 export function bindsVisibility(node: SceneNode): boolean {
@@ -31,19 +32,10 @@ export function applyBoundVisibilityEdit(
   const propertyId = node?.componentPropertyReferences.find(
     (reference) => reference.field === 'VISIBLE'
   )?.propertyId
-  if (!node?.parentId || !propertyId) return false
-  const instance = ctx.graph.closest(
-    node.parentId,
-    (item) =>
-      item.type === 'INSTANCE' &&
-      componentPropertyDefinitions(ctx.graph, item).some(
-        (definition) => definition.id === propertyId
-      )
-  )
-  const definition = instance
-    ? componentPropertyDefinitions(ctx.graph, instance).find((item) => item.id === propertyId)
-    : undefined
-  if (!instance || definition?.type !== 'BOOLEAN') return false
+  if (!node || !propertyId) return false
+  const scope = instanceOfProperty(ctx.graph, node, propertyId)
+  if (scope?.definition.type !== 'BOOLEAN') return false
+  const { instance, definition } = scope
   const layers = findComponentPropertyTargets(ctx.graph, instance, propertyId).flatMap((target) =>
     target.field === 'VISIBLE' ? [target.node.id] : []
   )
