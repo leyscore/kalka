@@ -1,103 +1,88 @@
 import { uniq } from 'es-toolkit/array'
 
+import type { SceneNode } from '@kalka/scene-graph'
 import type { CanvasGuide } from '@kalka/scene-graph/guides'
 
 import type { EditorContext } from './types'
 
-function owner(ctx: EditorContext, ownerId: string) {
-  const node = ctx.graph.getNode(ownerId)
-  return node?.type === 'CANVAS' || node?.type === 'FRAME' || node?.type === 'COMPONENT'
-    ? node
-    : null
-}
+/** Pages have guides, and so do frames and main components. */
+const GUIDED_TYPES: ReadonlySet<SceneNode['type']> = new Set(['CANVAS', 'FRAME', 'COMPONENT'])
 
-function replaceGuides(ctx: EditorContext, ownerId: string, guides: CanvasGuide[]): void {
-  const node = ctx.graph.getNode(ownerId)
-  if (!node) return
-  ctx.graph.updateNode(ownerId, { guides: structuredClone(guides) })
-  ctx.graph.setNodeFieldsRaw(ownerId, {
-    source: { ...node.source, editedFields: uniq([...node.source.editedFields, 'guides']) }
-  })
-  ctx.emitEditorEvent('guides:changed', ownerId, structuredClone(guides))
-  ctx.requestRender()
-}
-
-function newGuideId(): string {
-  return `guide:${crypto.randomUUID()}`
+/** The guides a page or frame has before and after an edit. */
+interface GuideEdit {
+  ownerId: string
+  before: readonly CanvasGuide[]
+  after: readonly CanvasGuide[]
 }
 
 export function createGuideActions(ctx: EditorContext) {
+  function guidesOf(ownerId: string): readonly CanvasGuide[] | null {
+    const node = ctx.graph.getNode(ownerId)
+    return node && GUIDED_TYPES.has(node.type) ? structuredClone(node.guides) : null
+  }
+
+  function write(ownerId: string, guides: readonly CanvasGuide[]) {
+    const node = ctx.graph.getNode(ownerId)
+    if (!node) return
+    ctx.graph.updateNode(ownerId, { guides: structuredClone([...guides]) })
+    const editedFields = uniq([...node.source.editedFields, 'guides'])
+    ctx.graph.setNodeFieldsRaw(ownerId, { source: { ...node.source, editedFields } })
+    ctx.emitEditorEvent('guides:changed', ownerId, structuredClone(guides))
+    ctx.requestRender()
+  }
+
+  /** Makes the edits as one undo step. */
+  function edit(label: string, ...edits: GuideEdit[]) {
+    const forward = () => {
+      for (const { ownerId, after } of edits) write(ownerId, after)
+    }
+    const inverse = () => {
+      for (const { ownerId, before } of edits) write(ownerId, before)
+    }
+    forward()
+    ctx.undo.push({ label, forward, inverse })
+  }
+
   function addGuide(ownerId: string, axis: CanvasGuide['axis'], position: number): string | null {
-    const node = owner(ctx, ownerId)
-    if (!node || !Number.isFinite(position)) return null
-    const guide: CanvasGuide = { id: newGuideId(), axis, position }
-    const before = structuredClone(node.guides)
-    const after = [...before, guide]
-    replaceGuides(ctx, ownerId, after)
-    ctx.undo.push({
-      label: 'Add guide',
-      forward: () => replaceGuides(ctx, ownerId, after),
-      inverse: () => replaceGuides(ctx, ownerId, before)
-    })
-    return guide.id
+    const before = guidesOf(ownerId)
+    if (!before || !Number.isFinite(position)) return null
+    const id = `guide:${crypto.randomUUID()}`
+    edit('Add guide', { ownerId, before, after: [...before, { id, axis, position }] })
+    return id
   }
 
   function moveGuide(ownerId: string, guideId: string, position: number): boolean {
-    const node = owner(ctx, ownerId)
-    if (!node || !Number.isFinite(position)) return false
-    const index = node.guides.findIndex((guide) => guide.id === guideId)
-    if (index === -1 || node.guides[index].position === position) return false
-    const before = structuredClone(node.guides)
-    const after = structuredClone(node.guides)
-    after[index].position = position
-    replaceGuides(ctx, ownerId, after)
-    ctx.undo.push({
-      label: 'Move guide',
-      forward: () => replaceGuides(ctx, ownerId, after),
-      inverse: () => replaceGuides(ctx, ownerId, before)
-    })
+    const before = guidesOf(ownerId)
+    const guide = before?.find(({ id }) => id === guideId)
+    if (!before || !guide || !Number.isFinite(position) || guide.position === position) return false
+    const after = before.map((other) => (other === guide ? { ...guide, position } : other))
+    edit('Move guide', { ownerId, before, after })
     return true
   }
 
   function removeGuide(ownerId: string, guideId: string): boolean {
-    const node = owner(ctx, ownerId)
-    if (!node) return false
-    const before = structuredClone(node.guides)
-    const after = before.filter((guide) => guide.id !== guideId)
-    if (after.length === before.length) return false
-    replaceGuides(ctx, ownerId, after)
-    ctx.undo.push({
-      label: 'Remove guide',
-      forward: () => replaceGuides(ctx, ownerId, after),
-      inverse: () => replaceGuides(ctx, ownerId, before)
-    })
+    const before = guidesOf(ownerId)
+    if (!before?.some(({ id }) => id === guideId)) return false
+    edit('Remove guide', { ownerId, before, after: before.filter(({ id }) => id !== guideId) })
     return true
   }
 
+  /** Moves a guide dragged from the page over a frame, or the other way, to its new owner. */
   function transferGuide(
     fromOwnerId: string,
     toOwnerId: string,
     guideId: string,
     position: number
   ): boolean {
-    const from = owner(ctx, fromOwnerId)
-    const to = owner(ctx, toOwnerId)
-    const guide = from?.guides.find((candidate) => candidate.id === guideId)
-    if (!from || !to || !guide || !Number.isFinite(position)) return false
-    const fromBefore = structuredClone(from.guides)
-    const toBefore = structuredClone(to.guides)
-    const fromAfter = fromBefore.filter((candidate) => candidate.id !== guideId)
-    const toAfter = [...toBefore, { ...guide, position }]
-    const apply = (fromGuides: CanvasGuide[], toGuides: CanvasGuide[]) => {
-      replaceGuides(ctx, fromOwnerId, fromGuides)
-      replaceGuides(ctx, toOwnerId, toGuides)
-    }
-    apply(fromAfter, toAfter)
-    ctx.undo.push({
-      label: 'Move guide to frame',
-      forward: () => apply(fromAfter, toAfter),
-      inverse: () => apply(fromBefore, toBefore)
-    })
+    const left = guidesOf(fromOwnerId)
+    const joined = guidesOf(toOwnerId)
+    const guide = left?.find(({ id }) => id === guideId)
+    if (!left || !joined || !guide || !Number.isFinite(position)) return false
+    edit(
+      'Move guide to frame',
+      { ownerId: fromOwnerId, before: left, after: left.filter(({ id }) => id !== guideId) },
+      { ownerId: toOwnerId, before: joined, after: [...joined, { ...guide, position }] }
+    )
     return true
   }
 

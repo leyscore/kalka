@@ -1,74 +1,61 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-import { findLibraryDefinition } from './definitions'
+import { firstVariant, LibraryDefinitions, sameVariant, variantsOf } from './definitions'
 import { diffLibraryManifests } from './diff'
-import type { ComponentLibraryRevision, LibraryAssetChange, LibraryAssetDescriptor } from './types'
+import type { ComponentLibraryRevision, LibraryAssetChange, LibraryAssetDescriptor } from './model'
 
-export interface LibraryUpdateSummary {
+/** The way from the revision a document uses to the latest one. */
+export type LibraryUpdateSummary = {
   libraryId: string
   currentRevisionId: string
   latestRevisionId: string
   changes: LibraryAssetChange[]
 }
 
-export interface LibraryUpdateImpact {
-  affectedInstanceCount: number
-  fallbackInstanceCount: number
-}
-
-export interface LibraryInstanceUpdate {
+/** An instance to move from one revision's component to another's. */
+export type LibraryInstanceUpdate = {
   instanceId: string
   previousComponentId: string
   componentId: string
+  /** The new revision has no such variant, so the instance gets the set's first one. */
   fallback: boolean
 }
 
-function componentsForRoot(graph: SceneGraph, root: SceneNode): SceneNode[] {
-  if (root.type === 'COMPONENT') return [root]
-  if (root.type !== 'COMPONENT_SET') return []
-  return root.childIds.flatMap((id) => {
-    const child = graph.getNode(id)
-    return child?.type === 'COMPONENT' ? [child] : []
-  })
-}
-
-function sameVariant(left: SceneNode, right: SceneNode): boolean {
-  const leftEntries = Object.entries(left.componentPropertyValues)
-  return (
-    leftEntries.length === Object.keys(right.componentPropertyValues).length &&
-    leftEntries.every(([name, value]) => right.componentPropertyValues[name] === value)
-  )
-}
-
-function topLeft(components: SceneNode[]): SceneNode | undefined {
-  return [...components].sort(
-    (left, right) => left.y - right.y || left.x - right.x || left.name.localeCompare(right.name)
-  )[0]
-}
+export type LibraryUpdateImpact = { affectedInstanceCount: number; fallbackInstanceCount: number }
 
 export function summarizeLibraryUpdate(
-  current: ComponentLibraryRevision,
-  latest: ComponentLibraryRevision
+  { manifest: current }: ComponentLibraryRevision,
+  { manifest: latest }: ComponentLibraryRevision
 ): LibraryUpdateSummary | null {
-  if (current.manifest.libraryId !== latest.manifest.libraryId) {
+  const { libraryId } = current
+  if (libraryId !== latest.libraryId)
     throw new Error('Cannot compare revisions from different libraries')
-  }
-  if (current.manifest.revisionId === latest.manifest.revisionId) return null
+  if (current.revisionId === latest.revisionId) return null
   return {
-    libraryId: current.manifest.libraryId,
-    currentRevisionId: current.manifest.revisionId,
-    latestRevisionId: latest.manifest.revisionId,
-    changes: diffLibraryManifests(current.manifest, latest.manifest)
+    libraryId,
+    currentRevisionId: current.revisionId,
+    latestRevisionId: latest.revisionId,
+    changes: diffLibraryManifests(current, latest)
   }
 }
 
 export function libraryUpdateImpact(updates: LibraryInstanceUpdate[]): LibraryUpdateImpact {
-  return {
-    affectedInstanceCount: updates.length,
-    fallbackInstanceCount: updates.filter((update) => update.fallback).length
-  }
+  let fallbackInstanceCount = 0
+  for (const { fallback } of updates) if (fallback) fallbackInstanceCount++
+  return { affectedInstanceCount: updates.length, fallbackInstanceCount }
 }
 
+/** The key of the library asset a component is, or is a variant of. */
+export function libraryAssetKeyForComponent(graph: SceneGraph, componentId: string): string | null {
+  const isFromLibrary = (node: SceneNode) => Boolean(node.librarySource)
+  const owner = graph.closest(componentId, isFromLibrary)
+  return owner?.librarySource?.identity.assetKey ?? null
+}
+
+/**
+ * Plans the move of every instance of the given assets from one revision to another, both of
+ * which the document must hold.
+ */
 export function planLibraryInstanceUpdates(
   graph: SceneGraph,
   libraryId: string,
@@ -76,28 +63,66 @@ export function planLibraryInstanceUpdates(
   nextRevisionId: string,
   descriptors: LibraryAssetDescriptor[]
 ): LibraryInstanceUpdate[] {
-  const updates: LibraryInstanceUpdate[] = []
-  for (const descriptor of descriptors) {
-    const previousRoot = findLibraryDefinition(graph, libraryId, descriptor.key, previousRevisionId)
-    const nextRoot = findLibraryDefinition(graph, libraryId, descriptor.key, nextRevisionId)
-    if (!previousRoot || !nextRoot) continue
-    const previousComponents = componentsForRoot(graph, previousRoot)
-    const nextComponents = componentsForRoot(graph, nextRoot)
-    const fallback = topLeft(nextComponents)
-    if (!fallback) continue
+  const definitions = new LibraryDefinitions(graph)
+  const byName = (a: SceneNode, b: SceneNode) => a.name.localeCompare(b.name)
+  return descriptors.flatMap(({ key: assetKey }) => {
+    const before = definitions.find({ libraryId, assetKey, revisionId: previousRevisionId })
+    const after = definitions.find({ libraryId, assetKey, revisionId: nextRevisionId })
+    const variants = after ? variantsOf(graph, after) : []
+    const first = firstVariant(variants, byName)
+    if (!before || !first) return []
+    return variantsOf(graph, before).flatMap((component) => {
+      const match = sameVariant(component, variants)
+      return graph.getInstances(component.id).map((instance) => ({
+        instanceId: instance.id,
+        previousComponentId: component.id,
+        componentId: (match ?? first).id,
+        fallback: !match
+      }))
+    })
+  })
+}
 
-    for (const previousComponent of previousComponents) {
-      const target =
-        nextComponents.find((component) => sameVariant(previousComponent, component)) ?? fallback
-      for (const instance of graph.getInstances(previousComponent.id)) {
-        updates.push({
-          instanceId: instance.id,
-          previousComponentId: previousComponent.id,
-          componentId: target.id,
-          fallback: !sameVariant(previousComponent, target)
-        })
-      }
+/**
+ * Plans the move to `revision` of the instances that show another revision of its library. Only
+ * assets the document already holds at `revision` are planned; `assetKeys` and `instanceIds`
+ * narrow the plan further.
+ */
+export function planOutdatedLibraryInstances(
+  graph: SceneGraph,
+  revision: ComponentLibraryRevision,
+  assetKeys?: ReadonlySet<string>,
+  instanceIds?: ReadonlySet<string>
+): LibraryInstanceUpdate[] {
+  const { libraryId, revisionId, assets } = revision.manifest
+  const published = new Set(assets.map((asset) => asset.key))
+  const definitions = new LibraryDefinitions(graph)
+
+  /** Where instances of a component go, worked out once for all of them. */
+  const moves = new Map<string, Omit<LibraryInstanceUpdate, 'instanceId'> | null>()
+  const planMove = (component: SceneNode) => {
+    const identity = component.librarySource?.identity
+    if (identity?.libraryId !== libraryId || identity.revisionId === revisionId) return null
+    const { assetKey } = identity
+    if (!published.has(assetKey) || (assetKeys && !assetKeys.has(assetKey))) return null
+    const root = definitions.find({ libraryId, assetKey, revisionId })
+    const variants = root ? variantsOf(graph, root) : []
+    const match = sameVariant(component, variants)
+    const target = match ?? firstVariant(variants)
+    if (!target) return null
+    return { previousComponentId: component.id, componentId: target.id, fallback: !match }
+  }
+
+  const updates: LibraryInstanceUpdate[] = []
+  for (const { id, componentId } of graph.nodesOfType('INSTANCE')) {
+    if (!componentId || (instanceIds && !instanceIds.has(id))) continue
+    let move = moves.get(componentId)
+    if (move === undefined) {
+      const component = graph.getNode(componentId)
+      move = component ? planMove(component) : null
+      moves.set(componentId, move)
     }
+    if (move) updates.push({ instanceId: id, ...move })
   }
   return updates
 }
