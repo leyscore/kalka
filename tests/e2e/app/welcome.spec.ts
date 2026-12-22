@@ -108,3 +108,35 @@ test('Skip setup leaves the welcome', async ({ page }) => {
   await expect(welcome).toHaveCount(0)
   await expect(page).not.toHaveURL(/\/welcome/)
 })
+
+test('a file loading on the first launch stays behind the welcome', async ({ page }) => {
+  await page.goto('/')
+  await new CanvasHelper(page).waitForInit()
+  const welcome = page.getByTestId('welcome')
+  await expect(welcome).toBeVisible()
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Kalka store not initialized')
+    store.state.preparation = {
+      id: 1,
+      kind: 'document-open',
+      phase: 'decoding',
+      subject: null,
+      detail: 'design.fig',
+      progress: null,
+      startedAt: 0
+    }
+  })
+
+  const loading = page.getByTestId('canvas-loading')
+  await expect(loading).toBeAttached()
+  // The layers at the middle of the loading screen, from the front.
+  const layers = await loading.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect()
+    return document
+      .elementsFromPoint(x + width / 2, y + height / 2)
+      .map((layer) => layer.getAttribute('data-test-id'))
+      .filter((id) => id === 'welcome' || id === 'canvas-loading')
+  })
+  expect(layers).toEqual(['welcome', 'canvas-loading'])
+})

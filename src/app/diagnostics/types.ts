@@ -1,58 +1,38 @@
-import type { AIProviderID } from '@kalka/core/constants'
+import type { DiagnosticEventName } from './catalog'
 
+/** The part of the app an event is about; Settings filters by it. Some are only in old events. */
 export type DiagnosticCategory =
   | 'ai'
   | 'document'
+  | 'mcp'
+  | 'performance'
+  | 'recovery'
   | 'renderer'
+  | 'runtime'
   | 'storage'
   | 'sync'
-  | 'mcp'
-  | 'recovery'
-  | 'performance'
-  | 'runtime'
 
 export type DiagnosticLevel = 'debug' | 'info' | 'warning' | 'error'
 export type DiagnosticValue = string | number | boolean | null
+/** Short facts, never what the person wrote or drew. */
 export type DiagnosticAttributes = Readonly<Record<string, DiagnosticValue>>
 
-/** Every event the app records; Settings needs a label for each (`summary.ts`). */
-export type DiagnosticEventName =
-  | 'model.step.completed'
-  | 'chat.completed'
-  | 'chat.stopped'
-  | 'chat.failed'
-  | 'tool.completed'
-  | 'runtime.error'
-  | 'editor.preparation.finished'
-  | 'document.operation.failed'
-  | 'storage.operation.failed'
-  | 'mcp.connection.failed'
-  | 'acp.transport.failed'
+/** The conversation and the reply an event belongs to, for events of the agent. */
+export interface AIDiagnosticContext {
+  sessionId?: string
+  runId?: string
+}
 
-export type DiagnosticEvent = {
+/** One thing that happened, as it is stored and exported. */
+export interface DiagnosticEvent extends AIDiagnosticContext {
   id: string
+  /** When it happened, in epoch milliseconds. */
   timestamp: number
   category: DiagnosticCategory
   level: DiagnosticLevel
-  /** A `DiagnosticEventName`, or an older name read back from storage. */
-  name: string
-  sessionId?: string
-  runId?: string
-  durationMs?: number
+  /** A `DiagnosticEventName`, or one an older version of Kalka recorded. */
+  name: DiagnosticEventName | (string & {})
   attributes: DiagnosticAttributes
-}
-
-export type DiagnosticEventInput = Omit<DiagnosticEvent, 'id' | 'timestamp' | 'name'> & {
-  name: DiagnosticEventName
-  timestamp?: number
-}
-
-export type AIDiagnosticUsage = {
-  providerID: AIProviderID
-  modelID: string
-  inputTokens?: number
-  outputTokens?: number
-  cacheReadTokens?: number
-  cacheWriteTokens?: number
-  finishReason?: string
+  /** Only in events of older versions, which kept it apart from the attributes. */
+  durationMs?: number
 }

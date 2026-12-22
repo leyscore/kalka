@@ -63,8 +63,11 @@ describe('line rendering', () => {
       const width = image.width()
       const alphaAt = (x: number, y: number) => pixels[(y * width + x) * 4 + 3]
 
-      expect(alphaAt(10, 36)).toBeGreaterThan(0)
-      expect(alphaAt(22, 36)).toBe(0)
+      // It goes down from its start, 8 to 32, and stays inside the frame.
+      expect([width, image.height()]).toEqual([40, 40])
+      expect(alphaAt(10, 30)).toBeGreaterThan(0)
+      expect(alphaAt(22, 30)).toBe(0)
+      expect(alphaAt(10, 36)).toBe(0)
 
       image.delete()
     } finally {

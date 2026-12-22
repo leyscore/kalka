@@ -1,87 +1,80 @@
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 
-import { readFixtureBytes } from '#fig-tests/helpers/fig-fixtures'
-import { extractFigThumbnailFromReader } from '#fig/thumbnail'
+import { FIXTURES } from '#fig-tests/helpers/paths'
+import { extractFigThumbnailFromReader, pngSize, type FigThumbnailLimits } from '#fig/thumbnail'
 import { zipSync } from 'fflate'
 
-function memoryReader(bytes: Uint8Array, ranges: Array<[number, number]>) {
-  return {
-    size: bytes.byteLength,
-    async read(start: number, endExclusive: number) {
-      ranges.push([start, endExclusive])
-      return bytes.slice(start, endExclusive)
-    }
-  }
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+/** The start of a PNG, all the reader looks at. */
+function png(width: number, height: number, padding = 0): Uint8Array {
+  const bytes = new Uint8Array(24 + padding).fill(1, 24)
+  bytes.set(PNG)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(16, width)
+  view.setUint32(20, height)
+  return bytes
 }
 
-describe('fig ranged thumbnail extraction', () => {
-  test('extracts thumbnail.png without reading the complete fig', async () => {
-    const bytes = readFixtureBytes('gold-preview.fig')
-    const ranges: Array<[number, number]> = []
-    const thumbnail = await extractFigThumbnailFromReader(memoryReader(bytes, ranges), {
-      maxTailBytes: 4 * 1024 * 1024
-    })
+/** The picture found in `file`, and which bytes were asked for. */
+async function read(file: Uint8Array, limits?: FigThumbnailLimits) {
+  const asked: [number, number][] = []
+  const picture = await extractFigThumbnailFromReader(
+    {
+      size: file.length,
+      read(start, end) {
+        asked.push([start, end])
+        return Promise.resolve(file.slice(start, end))
+      }
+    },
+    limits
+  )
+  return { picture, asked }
+}
 
-    expect(thumbnail?.subarray(0, 8)).toEqual(
-      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-    )
-    expect(ranges.length).toBeGreaterThanOrEqual(2)
-    expect(ranges.every(([start, end]) => start !== 0 || end !== bytes.byteLength)).toBe(true)
-    expect(ranges.reduce((total, [start, end]) => total + end - start, 0)).toBeLessThan(
-      bytes.byteLength
-    )
+const gold = () => Bun.file(join(FIXTURES, 'gold-preview.fig')).bytes()
+
+test('the picture of a real file is found without downloading the file', async () => {
+  const file = await gold()
+  const { picture, asked } = await read(file)
+
+  expect(picture && pngSize(picture)).toBeTruthy()
+  expect(asked.reduce((sum, [start, end]) => sum + end - start, 0)).toBeLessThan(file.length)
+})
+
+test.each([
+  ['stored as it is', 0],
+  ['compressed', 6]
+] as const)('a picture %s comes out whole', async (_how, level) => {
+  const thumbnail = png(40, 30, 64)
+  const file = zipSync({ 'canvas.fig': Uint8Array.of(1), 'thumbnail.png': thumbnail }, { level })
+
+  expect((await read(file)).picture).toEqual(thumbnail)
+})
+
+describe('there is no picture', () => {
+  test.each([
+    ['when the file has none', { 'canvas.fig': Uint8Array.of(1) }],
+    ['when it is not a PNG', { 'thumbnail.png': new TextEncoder().encode('a drawing, not a PNG') }],
+    ['when it is the single pixel of a file without a cover', { 'thumbnail.png': png(1, 1) }]
+  ])('%s', async (_when, files) => {
+    expect((await read(zipSync(files))).picture).toBeNull()
+    expect((await read(zipSync(files, { level: 0 }))).picture).toBeNull()
   })
 
-  test('rejects malformed thumbnail payloads', async () => {
-    const bytes = zipSync({
-      'canvas.fig': new Uint8Array([1]),
-      'thumbnail.png': new TextEncoder().encode('not a png')
-    })
-    expect(await extractFigThumbnailFromReader(memoryReader(bytes, []))).toBeNull()
+  test('when its compressed bytes are damaged', async () => {
+    const name = 'thumbnail.png'
+    const file = zipSync({ [name]: png(40, 30, 64) })
+    // A ZIP starts with the header of its first file: 30 bytes, the name, then its bytes.
+    const start = 30 + name.length
+    const size = new DataView(file.buffer, file.byteOffset).getUint32(18, true)
+    file.fill(0xff, start, start + size)
+
+    expect((await read(file)).picture).toBeNull()
   })
 
-  test('rejects the 1x1 no-cover placeholder', async () => {
-    const png = new Uint8Array(24)
-    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-    const dimensions = new DataView(png.buffer)
-    dimensions.setUint32(16, 1)
-    dimensions.setUint32(20, 1)
-
-    const bytes = zipSync({ 'thumbnail.png': png }, { level: 0 })
-    expect(await extractFigThumbnailFromReader(memoryReader(bytes, []))).toBeNull()
-  })
-
-  test('returns null when deflated thumbnail data is corrupt', async () => {
-    const png = new Uint8Array([
-      0x89,
-      0x50,
-      0x4e,
-      0x47,
-      0x0d,
-      0x0a,
-      0x1a,
-      0x0a,
-      ...Array.from({ length: 64 }, () => 1)
-    ])
-    const bytes = zipSync({ 'thumbnail.png': png })
-    const name = new TextEncoder().encode('thumbnail.png')
-    const nameOffset = bytes.findIndex((_byte, index) =>
-      name.every((nameByte, nameIndex) => bytes[index + nameIndex] === nameByte)
-    )
-    const headerOffset = nameOffset - 30
-    const header = new DataView(bytes.buffer, bytes.byteOffset + headerOffset, 30)
-    expect(header.getUint16(8, true)).toBe(8)
-    const dataOffset = nameOffset + name.byteLength + header.getUint16(28, true)
-    bytes.fill(0xff, dataOffset, dataOffset + header.getUint32(18, true))
-
-    expect(await extractFigThumbnailFromReader(memoryReader(bytes, []))).toBeNull()
-  })
-
-  test('rejects thumbnails above configured output limits', async () => {
-    const bytes = readFixtureBytes('gold-preview.fig')
-    const thumbnail = await extractFigThumbnailFromReader(memoryReader(bytes, []), {
-      maxOutputBytes: 32
-    })
-    expect(thumbnail).toBeNull()
+  test('when it is larger than the caller accepts', async () => {
+    expect((await read(await gold(), { maxOutputBytes: 32 })).picture).toBeNull()
   })
 })

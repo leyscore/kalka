@@ -21,6 +21,8 @@ beforeAll(async () => {
   script = await pageScript(join(import.meta.dir, '..', 'src', 'content', 'capture.ts'), [
     'captureElement'
   ])
+  // The first page starts the browser's renderer, which on a busy machine takes longer than a test.
+  if (browser) await copyOf('<p id="root"></p>')
 }, 60_000)
 
 afterAll(async () => {
