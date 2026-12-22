@@ -8,7 +8,7 @@ import { toast } from '@/app/shell/ui'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppCombobox from '@/components/ui/select/AppCombobox.vue'
-import type { AppComboboxOption } from '@/components/ui/select/AppCombobox.vue'
+import type { AppComboboxOption } from '@/components/ui/select/options'
 
 /** Sets most designs use, offered first; the rest follow by Iconify category. */
 const SUGGESTED_SETS = [
