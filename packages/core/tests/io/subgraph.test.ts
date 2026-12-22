@@ -54,6 +54,13 @@ describe('part of a page', () => {
     expect(kit.heldBy(context({ componentSets: true }))).toEqual(needed.toSpliced(2, 0, 'on'))
   })
 
+  test('comes with the component alone when an instance is of another instance', () => {
+    const between = kit.graph.createInstance(kit.off.id, kit.library.id)?.id ?? ''
+    kit.graph.updateNode(kit.toggle.id, { componentId: between })
+    const copy = context()
+    expect([kit.off.id, between].map((id) => copy.hasNode(id))).toEqual([true, false])
+  })
+
   test('knows its instances by their component, to keep them alike', () => {
     expect(context().instanceIndex.get(kit.off.id)).toEqual(new Set([kit.toggle.id]))
   })

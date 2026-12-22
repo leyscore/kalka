@@ -187,7 +187,7 @@ test('demo exposes component set assets', async ({ page }) => {
   const demo = new LibraryDesk(await openEditor(page, '/demo?fixture'))
   await demo.showAssets({ asList: true })
   await expect(demo.panel).toContainText('Button')
-  await expect(demo.panel).toContainText('2 variants · Variant')
+  await expect(demo.panel).toContainText('2 variants: Variant')
   await expect(demo.panel).toContainText('Avatar')
   await expect(demo.panel).not.toContainText('Button/Primary')
 })

@@ -1,3 +1,4 @@
+import type { ComponentPropAssignment } from '#fig/instance-overrides/types'
 import { effectiveFigmaRawNodeFields } from '#fig/source-metadata'
 
 import type { NodeChange, Paint, StyleReference } from '@kalka/kiwi/fig/codec'
@@ -18,6 +19,7 @@ export interface KiwiSymbolOverridePayload {
   guidPath?: { guids?: GUID[] }
   textData?: { characters?: string }
   fillPaints?: Paint[]
+  componentPropAssignments?: ComponentPropAssignment[]
   [key: string]: unknown
 }
 
