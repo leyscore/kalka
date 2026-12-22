@@ -54,12 +54,6 @@ jobs:
         if: runner.os == 'macOS'
         run: electron/native/bin/kalka-speech status en-US
 
-      # A helper that does not compile is left out with a warning, and the app ships without the
-      # dictation of macOS: the image has the Xcode it needs, so its absence is an error here.
-      - name: Check the dictation helper
-        if: runner.os == 'macOS'
-        run: electron/native/bin/kalka-speech status en-US
-
       # macOS builds are signed from a keychain made here: with the Developer ID Application
       # certificate when MAC_CERTIFICATE_P12_BASE64 exists, which electron-builder then finds by
       # CSC_NAME in CSC_KEYCHAIN (its own CSC_LINK import unlocks its keychain with the
