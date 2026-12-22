@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { isSourcePath, type SourceFile } from './measure'
+import { isSourcePath, type SourceFile } from './lines'
 
 async function git(cwd: string, args: string[]): Promise<Uint8Array> {
   const child = Bun.spawn(['git', ...args], { cwd, stdout: 'pipe', stderr: 'inherit' })

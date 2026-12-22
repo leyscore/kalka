@@ -3,7 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import type { PromptResponse } from '@agentclientprotocol/sdk'
 import type { UIMessage, UIMessageChunk } from 'ai'
 
+import { ACP_AGENTS } from '@kalka/core/constants'
+
 import {
+  ACPChatTransport,
   earlierConversation,
   imageBlocks,
   promptStream,
@@ -40,6 +43,46 @@ describe('promptStream', () => {
     const chunks = await readAll(promptStream(session, 'test', undefined, () => 'No credit'))
     expect(chunks).toContainEqual({ type: 'error', errorText: 'No credit' })
     expect(chunks.at(-1)).toEqual({ type: 'finish', finishReason: 'error' })
+  })
+})
+
+describe('ACPChatTransport', () => {
+  test('still briefs the agent when the first message was stopped before it was sent', async () => {
+    const prompts: string[] = []
+    const transport = new ACPChatTransport({ agentDef: ACP_AGENTS[0] })
+    // The process an agent runs in, already up.
+    Reflect.set(transport, 'session', {
+      sessionId: 'session',
+      onUpdate: null,
+      readsImages: false,
+      briefed: false,
+      connection: {
+        prompt: async ({ prompt }: { prompt: { text: string }[] }) => {
+          prompts.push(prompt[0].text)
+          return { stopReason: 'end_turn' }
+        },
+        cancel: async () => undefined
+      }
+    })
+    const send = async (text: string, abortSignal?: AbortSignal) =>
+      readAll(
+        await transport.sendMessages({
+          trigger: 'submit-message',
+          chatId: 'chat',
+          messageId: undefined,
+          messages: [{ id: text, role: 'user', parts: [{ type: 'text', text }] }],
+          abortSignal
+        })
+      )
+
+    await send('Stopped', AbortSignal.abort())
+    await send('First')
+    await send('Second')
+
+    expect(prompts).toHaveLength(2)
+    expect(prompts[0]).toContain('design assistant inside Kalka')
+    expect(prompts[0]).toEndWith('First')
+    expect(prompts[1]).toBe('Second')
   })
 })
 
