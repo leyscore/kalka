@@ -1,47 +1,44 @@
-import { afterEach, expect, test } from 'bun:test'
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { expect, test } from 'bun:test'
+import { rename } from 'node:fs/promises'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const roots: string[] = []
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
-})
+import { inScratchFolder } from '@kalka/package-artifacts-tools/scratch'
 
-function git(cwd: string, ...args: string[]): string {
-  const result = Bun.spawnSync(
-    ['git', '-c', 'user.name=CI Test', '-c', 'user.email=ci@example.invalid', ...args],
-    { cwd }
-  )
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-  return result.stdout.toString().trim()
+import { commit, git } from './helpers/git.ts'
+
+const command = fileURLToPath(import.meta.resolve('#ci/classify'))
+
+async function classify(repository: string, base: string) {
+  const output = path.join(repository, '.git/output')
+  const { exitCode } = Bun.spawnSync([process.execPath, command], {
+    cwd: repository,
+    env: { ...process.env, CI_EVENT: 'pull_request', CI_BASE_SHA: base, GITHUB_OUTPUT: output }
+  })
+  const file = Bun.file(output)
+  const written = (await file.exists()) ? await file.text() : ''
+  return { passed: exitCode === 0, written }
 }
 
-test('classifier reads real Git deletions and renames without losing the original path', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'kalka-ci-'))
-  roots.push(root)
-  git(root, 'init')
-  await writeFile(join(root, 'runtime.ts'), 'export const version = 1\n')
-  git(root, 'add', '.')
-  git(root, 'commit', '-m', 'base')
-  const base = git(root, 'rev-parse', 'HEAD')
-  await rename(join(root, 'runtime.ts'), join(root, 'README.md'))
-  git(root, 'add', '.')
-  git(root, 'commit', '-m', 'move')
-  const output = join(root, 'output')
-  const command = fileURLToPath(import.meta.resolve('#ci/classify'))
-  const result = Bun.spawnSync([process.execPath, command], {
-    cwd: root,
-    env: { ...process.env, CI_BASE_SHA: base, GITHUB_OUTPUT: output }
-  })
-  expect(result.exitCode).toBe(0)
-  expect(await readFile(output, 'utf8')).toBe('scope=code\n')
+test('code that becomes documentation still counts as code', async () => {
+  await inScratchFolder({ 'main.ts': 'export {}', 'README.md': '' }, async (repository) => {
+    await git(repository, 'init', '--quiet')
+    const base = await commit(repository, 'base')
+    await rename(path.join(repository, 'main.ts'), path.join(repository, 'CONTRIBUTING.md'))
+    const moved = await commit(repository, 'move')
+    expect(await classify(repository, base)).toEqual({ passed: true, written: 'scope=code\n' })
 
-  const failed = Bun.spawnSync([process.execPath, command], {
-    cwd: root,
-    env: { ...process.env, CI_BASE_SHA: 'invalid', GITHUB_OUTPUT: output }
+    await Bun.write(path.join(repository, 'README.md'), '# Kalka')
+    await commit(repository, 'document')
+    expect((await classify(repository, moved)).written).toEndWith('scope=docs\n')
   })
-  expect(failed.exitCode).not.toBe(0)
-  expect(await readFile(output, 'utf8')).toBe('scope=code\n')
+})
+
+test('a base that is not a commit stops the workflow', async () => {
+  await inScratchFolder({}, async (repository) => {
+    await git(repository, 'init', '--quiet')
+    await commit(repository, 'base')
+    for (const base of ['', 'HEAD', '--output=x', '0'.repeat(40)])
+      expect(await classify(repository, base)).toEqual({ passed: false, written: '' })
+  })
 })

@@ -2,44 +2,38 @@ import { defineCommand } from 'citty'
 
 import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools'
 
-import { checkTypes } from './checks/attw'
-import { formatPackageDiagnostics, validatePackageMetadata } from './checks/metadata'
-import { checkPublint } from './checks/publint'
-import { verifyPackedPackages } from './smoke/verify'
-import { measurePhase } from './timing'
-
-const rootArg = { type: 'string', description: 'Explicit workspace root' } as const
+import { checkManifests } from './manifests.ts'
+import { checkEntrypoints, checkTypeResolution } from './published.ts'
+import { smokeTest } from './smoke.ts'
+import { timed } from './timing.ts'
 
 async function check(root: string): Promise<void> {
-  const diagnostics = await measurePhase('metadata', () => validatePackageMetadata(root))
-  if (diagnostics.length > 0) throw new Error(formatPackageDiagnostics(diagnostics))
-  await measurePhase('Publint', () => checkPublint(root))
-  await measurePhase('ATTW', () => checkTypes(root))
+  await timed('metadata', () => checkManifests(root))
+  await timed('Publint', () => checkEntrypoints(root))
+  await timed('ATTW', () => checkTypeResolution(root))
   console.log('Package metadata, Publint and ATTW checks passed.')
 }
 
-export const checkCommand = defineCommand({
-  meta: { name: 'check', description: 'Check public package metadata and declarations' },
-  args: { root: rootArg },
-  async run({ args }) {
-    await check(await resolveWorkspaceRoot(process.cwd(), args.root))
-  }
-})
+function onWorkspace(
+  name: string,
+  description: string,
+  steps: ReadonlyArray<(root: string) => Promise<void>>
+) {
+  return defineCommand({
+    meta: { name, description },
+    args: { root: { type: 'string', description: 'Explicit workspace root' } },
+    run: async ({ args }) => {
+      const root = await resolveWorkspaceRoot(process.cwd(), args.root)
+      for (const step of steps) await step(root)
+    }
+  })
+}
 
-export const smokeCommand = defineCommand({
-  meta: { name: 'smoke', description: 'Smoke-test built public packages' },
-  args: { root: rootArg },
-  async run({ args }) {
-    await verifyPackedPackages(await resolveWorkspaceRoot(process.cwd(), args.root))
-  }
-})
-
-export const verifyCommand = defineCommand({
-  meta: { name: 'verify', description: 'Run package checks and built-package smoke tests' },
-  args: { root: rootArg },
-  async run({ args }) {
-    const root = await resolveWorkspaceRoot(process.cwd(), args.root)
-    await check(root)
-    await verifyPackedPackages(root)
+export const packageQuality = defineCommand({
+  meta: { name: 'package-quality', description: 'Validate the public packages of Kalka' },
+  subCommands: {
+    check: onWorkspace('check', 'Check manifests and declarations', [check]),
+    smoke: onWorkspace('smoke', 'Install and use the built packages', [smokeTest]),
+    verify: onWorkspace('verify', 'Run the checks, then the smoke test', [check, smokeTest])
   }
 })

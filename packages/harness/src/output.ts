@@ -1,15 +1,18 @@
+/** Keeps the npm runs Pi starts quiet when they succeed: they write where this process does. */
+const QUIET_NPM = {
+  npm_config_loglevel: 'silent',
+  npm_config_audit: 'false',
+  npm_config_fund: 'false'
+}
+
 /**
- * stdout carries the JSONL protocol. Pi and its dependencies also write there: npm runs that
- * prepare a person's Pi packages inherit stdout, and libraries log with `console.log`. Keep
- * npm quiet on success and send every other stdout write to stderr, as Pi's own RPC mode does.
- * Returns the writer that reaches the real stdout.
+ * Leaves stdout to the protocol: whatever else this process prints, such as a library's
+ * `console.log`, goes to stderr from here on. Returns the only way left to write to stdout.
  */
 export function reserveProtocolOutput(): typeof process.stdout.write {
-  process.env.npm_config_loglevel = 'silent'
-  process.env.npm_config_audit = 'false'
-  process.env.npm_config_fund = 'false'
-  const writeProtocol = process.stdout.write.bind(process.stdout)
-  const writeDiagnostics = process.stderr.write.bind(process.stderr)
-  process.stdout.write = writeDiagnostics
-  return writeProtocol
+  Object.assign(process.env, QUIET_NPM)
+  const { stdout, stderr } = process
+  const write = stdout.write.bind(stdout)
+  stdout.write = stderr.write.bind(stderr)
+  return write
 }

@@ -4,5 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "bun test tests"
+  },
+  "devDependencies": {
+    "@kalka/package-artifacts-tools": "workspace:*"
   }
 }

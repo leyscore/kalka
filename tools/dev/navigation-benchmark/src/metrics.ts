@@ -1,186 +1,203 @@
-import type { Distribution, NavigationMetrics, NavigationRecordingFile, TraceEvent } from './types'
+import { partition } from 'es-toolkit/array'
+import * as v from 'valibot'
 
-function round(value: number): number {
-  return Math.round(value * 1000) / 1000
-}
+import type { Recording, TraceEvent } from './recording.ts'
 
-function percentile(sorted: readonly number[], fraction: number): number {
-  if (sorted.length === 0) return 0
-  const index = Math.min(sorted.length - 1, Math.ceil(sorted.length * fraction) - 1)
-  return sorted[index] ?? 0
-}
+const DistributionSchema = v.object({
+  count: v.number(),
+  min: v.number(),
+  median: v.number(),
+  p95: v.number(),
+  p99: v.number(),
+  max: v.number(),
+  mean: v.number()
+})
+/** How many waits lasted longer than a frame at 120, 60 and 30 Hz, and than 50 ms. */
+const LateFramesSchema = v.object({
+  over8Ms: v.number(),
+  over16Ms: v.number(),
+  over33Ms: v.number(),
+  over50Ms: v.number()
+})
 
+/** What a run writes in `metrics.json`. */
+export const MetricsSchema = v.object({
+  durationMs: v.number(),
+  eventCount: v.number(),
+  viewportUpdateCount: v.number(),
+  renderCount: v.number(),
+  displayFrameIntervalsMs: DistributionSchema,
+  renderFrameIntervalsMs: DistributionSchema,
+  renderDurationsMs: DistributionSchema,
+  eventToViewportMs: DistributionSchema,
+  eventToRenderEndMs: DistributionSchema,
+  zoomAnchorDriftPx: DistributionSchema,
+  maximumJumpPx: v.number(),
+  finalInputToCrispMs: v.nullable(v.number()),
+  scheduler: v.object({
+    frameCount: v.number(),
+    maximumJobsPerFrame: v.number(),
+    maximumJobRenderMs: v.number(),
+    overBudgetJobs: v.number(),
+    maximumDeadlineOverrunMs: v.number(),
+    cancelledJobs: v.number()
+  }),
+  longTasks: v.object({ count: v.number(), totalMs: v.number(), maximumMs: v.number() }),
+  missedDisplayFrames: LateFramesSchema,
+  renderGaps: LateFramesSchema
+})
+
+export type Distribution = v.InferOutput<typeof DistributionSchema>
+export type NavigationMetrics = v.InferOutput<typeof MetricsSchema>
+
+const thousandths = (value: number) => Math.round(value * 1000) / 1000
+const total = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0)
+const largest = (values: readonly number[]) => values.reduce((a, b) => Math.max(a, b), 0)
+
+/** Sums up values with nearest-rank percentiles, so that each is a value that was measured. */
 export function distribution(values: readonly number[]): Distribution {
-  if (values.length === 0) {
-    return { count: 0, min: 0, median: 0, p95: 0, p99: 0, max: 0, mean: 0 }
-  }
-  const sorted = [...values].sort((a, b) => a - b)
+  const count = values.length
+  const sorted = values.toSorted((a, b) => a - b)
+  const rank = (part: number) => thousandths(sorted[Math.max(0, Math.ceil(count * part) - 1)] ?? 0)
   return {
-    count: sorted.length,
-    min: round(sorted[0] ?? 0),
-    median: round(percentile(sorted, 0.5)),
-    p95: round(percentile(sorted, 0.95)),
-    p99: round(percentile(sorted, 0.99)),
-    max: round(sorted.at(-1) ?? 0),
-    mean: round(sorted.reduce((sum, value) => sum + value, 0) / sorted.length)
+    count,
+    min: rank(0),
+    median: rank(0.5),
+    p95: rank(0.95),
+    p99: rank(0.99),
+    max: rank(1),
+    mean: count === 0 ? 0 : thousandths(total(sorted) / count)
   }
 }
 
-function events(trace: readonly TraceEvent[], name: string): TraceEvent[] {
-  return trace.filter((event) => event.name === name)
-}
-
-function nextTimestamp(trace: readonly TraceEvent[], after: number, name: string): number | null {
-  return trace.find((event) => event.timestamp >= after && event.name === name)?.timestamp ?? null
-}
-
-function numeric(event: TraceEvent, key: string): number | null {
+/** A number of an event, or what stands for it when the event has none. */
+function field(event: TraceEvent, key: string, missing = 0): number {
   const value = event.detail[key]
-  return typeof value === 'number' ? value : null
+  return typeof value === 'number' ? value : missing
 }
 
-function renderPairs(trace: readonly TraceEvent[]): Array<{ start: TraceEvent; end: TraceEvent }> {
-  const pending: TraceEvent[] = []
-  const pairs: Array<{ start: TraceEvent; end: TraceEvent }> = []
+const fields = (events: readonly TraceEvent[], key: string) =>
+  events.filter((event) => typeof event.detail[key] === 'number').map((event) => field(event, key))
+
+const waits = (events: readonly TraceEvent[]) =>
+  events.slice(1).map((event, index) => event.timestamp - events[index].timestamp)
+
+/** The time from each event to the first answer that is not older; both lists are in order. */
+function delays(events: readonly TraceEvent[], answers: readonly TraceEvent[]): number[] {
+  const found: number[] = []
+  let next = 0
+  for (const { timestamp } of events) {
+    while (next < answers.length && answers[next].timestamp < timestamp) next++
+    if (next === answers.length) break
+    found.push(answers[next].timestamp - timestamp)
+  }
+  return found
+}
+
+/** How long each render took: renders end in the order in which they started. */
+function renderTimes(trace: readonly TraceEvent[], ends: ReadonlySet<TraceEvent>): number[] {
+  const started: number[] = []
+  const times: number[] = []
   for (const event of trace) {
-    if (event.name === 'render:start') pending.push(event)
-    if (event.name === 'render:end' && event.detail.layer !== 'tiled-scheduler') {
-      const start = pending.shift()
-      if (start) pairs.push({ start, end: event })
-    }
+    if (event.name === 'render:start') started.push(event.timestamp)
+    if (!ends.has(event)) continue
+    const start = started.shift()
+    if (start !== undefined) times.push(event.timestamp - start)
   }
-  return pairs
+  return times
 }
 
-function zoomAnchorDrift(
-  trace: readonly TraceEvent[],
-  recording: NavigationRecordingFile
-): number[] {
-  const zoomEvents = recording.wheel.filter((event) => event.ctrlKey || event.metaKey)
-  const center = zoomEvents.at(-1)
-  if (!center) return []
-  const viewports = events(trace, 'viewport:changed').filter((event) => {
-    const zoom = numeric(event, 'zoom')
-    const previousZoom = numeric(event, 'previousZoom')
-    return zoom !== null && previousZoom !== null && zoom !== previousZoom
-  })
-  return viewports.map((event) => {
-    const panX = numeric(event, 'panX') ?? 0
-    const panY = numeric(event, 'panY') ?? 0
-    const zoom = numeric(event, 'zoom') ?? 1
-    const previousPanX = numeric(event, 'previousPanX') ?? 0
-    const previousPanY = numeric(event, 'previousPanY') ?? 0
-    const previousZoom = numeric(event, 'previousZoom') ?? 1
-    const worldX = (center.clientX - previousPanX) / previousZoom
-    const worldY = (center.clientY - previousPanY) / previousZoom
-    const projectedX = worldX * zoom + panX
-    const projectedY = worldY * zoom + panY
-    return Math.hypot(projectedX - center.clientX, projectedY - center.clientY)
+/** How far the point under the pointer moved on screen at each step of a zoom around it. */
+function anchorDrifts({ wheel }: Recording, viewports: readonly TraceEvent[]): number[] {
+  const pointer = wheel.findLast((sample) => sample.ctrlKey || sample.metaKey)
+  if (!pointer) return []
+  return viewports.flatMap((event) => {
+    const zoom = field(event, 'zoom', Number.NaN)
+    const before = field(event, 'previousZoom', Number.NaN)
+    if (Number.isNaN(zoom) || Number.isNaN(before) || zoom === before) return []
+    const drift = (at: number, pan: string, previousPan: string) =>
+      ((at - field(event, previousPan)) / before) * zoom + field(event, pan) - at
+    return Math.hypot(
+      drift(pointer.clientX, 'panX', 'previousPanX'),
+      drift(pointer.clientY, 'panY', 'previousPanY')
+    )
   })
 }
 
-function navigationRenderEvents(trace: readonly TraceEvent[]): TraceEvent[] {
-  return events(trace, 'render:end').filter((event) => event.detail.layer !== 'tiled-scheduler')
-}
+/** How far the view moved between each frame and the one before. */
+const jumps = (frames: readonly TraceEvent[]) =>
+  frames.slice(1).map((frame, index) => {
+    const moved = (pan: string) => field(frame, pan) - field(frames[index], pan)
+    return Math.hypot(moved('panX'), moved('panY'))
+  })
 
-function maximumViewportJump(trace: readonly TraceEvent[]): number {
-  return navigationRenderEvents(trace).reduce((maximum, event, index, rendered) => {
-    const previous = rendered[index - 1]
-    if (!previous) return maximum
-    const panX = numeric(event, 'panX') ?? 0
-    const panY = numeric(event, 'panY') ?? 0
-    const previousPanX = numeric(previous, 'panX') ?? 0
-    const previousPanY = numeric(previous, 'panY') ?? 0
-    return Math.max(maximum, Math.hypot(panX - previousPanX, panY - previousPanY))
-  }, 0)
-}
-
-function intervalCounts(intervals: readonly number[]) {
+function lateFrames(intervals: readonly number[]): NavigationMetrics['renderGaps'] {
+  const longerThan = (limit: number) => intervals.filter((interval) => interval > limit).length
   return {
-    over8Ms: intervals.filter((duration) => duration > 1000 / 120).length,
-    over16Ms: intervals.filter((duration) => duration > 1000 / 60).length,
-    over33Ms: intervals.filter((duration) => duration > 1000 / 30).length,
-    over50Ms: intervals.filter((duration) => duration > 50).length
+    over8Ms: longerThan(1000 / 120),
+    over16Ms: longerThan(1000 / 60),
+    over33Ms: longerThan(1000 / 30),
+    over50Ms: longerThan(50)
   }
 }
 
-export function computeNavigationMetrics(recording: NavigationRecordingFile): NavigationMetrics {
-  const trace = [...recording.trace].sort((a, b) => a.timestamp - b.timestamp)
-  const rendered = navigationRenderEvents(trace)
-  const received = events(trace, 'wheel:received')
-  const finalInput = received.at(-1)?.timestamp ?? recording.wheel.at(-1)?.timeMs ?? 0
-  const interactionFrames = rendered.filter((event) => event.timestamp <= finalInput + 50)
-  const renderFrameIntervals = interactionFrames.slice(1).map((event, index) => {
-    const previous = interactionFrames[index]
-    return previous ? event.timestamp - previous.timestamp : 0
-  })
-  const animationFrames = events(trace, 'animation:frame').filter(
-    (event) => event.timestamp <= finalInput + 50
-  )
-  const displayFrameIntervals = animationFrames.slice(1).map((event, index) => {
-    const previous = animationFrames[index]
-    return previous ? event.timestamp - previous.timestamp : 0
-  })
-  const pairs = renderPairs(trace)
-  const renderDurations = pairs.map(({ start, end }) => end.timestamp - start.timestamp)
-  const eventToViewport = received.flatMap((event) => {
-    const next = nextTimestamp(trace, event.timestamp, 'viewport:changed')
-    return next === null ? [] : [next - event.timestamp]
-  })
-  const eventToRenderEnd = received.flatMap((event) => {
-    const next = nextTimestamp(rendered, event.timestamp, 'render:end')
-    return next === null ? [] : [next - event.timestamp]
-  })
-  const crispCandidates = [
-    ...events(trace, 'tiles:coverage-complete'),
-    ...events(trace, 'backing:crisp'),
-    ...rendered.filter((event) => event.detail.backingCrisp === true)
-  ].sort((a, b) => a.timestamp - b.timestamp)
-  const crisp = crispCandidates.find((event) => event.timestamp >= finalInput)
-  const schedulerEvents = events(trace, 'render:end').filter(
+function isCrisp({ name, detail }: TraceEvent): boolean {
+  if (name === 'render:end')
+    return detail.layer !== 'tiled-scheduler' && detail.backingCrisp === true
+  return name === 'backing:crisp' || name === 'tiles:coverage-complete'
+}
+
+export function navigationMetrics(recording: Recording): NavigationMetrics {
+  const trace = recording.trace.toSorted((a, b) => a.timestamp - b.timestamp)
+  const named = (name: string) => trace.filter((event) => event.name === name)
+
+  // The scheduler of tiles reports its frames as renders; they are counted apart.
+  const [scheduled, renders] = partition(
+    named('render:end'),
     (event) => event.detail.layer === 'tiled-scheduler'
   )
-  const schedulerNumbers = (key: string) =>
-    schedulerEvents.flatMap((event) => {
-      const value = numeric(event, key)
-      return value === null ? [] : [value]
-    })
-  const schedulerCompleted = schedulerEvents.map(
-    (event) =>
-      (numeric(event, 'mandatoryCompleted') ?? 0) + (numeric(event, 'interruptibleCompleted') ?? 0)
-  )
-  const longTaskDurations = events(trace, 'main:long-task').flatMap((event) => {
-    const duration = numeric(event, 'durationMs')
-    return duration === null ? [] : [duration]
-  })
+  const inputs = named('wheel:received')
+  const viewports = named('viewport:changed')
+  const longTasks = fields(named('main:long-task'), 'durationMs')
+
+  // Frames count while the gesture lasts, and until the last input had the time to show.
+  const lastInput = inputs.at(-1)?.timestamp ?? recording.wheel.at(-1)?.timeMs ?? 0
+  const duringGesture = (event: TraceEvent) => event.timestamp <= lastInput + 50
+  const displayWaits = waits(named('animation:frame').filter(duringGesture))
+  const renderWaits = waits(renders.filter(duringGesture))
+  const crisp = trace.find((event) => event.timestamp >= lastInput && isCrisp(event))
 
   return {
-    durationMs: round((trace.at(-1)?.timestamp ?? 0) - (trace[0]?.timestamp ?? 0)),
-    eventCount: received.length || recording.wheel.length,
-    viewportUpdateCount: events(trace, 'viewport:changed').length,
-    renderCount: rendered.length,
-    displayFrameIntervalsMs: distribution(displayFrameIntervals),
-    renderFrameIntervalsMs: distribution(renderFrameIntervals),
-    renderDurationsMs: distribution(renderDurations),
-    eventToViewportMs: distribution(eventToViewport),
-    eventToRenderEndMs: distribution(eventToRenderEnd),
-    zoomAnchorDriftPx: distribution(zoomAnchorDrift(trace, recording)),
-    maximumJumpPx: round(maximumViewportJump(trace)),
-    finalInputToCrispMs: crisp ? round(crisp.timestamp - finalInput) : null,
+    durationMs: thousandths((trace.at(-1)?.timestamp ?? 0) - (trace.at(0)?.timestamp ?? 0)),
+    eventCount: inputs.length || recording.wheel.length,
+    viewportUpdateCount: viewports.length,
+    renderCount: renders.length,
+    displayFrameIntervalsMs: distribution(displayWaits),
+    renderFrameIntervalsMs: distribution(renderWaits),
+    renderDurationsMs: distribution(renderTimes(trace, new Set(renders))),
+    eventToViewportMs: distribution(delays(inputs, viewports)),
+    eventToRenderEndMs: distribution(delays(inputs, renders)),
+    zoomAnchorDriftPx: distribution(anchorDrifts(recording, viewports)),
+    maximumJumpPx: thousandths(largest(jumps(renders))),
+    finalInputToCrispMs: crisp ? thousandths(crisp.timestamp - lastInput) : null,
     scheduler: {
-      frameCount: schedulerEvents.length,
-      maximumJobsPerFrame: Math.max(0, ...schedulerCompleted),
-      maximumJobRenderMs: round(Math.max(0, ...schedulerNumbers('maximumJobRenderMs'))),
-      overBudgetJobs: schedulerNumbers('overBudgetJobs').reduce((sum, value) => sum + value, 0),
-      maximumDeadlineOverrunMs: round(Math.max(0, ...schedulerNumbers('deadlineOverrunMs'))),
-      cancelledJobs: schedulerNumbers('cancelledJobs').reduce((sum, value) => sum + value, 0)
+      frameCount: scheduled.length,
+      maximumJobsPerFrame: largest(
+        scheduled.map(
+          (event) => field(event, 'mandatoryCompleted') + field(event, 'interruptibleCompleted')
+        )
+      ),
+      maximumJobRenderMs: thousandths(largest(fields(scheduled, 'maximumJobRenderMs'))),
+      overBudgetJobs: total(fields(scheduled, 'overBudgetJobs')),
+      maximumDeadlineOverrunMs: thousandths(largest(fields(scheduled, 'deadlineOverrunMs'))),
+      cancelledJobs: total(fields(scheduled, 'cancelledJobs'))
     },
     longTasks: {
-      count: longTaskDurations.length,
-      totalMs: round(longTaskDurations.reduce((sum, duration) => sum + duration, 0)),
-      maximumMs: round(Math.max(0, ...longTaskDurations))
+      count: longTasks.length,
+      totalMs: thousandths(total(longTasks)),
+      maximumMs: thousandths(largest(longTasks))
     },
-    missedDisplayFrames: intervalCounts(displayFrameIntervals),
-    renderGaps: intervalCounts(renderFrameIntervals)
+    missedDisplayFrames: lateFrames(displayWaits),
+    renderGaps: lateFrames(renderWaits)
   }
 }

@@ -1,198 +1,118 @@
 import { describe, expect, test } from 'bun:test'
 
-import type {
-  BackendEvent,
-  BackendSession,
-  HarnessBackend,
-  HarnessResumeState
-} from '../src/backends/types'
-import type { HarnessSessionConfiguration } from '../src/protocol'
 import { HarnessSessionService } from '../src/service'
-import type { ResumeStateStore } from '../src/session-store'
+import { CONFIGURATION, FakeBackend, MemoryStore, savedBy } from './fakes'
 
-const configuration: HarnessSessionConfiguration = {
-  adapter: 'pi',
-  sandbox: 'just-bash',
-  model: 'test/model'
-}
-
-class MemoryStore implements ResumeStateStore {
-  readonly states = new Map<string, HarnessResumeState>()
-
-  async load(sessionId: string): Promise<HarnessResumeState | undefined> {
-    return this.states.get(sessionId)
-  }
-
-  async save(sessionId: string, state: HarnessResumeState): Promise<void> {
-    this.states.set(sessionId, state)
-  }
-
-  async remove(sessionId: string): Promise<void> {
-    this.states.delete(sessionId)
+function setup(sessionResume?: 'live-process' | 'persistent') {
+  const backend = new FakeBackend(sessionResume)
+  const store = new MemoryStore()
+  const service = new HarnessSessionService(new Map([[backend.id, backend]]), store)
+  return {
+    backend,
+    store,
+    service,
+    start: (id: string) => service.createSession(id, CONFIGURATION)
   }
 }
 
-class FakeSession implements BackendSession {
-  readonly isResume: boolean
-  destroyed = false
-
-  constructor(
-    readonly sessionId: string,
-    isResume: boolean
-  ) {
-    this.isResume = isResume
-  }
-
-  async *runTurn(prompt: string): AsyncIterable<BackendEvent> {
-    yield { type: 'text-delta', text: `reply:${prompt}` }
-    yield { type: 'finish', finishReason: 'stop' }
-  }
-
-  async stop(): Promise<HarnessResumeState> {
-    return {
-      type: 'resume-session',
-      harnessId: 'pi',
-      specificationVersion: 'harness-v1',
-      data: { sessionId: this.sessionId }
-    }
-  }
-
-  async destroy(): Promise<void> {
-    this.destroyed = true
-  }
-}
-
-class FakeBackend implements HarnessBackend {
-  readonly id = 'pi' as const
-  readonly capabilities
-  sessions: FakeSession[] = []
-
-  constructor(sessionResume: 'live-process' | 'persistent' = 'live-process') {
-    this.capabilities = {
-      adapter: 'pi',
-      sandboxes: ['just-bash'],
-      structuredOutput: false,
-      sessionResume,
-      turnContinuation: true
-    } as const
-  }
-
-  async createSession(options: {
-    sessionId: string
-    resumeState?: HarnessResumeState
-    configuration?: HarnessSessionConfiguration
-  }): Promise<BackendSession> {
-    const session = new FakeSession(options.sessionId, options.resumeState !== undefined)
-    this.sessions.push(session)
-    return session
-  }
-}
-
-describe('HarnessSessionService', () => {
-  test('reports adapter and sandbox capabilities', () => {
-    const backend = new FakeBackend()
-    const service = new HarnessSessionService(new Map([[backend.id, backend]]), new MemoryStore())
-    expect(service.capabilities()).toEqual([
-      {
-        adapter: 'pi',
-        sandboxes: ['just-bash'],
-        structuredOutput: false,
-        sessionResume: 'live-process',
-        turnContinuation: true
-      }
-    ])
+describe('sessions', () => {
+  test('reports what each backend can do', () => {
+    const { service, backend } = setup()
+    expect(service.capabilities()).toEqual([{ ...backend.capabilities, sandboxes: ['just-bash'] }])
+    expect(new HarnessSessionService(new Map(), new MemoryStore()).capabilities()).toEqual([])
   })
 
-  test('streams turns and resumes from opaque persisted state', async () => {
-    const backend = new FakeBackend('persistent')
-    const store = new MemoryStore()
-    const service = new HarnessSessionService(new Map([[backend.id, backend]]), store)
+  test('a stopped session resumes from what its backend saved', async () => {
+    const { service, store, start } = setup()
+    expect(await start('one')).toEqual({ isResume: false })
+    await service.stopSession('one')
+    expect(store.states.get('one')).toEqual(savedBy('pi', { sessionId: 'one' }))
+    expect(await start('one')).toEqual({ isResume: true })
+  })
 
-    expect(await service.createSession('session-1', configuration)).toEqual({ isResume: false })
-    const events: BackendEvent[] = []
-    for await (const event of service.runTurn('session-1', 'hello')) events.push(event)
-    expect(events).toEqual([
+  test('a destroyed session leaves nothing to resume', async () => {
+    const { service, store, backend, start } = setup()
+    store.states.set('one', savedBy('pi'))
+    await start('one')
+    await service.destroySession('one')
+    expect(store.states.size).toBe(0)
+    expect(backend.log).toEqual(['create one', 'destroy one'])
+  })
+
+  test('a backend that resumes only while it runs starts afresh and drops saved state', async () => {
+    const { service, store, start } = setup('live-process')
+    await start('one')
+    await service.stopSession('one')
+    expect(await start('one')).toEqual({ isResume: false })
+    expect(store.states.size).toBe(0)
+  })
+
+  test.each(['live-process', 'persistent'] as const)(
+    "a %s backend refuses another backend's state and leaves it alone",
+    async (sessionResume) => {
+      const { store, backend, start } = setup(sessionResume)
+      store.states.set('one', savedBy('other'))
+      expect(start('one')).rejects.toThrow('Harness state belongs to other, not pi')
+      expect(store.states.has('one')).toBeTrue()
+      expect(backend.log).toEqual([])
+    }
+  )
+
+  test('refuses a second session with an id, an unknown adapter and an inactive session', async () => {
+    const { service, start } = setup()
+    await start('one')
+    expect(start('one')).rejects.toThrow('Harness session already active: one')
+    expect(
+      new HarnessSessionService(new Map(), new MemoryStore()).createSession('one', CONFIGURATION)
+    ).rejects.toThrow('Harness adapter is unavailable: pi')
+    expect(service.stopSession('two')).rejects.toThrow('Harness session is not active: two')
+    expect(() => service.cancelTurn('two')).toThrow('Harness session is not active: two')
+  })
+
+  test('shutdown stops every session it can and reports the others', async () => {
+    const { service, backend, store, start } = setup()
+    for (const id of ['one', 'stuck', 'two']) await start(id)
+    expect(service.shutdown()).rejects.toThrow('Harness shutdown failed')
+    await Bun.sleep(0)
+    expect(backend.log.slice(3)).toEqual(['stop one', 'stop two'])
+    expect([...store.states.keys()]).toEqual(['one', 'two'])
+  })
+})
+
+describe('turns', () => {
+  test('stream what the backend says', async () => {
+    const { service, start } = setup()
+    await start('one')
+    expect(await Array.fromAsync(service.runTurn('one', 'hello'))).toEqual([
       { type: 'text-delta', text: 'reply:hello' },
       { type: 'finish', finishReason: 'stop' }
     ])
-
-    await service.stopSession('session-1')
-    expect(store.states.get('session-1')?.data).toEqual({ sessionId: 'session-1' })
-    expect(await service.createSession('session-1', configuration)).toEqual({ isResume: true })
+    expect(service.lastTurnCancelled('one')).toBeFalse()
   })
 
-  test('says whether a turn ended because it was cancelled', async () => {
-    const backend = new FakeBackend()
-    const service = new HarnessSessionService(new Map([[backend.id, backend]]), new MemoryStore())
-    await service.createSession('session', configuration)
-
-    for await (const event of service.runTurn('session', 'count')) {
-      if (event.type === 'text-delta') service.cancelTurn('session')
-    }
-    expect(service.lastTurnCancelled('session')).toBeTrue()
-
-    for await (const _event of service.runTurn('session', 'again')) {
-      // A turn that runs to its end.
-    }
-    expect(service.lastTurnCancelled('session')).toBeFalse()
-  })
-
-  test('destroys a session and removes resumability', async () => {
-    const backend = new FakeBackend('persistent')
-    const store = new MemoryStore()
-    const service = new HarnessSessionService(new Map([[backend.id, backend]]), store)
-    await service.createSession('session-1', configuration)
-    await service.stopSession('session-1')
-    await service.createSession('session-1', configuration)
-    await service.destroySession('session-1')
-
-    expect(store.states.has('session-1')).toBeFalse()
-    expect(backend.sessions.at(-1)?.destroyed).toBeTrue()
-  })
-
-  test('rejects persisted state from another backend', async () => {
-    const store = new MemoryStore()
-    store.states.set('session-1', {
-      type: 'resume-session',
-      harnessId: 'other',
-      specificationVersion: 'harness-v1',
-      data: {}
-    })
-    const service = new HarnessSessionService(
-      new Map([['pi', new FakeBackend('persistent')]]),
-      store
+  test('run one at a time in a session', async () => {
+    const { service, start } = setup()
+    await start('one')
+    const turn = service.runTurn('one', 'wait')[Symbol.asyncIterator]()
+    await turn.next()
+    expect(Array.fromAsync(service.runTurn('one', 'hello'))).rejects.toThrow(
+      'Harness turn already active: one'
     )
-    await expect(service.createSession('session-1', configuration)).rejects.toThrow(
-      'belongs to other'
-    )
+    service.cancelTurn('one')
+    expect(await turn.next()).toMatchObject({ done: true })
   })
 
-  test('starts a live-process backend fresh and drops state saved by an earlier session', async () => {
-    const backend = new FakeBackend('live-process')
-    const store = new MemoryStore()
-    const service = new HarnessSessionService(new Map([[backend.id, backend]]), store)
-    await service.createSession('session-1', configuration)
-    await service.stopSession('session-1')
+  test('say they were cut short, by the service or by the caller, until one finishes', async () => {
+    const { service, start } = setup()
+    await start('one')
+    for await (const _event of service.runTurn('one', 'wait')) service.cancelTurn('one')
+    expect(service.lastTurnCancelled('one')).toBeTrue()
 
-    expect(await service.createSession('session-1', configuration)).toEqual({ isResume: false })
-    expect(store.states.has('session-1')).toBeFalse()
-  })
+    await Array.fromAsync(service.runTurn('one', 'hello'))
+    expect(service.lastTurnCancelled('one')).toBeFalse()
 
-  test("rejects another backend's state without deleting it for a live-process backend", async () => {
-    const store = new MemoryStore()
-    store.states.set('session-1', {
-      type: 'resume-session',
-      harnessId: 'other',
-      specificationVersion: 'harness-v1',
-      data: {}
-    })
-    const service = new HarnessSessionService(
-      new Map([['pi', new FakeBackend('live-process')]]),
-      store
-    )
-    await expect(service.createSession('session-1', configuration)).rejects.toThrow(
-      'belongs to other'
-    )
-    expect(store.states.has('session-1')).toBeTrue()
+    const caller = new AbortController()
+    for await (const _event of service.runTurn('one', 'wait', caller.signal)) caller.abort()
+    expect(service.lastTurnCancelled('one')).toBeTrue()
   })
 })

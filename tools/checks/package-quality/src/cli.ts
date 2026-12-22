@@ -1,16 +1,6 @@
 #!/usr/bin/env bun
+import { runMain } from 'citty'
 
-import { defineCommand, runMain } from 'citty'
+import { packageQuality } from './commands.ts'
 
-import { checkCommand, smokeCommand, verifyCommand } from './commands'
-
-const main = defineCommand({
-  meta: { name: 'package-quality', description: 'Validate Kalka public packages' },
-  subCommands: {
-    check: checkCommand,
-    smoke: smokeCommand,
-    verify: verifyCommand
-  }
-})
-
-await runMain(main)
+await runMain(packageQuality)
