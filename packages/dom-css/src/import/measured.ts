@@ -1,5 +1,5 @@
 import type { SceneNode } from '@kalka/scene-graph'
-import { mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
+import { borderInset, mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration, LayoutBox } from '../types'
 import { isOneLine, roomyWidth } from './text-box'
@@ -18,14 +18,14 @@ export interface Placement {
 
 const ZERO = /^(?:0|0px|auto)?$/
 
-function hasMargins(element: DesignElement): boolean {
+export function hasMargins(element: DesignElement): boolean {
   const style = mergedStyle(element)
   return ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'].some(
     (side) => !ZERO.test(pickStyle(style, side) ?? '')
   )
 }
 
-function isOutOfFlow(element: DesignElement): boolean {
+export function isOutOfFlow(element: DesignElement): boolean {
   const position = pickStyle(mergedStyle(element), 'position')
   return position === 'absolute' || position === 'fixed'
 }
@@ -56,14 +56,9 @@ export function placementOf(
   if (!parentBox) return undefined
   const byMeasure = parent.layoutMode === 'NONE' || (child.type === 'element' && isOutOfFlow(child))
   // A border that takes room is drawn as one, and CSS places a child from inside it.
-  if (!parent.strokesIncludedInLayout || parent.strokes.length === 0)
-    return { parentBox, byMeasure }
-  const left = parent.independentStrokeWeights ? parent.borderLeftWeight : parent.strokeWeight
-  const top = parent.independentStrokeWeights ? parent.borderTopWeight : parent.strokeWeight
-  return {
-    parentBox: { ...parentBox, x: parentBox.x + left, y: parentBox.y + top },
-    byMeasure
-  }
+  const x = parentBox.x + borderInset(parent, 'left')
+  const y = parentBox.y + borderInset(parent, 'top')
+  return { parentBox: { ...parentBox, x, y }, byMeasure }
 }
 
 /** Puts a layer at the box the browser measured, at that size. */
@@ -81,6 +76,10 @@ export function placeAtMeasure(node: SceneNode, box: LayoutBox, placement: Place
     // A block's text wraps where the browser wrapped it. One line gets a little more room, as
     // that is all that keeps its last word from wrapping.
     node.width = roomyWidth(oneLine ? box.width * 1.01 : box.width)
+    // That room goes where the words leave it, so they stay where the browser drew them.
+    const added = node.width - box.width
+    if (node.textAlignHorizontal === 'CENTER') node.x -= added / 2
+    if (node.textAlignHorizontal === 'RIGHT') node.x -= added
     node.height = box.height
     node.textAutoResize = 'HEIGHT'
     return
@@ -156,7 +155,7 @@ function leavesFlow(node: DesignNode): boolean {
  * record: paint order asks every box of a subtree at each level above it, which made that
  * record a third of the time HTML took to become layers.
  */
-function styleOf(node: DesignElement, property: string): string | undefined {
+export function styleOf(node: DesignElement, property: string): string | undefined {
   const { computedStyle } = node
   if (computedStyle && property in computedStyle) return pickStyle(computedStyle, property)
   return pickStyle(node.inlineStyle, property)

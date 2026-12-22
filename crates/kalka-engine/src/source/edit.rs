@@ -21,9 +21,9 @@ pub enum Refusal {
 }
 
 /// Characters to replace.
-struct Splice {
-    range: Range<usize>,
-    with: String,
+pub(super) struct Splice {
+    pub range: Range<usize>,
+    pub with: String,
 }
 
 impl Splice {
@@ -35,11 +35,13 @@ impl Splice {
     }
 }
 
-fn escape_text(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;")
+pub(super) fn escape_text(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('\u{a0}', "&nbsp;")
 }
 
-fn escape_value(value: &str, quote: char) -> String {
+pub(super) fn escape_value(value: &str, quote: char) -> String {
     let escaped = value.replace('&', "&amp;");
     match quote {
         '\'' => escaped.replace('\'', "&#39;"),
@@ -108,7 +110,7 @@ impl Source {
                 Splice::insert(at, format!(" {name}=\"{}\"", escape_value(value, '"')))
             }
         };
-        self.change(splice, None, |next| {
+        self.change(splice, &[], |next| {
             next.attribute(id, name).as_deref() == value
         })
     }
@@ -144,7 +146,7 @@ impl Source {
         } else {
             escape_text(text)
         };
-        self.change(Splice { range, with }, None, |next| {
+        self.change(Splice { range, with }, &[], |next| {
             next.index_of(id).is_some_and(
                 |index| matches!(&next.nodes[index].kind, NodeKind::Text(now) if now == text),
             )
@@ -155,12 +157,9 @@ impl Source {
     /// of its own when the other children are.
     pub fn insert(&mut self, parent: u32, position: usize, html: &str) -> Result<(), Refusal> {
         let index = self.index_of(parent).ok_or(Refusal::NotFound)?;
-        let children: Vec<Range<usize>> = self.nodes[index]
-            .children
-            .iter()
-            .map(|&child| &self.nodes[child])
-            .filter(|child| !matches!(&child.kind, NodeKind::Text(text) if text.trim().is_empty()))
-            .filter_map(|child| child.range.clone())
+        let children: Vec<Range<usize>> = self
+            .shown_children(index)
+            .filter_map(|child| self.nodes[child].range.clone())
             .collect();
         let splice = if let Some(next) = children.get(position) {
             let line = line_start(&self.text, next.start);
@@ -179,9 +178,18 @@ impl Source {
             Splice::insert(at, html.to_string())
         };
         let count = self.nodes[index].children.len();
-        self.change(splice, None, |next| {
+        self.change(splice, &[], |next| {
             next.index_of(parent)
                 .is_some_and(|index| next.nodes[index].children.len() > count)
+        })
+    }
+
+    /// The children of a node that are written and not blank, which `insert` counts.
+    pub(super) fn shown_children(&self, index: usize) -> impl Iterator<Item = usize> + '_ {
+        self.nodes[index].children.iter().copied().filter(|&child| {
+            let child = &self.nodes[child];
+            let blank = matches!(&child.kind, NodeKind::Text(text) if text.trim().is_empty());
+            child.range.is_some() && !blank
         })
     }
 
@@ -204,7 +212,7 @@ impl Source {
                 range: start..range.end,
                 with: String::new(),
             },
-            Some(id),
+            &[id],
             |next| next.index_of(id).is_none(),
         )
     }
@@ -240,7 +248,7 @@ impl Source {
                     range: start + splice.range.start..start + splice.range.end,
                     with: splice.with,
                 };
-                return self.change(splice, None, |next| {
+                return self.change(splice, &[], |next| {
                     next.attribute(id, "style").as_deref() == Some(&*after)
                 });
             }
@@ -275,7 +283,7 @@ impl Source {
             range: block.start + splice.range.start..block.start + splice.range.end,
             with: splice.with,
         };
-        self.change(splice, None, |next| {
+        self.change(splice, &[], |next| {
             next.text[block.start..].starts_with(&*after)
         })
     }
@@ -288,10 +296,10 @@ impl Source {
     }
 
     /// Makes a change when what comes of it is `wanted` and keeps every other node in place.
-    fn change(
+    pub(super) fn change(
         &mut self,
         splice: Splice,
-        removed: Option<u32>,
+        removed: &[u32],
         wanted: impl Fn(&Source) -> bool,
     ) -> Result<(), Refusal> {
         let mut next = Source::new(spliced(&self.text, &splice));
@@ -347,11 +355,11 @@ impl Source {
     }
 
     /// Whether every element of `old`, but the ones in `removed`, is here under the same parent.
-    fn holds_all_of(&self, old: &Source, removed: Option<u32>) -> bool {
+    pub(super) fn holds_all_of(&self, old: &Source, removed: &[u32]) -> bool {
         let parents: HashMap<u32, Option<u32>> = self.parents().collect();
         let mut gone = vec![false; old.nodes.len()];
         for (index, node) in old.nodes.iter().enumerate() {
-            gone[index] = Some(node.id) == removed || node.parent.is_some_and(|at| gone[at]);
+            gone[index] = removed.contains(&node.id) || node.parent.is_some_and(|at| gone[at]);
         }
         old.parents()
             .zip(&old.nodes)
@@ -369,14 +377,14 @@ impl Source {
     }
 }
 
-fn same_kind(a: &Node, b: &Node) -> bool {
+pub(super) fn same_kind(a: &Node, b: &Node) -> bool {
     match (&a.kind, &b.kind) {
         (NodeKind::Element { name: a, .. }, NodeKind::Element { name: b, .. }) => a == b,
         (a, b) => std::mem::discriminant(a) == std::mem::discriminant(b),
     }
 }
 
-fn spliced(text: &str, splice: &Splice) -> String {
+pub(super) fn spliced(text: &str, splice: &Splice) -> String {
     let mut out = String::with_capacity(text.len() + splice.with.len());
     out.push_str(&text[..splice.range.start]);
     out.push_str(&splice.with);

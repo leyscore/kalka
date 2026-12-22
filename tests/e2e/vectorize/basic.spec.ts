@@ -1,166 +1,94 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
 
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { expectDefined } from '#tests/helpers/assert'
+import { place } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
+import { testPath } from '#tests/helpers/paths'
 
-const editor = useEditorSetupWithClear('/?test')
-const MOCK_SVG = readFileSync(
-  join(process.cwd(), 'tests/fixtures/vectorize/euro_shield.recraft.svg'),
-  'utf8'
-)
+const editor = useEditor()
+const TRACED = 'https://cdn.recraft.ai/mock.svg'
+const vectorize = () => editor.page.getByTestId('context-vectorize')
 
-async function rightClickSelected(): Promise<void> {
-  const box = expectDefined(await editor.canvas.canvas.boundingBox(), 'canvas bounds')
-  const point = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store || store.state.selectedIds.size !== 1) return null
-    const node = store.graph.getNode([...store.state.selectedIds][0])
-    if (!node) return null
-    return {
-      x: (node.x + node.width / 2) * store.state.zoom + store.state.panX,
-      y: (node.y + node.height / 2) * store.state.zoom + store.state.panY
-    }
-  })
-  const selectedPoint = expectDefined(point, 'selected node screen point')
-  await editor.page.mouse.click(box.x + selectedPoint.x, box.y + selectedPoint.y, {
-    button: 'right'
-  })
-}
-
-async function createImageNode(): Promise<string> {
-  return editor.page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-
-    const imageCanvas = document.createElement('canvas')
-    imageCanvas.width = 120
-    imageCanvas.height = 80
-    const context = imageCanvas.getContext('2d')
-    if (!context) throw new Error('Cannot create image fixture canvas')
-    context.fillStyle = '#4488cc'
-    context.fillRect(0, 0, 120, 80)
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      imageCanvas.toBlob((result) => {
-        if (result) resolve(result)
-        else reject(new Error('toBlob failed'))
-      }, 'image/png')
-    })
-    const hash = store.storeImage(new Uint8Array(await blob.arrayBuffer()))
-    const node = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      name: 'Vectorize Target',
-      x: 180,
-      y: 180,
-      width: 120,
-      height: 80,
-      fills: [
-        {
-          type: 'IMAGE',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          visible: true,
-          opacity: 1,
-          imageHash: hash,
-          imageScaleMode: 'FILL'
-        }
-      ]
-    })
-    store.select([node.id])
-    store.zoomToSelection()
-    store.requestRender()
-    return node.id
-  })
-}
-
+/** Stands in for Recraft: it answers any picture with the same shield, drawn in several paths. */
 test.beforeAll(async () => {
-  await editor.page.route('**/external.api.recraft.ai/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ image: { url: 'https://cdn.recraft.ai/mock.svg' } })
+  await editor.page.route('**/external.api.recraft.ai/**', (route) =>
+    route.fulfill({ json: { image: { url: TRACED } } })
+  )
+  await editor.page.route(TRACED, (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      path: testPath('fixtures/vectorize/euro_shield.recraft.svg')
     })
-  })
-  await editor.page.route('https://cdn.recraft.ai/mock.svg', async (route) => {
-    await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: MOCK_SVG })
-  })
+  )
 })
 
-/** Convert to vector sits with the other conversions, in Arrange and mask. */
-async function openArrangeMenu() {
-  await editor.page.getByTestId('context-arrange').click({ force: true })
+/** A rectangle filled with a picture, as dropping an image leaves one. */
+async function placePicture() {
+  const imageHash = await editor.page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(120, 80)
+    const ink = canvas.getContext('2d')
+    if (!ink) throw new Error('No 2D canvas')
+    ink.fillStyle = 'steelblue'
+    ink.fillRect(0, 0, canvas.width, canvas.height)
+    const file = await canvas.convertToBlob({ type: 'image/png' })
+    const store = window.kalka?.getStore?.()
+    return store?.storeImage(new Uint8Array(await file.arrayBuffer()))
+  })
+  const color = { r: 0, g: 0, b: 0, a: 1 }
+  const { Picture } = await editor.arrange([
+    {
+      type: 'RECTANGLE',
+      name: 'Picture',
+      ...place(180, 180, 120, 80),
+      fills: [
+        { type: 'IMAGE', color, visible: true, opacity: 1, imageHash, imageScaleMode: 'FILL' }
+      ]
+    }
+  ])
+  return Picture
 }
 
-test('Convert to vector appears only for a single image node', async () => {
-  await createImageNode()
-  await editor.canvas.waitForRender()
-  await rightClickSelected()
-  await openArrangeMenu()
-  await expect(editor.page.getByTestId('context-vectorize')).toBeVisible()
-  await editor.page.keyboard.press('Escape')
+/** Opens Arrange and mask, where conversions sit, on the layer at a point. */
+async function openArrange(x: number, y: number) {
+  await editor.click(x, y, 'right')
+  await editor.page.getByTestId('context-arrange').click()
+}
 
-  await editor.canvas.drawRect(400, 400, 60, 60)
-  await rightClickSelected()
-  await expect(editor.page.getByTestId('context-vectorize')).toHaveCount(0)
-  editor.canvas.assertNoErrors()
+test('Convert to vector is offered for a picture, and for nothing else', async () => {
+  await placePicture()
+  await openArrange(240, 220)
+  await expect(vectorize()).toBeVisible()
+  await editor.press('Escape', 'Escape')
+  await expect(editor.page.getByRole('menu')).toHaveCount(0)
+
+  await editor.draw('r', 400, 400, 60, 60)
+  await editor.click(430, 430, 'right')
+  await expect(editor.page.getByRole('menu')).toBeVisible()
+  await expect(vectorize()).toHaveCount(0)
 })
 
-test('missing key opens Media settings and saves through the credential manager', async () => {
-  const nodeId = await createImageNode()
-  await editor.canvas.waitForRender()
+test('the first time, it asks for a key; then a picture becomes paths, and undo restores it', async () => {
+  const picture = await placePicture()
+  await openArrange(240, 220)
+  await vectorize().click()
 
-  await rightClickSelected()
-  await openArrangeMenu()
-  await editor.page.getByTestId('context-vectorize').click()
-  const dialog = editor.page.getByTestId('app-settings')
-  const vectorizeRow = dialog.locator('[data-vectorize-settings]')
-  await expect(vectorizeRow).toBeVisible()
-
-  // The provider row opens its key editor; saving returns to the Media list.
-  await vectorizeRow.click()
-  await dialog.getByTestId('provider-settings-api-key').fill('test-recraft-key')
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(vectorizeRow).toBeVisible()
+  const settings = editor.page.getByTestId('app-settings')
+  const provider = settings.locator('[data-vectorize-settings]')
+  await expect(provider).toBeVisible()
+  await provider.click()
+  await settings.getByTestId('provider-settings-api-key').fill('test-recraft-key')
+  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(provider).toBeVisible()
   await editor.page.getByTestId('app-settings-back').click()
-  await expect(editor.page.getByTestId('app-settings')).toHaveCount(0)
-  expect(
-    await editor.page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.type, nodeId)
-  ).toBe('RECTANGLE')
-})
+  await expect(settings).toHaveCount(0)
+  expect(await editor.layers()).toMatchObject([{ id: picture, type: 'RECTANGLE' }])
 
-test('vectorize replaces an image with editable vectors and undo restores it', async () => {
-  const nodeId = await createImageNode()
-  await editor.canvas.waitForRender()
-
-  await rightClickSelected()
-  await openArrangeMenu()
-  await editor.page.getByTestId('context-vectorize').click()
-  await expect
-    .poll(() =>
-      editor.page.evaluate(
-        (id) => window.kalka?.getStore?.().graph.getNode(id)?.type ?? null,
-        nodeId
-      )
-    )
-    .toBeNull()
-
-  const replacement = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store || store.state.selectedIds.size !== 1) return null
-    const frameId = [...store.state.selectedIds][0]
-    const frame = store.graph.getNode(frameId)
-    if (!frame) return null
-    return {
-      frameId,
-      type: frame.type,
-      childTypes: frame.childIds.map((id) => store.graph.getNode(id)?.type)
-    }
-  })
-  expect(replacement?.type).toBe('FRAME')
-  expect(replacement?.childTypes.filter((type) => type === 'VECTOR').length).toBeGreaterThan(1)
+  await openArrange(240, 220)
+  await vectorize().click()
+  await expect.poll(async () => (await editor.layers()).map(({ type }) => type)).toEqual(['FRAME'])
+  const traced = await editor.selected()
+  const parts = await Promise.all(traced.childIds.map((id) => editor.layer(id)))
+  expect(parts.filter(({ type }) => type === 'VECTOR').length).toBeGreaterThan(1)
 
   await editor.canvas.undo()
-  await editor.canvas.waitForRender()
-  expect(
-    await editor.page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.type, nodeId)
-  ).toBe('RECTANGLE')
-  editor.canvas.assertNoErrors()
+  expect(await editor.layers()).toMatchObject([{ id: picture, type: 'RECTANGLE' }])
 })

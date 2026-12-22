@@ -27,6 +27,7 @@ import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slo
 import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
 import { showWrittenPage, untransformed, writtenPageSize } from './written'
+import { WrittenGesture } from './written-gesture'
 
 export type { ProjectorView } from './slots'
 
@@ -142,6 +143,7 @@ export class DomSceneProjector {
   /** Layers holding a mask: the CSS of their other children depends on where it sits. */
   private readonly maskParents = new Set<string>()
   private readonly patternUsers = new PatternUsers()
+  private readonly gesture = new WrittenGesture()
   private pageDirty = true
   private pageId: string | null = null
   private destroyed = false
@@ -367,9 +369,17 @@ export class DomSceneProjector {
     this.locked.delete(id)
     const element = this.elements.get(id)
     const node = this.graph.getNode(id)
+    const artboardId = node ? this.topLevelOf(node) : null
+    const slot = artboardId ? this.artboards.get(artboardId) : undefined
+    if (slot?.written) {
+      // The page is drawn again from its code, which has what was typed.
+      slot.written = null
+      this.gesture.clear()
+      this.dirty.add(slot.id)
+      return
+    }
     if (element) this.removeElement(element)
     if (!node) return
-    const artboardId = this.topLevelOf(node)
     // Its parent puts the rebuilt element back; an artboard rebuilds itself.
     this.dirty.add(artboardId === id || !node.parentId ? id : node.parentId)
   }
@@ -444,8 +454,28 @@ export class DomSceneProjector {
     this.elements.clear()
     this.maskParents.clear()
     this.patternUsers.clear()
+    this.gesture.clear()
     this.dirty.clear()
     this.pageDirty = true
+  }
+
+  /** A gesture is changing a layer, whose fields were `previous`. */
+  nodePreviewed(id: string, previous: Partial<SceneNode>): void {
+    this.gesture.previewed(this.graph, id, previous)
+  }
+
+  /** An edit of a layer, whose fields were `previous`, was made for good. */
+  nodeCommitted(id: string, previous: Partial<SceneNode>): void {
+    // A page whose text is being typed is drawn again only after, so until then an edit shows as
+    // a gesture does.
+    if (this.isTypedIn(this.artboardIdOf(id))) this.nodePreviewed(id, previous)
+    else this.gesture.committed(this.graph, id)
+  }
+
+  /** Whether a layer of the artboard is being edited in place. */
+  private isTypedIn(artboardId: string | null): boolean {
+    if (this.locked.size === 0 || !artboardId) return false
+    return [...this.locked.values()].includes(artboardId)
   }
 
   nodeUpdated(id: string, changes: Partial<SceneNode>): void {
@@ -533,8 +563,12 @@ export class DomSceneProjector {
       const slot = artboardId ? this.artboards.get(artboardId) : undefined
       if (!node || !artboardId || !slot) continue
       if (!slot.doc) asleep.add(artboardId)
-      else if (this.showsCode(slot, slot.doc)) touched.add(artboardId)
-      else if (this.patchLayer(id, node, artboardId, slot.doc)) {
+      else if (this.showsCode(slot, slot.doc)) {
+        this.gesture.draw(this.graph, node, this.elements.get(id), (read) =>
+          this.withLivePatches(read)
+        )
+        touched.add(artboardId)
+      } else if (this.patchLayer(id, node, artboardId, slot.doc)) {
         touched.add(artboardId)
         slot.patched?.add(id)
       }
@@ -548,6 +582,8 @@ export class DomSceneProjector {
     const artboard = this.graph.getNode(slot.id)
     if (!artboard?.written) return false
     if (slot.written === artboard.written) return true
+    // Drawing the page again would take away the element being typed in.
+    if (slot.written && this.isTypedIn(slot.id)) return true
     this.unregisterSubtree(doc.body)
     if (!showWrittenPage(doc, this.graph, artboard, (id, element) => this.register(id, element)))
       return false

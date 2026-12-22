@@ -174,7 +174,7 @@
   "dataCapped": "Seules les {max} premières lignes sont utilisées.",
   "dataFill": "Remplir",
   "filledWithData": "{count} calques remplis avec vos données",
-  "viewAs": "Voir comme…",
+  "viewAs": "Voir comme",
   "personaDefault": "Tel que conçu",
   "personaNew": "Nouvel utilisateur",
   "personaLoaded": "Utilisateur chargé",

@@ -1,5 +1,6 @@
 // CSS and HTML elements to SceneGraph layers without the CSS runtimes, so browsers can bundle it.
 export {
+  classesStyledBy,
   cssClassFromRule,
   parseClassRules,
   parsePageRules,

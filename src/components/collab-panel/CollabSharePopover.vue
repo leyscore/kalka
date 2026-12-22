@@ -15,7 +15,7 @@ import ShareOrJoinRoom from './ShareOrJoinRoom.vue'
 
 /** Share, and the panel of every way to: a room, a client's link, a handoff to developers. */
 const panel = useCollabPanelContext()
-const popover = usePopoverUI({ content: 'z-50 w-72 p-3' })
+const popover = usePopoverUI({ content: 'z-50 w-[340px] p-3.5' })
 
 const connection = computed(() => {
   const { status } = panel.state

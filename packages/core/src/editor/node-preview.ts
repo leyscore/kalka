@@ -110,9 +110,10 @@ export function createNodePreviewActions(
         }
         ctx.requestRender()
       }
-      ctx.undo.push({ label, forward: () => write('after'), inverse: () => write('before') })
-      // Publish the complete preview delta, including layout children and implicit edits.
+      // Publish the complete preview delta, including layout children and implicit edits, before
+      // recording it, so the entry holds what else the edit changes.
       write('after')
+      ctx.undo.push({ label, forward: () => write('after'), inverse: () => write('before') })
     }
 
     function cancel() {
