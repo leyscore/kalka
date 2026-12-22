@@ -103,6 +103,8 @@
   "agentRightsDescription": "它可以做什么。聊天输入框下方有相同的选项。",
   "drawingTools": "绘图工具",
   "drawingToolsDescription": "按类别允许或关闭每个工具。",
+  "agentOwnSkills": "这台电脑上的技能和辅助智能体",
+  "agentOwnSkillsDescription": "来自 Claude Code 和 Codex。每次回复会使用更多令牌。对新聊天生效。",
   "choose": "选择",
   "agentAtWork": "工作时",
   "agentAtWorkDescription": "它的限制，以及聊天中显示的内容。",

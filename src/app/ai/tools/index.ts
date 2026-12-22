@@ -9,7 +9,9 @@ import {
 } from '@kalka/core/editor'
 import type { FigmaAPI } from '@kalka/core/figma-api'
 import {
+  finishesScreen,
   registerComponentCatalog,
+  showFinishedScreen,
   isAtomicTool,
   toolChangesDocument,
   toolsToAI,
@@ -220,6 +222,15 @@ export function createAITools(
     }
   }
 
+  /** A write that ends the screen shows it in its result, and lets go of the layers. */
+  async function finishScreen({ def, figma, args }: AgentCall, result: unknown): Promise<unknown> {
+    if (!finishesScreen(def, args, result)) return result
+    await attachCanvasKit(store, figma)
+    const screen = await showFinishedScreen(figma, result)
+    finishRunWork(store, null, lane)
+    return screen?.result ?? result
+  }
+
   /** What a call works through: the page its run is on, and how that page was before the run. */
   function figmaOfRun(): FigmaAPI {
     const figma = makeFigmaFromStore(store, runPageId(store, lane))
@@ -237,8 +248,9 @@ export function createAITools(
       executeTool: async (def, figma, args, { toolCallId }) => {
         try {
           if (def.requiresCanvasKit !== false) await attachCanvasKit(store, figma)
+          const call = { def, figma, args, toolCallId }
           return withUndoNote(
-            await execute({ def, figma, args, toolCallId }),
+            await finishScreen(call, await execute(call)),
             takeRunUndoNote(store, currentRun(store, lane))
           )
         } finally {

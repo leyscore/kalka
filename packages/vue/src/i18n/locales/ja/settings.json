@@ -103,6 +103,8 @@
   "agentRightsDescription": "できることを選びます。同じ選択肢がチャット欄の下にもあります。",
   "drawingTools": "描画ツール",
   "drawingToolsDescription": "ツールごとに許可またはオフにできます。",
+  "agentOwnSkills": "このコンピューターのスキルと補助エージェント",
+  "agentOwnSkillsDescription": "Claude Code と Codex のものです。返信ごとにトークンを多く使います。新しいチャットから適用されます。",
   "choose": "選択",
   "agentAtWork": "作業中",
   "agentAtWorkDescription": "制限と、チャットに表示する内容です。",
