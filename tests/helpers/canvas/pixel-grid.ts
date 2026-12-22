@@ -1,14 +1,12 @@
 import type { SceneGraph } from '@kalka/scene-graph'
 
-/** A blue rectangle at the page origin, for pixel grid specs, built in the browser. */
-export function createPixelGridScene(graph: SceneGraph, pageId: string) {
-  const probe = graph.createNode('RECTANGLE', pageId, {
+/** Puts a blue rectangle in the corner of the page. It runs in the browser, on its document. */
+export function createPixelGridScene(graph: SceneGraph, pageId: string): void {
+  const blue = { r: 0.3, g: 0.5, b: 1, a: 1 }
+  graph.createNode('RECTANGLE', pageId, {
     name: 'Probe',
-    x: 0,
-    y: 0,
     width: 40,
     height: 30,
-    fills: [{ type: 'SOLID', color: { r: 0.3, g: 0.5, b: 1, a: 1 }, opacity: 1, visible: true }]
+    fills: [{ type: 'SOLID', color: blue, opacity: 1, visible: true }]
   })
-  return { probe: probe.id }
 }

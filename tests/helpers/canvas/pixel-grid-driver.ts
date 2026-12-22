@@ -1,32 +1,26 @@
 import type { Page } from '@playwright/test'
 
-import type * as PixelGridScene from '#tests/helpers/canvas/pixel-grid'
+import type * as PixelGrid from '#tests/helpers/canvas/pixel-grid'
 
-/** Builds the pixel grid scene at a zoom and reads back the snapping preference. */
-export function pixelGridDriver(page: () => Page) {
-  return {
-    /** The probe rectangle 40 screen pixels in from the canvas corner at `zoom`. */
-    showAtZoom(zoom: number) {
-      return page().evaluate(async (zoom) => {
-        const store = window.kalka?.getStore?.()
-        if (!store) throw new Error('Kalka store not initialized')
-        const fixtureURL = '/tests/helpers/canvas/pixel-grid.ts'
-        const scene: typeof PixelGridScene = await import(fixtureURL)
-        scene.createPixelGridScene(store.graph, store.state.currentPageId)
-        store.state.zoom = zoom
-        store.state.panX = 40
-        store.state.panY = 40
-        store.clearSelection()
-        store.requestRender()
-      }, zoom)
-    },
+import { editorStore } from '../editor/store'
 
-    devicePixelRatio() {
-      return page().evaluate(() => devicePixelRatio)
-    },
+/** What the pixel grid spec does and reads. `page` is asked for each time: it opens later. */
+export const pixelGridDriver = (page: () => Page) => ({
+  /** Puts a rectangle 40 pixels of the screen inside the canvas's corner, seen at `zoom`. */
+  async showAtZoom(zoom: number) {
+    const store = await editorStore(page())
+    await store.evaluate(async (editor, at) => {
+      const module = '/tests/helpers/canvas/pixel-grid.ts'
+      const scene: typeof PixelGrid = await import(module)
+      scene.createPixelGridScene(editor.graph, editor.state.currentPageId)
+      Object.assign(editor.state, { zoom: at, panX: 40, panY: 40 })
+      editor.clearSelection()
+      editor.requestRender()
+    }, zoom)
+  },
 
-    snapsToPixelGrid() {
-      return page().evaluate(() => window.kalka?.getStore?.().state.snappingPreferences.pixelGrid)
-    }
-  }
-}
+  devicePixelRatio: () => page().evaluate(() => window.devicePixelRatio),
+
+  snapsToPixelGrid: async () =>
+    (await editorStore(page())).evaluate(({ state }) => state.snappingPreferences.pixelGrid)
+})
