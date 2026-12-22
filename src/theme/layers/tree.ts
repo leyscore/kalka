@@ -29,8 +29,8 @@ export const layerRow = tv({
       'data-[drop-position=child]:not-data-selected:bg-row-selected/60',
       'data-[drop-position=child]:data-focused:bg-row-selected/60',
       'data-dragging:opacity-30',
-      // Dimmed, its name still reads at 4.5:1. Selected, fading the row would fade its highlight
-      // too, so only its icon dims.
+      // 75% keeps hidden names at a contrast of 4.5:1. A selected row keeps its full background,
+      // and only its icon is dimmed.
       'data-hidden:not-data-selected:opacity-75'
     ],
     fold: 'flex w-4 shrink-0 cursor-pointer items-center justify-center transition-transform data-expanded:rotate-90',

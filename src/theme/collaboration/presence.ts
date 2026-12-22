@@ -42,7 +42,7 @@ export const presenceMarkers = tv({
   }
 })
 
-/** Around a canvas that follows someone: a border in their color and a bar to stop. */
+/** Frames the canvas in the color of the person being followed. */
 export const followFrame = tv({
   slots: {
     bar: [

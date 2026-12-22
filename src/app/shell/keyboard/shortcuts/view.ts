@@ -63,7 +63,7 @@ export function viewShortcuts(): ShortcutDefinition[] {
       keys: '$mod+Alt+Backslash',
       viewing: true
     }),
-    // Figma's keys, matched by key position since Shift turns ' into ".
+    // Same as in Figma. `Quote` is the key itself, because Shift changes the character it types.
     menuShortcut('view-pixel-grid', {
       id: 'toggle-pixel-grid',
       keys: 'Shift+Quote',

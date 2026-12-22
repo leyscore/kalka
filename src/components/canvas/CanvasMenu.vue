@@ -39,8 +39,8 @@ function removeGuide() {
   <ContextMenuRoot :modal="false">
     <ContextMenuTrigger v-bind="$attrs" as-child><slot /></ContextMenuTrigger>
     <ContextMenuPortal>
-      <!-- Closing hands focus back to the canvas; when that lands just after a quick reopen, it
-           must not close the new menu. Clicks outside and Escape still close it. -->
+      <!-- The canvas regains focus a moment after a menu closes. If another menu is open by then,
+           that must not dismiss it. -->
       <ContextMenuContent
         align="start"
         :side-offset="2"

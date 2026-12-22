@@ -16,7 +16,7 @@ const {
   connected = false,
   inRoom = false
 } = defineProps<{
-  /** You first, then everyone else in the room. */
+  /** The first row is the person themself. */
   rows: PresencePersonRow[]
   /** Someone else is in the room, which marks you as live. */
   connected?: boolean

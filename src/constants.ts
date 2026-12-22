@@ -23,14 +23,14 @@ export const MAX_COLLAB_MESSAGE_BYTES = 256 * 1024 * 1024
 export const ROOM_ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 export const ROOM_ID_LENGTH = 32
 
-/** How long a room tab tries to reach the service that introduces peers before saying it cannot. */
+/** After this long without an answer, the tab says that the service is out of reach. */
 export const ROOM_UNREACHABLE_MS = 20_000
-/** How often a room tab rechecks its connection while it waits for the file. */
+/** Interval between two checks while a tab waits for its document. */
 export const ROOM_STATUS_TICK_MS = 500
 
 export const WEB_APP_ORIGIN = 'https://kalka.design'
 const REPOSITORY = 'https://github.com/leyscore/kalka'
-/** Where the desktop app's installers are published. */
+/** GitHub redirects this address to the newest release. */
 export const DESKTOP_DOWNLOAD_URL = `${REPOSITORY}/releases/latest`
 /** A desktop version's page, with its notes in full. */
 export const releaseNotesURL = (version: string) => `${REPOSITORY}/releases/tag/v${version}`

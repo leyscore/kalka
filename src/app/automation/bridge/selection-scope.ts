@@ -32,10 +32,9 @@ function namedIds(value: unknown): string[] {
 }
 
 /**
- * A tool call's arguments limited to the user's selection, for an MCP server that shares only the
- * selection: every node the call names must be a selected layer or inside one, `describe` and
- * `export_image` read the selection when they name none, and `find_nodes` then searches only it.
- * Throws when the call reaches further.
+ * Enforces the "selected layers only" setting on one tool call. Layers named outside the selection
+ * make it throw. Tools that default to the page get the selection instead, and `find_nodes`
+ * searches inside it.
  */
 export function limitToSelection(
   { graph, state }: EditorStore,
@@ -45,7 +44,7 @@ export function limitToSelection(
   if (!isSelectionScopeTool(toolName)) {
     throw new Error(`${toolName} is unavailable while Kalka shares only the selection`)
   }
-  // The MCP side writes a `path` to disk, which the selection does not extend to.
+  // `path` asks for a file on disk, which is outside anything the person has selected.
   if (toolArgs.path !== undefined) throw new Error(SELECTION_SCOPE_FILE_OUTPUT_ERROR)
   const selected = [...state.selectedIds]
   if (selected.length === 0) {

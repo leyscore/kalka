@@ -14,8 +14,7 @@ export function createGestureSession(editor: Editor, gestures: () => Gestures) {
   const drag = shallowRef<DragState | null>(null)
   const type = computed(() => drag.value?.type ?? null)
 
-  // Canvas chrome that explains layout, such as auto layout child outlines, steps aside while
-  // layers move, resize, or rotate.
+  // The editor hides its layout hints while a layer's geometry is being dragged.
   watch(type, (now) =>
     editor.setTransforming(now === 'move' || now === 'resize' || now === 'rotate')
   )

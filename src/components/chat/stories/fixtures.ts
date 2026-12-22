@@ -74,14 +74,14 @@ const missingLayer = [
   ])
 ]
 
-/** The last request failed before any reply, so the chat ends with it. */
+/** Ends on a request, as when the connection failed. */
 const unanswered = [
   request('failed-first-request', 'Add a card.'),
   reply('failed-first-response', [text('Added a card to the page.')]),
   request('failed-request-unanswered', 'Give it more padding.')
 ]
 
-/** Reverted from the chat; conversations store the mark in the reply's metadata. */
+/** A reply whose edits were undone; its metadata says so. */
 const reverted = [
   request('reverted-request', 'Make the header blue.'),
   reply(

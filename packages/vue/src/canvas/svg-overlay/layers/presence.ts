@@ -36,7 +36,7 @@ function selectionOutlines(context: OverlayContext, cursor: PresenceCursor): Ove
     strokeWidth: SELECTION_STROKE_WIDTH
   }
   const shapes: OverlayShape[] = []
-  // Outlines of what is not a layer yet, such as JSX an agent is still streaming.
+  // An agent's JSX is outlined as it streams in, before its layers exist.
   for (const rect of cursor.outline ?? []) {
     shapes.push({
       type: 'rect',
@@ -50,8 +50,8 @@ function selectionOutlines(context: OverlayContext, cursor: PresenceCursor): Ove
   for (const nodeId of cursor.selection ?? []) {
     const node = graph.getNode(nodeId)
     if (!node) continue
-    // Corners through the world matrix, as the shape is rendered, so the box tracks rotation,
-    // flips and parent transforms.
+    // A box from x, y, width and height would miss the rotation and flips of the layer and its
+    // parents.
     const corners = Matrix.mapPoints(getWorldMatrix(node, graph), [
       0,
       0,
@@ -77,7 +77,7 @@ function arrowPoints(x: number, y: number): number[] {
   return ARROW.map((value, index) => (index % 2 === 0 ? x : y) + value * ARROW_SCALE)
 }
 
-/** A four-point sparkle of radius `R` centered on `cx`, `cy`. */
+/** Eight points of a star, alternating between `R` and a third of it, as flat x, y pairs. */
 function sparklePoints(cx: number, cy: number, R: number): number[] {
   const inner = R * 0.32
   return [
@@ -176,7 +176,7 @@ function label(
   ]
 }
 
-/** Cursors of people and agents in screen space, with outlines of what they selected. */
+/** One cursor per participant on this page, each with its selection outlined in the same color. */
 export function presenceLayer(context: OverlayContext): OverlayShape[] {
   const { panX, panY, zoom } = context.view
   const shapes: OverlayShape[] = []

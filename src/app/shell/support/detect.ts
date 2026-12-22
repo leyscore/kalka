@@ -3,7 +3,7 @@ import type { BaselineBrowser } from './baseline'
 export type BrowserFamily = 'chrome' | 'edge' | 'opera' | 'firefox' | 'safari' | 'unknown'
 export type OperatingSystem = 'macos' | 'ios' | 'windows' | 'linux' | 'android' | 'unknown'
 
-/** Versions only the desktop app can read. */
+/** A web page cannot read these; the desktop app asks the system. */
 interface DesktopVersions {
   readonly osVersion?: string
   /** The system's web engine, when it reports one. */
@@ -15,7 +15,7 @@ export interface SupportEnvironment extends DesktopVersions {
   readonly host: 'desktop' | 'browser'
   readonly os: OperatingSystem
   readonly browser: BrowserFamily
-  /** Major version, with the minor kept for Safari (`16.4`), when the user agent names it. */
+  /** A whole number, except in Safari, where the minor version matters. */
   readonly browserVersion?: number
   readonly userAgent: string
 }
@@ -23,7 +23,6 @@ export interface SupportEnvironment extends DesktopVersions {
 /** What the browser says of itself. */
 export type NavigatorFacts = Pick<Navigator, 'userAgent' | 'maxTouchPoints'>
 
-/** Facts only the desktop app can supply. */
 export interface DesktopFacts extends DesktopVersions {
   readonly platform: string
 }
@@ -121,7 +120,7 @@ const BASELINES: Record<BrowserFamily, BaselineBrowser | undefined> = {
   unknown: undefined
 }
 
-/** Which baseline entry governs an environment, or `undefined` when none does. */
+/** Undefined for a browser the baseline says nothing about. */
 export function baselineBrowserFor({
   os,
   browser

@@ -26,7 +26,7 @@ const backend = createTauriUpdaterBackend()
 const { state, check, install, cancel, restart, retry, dismiss } = createUpdaterSession(backend)
 
 onMounted(check)
-// Closing mid-install would leave the app half replaced.
+// The window cannot be closed while files are being replaced.
 const keep = useSubscriptions()
 void keep(async () => {
   const { getCurrentWindow } = await import('@tauri-apps/api/window')

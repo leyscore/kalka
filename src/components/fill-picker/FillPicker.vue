@@ -49,7 +49,7 @@ const {
 } = defineProps<{
   fill: Fill
   okhcl?: OkHCLControls | null
-  /** Names the trigger for a paint that is not a fill, such as a stroke. */
+  /** Accessible name of the button; "Fill" if left out. */
   label?: string
   /** Where the paint sits on the selection, which shows a gradient's handles on the canvas. */
   paint?: 'fills' | 'strokes'

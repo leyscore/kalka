@@ -154,7 +154,7 @@ export function classifyAIChatFinish(finishReason?: string): AIChatFailure | nul
 
 function retryable(error: unknown, reason: AIChatFailureReason): boolean | undefined {
   if (reason === 'authentication') return false
-  // A provider error after the stream starts arrives as StreamProviderError, not APICallError.
+  // The SDK wraps a refused request in one error class, and a stream that breaks later in another.
   const fromProvider = APICallError.isInstance(error) || StreamProviderError.isInstance(error)
   return fromProvider ? error.isRetryable : undefined
 }

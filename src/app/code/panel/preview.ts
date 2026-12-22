@@ -39,8 +39,8 @@ export function useCodePreview({ code, onDrawn, onEnd }: CodePreviewOptions) {
   let queue = Promise.resolve()
 
   /**
-   * Canvas edits made while code waits to be drawn. Code replaced as a whole has no links to
-   * patch them into until its preview links it again, so they are made once more after that.
+   * While new code waits for its preview, the links between code and layers are out of date. Canvas
+   * edits from that time are collected here and applied again after the preview.
    */
   let waiting = false
   let missed = new Map<string, Partial<SceneNode>>()
@@ -93,7 +93,7 @@ export function useCodePreview({ code, onDrawn, onEnd }: CodePreviewOptions) {
     }
     if (edits.size === 0) return
     const drawn = edit
-    // Once the code is linked again, the edits reach it as canvas changes do.
+    // Links are made on the next tick; only then can the edits be written into the code.
     if (version === latest) await nextTick()
     if (version === latest) drawn?.reapply(edits)
     else giveBack(edits)

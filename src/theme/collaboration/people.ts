@@ -15,7 +15,9 @@ export const personPicture = tv({
   defaultVariants: { size: 'sm' }
 })
 
-/** People overlapping in a row, each with how many agents they run, then how many more there are. */
+/**
+ * Overlapping avatars. Each can carry a count of agents, and the last one counts who did not fit.
+ */
 export const peopleStack = tv({
   slots: {
     root: 'flex items-center -space-x-1.5',

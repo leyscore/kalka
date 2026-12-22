@@ -9,7 +9,7 @@ import { PatchDraft } from './draft'
 import { layerLinkConfig, linkedElements, setLayerBases } from './links'
 import { elementOver, openingTagOf } from './syntax'
 
-/** Marks changes written from the canvas, so they are not rendered back onto it. */
+/** Without this mark, an edit coming from the canvas would be sent back to it. */
 export const fromLayers = Annotation.define<boolean>()
 
 /**

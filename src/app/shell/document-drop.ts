@@ -8,7 +8,7 @@ function carriesFiles({ dataTransfer }: DragEvent): boolean {
   return dataTransfer?.types.includes('Files') ?? false
 }
 
-/** A file handle lets the tab save back to the dropped file; only Chromium provides one. */
+/** With a handle, saving writes to the dropped file. Firefox and Safari have none to give. */
 async function requestHandle(item: DataTransferItem): Promise<FileSystemFileHandle | undefined> {
   const handle = await item.getAsFileSystemHandle?.().catch(() => null)
   return handle instanceof FileSystemFileHandle ? handle : undefined
@@ -40,7 +40,7 @@ export function useDocumentDrop() {
 
   useEventListener(window, 'drop', (event) => {
     if (!event.dataTransfer || !carriesFiles(event)) return
-    // Without this the browser would navigate away to show the file.
+    // The default is to open the file in place of the app.
     event.preventDefault()
     void openDesignFileBatch(
       droppedDocuments(event.dataTransfer),
