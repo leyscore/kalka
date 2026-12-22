@@ -21,7 +21,10 @@ test('a record takes the fields of each style it names', () => {
     styleIdForText: guid(3),
     fontSize: 12,
     textDecoration: 'UNDERLINE',
-    textData: { styleOverrideTable: [{ styleIdForFill: guid(1), styleIdForText: guid(3) }] }
+    textData: {
+      characters: 'Ab',
+      styleOverrideTable: [{ styleIdForFill: guid(1), styleIdForText: guid(3) }]
+    }
   }
   applyStyleRefsToRecord(styles, record)
 
