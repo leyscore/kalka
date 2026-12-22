@@ -1,4 +1,4 @@
-import { type FigLayerPlace, FigReader } from '@kalka/engine'
+import { type FigLayerPlace, type FigLayers, FigReader } from '@kalka/engine'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import type { FigRecordBytes } from '@kalka/kiwi/fig/parse'
 import { type NodeType, type PackedLayers, packUsualFields } from '@kalka/scene-graph'
@@ -50,24 +50,79 @@ export interface PlainLayers {
   left: string[]
 }
 
-export interface PlainLayerReader {
-  /**
-   * Converts the plain ones among a page's top-level layers `ids`, in order, until they and the
-   * ones left out hold about `limit` layers. `isTaken` says which ids a layer cannot have.
-   */
-  read(
-    pageId: string,
-    graphPageId: string,
-    ids: readonly string[],
-    limit: number,
-    isTaken: (id: string) => boolean
-  ): PlainLayers
+/** What the engine converts an archive's layers from, which another thread can be sent. */
+export interface PlainLayerSource {
+  /** The binary schema the message is written in. */
+  schema: Uint8Array
+  message: Uint8Array
+  blobs: readonly Uint8Array[]
 }
 
-interface Tree {
+/** Plain top-level layers of a page with all they hold, found but not converted yet. */
+export interface PlainLayerGroup {
+  /** Every layer, each followed by all it holds. */
   ids: string[]
+  /** Where each of `ids` is in the source's message. */
   places: FigLayerPlace[]
+  /** The top-level layers, by their index in `ids`. */
+  roots: Map<number, string>
 }
+
+export interface PlainLayerReader {
+  readonly source: PlainLayerSource
+  /**
+   * Finds the plain ones among a page's top-level layers `ids`, in order, until they and the ones
+   * left out hold about `limit` layers. A group ends once it holds `size`. `isTaken` says which
+   * ids a layer cannot have.
+   */
+  find(
+    pageId: string,
+    ids: readonly string[],
+    limit: number,
+    isTaken: (id: string) => boolean,
+    size?: number
+  ): { groups: PlainLayerGroup[]; left: string[] }
+  /** Converts a group for the page the graph has as `graphPageId`. */
+  convert(graphPageId: string, group: PlainLayerGroup): PlainLayers
+}
+
+/** The engine's reader of a source's plain layers; undefined where the engine cannot run. */
+export function openPlainLayers(source: PlainLayerSource): FigReader | undefined {
+  return FigReader.open({ ...source, usual: packUsualFields(PLAIN_LAYERS) })
+}
+
+/**
+ * A group's layers once the engine converted them, without the top-level ones it could not
+ * convert, which are left out with all they hold.
+ */
+export function packGroup(
+  graphPageId: string,
+  { ids, roots }: PlainLayerGroup,
+  { batch, failed }: FigLayers
+): PlainLayers {
+  const starts = [...roots.keys(), ids.length]
+  const kept: string[] = []
+  const taken: string[] = []
+  const left: string[] = []
+  for (const [order, [start, id]] of [...roots].entries()) {
+    if (failed.includes(start)) left.push(id)
+    else {
+      taken.push(id)
+      for (let at = start; at < starts[order + 1]; at++) kept.push(ids[at])
+    }
+  }
+  if (taken.length === 0) return { taken, left }
+  const packed = {
+    ids: kept,
+    parentIds: [graphPageId],
+    batch,
+    overrides: new Map(),
+    objects: new Map()
+  }
+  return { packed, taken, left }
+}
+
+const emptyGroup = (): PlainLayerGroup => ({ ids: [], places: [], roots: new Map() })
 
 /**
  * Reads the layers of an archive that need nothing but their own record straight into packed
@@ -80,12 +135,8 @@ export function createPlainLayerReader(
   blobs: readonly Uint8Array[],
   index: SourceIndex
 ): PlainLayerReader | undefined {
-  const reader = FigReader.open({
-    schema: bytes.schema,
-    message: bytes.message,
-    blobs,
-    usual: packUsualFields(PLAIN_LAYERS)
-  })
+  const source = { schema: bytes.schema, message: bytes.message, blobs }
+  const reader = openPlainLayers(source)
   if (!reader) return undefined
   const positions = new Map(headers.map((header, position) => [header, position]))
 
@@ -93,7 +144,7 @@ export function createPlainLayerReader(
   const collect = (
     header: NodeChange,
     parent: number,
-    tree: Tree,
+    tree: PlainLayerGroup,
     isTaken: (id: string) => boolean
   ): { count: number; plain: boolean } => {
     const id = idOf(header)
@@ -113,51 +164,39 @@ export function createPlainLayerReader(
   }
 
   return {
-    read(pageId, graphPageId, ids, limit, isTaken) {
+    source,
+    find(pageId, ids, limit, isTaken, size = Infinity) {
       const page = index.sources.get(pageId)
       const pagePosition = page && positions.get(page)
       // A page that starts its prototype at one of its layers changes that layer.
       if (pagePosition === undefined || !bytes.standsAlone(pagePosition))
-        return { taken: [], left: [...ids] }
-      const tree: Tree = { ids: [], places: [] }
-      /** The top-level layers in `tree`, by their index there. */
-      const roots = new Map<number, string>()
+        return { groups: [], left: [...ids] }
+      const groups: PlainLayerGroup[] = []
       const left: string[] = []
+      let group = emptyGroup()
       let count = 0
       for (const id of ids) {
         if (count >= limit) break
         const header = index.sources.get(id)
-        const start = tree.ids.length
-        const found = header && collect(header, -1, tree, isTaken)
+        const start = group.ids.length
+        const found = header && collect(header, -1, group, isTaken)
         count += found?.count ?? 1
-        if (found?.plain) roots.set(start, id)
+        if (found?.plain) group.roots.set(start, id)
         else {
-          tree.ids.length = start
-          tree.places.length = start
+          group.ids.length = start
+          group.places.length = start
           left.push(id)
         }
-      }
-      if (roots.size === 0) return { taken: [], left }
-      const { batch, failed } = reader.layers(graphPageId, tree.places)
-      const starts = [...roots.keys(), tree.ids.length]
-      const kept: string[] = []
-      const taken: string[] = []
-      for (const [order, [start, id]] of [...roots].entries()) {
-        if (failed.includes(start)) left.push(id)
-        else {
-          taken.push(id)
-          for (let at = start; at < starts[order + 1]; at++) kept.push(tree.ids[at])
+        if (group.ids.length >= size) {
+          groups.push(group)
+          group = emptyGroup()
         }
       }
-      if (taken.length === 0) return { taken, left }
-      const packed = {
-        ids: kept,
-        parentIds: [graphPageId],
-        batch,
-        overrides: new Map(),
-        objects: new Map()
-      }
-      return { packed, taken, left }
+      if (group.ids.length > 0) groups.push(group)
+      return { groups, left }
+    },
+    convert(graphPageId, group) {
+      return packGroup(graphPageId, group, reader.layers(graphPageId, group.places))
     }
   }
 }

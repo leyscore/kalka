@@ -158,26 +158,13 @@ export class PageFontUses {
     return before?.key !== after.key || before.name !== after.name
   }
 
-  /** Reads layers that were loaded together. True when they add faces to the status. */
-  load(nodeIds: readonly string[]): boolean {
-    const nodes = this.graph.readNodeFields(nodeIds, ['type', 'parentId'])
-    const parents = new Map(nodes.map(({ id, parentId }) => [id, parentId]))
-    // What is on the page, by layer, as many texts share their ancestors.
-    const onPage = new Map<string, boolean>([[this.pageId, true]])
-    const isOnPage = (id: string | null): boolean => {
-      if (!id) return false
-      let answer = onPage.get(id)
-      if (answer === undefined) {
-        // Until answered, so parents in a loop in bad data end there.
-        onPage.set(id, false)
-        const parentId = parents.has(id) ? parents.get(id) : this.graph.getNode(id)?.parentId
-        answer = isOnPage(parentId ?? null)
-        onPage.set(id, answer)
-      }
-      return answer
-    }
-    const texts = nodes.filter((node) => node.type === 'TEXT' && isOnPage(node.parentId))
-    const ids = texts.map(({ id }) => id)
+  /**
+   * Reads layers that were loaded together: `parentIds` are the layers they were added to, and
+   * the others are inside them. True when they add faces to the status.
+   */
+  load(nodeIds: readonly string[], parentIds: readonly string[]): boolean {
+    const texts = this.graph.idsOfType(nodeIds, 'TEXT')
+    const ids = parentIds.every((id) => this.#holds(id)) ? texts : this.#among(texts, nodeIds)
     const plain: PlainFaces = new Map()
     for (const node of this.graph.readNodeFields(ids, FACE_FIELDS))
       this.#texts.set(node.id, readFaces(node, this.graph.interVersion, plain))
@@ -189,7 +176,32 @@ export class PageFontUses {
   }
 
   #isOnPage(node: SceneNode): boolean {
-    for (let id = node.parentId; id; id = this.graph.getNode(id)?.parentId ?? null)
+    return node.parentId !== null && this.#holds(node.parentId)
+  }
+
+  /** The texts on the page, where the layers `loaded` with them are spread over several. */
+  #among(texts: readonly string[], loaded: readonly string[]): string[] {
+    const nodes = this.graph.readNodeFields(loaded, ['parentId'])
+    const parents = new Map(nodes.map(({ id, parentId }) => [id, parentId]))
+    // What is on the page, by layer, as many texts share their ancestors.
+    const onPage = new Map<string, boolean>([[this.pageId, true]])
+    const isOnPage = (id: string): boolean => {
+      let answer = onPage.get(id)
+      if (answer === undefined) {
+        // Until answered, so parents in a loop in bad data end there.
+        onPage.set(id, false)
+        const parentId = parents.has(id) ? parents.get(id) : this.graph.getNode(id)?.parentId
+        answer = !!parentId && isOnPage(parentId)
+        onPage.set(id, answer)
+      }
+      return answer
+    }
+    return texts.filter(isOnPage)
+  }
+
+  /** Whether a layer is the page or somewhere in it. */
+  #holds(nodeId: string): boolean {
+    for (let id: string | null = nodeId; id; id = this.graph.getNode(id)?.parentId ?? null)
       if (id === this.pageId) return true
     return false
   }

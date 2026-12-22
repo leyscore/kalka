@@ -1,97 +1,68 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { CLI_ENTRY, FIXTURES } from '#cli-tests/helpers/paths'
-import * as v from 'valibot'
+import { FIXTURES } from '#cli-tests/helpers/paths'
+import { openTerminal } from '#cli-tests/helpers/terminal'
 
 setDefaultTimeout(60_000)
 
-const FIXTURE = join(FIXTURES, 'gold-preview.fig')
+const PREVIEW = join(FIXTURES, 'gold-preview.fig')
 const LOGO = '1:3494'
 const TITLE = '1:3474'
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47]
 
-async function cli(args: string[]) {
-  const proc = Bun.spawn([process.execPath, CLI_ENTRY, ...args], { stdout: 'pipe', stderr: 'pipe' })
-  const [stdout, stderr] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text()
-  ])
-  return { stdout: stdout.trim(), stderr: stderr.trim(), exitCode: await proc.exited }
-}
+const kalka = openTerminal()
 
-describe('diff CLI', () => {
-  test('show, apply, and files round-trip an attribute patch headlessly', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'kalka-diff-'))
-    const patchPath = join(dir, 'logo.diff')
-    const outPath = join(dir, 'out.fig')
-
-    const shown = await cli([
-      'diff',
-      'show',
-      LOGO,
-      FIXTURE,
-      '--attributes',
-      'name="Brand" opacity={0.5}'
+describe('kalka diff', () => {
+  test('writes a patch, applies it, and finds it again between the files', async () => {
+    const edit = ['--attributes', 'name="Brand" opacity={0.5}']
+    const patch = await kalka.print(['diff', 'show', LOGO, PREVIEW, ...edit])
+    expect(patch.split('\n')).toEqual([
+      `@@ /Logo #${LOGO}`,
+      '-name="Logo"',
+      '+name="Brand"',
+      '+opacity={0.5}'
     ])
-    expect(shown.exitCode).toBe(0)
-    expect(shown.stdout).toBe(`@@ /Logo #${LOGO}\n-name="Logo"\n+name="Brand"\n+opacity={0.5}`)
-    await writeFile(patchPath, shown.stdout)
 
-    const applied = await cli(['diff', 'apply', patchPath, FIXTURE, '--output', outPath, '--json'])
+    await kalka.write('logo.diff', patch)
+    const apply = ['diff', 'apply', 'logo.diff', PREVIEW, '--output', 'out.fig', '--json']
+    const applied = await kalka.run(apply)
     expect(applied.exitCode).toBe(0)
     expect(JSON.parse(applied.stdout)).toMatchObject({ applied: 1, failed: 0 })
 
-    // Matched by path, the renamed logo reads as removed and added.
-    const files = await cli(['diff', 'files', FIXTURE, outPath, '--json'])
-    // Like diff(1), a difference exits 1.
+    // As with diff(1), files that differ exit with 1.
+    const files = await kalka.run(['diff', 'files', PREVIEW, 'out.fig', '--json'])
     expect(files.exitCode).toBe(1)
-    const result = v.parse(
-      v.pipe(v.string(), v.parseJson(), v.object({ diff: v.string() })),
-      files.stdout
-    )
-    expect(result.diff).toContain(`/Logo #${LOGO} removed`)
-    expect(result.diff).toContain('opacity={0.5}')
+    const { diff } = JSON.parse(files.stdout)
+    // Layers are matched by path, so a renamed one was removed and another added.
+    expect(diff).toContain(`/Logo #${LOGO} removed`)
+    expect(diff).toContain('opacity={0.5}')
+  })
 
-    const stalePath = join(dir, 'stale.diff')
-    await writeFile(stalePath, shown.stdout.replace('-name="Logo"', '-name="Other"'))
-    const stale = await cli(['diff', 'apply', stalePath, FIXTURE, '--dry-run', '--json'])
-    expect(stale.exitCode).toBe(1)
-    expect(stale.stdout).toContain('name: expected name=\\"Other\\", found name=\\"Logo\\"')
+  test('refuses a patch of a layer that has changed since', async () => {
+    await kalka.write('stale.diff', `@@ /Logo #${LOGO}\n-name="Other"\n+name="Brand"`)
+    const args = ['diff', 'apply', 'stale.diff', PREVIEW, '--dry-run', '--json']
+    const { stdout, exitCode } = await kalka.run(args)
+    expect(exitCode).toBe(1)
+    expect(stdout).toContain(String.raw`name: expected name=\"Other\", found name=\"Logo\"`)
   })
 
   test.each([
-    [['--page', 'Nope'], 'Neither document has a page named "Nope"'],
-    [['--depth', 'abc'], '--depth must be a non-negative integer, got "abc"'],
-    [['--depth=-1'], '--depth must be a non-negative integer, got "-1"']
-  ])('files rejects %p instead of reporting a match', async (options, error) => {
-    const result = await cli(['diff', 'files', FIXTURE, FIXTURE, ...options])
-    expect(result.exitCode).toBe(2)
-    expect(result.stderr).toContain(error)
+    ['--page=Nope', 'Neither document has a page named "Nope"'],
+    ['--depth=abc', '--depth must be a non-negative integer, got "abc"'],
+    ['--depth=-1', '--depth must be a non-negative integer, got "-1"']
+  ])('with %s is a mistake, not two files that match', async (option, message) => {
+    const file = await kalka.document('same.fig')
+    expect(await kalka.refusal(['diff', 'files', file, file, option], 2)).toContain(message)
   })
 
-  test('visual writes a PNG and reports the changed area', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'kalka-diff-'))
-    const output = join(dir, 'diff.png')
-
-    const result = await cli([
-      'diff',
-      'visual',
-      FIXTURE,
-      '--from',
-      TITLE,
-      '--to',
-      TITLE,
-      '--output',
-      output,
-      '--max-edge',
-      '256',
-      '--json'
-    ])
-    expect(result.exitCode).toBe(0)
-    expect(JSON.parse(result.stdout)).toMatchObject({ changedPixels: 0, changedBounds: null })
-    expect([...(await readFile(output)).subarray(0, 4)]).toEqual(PNG_SIGNATURE)
+  test('draws what changed between two layers', async () => {
+    const layers = ['--from', TITLE, '--to', TITLE, '--max-edge', '256']
+    const args = ['diff', 'visual', PREVIEW, ...layers, '--output', 'diff.png', '--json']
+    const { stdout, exitCode } = await kalka.run(args)
+    expect(exitCode).toBe(0)
+    expect(JSON.parse(stdout)).toMatchObject({ changedPixels: 0, changedBounds: null })
+    expect((await kalka.bytes('diff.png')).subarray(0, 4)).toEqual(
+      Uint8Array.of(0x89, 0x50, 0x4e, 0x47)
+    )
   })
 })

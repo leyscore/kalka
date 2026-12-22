@@ -1,5 +1,7 @@
 import { elementAttributes, type DesignNode } from '@kalka/dom-css/export'
 
+import { fontsNamed, textDrawn } from './fonts'
+
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
 /**
@@ -12,10 +14,13 @@ export function buildNode(
   register?: (id: string, element: Element) => void,
   inSVG = false
 ): Node {
-  if (node.type === 'text') return doc.createTextNode(node.text)
+  if (node.type === 'text') {
+    textDrawn(doc)
+    return doc.createTextNode(node.text)
+  }
   const svg = inSVG || node.tagName === 'svg'
   const element = svg ? doc.createElementNS(SVG_NS, node.tagName) : doc.createElement(node.tagName)
-  for (const [name, value] of elementAttributes(node)) element.setAttribute(name, value)
+  for (const [name, value] of elementAttributes(node)) setAttribute(element, name, value)
   for (const child of node.children) element.append(buildNode(doc, child, register, svg))
   if (node.sourceSceneNodeId) register?.(node.sourceSceneNodeId, element)
   return element
@@ -29,12 +34,18 @@ export function isElementNode(node: Node): node is Element {
   return node.nodeType === 1
 }
 
+/** Sets an attribute of an artboard's element, its document hearing of the fonts it names. */
+export function setAttribute(element: Element, name: string, value: string): void {
+  fontsNamed(element.ownerDocument, name, value)
+  element.setAttribute(name, value)
+}
+
 /** Brings an element's attributes in line with `wanted`, touching only what differs. */
 export function patchAttributes(element: Element, wanted: Map<string, string>): void {
   for (const name of element.getAttributeNames()) {
     if (!wanted.has(name)) element.removeAttribute(name)
   }
   for (const [name, value] of wanted) {
-    if (element.getAttribute(name) !== value) element.setAttribute(name, value)
+    if (element.getAttribute(name) !== value) setAttribute(element, name, value)
   }
 }

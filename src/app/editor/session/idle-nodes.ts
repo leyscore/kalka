@@ -23,6 +23,16 @@ export function packLoadedNodes(graph: SceneGraph): void {
   if (packsLayers()) graph.enableNodePacking()
 }
 
+/** The main thread and the worker that reads the file keep a core each busy. */
+const BUSY_CORES = 2
+const MOST_CONVERSION_WORKERS = 4
+
+/** How many more workers may convert the layers a document takes that way, while it opens. */
+export function layerConversionWorkers(): number {
+  if (!packsLayers()) return 0
+  return Math.min(MOST_CONVERSION_WORKERS, Math.max(0, navigator.hardwareConcurrency - BUSY_CORES))
+}
+
 /** Packs the idle layers of whichever graph `currentGraph` gives, until the result is called. */
 export function startPackingIdleNodes(currentGraph: () => SceneGraph): () => void {
   let cancel: () => void = () => undefined
