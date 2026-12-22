@@ -40,3 +40,17 @@ test('a page’s font uses follow edits layer by layer and give the full status'
   expect(uses.update(added.id)).toBe(true)
   expect(sorted(uses.status(manager))).toEqual(sorted(full()))
 })
+
+test('a keyword family such as system-ui is drawn by the browser and never reported missing', () => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const manager = new FontManager()
+  for (const fontFamily of ['system-ui', 'sans-serif', '-apple-system'])
+    graph.createNode('TEXT', pageId, { name: fontFamily, fontFamily })
+
+  expect(documentFontStatus(graph, pageId, manager)).toEqual({
+    faithful: true,
+    faces: [],
+    issues: []
+  })
+})

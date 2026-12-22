@@ -148,7 +148,9 @@ function callSettings(
 
 export async function createACPTransport(
   providerID: AIProviderID,
-  onError?: (error: unknown) => void
+  onError?: (error: unknown) => void,
+  /** The document the agent works on: the HTML it writes in its reply is drawn there. */
+  store?: EditorStore
 ) {
   const agentId = providerID.replace('acp:', '') as ACPAgentID
   const agentDef = ACP_AGENTS.find((a) => a.id === agentId)
@@ -156,7 +158,12 @@ export async function createACPTransport(
 
   const { ACPChatTransport } = await import('@/app/ai/acp/transport')
   const { homeDir } = await import('@tauri-apps/api/path')
-  return new ACPChatTransport({ agentDef, cwd: await homeDir(), onError })
+  return new ACPChatTransport({
+    agentDef,
+    cwd: await homeDir(),
+    onError,
+    replyHTML: store ? createRunPreview(store).html : undefined
+  })
 }
 
 /** What a tool-loop transport takes from a Design model reached through a direct connection. */
@@ -415,11 +422,13 @@ export function createChatSessionManager({
     if (errors.length) throw new AggregateError(errors, 'Agent transport teardown failed')
   }
 
-  async function createActiveACPTransport() {
+  async function createActiveACPTransport(store: EditorStore) {
     await destroyAgentTransports()
     await assertAgentReady('acp')
-    const transport = await createACPTransport(providerID.value, captureProviderError)
+    const transport = await createACPTransport(providerID.value, captureProviderError, store)
     acpTransportInstance = transport
+    // The agent starts now, before the first message needs it.
+    transport.warm()
     return transport as ChatTransport<UIMessage>
   }
 
@@ -504,7 +513,7 @@ export function createChatSessionManager({
       let agentKind: 'acp' | 'harness' | null = null
       if (isACPProvider.value) {
         agentKind = 'acp'
-        transport = await createActiveACPTransport()
+        transport = await createActiveACPTransport(store)
       } else if (isHarnessProvider.value) {
         agentKind = 'harness'
         transport = await createActiveHarnessTransport(sessionId)
