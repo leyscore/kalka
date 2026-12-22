@@ -1,9 +1,4 @@
-import {
-  documentCSSClasses,
-  keepsWrittenHTML,
-  type SceneGraph,
-  type WrittenHTML
-} from '@kalka/scene-graph'
+import { documentCSSClasses, type SceneGraph, type WrittenHTML } from '@kalka/scene-graph'
 
 import { styleSheets } from '#core/tools/html/page-css'
 
@@ -20,15 +15,14 @@ async function usesDocumentClasses(graph: SceneGraph, html: string): Promise<boo
 }
 
 /**
- * The code to keep for `html`, or null when it is not kept. A page is drawn from its own code
+ * The code to keep for `html`. A page is drawn from its own code
  * alone, so the document's classes come along when it uses them.
  */
 export async function keptCode(
   graph: SceneGraph,
   html: string,
   classSheet: string
-): Promise<WrittenHTML | null> {
-  if (!keepsWrittenHTML()) return null
+): Promise<WrittenHTML> {
   const shared = classSheet !== '' && (await usesDocumentClasses(graph, html))
   return { html: shared ? `<style>\n${classSheet}\n</style>\n${html}` : html }
 }

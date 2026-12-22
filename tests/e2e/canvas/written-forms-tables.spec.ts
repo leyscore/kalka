@@ -1,30 +1,13 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { writePage } from '#tests/helpers/written-html'
 
 const PAGE = `<style>body{margin:0;padding:32px;font:16px/1.5 Arial;background:#fff}input,select{display:block;width:260px;padding:8px 12px;margin:8px 0;border:1px solid #ccc;font:inherit}table{border-collapse:collapse;width:600px}td,th{padding:8px 12px;border-bottom:1px solid #ddd;text-align:left}</style>
 <form><input name="name" placeholder="Your name"><input value="Lyon"><select><option>Rye</option><option selected>Wheat</option></select></form>
 <table><thead><tr><th>Loaf</th><th>Price</th></tr></thead><tbody><tr><td>Oat</td><td>4 €</td></tr><tr><td>Corn</td><td></td></tr></tbody></table>`
 
-async function open(page: Page) {
-  // The icon list isn't what is tested, and a machine without a network can't fetch it.
-  await page.route('https://api.iconify.design/**', (route) => route.fulfill({ json: {} }))
-  await page.addInitScript(() => {
-    if (window !== window.top) return
-    // oxlint-disable-next-line kalka/no-direct-storage-access -- Seeds the page's own storage before the app loads.
-    localStorage.setItem('kalka:written-html', 'true')
-  })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await page.evaluate(
-    (html) => window.kalka?.test?.automation?.('tool', { name: 'write_html', args: { html } }),
-    PAGE
-  )
-  await canvas.waitForRender()
-  return canvas
-}
+const open = (page: Page) => writePage(page, PAGE)
 
 /** What the page says after its styles. */
 const code = (page: Page) =>

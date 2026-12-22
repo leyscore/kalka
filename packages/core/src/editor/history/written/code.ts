@@ -3,7 +3,6 @@ import { isEqual } from 'es-toolkit'
 import {
   editWritten,
   isReadingWritten,
-  keepsWrittenHTML,
   PreviewedLayers,
   writtenArtboard,
   type SceneNode,
@@ -56,7 +55,7 @@ export function createWrittenCodeJournal() {
     _changes: Partial<SceneNode>,
     previous: Partial<SceneNode>
   ): void {
-    if (!context || !keepsWrittenHTML() || !isEdit(context)) return
+    if (!context || !isEdit(context)) return
     const node = context.graph.getNode(id)
     if (node && (node.writtenElement !== null || typed.has(id))) previewed.changed(node, previous)
   }
@@ -69,8 +68,7 @@ export function createWrittenCodeJournal() {
   }
 
   function onUpdated(id: string, changes: Partial<SceneNode>, previous: Partial<SceneNode>): void {
-    if (!context || !keepsWrittenHTML() || 'written' in changes || 'writtenElement' in changes)
-      return
+    if (!context || 'written' in changes || 'writtenElement' in changes) return
     if (!isEdit(context)) return
     const { graph } = context
     const node = graph.getNode(id)
@@ -154,7 +152,7 @@ export function createWrittenCodeJournal() {
   }
 
   function onWillChange(node: SceneNode): void {
-    if (!context || !keepsWrittenHTML() || !isEdit(context)) return
+    if (!context || !isEdit(context)) return
     if (node.type === 'TEXT' && !typed.has(node.id)) {
       const place = wordsPlace(context.graph, node)
       if (typed.size === 0) queueMicrotask(() => typed.clear())
@@ -178,7 +176,7 @@ export function createWrittenCodeJournal() {
   }
 
   function onCreated(node: SceneNode): void {
-    if (!context || !keepsWrittenHTML() || !isEdit(context)) return
+    if (!context || !isEdit(context)) return
     if (node.written) {
       copied.add(node.id)
       queueMicrotask(() => copied.clear())
@@ -189,7 +187,7 @@ export function createWrittenCodeJournal() {
   }
 
   function onDeleted(id: string): void {
-    if (!context || !keepsWrittenHTML() || !isEdit(context)) return
+    if (!context || !isEdit(context)) return
     const words = typed.get(id)
     typed.delete(id)
     if (words) {
@@ -212,7 +210,7 @@ export function createWrittenCodeJournal() {
   }
 
   function onMoved(id: string, from: string | null): void {
-    if (!context || !keepsWrittenHTML() || !isEdit(context)) return
+    if (!context || !isEdit(context)) return
     const { graph } = context
     const node = graph.getNode(id)
     const parent = node?.parentId ? graph.getNode(node.parentId) : undefined
