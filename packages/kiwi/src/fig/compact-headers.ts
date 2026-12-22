@@ -1,13 +1,13 @@
 import { compactKiwiMessage } from '@kalka/engine'
 
-import { adoptHeader, compileSchema, type HeaderFields, type Schema } from '../schema-runtime'
-import type { FigmaMessage } from './codec'
-
-type Codec = ReturnType<typeof compileSchema>
-
-interface MessageDecoder {
-  decodeMessage(data: Uint8Array): unknown
-}
+import {
+  adoptHeaders,
+  compileSchema,
+  type HeaderFields,
+  type RuntimeCodec,
+  type Schema
+} from '../schema-runtime'
+import type { FigmaMessage } from './records'
 
 /** Set on a record header the engine read whole and found no library asset reference in. */
 const NO_ASSET_REFERENCES = Symbol('no asset references')
@@ -34,8 +34,8 @@ export function decodeCompactedHeaders(
   schemaBytes: Uint8Array,
   message: Uint8Array,
   headers: HeaderFields,
-  headerCodec: Codec
-): FigmaMessage | undefined {
+  headerCodec: RuntimeCodec
+): Partial<FigmaMessage> | undefined {
   if (Object.keys(headers).length !== 1 || !Object.hasOwn(headers, 'NodeChange')) return undefined
   const keep = headers.NodeChange
   let compacted: ReturnType<typeof compactKiwiMessage>
@@ -53,15 +53,14 @@ export function decodeCompactedHeaders(
     return undefined
   }
   if (!compacted) return undefined
-  const codec = compileSchema(schema) as MessageDecoder
-  const result = codec.decodeMessage(compacted.message) as FigmaMessage
-  const records = result.nodeChanges ?? []
+  const result = compileSchema(schema).decodeMessage?.(compacted.message) as
+    | Partial<FigmaMessage>
+    | undefined
+  const records = result?.nodeChanges ?? []
   if (records.length !== compacted.starts.length) return undefined
-  for (let index = 0; index < records.length; index++) {
-    const record = records[index]
-    adoptHeader(headerCodec, 'NodeChange', record, message, compacted.starts[index])
+  adoptHeaders(headerCodec, 'NodeChange', records, message, compacted.starts)
+  for (const [index, record] of records.entries())
     if (compacted.watched[index] === 0)
-      Reflect.defineProperty(record, NO_ASSET_REFERENCES, { value: true, enumerable: false })
-  }
+      Object.defineProperty(record, NO_ASSET_REFERENCES, { value: true })
   return result
 }

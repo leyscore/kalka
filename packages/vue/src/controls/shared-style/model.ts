@@ -6,18 +6,18 @@ import {
   type SharedStyleKind
 } from '@kalka/scene-graph'
 
+/** What following a style changes in a layer: its values, when its source is there, and the link. */
 export function sharedStylePatch(
   kind: SharedStyleKind,
-  target: SceneNode,
+  layer: SceneNode,
   styleId: string,
-  style: SceneNode | null
+  source: SceneNode | null
 ): Partial<SceneNode> {
-  const refKey = sharedStyleRefKey(kind)
-  const patch: Partial<SceneNode> = { [refKey]: styleId }
-  if (!style) return patch
-  return { ...sharedStyleValues(kind, target, style), ...patch }
+  const values = source ? sharedStyleValues(kind, layer, source) : {}
+  return { ...values, [sharedStyleRefKey(kind)]: styleId }
 }
 
+/** Removes the link and nothing else, so the layer keeps the style's values. */
 export function sharedStyleDetachPatch(kind: SharedStyleKind): Partial<SceneNode> {
   return { [sharedStyleRefKey(kind)]: null }
 }
