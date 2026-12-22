@@ -39,7 +39,7 @@ test('design token files import as a collection with a mode per file', async () 
 
   const importDialog = editor.page.getByTestId('variables-import-dialog')
   await expect(importDialog.getByTestId('variables-import-summary')).toHaveText(
-    '3 to add · 0 to update · 0 skipped'
+    '3 new, 0 updated, 0 skipped'
   )
   await importDialog.getByTestId('variables-import-confirm').click()
   await expect(importDialog).toBeHidden()

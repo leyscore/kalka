@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import IconPuzzle from '~icons/hugeicons/puzzle'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import { stage } from '@/components/ui/story'
 import type placeholderTheme from '@/theme/feedback/placeholder'
 
 import AppPlaceholder from './AppPlaceholder.vue'
@@ -21,10 +22,9 @@ const meta = {
     description: 'Turn a frame into a component to reuse it across pages.',
     size: 'panel'
   },
-  render: (args) => ({
-    components: { AppPlaceholder, AppButton, IconPuzzle },
-    setup: () => ({ args }),
-    template: `
+  render: stage(
+    { AppPlaceholder, AppButton, IconPuzzle },
+    `
       <div class="flex h-72 w-full bg-app text-surface">
         <AppPlaceholder v-bind="args">
           <template #icon><IconPuzzle class="size-5" /></template>
@@ -34,7 +34,7 @@ const meta = {
         </AppPlaceholder>
       </div>
     `
-  })
+  )
 } satisfies Meta<PlaceholderArgs>
 
 export default meta

@@ -1,28 +1,23 @@
-<script lang="ts">
-import type { ClassValue } from 'tailwind-variants'
-
-import type { PropertyGridRootSlots } from '@kalka/vue'
-
-export interface PanelGridProps {
-  columns?: 1 | 2 | 3
-  /** `wide-first` gives the first field the room, such as a value beside its unit. */
-  distribution?: 'equal' | 'wide-first'
-  class?: ClassValue
-}
-
-export type PanelGridSlots = PropertyGridRootSlots
-</script>
-
 <script setup lang="ts">
 import { tv } from 'tailwind-variants'
+import { normalizeClass, type HTMLAttributes } from 'vue'
 
-import { PropertyGridRoot } from '@kalka/vue'
+import { PropertyGridRoot, type PropertyGridRootSlots } from '@kalka/vue'
 
-import theme from '@/theme/panel/grid'
+import theme, { type PanelGridTheme } from '@/theme/panel/grid'
 
 /** Fields side by side in the properties panel, with room for actions at the end. */
-const { columns = 1, distribution = 'equal', class: className } = defineProps<PanelGridProps>()
-defineSlots<PanelGridSlots>()
+const {
+  columns = 1,
+  distribution = 'equal',
+  class: className
+} = defineProps<{
+  /** `wide-first` gives the first field the room, such as a value beside its unit. */
+  distribution?: keyof PanelGridTheme['variants']['distribution']
+  columns?: keyof PanelGridTheme['variants']['columns']
+  class?: HTMLAttributes['class']
+}>()
+defineSlots<PropertyGridRootSlots>()
 const grid = tv(theme)
 </script>
 
@@ -30,7 +25,9 @@ const grid = tv(theme)
   <PropertyGridRoot
     :columns="columns"
     :distribution="distribution"
-    :class="grid({ columns: columns, distribution: distribution, class: className })"
+    :class="
+      grid({ columns: columns, distribution: distribution, class: normalizeClass(className) })
+    "
   >
     <slot />
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>

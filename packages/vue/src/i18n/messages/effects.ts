@@ -1,7 +1,5 @@
-import { i18n } from '#vue/i18n/create'
-
 /** Labels of the newer effects and of an image's adjustments. */
-export const effectMessageDefaults = {
+export const effects = {
   noise: 'Noise',
   texture: 'Texture',
   glass: 'Glass',
@@ -45,5 +43,3 @@ export const effectMessageDefaults = {
   imageCrop: 'Crop',
   imageTile: 'Tile'
 } as const
-
-export const effectMessages = i18n('effects', effectMessageDefaults)

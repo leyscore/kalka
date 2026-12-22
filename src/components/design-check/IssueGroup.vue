@@ -11,14 +11,14 @@ import { designCheck } from '@/theme/design-check'
 
 import IssueRow from './IssueRow.vue'
 import RuleMenu from './RuleMenu.vue'
-import type { IssueListHost, RuleIssues } from './types'
+import type { IssueListHost, RuleGroup } from './types'
 
 /** A rule can find thousands of issues: the list starts short and grows in larger steps. */
 const FIRST_ROWS = 50
 const MORE_ROWS = 200
 
 /** One rule of the Lint panel: its name, what fixes or silences it, and its issues. */
-const { rule, host } = defineProps<{ rule: RuleIssues; host: IssueListHost }>()
+const { rule, host } = defineProps<{ rule: RuleGroup; host: IssueListHost }>()
 const open = defineModel<boolean>('open', { default: true })
 
 const messages = useDesignCheckMessages()

@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const variableTypeMessageDefaults = {
+export const variableTypes = {
   color: 'Color',
   colorHint: 'Paint values',
   number: 'Number',
@@ -10,5 +8,3 @@ export const variableTypeMessageDefaults = {
   boolean: 'Boolean',
   booleanHint: 'True or false'
 } as const
-
-export const variableTypeMessages = i18n('variableTypes', variableTypeMessageDefaults)

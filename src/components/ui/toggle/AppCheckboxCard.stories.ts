@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 
+import { stage } from '@/components/ui/story'
+
 import AppCheckboxCard from './AppCheckboxCard.vue'
 
 interface CheckboxCardArgs {
@@ -20,16 +22,16 @@ const meta = {
     description:
       'After each change, an agent compares the frame with the brief and notes what differs.'
   },
-  render: (args) => ({
-    components: { AppCheckboxCard },
-    setup: () => ({ args, on: ref(args.modelValue) }),
-    template: `
+  render: stage(
+    { AppCheckboxCard },
+    `
       <div class="flex w-80 max-w-full flex-col gap-2 bg-panel p-4">
         <AppCheckboxCard v-bind="args" v-model="on" />
         <p class="text-xs text-muted">{{ on ? 'On' : 'Off' }}</p>
       </div>
-    `
-  })
+    `,
+    (args) => ({ on: ref(args.modelValue) })
+  )
 } satisfies Meta<CheckboxCardArgs>
 
 export default meta

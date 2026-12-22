@@ -6,7 +6,6 @@
   "recording": "Grabando",
   "recordingHint": "Haz clic en una capa para mostrarla y luego habla de ella",
   "showing": "Mostrando {names}",
-  "showingPage": "Mostrando toda la página",
   "moments": {
     "one": "{count} momento",
     "many": "{count} momentos"
