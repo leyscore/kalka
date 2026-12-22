@@ -9,7 +9,7 @@
 
 use std::ops::Range;
 
-use super::{value, Store};
+use super::{value, write_entry, Store};
 
 /// What the numbers inside a batch's values stand for here.
 struct Renumbering {
@@ -135,8 +135,8 @@ impl Store {
         if entries.windows(2).any(|pair| pair[0].0 == pair[1].0) {
             return Err("A layer sets a field twice".into());
         }
-        // Keys take one or two bytes in practice.
-        let mut buffer = Vec::with_capacity(values.len() + entries.len() * 2);
+        // A key and a length take three bytes in practice.
+        let mut buffer = Vec::with_capacity(values.len() + entries.len() * 3);
         for (key, range) in entries {
             let value = &values[range.clone()];
             if let Some(column) = self.number_column(*key) {
@@ -147,8 +147,7 @@ impl Store {
                 .get(key)
                 .is_none_or(|default| **default != *value)
             {
-                value::write_varint(&mut buffer, u64::from(*key));
-                buffer.extend_from_slice(value);
+                write_entry(&mut buffer, *key, value);
                 Self::mark(&mut self.setters, *key, index, true);
             }
         }
