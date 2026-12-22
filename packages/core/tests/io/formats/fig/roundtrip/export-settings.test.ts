@@ -1,12 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import {
-  exportFigFile,
-  initCodec,
-  parseFigFile,
-  SceneGraph,
-  type NodeChange
-} from '@kalka/core'
+import { exportFigFile, initCodec, parseFigFile, SceneGraph, type NodeChange } from '@kalka/core'
 import { effectiveFigmaRawNodeFields, parseFigBuffer, materializeDocument } from '@kalka/fig'
 import { MAX_EXPORT_SCALE } from '@kalka/scene-graph'
 
