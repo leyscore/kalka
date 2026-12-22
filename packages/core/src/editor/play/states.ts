@@ -72,31 +72,35 @@ function reflow(graph: SceneGraph, nodeId: string): void {
   }
 }
 
-/** Shows an instance of the copy in its state: first its variant, which rebuilds its layers. */
-function applyState(
+/**
+ * Shows an instance in its state, naming each layer it changes as it goes: the variant first, which
+ * rebuilds the instance's layers, then the properties, then the layers to reveal.
+ */
+function* showState(
   graph: SceneGraph,
   rootId: string,
   instance: SceneNode,
   state: InstanceState
-): void {
-  const variant = state.variants || state.prefer ? variantFor(graph, instance, state) : undefined
+): Generator<string> {
+  const variant = (state.variants ?? state.prefer) && variantFor(graph, instance, state)
   if (variant && variant.id !== instance.componentId) {
     // Its layer path names the control, so the instance keeps its name in every variant.
     graph.swapInstanceComponent(instance.id, variant.id, { keepName: true })
-    reflow(graph, instance.id)
+    yield instance.id
   }
-  for (const [propertyId, value] of Object.entries(state.properties ?? {})) {
-    const definitions = componentPropertyDefinitions(graph, instance)
-    const definition = definitions.find(({ id }) => id === propertyId)
-    if (!definition) continue
-    applyComponentPropertyValue(graph, instance.id, definition, value)
-    reflow(graph, instance.id)
+  const values = state.properties ?? {}
+  for (const id of Object.keys(values)) {
+    // Read again for each: a property may swap the component that defines the next one.
+    const property = componentPropertyDefinitions(graph, instance).find((one) => one.id === id)
+    if (!property) continue
+    applyComponentPropertyValue(graph, instance.id, property, values[id])
+    yield instance.id
   }
   for (const path of state.reveal ?? []) {
-    const layer = findLayerByPath(graph, rootId, path)
-    if (!layer || layer.visible) continue
-    graph.updateNode(layer.id, { visible: true })
-    reflow(graph, layer.id)
+    const hidden = findLayerByPath(graph, rootId, path)
+    if (hidden?.visible !== false) continue
+    graph.updateNode(hidden.id, { visible: true })
+    yield hidden.id
   }
 }
 
@@ -114,18 +118,19 @@ export function resolvePlayState(
   /** Changes the copy before it is laid out, such as a persona's content. */
   prepare?: (graph: SceneGraph) => void
 ): SceneGraph {
-  // The root's page context with every variant its instances can switch to, reading the
-  // document's own variables and images, since a state never changes them.
-  const pageId = findPageId(source, rootId) ?? source.rootId
-  const graph = extractPageContext(source, pageId, [rootId], {
-    componentSets: true,
-    shareTables: true
-  })
-  for (const [path, state] of sortBy([...states], [([path]) => path.split('/').length])) {
+  // Every variant its instances can switch to comes along. The variables and images stay the
+  // document's own, since a state never changes them.
+  const options = { componentSets: true, shareTables: true }
+  const page = findPageId(source, rootId) ?? source.rootId
+  const graph = extractPageContext(source, page, [rootId], options)
+  const outerFirst = sortBy([...states], [([path]) => path.split('/').length])
+  for (const [path, state] of outerFirst) {
     const instance = findLayerByPath(graph, rootId, path)
-    if (instance?.type === 'INSTANCE') applyState(graph, rootId, instance, state)
+    if (instance?.type !== 'INSTANCE') continue
+    for (const layerId of showState(graph, rootId, instance, state)) reflow(graph, layerId)
   }
-  if (variables) for (const id of applyPresentVariables(graph, rootId, variables)) reflow(graph, id)
+  if (variables)
+    for (const layerId of applyPresentVariables(graph, rootId, variables)) reflow(graph, layerId)
   prepare?.(graph)
   computeAllLayouts(graph, rootId)
   return graph
