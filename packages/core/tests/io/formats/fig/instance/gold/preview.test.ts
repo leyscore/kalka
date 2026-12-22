@@ -1,6 +1,8 @@
-import { expect, test } from 'bun:test'
+import { expect, setDefaultTimeout, test } from 'bun:test'
 
+import { bufferOf } from '#core-tests/helpers/fig/file'
 import { readFixtureArrayBuffer } from '#core-tests/helpers/fig/fixtures'
+import { GOLD_INPUT } from '#core-tests/helpers/fig/gold'
 
 import { FigmaAPI } from '@kalka/core'
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
@@ -14,138 +16,137 @@ import {
   materializeInstance,
   type InstanceOccurrence
 } from '@kalka/fig/instance-overrides'
-import { SceneGraph } from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-function named(node: InstanceOccurrence, name: string): InstanceOccurrence {
-  const child = node.children.find((candidate) => candidate.properties.name === name)
-  if (!child) throw new Error(`Missing ${name} under ${node.properties.name}`)
-  return child
+import { named } from '../../roundtrip/reopen'
+
+setDefaultTimeout(30_000)
+
+const BADGE = '1:935'
+const ICONS_HIDDEN = ['home', 'chevron-right']
+
+/** The layer that these names lead to, each inside the one before. */
+function inside(layer: InstanceOccurrence, ...names: string[]): InstanceOccurrence {
+  return names.reduce((parent, name) => {
+    const child = parent.children.find(({ properties }) => properties.name === name)
+    if (!child) throw new Error(`No "${name}" in "${parent.properties.name}"`)
+    return child
+  }, layer)
 }
 
-// Expectations captured from gold-preview in Figma, input 1:3503.
-// Exercise the original archive: no pre-resolved SceneGraph or legacy replay.
-test('Gold Preview input resolves badge visibility and distinct avatar swaps like Figma', async () => {
-  const bytes = readFixtureArrayBuffer('gold-preview.fig')
-  const { nodeChanges, blobs } = parseFigBuffer(bytes)
-  const diagnostics: unknown[] = []
-  const input = interpretInstance(nodeChanges, '1:3503', {
+function readInput() {
+  const { nodeChanges, blobs } = parseFigBuffer(readFixtureArrayBuffer('gold-preview.fig'))
+  const unresolved: unknown[] = []
+  const options = {
     derivedBounds: true,
-    onUnresolvedProperty: (diagnostic) => diagnostics.push(diagnostic)
-  })
-  const frame = named(named(input, '_input'), 'Input')
+    onUnresolvedProperty: (property: unknown) => void unresolved.push(property)
+  }
+  const input = interpretInstance(nodeChanges, GOLD_INPUT, options)
+  const frame = inside(input, '_input', 'Input')
+  const badges = inside(frame, 'Content', 'Tags').children.filter(
+    ({ properties }) => properties.name === 'Badge'
+  )
+  const tags = badges.map((badge) => inside(badge, '_badge-and-tag'))
+  return { nodeChanges, blobs, options, unresolved, input, frame, badges, tags }
+}
+
+/** The same input as layers of a document, with the components that it is made of. */
+function placeInput() {
+  const read = readInput()
+  const { nodeChanges, blobs, options, input } = read
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const closure = materializeComponentClosure(graph, pageId, nodeChanges, input, blobs, options)
+  const placed = materializeInstance(
+    graph,
+    pageId,
+    input,
+    new Map([...closure].map(([id, { materialized }]) => [id, materialized.root.id])),
+    { blobs, sourceChildren: mapInstanceSourceChildren(input, closure) }
+  )
+  linkInstanceSourceChildren(input, placed, closure)
+
+  const layerOf = (
+    nodes: ReadonlyMap<InstanceOccurrence, SceneNode>,
+    layer: InstanceOccurrence
+  ) => {
+    const node = nodes.get(layer)
+    if (!node) throw new Error(`"${layer.properties.name}" is not in the document`)
+    return node
+  }
+  const badge = closure.get(BADGE)
+  if (!badge) throw new Error('The badge has no component')
+  const label = inside(badge.occurrence, '_badge-and-tag', 'Placeholder', 'Placeholder')
+  return {
+    ...read,
+    graph,
+    placed,
+    layer: (occurrence: InstanceOccurrence) => layerOf(placed.nodes, occurrence),
+    badgeId: badge.materialized.root.id,
+    badgeLabel: layerOf(badge.materialized.nodes, label)
+  }
+}
+
+// The sizes, components and visibility here are those Figma gives for this file.
+test('an input has the badges, faces and icons that it has in Figma', () => {
+  const { frame, badges, tags, unresolved } = readInput()
+
   expect(frame.properties.size?.x).toBeCloseTo(375.7498169, 5)
   expect(frame.properties.size?.y).toBeCloseTo(39.3802605, 5)
-  const placeholder = named(named(named(frame, 'Content'), 'Placeholder'), 'Placeholder')
-  expect(placeholder.properties.fontSize).toBeCloseTo(12.471817970275879, 6)
-  expect(placeholder.properties.lineHeight).toEqual({ value: 17.816883087158203, units: 'PIXELS' })
-  const tags = named(named(frame, 'Content'), 'Tags')
-  const badges = tags.children.filter((node) => node.properties.name === 'Badge')
-  expect(badges).toHaveLength(3)
-  expect(badges.map((badge) => badge.mainComponentId)).toEqual(['1:935', '1:935', '1:935'])
-  const content = badges.map((badge) => named(badge, '_badge-and-tag'))
-  expect(content.map((node) => named(node, 'Avatar').mainComponentId)).toEqual([
-    '1:726',
-    '1:1759',
-    '1:1761'
-  ])
-  for (const node of content) {
-    expect(named(node, 'Avatar').properties.visible).toBe(true)
-    expect(named(node, 'home').properties.visible).toBe(false)
-    expect(named(node, 'chevron-right').properties.visible).toBe(false)
-    expect(named(node, 'Close-Icon').properties.visible).toBe(true)
-  }
-  expect(named(named(frame, 'Leading'), 'Avatar').properties.visible).toBe(false)
-  expect(named(named(frame, 'Trailing'), 'Avatar').properties.visible).toBe(false)
-  expect(
-    named(frame, 'Trailing').children.some((node) => node.properties.name === 'chevron-down')
-  ).toBe(true)
-  expect(diagnostics).toEqual([])
+  const { fontSize, lineHeight } = inside(frame, 'Content', 'Placeholder', 'Placeholder').properties
+  expect(fontSize).toBeCloseTo(12.471817970275879, 6)
+  expect(lineHeight).toEqual({ value: 17.816883087158203, units: 'PIXELS' })
 
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const closure = materializeComponentClosure(graph, page.id, nodeChanges, input, blobs, {
-    derivedBounds: true,
-    onUnresolvedProperty: (diagnostic) => diagnostics.push(diagnostic)
-  })
-  const components = new Map(
-    [...closure].map(([id, component]) => [id, component.materialized.root.id])
-  )
-  const materialized = materializeInstance(graph, page.id, input, components, {
-    blobs,
-    sourceChildren: mapInstanceSourceChildren(input, closure)
-  })
-  linkInstanceSourceChildren(input, materialized, closure)
-  const labels = content.map((node) => named(named(node, 'Placeholder'), 'Placeholder'))
-  const first = materialized.nodes.get(labels[0])
-  if (!first) throw new Error('Missing first badge label')
-  const before = structuredClone(input)
+  expect(badges.map(({ mainComponentId }) => mainComponentId)).toEqual([BADGE, BADGE, BADGE])
+  const faces = tags.map((tag) => inside(tag, 'Avatar').mainComponentId)
+  expect(faces).toEqual(['1:726', '1:1759', '1:1761'])
+  for (const tag of tags) {
+    const shown = ['Avatar', 'Close-Icon', ...ICONS_HIDDEN].filter(
+      (name) => inside(tag, name).properties.visible
+    )
+    expect(shown).toEqual(['Avatar', 'Close-Icon'])
+  }
+  for (const side of ['Leading', 'Trailing'])
+    expect(inside(frame, side, 'Avatar').properties.visible).toBe(false)
+  expect(inside(frame, 'Trailing', 'chevron-down')).toBeDefined()
+  expect(unresolved).toEqual([])
+})
+
+test('the label of one badge can be written over, and its component changed after', async () => {
+  const { graph, input, placed, tags, layer, badgeId, badgeLabel, unresolved } = placeInput()
+  const labels = tags.map((tag) => layer(inside(tag, 'Placeholder', 'Placeholder')))
+  const texts = () => labels.map(({ text }) => text)
+  const faces = () => tags.map((tag) => layer(inside(tag, 'Avatar')).componentId)
+  const layers = () => [...placed.nodes.values()].map(({ id, childIds }) => [id, [...childIds]])
   const api = new FigmaAPI(graph)
-  api.wrapNode(first.id).characters = 'Edited badge'
-  expect(first.text).toBe('Edited badge')
-  expect(materialized.nodes.get(labels[1])?.text).toBe('Badge')
-  expect(materialized.nodes.get(labels[2])?.text).toBe('Badge')
-  expect(input).toEqual(before)
+  expect(unresolved).toEqual([])
 
-  const badgeComponent = closure.get('1:935')
-  if (!badgeComponent) throw new Error('Missing real badge component')
-  const sourceLabelOccurrence = named(
-    named(named(badgeComponent.occurrence, '_badge-and-tag'), 'Placeholder'),
-    'Placeholder'
-  )
-  const sourceLabel = badgeComponent.materialized.nodes.get(sourceLabelOccurrence)
-  if (!sourceLabel) throw new Error('Missing badge component label')
-  api.wrapNode(sourceLabel.id).characters = 'Updated component'
-  const beforeIds = [...materialized.nodes.values()].map((node) => node.id)
-  const beforeChildren = [...materialized.nodes.values()].map((node) => [...node.childIds])
-  const avatarIds = content.map(
-    (node) => materialized.nodes.get(named(node, 'Avatar'))?.componentId
-  )
-  graph.syncInstances(badgeComponent.materialized.root.id)
-  expect(first.text).toBe('Edited badge')
-  // Figma reports characters overrides on source badges 1:1820/1:1821/1:1822.
-  // These are inherited explicit overrides, not unoverridden component defaults.
-  expect(materialized.nodes.get(labels[1])?.text).toBe('Badge')
-  expect(materialized.nodes.get(labels[2])?.text).toBe('Badge')
-  expect(beforeIds.every((id) => graph.getNode(id))).toBe(true)
-  expect([...materialized.nodes.values()].map((node) => node.childIds)).toEqual(beforeChildren)
-  expect(content.map((node) => materialized.nodes.get(named(node, 'Avatar'))?.componentId)).toEqual(
-    avatarIds
-  )
+  const asRead = structuredClone(input)
+  api.wrapNode(labels[0].id).characters = 'Edited badge'
+  expect(texts()).toEqual(['Edited badge', 'Badge', 'Badge'])
+  expect(input).toEqual(asRead)
+
+  // In Figma the other two labels are written over as well, with the text they had already.
+  const before = { layers: layers(), faces: faces() }
+  api.wrapNode(badgeLabel.id).characters = 'Updated component'
+  graph.syncInstances(badgeId)
+  expect(texts()).toEqual(['Edited badge', 'Badge', 'Badge'])
+  expect({ layers: layers(), faces: faces() }).toEqual(before)
+  for (const [id] of before.layers) expect(graph.getNode(String(id))).toBeDefined()
+  for (const tag of tags)
+    for (const icon of ICONS_HIDDEN) expect(layer(inside(tag, icon)).visible).toBe(false)
+
   await initCodec()
-  graph.updateNode(materialized.root.id, { name: 'Gold input acceptance' })
-  const exported = await exportFigFile(graph)
-  const restored = await parseFigFile(exported.buffer as ArrayBuffer)
-  const restoredInput = [...restored.getAllNodes()].find(
-    (node) => node.type === 'INSTANCE' && node.name === 'Gold input acceptance'
-  )
-  if (!restoredInput) throw new Error('Missing restored input')
-  const restoredText: string[] = []
-  const collectText = (id: string): void => {
-    const node = restored.getNode(id)
-    if (node?.type === 'TEXT') restoredText.push(node.text)
-    for (const child of restored.getChildren(id)) collectText(child.id)
-  }
-  collectText(restoredInput.id)
-  expect(restoredText.filter((text) => text === 'Edited badge')).toHaveLength(1)
-  expect(restoredText.filter((text) => text === 'Badge')).toHaveLength(2)
-  expect(restoredText).not.toContain('Updated component')
-  const restoredByName = (id: string, name: string): string => {
-    const child = restored.getChildren(id).find((node) => node.name === name)
-    if (!child) throw new Error(`Missing restored ${name}`)
-    return child.id
-  }
-  const restoredFrame = restoredByName(restoredByName(restoredInput.id, '_input'), 'Input')
-  const restoredTags = restoredByName(restoredByName(restoredFrame, 'Content'), 'Tags')
-  const restoredBadges = restored.getChildren(restoredTags).filter((node) => node.name === 'Badge')
-  expect(restoredBadges).toHaveLength(3)
-  for (const badge of restoredBadges) {
-    const contentId = restoredByName(badge.id, '_badge-and-tag')
-    expect(restored.getNode(restoredByName(contentId, 'home'))?.visible).toBe(false)
-    expect(restored.getNode(restoredByName(contentId, 'chevron-right'))?.visible).toBe(false)
-  }
-
-  for (const node of content) {
-    expect(materialized.nodes.get(named(node, 'home'))?.visible).toBe(false)
-    expect(materialized.nodes.get(named(node, 'chevron-right'))?.visible).toBe(false)
-  }
+  graph.updateNode(placed.root.id, { name: 'Saved input' })
+  const reopened = await parseFigFile(bufferOf(await exportFigFile(graph)))
+  const within = (parent: SceneNode, name: string): SceneNode[] =>
+    reopened
+      .getChildren(parent.id)
+      .flatMap((child) => [...(child.name === name ? [child] : []), ...within(child, name)])
+  const saved = within(named(reopened, 'Saved input', 'INSTANCE'), '_badge-and-tag')
+  const savedTexts = saved.flatMap((tag) => within(tag, 'Placeholder').map(({ text }) => text))
+  expect(savedTexts.filter(Boolean)).toEqual(['Edited badge', 'Badge', 'Badge'])
+  for (const tag of saved)
+    for (const icon of ICONS_HIDDEN)
+      expect(within(tag, icon).map(({ visible }) => visible)).toEqual([false])
 })

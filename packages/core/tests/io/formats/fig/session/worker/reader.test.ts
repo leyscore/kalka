@@ -1,116 +1,111 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { SceneGraph } from '@kalka/scene-graph'
+import { bufferOf, draw } from '#core-tests/helpers/fig/file'
+import { add } from '#core-tests/helpers/sketch'
 
+import { createNodeReader, deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import type { FigSessionResponse } from '#core/kiwi/fig/session/protocol'
 
-test.each(['first-page', 'none'] as const)(
-  'session worker opens and populates with %s',
-  async (populate) => {
-    await initCodec()
-    const graph = new SceneGraph()
-    graph.interVersion = '3.19'
-    graph.createNode('TEXT', graph.getPages()[0].id, { text: 'First' })
-    graph.createNode('TEXT', graph.addPage('Second').id, { text: 'Second' })
-    const bytes = await exportFigFile(graph)
-    const worker = new Worker(import.meta.resolve('#core/kiwi/fig/session/worker'), {
-      type: 'module'
+type Response<Type extends FigSessionResponse['type']> = Extract<FigSessionResponse, { type: Type }>
+
+/** The app's side of the worker that reads a file, whose answers can be taken in any order. */
+class WorkerLine {
+  readonly #worker = new Worker(import.meta.resolve('#core/kiwi/fig/session/worker'), {
+    type: 'module'
+  })
+  readonly #channel = new MessageChannel()
+  #answers: FigSessionResponse[] = []
+  #arrived = Promise.withResolvers<void>()
+
+  constructor(buffer: ArrayBuffer, populate: 'first-page' | 'none') {
+    const { port1, port2 } = this.#channel
+    port1.onmessage = ({ data }) => {
+      this.#answers.push(data)
+      this.#arrived.resolve()
+      this.#arrived = Promise.withResolvers()
+    }
+    this.#worker.postMessage({ type: 'open', buffer, options: { populate }, port: port2 }, [port2])
+  }
+
+  send(request: Record<string, unknown>) {
+    this.#channel.port1.postMessage(request)
+  }
+
+  /** The answers of a type that came by now. */
+  taken<Type extends FigSessionResponse['type']>(type: Type): Response<Type>[] {
+    const isOne = (answer: FigSessionResponse): answer is Response<Type> => answer.type === type
+    const found = this.#answers.filter(isOne)
+    this.#answers = this.#answers.filter((answer) => !isOne(answer))
+    return found
+  }
+
+  /** The next answer of a type. One that never comes is the test's timeout to report. */
+  async next<Type extends FigSessionResponse['type']>(type: Type): Promise<Response<Type>> {
+    for (;;) {
+      const [first, ...others] = this.taken(type)
+      this.#answers.push(...others)
+      if (first) return first
+      await this.#arrived.promise
+    }
+  }
+
+  close() {
+    this.#channel.port1.close()
+    this.#worker.terminate()
+  }
+}
+
+test.each([
+  ['first-page', 1],
+  ['none', 0]
+] as const)(
+  'a worker opens a file with %s read, and reads the others when asked',
+  async (populate, layersRead) => {
+    const file = await draw((graph) => {
+      graph.interVersion = '3.19'
+      add(graph, 'TEXT', 'One', { text: 'First' })
+      add(graph, 'TEXT', 'Two', { text: 'Second' }, graph.addPage('Second'))
     })
-    const channel = new MessageChannel()
-    const messages: FigSessionResponse[] = []
-    let notify: (() => void) | undefined
-    channel.port1.onmessage = (event) => {
-      messages.push(event.data)
-      notify?.()
-    }
-    const wait = (type: string) =>
-      new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${type}`)), 10000)
-        notify = () => {
-          clearTimeout(timeout)
-          resolve()
-        }
-      })
-    const next = async (type: FigSessionResponse['type']): Promise<FigSessionResponse> => {
-      for (;;) {
-        const index = messages.findIndex((message) => message.type === type)
-        if (index !== -1) return messages.splice(index, 1)[0]
-        await wait(type)
-      }
-    }
+    const line = new WorkerLine(bufferOf(file), populate)
+    const readPage = (requestId: string, pageId: string) =>
+      line.send({ type: 'populate', requestId, baseRevision: 0, pageId })
     try {
-      worker.postMessage(
-        {
-          type: 'open',
-          buffer: bytes.slice().buffer,
-          options: { populate },
-          port: channel.port2
-        },
-        [channel.port2]
-      )
-      expect((await next('page-manifest')).type).toBe('page-manifest')
-      const opened = await next('graph')
-      if (opened.type !== 'graph' || !opened.graph) throw new Error('Missing worker graph')
-      const { createNodeReader, deserializeSceneGraph } =
-        await import('#core/kiwi/fig/parse/transfer')
-      // The layers came ahead of the graph, in parts.
+      await line.next('page-manifest')
+      const { graph: sent } = await line.next('graph')
+      if (!sent) throw new Error('No document was sent')
+      // Its layers were sent ahead of it, in parts.
+      expect(sent.nodes).toHaveLength(0)
       const layers = createNodeReader()
-      for (const message of messages.splice(0))
-        if (message.type === 'graph-nodes') layers.read(message.nodes)
-        else messages.push(message)
-      const { nodes: sentNodes } = opened.graph
-      expect(sentNodes).toHaveLength(0)
-      const received = deserializeSceneGraph(opened.graph, layers)
-      // The document's Inter comes across with it.
-      expect(received.interVersion).toBe('3.19')
-      expect(received.getChildren(received.getPages()[0].id)).toHaveLength(
-        populate === 'none' ? 0 : 1
-      )
-      channel.port1.postMessage({ type: 'original-archive', requestId: 'archive' })
-      const archive = await next('original-archive-result')
-      if (archive.type !== 'original-archive-result') throw new Error('Missing archive response')
-      expect(archive.bytes).toEqual(bytes)
-      channel.port1.postMessage({
-        type: 'populate',
-        requestId: 'bad-page',
-        baseRevision: 0,
-        pageId: 'missing'
+      for (const { nodes } of line.taken('graph-nodes')) layers.read(nodes)
+      const graph = deserializeSceneGraph(sent, layers)
+      const [first, second] = graph.getPages()
+      expect(graph.interVersion).toBe('3.19')
+      expect(graph.getChildren(first.id)).toHaveLength(layersRead)
+
+      line.send({ type: 'original-archive', requestId: 'archive' })
+      expect((await line.next('original-archive-result')).bytes).toEqual(file)
+
+      readPage('unknown', 'missing')
+      expect(await line.next('population-error')).toMatchObject({
+        requestId: 'unknown',
+        error: expect.stringContaining('Unknown graph page')
       })
-      const failure = await next('population-error')
-      if (failure.type !== 'population-error') throw new Error('Missing population error')
-      expect(failure.requestId).toBe('bad-page')
-      expect(failure.error).toContain('Unknown graph page')
-      const page = received.getPages()[1]
-      channel.port1.postMessage({
-        type: 'populate',
-        requestId: 'page-2',
-        baseRevision: 0,
-        pageId: page.id
-      })
-      const result = await next('population-result')
-      expect(result.type).toBe('population-result')
-      if (result.type === 'population-result')
-        expect(result.delta.created.some(([, fields]) => fields.text === 'Second')).toBe(true)
+
+      readPage('second', second.id)
+      const { delta } = await line.next('population-result')
+      expect(delta.created.map(([, { text }]) => text)).toContain('Second')
+
       if (populate === 'first-page') {
-        // Every page is loaded now, so the worker let go of its reader.
-        channel.port1.postMessage({
-          type: 'populate',
-          requestId: 'after-all',
-          baseRevision: 0,
-          pageId: page.id
-        })
-        const retired = await next('population-error')
-        if (retired.type !== 'population-error') throw new Error('Missing population error')
-        expect(retired.error).toContain('no retained reader')
+        // That was the last page, so the worker let go of the file.
+        readPage('again', second.id)
+        const { error } = await line.next('population-error')
+        expect(error).toContain('no retained reader')
       }
-      channel.port1.postMessage({ type: 'dispose' })
-      await next('disposed')
+      line.send({ type: 'dispose' })
+      await line.next('disposed')
     } finally {
-      channel.port1.close()
-      worker.terminate()
+      line.close()
     }
   },
-  20000
+  20_000
 )
