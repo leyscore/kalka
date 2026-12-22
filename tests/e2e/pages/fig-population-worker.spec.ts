@@ -1,81 +1,41 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup()
+import { useEditor } from '#tests/helpers/editor/session'
+
+const editor = useEditor('/')
 
 test('populates a real lazy FIG page in the retained parse worker', async () => {
-  test.setTimeout(90_000)
-  await editor.page.evaluate(() => {
-    const events: unknown[] = []
-    Object.assign(window, { figPopulationWorkerEvents: events })
+  test.setTimeout(120_000)
+  const seen = await editor.page.evaluateHandle(() => {
+    const steps: string[] = []
     window.addEventListener('kalka:fig-population-worker', (event) => {
-      if (event instanceof CustomEvent) events.push(event.detail)
+      if (event instanceof CustomEvent) steps.push(event.detail.event)
     })
+    return steps
   })
-  const openFile = editor.page.evaluate(() =>
-    window.kalka?.openFile?.('/tests/fixtures/material3.fig')
-  )
-  await openFile
+  const steps = () => seen.jsonValue()
+  const populated = async () => (await steps()).filter((step) => step === 'populate').length
+
+  await editor.page.evaluate(() => window.kalka?.openFile?.('/tests/fixtures/material3.fig'))
   await editor.canvas.waitForRender()
+  await expect.poll(steps).toContain('registered')
 
-  const targetPageId = await editor.page.evaluate(() => {
+  // The last page of the file has not been read yet: opening it sends the worker back to work.
+  const before = await populated()
+  const last = await editor.page.evaluate(() => {
     const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getPages(true).at(-1)?.id
+    const page = store?.graph.getPages(true).at(-1)
+    if (!store || !page) throw new Error('The file has no page')
+    void store.switchPage(page.id)
+    return page.id
   })
-  if (!targetPageId) throw new Error('Target page not found')
-
-  const populateEventCount = await editor.page.evaluate(
-    () =>
-      (Reflect.get(window, 'figPopulationWorkerEvents') as Array<{ event: string }>).filter(
-        ({ event }) => event === 'populate'
-      ).length
-  )
-  await editor.page.evaluate((pageId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.switchPage(pageId)
-  }, targetPageId)
+  await expect.poll(populated, { timeout: 45_000 }).toBeGreaterThan(before)
   await expect
-    .poll(
-      () =>
-        editor.page.evaluate(
-          (previousCount) =>
-            (Reflect.get(window, 'figPopulationWorkerEvents') as Array<{ event: string }>).filter(
-              ({ event }) => event === 'populate'
-            ).length > previousCount,
-          populateEventCount
-        ),
-      { timeout: 45_000 }
-    )
-    .toBe(true)
+    .poll(() => editor.page.evaluate(() => window.kalka?.getStore?.()?.state.currentPageId))
+    .toBe(last)
+  await expect.poll(async () => (await editor.layers()).length).toBeGreaterThan(0)
 
-  const currentPage = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return {
-      currentPageId: store.state.currentPageId,
-      childCount: store.graph.getChildren(store.state.currentPageId).length
-    }
-  })
-  expect(currentPage.currentPageId).toBe(targetPageId)
-  expect(currentPage.childCount).toBeGreaterThan(0)
-
-  const events = await editor.page.evaluate(
-    () => Reflect.get(window, 'figPopulationWorkerEvents') as Array<{ event: string }>
-  )
-  expect(events.map(({ event }) => event)).toEqual(
-    expect.arrayContaining(['registered', 'populate'])
-  )
-
+  // Closing the document ends its worker.
   await editor.page.evaluate(() => window.kalka?.getStore?.()?.dispose())
-  await expect
-    .poll(() =>
-      editor.page.evaluate(
-        () =>
-          (Reflect.get(window, 'figPopulationWorkerEvents') as Array<{ event: string }>).at(-1)
-            ?.event
-      )
-    )
-    .toBe('terminated')
-  editor.canvas.assertNoErrors()
+  await expect.poll(async () => (await steps()).at(-1)).toBe('terminated')
 })

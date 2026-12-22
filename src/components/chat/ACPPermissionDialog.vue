@@ -5,42 +5,21 @@ import {
   AlertDialogDescription,
   AlertDialogTitle
 } from 'reka-ui'
-import { computed } from 'vue'
 
 import { acpPermissionOptionTestId, useAIMessages, vTestId } from '@kalka/vue'
 
-import {
-  currentPermission,
-  rejectCurrentPermission,
-  respondToPermission
-} from '@/app/ai/acp/permission'
+import { rejectCurrentPermission, respondToPermission } from '@/app/ai/acp/permission'
 import { AppAlertDialogRoot } from '@/components/ui/dialog'
 import { slotClasses } from '@/components/ui/styles'
 import { chatPermissionTheme } from '@/theme/chat/permission'
+
+import { usePermissionRequest } from './usePermissionRequest'
 
 /** An agent asks before it runs a tool, with the answers it accepts. Leaving it says no. */
 const t = useAIMessages()
 const classes = slotClasses(chatPermissionTheme())
 
-const request = computed(() => currentPermission.value?.request)
-const tool = computed(() => request.value?.toolCall.title ?? t.value.unknownTool)
-const answers = computed(() => {
-  const offered = request.value?.options ?? []
-  return {
-    allow: offered.filter(({ kind }) => kind.startsWith('allow')),
-    reject: offered.filter(({ kind }) => kind.startsWith('reject'))
-  }
-})
-/** What the tool would run with; an input that cannot be written as JSON shows as text. */
-const input = computed(() => {
-  const raw = request.value?.toolCall.rawInput
-  if (!raw) return ''
-  try {
-    return JSON.stringify(raw, null, 2)
-  } catch {
-    return String(raw)
-  }
-})
+const { request, tool, answers, input } = usePermissionRequest()
 </script>
 
 <template>

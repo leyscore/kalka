@@ -1,6 +1,6 @@
 import { ref, watch, type Ref } from 'vue'
 
-import { libraryAssetKeyForComponent } from '@kalka/core/library'
+import { libraryAssetForComponent } from '@kalka/core/library'
 import type { SceneNode } from '@kalka/scene-graph'
 
 import type { EditorStore } from '@/app/editor/session'
@@ -24,14 +24,12 @@ export function useInstanceUpdate(
       available.value = false
       return
     }
-    const component = editor.graph.getNode(instance.componentId)
-    const identity = component?.librarySource?.identity
-    const assetKey = component ? libraryAssetKeyForComponent(editor.graph, component.id) : null
+    const identity = libraryAssetForComponent(editor.graph, instance.componentId)
     const summary = identity
       ? service.summaries.value.find((item) => item.libraryId === identity.libraryId)
       : null
     if (request === requestId) {
-      available.value = !!assetKey && !!summary && summary.latestRevisionId !== identity?.revisionId
+      available.value = !!summary && summary.latestRevisionId !== identity?.revisionId
     }
   }
 

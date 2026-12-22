@@ -2,7 +2,7 @@ import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostic
 import { writeKalkaFolderFiles } from '@/app/document/io/kalka-folder'
 import type { DocumentPayload } from '@/app/document/io/types'
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
-import { persistStorageCanvasLocally } from '@/app/storage/sync/persist'
+import { saveForUpload } from '@/app/storage/sync'
 import { isTauri } from '@/app/tauri/env'
 
 type WriteDocumentState = { documentName: string }
@@ -80,11 +80,11 @@ export function createDocumentWriter({
         return await finishWrite(version, target)
       }
       if (storage) {
-        await persistStorageCanvasLocally({
+        await saveForUpload({
           providerId: storage.providerId,
-          canvasId: storage.documentId,
+          id: storage.documentId,
           name: state.documentName || 'Untitled',
-          figBytes: data
+          file: data
         })
         return await finishWrite(version, target)
       }

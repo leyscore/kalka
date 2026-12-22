@@ -7,7 +7,7 @@ import {
   activeStorageProviderID,
   readStoragePreferences,
   storagePreferencesComplete,
-  storageProviderRegistry,
+  storageProvider,
   type StorageDocument
 } from '@/app/integrations/storage'
 import { errorFacts } from '@/app/runtime/error'
@@ -28,8 +28,8 @@ const KNOWN_HOSTS = [
 export function useStorageFiles() {
   const { storage } = useI18n()
   const configured = ref(storagePreferencesComplete(activeStorageProviderID.value))
-  const source = createStorageWorkspaceSource((snapshot) => {
-    configured.value = snapshot.configured
+  const source = createStorageWorkspaceSource((found) => {
+    configured.value = found
   })
   const workspace = useDocumentWorkspace<StorageDocument>({
     source,
@@ -43,7 +43,7 @@ export function useStorageFiles() {
     const hostname = parseDocumentURL(endpoint)?.hostname ?? ''
     const known = KNOWN_HOSTS.find(({ host }) => host.test(hostname))
     return {
-      label: known ? storage.value[known.label] : storageProviderRegistry.get(provider).label,
+      label: known ? storage.value[known.label] : storageProvider(provider).label,
       bucket: bucket.trim()
     }
   })
