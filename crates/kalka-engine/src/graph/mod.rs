@@ -5,14 +5,18 @@
 //! tree (parent and children) and the numbers read most (place, size, rotation, opacity) sit in
 //! columns, one entry per slot. Every other field is a value in the compact form of `value`,
 //! kept per layer in one buffer and left out while it equals the field's default, so a layer
-//! costs about what it says rather than what every field would.
+//! costs about what it says rather than what every field would. The longer values are kept once
+//! for all the layers that hold them (`shared`).
 
 mod batch;
+mod shared;
 pub mod value;
 
 use std::collections::HashMap;
 
 use crate::names::{NameHash, RecentNames};
+use shared::TextSearch;
+pub use shared::{Own, SharedValues};
 
 /// No slot: a layer without a parent, or an id the store does not hold.
 pub const NONE: u32 = u32::MAX;
@@ -101,6 +105,8 @@ pub struct Store {
     setters: Vec<Vec<u64>>,
     /// By key, the value a layer has when its buffer leaves the field out.
     defaults: Vec<Option<Box<[u8]>>>,
+    /// The values the buffers and defaults name rather than hold.
+    shared: SharedValues,
 }
 
 impl Store {
@@ -120,6 +126,7 @@ impl Store {
             fields: Vec::new(),
             setters: Vec::new(),
             defaults: Vec::new(),
+            shared: SharedValues::default(),
         }
     }
 
@@ -145,8 +152,20 @@ impl Store {
         if self.defaults.len() <= index {
             self.defaults.resize_with(index + 1, || None);
         }
-        self.defaults[index] = Some(value.into());
+        let kept = self.kept(value)?;
+        if let Some(old) = self.defaults[index].replace(kept.into()) {
+            self.shared.release(&old);
+        }
         Ok(())
+    }
+
+    /// A value from outside as the store keeps it.
+    fn kept(&mut self, value: &[u8]) -> Result<Vec<u8>, String> {
+        let mut kept = Vec::with_capacity(value.len().min(64));
+        match self.shared.keep(value, 0, &Own, &mut kept) {
+            Some(end) if end == value.len() => Ok(kept),
+            _ => Err("The field's value is not a value".into()),
+        }
     }
 
     fn default_of(&self, key: u32) -> Option<&[u8]> {
@@ -222,8 +241,10 @@ impl Store {
         if let Some(id) = self.ids[index].take() {
             self.by_id.remove(&id);
         }
-        for entry in Entries::of(&std::mem::take(&mut self.fields[index])) {
+        let buffer = std::mem::take(&mut self.fields[index]);
+        for entry in Entries::of(&buffer) {
             Self::mark(&mut self.setters, entry.key, index, false);
+            self.shared.release(&buffer[entry.value..entry.end]);
         }
         self.free.push(slot);
         Ok(())
@@ -269,12 +290,12 @@ impl Store {
         }
         let buffer = &self.fields[index];
         if let Ok(entry) = Self::locate(buffer, key) {
-            out.extend_from_slice(&buffer[entry.value..entry.end]);
+            self.shared.write(&buffer[entry.value..entry.end], out);
             return Ok(true);
         }
         match self.default_of(key) {
             Some(default) => {
-                out.extend_from_slice(default);
+                self.shared.write(default, out);
                 Ok(true)
             }
             None => Ok(false),
@@ -290,9 +311,9 @@ impl Store {
             if let Some(column) = self.number_column(key) {
                 value::write_number(out, self.numbers[column][index]);
             } else if let Ok(entry) = Self::locate(buffer, key) {
-                out.extend_from_slice(&buffer[entry.value..entry.end]);
+                self.shared.write(&buffer[entry.value..entry.end], out);
             } else if let Some(default) = self.default_of(key) {
-                out.extend_from_slice(default);
+                self.shared.write(default, out);
             } else {
                 out.push(value::UNSET);
             }
@@ -312,23 +333,21 @@ impl Store {
         slots.retain(|&slot| {
             let buffer = &self.fields[slot as usize];
             Self::locate(buffer, key).is_ok_and(|entry| {
-                value::string_bytes(&buffer[entry.value..entry.end])
+                value::string_bytes(self.shared.resolve(&buffer[entry.value..entry.end]))
                     .is_some_and(|text| text.starts_with(prefix.as_bytes()))
             })
         });
         slots
     }
 
-    /// The layers, in slot order, with the text `text` somewhere in field `key`, at any depth. A
-    /// layer whose other bytes there happen to spell it is among them.
+    /// The layers, in slot order, with the text `text` somewhere in field `key`, at any depth.
     pub fn slots_holding(&self, key: u32, text: &str) -> Vec<u32> {
-        let mut sought = Vec::new();
-        value::write_string(&mut sought, text);
+        let mut search = TextSearch::new(&self.shared, text);
         let mut slots = self.slots_setting(&[key]);
         slots.retain(|&slot| {
             let buffer = &self.fields[slot as usize];
             Self::locate(buffer, key)
-                .is_ok_and(|entry| holds(&buffer[entry.value..entry.end], &sought))
+                .is_ok_and(|entry| search.is_in(&buffer[entry.value..entry.end]))
         });
         slots
     }
@@ -380,14 +399,24 @@ impl Store {
     }
 
     /// The layers, in slot order, whose field `key` is set to one of `values`.
-    pub fn slots_equal(&self, key: u32, values: &[&[u8]]) -> Vec<u32> {
+    pub fn slots_equal(&mut self, key: u32, values: &[&[u8]]) -> Result<Vec<u32>, String> {
+        let values = values
+            .iter()
+            .map(|value| self.kept(value))
+            .collect::<Result<Vec<_>, _>>()?;
         let mut slots = self.slots_setting(&[key]);
         slots.retain(|&slot| {
             let buffer = &self.fields[slot as usize];
-            Self::locate(buffer, key)
-                .is_ok_and(|entry| values.contains(&&buffer[entry.value..entry.end]))
+            Self::locate(buffer, key).is_ok_and(|entry| {
+                values
+                    .iter()
+                    .any(|it| **it == buffer[entry.value..entry.end])
+            })
         });
-        slots
+        for value in &values {
+            self.shared.release(value);
+        }
+        Ok(slots)
     }
 
     /// Sets a field. A value equal to the field's default is not kept, so reading it gives the
@@ -403,22 +432,23 @@ impl Store {
             self.numbers[column][index] = number;
             return Ok(());
         }
-        let is_default = self.default_of(key) == Some(bytes);
-        let buffer = &mut self.fields[index];
-        match Self::locate(buffer, key) {
-            Ok(entry) if is_default => {
-                buffer.drain(entry.start..entry.end);
-                Self::mark(&mut self.setters, key, index, false);
-            }
-            Ok(entry) => {
-                buffer.splice(entry.start..entry.end, written_entry(key, bytes));
-            }
-            Err(at) if !is_default => {
-                buffer.splice(at..at, written_entry(key, bytes));
-                Self::mark(&mut self.setters, key, index, true);
-            }
-            Err(_) => {}
+        let kept = self.kept(bytes)?;
+        if self.default_of(key) == Some(&kept) {
+            self.shared.release(&kept);
+            return self.clear(slot, key);
         }
+        let buffer = &mut self.fields[index];
+        let place = match Self::locate(buffer, key) {
+            Ok(entry) => {
+                self.shared.release(&buffer[entry.value..entry.end]);
+                entry.start..entry.end
+            }
+            Err(at) => {
+                Self::mark(&mut self.setters, key, index, true);
+                at..at
+            }
+        };
+        buffer.splice(place, written_entry(key, &kept));
         Ok(())
     }
 
@@ -441,33 +471,38 @@ impl Store {
         let current: Vec<_> = Entries::of(&old)
             .map(|entry| (entry.key, &old[entry.value..entry.end]))
             .collect();
-        let mut buffer = Vec::with_capacity(old.len() + bytes.len());
+        let mut buffer = Vec::with_capacity(old.len());
         let (mut a, mut b) = (0, 0);
         while a < current.len() || b < changes.len() {
             let take_change =
                 b < changes.len() && (a >= current.len() || changes[b].0 <= current[a].0);
-            let (key, value) = if take_change {
-                let mut last = b;
-                while last + 1 < changes.len() && changes[last + 1].0 == changes[b].0 {
-                    last += 1;
-                }
-                if a < current.len() && current[a].0 == changes[b].0 {
-                    a += 1;
-                }
-                b = last + 1;
-                changes[last]
-            } else {
-                a += 1;
-                current[a - 1]
-            };
-            let is_default = self.default_of(key) == Some(value);
-            let kept = self.number_column(key).is_none() && !is_default;
-            if kept {
+            if !take_change {
+                let (key, value) = current[a];
                 write_entry(&mut buffer, key, value);
+                a += 1;
+                continue;
             }
-            if take_change {
-                Self::mark(&mut self.setters, key, index, kept);
+            while b + 1 < changes.len() && changes[b + 1].0 == changes[b].0 {
+                b += 1;
             }
+            let (key, value) = changes[b];
+            b += 1;
+            if a < current.len() && current[a].0 == key {
+                self.shared.release(current[a].1);
+                a += 1;
+            }
+            if self.number_column(key).is_some() {
+                continue;
+            }
+            // Looked at whole by `given_entries`, so it is a value.
+            let kept = self.kept(value)?;
+            let is_default = self.default_of(key) == Some(&kept);
+            if is_default {
+                self.shared.release(&kept);
+            } else {
+                write_entry(&mut buffer, key, &kept);
+            }
+            Self::mark(&mut self.setters, key, index, !is_default);
         }
         self.fields[index] = buffer;
         for (column, number) in numbers {
@@ -481,6 +516,7 @@ impl Store {
         let index = self.live(slot)?;
         let buffer = &mut self.fields[index];
         if let Ok(entry) = Self::locate(buffer, key) {
+            self.shared.release(&buffer[entry.value..entry.end]);
             buffer.drain(entry.start..entry.end);
             Self::mark(&mut self.setters, key, index, false);
         }
@@ -493,7 +529,7 @@ impl Store {
         let mut out = Vec::with_capacity(buffer.len());
         for entry in Entries::of(buffer) {
             value::write_varint(&mut out, u64::from(entry.key));
-            out.extend_from_slice(&buffer[entry.value..entry.end]);
+            self.shared.write(&buffer[entry.value..entry.end], &mut out);
         }
         Ok(out)
     }
@@ -549,7 +585,7 @@ impl Store {
         let children: usize = self.children.iter().map(|list| list.len() * 4).sum();
         let fields: usize = self.fields.iter().map(Vec::len).sum();
         let setters: usize = self.setters.iter().map(|bits| bits.len() * 8).sum();
-        self.ids.len() * per_slot + ids + children + fields + setters
+        self.ids.len() * per_slot + ids + children + fields + setters + self.shared.byte_size()
     }
 }
 
@@ -559,18 +595,6 @@ struct Entry {
     start: usize,
     value: usize,
     end: usize,
-}
-
-/// Whether `sought`, a text as `value` writes it, is somewhere in `bytes`. Its tag and length
-/// rule nearly every place out, which is far faster than comparing the whole at each.
-fn holds(bytes: &[u8], sought: &[u8]) -> bool {
-    let &[tag, length, ..] = sought else {
-        return false;
-    };
-    bytes
-        .windows(2)
-        .enumerate()
-        .any(|(at, pair)| pair == [tag, length] && bytes[at..].starts_with(sought))
 }
 
 /// The fields of a layer's buffer, which the store wrote, in key order.
@@ -691,7 +715,7 @@ mod tests {
         }
         store.set(frame, name, &string("TEXT")).unwrap();
         store.set(text, shader, &[TRUE]).unwrap();
-        let equal = |key, values: &[&[u8]]| store.slots_equal(key, values);
+        let mut equal = |key, values: &[&[u8]]| store.slots_equal(key, values).unwrap();
         assert_eq!(
             equal(kind, &[&string("TEXT"), &string("CANVAS")]),
             [page, text]
