@@ -14,7 +14,7 @@ import { decodeLatest, decodeRevision, encodeLatest, encodeRevision } from './re
 
 const ROOT = 'kalka/libraries/'
 const LATEST_FILE = '/manifest.json'
-const JSON_TYPE = 'application/json'
+const jsonFile = (bytes: Uint8Array) => ({ bytes, contentType: 'application/json' })
 
 const latestPath = (libraryId: string) => `${ROOT}${libraryId}${LATEST_FILE}`
 const revisionPath = (libraryId: string, revisionId: string) =>
@@ -54,10 +54,9 @@ export class StorageLibraryCatalog implements LibraryCatalog {
 
   async publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision> {
     const path = latestPath(input.libraryId)
-    const { bytes, etag } = (await this.#files.getObjectValue?.(path)) ?? {
-      bytes: await this.#files.getObject(path),
-      etag: null
-    }
+    const { bytes = null, etag = null } = this.#files.getRevision
+      ? ((await this.#files.getRevision(path)) ?? {})
+      : { bytes: await this.#files.getObject(path) }
     refuseStale(input, bytes && decodeLatest(bytes))
     if (bytes && !etag)
       throw new Error('Storage provider does not support conditional library publication')
@@ -68,11 +67,10 @@ export class StorageLibraryCatalog implements LibraryCatalog {
     const { libraryId, revisionId } = revision.manifest
     await this.#files.putObject(
       revisionPath(libraryId, revisionId),
-      encodeRevision(revision),
-      JSON_TYPE
+      jsonFile(encodeRevision(revision))
     )
     const unchanged = etag ? { ifMatch: etag } : { ifNoneMatch: '*' as const }
-    await this.#files.putObject(path, encodeLatest(summaryOf(revision)), JSON_TYPE, unchanged)
+    await this.#files.putObject(path, jsonFile(encodeLatest(summaryOf(revision))), unchanged)
     return revision
   }
 

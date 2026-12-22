@@ -9,7 +9,9 @@ import {
 } from '@kalka/core/editor'
 import type { FigmaAPI } from '@kalka/core/figma-api'
 import {
+  finishesScreen,
   registerComponentCatalog,
+  showFinishedScreen,
   isAtomicTool,
   toolChangesDocument,
   toolsToAI,
@@ -186,7 +188,8 @@ export function createAITools(
     // Another agent is building the frame this call edits: it waits or works elsewhere.
     const held = edits ? frameHeldError(args) : null
     if (held) return held
-    // A step's calls may run concurrently; whole-page snapshots must not interleave.
+    // Models may call several tools at once. Each edit is compared with a snapshot of the page, so
+    // they go one after another.
     const release = await myTurnToEdit()
     // Stopped while waiting for its turn: the reply is over, so nothing more is edited.
     if (!run.active) {
@@ -209,7 +212,7 @@ export function createAITools(
       hold?.stop()
       recordEdit(run, call, finishChange(), { undoBefore, previewed })
       try {
-        // `switch_page` moves the run, and the user's view with it.
+        // When the tool changed page, later calls and the person's view go to the new one.
         if (figma.currentPageId !== pageId) {
           await moveRunToPage(store, run, figma.currentPageId, lane)
         }
@@ -218,6 +221,15 @@ export function createAITools(
         run.endTool()
       }
     }
+  }
+
+  /** A write that ends the screen shows it in its result, and lets go of the layers. */
+  async function finishScreen({ def, figma, args }: AgentCall, result: unknown): Promise<unknown> {
+    if (!finishesScreen(def, args, result)) return result
+    await attachCanvasKit(store, figma)
+    const screen = await showFinishedScreen(figma, result)
+    finishRunWork(store, null, lane)
+    return screen?.result ?? result
   }
 
   /** What a call works through: the page its run is on, and how that page was before the run. */
@@ -237,8 +249,9 @@ export function createAITools(
       executeTool: async (def, figma, args, { toolCallId }) => {
         try {
           if (def.requiresCanvasKit !== false) await attachCanvasKit(store, figma)
+          const call = { def, figma, args, toolCallId }
           return withUndoNote(
-            await execute({ def, figma, args, toolCallId }),
+            await finishScreen(call, await execute(call)),
             takeRunUndoNote(store, currentRun(store, lane))
           )
         } finally {

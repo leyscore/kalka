@@ -1,221 +1,45 @@
 # @kalka/dom-css
 
-DOM and CSS projection utilities for Kalka.
-
-This package is the compatibility layer between Kalka's scene graph and DOM-shaped design documents. It is intentionally separate from `@kalka/core` so browser/CSS parser integrations can evolve without adding DOM dependencies to the renderer and editor core.
-
-## Installation
+Turns [Kalka](https://kalka.design) layers into HTML, CSS, Tailwind, React, Vue and Storybook, and HTML, JSX and Tailwind into layers. The app uses it to export, to import a page, and to show working controls in preview.
 
 ```sh
-bun add @kalka/dom-css @kalka/core
+bun add @kalka/dom-css @kalka/scene-graph
 ```
 
-`@kalka/core` is a peer dependency because `@kalka/dom-css` projects to and from Kalka scene graphs. Consumers that only parse/serialize DesignDOM still need the peer installed for the package entrypoint.
-
-## Package-local checks
-
-This package can be validated independently from the app shell:
-
-```sh
-cd packages/dom-css
-bun run test
-bun run typecheck
-bun run check
-```
-
-Package scripts:
-
-- `bun run test` — package-local Bun tests for runtime, conversion, and Tailwind APIs
-- `bun run typecheck` — type-checks `src`, tests, and package scripts
-- `bun run build` — builds the distributable `dist` entrypoint
-- `bun run smoke:dist` — imports the built `dist` bundle and exercises the public API
-- `bun run check` — runs typecheck, tests, build, and dist smoke in sequence
-
-The repository also keeps integration/oracle coverage under `tests/engine/dom-css` and `tests/e2e/dom-css`. The package-local suite focuses on the library's public API, while the repo-level E2E suite verifies browser `getComputedStyle()` parity through Playwright.
-
-## Runtime model
-
-Use the browser runtime as the high-fidelity source of truth whenever a DOM is available. It uses native parsing and `getComputedStyle()` inside an isolated sandbox. Prefer `sandbox: 'iframe'` for production-style conversion because it isolates authored CSS from host-page styles:
-
-```ts
-import { createBrowserCSSRuntime } from '@kalka/dom-css'
-
-const runtime = createBrowserCSSRuntime({ sandbox: 'iframe' })
-const document = runtime.parseHTML('<article class="card">Kalka</article>')
-const styled = await runtime.computeStyles(document, '.card { width: calc(10rem + 16px); }')
-```
-
-The headless runtime is useful for Bun/Node tests, CLI flows, and fast approximate conversion. It supports common selectors, inheritance, shorthands, CSSOM grouping rules, and simple variable/calc values, but it is not a browser replacement. Do not use it as an oracle for browser-only CSS behavior such as layout-dependent computed values, full custom-property fallback behavior, modern color serialization, or UA defaults. Do not expand headless CSS parsing with ad hoc regex/string parsers; add a maintained parser/runtime dependency or use the browser runtime instead.
-
-```ts
-import { createHeadlessCSSRuntime } from '@kalka/dom-css'
-
-const runtime = createHeadlessCSSRuntime()
-```
-
-## HTML/CSS to scene graph
-
-The convenience helpers run the full pipeline:
+## HTML to layers
 
 ```ts
 import { htmlToSceneGraph } from '@kalka/dom-css'
 
-const graph = await htmlToSceneGraph(
-  '<article class="card"><h1>Kalka</h1></article>',
-  {
-    cssText: '.card { display: flex; gap: 12px; width: 320px; padding: 24px; }'
-  }
-)
+const graph = await htmlToSceneGraph('<p class="note">Back at noon</p>', {
+  cssText: '.note { display: flex; width: 240px; padding: 12px }'
+})
 ```
 
-For DesignDOM output without creating a scene graph, use `htmlToDesignDocument()`.
+What reads the CSS depends on where this runs. On a page it is the browser, inside a frame that the styles of your app do not reach, so everything the browser knows works. In Bun or Node it is a small reader of our own: it knows common selectors, inheritance, shorthands, variables and simple `calc()`, and it measures nothing. For a page that comes from elsewhere, use a browser.
 
-## JSX/DOM authoring
+To decide yourself, pass a `runtime` made with `createBrowserCSSRuntime()` or `createHeadlessCSSRuntime()`. On a page, import from `@kalka/dom-css/browser`, whose functions start with `browser` and leave the reader for Node out of your bundle. `htmlToDesignDocument` stops halfway, at elements with their styles worked out.
 
-Use the package as a JSX import source when you want DOM-shaped authoring that still flows through DesignDOM, CSSOM, and SceneGraph conversion:
+## Tailwind
 
-```tsx
-/** @jsxImportSource @kalka/dom-css */
-import { createBrowserCSSRuntime, jsxToSceneGraph } from '@kalka/dom-css'
-
-const graph = await jsxToSceneGraph(
-  <article class="card">
-    <h1>Kalka</h1>
-  </article>,
-  {
-    cssText: '.card { display: flex; width: 320px; padding: 24px; }',
-    runtime: createBrowserCSSRuntime({ sandbox: 'iframe' })
-  }
-)
-```
-
-The JSX runtime preserves `class`, attributes, inline `style`, text, fragments, and simple function components as DesignDOM. Class semantics still come from generated or authored CSS passed to a CSS runtime; the JSX layer does not interpret Tailwind or CSS utility names directly.
-
-When running in a browser, use the browser-first helpers so native `getComputedStyle()` is used automatically. Import them from `@kalka/dom-css/browser` so browser bundles do not load headless-only CSSOM dependencies:
-
-```tsx
-/** @jsxImportSource @kalka/dom-css */
-import { browserJSXToSceneGraph } from '@kalka/dom-css/browser'
-
-const graph = await browserJSXToSceneGraph(
-  <article class="card">
-    <h1>Kalka</h1>
-  </article>,
-  {
-    cssText: '.card { display: flex; width: 320px; padding: 24px; }',
-    sandbox: 'iframe'
-  }
-)
-```
-
-Use `browserJSXToDesignDocument()` / `browserJSXToSceneGraph()` for authored CSS. Use `browserTailwindJSXToDesignDocument()` / `browserTailwindJSXToSceneGraph()` only when Tailwind utilities should be compiled at runtime by the host app. Browser Tailwind compilation needs the host bundler to provide Tailwind source CSS or stylesheet loading; see the Tailwind recipes below.
-
-## Tailwind pipeline
-
-Tailwind classes flow through Tailwind's own compiler, then through the CSS runtime. Prefer the browser helpers when a document is available so custom properties, `calc()`, modern colors, and browser-default behavior come from native `getComputedStyle()`.
-
-### Browser recipe: precompiled Tailwind CSS
-
-The most portable browser path is to compile Tailwind CSS in the host app, then pass the resulting CSS as normal `cssText`:
+Every import takes `tailwind`, with the classes to compile. Tailwind itself runs on them, and what it writes comes before `cssText`:
 
 ```ts
-import { browserHTMLToSceneGraph } from '@kalka/dom-css/browser'
-
-import tailwindCSS from './generated-tailwind.css?raw'
-
-const graph = await browserHTMLToSceneGraph(
-  '<article class="flex w-80 rounded-xl bg-white p-6">Kalka</article>',
-  {
-    cssText: tailwindCSS,
-    sandbox: 'iframe'
-  }
-)
+const graph = await htmlToSceneGraph('<p class="w-60 p-3">Back at noon</p>', {
+  tailwind: { classes: ['w-60', 'p-3'] }
+})
 ```
 
-This also works with JSX:
+In Bun and Node it finds the installed `tailwindcss`. A browser has no files to look in, so there either add `css` and a `loadStylesheet` that fetches what it imports, or compile the stylesheet when you build your app and give it as `cssText`.
 
-```tsx
-/** @jsxImportSource @kalka/dom-css */
-import { browserJSXToSceneGraph } from '@kalka/dom-css/browser'
+## JSX
 
-import tailwindCSS from './generated-tailwind.css?raw'
+Set `@jsxImportSource @kalka/dom-css` and write elements with `class` and `style`; `jsxToSceneGraph` takes them where `htmlToSceneGraph` takes a string. Components are functions, called once. There is no state.
 
-const graph = await browserJSXToSceneGraph(
-  <article class="flex w-80 rounded-xl bg-white p-6">Kalka</article>,
-  {
-    cssText: tailwindCSS,
-    sandbox: 'iframe'
-  }
-)
-```
+## Layers to code
 
-### Browser recipe: runtime Tailwind compilation with supplied CSS
+`@kalka/dom-css/export` has the way back: a page or a fragment of HTML, components for React and Vue, and stories. The [export page](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/cli/exporting.md) shows what each gives, through the command line that calls them.
 
-If the app wants to compile utility candidates at runtime, provide Tailwind source CSS yourself. Do not rely on the default Node-oriented stylesheet loader in browser bundles:
+## Working on it
 
-```ts
-import { browserTailwindHTMLToSceneGraph } from '@kalka/dom-css/browser'
-
-const classes = ['flex', 'w-80', 'rounded-xl', 'bg-white', 'p-6']
-const graph = await browserTailwindHTMLToSceneGraph(
-  `<article class="${classes.join(' ')}">Kalka</article>`,
-  classes,
-  {
-    css: await fetch('/tailwind-source.css').then((response) => response.text()),
-    sandbox: 'iframe'
-  }
-)
-```
-
-Use `loadStylesheet` when the supplied Tailwind CSS contains imports and the host app owns import resolution:
-
-```ts
-import { browserTailwindHTMLToSceneGraph } from '@kalka/dom-css/browser'
-
-const classes = ['flex', 'w-80', 'rounded-xl', 'bg-white', 'p-6']
-const graph = await browserTailwindHTMLToSceneGraph(
-  `<article class="${classes.join(' ')}">Kalka</article>`,
-  classes,
-  {
-    css: '@import "tailwindcss";',
-    loadStylesheet: async (id) => {
-      const url = id === 'tailwindcss' ? '/tailwindcss/index.css' : `/tailwindcss/${id}`
-      return fetch(url).then((response) => response.text())
-    },
-    sandbox: 'iframe'
-  }
-)
-```
-
-### Bun/Node recipe
-
-In Bun or Node, the package can load Tailwind's default stylesheet through filesystem-backed module resolution. Without a DOM, this uses the headless CSS runtime; pass a browser runtime only when the process has a real `document` available, such as Playwright or a browser extension page:
-
-```ts
-import { tailwindHTMLToSceneGraph } from '@kalka/dom-css'
-
-const classes = ['flex', 'w-80', 'p-6', 'rounded-xl', 'bg-white']
-const graph = await tailwindHTMLToSceneGraph(
-  `<article class="${classes.join(' ')}">Kalka</article>`,
-  classes
-)
-```
-
-`compileTailwindCSS()` remains available when callers want to manage CSS compilation and runtime selection themselves.
-
-## Current scope
-
-- DOM-shaped `DesignDocument` / `DesignElement` types
-- Browser-backed runtime adapter for native HTML parsing, serialization, and computed-style extraction
-- Headless runtime adapter with `parse5` HTML parsing and CSSOM-backed style computation for basic selectors, nested CSSOM rules, cascade order, inheritance, common shorthands, and simple custom-property/calc values
-- SceneGraph ⇄ DesignDOM conversion for simple HTML/CSS-shaped layouts, including flex alignment/wrapping, self alignment, absolute positioning basics, logical padding, independent side borders, constraints, clipping, opacity, typography, and shadows
-- JSX runtime helpers for DOM-shaped authoring into DesignDOM and SceneGraph
-- Tailwind v4 compiler adapter
-- Browser oracle fixtures for CSS variables, `calc()`, sandboxed browser-runtime output, modern color output, JSX/Tailwind browser helpers, and Tailwind utility output
-
-## Roadmap
-
-- Expand reusable fixtures: inputs, badges, nav/menu rows, dialog shells, and richer cards
-- Map more computed CSS properties to scene graph fields through browser-native computed style or dependency-backed parsers: richer shadows, typography details, position constraints, borders, gradients, and grid once Kalka's grid support matures
-- Improve SceneGraph → CSS export so generated HTML/CSS is useful for JSX, Tailwind, and web export
-- Keep `@kalka/dom-css` stable before splitting lower-level file-format packages such as future `@kalka/kiwi` and `@kalka/fig`
+`bun run check`, in this folder, checks the types, runs the tests, builds, and loads the build. What needs a real browser is tested in `tests/e2e/dom-css` at the root. `AGENTS.md` says what each folder holds.

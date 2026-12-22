@@ -1,3 +1,4 @@
+import type { GridTrack } from '@kalka/scene-graph'
 import { mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode } from '../types'
@@ -9,8 +10,8 @@ import type { DesignElement, DesignNode } from '../types'
  * browser.
  */
 export interface TableGrid {
-  columns: number
-  rows: number
+  columns: GridTrack[]
+  rows: GridTrack[]
   /** Gap between cells: the table's `border-spacing`, nothing once borders collapse. */
   gap: { column: number; row: number }
   cells: TableCell[]
@@ -124,6 +125,28 @@ function borderSpacing(table: DesignElement): { column: number; row: number } {
   return { column, row }
 }
 
+const hugging = (length: number): GridTrack[] =>
+  Array.from({ length }, () => ({ sizing: 'AUTO', value: 0 }))
+
+/**
+ * The columns of a table: as wide as their content, or, in one its author gave a width, shares of
+ * it. A table hands its spare width out by what each column holds, where a grid would give every
+ * column as much. A share still grows with a cell too long for it. Eighths of a pixel are what a
+ * .fig, which stores shorter numbers, gives back unchanged.
+ */
+function columnTracks(table: DesignElement, cells: TableCell[], columns: number): GridTrack[] {
+  const tracks = hugging(columns)
+  const width = pickStyle(table.inlineStyle, 'width') ?? ''
+  if (width === '' || width === 'auto') return tracks
+  for (const { element, column, columnSpan } of cells) {
+    const measured = element.layoutBox?.width ?? 0
+    if (columnSpan === 1 && measured > 0)
+      tracks[column - 1] = { sizing: 'FR', value: Math.round(measured * 8) / 8 }
+  }
+  // Next to shares, a column known only from cells across several would take what it holds.
+  return tracks.every(({ sizing }) => sizing === 'FR') ? tracks : hugging(columns)
+}
+
 /**
  * The grid a measured `<table>` becomes, or null for anything else, or a table whose rows hold
  * something other than cells, which keeps its measured boxes.
@@ -159,5 +182,10 @@ export function tableGrid(element: DesignNode): TableGrid | null {
     }
   }
   if (cells.length === 0) return null
-  return { columns, rows: rows.length, gap: borderSpacing(element), cells }
+  return {
+    columns: columnTracks(element, cells, columns),
+    rows: hugging(rows.length),
+    gap: borderSpacing(element),
+    cells
+  }
 }

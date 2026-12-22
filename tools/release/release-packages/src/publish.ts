@@ -18,7 +18,7 @@ import { verifyArchives } from '@kalka/package-quality-tools/consumer'
 import { RELEASE_POLICY } from './policy.ts'
 import { preparedFolder, releaseFolders } from './prepare.ts'
 
-/** Packs a folder into another one and returns the name of the archive. */
+/** Answers with the file name of the archive it leaves in `destination`. */
 export type Pack = (folder: string, destination: string) => Promise<string>
 
 const packWithNpm: Pack = async (folder, destination) => {

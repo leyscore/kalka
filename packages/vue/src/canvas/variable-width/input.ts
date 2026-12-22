@@ -261,7 +261,7 @@ export function moveVariableWidthDrag(drag: DragWidth, cx: number, cy: number, e
     profile[drag.index] = { ...point, position: Math.max(before, Math.min(after, at)) }
   } else {
     const center = pointAtLength(line, point.position * line.length)
-    // Signed distance along the left normal (ty, -tx).
+    // The cross product with the tangent: how far the pointer is from the line, and on which side.
     const across = (local.x - center.x) * center.ty - (local.y - center.y) * center.tx
     const width = Math.max(MIN_WIDTH, Math.abs(across) / Math.max(strokeWeight(node), 1e-6))
     if (drag.mode === 'both') profile[drag.index] = { ...point, ascent: width, descent: width }

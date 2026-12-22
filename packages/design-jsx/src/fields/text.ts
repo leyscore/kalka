@@ -8,6 +8,7 @@ import {
   asGiven,
   asWord,
   capitals,
+  inLowercase,
   numeric,
   toggle,
   word,
@@ -36,20 +37,13 @@ const clamping: FieldRule = (props, fields) => {
 }
 
 const HORIZONTAL: Vocabulary<SceneNode['textAlignHorizontal']> = {
-  left: 'LEFT',
-  center: 'CENTER',
-  right: 'RIGHT',
-  justified: 'JUSTIFIED',
+  ...inLowercase('LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED'),
   // What some models write.
   left_align: 'LEFT',
   center_align: 'CENTER',
   right_align: 'RIGHT'
 }
-const VERTICAL: Vocabulary<SceneNode['textAlignVertical']> = {
-  top: 'TOP',
-  center: 'CENTER',
-  bottom: 'BOTTOM'
-}
+const VERTICAL = inLowercase<SceneNode['textAlignVertical']>('TOP', 'CENTER', 'BOTTOM')
 
 const typography = all(
   numeric('size', 'fontSize'),
@@ -67,11 +61,10 @@ const typography = all(
   word('textAlignVertical', 'textAlignVertical', VERTICAL, 'TOP')
 )
 
-const AUTO_RESIZE: Vocabulary<SceneNode['textAutoResize']> = {
-  none: 'NONE',
-  width: 'WIDTH_AND_HEIGHT',
-  height: 'HEIGHT',
-  truncate: 'TRUNCATE'
+/** The ways a text box follows its text; one that grows both ways goes by its `width`. */
+export const AUTO_RESIZE: Vocabulary<SceneNode['textAutoResize']> = {
+  ...inLowercase<SceneNode['textAutoResize']>('NONE', 'HEIGHT', 'TRUNCATE'),
+  width: 'WIDTH_AND_HEIGHT'
 }
 
 /**

@@ -2,7 +2,7 @@ import { browserHTMLToSceneGraph } from '@kalka/dom-css/browser'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { assertLoaded, carryOutLoad, type LoadReport } from '@/app/document/io/load'
-import { placeInEditor, type OpeningEditor, type ReadDocument } from '@/app/document/io/open'
+import { placeInEditor, type DocumentSource, type OpeningEditor } from '@/app/document/io/open'
 import { nextFrame } from '@/app/document/io/viewport'
 import { linkedStylesheets, pageFontFaces, webFontCSS } from '@/app/document/io/web/fonts'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/controller'
@@ -21,10 +21,8 @@ export interface ImportPageOptions {
   frameTop?: boolean
 }
 
-export interface OpenPageOptions {
-  cssText?: string
-  handle?: FileSystemFileHandle
-  path?: string
+export interface OpenPageOptions
+  extends Pick<ImportPageOptions, 'cssText'>, Pick<DocumentSource, 'handle' | 'path'> {
   /** The load of whoever opens the file, who then reports how it ends. */
   preparation?: EditorPreparationHandle
 }
@@ -84,7 +82,7 @@ export async function openPageFile(
   const documentName = name.replace(/\.(?:html?|xhtml)$/i, '')
   const open = async (load: EditorPreparationHandle) => {
     const graph = await pageLayers(await file.text(), documentName, { cssText }, load)
-    const source: ReadDocument['source'] = { fileName: name, format: 'html', handle, path }
+    const source: DocumentSource = { fileName: name, format: 'html', handle, path }
     await placeInEditor(into, { graph, documentName, source, frameTop: true }, load)
   }
   if (preparation) return open(preparation)

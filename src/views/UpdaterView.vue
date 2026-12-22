@@ -6,7 +6,7 @@ import { useI18n } from '@kalka/vue'
 
 import { useSubscriptions } from '@/app/runtime/listen'
 import { APP_VERSION } from '@/app/runtime/version'
-import { animationsEnabled } from '@/app/shell/motion'
+import { pageMotion } from '@/app/shell/motion'
 import { useAppTheme } from '@/app/shell/theme'
 import { createTauriUpdaterBackend, createUpdaterSession } from '@/app/shell/updater/session'
 import UpdatePrompt from '@/components/updater/UpdatePrompt.vue'
@@ -17,7 +17,7 @@ useHead({
   title: () => updates.value.windowTitle,
   htmlAttrs: {
     lang: locale,
-    'data-motion': () => (animationsEnabled.value ? 'full' : 'off')
+    'data-motion': pageMotion
   }
 })
 useAppTheme()
@@ -26,7 +26,7 @@ const backend = createTauriUpdaterBackend()
 const { state, check, install, cancel, restart, retry, dismiss } = createUpdaterSession(backend)
 
 onMounted(check)
-// Closing mid-install would leave the app half replaced.
+// The window cannot be closed while files are being replaced.
 const keep = useSubscriptions()
 void keep(async () => {
   const { getCurrentWindow } = await import('@tauri-apps/api/window')

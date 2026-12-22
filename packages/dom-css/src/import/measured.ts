@@ -58,6 +58,22 @@ export function placementOf(
   return { parentBox, byMeasure }
 }
 
+/**
+ * Gives a layer its auto layout places the place the browser laid it out at, which it has until
+ * that layout runs. A page kept as its code runs none: the canvas reads its places once it shows
+ * it, which may be long after something else asks for them.
+ */
+export function placeInFlow(node: SceneNode, box: LayoutBox, { parentBox }: Placement): void {
+  node.x = box.x - parentBox.x
+  node.y = box.y - parentBox.y
+  if (node.type !== 'TEXT') return
+  // Its box may be its words' alone, which the layer's lines go around.
+  node.y += (box.height - node.height) / 2
+  const spare = node.width - box.width
+  if (node.textAlignHorizontal === 'CENTER') node.x -= spare / 2
+  if (node.textAlignHorizontal === 'RIGHT') node.x -= spare
+}
+
 /** Puts a layer at the box the browser measured, at that size. */
 export function placeAtMeasure(node: SceneNode, box: LayoutBox, placement: Placement): void {
   node.x = box.x - placement.parentBox.x
@@ -89,20 +105,14 @@ export function placeAtMeasure(node: SceneNode, box: LayoutBox, placement: Place
   }
 }
 
-/** Properties text takes from the element around it, without the element's own box. */
+/** What text takes from the element around it: how its words look, nothing of the element's box. */
 const TEXT_PROPERTIES = [
+  ...['family', 'size', 'style', 'weight'].map((trait) => `font-${trait}`),
+  ...['align', 'decoration-line', 'shadow', 'transform'].map((trait) => `text-${trait}`),
   'color',
   'direction',
-  'font-family',
-  'font-size',
-  'font-style',
-  'font-weight',
   'letter-spacing',
   'line-height',
-  'text-align',
-  'text-decoration-line',
-  'text-shadow',
-  'text-transform',
   'white-space'
 ]
 

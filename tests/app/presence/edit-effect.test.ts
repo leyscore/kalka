@@ -5,7 +5,6 @@ import { toRaw } from 'vue'
 import { SceneGraph } from '@kalka/scene-graph'
 import { MAX_REVEALED_LAYERS, type RevealStep } from '@kalka/vue'
 
-import { createEditorStore } from '@/app/editor/session'
 import { attachCanvasScene } from '@/app/presence/canvas-scene'
 import {
   agentEditFromChange,
@@ -20,14 +19,15 @@ import {
 import { addAgent, presenceOf } from '@/app/presence/registry'
 import { appPreferences } from '@/app/settings/preferences/store'
 
-const stores: ReturnType<typeof createEditorStore>[] = []
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
+const openDocument = documentsPerTest()
 let savedPreferences: typeof appPreferences.value
 beforeEach(() => {
   savedPreferences = structuredClone(toRaw(appPreferences.value))
 })
 afterEach(() => {
   appPreferences.value = savedPreferences
-  for (const store of stores.splice(0)) store.preparationController.dispose()
 })
 
 /** Animations off in Settings, as reduced motion in the system does too. */
@@ -47,8 +47,7 @@ function reduceAgentAnimations() {
 }
 
 function editor() {
-  const store = createEditorStore(new SceneGraph())
-  stores.push(store)
+  const store = openDocument(new SceneGraph())
   const pageId = store.state.currentPageId
   const shown: RevealStep[][] = []
   /** Layers the pane keeps hidden now. */

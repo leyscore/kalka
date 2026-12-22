@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
-import { FIXTURES, loadFigFixture } from '#core-tests/helpers/fig/fixtures'
+import { parseFixture } from '#core-tests/helpers/fig/fixtures'
 
 import type { DerivedTextGlyph, TextPathData, Vector } from '@kalka/scene-graph'
 
@@ -126,11 +126,18 @@ describe('a curve text runs along', () => {
 
 describe('glyphs along a curve', () => {
   test('stand one after another, off the curve and turned with it', () => {
-    const glyphs = layoutPathTextFromAdvances(LINE, LINE_BOX, 0.1, -5, letters(3, 20))
+    const glyphs = layoutPathTextFromAdvances(
+      LINE,
+      LINE_BOX,
+      { anchor: 0.1, offset: -5 },
+      letters(3, 20)
+    )
     expect(glyphs?.map(({ x }) => Math.round(x))).toEqual([20, 32, 44])
     expect(glyphs?.[0].y).toBeCloseTo(15)
     expect(glyphs?.[0].rotation).toBeCloseTo(0)
-    const around = expectDefined(layoutPathTextFromAdvances(circle(), BOX, 0, 10, letters(8)))
+    const around = expectDefined(
+      layoutPathTextFromAdvances(circle(), BOX, { anchor: 0, offset: 10 }, letters(8))
+    )
     for (const glyph of around) expect(fromCenter(glyph)).toBeCloseTo(RADIUS - 10, 0)
   })
 
@@ -138,8 +145,7 @@ describe('glyphs along a curve', () => {
     const glyphs = layoutPathTextFromAdvances(
       { ...LINE, forward: false },
       LINE_BOX,
-      0.5,
-      0,
+      { anchor: 0.5, offset: 0 },
       letters(2, 20)
     )
     expect(glyphs?.map(({ x }) => Math.round(x))).toEqual([100, 88])
@@ -150,7 +156,12 @@ describe('glyphs along a curve', () => {
     for (const forward of [true, false]) {
       const data = circle(forward)
       const glyphs = expectDefined(
-        layoutPathTextFromAdvances(data, BOX, forward ? 0.95 : 0.05, 4, letters(5))
+        layoutPathTextFromAdvances(
+          data,
+          BOX,
+          { anchor: forward ? 0.95 : 0.05, offset: 4 },
+          letters(5)
+        )
       )
       const layout = expectDefined(calibratePathTextLayout(glyphs, data, BOX))
       expect(layout.deltas.every((delta) => delta * (forward ? 1 : -1) >= 0)).toBe(true)
@@ -161,9 +172,9 @@ describe('glyphs along a curve', () => {
 
   test('keep their size and distances on a stretched curve', () => {
     const data = circle()
-    const glyphs = expectDefined(layoutPathTextFromAdvances(data, BOX, 0.1, 0, letters(3))).map(
-      (glyph) => ({ ...glyph, scaleX: 2, scaleY: 2 })
-    )
+    const glyphs = expectDefined(
+      layoutPathTextFromAdvances(data, BOX, { anchor: 0.1, offset: 0 }, letters(3))
+    ).map((glyph) => ({ ...glyph, scaleX: 2, scaleY: 2 }))
     const layout = expectDefined(calibratePathTextLayout(glyphs, data, BOX))
     const wide = { ...BOX, width: 512 }
     const moved = expectDefined(reflowPathTextGlyphs(glyphs, data, layout, wide))
@@ -208,7 +219,12 @@ describe('what the selection draws of text on a curve', () => {
   })
 
   test('is a band as high as the letters, on the side they stand', () => {
-    const glyphs = layoutPathTextFromAdvances(LINE, LINE_BOX, 0.25, 0, letters(3, 20))
+    const glyphs = layoutPathTextFromAdvances(
+      LINE,
+      LINE_BOX,
+      { anchor: 0.25, offset: 0 },
+      letters(3, 20)
+    )
     const band = points(expectDefined(pathTextSelectionBand(LINE, LINE_BOX, glyphs)))
     const ys = band.map(({ y }) => y)
     expect(Math.min(...ys)).toBeCloseTo(20 - 20 * 0.72)
@@ -219,7 +235,9 @@ describe('what the selection draws of text on a curve', () => {
   test('is the curve in the box that lays it on the letters', () => {
     const drawn = { x: 6, y: -3, width: 256 * 1.04, height: 200 * 1.04 }
     const given = { x: 0, y: 0, width: 256, height: 200 }
-    const glyphs = expectDefined(layoutPathTextFromAdvances(circle(), drawn, 0, 0, letters(20)))
+    const glyphs = expectDefined(
+      layoutPathTextFromAdvances(circle(), drawn, { anchor: 0, offset: 0 }, letters(20))
+    )
     const fitted = expectDefined(fitTextPathBoxToGlyphs(circle(), given, glyphs))
     expect(fitted.width / fitted.height).toBeCloseTo(given.width / given.height)
     expect(fitted.width).toBeCloseTo(drawn.width, 0)
@@ -232,9 +250,7 @@ describe('what the selection draws of text on a curve', () => {
 })
 
 test('a file from Figma keeps its glyphs on their curve', async () => {
-  const graph = await loadFigFixture(`${FIXTURES}/circle-text.fig`)
-  // The fixture is only there once Git LFS fetched it.
-  if (!graph) return
+  const graph = await parseFixture('circle-text.fig')
   const text = expectDefined([...graph.getAllNodes()].find((node) => node.textPathData))
   const data = expectDefined(text.textPathData)
   const box = expectDefined(text.textPathBox)

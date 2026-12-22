@@ -1,6 +1,7 @@
 import type { EditorCommandId, EditorCommandMenuItem } from '#vue/editor/commands/types'
 import { joinSections } from '#vue/editor/menu-model/sections'
 import type { MenuEntry } from '#vue/editor/menu-model/types'
+import type { PageTableSelection } from '#vue/editor/page-elements/table-actions'
 import type { useSelectionState } from '#vue/editor/selection-state/use'
 
 export interface CanvasMenuOptions {
@@ -9,7 +10,9 @@ export interface CanvasMenuOptions {
   /** The document's pages but the one shown, which the selection can move to. */
   otherPages: readonly { id: string; name: string }[]
   moveSelectionToPage: (pageId: string) => void
-  t: Record<'moveToPage' | 'arrangeAndMask', string>
+  /** The table the selection is of, in a page kept as it was written. */
+  table: PageTableSelection | null
+  t: Record<'moveToPage' | 'arrangeAndMask' | 'table', string>
 }
 
 /** Commands that wait in one submenu, being used less, so the menu itself stays short. */
@@ -53,6 +56,15 @@ function componentCommands({ selection, commandMenuItem }: CanvasMenuOptions): E
   return commands
 }
 
+/** What can be done to the rows and columns of a table. */
+function tableMenu({ table, t }: CanvasMenuOptions): MenuEntry[] {
+  if (!table) return []
+  const items = [table.rows, table.columns].map((actions) =>
+    actions.map(({ label, disabled, run }) => ({ label, disabled, action: run }))
+  )
+  return [{ label: t.table, testId: 'context-table', sub: joinSections(items) }]
+}
+
 /** The canvas's context menu for the selection, everyday actions first. */
 export function buildCanvasContextMenu(options: CanvasMenuOptions): MenuEntry[] {
   const { selection, commandMenuItem, otherPages, moveSelectionToPage, t } = options
@@ -79,6 +91,7 @@ export function buildCanvasContextMenu(options: CanvasMenuOptions): MenuEntry[] 
 
   return joinSections([
     items(['selection.duplicate', 'selection.delete']),
+    tableMenu(options),
     [
       ...items([
         ...componentCommands(options),

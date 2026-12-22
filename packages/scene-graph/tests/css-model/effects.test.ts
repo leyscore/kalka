@@ -19,9 +19,10 @@ function filterSVG(css: string | undefined, at = 0): string {
 }
 
 describe('effects CSS has no function for', () => {
+  // In Figma's code panel too, a blur of 8 is `blur(4px)`: CSS takes its standard deviation.
   test('a uniform blur stays a blur(); a progressive one blends two blurs along its ramp', () => {
     expect(effectsToCSS([{ ...base, type: 'LAYER_BLUR', radius: 8 }], size).filter).toBe(
-      'blur(8px)'
+      'blur(4px)'
     )
     const progressive: Effect = {
       ...base,
@@ -33,8 +34,8 @@ describe('effects CSS has no function for', () => {
       endOffset: { x: 1, y: 0.5 }
     }
     const svg = filterSVG(effectsToCSS([progressive], size).filter)
-    expect(svg).toContain("stdDeviation='2'")
-    expect(svg).toContain("stdDeviation='12'")
+    expect(svg).toContain("stdDeviation='1'")
+    expect(svg).toContain("stdDeviation='6'")
     // The ramp runs across the layer's width, from the start offset to the end offset.
     expect(decodeURIComponent(svg)).toContain("x1='0' y1='50' x2='200' y2='50'")
   })
@@ -94,7 +95,7 @@ describe('effects CSS has no function for', () => {
       size
     )
     expect(filterSVG(style['backdrop-filter'])).toContain('feDisplacementMap')
-    expect(style['backdrop-filter']).toEndWith('blur(4px)')
+    expect(style['backdrop-filter']).toEndWith('blur(2px)')
     expect(style['box-shadow']).toContain('inset')
   })
 
@@ -117,7 +118,7 @@ describe('effects CSS has no function for', () => {
       ],
       size
     )
-    expect(style.filter).toMatch(/^url\(.*\) blur\(3px\)$/)
+    expect(style.filter).toMatch(/^url\(.*\) blur\(1\.5px\)$/)
   })
 })
 
@@ -158,6 +159,6 @@ describe('image adjustments', () => {
     })
     const style = writeLayerStyle(node, { parent: page, css: (_field, value) => value })
     expect(filterSVG(style.filter)).toContain('feColorMatrix')
-    expect(style.filter).toEndWith('blur(2px)')
+    expect(style.filter).toEndWith('blur(1px)')
   })
 })

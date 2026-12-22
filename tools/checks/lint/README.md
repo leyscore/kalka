@@ -1,17 +1,15 @@
 # Kalka lint rules
 
-`src/plugin.ts` registers locally owned rules; the workspace `oxlint.json` selects policy. Run `bun run --cwd tools/checks/lint test` for rule tests and `bun run lint` for repository enforcement.
+Rules for Oxlint that this repository needs and no plugin had. `src/plugin.ts` lists them, and `oxlint.json` at the root turns them on. `bun run lint` applies them, `bun run --cwd tools/checks/lint test` tests them.
 
 ## Test and type policies
 
-- `no-module-mocking` rejects Bun, Vitest, and Jest module registry mocking, including Bun's `mock` and `jest` exports and Vitest's `vi` and `vitest` exports. Scoped spies and injected dependencies remain supported. Detection covers direct framework calls and renamed named imports, not arbitrary alias propagation or destructuring.
-- `no-reduce-accumulator-copy` detects unbounded accumulator copies through `Object.assign`, `Array.from`, and array copy methods. It complements `oxc/no-accumulating-spread`. Literal-bounded slices such as `slice(0, 2)` and `slice(-2)` are allowed; `slice(2)` and `slice(0, -1)` still copy a potentially growing range. This is a conservative syntactic check, not a proof of quadratic runtime for every reducer.
-- `no-widen-then-assert` detects immutable local bindings widened to broad types and then asserted narrower in the same function. It intentionally avoids inferring arbitrary type aliases, imported return types, or cross-function flows.
-
-The experimental known-value-widening audit is not included: its broad policy produced too many intentional-contract diagnostics to justify maintaining a separate type resolver.
+- `no-module-mocking` refuses to replace a whole module in a test, with Bun, Vitest or Jest. Spy on a function or pass a stand-in. It sees the call itself and a renamed import, not a function passed around under another name.
+- `no-reduce-accumulator-copy` refuses a `reduce` that copies its result at each step with `Object.assign`, `Array.from` or an array method, which gets slow as the list grows. `oxc/no-accumulating-spread` does the same for `...`. A copy of fixed size, as `slice(0, 2)` or `slice(-2)`, is fine. The rule reads the code, and cannot know how long a list is.
+- `no-widen-then-assert` refuses a constant declared with a wide type and then asserted narrower in the same function: declare it as what it is. It does not follow types across functions or files.
 
 ## Maintenance
 
-Upstream attribution and the full license are in [NOTICE](./NOTICE). These are adapted, locally owned rules, not an automatically synchronized vendor directory. Compare any upstream updates against the recorded commit, preserve local behavior, and add positive and negative regression cases before changing enforcement.
+Some rules began as those of another project, which [NOTICE](./NOTICE) credits with its license. They are ours to maintain: nothing updates them. When you change one, add a case it must refuse and one it must let through.
 
-Tests share `tests/helpers/lint.ts`, which invokes the real Oxlint plugin, rejects parser/configuration failures, and cleans each fixture in `finally`. Keep test infrastructure out of runtime source helpers.
+The tests run the real Oxlint on small files through `tests/helpers/lint.ts`, which also fails when Oxlint could not read the file or its settings.

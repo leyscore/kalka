@@ -12,7 +12,6 @@ test('a share link waits on its own screen until someone who has the file is the
 }) => {
   const guest = await company.arrives('Guest', { byLink: true })
   const screen = guest.page.getByTestId('room-screen')
-  // It looks for people before it says there is nobody.
   await expect(screen).toHaveAttribute('data-status', /^(connecting|looking)$/)
   await expect(screen).toHaveAttribute('data-status', 'waiting', { timeout: 15_000 })
   await expect(
@@ -81,7 +80,7 @@ test.describe('someone at work on a document who joins a room', () => {
   test('is told when the link leads to no room', async ({ company }) => {
     const guest = await company.arrives('Guest')
     await guest.pasteLink('https://example.test/share/nope')
-    await expect(guest.page.getByTestId('collab-join-error')).toBeVisible()
+    await expect(guest.page.getByRole('alert')).toBeVisible()
     await expect(guest.tabs).toHaveCount(1)
     expect(await guest.status()).toBeNull()
   })

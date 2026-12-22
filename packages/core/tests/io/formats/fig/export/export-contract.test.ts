@@ -1,51 +1,42 @@
 import { expect, test } from 'bun:test'
 
-import { toUint8Array } from 'js-base64'
-
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { materializeDocument, parseFigBuffer } from '@kalka/fig'
+import { materializeDocument } from '@kalka/fig'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 
+import { savedRecords } from '../roundtrip/reopen'
 import fixture from './export-contract.json'
 
-test('Figma-authored minimal contract exports a decodable node stream', async () => {
-  await initCodec()
-  const { graph } = materializeDocument(
-    fixture.records as NodeChange[],
-    fixture.blobs.map((value) => toUint8Array(value))
-  )
-  const bytes = await exportFigFile(graph)
-  const { nodeChanges } = parseFigBuffer(bytes.buffer as ArrayBuffer)
-  expect(nodeChanges.length).toBeGreaterThan(0)
-  const text = nodeChanges.find((node) => node.type === 'TEXT' && node.name === 'Styled label')
-  expect(text?.parameterConsumptionMap).toEqual({
-    entries: [
-      {
-        variableField: 'VISIBLE',
-        variableData: {
-          value: { propRefValue: { defId: { sessionID: 292486, localID: 0 } } },
-          dataType: 'PROP_REF',
-          resolvedDataType: 'BOOLEAN'
-        }
-      }
-    ]
-  })
-})
-
-test('reads Figma-authored modern property defaults and references', () => {
+/** A component made in Figma, whose label is shown by a property, and an instance hiding it. */
+function openFixture() {
   const { graph, sources } = materializeDocument(
     fixture.records as NodeChange[],
-    fixture.blobs.map((value) => toUint8Array(value))
+    fixture.blobs.map((blob) => Uint8Array.fromBase64(blob))
   )
-  const componentId = sources.get(fixture.ids.component)
-  const textId = sources.get(fixture.ids.text)
-  if (!componentId || !textId) throw new Error('Missing fixture nodes')
-  const component = graph.getNode(componentId)
-  const text = graph.getNode(textId)
-  expect(component?.componentPropertyDefinitions[0]?.defaultValue).toBe('true')
-  expect(text?.componentPropertyReferences).toEqual([{ propertyId: '292486:0', field: 'VISIBLE' }])
-  const instanceId = sources.get(fixture.ids.instance)
-  if (!instanceId) throw new Error('Missing instance')
-  expect(graph.getChildren(instanceId)[0]?.visible).toBe(false)
+  const layer = (role: 'component' | 'text' | 'instance') => {
+    const node = graph.getNode(sources.get(fixture.ids[role]) ?? '')
+    if (!node) throw new Error(`The fixture has no ${role}`)
+    return node
+  }
+  return { graph, layer }
+}
+
+test('a property that shows a layer is read as Figma writes it now', () => {
+  const { graph, layer } = openFixture()
+  const [property] = layer('component').componentPropertyDefinitions
+  expect(property.defaultValue).toBe('true')
+  const references = [{ propertyId: '292486:0', field: 'VISIBLE' }]
+  expect(layer('text').componentPropertyReferences).toMatchObject(references)
+  expect(graph.getChildren(layer('instance').id)[0].visible).toBe(false)
+})
+
+test('and it is written that way too', async () => {
+  const saved = await savedRecords(openFixture().graph)
+  const label = saved.find(({ type, name }) => type === 'TEXT' && name === 'Styled label')
+  const variableData = {
+    dataType: 'PROP_REF',
+    resolvedDataType: 'BOOLEAN',
+    value: { propRefValue: { defId: { sessionID: 292486, localID: 0 } } }
+  }
+  const entries = [{ variableField: 'VISIBLE', variableData }]
+  expect<unknown>(label?.parameterConsumptionMap).toEqual({ entries })
 })

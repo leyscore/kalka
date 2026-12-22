@@ -35,6 +35,8 @@ test('a list and a switch are used without the mouse', async () => {
   await expect(uppercase).toHaveCount(0)
   await expect.poll(async () => (await editor.layer(Title)).textCase).toBe('UPPER')
 
+  await panel.section('Typography').getByRole('button', { name: 'More text settings' }).focus()
+  await editor.press('Enter')
   const ligatures = editor.page.getByRole('switch', { name: 'Standard ligatures' })
   await ligatures.focus()
   await editor.press('Space')

@@ -40,7 +40,7 @@
   "pinLabel": "Prüfanmerkung {number}: {text}",
   "review": "Prüfung",
   "allHandled": "Jede Anmerkung ist beantwortet.",
-  "compare": "Vergleichen",
+  "compare": "Zwei Rahmen vergleichen",
   "compareHint": "Zwei Rahmen nebeneinander, überlagert oder nach Unterschieden vergleichen",
   "compareToReference": "Mit der Referenz vergleichen",
   "sideBySide": "Nebeneinander",

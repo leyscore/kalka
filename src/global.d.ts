@@ -20,7 +20,7 @@ declare global {
   }
 
   interface DataTransferItem {
-    /** File System Access drag support; Chromium only. */
+    /** Missing in Firefox and Safari, hence optional. */
     getAsFileSystemHandle?(): Promise<FileSystemHandle | null>
   }
 

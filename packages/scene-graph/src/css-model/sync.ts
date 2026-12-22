@@ -33,7 +33,8 @@ const MEASURED_BY: Record<(typeof MEASURED_FIELDS)[number], readonly string[]> =
   height: ['height', 'aspect-ratio', 'bottom']
 }
 /**
- * Fields CSS never sets, what the layer is and holds rather than how it looks, and constraints,
+ * Fields CSS never sets: what the layer is and holds rather than how it looks, how much its corners
+ * are smoothed, which only the shape they are drawn with shows, and constraints,
  * which only the insets of a layer absolutely positioned in auto layout give: a free layer keeps
  * its own.
  */
@@ -41,6 +42,7 @@ const KEPT_FIELDS = new Set<string>([
   'type',
   'childIds',
   'text',
+  'cornerSmoothing',
   'horizontalConstraint',
   'verticalConstraint'
 ])
@@ -174,9 +176,14 @@ export function cssWrite(
 ): Partial<SceneNode> {
   const fields = fieldsFromStyle(node, parent, declarations)
   const written = writeLayerStyle({ ...node, ...fields }, { parent, css: literal })
+  // The shape of smoothed corners follows the fields; passed back as it was, it is no choice.
+  const { 'border-shape': shape } =
+    'border-shape' in declarations ? writeLayerStyle(node, { parent, css: literal }) : {}
   const style: CSSDeclarations = {}
-  for (const [property, value] of Object.entries(declarations))
+  for (const [property, value] of Object.entries(declarations)) {
+    if (property === 'border-shape' && value === shape) continue
     if (written[property] !== value) style[property] = value
+  }
   return { ...fields, style }
 }
 

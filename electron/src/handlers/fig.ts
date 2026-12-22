@@ -11,6 +11,8 @@ export function buildFigFile(input: {
   metaJson: string
   images: { name: string; data: number[] }[]
   figKiwiVersion?: number
+  /** Kept beside the canvas in the zip, for Kalka to tell how it reads the file. */
+  canvasComment?: string
 }): Uint8Array {
   const schema = Buffer.from(input.schemaDeflated)
   const document = zstdCompressSync(Buffer.from(input.kiwiData), {
@@ -21,7 +23,7 @@ export function buildFigFile(input: {
   header.writeUInt32LE(input.figKiwiVersion ?? 101, 8)
   const canvas = Buffer.concat([header, u32(schema.length), schema, u32(document.length), document])
   return storedZip([
-    { name: 'canvas.fig', data: canvas },
+    { name: 'canvas.fig', data: canvas, comment: input.canvasComment },
     { name: 'thumbnail.png', data: Buffer.from(input.thumbnailPng) },
     { name: 'meta.json', data: Buffer.from(input.metaJson, 'utf8') },
     ...input.images.map((image) => ({ name: image.name, data: Buffer.from(image.data) }))
@@ -35,12 +37,13 @@ function u32(value: number): Buffer {
 }
 
 /** A zip archive whose entries are stored, not compressed, as the `.fig` format expects. */
-export function storedZip(entries: { name: string; data: Buffer }[]): Uint8Array {
+export function storedZip(entries: { name: string; data: Buffer; comment?: string }[]): Uint8Array {
   const locals: Buffer[] = []
   const centrals: Buffer[] = []
   let offset = 0
-  for (const { name, data } of entries) {
+  for (const { name, data, comment = '' } of entries) {
     const fileName = Buffer.from(name, 'utf8')
+    const note = Buffer.from(comment, 'utf8')
     const checksum = crc32(data)
     const local = Buffer.alloc(30)
     local.writeUInt32LE(0x04034b50, 0)
@@ -60,9 +63,10 @@ export function storedZip(entries: { name: string; data: Buffer }[]): Uint8Array
     central.writeUInt32LE(data.length, 20)
     central.writeUInt32LE(data.length, 24)
     central.writeUInt16LE(fileName.length, 28)
+    central.writeUInt16LE(note.length, 32)
     central.writeUInt32LE(offset, 42)
     locals.push(local, fileName, data)
-    centrals.push(central, fileName)
+    centrals.push(central, fileName, note)
     offset += local.length + fileName.length + data.length
   }
   const directory = Buffer.concat(centrals)

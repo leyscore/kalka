@@ -59,7 +59,7 @@ export function createFramePresetActions(ctx: EditorContext, createShape: Create
     const inFlow =
       node.layoutPositioning !== 'ABSOLUTE' &&
       (parent?.layoutMode === 'HORIZONTAL' || parent?.layoutMode === 'VERTICAL')
-    // A flex parent set to stretch its children stretches this one too unless it opts out.
+    // The default alignment is to follow the parent, so its stretch counts here.
     const stretched =
       node.layoutAlignSelf === 'STRETCH' ||
       (node.layoutAlignSelf === 'AUTO' && inFlow && parent.counterAxisAlign === 'STRETCH')
@@ -112,7 +112,7 @@ export function createFramePresetActions(ctx: EditorContext, createShape: Create
       forward: () => resize(id, from, to, before),
       inverse: () => {
         resize(id, to, from, after)
-        // Constraint math rounds and clamps, so only the captured snapshot can restore exactly.
+        // Resizing back would not give the same children, as constraints lose fractions.
         write(id, from, before)
       }
     })

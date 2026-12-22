@@ -1,26 +1,13 @@
 import { expect, test } from '#tests/e2e/fixtures'
+import { browserHolding, PREFERENCES } from '#tests/helpers/editor/browser-state'
 
 test.use({
-  storageState: async ({ baseURL }, use) => {
-    if (!baseURL) throw new Error('Browser test baseURL is required')
-    await use({
-      cookies: [],
-      origins: [
-        {
-          origin: new URL(baseURL).origin,
-          localStorage: [
-            {
-              name: 'kalka:preferences:v1',
-              value: JSON.stringify({
-                version: 1,
-                onboarding: { aiSetup: 'done', welcome: 'done', tour: 'done' }
-              })
-            }
-          ]
-        }
-      ]
-    })
-  }
+  storageState: browserHolding({
+    [PREFERENCES]: {
+      version: 1,
+      onboarding: { aiSetup: 'done', welcome: 'done', tour: 'done' }
+    }
+  })
 })
 
 test('Home opens the documentation on kalka.design', async ({ page, context }) => {

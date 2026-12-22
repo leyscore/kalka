@@ -9,7 +9,7 @@ import { searchTokenIds, type TokenGroup, type TokenRow } from '@/app/editor/tok
 export function useTokenFilter(all: Readonly<Ref<TokenGroup[]>>, search: Ref<string>) {
   /** Null shows every group. */
   const group = ref<string | null>(null)
-  /** None checked shows every type. */
+  /** Empty means no filter. */
   const types = ref<VariableType[]>([])
 
   const tree = computed(() => groupTree(all.value))

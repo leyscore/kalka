@@ -1,9 +1,9 @@
 import {
   KALKA_PLUGIN_DATA,
-  layoutSizing,
   type FigmaLayoutMetadata,
   type SceneGraph,
-  type SceneNode
+  type SceneNode,
+  LayerSizing
 } from '@kalka/scene-graph'
 
 import { keepPluginData } from '../plugin-export'
@@ -82,9 +82,8 @@ function stackValue(node: SceneNode, field: StackField): unknown {
 }
 
 /**
- * Whether a frame fills its parent along the axis one of its own sizing fields governs. Figma
- * keeps that axis fixed in the frame's own sizing: hugging there wins over the fill, and shrinks
- * a filled row or button to its content.
+ * Whether `field` sizes a frame along an axis on which it fills its parent. Figma wants `FIXED`
+ * there: with `HUG`, a button made to fill its row goes back to the width of its label.
  */
 export function fillsOwnSizingAxis(
   graph: SceneGraph,
@@ -94,7 +93,9 @@ export function fillsOwnSizingAxis(
   const { layoutMode } = node
   if (layoutMode !== 'HORIZONTAL' && layoutMode !== 'VERTICAL') return false
   const across = layoutMode === 'HORIZONTAL' ? 'VERTICAL' : 'HORIZONTAL'
-  return layoutSizing(graph, node, field === 'stackPrimarySizing' ? layoutMode : across) === 'FILL'
+  return (
+    LayerSizing.of(graph, node).on(field === 'stackPrimarySizing' ? layoutMode : across) === 'FILL'
+  )
 }
 
 /** Figma stretches children one by one, where Kalka's frames can stretch all of theirs. */

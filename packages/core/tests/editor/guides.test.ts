@@ -20,7 +20,10 @@ describe('guides', () => {
     const step = (act: () => unknown) => doAndUndo(editor, guides, act)
     expect(step(() => (guide = add(42)))).toEqual([[['x', 42]], []])
     expect(step(() => editor.moveGuide(page, guide, 84))).toEqual([[['x', 84]], []])
-    expect(step(() => editor.transferGuide(page, card, guide, 20))).toEqual([[], [['x', 20]]])
+    expect(step(() => editor.transferGuide(guide, { from: page, to: card }, 20))).toEqual([
+      [],
+      [['x', 20]]
+    ])
     expect(step(() => editor.removeGuide(card, guide))).toEqual([[], []])
   })
 
@@ -39,8 +42,8 @@ describe('guides', () => {
       editor.moveGuide(page, guide, Number.NaN),
       editor.moveGuide(card, guide, 20),
       editor.removeGuide(card, guide),
-      editor.transferGuide(page, id('Photo'), guide, 5),
-      editor.transferGuide(card, page, guide, 5)
+      editor.transferGuide(guide, { from: page, to: id('Photo') }, 5),
+      editor.transferGuide(guide, { from: card, to: page }, 5)
     ]
     expect(refused).toEqual(refused.map(() => false))
     expect(guides()).toEqual([[['x', 10]], []])

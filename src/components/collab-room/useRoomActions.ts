@@ -3,7 +3,8 @@ import { computed } from 'vue'
 
 import { useViewportKind } from '@kalka/vue'
 
-import { useCollabInjected, useCollabState } from '@/app/collab/context'
+import { useCollabInjected, useRoomView } from '@/app/collab/context'
+import { useCollabIdentity } from '@/app/collab/identity'
 import { roomLinkURL } from '@/app/collab/room/links'
 import { showsRoomDocument, type PendingRoomStatus } from '@/app/collab/room/status'
 import { serverAccount } from '@/app/collab/server/account'
@@ -17,17 +18,18 @@ import { useLinkCopy } from './useLinkCopy'
 /** The room of the tab on screen, as its own screens show it, and what they let a person do. */
 export function useRoomActions() {
   const collab = useCollabInjected()
-  const state = useCollabState()
+  const room = useRoomView()
+  const identity = useCollabIdentity()
   const { isMobile } = useViewportKind()
   const { copied, copyLink } = useLinkCopy()
 
   /** What the room waits on; null once the editor can show its document. */
   const pendingStatus = computed<PendingRoomStatus | null>(() => {
-    const { status } = state.value
+    const { status } = room.value
     return status === null || showsRoomDocument(status) ? null : status
   })
   const peers = computed(() => {
-    const [holders, waiting] = partition(state.value.peers, (peer) => peer.hasFile)
+    const [holders, waiting] = partition(room.value.peers, (peer) => peer.hasFile)
     return {
       sender: holders.at(0)?.name ?? null,
       waiting: waiting.map((peer) => peer.name)
@@ -35,12 +37,12 @@ export function useRoomActions() {
   })
 
   const serverRoomId = computed(() => {
-    const { roomId } = state.value
+    const { roomId } = room.value
     return roomId !== null && isServerRoom(roomId) ? roomId : null
   })
   /** The address of the server that a link to this document named. */
   const linkedServer = computed(() => {
-    const { roomId } = state.value
+    const { roomId } = room.value
     return roomId === null ? null : (linkedServers.value.get(roomId) ?? null)
   })
   /** Who keeps a server document: the signed-in server by name, any other by its address. */
@@ -57,18 +59,18 @@ export function useRoomActions() {
    * live room: the link knows nothing of server documents.
    */
   const desktopLink = computed(() => {
-    const { roomId } = state.value
+    const { roomId } = room.value
     const inDesktopBrowser = IS_BROWSER && !IS_TAURI && !isMobile.value
     if (!inDesktopBrowser || roomId === null || serverRoomId.value !== null) return null
     return roomLinkURL(roomId)
   })
 
   return {
-    state,
+    ownName: identity.name,
     pendingStatus,
     pending: computed(() => pendingStatus.value !== null),
     leftRoom: computed(() => collab?.leftRoom.value ?? false),
-    /** Who the file is coming from, while it is on its way. */
+    /** Null until somebody starts sending the document. */
     sender: computed(() => peers.value.sender),
     /** People in the room who have no file to show either. */
     othersWaiting: computed(() => peers.value.waiting),
@@ -78,11 +80,11 @@ export function useRoomActions() {
     downloadURL: computed(() => (desktopLink.value === null ? null : DESKTOP_DOWNLOAD_URL)),
     copied,
     copyLink() {
-      const { roomId } = state.value
+      const { roomId } = room.value
       if (roomId !== null) copyLink(getShareURL(roomId))
     },
     leave: () => collab?.disconnect(),
-    rename: (name: string) => collab?.setLocalName(name),
+    rename: identity.setName,
     dismissLeftRoomNote: () => collab?.dismissLeftRoomNote(),
     /** Settings › Server, ready for the server this document is on. */
     signIn() {

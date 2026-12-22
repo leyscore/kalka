@@ -29,9 +29,13 @@ export type ChannelSliderRootSlotProps = { value: number } & Required<
   Pick<ChannelSliderRootProps, 'min' | 'max' | 'step' | 'disabled' | 'orientation'>
 >
 
-export interface ChannelSliderThumbSlotProps {
-  value: number
-  /** The value as it is read out. */
-  valueText: string
-  label: string
+export interface ChannelSliderRootEmits {
+  /** The value while the thumb moves. */
+  (event: 'update:modelValue', value: number): void
+  /** The value the thumb was let go at. */
+  (event: 'valueCommit', value: number): void
 }
+
+/** What a thumb stands for, with its value as it is read out. */
+export type ChannelSliderThumbSlotProps = Pick<ChannelSliderRootSlotProps, 'value'> &
+  Pick<ChannelSliderRootProps, 'label'> & { valueText: string }

@@ -1,6 +1,7 @@
-import type { SceneGraph, SceneNode } from './'
+import type { SceneGraph, SceneNode, Vector } from './'
 import { getWorldMatrix } from './coordinate'
 import Matrix from './matrix'
+import { isShownOnCanvas } from './opened'
 import { childIdsTopFirst } from './stacking'
 import { parentOf } from './tree'
 
@@ -34,13 +35,25 @@ function isPainted({ fills, strokes }: SceneNode): boolean {
   return [...fills, ...strokes].some(({ visible }) => visible)
 }
 
-interface ProbeOptions {
+/** How a click looks for a layer. */
+interface ClickOptions {
+  /** The layer whose layers are looked through; the whole document when it is left out. */
+  scopeId?: string
+  /**
+   * How far outside its box a layer without layers is still found, in canvas units, as Figma takes
+   * clicks just outside a shape.
+   */
+  pad?: number
+}
+
+interface DeepClickOptions extends ClickOptions {
+  /** Finds what is under locked layers rather than them, as clicks on the canvas do. */
+  skipLocked?: boolean
+}
+
+interface ProbeOptions extends Pick<DeepClickOptions, 'pad' | 'skipLocked'> {
   /** Goes into components and instances, which are otherwise found as a whole. */
   isDeep?: boolean
-  /** How far outside its box a layer without layers is still found, in canvas units. */
-  pad?: number
-  /** Goes through locked layers, and all that they hold. */
-  skipsLocked?: boolean
 }
 
 /** Looks for layers at one point. */
@@ -51,20 +64,24 @@ class Probe {
 
   constructor(
     private readonly graph: SceneGraph,
-    private readonly x: number,
-    private readonly y: number,
+    private readonly point: Vector,
     private readonly options: ProbeOptions = {}
   ) {}
 
   /** Has the index narrow the search inside `scopeId`. */
   within(scopeId: string): this {
-    this.near = this.graph.layerIndex.around(scopeId, this.x, this.y, this.options.pad ?? 0)
+    this.near = this.graph.layerIndex.around(
+      scopeId,
+      this.point.x,
+      this.point.y,
+      this.options.pad ?? 0
+    )
     return this
   }
 
   /** Whether the point is in a layer's box, or less than `pad` away from it. */
   isOn(node: SceneNode, pad = 0): boolean {
-    let { x, y } = this
+    let { x, y } = this.point
     if (this.isTurned(node)) {
       const toLayer = Matrix.invert(getWorldMatrix(node, this.graph))
       if (!toLayer) return false
@@ -81,7 +98,7 @@ class Probe {
   topmostIn(parent: SceneNode): SceneNode | null {
     if (parent.clipsContent && !this.isOn(parent)) return null
     return this.firstIn(parent, (layer) => {
-      if (this.options.skipsLocked && layer.locked) return null
+      if (this.options.skipLocked && layer.locked) return null
       return this.hit(layer)
     })
   }
@@ -97,7 +114,7 @@ class Probe {
     let found: SceneNode | null = null
     for (const id of childIdsTopFirst(parent)) {
       const layer = this.near?.layers.has(id) === false ? undefined : this.graph.getNode(id)
-      if (layer?.visible && !layer.internalOnly) found = find(layer)
+      if (layer && isShownOnCanvas(this.graph, layer) && !layer.internalOnly) found = find(layer)
       if (found) break
     }
     this.near = near
@@ -156,34 +173,20 @@ function isBetween(value: number, start: number, length: number, pad: number): b
 }
 
 /** The layer that a point shows. */
-export function hitTest(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  scopeId = graph.rootId
-): SceneNode | null {
+export function hitTest(graph: SceneGraph, point: Vector, scopeId = graph.rootId) {
   const scope = graph.getNode(scopeId)
-  return scope ? new Probe(graph, px, py).within(scopeId).topmostIn(scope) : null
-}
-
-export interface DeepHitOptions {
-  /** Finds what is under locked layers rather than them, as clicks on the canvas do. */
-  skipLocked?: boolean
+  return scope ? new Probe(graph, point).within(scopeId).topmostIn(scope) : null
 }
 
 /** The same, going into components and instances too. */
 export function hitTestDeep(
   graph: SceneGraph,
-  px: number,
-  py: number,
-  scopeId = graph.rootId,
-  pad = 0,
-  { skipLocked = false }: DeepHitOptions = {}
-): SceneNode | null {
+  point: Vector,
+  { scopeId = graph.rootId, ...how }: DeepClickOptions = {}
+) {
   const scope = graph.getNode(scopeId)
   if (!scope) return null
-  const probe = new Probe(graph, px, py, { isDeep: true, pad, skipsLocked: skipLocked })
-  return probe.within(scopeId).topmostIn(scope)
+  return new Probe(graph, point, { ...how, isDeep: true }).within(scopeId).topmostIn(scope)
 }
 
 /** The layers from the one in the scope that holds `deepest` down to `deepest`. */
@@ -202,13 +205,9 @@ function pathTo(graph: SceneGraph, deepest: SceneNode, scopeId: string): SceneNo
  * layers beside it, and the selected containers, so that a click goes into them. A selected group
  * or boolean shape stays closed.
  */
-function openedBySelection(
-  graph: SceneGraph,
-  selectedIds: ReadonlySet<string>,
-  scopeId: string
-): Set<string> {
+function openedBySelection(graph: SceneGraph, scopeId: string, selection: Iterable<string>) {
   const opened = new Set<string>()
-  for (const id of selectedIds) {
+  for (const id of selection) {
     const selected = graph.getNode(id)
     if (!selected) continue
     const isClosed = selected.type === 'GROUP' || selected.type === 'BOOLEAN_OPERATION'
@@ -243,19 +242,17 @@ function frameAt(graph: SceneGraph, probe: Probe, container: SceneNode): SceneNo
  */
 export function hitTestSelectable(
   graph: SceneGraph,
-  px: number,
-  py: number,
-  scopeId: string,
-  selectedIds: ReadonlySet<string>,
-  pad = 0
-): SceneNode | null {
+  point: Vector,
+  selection: Iterable<string>,
+  { scopeId = graph.rootId, pad }: ClickOptions = {}
+) {
   const scope = graph.getNode(scopeId)
   if (!scope) return null
-  const probe = new Probe(graph, px, py, { isDeep: true, pad, skipsLocked: true }).within(scopeId)
+  const probe = new Probe(graph, point, { isDeep: true, pad, skipLocked: true }).within(scopeId)
   const deepest = probe.topmostIn(scope)
   if (!deepest) return frameAt(graph, probe, scope)
 
-  const opened = openedBySelection(graph, selectedIds, scopeId)
+  const opened = openedBySelection(graph, scopeId, selection)
   const path = pathTo(graph, deepest, scopeId)
   const closed = path.find((layer) => !opened.has(layer.id) && !isOpen(graph, layer))
   if (closed) return closed
@@ -274,13 +271,8 @@ export function isOpenContainer(graph: SceneGraph, nodeId: string): boolean {
  * The container whose layers a marquee started here selects: the last one at the point, when a
  * click there would select nothing.
  */
-export function hitTestOpenContainer(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  scopeId: string
-): SceneNode | null {
-  const deepest = hitTestDeep(graph, px, py, scopeId, 0, { skipLocked: true })
+export function hitTestOpenContainer(graph: SceneGraph, point: Vector, scopeId: string) {
+  const deepest = hitTestDeep(graph, point, { scopeId, skipLocked: true })
   if (!deepest) return null
   const isBackground = pathTo(graph, deepest, scopeId).every(
     (layer) => isOpen(graph, layer) && !ownsItsGaps(graph, layer)
@@ -289,13 +281,15 @@ export function hitTestOpenContainer(
 }
 
 /** Whether a point is in a layer's box, turned as the layer is. */
-export function isPointInNode(graph: SceneGraph, nodeId: string, px: number, py: number): boolean {
+export function isPointInNode(graph: SceneGraph, nodeId: string, point: Vector): boolean {
   const node = graph.getNode(nodeId)
   // The index is no help for a single layer, whose box it would have to look up all the same.
-  return node !== undefined && new Probe(graph, px, py).isOn(node)
+  return node !== undefined && new Probe(graph, point).isOn(node)
 }
 
-export interface DropTargetOptions {
+export interface DropTargetOptions extends Pick<ClickOptions, 'scopeId'> {
+  /** The layers dropped, which can't go into themselves. */
+  excludeIds?: ReadonlySet<string>
   /**
    * For a drop of nothing but main components, the sets that they are in. A component can't go
    * into another, and a set only takes back what comes from it.
@@ -325,21 +319,19 @@ function dropRole(
   }
 }
 
-/** The container that takes layers dropped at a point, without `excludeIds`, those dropped. */
+/** The container that takes layers dropped at a point. */
 export function hitTestDropTarget(
   graph: SceneGraph,
-  px: number,
-  py: number,
-  excludeIds: ReadonlySet<string>,
-  scopeId = graph.rootId,
+  point: Vector,
   options: DropTargetOptions = {}
-): SceneNode | null {
-  const probe = new Probe(graph, px, py).within(scopeId)
+) {
+  const { scopeId = graph.rootId, excludeIds } = options
+  const probe = new Probe(graph, point).within(scopeId)
   const targetIn = (parent: SceneNode): SceneNode | null => {
     if (parent.type !== 'CANVAS' && parent.clipsContent && !probe.isOn(parent)) return null
     return probe.firstIn(parent, (layer) => {
       const role = dropRole(layer, options)
-      if (role === 'refuses' || layer.locked || excludeIds.has(layer.id)) return null
+      if (role === 'refuses' || layer.locked || excludeIds?.has(layer.id)) return null
       return targetIn(layer) ?? (role === 'takes' && probe.isOn(layer) ? layer : null)
     })
   }

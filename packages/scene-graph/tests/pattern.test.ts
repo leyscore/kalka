@@ -82,9 +82,7 @@ describe('pattern source', () => {
     graph.setNodeFieldsRaw(dot.id, { source: { ...dot.source, id: 'file:dot' } })
 
     expect(patternSource(graph, filled, patternFill({ sourceNodeId: dot.id }))?.id).toBe(dot.id)
-    expect(patternSource(graph, filled, patternFill({ sourceNodeId: 'file:dot' }))?.id).toBe(
-      dot.id
-    )
+    expect(patternSource(graph, filled, patternFill({ sourceNodeId: 'file:dot' }))?.id).toBe(dot.id)
     expect(patternSource(graph, filled, patternFill({ sourceNodeId: filled.id }))).toBeNull()
     expect(patternSource(graph, filled, patternFill({ sourceNodeId: 'missing' }))).toBeNull()
   })

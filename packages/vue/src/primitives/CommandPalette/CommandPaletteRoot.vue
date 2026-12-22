@@ -8,21 +8,10 @@ import {
   ListboxRoot
 } from 'reka-ui'
 
-import type {
-  CommandPaletteGroup,
-  CommandPaletteItem,
-  CommandPaletteLabels,
-  CommandPaletteUI
-} from './types'
+import type { CommandPaletteItem, CommandPaletteProps } from './types'
 import { useCommandPalette } from './useCommandPalette'
 
-const { groups, labels, ui, placeholder, resultLimit } = defineProps<{
-  groups: CommandPaletteGroup[]
-  labels: CommandPaletteLabels
-  ui?: CommandPaletteUI
-  placeholder?: string
-  resultLimit?: number
-}>()
+const { groups, resultLimit, labels, placeholder, ui } = defineProps<CommandPaletteProps>()
 const emit = defineEmits<{ select: [item: CommandPaletteItem] }>()
 
 const { searchTerm, selectedId, filteredGroups, isNested, navigateBack, select } =
@@ -32,6 +21,24 @@ const { searchTerm, selectedId, filteredGroups, isNested, navigateBack, select }
 function run(item: CommandPaletteItem) {
   if (select(item)) emit('select', item)
 }
+
+/** The option an item is in the list, which the keyboard and assistive technology reach. */
+function optionOf(item: CommandPaletteItem) {
+  const { id, disabled } = item
+  return {
+    value: id,
+    disabled,
+    'aria-disabled': disabled || undefined,
+    class: ui?.item,
+    onSelect: () => run(item)
+  }
+}
+
+/** What an item says, and the part of the palette each text is. */
+const wordsOf = ({ label, description }: CommandPaletteItem) => [
+  { part: 'itemLabel' as const, text: label },
+  { part: 'itemDescription' as const, text: description }
+]
 
 /** Backspace leaves a step once there is no search left to erase. */
 function onBackspace() {
@@ -67,20 +74,13 @@ function onBackspace() {
       </slot>
       <ListboxGroup v-for="{ id, label, items } in filteredGroups" :key="id" :class="ui?.group">
         <ListboxGroupLabel v-if="label" :class="ui?.label">{{ label }}</ListboxGroupLabel>
-        <ListboxItem
-          v-for="item in items"
-          :key="item.id"
-          :value="item.id"
-          :disabled="item.disabled"
-          :aria-disabled="item.disabled || undefined"
-          :class="ui?.item"
-          @select="run(item)"
-        >
-          <span :class="ui?.itemIcon"><slot name="item-icon" :item="item" /></span>
-          <span :class="ui?.itemLabel">{{ item.label }}</span>
-          <span v-if="item.description" :class="ui?.itemDescription">{{ item.description }}</span>
+        <ListboxItem v-for="item in items" :key="item.id" v-bind="optionOf(item)">
+          <span :class="ui?.itemIcon"><slot name="item-icon" :item /></span>
+          <template v-for="{ text, part } in wordsOf(item)" :key="part">
+            <span v-if="text" :class="ui?.[part]">{{ text }}</span>
+          </template>
           <span v-if="item.shortcut" :class="ui?.shortcut">
-            <kbd v-for="part in item.shortcut.keys" :key="part" :class="ui?.key">{{ part }}</kbd>
+            <kbd v-for="key in item.shortcut.keys" :key :class="ui?.key">{{ key }}</kbd>
           </span>
         </ListboxItem>
       </ListboxGroup>

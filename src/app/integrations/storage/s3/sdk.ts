@@ -16,9 +16,9 @@ export {
 
 /** A client for any service that speaks S3, not only Amazon's. */
 export function createS3Client(address: S3Address, send: typeof storageFetch): S3Client {
-  const { endpoint, region, accessKeyId, secretAccessKey } = address
+  const { endpoint, region, keys } = address
   return new S3Client({
-    credentials: { accessKeyId, secretAccessKey },
+    credentials: keys,
     endpoint: endpointURL(endpoint),
     region: region?.trim() || regionOfEndpoint(endpoint),
     // Every service answers at endpoint/bucket/key; few answer at bucket.endpoint/key.

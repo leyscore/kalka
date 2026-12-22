@@ -36,19 +36,23 @@ export interface SegmentedControlItemProps {
   asChild?: boolean
 }
 
-export interface SegmentedControlItemSlotProps {
-  value: string
-  selected: boolean
-  disabled: boolean
+/** An item as it stands in its control. */
+export type SegmentedControlItemSlotProps = Record<'selected' | 'disabled', boolean> &
+  Pick<SegmentedControlItemProps, 'value'> & { mode: SegmentedControlMode }
+
+type Slot<Props> = { default(props: Props): VNode[] }
+
+export type SegmentedControlItemSlots = Slot<SegmentedControlItemSlotProps>
+export type SegmentedControlRootSlots = Slot<{
   mode: SegmentedControlMode
-}
+  modelValue: SegmentedControlValue
+}>
 
-export interface SegmentedControlRootSlots {
-  default(control: { mode: SegmentedControlMode; modelValue: SegmentedControlValue }): VNode[]
-}
-
-export interface SegmentedControlItemSlots {
-  default(item: SegmentedControlItemSlotProps): VNode[]
+export interface SegmentedControlRootEmits {
+  /** The selection the control asks its owner for. */
+  (event: 'update:modelValue', value: SegmentedControlValue): void
+  /** An item was pressed, in `action` mode. */
+  (event: 'action', value: string): void
 }
 
 export interface SegmentedControlContext {

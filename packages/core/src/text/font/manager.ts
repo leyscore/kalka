@@ -11,7 +11,8 @@ import {
   normalizedCoverageText,
   WebFontResolver,
   type WebFontFetch,
-  type WebFontProviderId
+  type WebFontProviderId,
+  type WebFontProviderSettings
 } from '#core/text/web-fonts'
 
 import { BrowserFaces, type BrowserFontFace, type ProjectFaceData } from './browser-faces'
@@ -52,6 +53,13 @@ export function projectFaceStyles(weight: string, style: 'normal' | 'italic'): s
   return named.map((value) => weightToStyle(value, style === 'italic'))
 }
 
+/** What a font is loaded for, and how to stop loading it. */
+export interface FontLoadOptions {
+  /** Those it must draw, when it comes in parts. */
+  characters?: string
+  signal?: AbortSignal
+}
+
 /**
  * Loads the fonts text asks for, each from the first place that has it: the document's own files,
  * the computer, Kalka's, a download kept from before, then the web. What loads is given to the
@@ -78,7 +86,7 @@ export class FontManager {
       return data !== null
     },
     download: async (family, characters, signal) =>
-      (await this.loadRemoteFont(family, 'Regular', characters, signal)) !== null
+      (await this.loadRemoteFont(family, 'Regular', { characters, signal })) !== null
   })
 
   // Renderers
@@ -132,7 +140,7 @@ export class FontManager {
     this.#fallbacks.userAgent = userAgent
   }
 
-  setOnlineFontProviders(settings: Partial<Record<WebFontProviderId, boolean>>): void {
+  setOnlineFontProviders(settings: WebFontProviderSettings): void {
     this.#web.setEnabled(settings)
   }
 
@@ -201,14 +209,14 @@ export class FontManager {
   async loadFont(
     family: string,
     style = 'Regular',
-    characters = '',
-    signal?: AbortSignal
+    wanted: FontLoadOptions = {}
   ): Promise<ArrayBuffer | null> {
+    const { characters = '', signal } = wanted
     signal?.throwIfAborted()
     const loaded = this.loadedData(family, style)
     if (loaded) {
       const more = this.#faces.lacks(family, style, characters)
-        ? await this.loadRemoteFont(family, style, characters, signal)
+        ? await this.loadRemoteFont(family, style, wanted)
         : null
       return more ?? loaded
     }
@@ -218,7 +226,7 @@ export class FontManager {
     return (
       (await this.loadLocalFont(family, style)) ??
       (await this.loadCachedFont(family, style, characters)) ??
-      (await this.loadRemoteFont(family, style, characters, signal))
+      (await this.loadRemoteFont(family, style, wanted))
     )
   }
 
@@ -268,8 +276,7 @@ export class FontManager {
   async loadRemoteFont(
     family: string,
     style = 'Regular',
-    characters = '',
-    signal?: AbortSignal
+    { characters = '', signal }: FontLoadOptions = {}
   ): Promise<ArrayBuffer | null> {
     signal?.throwIfAborted()
     if (typeof fetch === 'undefined' || family === INTER_3_FAMILY) return null
@@ -279,7 +286,7 @@ export class FontManager {
     try {
       const wanted = normalizedCoverageText([...(covered ?? []), characters].join(''))
       const names = uniq([family, normalizeFontFamily(family)])
-      const found = await this.#web.fetchFont(names, style, wanted, signal)
+      const found = await this.#web.fetchFont(names, style, { characters: wanted, signal })
       const main = found?.buffers.at(0)
       if (!found || !main) return null
       await this.#keepDownload(family, style, main, wanted)
@@ -389,8 +396,7 @@ export class FontManager {
   /** Loads the fallbacks of `scripts`, with glyphs for `characters` when they are downloaded. */
   async ensureFallbackPack(
     scripts: FontFallbackScript[] = ['cjk', 'arabic'],
-    characters = '',
-    signal?: AbortSignal
+    { characters = '', signal }: FontLoadOptions = {}
   ): Promise<Partial<Record<FontFallbackScript, string[]>>> {
     signal?.throwIfAborted()
     const loaded = await Promise.all(
@@ -441,6 +447,11 @@ export class FontManager {
    */
   browserFacesFor(interVersion: InterVersion): BrowserFontFace[] {
     return this.#browser.on(interVersion)
+  }
+
+  /** Resolves once the page can draw with every face loaded so far. */
+  browserFacesReady(): Promise<void> {
+    return this.#browser.ready()
   }
 
   /** Calls `listener` for each face handed to the browser from now on. */

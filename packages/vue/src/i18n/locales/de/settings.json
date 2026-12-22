@@ -103,6 +103,8 @@
   "agentRightsDescription": "Was er tun darf. Dieselbe Auswahl steht unter dem Chatfeld.",
   "drawingTools": "Zeichenwerkzeuge",
   "drawingToolsDescription": "Jedes Werkzeug nach Gruppe erlauben oder ausschalten.",
+  "agentOwnSkills": "Skills und Hilfsagenten dieses Computers",
+  "agentOwnSkillsDescription": "Die von Claude Code und Codex. Sie verbrauchen bei jeder Antwort mehr Tokens. Gilt für neue Chats.",
   "choose": "Auswählen",
   "agentAtWork": "Während der Arbeit",
   "agentAtWorkDescription": "Seine Grenzen und was der Chat zeigt.",

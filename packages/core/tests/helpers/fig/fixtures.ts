@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import * as v from 'valibot'
 
@@ -12,93 +12,53 @@ import {
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 
 import { FIXTURES } from '../paths'
+import { bufferOf } from './file'
 import { collectAllNodes } from './traversal'
 
 export { FIXTURES }
 
-export const VALID_NODE_TYPES = new Set<string>([
-  'CANVAS',
-  'FRAME',
-  'RECTANGLE',
-  'ROUNDED_RECTANGLE',
-  'ELLIPSE',
-  'TEXT',
-  'LINE',
-  'STAR',
-  'POLYGON',
-  'VECTOR',
-  'GROUP',
-  'SECTION',
-  'COMPONENT',
-  'COMPONENT_SET',
-  'INSTANCE',
-  'BOOLEAN_OPERATION',
-  'CONNECTOR',
-  'SHAPE_WITH_TEXT'
-])
-
-/** Read a shared JSON fixture and validate it; a module import would escape the package root. */
-export function readFixture<TSchema extends v.GenericSchema>(
-  name: string,
-  schema: TSchema
-): v.InferOutput<TSchema> {
-  return v.parse(
-    v.pipe(v.string(), v.parseJson(), schema),
-    readFileSync(resolve(FIXTURES, name), 'utf8')
-  )
-}
-
-/** The Kiwi codec validates a node change; a fixture only checks that the record is an object. */
-export const FigNodeChangeFixture = v.custom<NodeChange>(
-  (value) => typeof value === 'object' && value !== null
+/** The types of layer Kalka draws, pages included. */
+export const VALID_NODE_TYPES: ReadonlySet<string> = new Set(
+  [
+    'CANVAS SECTION FRAME GROUP COMPONENT COMPONENT_SET INSTANCE TEXT',
+    'RECTANGLE ROUNDED_RECTANGLE ELLIPSE LINE STAR POLYGON VECTOR',
+    'BOOLEAN_OPERATION CONNECTOR SHAPE_WITH_TEXT'
+  ].flatMap((types) => types.split(' '))
 )
 
-/** A `{ nodeChanges, blobs }` capture recorded from a live Figma document. */
-export const CapturedFigRecords = v.object({
-  nodeChanges: v.array(FigNodeChangeFixture),
-  blobs: v.array(v.string())
-})
+export const readFixtureBytes = (name: string): Uint8Array => readFileSync(join(FIXTURES, name))
 
-/** `nested-layout-scale.json`: the same document before and after a nested padding edit. */
-export const NestedLayoutScaleFixture = v.object({
-  ids: v.object({
-    page: v.string(),
-    inner: v.string(),
-    outer: v.string(),
-    nested: v.string(),
-    instance: v.string()
-  }),
-  before: v.array(FigNodeChangeFixture),
-  edited: v.array(FigNodeChangeFixture),
-  blobs: v.array(v.string())
-})
+export const readFixtureArrayBuffer = (name: string): ArrayBuffer =>
+  bufferOf(readFixtureBytes(name))
 
-export function readFixtureBytes(name: string): Uint8Array {
-  return readFileSync(resolve(FIXTURES, name))
-}
-
-export function uint8ArrayToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  const buffer = bytes.buffer
-  if (buffer instanceof ArrayBuffer) {
-    return buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-  }
-
-  const copy = new Uint8Array(bytes.byteLength)
-  copy.set(bytes)
-  return copy.buffer
-}
-
-export function readFixtureArrayBuffer(name: string): ArrayBuffer {
-  return uint8ArrayToArrayBuffer(readFixtureBytes(name))
-}
-
-export async function parseFixture(
+/** Reads a JSON fixture, which must be what `schema` says. */
+export function readFixture<Schema extends v.GenericSchema>(
   name: string,
-  options?: ParseFigFileOptions
-): Promise<SceneGraph> {
-  return parseFigFile(readFixtureArrayBuffer(name), options)
+  schema: Schema
+): v.InferOutput<Schema> {
+  const text = new TextDecoder().decode(readFixtureBytes(name))
+  return v.parse(schema, JSON.parse(text))
 }
 
+/** A record of a `.fig` file; what its fields hold is for the codec to check. */
+const FigRecord = v.custom<NodeChange>((value) => typeof value === 'object' && value !== null)
+const Blobs = v.array(v.string())
+
+/** The records and blobs of a document, as Figma gave them. */
+export const CapturedFigRecords = v.object({ blobs: Blobs, nodeChanges: v.array(FigRecord) })
+
+/** What `nested-layout-scale.json` holds: a document before and after a nested padding changed. */
+export const NestedLayoutScaleFixture = v.object({
+  blobs: Blobs,
+  before: v.array(FigRecord),
+  edited: v.array(FigRecord),
+  ids: v.object(v.entriesFromList(['page', 'outer', 'inner', 'nested', 'instance'], v.string()))
+})
+
+export const parseFixture = (name: string, options?: ParseFigFileOptions): Promise<SceneGraph> =>
+  parseFigFile(readFixtureArrayBuffer(name), options)
+
+/** `gold-preview.fig` read anew, for a test that changes it, with the layers of its pages. */
 export async function parseGoldPreviewFixture(): Promise<{
   graph: SceneGraph
   allNodes: SceneNode[]
@@ -107,46 +67,10 @@ export async function parseGoldPreviewFixture(): Promise<{
   return { graph, allNodes: collectAllNodes(graph) }
 }
 
-let sharedGoldPreview: ReturnType<typeof parseGoldPreviewFixture> | null = null
+let goldPreview: ReturnType<typeof parseGoldPreviewFixture> | undefined
 
 /**
- * The fully populated `gold-preview.fig` graph, parsed once per process.
- *
- * Populating its ~38k instance children costs about 3 s and 700 MB, and a
- * shard runs every file in one Bun process, so read-only suites share the
- * result instead of paying that per file. Treat the graph as immutable: a
- * test that creates, updates, deletes or lays out nodes must call
- * `parseGoldPreviewFixture()` for its own copy.
+ * The same, read once for all the tests of a process: it takes some 3 s and 700 MB. A test that
+ * changes the document in any way, laying it out included, must read its own.
  */
-export function sharedGoldPreviewFixture(): ReturnType<typeof parseGoldPreviewFixture> {
-  sharedGoldPreview ??= parseGoldPreviewFixture()
-  return sharedGoldPreview
-}
-
-const LFS_POINTER_PREFIX = 'version https://git-lfs'
-
-/**
- * Read a `.fig` fixture by absolute path, or `null` when it is absent OR an
- * un-fetched Git LFS pointer. `tests/fixtures/*.fig` are LFS-tracked, so on a
- * shallow/LFS-less checkout `existsSync` passes but the bytes are a tiny ASCII
- * pointer stub — parsing it would throw. Optional-local tests skip on `null`.
- * (Contrast `readFixtureBytes`/`parseFixture`, which take a name and assume the
- * fixture is present.)
- */
-export function readFigFixture(path: string): ArrayBuffer | null {
-  if (!existsSync(path)) return null
-  const bytes = readFileSync(path)
-  if (
-    bytes.length < 1024 &&
-    bytes.toString('utf8', 0, LFS_POINTER_PREFIX.length) === LFS_POINTER_PREFIX
-  ) {
-    return null
-  }
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-}
-
-/** Parse a `.fig` fixture by path into a SceneGraph, or `null` when unavailable (see readFigFixture). */
-export async function loadFigFixture(path: string): Promise<SceneGraph | null> {
-  const ab = readFigFixture(path)
-  return ab ? parseFigFile(ab) : null
-}
+export const sharedGoldPreviewFixture = () => (goldPreview ??= parseGoldPreviewFixture())

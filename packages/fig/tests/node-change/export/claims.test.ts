@@ -1,42 +1,45 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import type { SymbolOverride } from '#fig/instance-overrides/types'
 import { mergeOverrides } from '#fig/node-change/export/claims'
 
-const at = (...ids: number[]) => ({ guids: ids.map((localID) => ({ sessionID: 1, localID })) })
+/** What an instance changes on the layer a path of records leads to. */
+function change(path: string, fields: SymbolOverride): SymbolOverride {
+  const guids = path.split('/').map((id) => ({ sessionID: 1, localID: Number(id) }))
+  return { guidPath: { guids }, ...fields }
+}
 
-describe('merging symbol overrides', () => {
-  test('an override at a path already claimed merges into the last claim at that path', () => {
-    const overrides: SymbolOverride[] = [
-      { guidPath: at(1), name: 'first' },
-      { guidPath: at(2), visible: false },
-      { guidPath: at(1), opacity: 0.5 }
-    ]
+/** The changes an instance has after `added` go into the ones it had. */
+function merged(had: SymbolOverride[], added: SymbolOverride[]): SymbolOverride[] {
+  mergeOverrides(had, added)
+  return had
+}
 
-    mergeOverrides(overrides, [{ guidPath: at(1), name: 'renamed' }])
+test('a layer changed again keeps one change, and the newest value', () => {
+  const had = [change('1', { name: 'Old' }), change('2', { visible: false })]
+  expect(merged(had, [change('1', { name: 'New', opacity: 0.5 })])).toEqual([
+    change('1', { name: 'New', opacity: 0.5 }),
+    change('2', { visible: false })
+  ])
+})
 
-    expect(overrides).toEqual([
-      { guidPath: at(1), name: 'first' },
-      { guidPath: at(2), visible: false },
-      { guidPath: at(1), opacity: 0.5, name: 'renamed' }
-    ])
-  })
+test('where a file changes a layer twice, the last one counts, so it takes the new value', () => {
+  const had = [change('1', { name: 'Old' }), change('1', { opacity: 0.5 })]
+  expect(merged(had, [change('1', { name: 'New' })])).toEqual([
+    change('1', { name: 'Old' }),
+    change('1', { opacity: 0.5, name: 'New' })
+  ])
+})
 
-  test('new paths are added, and two new overrides at one path become one', () => {
-    const overrides: SymbolOverride[] = [{ guidPath: at(1), name: 'kept' }]
+test('a layer changed for the first time gets one change, however many are added', () => {
+  const added = [change('3/4', { visible: false }), change('3/4', { opacity: 0.25 })]
+  expect(merged([change('3', { name: 'Kept' })], added)).toEqual([
+    change('3', { name: 'Kept' }),
+    change('3/4', { visible: false, opacity: 0.25 })
+  ])
+})
 
-    mergeOverrides(overrides, [
-      { guidPath: at(3, 4), visible: false },
-      { guidPath: at(3, 4), opacity: 0.25 },
-      { name: 'no path' },
-      { name: 'no path either' }
-    ])
-
-    expect(overrides).toEqual([
-      { guidPath: at(1), name: 'kept' },
-      { guidPath: at(3, 4), visible: false, opacity: 0.25 },
-      { name: 'no path' },
-      { name: 'no path either' }
-    ])
-  })
+test('changes that lead to no layer stay apart', () => {
+  const added = [{ name: 'Lost' }, { name: 'Lost too' }]
+  expect(merged([], structuredClone(added))).toEqual(added)
 })

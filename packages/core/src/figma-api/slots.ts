@@ -59,6 +59,13 @@ function claimChildren(scene: SceneGraph, parentId: string, refusal: string | nu
   if (scope.kind === 'slot') claimSlotContent(scene, scope)
 }
 
+/** Readies writing new layers into `parentId`, which a `.fig` file could not hold otherwise. */
+export function prepareSlotInsert(scene: SceneGraph, parentId: string): void {
+  const reason = 'it is part of an instance, whose layers come from its component'
+  const advice = 'Add them to a slot of the instance, or to the component'
+  claimChildren(scene, parentId, `Can't add layers to "${parentId}": ${reason}. ${advice}`)
+}
+
 /** Readies moving a layer into another the way Figma's `appendChild` and `insertChild` do. */
 export function prepareSlotMove(
   scene: SceneGraph,
@@ -67,7 +74,8 @@ export function prepareSlotMove(
   const reason = 'New parent is an instance or is inside of an instance'
   claimChildren(scene, move.into, `in ${move.by}: Cannot move node. ${reason}`)
   const left = scene.getNode(move.child)?.parentId
-  if (left) claimChildren(scene, left, null)
+  if (left)
+    claimChildren(scene, left, `in ${move.by}: Cannot move node. Node is inside of an instance`)
 }
 
 /**
@@ -108,8 +116,7 @@ function instanceSlot({ scene, id }: LayerHandle) {
 
 /** What Figma's `SlotNode` adds. */
 export const slotProperties = {
-  // Figma measures limits only where an instance shows the slot; a main component's slot
-  // reports none.
+  // The limits are for the people who fill the slot, so the component itself breaks none.
   limitViolations: {
     get(layer): SlotLimitViolation[] {
       const slot = instanceSlot(layer)
@@ -126,8 +133,8 @@ export const slotProperties = {
 
 export const slotMethods = {
   /**
-   * `ComponentNode.createSlot`: Figma appends a 100×100 frame named Slot, Slot 2, … and a SLOT
-   * property of that name.
+   * Adds an empty slot of 100 by 100 to a component. The frame and its property share a name: Slot,
+   * then Slot 2 and so on.
    */
   createSlot(layer): FigmaNodeProxy {
     const { scene, node: component } = layer

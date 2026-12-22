@@ -1,22 +1,14 @@
 import { compact } from 'es-toolkit/array'
 import { sumBy } from 'es-toolkit/math'
 
-import type { Fill } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Size, Vector } from '@kalka/scene-graph/primitives'
 
-import { TRANSPARENT } from '#core/constants'
 import { resolvePasteTarget } from '#core/editor/clipboard/paste/target'
+import { coveringFill, storeImage } from '#core/editor/images'
 import type { EditorContext } from '#core/editor/types'
-import { computeImageHash } from '#core/figma-api'
-import {
-  createSVGNodesFromImport,
-  isSVGMarkup,
-  prepareSVGImport,
-  svgImportFonts,
-  type SVGImportData
-} from '#core/io/formats/svg'
+import { SVGDrawing, isSVGMarkup } from '#core/io/formats/svg'
 import { computeAllLayouts } from '#core/layout'
 
 import { recordPaste } from './history'
@@ -40,7 +32,7 @@ export interface PreparedVideo extends Size {
 /** Something read and ready to become a layer. */
 interface Placeable extends Size {
   /** The fonts its text is measured with, loaded before it is placed. */
-  fonts?: ReturnType<typeof svgImportFonts>
+  fonts?: SVGDrawing['fonts']
   /** Creates its layer and returns that layer's id, or nothing when there is nothing to draw. */
   create: (parentId: string, at: Vector) => string | undefined
 }
@@ -52,69 +44,49 @@ const isSVG = ({ name, type }: File) =>
   type === 'image/svg+xml' || (!type && name.toLowerCase().endsWith('.svg'))
 
 export function createClipboardAssetActions(ctx: EditorContext) {
-  function storeImage(bytes: Uint8Array): string {
-    const hash = computeImageHash(bytes)
-    ctx.graph.images.set(hash, bytes)
-    return hash
-  }
+  const store = (bytes: Uint8Array) => storeImage(ctx.graph, bytes)
 
   /** A rectangle the size of a picture, named after its file and filled with it. */
   function pictureLayer(
     { name, width, height }: Pick<PreparedVideo, 'name' | keyof Size>,
-    paint: () => Pick<Fill, 'type' | 'imageHash' | 'videoHash'>
+    media: () => Parameters<typeof coveringFill>[0]
   ): Placeable {
-    const create: Placeable['create'] = (parentId, at) => {
-      const fill: Fill = {
-        ...paint(),
-        imageScaleMode: 'FILL',
-        color: TRANSPARENT,
-        opacity: 1,
-        visible: true
+    const title = name.replace(/\.[^.]+$/, '')
+    return {
+      width,
+      height,
+      create: (parentId, at) => {
+        const look = { name: title, fills: [coveringFill(media())] }
+        const box = { ...at, width, height }
+        return ctx.graph.createNode('RECTANGLE', parentId, { ...look, ...box }).id
       }
-      const box = { ...at, width, height }
-      return ctx.graph.createNode('RECTANGLE', parentId, {
-        name: name.replace(/\.[^.]+$/, ''),
-        ...box,
-        fills: [fill]
-      }).id
     }
-    return { width, height, create }
   }
 
   /** `name` is a dropped file's; pasted markup is named as Figma names it. */
-  function svgLayers(data: SVGImportData, name?: string): Placeable {
-    return {
-      width: data.width,
-      height: data.height,
-      fonts: svgImportFonts(data),
-      create: (parentId, at) =>
-        createSVGNodesFromImport(ctx.graph, parentId, data, { name, ...at })?.id
-    }
-  }
+  const svgLayers = (drawing: SVGDrawing, name?: string): Placeable => ({
+    width: drawing.width,
+    height: drawing.height,
+    fonts: drawing.fonts,
+    create: (parentId, at) => drawing.addTo(ctx.graph, { parentId, name, ...at })?.id
+  })
 
   const videoLayer = (video: PreparedVideo): Placeable =>
     pictureLayer(video, () => ({
-      type: 'VIDEO',
-      videoHash: storeImage(video.bytes),
-      imageHash: storeImage(video.poster)
+      videoHash: store(video.bytes),
+      imageHash: store(video.poster)
     }))
 
   /** Reads a dropped file; null when it is of no kind Kalka places, or cannot be read as it. */
   async function readFile(file: File): Promise<Placeable | null> {
     if (isSVG(file)) {
-      const data = prepareSVGImport(await file.text())
-      return data && svgLayers(data, file.name.replace(/\.svg$/i, '') || undefined)
+      const drawing = SVGDrawing.read(await file.text())
+      return drawing && svgLayers(drawing, file.name.replace(/\.svg$/i, '') || undefined)
     }
     if (!isPicture(file)) return null
     const bytes = new Uint8Array(await file.arrayBuffer())
     const size = await placedImageSize(ctx.getCk(), bytes)
-    return (
-      size &&
-      pictureLayer({ name: file.name, ...size }, () => ({
-        type: 'IMAGE',
-        imageHash: storeImage(bytes)
-      }))
-    )
+    return size && pictureLayer({ name: file.name, ...size }, () => ({ imageHash: store(bytes) }))
   }
 
   /** Loads the fonts of what is about to be placed; text in one that fails is still placed. */
@@ -122,7 +94,7 @@ export function createClipboardAssetActions(ctx: EditorContext) {
     const fonts = items.flatMap((item) => item.fonts ?? [])
     await Promise.all(
       fonts.map(({ family, style, characters }) =>
-        ctx.loadFont(family, style, characters).catch(() => null)
+        ctx.loadFont(family, style, { characters }).catch(() => null)
       )
     )
   }
@@ -157,12 +129,14 @@ export function createClipboardAssetActions(ctx: EditorContext) {
 
     const corner = { x: center.x - width / 2, y: center.y - height / 2 }
     const created = createRow(items, parentId, corner)
-    if (created.length === 0) return false
-    computeAllLayouts(ctx.graph, ctx.state.currentPageId)
-    ctx.setSelectedIds(new Set(created))
-    recordPaste(ctx, { label, created, selectedBefore })
-    ctx.requestRender()
-    return true
+    const drewSomething = created.length > 0
+    if (drewSomething) {
+      computeAllLayouts(ctx.graph, ctx.state.currentPageId)
+      ctx.setSelectedIds(new Set(created))
+      recordPaste(ctx, { label, created, selectedBefore })
+      ctx.requestRender()
+    }
+    return drewSomething
   }
 
   /** Places image and SVG files around a canvas point; files of other kinds are left out. */
@@ -174,7 +148,7 @@ export function createClipboardAssetActions(ctx: EditorContext) {
   }
 
   return {
-    storeImage,
+    storeImage: store,
     placeFiles,
     placeImageFiles: (files: File[], x: number, y: number) =>
       placeFiles(files.filter(isPicture), x, y),
@@ -183,11 +157,11 @@ export function createClipboardAssetActions(ctx: EditorContext) {
     placeVideos: (videos: PreparedVideo[], x: number, y: number): boolean =>
       place(videos.map(videoLayer), { x, y }, 'Place video'),
 
-    /** Pastes SVG markup as layers, as Figma does; false when the text is not SVG. */
+    /** Adds the drawing that `text` holds as SVG; false when it holds none. */
     pasteSVG: async (markup: string, x: number, y: number): Promise<boolean> => {
-      const data = isSVGMarkup(markup) ? prepareSVGImport(markup) : null
-      if (!data) return false
-      const items = [svgLayers(data)]
+      const drawing = isSVGMarkup(markup) ? SVGDrawing.read(markup) : null
+      if (!drawing) return false
+      const items = [svgLayers(drawing)]
       await loadFonts(items)
       return place(items, { x, y }, 'Paste SVG')
     }

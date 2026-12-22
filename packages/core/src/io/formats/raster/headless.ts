@@ -1,17 +1,17 @@
 import type { CanvasKit } from 'canvaskit-wasm'
 
-import type { SceneGraph } from '@kalka/scene-graph'
+import type { Size } from '@kalka/scene-graph/primitives'
 
 import { SkiaRenderer } from '#core/canvas'
 import { filePathOfURL } from '#core/canvaskit'
+import type { LayersOfPage } from '#core/document-refs'
 
-import type { ExportFormat } from './draw'
-import { renderNodesToImage, renderThumbnail } from './render'
-
-interface HeadlessEngine {
-  ck: CanvasKit
-  renderer: SkiaRenderer
-}
+import {
+  renderNodesToImage,
+  renderThumbnail,
+  type LayerImage,
+  type ThumbnailSubject
+} from './render'
 
 /** `load`'s result from the first call on; a load that fails is tried again by the next call. */
 function once<T>(load: () => Promise<T>): () => Promise<T> {
@@ -32,49 +32,34 @@ export const initCanvasKit = once(async (): Promise<CanvasKit> => {
   return load({ locateFile: (file) => filePathOfURL(new URL(file, entry)) })
 })
 
-const startEngine = once(async (): Promise<HeadlessEngine> => {
+const startRenderer = once(async (): Promise<SkiaRenderer> => {
   const ck = await initCanvasKit()
   // Exports draw on surfaces of their own; the renderer only needs one to exist.
-  const surface = ck.MakeSurface(1, 1)
-  if (!surface) throw new Error('Failed to create CanvasKit surface')
-  const renderer = new SkiaRenderer(ck, surface)
-  renderer.dpr = 1
+  const spare = ck.MakeSurface(1, 1)
+  if (!spare) throw new Error('Failed to create CanvasKit surface')
+  const renderer = Object.assign(new SkiaRenderer(ck, spare), { dpr: 1 })
   await renderer.loadFonts()
-  return { ck, renderer }
+  return renderer
 })
 
-/** The engine with no picture left from the last document, whose layers can share ids. */
-async function freshEngine(): Promise<HeadlessEngine> {
-  const engine = await startEngine()
-  engine.renderer.invalidateAllPictures()
-  return engine
+/** The renderer with no picture left from the last document, whose layers can share ids. */
+async function freshRenderer(): Promise<SkiaRenderer> {
+  const renderer = await startRenderer()
+  renderer.invalidateAllPictures()
+  return renderer
 }
 
-export interface HeadlessRenderOptions {
-  scale?: number
-  format?: ExportFormat
-  quality?: number
-  trimTransparent?: boolean
-}
-
+/** Some layers of a page as an image file, a PNG at the page's own scale unless asked otherwise. */
 export async function headlessRenderNodes(
-  graph: SceneGraph,
-  pageId: string,
-  nodeIds: string[],
-  { scale = 1, format = 'PNG', ...options }: HeadlessRenderOptions = {}
-): Promise<Uint8Array | null> {
-  const { ck, renderer } = await freshEngine()
-  await renderer.prepareForExport(graph, pageId, nodeIds)
-  const image = { ...options, scale, format }
-  return renderNodesToImage(ck, renderer, graph, pageId, nodeIds, image)
+  layers: LayersOfPage,
+  { scale = 1, format = 'PNG', ...image }: Partial<LayerImage> = {}
+) {
+  const renderer = await freshRenderer()
+  await renderer.prepareForExport(layers.graph, layers.pageId, layers.nodeIds)
+  return renderNodesToImage(renderer, layers, { ...image, scale, format })
 }
 
-export async function headlessRenderThumbnail(
-  graph: SceneGraph,
-  pageId: string,
-  width: number,
-  height: number
-): Promise<Uint8Array | null> {
-  const { ck, renderer } = await freshEngine()
-  return renderThumbnail(ck, renderer, graph, pageId, width, height)
+/** `renderThumbnail` for a process without a renderer of its own. */
+export async function headlessRenderThumbnail(subject: ThumbnailSubject, within: Size) {
+  return renderThumbnail(await freshRenderer(), subject, within)
 }

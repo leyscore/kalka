@@ -79,9 +79,9 @@ export function createVectorEditPointActions(editor: Editor, state: VectorEditSt
 
     nodeEditAddVertex(cx: number, cy: number) {
       step((shape) => {
-        const nearest = nearestPointOnNetwork(cx, cy, shape, ADD_POINT_REACH / state.zoom)
+        const nearest = nearestPointOnNetwork({ x: cx, y: cy }, shape, ADD_POINT_REACH / state.zoom)
         if (!nearest) return null
-        const split = splitSegmentAt(shape, nearest.segmentIndex, nearest.t)
+        const split = splitSegmentAt(shape, nearest)
         return { network: split.network, selected: [split.newVertexIndex] }
       })
     },

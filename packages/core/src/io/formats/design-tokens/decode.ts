@@ -5,7 +5,6 @@ import {
   ROOT_FONT_SIZE_PX,
   TOKEN_UNITS,
   VARIABLE_SCOPES,
-  type CodeSyntaxPlatform,
   type Color,
   type TokenUnit,
   type VariableScope,
@@ -72,7 +71,7 @@ export function decodeColor(value: unknown): Color | null {
 
 const LengthSchema = v.object({ value: v.number(), unit: v.picklist(['px', 'rem']) })
 
-/** A length in canvas pixels, and the unit it was written in. */
+/** Reads a length as pixels, and remembers whether it was in `px` or `rem`. */
 export function decodeDimension(value: unknown): { value: number; unit: TokenUnit } | null {
   if (typeof value === 'string') {
     const px = parseCSSNumber(value)
@@ -126,15 +125,22 @@ export type DecodedValue =
   | { kind: 'literal'; value: LiteralValue }
   | { kind: 'alias'; path: readonly string[]; collection?: string; name?: string }
 
-export interface DecodedVariable {
+/** What Kalka keeps about a variable that its token has no place for. */
+const KeptFieldsSchema = v.partial(
+  v.object({
+    unit: v.picklist(TOKEN_UNITS),
+    expression: v.string(),
+    scopes: v.array(v.picklist(VARIABLE_SCOPES)),
+    codeSyntax: v.record(v.picklist(CODE_SYNTAX_PLATFORMS), v.string()),
+    hiddenFromPublishing: v.boolean()
+  })
+)
+type KeptFields = v.InferOutput<typeof KeptFieldsSchema>
+
+export interface DecodedVariable extends KeptFields {
   /** Undefined for a reference without a type, which has the type of what it refers to. */
   type: VariableType | undefined
   value: DecodedValue
-  unit?: TokenUnit
-  expression?: string
-  scopes?: VariableScope[]
-  codeSyntax?: Partial<Record<CodeSyntaxPlatform, string>>
-  hiddenFromPublishing?: boolean
   description?: string
   /**
    * Whether Kalka wrote the token. The fields above are then all a variable has, so one the
@@ -200,13 +206,6 @@ function kindOf({ type = '', extensions }: ReadToken): TokenKind | undefined {
   return isBoolean ? FIGMA_BOOLEAN : TOKEN_KINDS.get(type)
 }
 
-const VariableFieldsSchema = v.object({
-  unit: v.optional(v.picklist(TOKEN_UNITS)),
-  expression: v.optional(v.string()),
-  scopes: v.optional(v.array(v.picklist(VARIABLE_SCOPES))),
-  codeSyntax: v.optional(v.record(v.picklist(CODE_SYNTAX_PLATFORMS), v.string())),
-  hiddenFromPublishing: v.optional(v.boolean())
-})
 /** Which variable a reference is to, by name, as Figma exports one to another collection. */
 const FigmaAliasSchema = v.object({
   targetVariableName: v.optional(v.string()),
@@ -259,19 +258,13 @@ export function decodeVariableToken(token: ReadToken): DecodedVariable | DecodeF
   const kind = kindOf(token)
   // Only a reference can leave its type to what it refers to.
   if (!kind && (token.type !== undefined || !referencePath(token.value))) return 'unsupported-type'
-  const parsed = v.safeParse(VariableFieldsSchema, kalkaExtension(token.extensions))
-  const fields = parsed.success ? parsed.output : {}
-  const decoded = decodeValue(token, kind, fields.unit)
+  const parsed = v.safeParse(KeptFieldsSchema, kalkaExtension(token.extensions))
+  const kept: KeptFields = parsed.success ? parsed.output : {}
+  const decoded = decodeValue(token, kind, kept.unit)
   if (!decoded) return 'invalid-value'
-  return {
-    type: kind?.variable,
-    value: decoded.value,
-    unit: kind?.variable === 'FLOAT' ? decoded.unit : undefined,
-    expression: fields.expression,
-    scopes: fields.scopes ?? (kind?.scopes && [...kind.scopes]),
-    codeSyntax: fields.codeSyntax,
-    hiddenFromPublishing: fields.hiddenFromPublishing,
-    description: token.description,
-    own: parsed.success
-  }
+  const scopes = kept.scopes ?? (kind?.scopes && [...kind.scopes])
+  const unit = kind?.variable === 'FLOAT' ? decoded.unit : undefined
+  const { description } = token
+  const own = parsed.success
+  return { ...kept, type: kind?.variable, value: decoded.value, unit, scopes, description, own }
 }

@@ -20,6 +20,11 @@ import IconSetSection from '@/components/properties/IconSetSection.vue'
 import LayoutGridSection from '@/components/properties/layout/guides/LayoutGridSection.vue'
 import LayoutSection from '@/components/properties/layout/LayoutSection.vue'
 import MaskSection from '@/components/properties/MaskSection.vue'
+import DisclosureSection from '@/components/properties/page-elements/DisclosureSection.vue'
+import FieldSection from '@/components/properties/page-elements/FieldSection.vue'
+import TableSection from '@/components/properties/page-elements/TableSection.vue'
+import PageFilesSection from '@/components/properties/page-states/PageFilesSection.vue'
+import PageStatesSection from '@/components/properties/page-states/PageStatesSection.vue'
 import PositionSection from '@/components/properties/PositionSection.vue'
 import ScaleToolSection from '@/components/properties/ScaleToolSection.vue'
 import ShaderSection from '@/components/properties/ShaderSection.vue'
@@ -79,6 +84,11 @@ const SECTIONS: Record<string, [section: Component, shown: Rule]> = {
   tweaks: [TweaksSection, whenLayerIs('screen')],
   presets: [FramePresetSelect, whenLayerIs('sizable')],
   breakpoints: [BreakpointsSection, onlyIf(BREAKPOINTS_UI, alone)],
+  // What it is in a page kept as it was written.
+  files: [PageFilesSection, (target) => alone(target) && editable(target)],
+  field: [FieldSection, alone],
+  table: [TableSection, always],
+  disclosure: [DisclosureSection, (target) => alone(target) && editable(target)],
   // Where it is and how it is laid out.
   icon: [IconSection, alone],
   scale: [ScaleToolSection, always],
@@ -97,6 +107,7 @@ const SECTIONS: Record<string, [section: Component, shown: Rule]> = {
   shader: [ShaderSection, alone],
   iconSet: [IconSetSection, editable],
   html: [HTMLSection, alone],
+  states: [PageStatesSection, (target) => alone(target) && editable(target)],
   guides: [LayoutGridSection, ({ guides }) => guides],
   export: [ExportSection, editable]
 }

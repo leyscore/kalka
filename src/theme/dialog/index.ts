@@ -20,7 +20,7 @@ export default {
   },
   variants: {
     size: {
-      /** Nearly the whole window, for editors such as the variables dialog when expanded. */
+      /** For windows that hold a whole editor, such as the enlarged variables window. */
       screen: { content: 'w-[98vw]' },
       /** A panel along the left edge, full height, such as the app's sidebar on a phone. */
       drawer: {

@@ -1,6 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 import { omit } from 'es-toolkit'
 import { unzipSync } from 'fflate'
 import * as v from 'valibot'
@@ -19,9 +20,7 @@ function landingPage() {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   graph.createNode('RECTANGLE', page.id, { name: 'Card', x: 49, y: 3, width: 345, height: 308 })
-  new FigmaAPI(graph).currentPage.backgrounds = [
-    { type: 'SOLID', color: { r: 0.2, g: 0.4, b: 0.6, a: 1 }, opacity: 1, visible: true }
-  ]
+  new FigmaAPI(graph).currentPage.backgrounds = [paintOf({ r: 0.2, g: 0.4, b: 0.6, a: 1 })]
   return { graph, pageId: page.id }
 }
 

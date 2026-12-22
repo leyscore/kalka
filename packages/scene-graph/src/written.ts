@@ -2,6 +2,7 @@ import { isEqual, pick } from 'es-toolkit'
 
 import { HTMLSource } from '@kalka/engine'
 
+import { DEFAULT_FONT_FAMILY } from './constants'
 import type { SceneGraph } from './index'
 import type { SceneNode } from './types'
 
@@ -139,16 +140,9 @@ export class PreviewedLayers {
   }
 }
 
-let keeps = false
-
 /**
- * Turns on keeping the code of the pages written into a design, which then draws them. Off until
- * every edit of a layer is written into that code.
+ * What a page kept as it was written starts from besides the browser's own styles, wherever it is
+ * drawn: text that names no font is in the canvas's, and no margin goes around the page. Any rule
+ * of the page wins over these.
  */
-export function setKeepsWrittenHTML(value: boolean): void {
-  keeps = value
-}
-
-export function keepsWrittenHTML(): boolean {
-  return keeps
-}
+export const WRITTEN_PAGE_CSS = `:where(html){font-family:${DEFAULT_FONT_FAMILY},system-ui,sans-serif}:where(body){margin:0}`

@@ -40,13 +40,14 @@ export function createStructureActions(ctx: EditorContext) {
 
     isTopLevel: (parentId: string | null) =>
       !parentId || [ctx.graph.rootId, ctx.state.currentPageId].includes(parentId),
-    acceptsChildren: (parentId: string) => acceptsChildren(ctx, parentId),
-    acceptingParent: (parentId: string) => acceptingParent(ctx, parentId),
+    acceptsChildren: (parentId: string, layers?: readonly string[]) =>
+      acceptsChildren(ctx, parentId, layers),
+    acceptingParent: (parentId: string, layers?: readonly string[]) =>
+      acceptingParent(ctx, parentId, layers),
     fitEnclosingGroups: (parentIds: Iterable<string>) => fitEnclosingGroupsWithUndo(ctx, parentIds),
 
     wrapSelectionInContainer: wrap,
     groupSelected: (layers: SceneNode[]) => wrap('GROUP', layers),
-    /** Figma frames a selection without a fill or clipping, unlike a drawn frame. */
     frameSelection: (layers: SceneNode[]) => wrap('FRAME', layers),
     wrapInAutoLayout: (layers: SceneNode[]) => wrapInAutoLayout(ctx, layers),
     ungroupSelected: (layer: SceneNode | undefined) => ungroupSelected(ctx, layer),

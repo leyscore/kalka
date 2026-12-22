@@ -34,7 +34,7 @@ export function createNodeActions(ctx: EditorContext) {
   const variableBindingActions = createVariableBindingActions(ctx)
 
   function runChangedLayout(id: string, changes: Partial<SceneNode>) {
-    // A layer's modes reach the layers inside it.
+    // Its children may read variables in the mode set here.
     if (changes.variableModes)
       loadBoundFontFamilies(ctx, reconcileVariableLayouts(ctx.graph, { subtrees: [id] }))
     ctx.runLayoutForNode(id)

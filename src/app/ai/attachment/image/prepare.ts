@@ -9,7 +9,7 @@ import {
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 const MAX_PIXELS = 40_000_000
-/** The square an SVG without its own size is drawn into, in pixels. */
+/** Used when neither the size nor the viewBox of an SVG says how large it is. */
 const SVG_FALLBACK_EDGE = 512
 
 const TOO_HEAVY = 'Images must be 20 MB or smaller.'
@@ -35,12 +35,12 @@ export function validateImageAttachmentFile({ type, size }: File): string | null
   return size > MAX_FILE_BYTES ? TOO_HEAVY : null
 }
 
-/** Whether a file is an SVG image, which some systems report without a media type. */
+/** Some systems leave `type` empty for SVG files, so the extension decides then. */
 export function isSVGFile({ type, name }: File): boolean {
   return type === 'image/svg+xml' || (!type && /\.svg$/i.test(name))
 }
 
-/** Whether a file can be attached as an image, as it is or after drawing an SVG as PNG. */
+/** SVG counts too: `rasterizeSVGAttachment` makes a picture of it that models accept. */
 export function isAttachableImageFile(file: File): boolean {
   return file.type.startsWith('image/') || isSVGFile(file)
 }
@@ -85,8 +85,8 @@ async function redraw(
 }
 
 /**
- * An SVG drawn as a PNG, since vision models take raster images. Its longer edge is drawn at the
- * attachment size, so small icons stay sharp.
+ * Vision models refuse SVG. The PNG is made as large as attachments may be, whatever size the SVG
+ * asks for, since vectors lose nothing by growing.
  */
 export function rasterizeSVGAttachment(
   file: File,

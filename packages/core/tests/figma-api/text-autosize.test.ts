@@ -6,8 +6,8 @@ import { fontManager } from '#core/text/fonts'
 
 import { Script } from './helpers/script'
 
-// Recorded with the same script in live Figma on 2026-10-07, Inter Regular. Line metrics round
-// differently by up to a pixel.
+// Values read in Figma on 7 October 2026, with Inter Regular. Expect a pixel of difference, from
+// the rounding of line heights.
 
 beforeAll(async () => {
   const inter = await fontManager.fetchBundledFont('/Inter-Regular.ttf')

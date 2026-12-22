@@ -3,7 +3,13 @@ import { isEqual, pick } from 'es-toolkit'
 import { serializeNode, sceneNodeToDesignDocument } from '@kalka/dom-css/export'
 import type { HTMLNode, HTMLSource } from '@kalka/engine'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
-import { layerCSS, styleEdits } from '@kalka/scene-graph/css-model'
+import { laidOutByPage, layerCSS, px, styleEdits } from '@kalka/scene-graph/css-model'
+
+import { drawingAround, drawingHolding } from '#core/editor/page-elements/drawings'
+import { renderSVGNode } from '#core/io/formats/svg/node'
+
+import { newElement } from './drawing/outline'
+import { inlineStyleOf, styleable } from './element'
 
 /** A layer before an edit, and the one it was in. */
 export interface LayerBefore {
@@ -21,17 +27,20 @@ export interface StructureChanges {
   moved: Map<string, LayerBefore>
 }
 
-/** The element to style for `id`: itself, or one put around it when it is a text. */
-export function styleable(source: HTMLSource, id: number): number {
-  const known = new Map(source.outline().map((node) => [node.id, node.kind]))
-  if (known.get(id) !== 'text' || source.edit({ op: 'wrap', id })) return id
-  return source.outline().find((node) => !known.has(node.id) && node.kind === 'element')?.id ?? id
-}
-
 /** Elements the browser gives no margin of its own. */
 const BARE_TAGS = new Set(['div', 'span', 'section', 'header', 'footer', 'main', 'nav', 'article'])
 
+/** Elements whose content only shows where others refer to it. */
+const DEFINITIONS = new Set(['defs', 'symbol'])
+
 const PLACE = ['position', 'left', 'top', 'right', 'bottom', 'width', 'height']
+
+/** Says whole where and how large a layer is drawn, whatever its page's rules would give it. */
+const placeOf = (css: Readonly<Record<string, string>>): Record<string, string> => ({
+  ...pick(css, PLACE),
+  margin: '0',
+  'box-sizing': 'border-box'
+})
 
 /** What a new element has to say so that the browser and the page draw it as the layer is. */
 function neutral(tag: string, style: Readonly<Record<string, string>>): Record<string, string> {
@@ -96,14 +105,18 @@ function sameLayer(graph: SceneGraph, a: SceneNode, b: SceneNode): boolean {
 class StructureWriter {
   /** The elements given to layers that had none of this code, or took a new one. */
   readonly given = new Map<string, number | null>()
-  /** The layer each element of the code is. */
-  private readonly layers = new Map<number, SceneNode>()
+  /**
+   * The layer each element of the code is, and whether it only is what a `<use>` draws of it: one
+   * that also stands in the page by itself goes first.
+   */
+  private readonly layers = new Map<number, { layer: SceneNode; isCopy: boolean }>()
 
   constructor(
     private readonly graph: SceneGraph,
     private readonly source: HTMLSource,
     private readonly artboard: SceneNode,
-    private readonly changes: StructureChanges
+    private readonly changes: StructureChanges,
+    private readonly added: Map<string, string | null>
   ) {}
 
   write(): void {
@@ -119,8 +132,46 @@ class StructureWriter {
       const element = parent && this.elementOf(parent)
       if (parent && element !== null && element !== undefined) this.writeChildren(parent, element)
     }
-    for (const element of this.changes.gone)
+    const gone = [...this.changes.gone].filter((element) => !this.isDefinition(element))
+    for (const element of gone) if (this.layers.get(element)?.isCopy) this.keepForUses(element)
+    for (const element of gone)
       if (!this.layers.has(element)) this.source.edit({ op: 'remove', id: element })
+  }
+
+  /** Whether an element draws nothing itself: what went is one of the `<use>`s that draw it. */
+  private isDefinition(element: number): boolean {
+    let at = this.source.element(element)
+    while (at?.name && !DEFINITIONS.has(at.name))
+      at = at.parent === null ? undefined : this.source.element(at.parent)
+    return at?.name !== undefined
+  }
+
+  /** Puts a shape that was deleted, and that a `<use>` still draws, where only those draw it. */
+  private keepForUses(element: number): void {
+    const { source } = this
+    const drawing = this.drawingOf(element)
+    if (drawing === null) return
+    const children = source
+      .elements(drawing)
+      .filter(({ parent, name }) => parent === drawing && name)
+    let defs = children.find(({ name }) => name === 'defs')?.id
+    if (defs === undefined) {
+      const known = this.outline()
+      const before = children.at(0)?.id ?? null
+      if (source.edit({ op: 'insert', id: drawing, before, html: '<defs></defs>' })) return
+      defs = this.addedTo(known).at(0)?.id
+    }
+    if (defs !== undefined) source.edit({ op: 'move', id: element, parent: defs, before: null })
+  }
+
+  /** The outermost `<svg>` an element is in. */
+  private drawingOf(element: number): number | null {
+    let drawing: number | null = null
+    for (let at = this.source.element(element); at;) {
+      if (at.name === 'svg') drawing = at.id
+      at = at.parent === null ? undefined : this.source.element(at.parent)
+    }
+    return drawing
   }
 
   private outline(): Outline {
@@ -128,7 +179,7 @@ class StructureWriter {
   }
 
   /** The element just written and all in it, without the line break before it. */
-  private added(known: Outline): HTMLNode[] {
+  private addedTo(known: Outline): HTMLNode[] {
     const added = this.outline().nodes.filter((node) => !known.has(node.id))
     const first = added.findIndex((node) => node.kind !== 'other' && node.kind !== 'text')
     return first === -1 ? [] : added.slice(first)
@@ -141,10 +192,14 @@ class StructureWriter {
     return node !== undefined
   }
 
-  private index(node: SceneNode): void {
-    if (this.changes.arrived.has(node.id)) return
-    if (node.writtenElement !== null) this.layers.set(node.writtenElement, node)
-    for (const child of this.graph.getChildren(node.id)) this.index(child)
+  private index(node: SceneNode, isCopy = false): void {
+    const { writtenElement: element, id, type } = node
+    if (this.changes.arrived.has(id)) return
+    if (element !== null && !(isCopy && this.layers.has(element)))
+      this.layers.set(element, { layer: node, isCopy })
+    const isUse =
+      type === 'GROUP' && element !== null && this.source.element(element)?.name === 'use'
+    for (const child of this.graph.getChildren(id)) this.index(child, isCopy || isUse)
   }
 
   private elementOf(node: SceneNode): number | null {
@@ -155,6 +210,8 @@ class StructureWriter {
 
   /** Puts the layers that came or moved into `parent` in its element, among those there. */
   private writeChildren(parent: SceneNode, element: number): void {
+    const inDrawing = drawingHolding(this.graph, parent.id) !== null
+    if (!inDrawing) this.keepPlaces(parent, element)
     let before: number | null = null
     let pins = false
     for (const child of this.graph.getChildren(parent.id).toReversed()) {
@@ -162,12 +219,14 @@ class StructureWriter {
       const was = this.changes.moved.get(child.id)
       const isNew = this.changes.arrived.has(child.id)
       if (isNew) own = this.writeArrival(child, element, before)
+      else if (inDrawing && own !== null && was)
+        this.source.edit({ op: 'move', id: own, parent: element, before })
       else if (own !== null && was) own = this.writeMove(child, own, parent, element, before, was)
       if (isNew || was) pins ||= layerCSS(child, parent).position === 'absolute'
       // A text beside elements has none of its own.
       if (own !== null) before = own
     }
-    if (pins) this.holdPlaces(parent, element)
+    if (pins && !inDrawing) this.holdPlaces(parent, element)
   }
 
   /**
@@ -178,8 +237,7 @@ class StructureWriter {
     if (this.changes.arrived.has(layer.id) || layer.writtenElement === null) return
     if (layer.layoutPositioning === 'ABSOLUTE' || layer.style.position) return
     // A layer among free ones counts as placed, while its page may well lay it out.
-    const [tag = ''] = this.source.marked(element, 'data-element').split('>', 1)
-    if (/\sstyle\s*=[^>]*\bposition\s*:/i.test(tag)) return
+    if (/(?:^|;)\s*position\s*:/i.test(inlineStyleOf(this.source, element))) return
     this.source.edit({ op: 'style', id: element, name: 'position', value: 'relative' })
   }
 
@@ -199,23 +257,72 @@ class StructureWriter {
     const placed = to.position === 'absolute' && was.parent?.id !== parent.id
     const styles = Object.entries({
       ...styleEdits(was.layer, layer, parent, was.parent),
-      ...(placed && { ...pick(to, PLACE), 'box-sizing': 'border-box' })
+      ...(placed && placeOf(to))
     })
-    if (styles.length === 0) return own
+    return styles.length === 0 ? own : this.style(layer, own, styles)
+  }
+
+  /** Styles the element of a layer, and returns it: one put around it when it is a text. */
+  private style(
+    layer: SceneNode,
+    own: number,
+    styles: ReadonlyArray<readonly [string, string]>
+  ): number {
     const element = styleable(this.source, own)
     if (element !== own) this.given.set(layer.id, element)
     for (const [name, value] of styles) this.source.edit({ op: 'style', id: element, name, value })
     return element
   }
 
+  /** Whether the page lays out the element a layer had in `parent`. */
+  private isLaidOut(layer: SceneNode, parent: SceneNode, element: number): boolean {
+    return laidOutByPage(layer, parent, inlineStyleOf(this.source, element))
+  }
+
+  /**
+   * Layers its page lays out keep their places when some of them are put in a group, which takes
+   * those out of the page's layout: the others would fill the room they leave.
+   */
+  private keepPlaces(parent: SceneNode, element: number): void {
+    const children = this.graph.getChildren(parent.id)
+    const grouped = children
+      .filter((child) => this.changes.arrived.has(child.id))
+      .flatMap((group) => this.graph.getChildren(group.id))
+      .some((layer) => {
+        const was = this.changes.moved.get(layer.id)
+        const own = this.elementOf(layer)
+        return (
+          was?.parent?.id === parent.id &&
+          own !== null &&
+          this.isLaidOut(was.layer, was.parent, own)
+        )
+      })
+    if (!grouped) return
+    for (const child of children) {
+      const own = this.elementOf(child)
+      if (own === null || !this.isLaidOut(child, parent, own)) continue
+      this.style(child, own, Object.entries(placeOf(layerCSS(child, parent))))
+    }
+    // With nothing left to lay out, only its own size keeps the room it takes.
+    const size = {
+      ...(element !== this.outline().body && { width: px(parent.width) }),
+      height: px(parent.height),
+      'box-sizing': 'border-box'
+    }
+    for (const [name, value] of Object.entries(size))
+      this.source.edit({ op: 'style', id: element, name, value })
+  }
+
   private writeArrival(layer: SceneNode, element: number, before: number | null): number | null {
     const original =
-      layer.writtenElement === null ? undefined : this.layers.get(layer.writtenElement)
-    if (original && sameLayer(this.graph, layer, original)) {
+      layer.writtenElement === null ? undefined : this.layers.get(layer.writtenElement)?.layer
+    const drawing = drawingAround(this.graph, layer)
+    const inSame = original && drawingAround(this.graph, original)?.id === drawing?.id
+    if (original && inSame && sameLayer(this.graph, layer, original)) {
       const copy = this.copy(original, layer, element, before)
       if (copy !== null) return copy
     }
-    const id = this.insert(layer, element, before)
+    const id = drawing ? this.draw(layer, element, before) : this.insert(layer, element, before)
     this.given.set(layer.id, id)
     // What is in a text or a drawing is written with it.
     if (id !== null && layer.type !== 'TEXT') this.writeChildren(layer, id)
@@ -235,7 +342,7 @@ class StructureWriter {
     // A copy of a text beside elements would run into it, so it is written in one of its own.
     if (known.isText(from)) return null
     if (this.source.edit({ op: 'copy', id: from, parent, before })) return null
-    const written = this.added(known)
+    const written = this.addedTo(known)
     const copies = new Map(known.subtree(from).map((id, at) => [id, written.at(at)?.id ?? null]))
     this.adopt(original, layer, copies)
     return copies.get(from) ?? null
@@ -247,10 +354,13 @@ class StructureWriter {
     copies: ReadonlyMap<number, number | null>
   ): void {
     const { graph } = this
-    const element =
-      layer.writtenElement === null ? null : (copies.get(layer.writtenElement) ?? null)
+    const own = layer.writtenElement
+    // What a `<use>` draws is written elsewhere, and once for all of them.
+    const element = own !== null && copies.has(own) ? (copies.get(own) ?? null) : own
     this.given.set(layer.id, element)
-    if (element !== null) {
+    const isDrawn = drawingAround(graph, layer) !== null
+    if (isDrawn) this.added.set(layer.id, original.id)
+    if (element !== null && !isDrawn) {
       const parent = layer.parentId ? graph.getNode(layer.parentId) : undefined
       const oldParent = original.parentId ? graph.getNode(original.parentId) : undefined
       for (const [name, value] of Object.entries(styleEdits(original, layer, parent, oldParent)))
@@ -261,6 +371,16 @@ class StructureWriter {
       const same = graph.getNode(original.childIds[at])
       if (child && same) this.adopt(same, child, copies)
     }
+  }
+
+  /** Writes the element of a new layer in an SVG, whose place and paint are written after. */
+  private draw(layer: SceneNode, parent: number, before: number | null): number | null {
+    const known = this.outline()
+    // Nothing can be put in an element that closes itself.
+    const html = renderSVGNode(newElement(layer)).replace(/^<g\/>$/, '<g></g>')
+    if (this.source.edit({ op: 'insert', id: parent, before, html })) return null
+    this.added.set(layer.id, null)
+    return this.addedTo(known).at(0)?.id ?? null
   }
 
   /** Writes a layer that has no code yet, without the layers in it. */
@@ -281,21 +401,23 @@ class StructureWriter {
       this.source.edit({ op: 'insert', id: parent, before, html: html(node.tagName) }) &&
       this.source.edit({ op: 'insert', id: parent, before, html: html('span') })
     if (refused) return null
-    return this.added(known).at(0)?.id ?? null
+    return this.addedTo(known).at(0)?.id ?? null
   }
 }
 
 /**
  * Writes into the code of an artboard the layers that came, went and moved. Returns the element
- * each layer now stands for, for those where that changed.
+ * each layer now stands for, for those where that changed, and notes in `added` those that came
+ * into an SVG, with the layer each is a copy of.
  */
 export function writeStructure(
   graph: SceneGraph,
   source: HTMLSource,
   artboard: SceneNode,
-  changes: StructureChanges
+  changes: StructureChanges,
+  added: Map<string, string | null>
 ): ReadonlyMap<string, number | null> {
-  const writer = new StructureWriter(graph, source, artboard, changes)
+  const writer = new StructureWriter(graph, source, artboard, changes, added)
   writer.write()
   return writer.given
 }

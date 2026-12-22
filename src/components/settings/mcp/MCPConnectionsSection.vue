@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertDialogAction, AlertDialogCancel } from 'reka-ui'
+import { AlertDialogAction } from 'reka-ui'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import { useI18n } from '@kalka/vue'
@@ -10,8 +10,8 @@ import { useMCPConnectionSettings } from '@/app/integrations/mcp/settings/use'
 import { useSettingsFormGuard } from '@/app/settings/navigation/use'
 import { isTauri } from '@/app/tauri/env'
 import SettingsPage from '@/components/settings/layout/SettingsPage.vue'
+import SettingsQuestion from '@/components/settings/layout/SettingsQuestion.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import { AppAlertDialogRoot, AppDialogFooter, AppDialogHeader } from '@/components/ui/dialog'
 import { settingsParts } from '@/theme/settings/layout'
 
 import MCPConnectionEditor from './MCPConnectionEditor.vue'
@@ -60,12 +60,13 @@ function add(): void {
 }
 
 async function edit(id: string): Promise<void> {
-  if (await connection.startEdit(id)) editing.value = true
+  editing.value = (await connection.startEdit(id)) || editing.value
 }
 
+/** Back to the list, with whatever was typed forgotten. */
 function close(): void {
-  connection.cancel()
   editing.value = false
+  connection.cancel()
 }
 
 const submit = form.handleSubmit(async () => {
@@ -115,21 +116,16 @@ async function remove(): Promise<void> {
     </div>
   </SettingsPage>
 
-  <AppAlertDialogRoot v-model:open="deleting">
-    <AppDialogHeader
-      :heading="automation.deleteConnection"
-      :description="automation.deleteConnectionDescription"
-      :show-close="false"
-    />
-    <AppDialogFooter>
-      <AlertDialogCancel as-child>
-        <AppButton>{{ common.cancel }}</AppButton>
-      </AlertDialogCancel>
-      <AlertDialogAction as-child>
-        <AppButton color="error" variant="solid" :loading="busy" @click="remove">
-          {{ automation.deleteConnection }}
-        </AppButton>
-      </AlertDialogAction>
-    </AppDialogFooter>
-  </AppAlertDialogRoot>
+  <SettingsQuestion
+    v-model:open="deleting"
+    :back="common.cancel"
+    :heading="automation.deleteConnection"
+    :description="automation.deleteConnectionDescription"
+  >
+    <AlertDialogAction as-child>
+      <AppButton variant="solid" color="error" :loading="busy" @click="remove">
+        {{ automation.deleteConnection }}
+      </AppButton>
+    </AlertDialogAction>
+  </SettingsQuestion>
 </template>

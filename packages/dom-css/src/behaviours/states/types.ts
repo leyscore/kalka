@@ -1,4 +1,4 @@
-import type { DesignStyleDeclaration, DesignText } from '#dom-css/types'
+import type { DesignElement, DesignStyleDeclaration, DesignText } from '#dom-css/types'
 
 /**
  * One thing that is true of a control, seen on its root element, while a variant shows. Reka and
@@ -16,25 +16,26 @@ export type StateCondition =
 
 /** The declarations a layer gets while all of `conditions` hold. */
 export interface StateRule {
+  style: DesignStyleDeclaration
   conditions: StateCondition[]
   /** Where to test them if not on the control's root: this layer, or one around it. */
   on?: StateElement
   /** Styles this part of the layer rather than the layer. */
   pseudo?: 'placeholder' | '-webkit-inner-spin-button'
-  style: DesignStyleDeclaration
 }
 
-/** A layer in the markup shared by all variants. */
-export interface StateElement {
-  type: 'element'
-  /** Says which layers of different variants are one and the same (`VariantLayer`). */
+/** What makes a layer of one variant the same as one of another, or not. */
+export interface LayerIdentity extends Pick<DesignElement, 'type'> {
+  /** The same in every variant that draws the layer the same way (`layerKey`). */
   key: string
   /** The component or icon the layer draws, if it does (`layerKind`). */
   kind: string | undefined
   /** What the layer is called in the document, which its class is named after. */
   name: string
-  tagName: string
-  attrs: Record<string, string>
+}
+
+/** A layer in the markup shared by all variants. */
+export interface StateElement extends LayerIdentity, Pick<DesignElement, 'tagName' | 'attrs'> {
   /** Its look at rest. */
   base: DesignStyleDeclaration
   /** What the other variants change about that. */

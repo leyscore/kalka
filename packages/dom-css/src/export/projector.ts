@@ -9,8 +9,8 @@ import { withFontFallbacks } from './font-fallbacks'
 import { hairlineStyle } from './hairlines'
 import { layerStyle, withoutBoxPaint } from './layer-style'
 import { maskStyle } from './masks'
-import { croppedImageStyle, patternBackground, tiledImageStyle } from './patterns'
-import type { SceneGraphToDesignOptions } from './projection'
+import { paintLayers } from './paint-layers'
+import type { ProjectionOptions } from './projection'
 import { asAutoLayoutSizes, asSavedSizes, flowPlacement } from './sizing'
 import {
   imageSourceURL,
@@ -18,7 +18,8 @@ import {
   nestedTag,
   photoDescription,
   VECTOR_SHAPES,
-  withBlockDisplay
+  withBlockDisplay,
+  defaultTagForNode
 } from './tags'
 import { textRunChildren } from './text-runs'
 
@@ -68,10 +69,10 @@ function hasDrawnStroke(layer: SceneNode): boolean {
 export class LayerProjector {
   readonly tokens: DesignTokens | undefined
   readonly #graph: SceneGraph
-  readonly #options: SceneGraphToDesignOptions
+  readonly #options: ProjectionOptions
   readonly #traits = new Map<string, SiblingTraits>()
 
-  constructor(graph: SceneGraph, options: SceneGraphToDesignOptions) {
+  constructor(graph: SceneGraph, options: ProjectionOptions) {
     const { tokens = true } = options
     this.#graph = graph
     this.#options = options
@@ -80,7 +81,7 @@ export class LayerProjector {
 
   /** Projects a layer to go at the top of a document, or null for one that is not shown. */
   root(layer: SceneNode): DesignNode | null {
-    const modes: CSSModes = this.tokens?.defaultModes() ?? new Map<string, string>()
+    const modes: CSSModes = this.tokens?.defaultModes ?? new Map<string, string>()
     return this.#project(layer, { modes, interactive: false }, true)
   }
 
@@ -90,7 +91,7 @@ export class LayerProjector {
     if (layer.internalOnly && !internal) return null
     const graph = this.#graph
     const parent = layer.parentId ? graph.getNode(layer.parentId) : undefined
-    const entered = this.tokens?.enter(layer, around.modes, isRoot)
+    const entered = this.tokens?.enter(layer, isRoot ? null : around.modes)
     const modes = entered?.modes ?? around.modes
     const element = this.#element(
       {
@@ -152,7 +153,7 @@ export class LayerProjector {
       attrs['data-paper-shader'] = ''
       attrs['data-kalka-shader'] = JSON.stringify(layer.shader)
     }
-    const fill = layer.fills.at(0)
+    const fill = defaultTagForNode(layer) === 'img' ? layer.fills.at(0) : undefined
     const hash = fill && drawsImage(fill) ? fill.imageHash : undefined
     const image = hash ? this.#graph.images.get(hash) : undefined
     if (image) attrs.src = imageDataURL(image)
@@ -198,13 +199,7 @@ export class LayerProjector {
     const { derivedSizes, tiles = true, vectorElement } = this.#options
     const sized = asAutoLayoutSizes(graph, derivedSizes ? asSavedSizes(layer) : layer)
     const style = withBlockDisplay(tagName, layerStyle(sized, { parent, css }))
-    if (tiles)
-      Object.assign(
-        style,
-        patternBackground(graph, layer, vectorElement),
-        tiledImageStyle(graph, layer),
-        croppedImageStyle(graph, layer)
-      )
+    if (tiles) Object.assign(style, paintLayers(graph, layer, { css, style, vectorElement }))
     // Absolute layers are placed from the nearest positioned box, which has to be their parent.
     // They also paint over anything not positioned, so next to one, all layers are.
     if (this.#traitsIn(layer).absolute || this.#traitsIn(parent).absolute)

@@ -1,5 +1,17 @@
-import type { Editor, MoveOriginal, ScaleSession, SmartGrid } from '@kalka/core/editor'
-import type { Effect, PrototypeReaction, SceneNode, StrokeWidthPoint } from '@kalka/scene-graph'
+import type {
+  Editor,
+  MoveOriginal,
+  PageTableEdit,
+  ScaleSession,
+  SmartGrid
+} from '@kalka/core/editor'
+import type {
+  Effect,
+  PrototypeReaction,
+  SceneNode,
+  StrokeWidthPoint,
+  WrittenHTML
+} from '@kalka/scene-graph'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 import type { ResizeSnapshot } from '@kalka/scene-graph/resize'
 
@@ -92,11 +104,11 @@ export interface DragDraw {
   nodeId: string
   /** The corner, or the end of a line, that stays put, in the parent's axes. */
   start: Vector
-  /** A line is drawn by its length and angle, as in Figma, not as a box. */
+  /** Set for line layers, whose drag gives a length and a rotation. */
   line?: boolean
-  /** A canvas point in the parent's axes. */
+  /** Undoes the parent's position, rotation and flip. */
   toLocal: (x: number, y: number) => Vector
-  /** Lands a coordinate on the pixel grid while Snap to pixel grid is on. */
+  /** Rounds when pixel snapping is on; returns the value unchanged otherwise. */
   snap: (value: number) => number
   /** Lands the edges a drag moves on nearby layers, guides and the grid, as resizing does. */
   snapEdges: (rect: Rect, handle: HandlePosition, disable: boolean) => Rect
@@ -124,13 +136,13 @@ export interface DragMove {
   copiedFrom?: ReadonlySet<string>
   /** The auto layout frame the layer is reordered in, until it is dragged out of it. */
   flowId?: string
-  /** Space is held: layers keep their parents wherever they are dropped. */
+  /** Follows the Space key, and stops any change of parent. */
   keepParents?: boolean
-  /** Control is held: auto layout frames take the layers as absolute-positioned children. */
+  /** Follows Control over an auto layout frame: the layers become absolute there. */
   ignoreAutoLayout?: boolean
-  /** Where Control drops layers among an auto layout frame's children. */
+  /** Index the layers would take in that frame. */
   absoluteInsertIndex?: number
-  /** Selected instead if the press ends as a click without dragging. */
+  /** Layer to select on release, provided the pointer never moved far enough to drag. */
   selectOnClick?: string
 }
 
@@ -151,13 +163,15 @@ export interface DragResize {
   before: ResizeSnapshot
   /** The layers inside it at the press, which their constraints place; null when it has none. */
   inside: Map<string, ResizeSnapshot> | null
+  /** For a cell of a table, how the drag resizes it and the code its page had at the press. */
+  cell?: { edit: PageTableEdit; page: WrittenHTML }
 }
 
 /** A selection rectangle being drawn over empty canvas. */
 export interface DragMarquee {
   type: 'marquee'
   start: Vector
-  /** The open frame or section the marquee started in, whose layers it selects. */
+  /** Limits the marquee to this container's children, when it began inside one. */
   containerId?: string
   /** The layer a click without a drag selects: the frame a Cmd-press landed in. */
   selectOnClick?: string

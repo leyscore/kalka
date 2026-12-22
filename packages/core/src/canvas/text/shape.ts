@@ -36,10 +36,10 @@ function runFont(
   const end = offsets.reduce((most, offset) => Math.max(most, offset))
   const own = node.styleRuns.find((run) => start >= run.start && start < run.start + run.length)
   const { fontFamily, fontWeight, italic } = own?.style ?? node
-  const font = glyphOutlineSourceSync(
-    fontFamilyKey(fontFamily ?? node.fontFamily, interVersion),
-    weightToStyle(fontWeight ?? node.fontWeight, italic ?? node.italic)
-  )
+  const font = glyphOutlineSourceSync({
+    family: fontFamilyKey(fontFamily ?? node.fontFamily, interVersion),
+    style: weightToStyle(fontWeight ?? node.fontWeight, italic ?? node.italic)
+  })
   return font?.covers(text.slice(start, end).replace(/\s/g, '')) ? font : null
 }
 
@@ -53,8 +53,8 @@ function hasDecoration({ textDecoration, styleRuns }: SceneNode): boolean {
 }
 
 /**
- * Whether saved glyphs could stand for `text`: truncation, and case changes that alter its
- * length, move glyphs off the characters they came from, and a path places text its own way.
+ * Whether glyphs from a file can be drawn for `text`. They cannot once the text is truncated or set
+ * on a path, nor when its case adds or removes characters.
  */
 function canBeSaved(node: SceneNode, text: string): boolean {
   if (!text || node.textTruncation === 'ENDING' || node.textPathData) return false

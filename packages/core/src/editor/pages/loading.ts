@@ -1,13 +1,11 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import type { EditorContext } from '#core/editor/types'
-import {
-  canUseFigPopulationWorker,
-  createFigPopulationWorker
-} from '#core/kiwi/fig/population/client'
+import { figPopulationWorker, type FigPopulationWorker } from '#core/kiwi/fig/population/client'
 import { isReaderPagePending, recoverReaderPage } from '#core/kiwi/fig/session/document-state'
 import { computeAllLayouts, getLayoutEngine, presentsPages } from '#core/layout'
 
+import { bringFirstFonts, bringFonts, fontsArrived } from './arriving-fonts'
 import { loadLayerFonts } from './fonts'
 
 export interface PageSwitchProgress {
@@ -40,11 +38,11 @@ export interface PreparedPage {
 /** Brings pages into the document: their layers from the file they were opened from, then the fonts and layout those need. */
 export function createPageLoading(ctx: EditorContext) {
   /** The worker that reads pages, and what has been asked of it; replaced with the document. */
-  let source: { worker?: ReturnType<typeof createFigPopulationWorker> } = {}
+  let source: { worker?: FigPopulationWorker } = {}
   /** Counts page switches: one that starts supersedes those still in progress. */
   let generation = 0
-  // Off-screen preparations per document, shared by concurrent callers and kept once they
-  // succeed. Later edits lay out their own scope, as they do on the page on screen.
+  // Pages made ready while another is shown, by document. Two callers wait for the same work, and a
+  // page is done once: edits made afterwards run their own layout.
   const offscreen = new WeakMap<SceneGraph, Map<string, Promise<boolean>>>()
 
   const pageNamed = (pageId: string): SceneNode | undefined => {
@@ -53,11 +51,8 @@ export function createPageLoading(ctx: EditorContext) {
   }
   const layerIds = (pageId: string) => ctx.graph.getChildren(pageId).map(({ id }) => id)
 
-  function pageWorker() {
-    if (!canUseFigPopulationWorker(ctx.graph)) return null
-    source.worker ??= createFigPopulationWorker(ctx.graph)
-    return source.worker
-  }
+  /** What reads the pages that are left, while there is such a worker. */
+  const pageWorker = () => (source.worker = figPopulationWorker(ctx.graph))
 
   /**
    * Loads a page's layers, through the worker or, once it can no longer, here. Tells whether it
@@ -78,6 +73,16 @@ export function createPageLoading(ctx: EditorContext) {
     worker?.terminate()
     source.worker = undefined
     return isReaderPagePending(ctx.graph, pageId) && recoverReaderPage(ctx.graph, pageId)
+  }
+
+  /**
+   * Loads the fonts of a page about to be shown. Its first artboards, on a canvas that draws them
+   * again as each font arrives, do not wait for those that take long.
+   */
+  function loadPageFonts(page: SceneNode, isFirstPart: boolean, options: PreparePageOptions) {
+    const redraws = options.laidOutOnCanvas === true || presentsPages(ctx.graph)
+    const load = isFirstPart && redraws ? bringFirstFonts : loadLayerFonts
+    return load(ctx, page.name, layerIds(page.id), options)
   }
 
   /**
@@ -104,7 +109,7 @@ export function createPageLoading(ctx: EditorContext) {
     const populated = showLoaded || (await populate(pageId, signal, superseded))
     if (populated === null || superseded()) return null
 
-    await loadLayerFonts(ctx, page.name, layerIds(pageId), options)
+    await loadPageFonts(page, showLoaded, options)
     signal?.throwIfAborted()
     if (superseded()) return null
     // A page shown on a canvas is laid out each time it is shown; CanvasKit may not have loaded
@@ -120,8 +125,8 @@ export function createPageLoading(ctx: EditorContext) {
   }
 
   /**
-   * Loads a page's layers so they can be searched, without fonts, layout, or switching to
-   * it — and without superseding a page switch the user has in progress.
+   * Reads a page from the file for a search. It skips fonts and layout, and a page that is being
+   * opened goes on opening.
    */
   async function loadPageNodes(pageId: string): Promise<void> {
     if (pageNamed(pageId)) await populate(pageId)
@@ -137,9 +142,8 @@ export function createPageLoading(ctx: EditorContext) {
   }
 
   /**
-   * Loads a page's layers with their fonts and layout, ready to render, without switching to
-   * it or superseding a page switch in progress. False when the document was closed or
-   * replaced first. The page on screen already was prepared, when it was shown.
+   * Makes a page ready to draw while another one is shown, as a thumbnail or an export needs. False
+   * when its document is no longer the open one. Nothing to do for the current page.
    */
   async function preparePageNodes(pageId: string): Promise<boolean> {
     const { graph } = ctx
@@ -158,7 +162,7 @@ export function createPageLoading(ctx: EditorContext) {
       ready = await preparation
       return ready
     } finally {
-      // A failed or superseded preparation is retried by the next caller.
+      // Forget what did not work, or it would be the answer from now on.
       if (!ready && preparations.get(pageId) === preparation) preparations.delete(pageId)
     }
   }
@@ -167,8 +171,13 @@ export function createPageLoading(ctx: EditorContext) {
   async function prepareAddedLayers(graph: SceneGraph, pageId: string, ids: string[]) {
     const page = graph.getNode(pageId)
     if (!page || ids.length === 0) return
+    // The canvas draws them now, and again as each font arrives.
+    if (presentsPages(graph)) {
+      bringFonts(ctx, page.name, ids)
+      return
+    }
     await loadLayerFonts(ctx, page.name, ids, {})
-    if (graph !== ctx.graph || presentsPages(graph)) return
+    if (graph !== ctx.graph) return
     if (!ctx.getRenderer() && !getLayoutEngine()) return
     graph.applyDerivedLayoutDuring(() => {
       for (const id of ids) computeAllLayouts(graph, id)
@@ -177,7 +186,8 @@ export function createPageLoading(ctx: EditorContext) {
 
   /**
    * Adds the rest of a page shown before all its layers loaded, a few artboards at a time, each
-   * with its fonts and layout, so the canvas fills in while the person already works. Without
+   * with its fonts and layout, so the canvas fills in while the person already works. A canvas
+   * that lays pages out itself shows them before their fonts are there. Without
    * the worker, or once an edit retired it, the rest loads on the main thread in one go.
    */
   async function streamPageLayers(pageId: string, signal?: AbortSignal): Promise<void> {
@@ -195,9 +205,10 @@ export function createPageLoading(ctx: EditorContext) {
       ctx.requestRender()
       whole = !step || step.complete
     }
+    await fontsArrived(graph)
   }
 
-  /** Advances whenever a page switch starts, so a caller can tell it was overtaken. */
+  /** Counts page switches. A caller that sees it change knows that a newer one began. */
   const pageSwitchCount = () => generation
 
   /** Gives up what is loading, as the document it belongs to has been replaced. */

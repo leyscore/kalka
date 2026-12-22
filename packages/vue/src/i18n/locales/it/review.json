@@ -40,7 +40,7 @@
   "pinLabel": "Nota {number} della revisione: {text}",
   "review": "Revisione",
   "allHandled": "Ogni nota ha una risposta.",
-  "compare": "Confronta",
+  "compare": "Confronta due frame",
   "compareHint": "Confronta due frame affiancati, sovrapposti o per differenze",
   "compareToReference": "Confronta con il riferimento",
   "sideBySide": "Affiancati",

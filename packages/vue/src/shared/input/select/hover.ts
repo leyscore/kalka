@@ -3,28 +3,19 @@ import type { Editor } from '@kalka/core/editor'
 import { hoverBlurHandle } from '#vue/shared/input/blur'
 import { hoverCornerRadiusHandle } from '#vue/shared/input/corner-radius'
 import { resizeCursor } from '#vue/shared/input/cursors'
-import {
-  cornerRotationCursor,
-  liveGeometry,
-  resizeHandleAt,
-  rotatingCornerAt
-} from '#vue/shared/input/geometry'
+import { cornerRotationCursor, liveGeometry, rotatingCornerAt } from '#vue/shared/input/geometry'
 import { hoverGradientHandle } from '#vue/shared/input/gradient'
+import { selectionResizeAt } from '#vue/shared/input/resize/start'
 import { layerByName, type HitTestFns } from '#vue/shared/input/select/hit'
 import { hoverSmartSelection } from '#vue/shared/input/smart-selection'
 import { getNodeEditState } from '#vue/shared/input/vector/state'
 
 type HoverTests = Omit<HitTestFns, 'isInsideContainerBounds'>
 
-/** The cursor over a resize handle of any selected layer. */
+/** The cursor over what resizes a selected layer. */
 function resizingCursor(cx: number, cy: number, editor: Editor): string | null {
-  const geometry = liveGeometry(editor)
-  for (const id of editor.state.selectedIds) {
-    const node = editor.graph.getNode(id)
-    const hit = node && resizeHandleAt({ x: cx, y: cy }, node, geometry, editor.state.zoom)
-    if (hit) return resizeCursor(hit.rotation)
-  }
-  return null
+  const hit = selectionResizeAt(cx, cy, editor)
+  return hit && resizeCursor(hit.rotation)
 }
 
 /** The cursor just outside a corner of the one selected layer. */

@@ -1,98 +1,83 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph, copyStyleRuns } from '@kalka/scene-graph'
-import type { SceneNode } from '@kalka/scene-graph'
+import { copyStyleRuns, type SceneNode } from '@kalka/scene-graph'
 import { scaledGeometryChanges } from '@kalka/scene-graph/resize'
 
-const shapingEdits: Partial<SceneNode>[] = [
-  { fontVariations: [{ axis: 'wght', value: 600 }] },
-  { fontFeatures: [{ tag: 'liga', enabled: false }] },
-  { textAlignHorizontal: 'RIGHT' },
-  { textAlignVertical: 'BOTTOM' },
-  { height: 80 }
-]
-for (const change of shapingEdits) {
-  test(`invalidates saved glyph placement for ${Object.keys(change)[0]}`, () => {
-    const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', graph.getPages()[0].id, {
-      text: 'Text',
-      derivedTextGlyphs: [{ commandsBlob: new Uint8Array([0]), x: 0, y: 10, fontSize: 12 }]
-    })
-    graph.updateNode(node.id, change)
-    expect(node.derivedTextGlyphs).toBeNull()
-  })
-}
+import { at, stage, text } from '../helpers/stage'
 
-for (const field of ['width', 'textAutoResize', 'maxLines'] as const) {
-  test(`changing ${field} invalidates saved glyphs but supplying new glyphs preserves them`, () => {
-    const graph = new SceneGraph()
-    const glyphs = [{ commandsBlob: new Uint8Array([0]), x: 0, y: 10, fontSize: 12 }]
-    const node = graph.createNode('TEXT', graph.getPages()[0].id, {
-      text: 'Text',
-      derivedTextGlyphs: glyphs
-    })
-    const changes = { width: 120, textAutoResize: 'HEIGHT' as const, maxLines: 2 }
-    graph.updateNode(node.id, { [field]: changes[field] })
-    expect(node.derivedTextGlyphs).toBeNull()
-    graph.updateNode(node.id, { [field]: changes[field], derivedTextGlyphs: glyphs })
-    expect(node.derivedTextGlyphs).toEqual(glyphs)
-  })
-}
+type Fields = Partial<SceneNode>
 
-for (const preview of [false, true]) {
-  test(`equal layout updates preserve saved glyphs (preview=${preview})`, () => {
-    const graph = new SceneGraph()
-    const glyphs = [{ commandsBlob: new Uint8Array([0]), x: 0, y: 10, fontSize: 12 }]
-    const node = graph.createNode('TEXT', graph.getPages()[0].id, {
-      text: 'Text',
-      derivedTextGlyphs: glyphs
-    })
-    const update = preview ? graph.updateNodePreview.bind(graph) : graph.updateNode.bind(graph)
-    update(node.id, {
-      width: node.width,
-      height: node.height,
-      styleRuns: copyStyleRuns(node.styleRuns)
-    })
-    expect(node.derivedTextGlyphs).toEqual(glyphs)
-  })
-  test(`text layout cache invalidation preserves supplied replacements (preview=${preview})`, () => {
-    const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', graph.getPages()[0].id, {
-      text: 'Initial',
-      derivedLayout: { width: 67, height: 24 }
-    })
-    const update = preview ? graph.updateNodePreview.bind(graph) : graph.updateNode.bind(graph)
-    update(node.id, { opacity: 0.5 })
-    expect(node.derivedLayout).toEqual({ width: 67, height: 24 })
-    update(node.id, { text: 'Replacement', derivedLayout: { width: 120, height: 24 } })
-    expect(node.derivedLayout).toEqual({ width: 120, height: 24 })
-    update(node.id, { fontSize: 20 })
-    expect(node.derivedLayout).toBeNull()
-  })
-}
+const GLYPHS = [{ commandsBlob: new Uint8Array([0]), x: 0, y: 10, fontSize: 12 }]
+const LAYOUT = { width: 67, height: 24 }
 
-test('resizing flat text drops its glyphs so it reflows, while path text scales them', () => {
-  const graph = new SceneGraph()
-  const glyphs = [{ commandsBlob: new Uint8Array([0]), x: 0, y: 10, fontSize: 12, rotation: 0 }]
-  const flat = graph.createNode('TEXT', graph.getPages()[0].id, {
-    text: 'Text',
-    width: 100,
-    height: 20,
-    derivedTextGlyphs: glyphs
-  })
-  const path = graph.createNode('TEXT', graph.getPages()[0].id, {
-    text: 'Text',
-    width: 100,
-    height: 20,
-    derivedTextGlyphs: glyphs.map((glyph) => ({ ...glyph, rotation: -0.5 }))
-  })
-  for (const node of [flat, path]) {
-    graph.updateNode(node.id, {
-      width: 200,
-      ...scaledGeometryChanges(node, node.width, node.height, 200, node.height)
-    })
+/** A text laid out by the file it is from, and ways to change it. */
+function imported(fields: Fields = {}) {
+  const s = stage(
+    text('Text', { text: 'Text', derivedTextGlyphs: GLYPHS, derivedLayout: LAYOUT, ...fields })
+  )
+  const id = s.id('Text')
+  return {
+    node: s.layer('Text'),
+    edit: (changes: Fields) => s.graph.updateNode(id, changes),
+    preview: (changes: Fields) => s.graph.updateNodePreview(id, changes)
   }
+}
 
-  expect(flat.derivedTextGlyphs).toBeNull()
-  expect(path.derivedTextGlyphs?.[0].scaleX).toBe(2)
+describe('the glyphs saved with a text', () => {
+  const changes: Fields[] = [
+    { fontVariations: [{ axis: 'wght', value: 600 }] },
+    { fontFeatures: [{ tag: 'liga', enabled: false }] },
+    { textAlignHorizontal: 'RIGHT' },
+    { textAlignVertical: 'BOTTOM' },
+    { height: 80 },
+    { width: 120 },
+    { textAutoResize: 'HEIGHT' },
+    { maxLines: 2 }
+  ]
+  test.each(changes)('are dropped by %p, unless new ones come with it', (change) => {
+    const { node, edit } = imported()
+    edit(change)
+    expect(node.derivedTextGlyphs).toBeNull()
+    edit({ ...change, derivedTextGlyphs: GLYPHS })
+    expect(node.derivedTextGlyphs).toEqual(GLYPHS)
+  })
+
+  test('are dropped by a resize, except on a path, where they stretch', () => {
+    for (const [rotation, scaleX] of [
+      [0, undefined],
+      [-0.5, 2]
+    ]) {
+      const { node, edit } = imported({
+        ...at(0, 0, 100, 20),
+        derivedTextGlyphs: GLYPHS.map((glyph) => ({ ...glyph, rotation }))
+      })
+      edit({
+        width: 200,
+        ...scaledGeometryChanges(node, { width: 100, height: 20 }, { width: 200, height: 20 })
+      })
+      expect(node.derivedTextGlyphs?.[0].scaleX).toBe(scaleX)
+      expect(node.derivedTextGlyphs === null).toBe(scaleX === undefined)
+    }
+  })
+})
+
+describe.each(['edit', 'preview'] as const)('an %s of a text', (kind) => {
+  test('that sets what it has keeps its glyphs', () => {
+    const text = imported()
+    const { width, height, styleRuns } = text.node
+    text[kind]({ width, height, styleRuns: copyStyleRuns(styleRuns) })
+    expect(text.node.derivedTextGlyphs).toEqual(GLYPHS)
+  })
+
+  test('drops the saved size if it changes the letters and brings no other', () => {
+    const text = imported()
+    text[kind]({ opacity: 0.5 })
+    expect(text.node.derivedLayout).toEqual(LAYOUT)
+
+    const wider = { ...LAYOUT, width: 120 }
+    text[kind]({ text: 'Replacement', derivedLayout: wider })
+    expect(text.node.derivedLayout).toEqual(wider)
+    text[kind]({ fontSize: 20 })
+    expect(text.node.derivedLayout).toBeNull()
+  })
 })

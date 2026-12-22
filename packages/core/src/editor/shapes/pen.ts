@@ -53,28 +53,23 @@ export function createPenActions(ctx: EditorContext, createShape: CreateShape) {
     ctx.requestRender()
   }
 
-  function leavePath() {
-    ctx.state.penState = null
-    ctx.state.penCursorX = null
-    ctx.state.penCursorY = null
+  const leavePath = () =>
+    Object.assign(ctx.state, { penState: null, penCursorX: null, penCursorY: null })
+
+  function putDownPen() {
+    ctx.setActiveTool('SELECT')
+    ctx.requestRender()
   }
 
   function penAddVertex(x: number, y: number) {
-    ctx.state.penState ??= {
-      vertices: [],
-      segments: [],
-      dragTangent: null,
-      oppositeDragTangent: null,
-      closingToFirst: false
-    }
+    ctx.state.penState ??= { vertices: [], segments: [], pulled: null, closingToFirst: false }
     changePath((path) => {
       const end = path.vertices.push({ x, y }) - 1
       if (end > 0) {
-        const tangentStart = path.dragTangent ?? noTangent()
+        const tangentStart = path.pulled?.handle ?? noTangent()
         path.segments.push({ start: end - 1, end, tangentStart, tangentEnd: noTangent() })
       }
-      path.dragTangent = null
-      path.oppositeDragTangent = null
+      path.pulled = null
       path.pendingClose = false
     })
   }
@@ -87,14 +82,13 @@ export function createPenActions(ctx: EditorContext, createShape: CreateShape) {
     changePath((path) => {
       const drawn = path.segments.at(-1)?.tangentEnd
       const opposite = options.oppositeTangent ??
-        path.oppositeDragTangent ??
+        path.pulled?.opposite ??
         drawn ?? { x: -tx, y: -ty }
       const inLine = options.constrainToOpposite === true
       const handle = inLine ? inLineWith(opposite, { x: tx, y: ty }) : { x: tx, y: ty }
       const keep = options.keepOpposite ?? isClosing(path)
       const other = keep ? { x: opposite.x, y: opposite.y } : { x: -handle.x, y: -handle.y }
-      path.dragTangent = handle
-      path.oppositeDragTangent = other
+      path.pulled = { handle, opposite: other }
       setDrawnHandle(path, other)
       const kept = inLine ? 'ANGLE' : 'NONE'
       anchorOf(path).handleMirroring = keep ? kept : 'ANGLE_AND_LENGTH'
@@ -105,12 +99,6 @@ export function createPenActions(ctx: EditorContext, createShape: CreateShape) {
     changePath((path) => {
       path.closingToFirst = closing
     })
-  }
-
-  function penSetPendingClose(closing: boolean) {
-    if (!ctx.state.penState) return
-    ctx.state.penState.pendingClose = closing
-    ctx.requestRepaint()
   }
 
   function penSetKnotPosition(x: number, y: number) {
@@ -124,10 +112,10 @@ export function createPenActions(ctx: EditorContext, createShape: CreateShape) {
     const path = ctx.state.penState
     leavePath()
     if (!path || path.vertices.length < 2) return
-    const { vertices, dragTangent } = path
+    const { vertices, pulled, resumed } = path
     const segments = [...path.segments]
     if (closed && isClosing(path)) {
-      const tangentEnd = dragTangent ?? noTangent()
+      const tangentEnd = pulled?.handle ?? noTangent()
       segments.push({ start: vertices.length - 1, end: 0, tangentStart: noTangent(), tangentEnd })
     }
     const loop = [...segments.keys()]
@@ -138,25 +126,29 @@ export function createPenActions(ctx: EditorContext, createShape: CreateShape) {
         segments,
         regions: closed ? [{ windingRule: 'NONZERO', loops: [loop] }] : []
       },
-      { fills: path.resumedFills ?? [], strokes: path.resumedStrokes ?? [DRAWN_STROKE] }
+      { fills: resumed?.fills ?? [], strokes: resumed?.strokes ?? [DRAWN_STROKE] }
     )
     ctx.setSelectedIds(new Set([id]))
-    ctx.setActiveTool('SELECT')
-    ctx.requestRender()
+    putDownPen()
   }
 
   function penCancel() {
     leavePath()
-    ctx.setActiveTool('SELECT')
-    ctx.requestRender()
+    putDownPen()
   }
 
   return {
     penAddVertex,
+    penSetKnotPosition,
     penSetDragTangent,
     penSetClosingToFirst,
-    penSetPendingClose,
-    penSetKnotPosition,
+    /** Presses the pointer on the first point, or lifts it: nothing drawn changes until then. */
+    penSetPendingClose(pressed: boolean) {
+      const { penState: path } = ctx.state
+      if (!path) return
+      path.pendingClose = pressed
+      ctx.requestRepaint()
+    },
     penCommit,
     penCancel
   }

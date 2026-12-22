@@ -35,7 +35,7 @@ const frame = computed(() => {
   return height > 0 ? { aspectRatio: `${width} / ${height}` } : undefined
 })
 
-/** Shows the changed pixels over the faded result instead of the before and after split. */
+/** Switches between two pictures side by side and one with the differences marked. */
 const highlighting = ref(false)
 
 /** How much of the picture changed, with a decimal while it is small. */

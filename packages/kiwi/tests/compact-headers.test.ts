@@ -5,7 +5,7 @@ import { setEngineEnabled } from '@kalka/engine'
 import { figmaSchema } from '../src/fig'
 import {
   createNodeChange,
-  createNodeChangesMessage,
+  nodeChangesMessage,
   getSchemaBytes,
   type NodeChange
 } from '../src/fig/codec'
@@ -42,7 +42,7 @@ function boundToLibrary(localID: number): NodeChange {
 
 function encoded(nodeChanges: NodeChange[]): Uint8Array {
   const encode = compileSchema(figmaSchema).encodeMessage as (message: object) => Uint8Array
-  return encode(createNodeChangesMessage(1, 0, nodeChanges))
+  return encode(nodeChangesMessage(nodeChanges, { sessionID: 1 }))
 }
 
 function decodeBoth(message: Uint8Array) {

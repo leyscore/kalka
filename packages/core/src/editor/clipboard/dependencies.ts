@@ -8,7 +8,7 @@ import type { ClipboardNodeTree, ClipboardSnapshot } from './snapshot'
 import { prepareClipboardVariables, renameLayerReferences, type PastedIds } from './variables'
 
 /** A snapshot's layers, ready to be created in the document they are pasted into. */
-type PasteableLayers = Pick<ClipboardSnapshot, 'nodes' | 'componentDependencies'>
+type PasteableLayers = Record<'nodes' | 'components', ClipboardNodeTree[]>
 
 /** Copies a style another document defines into this one, under the id `styleId`. */
 function addStyle(ctx: EditorContext, definition: SceneNode, styleId: string): SceneNode {
@@ -57,17 +57,14 @@ export function importClipboardDependenciesWithUndo(
   ctx: EditorContext,
   snapshot: ClipboardSnapshot
 ): PasteableLayers {
-  const { nodes, componentDependencies } = structuredClone<PasteableLayers>({
-    nodes: snapshot.nodes,
-    componentDependencies: snapshot.componentDependencies
-  })
-  if (snapshot.sourceRootId === ctx.graph.rootId) {
-    const deleted = componentDependencies.filter(({ id }) => !ctx.graph.getNode(id))
-    return { nodes, componentDependencies: deleted }
-  }
+  const { needs } = snapshot
+  const nodes = structuredClone(snapshot.nodes)
+  const components = structuredClone(needs.components)
+  if (snapshot.sourceRootId === ctx.graph.rootId)
+    return { nodes, components: components.filter(({ id }) => !ctx.graph.getNode(id)) }
 
-  const styles = importStyles(ctx, snapshot.styleDefinitions)
-  const variables = prepareClipboardVariables(ctx.graph, snapshot.variableDependencies)
+  const styles = importStyles(ctx, needs.styles)
+  const variables = prepareClipboardVariables(ctx.graph, needs.variables)
   ctx.undo.execute({
     label: 'Import clipboard variables',
     forward: variables.add,
@@ -79,7 +76,6 @@ export function importClipboardDependenciesWithUndo(
     renameLayerReferences(layer, ids)
     layer.children?.forEach(rename)
   }
-  nodes.forEach(rename)
-  componentDependencies.forEach(rename)
-  return { nodes, componentDependencies }
+  for (const layers of [nodes, components]) layers.forEach(rename)
+  return { nodes, components }
 }

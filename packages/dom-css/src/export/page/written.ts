@@ -1,16 +1,13 @@
 import type { DesignDocument } from '#dom-css/types'
 
+import { WRITTEN_PAGE_CSS } from '@kalka/scene-graph'
+
+import { animationKeyframesCSS } from '../animations'
 import type { ExportHTMLBundle, ExportHTMLFile, ResolvedBundleOptions } from '../bundle'
 import { imageFileCollector, relativeURL, replaceHTMLDataImages } from '../images'
 import { FontFaceRequests, fontFaceStylesheet } from './fonts'
 import { pageHTML } from './standalone'
 import { printedCSS, styleTag } from './stylesheet'
-
-/**
- * The page keeps the browser's own styles, which its author counted on, but the margin around a
- * page: the canvas draws none. Its own rules still set one.
- */
-const PAGE_CSS = ':where(body){margin:0}'
 
 /** Where what a page needs goes, first in its head so its own styles win over it. */
 const HEAD_STARTS = [/<head(?:\s[^>]*)?>/i, /<html(?:\s[^>]*)?>/i, /<!doctype[^>]*>/i]
@@ -30,7 +27,7 @@ function withHead(html: string, head: readonly string[], options: ResolvedBundle
 
 /**
  * A page kept as it was written: that code, character for character, with the font files its
- * texts use and, beside it, the images it embeds. `document` is what a browser made of it, which
+ * texts use, the keyframes of the Prototype tab it plays and, beside it, the images it embeds. `document` is what a browser made of it, which
  * tells the fonts.
  */
 export async function writtenBundle(
@@ -48,7 +45,7 @@ export async function writtenBundle(
     fonts,
     external ? { from: folder } : { from: '', inline: true }
   )
-  const head = [styleTag(PAGE_CSS)]
+  const head = [styleTag(WRITTEN_PAGE_CSS + animationKeyframesCSS(html))]
   const files: ExportHTMLFile[] = []
   if (fontCSS && external) {
     const path = `${folder}/fonts.css`

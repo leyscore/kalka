@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue'
 
-import type { Fill, Variable } from '@kalka/scene-graph'
+import type { Fill } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import type { BindingProvider } from '#vue/controls/binding-provider/types'
 import BindableValueRoot from '#vue/primitives/BindableValue/BindableValueRoot.vue'
+import { exampleVariable } from '#vue/primitives/BindableValue/examples/variable'
 import ChannelSliderRoot from '#vue/primitives/ChannelSlider/ChannelSliderRoot.vue'
 import ChannelSliderThumb from '#vue/primitives/ChannelSlider/ChannelSliderThumb.vue'
 import ChannelSliderTrack from '#vue/primitives/ChannelSlider/ChannelSliderTrack.vue'
@@ -31,15 +32,7 @@ const swatches = [
 ]
 
 const brandColor = rgba(0.65, 0.3, 0.95)
-const brand: Variable = {
-  id: 'color/brand',
-  name: 'Color/Brand',
-  type: 'COLOR',
-  collectionId: 'example',
-  valuesByMode: { default: brandColor },
-  description: '',
-  hiddenFromPublishing: false
-}
+const brand = exampleVariable('COLOR', 'color/brand', 'Color/Brand', brandColor)
 /** Has every color bound to the brand variable, for good. */
 const brandProvider: BindingProvider<Color> = {
   listVariables: () => [brand],

@@ -11,6 +11,7 @@ import {
 } from '@kalka/dom-css/export'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import { stillClips } from './clips'
 import { artboardOrigin, type ArtboardFontFace, type ArtboardInk } from './frame'
 import { writtenPage } from './written'
 
@@ -48,6 +49,7 @@ function writtenDocument(
 ): string | null {
   const written = writtenPage(graph, artboard, document)
   if (!written) return null
+  stillClips(written.page, graph)
   const root = written.page.documentElement
   root.style.padding = `${ink.top}px ${ink.right}px ${ink.bottom}px ${ink.left}px`
   const html = root.outerHTML

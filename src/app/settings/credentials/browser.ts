@@ -1,6 +1,10 @@
 import type { DBSchema, IDBPDatabase } from 'idb'
 
-import { APP_DATABASE_NAMES, connectAppDatabase, defineAppDatabase } from '@/app/storage/idb'
+import {
+  APP_DATABASE_NAMES,
+  connectAppDatabase,
+  type AppDatabaseDefinition
+} from '@/app/storage/idb'
 
 import { createSealingKey, openSecret, sealSecret, type SealedSecret } from './cipher'
 import { credentialKey, validateCredentialValue } from './reference'
@@ -15,17 +19,15 @@ type Connection = IDBPDatabase<SecretsDatabase>
 
 const SEALING_KEY = 'master-key'
 
-const secretsDatabase = defineAppDatabase<SecretsDatabase>({
+const secretsDatabase: AppDatabaseDefinition<SecretsDatabase> = {
   name: APP_DATABASE_NAMES.credentials,
   version: 1,
-  callbacks: {
-    upgrade(database) {
-      for (const store of ['credentials', 'metadata'] as const) {
-        if (!database.objectStoreNames.contains(store)) database.createObjectStore(store)
-      }
+  upgrade(database) {
+    for (const store of ['credentials', 'metadata'] as const) {
+      if (!database.objectStoreNames.contains(store)) database.createObjectStore(store)
     }
   }
-})
+}
 
 /**
  * The key this browser seals secrets with, made on first use. Two tabs can both find none and

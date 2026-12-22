@@ -11,7 +11,9 @@ import {
   type VariablePickerProps
 } from '@/components/ui/binding'
 
-/** The variable picker of a field inside `BindableValueRoot`, binding the field's targets. */
+/**
+ * Reads its choices from the surrounding `BindableValueRoot`, and binds whatever that root targets.
+ */
 defineOptions({ inheritAttrs: false })
 const { ui, ...looks } =
   defineProps<Omit<VariablePickerProps, 'items' | 'selected' | 'side' | 'state'>>()

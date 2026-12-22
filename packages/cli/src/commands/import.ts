@@ -4,13 +4,7 @@ import { basename, dirname, extname, resolve } from 'node:path'
 import { defineCommand } from 'citty'
 import { compact } from 'es-toolkit/array'
 
-import {
-  createHeadlessCSSRuntime,
-  htmlToDesignDocument,
-  htmlToSceneGraph,
-  tailwindHTMLToDesignDocument,
-  tailwindHTMLToSceneGraph
-} from '@kalka/dom-css'
+import { createHeadlessCSSRuntime, htmlToDesignDocument, htmlToSceneGraph } from '@kalka/dom-css'
 
 import { list, ok } from '#cli/format'
 import { flag, input, option } from '#cli/options'
@@ -31,15 +25,9 @@ interface Stylesheet {
 
 /** The page as a design document, for JSON, and as a scene graph, for a `.fig`. */
 async function convert(html: string, { css, classes, pageName }: Stylesheet) {
-  const runtime = createHeadlessCSSRuntime()
-  if (classes.length > 0) {
-    const options = { css, runtime, pageName }
-    return {
-      document: await tailwindHTMLToDesignDocument(html, classes, options),
-      graph: await tailwindHTMLToSceneGraph(html, classes, options)
-    }
-  }
-  const options = { cssText: css, runtime, pageName }
+  // With Tailwind the stylesheet goes through its compiler, as it may hold a theme or `@apply`.
+  const styles = classes.length > 0 ? { tailwind: { classes, css } } : { cssText: css }
+  const options = { ...styles, runtime: createHeadlessCSSRuntime(), pageName }
   return {
     document: await htmlToDesignDocument(html, options),
     graph: await htmlToSceneGraph(html, options)

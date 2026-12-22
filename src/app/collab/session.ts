@@ -34,16 +34,19 @@ import { recordPeerActivity } from '@/app/presence/activity'
 import { setPeers } from '@/app/presence/registry'
 import { ROOM_STATUS_TICK_MS, ROOM_UNREACHABLE_MS } from '@/constants'
 
-/** Whether a tab put its own document into the room, or opened someone's. */
-export type RoomOrigin = 'shared' | 'joined'
-
-/** One room, live in one tab: its document, the people in it, and how to reach them. */
-export interface RoomSession {
+/** A room and the tab it is live in. */
+interface RoomInTab {
   readonly roomId: string
   readonly store: EditorStore
-  readonly origin: RoomOrigin
-  readonly peers: Readonly<Ref<RemotePeer[]>>
+  /** Whether the tab opened someone's document, rather than putting its own into the room. */
+  readonly joined: boolean
+}
+
+/** Connects one tab to one room for as long as the tab stays in it. */
+export interface RoomSession extends RoomInTab {
   readonly status: ComputedRef<RoomStatus>
+  /** Everyone else who is there. */
+  readonly peers: Readonly<Ref<RemotePeer[]>>
   /** Whether the tab shows the room's document, received from a peer or the saved copy. */
   readonly hasDocument: Readonly<Ref<boolean>>
   /**
@@ -54,9 +57,9 @@ export interface RoomSession {
   readonly serverRole: Readonly<Ref<ServerRole | null>>
   updateCursor(x: number, y: number, pageId: string): void
   updateSelection(ids: string[]): void
-  /** Writes the tab's whole document into the room, with its root as the room's. */
+  /** Fills an empty room with everything this tab holds, including its root layer's id. */
   shareDocument(): void
-  /** Leaves the room and lets go of everything the session holds. */
+  /** Leaves the room for good. */
   dispose(): void
 }
 
@@ -67,10 +70,7 @@ export interface RoomSavedCopy {
 }
 
 /** The server services apply to a room on a Kalka server, and are ignored in a live one. */
-export interface RoomSessionOptions extends ServerRoomServices {
-  roomId: string
-  store: EditorStore
-  origin: RoomOrigin
+export interface RoomSessionOptions extends RoomInTab, ServerRoomServices {
   joinRoom?: JoinCollabRoom
   openSavedCopy?: (roomId: string, ydoc: Y.Doc) => RoomSavedCopy
   /** How long to try to reach the service that introduces peers before saying it cannot be. */
@@ -85,7 +85,7 @@ const openIndexedDBCopy = (roomId: string, ydoc: Y.Doc): RoomSavedCopy =>
 export function openRoomSession({
   roomId,
   store,
-  origin,
+  joined,
   joinRoom,
   openSavedCopy = openIndexedDBCopy,
   unreachableMs = ROOM_UNREACHABLE_MS,
@@ -242,19 +242,19 @@ export function openRoomSession({
     () => awareness.off('change', refreshPeers)
   ]
 
-  void savedCopy.whenSynced.then(() => {
-    if (disposed) return undefined
+  async function openSaved() {
+    await savedCopy.whenSynced
     savedCopyLoaded.value = true
     refreshDocument()
-    return undefined
-  })
+  }
+  void openSaved()
 
   return {
     roomId,
     store,
-    origin,
-    peers,
+    joined,
     status,
+    peers,
     hasDocument,
     serverRole: computed(() => server?.role.value ?? null),
     updateCursor: (x, y, pageId) =>
@@ -265,11 +265,10 @@ export function openRoomSession({
       if (disposed) return
       for (const stop of stops) stop()
       void room.leave()
-      awareness.destroy()
-      void savedCopy.destroy()
-      ydoc.destroy()
-      peers.value = []
       setPeers(store, [])
+      peers.value = []
+      // The document last: the other two still listen to it as they close.
+      for (const part of [awareness, savedCopy, ydoc]) void part.destroy()
     }
   }
 }

@@ -1,16 +1,9 @@
 import type { Editor } from '@kalka/core/editor'
 
-/** The groups that frame sizes are sorted in, each by the message that names it. */
-type CategoryLabel =
-  | 'framePresetCategoryPhone'
-  | 'framePresetCategoryTablet'
-  | 'framePresetCategoryDesktop'
-  | 'framePresetCategoryPresentation'
-  | 'framePresetCategoryWatch'
-  | 'framePresetCategoryPaper'
-  | 'framePresetCategorySocialMedia'
-  | 'framePresetCategoryFigmaCommunity'
-  | 'framePresetCategoryArchive'
+/** The groups that frame sizes are sorted in. A message names each. */
+type Category =
+  | ('Phone' | 'Tablet' | 'Desktop' | 'Watch')
+  | ('Presentation' | 'Paper' | 'SocialMedia' | 'FigmaCommunity' | 'Archive')
 
 /**
  * What the Frame tool draws. The name is Figma's, the same in every language, and it also tells one
@@ -19,24 +12,24 @@ type CategoryLabel =
 export type FramePreset = Parameters<Editor['createFrameFromPreset']>[0]
 
 export interface FramePresetCategory {
-  labelKey: CategoryLabel
+  labelKey: `framePresetCategory${Category}`
   presets: readonly FramePreset[]
 }
 
 /** One size per line: its width × its height, then its name. */
-function category(labelKey: CategoryLabel, sizes: string): FramePresetCategory {
+function category(group: Category, sizes: string): FramePresetCategory {
   const presets = Array.from(sizes.matchAll(/(\d+) × (\d+) +(.+)/g), ([, width, height, name]) => ({
     name,
     width: Number(width),
     height: Number(height)
   }))
-  return { labelKey, presets }
+  return { labelKey: `framePresetCategory${group}`, presets }
 }
 
 /** The sizes the Frame tool offers, the ones Figma has. */
 export const FRAME_PRESET_CATEGORIES: readonly FramePresetCategory[] = [
   category(
-    'framePresetCategoryPhone',
+    'Phone',
     `
      402 × 874   iPhone 17
      402 × 874   iPhone 16 & 17 Pro
@@ -53,7 +46,7 @@ export const FRAME_PRESET_CATEGORIES: readonly FramePresetCategory[] = [
     `
   ),
   category(
-    'framePresetCategoryTablet',
+    'Tablet',
     `
      744 × 1133  iPad mini 8.3
     1440 × 960   Surface Pro 8
@@ -63,7 +56,7 @@ export const FRAME_PRESET_CATEGORIES: readonly FramePresetCategory[] = [
     `
   ),
   category(
-    'framePresetCategoryDesktop',
+    'Desktop',
     `
     1280 × 832   MacBook Air
     1512 × 982   MacBook Pro 14"
@@ -74,14 +67,14 @@ export const FRAME_PRESET_CATEGORIES: readonly FramePresetCategory[] = [
     `
   ),
   category(
-    'framePresetCategoryPresentation',
+    'Presentation',
     `
     1920 × 1080  Slide 16:9
     1024 × 768   Slide 4:3
     `
   ),
   category(
-    'framePresetCategoryWatch',
+    'Watch',
     `
      187 × 223   Apple Watch Series 10 42mm
      208 × 248   Apple Watch Series 10 46mm
@@ -92,7 +85,7 @@ export const FRAME_PRESET_CATEGORIES: readonly FramePresetCategory[] = [
     `
   ),
   category(
-    'framePresetCategoryPaper',
+    'Paper',
     `
      595 × 842   A4
      420 × 595   A5
@@ -102,7 +95,7 @@ export const FRAME_PRESET_CATEGORIES: readonly FramePresetCategory[] = [
     `
   ),
   category(
-    'framePresetCategorySocialMedia',
+    'SocialMedia',
     `
     1200 × 675   Twitter post
     1500 × 500   Twitter header
@@ -116,7 +109,7 @@ export const FRAME_PRESET_CATEGORIES: readonly FramePresetCategory[] = [
     `
   ),
   category(
-    'framePresetCategoryFigmaCommunity',
+    'FigmaCommunity',
     `
      128 × 128   Plugin icon
     1680 × 240   Profile banner
@@ -124,7 +117,7 @@ export const FRAME_PRESET_CATEGORIES: readonly FramePresetCategory[] = [
     `
   ),
   category(
-    'framePresetCategoryArchive',
+    'Archive',
     `
      375 × 812   iPhone 13 mini
      320 × 568   iPhone SE

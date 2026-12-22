@@ -628,3 +628,84 @@ fn a_text_beside_elements_is_typed_in_moved_and_wrapped() {
     let parent = source.nodes()[source.index_of(id).unwrap()].parent.unwrap();
     assert_eq!(source.nodes()[parent].id, p);
 }
+
+#[test]
+fn tells_what_an_element_and_all_in_it_are() {
+    let source = Source::new("<table><!-- unsaid --><tr><td class='a &amp; b'>1</table>");
+    let table = id_of(&source, "table", 0);
+    let told = source.tell(table, false);
+    assert!(told.contains(r#""name":"tbody""#), "{told}");
+    assert!(told.contains(r#""written":false"#), "{told}");
+    assert!(told.contains(r#"{"class":"a & b"}"#), "{told}");
+    assert!(told.contains(r#""text":"1""#), "{told}");
+    assert!(!told.contains("unsaid"), "{told}");
+    assert!(!source.tell(table, true).contains("tbody"));
+    assert_eq!(source.tell(999, false), "[]");
+}
+
+#[test]
+fn writes_a_switch_as_its_name_alone() {
+    let mut source = Source::new("<input type=checkbox><img src=a>");
+    let (input, img) = (id_of(&source, "input", 0), id_of(&source, "img", 0));
+    source.set_attribute(input, "checked", Some("")).unwrap();
+    source.set_attribute(img, "alt", Some("")).unwrap();
+    assert_eq!(
+        source.text(),
+        "<input type=checkbox checked><img src=a alt=\"\">"
+    );
+    source.set_attribute(input, "checked", None).unwrap();
+    assert!(source.text().starts_with("<input type=checkbox><"));
+}
+
+#[test]
+fn rules_are_told_with_what_is_around_them() {
+    let source = Source::new(
+        "<style>@import 'a.css'; .a { color: red !important; &:hover { opacity: .5 } }</style>\
+         <style>@media (width < 9px) { .a::before { content: '}' } }</style>",
+    );
+    assert_eq!(
+        source.rules(),
+        concat!(
+            r#"[{"selector":".a","around":[],"declarations":[{"name":"color","value":"red","important":true}]},"#,
+            r#"{"selector":"&:hover","around":[".a"],"declarations":[{"name":"opacity","value":".5","important":false}]},"#,
+            r#"{"selector":"@media (width < 9px)","around":[],"declarations":[],"min":null,"max":8.98},"#,
+            r#"{"selector":".a::before","around":["@media (width < 9px)"],"declarations":[{"name":"content","value":"'}'","important":false}]}]"#
+        )
+    );
+}
+
+#[test]
+fn a_rule_changes_in_place_and_a_new_one_goes_after_it() {
+    let mut source = Source::new(PAGE);
+    // `:root`, `.btn`, `.btn:hover`, `@media`, and `.btn` in it.
+    source.set_rule(2, "opacity", Some(".6")).unwrap();
+    source.set_rule(4, "width", None).unwrap();
+    source.set_rule(4, "padding", Some("4px")).unwrap();
+    source
+        .add_rule(2, ".btn:focus", "outline", "2px solid")
+        .unwrap();
+    // After a rule, past those nested in it.
+    source.add_rule(4, ".late", "gap", "0").unwrap();
+    let text = PAGE
+        .replace(
+            ".btn:hover { opacity: .8; }\n",
+            ".btn:hover { opacity: .6; }\n    .btn:focus { outline: 2px solid; }\n",
+        )
+        .replace(
+            "{ .btn { width: 100%; } }\n",
+            "{ .btn { padding: 4px; } }\n    .late { gap: 0; }\n",
+        );
+    assert_eq!(source.text(), text);
+    assert_eq!(source.set_rule(99, "gap", None), Err(Refusal::NotFound));
+    for selector in [".a { } .b", ".a, /*", "</style><p>"] {
+        assert_eq!(
+            source.add_rule(1, selector, "gap", "0"),
+            Err(Refusal::Misread)
+        );
+    }
+    assert_eq!(
+        source.add_rule(1, ".a", "gap", "0; } .b { top: 0"),
+        Err(Refusal::Misread)
+    );
+    assert_eq!(source.text(), text);
+}

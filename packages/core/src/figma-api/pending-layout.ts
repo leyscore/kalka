@@ -12,7 +12,7 @@ class PendingLayout {
   private running = false
 
   constructor(private readonly scene: SceneGraph) {
-    // Layout's own writes are its result, not new edits.
+    // What layout writes must not ask for another layout.
     recordSceneMutations(scene, this.edits, () => !this.running && !scene.isApplyingLayout)
   }
 
@@ -34,15 +34,14 @@ class PendingLayout {
 const recorders = new WeakMap<SceneGraph, PendingLayout>()
 
 /**
- * Records the graph's edits so that reading geometry lays out what they touched first, as Figma
- * does: a script that fills a child and then reads its width sees the filled width. Every API over
- * a graph shares its recorder: a script that failed before its tool laid out its edits leaves them
- * for the next read to lay out.
+ * Lets scripts read true sizes in the middle of their edits: from here on, edits are noted, and the
+ * first read of a position or a size lays them out. A document has one recorder for all its
+ * scripts, so edits that a failed script left behind are not lost.
  */
 export function startPendingLayout(scene: SceneGraph): void {
   const recorder = recorders.get(scene) ?? new PendingLayout(scene)
   recorders.set(scene, recorder)
 }
 
-/** Lays out the edits recorded since the last geometry read. */
+/** Brings positions and sizes up to date; free when nothing changed. */
 export const flushPendingLayout = (scene: SceneGraph): void => recorders.get(scene)?.flush()

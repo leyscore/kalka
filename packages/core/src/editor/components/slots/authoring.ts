@@ -37,7 +37,7 @@ function recordSlotEdit(
 }
 
 export function createSlotAuthoringActions(ctx: EditorContext) {
-  /** Makes a frame of a main component a slot. */
+  /** Turns a frame into a slot of its component and gives the slot's id. */
   function convertToSlot(frameId: string): string | null {
     const frame = ctx.graph.getNode(frameId)
     const owner = frame && canCreateSlot(ctx.graph, frame) ? slotOwner(ctx.graph, frame) : undefined
@@ -49,24 +49,24 @@ export function createSlotAuthoringActions(ctx: EditorContext) {
     return slotId
   }
 
-  /**
-   * Turns the selection into a slot, as Figma's Create slot does: a selected frame of a main
-   * component becomes one; other layers are first wrapped in a new auto layout frame.
-   */
-  function createSlot(nodes: SceneNode[]): string | null {
-    const [first, ...others] = nodes
-    if (nodes.length === 0) return null
-    if (others.length === 0 && canCreateSlot(ctx.graph, first)) return convertToSlot(first.id)
-    if (!slotOwner(ctx.graph, first)) return null
+  /** The frame that is to be the slot for these layers: the only one of them, or a new one. */
+  function frameForSlot(layers: SceneNode[]): string | null {
+    if (layers.length === 1 && canCreateSlot(ctx.graph, layers[0])) return layers[0].id
+    const wrapper = wrapInAutoLayout(ctx, layers)
+    if (wrapper) ctx.graph.updateNode(wrapper, { name: 'Slot' })
+    return wrapper
+  }
+
+  /** Figma's Create slot, on layers of a main component. */
+  function createSlot(layers: SceneNode[]): string | null {
+    const owner = layers.length > 0 ? slotOwner(ctx.graph, layers[0]) : undefined
+    if (!owner) return null
     return ctx.undo.runBatch('Create slot', () => {
-      const frameId = wrapInAutoLayout(ctx, nodes)
-      if (!frameId) return null
-      ctx.graph.updateNode(frameId, { name: 'Slot' })
-      return convertToSlot(frameId)
+      const frame = frameForSlot(layers)
+      return frame && convertToSlot(frame)
     })
   }
 
-  /** Changes a slot property's name, description, preferred components, or limits. */
   function updateSlot(ownerId: string, propertyId: string, patch: SlotPropertyPatch): void {
     recordSlotEdit(ctx, 'Edit slot', [ownerId], () =>
       updateSlotProperty(ctx.graph, ownerId, propertyId, patch)

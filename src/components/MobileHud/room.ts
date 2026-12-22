@@ -3,42 +3,31 @@ import { computed } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
-import { useAvatar } from '@/app/collab/avatar'
+import { useCollabInjected, useRoomView } from '@/app/collab/context'
 import { serverAccount } from '@/app/collab/server/account'
 import { isServerRoom } from '@/app/collab/server/documents'
-import { DEFAULT_COLLAB_STATE, useCollabInjected } from '@/app/collab/use'
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { useNotificationMessages } from '@/app/i18n/notifications'
-import { presenceOf, renameAgent } from '@/app/presence/registry'
+import { renameAgent } from '@/app/presence/registry'
 import type { FollowTarget } from '@/app/presence/types'
 import { toast } from '@/app/shell/ui'
 import { roomStatusText } from '@/components/collab-room/statusText'
 import { presenceRows } from '@/components/presence/rows'
+import { usePresenceSelf } from '@/components/presence/self'
 import { getShareURL } from '@/constants'
 
 /** The room the document is shared in, as a phone shows it: its people, its state, its link. */
 export function useMobileRoom() {
   const collab = useCollabInjected()
-  // Presence is kept per tab, and the editor store that components inject stands for whichever
-  // tab is active, so the tab's own store is the one to ask.
+  const room = useRoomView()
+  const self = usePresenceSelf()
   const tab = useActiveEditorStoreRef()
-  const avatar = useAvatar()
   const { common, collaboration } = useI18n()
 
-  const state = computed(() => collab?.state.value ?? DEFAULT_COLLAB_STATE)
-  const peers = computed(() => collab?.remotePeers.value ?? [])
-
-  /** You first, then everyone else in the room, each with the agents they run. */
-  const people = computed(() => {
-    const store = tab.value
-    const you = {
-      name: state.value.localName,
-      color: state.value.localColor,
-      picture: avatar.url.value,
-      agents: store ? presenceOf(store).agents.value : []
-    }
-    return presenceRows(you, peers.value, (pageId) => store?.graph.getNode(pageId)?.name)
-  })
+  /** The rows of the list, starting with the person themself. */
+  const people = computed(() =>
+    presenceRows(self.value, room.value.peers, (id) => tab.value?.graph.getNode(id)?.name)
+  )
 
   const peopleLabel = computed(() => {
     const names = people.value.map(({ name }) => name || common.value.you)
@@ -46,14 +35,14 @@ export function useMobileRoom() {
   })
 
   const statusText = computed(() => {
-    const { status, roomId } = state.value
+    const { status, roomId, peers } = room.value
     if (!status) return ''
     const server = roomId && isServerRoom(roomId) ? serverAccount.value?.serverName : null
-    return roomStatusText(collaboration.value, status, peers.value.length, server ?? null)
+    return roomStatusText(collaboration.value, status, peers.length, server ?? null)
   })
 
   return {
-    state,
+    room,
     people,
     peopleLabel,
     statusText,
@@ -66,14 +55,14 @@ export function useMobileRoom() {
   }
 }
 
-/** Copies the room's link; a document in no room is shared first, never a room it opened. */
+/** Shares the document first if it is in no room yet. Someone else's room is never shared again. */
 export function useShareLink() {
   const collab = useCollabInjected()
   const notifications = useNotificationMessages()
   const { copy } = useClipboard()
 
   return () => {
-    const room = collab?.state.value.roomId ?? collab?.shareCurrentDoc()
+    const room = collab?.room.value.roomId ?? collab?.shareCurrentDoc()
     if (!room) return
     void copy(getShareURL(room))
     toast.info(notifications.value.linkCopied)

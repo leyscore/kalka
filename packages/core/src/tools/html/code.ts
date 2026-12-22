@@ -1,8 +1,8 @@
 import type { HTMLEditRefusal, HTMLSource } from '@kalka/engine'
 import {
   editWritten,
-  keepsWrittenHTML,
   LAYER_MARK,
+  readingWritten,
   writtenArtboard,
   writtenSource,
   type SceneGraph,
@@ -35,10 +35,10 @@ function bodyId(source: HTMLSource): number {
   return source.outline().find((node) => node.kind === 'body')?.id ?? documentId(source)
 }
 
-/** The code of a layer; null for one that has none of its own, or while no code is kept. */
+/** The code of a layer; null for one that has none of its own. */
 export function codeLayer(graph: SceneGraph, id: string): CodeLayer | null {
   const node = graph.getNode(id)
-  if (!node || !keepsWrittenHTML()) return null
+  if (!node) return null
   const artboard = writtenArtboard(graph, node)
   const source = artboard?.written && writtenSource(artboard.written)
   if (!artboard || !source) return null
@@ -127,4 +127,31 @@ export async function writeCode(
 /** The element whose children are an artboard's: its own, or the page's body. */
 function bodyOf(source: HTMLSource, artboard: SceneNode): number {
   return artboard.writtenElement ?? bodyId(source)
+}
+
+/**
+ * Edits the code of an artboard and reads its layers again; `unseen` says the change shows in none
+ * of them, such as a color under the pointer. False, everything being as it was, when `change`
+ * says the page refused it or there is nothing left to see.
+ */
+export async function editPageCode(
+  graph: SceneGraph,
+  artboardId: string,
+  change: (source: HTMLSource, artboard: SceneNode) => { refused: boolean; unseen: boolean }
+): Promise<boolean> {
+  const artboard = graph.getNode(artboardId)
+  if (!artboard?.written) return false
+  const outcome = { refused: false, unseen: false }
+  const edited = editWritten(artboard.written, (source) => {
+    Object.assign(outcome, change(source, artboard))
+  })
+  if (outcome.refused) return false
+  if (edited === artboard.written) return true
+  if (outcome.unseen) {
+    readingWritten(graph, () => graph.updateNode(artboard.id, { written: edited }))
+    return true
+  }
+  const made = await readAgain(graph, artboard, edited)
+  if (made === 'outdated') return editPageCode(graph, artboardId, change)
+  return made !== null
 }

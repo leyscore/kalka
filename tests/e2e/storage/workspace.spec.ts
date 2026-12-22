@@ -85,7 +85,7 @@ test('a document is saved to the shared storage, and found again there', async (
   const [document, about] = saved()
   expect(document).toMatch(/^kalka_storage\/canvases\/[^/]+\.fig$/)
   expect(about).toBe(document.replace(/\.fig$/, '.meta.json'))
-  // A .fig is a zip archive, which starts with these letters.
+  // The signature of a zip, which a .fig is.
   expect(bucket.files.get(document)?.toString('latin1', 0, 4)).toBe('PK\u0003\u0004')
 
   await pickFromFileMenu(page, 'Open shared storage…')

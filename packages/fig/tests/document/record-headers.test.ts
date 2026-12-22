@@ -1,106 +1,91 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { readFixtureArrayBuffer } from '#fig-tests/helpers/fig-fixtures'
-import { parseFigBuffer, writeFigArchive } from '#fig/archive'
+import { figArchiveOf, readFixtureArrayBuffer } from '#fig-tests/helpers/fig-fixtures'
+import { guid } from '#fig-tests/helpers/guid'
+import { parseFigBuffer } from '#fig/archive'
 import { materializeDocument, materializeFigArchive } from '#fig/document/materialize'
 import {
   createArchiveDocumentReader,
   createDocumentReader,
   RECORD_HEADER_FIELDS
 } from '#fig/document/read'
-import { deflateSync } from 'fflate'
 
-import {
-  createNodeChangesMessage,
-  encodeMessage,
-  getSchemaBytes,
-  initCodec,
-  type NodeChange
-} from '@kalka/kiwi/fig/codec'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { deduplicateNodeChangePluginData } from '@kalka/kiwi/fig/parse'
 import { decodeWhole } from '@kalka/kiwi/schema-runtime'
 import { setIdSession, type SceneGraph } from '@kalka/scene-graph'
 
-const FIXTURE = 'gold-preview.fig'
+// Opening an archive decodes of each record what places it in the tree, and the rest of it only
+// once something is read from it. Nobody should be able to tell.
 
-/** A session no Figma file's GUIDs use, so the IDs this test mints stand apart from theirs. */
-const TEST_SESSION = 7_777
+const openGold = () => readFixtureArrayBuffer('gold-preview.fig')
 
-/**
- * A document's layers as JSON with every ID this test minted renamed by first appearance: IDs
- * come from one process-wide counter, so two documents built in turn differ only in them.
- */
-function canonical(graph: SceneGraph): string {
-  const json = JSON.stringify([...graph.getAllNodes()], (_key, value: unknown) => {
-    if (value instanceof Map) return [...value]
-    if (value instanceof Set) return [...value]
-    if (value instanceof Uint8Array) return [...value]
-    return value
-  })
-  const order = new Map<string, number>()
-  return json.replace(new RegExp(`"${TEST_SESSION}:\\d+"`, 'g'), (id) => {
-    if (!order.has(id)) order.set(id, order.size)
-    return `"#${order.get(id)}"`
-  })
-}
-
-test('record headers keep only their header fields and decode whole into the eager records', () => {
-  const bytes = readFixtureArrayBuffer(FIXTURE)
-  const eager = parseFigBuffer(bytes.slice(0)).nodeChanges
-  const headers = parseFigBuffer(bytes.slice(0), undefined, {
-    NodeChange: RECORD_HEADER_FIELDS
-  }).nodeChanges
-  const header = new Set<string>(RECORD_HEADER_FIELDS)
-
-  expect(headers.flatMap(Object.keys).filter((field) => !header.has(field))).toEqual([])
-  const whole = headers.map((record) => decodeWhole(record) as (typeof eager)[number])
-  deduplicateNodeChangePluginData(whole)
-  expect(whole).toEqual(eager)
-})
-
-// The archive reader keeps records as headers and decodes each whole when a read needs it; the
-// document it builds must match one built from records decoded whole up front. It builds two
-// documents of a few thousand layers, which the test lock on layers makes slower to build.
-test('an archive reader with record headers builds the document records decoded whole build', () => {
-  const bytes = readFixtureArrayBuffer(FIXTURE)
-  const parsed = parseFigBuffer(bytes.slice(0))
-  const options = { derivedBounds: true, onUnresolvedProperty: () => undefined }
-
-  const previousSession = setIdSession(TEST_SESSION)
-  try {
-    const whole = materializeDocument(parsed.nodeChanges, parsed.blobs, {
-      ...options,
-      images: new Map(parsed.images)
+describe('records read as headers', () => {
+  test('have nothing but the fields of a header, and all the others once decoded', () => {
+    const { nodeChanges: headers } = parseFigBuffer(openGold(), {
+      headers: {
+        NodeChange: RECORD_HEADER_FIELDS
+      }
     })
-    const lazy = materializeFigArchive(bytes.slice(0), options)
+    const decoded = new Set(headers.flatMap(Object.keys))
+    for (const field of RECORD_HEADER_FIELDS) decoded.delete(field)
+    expect(decoded).toEqual(new Set())
 
-    expect(canonical(lazy.graph)).toBe(canonical(whole.graph))
-  } finally {
-    setIdSession(previousSession)
-  }
-}, 20_000)
-
-// A file whose layers each name the other as parent cannot be read; reading those records must
-// fail as a document read whole fails, not by recursing until the stack runs out. The archive
-// reader decodes a record when it is read, so no page reaching them lets the file open.
-test('an archive reader rejects a cyclic parent chain as a document read whole does', async () => {
-  await initCodec()
-  const guid = (localID: number) => ({ sessionID: 0, localID })
-  const under = (parent: number) => ({ guid: guid(parent), position: '!' })
-  const records: NodeChange[] = [
-    { guid: guid(0), type: 'DOCUMENT', phase: 'CREATED', name: 'Document' },
-    { guid: guid(1), type: 'CANVAS', phase: 'CREATED', name: 'Page', parentIndex: under(0) },
-    { guid: guid(2), type: 'FRAME', phase: 'CREATED', name: 'A', parentIndex: under(3) },
-    { guid: guid(3), type: 'FRAME', phase: 'CREATED', name: 'B', parentIndex: under(2) }
-  ]
-  const bytes = writeFigArchive({
-    schemaDeflated: deflateSync(getSchemaBytes()),
-    kiwiData: encodeMessage(createNodeChangesMessage(0, 0, records)),
-    thumbnailPNG: new Uint8Array([1]),
-    metaJSON: '{}'
+    const records = headers.map((header) => decodeWhole(header) as NodeChange)
+    deduplicateNodeChangePluginData(records)
+    expect(records).toEqual(parseFigBuffer(openGold()).nodeChanges)
   })
 
-  expect(() => createDocumentReader(records)).toThrow('Cyclic component-property ancestry')
-  const { reader } = createArchiveDocumentReader(bytes.slice().buffer)
-  expect(() => reader.sourceRecords).toThrow('Cyclic component-property ancestry')
+  // Two documents of a few thousand layers, which the lock that tests put on layers slows down.
+  test('make the same document as records decoded at once', () => {
+    const options = { derivedBounds: true, onUnresolvedProperty: () => undefined }
+    // No file has ids of this session, so those are the ones given while opening.
+    const session = 7_777
+    const before = setIdSession(session)
+    try {
+      const { nodeChanges, blobs, images } = parseFigBuffer(openGold())
+      const atOnce = materializeDocument(nodeChanges, blobs, {
+        ...options,
+        images: new Map(images)
+      })
+      const fromHeaders = materializeFigArchive(openGold(), options)
+      expect(printed(fromHeaders.graph, session)).toBe(printed(atOnce.graph, session))
+    } finally {
+      setIdSession(before)
+    }
+  }, 20_000)
+
+  // This must not go round until the stack is full.
+  test('are refused when two layers are each in the other, as records decoded at once are', async () => {
+    const [document, page, a, b] = [1, 2, 3, 4].map((id) => guid(id))
+    const inside = (parent: NodeChange['guid']) => ({
+      phase: 'CREATED' as const,
+      parentIndex: { guid: parent ?? document, position: '!' }
+    })
+    const records: NodeChange[] = [
+      { guid: document, type: 'DOCUMENT', phase: 'CREATED' },
+      { guid: page, type: 'CANVAS', ...inside(document) },
+      { guid: a, type: 'FRAME', ...inside(b) },
+      { guid: b, type: 'FRAME', ...inside(a) }
+    ]
+    const { reader } = createArchiveDocumentReader(await figArchiveOf(records))
+    for (const read of [() => createDocumentReader(records), () => reader.sourceRecords])
+      expect(read).toThrow('Cyclic component-property ancestry')
+  })
 })
+
+/** The layers of a document as text, where an id given in `session` is the rank it comes at. */
+function printed(graph: SceneGraph, session: number): string {
+  const ranks = new Map<string, number>()
+  const rankOf = (id: string) => {
+    const rank = ranks.get(id) ?? ranks.size
+    ranks.set(id, rank)
+    return `new layer ${rank}`
+  }
+  const text = JSON.stringify([...graph.getAllNodes()], (_key, value: unknown) =>
+    value instanceof Map || value instanceof Set || ArrayBuffer.isView(value)
+      ? Array.from(value as Iterable<unknown>)
+      : value
+  )
+  return text.replaceAll(new RegExp(String.raw`\b${session}:\d+`, 'g'), rankOf)
+}

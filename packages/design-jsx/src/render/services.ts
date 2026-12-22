@@ -4,10 +4,9 @@ import type { Color } from '@kalka/scene-graph/primitives'
 import type { TreeNode } from '../tree'
 
 /** What an `<svg>` element holds. Its shapes are in `body` as markup, in `elements`, or in both. */
-export interface SVGSource {
-  body: string
+export interface SVGSource extends Pick<TreeNode, 'props'> {
   elements: TreeNode[]
-  props: Record<string, unknown>
+  body: string
 }
 
 /** Where artwork goes, in which color, and how big it is before `overrides` change it. */

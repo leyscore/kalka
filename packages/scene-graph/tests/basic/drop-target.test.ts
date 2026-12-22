@@ -1,134 +1,149 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph, type NodeType, type SceneNode } from '@kalka/scene-graph'
+import { at, box, component, frame, group, type Sketch, stage, variants } from '../helpers/stage'
 
-import { pageId, rect } from './helpers'
+// What is expected here is what Figma's desktop app, version 126, does with these layers under a
+// real pointer.
 
-// Each expectation matches a drag observed in Figma desktop 126 with real pointer input.
+type Point = readonly [x: number, y: number]
 
-function container(
-  graph: SceneGraph,
-  type: NodeType,
-  parentId: string,
-  props: Partial<SceneNode> = {}
-) {
-  return graph.createNode(type, parentId, { x: 0, y: 0, width: 200, height: 200, ...props })
+/** What a layer dropped at each point goes into, by name. */
+function targets(sketches: Sketch[], points: Point[], dragged: string[] = []) {
+  const { graph, page, id } = stage(...sketches)
+  const moved = new Set(dragged.map(id))
+  return points.map(
+    ([x, y]) =>
+      graph.hitTestDropTarget({ x, y }, { scopeId: page, excludeIds: moved })?.name ?? null
+  )
 }
 
-function dropAt(graph: SceneGraph, x: number, y: number, exclude: string[] = []) {
-  return graph.hitTestDropTarget(x, y, new Set(exclude), pageId(graph))?.id ?? null
-}
+const SIZE = at(0, 0, 200)
 
-describe('hitTestDropTarget', () => {
-  test('takes the frame under the cursor however little of the layer is inside', () => {
-    const graph = new SceneGraph()
-    const frame = container(graph, 'FRAME', pageId(graph))
-    expect(dropAt(graph, 190, 100)).toBe(frame.id)
-    expect(dropAt(graph, 205, 150)).toBeNull()
+const cases: [title: string, Sketch[], [Point, string | null][]][] = [
+  [
+    'goes into the frame under the pointer, up to its edge',
+    [frame('Frame', SIZE)],
+    [
+      [[190, 100], 'Frame'],
+      [[205, 150], null]
+    ]
+  ],
+  [
+    'goes into the frame on top of the others',
+    [frame('Below', SIZE), frame('Above', at(100, 100, 200))],
+    [[[150, 150], 'Above']]
+  ],
+  [
+    'goes into the innermost frame',
+    [frame('Outer', at(0, 0, 400), frame('Inner', at(50, 50)))],
+    [
+      [[100, 100], 'Inner'],
+      [[300, 300], 'Outer']
+    ]
+  ],
+  [
+    'goes into a component, but not a group, a boolean operation or a component set',
+    [
+      component('Component', SIZE),
+      group('Group', at(300, 0)),
+      { ...group('Union', at(500, 0)), type: 'BOOLEAN_OPERATION' },
+      variants('Set', at(700, 0))
+    ],
+    [
+      [[100, 100], 'Component'],
+      [[350, 50], null],
+      [[550, 50], null],
+      [[750, 50], null]
+    ]
+  ],
+  [
+    'goes into the frames that a group or a component set holds',
+    [
+      group('Group', SIZE, frame('Framed', at(0, 0))),
+      variants('Set', at(300, 0, 200), component('Variant', at(0, 0)))
+    ],
+    [
+      [[50, 50], 'Framed'],
+      [[350, 50], 'Variant']
+    ]
+  ],
+  [
+    'stays out of what is locked, with all inside, or hidden',
+    [
+      frame('Locked', { ...SIZE, locked: true }, frame('In it', at(0, 0))),
+      frame('Hidden', { ...at(300, 0), visible: false })
+    ],
+    [
+      [[50, 50], null],
+      [[350, 50], null]
+    ]
+  ],
+  [
+    'needs to be over a turned frame itself, not over the box around it',
+    [frame('Diamond', { ...SIZE, rotation: 45 })],
+    [
+      [[100, 100], 'Diamond'],
+      [[5, 5], null]
+    ]
+  ],
+  [
+    'reaches the part of a frame outside its parent, unless the parent hides it',
+    [
+      frame('Shows', { ...SIZE, clipsContent: false }, frame('Seen', at(150, 50, 200, 100))),
+      frame(
+        'Clips',
+        { ...at(0, 400, 200), clipsContent: true },
+        frame('Cut', at(150, 50, 200, 100))
+      )
+    ],
+    [
+      [[300, 100], 'Seen'],
+      [[300, 500], null]
+    ]
+  ],
+  [
+    'goes under a shape that covers the frame',
+    [frame('Frame', SIZE), box('Cover', SIZE)],
+    [[[100, 100], 'Frame']]
+  ]
+]
+
+describe('a dropped layer', () => {
+  test.each(cases)('%s', (_, sketches, expected) => {
+    const points = expected.map(([point]) => point)
+    expect(targets(sketches, points)).toEqual(expected.map(([, target]) => target))
   })
 
-  test('takes the topmost of overlapping frames', () => {
-    const graph = new SceneGraph()
-    container(graph, 'FRAME', pageId(graph))
-    const top = container(graph, 'FRAME', pageId(graph), { x: 100, y: 100 })
-    expect(dropAt(graph, 150, 150)).toBe(top.id)
+  test('does not go into itself', () => {
+    expect(targets([frame('Dragged', SIZE)], [[100, 100]], ['Dragged'])).toEqual([null])
   })
 
-  test('takes the deepest frame', () => {
-    const graph = new SceneGraph()
-    const outer = container(graph, 'FRAME', pageId(graph), { width: 400, height: 400 })
-    const inner = container(graph, 'FRAME', outer.id, { x: 50, y: 50, width: 100, height: 100 })
-    expect(dropAt(graph, 100, 100)).toBe(inner.id)
-    expect(dropAt(graph, 300, 300)).toBe(outer.id)
+  test('goes back to its own component set if it is a variant, and to no other set', () => {
+    const { graph, page, id } = stage(
+      variants(
+        'Set',
+        at(0, 0, 300, 200),
+        component('Dragged', at(0, 0, 60)),
+        component('Other', at(100, 0))
+      )
+    )
+    const drop = (x: number, y: number, set?: string) =>
+      graph.hitTestDropTarget(
+        { x, y },
+        {
+          scopeId: page,
+          excludeIds: new Set([id('Dragged')]),
+          ...(set === undefined ? undefined : { componentSetIds: new Set([set]) })
+        }
+      )?.name ?? null
+    expect([drop(150, 50, id('Set')), drop(250, 150, id('Set'))]).toEqual(['Set', 'Set'])
+    expect(drop(150, 50, page)).toBeNull()
+    expect(drop(150, 50)).toBe('Other')
   })
+})
 
-  test('never takes groups, boolean operations, or component sets', () => {
-    const graph = new SceneGraph()
-    container(graph, 'GROUP', pageId(graph))
-    container(graph, 'BOOLEAN_OPERATION', pageId(graph))
-    container(graph, 'COMPONENT_SET', pageId(graph))
-    expect(dropAt(graph, 100, 100)).toBeNull()
-  })
-
-  test('looks through groups and component sets to the frames inside', () => {
-    const graph = new SceneGraph()
-    const group = container(graph, 'GROUP', pageId(graph))
-    const framed = container(graph, 'FRAME', group.id, { width: 100, height: 100 })
-    const set = container(graph, 'COMPONENT_SET', pageId(graph), { x: 300 })
-    const variant = container(graph, 'COMPONENT', set.id, { width: 100, height: 100 })
-    expect(dropAt(graph, 50, 50)).toBe(framed.id)
-    expect(dropAt(graph, 350, 50)).toBe(variant.id)
-  })
-
-  test('takes components', () => {
-    const graph = new SceneGraph()
-    const component = container(graph, 'COMPONENT', pageId(graph))
-    expect(dropAt(graph, 100, 100)).toBe(component.id)
-  })
-
-  test('skips locked frames and their contents', () => {
-    const graph = new SceneGraph()
-    const locked = container(graph, 'FRAME', pageId(graph), { locked: true })
-    container(graph, 'FRAME', locked.id, { width: 100, height: 100 })
-    expect(dropAt(graph, 50, 50)).toBeNull()
-  })
-
-  test('skips hidden frames and excluded layers', () => {
-    const graph = new SceneGraph()
-    container(graph, 'FRAME', pageId(graph), { visible: false })
-    const dragged = container(graph, 'FRAME', pageId(graph), { x: 300 })
-    expect(dropAt(graph, 100, 100)).toBeNull()
-    expect(dropAt(graph, 350, 100, [dragged.id])).toBeNull()
-  })
-
-  test('uses the rotated shape, not its bounding box', () => {
-    const graph = new SceneGraph()
-    // Rotated 45° about its center; the box corner (5, 5) lies outside the diamond.
-    const frame = container(graph, 'FRAME', pageId(graph), { rotation: 45 })
-    expect(dropAt(graph, 100, 100)).toBe(frame.id)
-    expect(dropAt(graph, 5, 5)).toBeNull()
-  })
-
-  test('ignores the clipped-away part of a child frame', () => {
-    const graph = new SceneGraph()
-    const clipping = container(graph, 'FRAME', pageId(graph), { clipsContent: true })
-    container(graph, 'FRAME', clipping.id, { x: 150, y: 50, width: 200, height: 100 })
-    expect(dropAt(graph, 300, 100)).toBeNull()
-  })
-
-  test('takes the overflowing part of a child frame when its parent does not clip', () => {
-    const graph = new SceneGraph()
-    const parent = container(graph, 'FRAME', pageId(graph), { clipsContent: false })
-    const child = container(graph, 'FRAME', parent.id, { x: 150, y: 50, width: 200, height: 100 })
-    expect(dropAt(graph, 300, 100)).toBe(child.id)
-  })
-
-  test('takes only a dragged variant back into its own component set', () => {
-    const graph = new SceneGraph()
-    const set = container(graph, 'COMPONENT_SET', pageId(graph), { width: 300 })
-    const variant = container(graph, 'COMPONENT', set.id, { width: 60, height: 60 })
-    const sibling = container(graph, 'COMPONENT', set.id, { x: 100, width: 100, height: 100 })
-    const own = { componentSetIds: new Set([set.id]) }
-    const foreign = { componentSetIds: new Set([pageId(graph)]) }
-    const drop = (x: number, y: number, options: typeof own) =>
-      graph.hitTestDropTarget(x, y, new Set([variant.id]), pageId(graph), options)?.id ?? null
-    expect(drop(150, 50, own)).toBe(set.id)
-    expect(drop(250, 150, own)).toBe(set.id)
-    expect(drop(150, 50, foreign)).toBeNull()
-    expect(dropAt(graph, 150, 50, [variant.id])).toBe(sibling.id)
-  })
-
-  test('isPointInNode follows rotation', () => {
-    const graph = new SceneGraph()
-    const frame = container(graph, 'FRAME', pageId(graph), { rotation: 45 })
-    expect(graph.isPointInNode(frame.id, 100, 100)).toBe(true)
-    expect(graph.isPointInNode(frame.id, 5, 5)).toBe(false)
-  })
-
-  test('ignores shapes covering a frame', () => {
-    const graph = new SceneGraph()
-    const frame = container(graph, 'FRAME', pageId(graph))
-    rect(graph, 'Cover', 0, 0, 200, 200)
-    expect(dropAt(graph, 100, 100)).toBe(frame.id)
-  })
+test('a point is in a turned layer only if it is in the shape itself', () => {
+  const { graph, id } = stage(frame('Diamond', { ...SIZE, rotation: 45 }))
+  expect(graph.isPointInNode(id('Diamond'), { x: 100, y: 100 })).toBe(true)
+  expect(graph.isPointInNode(id('Diamond'), { x: 5, y: 5 })).toBe(false)
 })

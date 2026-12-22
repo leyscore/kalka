@@ -21,7 +21,7 @@ import { css, type MeasureText, type OverlayShape } from '#vue/canvas/svg-overla
 
 const TITLE_RADIUS = 5
 
-/** How far a frame's name fades into the canvas while the frame is not selected or hovered. */
+/** Opacity of the name of a frame that is neither selected nor under the pointer. */
 const FRAME_TITLE_MUTED_ALPHA = 0.5
 const SECTION_FALLBACK: Color = { r: 0.37, g: 0.37, b: 0.37, a: 1 }
 
@@ -84,8 +84,8 @@ function labelText(
 }
 
 /**
- * Names above the frames on the page and in sections, as Figma shows them: faded, or in the
- * selection color while the frame is selected or hovered.
+ * Titles of the frames that sit directly on the page or in a section. Selecting or hovering a frame
+ * gives its title the selection color.
  */
 export function frameTitlesLayer(context: LabelContext): OverlayShape[] {
   const { graph, view, overlays, selectedIds } = context
@@ -98,7 +98,7 @@ export function frameTitlesLayer(context: LabelContext): OverlayShape[] {
     overlays.rotationPreview
   )) {
     const placement = frameLabelPlacement(node, graph, overlays.rotationPreview)
-    const layout = labelLayout('frame', placement.width * view.zoom)
+    const layout = labelLayout('frame', { screenWidth: placement.width * view.zoom })
     if (!layout) continue
     const highlighted = selectedIds.has(node.id) || overlays.hoveredNodeId === node.id
     shapes.push({
@@ -128,13 +128,12 @@ export function sectionTitlesLayer(context: LabelContext): OverlayShape[] {
     visibleWorld(context),
     overlays.rotationPreview
   )) {
-    const measured = labelLayout('section', node.width * view.zoom, nested)
+    const room = { screenWidth: node.width * view.zoom, inside: nested }
+    const measured = labelLayout('section', room)
     if (!measured) continue
     const width = context.measureText(node.name, measured.fontSize, measured.fontWeight)
-    const layout = labelLayout('section', node.width * view.zoom, nested, {
-      width,
-      height: measured.fontSize
-    })
+    const text = { width, height: measured.fontSize }
+    const layout = labelLayout('section', { ...room, text })
     if (!layout) continue
     const { background, foreground } = sectionColors(context, graph, node)
     const { x, y, width: w, height: h } = layout.bounds
@@ -167,7 +166,7 @@ export function componentLabelsLayer(context: LabelContext): OverlayShape[] {
     visibleWorld(context),
     overlays.rotationPreview
   )) {
-    const layout = labelLayout('component', node.width * view.zoom, inside)
+    const layout = labelLayout('component', { screenWidth: node.width * view.zoom, inside })
     if (!layout?.icon) continue
     const size = layout.icon.width
     const cx = layout.icon.x + size / 2

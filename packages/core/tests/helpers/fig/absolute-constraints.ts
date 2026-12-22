@@ -1,41 +1,35 @@
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 
+import { instanceRecord, record } from './records'
+
+/** The grey Figma gives to a new shape. */
+const GREY = { r: 217 / 255, g: 217 / 255, b: 217 / 255, a: 1 }
+
+/**
+ * A 100 × 80 row, and an instance of it twice as wide and half as high again. Its only layer is
+ * out of the row: it keeps 10 px from the right edge and from the top and bottom ones.
+ */
 export function absoluteConstraintRecords(): NodeChange[] {
-  const guid = (localID: number) => ({ sessionID: 1, localID })
+  const [document, page, row, pinned, instance] = [0, 1, 2, 3, 4]
   return [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
-    {
-      guid: guid(2),
-      type: 'SYMBOL',
-      parentIndex: { guid: guid(1), position: '!' },
-      size: { x: 100, y: 80 },
-      stackMode: 'HORIZONTAL'
-    },
-    {
-      guid: guid(3),
-      type: 'RECTANGLE',
-      parentIndex: { guid: guid(2), position: '!' },
-      size: { x: 10, y: 60 },
-      transform: { m00: 1, m01: 0, m02: 80, m10: 0, m11: 1, m12: 10 },
-      stackPositioning: 'ABSOLUTE',
-      horizontalConstraint: 'MAX',
-      verticalConstraint: 'STRETCH',
-      fillPaints: [
-        {
-          type: 'SOLID',
-          color: { r: 217 / 255, g: 217 / 255, b: 217 / 255, a: 1 },
-          opacity: 1,
-          visible: true
-        }
-      ]
-    },
-    {
-      guid: guid(4),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(1), position: '"' },
-      size: { x: 200, y: 120 },
-      symbolData: { symbolID: guid(2) }
-    }
+    record(document, 'DOCUMENT'),
+    record(page, 'CANVAS', {}, document),
+    record(row, 'SYMBOL', { stackMode: 'HORIZONTAL', size: { x: 100, y: 80 } }, page),
+    record(
+      pinned,
+      'RECTANGLE',
+      {
+        stackPositioning: 'ABSOLUTE',
+        horizontalConstraint: 'MAX',
+        verticalConstraint: 'STRETCH',
+        transform: { m00: 1, m01: 0, m02: 80, m10: 0, m11: 1, m12: 10 },
+        size: { x: 10, y: 60 },
+        fillPaints: [paintOf(GREY)]
+      },
+      row
+    ),
+    { ...instanceRecord(instance, row, {}, page), size: { x: 200, y: 120 } }
   ]
 }

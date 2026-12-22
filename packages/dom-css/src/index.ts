@@ -33,6 +33,5 @@ export type {
   DesignElement,
   DesignNode,
   DesignStyleDeclaration,
-  DesignStyleSheet,
   DesignText
 } from './types'

@@ -1,9 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { dropCode } from '#tests/helpers/written-html'
 
 /** Writes HTML as an agent does, then reads each named layer as its artboard draws it. */
-async function writePage(page: Page, calls: Array<{ html: string; replace_id?: string }>) {
+async function writePage(
+  page: Page,
+  calls: Array<{ html: string; replace_id?: string }>,
+  drawnFrom: 'code' | 'layers' = 'code'
+) {
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
@@ -12,6 +17,7 @@ async function writePage(page: Page, calls: Array<{ html: string; replace_id?: s
       (input) => window.kalka?.test?.automation?.('tool', { name: 'write_html', args: input }),
       call
     )
+  if (drawnFrom === 'layers') await dropCode(page)
   await canvas.waitForRender()
   return page.evaluate(() => {
     const store = window.kalka?.getStore?.()
@@ -45,9 +51,11 @@ async function writePage(page: Page, calls: Array<{ html: string; replace_id?: s
 test('a page keeps its variables, its cascade and what it draws before and after elements', async ({
   page
 }) => {
-  const layers = await writePage(page, [
-    {
-      html: `<style>
+  const layers = await writePage(
+    page,
+    [
+      {
+        html: `<style>
         :root { --brand: #0a7d5a; --line: #ff0000 }
         .btn.ghost { background: #ffffff }
         .btn { background: var(--brand) }
@@ -62,8 +70,10 @@ test('a page keeps its variables, its cascade and what it draws before and after
         <div data-kalka-name="Tick" class="tick">Frost</div>
         <div data-kalka-name="Under" class="bar" style="position: relative; height: 30px"></div>
       </div>`
-    }
-  ])
+      }
+    ],
+    'layers'
+  )
   expect(layers.Row?.border).toBe('1px rgb(255, 0, 0)')
   expect(layers.Solid?.background).toBe('rgb(10, 125, 90)')
   expect(layers.Ghost?.background).toBe('rgb(255, 255, 255)')
@@ -140,9 +150,11 @@ test('sections without a size push each other down, and one pinned to the bottom
 test('boxes keep the size the page gave them inside padding, borders and transforms', async ({
   page
 }) => {
-  const layers = await writePage(page, [
-    {
-      html: `<div data-kalka-name="Root" style="width: 400px; height: 400px; font: 16px/20px Inter">
+  const layers = await writePage(
+    page,
+    [
+      {
+        html: `<div data-kalka-name="Root" style="width: 400px; height: 400px; font: 16px/20px Inter">
         <div style="padding: 20px"><div data-kalka-name="Full" style="width: 100%; height: 30px"></div></div>
         <div data-kalka-name="Bubble" style="max-width: 100px; padding: 10px; border: 2px solid">Did the kiln survive the night?</div>
         <div style="position: relative; height: 60px"><i data-kalka-name="Inset" style="position: absolute; inset: 10px; height: auto; background: #f00"></i></div>
@@ -153,8 +165,10 @@ test('boxes keep the size the page gave them inside padding, borders and transfo
         </div>
         <div data-kalka-name="Grid" style="display: grid; place-items: center; width: 60px; height: 60px; background: #eee">Ok</div>
       </div>`
-    }
-  ])
+      }
+    ],
+    'layers'
+  )
   expect(layers.Full?.width).toBe(360)
   expect(layers.Inset).toMatchObject({ width: 380, height: 40 })
   expect(layers.Bubble?.width).toBeCloseTo(124, 0)
@@ -176,9 +190,11 @@ test('text is measured in its own font the first time that font is written', asy
 })
 
 test('lists, checkboxes and table rows keep what the browser draws for them', async ({ page }) => {
-  const layers = await writePage(page, [
-    {
-      html: `<style>
+  const layers = await writePage(
+    page,
+    [
+      {
+        html: `<style>
         table { border-collapse: collapse } td { padding: 4px }
         tr { border-bottom: 1px solid #ff0000 } tr:nth-child(even) { background: #eeeeee }
       </style>
@@ -189,8 +205,10 @@ test('lists, checkboxes and table rows keep what the browser draws for them', as
         <input type="checkbox" checked data-kalka-name="Check" style="width: 16px; height: 16px">
         <table><tr><td data-kalka-name="Odd">A</td></tr><tr><td data-kalka-name="Even">B</td></tr></table>
       </div>`
-    }
-  ])
+      }
+    ],
+    'layers'
+  )
   const written = await page.evaluate(() => {
     const graph = window.kalka?.getStore?.()?.graph
     return [...(graph?.getAllNodes() ?? [])].map(({ name, text, childIds }) => ({

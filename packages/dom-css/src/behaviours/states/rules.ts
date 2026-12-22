@@ -1,4 +1,5 @@
 import type { DesignStyleDeclaration } from '#dom-css/types'
+import { omit } from 'es-toolkit/object'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { VariantLayer } from './layers'
@@ -15,11 +16,9 @@ export function difference(
   base: DesignStyleDeclaration,
   drawn: DesignStyleDeclaration
 ): DesignStyleDeclaration {
-  const over: DesignStyleDeclaration = {}
-  for (const property of Object.keys(drawn))
-    if (drawn[property] !== base[property]) over[property] = drawn[property]
-  for (const property of Object.keys(base)) if (!(property in drawn)) over[property] = 'unset'
-  return over
+  const changed = Object.entries(drawn).filter(([property, value]) => base[property] !== value)
+  const gone = Object.keys(omit(base, Object.keys(drawn)))
+  return Object.fromEntries([...changed, ...gone.map((property) => [property, 'unset'])])
 }
 
 /** A rule being worked out, its conditions also as text so that they can be compared. */

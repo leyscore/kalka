@@ -4,10 +4,7 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 import type { NodeChange, StyleReference } from '@kalka/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@kalka/kiwi/fig/guid'
 import {
-  resolvedEffectBindings,
-  resolvedNumericBindings,
-  resolvedPaintBindings,
-  resolvedValueBindings,
+  BoundValues,
   type ComponentPropertyDefinition,
   type PluginDataEntry,
   type SceneGraph,
@@ -42,16 +39,16 @@ export interface SceneNodeToKiwiOptions {
    * caller puts its roots there with `placeSlotContent`. Without it, slot content is left out.
    */
   slotContentRecords?: KiwiNodeChange[]
-  /** Plugin data a node is written with instead of its own, by node ID. */
+  /** For some layers, by id, the plugin data to save in place of what they hold. */
   pluginDataOverrides?: ReadonlyMap<string, PluginDataEntry[]>
   /**
-   * When writing into the archive a document came from, the layer each of its GUIDs belongs to,
-   * so a copy that kept its original's `source.id` gets a GUID of its own.
+   * Which layer has the right to each GUID of the archive being saved into. A duplicate still has
+   * the `source.id` of its original, and must not be written over it.
    */
   recordOwners?: ReadonlyMap<string, string>
   /** Positions the caller decided, by node ID, so siblings that did not move keep theirs. */
   orderKeys?: ReadonlyMap<string, string>
-  /** False to write a layer's record alone, as when only some records change. */
+  /** Whether to write the layers inside too; a save of a few changed records does not. */
   writeChildren?: boolean
 }
 
@@ -98,7 +95,10 @@ function styleNames(graph: SceneGraph): StyleNames {
  */
 const interactionsWritten = new WeakMap<Map<string, GUID>, Set<string>>()
 
-/** The writing of a layer and those in it: where they go, and what each GUID, style and blob is. */
+/**
+ * The writing of a layer and those in it: where they go, and what each GUID, style and blob is.
+ * The options hold what the records of one file share, so pass the same ones for all its layers.
+ */
 export class ExportSession {
   readonly digests: Map<string, Uint8Array> | undefined
   readonly glyphBlobs: Map<string, number>
@@ -127,7 +127,7 @@ export class ExportSession {
     readonly graph: SceneGraph,
     readonly blobs: Uint8Array[],
     private readonly nextLocalId: { value: number },
-    options: SceneNodeToKiwiOptions
+    options: SceneNodeToKiwiOptions = {}
   ) {
     this.digests = options.fontDigestMap
     this.glyphBlobs = options.glyphBlobMap ?? new Map()
@@ -252,14 +252,13 @@ export class ExportSession {
   resolve(node: SceneNode): SceneNode {
     const known = this.resolved.get(node)
     if (known) return known
-    const values: Partial<SceneNode> = {}
-    for (const resolveBindings of [
-      resolvedNumericBindings,
-      resolvedPaintBindings,
-      resolvedEffectBindings,
-      resolvedValueBindings
-    ])
-      Object.assign(values, resolveBindings(this.graph, node, 'default'))
+    const bound = new BoundValues(this.graph, node, 'default')
+    const values: Partial<SceneNode> = {
+      ...bound.numbers(),
+      ...bound.paints(),
+      ...bound.effects(),
+      ...bound.content()
+    }
     const resolved = isEmptyObject(values) ? node : { ...node, ...values }
     this.resolved.set(node, resolved)
     return resolved

@@ -13,18 +13,17 @@ function* lineage(id: string | null | undefined, editor: Editor): Generator<Scen
 }
 
 function isLockedInTree(id: string, editor: Editor): boolean {
-  for (const node of lineage(id, editor)) if (node.locked) return true
-  return false
+  return editor.graph.closest(id, ({ locked }) => locked) !== undefined
 }
 
-/** Whether nothing selected can move: locked layers, and layers inside locked ones, stay put. */
+/** True when every selected layer is locked, directly or through a parent. */
 export function selectionIsLocked(editor: Editor): boolean {
   return [...editor.state.selectedIds].every((id) => isLockedInTree(id, editor))
 }
 
 /**
- * Whether pressing `hit` should drag the current selection, as in Figma: the hit lies inside a
- * selected layer, or a selected layer under the point lies inside the hit group or boolean.
+ * Decides between dragging the selection and starting a new one. The selection wins when it
+ * contains `hit`, or when `hit` is a group or boolean around a selected layer at that point.
  */
 export function pressesSelection(
   hit: SceneNode,
@@ -35,7 +34,7 @@ export function pressesSelection(
   return [...state.selectedIds].some((id) => {
     if (id === hit.id) return false
     const holdsHit = graph.isDescendant(hit.id, id)
-    return holdsHit || (graph.isDescendant(id, hit.id) && graph.isPointInNode(id, cx, cy))
+    return holdsHit || (graph.isDescendant(id, hit.id) && graph.isPointInNode(id, { x: cx, y: cy }))
   })
 }
 
@@ -68,10 +67,14 @@ function movedLayer(id: string, editor: Editor): SceneNode | undefined {
   return instance ?? line.at(0)
 }
 
+/** The selected layers, or what moves in place of them: a table for its cells. */
+const movingIds = (editor: Editor): Set<string> =>
+  new Set(Array.from(editor.state.selectedIds, editor.movingLayer))
+
 /** Copies of the selected layers, left selected in their place, for Alt to drag away. */
 function duplicateSelection(editor: Editor): Map<string, MoveOriginal> {
   const copies = new Map<string, MoveOriginal>()
-  for (const id of editor.state.selectedIds) {
+  for (const id of movingIds(editor)) {
     const source = editor.graph.getNode(id)
     if (!source) continue
     const { x, y } = source
@@ -86,7 +89,7 @@ function duplicateSelection(editor: Editor): Map<string, MoveOriginal> {
 
 function movedOriginals(editor: Editor): Map<string, MoveOriginal> {
   const originals = new Map<string, MoveOriginal>()
-  for (const id of editor.state.selectedIds) {
+  for (const id of movingIds(editor)) {
     const node = isLockedInTree(id, editor) ? undefined : movedLayer(id, editor)
     if (!node) continue
     const { x, y, style } = node

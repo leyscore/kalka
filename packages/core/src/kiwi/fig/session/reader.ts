@@ -2,11 +2,8 @@ import { createFigDocumentSession } from '@kalka/fig'
 import type { FigPageManifestEntry } from '@kalka/kiwi/fig'
 import type { PackedLayers } from '@kalka/scene-graph'
 
-import {
-  buildFigPopulationDelta,
-  installFigMutationJournal,
-  type FigMutationJournal
-} from '#core/kiwi/fig/population/delta'
+import type { ParseFigFileOptions } from '#core/io/formats/fig/read'
+import { recordPopulation } from '#core/kiwi/fig/population/delta'
 import {
   CONVERSION_GROUP_LAYERS,
   startPageConversion,
@@ -14,7 +11,6 @@ import {
 } from '#core/kiwi/fig/session/conversion/page'
 import { readerSessionOptions, type FigReaderDiagnostic } from '#core/kiwi/fig/session/options'
 
-/** Worker and main-thread transport for the .fig reader session for the FIG reader session. */
 /**
  * About how many layers the first step of a page loaded a few artboards at a time adds: enough
  * to fill a screen at once, few enough that it shows up in a fraction of a second. Each later
@@ -26,23 +22,25 @@ const MAX_LAYER_STEP_NODES = 32_000
 
 export function openReaderSession(
   bytes: ArrayBuffer,
-  populate: 'all' | 'first-page' | 'first-layers' | 'none' = 'all',
+  /** How much to load at once. */
+  populate: NonNullable<ParseFigFileOptions['populate']> = 'all',
   /** How many other workers may convert layers for a graph that packs them. */
   conversionWorkers = 0
 ) {
   const diagnostics: FigReaderDiagnostic[] = []
   const session = createFigDocumentSession(bytes, readerSessionOptions(diagnostics))
-  const pages: FigPageManifestEntry[] = session.pages.map((page) => ({
-    sourceId: page.id,
-    name: page.name,
-    position: page.position,
-    internalOnly: page.internalOnly
+  const pages = session.pages.map(({ id, name, position, internalOnly }): FigPageManifestEntry => ({
+    sourceId: id,
+    name,
+    position,
+    internalOnly
   }))
-  const sourceByGraph = new Map<string, string>()
-  for (const page of session.pages) {
-    const id = session.graphPageId(page.id)
-    if (id) sourceByGraph.set(id, page.id)
-  }
+  /** The pages a person can open, the first of which a document opens at. */
+  const shown = pages.filter(({ internalOnly }) => !internalOnly)
+  const first = shown.at(0)?.sourceId
+  /** The page of the file that is this one in the document. */
+  const sourceOf = (pageId: string) =>
+    session.pages.find(({ id }) => session.graphPageId(id) === pageId)?.id
   /** Pages whose plain layers other workers convert. */
   const conversions = new Map<string, PageConversion>()
   /** Pages asked about, whether or not other workers convert them. */
@@ -120,48 +118,40 @@ export function openReaderSession(
     if (plain?.packed) packed?.push(plain.packed)
     session.loadPage(sourceId, onProgress)
   }
-  const loadedGraphIds = () =>
-    [...session.loadedPageIds].flatMap((id) => {
-      const graphId = session.graphPageId(id)
-      return graphId ? [graphId] : []
-    })
-  if (populate === 'all') {
-    for (const page of pages) if (!page.internalOnly) session.loadPage(page.sourceId)
-  } else if (populate === 'first-page') {
-    const page = pages.find((page) => !page.internalOnly)
-    if (page) session.loadPage(page.sourceId)
-  } else if (populate === 'first-layers') {
-    const page = pages.find((page) => !page.internalOnly)
-    if (page) loadLayerStep(page.sourceId)
-  }
+  if (populate === 'all') for (const { sourceId } of shown) session.loadPage(sourceId)
+  else if (first && populate === 'first-page') session.loadPage(first)
+  else if (first && populate === 'first-layers') loadLayerStep(first)
   /**
    * A step loaded ahead of its request, while the main thread was busy with the one before: the
    * page it belongs to, the journal still recording it, and what went wrong if it failed.
    */
   let ahead:
-    | { sourceId: string; journal: FigMutationJournal; packed?: PackedLayers[]; error?: Error }
+    | {
+        sourceId: string
+        journal: ReturnType<typeof recordPopulation>
+        packed?: PackedLayers[]
+        error?: Error
+      }
     | undefined
   return {
     session,
-    /** Records skipped so far, including those of pages loaded later. */
+    /** What could not be read. Pages that load later add to it. */
     diagnostics,
     checkpoint: () => session.checkpoint(),
     graph: session.graph,
     pages,
     /** Every page a person can open is loaded, so the session has nothing left to load. */
-    complete: () =>
-      pages.every((page) => page.internalOnly || session.loadedPageIds.has(page.sourceId)),
+    complete: () => shown.every(({ sourceId }) => session.loadedPageIds.has(sourceId)),
     /** Has other workers start on the page a document opens at, before it is asked for. */
     convertFirstPage() {
-      const page = pages.find((page) => !page.internalOnly)
-      if (page) startConversion(page.sourceId)
+      if (first) startConversion(first)
     },
     /**
      * Waits until the layers of a page other workers convert are ready for `populate` to send
      * some, or with `whole` all of them.
      */
     async whenConverted(pageId: string, whole: boolean, onProgress?: () => void) {
-      const sourceId = sourceByGraph.get(pageId)
+      const sourceId = sourceOf(pageId)
       if (!sourceId) return
       startConversion(sourceId)
       const prepared = ahead?.sourceId === sourceId && (ahead.packed?.length ?? 0) > 0
@@ -177,9 +167,9 @@ export function openReaderSession(
      * along with what that call loads; a step of the same page is then already done.
      */
     prepareNextStep(pageId: string, packs = false) {
-      const sourceId = sourceByGraph.get(pageId)
+      const sourceId = sourceOf(pageId)
       if (!sourceId || ahead || session.loadedPageIds.has(sourceId)) return
-      const journal = installFigMutationJournal(session.graph)
+      const journal = recordPopulation(session.graph)
       const packed = packs ? [] : undefined
       ahead = { sourceId, journal, packed }
       try {
@@ -194,13 +184,13 @@ export function openReaderSession(
      * that packs its nodes.
      */
     populate(pageId: string, onProgress?: () => void, step = false, packs = false) {
-      const sourceId = sourceByGraph.get(pageId)
+      const sourceId = sourceOf(pageId)
       if (!sourceId) throw new Error(`Unknown graph page ${pageId}`)
       const prepared = ahead
       ahead = undefined
       const readyStep = step && prepared?.sourceId === sourceId
       const populated = prepared?.sourceId === sourceId || !session.loadedPageIds.has(sourceId)
-      const journal = prepared?.journal ?? installFigMutationJournal(session.graph)
+      const journal = prepared?.journal ?? recordPopulation(session.graph)
       const packed = prepared?.packed ?? (packs ? [] : undefined)
       try {
         if (prepared?.error) throw prepared.error
@@ -213,7 +203,7 @@ export function openReaderSession(
           checkpoint: session.checkpoint(),
           populated,
           pageComplete: session.loadedPageIds.has(sourceId),
-          delta: buildFigPopulationDelta(session.graph, journal, loadedGraphIds(), packed)
+          delta: journal.delta(packed)
         }
       } finally {
         journal.stop()

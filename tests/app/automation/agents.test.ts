@@ -16,26 +16,28 @@ import {
   type AgentActivity,
   type AgentSession
 } from '@/app/automation/agents'
-import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import type { EditorStore } from '@/app/editor/session'
 import { layerActivity, WORKING_RELEASE_MS } from '@/app/presence/activity'
 import { finishedWork } from '@/app/presence/finished'
 import { presenceOf } from '@/app/presence/registry'
 
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
 const CLAUDE: AgentSession = { session: 'session-1', kind: 'mcp', client: 'claude-code' }
 const PI: AgentSession = { session: 'session-pi', kind: 'harness', client: 'pi' }
 
+const openDocument = documentsPerTest()
 let store: EditorStore
 let page: string
 
 beforeEach(() => {
   jest.useFakeTimers()
-  store = createEditorStore(new SceneGraph())
+  store = openDocument(new SceneGraph())
   page = store.graph.getPages()[0].id
 })
 
 afterEach(() => {
   for (const { session } of [CLAUDE, PI]) endAgentSession(session)
-  store.preparationController.dispose()
   jest.useRealTimers()
 })
 
@@ -93,7 +95,7 @@ describe('the session of an MCP client', () => {
   })
 
   test('leaves every document when it ends', () => {
-    const second = createEditorStore(new SceneGraph())
+    const second = openDocument(new SceneGraph())
     call(CLAUDE)
     agentStarted(second, CLAUDE, second.graph.getPages()[0].id)
     expect([agents(), agents(second)].map(({ length }) => length)).toEqual([1, 1])

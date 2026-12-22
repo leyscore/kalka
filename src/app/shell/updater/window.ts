@@ -1,11 +1,11 @@
 export const UPDATER_WINDOW_LABEL = 'updater'
-/** Separate Vite entry, so the window never boots the editor. */
+/** A page of its own in the build, much smaller than the editor. */
 export const UPDATER_WINDOW_URL = 'updater.html'
 
 /** Its opening size is also its smallest: the release notes scroll inside. */
 const SIZE = { width: 560, height: 520 }
 
-/** Shows the Software Update window, focusing it when it is already open. */
+/** There is one such window at most: a second call brings it forward. */
 export async function openUpdaterWindow(title: string): Promise<void> {
   const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow')
   const open = await WebviewWindow.getByLabel(UPDATER_WINDOW_LABEL)

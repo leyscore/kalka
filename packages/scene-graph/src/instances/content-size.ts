@@ -2,7 +2,7 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '../'
 import { TEXT_METRIC_FIELDS, TEXT_SHAPING_FIELDS } from '../fields/text'
-import { layoutSizing } from '../layout-sizing'
+import { LayerSizing } from '../layout-sizing'
 
 const METRIC_FIELDS: ReadonlySet<string> = new Set(TEXT_METRIC_FIELDS)
 
@@ -31,7 +31,7 @@ function contentSizedAxes(
   // Auto layout hugs the copy's own layers, which may show or size differently, and a layer
   // that fills its parent takes the size layout gives it there.
   const laidOut = (axis: 'HORIZONTAL' | 'VERTICAL') => {
-    const sizing = layoutSizing(graph, copy, axis)
+    const sizing = LayerSizing.of(graph, copy).on(axis)
     return sizing === 'FILL' || (sizing === 'HUG' && copy.layoutMode !== 'NONE')
   }
   return { width: laidOut('HORIZONTAL'), height: laidOut('VERTICAL') }

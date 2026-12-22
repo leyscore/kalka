@@ -85,8 +85,8 @@ export async function measureTextHeadlessly(): Promise<void> {
 export async function createHeadlessFigma(graph: SceneGraph): Promise<FigmaAPI> {
   const figma = new FigmaAPI(graph)
   const rasterCodec = createCanvasKitRasterCodec(await initCanvasKit())
-  const exportImage: FigmaAPI['exportImage'] = (layers, options) =>
-    headlessRenderNodes(graph, options.pageId ?? figma.currentPageId, layers, options)
+  const exportImage: FigmaAPI['exportImage'] = (nodeIds, { pageId, ...image }) =>
+    headlessRenderNodes({ graph, pageId: pageId ?? figma.currentPageId, nodeIds }, image)
   return Object.assign(figma, { rasterCodec, exportImage })
 }
 
@@ -112,7 +112,7 @@ function pagesRead(command: string, args: Map<string, unknown>): 'none' | 'one' 
     case 'variables':
       return 'none'
     case 'tokens':
-      // A stylesheet holds only variables, which load with the document.
+      // Variables are read with the document itself, so CSS needs no page.
       return args.get('format') === 'dtcg' ? 'all' : 'none'
     case 'tree':
       return 'one'

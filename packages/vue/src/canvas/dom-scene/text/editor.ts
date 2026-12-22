@@ -34,6 +34,13 @@ import {
   splitListItem
 } from '#vue/canvas/dom-scene/text/paragraphs'
 import { docToText, textSchema, textToDoc } from '#vue/canvas/dom-scene/text/schema'
+import {
+  hasNoElement,
+  isDrawnText,
+  overDrawnText,
+  standIn,
+  type TextStandIn
+} from '#vue/canvas/dom-scene/text/stand-in'
 
 type StyleKey = keyof CharacterStyleOverride
 
@@ -130,6 +137,8 @@ export class DomTextEditor implements ExternalTextEditor {
   private nodeId: string | null = null
   private focusFrame = 0
   private openFrame = 0
+  /** What is typed in when the text has no element of its own, as in a field. */
+  private standIn: TextStandIn | null = null
   private stopWatchingParagraphs: (() => void) | null = null
   /** The artboard stylesheet that keeps the page's focus ring off the text being typed. */
   private editedTextSheet: HTMLStyleElement | null = null
@@ -206,7 +215,7 @@ export class DomTextEditor implements ExternalTextEditor {
 
   private open(nodeId: string): void {
     const node = this.editor.graph.getNode(nodeId)
-    const element = node ? this.projector.lock(nodeId) : undefined
+    const element = node ? this.elementFor(node) : undefined
     if (!node || !element) {
       this.projector.unlock(nodeId)
       // A layer added just now, such as by a quick click of the text tool, has no element until
@@ -216,6 +225,9 @@ export class DomTextEditor implements ExternalTextEditor {
       return
     }
     this.nodeId = nodeId
+    const { kind } = this.standIn ?? {}
+    const { isField } = this
+    const isOneLine = kind === 'line' || kind === 'drawn'
     // A text on a path draws as SVG, where the browser types nothing itself.
     const native = editsNatively(element)
     const toggle =
@@ -233,37 +245,41 @@ export class DomTextEditor implements ExternalTextEditor {
           dispatch
         )
       }
+    const commit = () => {
+      this.editor.commitTextEdit()
+      return true
+    }
     const state = EditorState.create({
       doc: textToDoc(node.text, node.styleRuns, node.listLines),
       plugins: [
         history(),
-        keymap({
-          'Mod-z': undo,
-          'Shift-Mod-z': redo,
-          'Mod-y': redo,
-          'Mod-b': toggle('fontWeight', 700, 400, (weight) => Number(weight) >= 600),
-          'Mod-i': toggle('italic', true, false, (italic) => italic === true),
-          'Mod-u': toggle(
-            'textDecoration',
-            'UNDERLINE',
-            'NONE',
-            (decoration) => decoration === 'UNDERLINE'
-          ),
-          'Shift-Mod-x': toggle(
-            'textDecoration',
-            'STRIKETHROUGH',
-            'NONE',
-            (decoration) => decoration === 'STRIKETHROUGH'
-          ),
-          Escape: () => {
-            this.editor.commitTextEdit()
-            return true
-          },
-          Enter: splitListItem,
-          Backspace: liftListItem,
-          Tab: indentListItem(1),
-          'Shift-Tab': indentListItem(-1)
-        }),
+        keymap({ 'Mod-z': undo, 'Shift-Mod-z': redo, 'Mod-y': redo, Escape: commit }),
+        // A field has one style for all its words, and what has one line ends with Enter.
+        ...(isOneLine ? [keymap({ Enter: commit })] : []),
+        ...(isField
+          ? []
+          : [
+              keymap({
+                'Mod-b': toggle('fontWeight', 700, 400, (weight) => Number(weight) >= 600),
+                'Mod-i': toggle('italic', true, false, (italic) => italic === true),
+                'Mod-u': toggle(
+                  'textDecoration',
+                  'UNDERLINE',
+                  'NONE',
+                  (decoration) => decoration === 'UNDERLINE'
+                ),
+                'Shift-Mod-x': toggle(
+                  'textDecoration',
+                  'STRIKETHROUGH',
+                  'NONE',
+                  (decoration) => decoration === 'STRIKETHROUGH'
+                ),
+                Enter: splitListItem,
+                Backspace: liftListItem,
+                Tab: indentListItem(1),
+                'Shift-Tab': indentListItem(-1)
+              })
+            ]),
         ...(native ? [] : [keymap(outsideHTMLKeymap)]),
         keymap(baseKeymap)
       ]
@@ -279,13 +295,14 @@ export class DomTextEditor implements ExternalTextEditor {
           const layer = this.editor.graph.getNode(nodeId)
           return layer ? paragraphDecorations(current.doc, layer) : null
         },
-        handleTextInput: handleListShortcut,
+        handleTextInput: isField || isOneLine ? undefined : handleListShortcut,
         handleKeyPress: native ? undefined : typeKeyPress,
         // Pasted text keeps the style where it lands, as in Figma; formatting from elsewhere does not.
         handlePaste: (view, event) => {
           const text = event.clipboardData?.getData('text/plain')
           if (text === undefined) return false
-          view.dispatch(view.state.tr.insertText(text))
+          const typed = isOneLine ? text.replaceAll(/[\r\n]+/g, ' ') : text
+          view.dispatch(view.state.tr.insertText(typed))
           return true
         }
       }
@@ -309,6 +326,21 @@ export class DomTextEditor implements ExternalTextEditor {
     })
     this.selectAll()
     this.focus()
+  }
+
+  /** The element to type a text in, once it is there: its own, or one in place of its words. */
+  private elementFor(node: SceneNode): Element | undefined {
+    const { graph } = this.editor
+    const own = this.projector.lock(node.id)
+    if (own && node.writtenElement !== null && isDrawnText(own)) {
+      this.standIn = overDrawnText(own)
+      return this.standIn?.element
+    }
+    if (own) return own
+    const around = node.parentId ? this.projector.elementOf(node.parentId) : undefined
+    if (!around || !hasNoElement(graph, node)) return undefined
+    this.standIn = standIn(graph, node, around)
+    return this.standIn?.element
   }
 
   /**
@@ -345,6 +377,8 @@ export class DomTextEditor implements ExternalTextEditor {
     this.stopWatchingParagraphs?.()
     this.stopWatchingParagraphs = null
     this.view?.destroy()
+    this.standIn?.remove()
+    this.standIn = null
     // Focus leaves the artboard with the edit, so the app's shortcuts hear the next key.
     if (frame && document.activeElement === frame && frame instanceof HTMLElement) frame.blur()
     this.view = null
@@ -352,9 +386,14 @@ export class DomTextEditor implements ExternalTextEditor {
     if (id) this.projector.unlock(id)
   }
 
+  /** Whether what is edited is what a field shows, which has one style and no lists. */
+  private get isField(): boolean {
+    return this.standIn?.kind === 'line' || this.standIn?.kind === 'area'
+  }
+
   styleSelection(style: CharacterStyleOverride): boolean {
     const view = this.view
-    if (!view || view.state.selection.empty) return false
+    if (!view || view.state.selection.empty || this.isField) return false
     for (const [key, value] of Object.entries(style)) {
       setStyle(key as StyleKey, value)(view.state, (tr) => this.dispatch(tr))
     }
@@ -400,7 +439,7 @@ export class DomTextEditor implements ExternalTextEditor {
 
   listSelection(type: TextListType): boolean {
     const view = this.view
-    if (!view) return false
+    if (!view || this.isField) return false
     return setListType(type)(view.state, (tr) => this.dispatch(tr))
   }
 

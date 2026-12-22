@@ -10,25 +10,14 @@ import {
 import { designJSXProp } from '../schema'
 import { isRecord } from '../validation'
 import { readColor, type ColorInput } from '../values/color'
-import { all, translate, word, type FieldRule, type Vocabulary } from './rules'
+import { all, inLowercase, translate, word, type FieldRule } from './rules'
 
-const ALIGNMENTS: Vocabulary<Stroke['align']> = {
-  inside: 'INSIDE',
-  center: 'CENTER',
-  outside: 'OUTSIDE'
-}
-const CAPS: Vocabulary<SceneNode['strokeCap']> = {
-  none: 'NONE',
-  round: 'ROUND',
-  square: 'SQUARE',
-  arrow_lines: 'ARROW_LINES',
-  arrow_equilateral: 'ARROW_EQUILATERAL'
-}
-const JOINS: Vocabulary<SceneNode['strokeJoin']> = {
-  miter: 'MITER',
-  bevel: 'BEVEL',
-  round: 'ROUND'
-}
+const ALIGNMENTS = inLowercase<Stroke['align']>('INSIDE', 'CENTER', 'OUTSIDE')
+const JOINS = inLowercase<SceneNode['strokeJoin']>('MITER', 'BEVEL', 'ROUND')
+const CAPS = inLowercase<SceneNode['strokeCap']>(
+  ...(['NONE', 'ROUND', 'SQUARE'] as const),
+  ...(['ARROW_LINES', 'ARROW_EQUILATERAL'] as const)
+)
 
 const isStrokeColor = (value: unknown): value is ColorInput =>
   typeof value === 'string' || (isRecord(value) && 'r' in value && 'a' in value)

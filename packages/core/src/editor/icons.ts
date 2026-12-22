@@ -14,7 +14,7 @@ import { matchIconSet } from '#core/icons/match'
 import { detachIcon, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
 import type { IconData } from '#core/icons/types'
 
-/** The size a picked icon is placed at, as Iconify sets draw them. */
+/** The side of a new icon, in pixels; most Iconify sets are drawn on this grid. */
 const ICON_SIZE = 24
 
 const PAINTS = ['fills', 'strokes'] as const
@@ -23,8 +23,8 @@ const PAINTS = ['fills', 'strokes'] as const
 const sizeOf = ({ width, height }: SceneNode) => Math.min(width, height)
 
 /**
- * Icon commands: insert, swap, and recolor, each one undo step. An icon is a frame of paths,
- * so inserting and swapping record the frame's whole subtree and swap between the copies.
+ * The commands for icons. The paths of an icon are ordinary layers, so undo keeps the frame with
+ * all of them and puts one version or the other back.
  */
 export function createIconActions(ctx: EditorContext) {
   async function fetchIcon(name: string, size: number): Promise<IconData> {
@@ -70,7 +70,7 @@ export function createIconActions(ctx: EditorContext) {
       if (!target) return pageId
       return readIcon(target) ? acceptingParent(ctx, target.parentId ?? pageId) : target.id
     }
-    const under = ctx.graph.hitTestDropTarget(center.x, center.y, new Set(), pageId)
+    const under = ctx.graph.hitTestDropTarget(center, { scopeId: pageId })
     return under ? acceptingParent(ctx, under.id) : pageId
   }
 
@@ -82,7 +82,7 @@ export function createIconActions(ctx: EditorContext) {
   async function insertIcon(name: string, color: Color = BLACK): Promise<string | null> {
     const { graph } = ctx
     const icon = await fetchIcon(name, ICON_SIZE)
-    // Opening another document while the icon loaded leaves nothing to insert it into.
+    // Fetching takes time, and people can open another file meanwhile.
     if (ctx.graph !== graph) return null
     const center = viewCenter(ctx)
     const parentId = insertionParent(center)
@@ -124,7 +124,7 @@ export function createIconActions(ctx: EditorContext) {
     const placed = frame && readIcon(frame)
     if (!placed) return
     const drawing = await fetchIcon(name ?? placed.name, sizeOf(frame))
-    // The document or the frame may have been replaced while the icon loaded.
+    // As above, or someone deleted the frame meanwhile.
     const isThere = ctx.graph === graph && graph.getNode(frameId) === frame
     if (isThere) changeIcons(label, [frameId], () => swapIcon(graph, frameId, drawing))
   }
@@ -184,8 +184,8 @@ export function createIconActions(ctx: EditorContext) {
   }
 
   /**
-   * Sets the color of the icon `frameId`'s tinted paths. Only their paints are recorded, so a
-   * color drag batched into one step stays cheap.
+   * Recolors the paths that follow the icon's color. A color picker calls this on every move, so
+   * only paints go into the undo step.
    */
   function setIconColor(frameId: string, color: Color) {
     const paints = () =>
@@ -205,7 +205,7 @@ export function createIconActions(ctx: EditorContext) {
   }
 
   return {
-    /** Where the editor's icons come from, for pickers to search and preview. */
+    /** The source of icons for whoever lists or previews them. */
     iconProvider: ctx.icons,
     insertIcon,
     /** Turns an icon into the icon `name`. */
@@ -213,7 +213,7 @@ export function createIconActions(ctx: EditorContext) {
     swapIconSet,
     /** Undoes edits to an icon's paths. */
     resetIcon: (frameId: string) => redraw('Reset icon', frameId),
-    /** Makes an icon plain artwork that keeps its paths. */
+    /** Forgets that a frame is an icon; what it draws stays. */
     detachIcon(frameId: string) {
       const frame = ctx.graph.getNode(frameId)
       if (frame && readIcon(frame))

@@ -7,8 +7,8 @@ import { tags } from '@lezer/highlight'
 const SYNTAX = {
   keyword: { light: '#7947a7', dark: '#c4a7e7' },
   tag: { light: '#145ca4', dark: '#82aaff' },
-  text: { light: '#276b3b', dark: '#a3d9a5' },
-  number: { light: '#965212', dark: '#e5bc8b' },
+  text: { light: '#256638', dark: '#a3d9a5' },
+  number: { light: '#8c4c11', dark: '#e5bc8b' },
   comment: { light: '#69727f', dark: '#969eaa' }
 }
 
@@ -53,7 +53,7 @@ const marks = {
     backgroundColor: tint('accent', 20)
   },
   '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: tint('accent', 35) },
-  // The merge view's own deletion red is too strong for syntax colors to read on.
+  // CodeMirror's default red makes the colored text on it hard to read.
   '.cm-deletedChunk .cm-deletedText': { backgroundColor: tint('error', 8) }
 }
 
@@ -110,5 +110,5 @@ export const codeViewerTheme = EditorView.theme({
   '.cm-line': { padding: '0 6px' }
 })
 
-/** For a viewer that fills its container rather than stopping at the 16rem cap. */
+/** Removes the height limit of `codeViewerTheme`, for a viewer that has a panel to itself. */
 export const codeViewerFillTheme = EditorView.theme({ '&': { height: '100%', maxHeight: 'none' } })

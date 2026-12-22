@@ -17,6 +17,7 @@ import {
   type SharedStyleType
 } from '@kalka/scene-graph'
 
+import { createdLayers } from './clipboard/history'
 import type { createNodeActions } from './nodes'
 import type { EditorContext } from './types'
 
@@ -52,27 +53,30 @@ const EDIT_LABELS: Record<SharedStyleType, string> = {
  * the layer list, that layers point at by its style id. Every action is one undo step.
  */
 export function createSharedStyleActions(ctx: EditorContext, nodes: NodeActions) {
-  /** A new style definition, which redo makes again with the same ids so layers stay attached. */
+  /**
+   * Creates a style. Its ids stay the same through undo and redo, and so do the layers that use it.
+   */
   function addStyleNode(type: NodeType, props: Partial<SceneNode>): SceneNode {
-    const node = ctx.graph.createNode(type, stylesPageId(ctx.graph), {
+    const definition = ctx.graph.createNode(type, stylesPageId(ctx.graph), {
       ...props,
       internalOnly: true
     })
-    ctx.graph.setNodeFieldsRaw(node.id, { source: { ...node.source, id: crypto.randomUUID() } })
-    const snapshot = structuredClone(node)
-    const parentId = node.parentId
+    const source = { ...definition.source, id: crypto.randomUUID() }
+    ctx.graph.setNodeFieldsRaw(definition.id, { source })
+    const made = createdLayers(ctx, [definition.id])
+    made.capture()
     ctx.undo.push({
       label: 'Add style',
-      forward: () => {
-        ctx.graph.createNodeWithId(snapshot.id, snapshot.type, parentId, structuredClone(snapshot))
-        ctx.requestRender()
-      },
-      inverse: () => {
-        ctx.graph.deleteNode(snapshot.id)
-        ctx.requestRender()
-      }
+      forward: () => drawn(made.redo),
+      inverse: () => drawn(made.undo)
     })
-    return node
+    return definition
+  }
+
+  /** Changes the styles, then draws the document with them. */
+  function drawn(change: () => void) {
+    change()
+    ctx.requestRender()
   }
 
   function styleDefinition(styleNodeId: string): SceneNode | null {

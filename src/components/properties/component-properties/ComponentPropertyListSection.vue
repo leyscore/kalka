@@ -84,6 +84,7 @@ function unlink({ field, nodeId }: ComponentBinding) {
       :key="context.node.id"
       data-test-id="component-property-list"
       :label="panels.properties"
+      :empty="!rows.length && !exposed.length && !conflicts.length"
     >
       <template #actions>
         <AddPropertyMenu

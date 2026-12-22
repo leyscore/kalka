@@ -9,7 +9,7 @@ const SPILLING_EFFECTS: ReadonlySet<Effect['type']> = new Set([
 ])
 
 /** How much of a stroke's weight falls outside the layer's edge. */
-function outsideWeight({ align, weight }: Stroke): number {
+export function outsideWeight({ align, weight }: Stroke): number {
   if (align === 'OUTSIDE') return weight
   return align === 'CENTER' ? weight / 2 : 0
 }

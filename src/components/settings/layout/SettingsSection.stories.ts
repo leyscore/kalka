@@ -22,8 +22,7 @@ const meta = {
     components: { AppButton, SettingsGroup, SettingsRow, SettingsSection, SettingsSwitch },
     setup: () => ({ args, keep: ref(true) }),
     template: `
-      <SettingsSection class="max-w-xl">
-        <template #title>{{ args.title }}</template>
+      <SettingsSection class="max-w-xl" :heading="args.title">
         <template v-if="args.description" #description>{{ args.description }}</template>
         <template v-if="args.action" #actions>
           <AppButton variant="outline">{{ args.action }}</AppButton>

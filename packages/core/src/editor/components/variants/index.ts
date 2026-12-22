@@ -1,12 +1,8 @@
+import type { ComponentPropertyType } from '@kalka/scene-graph'
+
 import type { EditorContext } from '#core/editor/types'
 
 import { addVariant, duplicateVariant, removeVariant } from './add'
-import {
-  addPropertyDefinition,
-  removePropertyDefinition,
-  renamePropertyDefinition,
-  reorderPropertyDefinitions
-} from './definitions'
 import {
   collectVariantOptions,
   findVariantByValues,
@@ -14,16 +10,11 @@ import {
   getComponentSetVariantConflicts,
   getDefaultVariantForComponentSet,
   getVariantOptions,
-  validateComponentSet
+  validateComponentSet,
+  type VariantMutationResult
 } from './model'
+import { EditedVariantSet, setHolding } from './set'
 import { getVariantOptionAvailability, switchInstanceVariant } from './switch'
-import {
-  addVariantValue,
-  removeVariantValue,
-  renameVariantValue,
-  reorderVariantValues,
-  setVariantPropertyValue
-} from './values'
 
 export type {
   VariantConflict,
@@ -34,8 +25,8 @@ export type {
 } from './model'
 
 /**
- * Variant authoring on component sets: their properties (in `definitions`), the values of each
- * (in `values`), their variants (in `add`), and which one an instance shows (in `switch`). Each
+ * Variant authoring on component sets: their properties and the values of each (in `set`), their
+ * variants (in `add`), and which one an instance shows (in `switch`). Each
  * edit is one undo step.
  */
 export function createVariantActions(ctx: EditorContext) {
@@ -52,6 +43,8 @@ export function createVariantActions(ctx: EditorContext) {
     (...args: Args): Result =>
       question(ctx.graph, ...args)
 
+  const set = (id: string) => EditedVariantSet.open(ctx, id)
+
   return {
     getComponentSetPropertyDefs: (setId: string) =>
       getComponentSet(ctx.graph, setId)?.componentPropertyDefinitions ?? [],
@@ -62,16 +55,38 @@ export function createVariantActions(ctx: EditorContext) {
     getComponentSetVariantConflicts: ask(getComponentSetVariantConflicts),
     validateComponentSet: ask(validateComponentSet),
 
-    addPropertyDefinition: edit(addPropertyDefinition),
-    removePropertyDefinition: edit(removePropertyDefinition),
-    renamePropertyDefinition: edit(renamePropertyDefinition),
-    reorderPropertyDefinitions: edit(reorderPropertyDefinitions),
+    addPropertyDefinition: (
+      setId: string,
+      name: string,
+      type: ComponentPropertyType = 'VARIANT',
+      defaultValue = ''
+    ) => set(setId)?.addProperty(name, type, defaultValue),
+    removePropertyDefinition: (setId: string, id: string) =>
+      set(setId)?.removeProperty(id) ?? false,
+    renamePropertyDefinition: (setId: string, id: string, name: string) =>
+      set(setId)?.renameProperty(id, name) ?? false,
+    reorderPropertyDefinitions: (setId: string, ids: string[]) =>
+      set(setId)?.orderProperties(ids) ?? false,
 
-    addVariantValue: edit(addVariantValue),
-    removeVariantValue: edit(removeVariantValue),
-    renameVariantValue: edit(renameVariantValue),
-    reorderVariantValues: edit(reorderVariantValues),
-    setVariantPropertyValue: edit(setVariantPropertyValue),
+    addVariantValue: (setId: string, propertyId: string, value: string) =>
+      set(setId)?.addValue(propertyId, value) ?? false,
+    /** The variants that have the value take `heir`, which they need one of the others for. */
+    removeVariantValue: (
+      setId: string,
+      propertyId: string,
+      value: string,
+      heir?: string
+    ): VariantMutationResult =>
+      set(setId)?.removeValue(propertyId, value, heir) ?? { kind: 'invalid' },
+    renameVariantValue: (setId: string, propertyId: string, from: string, to: string) =>
+      set(setId)?.renameValue(propertyId, from, to) ?? false,
+    reorderVariantValues: (setId: string, propertyId: string, values: string[]) =>
+      set(setId)?.orderValues(propertyId, values) ?? false,
+    setVariantPropertyValue(variantId: string, propertyId: string, value: string) {
+      const held = setHolding(ctx, variantId)
+      const outcome = held?.set.setValue(held.variant, propertyId, value)
+      return outcome ?? ({ kind: 'invalid' } satisfies VariantMutationResult)
+    },
 
     addVariant: edit(addVariant),
     duplicateVariant: edit(duplicateVariant),

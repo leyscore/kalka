@@ -28,26 +28,22 @@ function setRoom(store: EditorStore, room: RoomSession | null): void {
 }
 
 function markLocalCopy(store: EditorStore, isCopy: boolean): void {
-  if (localCopies.value.has(store) === isCopy) return
+  if (isLocalCopy(store) === isCopy) return
   const next = new Set(localCopies.value)
   if (isCopy) next.add(store)
   else next.delete(store)
   localCopies.value = next
 }
 
-export const activeRoom = computed(() => {
-  const store = activeTab.value?.store
+export function roomForStore(store: EditorStore | undefined): RoomSession | undefined {
   return store && rooms.value.get(store)
-})
-
-export const activeTabLeftRoom = computed(() => {
-  const store = activeTab.value?.store
-  return store !== undefined && localCopies.value.has(store)
-})
-
-export function roomForStore(store: EditorStore): RoomSession | undefined {
-  return rooms.value.get(store)
 }
+
+/** Whether what a tab shows is only a copy of the room it left. */
+const isLocalCopy = (store: EditorStore | undefined) => !!store && localCopies.value.has(store)
+
+export const activeRoom = computed(() => roomForStore(activeTab.value?.store))
+export const activeTabLeftRoom = computed(() => isLocalCopy(activeTab.value?.store))
 
 export function roomById(roomId: string): RoomSession | undefined {
   return [...rooms.value.values()].find((room) => room.roomId === roomId)
@@ -64,7 +60,7 @@ export function shareDocument(
 ): RoomSession {
   const current = rooms.value.get(store)
   if (current) return current
-  const room = enterRoom({ roomId, store, origin: 'shared', joinRoom: transport })
+  const room = enterRoom({ roomId, store, joined: false, joinRoom: transport })
   room.shareDocument()
   return room
 }
@@ -79,10 +75,7 @@ export interface JoinRoomOptions {
  * Opens a room in a new tab, which shows a waiting screen until the document arrives, or goes to
  * the tab the room is already open in. Null when `roomId` cannot be a room's.
  */
-export function joinRoom(
-  roomId: string,
-  { tabName, transport }: JoinRoomOptions
-): RoomSession | null {
+export function joinRoom(roomId: string, options: JoinRoomOptions): RoomSession | null {
   if (!isRoomId(roomId)) return null
   const open = roomById(roomId)
   if (open) {
@@ -91,8 +84,8 @@ export function joinRoom(
     return open
   }
   const { store } = createTab()
-  store.state.documentName = tabName
-  return enterRoom({ roomId, store, origin: 'joined', joinRoom: transport })
+  store.state.documentName = options.tabName
+  return enterRoom({ roomId, store, joined: true, joinRoom: options.transport })
 }
 
 /**
@@ -102,7 +95,7 @@ export function joinRoom(
 export function leaveRoom(room: RoomSession): void {
   const received = room.hasDocument.value
   endRoom(room)
-  const tab = room.origin === 'joined' ? getTabForStore(room.store) : undefined
+  const tab = room.joined ? getTabForStore(room.store) : undefined
   if (!tab) return
   if (received) markLocalCopy(room.store, true)
   else void closeTab(tab.id, 'discard')
@@ -136,7 +129,7 @@ watch(allTabs, () => {
  * matter, and sharing the document waits.
  */
 function openWhenLoaded(options: RoomSessionOptions): RoomSession {
-  const { roomId, store, origin } = options
+  const { roomId, store, joined } = options
   const loaded = shallowRef<RoomSession>()
   let shareOnceLoaded = false
   let left = false
@@ -151,7 +144,7 @@ function openWhenLoaded(options: RoomSessionOptions): RoomSession {
   return {
     roomId,
     store,
-    origin,
+    joined,
     peers: computed(() => loaded.value?.peers.value ?? []),
     status: computed(() => loaded.value?.status.value ?? 'connecting'),
     hasDocument: computed(() => loaded.value?.hasDocument.value ?? false),

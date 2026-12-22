@@ -15,10 +15,14 @@ export async function prepareGraphFonts(
 ): Promise<DocumentFontStatus> {
   const needed = collectGraphFontRequirements(graph, nodeIds)
   await Promise.all(
-    needed.faces.map(([family, style]) => fontManager.loadFont(family, style, needed.characters))
+    needed.faces.map(([family, style]) =>
+      fontManager.loadFont(family, style, { characters: needed.characters })
+    )
   )
   // Only fonts that are loaded can say which characters they lack.
-  await fontManager.ensureFallbackPack(missingGraphFontScripts(needed), needed.characters)
+  await fontManager.ensureFallbackPack(missingGraphFontScripts(needed), {
+    characters: needed.characters
+  })
   return documentFontStatus(graph, nodeIds)
 }
 

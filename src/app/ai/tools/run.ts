@@ -1,4 +1,5 @@
 import type { DocumentChange, PageSnapshot } from '@kalka/core/editor'
+import type { PlannedSection } from '@kalka/core/figma-api'
 import type { StepBudget } from '@kalka/core/tools'
 import type { UndoEntry } from '@kalka/scene-graph/undo'
 import type { AgentEdit } from '@kalka/vue'
@@ -18,7 +19,6 @@ import { DEFAULT_CALLSIGN } from '@/app/presence/callsigns'
 import { showAgentEdit, stopAgentReveals } from '@/app/presence/edit-effect'
 import { agentWorkEnded } from '@/app/presence/finished'
 import { addAgent, agentPlacement, type AgentHandle } from '@/app/presence/registry'
-import type { AgentPlanSection } from '@/app/presence/types'
 
 /** An undo entry one of a run's tool calls pushed. */
 export interface RunUndoCall extends CallRef {
@@ -37,11 +37,11 @@ export function aiUndoLabel(tool: string): string {
  */
 export class Run {
   currentSteps = 0
-  /** Captured for the message in progress; settings changes apply to the next one. */
+  /** Fixed when the reply starts, so a change in Settings waits for the next message. */
   readonly maxSteps: number
-  /** The page the run works on. The user's navigation does not move it; the agent's does. */
+  /** Changes only when the agent switches page, not when the person does. */
   pageId: string
-  /** Each page as it was before the run first edited it, for `diff_changes`. */
+  /** Page states from the start of the reply, which `diff_changes` compares with. */
   readonly baselines = new Map<string, PageSnapshot>()
   /** Undo entries the run's edits pushed, oldest first, with the calls that pushed them. */
   readonly undoCalls: RunUndoCall[] = []
@@ -177,8 +177,8 @@ function agentAtWork(store: EditorStore, lane: string): AgentHandle | null {
 }
 
 /**
- * Point the run's agent at the draft it is streaming: the element that appeared last, with
- * outlines of what it builds, until the tool runs and `markRunWork` names the real layers.
+ * Moves the agent's cursor along with an unfinished `render` or `write_html`. `markRunWork` takes
+ * over once the layers are real.
  */
 export function markRunPreview(store: EditorStore, focus: PreviewFocus, lane = LEAD_LANE): void {
   const { cursor, outline } = focus
@@ -187,7 +187,7 @@ export function markRunPreview(store: EditorStore, focus: PreviewFocus, lane = L
   agentAtWork(store, lane)?.update({ status: 'editing', ...placement })
 }
 
-/** Point the run's agent at nodes a tool just created or changed. */
+/** Moves the agent's cursor and selection to the layers a finished call worked on. */
 export function markRunWork(store: EditorStore, nodeIds: string[], lane = LEAD_LANE): void {
   const agent = agentAtWork(store, lane)
   const placement = agentPlacement(store, nodeIds, runPageId(store, lane))
@@ -203,7 +203,7 @@ export function markRunChange(store: EditorStore, change: DocumentChange, lane =
   const { graph } = store
   const layers = new Set(
     [...change.created.map((node) => node.id), ...change.updated.map((update) => update.id)].filter(
-      // Pages and the document root are where the agent works, not what it works on.
+      // Creating a page also reports the page itself, which cannot be selected.
       (id) => id !== graph.rootId && graph.getNode(id)?.type !== 'CANVAS'
     )
   )
@@ -265,7 +265,7 @@ export function setRunStatus(store: EditorStore, text: string, lane = LEAD_LANE)
 /** The run's agent announces the sections it will build; an empty list clears them. */
 export function setRunPlan(
   store: EditorStore,
-  sections: readonly AgentPlanSection[],
+  sections: readonly PlannedSection[],
   lane = LEAD_LANE
 ): void {
   getRunState(store, lane).agent?.update({ plan: sections.length > 0 ? [...sections] : undefined })
@@ -294,7 +294,7 @@ export function didHitStepLimit(store?: EditorStore, lane = LEAD_LANE): boolean 
   return getRunState(store, lane).run.hitLimit()
 }
 
-/** The run's page, or the viewed page when no run has started or its page was deleted. */
+/** Falls back to the page on screen before the first reply, and after its page is deleted. */
 export function runPageId(store: EditorStore, lane = LEAD_LANE): string {
   const { pageId } = getRunState(store, lane).run
   return pageId && store.graph.getNode(pageId)?.type === 'CANVAS'
@@ -302,7 +302,7 @@ export function runPageId(store: EditorStore, lane = LEAD_LANE): string {
     : store.state.currentPageId
 }
 
-/** Move the run to `pageId`, and the user's view with it, as the agent's `switch_page` does. */
+/** The person's view follows, since a switch by the agent is meant to show something. */
 export async function moveRunToPage(
   store: EditorStore,
   run: Run,
@@ -316,12 +316,12 @@ export async function moveRunToPage(
   if (store.state.currentPageId !== pageId) await store.switchPage(pageId)
 }
 
-/** The built-in chat's agent in this document, once it has replied. */
+/** Undefined until the chat has made its first reply in this document. */
 export function runAgentId(store: EditorStore, lane = LEAD_LANE): string | undefined {
   return getRunState(store, lane).agent?.id
 }
 
-/** Keep `snapshot` as the run's starting state of its page unless the run already edited it. */
+/** Only the first snapshot of a page counts: later ones already include the run's edits. */
 export function recordRunBaseline(run: Run, snapshot: PageSnapshot): void {
   const pageId = snapshot.values().next().value?.id
   if (pageId && !run.baselines.has(pageId)) run.baselines.set(pageId, snapshot)

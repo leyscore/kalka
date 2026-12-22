@@ -3,7 +3,7 @@ import { cloneVNode, h, type VNode } from 'vue'
 
 import {
   BUTTON_RESET,
-  type ControlRole,
+  type ControlRoles,
   type DesignElement,
   type DesignNode
 } from '@kalka/dom-css/export'
@@ -13,11 +13,14 @@ import { liveLayer, type ElementChanges } from '#vue/canvas/islands/parts'
 import type { IslandState } from '#vue/canvas/islands/state'
 
 interface IslandView {
-  /** The island's layers in their current states. */
+  /** A graph in which the instances already show the state they are in. */
   graph: SceneGraph
+  /** The island's own layer, which paths start from. */
   rootId: string
-  roles: ReadonlyMap<string, ControlRole>
+  /** How each control runs now. */
   state: IslandState
+  /** What each layer is to a control, by its path. */
+  roles: ControlRoles
   /** What a layer plays behind its own content, such as a presented video paint's clip. */
   media?: (nodeId: string) => VNode | null
 }
@@ -31,7 +34,7 @@ function styleOf({ inlineStyle }: DesignElement, changes: ElementChanges): Style
   return omit(drawn, changes.omit ?? [])
 }
 
-/** A layer's element as the design draws it, with what the control it is part of changes. */
+/** Combines a layer's designed element with the changes of the live control it plays a role in. */
 function drawLayer(
   view: IslandView,
   element: DesignElement,
@@ -64,7 +67,7 @@ export function renderNode(view: IslandView, node: DesignNode, parentPath: strin
   if (node.type === 'text') return node.text
   const layer = node.sourceSceneNodeId
   const path = layer ? layerPath(view.graph, view.rootId, layer) : parentPath
-  const role = view.roles.get(path)
+  const role = view.roles.at(path)
   if (!role) return drawLayer(view, node, path)
   const { parts = [], ...changes } = liveLayer(role, view)
   let draw = () => drawLayer(view, node, path, changes)

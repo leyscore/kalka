@@ -6,7 +6,7 @@ import { buttonElement } from '#vue/internal/part-attrs'
 import { usePropertySectionPart } from '#vue/primitives/PropertySection/context'
 import type { PropertySectionPartProps } from '#vue/primitives/PropertySection/types'
 
-const { as = 'button', asChild = false } = defineProps<PropertySectionPartProps>()
+const { as = 'button', asChild } = defineProps<PropertySectionPartProps>()
 const emit = defineEmits<{ activate: [] }>()
 defineOptions({ inheritAttrs: false })
 

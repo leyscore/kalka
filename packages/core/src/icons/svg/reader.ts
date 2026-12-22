@@ -1,5 +1,7 @@
 import type { Element } from '@xmldom/xmldom'
 
+import type { Size } from '@kalka/scene-graph/primitives'
+
 import type {
   IconPathInfo,
   SVGClipPathRegion,
@@ -7,10 +9,12 @@ import type {
   SVGElementLayer,
   SVGTextInfo
 } from '#core/icons/types'
+import { nestedViewport } from '#core/vector/vectorize/svg/transform'
 
-import { isElement, tagOf } from './dom'
-import { isShape, outlineOf } from './outline'
+import { elementIdOf, isElement, tagOf } from './dom'
+import { isShape, outlineOf, radiusOf } from './outline'
 import {
+  dashesIn,
   INITIAL_STYLE,
   numberIn,
   numberOf,
@@ -25,6 +29,9 @@ import { textPieces } from './text'
 /** Elements that only hold what others refer to. Of these, `<use>` can only draw a symbol. */
 const HOLDERS = new Set(['defs', 'clipPath', 'marker', 'mask', 'pattern', 'symbol'])
 
+/** Elements with a box of their own that what is in them is fitted in. */
+const BOXES = new Set(['svg', 'symbol'])
+
 /** How many copies within copies are drawn: a few lines of `<use>` can ask for a billion. */
 const NESTED_COPIES = 100_000
 
@@ -35,11 +42,26 @@ interface Surroundings {
   /** The clips and layers around the element, outermost first. */
   clipPaths: SVGClipPathRegion[]
   elements: SVGElementLayer[]
+  /** The size of the box the element is in, which lengths in percent are a share of, if any. */
+  viewport: Size | null
+  /** The `<use>` that draws the element, if one does. */
+  use?: Element
   /** Whether a reference draws the element. Its id then names the original, not this copy. */
   isCopy: boolean
 }
 
-const NOTHING = { style: INITIAL_STYLE, transform: null, clipPaths: [], elements: [] }
+/** The box of an SVG that says no size of its own, as browsers give it. */
+const UNSIZED: Size = { width: 300, height: 150 }
+
+const NOTHING = {
+  style: INITIAL_STYLE,
+  transform: null,
+  clipPaths: [],
+  elements: [],
+  viewport: null
+}
+
+const reading = (element: Element) => (name: string) => element.getAttribute(name) || null
 
 function joinTransforms(outer: string | null, inner: string | null): string | null {
   return outer && inner ? `${outer} ${inner}` : (inner ?? outer)
@@ -75,17 +97,26 @@ class SVGReader {
 
   #draw(element: Element, around: Surroundings): void {
     const tag = tagOf(element)
-    const transform = joinTransforms(around.transform, element.getAttribute('transform'))
+    const box = this.#boxOf(element, around)
+    // What the outermost SVG does is left to who draws it, for the size it is drawn at.
+    const fit = (around.viewport && box?.transform) ?? null
+    const own = joinTransforms(around.transform, element.getAttribute('transform'))
+    const transform = joinTransforms(own, fit)
+    const viewport = box?.size ?? around.viewport
     const clip = this.#clipOf(element, transform)
     const clipPaths = clip ? [...around.clipPaths, clip] : around.clipPaths
-    const inside = { ...around, style: styleOf(element, around.style), transform, clipPaths }
+    const style = styleOf(element, around.style)
+    const inside = { ...around, style, transform, clipPaths, viewport, use: undefined }
     const layered = (kind: SVGElementLayer['kind']): Surroundings => {
       const layer: SVGElementLayer = {
         key: this.#layers++,
         kind,
         name: around.isCopy ? null : element.getAttribute('id') || null,
         opacity: opacityIn(ownStyle(element)('opacity')),
-        clip: clip && clipPaths.length - 1
+        clip: clip && clipPaths.length - 1,
+        element: elementIdOf(element),
+        tag,
+        radius: tag === 'rect' ? radiusOf(element) : undefined
       }
       return { ...inside, elements: [...around.elements, layer] }
     }
@@ -93,14 +124,27 @@ class SVGReader {
     if (tag === 'text') return this.#addText(element, inside, () => layered('shape'))
     if (isShape(tag)) return this.#addPath(outlineOf(tag, element), layered('shape'))
 
-    // A group is a layer; another container only becomes one to keep its clip or opacity.
+    // Of the containers, only `<g>` always gives a layer. Others need a reason: a clip, or an
+    // opacity.
     const group = layered('group')
-    const fades = group.elements[group.elements.length - 1].opacity !== 1 && element !== this.#root
-    const within = tag === 'g' || clip || fades ? group : inside
+    const within = clip || this.#isLayer(element) ? group : inside
     if (tag === 'use') this.#follow(element, within)
     else
       for (const child of element.childNodes)
         if (isElement(child) && !HOLDERS.has(tagOf(child))) this.#read(child, within)
+  }
+
+  #isLayer(element: Element): boolean {
+    const tag = tagOf(element)
+    if (tag === 'g' || (tag === 'use' && elementIdOf(element) !== undefined)) return true
+    return element !== this.#root && opacityIn(ownStyle(element)('opacity')) !== 1
+  }
+
+  /** The box of its own that an SVG in another, or a symbol, draws in. */
+  #boxOf(element: Element, { viewport, use }: Surroundings) {
+    // The root only wraps the markup, which may be a whole SVG.
+    if (element === this.#root || !BOXES.has(tagOf(element))) return null
+    return nestedViewport(reading(element), viewport ?? UNSIZED, use && reading(use))
   }
 
   #addPath(d: string | null, around: Surroundings): void {
@@ -124,7 +168,7 @@ class SVGReader {
     if (HOLDERS.has(tag) && tag !== 'symbol') return
     if (around.isCopy && ++this.#nestedCopies > NESTED_COPIES) return
     const transform = joinTransforms(around.transform, move)
-    this.#read(target, { ...around, transform, isCopy: true })
+    this.#read(target, { ...around, transform, use, isCopy: true })
   }
 
   /** The region of the `<clipPath>` that an element's `clip-path` names. Nothing clips a clip. */
@@ -158,6 +202,19 @@ function placed({ transform, clipPaths, elements }: Surroundings) {
   return { transform, elements, clipPaths: clipPaths.length > 0 ? clipPaths : undefined }
 }
 
+function strokeIn(style: Surroundings['style']): IconPathInfo['stroke'] {
+  const paint = paintIn(style.stroke)
+  if (paint === null) return null
+  return {
+    paint,
+    opacity: opacityIn(style['stroke-opacity']),
+    width: numberIn(style['stroke-width'], 1),
+    linecap: style['stroke-linecap'],
+    linejoin: style['stroke-linejoin'],
+    dashes: dashesIn(style['stroke-dasharray'])
+  }
+}
+
 function pathOf(d: string, around: Surroundings): IconPathInfo {
   const { style } = around
   return {
@@ -166,11 +223,7 @@ function pathOf(d: string, around: Surroundings): IconPathInfo {
     fill: paintIn(style.fill),
     fillOpacity: opacityIn(style['fill-opacity']),
     fillRule: style['fill-rule'] === 'evenodd' ? 'EVENODD' : 'NONZERO',
-    stroke: paintIn(style.stroke),
-    strokeOpacity: opacityIn(style['stroke-opacity']),
-    strokeWidth: numberIn(style['stroke-width'], 1),
-    strokeCap: style['stroke-linecap'],
-    strokeJoin: style['stroke-linejoin']
+    stroke: strokeIn(style)
   }
 }
 

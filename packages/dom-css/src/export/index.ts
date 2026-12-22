@@ -1,16 +1,21 @@
-// SceneGraph → HTML and JSX without the CSS runtimes, so browsers can bundle it.
+// Everything here also runs in a browser: what needs a CSS runtime is exported elsewhere.
 export {
   sceneGraphToDesignDocument,
   layerProjection,
   sceneNodeToDesignDocument,
+  type EngineDrawing,
+  type ProjectionOptions,
   type SceneGraphToDesignOptions,
   type VectorElementRenderer
 } from './projection'
 export type { HairlineScale } from './hairlines'
 export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from './tags'
 export { exportHTMLBundle } from './bundle'
-export { imageDataURL } from './data-url'
+export { encodedImageDataURL, imageDataURL, mediaURL } from './data-url'
+export { offlineCSS, takeOffline } from '../runtime/offline'
 export { escapeAttribute } from './markup-text'
+export { hideOpened, isElementOpen, openElement } from '../runtime/open'
+export { EMBED_TAGS, embedSheet, heldTag, isLoadingAttribute } from '../runtime/embeds'
 export { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from '../runtime/sanitize'
 export {
   replaceDataImages,
@@ -50,8 +55,7 @@ export {
 export {
   designDocumentToTailwindJSX,
   sceneNodesToTailwindJSX,
-  sceneNodesToTailwindJSXWithLayers,
-  type TailwindJSXWithLayers
+  sceneNodesToTailwindJSXWithLayers
 } from './tailwind-jsx'
 export {
   ALL_ANIMATION_KEYFRAMES_CSS,

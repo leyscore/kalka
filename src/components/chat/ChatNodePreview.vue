@@ -23,15 +23,13 @@ async function draw(id: string, isStale: () => boolean) {
   const renderer = await loadCanvasKit(editor)
   const layer = editor.graph.getNode(id)
   if (isStale() || !renderer || !layer) return
-  const png = await renderNodesToImage(
-    renderer.ck,
+  const { graph, state } = editor
+  const png = renderNodesToImage(
     renderer,
-    editor.graph,
-    editor.state.currentPageId,
-    [id],
+    { graph, pageId: state.currentPageId, nodeIds: [id] },
     { format: 'PNG', scale: DRAWN_SIZE / Math.max(layer.width, layer.height, 1) }
   )
-  if (!isStale()) drawing.value = png ? new Blob([png], { type: 'image/png' }) : undefined
+  drawing.value = png ? new Blob([png], { type: 'image/png' }) : undefined
 }
 
 watch(

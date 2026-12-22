@@ -12,12 +12,12 @@ describe('a layer taken out of its page to be exported', () => {
   /** Where the layer is on the page, before and after it is taken out. */
   function places(graph: SceneGraph, layer: SceneNode) {
     const nodeIds = [layer.id]
-    const taken = extractExportGraph(graph, { scope: 'selection', nodeIds })
-    if (!taken.pageId) throw new Error('No page to export')
-    prepareSelectionRenderGraph(graph, taken.graph, taken.pageId, nodeIds)
-    const copy = taken.graph.getNode(layer.id)
+    const { graph: alone, pageId } = extractExportGraph(graph, { scope: 'selection', nodeIds })
+    if (!pageId) throw new Error('No page to export')
+    prepareSelectionRenderGraph(graph, { graph: alone, pageId }, nodeIds)
+    const copy = alone.getNode(layer.id)
     if (!copy) throw new Error('The layer was left out')
-    return [getWorldMatrix(layer, graph), getWorldMatrix(copy, taken.graph)].map((matrix) =>
+    return [getWorldMatrix(layer, graph), getWorldMatrix(copy, alone)].map((matrix) =>
       matrix.map((value) => Math.round(value * 1e6) / 1e6 + 0)
     )
   }

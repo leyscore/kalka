@@ -1,6 +1,7 @@
 import type { ChatTransport, UIMessage } from 'ai'
 
 import type { CollabReturn } from '@/app/collab/context'
+import { useCollabIdentity } from '@/app/collab/identity'
 import type { EditorStore } from '@/app/editor/session/create'
 import {
   createNavigationBenchmarkHooks,
@@ -11,21 +12,19 @@ import { IS_BROWSER } from '@/constants'
 
 /** Collaboration as end-to-end tests drive it, without the Share panel. */
 function collabHooks(collab: CollabReturn, joinRoom: (roomId: string) => boolean) {
-  const { disconnect, updateCursor, updateSelection, setLocalName, remotePeers, state } = collab
+  const { disconnect, updateCursor, updateSelection, room } = collab
   return {
     disconnect,
     updateCursor,
     updateSelection,
-    setLocalName,
-    /** Joins a room in a tab of its own, as pasting its link does. */
+    setLocalName: useCollabIdentity().setName,
     connect: joinRoom,
-    /** Puts the active tab's document into the room, as Share does. */
     share(roomId: string) {
       collab.shareCurrentDoc(roomId)
     },
-    status: () => state.value.status,
-    peerCount: () => remotePeers.value.length,
-    peerSelections: () => remotePeers.value.map(({ selection }) => selection)
+    status: () => room.value.status,
+    peerCount: () => room.value.peers.length,
+    peerSelections: () => room.value.peers.map(({ selection }) => selection)
   }
 }
 
@@ -38,7 +37,7 @@ interface KalkaTestHooks {
   writeCount?: () => number
   navigation?: NavigationBenchmarkHooks
   collab?: ReturnType<typeof collabHooks>
-  /** Sends a request through the MCP bridge's command handler, as an MCP client's call arrives. */
+  /** Set once the MCP bridge has loaded. It runs a command as if a client had sent it. */
   automation?: (command: string, args: unknown) => Promise<unknown>
 }
 
@@ -88,7 +87,7 @@ export function exposeCollaborationActions(
   if (isTestPage()) exposeForTests({ collab: collabHooks(collab, joinRoom) })
 }
 
-/** Test runs send MCP requests the way the bridge delivers them, without a separate server. */
+/** Test pages have no MCP server, so commands are handed over directly, for the active tab. */
 export function exposeAutomationRequests(handle: AutomationHandler): void {
   if (!isTestPage()) return
   exposeForTests({ automation: async (command, args) => handle(getActiveStore(), command, args) })

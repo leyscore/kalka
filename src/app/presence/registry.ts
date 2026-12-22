@@ -11,18 +11,19 @@ import { trackAgentTask } from '@/app/presence/tasks'
 import { pickCallsign } from './callsigns'
 import { pickAgentColor } from './colors'
 import { showCursors, type TrackedCursor } from './cursor-motion'
-import { createFollower, type FollowedLabel, type Follower } from './following'
+import { createFollower, type Followed, type Follower } from './following'
 import {
   agentPage,
   colorsShown,
   createDocumentRoom,
+  figureOf,
   findOwnAgent,
   isAtWork,
   ownColor,
   roomAgentColor,
   roomMembers,
   type DocumentRoom,
-  type RoomAgent,
+  type Figure,
   type RoomMember
 } from './room'
 import { MAX_NAME_LENGTH } from './schema'
@@ -80,32 +81,16 @@ export function presenceOf(store: EditorStore): Presence {
   return entryOf(store).view
 }
 
-function agentCursor(room: DocumentRoom, { agent, owner }: RoomAgent): TrackedCursor | null {
+/** Someone's cursor, or null when they show none. */
+function cursorOf(room: DocumentRoom, member: RoomMember): TrackedCursor | null {
+  if (member.kind === 'person') {
+    const { cursor, selection } = member.person
+    return cursor ? { ...cursor, ...figureOf(room, member), selection } : null
+  }
+  const { cursor, selection, outline, working } = member.agent
   // An agent that builds shows as the badge on its layers, not as a cursor crossing them.
-  if (!agent.cursor || !isAtWork(agent) || agent.working?.length) return null
-  return {
-    id: `agent:${agent.id}`,
-    kind: 'agent',
-    // Only its name: the canvas stays legible, and the chat says what it is doing.
-    name: agent.name,
-    color: roomAgentColor(room, agent, owner),
-    x: agent.cursor.x,
-    y: agent.cursor.y,
-    selection: agent.selection,
-    outline: agent.outline
-  }
-}
-
-function personCursor(person: RemotePeer): TrackedCursor | null {
-  if (!person.cursor) return null
-  return {
-    ...person.cursor,
-    id: `person:${person.clientId}`,
-    kind: 'person',
-    name: person.name,
-    color: person.color,
-    selection: person.selection
-  }
+  if (!cursor || !isAtWork(member.agent) || working?.length) return null
+  return { ...figureOf(room, member), x: cursor.x, y: cursor.y, selection, outline }
 }
 
 function cursorPage(member: RoomMember): string | undefined {
@@ -118,8 +103,7 @@ function refresh(store: EditorStore): void {
   const cursors: TrackedCursor[] = []
   for (const member of roomMembers(room)) {
     if (cursorPage(member) !== store.state.currentPageId) continue
-    const cursor =
-      member.kind === 'person' ? personCursor(member.person) : agentCursor(room, member)
+    const cursor = cursorOf(room, member)
     if (cursor) cursors.push(cursor)
   }
   showCursors(store, cursors)
@@ -156,40 +140,16 @@ export function peerAgentColor(peer: RemotePeer, agent: Pick<AgentPresence, 'col
   return agent.color ?? peer.color
 }
 
-/** A person or a working agent in a list of pages. */
-export interface PagePresenceEntry {
-  /** Unlike the name, never shared by two entries. */
-  id: string
-  kind: 'person' | 'agent'
-  name: string
-  color: Color
-}
-
 /** Who is on each page. It reads reactive state, so a computed around it stays current. */
-export function presenceByPage(store: EditorStore): Map<string, PagePresenceEntry[]> {
+export function presenceByPage(store: EditorStore): Map<string, Figure[]> {
   const { room } = entryOf(store)
-  const pages = new Map<string, PagePresenceEntry[]>()
+  const pages = new Map<string, Figure[]>()
   for (const member of roomMembers(room)) {
-    const isPerson = member.kind === 'person'
-    const pageId = isPerson ? member.person.cursor?.pageId : agentPage(member.agent)
+    const pageId = member.kind === 'person' ? cursorPage(member) : agentPage(member.agent)
     if (!pageId) continue
     const onPage = pages.get(pageId) ?? []
     pages.set(pageId, onPage)
-    onPage.push(
-      isPerson
-        ? {
-            id: `person:${member.person.clientId}`,
-            kind: 'person',
-            name: member.person.name,
-            color: member.person.color
-          }
-        : {
-            id: `agent:${member.agent.id}`,
-            kind: 'agent',
-            name: member.agent.name,
-            color: roomAgentColor(room, member.agent, member.owner)
-          }
-    )
+    onPage.push(figureOf(room, member))
   }
   return pages
 }
@@ -199,8 +159,8 @@ export function follow(store: EditorStore, target: FollowTarget | null): void {
   entryOf(store).follower.choose(target)
 }
 
-export function followedLabel(store: EditorStore): FollowedLabel | null {
-  return entryOf(store).follower.label()
+export function followedBy(store: EditorStore): Followed | null {
+  return entryOf(store).follower.followed()
 }
 
 /** Turning Follow agents on takes the view to an agent already at work. */
@@ -214,13 +174,10 @@ export function centerViewForAgent(store: EditorStore, x: number, y: number, zoo
 }
 
 /** Our end of one agent's presence, for whatever runs it. */
-export interface AgentHandle {
-  readonly id: string
-  readonly name: string
-  readonly kind: AgentKind
-  update: (patch: Partial<Omit<AgentPresence, 'id' | 'name' | 'kind'>>) => void
-  remove: () => void
-}
+export type AgentHandle = ReturnType<typeof addAgent>
+
+/** What an agent may change of itself. */
+type AgentUpdate = Partial<Omit<AgentPresence, 'id' | 'name' | 'kind'>>
 
 function givenName(name: string | undefined): string | undefined {
   return name?.trim().slice(0, MAX_NAME_LENGTH) || undefined
@@ -247,12 +204,7 @@ export function renameAgent(store: EditorStore, agentId: string, name: string): 
  * Brings an agent into the document, at rest until its first update. Unless the person chose a
  * `name`, it gets a callsign that no agent in the room goes by.
  */
-export function addAgent(
-  store: EditorStore,
-  kind: AgentKind,
-  model?: string,
-  name?: string
-): AgentHandle {
+export function addAgent(store: EditorStore, kind: AgentKind, model?: string, name?: string) {
   const { room } = entryOf(store)
   const names = new Set<string>()
   for (const member of roomMembers(room)) {
@@ -277,17 +229,19 @@ export function addAgent(
   return {
     id: added.id,
     kind,
-    get name() {
+    get name(): string {
       return findOwnAgent(room, added.id)?.name ?? added.name
     },
-    update(patch) {
+    update(patch: AgentUpdate): void {
       const before = findOwnAgent(room, added.id)
       if (!before) return
       const after = { ...before, ...patch }
       trackAgentTask(store.graph, before, after)
       updateOwnAgent(store, added.id, () => after)
     },
-    remove: () => updateOwnAgent(store, added.id, () => null)
+    remove(): void {
+      updateOwnAgent(store, added.id, () => null)
+    }
   }
 }
 

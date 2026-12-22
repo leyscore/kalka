@@ -3,10 +3,13 @@ import { isString } from 'es-toolkit/predicate'
 import type { FigmaAPI } from '@kalka/core/figma-api'
 import {
   ALL_TOOLS,
+  finishesScreen,
   isAtomicTool,
   isToolExposed,
   registerComponentCatalog,
+  showFinishedScreen,
   toolChangesDocument,
+  type FinishedScreen,
   type ToolDef
 } from '@kalka/core/tools'
 import type { AgentEdit } from '@kalka/vue'
@@ -63,6 +66,8 @@ export interface ToolOutcome {
   edit?: AgentEdit
   /** What it read, wrote and builds from then on, marked on the layers. */
   activity?: AgentActivity
+  /** The screen a finished write completed, as the person now sees it. */
+  screen?: FinishedScreen | null
 }
 
 const NO_ACTIVITY: AgentActivity = { read: [], written: [], worked: [] }
@@ -91,7 +96,7 @@ const textsNamed = (store: EditorStore, args: UnknownRecord) =>
  * which then is the one to lay out, load fonts for and record in the history.
  */
 function writtenPage({ graph }: EditorStore, args: UnknownRecord, otherwise: string): string {
-  // As render places it: a replaced layer's parent wins over parent_id.
+  // `render` ignores `parent_id` when it replaces a layer, so the same order applies here.
   const place = args.replace_id ?? args.parent_id
   if (typeof place !== 'string') return otherwise
   return graph.closest(place, ({ type }) => type === 'CANVAS')?.id ?? otherwise
@@ -197,5 +202,11 @@ export async function runTool(makeFigma: FigmaFactory, call: ToolCall): Promise<
   const outcome = await run(call, def, figma)
   store.requestRender()
   if (!session) store.flashNodes(resultNodeIds(outcome.result))
+  if (finishesScreen(def, args, outcome.result)) {
+    // The write is laid out and recorded by now, so the picture is of what the person sees.
+    await store.loadCanvasKit()
+    const pageId = writtenPage(store, args, target.pageId)
+    outcome.screen = await showFinishedScreen(makeFigma(store, pageId), outcome.result)
+  }
   return marks.released ? { ...outcome, activity: NO_ACTIVITY } : outcome
 }

@@ -67,15 +67,11 @@ function appendJSX(parent: Element, { type, props, children }: JSXElement): Elem
 
 /** An icon's paths at a size, both ways: one that is not square is stretched to it. */
 export function buildIconData(
-  entry: IconifyIconEntry,
-  prefix: string,
-  name: string,
-  defaultWidth: number,
-  defaultHeight: number,
+  icon: Required<IconifyIconEntry>,
+  { prefix, name }: Pick<IconData, 'prefix' | 'name'>,
   size: number
 ): IconData {
-  const { width = defaultWidth, height = defaultHeight } = entry
-  const { body, viewBox } = iconToSVG({ body: entry.body, width, height })
+  const { body, viewBox } = iconToSVG(icon)
   const paths = scalePathInfos(extractPaths(body), size / viewBox[2], size / viewBox[3])
   return { prefix, name, width: size, height: size, paths }
 }
@@ -87,19 +83,22 @@ export function scalePathInfos(
   scaleY: number
 ): IconPath[] {
   return drawn.map((path) => {
-    const [fill, stroke] = [paintIn(path.fill), paintIn(path.stroke)]
+    const { fill, stroke } = path
     const transform = paintIn(path.transform) ?? ''
     const outline = svgpath(path.d).transform(transform).scale(scaleX, scaleY).round(2).toString()
     return {
-      // A stroke would also trace the closing edge of an open subpath in the fill region.
+      // Filling an open path closes it. A path with a stroke cannot have that, as the line would
+      // show.
       vectorNetwork: parseSVGPath(outline, path.fillRule, {
         includeOpenRegions: fill !== null && stroke === null
       }),
       fill,
-      stroke,
-      strokeWidth: path.strokeWidth * leastScale(transform) * Math.min(scaleX, scaleY),
-      strokeCap: path.strokeCap,
-      strokeJoin: path.strokeJoin
+      stroke: stroke && {
+        paint: stroke.paint,
+        width: stroke.width * leastScale(transform) * Math.min(scaleX, scaleY),
+        linecap: stroke.linecap,
+        linejoin: stroke.linejoin
+      }
     }
   })
 }

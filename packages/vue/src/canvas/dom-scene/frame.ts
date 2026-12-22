@@ -1,6 +1,6 @@
 import type { BrowserFontFace } from '@kalka/core/text'
 import { ARTBOARD_SANDBOX, artboardSrcdoc } from '@kalka/dom-css/export'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { openedElements, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { getNodeWorldBounds } from '@kalka/scene-graph/coordinate'
 import {
   computeDescendantVisualBounds,
@@ -56,10 +56,14 @@ export function artboardOrigin(graph: SceneGraph, node: SceneNode): Vector {
 export function artboardInk(graph: SceneGraph, node: SceneNode): ArtboardInk {
   const origin = artboardOrigin(graph, node)
   const position = (id: string) => (id === node.id ? origin : graph.getAbsolutePosition(id))
+  const drawnLayer = (id: string) => {
+    const layer = graph.getNode(id)
+    return layer && openedElements(graph).layers.has(id) ? { ...layer, visible: true } : layer
+  }
   const drawn =
     CLIPPING_TYPES.has(node.type) && node.clipsContent
       ? nodeVisualBounds(node, position)
-      : computeDescendantVisualBounds([node.id], (id) => graph.getNode(id), position)
+      : computeDescendantVisualBounds([node.id], drawnLayer, position)
   // Visual bounds turn every layer about its center; a line turns about where it starts.
   const box = getNodeWorldBounds({ ...node, ...origin })
   const effects = effectOverflow(node.effects)

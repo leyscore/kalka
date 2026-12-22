@@ -11,7 +11,7 @@ export interface Paint {
   stroke?: string
   /** Screen pixels. */
   strokeWidth?: number
-  /** Dash and gap, in screen pixels. */
+  /** Lengths of the drawn and the empty part, unaffected by zoom. */
   dash?: readonly [number, number]
   fill?: string
   opacity?: number

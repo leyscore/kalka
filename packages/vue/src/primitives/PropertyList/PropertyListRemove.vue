@@ -10,8 +10,8 @@ const {
   propKey,
   index,
   as = 'button',
-  asChild = false,
-  disabled = false
+  asChild,
+  disabled
 } = defineProps<PropertyListPartProps<K> & { index: number }>()
 const emit = defineEmits<{ remove: [index: number] }>()
 defineOptions({ inheritAttrs: false })

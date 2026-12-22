@@ -13,7 +13,7 @@ import type {
   SceneNode
 } from '../types'
 
-/** A layer of an instance that one of the component's properties sets. */
+/** Where a component's property acts in one of its instances. */
 export interface ComponentPropertyTarget {
   node: SceneNode
   /** What the property sets on it. */
@@ -65,15 +65,6 @@ export function resolveComponentPropertyValue(graph: SceneGraph, value: string):
             [componentKey, sourceLibraryKey, source.id].includes(value)
           )
   return found ?? null
-}
-
-/** The first of the layers that a property sets. */
-export function findComponentPropertyTarget(
-  graph: SceneGraph,
-  instance: SceneNode,
-  propertyId: string
-): ComponentPropertyTarget | null {
-  return findComponentPropertyTargets(graph, instance, propertyId).at(0) ?? null
 }
 
 /** The layers of an instance that a property sets. Throws when a source has two copies in it. */

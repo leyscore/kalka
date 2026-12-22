@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { getNodeOrThrow } from '#core-tests/helpers/assert'
+import { stacked } from '#core-tests/helpers/sketch'
 import { doAndUndo } from '#core-tests/helpers/stage'
 import { addVariables } from '#core-tests/helpers/variables'
 
@@ -21,9 +22,7 @@ function quarterRow(type: 'FRAME' | 'INSTANCE' = 'FRAME') {
     Padding: [{ aliasId: 'Space' }, { aliasId: 'Space' }]
   })
   const row = graph.createNode(type, page, {
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG',
+    ...stacked('HORIZONTAL'),
     paddingLeft: 2.5,
     boundVariables: { paddingLeft: 'Padding' },
     variableBindingScales: { paddingLeft: 0.25 }

@@ -14,13 +14,21 @@ const { side, align, panelClass } = defineProps<{
   /** The classes of the open panel. */
   panelClass: string
 }>()
+const emit = defineEmits<{
+  /** The menu is gone and focus is about to return to its trigger; preventing it leaves focus be. */
+  closed: [event: Event]
+}>()
 </script>
 
 <template>
   <DropdownMenuRoot>
     <DropdownMenuTrigger as-child><slot name="trigger" /></DropdownMenuTrigger>
     <DropdownMenuPortal>
-      <DropdownMenuContent v-bind="{ side, align, sideOffset: 8 }" :class="panelClass">
+      <DropdownMenuContent
+        v-bind="{ side, align, sideOffset: 8 }"
+        :class="panelClass"
+        @close-auto-focus="emit('closed', $event)"
+      >
         <slot />
       </DropdownMenuContent>
     </DropdownMenuPortal>

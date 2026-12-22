@@ -45,8 +45,8 @@ beforeEach(() => {
 })
 
 describe('part of a page', () => {
-  const context = (options?: Parameters<typeof extractPageContext>[3]) =>
-    extractPageContext(kit.graph, kit.page.id, [kit.card.id], options)
+  const context = (options?: Parameters<typeof extractPageContext>[1]) =>
+    extractPageContext({ graph: kit.graph, pageId: kit.page.id, nodeIds: [kit.card.id] }, options)
 
   test('comes with the components it uses, and their variants when asked', () => {
     const needed = ['set', 'off', 'knob', 'card', 'toggle', 'library']

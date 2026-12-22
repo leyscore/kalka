@@ -20,7 +20,7 @@ const BLEND_MODES: BlendMode[] = [...PAINT_BLEND_MODES, 'PASS_THROUGH']
 /** Effect kinds Figma's plugin API accepts that Kalka does not model yet. */
 const UNSUPPORTED_EFFECT_TYPES: ReadonlySet<unknown> = new Set(['SHADER'])
 
-// Figma rejects Infinity as well as NaN ("Number must be finite").
+// Infinity is a number for valibot, but not for Figma.
 const finite = v.pipe(v.number(), v.finite())
 const nonNegative = v.pipe(finite, v.minValue(0))
 const unit = v.pipe(nonNegative, v.maxValue(1))
@@ -146,7 +146,8 @@ function toSceneEffect(written: ParsedEffect): Effect {
   const { boundVariables: _bindings, ...parsed } = written
   const effect: Effect = { ...blank(written), ...parsed }
   if ('blurType' in parsed) return withSettledBlur(effect)
-  // Figma accepts PASS_THROUGH on shadows but stores NORMAL; it is a layer blend mode.
+  // Pass through only means something for a whole layer. Figma takes it on a shadow and reads it
+  // back as normal.
   if (isShadow(effect) && effect.blendMode === 'PASS_THROUGH') effect.blendMode = 'NORMAL'
   if (effect.type === 'NOISE') effect.blendMode ??= 'NORMAL'
   return effect
@@ -224,7 +225,7 @@ const readShadow = (effect: Effect, boundVariables: FigmaEffectBindings) => ({
 /** How Figma's `effects` getter shows each kind, with its defaults for what the file left out. */
 const READERS: Record<Effect['type'], EffectReader> = {
   INNER_SHADOW: (effect, bindings) => ({ type: 'INNER_SHADOW', ...readShadow(effect, bindings) }),
-  // The renderer draws the shadow behind the node unless this is `false`.
+  // Unset, the shadow is drawn under the layer too.
   DROP_SHADOW: (effect, bindings) => ({
     type: 'DROP_SHADOW',
     ...readShadow(effect, bindings),
@@ -232,7 +233,7 @@ const READERS: Record<Effect['type'], EffectReader> = {
   }),
   BACKGROUND_BLUR: readBlur('BACKGROUND_BLUR'),
   LAYER_BLUR: readBlur('LAYER_BLUR'),
-  // `.fig` files call a layer blur FOREGROUND_BLUR; the plugin API calls it LAYER_BLUR.
+  // The name of the same blur in `.fig` files.
   FOREGROUND_BLUR: readBlur('LAYER_BLUR'),
   TEXTURE: ({ visible, radius, noiseSize = 0.5, clipToShape = true }) => ({
     type: 'TEXTURE',
@@ -258,6 +259,6 @@ const READERS: Record<Effect['type'], EffectReader> = {
   }
 }
 
-/** A scene effect in the shape Figma's `effects` getter returns. */
+/** What a script reads for one of a layer's effects. */
 export const toFigmaEffect = (effect: Effect, bindings: FigmaEffectBindings = {}): FigmaEffect =>
   READERS[effect.type](effect, bindings)

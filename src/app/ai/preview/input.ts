@@ -20,7 +20,7 @@ export type RenderPreviewInput = v.InferOutput<typeof schema>
 
 function partialInput(source: string): unknown {
   try {
-    // Omit unfinished numbers rather than guessing coordinates (for example x: 1e).
+    // Allows cut-off strings and objects but not numbers: `x: 1` may be the start of `x: 120`.
     return parseJSON(source, Allow.STR | Allow.OBJ)
   } catch {
     return null

@@ -3,6 +3,7 @@ import { getAxisAlignedBoundsInParent } from '@kalka/scene-graph/coordinate'
 
 import { prepareSlotEdits } from '#core/editor/components/slots'
 import type { TreePlace } from '#core/editor/history/place'
+import { drawingHolding } from '#core/editor/page-elements/drawings'
 import type { EditorContext } from '#core/editor/types'
 
 import { placesOf, returnToPlaces } from './places'
@@ -20,7 +21,7 @@ const CONTAINERS = {
 
 export type ContainerType = keyof typeof CONTAINERS
 
-/** Sibling layers bottom to top, whatever order they were selected in. */
+/** The selected siblings in the order they are drawn. */
 export function inStackOrder(graph: SceneGraph, layers: readonly SceneNode[], parentId: string) {
   const stack = new Map(graph.getNode(parentId)?.childIds.map((id, index) => [id, index]))
   const level = (layer: SceneNode) => stack.get(layer.id) ?? -1
@@ -117,15 +118,21 @@ export function recordWrap(
   return id
 }
 
-/** The canvas's wrapping commands; returns the container, or null when these cannot be wrapped. */
+/**
+ * The canvas's wrapping commands; returns the container, or null when these cannot be wrapped.
+ * An SVG has groups, and neither frames nor components.
+ */
 export function wrapSelectionInContainer(
   ctx: EditorContext,
-  type: ContainerType,
+  wanted: ContainerType,
   layers: readonly SceneNode[],
   look?: Partial<SceneNode>
 ): string | null {
   const spot = wrapSpot(ctx, layers)
   if (!spot) return null
+  const isDrawn = drawingHolding(ctx.graph, spot.parentId) !== null
+  if (isDrawn && wanted !== 'GROUP' && wanted !== 'FRAME') return null
+  const type = isDrawn ? 'GROUP' : wanted
   const { name: base, numbered } = CONTAINERS[type]
   // As in Figma, "Group 1", then "Group 2".
   const name = numbered ? nextNumberedName(ctx.graph, spot.parentId, base) : base

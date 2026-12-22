@@ -1,363 +1,119 @@
-import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
-import { collectAllNodes, countByType } from '#core-tests/helpers/fig/traversal'
+import { add, box, color, paddedBy, readFrom, shadow, solid } from '#core-tests/helpers/sketch'
 
-import { exportFigFile, initCodec, parseFigFile, SceneGraph, type SceneNode } from '@kalka/core'
 import { populateFigPage } from '@kalka/core/io/formats/fig'
+import { SceneGraph, type Fill, type SceneNode } from '@kalka/scene-graph'
 
-setDefaultTimeout(60_000)
+import { named, reopen } from './reopen'
 
-describe('roundtrip: export → re-import', () => {
-  let reImported: SceneGraph
-  let reImportedNodes: SceneNode[]
+// Numbers are ones that a file has room for: it keeps half of the digits that a layer has.
+const FADE: Fill = {
+  ...solid(0, 0, 0, 0.5),
+  type: 'GRADIENT_LINEAR',
+  color: color(0, 0, 0, 0),
+  gradientStops: [
+    { color: color(1, 1, 1), position: 0 },
+    { color: color(0, 0, 0, 0), position: 1 }
+  ],
+  gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+}
 
-  beforeAll(async () => {
-    await initCodec()
-
-    const graph = new SceneGraph()
-    const page1 = graph.getPages()[0]
-    const page2 = graph.addPage('Second Page')
-    const internalPage = graph.addPage('Internal Only Canvas')
-    graph.setNodeFieldsRaw(internalPage.id, { internalOnly: true })
-    graph.createNode('RECTANGLE', internalPage.id, {
-      name: 'Internal Rect',
-      width: 50,
-      height: 50
-    })
-
-    graph.createNode('FRAME', page1.id, {
-      name: 'Container',
-      x: 0,
-      y: 0,
-      width: 400,
-      height: 300,
-      layoutMode: 'VERTICAL',
-      itemSpacing: 16,
-      paddingTop: 24,
-      paddingRight: 24,
-      paddingBottom: 24,
-      paddingLeft: 24,
-      minWidth: 320,
-      minHeight: 240,
-      maxWidth: 500,
-      maxHeight: null,
-      cornerRadius: 12,
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 1, g: 1, b: 1, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL'
-        }
-      ]
-    })
-
-    const container = graph.getChildren(page1.id)[0]
-
-    graph.createNode('RECTANGLE', container.id, {
-      name: 'Header BG',
-      x: 0,
-      y: 0,
-      width: 400,
-      height: 80,
-      cornerRadius: 8,
+const LAYERS: [type: SceneNode['type'], name: string, fields: Partial<SceneNode>][] = [
+  [
+    'RECTANGLE',
+    'Header',
+    {
+      ...box(0, 0, 400, 80),
+      independentCorners: true,
       topLeftRadius: 8,
       topRightRadius: 8,
       bottomRightRadius: 0,
       bottomLeftRadius: 0,
-      independentCorners: true,
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 0.2, g: 0.4, b: 0.8, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL'
-        },
-        {
-          type: 'GRADIENT_LINEAR',
-          color: { r: 0, g: 0, b: 0, a: 0 },
-          opacity: 0.5,
-          visible: true,
-          blendMode: 'NORMAL',
-          gradientStops: [
-            { color: { r: 1, g: 1, b: 1, a: 1 }, position: 0 },
-            { color: { r: 0, g: 0, b: 0, a: 0 }, position: 1 }
-          ],
-          gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-        }
-      ],
-      effects: [
-        {
-          type: 'DROP_SHADOW',
-          color: { r: 0, g: 0, b: 0, a: 0.25 },
-          offset: { x: 0, y: 4 },
-          radius: 8,
-          spread: 0,
-          visible: true,
-          blendMode: 'NORMAL'
-        }
-      ]
-    })
-
-    graph.createNode('TEXT', container.id, {
-      name: 'Title',
-      x: 24,
-      y: 100,
-      width: 352,
-      height: 24,
+      fills: [solid(0.25, 0.5, 0.75), FADE],
+      effects: [shadow(4, 8)]
+    }
+  ],
+  [
+    'TEXT',
+    'Title',
+    {
+      ...box(24, 100, 352, 24),
       text: 'Hello World',
       fontSize: 18,
       fontFamily: 'Inter',
       fontWeight: 700,
       textAlignHorizontal: 'CENTER'
-    })
+    }
+  ],
+  ['ELLIPSE', 'Circle', { ...box(176, 140, 48, 48), fills: [solid(0.75, 0.125, 0.25)] }]
+]
 
-    graph.createNode('ELLIPSE', container.id, {
-      name: 'Circle',
-      x: 176,
-      y: 140,
-      width: 48,
-      height: 48,
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 0.9, g: 0.1, b: 0.3, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL'
-        }
-      ]
-    })
+const CARD: Partial<SceneNode> = {
+  ...box(0, 0, 400, 300),
+  layoutMode: 'VERTICAL',
+  itemSpacing: 16,
+  ...paddedBy(24),
+  minWidth: 320,
+  minHeight: 240,
+  maxWidth: 500,
+  maxHeight: null,
+  cornerRadius: 12,
+  fills: [solid(1, 1, 1)]
+}
 
-    graph.createNode('RECTANGLE', page2.id, {
-      name: 'Page2 Rect',
-      x: 50,
-      y: 50,
-      width: 100,
-      height: 100
-    })
+test('a document has the same pages and layers once saved and opened', async () => {
+  const graph = new SceneGraph()
+  const card = add(graph, 'FRAME', 'Card', CARD)
+  for (const [type, name, fields] of LAYERS) add(graph, type, name, fields, card)
+  const second = graph.addPage('Second')
+  add(graph, 'RECTANGLE', 'Alone', box(50, 50, 100, 100), second)
 
-    const figBytes = await exportFigFile(graph)
-    reImported = await parseFigFile(figBytes.buffer as ArrayBuffer)
-    reImportedNodes = collectAllNodes(reImported)
-  })
+  const opened = await reopen(graph)
+  expect(opened.getPages().map(({ name }) => name)).toEqual(['Page 1', 'Second'])
+  const [first, last] = opened.getPages().map(({ id }) => opened.getChildren(id))
+  expect(first.map(({ name }) => name)).toEqual(['Card'])
+  expect(first[0]).toMatchObject({ type: 'FRAME', ...CARD })
+  expect(last).toMatchObject([{ type: 'RECTANGLE', name: 'Alone', ...box(50, 50, 100, 100) }])
+  expect(opened.getChildren(first[0].id)).toMatchObject(
+    LAYERS.map(([type, name, fields]) => ({ type, name, ...fields }))
+  )
+})
 
-  test('preserves explicit text alignment on imported vector nodes', async () => {
-    await initCodec()
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const vector = graph.createNode('VECTOR', page.id, {
-      name: 'Text-origin vector',
-      textAlignHorizontal: 'CENTER',
-      textAlignVertical: 'CENTER',
-      source: {
-        ...page.source,
-        format: 'fig',
-        id: '1:3',
-        fig: {
-          ...page.source.fig,
-          rawNodeFields: {
-            textAlignHorizontal: 'CENTER',
-            textAlignVertical: 'CENTER'
-          }
-        }
-      }
-    })
+test('a component set is still one', async () => {
+  const graph = new SceneGraph()
+  const set = add(graph, 'COMPONENT_SET', 'Button', box(0, 0, 240, 80))
+  add(graph, 'COMPONENT', 'Primary', box(16, 16, 96, 40), set)
+  const opened = await reopen(graph)
+  const button = named(opened, 'Button', 'COMPONENT_SET')
+  expect(opened.getChildren(button.id).map(({ type }) => type)).toEqual(['COMPONENT'])
+})
 
-    const restored = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
-    const roundTripped = [...restored.getAllNodes()].find((node) => node.name === vector.name)
+test('an internal page is there for those who ask, with layers that are read when needed', async () => {
+  const graph = new SceneGraph()
+  const internal = graph.addPage('Internal')
+  graph.setNodeFieldsRaw(internal.id, { internalOnly: true })
+  add(graph, 'RECTANGLE', 'Kept', {}, internal)
 
-    expect(roundTripped?.textAlignHorizontal).toBe('CENTER')
-    expect(roundTripped?.textAlignVertical).toBe('CENTER')
-  })
+  const opened = await reopen(graph)
+  expect(opened.getPages()).toHaveLength(1)
+  const page = opened.getPages(true).find(({ internalOnly }) => internalOnly)
+  expect(page?.name).toBe('Internal')
+  expect(populateFigPage(opened, page?.id ?? '')).toBe(true)
+  expect(opened.getChildren(page?.id ?? '').map(({ name }) => name)).toEqual(['Kept'])
+})
 
-  test('preserves explicit NORMAL on imported nodes', async () => {
-    await initCodec()
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const text = graph.createNode('TEXT', page.id, {
-      name: 'Normal text',
-      source: {
-        ...page.source,
-        format: 'fig',
-        id: '1:2',
-        fig: {
-          ...page.source.fig,
-          rawNodeFields: { blendMode: 'NORMAL' }
-        }
-      }
-    })
-
-    const restored = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
-    const roundTripped = [...restored.getAllNodes()].find((node) => node.name === text.name)
-
-    expect(roundTripped?.blendMode).toBe('NORMAL')
-    expect(roundTripped?.source.fig.rawNodeFields.blendMode).toBe('NORMAL')
-  })
-
-  test('preserves page count', () => {
-    expect(reImported.getPages().length).toBe(2)
-  })
-
-  test('preserves page names', () => {
-    const names = reImported.getPages().map((p) => p.name)
-    expect(names).toContain('Page 1')
-    expect(names).toContain('Second Page')
-  })
-
-  test('preserves internal pages', () => {
-    const allPages = reImported.getPages(true)
-    const publicPages = reImported.getPages(false)
-    expect(allPages.length).toBe(3)
-    expect(publicPages.length).toBe(2)
-    const internal = allPages.find((p) => p.internalOnly)
-    expect(internal).toBeDefined()
-    expect(internal?.name).toBe('Internal Only Canvas')
-    if (!internal) throw new Error('Missing internal page')
-    // Internal content is retained but expanded only when explicitly requested.
-    expect(populateFigPage(reImported, internal.id)).toBe(true)
-    expect(reImported.getChildren(internal.id).length).toBe(1)
-  })
-
-  test('preserves node count', () => {
-    // 1 frame + 1 rect + 1 text + 1 ellipse + 1 rect on page 2 = 5
-    expect(reImportedNodes.length).toBe(5)
-  })
-
-  test('preserves node types', () => {
-    const types = countByType(reImportedNodes)
-    expect(types.get('FRAME')).toBe(1)
-    expect(types.get('RECTANGLE')).toBe(2)
-    expect(types.get('TEXT')).toBe(1)
-    expect(types.get('ELLIPSE')).toBe(1)
-  })
-
-  test('preserves component sets', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const componentSet = graph.createNode('COMPONENT_SET', page.id, {
-      name: 'Button',
-      width: 240,
-      height: 80
-    })
-    graph.createNode('COMPONENT', componentSet.id, {
-      name: 'Primary',
-      x: 16,
-      y: 16,
-      width: 96,
-      height: 40
-    })
-
-    const figBytes = await exportFigFile(graph)
-    const parsed = await parseFigFile(figBytes.buffer as ArrayBuffer)
-    const parsedSet = [...parsed.getAllNodes()].find((node) => node.name === 'Button')
-
-    expect(parsedSet).toBeDefined()
-    expect(expectDefined(parsedSet, 'parsedSet').type).toBe('COMPONENT_SET')
-  })
-
-  test('preserves node names', () => {
-    const names = new Set(reImportedNodes.map((n) => n.name))
-    expect(names.has('Container')).toBe(true)
-    expect(names.has('Header BG')).toBe(true)
-    expect(names.has('Title')).toBe(true)
-    expect(names.has('Circle')).toBe(true)
-    expect(names.has('Page2 Rect')).toBe(true)
-  })
-
-  test('preserves fills', () => {
-    const found = reImportedNodes.find((n) => n.name === 'Header BG')
-    expect(found).toBeDefined()
-    const headerBg = expectDefined(found, 'headerBg')
-    expect(headerBg.fills).toHaveLength(2)
-    expect(headerBg.fills[0].type).toBe('SOLID')
-    expect(headerBg.fills[0].color.r).toBeCloseTo(0.2, 1)
-    expect(headerBg.fills[1].type).toBe('GRADIENT_LINEAR')
-    expect(headerBg.fills[1].opacity).toBeCloseTo(0.5, 1)
-    expect(headerBg.fills[1].gradientStops).toHaveLength(2)
-  })
-
-  test('preserves text content', () => {
-    const found = reImportedNodes.find((n) => n.name === 'Title')
-    expect(found).toBeDefined()
-    const title = expectDefined(found, 'title')
-    expect(title.text).toBe('Hello World')
-  })
-
-  test('preserves text properties', () => {
-    const found = reImportedNodes.find((n) => n.name === 'Title')
-    expect(found).toBeDefined()
-    const title = expectDefined(found, 'title')
-    expect(title.fontSize).toBe(18)
-    expect(title.fontFamily).toBe('Inter')
-    expect(title.fontWeight).toBe(700)
-    expect(title.textAlignHorizontal).toBe('CENTER')
-  })
-
-  test('preserves layout mode', () => {
-    const found = reImportedNodes.find((n) => n.name === 'Container')
-    expect(found).toBeDefined()
-    const container = expectDefined(found, 'container')
-    expect(container.layoutMode).toBe('VERTICAL')
-  })
-
-  test('preserves layout spacing', () => {
-    const found = reImportedNodes.find((n) => n.name === 'Container')
-    expect(found).toBeDefined()
-    const container = expectDefined(found, 'container')
-    expect(container.itemSpacing).toBe(16)
-    expect(container.paddingTop).toBe(24)
-    expect(container.paddingRight).toBe(24)
-    expect(container.paddingBottom).toBe(24)
-    expect(container.paddingLeft).toBe(24)
-  })
-
-  test('preserves min and max size constraints', () => {
-    const found = reImportedNodes.find((n) => n.name === 'Container')
-    expect(found).toBeDefined()
-    const container = expectDefined(found, 'container')
-    expect(container.minWidth).toBe(320)
-    expect(container.minHeight).toBe(240)
-    expect(container.maxWidth).toBe(500)
-    expect(container.maxHeight).toBeNull()
-  })
-
-  test('preserves corner radius', () => {
-    const found = reImportedNodes.find((n) => n.name === 'Container')
-    expect(found).toBeDefined()
-    const container = expectDefined(found, 'container')
-    expect(container.cornerRadius).toBe(12)
-  })
-
-  test('preserves independent corner radii', () => {
-    const found = reImportedNodes.find((n) => n.name === 'Header BG')
-    expect(found).toBeDefined()
-    const headerBg = expectDefined(found, 'headerBg')
-    expect(headerBg.independentCorners).toBe(true)
-    expect(headerBg.topLeftRadius).toBe(8)
-    expect(headerBg.topRightRadius).toBe(8)
-    expect(headerBg.bottomRightRadius).toBe(0)
-    expect(headerBg.bottomLeftRadius).toBe(0)
-  })
-
-  test('preserves effects', () => {
-    const found = reImportedNodes.find((n) => n.name === 'Header BG')
-    expect(found).toBeDefined()
-    const headerBg = expectDefined(found, 'headerBg')
-    expect(headerBg.effects).toHaveLength(1)
-    expect(headerBg.effects[0].type).toBe('DROP_SHADOW')
-    expect(headerBg.effects[0].radius).toBe(8)
-    expect(headerBg.effects[0].offset.y).toBe(4)
-  })
-
-  test('preserves dimensions', () => {
-    const found = reImportedNodes.find((n) => n.name === 'Container')
-    expect(found).toBeDefined()
-    const container = expectDefined(found, 'container')
-    expect(container.width).toBe(400)
-    expect(container.height).toBe(300)
-  })
+test.each<[string, SceneNode['type'], Partial<SceneNode>]>([
+  [
+    'the alignment of text in what is now a vector',
+    'VECTOR',
+    { textAlignHorizontal: 'CENTER', textAlignVertical: 'CENTER' }
+  ],
+  ['a blend mode that says what is so without it', 'TEXT', { blendMode: 'NORMAL' }]
+])('a layer of a file keeps %s', async (_, type, fields) => {
+  const graph = new SceneGraph()
+  readFrom(graph, add(graph, type, 'Layer', fields), '1:3', { raw: { ...fields } })
+  const layer = named(await reopen(graph), 'Layer')
+  expect(layer).toMatchObject(fields)
+  expect(layer.source.fig.rawNodeFields).toMatchObject(fields)
 })

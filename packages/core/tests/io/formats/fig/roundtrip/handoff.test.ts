@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { fileRecord, pageRecords } from '#core-tests/helpers/fig/records'
 import * as v from 'valibot'
 
 import { exportFigFile, initCodec, parseFigFile, SceneGraph, type NodeChange } from '@kalka/core'
@@ -19,16 +20,6 @@ import { readKalkaFolder, writeKalkaFolder } from '#core/io/formats/kalka'
 
 const IDENTITY = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
 
-function record(overrides: Partial<NodeChange>): NodeChange {
-  return {
-    visible: true,
-    opacity: 1,
-    phase: 'CREATED',
-    transform: IDENTITY,
-    ...overrides
-  } as NodeChange
-}
-
 function byName(graph: SceneGraph, name: string): SceneNode {
   const node = [...graph.getAllNodes()].find((candidate) => candidate.name === name)
   if (!node) throw new Error(`no layer ${name}`)
@@ -41,24 +32,18 @@ const LEGAL = { sessionID: 5, localID: 9 }
 /** A file as Figma writes it: annotations, a measurement, a dev status and a dev resource. */
 function figmaRecords(): NodeChange[] {
   return [
-    record({
-      guid: { sessionID: 0, localID: 0 },
-      type: 'DOCUMENT',
-      name: 'Document',
-      annotationCategories: {
-        items: [
-          { id: ACCESSIBILITY, preset: 'ACCESSIBILITY' },
-          { id: LEGAL, preset: 'NONE', custom: { color: 'TEAL', label: 'Legal' } }
-        ]
+    ...pageRecords(
+      {},
+      {
+        annotationCategories: {
+          items: [
+            { id: ACCESSIBILITY, preset: 'ACCESSIBILITY' },
+            { id: LEGAL, preset: 'NONE', custom: { color: 'TEAL', label: 'Legal' } }
+          ]
+        }
       }
-    }),
-    record({
-      guid: { sessionID: 0, localID: 1 },
-      parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-      type: 'CANVAS',
-      name: 'Page 1'
-    }),
-    record({
+    ),
+    fileRecord({
       guid: { sessionID: 1, localID: 2 },
       parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
       type: 'FRAME',
@@ -66,7 +51,7 @@ function figmaRecords(): NodeChange[] {
       size: { x: 390, y: 844 },
       sectionStatusInfo: { status: 'BUILD', description: 'Build this first' }
     }),
-    record({
+    fileRecord({
       guid: { sessionID: 1, localID: 3 },
       parentIndex: { guid: { sessionID: 1, localID: 2 }, position: '!' },
       type: 'ROUNDED_RECTANGLE',

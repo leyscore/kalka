@@ -104,7 +104,7 @@ function openPopup(url: string): Window | null {
   return window.open(url, 'kalka-openrouter', 'popup,width=520,height=720')
 }
 
-/** A popup that returns to this origin. */
+/** On the web: OpenRouter sends the popup back to a page of ours, which passes on the code. */
 function popupRoute(popup: Window): SignInRoute {
   return {
     callbackURL: new URL('/oauth/openrouter.html', window.location.origin).href,
@@ -115,7 +115,7 @@ function popupRoute(popup: Window): SignInRoute {
   }
 }
 
-/** The system browser, which returns to the app through a deep link. */
+/** On the desktop: a page on our site receives the code and opens the app with it. */
 const systemBrowserRoute: SignInRoute = {
   callbackURL: new URL('/oauth/openrouter-desktop.html', WEB_APP_ORIGIN).href,
   open: async (authorizationURL) => {

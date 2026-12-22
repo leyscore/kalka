@@ -1,6 +1,6 @@
 import { useLocalStorage } from '@vueuse/core'
 import { clamp } from 'es-toolkit'
-import { readonly, ref } from 'vue'
+import { readonly, shallowRef } from 'vue'
 
 /** How many events this device keeps, the latest ones. Any number within the limits will do. */
 export type DiagnosticsRetention = number
@@ -43,24 +43,21 @@ export async function pruneDiagnostics(kept: DiagnosticsRetention): Promise<void
   await diagnostics.prune(kept)
 }
 
-const diagnosticsCount = ref(0)
-const diagnosticsSize = ref(0)
+/** How many events are kept, and how long they are once written out. */
+const recordedSize = shallowRef({ events: 0, characters: 0 })
 
-/** Counts what is kept, and how long it is once written out. */
-async function refreshDiagnosticsStats(): Promise<void> {
+async function measureRecorded(): Promise<void> {
   const diagnostics = await recorded()
   const events = await diagnostics.list()
-  diagnosticsCount.value = events.length
-  diagnosticsSize.value = JSON.stringify(events).length
+  recordedSize.value = { events: events.length, characters: JSON.stringify(events).length }
 }
 
 export function useDiagnosticsSettings() {
   return {
-    diagnosticsEnabled,
     usageEnabled,
+    diagnosticsEnabled,
     diagnosticsRetention,
-    diagnosticsCount: readonly(diagnosticsCount),
-    diagnosticsSize: readonly(diagnosticsSize),
-    refreshDiagnosticsStats
+    recordedSize: readonly(recordedSize),
+    measureRecorded
   }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertDialogCancel, AlertDialogDescription, AlertDialogTitle } from 'reka-ui'
+import { AlertDialogDescription } from 'reka-ui'
 
 import { useI18n } from '@kalka/vue'
 
@@ -34,11 +34,7 @@ function choicesFor({ discarded }: KeptDocument): Choice[] {
 
 <template>
   <AppAlertDialogRoot v-model:open="open" size="md" data-test-id="recovery-dialog">
-    <header class="border-b border-border px-4 py-3">
-      <AlertDialogTitle class="text-md font-semibold text-surface">
-        {{ recovery.dialogTitle }}
-      </AlertDialogTitle>
-    </header>
+    <AppAlertDialogHeading>{{ recovery.dialogTitle }}</AppAlertDialogHeading>
     <AppDialogBody class="space-y-3">
       <AlertDialogDescription class="text-xs text-muted">
         {{ recovery.dialogDescription }}
@@ -76,10 +72,6 @@ function choicesFor({ discarded }: KeptDocument): Choice[] {
         </li>
       </ul>
     </AppDialogBody>
-    <AppDialogFooter>
-      <AlertDialogCancel as-child>
-        <AppButton color="neutral" variant="ghost">{{ common.close }}</AppButton>
-      </AlertDialogCancel>
-    </AppDialogFooter>
+    <AppAlertDialogFooter variant="ghost" :back="common.close" />
   </AppAlertDialogRoot>
 </template>

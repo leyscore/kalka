@@ -3,16 +3,8 @@ import { DESIGN_JSX_SUPPORTED_PROPERTY_NAMES } from './properties'
 export * from './elements'
 export * from './properties'
 
-/** A name with the sentence completion shows beside it. */
-export interface DesignJSXNamedDefinition {
-  name: string
-  description: string
-}
-
-export type DesignJSXPropertyDefinition = DesignJSXNamedDefinition
-export type DesignJSXHelperDefinition = DesignJSXNamedDefinition
-
-const defined = (names: readonly string[], kind: string): DesignJSXNamedDefinition[] =>
+/** Names as completion offers them, each with the sentence shown beside it. */
+const defined = (names: readonly string[], kind: string) =>
   names.map((name) => ({ name, description: `Kalka ${name} ${kind}.` }))
 
 export const DESIGN_JSX_PROPERTIES = defined(DESIGN_JSX_SUPPORTED_PROPERTY_NAMES, 'property')

@@ -1,6 +1,7 @@
 import { isEmptyObject, isString } from 'es-toolkit/predicate'
 
 import { parseCSSColor, parseCSSNumber } from '../css'
+import { BORDER_WEIGHTS } from '../fields/families'
 import type { SceneNode, Stroke } from '../types'
 import { pickStyle } from './from-css'
 import { outlineStroke, paintColor } from './paint-from-css'
@@ -196,10 +197,7 @@ export const stroke: PropertyFamily = {
     'dashPattern',
     'type',
     'independentStrokeWeights',
-    'borderTopWeight',
-    'borderRightWeight',
-    'borderBottomWeight',
-    'borderLeftWeight'
+    ...BORDER_WEIGHTS
   ],
   properties: [
     'border',

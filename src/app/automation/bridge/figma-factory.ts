@@ -5,6 +5,7 @@ import { loadDocumentFont } from '@kalka/core/text'
 import { renderAutomationImage } from '@/app/automation/bridge/export-handlers'
 import type { EditorStore } from '@/app/editor/active-store'
 import { listFamilies, listFonts, loadFont } from '@/app/editor/fonts'
+import '@/app/editor/page-files/read'
 
 /** Makes the `figma` of a document for a call on `pageId`, the page on screen by default. */
 export type FigmaFactory = (store: EditorStore, pageId?: string) => FigmaAPI
@@ -23,11 +24,12 @@ export async function attachCanvasKit(store: EditorStore, api: FigmaAPI): Promis
   useRenderer(api, store)
 }
 
-/** What the window shows, as Figma describes a view: the point in its middle, and the zoom. */
-function shownView({ panX, panY, zoom }: EditorStore['state']) {
+/** What the canvas shows, as Figma describes a view: the point in its middle, and the zoom. */
+function shownView({ state, getViewportSize }: EditorStore) {
+  const { panX, panY, zoom } = state
+  const { width, height } = getViewportSize()
   const middle = (extent: number, pan: number) => (extent / 2 - pan) / zoom
-  const { innerWidth, innerHeight } = window
-  return { zoom, center: { x: middle(innerWidth, panX), y: middle(innerHeight, panY) } }
+  return { zoom, center: { x: middle(width, panX), y: middle(height, panY) } }
 }
 
 /** Every style of the fonts on this computer, and the regular one of those that can be fetched. */
@@ -47,13 +49,23 @@ export const makeFigmaFromStore: FigmaFactory = (store, pageId = store.state.cur
   useRenderer(api, store)
   api.theme = state.theme ?? 'light'
   api.icons = store.iconProvider
-  api.viewport = shownView(state)
+  api.viewSize = store.getViewportSize
+  api.viewport = shownView(store)
 
   const page = api.wrapNode(pageId)
   api.currentPage = page
-  // The user's selection belongs to the page on screen.
+  // The run may be on a page nobody is looking at, where nothing is selected.
   const selected = pageId === state.currentPageId ? [...state.selectedIds] : []
   api.currentPage.selection = selected.flatMap((id) => api.getNodeById(id) ?? [])
+
+  // What a tool or script then sets is shown, unless it is about a page that is not on screen.
+  const onScreen = () => api.currentPageId === state.currentPageId
+  api.onViewChange = ({ x, y, zoom }) => {
+    if (onScreen()) store.centerOn(x, y, zoom)
+  }
+  api.onSelectionChange = (ids) => {
+    if (onScreen()) store.select(ids)
+  }
 
   api.listAvailableFontsAsync = availableFonts
   api.loadFontAsync = async ({ family, style }) => {

@@ -74,7 +74,7 @@ export function createAppEditorState(pageId: string): AppEditorState {
   return {
     ...createDefaultEditorState(pageId),
     ...newWindow(),
-    // New pages and sections take their colors from the interface theme, as in Figma.
+    // The default colors of pages and sections depend on it.
     theme: resolvedAppTheme.value,
     snappingPreferences: { ...snapping },
     defaultLayerProperties: storedDefaultProperties(),

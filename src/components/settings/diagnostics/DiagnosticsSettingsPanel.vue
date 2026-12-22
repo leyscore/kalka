@@ -18,22 +18,21 @@ import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import SettingsSwitch from '@/components/settings/layout/SettingsSwitch.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import { AppConfirmationDialog } from '@/components/ui/dialog'
+import { AppDeletionDialog } from '@/components/ui/dialog'
 import PresetNumberField from '@/components/ui/input/PresetNumberField.vue'
 
 import DiagnosticsEventList from './DiagnosticsEventList.vue'
 
 /** What Kalka records on this device to explain a problem: how much, for how long, and the list. */
-const { common, diagnostics: messages } = useI18n()
+const { diagnostics: messages } = useI18n()
 const {
   diagnosticsEnabled,
   usageEnabled,
   diagnosticsRetention: kept,
-  diagnosticsCount: count,
-  diagnosticsSize,
-  refreshDiagnosticsStats: refreshStats
+  recordedSize,
+  measureRecorded
 } = useDiagnosticsSettings()
-const kilobytes = computed(() => Math.ceil(diagnosticsSize.value / 1024))
+const kilobytes = computed(() => Math.ceil(recordedSize.value.characters / 1024))
 
 const report = useDiagnosticsReport((outcome) => {
   const failed = outcome === 'copyFailed' || outcome === 'saveFailed'
@@ -43,22 +42,24 @@ const report = useDiagnosticsReport((outcome) => {
 /** Keeping fewer events drops the oldest at once, when the number is settled rather than typed. */
 async function prune(limit: number): Promise<void> {
   await pruneDiagnostics(limit)
-  await refreshStats()
+  await measureRecorded()
 }
 
 const confirmingClear = ref(false)
 async function clear(): Promise<void> {
   await report.clear()
   clearUsage()
-  await refreshStats()
+  await measureRecorded()
   confirmingClear.value = false
 }
 </script>
 
 <template>
-  <SettingsSection data-test-id="settings-diagnostics-panel">
-    <template #title>{{ messages.title }}</template>
-    <template #description>{{ messages.description }}</template>
+  <SettingsSection
+    data-test-id="settings-diagnostics-panel"
+    :heading="messages.title"
+    :description="messages.description"
+  >
     <SettingsGroup>
       <SettingsSwitch
         v-model="diagnosticsEnabled"
@@ -83,9 +84,9 @@ async function clear(): Promise<void> {
         />
       </SettingsRow>
     </SettingsGroup>
-    <DiagnosticsEventList :refresh-stats="refreshStats" />
+    <DiagnosticsEventList @recorded="measureRecorded" />
     <div class="flex items-center justify-between text-2xs text-muted">
-      <span>{{ messages.eventCount({ count, size: kilobytes }) }}</span>
+      <span>{{ messages.eventCount({ count: recordedSize.events, size: kilobytes }) }}</span>
       <div class="flex items-center gap-1.5">
         <AppButton size="xs" @click="report.copy">
           <template #leading><icon-hugeicons-copy /></template>
@@ -95,7 +96,12 @@ async function clear(): Promise<void> {
           <template #leading><icon-hugeicons-download-01 /></template>
           {{ messages.save }}
         </AppButton>
-        <AppButton size="xs" color="error" :disabled="count === 0" @click="confirmingClear = true">
+        <AppButton
+          size="xs"
+          color="error"
+          :disabled="recordedSize.events === 0"
+          @click="confirmingClear = true"
+        >
           <template #leading><icon-hugeicons-delete-02 /></template>
           {{ messages.clear }}
         </AppButton>
@@ -103,13 +109,10 @@ async function clear(): Promise<void> {
     </div>
   </SettingsSection>
 
-  <AppConfirmationDialog
+  <AppDeletionDialog
     v-model:open="confirmingClear"
-    tone="danger"
-    :heading="messages.clear"
+    :action="messages.clear"
     :description="messages.clearDescription"
-    :cancel-label="common.cancel"
-    :confirm-label="messages.clear"
     @confirm="clear"
   />
 </template>

@@ -137,17 +137,12 @@ const colorSchema = v.looseObject({
   a: finiteSchema
 })
 const fillSchema = v.looseObject({
-  type: v.picklist([
+  type: v.picklist<Fill['type'][]>([
     'SOLID',
-    'GRADIENT_LINEAR',
-    'GRADIENT_RADIAL',
-    'GRADIENT_ANGULAR',
-    'GRADIENT_DIAMOND',
-    'IMAGE',
-    'VIDEO',
-    'PATTERN',
-    'NOISE',
-    'CUSTOM'
+    ...(['LINEAR', 'RADIAL', 'ANGULAR', 'DIAMOND'] as const).map(
+      (shape) => `GRADIENT_${shape}` as const
+    ),
+    ...(['IMAGE', 'VIDEO', 'PATTERN', 'NOISE', 'CUSTOM'] as const)
   ]),
   color: colorSchema,
   opacity: finiteSchema,

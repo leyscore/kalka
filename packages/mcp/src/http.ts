@@ -17,6 +17,7 @@ import { acceptWebSockets, closeWebSockets } from '#mcp/server/websockets'
 import type { ToolDescriptor, ToolPolicy } from '#mcp/tool/metadata'
 import { applyToolPolicy } from '#mcp/tool/policy'
 import { scopeRPC, type MCPToolScope } from '#mcp/tool/scope'
+import type { MCPToolList } from '#mcp/tool/short-list'
 import { platformHasUnixSockets } from '#mcp/transport/paths'
 
 import packageJSON from '../package.json' with { type: 'json' }
@@ -41,8 +42,13 @@ interface AccessOptions {
   authToken?: string | null
   /** The origins whose pages may call the server. None by default. */
   corsOrigin?: string | readonly string[] | null
-  /** What clients can reach: the whole document (default) or only the user's selection. */
+  /** `document`, the default, or `selection` to share nothing but what the user has selected. */
   scope?: MCPToolScope
+  /**
+   * What agents on this computer are told about: every tool (default), or the ones a design needs
+   * with a search for the others. The app's own chats and remote agents always get every tool.
+   */
+  toolList?: MCPToolList
   /** The folder that tools may read and write files in; without one they touch no file. */
   mcpRoot?: string | null
   /** Tools that no client is offered. */
@@ -146,10 +152,12 @@ function createRuntime(options: ServerOptions, authToken: string | null) {
 
   const sessions = createMCPSessions({
     serverVersion: MCP_VERSION,
-    async registerTools(server, agentSession, transportCarriesRequests, onToolSettled) {
+    toolList: options.toolList,
+    async registerTools(server, agentSession, toolList, transportCarriesRequests, onToolSettled) {
       const { registerTools } = await import('#mcp/tool/registration')
       registerTools(server, {
         policy,
+        toolList,
         mcpRoot,
         sendRPC,
         agentSession,

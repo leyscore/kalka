@@ -1,15 +1,20 @@
 # Fig and Kiwi
 
-`@kalka/kiwi` owns Kiwi schema, runtime, codecs, containers, and parse helpers without SceneGraph knowledge. `@kalka/fig` owns complete `.fig` archive parsing, SceneGraph conversion, metadata policy, component/instance interpretation, and the Figma clipboard format. Core owns format-neutral orchestration, runtime fonts and workers, and thumbnails.
+How reading and saving work is in `packages/fig/docs/`. Read the page on what you change first.
 
-- Keep Kiwi runtime changes minimal; put project policy in wrappers, not in the runtime.
-- Figma clipboard envelope encoding, decoding, and bounds belong to `@kalka/fig/clipboard`; converting those records to a SceneGraph is `materializeFigFragment` in `packages/fig/src/document/fragment.ts`, which Core drives from `packages/core/src/clipboard/fig-import.ts`. Core prepares runtime fonts and text and owns editor placement and history; browser and Tauri adapters own system clipboard I/O. Do not add platform clipboard APIs here.
-- One reader serves every `.fig` path — parse, worker, page population, session recovery, export, and paste — through the document sessions in `packages/fig/src/document/`. Read what it could not resolve with `readerDiagnostics(graph)` from `packages/core/src/kiwi/fig/session/document-state.ts`; do not add a second import path.
-- Browser `.fig` export uses fflate and `@kalka/fig`; the desktop app compresses with Node's zstd (`electron/src/handlers/fig.ts`).
-- Saving a document opened from a `.fig` writes only the fields its edits changed, merged into the archive's records, and copies the rest as bytes (`packages/core/src/io/formats/fig/patch/`, `patchFigMessage` in `packages/fig/src/record-patch/`); the full export remains for documents with no archive. A change is what the archive tracker sees outside page loads and outside `applyDerivedLayoutDuring`, which wraps layout derived from the file or its fonts; layout an edit causes counts, and the tracker keeps each edited layer as it was so the fields are found by comparing records (`packages/core/tests/io/formats/fig/patch/`).
-- Vector networks use the reverse-engineered `vectorNetworkBlob`; codecs live under `packages/core/src/vector/` and types in Scene Graph.
-- Changes to `.fig` behavior require round-trip validation in Figma. `packages/docs/development/roadmap.md` tracks raw metadata coverage and the code map for import/export mapping and schema files.
-- Measure a reader change over a whole archive, not one frame: capture before and after with `visual-oracles compare digest --file F --out baseline.json` then `--baseline baseline.json`, and account for every node it reports. `compare interpreted-document` checks one frame against live Figma and will report no change while a rule breaks pages it does not cover.
-- A rule about Figma's override or binding semantics holds only where it was observed. Before encoding one, find a second archive or frame that exercises it and confirm the outcome in live Figma; several plausible rules here fit one file and are contradicted by the next.
-- Fixtures under `tests/fixtures/*.fig` use Git LFS; use a normal `git push` when they change, and `git push --no-verify` to skip the LFS hook otherwise.
-- Tests address the package by alias rather than drilling: `#fig/*` for source, `#fig-tests/*` for shared test helpers, both registered in `tools/checks/architecture/src/steiger-rules/support.ts`.
+Where things go:
+
+- `@kalka/kiwi`: the binary format, its schema and its containers. It knows nothing of layers. Leave its runtime as it is, and put what Kalka needs in the wrappers around it.
+- `@kalka/fig`: everything about `.fig` files and Figma's clipboard. No workers, no fonts, no system clipboard.
+- `packages/core/src/kiwi/fig/` and `packages/core/src/io/formats/fig/`: workers, fonts, open documents and saves. The app and Electron reach the system clipboard.
+
+Rules:
+
+- There is one reader. Opening, later pages, recovery, saving and pasting all go through `packages/fig/src/document/`; never add a second way in. What it left out is in `readerDiagnostics(graph)`.
+- A save of an opened file writes only the fields edits changed. The tracker counts every change outside page loads and `applyDerivedLayoutDuring`, so wrap layout that comes from the file or its fonts in that. Layout caused by an edit does count. Tests: `packages/core/tests/io/formats/fig/patch/`.
+- A rule about how Figma reads overrides or bindings needs two different files that show it, and a look in Figma itself. Rules that fitted one file have been wrong for the next. Then write it in `docs/figma-rules.md`.
+- After a change to reading, compare a whole kit before and after with `compare digest`, and explain every layer it lists. After a change to writing, open a saved file in Figma. Commands: `docs/checking.md`.
+- The browser compresses with fflate, the desktop app with Node's zstd (`electron/src/handlers/fig.ts`). A change to how archives are packed has to hold for both.
+- The bytes of vector networks were worked out by hand, not documented by Figma: codecs in `packages/core/src/vector/`, types in Scene Graph.
+- `tests/fixtures/*.fig` are in Git LFS. A push that has none of them can skip its hook with `--no-verify`.
+- In tests, import `#fig/*` for the source and `#fig-tests/*` for helpers. Both are registered in `tools/checks/architecture/src/tree.ts`.

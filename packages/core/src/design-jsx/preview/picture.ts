@@ -2,8 +2,9 @@ import type { CanvasKit, SkPicture } from 'canvaskit-wasm'
 
 import { computeDescendantVisualBounds, type VisualBounds } from '@kalka/scene-graph/geometry'
 
-import { SkiaRenderer } from '#core/canvas/renderer'
+import type { SkiaRenderer } from '#core/canvas/renderer'
 import { recordWorldPicture } from '#core/canvas/renderer/picture'
+import { withSpareRenderer } from '#core/canvas/renderer/spare'
 
 import type { StagedJSXPreview } from './stage'
 
@@ -43,9 +44,8 @@ async function drawStaged(
 }
 
 /**
- * Records a staged preview as a picture. It is drawn by a renderer of its own, so nothing of it
- * ends up in the caches of the canvas. The picture is the caller's to delete, also when it comes
- * too late to be shown. Null when there is nothing to see, or too much.
+ * Records a staged preview as a picture, which is the caller's to delete, also when it comes too
+ * late to be shown. Null when there is nothing to see, or too much.
  */
 export async function recordJSXPreview(
   ck: CanvasKit,
@@ -53,13 +53,5 @@ export async function recordJSXPreview(
   signal: AbortSignal
 ): Promise<SkPicture | null> {
   signal.throwIfAborted()
-  // A picture needs no pixels, but a renderer needs a surface.
-  const surface = ck.MakeSurface(1, 1)
-  if (!surface) return null
-  const renderer = new SkiaRenderer(ck, surface)
-  try {
-    return await drawStaged(renderer, staged, signal)
-  } finally {
-    renderer.destroy()
-  }
+  return withSpareRenderer(ck, (renderer) => drawStaged(renderer, staged, signal))
 }

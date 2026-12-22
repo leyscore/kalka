@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '@kalka/core'
+import { edges } from '#core-tests/helpers/sketch'
+
+import { ExportSession, writeLayer } from '@kalka/fig/node-change'
 import type { SceneNode, Stroke } from '@kalka/scene-graph'
 
 import { type Kind, paint, Script, write } from './helpers/script'
@@ -14,8 +16,8 @@ const line = (layer: { strokeWeight: unknown; strokeAlign: string }) => [
   layer.strokeAlign
 ]
 
-// Recorded with the same script in Figma desktop 126: stroke weight and alignment belong to the
-// node, so they last without strokes and a stroke added later takes them.
+// Values read in Figma desktop 126. A layer without strokes still remembers their width and
+// alignment for the next one.
 describe('the weight and alignment of strokes', () => {
   test.each<[Kind, Stroke['align']]>([
     ['RECTANGLE', 'INSIDE'],
@@ -86,11 +88,7 @@ describe('strokes', () => {
 
 const SIDES = ['Top', 'Right', 'Bottom', 'Left'] as const
 const OWN_SIDES = {
-  independentStrokeWeights: true,
-  borderTopWeight: 1,
-  borderRightWeight: 2,
-  borderBottomWeight: 3,
-  borderLeftWeight: 4
+  ...edges(1, 2, 3, 4)
 }
 
 /** Whether the sides have weights of their own, then these weights from the top clockwise. */
@@ -145,7 +143,12 @@ describe('strokes in a .fig record', () => {
     const rect = figma.draw('RECTANGLE', { strokes: [{ ...BLACK, align }] })
     figma.graph.updateNode(rect.id, changes)
     const root = { sessionID: 1, localID: 0 }
-    return sceneNodeToKiwi(figma.stored(rect), root, 0, { value: 100 }, figma.graph, [])[0]
+    return writeLayer(
+      new ExportSession(figma.graph, [], { value: 100 }),
+      figma.stored(rect),
+      root,
+      0
+    )[0]
   }
 
   test.each(['CENTER', 'INSIDE', 'OUTSIDE'])('keep the alignment %s', (align) => {

@@ -14,7 +14,7 @@ const set = defineModel<string | null>({ required: true })
 
 const panels = usePanelMessages()
 
-/** Stands for every set: Reka reserves the empty string, and no prefix has `*`. */
+/** The select cannot use an empty string as a value, and no icon set is called `*`. */
 const EVERY_SET = '*'
 const value = computed({
   get: () => set.value ?? EVERY_SET,
@@ -33,7 +33,7 @@ const options = computed(() => {
 })
 
 const ui = {
-  trigger: 'mr-1 h-5 w-auto max-w-32 shrink-0 border-0 bg-transparent px-1.5 hover:bg-hover',
+  trigger: 'mr-1 h-5 w-auto max-w-28 shrink-0 border-0 bg-transparent px-1.5 hover:bg-hover',
   value: 'text-muted',
   content: 'w-64'
 }

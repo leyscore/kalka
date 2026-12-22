@@ -72,15 +72,19 @@ export function useCanvasIssueMarkers(
 
   const leave = () => hover(null)
   useEventListener(canvasRef, 'mouseleave', leave)
-  onScopeDispose(editor.onEditorEvent('viewport:changed', leave))
-  onScopeDispose(editor.onEditorEvent('page:changed', leave))
+  const stops = (['viewport:changed', 'page:changed'] as const).map((event) =>
+    editor.onEditorEvent(event, leave)
+  )
   onScopeDispose(() => {
+    for (const stop of stops) stop()
     if (hoveredMarker.value) editor.setHoveredIssueMarker(null)
   })
 
   return {
     hoveredMarker,
-    /** The hovered marker unless a click dismissed its details. */
+    /**
+     * What the details popover is about; a click on the marker closes it until another is hovered.
+     */
     detailMarker: computed(() => {
       const marker = hoveredMarker.value
       return marker?.key === dismissedKey.value ? null : marker

@@ -1,60 +1,85 @@
 ---
 title: Vue SDK
-description: Build Kalka-powered editors with headless Vue composables and primitives.
+description: Make an editor of your own from the parts the Kalka app is made of.
 ---
 
 # Vue SDK
 
-`@kalka/vue` exists so Kalka can be more than a standalone design app.
+The Kalka app is a Vue shell around two packages. `@kalka/core` holds the editor: the document, the
+undo history and every edit. `@kalka/vue` puts it on screen, as components that have behavior and no
+looks and composables that keep up with the document. Use them to put a canvas in another product, or
+to build an editor for one kind of work.
 
-The goal is to make Kalka a toolkit you can embed into other products, internal tools, and workflow-specific editors — not just a single default UI.
+```bash
+bun add @kalka/core @kalka/scene-graph @kalka/vue
+```
 
-The Kalka app is one composition of that toolkit. The SDK is how you build a different one.
+Vue is a peer dependency. So is `canvaskit-wasm`, which is optional: only operations on paths and
+rasters need it.
 
-It gives you:
+## A small editor
 
-- injected editor context
-- CanvasKit-backed canvas rendering
-- selection, commands, menu, property-panel, and variables composables
-- headless structural primitives like `PageListRoot`, `PropertyListRoot`, and `ToolbarRoot`
-- built-in i18n primitives for menus, panels, dialogs, and custom locale pickers
+This one has tools, pages, layers, a canvas, and fields for the position and size of a layer. It is
+`packages/vue/example`, which `bunx vite packages/vue/example` runs from a clone of the repository
+after `bun run build:packages`.
 
-## Start here
+<<< ../../../vue/example/src/App.vue{vue}
 
-<SdkCardGroup>
-  <SdkCard title="Getting Started" to="/programmable/sdk/getting-started" description="Install the package, create an editor instance, and mount the core primitives." />
-  <SdkCard title="Architecture" to="/programmable/sdk/architecture" description="See how composables, primitives, and editor context fit together." />
-  <SdkCard title="Guides" to="/programmable/sdk/guides/custom-editor-shell" description="Build custom shells, property panels, and navigation panels." />
-  <SdkCard title="API Reference" to="/programmable/sdk/api/" description="Browse components, composables, and advanced public APIs." />
-</SdkCardGroup>
+Four things in it matter in any editor:
 
-## Why the SDK exists
+- **The state is reactive.** The core knows nothing of Vue, so `createEditor` is given
+  `reactive(createDefaultEditorState(…))`. With a plain object nothing on screen would follow an
+  edit.
+- **One call provides the editor.** `provideEditor` goes in the shell, and every composable and
+  every `Root` that works on the document looks for it above itself. `useEditor` throws where there
+  is none.
+- **The canvas is an element.** `useDomScene` fills it with the current page, each artboard an
+  iframe that the browser lays out and paints. The element needs a position and a size, and hides
+  what overflows.
+- **Slots give values and `actions`.** What a component knows comes as slot props, what it can do is
+  under `actions`, and an event tells the shell after the document has changed.
 
-Different products and teams need different editing surfaces.
+`getViewportSize` is worth passing to `createEditor` once the shell can zoom: it returns the size of
+the canvas element, by which the editor fits a page or centers a layer. To select and drag on the
+canvas, put a `canvas` element over the scene for `useCanvasInput`, and draw the selection with
+`useSVGOverlay`.
 
-Sometimes you want a full design editor. Sometimes you want a focused canvas inside another app. Sometimes you want an internal workflow tool, a template editor, or an AI-assisted editing surface built around a narrow use case.
+## Panels
 
-The SDK is the layer that makes those possible.
+There is a composable for each part of a properties panel: `usePosition`, `useLayout`,
+`useTypography` and so on. They read all the selected layers at once. Where the layers disagree, the
+value is `MIXED`, a symbol, so a field can say so instead of showing the first one.
 
-## Design principles
+An edit has two halves. `updateProp` shows a value while a field is being dragged, and `commitProp`
+makes one undo step of the whole drag, given the value it started from. A field that is only typed
+in can call the first alone.
 
-- **Headless first**: logic and structure, not app styling
-- **Composable over wrapper**: use composables when there is no meaningful structural coordination
-- **Intentional public API**: stable exports from `packages/vue/src/index.ts`
-- **Framework-aware**: Vue integration over `@kalka/core`
+Lists of fills, strokes and effects come from `useEditorPropertyList`, whose items and actions fit
+the props and events of `PropertyListRoot`. That component does not know the editor and works on any
+list you give it.
 
-## How to think about the package
+## Fields that follow a variable
 
-The SDK has two main layers:
+`BindableValueRoot` goes around a field whose value a variable may set. It finds its variables
+through a provider: `useNumberBindingProvider` and `useColorBindingProvider` use those of the
+document, and an object with the shape of `BindingProvider` can bring tokens from anywhere else.
 
-1. **Composables** for editor state and actions
-2. **Primitives** for meaningful UI structure
+Opening or focusing a bound field changes nothing. Its `policy` applies from the first new value:
 
-If you only need editor state and actions, start with composables.
-If you are building reusable editor UI building blocks, start with primitives.
+| Policy | What an edit does |
+| --- | --- |
+| `detach-on-edit` | The layer keeps the new value and stops following the variable. This is the default. |
+| `edit-variable` | The variable itself changes, in the mode of the layer. |
+| `readonly-when-bound` | Nothing, until the binding is removed. |
 
-## API sections
+## Where icons come from
 
-- [Components](/programmable/sdk/api/components/)
-- [Composables](/programmable/sdk/api/composables/)
-- [Advanced](/programmable/sdk/api/advanced/)
+The editor, its icon picker and its AI tools ask an `IconProvider` for icons, which is Iconify unless
+`createEditor` is given another as `icons`. `@kalka/core/icons` has the type.
+
+## Reference
+
+- [Components](./components): props, events and slots.
+- [Composables and functions](./composables): what each takes and returns.
+
+Both are read from the sources of the package when this site is built.

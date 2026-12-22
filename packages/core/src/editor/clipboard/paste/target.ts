@@ -5,12 +5,14 @@ import { CONTAINER_TYPES } from '@kalka/scene-graph/node-defaults'
 
 import type { ClipboardNodeTree } from '#core/editor/clipboard/snapshot'
 import { acceptingParent } from '#core/editor/components/slots'
+import { isClosedElement } from '#core/editor/page-elements/containers'
+import { drawingHolding } from '#core/editor/page-elements/drawings'
 import type { EditorContext } from '#core/editor/types'
 import { findPageId } from '#core/io/subgraph'
 
 /**
- * Where ordinary paste and file drops insert; replacement paste uses its target's parent.
- * Never the locked part of an instance, only its slots.
+ * The layer that takes what is pasted or dropped. Paste to replace goes elsewhere, beside the layer
+ * it replaces. In an instance, only a slot qualifies.
  */
 export function resolvePasteTarget(ctx: Pick<EditorContext, 'graph' | 'state'>): string {
   return acceptingParent(ctx, pasteTargetCandidate(ctx))
@@ -23,6 +25,19 @@ function pasteTargetCandidate({ graph, state }: Pick<EditorContext, 'graph' | 's
   const selected = id && others.length === 0 ? graph.getNode(id) : undefined
   const holdsLayers = selected?.type !== 'CANVAS' && CONTAINER_TYPES.has(selected?.type ?? 'TEXT')
   return (holdsLayers ? selected?.id : selected?.parentId) ?? state.currentPageId
+}
+
+/** Whether layers copied out of `sourceIds` go back into the SVG that draws the layer `id`. */
+function comeFromDrawing(
+  graph: SceneGraph,
+  id: string,
+  sourceIds: readonly (string | null)[]
+): boolean {
+  const drawing = drawingHolding(graph, id)
+  if (!drawing || sourceIds.length === 0) return false
+  // A closed element in the SVG, such as a `<use>`, takes nothing.
+  if (id !== drawing.id && isClosedElement(graph, id, graph.getNode(id)?.childIds)) return false
+  return sourceIds.every((source) => drawingHolding(graph, source)?.id === drawing.id)
 }
 
 /**
@@ -41,7 +56,8 @@ export function sourcePasteTarget(
   if (!node || node.type === 'CANVAS' || findPageId(ctx.graph, id) !== ctx.state.currentPageId) {
     return null
   }
-  return acceptingParent(ctx, id) === id ? id : null
+  const isAccepted = acceptingParent(ctx, id) === id || comeFromDrawing(ctx.graph, id, sourceIds)
+  return isAccepted ? id : null
 }
 
 /**
@@ -55,8 +71,11 @@ export function requestedPasteTarget(
   atCursor: boolean
 ): { requestedTarget: string; returningTo: string | null } {
   const returningTo = replacedParentId || atCursor ? null : sourcePasteTarget(ctx, sourceIds)
+  const candidate = pasteTargetCandidate(ctx)
+  const isInDrawing = comeFromDrawing(ctx.graph, candidate, sourceIds)
   return {
-    requestedTarget: replacedParentId ?? returningTo ?? resolvePasteTarget(ctx),
+    requestedTarget:
+      replacedParentId ?? returningTo ?? (isInDrawing ? candidate : resolvePasteTarget(ctx)),
     returningTo
   }
 }

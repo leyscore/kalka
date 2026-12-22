@@ -47,7 +47,7 @@ export function getWorldMatrix(node: SceneNode, graph: LayerReader): Mat3 {
   return Matrix.multiply(outer, getNodeLocalMatrix(node))
 }
 
-/** The world matrix of a parent. The document root and a missing parent add nothing. */
+/** Where a parent sits on the page; at the origin when there is none or it is the document. */
 export function getParentWorldMatrix(
   parent: SceneNode | undefined,
   graph: Pick<SceneGraph, 'getNode' | 'rootId'>
@@ -57,9 +57,9 @@ export function getParentWorldMatrix(
 }
 
 /**
- * Maps a layer's parent space into its container's, through the groups and booleans around it,
- * which set no space of their own. Figma's plugin API gives the `x`, `y` and `relativeTransform`
- * of their children in the container's space.
+ * From the coordinates of a layer's parent to those of the closest frame around it. Groups and
+ * booleans in between do not count for Figma's plugin API: there, `x` and `y` are always relative
+ * to the frame.
  */
 export function getParentToContainerMatrix(node: SceneNode, graph: LayerReader): Mat3 {
   let toContainer = Matrix.identity()

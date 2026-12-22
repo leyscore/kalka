@@ -2,8 +2,7 @@
 import { useDrawingMessages, useScaleToolControls } from '@kalka/vue'
 import type { ScaleAnchor } from '@kalka/vue'
 
-import NumberField from '@/components/inputs/NumberField.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
+import LabelledNumber from '@/components/inputs/LabelledNumber.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
 const controls = useScaleToolControls()
@@ -26,17 +25,15 @@ const ANCHOR_LABELS = {
 <template>
   <PanelSection v-if="active" :label="messages.scaleHeading" data-property="scale-tool">
     <div class="grid grid-cols-[1fr_auto] items-end gap-2">
-      <PanelFieldGroup :label="messages.scaleFactor">
-        <NumberField
-          :model-value="percent"
-          :min="1"
-          suffix="%"
-          :aria-label="messages.scaleFactor"
-          data-property="scale-factor"
-          @update:model-value="controls.preview"
-          @commit="controls.commit"
-        />
-      </PanelFieldGroup>
+      <LabelledNumber
+        property="scale-factor"
+        :label="messages.scaleFactor"
+        :model-value="percent"
+        :min="1"
+        suffix="%"
+        @update:model-value="controls.preview"
+        @commit="controls.commit"
+      />
       <div
         role="radiogroup"
         :aria-label="messages.scaleAnchor"

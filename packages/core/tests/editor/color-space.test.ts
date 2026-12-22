@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 
 describe('document color space', () => {
@@ -7,7 +9,7 @@ describe('document color space', () => {
     const editor = createEditor()
     const id = editor.createShape('RECTANGLE', 0, 0, 100, 100)
     editor.graph.updateNode(id, {
-      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+      fills: [paintOf({ r: 1, g: 0, b: 0, a: 1 })]
     })
     const before = structuredClone(editor.graph.getNode(id)?.fills)
     const space = editor.graph.documentColorSpace

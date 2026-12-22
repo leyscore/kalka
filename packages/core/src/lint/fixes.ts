@@ -6,11 +6,8 @@ import { replaceWithInstance } from '#core/design-system/components'
 import { ownsComponentTree } from './place'
 import type { BindVariableFix, LintFix, LintMessage } from './types'
 
-/** A fix for the layer it was reported on. A `LintMessage` with a `fix` is one. */
-export interface LintFixRequest {
-  nodeId: string
-  fix: LintFix
-}
+/** What to fix, and on which layer. Results that carry a `fix` fit as they are. */
+export type LintFixRequest = Required<Pick<LintMessage, 'nodeId' | 'fix'>>
 
 /**
  * How fixes write to a document. The editor passes actions that can be undone; code without an
@@ -92,7 +89,7 @@ class FixPlan {
       case 'convert-to-frame':
         return layer.type === 'GROUP' && this.restructure(layer, this.frames)
       case 'delete':
-        // A layer shown since the check is in use.
+        // Someone made it visible again meanwhile, so it is not to delete.
         return !layer.visible && this.restructure(layer, this.deletions)
       case 'use-component':
         return this.instantiate(layer, fix.componentId)

@@ -4,23 +4,21 @@ import { computed, mergeProps } from 'vue'
 
 import { provideSegmentedControl } from '#vue/primitives/SegmentedControl/context'
 import type {
+  SegmentedControlRootEmits,
   SegmentedControlRootProps,
   SegmentedControlRootSlots
 } from '#vue/primitives/SegmentedControl/types'
 
 const {
-  mode = 'single',
   modelValue,
-  orientation = 'horizontal',
-  disabled = false,
-  required = false,
+  mode = 'single',
   rovingFocus = true,
-  loop = true
+  loop = true,
+  orientation = 'horizontal',
+  required,
+  disabled
 } = defineProps<SegmentedControlRootProps>()
-const emit = defineEmits<{
-  'update:modelValue': [value: string | string[] | undefined]
-  action: [value: string]
-}>()
+const emit = defineEmits<SegmentedControlRootEmits>()
 defineSlots<SegmentedControlRootSlots>()
 defineOptions({ inheritAttrs: false })
 

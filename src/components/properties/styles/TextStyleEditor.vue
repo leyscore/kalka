@@ -7,12 +7,13 @@ import { useEditor, useI18n } from '@kalka/vue'
 
 import { loadFont } from '@/app/editor/fonts'
 import FontPicker from '@/components/font-picker/FontPicker.vue'
-import NumberField from '@/components/inputs/NumberField.vue'
+import LabelledNumber from '@/components/inputs/LabelledNumber.vue'
 import LetterSpacingField from '@/components/properties/typography/LetterSpacingField.vue'
 import LineHeightField from '@/components/properties/typography/LineHeightField.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { namedChoices } from '@/components/ui/select/choices'
 
 import StyleNameField from './StyleNameField.vue'
 
@@ -30,12 +31,14 @@ const weights = Object.entries(FONT_WEIGHT_NAMES).map(([weight, label]) => ({
   value: Number(weight),
   label
 }))
-const textCases = computed<Array<{ value: SceneNode['textCase']; label: string }>>(() => [
-  { value: 'ORIGINAL', label: panels.value.textCaseOriginal },
-  { value: 'UPPER', label: panels.value.textCaseUpper },
-  { value: 'LOWER', label: panels.value.textCaseLower },
-  { value: 'TITLE', label: panels.value.textCaseTitle }
-])
+const textCases = computed(() =>
+  namedChoices(panels.value, {
+    ORIGINAL: 'textCaseOriginal',
+    UPPER: 'textCaseUpper',
+    LOWER: 'textCaseLower',
+    TITLE: 'textCaseTitle'
+  })
+)
 
 function change(changes: Partial<SceneNode>) {
   editor.updateTextStyle(definition.id, changes)
@@ -89,17 +92,15 @@ function setTextCase(value: string) {
           @update:model-value="setFace({ fontWeight: Number($event) })"
         />
       </PanelFieldGroup>
-      <PanelFieldGroup :label="panels.fontSize">
-        <NumberField
-          :model-value="definition.fontSize"
-          :min="1"
-          :max="1000"
-          :aria-label="panels.fontSize"
-          data-property="text-style-font-size"
-          @update:model-value="fontSize.show"
-          @commit="fontSize.record"
-        />
-      </PanelFieldGroup>
+      <LabelledNumber
+        property="text-style-font-size"
+        :label="panels.fontSize"
+        :model-value="definition.fontSize"
+        :min="1"
+        :max="1000"
+        @update:model-value="fontSize.show"
+        @commit="fontSize.record"
+      />
     </PanelGrid>
     <PanelGrid :columns="2">
       <PanelFieldGroup :label="panels.lineHeight">
@@ -120,31 +121,27 @@ function setTextCase(value: string) {
       </PanelFieldGroup>
     </PanelGrid>
     <PanelGrid :columns="2">
-      <PanelFieldGroup :label="panels.paragraphSpacing">
-        <NumberField
-          suffix="px"
-          :model-value="definition.paragraphSpacing"
-          :min="0"
-          :aria-label="panels.paragraphSpacing"
-          data-property="text-style-paragraph-spacing"
-          @update:model-value="paragraphSpacing.show"
-          @commit="paragraphSpacing.record"
-        >
-          <template #icon><icon-hugeicons-paragraph-spacing class="size-3" /></template>
-        </NumberField>
-      </PanelFieldGroup>
-      <PanelFieldGroup :label="panels.paragraphIndent">
-        <NumberField
-          suffix="px"
-          :model-value="definition.paragraphIndent"
-          :aria-label="panels.paragraphIndent"
-          data-property="text-style-paragraph-indent"
-          @update:model-value="paragraphIndent.show"
-          @commit="paragraphIndent.record"
-        >
-          <template #icon><icon-hugeicons-text-indent class="size-3" /></template>
-        </NumberField>
-      </PanelFieldGroup>
+      <LabelledNumber
+        property="text-style-paragraph-spacing"
+        :label="panels.paragraphSpacing"
+        suffix="px"
+        :model-value="definition.paragraphSpacing"
+        :min="0"
+        @update:model-value="paragraphSpacing.show"
+        @commit="paragraphSpacing.record"
+      >
+        <template #icon><icon-hugeicons-paragraph-spacing class="size-3" /></template>
+      </LabelledNumber>
+      <LabelledNumber
+        property="text-style-paragraph-indent"
+        :label="panels.paragraphIndent"
+        suffix="px"
+        :model-value="definition.paragraphIndent"
+        @update:model-value="paragraphIndent.show"
+        @commit="paragraphIndent.record"
+      >
+        <template #icon><icon-hugeicons-text-indent class="size-3" /></template>
+      </LabelledNumber>
     </PanelGrid>
     <PanelFieldGroup :label="panels.textCase">
       <AppSelect

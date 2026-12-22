@@ -13,6 +13,7 @@ import { MCP_VERSION, registerTools, type ToolRegistration } from '#mcp/server'
 import { createServerIdentity } from '#mcp/server/identity'
 import { createStdioRPCBridge } from '#mcp/stdio/bridge'
 import { stdioToolPolicy } from '#mcp/stdio/policy'
+import { parseToolList } from '#mcp/tool/short-list'
 import { readDiscoveryFile } from '#mcp/transport/discovery'
 
 answerFlags(`kalka-mcp
@@ -38,6 +39,7 @@ Environment variables:
   KALKA_MCP_DISABLED_TOOLS   Comma-separated tool names to omit; defaults to the app setting
   KALKA_MCP_SCOPE            "selection" to read only the selected layers; defaults to the app
                              setting
+  KALKA_MCP_TOOL_LIST        "full" to list every tool instead of the ones a design needs
 `)
 
 // Standard output belongs to the protocol, so everything else is said on standard error.
@@ -51,6 +53,7 @@ process.on('unhandledRejection', (reason) =>
 )
 
 const discovery = await readDiscoveryFile()
+const toolList = orQuit(() => parseToolList(process.env.KALKA_MCP_TOOL_LIST))
 let policy = orQuit(() => stdioToolPolicy(discovery))
 let tools: ToolRegistration | null = null
 
@@ -69,9 +72,10 @@ const { sendRPC } = createStdioRPCBridge({
   }
 })
 
-const server = new McpServer(...createServerIdentity(MCP_VERSION))
+const server = new McpServer(...createServerIdentity(MCP_VERSION, toolList))
 tools = registerTools(server, {
   policy,
+  toolList,
   mcpRoot: resolveMCPRoot(process.env.KALKA_MCP_ROOT),
   sendRPC,
   // The process has one client, which the app shows as one agent.

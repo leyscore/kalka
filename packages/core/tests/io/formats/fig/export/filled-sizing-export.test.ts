@@ -1,151 +1,101 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { guid } from '#core-tests/helpers/fig/guid'
-import * as v from 'valibot'
+import { bufferOf } from '#core-tests/helpers/fig/file'
+import { record } from '#core-tests/helpers/fig/records'
+import { add, box, stacked } from '#core-tests/helpers/sketch'
 
 import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
 import { materializeDocument, parseFigBuffer } from '@kalka/fig'
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import { symbolOverridesOf } from '@kalka/fig/instance-overrides'
 import { SceneGraph, setInstanceOverride } from '@kalka/scene-graph'
 
-// Figma stores fill on the child and keeps that axis fixed in the frame's own sizing; a hugging
-// value there wins over the fill, so a filled row or button opened in Figma shrank to its content.
+// A layer can fill its parent along an axis and hug its own layers there. Figma has the first on
+// the layer in its parent and the second on its own layout, where hugging wins: the layer shrank
+// when opened there, unless its own size along that axis is said to be fixed.
 
-beforeAll(async () => {
-  await initCodec()
-})
+const HUGS = 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE'
+const hugging = { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' } as const
 
-async function exported(graph: SceneGraph) {
-  const bytes = await exportFigFile(graph)
-  const changes = parseFigBuffer(bytes.buffer as ArrayBuffer).nodeChanges
-  return (name: string) => {
-    const change = changes.find((node) => node.name === name)
-    if (!change) throw new Error(`Missing ${name}`)
-    return change
-  }
+async function savedAs(graph: SceneGraph, name: string) {
+  const { nodeChanges } = parseFigBuffer(bufferOf(await exportFigFile(graph)))
+  const saved = nodeChanges.find((change) => change.name === name)
+  if (!saved) throw new Error(`"${name}" was not saved`)
+  return saved
 }
 
-describe('own sizing of frames that fill their parent', () => {
-  test('a stretched row and a growing column are fixed along the axis they fill', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0].id
-    const card = graph.createNode('FRAME', page, {
-      name: 'Card',
-      layoutMode: 'VERTICAL',
-      width: 320,
-      height: 200
-    })
-    graph.createNode('FRAME', card.id, {
-      name: 'Title row',
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'HUG',
-      layoutAlignSelf: 'STRETCH'
-    })
-    const strip = graph.createNode('FRAME', card.id, {
-      name: 'Strip',
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: 'FIXED',
-      counterAxisSizing: 'HUG'
-    })
-    graph.createNode('FRAME', strip.id, {
-      name: 'Column',
-      layoutMode: 'VERTICAL',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'HUG',
-      layoutGrow: 1
-    })
+test('a layer that fills its parent is saved with a fixed size along that axis', async () => {
+  const graph = new SceneGraph()
+  const column = add(graph, 'FRAME', 'Column', { ...box(0, 0, 320, 200), layoutMode: 'VERTICAL' })
+  const row = add(
+    graph,
+    'FRAME',
+    'Row',
+    { ...box(0, 0, 320, 80), layoutMode: 'HORIZONTAL' },
+    column
+  )
+  const across = { ...hugging, layoutMode: 'HORIZONTAL', layoutAlignSelf: 'STRETCH' } as const
+  add(graph, 'FRAME', 'Stretched', across, column)
+  add(graph, 'FRAME', 'Growing', { ...hugging, layoutMode: 'VERTICAL', layoutGrow: 1 }, row)
 
-    const change = await exported(graph)
-    expect(change('Title row')).toMatchObject({
-      stackPrimarySizing: 'FIXED',
-      stackCounterSizing: 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE',
-      stackChildAlignSelf: 'STRETCH'
-    })
-    expect(change('Column')).toMatchObject({
-      stackPrimarySizing: 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE',
-      stackCounterSizing: 'FIXED',
-      stackChildPrimaryGrow: 1
-    })
+  expect(await savedAs(graph, 'Stretched')).toMatchObject({
+    stackChildAlignSelf: 'STRETCH',
+    stackPrimarySizing: 'FIXED',
+    stackCounterSizing: HUGS
   })
+  expect(await savedAs(graph, 'Growing')).toMatchObject({
+    stackChildPrimaryGrow: 1,
+    stackPrimarySizing: HUGS,
+    stackCounterSizing: 'FIXED'
+  })
+})
 
-  test('an imported layer keeps its stored sizing until its layout is edited', async () => {
-    const changes: NodeChange[] = [
-      { guid: guid(1), type: 'DOCUMENT' },
-      { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+test('a layer read from a file keeps the sizing it has there until its layout is edited', async () => {
+  const fits = {
+    stackPrimarySizing: 'RESIZE_TO_FIT',
+    stackCounterSizing: 'RESIZE_TO_FIT'
+  } as const
+  const { graph, sources } = materializeDocument([
+    record(1, 'DOCUMENT'),
+    record(2, 'CANVAS', {}, 1),
+    record(3, 'FRAME', { name: 'Card', size: { x: 320, y: 200 }, stackMode: 'VERTICAL' }, 2),
+    record(
+      4,
+      'FRAME',
       {
-        guid: guid(3),
-        type: 'FRAME',
-        name: 'Card',
-        parentIndex: { guid: guid(2), position: '!' },
-        stackMode: 'VERTICAL',
-        stackPrimarySizing: 'FIXED',
-        stackCounterSizing: 'FIXED',
-        size: { x: 320, y: 200 }
-      },
-      {
-        guid: guid(4),
-        type: 'FRAME',
         name: 'Row',
-        parentIndex: { guid: guid(3), position: '!' },
+        size: { x: 320, y: 20 },
         stackMode: 'HORIZONTAL',
-        stackPrimarySizing: 'RESIZE_TO_FIT',
-        stackCounterSizing: 'RESIZE_TO_FIT',
         stackChildAlignSelf: 'STRETCH',
-        size: { x: 320, y: 20 }
-      }
-    ]
-    const { graph, sources } = materializeDocument(changes)
-    expect((await exported(graph))('Row').stackPrimarySizing).toBe('RESIZE_TO_FIT')
-
-    const row = sources.get('1:4')
-    if (!row) throw new Error('Missing row')
-    graph.updateNode(row, { primaryAxisSizing: 'HUG' })
-    expect((await exported(graph))('Row').stackPrimarySizing).toBe('FIXED')
-  })
-
-  test('an instance stretched across its parent overrides its sizing as fixed', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0].id
-    const button = graph.createNode('COMPONENT', page, {
-      name: 'Button',
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: 'FIXED',
-      counterAxisSizing: 'FIXED',
-      width: 272,
-      height: 48
-    })
-    const card = graph.createNode('FRAME', page, {
-      name: 'Card',
-      layoutMode: 'VERTICAL',
-      x: 400,
-      width: 320,
-      height: 200
-    })
-    const instance = graph.createInstance(button.id, card.id)
-    if (!instance) throw new Error('Instance not created')
-    graph.updateNode(instance.id, {
-      name: 'Get started',
-      primaryAxisSizing: 'HUG',
-      layoutAlignSelf: 'STRETCH'
-    })
-    // The instance hugs as an override of its component, as editing it in the canvas records.
-    setInstanceOverride(
-      instance.instanceOverrides,
-      instance.id,
-      instance.id,
-      'primaryAxisSizing',
-      'HUG'
+        ...fits
+      },
+      3
     )
+  ])
+  expect(await savedAs(graph, 'Row')).toMatchObject(fits)
 
-    const change = (await exported(graph))('Get started')
-    // Figma applies an instance's sizing override over its own fields, so the override decides.
-    const overrides = v.parse(
-      v.optional(v.array(v.looseObject({ stackPrimarySizing: v.optional(v.string()) })), []),
-      Reflect.get(change.symbolData ?? {}, 'symbolOverrides')
-    )
-    const sizing = overrides.find((override) => override.stackPrimarySizing !== undefined)
-    expect(sizing?.stackPrimarySizing).toBe('FIXED')
+  graph.updateNode(sources.get('1:4') ?? '', { primaryAxisSizing: 'HUG' })
+  expect((await savedAs(graph, 'Row')).stackPrimarySizing).toBe('FIXED')
+})
+
+test('a stretched instance that hugs, unlike its component, says it is fixed there', async () => {
+  const graph = new SceneGraph()
+  const button = add(graph, 'COMPONENT', 'Button', {
+    ...box(0, 0, 272, 48),
+    ...stacked('HORIZONTAL', 'FIXED', 'FIXED')
   })
+  const card = add(graph, 'FRAME', 'Card', { ...box(400, 0, 320, 200), layoutMode: 'VERTICAL' })
+  const placed = graph.createInstance(button.id, card.id, {
+    name: 'Placed',
+    primaryAxisSizing: 'HUG',
+    layoutAlignSelf: 'STRETCH'
+  })
+  if (!placed) throw new Error('No instance')
+  const { id, instanceOverrides } = placed
+  setInstanceOverride(instanceOverrides, id, id, 'primaryAxisSizing', 'HUG')
+
+  // Figma goes by what the instance changes, before what its own record says.
+  const changed = symbolOverridesOf(await savedAs(graph, 'Placed')).flatMap(
+    ({ stackPrimarySizing }) => stackPrimarySizing ?? []
+  )
+  expect(changed[0]).toBe('FIXED')
 })

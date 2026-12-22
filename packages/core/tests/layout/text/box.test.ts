@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { parseGoldPreviewFixture } from '#core-tests/helpers/fig/fixtures'
+import { stacked } from '#core-tests/helpers/sketch'
 import { HEAVY_TEST_TIMEOUT_MS } from '#core-tests/helpers/test-utils'
 
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
@@ -14,9 +15,7 @@ const SENTENCE = 'The museum opens at nine and closes when the last visitor has 
 function placed(frame: Partial<SceneNode>, text: Partial<SceneNode>) {
   const graph = new SceneGraph()
   const parent = graph.createNode('FRAME', graph.getPages()[0].id, {
-    layoutMode: 'VERTICAL',
-    primaryAxisSizing: 'FIXED',
-    counterAxisSizing: 'FIXED',
+    ...stacked('VERTICAL', 'FIXED', 'FIXED'),
     width: 260,
     height: 400,
     ...frame

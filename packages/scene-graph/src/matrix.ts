@@ -95,5 +95,20 @@ function mapPoints(matrix: Mat3, coordinates: number[]): number[] {
   return mapped
 }
 
-const Matrix = { identity, multiply, translated, rotated, scaled, invert, mapPoints, mapPoint }
+/** How much longer a matrix makes lengths, on average over its two axes. */
+function scaleOf([xx, yx, , xy, yy]: Mat3): number {
+  return Math.sqrt(Math.abs(xx * yy - yx * xy))
+}
+
+const Matrix = {
+  scaleOf,
+  identity,
+  multiply,
+  translated,
+  rotated,
+  scaled,
+  invert,
+  mapPoints,
+  mapPoint
+}
 export default Matrix

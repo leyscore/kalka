@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
 import { frame, oval, stage, words } from '#core-tests/helpers/stage'
 import { addVariables } from '#core-tests/helpers/variables'
 
@@ -8,7 +9,7 @@ import { setInstanceOverride, type SceneNode } from '@kalka/scene-graph'
 
 const GREY = { r: 0.5, g: 0.5, b: 0.5, a: 1 }
 const RED = { r: 1, g: 0, b: 0, a: 1 }
-const paint = { type: 'SOLID', color: RED, visible: true, opacity: 1 } as const
+const paint = paintOf(RED)
 
 describe('binding the colours of a layer', () => {
   function dot() {
