@@ -1,7 +1,10 @@
+import { isEqual } from 'es-toolkit'
+
 import {
   CSS_CLASS_FIELDS,
   classStyleFromNode,
   documentCSSClasses,
+  findCSSClass,
   type CSSClass,
   type CSSClassKind,
   type SceneGraph,
@@ -81,24 +84,30 @@ function findLayer(graph: SceneGraph, kind: CSSClassKind): SceneNode | undefined
   return undefined
 }
 
+interface AuthoredClass {
+  declarations: Record<string, string>
+  /** What the class held once written: another style since means someone edited it. */
+  style: CSSClass['style']
+}
+
 /**
  * The CSS each class was last written with in this session, so later HTML that names a class
  * also inherits what its fields cannot hold, such as a button class's font for its label.
  */
-const authoredRules = new WeakMap<SceneGraph, Map<string, Record<string, string>>>()
+const authoredClasses = new WeakMap<SceneGraph, Map<string, AuthoredClass>>()
 
-/** Remembers the CSS a class was written with, merged over what it had. */
+/** Remembers the CSS a class was just written with, merged over what it had. */
 export function rememberClassCSS(
   graph: SceneGraph,
   name: string,
   declarations: Record<string, string>
 ): void {
-  let rules = authoredRules.get(graph)
-  if (!rules) {
-    rules = new Map()
-    authoredRules.set(graph, rules)
-  }
-  rules.set(name, { ...rules.get(name), ...declarations })
+  const classes = authoredClasses.get(graph) ?? new Map<string, AuthoredClass>()
+  authoredClasses.set(graph, classes)
+  classes.set(name, {
+    declarations: { ...classes.get(name)?.declarations, ...declarations },
+    style: structuredClone(findCSSClass(graph, name)?.style ?? {})
+  })
 }
 
 export interface ClassFromCSS {
@@ -191,21 +200,53 @@ export async function cssClassFromDeclarations(
   return { cssClass: { name, kind, style }, ignored }
 }
 
+/** The CSS of a class, from its fields and, for what they cannot say, as it was written. */
+function classRule(
+  cssClass: CSSClass,
+  declarations: Record<string, string>,
+  written: Record<string, string> = {}
+): string {
+  const held = { ...declarations }
+  // Exported for auto layout, whose content starts at the top; as written, it stretches.
+  if (
+    !('align-items' in written) &&
+    !('counterAxisAlign' in cssClass.style) &&
+    'display' in written
+  )
+    Reflect.deleteProperty(held, 'align-items')
+  if ('display' in written && written.display.startsWith('inline'))
+    Reflect.deleteProperty(held, 'display')
+  return cssRule(`.${cssClass.name}`, { ...written, ...held })
+}
+
+/** The document's classes as stylesheets, in the two places they take around a page's own. */
+export interface ClassSheets {
+  /** Classes as they were written, or as the file has them: a page's own rules win over them. */
+  written: string
+  /** Classes edited since they were written, which win over the rules a page was written with. */
+  edited: string
+}
+
 /**
- * The document's classes as one stylesheet, so HTML written later that names them lays out and
- * inherits as it will on the canvas.
+ * The document's classes, so HTML written later that names them lays out and inherits as it will
+ * on the canvas. The page styles the classes in `own` itself: another page's class of the same name
+ * is not the one it means.
  */
-export async function documentClassSheet(graph: SceneGraph): Promise<string> {
+export async function documentClassSheets(
+  graph: SceneGraph,
+  own: ReadonlySet<string>
+): Promise<ClassSheets> {
+  const sheets: ClassSheets = { written: '', edited: '' }
   const classes = documentCSSClasses(graph)
-  if (classes.length === 0) return ''
+  if (classes.length === 0) return sheets
   const { cssClassDeclarations } = await import('@kalka/dom-css/export')
-  const authored = authoredRules.get(graph)
-  return classes
-    .map((cssClass) =>
-      cssRule(`.${cssClass.name}`, {
-        ...authored?.get(cssClass.name),
-        ...cssClassDeclarations(cssClass)
-      })
-    )
-    .join('\n')
+  const authored = authoredClasses.get(graph)
+  for (const cssClass of classes) {
+    const known = authored?.get(cssClass.name)
+    const edited = known !== undefined && !isEqual(known.style, cssClass.style)
+    if (!edited && own.has(cssClass.name)) continue
+    const rule = classRule(cssClass, cssClassDeclarations(cssClass), known?.declarations)
+    sheets[edited ? 'edited' : 'written'] += `${rule}\n`
+  }
+  return sheets
 }

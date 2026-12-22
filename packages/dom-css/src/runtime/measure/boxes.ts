@@ -1,6 +1,6 @@
 import type { DesignElement, LayoutBox } from '#dom-css/types'
 
-import { drawnSVG, readFieldText, SVG_NAMESPACE } from '../drawn'
+import { drawnSVG, drawTick, readFieldText, SVG_NAMESPACE } from '../drawn'
 
 function boxOf(rect: DOMRect, origin: DOMRect): LayoutBox {
   return {
@@ -38,11 +38,20 @@ function layoutBoxOf(element: Element, origin: DOMRect): LayoutBox {
   }
 }
 
+function keepsSpaces(node: Node): boolean {
+  const parent = node.parentElement
+  const whiteSpace = parent && node.ownerDocument?.defaultView?.getComputedStyle(parent).whiteSpace
+  return !!whiteSpace && /^(?:pre|pre-wrap|break-spaces)\b/.test(whiteSpace)
+}
+
 /** The box a text node's lines take, from a range over it. */
 function textBox(node: Node, origin: DOMRect): LayoutBox | undefined {
   const range = node.ownerDocument?.createRange()
   if (!range) return undefined
   range.selectNodeContents(node)
+  // The space between it and the words before it is not part of the layer's text.
+  const blank = keepsSpaces(node) ? 0 : (node.nodeValue ?? '').search(/\S/)
+  if (blank > 0) range.setStart(node, blank)
   const rect = range.getBoundingClientRect()
   if (!(rect.width > 0 || rect.height > 0)) return undefined
   const box = boxOf(rect, origin)
@@ -91,6 +100,7 @@ export function readElementBoxes(
     if (markup) designElement.drawnSVG = markup
   }
   readFieldText(designElement, domElement)
+  drawTick(designElement, domElement)
   // Its text runs, in order, against the rendered element's own text nodes.
   const texts = Array.from(domElement.childNodes).filter((child) => child.nodeType === 3)
   let next = 0
