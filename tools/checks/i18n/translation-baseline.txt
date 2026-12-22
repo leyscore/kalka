@@ -3,9 +3,9 @@ de:ai.completions
 de:ai.modelAgentConnection
 de:ai.modelCapabilityVisionShort
 de:ai.modelName
-de:ai.modelRoleVision
 de:ai.responses
 de:ai.suggestSkills
+de:ai.thinkingMax
 de:ai.thinkingMinimal
 de:ai.turnDurationSeconds
 de:automation.authenticationBearer
@@ -57,6 +57,7 @@ de:panels.breakpointTablet
 de:panels.breakpoints
 de:panels.chroma
 de:panels.code
+de:panels.colorFormatHex
 de:panels.colorFormatHsb
 de:panels.colorFormatHsl
 de:panels.colorFormatRgb
@@ -197,6 +198,7 @@ es:menu.vector
 es:panels.auto
 es:panels.blendModeColor
 es:panels.blendModeNormal
+es:panels.colorFormatHex
 es:panels.colorFormatHsb
 es:panels.colorFormatHsl
 es:panels.colorFormatRgb
@@ -238,6 +240,7 @@ es:storage.providerBackblaze
 es:storage.providerR2
 es:variableTypes.color
 es:variables.autoMode
+es:variables.page
 es:variables.themeAuto
 es:variables.tweakColor
 es:variables.tweakOriginal
@@ -259,13 +262,13 @@ fr:ai.completions
 fr:ai.conversations
 fr:ai.modelAgentConnection
 fr:ai.modelCapabilityVisionShort
-fr:ai.modelRoleVision
 fr:ai.responses
 fr:ai.runTokens
 fr:ai.stepAsk
 fr:ai.stepStyle
 fr:ai.suggestDocuments
 fr:ai.suggestSkills
+fr:ai.thinkingMax
 fr:ai.thinkingMinimal
 fr:ai.toolActions
 fr:ai.turnDuration
@@ -325,6 +328,7 @@ fr:panels.blendModeSaturation
 fr:panels.breakpoints
 fr:panels.chroma
 fr:panels.code
+fr:panels.colorFormatHex
 fr:panels.colorFormatHsb
 fr:panels.colorFormatHsl
 fr:panels.colorFormatRgb
@@ -428,6 +432,7 @@ fr:variables.condition
 fr:variables.description
 fr:variables.mode
 fr:variables.modes
+fr:variables.page
 fr:variables.themeAuto
 fr:variables.tweakAccent
 fr:variables.tweakOriginal
@@ -435,13 +440,13 @@ fr:variables.tweaksPresetDefault
 fr:variables.tweaksPresets
 fr:variables.unitAuto
 fr:versions.count
-fr:versions.countOne
 fr:versions.stateName
 fr:versions.versionName
 fr:welcome.jobDesigner
 fr:welcome.jobMarketing
 fr:welcome.jobProduct
 fr:welcome.presetMobile
+fr:welcome.siteContact
 fr:welcome.sourceGithub
 fr:welcome.sourceLinkedin
 fr:welcome.sourceProducthunt
@@ -449,6 +454,7 @@ fr:welcome.sourceX
 fr:welcome.sourceYoutube
 it:ai.completions
 it:ai.responses
+it:ai.thinkingMax
 it:ai.turnDuration
 it:ai.turnDurationMinutes
 it:ai.turnDurationSeconds
@@ -485,6 +491,7 @@ it:panels.behaviourMin
 it:panels.behaviourStateFocus
 it:panels.behaviourStateHover
 it:panels.breakpointTablet
+it:panels.colorFormatHex
 it:panels.colorFormatHsb
 it:panels.colorFormatHsl
 it:panels.colorFormatRgb
@@ -560,6 +567,7 @@ ja:diagnostics.categoryAI
 ja:diagnostics.categoryMCP
 ja:diagnostics.durationMs
 ja:panels.ai
+ja:panels.colorFormatHex
 ja:panels.colorFormatHsb
 ja:panels.colorFormatHsl
 ja:panels.colorFormatRgb
@@ -615,6 +623,7 @@ pl:panels.auto
 pl:panels.behaviourMin
 pl:panels.breakpointTablet
 pl:panels.chroma
+pl:panels.colorFormatHex
 pl:panels.colorFormatHsb
 pl:panels.colorFormatHsl
 pl:panels.colorFormatRgb
@@ -684,6 +693,7 @@ ru:collaboration.serverAddressPlaceholder
 ru:diagnostics.categoryMCP
 ru:dictation.modelHint
 ru:panels.ai
+ru:panels.colorFormatHex
 ru:panels.colorFormatHsb
 ru:panels.colorFormatHsl
 ru:panels.colorFormatRgb
@@ -716,6 +726,7 @@ zh-cn:collaboration.serverAddressPlaceholder
 zh-cn:diagnostics.categoryAI
 zh-cn:diagnostics.categoryMCP
 zh-cn:panels.ai
+zh-cn:panels.colorFormatHex
 zh-cn:panels.colorFormatHsb
 zh-cn:panels.colorFormatHsl
 zh-cn:panels.colorFormatRgb

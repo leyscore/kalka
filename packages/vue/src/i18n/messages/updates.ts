@@ -21,6 +21,8 @@ export const updates = {
   restartNow: 'Restart Now',
   manualInstall:
     'This copy of Kalka is not signed, so macOS will not let it update itself. Download the new version and replace Kalka in Applications.',
+  manualInstallLocation:
+    'Kalka updates itself only from this Mac’s startup disk. Download the new version and put it in Applications.',
   download: 'Download',
   downloadFailed: params('The update didn’t download: {error}'),
   installFailed: params('The update didn’t install: {error}'),

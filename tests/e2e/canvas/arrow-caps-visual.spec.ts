@@ -1,185 +1,96 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import type { Stroke } from '@kalka/scene-graph'
 
-async function expectCanvas(name: string) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  // Heads are small relative to the canvas: the default percentage
-  // tolerance could absorb a lost head, so pin an absolute pixel budget
-  // below the footprint of the smallest head in the scene.
-  expect(buffer).toMatchSnapshot(`${name}.png`, { maxDiffPixels: 24 })
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint, strokeWith } from '#tests/helpers/editor/paint'
+import { expectPicture } from '#tests/helpers/editor/picture'
+import { useEditor, type LayerPlan } from '#tests/helpers/editor/session'
+import { outline, vectorNetwork, vectorSegment, vectorVertex } from '#tests/helpers/vector-network'
+
+const editor = useEditor('/?test&no-chrome&no-rulers')
+
+const FILLED = 'ARROW_EQUILATERAL'
+const OPEN = 'ARROW_LINES'
+
+function ink(weight: number, details?: Partial<Stroke>) {
+  return { strokes: [strokeWith(solidPaint(0.08, 0.1, 0.18), weight, details)] }
 }
 
-test('arrow stroke caps', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const ink = { r: 0.08, g: 0.1, b: 0.18, a: 1 }
-    const solidStroke = (
-      weight: number,
-      dashPattern?: number[],
-      align: 'INSIDE' | 'CENTER' | 'OUTSIDE' = 'CENTER'
-    ) => [
-      { type: 'SOLID' as const, color: ink, weight, visible: true, opacity: 1, align, dashPattern }
-    ]
+function line(name: string, x: number, y: number, width: number): LayerPlan {
+  return { ...box(name, width, 0, x, y), type: 'LINE' }
+}
 
-    store.graph.createNode('LINE', pageId, {
-      name: 'Equilateral line',
-      x: 60,
-      y: 60,
-      width: 220,
-      height: 0,
-      strokeCap: 'ARROW_EQUILATERAL',
-      strokes: solidStroke(2)
-    })
-    store.graph.createNode('LINE', pageId, {
-      name: 'Lines-cap line',
-      x: 60,
-      y: 110,
-      width: 220,
-      height: 0,
-      strokeCap: 'ARROW_LINES',
-      strokes: solidStroke(2)
-    })
-    store.graph.createNode('LINE', pageId, {
-      name: 'Heavy equilateral line',
-      x: 60,
-      y: 160,
-      width: 220,
-      height: 0,
-      strokeCap: 'ARROW_EQUILATERAL',
-      strokes: solidStroke(5)
-    })
-    store.graph.createNode('LINE', pageId, {
-      name: 'Dashed arrow line',
-      x: 60,
-      y: 216,
-      width: 220,
-      height: 0,
-      strokeCap: 'ARROW_EQUILATERAL',
-      strokes: solidStroke(2, [10, 6])
-    })
-    store.graph.createNode('LINE', pageId, {
-      name: 'Rotated arrow line',
-      x: 330,
-      y: 60,
-      width: 150,
-      height: 0,
-      rotation: 32,
-      strokeCap: 'ARROW_LINES',
-      strokes: solidStroke(3)
-    })
+/** An arch 200 px wide between two points at the same height, with a head at its end if asked. */
+function arch(endHead?: typeof FILLED) {
+  const end = { ...vectorVertex(200, 60), ...(endHead && { strokeCap: endHead }) }
+  return vectorNetwork(
+    [vectorVertex(0, 60), end],
+    [vectorSegment(0, 1, { x: 90, y: -70 }, { x: -90, y: -70 })]
+  )
+}
 
-    store.graph.createNode('VECTOR', pageId, {
-      name: 'Open polyline with node cap',
-      x: 330,
-      y: 170,
-      width: 150,
-      height: 70,
-      strokeCap: 'ARROW_EQUILATERAL',
-      strokes: solidStroke(2),
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 70 },
-          { x: 75, y: 0 },
-          { x: 150, y: 70 }
-        ],
-        segments: [
-          { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
-          { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-        ],
-        regions: []
-      }
-    })
-    store.graph.createNode('VECTOR', pageId, {
-      name: 'Curved one-ended arrow',
-      x: 60,
-      y: 270,
-      width: 200,
-      height: 60,
-      strokes: solidStroke(2),
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 60 },
-          { x: 200, y: 60, strokeCap: 'ARROW_EQUILATERAL' }
-        ],
-        segments: [
-          { start: 0, end: 1, tangentStart: { x: 90, y: -70 }, tangentEnd: { x: -90, y: -70 } }
-        ],
-        regions: []
-      }
-    })
-    store.graph.createNode('VECTOR', pageId, {
-      name: 'Closed path keeps no heads',
-      x: 330,
-      y: 270,
-      width: 90,
-      height: 70,
-      strokeCap: 'ARROW_EQUILATERAL',
-      strokes: solidStroke(2),
-      vectorNetwork: {
-        vertices: [
-          { x: 45, y: 0 },
-          { x: 90, y: 70 },
-          { x: 0, y: 70 }
-        ],
-        segments: [
-          { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
-          { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
-          { start: 2, end: 0, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-        ],
-        regions: []
-      }
-    })
-    store.graph.createNode('VECTOR', pageId, {
-      name: 'Filled open vector keeps heads',
-      x: 60,
-      y: 380,
-      width: 200,
-      height: 60,
-      strokeCap: 'ARROW_EQUILATERAL',
-      strokes: solidStroke(2),
-      fills: [
-        { type: 'SOLID', color: { r: 0.55, g: 0.75, b: 0.95, a: 1 }, visible: true, opacity: 0.4 }
-      ],
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 60 },
-          { x: 200, y: 60 }
-        ],
-        segments: [
-          { start: 0, end: 1, tangentStart: { x: 90, y: -70 }, tangentEnd: { x: -90, y: -70 } }
-        ],
-        regions: []
-      }
-    })
-    store.graph.createNode('VECTOR', pageId, {
-      name: 'Outside-aligned stroke keeps heads',
-      x: 330,
-      y: 390,
-      width: 150,
-      height: 50,
-      strokeCap: 'ARROW_LINES',
-      strokes: solidStroke(2, undefined, 'OUTSIDE'),
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 50 },
-          { x: 75, y: 0 },
-          { x: 150, y: 50 }
-        ],
-        segments: [
-          { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
-          { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-        ],
-        regions: []
-      }
-    })
+/** A peak: up to the middle and down again. */
+const peak = (height: number) =>
+  outline([
+    [0, height],
+    [75, 0],
+    [150, height]
+  ])
 
-    store.clearSelection()
-    store.requestRender()
-  })
-  await editor.canvas.waitForRender()
-  await expectCanvas('arrow-stroke-caps')
+test('arrow heads end every open line, whatever draws it, and no closed one', async () => {
+  await editor.arrange([
+    { ...line('Filled head', 60, 60, 220), strokeCap: FILLED, ...ink(2) },
+    { ...line('Open head', 60, 110, 220), strokeCap: OPEN, ...ink(2) },
+    { ...line('Heavy', 60, 160, 220), strokeCap: FILLED, ...ink(5) },
+    { ...line('Dashed', 60, 216, 220), strokeCap: FILLED, ...ink(2, { dashPattern: [10, 6] }) },
+    { ...line('Turned', 330, 60, 150), rotation: 32, strokeCap: OPEN, ...ink(3) },
+    {
+      ...box('Peak', 150, 70, 330, 170),
+      type: 'VECTOR',
+      strokeCap: FILLED,
+      ...ink(2),
+      vectorNetwork: peak(70)
+    },
+    {
+      ...box('Head at one end', 200, 60, 60, 270),
+      type: 'VECTOR',
+      ...ink(2),
+      vectorNetwork: arch(FILLED)
+    },
+    {
+      ...box('Closed, so no heads', 90, 70, 330, 270),
+      type: 'VECTOR',
+      strokeCap: FILLED,
+      ...ink(2),
+      vectorNetwork: {
+        ...outline(
+          [
+            [45, 0],
+            [90, 70],
+            [0, 70]
+          ],
+          true
+        ),
+        regions: []
+      }
+    },
+    {
+      ...box('Open but filled', 200, 60, 60, 380),
+      type: 'VECTOR',
+      strokeCap: FILLED,
+      ...ink(2),
+      fills: [{ ...solidPaint(0.55, 0.75, 0.95), opacity: 0.4 }],
+      vectorNetwork: arch()
+    },
+    {
+      ...box('Stroke outside', 150, 50, 330, 390),
+      type: 'VECTOR',
+      strokeCap: OPEN,
+      ...ink(2, { align: 'OUTSIDE' }),
+      vectorNetwork: peak(50)
+    }
+  ])
+  // A share of the canvas would hide a lost head: this is less than the smallest one covers.
+  await expectPicture(editor, 'arrow-stroke-caps', { maxDiffPixels: 24 })
 })

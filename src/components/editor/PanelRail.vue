@@ -64,7 +64,7 @@ const styles = panelRail()
         :class="styles.item()"
         @click="toggleVariablesPage(store)"
       >
-        <icon-hugeicons-swatch-book :class="styles.icon()" />
+        <icon-hugeicons-paint-board :class="styles.icon()" />
       </button>
     </Tip>
     <div aria-hidden="true" :class="styles.divider()" />

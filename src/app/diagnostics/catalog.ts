@@ -131,7 +131,7 @@ export const DIAGNOSTIC_EVENTS = {
   'acp.transport.failed': {
     category: 'mcp',
     level: 'error',
-    attributes: v.object(failureOf('start', 'message', 'stop'))
+    attributes: v.object(failureOf('start', 'message', 'settings', 'stop'))
   }
 } satisfies Record<string, EventKind>
 

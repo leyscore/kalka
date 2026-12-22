@@ -25,7 +25,7 @@ const NOTES = `### Added
 - Moving a frame among twenty thousand layers takes a third of the time.`
 
 function release(changes: Partial<ReleaseInfo> = {}): ReleaseInfo {
-  return { version: '0.3.0', currentVersion: '0.2.1', notes: NOTES, manual: false, ...changes }
+  return { version: '0.3.0', currentVersion: '0.2.1', notes: NOTES, ...changes }
 }
 
 interface Args {
@@ -62,8 +62,16 @@ export const CheckFailed = inState({ status: 'failed', step: 'check', error: 'No
 
 export const Available = inState({ status: 'available', release: release() })
 export const WithoutNotes = inState({ status: 'available', release: release({ notes: '' }) })
-/** A copy that cannot replace itself, such as an unsigned one on a Mac, is downloaded again. */
-export const DownloadByHand = inState({ status: 'available', release: release({ manual: true }) })
+/** An unsigned macOS copy, which cannot replace itself: the update is downloaded again. */
+export const DownloadByHand = inState({
+  status: 'available',
+  release: release({ manual: 'unsigned' })
+})
+/** A macOS copy kept off the startup disk, where a failed update could lose it. */
+export const DownloadByHandOtherVolume = inState({
+  status: 'available',
+  release: release({ manual: 'other-volume' })
+})
 export const AvailableOnWindows = inState(
   { status: 'available', release: release() },
   { installQuitsApp: true }

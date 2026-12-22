@@ -4,7 +4,7 @@ import { toRaw } from 'vue'
 
 /**
  * What the chat keeps about a reply in its message metadata, which conversations store, so
- * the transcript shows the same after reopening: whether the user stopped it, and its edits
+ * the transcript shows the same after reopening: how it ended early, if it did, and its edits
  * with those undone and what the model was last told about them.
  */
 
@@ -35,11 +35,19 @@ export function updateMessage(
   )
 }
 
-const StoppedMetadata = v.object({ stopped: v.literal(true) })
+/** How a reply ended before it was finished: the user stopped it, or a failure cut it off. */
+export type EarlyEnd = 'stopped' | 'cut-off'
 
-/** Whether the user stopped the reply before it finished. */
-export function wasStopped(message: UIMessage): boolean {
-  return v.is(StoppedMetadata, message.metadata)
+const StoppedMetadata = v.object({ stopped: v.literal(true) })
+const CutOffMetadata = v.object({ cutOff: v.literal(true) })
+
+export function earlyEndOf(message: UIMessage): EarlyEnd | null {
+  if (v.is(StoppedMetadata, message.metadata)) return 'stopped'
+  return v.is(CutOffMetadata, message.metadata) ? 'cut-off' : null
+}
+
+export function withEarlyEnd(message: UIMessage, end: EarlyEnd): UIMessage {
+  return withMetadata(message, end === 'stopped' ? { stopped: true } : { cutOff: true })
 }
 
 /** A reply's edits, those undone, and what the model was last told and which message told it. */
