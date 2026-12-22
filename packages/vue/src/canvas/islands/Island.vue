@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import { resolvePlayState } from '@kalka/core/editor'
-import { behaviourControls, controlRoles, sceneNodeToDesignDocument } from '@kalka/dom-css/export'
+import { sceneNodeToDesignDocument } from '@kalka/dom-css/export'
 
 import { renderNode } from '#vue/canvas/islands/render'
 import { useShadowContainer } from '#vue/canvas/islands/shadow'
-import { createIslandState, instanceStates } from '#vue/canvas/islands/state'
+import { useRunningControls } from '#vue/canvas/islands/state'
 import { useEditor } from '#vue/editor/context'
 
 /**
@@ -21,34 +21,25 @@ const { rootId, revision } = defineProps<{
 }>()
 
 const editor = useEditor()
-
 const container = useShadowContainer(useTemplateRef<HTMLElement>('host'))
 
-/** The island's controls, and what each of its layers is to them. */
-const design = computed(() => {
-  void editor.state.sceneVersion
-  const controls = behaviourControls(editor.graph, rootId)
-  return { controls, roles: controlRoles(controls), paths: [...controls.keys()].join('\n') }
-})
-
-// An edit that leaves the same controls keeps them as the person set them.
-const running = shallowRef(createIslandState(design.value.controls))
-watch([() => rootId, () => revision, () => design.value.paths], () => {
-  running.value = createIslandState(design.value.controls)
-})
+const { roles, running, instances } = useRunningControls(
+  editor,
+  () => rootId,
+  () => revision
+)
 
 /** The layers with every control drawn as it is now, in a copy of the document. */
 const shown = computed(() => {
-  const states = instanceStates(design.value.controls, running.value)
-  const graph = resolvePlayState(editor.graph, rootId, states)
+  void editor.state.sceneVersion
+  const graph = resolvePlayState(editor.graph, rootId, instances.value)
   return { graph, root: sceneNodeToDesignDocument(graph, rootId).children.at(0) }
 })
 
 function Layers() {
   const { graph, root } = shown.value
   if (!root) return null
-  const { roles } = design.value
-  return renderNode({ graph, rootId, roles, state: running.value }, root, '')
+  return renderNode({ graph, rootId, roles: roles.value, state: running.value }, root, '')
 }
 </script>
 

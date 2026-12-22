@@ -7,13 +7,14 @@ import { DEFAULT_GRADIENT_TRANSFORM, type GradientFillType } from '@kalka/scene-
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import { useColorModel } from '#vue/controls/color-model/use'
+import { optionsOf } from '#vue/shared/options'
 
-const SUBTYPES: { value: GradientFillType; label: string }[] = [
-  { value: 'GRADIENT_LINEAR', label: 'Linear' },
-  { value: 'GRADIENT_RADIAL', label: 'Radial' },
-  { value: 'GRADIENT_ANGULAR', label: 'Angular' },
-  { value: 'GRADIENT_DIAMOND', label: 'Diamond' }
-]
+const SUBTYPES = optionsOf<GradientFillType>({
+  GRADIENT_LINEAR: 'Linear',
+  GRADIENT_RADIAL: 'Radial',
+  GRADIENT_ANGULAR: 'Angular',
+  GRADIENT_DIAMOND: 'Diamond'
+})
 
 /** A gradient cannot have fewer stops. */
 const MIN_STOPS = 2

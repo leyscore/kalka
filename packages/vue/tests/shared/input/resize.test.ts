@@ -7,28 +7,11 @@ import { createResizeSnapshot } from '@kalka/scene-graph/resize'
 import { applyResize, commitResizePreview } from '#vue/shared/input/resize'
 import type { DragResize } from '#vue/shared/input/types'
 
+/** The bottom right corner of a layer without children, pressed. */
 function drag(node: SceneNode): DragResize {
-  return {
-    type: 'resize',
-    handle: 'se',
-    start: { x: node.x + node.width, y: node.y + node.height },
-    nodeId: node.id,
-    before: {
-      x: node.x,
-      y: node.y,
-      width: node.width,
-      height: node.height,
-      vectorNetwork: null,
-      fillGeometry: [],
-      strokeGeometry: [],
-      derivedTextGlyphs: null,
-      strokes: [],
-      textPathData: null,
-      textPathBox: null,
-      style: {}
-    },
-    inside: null
-  }
+  const before = createResizeSnapshot(node)
+  const start = { x: before.x + before.width, y: before.y + before.height }
+  return { type: 'resize', nodeId: node.id, handle: 'se', start, before, inside: null }
 }
 
 describe('resizing an instance', () => {
