@@ -16,9 +16,32 @@ export function createCopiedTree(
   return layer.id
 }
 
+/**
+ * The copies that follow a copy of what they showed. A layer inside an instance shows one of the
+ * instance's component, so it follows only where the instance does: copied along with some layers
+ * of its component, but not the component itself, an instance goes on showing the original.
+ */
+function followingCopies(graph: SceneGraph, made: ReadonlyMap<string, string>): Set<string> {
+  const copies = new Set(made.values())
+  const following = new Set<string>()
+  // A layer comes after those around it, so its instance is decided by then.
+  for (const id of copies) {
+    const layer = graph.getNode(id)
+    const shown = graph.getNode(made.get(layer?.componentId ?? '') ?? '')
+    if (!layer || !shown) continue
+    const around = layer.parentId
+      ? graph.closest(layer.parentId, ({ type }) => type === 'INSTANCE')
+      : undefined
+    const isMain = layer.type === 'INSTANCE' && shown.type === 'COMPONENT'
+    if (isMain || !around || !copies.has(around.id) || following.has(around.id)) following.add(id)
+  }
+  return following
+}
+
 /** Makes copies follow the copies of their components, and keep their overrides on their own layers. */
 export function linkCopies(graph: SceneGraph, made: ReadonlyMap<string, string>) {
   const copyOf = (id: string) => made.get(id) ?? id
+  const following = followingCopies(graph, made)
   for (const id of made.values()) {
     const layer = graph.getNode(id)
     if (!layer) continue
@@ -28,7 +51,8 @@ export function linkCopies(graph: SceneGraph, made: ReadonlyMap<string, string>)
       ([layerId, fields]) => [copyOf(layerId), fields] as const
     )
     graph.updateNode(id, {
-      componentId: layer.componentId && copyOf(layer.componentId),
+      componentId:
+        layer.componentId && following.has(id) ? copyOf(layer.componentId) : layer.componentId,
       instanceOverrides: { self, descendants: new Map(overridden) }
     })
   }
