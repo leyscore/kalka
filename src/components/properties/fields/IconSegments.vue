@@ -15,38 +15,53 @@ import SegmentedControl, {
 } from '@/components/ui/select/SegmentedControl.vue'
 
 /** A property with a few values, each an icon named by its tooltip. */
-const { label, segments, ui, value } = defineProps<{
-  value: T
+const {
+  label,
+  preview,
+  segments,
+  tips = true,
+  ui,
+  value
+} = defineProps<{
+  /** The value in force; null when nothing is chosen. */
+  value: T | null
   segments: readonly IconSegment<T>[]
   label: string
+  /** Turned off where the icons say enough. */
+  tips?: boolean
+  /** Tries a value out while the pointer is over it; `null` takes it away. */
+  preview?: (value: T | null) => void
   ui?: SegmentedControlUI
 }>()
 const emit = defineEmits<{ choose: [value: T] }>()
 
 /** The control speaks in plain strings; only the values given to it come back. */
+const find = (picked: string | null) => segments.find((segment) => segment.value === picked)
+
 function choose(picked: string) {
-  const segment = segments.find((candidate) => candidate.value === picked)
+  const segment = find(picked)
   if (segment) emit('choose', segment.value)
 }
+
+const tryOut = (hovered: string | null) => preview?.(find(hovered)?.value ?? null)
 </script>
 
 <template>
   <SegmentedControl
-    :model-value="value"
+    :model-value="value ?? ''"
+    :preview="preview && tryOut"
     :options="[...segments]"
     :label="label"
     :ui="ui"
     @change="choose"
   >
     <template #option="{ option }">
-      <Tip :label="option.label">
+      <Tip v-if="tips" :label="option.label">
         <span class="flex items-center justify-center">
-          <component
-            :is="segments.find((segment) => segment.value === option.value)?.icon"
-            class="size-3.5"
-          />
+          <component :is="find(option.value)?.icon" class="size-3.5" />
         </span>
       </Tip>
+      <component :is="find(option.value)?.icon" v-else class="size-3.5" />
     </template>
   </SegmentedControl>
 </template>
