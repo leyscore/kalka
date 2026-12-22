@@ -173,7 +173,7 @@ test('a new mode is switched manually until a condition is picked', async () => 
   )
 
   await added.getByRole('combobox', { name: 'Mode 2: Applies when' }).click()
-  await editor.page.getByRole('option', { name: 'Screen is narrower than' }).click()
+  await editor.page.getByRole('option', { name: 'Screen narrower than' }).click()
   await expect(added.getByTestId('variables-mode-css')).toHaveText('@media (max-width: 640px)')
   await added.getByRole('spinbutton', { name: 'Mode 2: Width' }).fill('480')
   await added.getByRole('spinbutton', { name: 'Mode 2: Width' }).press('Enter')

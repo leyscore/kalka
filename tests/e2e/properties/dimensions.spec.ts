@@ -41,9 +41,7 @@ for (const theme of ['light', 'dark']) {
           .toBe(true)
       }
       await width.getByRole('button', { name: 'Apply variable' }).click()
-      await page
-        .getByRole('button', { name: 'Create number variable from 12345', exact: true })
-        .click()
+      await page.getByRole('button', { name: 'Make 12345 a number variable', exact: true }).click()
       await page
         .getByPlaceholder('Variable name')
         .fill('Dimensions/Content/Maximum comfortable width')

@@ -12,7 +12,6 @@ export const brief = {
   recording: 'Recording',
   recordingHint: 'Click a layer to show it, then talk about it',
   showing: params('Showing {names}'),
-  showingPage: 'Showing the whole page',
   moments: count({ one: '{count} moment', many: '{count} moments' }),
   finish: 'Finish',
   cancel: 'Cancel',

@@ -5,8 +5,6 @@ export const comments = {
   commentOnLayer: 'Comment',
   askAgent: 'Ask the agent about this',
   title: 'Comments',
-  showPins: 'Show comments',
-  hidePins: 'Hide comments',
   open: 'Open',
   resolved: 'Resolved',
   empty: 'No comments yet. Press C and click the design to leave one.',
@@ -107,7 +105,6 @@ export const comments = {
   statusCompleted: 'Completed',
   statusChanged: 'Changed',
   completedBadge: params('Completed · {name}'),
-  statusNote: 'Note for developers',
   filterAll: 'All',
   noReady:
     'Nothing has a dev status yet. Mark a frame or section ready for dev from its context menu or the Code tab.',

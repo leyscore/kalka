@@ -1,6 +1,6 @@
 export const rendering = {
   settingsTitle: 'Rendering',
-  settingsDescription: 'Choose how Kalka presents large canvases.',
+  settingsDescription: 'What Kalka does to keep large canvases fast.',
   documentPageColor: "Page's own background",
   documentPageColorDescription:
     "Show the background color saved in each page behind the artboards, instead of Kalka's canvas.",

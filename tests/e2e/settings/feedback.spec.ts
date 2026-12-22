@@ -64,7 +64,7 @@ test('storage validates preferences and test credentials without saving', async 
   const key = page.getByRole('textbox', { name: 'Access key ID', exact: true })
   await expect(key).toBeFocused()
   await expect(key).toHaveAttribute('aria-invalid', 'true')
-  await expect(key).toHaveAccessibleDescription('This field is required.')
+  await expect(key).toHaveAccessibleDescription('This field can’t be empty.')
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(page.getByTestId('settings-storage-open-workspace')).toHaveCount(0)
 })
@@ -94,7 +94,7 @@ test('media explains optional keys and preserves input after a failed save', asy
     'href',
     'https://www.pexels.com/api/'
   )
-  await expect(key).toHaveAccessibleDescription('Optional. Add a key to enable this service.')
+  await expect(key).toHaveAccessibleDescription('Optional: a key turns this service on.')
   await key.fill('test-only-replacement')
   const failure = await failCredentialWrites(page)
   try {
@@ -103,11 +103,11 @@ test('media explains optional keys and preserves input after a failed save', asy
     await expect(key).not.toHaveAttribute('aria-invalid', 'true')
     await expect(
       page.getByRole('alert', {
-        name: 'Could not save these changes. Check the settings and try again.',
+        name: 'Your changes weren’t saved. Look over the settings, then try again.',
         exact: true
       })
     ).toBeVisible()
-    await expect(key).toHaveAccessibleDescription('Optional. Add a key to enable this service.')
+    await expect(key).toHaveAccessibleDescription('Optional: a key turns this service on.')
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
   } finally {
     await failure.evaluate((handle) => handle.restore())
@@ -139,13 +139,13 @@ test('MCP requires a token only for enabled bearer connections and preserves fai
   try {
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(
-      page.getByText('Could not save these changes. Check the settings and try again.', {
+      page.getByText('Your changes weren’t saved. Look over the settings, then try again.', {
         exact: true
       })
     ).toBeVisible()
     await expect(key).toHaveValue('test-only-replacement')
     await expect(
-      page.getByText('Some changes may already be saved. Review the settings and try again.')
+      page.getByText('Part of your changes may be saved. Look over the settings, then try again.')
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
   } finally {
@@ -170,7 +170,7 @@ test('a partial model save is explained and retry does not duplicate the profile
   try {
     await page.getByRole('button', { name: 'Save model', exact: true }).click()
     await expect(
-      page.getByText('Some changes may already be saved. Review the settings and try again.')
+      page.getByText('Part of your changes may be saved. Look over the settings, then try again.')
     ).toBeVisible()
     await expect(page.getByTestId('provider-settings-api-key')).toHaveValue('test-only-key')
   } finally {
@@ -220,5 +220,5 @@ test('MCP field feedback is translated after switching the locale', async ({ pag
   await url.fill('http://example.com/mcp')
   await url.press('Tab')
   await expect(url).toHaveAccessibleDescription(/Используйте HTTPS/)
-  await expect(page.getByText('This field is required.', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('This field can’t be empty.', { exact: true })).toHaveCount(0)
 })

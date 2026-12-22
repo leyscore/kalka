@@ -26,7 +26,7 @@ test('font settings popover exposes web font access without desktop-only cache a
     typography.getByRole('img', { name: /Missing font: Missing Test Sans/ })
   ).toBeVisible()
   const fontBanner = page.getByTestId('font-status-banner')
-  await expect(fontBanner).toContainText('1 font face is unavailable or substituted')
+  await expect(fontBanner).toContainText('1 font face is missing or replaced')
   await page.getByTestId('font-status-toggle').click()
   await expect(page.getByTestId('font-status-issue')).toContainText(
     'Missing Test Sans Regular → Inter'

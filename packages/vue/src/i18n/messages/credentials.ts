@@ -1,20 +1,17 @@
 import { params } from '@nanostores/i18n'
 
 export const credentials = {
-  checkFailed: 'Could not check access to saved credentials.',
+  checkFailed: 'Kalka couldn’t see if it can read the saved credentials.',
   retryCheck: 'Retry check',
   retryAccess: 'Retry access',
   settingsTitle: 'Saved credentials',
-  accessPaused: 'Access to saved credentials is paused.',
-  rememberDevice: 'Remember API keys on this device',
-  sessionOnly: 'Keys are kept only until you close this session.',
-  retryFailed: 'Could not reset credential access. Try again.',
+  accessPaused: 'Kalka isn’t reading the saved credentials for now.',
+  rememberDevice: 'Keep API keys on this device',
+  sessionOnly: 'Your keys are forgotten when this session closes.',
+  retryFailed: 'Access to the credentials is still blocked. Try again.',
   storage: params('Credentials: {backend}'),
-  backendNative: 'system credential store',
-  backendBrowser: 'encrypted browser storage',
-  backendMemory: 'this session only',
-  remember: 'Remember credentials on this browser',
-  savedReplace: 'Key saved — enter new to replace',
+  remember: 'Keep credentials in this browser',
+  savedReplace: 'A key is saved. Type another to replace it',
   apiKey: 'API key',
   accessKey: 'Access key',
   getAPIKey: 'Get API key'

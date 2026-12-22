@@ -46,7 +46,7 @@ test('deleting a conversation asks in a confirmation dialog', async ({
 
   await actions.click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
-  const dialog = page.getByRole('alertdialog', { name: 'Delete this conversation permanently?' })
+  const dialog = page.getByRole('alertdialog', { name: 'Delete this conversation for good?' })
   await expect(dialog).toContainText('“Conversation to delete” and its messages are removed.')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()

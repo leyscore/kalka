@@ -40,7 +40,7 @@ test('automatic line height survives focus and can be restored with undo', async
     .poll(() => page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.lineHeight, id))
     .toBe(32)
   await field.getByRole('button', { name: 'Apply variable' }).click()
-  await page.getByRole('button', { name: 'Create number variable from 32', exact: true }).click()
+  await page.getByRole('button', { name: 'Make 32 a number variable', exact: true }).click()
   await page.getByPlaceholder('Variable name').fill('Typography/Line height/Body')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(field).toHaveAttribute('data-bound')

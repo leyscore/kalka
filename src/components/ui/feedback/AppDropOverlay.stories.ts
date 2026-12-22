@@ -34,7 +34,7 @@ const composer: Story['render'] = (args) => ({
 })
 
 export const FieldAccepts: Story = {
-  args: { shape: 'field', label: 'Drop images to attach them' },
+  args: { shape: 'field', label: 'Drop your images here' },
   render: composer
 }
 

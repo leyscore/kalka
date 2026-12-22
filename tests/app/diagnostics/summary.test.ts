@@ -59,8 +59,8 @@ describe('diagnostic event summaries', () => {
         name: 'model.step.completed',
         attributes: { model: 'claude', inputTokens: 120, outputTokens: 30 }
       },
-      'Model step · claude',
-      '120 in · 30 out tokens'
+      'Step of claude',
+      '120 tokens in, 30 out'
     ],
     [
       {
@@ -103,7 +103,7 @@ describe('diagnostic event summaries', () => {
         }
       },
       'Open document',
-      'Failed: decode-failed · > 30 s'
+      'Failed after > 30 s: decode-failed'
     ],
     // An event an older version recorded keeps its own name.
     [{ name: 'preparation.outcome', attributes: {} }, 'preparation.outcome', null]

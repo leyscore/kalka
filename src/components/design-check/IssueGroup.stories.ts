@@ -43,7 +43,7 @@ const contrast: IssueGroupView = {
   ruleId: 'color-contrast',
   severity: 'error',
   title: 'Low text contrast',
-  help: 'Text needs a contrast ratio of at least 4.5:1 with its background to meet WCAG AA.',
+  help: 'WCAG AA asks for a contrast of 4.5:1 or more between a text and what is behind it.',
   fixes: [],
   bindsOnly: true,
   rows: [
@@ -73,7 +73,7 @@ const colors: IssueGroupView = {
   ruleId: 'no-hardcoded-colors',
   severity: 'warning',
   title: 'Unbound color',
-  help: 'This color matches a color variable. Bind it so theme and palette changes reach this layer.',
+  help: 'A variable has this very color. Bound to it, the layer follows changes of theme and palette.',
   fixes: [bindAction('card').request, bindAction('dot').request],
   bindsOnly: true,
   rows: [
@@ -108,7 +108,7 @@ const radius: IssueGroupView = {
   ruleId: 'consistent-radius',
   severity: 'info',
   title: 'Off-scale corner radius',
-  help: 'Corner radius should come from the radius scale or a variable.',
+  help: 'Take corner radii from a variable or your radius scale.',
   fixes: [],
   bindsOnly: true,
   rows: [

@@ -21,7 +21,7 @@ export const menu = {
   exportSelectionAsSVG: 'Export selection as SVG',
   exportSelectionAsPPTX: 'Export selection as PPTX',
   exportSelectionAsFig: 'Export selection as .fig',
-  autosave: 'Auto-save to local file',
+  autosave: 'Save to the local file automatically',
   closeTab: 'Close tab',
   reopenClosedTab: 'Reopen closed tab',
 

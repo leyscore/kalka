@@ -349,8 +349,8 @@ test('fill color can create and bind a variable', async () => {
 
   const fillItem = propertyItems(editor.page, 'fills').first()
   await fillItem.getByLabel('Apply variable').click()
-  await expect(editor.page.getByText(/Create color variable from #?[0-9A-F]{6}/)).toBeVisible()
-  await editor.page.getByText(/Create color variable from #?[0-9A-F]{6}/).click()
+  await expect(editor.page.getByText(/Make #?[0-9A-F]{6} a color variable/)).toBeVisible()
+  await editor.page.getByText(/Make #?[0-9A-F]{6} a color variable/).click()
   await editor.page.getByPlaceholder('Variable name').fill('Surface/default')
   await editor.page.getByRole('button', { name: 'Create', exact: true }).click()
   await editor.canvas.waitForRender()
@@ -375,7 +375,7 @@ test('width can create, bind, and detach a number variable', async () => {
   const widthField = propertyField(editor.page, 'width')
 
   await widthField.getByLabel('Apply variable').click()
-  await editor.page.getByText('Create number variable from 80').click()
+  await editor.page.getByText('Make 80 a number variable').click()
   await editor.page.getByPlaceholder('Variable name').fill('Card/width')
   await editor.page.getByRole('button', { name: 'Create', exact: true }).click()
   await editor.canvas.waitForRender()
@@ -417,8 +417,8 @@ test('bound NumberField detach edit is one undo step', async () => {
   const field = propertyField(editor.page, 'cornerRadius')
   await field.getByLabel('Apply variable').click()
   // The list previews the variable under the pointer; leave it before reading the field's own value.
-  await editor.page.getByRole('button', { name: /^Create number variable from/ }).hover()
-  await editor.page.getByText('Create number variable from 0').click()
+  await editor.page.getByRole('button', { name: /^Make .* a number variable$/ }).hover()
+  await editor.page.getByText('Make 0 a number variable').click()
   await editor.page.getByPlaceholder('Variable name').fill('Radius/default')
   await editor.page.getByRole('button', { name: 'Create', exact: true }).click()
   await editor.canvas.waitForRender()

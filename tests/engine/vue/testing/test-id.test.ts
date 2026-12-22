@@ -19,8 +19,13 @@ describe('names tests find elements by', () => {
     expect(testId(null)).toEqual({})
   })
 
-  test('the toolbar names its tools, and those of the mobile one apart', () => {
-    expect(toolbarToolTestId('FRAME')).toBe('toolbar-tool-frame')
-    expect(toolbarFlyoutItemTestId('STAR', true)).toBe('mobile-toolbar-flyout-item-star')
+  test('every toolbar tool has its own name, on the desktop and on mobile', () => {
+    const names = [false, true].flatMap((mobile) =>
+      ['FRAME', 'STAR'].flatMap((tool) => [
+        toolbarToolTestId(tool, mobile),
+        toolbarFlyoutItemTestId(tool, mobile)
+      ])
+    )
+    expect(new Set(names).size).toBe(names.length)
   })
 })

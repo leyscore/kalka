@@ -1,7 +1,5 @@
 {
-  "newStoredDocument": "Nouveau document",
   "emptyStorageWorkspace": "Aucun document stocké pour le moment.",
-  "loadingDocuments": "Chargement des documents…",
   "workspace": "Espace de stockage",
   "tab": "Stockage cloud",
   "openWorkspace": "Ouvrir l’espace",
@@ -11,7 +9,6 @@
   "providerR2": "Cloudflare R2",
   "providerAmazonS3": "Amazon S3",
   "providerBackblaze": "Backblaze B2",
-  "copyCors": "Copier le JSON CORS",
   "endpoint": "Point de terminaison",
   "bucket": "Bucket",
   "region": "Région",

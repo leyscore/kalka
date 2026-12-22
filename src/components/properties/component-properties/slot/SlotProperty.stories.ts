@@ -34,8 +34,10 @@ export const LimitsPopover: Story = {
   play: async ({ canvasElement }) => {
     const { row, page } = slotRow(canvasElement, 'Items')
     await userEvent.click(row.getByText('3 limits'))
-    await waitFor(() => expect(page.getByText('At most 3 layers')).toBeVisible())
-    await waitFor(() => expect(page.getByText('1 layer is not preferred')).toBeVisible())
+    await waitFor(() => expect(page.getByText('Takes 3 layers or fewer')).toBeVisible())
+    await waitFor(() =>
+      expect(page.getByText('1 layer is outside the preferred ones')).toBeVisible()
+    )
   }
 }
 

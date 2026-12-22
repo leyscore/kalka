@@ -4,9 +4,9 @@ import { ref } from 'vue'
 
 import PresetNumberField from './PresetNumberField.vue'
 
-const LABEL = 'Maximum steps per message'
+const LABEL = 'Steps allowed per message'
 const CUSTOM = 'Custom…'
-const RANGE = 'Enter a whole number from 1 to 1000.'
+const RANGE = 'Pick a whole number between 1 and 1000.'
 
 interface PresetArgs {
   presets: number[]

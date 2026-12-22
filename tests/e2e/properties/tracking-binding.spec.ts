@@ -22,7 +22,7 @@ for (const theme of ['light', 'dark']) {
     const field = section.locator('[data-property="letterSpacing"]')
     await expect(field).toContainText('px')
     await field.getByRole('button', { name: 'Apply variable' }).click()
-    await page.getByRole('button', { name: 'Create number variable from 2', exact: true }).click()
+    await page.getByRole('button', { name: 'Make 2 a number variable', exact: true }).click()
     await page.getByPlaceholder('Variable name').fill('Typography/Tracking/Comfortable')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(field).toHaveAttribute('data-bound')

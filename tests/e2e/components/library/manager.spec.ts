@@ -181,7 +181,7 @@ test('library manager scopes populated updates and does not mutate on discovery'
     })
   ).toEqual(before)
 
-  await manager.getByRole('switch', { name: 'Show updates for all pages' }).click()
+  await manager.getByRole('switch', { name: 'Include the updates of other pages' }).click()
   await expect(manager.getByTestId('library-update-instance-count')).toHaveText('Instances: 2')
   await page.keyboard.press('Escape')
 

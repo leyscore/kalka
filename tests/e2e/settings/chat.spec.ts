@@ -23,9 +23,9 @@ test('chat step limit validates, persists and preserves reasoning preferences', 
   // it unlabeled in the panel.
   const row = page
     .locator('[data-slot="settings-row"]')
-    .filter({ hasText: 'Maximum steps per message' })
+    .filter({ hasText: 'Steps allowed per message' })
   await expect(row).toContainText('For built-in AI only')
-  const limit = row.getByRole('combobox', { name: 'Maximum steps per message' })
+  const limit = row.getByRole('combobox', { name: 'Steps allowed per message' })
   await expect(limit).toHaveText('50')
   // The numeric field only appears behind the custom option.
   await expect(row.getByRole('spinbutton')).toHaveCount(0)
@@ -34,12 +34,12 @@ test('chat step limit validates, persists and preserves reasoning preferences', 
   await page.keyboard.type('Custom')
   await page.keyboard.press('Enter')
 
-  const custom = row.getByRole('spinbutton', { name: /Maximum steps per message/ })
+  const custom = row.getByRole('spinbutton', { name: /Steps allowed per message/ })
   for (const invalid of ['', '0', '1.5', '1001']) {
     await custom.fill(invalid)
     await custom.press('Enter')
     await expect(custom).toHaveAttribute('aria-invalid', 'true')
-    await expect(custom).toHaveAccessibleDescription(/Enter a whole number from 1 to 1000/)
+    await expect(custom).toHaveAccessibleDescription(/Pick a whole number between 1 and 1000/)
   }
 
   await custom.fill('137')
@@ -53,7 +53,7 @@ test('chat step limit validates, persists and preserves reasoning preferences', 
   await reloadAndOpenChatSettings(page)
   // A value outside the presets keeps the custom option selected.
   await expect(limit).toHaveText('Custom…')
-  await expect(row.getByRole('spinbutton', { name: /Maximum steps per message/ })).toHaveValue(
+  await expect(row.getByRole('spinbutton', { name: /Steps allowed per message/ })).toHaveValue(
     '137'
   )
   await expect(reasoning).toHaveText('Expanded by default')

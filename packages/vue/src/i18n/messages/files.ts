@@ -1,18 +1,12 @@
 import { params } from '@nanostores/i18n'
 
 export const files = {
-  importLabel: 'Import',
-  importHTMLCSS: 'Import HTML/CSS',
-  importHTMLCSSDescription: 'Paste HTML plus optional CSS or compiled Tailwind CSS.',
-  importFailed: 'Import failed. Check the HTML and CSS, then try again.',
-  importReplacesDocument: 'Import replaces the current document.',
   importing: 'Importing…',
-  importToCanvas: 'Import to canvas',
   newTab: 'New tab',
   closeTab: params('Close {name}'),
   unsavedChanges: 'Unsaved changes',
-  saveBeforeClosing: params('Save changes to “{name}”?'),
-  saveBeforeClosingDescription: 'Your changes will be discarded if you close without saving.',
+  saveBeforeClosing: params('“{name}” has unsaved changes. Save them?'),
+  saveBeforeClosingDescription: 'If you don’t save, closing the document loses them.',
   discard: 'Don’t Save',
   saveAllBeforeClosing: params('{count} documents have unsaved changes'),
   saveAllBeforeClosingDescription:
@@ -25,14 +19,14 @@ export const files = {
   notRespondingDescription: 'Close anyway? Changes you have not saved may be lost.',
   closeAnyway: 'Close Anyway',
   clipboardImageUnavailableWeb:
-    'Pasted design includes 1 image that cannot be loaded in the web app. Use the desktop app to include it.',
+    'One image of the pasted design can’t load in the browser. The desktop app can bring it in.',
   clipboardImagesUnavailableWeb: params(
-    'Pasted design includes {count} images that cannot be loaded in the web app. Use the desktop app to include them.'
+    '{count} images of the pasted design can’t load in the browser. The desktop app can bring them in.'
   ),
   clipboardImageFetchFailed:
-    'Failed to fetch 1 image from Figma. Check that the source file is accessible and try again.',
+    'Figma didn’t give Kalka one of the images. See if you can still open the file it comes from, then try again.',
   clipboardImagesFetchFailed: params(
-    'Failed to fetch {count} images from Figma. Check that the source file is accessible and try again.'
+    'Figma didn’t give Kalka {count} of the images. See if you can still open the file they come from, then try again.'
   ),
   recentFiles: 'Recent files',
   recentTab: 'Recent',
@@ -58,9 +52,8 @@ export const files = {
   collapseSidebar: 'Collapse sidebar',
   expandSidebar: 'Expand sidebar',
   continueFile: 'Continue',
-  recentFilesDescription: 'Continue working on a design or start a new one.',
-  noRecentFiles: 'No recent files yet',
-  noRecentFilesDescription: 'Files you open in the desktop app will appear here.',
+  noRecentFiles: 'You haven’t opened a file yet',
+  noRecentFilesDescription: 'What you open in the desktop app is listed here.',
   draftBadge: 'Draft',
   deleteDraft: 'Delete draft',
   duplicateFile: 'Duplicate',
@@ -71,10 +64,9 @@ export const files = {
   draftsNotKeptStorage:
     'Drafts stay only while their tab is open: this browser does not let Kalka keep them after a reload.',
   searchFiles: 'Search files…',
-  searchRecentAndStorageFiles: 'Search recent and storage files…',
   newDesign: 'New design',
-  noMatchingFiles: params('No files match “{query}”.'),
+  noMatchingFiles: params('Nothing here is called “{query}”.'),
   saveAsPrompt: 'Save as:',
   browserFileAPINotSupported:
-    "Your browser doesn't support the local file API. Files will be downloaded instead of saved in place."
+    'This browser can’t write to your files, so saving downloads a new copy each time.'
 } as const

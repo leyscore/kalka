@@ -9,7 +9,6 @@ export const editor = {
   resetPreview: 'Reset',
   leavePreview: params('Leave preview ({shortcut})'),
   openPreviewWindow: 'Open in a new window',
-  startPreviewWindow: 'Preview in a new window',
   previewWindowBlocked:
     'The browser blocked the preview window. Allow pop-ups for this site, then try again.',
   previewWindowTitle: params('{name} (preview)'),
@@ -27,7 +26,6 @@ export const editor = {
   moveToolbar: 'Drag to move the toolbar',
   movePanel: 'Drag to move',
   dockPanel: 'Dock',
-  floatPanel: 'Float',
   hidePanel: 'Hide',
   resizePanel: 'Drag to resize',
   resetLayout: 'Reset layout',

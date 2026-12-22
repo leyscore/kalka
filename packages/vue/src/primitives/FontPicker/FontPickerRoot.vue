@@ -29,7 +29,7 @@ const {
   localFontAccess,
   ui,
   emptySearchText = 'No fonts found',
-  emptyFontsText = 'No local fonts available.',
+  emptyFontsText = 'No local fonts found.',
   emptyFontsHint,
   refreshKey
 } = defineProps<{

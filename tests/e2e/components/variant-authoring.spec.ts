@@ -159,7 +159,7 @@ test('adds a variant to a standalone component the way Figma does', async ({ pag
   await values.getByRole('textbox', { name: 'Add value' }).fill('Hover')
   await values.getByRole('textbox', { name: 'Add value' }).press('Enter')
   await values.getByRole('button', { name: 'Remove Variant2' }).click()
-  await values.getByRole('combobox', { name: /Move variants with Variant2/ }).click()
+  await values.getByRole('combobox', { name: /Variants with Variant2 move to/ }).click()
   await page.getByRole('option', { name: 'Hover', exact: true }).click()
   await expect
     .poll(() => variantNames(page, chipId))
