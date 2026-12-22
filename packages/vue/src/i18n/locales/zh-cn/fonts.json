@@ -63,6 +63,8 @@
   "missingFontTitle": "有 1 个字体未随此文档保存",
   "missingFontsTitle": "有 {count} 个字体未随此文档保存",
   "missingFontsDescription": "添加后，无论离线还是团队成员打开，设计都会完全按预期显示。",
+  "showMissingFonts": "显示字体",
+  "hideMissingFonts": "隐藏字体",
   "addMissingFont": "添加字体",
   "addMissingFonts": "添加字体",
   "addingFonts": "正在添加字体…",
