@@ -99,6 +99,19 @@ describe('HTMLSource', () => {
     )
   })
 
+  test('tells what an element and all in it are', () => {
+    const source = read('<table><tr><td title="a &amp; b">1</td></table>')
+    const table = source.outline().find((node) => source.element(node.id)?.name === 'table')
+    if (!table) throw new Error('No table')
+    const nodes = source.elements(table.id)
+    expect(nodes.map((node) => node.name ?? node.text)).toEqual(['table', 'tbody', 'tr', 'td', '1'])
+    expect(nodes.map((node) => node.written)).toEqual([true, false, true, true, true])
+    expect(nodes[3]?.attributes).toEqual({ title: 'a & b' })
+    expect(nodes[4]?.parent).toBe(nodes[3]?.id)
+    expect(source.elements(999)).toEqual([])
+    expect(source.element(999)).toBeUndefined()
+  })
+
   test('says why it refuses an edit and stays as it was', () => {
     const source = read(PAGE)
     expect(source.edit({ op: 'remove', id: 999 })).toBe('not-found')

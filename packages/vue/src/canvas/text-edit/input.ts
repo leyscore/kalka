@@ -107,6 +107,17 @@ export function createTextEditInput(options: TextEditInputOptions) {
     return stop
   }
 
+  /** Puts a word in an empty form field or table cell and selects it, to type over. */
+  async function fillEmpty(id: string) {
+    const text = await editor.fillEmptyPageElement(id)
+    if (!text || !editor.state.selectedIds.has(id)) return
+    editor.select([text.id])
+    editor.startTextEditing(text.id)
+    if (editor.state.editingTextId !== text.id) return
+    editor.textCaret?.selectAll()
+    editor.requestRender()
+  }
+
   /** Goes one level into the selected container, as a double-click does in Figma. */
   function openContainer({ id }: SceneNode, cx: number, cy: number) {
     const { graph } = editor
@@ -142,6 +153,10 @@ export function createTextEditInput(options: TextEditInputOptions) {
     const selected = first && !other ? graph.getNode(first) : undefined
     // The first click of this double-click selected an icon: it stays the icon, as in Figma.
     if (selected && readIcon(selected) && !wasSelectedBefore(selected.id)) return
+    if (selected && editor.isEmptyPageElement(selected.id)) {
+      void fillEmpty(selected.id)
+      return
+    }
     if (selected && !selected.locked && graph.isContainer(selected.id)) {
       openContainer(selected, cx, cy)
       return
