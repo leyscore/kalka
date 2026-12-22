@@ -13,15 +13,15 @@ import type { GUID, NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import { prepareFigExport, type FigExportSetup } from '#core/io/formats/fig/export-setup'
+import { FigRecordWriter } from '#core/io/formats/fig/record-writer'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
 import { archiveBaseline, type ArchiveBaseline } from '#core/kiwi/fig/session/archive-changes'
 
 /** Writes the records of these layers, as the patch writes the document's. */
 export type RecordWriter = (
-  graph: SceneGraph,
-  setup: FigExportSetup,
-  records: ReadonlySet<string>
+  writer: FigRecordWriter,
+  layers: ReadonlySet<string>,
+  info: FigArchiveRecordInfo
 ) => NodeChange[] | null
 
 const VARIABLE_TYPES = new Set(['VARIABLE', 'VARIABLE_SET'])
@@ -61,12 +61,7 @@ async function baselineRecords(
   const baseline = archiveBaseline(source)
   if (!baseline) return null
   const graph = archivedGraph(source, baseline)
-  const setup = await prepareFigExport(graph, runtime, {
-    nextLocalId: info.nextLocalId,
-    blobs: Array.from({ length: info.blobCount }, () => new Uint8Array(0)),
-    recordOwners,
-    archiveRecordIds: info.recordIds
-  })
+  const writer = await FigRecordWriter.create(graph, runtime, { info, recordOwners })
   // A layer loaded after an edit has no state before it to compare with, so it is written whole.
   const ids = new Set(
     [...guids].flatMap((guid) => {
@@ -74,7 +69,7 @@ async function baselineRecords(
       return id && graph.hasNode(id) && !baseline.loadedAfterEdits.has(id) ? [id] : []
     })
   )
-  const records = write(graph, setup, ids)
+  const records = write(writer, ids, info)
   if (!records) return null
   return new Map(
     records.flatMap((record) => (record.guid ? [[guidToString(record.guid), record]] : []))

@@ -1,7 +1,7 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import type { Size } from '@kalka/scene-graph/primitives'
 
-import { computeContentBounds } from '#core/io/formats/raster'
+import { drawnArea } from '#core/io/formats/raster/render'
 import { renderNodesToSVG } from '#core/io/formats/svg'
 
 export interface PDFExportOptions {
@@ -15,16 +15,12 @@ interface PrintedPage extends Size {
 
 /** The page that shows the given layers, as large as they are; null when there is none to show. */
 function pageOf(graph: SceneGraph, pageId: string, nodeIds: string[]): PrintedPage | null {
-  const bounds = computeContentBounds(graph, nodeIds)
-  if (!bounds) return null
-  const width = bounds.maxX - bounds.minX
-  const height = bounds.maxY - bounds.minY
-  if (width <= 0 || height <= 0) return null
-  const markup = renderNodesToSVG(graph, pageId, nodeIds, { xmlDeclaration: false })
+  const area = drawnArea(graph, nodeIds)
+  const markup = area && renderNodesToSVG(graph, pageId, nodeIds, { xmlDeclaration: false })
   if (!markup) return null
   const parsed = new DOMParser().parseFromString(markup, 'image/svg+xml')
   if (parsed.querySelector('parsererror')) return null
-  return { drawing: parsed.documentElement, width, height }
+  return { drawing: parsed.documentElement, width: area.width, height: area.height }
 }
 
 /** Prints pages into one file as they come, each drawn before the next; null without a page. */

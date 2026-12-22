@@ -1,89 +1,81 @@
-export * from './contrast'
-export * from './management'
-export { normalizeColor } from './normalize'
-export * from './okhcl'
-
-import { formatHex, formatHex8, formatRgb, converter, differenceEuclidean } from 'culori'
+import { converter, differenceEuclidean, formatHex, formatHex8, formatRgb } from 'culori'
+import { mapValues } from 'es-toolkit/object'
 
 import { BLACK } from '../constants'
 import type { Color } from '../primitives'
 import { parseCSSColor } from './parse'
 
-const toRGB = converter('rgb')
+export * from './contrast'
+export * from './management'
+export { normalizeColor } from './normalize'
+export * from './okhcl'
+export type { RenderColorSpace } from './profile'
 
-/** A CSS color, or null when `input` is not one. */
-export function tryParseColor(input: string): Color | null {
-  const parsed = parseCSSColor(input)
-  if (!parsed) return null
-  const rgb = toRGB(parsed)
-  return {
-    r: rgb.r,
-    g: rgb.g,
-    b: rgb.b,
-    a: parsed.alpha ?? 1
-  }
+const toRGB = converter('rgb')
+/** The distance between two sRGB colors, whose alpha does not count. */
+const distance = differenceEuclidean('rgb')
+
+/** A color as culori takes it, without its alpha unless one is given. */
+function css({ r, g, b }: Color, alpha?: number) {
+  return { mode: 'rgb', r, g, b, alpha } as const
 }
 
-/** A CSS color, or black when `input` is not one. */
+/** Reads any CSS color as sRGB, or gives null for a text that is no color. */
+export function tryParseColor(input: string): Color | null {
+  const color = parseCSSColor(input)
+  if (!color) return null
+  const { r, g, b, alpha = 1 } = toRGB(color)
+  return { r, g, b, a: alpha }
+}
+
+/** Reads any CSS color as sRGB, with black for a text that is no color. */
 export function parseColor(input: string): Color {
   return tryParseColor(input) ?? { ...BLACK }
 }
 
+/** `#RRGGBB`, whatever the alpha. */
 export function colorToHex(color: Color): string {
-  return formatHex({ mode: 'rgb', r: color.r, g: color.g, b: color.b }).toUpperCase()
+  return formatHex(css(color)).toUpperCase()
 }
 
-export function colorToHex8(color: Color, alpha?: number): string {
-  const a = alpha ?? color.a
-  if (a >= 1) return colorToHex(color)
-  return formatHex8({ mode: 'rgb', r: color.r, g: color.g, b: color.b, alpha: a }).toUpperCase()
-}
-
+/** `RRGGBB`, whatever the alpha. */
 export function colorToHexRaw(color: Color): string {
-  return colorToHex(color).slice(1)
+  return colorToHex(color).replace('#', '')
 }
 
-export function colorToRgba255(color: Color) {
-  return {
-    r: Math.round(color.r * 255),
-    g: Math.round(color.g * 255),
-    b: Math.round(color.b * 255),
-    a: color.a
-  }
+/** `#RRGGBBAA`, or `#RRGGBB` when the color is opaque. */
+export function colorToHex8(color: Color, alpha = color.a): string {
+  return alpha >= 1 ? colorToHex(color) : formatHex8(css(color, alpha)).toUpperCase()
+}
+
+/** The color as designers count it: whole channels up to 255, but alpha still up to 1. */
+export function colorToRgba255({ r, g, b, a }: Color): Color {
+  return { ...mapValues({ r, g, b }, (channel) => Math.round(channel * 255)), a }
+}
+
+export function rgba255ToColor(red: number, green: number, blue: number, a = 1): Color {
+  const [r, g, b] = [red, green, blue].map((channel) => channel / 255)
+  return { r, g, b, a }
 }
 
 export function colorToCSS(color: Color): string {
-  return formatRgb({ mode: 'rgb', r: color.r, g: color.g, b: color.b, alpha: color.a })
+  return formatRgb(css(color, color.a))
 }
 
+/** The shortest `rgb()` or `rgba()` for a color, without spaces. */
 export function colorToCSSCompact(color: Color): string {
-  const { r, g, b } = colorToRgba255(color)
-  const a = Number(color.a.toFixed(3))
-  if (a >= 1) return `rgb(${r},${g},${b})`
-  return `rgba(${r},${g},${b},${a})`
+  const { r, g, b, a } = colorToRgba255(color)
+  const alpha = Number(a.toFixed(3))
+  return alpha >= 1 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${alpha})`
 }
 
-export function rgba255ToColor(r: number, g: number, b: number, a = 1): Color {
-  return { r: r / 255, g: g / 255, b: b / 255, a }
+/** A visible solid paint, as opaque as its color. */
+export function colorToFill(source: string | Color) {
+  const { r, g, b, a } = typeof source === 'string' ? parseColor(source) : source
+  return { type: 'SOLID' as const, color: { r, g, b, a }, opacity: a, visible: true }
 }
 
-export function colorToFill(color: string | Color) {
-  const rgba = typeof color === 'string' ? parseColor(color) : color
-  return {
-    type: 'SOLID' as const,
-    color: { r: rgba.r, g: rgba.g, b: rgba.b, a: rgba.a },
-    opacity: rgba.a,
-    visible: true
-  }
-}
-
-const euclideanRGB255 = differenceEuclidean('rgb')
-
-export function colorDistance(c1: Color, c2: Color): number {
-  return (
-    euclideanRGB255(
-      { mode: 'rgb', r: c1.r, g: c1.g, b: c1.b },
-      { mode: 'rgb', r: c2.r, g: c2.g, b: c2.b }
-    ) * 255
-  )
+/** How far apart two colors are in sRGB, where each channel spans 255. */
+export function colorDistance(first: Color, second: Color): number {
+  return distance(css(first), css(second)) * 255
 }
