@@ -1,55 +1,38 @@
+import type { AttributesOf } from '../catalog'
 import { diagnosticErrorDetails } from '../error'
-import { recordDiagnostic } from '../recorder'
+import { recordDiagnostic } from '../record'
 
-/** Where an uncaught failure surfaced: the window, an unhandled rejection, or a Vue component. */
-export type RuntimeErrorSource = 'window' | 'rejection' | 'vue'
+/** Where an error nobody caught surfaced: the window, a promise, or a Vue component. */
+export type RuntimeErrorSource = AttributesOf<'runtime.error'>['source']
 
 /**
- * A render loop can throw every frame, sometimes alternating between errors; one record per
- * distinct error per window is enough. Keys are kept in insertion order, oldest first.
+ * A render loop can fail at every frame, and take turns between two errors: each is written down
+ * once per spell, and only so many are told apart.
  */
-const REPEAT_WINDOW_MS = 2000
-const MAX_TRACKED_ERRORS = 50
-const recentErrors = new Map<string, number>()
+const SPELL_MS = 2000
+const MOST_TOLD_APART = 50
+/** When each error was last written down, the oldest first. */
+const written = new Map<string, number>()
 
-/** Whether `key` was recorded within the window; remembers it as recorded now if not. */
-function isRepeat(key: string, now: number): boolean {
-  for (const [recentKey, at] of recentErrors) {
-    if (now - at < REPEAT_WINDOW_MS) break
-    recentErrors.delete(recentKey)
+function isNews(error: string): boolean {
+  const now = Date.now()
+  for (const [older, at] of written) {
+    if (now - at >= SPELL_MS) written.delete(older)
   }
-  if (recentErrors.has(key)) return true
-  recentErrors.set(key, now)
-  if (recentErrors.size > MAX_TRACKED_ERRORS) {
-    const [oldest] = recentErrors.keys()
-    recentErrors.delete(oldest)
-  }
-  return false
+  if (written.has(error)) return false
+  const [oldest] = written.keys()
+  if (written.size >= MOST_TOLD_APART) written.delete(oldest)
+  written.set(error, now)
+  return true
 }
 
-/**
- * Record an uncaught error with its scrubbed message and stack. `info` is Vue's hint about
- * where a component error happened, such as `render function` or `watcher callback`.
- */
+/** `info` is Vue's hint of where a component failed, such as `render function`. */
 export function recordRuntimeError(
   error: unknown,
   source: RuntimeErrorSource,
-  info?: string
+  info: string | null = null
 ): void {
-  const details = diagnosticErrorDetails(error)
-  const key = `${source}\n${details.errorName}\n${details.message ?? ''}\n${details.stack ?? ''}`
-  if (isRepeat(key, Date.now())) return
-  recordDiagnostic({
-    category: 'runtime',
-    level: 'error',
-    name: 'runtime.error',
-    attributes: {
-      source,
-      errorName: details.errorName,
-      errorCode: details.errorCode,
-      message: details.message,
-      stack: details.stack,
-      info: info ?? null
-    }
-  })
+  const { retryable: _, ...details } = diagnosticErrorDetails(error)
+  if (!isNews(JSON.stringify([source, details]))) return
+  recordDiagnostic('runtime.error', { source, ...details, info })
 }

@@ -1,4 +1,4 @@
-import { degToRad, Extent, radToDeg } from './geometry'
+import { degToRad, Extent, radToDeg, turningPoint } from './geometry'
 import type { SceneGraph, SceneNode } from './index'
 import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
@@ -10,11 +10,6 @@ const ORIGIN: Vector = { x: 0, y: 0 }
 
 function parentOf(node: SceneNode, graph: LayerReader): SceneNode | undefined {
   return node.parentId ? graph.getNode(node.parentId) : undefined
-}
-
-/** The point a layer turns about, in its own axes: a line's start, any other layer's center. */
-export function getNodeRotationOrigin(node: SceneNode): Vector {
-  return node.type === 'LINE' ? { ...ORIGIN } : { x: node.width / 2, y: node.height / 2 }
 }
 
 /**
@@ -30,7 +25,7 @@ export function getNodeLocalMatrix(node: SceneNode, position: Vector = node): Ma
   const y = flipY ? position.y + height : position.y
   if (!rotation) return [mirrorX, 0, x, 0, mirrorY, y, 0, 0, 1]
 
-  const pivot = getNodeRotationOrigin(node)
+  const pivot = turningPoint(node)
   const [xx, yx, dx, xy, yy, dy] = Matrix.rotated(degToRad(rotation), pivot.x, pivot.y)
   return [
     mirrorX * xx,

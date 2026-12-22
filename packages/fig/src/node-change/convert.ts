@@ -262,7 +262,7 @@ export function convertFigmaTransformProps(
 
     // Scene nodes apply their reflection and rotation around the center. Decompose the Figma
     // matrix into that same linear transform, then recover the node translation so recomposing
-    // it produces the original matrix. Reflected rotations need their angle read from the
+    // it produces the original matrix. A line rotates around where it starts instead. Reflected rotations need their angle read from the
     // second row; treating them as ordinary rotations reverses connector instances by 180°.
     const radians = (rotation * Math.PI) / 180
     const cos = Math.cos(radians)
@@ -273,8 +273,13 @@ export function convertFigmaTransformProps(
     const m01 = flipX ? sin : -sin
     const m10 = sin
     const m11 = cos
-    x = t.m02 - centerX + m00 * centerX + m01 * centerY
-    y = t.m12 - centerY + m10 * centerX + m11 * centerY
+    if (nc.type === 'LINE') {
+      x = t.m02 - (flipX ? width : 0)
+      y = t.m12
+    } else {
+      x = t.m02 - centerX + m00 * centerX + m01 * centerY
+      y = t.m12 - centerY + m10 * centerX + m11 * centerY
+    }
   }
 
   return { x, y, width, height, rotation, flipX, flipY: false }
@@ -324,14 +329,20 @@ function laidOutWithLineHeight(nc: NodeChange, lineHeight: number): boolean {
  * A percentage, Figma's Auto (100%) included, is of the font's own line height, which the saved
  * lines report already applied; Figma spaces the lines that far apart rounded to whole pixels, so
  * a 12.5px face 1.3 em tall sets lines 16px apart, not 16.25.
+ *
+ * A text Kalka marked keeps what it sets, Auto included: its saved lines are as tall as their
+ * tallest character, which is not the line height of a text of several sizes.
  */
 function importedTextLineHeight(nc: NodeChange): number | null {
+  const { value, units } = nc.lineHeight ?? { value: 100, units: 'PERCENT' }
+  const declared =
+    units === 'PERCENT' && value === 100 ? null : convertLineHeight(nc.lineHeight, nc.fontSize)
+  if (readNodeChangePluginData(nc, KALKA_PLUGIN_DATA.lineHeight)) return declared
   const derivedLineHeight = savedTextLayout(nc)?.baselines?.[0]?.lineHeight
   // Seen on text in a box; text set on a path keeps the height its line reports.
-  const fontRelative = nc.type === 'TEXT' && (nc.lineHeight?.units ?? 'PERCENT') === 'PERCENT'
+  const fontRelative = nc.type === 'TEXT' && units === 'PERCENT'
   if (fontRelative && derivedLineHeight !== undefined && Number.isFinite(derivedLineHeight))
     return Math.round(derivedLineHeight)
-  const declared = convertLineHeight(nc.lineHeight, nc.fontSize)
   if (declared !== null && laidOutWithLineHeight(nc, declared)) return declared
   if (derivedLineHeight !== undefined && Number.isFinite(derivedLineHeight))
     return derivedLineHeight

@@ -1,17 +1,8 @@
-import { computed, shallowRef, type ComputedRef } from 'vue'
+import { computed } from 'vue'
 
 import { appPreferences, updateRecoveryEnabled } from '@/app/settings/preferences/store'
 
-const runtimeOverride = shallowRef<boolean | null>(null)
+/** Whether recovery keeps snapshots of unsaved documents. */
+export const recoveryEnabled = computed<boolean>(() => appPreferences.value.recovery.enabled)
 
-export const recoveryEnabled: ComputedRef<boolean> = computed(
-  () => runtimeOverride.value ?? appPreferences.value.recovery.enabled
-)
-
-export function setRecoveryEnabled(enabled: boolean): void {
-  updateRecoveryEnabled(enabled)
-}
-
-export function setRecoveryRuntimeOverride(enabled: boolean | null): void {
-  runtimeOverride.value = enabled
-}
+export const setRecoveryEnabled: (enabled: boolean) => void = updateRecoveryEnabled

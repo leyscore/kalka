@@ -13,8 +13,10 @@ import {
   signInMCPConnection,
   type SignInEnvironment
 } from '@/app/integrations/mcp/oauth'
-import { mcpCredentialRef, replaceMCPConnectionSettings } from '@/app/integrations/mcp/store'
+import { mcpCredentialRef } from '@/app/integrations/mcp/secrets'
 import type { MCPConnection } from '@/app/integrations/mcp/types'
+
+import { setMCPConnections } from '#tests/helpers/mcp/connections'
 
 const ACCESS_TOKEN = 'access-1'
 let base = ''
@@ -138,7 +140,7 @@ describe('signing in to an MCP server', () => {
       transport: { type: 'streamable-http', url: `${base}/mcp` },
       authentication: { type: 'oauth', credentialRef: mcpCredentialRef('mcp-tickets', 'oauth') }
     } satisfies MCPConnection
-    replaceMCPConnectionSettings({ version: 1, connections: [connection] })
+    setMCPConnections(connection)
 
     expect(await isSignedIn(connection)).toBe(false)
     await signInMCPConnection(connection, localSignIn)
@@ -156,6 +158,6 @@ describe('signing in to an MCP server', () => {
     )
     expect(output).toEqual({ text: 'KAL-1 Hero section' })
     await external.close()
-    replaceMCPConnectionSettings({ version: 1, connections: [] })
+    setMCPConnections()
   })
 })
