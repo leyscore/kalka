@@ -7,7 +7,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        include:
+          - { os: macos-15-intel, zip: Kalka-0.2.2-mac.zip }
+          - { os: macos-26, zip: Kalka-0.2.2-arm64-mac.zip }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -15,7 +17,8 @@ jobs:
         with:
           persist-credentials: false
       - run: npm install --no-save --no-package-lock playwright-core@1
-      - run: curl -fsSL -o kalka.zip https://github.com/leyscore/kalka/releases/download/v0.2.2/Kalka-0.2.2-arm64-mac.zip
+      - run: curl -fsSL -o kalka.zip https://github.com/leyscore/kalka/releases/download/v0.2.2/${{ matrix.zip }}
+      - run: stat -f '%d %N' / /Applications "$TMPDIR" ~/Library/Caches
       - run: node check.mjs applications
         if: always()
       - run: node check.mjs applications-refused
