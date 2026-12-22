@@ -143,7 +143,7 @@ const lines = computed<Line[]>(() => {
   return stories[view.value].flatMap(([moment, line]) => (time.value >= moment ? [line] : []))
 })
 
-const field = useTemplateRef<InstanceType<typeof ChatComposer>>('field')
+const field = useTemplateRef('field')
 /** The words the story dictates, which leave the field to the person's own. */
 const heard = computed(() => {
   if (!reached('voice', HEARD) || time.value >= sent.value || field.value?.draft()) return null

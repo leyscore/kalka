@@ -133,7 +133,7 @@ export const welcomeSite = tv({
     photos: 'group/photos flex gap-3 px-7 pb-7',
     photo:
       'flex h-[190px] min-w-0 flex-1 items-end justify-center overflow-hidden transition-[flex-grow,height] duration-[900ms] ease-[cubic-bezier(0.65,0,0.35,1)] group-data-[enlarged=true]/photos:h-[250px] data-[photo=chair]:bg-[#E4D3B8] data-[photo=chair]:text-[#A87B45] data-[photo=shelf]:bg-[#8B9B7E] data-[photo=shelf]:text-[#4C5B42] data-[photo=table]:grow-[2] data-[photo=table]:bg-[#C79A62] data-[photo=table]:text-[#6E4A22] group-data-[enlarged=true]/photos:data-[photo=table]:grow-[5] motion-reduce:transition-none',
-    piece: 'h-4/5 w-full fill-current',
+    piece: 'h-4/5 w-full bg-current mask-(--piece) mask-contain mask-bottom mask-no-repeat',
     band: 'min-h-[620px] bg-[#EFE9DC] px-7 py-9',
     note: 'max-w-[420px] font-display text-[22px] leading-snug font-medium tracking-[-0.015em]'
   }
