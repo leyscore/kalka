@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
 
-import type { MenuEntry, Tool } from '@kalka/vue'
-import { shortcutPlatform, useI18n, useShortcutsMessages } from '@kalka/vue'
+import type { MenuEntry } from '@kalka/vue'
+import { shortcutPlatform, useShortcutsMessages } from '@kalka/vue'
 
 import {
   buildShortcutCatalog,
@@ -13,49 +13,31 @@ import {
 import { usedShortcuts } from '@/app/shell/keyboard/help'
 import { editorShortcutDefinitions } from '@/app/shell/keyboard/registry'
 import { useAppMenu } from '@/app/shell/menu/app-menu'
+import { useToolNames } from '@/components/Toolbar/tools'
 import AppInput from '@/components/ui/input/AppInput.vue'
 
 /** What the editor really binds, by family, with a filter: in its dialog and in Settings. */
 const messages = useShortcutsMessages()
-const { tools } = useI18n()
+const toolNames = useToolNames()
 const { topMenus } = useAppMenu()
 const query = ref('')
 
 const { entries } = buildShortcutCatalog(editorShortcutDefinitions(), shortcutPlatform())
 
-const CATEGORY_LABELS: Record<ShortcutCategory, () => string> = {
-  tools: () => messages.value.categoryTools,
-  view: () => messages.value.categoryView,
-  zoom: () => messages.value.categoryZoom,
-  text: () => messages.value.categoryText,
-  shape: () => messages.value.categoryShape,
-  selection: () => messages.value.categorySelection,
-  edit: () => messages.value.categoryEdit,
-  transform: () => messages.value.categoryTransform,
-  arrange: () => messages.value.categoryArrange,
-  components: () => messages.value.categoryComponents,
-  file: () => messages.value.categoryFile,
-  ai: () => messages.value.categoryAI
-}
-
-const TOOL_LABELS: Record<Tool, () => string> = {
-  SELECT: () => tools.value.move,
-  FRAME: () => tools.value.frame,
-  SECTION: () => tools.value.section,
-  RECTANGLE: () => tools.value.rectangle,
-  ELLIPSE: () => tools.value.ellipse,
-  LINE: () => tools.value.line,
-  ARROW: () => tools.value.arrow,
-  POLYGON: () => tools.value.polygon,
-  STAR: () => tools.value.star,
-  PEN: () => tools.value.pen,
-  PENCIL: () => tools.value.pencil,
-  SCALE: () => tools.value.scale,
-  SHAPE_BUILDER: () => tools.value.shapeBuilder,
-  VARIABLE_WIDTH: () => tools.value.variableWidth,
-  TEXT: () => tools.value.text,
-  HAND: () => tools.value.hand
-}
+const CATEGORY_LABELS = {
+  tools: 'categoryTools',
+  view: 'categoryView',
+  zoom: 'categoryZoom',
+  text: 'categoryText',
+  shape: 'categoryShape',
+  selection: 'categorySelection',
+  edit: 'categoryEdit',
+  transform: 'categoryTransform',
+  arrange: 'categoryArrange',
+  components: 'categoryComponents',
+  file: 'categoryFile',
+  ai: 'categoryAI'
+} as const satisfies Record<ShortcutCategory, keyof typeof messages.value>
 
 /** The menus' own labels, translated, by item id. */
 const menuLabels = computed(() => {
@@ -73,7 +55,7 @@ const menuLabels = computed(() => {
 
 function label(entry: ShortcutEntry): string {
   const { title } = entry
-  if ('tool' in title) return TOOL_LABELS[title.tool]()
+  if ('tool' in title) return toolNames.value(title.tool)
   if ('label' in title) return messages.value[title.label]
   return menuLabels.value.get(title.menu) ?? title.menu
 }
@@ -84,7 +66,7 @@ const isUsed = (entry: ShortcutEntry) => entry.ids.some((id) => used.value.has(i
 const sections = computed(() => {
   const search = query.value.trim().toLocaleLowerCase()
   return SHORTCUT_CATEGORIES.flatMap((category) => {
-    const categoryLabel = CATEGORY_LABELS[category]()
+    const categoryLabel = messages.value[CATEGORY_LABELS[category]]
     const rows = entries
       .filter((entry) => entry.category === category)
       .map((entry) => ({ entry, label: label(entry), used: isUsed(entry) }))
