@@ -1,346 +1,228 @@
 import 'fake-indexeddb/auto'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { createEditorStore } from '@/app/editor/session/create'
-import {
-  addAgent,
-  follow,
-  followedLabel,
-  presenceByPage,
-  presenceOf,
-  renameAgent,
-  setOwnerColor,
-  setPeers
-} from '@/app/presence/registry'
+import { uniqWith } from 'es-toolkit'
+import { isEqual } from 'es-toolkit/predicate'
 
-const stores: ReturnType<typeof createEditorStore>[] = []
-afterEach(() => {
-  for (const store of stores.splice(0)) store.dispose()
-})
+import { addAgent, presenceByPage, renameAgent, setOwnerColor } from '@/app/presence/registry'
+import type { AgentPresence } from '@/app/presence/types'
 
-function setup() {
-  const store = createEditorStore()
-  stores.push(store)
-  return { store, pageId: store.state.currentPageId, other: store.graph.addPage('Other').id }
-}
+import { closeDocuments, openDocument, RED } from '#tests/helpers/collab/around'
 
-const red = { r: 1, g: 0, b: 0, a: 1 }
+afterEach(closeDocuments)
 
-test('draws active agents on their page, in their owner color', () => {
-  const { store, pageId, other } = setup()
-  const here = addAgent(store, 'chat')
-  const there = addAgent(store, 'chat')
-  here.update({ status: 'editing', cursor: { x: 5, y: 6, pageId } })
-  there.update({ status: 'editing', cursor: { x: 1, y: 1, pageId: other } })
-  setOwnerColor(store, red)
-  expect(store.state.presenceCursors).toEqual([
-    {
-      id: `agent:${here.id}`,
-      kind: 'agent',
-      name: here.name,
-      color: red,
-      x: 5,
-      y: 6,
-      selection: undefined,
-      outline: undefined
-    }
-  ])
-})
+const fern: AgentPresence = { id: 'fern', name: 'Fern', kind: 'chat', status: 'editing' }
 
-test('several agents at once each show in their own color, named without their note', () => {
-  const { store, pageId } = setup()
-  setOwnerColor(store, red)
-  const agents = Array.from({ length: 3 }, () => addAgent(store, 'chat'))
-  for (const [index, agent] of agents.entries())
-    agent.update({
-      status: 'editing',
-      note: 'Composing the hero',
-      cursor: { x: index, y: 0, pageId }
-    })
-  const cursors = store.state.presenceCursors
-  expect(cursors.map((cursor) => cursor.name)).toEqual(agents.map((agent) => agent.name))
-  // The first takes its owner's color; the others each take one no one else shows.
-  expect(cursors[0]?.color).toEqual(red)
-  expect(new Set(cursors.map((cursor) => JSON.stringify(cursor.color))).size).toBe(3)
-})
-
-test('hides idle agents and gives each a different callsign, Pebble first', () => {
-  const { store, pageId } = setup()
-  const agents = Array.from({ length: 5 }, () => addAgent(store, 'chat'))
-  expect(agents[0]?.name).toBe('Pebble')
-  expect(new Set(agents.map((agent) => agent.name)).size).toBe(5)
-  agents[0]?.update({ status: 'idle', cursor: { x: 0, y: 0, pageId } })
-  expect(store.state.presenceCursors).toEqual([])
-})
-
-test('draws people and their agents with the person color', () => {
-  const { store, pageId } = setup()
-  setPeers(store, [
-    {
+describe('cursors', () => {
+  test('are those of the page on screen, people first with their color', async () => {
+    const { store, here, there, agent, people } = openDocument()
+    const ours = agent({ x: 5, y: 6, pageId: there })
+    people({
       clientId: 3,
-      name: 'Ana',
-      color: red,
-      cursor: { x: 1, y: 2, pageId },
-      agents: [
-        { id: 'a', name: 'Orbit', kind: 'mcp', status: 'thinking', cursor: { x: 3, y: 4, pageId } }
-      ]
-    }
-  ])
-  expect(
-    store.state.presenceCursors.map(({ kind, name, color }) => ({ kind, name, color }))
-  ).toEqual([
-    { kind: 'person', name: 'Ana', color: red },
-    { kind: 'agent', name: 'Orbit', color: red }
-  ])
-})
-
-test('follows the page on screen', async () => {
-  const { store, other } = setup()
-  addAgent(store, 'chat').update({ status: 'editing', cursor: { x: 1, y: 1, pageId: other } })
-  expect(store.state.presenceCursors).toHaveLength(0)
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
-  await store.switchPage(other)
-  expect(store.state.presenceCursors).toHaveLength(1)
-})
-
-/** In app tests the viewport falls back to 1920 × 1080. */
-function centered(store: ReturnType<typeof createEditorStore>) {
-  const { panX, panY, zoom } = store.state
-  return { x: (960 - panX) / zoom, y: (540 - panY) / zoom }
-}
-
-test('following an agent takes the view to its page and keeps its cursor centered', async () => {
-  const { store, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
-  const agent = addAgent(store, 'chat')
-  agent.update({ status: 'editing', cursor: { x: 300, y: 200, pageId: other } })
-  const switched = new Promise<string>((resolve) => {
-    store.onEditorEvent('page:changed', resolve)
-  })
-  follow(store, { kind: 'agent', agentId: agent.id })
-  expect(await switched).toBe(other)
-  expect(centered(store)).toEqual({ x: 300, y: 200 })
-
-  agent.update({ cursor: { x: 500, y: 100, pageId: other } })
-  expect(centered(store)).toEqual({ x: 500, y: 100 })
-})
-
-test('an idle agent keeps its followers; a departed one releases them', () => {
-  const { store, pageId } = setup()
-  const agent = addAgent(store, 'chat')
-  agent.update({ status: 'editing', cursor: { x: 10, y: 10, pageId } })
-  follow(store, { kind: 'agent', agentId: agent.id })
-  agent.update({ status: 'idle', cursor: undefined })
-  expect(presenceOf(store).following.value).toEqual({ kind: 'agent', agentId: agent.id })
-  agent.remove()
-  expect(presenceOf(store).following.value).toBeNull()
-})
-
-test('following a person matches their zoom, and stops when they leave', () => {
-  const { store, pageId } = setup()
-  const ana = { clientId: 4, name: 'Ana', color: red, agents: [] }
-  setPeers(store, [{ ...ana, cursor: { x: 40, y: 50, pageId, zoom: 2 } }])
-  follow(store, { kind: 'person', clientId: 4 })
-  expect(store.state.zoom).toBe(2)
-  expect(centered(store)).toEqual({ x: 40, y: 50 })
-  setPeers(store, [])
-  expect(presenceOf(store).following.value).toBeNull()
-})
-
-test('switching to another page yourself stops following', async () => {
-  const { store, pageId, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
-  const ana = { clientId: 4, name: 'Ana', color: red, agents: [] }
-  setPeers(store, [{ ...ana, cursor: { x: 40, y: 50, pageId, zoom: 1 } }])
-  follow(store, { kind: 'person', clientId: 4 })
-  expect(followedLabel(store)).toEqual({ kind: 'person', name: 'Ana', color: red, auto: false })
-  await store.switchPage(other)
-  expect(presenceOf(store).following.value).toBeNull()
-})
-
-test('following survives the target moving on while its page switch is in flight', async () => {
-  const { store, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
-  const third = store.graph.addPage('Third').id
-  const agent = addAgent(store, 'chat')
-  agent.update({ status: 'editing', cursor: { x: 10, y: 10, pageId: other } })
-  const reachedThird = new Promise<void>((resolve) => {
-    store.onEditorEvent('page:changed', (id) => {
-      if (id === third) resolve()
+      cursor: { x: 1, y: 2, pageId: here },
+      agents: [{ ...fern, status: 'thinking', cursor: { x: 3, y: 4, pageId: here } }]
     })
+    setOwnerColor(store, { ...RED, g: 1 })
+    expect(store.state.presenceCursors).toMatchObject([
+      { id: 'person:3', kind: 'person', name: 'Ana', color: RED, x: 1, y: 2 },
+      { id: 'agent:fern', kind: 'agent', name: 'Fern', color: RED, x: 3, y: 4 }
+    ])
+    await store.switchPage(there)
+    expect(store.state.presenceCursors).toMatchObject([
+      { id: `agent:${ours.id}`, name: ours.name, color: { ...RED, g: 1 }, x: 5, y: 6 }
+    ])
   })
-  follow(store, { kind: 'agent', agentId: agent.id })
-  // Before the switch to `other` lands, the agent moves to a third page.
-  agent.update({ cursor: { x: 20, y: 20, pageId: third } })
-  await reachedThird
-  expect(presenceOf(store).following.value).toEqual({ kind: 'agent', agentId: agent.id })
-  expect(store.state.currentPageId).toBe(third)
-})
 
-test('switching pages yourself stops following a resting agent too', async () => {
-  const { store, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
-  const agent = addAgent(store, 'chat')
-  follow(store, { kind: 'agent', agentId: agent.id })
-  await store.switchPage(other)
-  expect(presenceOf(store).following.value).toBeNull()
-})
-
-test('waits for a person who has not pointed anywhere yet', () => {
-  const { store, pageId } = setup()
-  const ana = { clientId: 4, name: 'Ana', color: red, agents: [] }
-  setPeers(store, [ana])
-  follow(store, { kind: 'person', clientId: 4 })
-  expect(presenceOf(store).following.value).toEqual({ kind: 'person', clientId: 4 })
-  setPeers(store, [{ ...ana, cursor: { x: 40, y: 50, pageId, zoom: 1 } }])
-  expect(centered(store)).toEqual({ x: 40, y: 50 })
-})
-
-test('zooming yourself stops following', () => {
-  const { store, pageId } = setup()
-  const ana = { clientId: 4, name: 'Ana', color: red, agents: [] }
-  setPeers(store, [{ ...ana, cursor: { x: 40, y: 50, pageId, zoom: 1 } }])
-  follow(store, { kind: 'person', clientId: 4 })
-  setPeers(store, [{ ...ana, cursor: { x: 60, y: 70, pageId, zoom: 1 } }])
-  expect(presenceOf(store).following.value).toEqual({ kind: 'person', clientId: 4 })
-  store.applyZoom(-100, 960, 540)
-  expect(presenceOf(store).following.value).toBeNull()
-})
-
-test('zooming on an agent you follow keeps following; moving the view away stops', () => {
-  const { store, pageId } = setup()
-  const agent = addAgent(store, 'chat')
-  agent.update({ status: 'editing', cursor: { x: 10, y: 10, pageId } })
-  follow(store, { kind: 'agent', agentId: agent.id })
-  store.applyZoom(-100, 960, 540)
-  expect(presenceOf(store).following.value).toEqual({ kind: 'agent', agentId: agent.id })
-  store.pan(120, 0)
-  expect(presenceOf(store).following.value).toBeNull()
-})
-
-test('cursor updates while heading to a page do not restart the switch', async () => {
-  const { store, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
-  const switchPage = spyOn(store, 'switchPage')
-  const agent = addAgent(store, 'chat')
-  agent.update({ status: 'editing', cursor: { x: 10, y: 10, pageId: other } })
-  const arrived = new Promise<void>((resolve) => {
-    store.onEditorEvent('page:changed', () => resolve())
+  test('go where their agent goes, and away when it rests', () => {
+    const { store, agent, goTo, rest } = openDocument()
+    const ours = agent({ x: 5, y: 6 })
+    goTo(ours, { x: 50, y: 60 })
+    expect(store.state.presenceCursors).toMatchObject([{ x: 50, y: 60 }])
+    rest(ours)
+    expect(store.state.presenceCursors).toEqual([])
   })
-  follow(store, { kind: 'agent', agentId: agent.id })
-  for (const x of [20, 30, 40]) agent.update({ cursor: { x, y: 10, pageId: other } })
-  await arrived
-  expect(switchPage).toHaveBeenCalledTimes(1)
-  expect(store.state.currentPageId).toBe(other)
-})
 
-test('zooming while following heads to another page stops following', () => {
-  const { store, other } = setup()
-  const agent = addAgent(store, 'chat')
-  agent.update({ status: 'editing', cursor: { x: 10, y: 10, pageId: other } })
-  follow(store, { kind: 'agent', agentId: agent.id })
-  store.applyZoom(-100, 960, 540)
-  expect(presenceOf(store).following.value).toBeNull()
-})
-
-test('a cursor on a page this document lacks is waited out, not switched to', () => {
-  const { store } = setup()
-  const switchPage = spyOn(store, 'switchPage')
-  const ana = { clientId: 4, name: 'Ana', color: red, agents: [] }
-  setPeers(store, [{ ...ana, cursor: { x: 1, y: 1, pageId: 'missing', zoom: 1 } }])
-  follow(store, { kind: 'person', clientId: 4 })
-  expect(switchPage).not.toHaveBeenCalled()
-  expect(presenceOf(store).following.value).toEqual({ kind: 'person', clientId: 4 })
-})
-
-test('stopping while following heads to another page stays where you are', async () => {
-  const { store, pageId, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
-  const agent = addAgent(store, 'chat')
-  agent.update({ status: 'editing', cursor: { x: 10, y: 10, pageId: other } })
-  follow(store, { kind: 'agent', agentId: agent.id })
-  follow(store, null)
-  await new Promise((resolve) => {
-    setTimeout(resolve, 20)
+  test('say only the name, and tell our agents apart by color once there are several', () => {
+    const { store, agent } = openDocument()
+    setOwnerColor(store, RED)
+    const agents = [agent(), agent(), agent()]
+    agents[1].update({ note: 'Drawing the footer' })
+    const cursors = store.state.presenceCursors
+    expect(cursors.map(({ name }) => name)).toEqual(agents.map(({ name }) => name))
+    const colors = cursors.map(({ color }) => color)
+    expect(colors[0]).toEqual(RED)
+    expect(uniqWith(colors, isEqual)).toHaveLength(3)
   })
-  expect(store.state.currentPageId).toBe(pageId)
 })
 
-test('labels a followed agent with the person who runs it', () => {
-  const { store, pageId } = setup()
-  const fern = { id: 'fern', name: 'Fern', kind: 'chat' as const, status: 'editing' as const }
-  setPeers(store, [
-    { clientId: 4, name: 'Ana', color: red, agents: [{ ...fern, cursor: { x: 1, y: 1, pageId } }] }
+describe('the name of an agent', () => {
+  test('is Pebble for the first, and one of its own for each other', () => {
+    const { agent } = openDocument()
+    const names = Array.from({ length: 5 }, () => agent().name)
+    expect(names[0]).toBe('Pebble')
+    expect(new Set(names).size).toBe(5)
+  })
+
+  test("is not one that someone else's agent has", () => {
+    const { store, people } = openDocument()
+    people({ clientId: 4, agents: [{ ...fern, name: 'Pebble' }] })
+    expect(addAgent(store, 'chat').name).not.toBe('Pebble')
+  })
+
+  test('can be changed for another, but not for none', () => {
+    const { store, agent } = openDocument()
+    const ours = agent()
+    for (const typed of ['  Juniper ', '   ']) renameAgent(store, ours.id, typed)
+    expect(ours.name).toBe('Juniper')
+    expect(store.state.presenceCursors).toMatchObject([{ name: 'Juniper' }])
+  })
+})
+
+test('each page lists who is on it, an agent as soon as it knows its page', () => {
+  const { store, here, there, people } = openDocument()
+  const at = { x: 0, y: 0, pageId: here }
+  people(
+    { clientId: 4, cursor: at },
+    // Two people can have one name, and are still two; an agent at rest is on no page.
+    { clientId: 5, cursor: at, agents: [{ ...fern, status: 'idle', pageId: there }] }
+  )
+  const ours = addAgent(store, 'chat')
+  ours.update({ status: 'thinking', pageId: there })
+  const pages = presenceByPage(store)
+  expect(pages.get(here)?.map(({ id, name }) => [id, name])).toEqual([
+    ['person:4', 'Ana'],
+    ['person:5', 'Ana']
   ])
-  follow(store, { kind: 'agent', agentId: 'fern' })
-  expect(followedLabel(store)).toMatchObject({
-    kind: 'agent',
-    name: 'Fern',
-    owner: 'Ana',
-    color: red
+  expect(pages.get(there)).toMatchObject([
+    { id: `agent:${ours.id}`, kind: 'agent', name: ours.name }
+  ])
+})
+
+describe('following someone', () => {
+  test('puts them in the middle of the view, on their page, wherever they go', async () => {
+    const { there, agent, goTo, followAgent, center, arrival } = openDocument()
+    const ours = agent({ x: 300, y: 200, pageId: there })
+    const arrived = arrival()
+    followAgent(ours)
+    expect(await arrived).toBe(there)
+    expect(center()).toEqual({ x: 300, y: 200 })
+    goTo(ours, { x: 500, y: 100, pageId: there })
+    expect(center()).toEqual({ x: 500, y: 100 })
+  })
+
+  test('shows a person as close as they look, once they point at something', () => {
+    const { store, here, people, followPerson, followed, center, label } = openDocument()
+    people({ clientId: 4 })
+    followPerson(4)
+    expect(followed()).toBe(4)
+    expect(label()).toEqual({ kind: 'person', name: 'Ana', color: RED, auto: false })
+    people({ clientId: 4, cursor: { x: 40, y: 50, pageId: here, zoom: 2 } })
+    expect(store.state.zoom).toBe(2)
+    expect(center()).toEqual({ x: 40, y: 50 })
+  })
+
+  test('says whose agent it is', () => {
+    const { here, people, followAgent, label } = openDocument()
+    people({ clientId: 4, agents: [{ ...fern, cursor: { x: 1, y: 1, pageId: here } }] })
+    followAgent(fern)
+    expect(label()).toMatchObject({ kind: 'agent', name: 'Fern', owner: 'Ana', color: RED })
+  })
+
+  test('lasts while an agent rests, and ends when who is followed leaves', () => {
+    const { agent, rest, people, followAgent, followPerson, followed } = openDocument()
+    const ours = agent()
+    followAgent(ours)
+    rest(ours)
+    expect(followed()).toBe(ours.id)
+    ours.remove()
+    expect(followed()).toBeNull()
+    people({ clientId: 4 })
+    followPerson(4)
+    people()
+    expect(followed()).toBeNull()
   })
 })
 
-test('renames our agents, and their handles report the new name', () => {
-  const { store } = setup()
-  const agent = addAgent(store, 'chat')
-  renameAgent(store, agent.id, '  Juniper  ')
-  expect(agent.name).toBe('Juniper')
-  renameAgent(store, agent.id, '   ')
-  expect(agent.name).toBe('Juniper')
-})
-
-test("lists people and working agents by page, knowing an agent's page before its first edit", () => {
-  const { store, pageId, other } = setup()
-  setPeers(store, [
-    {
-      clientId: 5,
-      name: 'Ana',
-      color: red,
-      cursor: { x: 0, y: 0, pageId },
-      agents: [{ id: 'o', name: 'Orbit', kind: 'mcp', status: 'idle', pageId: other }]
+describe('following ends when the person goes their own way', () => {
+  /** What the person does, and whether they still follow an agent and a person after it. */
+  test.each([
+    ['another page', 'page', false, false],
+    ['closer', 'zoom', true, false],
+    ['elsewhere on the page', 'pan', false, false]
+  ] as const)('looking %s', async (_, does, stillAgent, stillPerson) => {
+    const { store, here, there, agent, people, ...around } = openDocument()
+    const look = async () => {
+      if (does === 'page') await store.switchPage(there)
+      else if (does === 'zoom') store.applyZoom(-100, 960, 540)
+      else store.pan(120, 0)
     }
-  ])
-  const thinking = addAgent(store, 'chat')
-  thinking.update({ status: 'thinking', pageId: other })
-  expect(
-    presenceByPage(store)
-      .get(pageId)
-      ?.map((entry) => entry.name)
-  ).toEqual(['Ana'])
-  expect(presenceByPage(store).get(other)).toEqual([
-    { id: `agent:${thinking.id}`, kind: 'agent', name: thinking.name, color: expect.anything() }
-  ])
+    const ours = agent()
+    around.followAgent(ours)
+    await look()
+    expect(around.followed()).toBe(stillAgent ? ours.id : null)
+
+    await store.switchPage(here)
+    ours.remove()
+    people({ clientId: 4, cursor: { x: 40, y: 50, pageId: here, zoom: 1 } })
+    around.followPerson(4)
+    people({ clientId: 4, cursor: { x: 60, y: 70, pageId: here, zoom: 1 } })
+    expect(around.followed()).toBe(4)
+    await look()
+    expect(around.followed()).toBe(stillPerson ? 4 : null)
+  })
+
+  test('leaving the page of an agent at rest', async () => {
+    const { store, there, agent, rest, followAgent, followed } = openDocument()
+    const ours = agent()
+    rest(ours)
+    followAgent(ours)
+    await store.switchPage(there)
+    expect(followed()).toBeNull()
+  })
 })
 
-test('keeps people with the same name apart on a page', () => {
-  const { store, pageId } = setup()
-  const anonymous = { name: 'Anonymous', color: red, agents: [], cursor: { x: 0, y: 0, pageId } }
-  setPeers(store, [
-    { ...anonymous, clientId: 4 },
-    { ...anonymous, clientId: 5 }
-  ])
-  expect(
-    presenceByPage(store)
-      .get(pageId)
-      ?.map((entry) => entry.id)
-  ).toEqual(['person:4', 'person:5'])
-})
+describe('on the way to the page of who is followed', () => {
+  function onTheWay() {
+    const around = openDocument()
+    const switches = spyOn(around.store, 'switchPage')
+    const arrived = around.arrival(around.there)
+    const ours = around.agent({ pageId: around.there })
+    around.followAgent(ours)
+    return { ...around, ours, arrived, switches }
+  }
 
-test('without animation frames, cursors and following move at once', () => {
-  const { store, pageId } = setup()
-  const agent = addAgent(store, 'chat')
-  agent.update({ status: 'editing', cursor: { x: 5, y: 6, pageId } })
-  agent.update({ status: 'editing', cursor: { x: 50, y: 60, pageId } })
-  expect(store.state.presenceCursors.map(({ x, y }) => ({ x, y }))).toEqual([{ x: 50, y: 60 }])
+  test('the page is asked for once, however much they move on it', async () => {
+    const { store, there, ours, goTo, arrived, switches } = onTheWay()
+    for (const x of [20, 30, 40]) goTo(ours, { x, pageId: there })
+    await arrived
+    expect(store.state.currentPageId).toBe(there)
+    expect(switches.mock.calls).toEqual([[there]])
+  })
 
-  follow(store, { kind: 'agent', agentId: agent.id })
-  expect(centered(store)).toEqual({ x: 50, y: 60 })
-})
+  test('they can go on to a third page, and are still followed', async () => {
+    const { store, ours, goTo, followed, arrival } = onTheWay()
+    const third = store.graph.addPage('Third').id
+    const arrived = arrival(third)
+    goTo(ours, { pageId: third })
+    await arrived
+    expect([store.state.currentPageId, followed()]).toEqual([third, ours.id])
+  })
 
-test('names our agent Pebble only while no collaborator agent goes by it', () => {
-  const { store } = setup()
-  const pebble = { id: 'pebble', name: 'Pebble', kind: 'chat' as const, status: 'editing' as const }
-  setPeers(store, [{ clientId: 4, name: 'Ana', color: red, agents: [pebble] }])
-  expect(addAgent(store, 'chat').name).not.toBe('Pebble')
+  test.each(['stop', 'zoom'] as const)('the person can stay: %s', async (how) => {
+    const { store, here, followed, stopFollowing } = onTheWay()
+    if (how === 'stop') stopFollowing()
+    else store.applyZoom(-100, 960, 540)
+    expect(followed()).toBeNull()
+    for (let turn = 0; turn < 20; turn++) await Bun.sleep(1)
+    expect(store.state.currentPageId).toBe(here)
+  })
+
+  test('a page this document does not have yet is waited for', () => {
+    const { store, people, followPerson, followed } = openDocument()
+    const switches = spyOn(store, 'switchPage')
+    people({ clientId: 4, cursor: { x: 1, y: 1, pageId: 'not-here-yet', zoom: 1 } })
+    followPerson(4)
+    expect(switches).not.toHaveBeenCalled()
+    expect(followed()).toBe(4)
+  })
 })

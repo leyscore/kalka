@@ -1,278 +1,200 @@
 import { describe, expect, test } from 'bun:test'
 
-import { create as createPRNG, oneOf, real53 } from 'lib0/prng'
+import { create, oneOf, real53 } from 'lib0/prng'
 
-import type { ParentEntries } from '@/app/collab/tree/entries'
 import { LayerTree } from '@/app/collab/tree/layer-tree'
 
-const ROOT = 'root'
-const PAGE = 'page'
+/** Every parent each layer was put under, with the counter of the move: `{ a: { page: 0 } }`. */
+type Placements = Record<string, Record<string, number>>
 
-type LayerRecord = { entries: Map<string, number>; orderKey: string | undefined }
-type TreeState = Map<string, LayerRecord>
+const BASE: Placements = { root: {}, page: { root: 0 } }
 
-function seedState(layers: Record<string, string>): TreeState {
-  const state: TreeState = new Map([
-    [ROOT, { entries: new Map(), orderKey: undefined }],
-    [PAGE, { entries: new Map([[ROOT, 0]]), orderKey: '!' }]
-  ])
-  for (const [id, parentId] of Object.entries(layers)) {
-    state.set(id, { entries: new Map([[parentId, 0]]), orderKey: 'O' })
-  }
-  return state
-}
-
-function treeOf(state: TreeState): LayerTree {
-  const tree = new LayerTree({ orphanParentOf: (id) => (id === PAGE ? ROOT : PAGE) })
-  for (const [id, layer] of state) tree.setLayer(id, new Map(layer.entries), layer.orderKey)
+function treeOf(placements: Placements): LayerTree {
+  const tree = new LayerTree({ orphanParentOf: (id) => (id === 'page' ? 'root' : 'page') })
+  for (const [id, parents] of Object.entries({ ...BASE, ...placements }))
+    tree.setLayer(id, new Map(Object.entries(parents)), undefined)
   tree.resolve()
   return tree
 }
 
-function parents(tree: LayerTree, ids: Iterable<string>): Record<string, string | null> {
-  const result: Record<string, string | null> = {}
-  for (const id of ids) result[id] = tree.parentOf(id) ?? null
-  return result
-}
-
-/** Every layer reaches the root without visiting a layer twice. */
-function expectAcyclic(tree: LayerTree, ids: Iterable<string>) {
-  for (const id of ids) {
-    const seen = new Set<string>()
-    for (let current: string | null | undefined = id; current != null;) {
-      expect(seen.has(current)).toBe(false)
-      seen.add(current)
-      current = tree.parentOf(current)
+/** The path of each layer up to the root, which a loop would never reach. */
+function pathsIn(tree: LayerTree, ids: Iterable<string>): Record<string, string> {
+  const pathOf = (id: string): string => {
+    const path = [id]
+    for (let up = tree.parentOf(id); up; up = tree.parentOf(up)) {
+      expect(path).not.toContain(up)
+      path.unshift(up)
     }
-    expect(seen.has(ROOT)).toBe(true)
+    expect(path[0]).toBe('root')
+    return path.slice(1).join('/')
   }
+  return Object.fromEntries(Array.from(ids, (id) => [id, pathOf(id)]))
 }
 
-function move(state: TreeState, id: string, parentId: string, counter: number) {
-  const layer = state.get(id)
-  if (!layer) throw new Error(`no layer ${id}`)
-  layer.entries.set(parentId, counter)
-}
+const RESOLVED: [string, Placements, string[]][] = [
+  ['its newest parent', { a: { page: 0 }, x: { page: 0, a: 1 } }, ['page/a/x']],
+  [
+    'its newest parent, not the last one named',
+    { a: { page: 0 }, x: { a: 1, page: 2 } },
+    ['page/a', 'page/x']
+  ],
+  [
+    'the parent of the higher ID, of two as new as each other',
+    { a: { page: 0 }, b: { page: 0 }, x: { b: 3, a: 3 } },
+    ['page/a', 'page/b/x']
+  ],
+  [
+    'the parent before, once the newest is gone',
+    { a: { page: 0 }, x: { a: 1, gone: 2 } },
+    ['page/a/x']
+  ],
+  ['its page, once all of them are gone', { x: { gone: 1, lost: 2 } }, ['page/x']],
+  [
+    'the parent before, when the newest closes a loop',
+    { a: { page: 0, b: 1 }, b: { page: 0, a: 2 } },
+    ['page/b/a']
+  ],
+  [
+    'where it was, the higher ID of a loop whose moves are as new',
+    { a: { page: 0, b: 1 }, b: { page: 0, a: 1 } },
+    ['page/b/a']
+  ],
+  [
+    'where it was, the last to move of a longer loop',
+    { a: { page: 0, b: 1 }, b: { page: 0, c: 3 }, c: { page: 0, a: 2 } },
+    ['page/b/a/c']
+  ],
+  [
+    'the first parent that closes no loop, past several that do',
+    { f: { page: 0 }, a: { f: 0, x: 1 }, b: { f: 0, x: 2 }, x: { f: 0, a: 3, b: 4 } },
+    ['page/f/x/a', 'page/f/x/b']
+  ]
+]
 
-describe('layer tree resolution', () => {
-  test('a layer sits under its newest parent, ties broken by parent id', () => {
-    const state = seedState({ a: PAGE, b: PAGE, x: PAGE })
-    move(state, 'x', 'a', 3)
-    move(state, 'x', 'b', 3)
-    expect(treeOf(state).parentOf('x')).toBe('b')
-    move(state, 'x', 'a', 4)
-    expect(treeOf(state).parentOf('x')).toBe('a')
+describe('a layer is in', () => {
+  test.each(RESOLVED)('%s', (_, placements, expected) => {
+    const paths = Object.values(pathsIn(treeOf(placements), Object.keys(placements)))
+    // The longest paths say where every layer is.
+    expect(paths.filter((path) => !paths.some((other) => other.startsWith(`${path}/`)))).toEqual(
+      expected
+    )
   })
+})
 
-  test('two layers moved into each other keep the earlier move', () => {
-    const state = seedState({ a: PAGE, b: PAGE })
-    move(state, 'a', 'b', 1)
-    move(state, 'b', 'a', 2)
-    const tree = treeOf(state)
-    expect(parents(tree, ['a', 'b'])).toEqual({ a: 'b', b: PAGE })
-    expect(tree.isDisplaced('b')).toBe(true)
-    expectAcyclic(tree, ['a', 'b'])
-  })
-
-  test('a three-layer loop drops only its latest move', () => {
-    const state = seedState({ a: PAGE, b: PAGE, c: PAGE })
-    move(state, 'a', 'b', 1)
-    move(state, 'b', 'c', 3)
-    move(state, 'c', 'a', 2)
-    const tree = treeOf(state)
-    expect(parents(tree, ['a', 'b', 'c'])).toEqual({ a: 'b', b: PAGE, c: 'a' })
-    expectAcyclic(tree, ['a', 'b', 'c'])
-  })
-
-  test('a loop of equal counters drops the move of the highest layer id', () => {
-    const state = seedState({ a: PAGE, b: PAGE })
-    move(state, 'a', 'b', 1)
-    move(state, 'b', 'a', 1)
-    expect(parents(treeOf(state), ['a', 'b'])).toEqual({ a: 'b', b: PAGE })
-  })
-
-  test('a layer falls back past every entry that closes a loop', () => {
-    const state = seedState({ f: PAGE, a: 'f', b: 'f', x: 'f' })
-    move(state, 'a', 'x', 1)
-    move(state, 'b', 'x', 2)
-    move(state, 'x', 'a', 3)
-    move(state, 'x', 'b', 4)
-    // x's moves into b and then into a each close a loop and are later than the move they meet.
-    const tree = treeOf(state)
-    expect(parents(tree, ['x', 'a', 'b'])).toEqual({ x: 'f', a: 'x', b: 'x' })
-    expectAcyclic(tree, ['x', 'a', 'b', 'f'])
-  })
-
-  test('a layer whose newest parent was deleted falls back to its previous one', () => {
-    const state = seedState({ f: PAGE, g: PAGE, x: PAGE })
-    move(state, 'x', 'f', 1)
-    move(state, 'x', 'g', 2)
-    const tree = treeOf(state)
-    expect(tree.parentOf('x')).toBe('g')
-    tree.deleteLayer('g')
-    expect(tree.resolve()).toEqual([{ layerId: 'x', from: 'g', to: 'f' }])
+describe('a layer that is not where it was last put', () => {
+  test('is known, and goes back there when it can', () => {
+    const tree = treeOf({ a: { page: 0 }, x: { page: 0, a: 1, b: 2 } })
+    expect([tree.parentOf('x'), tree.isDisplaced('x')]).toEqual(['a', true])
+    tree.setLayer('b', new Map([['page', 3]]), undefined)
+    expect(tree.resolve()).toContainEqual({ layerId: 'x', from: 'a', to: 'b' })
+    expect(tree.isDisplaced('x')).toBe(false)
+    tree.deleteLayer('b')
+    expect(tree.resolve()).toEqual([{ layerId: 'x', from: 'b', to: 'a' }])
     expect(tree.isDisplaced('x')).toBe(true)
   })
 
-  test('a layer with no remaining parent goes to its page', () => {
-    const state = seedState({ f: PAGE, x: 'f' })
-    const tree = treeOf(state)
-    tree.deleteLayer('f')
-    tree.resolve()
-    expect(tree.parentOf('x')).toBe(PAGE)
-  })
-
-  test('a displaced layer returns when its newest parent comes back', () => {
-    const state = seedState({ f: PAGE, x: 'f' })
-    move(state, 'x', 'g', 1)
-    const tree = treeOf(state)
-    expect(tree.parentOf('x')).toBe('f')
-    tree.setLayer('g', new Map([[PAGE, 2]]), 'a')
-    tree.resolve()
-    expect(tree.parentOf('x')).toBe('g')
-    expect(tree.isDisplaced('x')).toBe(false)
-  })
-
-  test('siblings sort by order key, then by id', () => {
-    const tree = new LayerTree({ orphanParentOf: () => PAGE })
-    tree.setLayer(ROOT, new Map(), undefined)
-    tree.setLayer(PAGE, new Map([[ROOT, 0]]), '!')
-    tree.setLayer('c', new Map([[PAGE, 0]]), 'a')
-    tree.setLayer('b', new Map([[PAGE, 0]]), 'b')
-    tree.setLayer('a', new Map([[PAGE, 0]]), 'b')
-    tree.resolve()
-    expect(tree.childrenOf(PAGE)).toEqual(['c', 'a', 'b'])
-  })
-
-  test('reports the displaced layers on a move path so the move can keep them', () => {
-    const state = seedState({ a: PAGE, b: PAGE })
-    move(state, 'a', 'b', 1)
-    move(state, 'b', 'a', 2)
-    const tree = treeOf(state)
-    expect(tree.displacedAncestors(['a'])).toEqual(['b'])
-    expect(tree.displacedAncestors([PAGE])).toEqual([])
+  test('is given to a move that passes by it, which has to keep it there', () => {
+    const tree = treeOf({ a: { page: 0, b: 1 }, b: { page: 0, a: 2 }, c: { a: 0 }, d: { page: 0 } })
+    expect(tree.displacedAncestors(['c'])).toEqual(['b'])
+    expect(tree.displacedAncestors(['d', 'page', null])).toEqual([])
   })
 })
 
-interface SimPeer {
-  state: TreeState
-  deleted: Set<string>
-  tree: LayerTree
-  clock: number
-}
+test('layers beside each other are in the order of their keys, then of their IDs', () => {
+  const tree = treeOf({})
+  const keys = { d: 'a', c: 'b', b: 'b', a: undefined }
+  for (const [id, key] of Object.entries(keys)) tree.setLayer(id, new Map([['page', 0]]), key)
+  tree.resolve()
+  expect(tree.childrenOf('page')).toEqual(['a', 'd', 'b', 'c'])
+  tree.setOrderKey('b', 'c')
+  expect(tree.childrenOf('page')).toEqual(['a', 'd', 'c', 'b'])
+})
 
-function createPeer(state: TreeState): SimPeer {
-  return { state: cloneState(state), deleted: new Set(), tree: treeOf(state), clock: 0 }
-}
+/** One of several people who move the same layers, and hear of the others' moves later. */
+class Person {
+  readonly deleted = new Set<string>()
+  private readonly tree: LayerTree
 
-function cloneState(state: TreeState): TreeState {
-  return new Map(
-    [...state].map(([id, layer]) => [
-      id,
-      { entries: new Map(layer.entries), orderKey: layer.orderKey }
-    ])
-  )
-}
-
-function isUnder(tree: LayerTree, id: string, ancestorId: string): boolean {
-  const seen = new Set<string>()
-  for (let current: string | null | undefined = id; current != null;) {
-    if (current === ancestorId) return true
-    if (seen.has(current)) return false
-    seen.add(current)
-    current = tree.parentOf(current)
+  constructor(private readonly placements: Placements) {
+    this.tree = treeOf(placements)
   }
-  return false
+
+  get layers(): string[] {
+    return Object.keys(this.placements).filter((id) => !this.deleted.has(id))
+  }
+  get paths() {
+    return pathsIn(this.tree, this.layers)
+  }
+  /** The tree of someone who opens the document now. */
+  get pathsAfresh() {
+    const kept = this.layers.map((id) => [id, this.placements[id]])
+    return pathsIn(treeOf(Object.fromEntries(kept)), this.layers)
+  }
+
+  /** Moves a layer as the app does: those displaced on the way are pinned where they are. */
+  move(id: string, parent: string) {
+    const counter = this.tree.maxCounter + 1
+    const pinned = this.tree.displacedAncestors([this.tree.parentOf(id), parent])
+    const moves = [...pinned.map((other) => [other, this.tree.parentOf(other) ?? '']), [id, parent]]
+    for (const [layer, target] of moves) {
+      this.placements[layer] = { ...this.placements[layer], [target]: counter }
+      this.tree.placeLocally(layer, target, counter)
+    }
+  }
+
+  delete(id: string) {
+    for (const child of this.tree.childrenOf(id)) this.delete(child)
+    this.deleted.add(id)
+    this.tree.deleteLayer(id)
+    this.tree.resolve()
+  }
+
+  hear({ placements, deleted }: Person) {
+    for (const id of deleted) {
+      this.deleted.add(id)
+      this.tree.deleteLayer(id)
+    }
+    for (const id of this.layers) {
+      const known = this.placements[id]
+      const news = Object.entries(placements[id]).filter(
+        ([parent, at]) => at > (known[parent] ?? -1)
+      )
+      if (news.length === 0) continue
+      this.placements[id] = { ...known, ...Object.fromEntries(news) }
+      this.tree.setLayer(id, new Map(Object.entries(this.placements[id])), undefined)
+    }
+    this.tree.resolve()
+  }
 }
 
-/** A local move as the app makes one: newest counter, and displaced ancestors re-recorded. */
-function moveOnPeer(peer: SimPeer, id: string, parentId: string) {
-  const counter = Math.max(peer.clock, peer.tree.maxCounter) + 1
-  peer.clock = counter
-  const keep = peer.tree.displacedAncestors([peer.tree.parentOf(id), parentId])
-  for (const keptId of keep) {
-    const keptParent = peer.tree.parentOf(keptId)
-    if (keptParent == null) continue
-    move(peer.state, keptId, keptParent, counter)
-    peer.tree.placeLocally(keptId, keptParent, counter)
-  }
-  move(peer.state, id, parentId, counter)
-  peer.tree.placeLocally(id, parentId, counter)
-}
+test.each(Array.from({ length: 20 }, (_, index) => index + 1))(
+  'three who move layers at random without hearing each other have one tree in the end (%d)',
+  (seed) => {
+    const random = create(seed)
+    const start: Placements = {}
+    for (let index = 0; index < 10; index++)
+      start[`n${index}`] = { [oneOf(random, ['page', ...Object.keys(start)])]: 0 }
+    const people = [1, 2, 3].map(() => new Person(structuredClone(start)))
 
-function deleteOnPeer(peer: SimPeer, id: string) {
-  const subtree = [id]
-  // Iterating an array visits the elements pushed onto it during the loop.
-  for (const current of subtree) subtree.push(...peer.tree.childrenOf(current))
-  for (const removed of subtree) {
-    peer.state.delete(removed)
-    peer.deleted.add(removed)
-    peer.tree.deleteLayer(removed)
-  }
-  peer.tree.resolve()
-}
-
-/** Delivers `from`'s state to `to`: deletions win, and each entry keeps its highest counter. */
-function deliver(from: SimPeer, to: SimPeer) {
-  for (const id of from.deleted) {
-    if (to.deleted.has(id)) continue
-    to.deleted.add(id)
-    to.state.delete(id)
-    to.tree.deleteLayer(id)
-  }
-  for (const [id, layer] of from.state) {
-    if (to.deleted.has(id)) continue
-    const target = to.state.get(id)
-    if (!target) continue
-    let changed = false
-    for (const [parentId, counter] of layer.entries) {
-      if ((target.entries.get(parentId) ?? -1) < counter) {
-        target.entries.set(parentId, counter)
-        changed = true
+    for (let round = 0; round < 8; round++) {
+      for (let step = 0; step < 12; step++) {
+        const person = oneOf(random, people)
+        const { layers, paths } = person
+        if (layers.length === 0) continue
+        const id = oneOf(random, layers)
+        if (real53(random) < 0.06) person.delete(id)
+        else {
+          const outside = layers.filter((other) => !paths[other].split('/').includes(id))
+          person.move(id, oneOf(random, ['page', ...outside]))
+        }
+      }
+      for (const person of people) for (const other of people) person.hear(other)
+      for (const person of people) for (const other of people) person.hear(other)
+      const [{ paths }] = people
+      for (const person of people) {
+        expect(person.paths).toEqual(paths)
+        expect(person.pathsAfresh).toEqual(paths)
       }
     }
-    if (changed) to.tree.setLayer(id, new Map(target.entries) as ParentEntries, target.orderKey)
   }
-  to.tree.resolve()
-}
-
-describe('layer tree convergence', () => {
-  for (const seed of Array.from({ length: 20 }, (_, index) => index + 1)) {
-    test(`random concurrent moves and deletes converge (seed ${seed})`, () => {
-      const random = createPRNG(seed)
-      const pick = <T>(items: readonly T[]): T => oneOf(random, items.slice())
-      const layout: Record<string, string> = {}
-      const ids = Array.from({ length: 10 }, (_, index) => `n${index}`)
-      for (const [index, id] of ids.entries()) {
-        layout[id] = index < 3 ? PAGE : pick(ids.slice(0, index))
-      }
-      const initial = seedState(layout)
-      const peers = [createPeer(initial), createPeer(initial), createPeer(initial)]
-
-      for (let round = 0; round < 8; round++) {
-        for (let step = 0; step < 12; step++) {
-          const peer = pick(peers)
-          const alive = ids.filter((id) => peer.tree.has(id))
-          if (alive.length === 0) continue
-          const id = pick(alive)
-          if (real53(random) < 0.06) {
-            deleteOnPeer(peer, id)
-            continue
-          }
-          const targets = [PAGE, ...alive].filter((target) => !isUnder(peer.tree, target, id))
-          moveOnPeer(peer, id, pick(targets))
-        }
-        for (const from of peers) for (const to of peers) if (from !== to) deliver(from, to)
-
-        const reference = peers[0]
-        const alive = ids.filter((id) => reference.tree.has(id))
-        expectAcyclic(reference.tree, alive)
-        const fresh = treeOf(reference.state)
-        expect(parents(fresh, alive)).toEqual(parents(reference.tree, alive))
-        for (const peer of peers.slice(1)) {
-          expect(parents(peer.tree, alive)).toEqual(parents(reference.tree, alive))
-        }
-      }
-    })
-  }
-})
+)

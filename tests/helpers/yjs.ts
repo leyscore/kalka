@@ -1,17 +1,14 @@
-import * as Y from 'yjs'
+import { applyUpdate, encodeStateAsUpdate, type Doc } from 'yjs'
 
-export function connectYDocs(left: Y.Doc, right: Y.Doc): () => void {
-  const syncLeftToRight = (update: Uint8Array) => Y.applyUpdate(right, update)
-  const syncRightToLeft = (update: Uint8Array) => Y.applyUpdate(left, update)
-
-  left.on('update', syncLeftToRight)
-  right.on('update', syncRightToLeft)
-
-  Y.applyUpdate(right, Y.encodeStateAsUpdate(left))
-  Y.applyUpdate(left, Y.encodeStateAsUpdate(right))
-
+/** Keeps two shared documents alike, from now until the function it gives back is called. */
+export function connectYDocs(left: Doc, right: Doc): () => void {
+  const wires = [
+    { from: left, to: right },
+    { from: right, to: left }
+  ].map(({ from, to }) => ({ from, to, send: (update: Uint8Array) => applyUpdate(to, update) }))
+  for (const { from, send } of wires) from.on('update', send)
+  for (const { from, send } of wires) send(encodeStateAsUpdate(from))
   return () => {
-    left.off('update', syncLeftToRight)
-    right.off('update', syncRightToLeft)
+    for (const { from, send } of wires) from.off('update', send)
   }
 }

@@ -31,20 +31,25 @@ export function createDocumentIOActions(
 ) {
   void prefetchFigmaSchema()
 
-  const watcher = createPlaceWatcher(
-    createOutsideChangeHandler({
-      hasUnsavedChanges: () => saving.hasUnsavedChanges(),
-      reload: () => void reloadFromDisk(),
-      warn(run) {
-        const { fileChangedOutside, reloadFromDisk: label } = notificationMessages.get()
-        toast.warning(fileChangedOutside({ name: state.documentName || 'Untitled' }), {
-          label,
-          run
-        })
-      }
-    })
-  )
-  const { getPlace, ...saving } = createDocumentSaving({ editor, state, watcher })
+  const onChangedOutside = createOutsideChangeHandler({
+    hasUnsavedChanges: () => saving.hasUnsavedChanges(),
+    reload: () => void reloadFromDisk(),
+    warn(run) {
+      holdAutosave()
+      const { fileChangedOutside, reloadFromDisk: label } = notificationMessages.get()
+      toast.warning(fileChangedOutside({ name: state.documentName || 'Untitled' }), {
+        label,
+        run
+      })
+    }
+  })
+  const watcher = createPlaceWatcher(onChangedOutside)
+  const { getPlace, holdAutosave, ...saving } = createDocumentSaving({
+    editor,
+    state,
+    watcher,
+    onChangedOutside
+  })
 
   /** Reads the document again from where it is saved, such as after a version was restored. */
   function reloadFromDisk(): Promise<void> {

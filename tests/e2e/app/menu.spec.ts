@@ -1,166 +1,107 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
+
+import { OpenDocuments } from '#tests/helpers/editor/documents'
+import { boxOf, openEditor, useEditor } from '#tests/helpers/editor/session'
 import { openAppMenu } from '#tests/helpers/menu'
 
-const editor = useEditorSetup()
-
-test('the logo opens the main menu in browser mode', async () => {
-  await expect(editor.page.getByTestId('app-menu-trigger')).toBeVisible()
-})
-
-test('the main menu has all top-level menus', async () => {
-  await editor.page.getByTestId('app-menu-trigger').click()
-  const triggers = editor.page.getByTestId('app-menu').getByRole('menuitem')
-  await expect(triggers).toHaveText(['File', 'Edit', 'View', 'Object', 'Vector', 'Text', 'Arrange'])
-  await editor.page.keyboard.press('Escape')
-})
-
-test('File menu opens and shows items', async () => {
-  const menu = await openAppMenu(editor.page, 'File')
-
-  const items = await menu.locator('[role="menuitem"]').allTextContents()
-  expect(items.some((t) => t.includes('Open'))).toBe(true)
-  expect(items.some((t) => t.includes('Open shared storage'))).toBe(true)
-  expect(items.some((t) => t.includes('Save'))).toBe(true)
-  expect(items.some((t) => t.includes('Save as'))).toBe(true)
-
-  await editor.page.keyboard.press('Escape')
-})
-
-test('Edit menu shows Undo/Redo/Delete', async () => {
-  const menu = await openAppMenu(editor.page, 'Edit')
-
-  const items = await menu.locator('[role="menuitem"]').allTextContents()
-  expect(items.some((t) => t.includes('Undo'))).toBe(true)
-  expect(items.some((t) => t.includes('Redo'))).toBe(true)
-  expect(items.some((t) => t.includes('Delete'))).toBe(true)
-  expect(items.some((t) => t.includes('Select all'))).toBe(true)
-
-  await editor.page.keyboard.press('Escape')
-})
-
-test('View menu shows zoom options', async () => {
-  const menu = await openAppMenu(editor.page, 'View')
-
-  const items = await menu.locator('[role="menuitem"]').allTextContents()
-  expect(items.some((t) => t.includes('Zoom to fit'))).toBe(true)
-  expect(items.some((t) => t.includes('Zoom in'))).toBe(true)
-  expect(items.some((t) => t.includes('Zoom out'))).toBe(true)
-
-  await editor.page.keyboard.press('Escape')
-})
-
-test('Object menu shows Group/Ungroup/Component', async () => {
-  const menu = await openAppMenu(editor.page, 'Object')
-
-  const items = await menu.locator('[role="menuitem"]').allTextContents()
-  expect(items.some((t) => t.includes('Group'))).toBe(true)
-  expect(items.some((t) => t.includes('Ungroup'))).toBe(true)
-  expect(items.some((t) => t.includes('Create component'))).toBe(true)
-  expect(items.some((t) => t.includes('Bring to front'))).toBe(true)
-  expect(items.some((t) => t.includes('Send to back'))).toBe(true)
-
-  await editor.page.keyboard.press('Escape')
-})
-
-function getStoreStateNumber(key: 'selectedIds' | 'zoom') {
-  return editor.page.evaluate((stateKey) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    if (stateKey === 'selectedIds') return store.state.selectedIds.size
-    return store.state.zoom
-  }, key)
+const MENUS = {
+  File: ['Open…', 'Open shared storage…', 'Save', 'Save as…'],
+  Edit: ['Undo', 'Redo', 'Duplicate', 'Delete', 'Select all'],
+  View: ['Zoom to fit', 'Zoom in', 'Zoom out'],
+  Object: ['Group selection', 'Ungroup', 'Create component', 'Bring to front', 'Send to back']
 }
 
-test('Move to page is disabled without a selection', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.addPage('Second page')
-    store.switchPage(store.graph.getPages()[0].id)
+test.describe('the menus of a document', () => {
+  const editor = useEditor('/')
+
+  /** Picks an entry of a menu, whose name its shortcut follows. */
+  async function pick(menu: keyof typeof MENUS, entry: string) {
+    const list = await openAppMenu(editor.page, menu)
+    await list.getByRole('menuitem', { name: new RegExp(`^${entry}`) }).click()
+    await editor.waitForStillView()
+  }
+
+  test('the logo opens every menu of the app, in order', async () => {
+    await editor.page.getByTestId('app-menu-trigger').click()
+    await expect(editor.page.getByTestId('app-menu').getByRole('menuitem')).toHaveText([
+      'File',
+      'Edit',
+      'View',
+      'Object',
+      'Vector',
+      'Text',
+      'Arrange'
+    ])
   })
 
-  await openAppMenu(editor.page, 'Object')
-  const moveToPage = editor.page.getByRole('menuitem', { name: 'Move to page' })
-  await expect(moveToPage).toHaveAttribute('data-disabled')
-  await editor.page.keyboard.press('Escape')
+  for (const [name, entries] of Object.entries(MENUS)) {
+    test(`the ${name} menu lists its commands`, async () => {
+      const list = await openAppMenu(editor.page, name)
+      const labels = await list.getByRole('menuitem').allInnerTexts()
+      const names = labels.map((label) => label.split('\n')[0].trim())
+      expect(names).toEqual(expect.arrayContaining(entries))
+    })
+  }
 
-  await editor.canvas.drawRect(200, 200, 100, 100)
-  await openAppMenu(editor.page, 'Object')
-  await expect(editor.page.getByRole('menuitem', { name: 'Move to page' })).not.toHaveAttribute(
-    'data-disabled'
-  )
-  await editor.page.keyboard.press('Escape')
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    for (const id of store.state.selectedIds) store.graph.deleteNode(id)
-    store.clearSelection()
-    store.undo.clear()
+  test('Move to page is disabled without a selection', async () => {
+    await editor.page.evaluate(() => window.kalka?.getStore?.()?.graph.addPage('Second page'))
+    const moveToPage = editor.page.getByRole('menuitem', { name: 'Move to page' })
+    await openAppMenu(editor.page, 'Object')
+    await expect(moveToPage).toBeDisabled()
+    await editor.press('Escape', 'Escape')
+
+    await editor.draw('r', 200, 200, 100, 100)
+    await openAppMenu(editor.page, 'Object')
+    await expect(moveToPage).toBeEnabled()
+  })
+
+  test('the Edit menu takes a drawn shape back, then brings it again', async () => {
+    const { id } = await editor.draw('r', 200, 200, 100, 100)
+
+    await pick('Edit', 'Undo')
+    expect(await editor.layers()).toEqual([])
+    expect(await editor.selection()).toEqual([])
+
+    await pick('Edit', 'Redo')
+    expect(await editor.layers()).toEqual([expect.objectContaining({ id, x: 200, width: 100 })])
+  })
+
+  test('the Edit menu duplicates the selected shape', async () => {
+    const { id } = await editor.draw('r', 300, 300, 80, 80)
+    await pick('Edit', 'Duplicate')
+
+    const [original, copy, ...others] = await editor.layers()
+    expect(others).toEqual([])
+    expect(original.id).toBe(id)
+    expect(copy).toMatchObject({ type: 'RECTANGLE', width: 80, height: 80 })
+    expect(await editor.selection()).toEqual([copy.id])
+  })
+
+  test('the View menu zooms in, then fits the whole page again', async () => {
+    await editor.arrange([
+      { type: 'RECTANGLE', name: 'Wide', x: 0, y: 0, width: 3000, height: 1200 }
+    ])
+    await pick('View', 'Zoom in')
+    expect((await editor.view()).zoom).toBeGreaterThan(1)
+
+    await pick('View', 'Zoom to fit')
+    expect((await editor.view()).zoom).toBeLessThan(1)
+    const canvas = await boxOf(editor.canvas.canvas)
+    const start = await editor.spot(0, 0)
+    const end = await editor.spot(3000, 1200)
+    expect(start.x).toBeGreaterThanOrEqual(canvas.x)
+    expect(start.y).toBeGreaterThanOrEqual(canvas.y)
+    expect(end.x).toBeLessThanOrEqual(canvas.x + canvas.width)
+    expect(end.y).toBeLessThanOrEqual(canvas.y + canvas.height)
   })
 })
 
-test('Undo via Edit menu works', async () => {
-  await editor.canvas.drawRect(200, 200, 100, 100)
-  const beforeUndo = await getStoreStateNumber('selectedIds')
-  expect(beforeUndo).toBe(1)
+test('the File menu leads to the shared storage of Home', async ({ page }) => {
+  await openEditor(page, '/')
+  const file = await openAppMenu(page, 'File')
+  await file.getByRole('menuitem', { name: 'Open shared storage…' }).click()
 
-  await openAppMenu(editor.page, 'Edit')
-  const undoItem = editor.page.getByRole('menuitem', { name: /^Undo\b/ })
-  await expect(undoItem).toBeEnabled()
-  await undoItem.click()
-  await editor.canvas.waitForRender()
-
-  const afterUndo = await getStoreStateNumber('selectedIds')
-  expect(afterUndo).toBe(0)
-
-  await openAppMenu(editor.page, 'Edit')
-  await expect(editor.page.getByRole('menuitem', { name: /^Redo\b/ })).toBeEnabled()
-  await editor.page.keyboard.press('Escape')
-})
-
-test('Duplicate via Edit menu works', async () => {
-  await editor.canvas.drawRect(300, 300, 80, 80)
-
-  const countBefore = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).length
-  })
-
-  const editMenu = await openAppMenu(editor.page, 'Edit')
-  await editMenu.locator('[role="menuitem"]', { hasText: 'Duplicate' }).click()
-  await editor.canvas.waitForRender()
-
-  const countAfter = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).length
-  })
-
-  expect(countAfter).toBe(countBefore + 1)
-})
-
-test('Zoom to fit via View menu works', async () => {
-  const zoomInMenu = await openAppMenu(editor.page, 'View')
-  await zoomInMenu.locator('[role="menuitem"]', { hasText: 'Zoom in' }).click()
-  await editor.canvas.waitForRender()
-
-  const zoomBefore = await getStoreStateNumber('zoom')
-  expect(zoomBefore).toBeGreaterThan(1)
-
-  const zoomToFitMenu = await openAppMenu(editor.page, 'View')
-  await zoomToFitMenu.locator('[role="menuitem"]', { hasText: 'Zoom to fit' }).click()
-  await editor.canvas.waitForRender()
-
-  const zoomAfter = await getStoreStateNumber('zoom')
-  expect(zoomAfter).not.toBe(zoomBefore)
-})
-
-test('Open shared storage navigates from the File menu', async () => {
-  await openAppMenu(editor.page, 'File')
-  await editor.page.getByRole('menuitem', { name: 'Open shared storage…' }).click()
-
-  await expect(editor.page).toHaveURL(/\/files\/storage/)
-  await expect(editor.page.getByTestId('recent-files-home')).toBeVisible()
-  await expect(editor.page.getByTestId('home-files-heading')).toHaveText('Cloud storage')
+  await expect(page).toHaveURL(/\/files\/storage/)
+  await expect(new OpenDocuments(page).home).toBeVisible()
+  await expect(page.getByTestId('home-files-heading')).toHaveText('Cloud storage')
 })

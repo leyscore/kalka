@@ -1,94 +1,98 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { SceneGraph, withIcon } from '@kalka/scene-graph'
+import { SceneGraph, withIcon, type SceneNode } from '@kalka/scene-graph'
 import { buildLayerTreeModel, createLayerTreeIndex, patchLayerNode } from '@kalka/vue'
+import type { LayerNode } from '@kalka/vue'
 
-describe('layer tree model', () => {
-  test('marks icon frames, so rows can show them as icons', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    const frame = graph.createNode('FRAME', pageId, { name: 'Frame' })
-    const icon = graph.createNode('FRAME', pageId, { name: 'cat' })
-    graph.updateNode(icon.id, { pluginData: withIcon(icon, { name: 'mdi:cat' }) })
+/** A page with layers named in one line each, listed as the panel lists them: front to back. */
+function layersPanel() {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  return {
+    graph,
+    page,
+    frame: (name: string, parentId = page) => graph.createNode('FRAME', parentId, { name }),
+    text: (name: string, parentId: string) => graph.createNode('TEXT', parentId, { name }),
+    asIcon(layer: SceneNode, name: string) {
+      graph.updateNode(layer.id, { pluginData: withIcon(layer, { name }) })
+    }
+  }
+}
 
-    const model = buildLayerTreeModel(graph, pageId)
-    expect(model.byId.get(icon.id)?.icon).toBe(true)
-    expect(model.byId.get(frame.id)?.icon).toBe(false)
+const names = (rows: readonly LayerNode[] | undefined) => (rows ?? []).map(({ name }) => name)
 
-    const row = model.byId.get(frame.id)
-    if (!row) throw new Error('Expected the frame in the model')
-    graph.updateNode(frame.id, { pluginData: withIcon(frame, { name: 'mdi:home' }) })
-    expect(patchLayerNode(row, frame)).toBe(true)
-    expect(row.icon).toBe(true)
-  })
+test('a frame that holds an icon is told apart, also when it becomes one later', () => {
+  const { graph, page, frame, asIcon } = layersPanel()
+  const card = frame('Card')
+  const cat = frame('cat')
+  asIcon(cat, 'mdi:cat')
+  const { byId } = buildLayerTreeModel(graph, page)
+  const row = byId.get(card.id)
+  expect(byId.get(cat.id)?.icon).toBe(true)
+  expect(row?.icon).toBe(false)
 
-  test('lists again only the top-level layers an edit touched', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    const first = graph.createNode('FRAME', pageId, { name: 'First' })
-    const second = graph.createNode('FRAME', pageId, { name: 'Second' })
-    const title = graph.createNode('TEXT', first.id, { name: 'Title' })
-    const index = createLayerTreeIndex(graph, pageId)
-    const [secondRow, firstRow] = index.items()
-    expect(firstRow.children?.map((row) => row.id)).toEqual([title.id])
+  asIcon(card, 'mdi:home')
+  expect(row && patchLayerNode(row, card)).toBe(true)
+  expect(row?.icon).toBe(true)
+})
 
-    const label = graph.createNode('TEXT', second.id, { name: 'Label' })
-    index.touch(label.parentId)
-    const [secondAgain, firstAgain] = index.items()
-    expect(firstAgain).toBe(firstRow)
-    expect(secondAgain).not.toBe(secondRow)
-    expect(secondAgain.children?.map((row) => row.id)).toEqual([label.id])
-    expect(index.byId.get(label.id)?.name).toBe('Label')
-  })
+test('an edit lists again only the artboard it was made in', () => {
+  const { graph, page, frame, text } = layersPanel()
+  const [home, about] = [frame('Home'), frame('About')]
+  text('Title', home.id)
+  const index = createLayerTreeIndex(graph, page)
+  const [aboutBefore, homeBefore] = index.items()
+  expect(names(homeBefore.children)).toEqual(['Title'])
 
-  test('follows a layer moved between top-level layers, and drops a removed one', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    const first = graph.createNode('FRAME', pageId, { name: 'First' })
-    const second = graph.createNode('FRAME', pageId, { name: 'Second' })
-    const title = graph.createNode('TEXT', first.id, { name: 'Title' })
-    const index = createLayerTreeIndex(graph, pageId)
-    index.items()
+  const team = text('Team', about.id)
+  index.touch(team.parentId)
+  const [aboutAfter, homeAfter] = index.items()
+  expect(homeAfter).toBe(homeBefore)
+  expect(aboutAfter).not.toBe(aboutBefore)
+  expect(names(aboutAfter.children)).toEqual(['Team'])
+  expect(index.byId.get(team.id)?.name).toBe('Team')
+})
 
-    graph.reparentNode(title.id, second.id)
-    for (const id of [title.id, first.id, second.id]) index.touch(id)
-    const [secondRow, firstRow] = index.items()
-    expect(firstRow.children ?? []).toEqual([])
-    expect(secondRow.children?.map((row) => row.id)).toEqual([title.id])
-    expect(index.byId.has(title.id)).toBe(true)
+test('a layer moved to another artboard is listed there, and goes away with it', () => {
+  const { graph, page, frame, text } = layersPanel()
+  const [home, about] = [frame('Home'), frame('About')]
+  const title = text('Title', home.id)
+  const index = createLayerTreeIndex(graph, page)
+  index.items()
 
-    graph.deleteNode(second.id)
-    expect(index.items().map((row) => row.id)).toEqual([first.id])
-    expect(index.byId.has(title.id)).toBe(false)
-    expect(index.byId.has(second.id)).toBe(false)
+  graph.reparentNode(title.id, about.id)
+  for (const { id } of [title, home, about]) index.touch(id)
+  expect(index.items().map(({ children }) => names(children))).toEqual([['Title'], []])
+  expect(index.byId.has(title.id)).toBe(true)
 
-    const third = graph.createNode('FRAME', pageId, { name: 'Third' })
-    expect(index.items().map((row) => row.id)).toEqual([third.id, first.id])
-  })
+  graph.deleteNode(about.id)
+  expect(names(index.items())).toEqual(['Home'])
+  expect([title, about].filter(({ id }) => index.byId.has(id))).toEqual([])
 
-  test('lists the layers in another only once they are read', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    const frame = graph.createNode('FRAME', pageId, { name: 'Frame' })
-    const group = graph.createNode('FRAME', frame.id, { name: 'Group' })
-    const title = graph.createNode('TEXT', group.id, { name: 'Title' })
-    const hidden = graph.createNode('TEXT', frame.id, { internalOnly: true })
-    const index = createLayerTreeIndex(graph, pageId)
-    const [row] = index.items()
-    expect([...index.byId.keys()]).toEqual([frame.id])
-    expect(index.holds(title.id)).toBe(true)
-    expect(index.holds(hidden.id)).toBe(false)
-    expect(index.holds(pageId)).toBe(false)
+  frame('Contact')
+  expect(names(index.items())).toEqual(['Contact', 'Home'])
+})
 
-    expect(row.children?.map((child) => child.id)).toEqual([group.id])
-    expect(row.children).toBe(row.children)
-    expect([...index.byId.keys()]).toEqual([frame.id, group.id])
+test('what is inside a layer is listed only once it is read', () => {
+  const { graph, page, frame, text } = layersPanel()
+  const home = frame('Home')
+  const header = frame('Header', home.id)
+  const title = text('Title', header.id)
+  const internal = graph.createNode('TEXT', home.id, { internalOnly: true })
+  const index = createLayerTreeIndex(graph, page)
+  const [homeRow] = index.items()
+  expect([...index.byId.keys()]).toEqual([home.id])
+  // It knows of layers that are not listed yet, but not of internal ones nor of the page.
+  expect([title.id, internal.id, page].map((id) => index.holds(id))).toEqual([true, false, false])
 
-    // A row kept after its artboard was listed again stays out of the index.
-    const oldGroup = row.children?.[0]
-    index.touch(title.id)
-    index.items()
-    expect(oldGroup?.children?.map((child) => child.id)).toEqual([title.id])
-    expect(index.byId.has(title.id)).toBe(false)
-  })
+  const inside = homeRow.children
+  expect(names(inside)).toEqual(['Header'])
+  expect(homeRow.children).toBe(inside)
+  expect([...index.byId.keys()]).toEqual([home.id, header.id])
+
+  // A row kept from before its artboard was listed again stays out of the index.
+  index.touch(title.id)
+  index.items()
+  expect(names(inside?.at(0)?.children)).toEqual(['Title'])
+  expect(index.byId.has(title.id)).toBe(false)
 })
