@@ -8,18 +8,17 @@ import { type CSSDeclarations, type PropertyFamily, px } from './types'
 
 /**
  * Shadows, blurs and the effects SVG filters draw. An image layer's adjustments filter it too:
- * an `<img>` draws only its picture, so they change nothing else.
+ * an `<img>` draws only its picture, so they change nothing else. A picture among other fills has
+ * them in its own background layer (`packages/dom-css/src/export/paint-layers.ts`).
  */
 export const effects: PropertyFamily = {
   name: 'effects',
   fields: ['effects', 'fills', 'width', 'height'],
   properties: ['box-shadow', 'filter', 'backdrop-filter'],
   write(style, node) {
-    const image = node.fills.at(0)
-    const adjusted =
-      image && drawsImage(image) && image.visible && node.childIds.length === 0
-        ? image.filters
-        : undefined
+    const shown = node.fills.filter((fill) => fill.visible)
+    const picture = shown.length === 1 && shown[0] === node.fills[0] && drawsImage(shown[0])
+    const adjusted = picture && node.childIds.length === 0 ? shown[0].filters : undefined
     Object.assign(style, effectsToCSS(node.effects, node, adjusted))
   },
   read(style, node) {

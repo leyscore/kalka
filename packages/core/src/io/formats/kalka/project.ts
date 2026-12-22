@@ -57,6 +57,11 @@ const SettingsSchema = v.object({
    * Absent means Inter 4, which every folder written before the field used.
    */
   interVersion: v.optional(v.picklist(['3.19', '4'])),
+  /**
+   * What the blur radii in saved props mean: `figma` for Figma's. Absent up to 0.2.4, which drew
+   * a blur of the same radius twice as strong.
+   */
+  blurRadius: v.optional(v.literal('figma')),
   /** The layer the file's thumbnail shows, set with Set as thumbnail. */
   thumbnail: v.optional(v.string())
 })

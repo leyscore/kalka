@@ -58,6 +58,7 @@
 - Large documents open about twice as fast and take far less memory: the layers no one is editing stay in a compact form until they are looked at. Turn it off with Compact large documents in Settings.
 - The rest of a large page opened from a `.fig` file comes in sooner on a computer with several cores, which now read its layers side by side.
 - Agents design a screen in far fewer steps and tokens, in the app and from any MCP client. What an agent reads before drawing is seven times shorter and comes with the state of the document, `get_screenshot` returns the lint and the layers with the picture, results are compact, and the longer guides are read by topic with `get_design_guide` when the work needs one.
+- The guide an agent reads before it writes code from a design starts from the design's own HTML, tokens and component map, and has it compare the result with a screenshot.
 - `write_html` names layers from `data-kalka-name`, and `replace_id` also takes the name of an empty placeholder, so an agent sends a frame and all its sections in one go.
 - Tablet and phone versions are added on their own only once you turn them on in Settings › Preferences: an agent asked for one screen now leaves one screen.
 - The chat's conversations open as a list over the panel, each with a face, its title and when it last changed, instead of a small menu. Several agents at work show one under the other, each with its creature, what it is doing and whether it waits on you.
@@ -71,6 +72,8 @@
 
 - A section written into an existing page reads every style of that page's code, also after the file was closed and opened again.
 - In a page written as HTML, what you change on the canvas always shows: words typed in a list, a color or a size its styles insist on with `!important` or set in a container query, the width of a link. An embedded page or a chart keeps its room, a shadow root is drawn, and a button written alone grows with its words.
+- A layer or background blur is as strong as in Figma on the canvas and in the HTML you export, where it was twice as strong: a blur of 8 is `blur(4px)` in CSS. A blur read from CSS keeps its look, so `blur(4px)` gives a layer blur of 8. Files saved by an earlier Kalka, `.fig` and `.kalka`, look the same when you open them: their blurs now say the radius Figma needs for that look.
+- An image fill shows on the canvas and in exported HTML when it lies over or under another fill, or behind the layers of a frame, with its opacity, its adjustments and its blend mode. A hidden image fill is no longer drawn, and the fill above it keeps its color.
 - An animation, hover or press effect set in the Prototype tab on a layer of a page written as HTML plays in the preview and in the exported page.
 - Text that was too pale is easier to read: hidden layers and slots in the light theme, the file counts of Home, deleted layers in the design check, the name of a code block's language, and the message shown while you drag a file over a field.
 - A table with a width of its own keeps the widths of its columns once saved as a .fig and opened again.

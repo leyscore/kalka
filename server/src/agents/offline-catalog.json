@@ -2384,7 +2384,7 @@
     },
     {
       "name": "calc",
-      "description": "Work out sums. ALWAYS leave arithmetic to it, however easy it looks. It knows + - * / % ** ( ) and min, max, floor, ceil, round, abs, sqrt, pow. Give it \"(1440 - 2 * 64) / 3\", or several at once as a JSON array: '[\"375 - 2 * 16\", \"round(1200 * 0.618)\"]'.",
+      "description": "Work out sums that are long or must be exact. Simple ones need no call. It knows + - * / % ** ( ) and min, max, floor, ceil, round, abs, sqrt, pow. Give it \"(1440 - 2 * 64) / 3\", or several at once as a JSON array: '[\"375 - 2 * 16\", \"round(1200 * 0.618)\"]'.",
       "inputSchema": {
         "type": "object",
         "properties": {

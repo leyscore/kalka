@@ -1,109 +1,102 @@
 # Contributing
 
-Questions and ideas go to [GitHub Discussions](https://github.com/leyscore/kalka/discussions); open an issue for a reproducible bug. Report security problems through a [private advisory](https://github.com/leyscore/kalka/security/advisories/new), not a public issue or PR.
+Thank you for wanting to improve Kalka. For a question or an idea, start a [discussion](https://github.com/leyscore/kalka/discussions). For a bug you can show, open an [issue](https://github.com/leyscore/kalka/issues). For a security problem, write to us [in private](https://github.com/leyscore/kalka/security/advisories/new).
 
-## Where the rules live
-
-- `CONTRIBUTING.md` (this file): setup, pull requests, validation, commits.
-- [`AGENTS.md`](./AGENTS.md): repository map, cross-cutting conventions, and a `Guide` column pointing to the `AGENTS.md` inside each package or app domain. Read the root file and every guide on the path to the folder you change; coding agents pick them up the same way.
-- [`packages/docs/development/`](packages/docs/development/): public explanations such as [architecture](https://github.com/leyscore/kalka/blob/main/packages/docs/development/architecture.md), [testing](packages/docs/development/testing.md), and the [roadmap](packages/docs/development/roadmap.md).
+Before a large change, ask first. It saves you from writing something that is already under way.
 
 ## Setup
+
+You need [Bun](https://bun.sh) and Git LFS, which holds the `.fig` files the tests use.
 
 ```sh
 git clone https://github.com/leyscore/kalka.git
 cd kalka
 bun install
-bun run dev:portless  # Web editor at https://kalka.localhost
-bun run dev           # Fixed http://localhost:1420 for Playwright and Dev Containers
-bun run dev:desktop   # Desktop app (Electron) on the dev server
+bun run build:packages
+bun run dev:portless
 ```
 
-The first Portless run creates and trusts a local HTTPS certificate. Linked Git worktrees receive branch-prefixed URLs such as `https://fix-ui.kalka.localhost` and matching `https://fix-ui.mcp.kalka.localhost` MCP bridges with isolated ports and socket files, so concurrent servers do not compete for port 1420. Run `bunx portless doctor` if routing or certificate trust fails.
+The editor is then at `https://kalka.localhost`. The first time, a tool called Portless makes a certificate for that address and asks to trust it; `bunx portless doctor` helps when it does not work. In a Git worktree the address starts with the name of the branch, so two versions can run side by side.
 
-The repository also works in any [Dev Container](https://containers.dev/)-compatible tool: the container pins Bun, installs dependencies, and forwards port 1420; start with `bun run dev`. It covers the web editor, packages, CLI, and automated checks.
-
-Desktop installers for the current platform, unsigned unless signing secrets are set (`electron/AGENTS.md`):
-
-```sh
-bun run package:desktop
-```
+- `bun run dev` serves the same at `http://localhost:1420`, without the certificate.
+- `bun run dev:desktop` opens the desktop app, and `bun run package:desktop` makes an installer for your system. It is unsigned unless you give it keys (`electron/AGENTS.md`).
+- In a [Dev Container](https://containers.dev/), everything is installed for you, except that the desktop app does not run there.
 
 ## Making a change
 
-- Before adding a helper, type, component, state mechanism, parser, or test utility, inspect the owning folder, nearby implementations, existing dependencies, and tests. Reuse or extend the established mechanism; extract genuinely shared logic instead of introducing a parallel implementation.
-- Keep package boundaries and public exports intact. Keep pull requests focused: no temporary scaffolding, unrelated refactors, or changelog claims not represented by the diff.
-- Update `CHANGELOG.md` for user-facing changes following the rules in `AGENTS.md` (Documentation and changelog).
-- Tests follow the [testing architecture](packages/docs/development/testing.md) and `tests/AGENTS.md`. Extend an existing `tests/engine/**` suite until its domain migrates; do not create a duplicate home.
-- `.fig` fixtures in `tests/fixtures/` are Git LFS. Use `git push --no-verify` to skip the slow LFS pre-push hook unless you changed `.fig` files.
+[Architecture](packages/docs/development/architecture.md) shows how the parts fit. [`AGENTS.md`](./AGENTS.md) maps the folders and gives the rules for code, and many folders have an `AGENTS.md` too. Read the ones on your way: people and coding agents follow the same.
+
+Then:
+
+- Keep to one subject. A cleanup you come across is welcome, in a pull request of its own.
+- Add a test, or change one. [Testing](packages/docs/development/testing.md) says where it goes.
+- If people will notice the change, add a line under `Unreleased` in `CHANGELOG.md`.
+
+If a push takes long and you changed no `.fig`, `git push --no-verify` skips the upload check of Git LFS.
 
 ## Quality checks
 
-Run all of these before submitting a PR:
-
 ```sh
-bun run check        # lint, type checks, architecture, docs, package, duplication, and tooling checks
-bun run format       # oxfmt with import sorting
-bun run test:unit    # bun:test engine/unit suite (test:unit:quick for the fast parallel loop)
-bun run test         # Playwright browser E2E and visual regression
+bun run check
+bun run format
+bun run test:unit
+bun run test
 ```
+
+`check` covers types, lint, documentation, packages and more, and takes the longest to go through. While you work, run only what you affect. CI runs its own on every pull request.
 
 ## Pull requests
 
-Pull requests must be reviewable without guessing the author's intent.
+Someone who does not know your change should understand it from the page alone.
 
 ### PR title
 
-- Write the title in English.
-- Be specific about the actual change; avoid vague titles such as `fix`, `update`, `some fixes`, `changes`, or `WIP`.
-- Use Conventional Commits, for example `fix: handle empty exports` or `docs: clarify CLI setup`. The exact `Release vX.Y.Z` release-title exception is preserved. See [Commit messages](#commit-messages) for validation commands.
+In English, in the same form as [a commit](#commit-messages), and about what changes: `fix: export a frame with no fill`, not `fix: bug`. It becomes the commit in the history.
 
 ### PR body
 
-- Follow the PR template and keep its headings. Use one short Summary paragraph for the problem, why it matters, and the outcome. Use What changed for one to three meaningful implementation details, not a repeated summary or a file-by-file inventory.
-- Write concrete, direct prose. Avoid promotional claims, filler, decorative emojis, and unnecessary tables. Add a small example when the behavior is otherwise hard to explain; keep lengthy logs or design notes in linked material.
-- Document commands actually run and their results, such as `bun run check`, targeted tests, or docs-only review. State relevant checks not run and why, and note whether a changelog entry is needed. Do not present planned validation as completed.
-- Complete the AI assistance section. If an LLM materially helped create or modify the PR, list the model names you know. Write `None` otherwise. This is review context, not authorship attribution; prompts and transcripts are not required.
-- Keep the body primarily in English. Code identifiers, file paths, logs, error messages, and short quoted examples may use their original language.
+The template has four headings. Keep them.
 
-### Stacked pull requests
+- **Summary**: what was wrong or missing, for whom, and what happens now. A few sentences.
+- **What changed**: the one to three decisions that a reviewer should know. The list of files is already on GitHub.
+- **AI assistance**: the models that helped to write it, or `None`. You do not need to share prompts.
+- **Validation**: what you ran, and what came out. Say also what you could not run.
 
-A stack is a chain of pull requests: the bottom one targets `master`, each one above targets the branch below. CI and branch protection treat every layer as targeting `master`.
+A picture says more than a paragraph when the interface changes. Write in English; names, logs and quotes stay as they are. Take out the comments of the template, and finish the page before you open it: a pull request with `TODO` in it is not ready.
 
-- Manage stacks with [`gh stack`](https://github.com/github/gh-stack) (`init`, `add`, `submit`, `sync`; add `--remote origin` with several remotes); a stacked pull request's base cannot be edited.
-- Keep it linear: when `master` or a lower branch moves, rebase the layers (`gh stack rebase` or the pull request's Rebase button) and push with `--force-with-lease`. Merging `master` in blocks the stack from merging.
-- Merge from the top layer through the merge queue, in the UI or with `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge-async -f merge_action=merge_queue`; it lands every layer below too. `gh pr merge` and auto-merge are unavailable for stacks.
+CodeRabbit reads each pull request and may ask for a clearer page. That is about the page, not about you. We close pull requests that nobody could review, that have nothing to do with Kalka, or that a machine sent with no one behind it. If yours was closed by mistake, there is an [issue form](https://github.com/leyscore/kalka/issues/new/choose) for that.
 
-### Reviewability
+### Several that depend on each other
 
-Do not submit placeholder PRs. Remove template comments before opening a PR. Do not leave dangling issue references such as `Fixes #`, `TODO`, `TBD`, empty headings, unfilled sections, or similar unfinished text.
-
-CodeRabbit may flag PR description or readability issues for maintainers to review. Missing template sections or validation details are normal review feedback; they are not, by themselves, a personal judgment on the contributor. Maintainers may close PRs manually when they are clearly automated, not written in English, unrelated to the project, or impossible to review without substantial guesswork. If you are unsure how to fix something, please open a detailed issue instead of submitting a placeholder PR.
+Open each one against the branch of the one before it, and say so in the summary. When a lower one changes, bring the ones above up to date before asking for a review.
 
 ## Commits
 
-### Attribution
-
-AI-assisted contributions are welcome. Credit human collaborators in commit authorship and `Co-authored-by` trailers; don't add AI assistants as co-authors or append tool-generated promotional signatures. Record AI assistance in the PR's existing AI assistance section instead. Preserve human attribution and required third-party notices.
-
-The committed `.claude/settings.json` disables Claude Code's automatic commit/PR attribution and session links. Other tools should follow the same policy. This does not prohibit AI use, ordinary discussion of tools, or legitimate maintenance-bot workflows.
-
-The Commit messages check flags known AI co-author identities in newly introduced commits, including merge and release commits. If it flags an automatically added trailer, remove only that trailer using the amendment guidance below; keep human credits and the PR disclosure. Unknown identities and promotional prose remain subject to normal review. Existing base-branch history is not rewritten.
-
 ### Commit messages
 
-The **Commit messages** CI job checks every commit introduced by a PR, including docs-only PRs. It does not lint existing base-branch history or GitHub's synthetic merge commit. The aggregate CI result requires this job to pass.
+A commit says what it does in one line: `type(scope): description`. The scope is optional.
 
-Use `type(optional-scope): short description`, for example `fix(MCP): preserve connection settings`. Allowed types are `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build`, `ci`, and `chore`. Keep subjects short, imperative, and narrowly scoped; explain rationale in the body. Keep headers within 100 characters and omit a trailing period. Product names retain their casing (DOM/CSS, HTML, JSX, Tailwind, Kiwi, `.fig`, MCP, CLI, AI, ACP, i18n); bodies and footers may contain long lines. Release commits use exactly `Release vX.Y.Z`, or `Release vX.Y.Z-beta.N` for a prerelease.
+| Type                                   | For                               |
+| -------------------------------------- | --------------------------------- |
+| `feat`                                 | Something people can now do       |
+| `fix`                                  | Something that went wrong         |
+| `perf`                                 | Something faster, or lighter      |
+| `refactor`                             | The same thing, written otherwise |
+| `docs`, `test`, `build`, `ci`, `chore` | What the name says                |
 
-PR titles follow the same convention because GitHub uses them as merge subjects. The separate **PR title** workflow checks new and updated PRs, including title edits, without rerunning the full CI suite. Title validation disables commitlint's default merge/revert exceptions. Release titles and commits retain the exact `Release vX.Y.Z` convention.
+Write it as an order, `keep the selection after a paste`, in less than 100 characters and without a full stop. Names keep their capitals: MCP, CLI, HTML, Tailwind. The reason goes below, after an empty line. A release is `Release vX.Y.Z` and nothing else.
 
-Commit-range validation retains commitlint's default merge/revert exceptions, but they are not a naming convention. Preserve the validated PR title when merging via CLI/API (`gh pr merge --subject` must use it), and use explicit conventional subjects for branch updates, for example `chore: merge master into my-branch`. Do not rewrite published history solely to normalize messages. These checks validate structure and known AI co-author identities, not whether a description is meaningful or the type is appropriate.
+CI checks every commit you add, and the title. To check them yourself:
 
 ```sh
 bun run check:commits --last
-bun run check:commits --from origin/master --to HEAD --verbose
-printf '%s\n' 'fix(MCP): preserve connection settings' | COMMITLINT_PR_TITLE=1 bun run check:commits
+bun run check:commits --from origin/main --to HEAD
 ```
 
-If a message fails, use the reported rule and commit subject to locate it. Amend your latest commit with `git commit --amend`, or use an interactive rebase for earlier commits on your PR branch. Coordinate before rewriting a shared branch. No local Git hooks are installed automatically; CI is the enforcement point.
+If one fails, `git commit --amend` changes the last, and an interactive rebase the ones before. Do that on your own branch only.
+
+### Attribution
+
+Write with an AI assistant if you like. You are the author, and you answer for the result.
+
+Credit people with `Co-authored-by`. Do not credit an assistant that way, and take out the signature or link that some add to a message: the pull request already has a place to say it. The settings in `.claude` turn that off for Claude Code. CI refuses a commit that names a known assistant as an author. Notices of code that comes from elsewhere always stay.
