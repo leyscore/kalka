@@ -1,33 +1,37 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
-import { createBreakpoint } from '@kalka/scene-graph'
+import { followed } from '#core-tests/helpers/followed'
+import { at, box, component, frame, stage, words } from '#core-tests/helpers/stage'
 
-const settle = () =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, 0)
-  })
+import { createBreakpoint } from '@kalka/scene-graph'
 
 type Width = 'wide' | 'tablet' | 'phone'
 
 /** A page with two shapes, a card and a frame, at three widths. */
 async function setup() {
-  const editor = createEditor()
+  const {
+    editor,
+    page,
+    id,
+    layer: drawn
+  } = stage([
+    component('Card', { x: 3000 }, frame('Body', {}, words('Hint', { text: 'Hint' }))),
+    frame(
+      'Page',
+      { width: 1200, height: 900 },
+      box('A', at(10, 20, 50, 40)),
+      box('B', at(100, 30, 50, 40)),
+      frame('Box', at(200, 5, 80, 80))
+    )
+  ])
   const { graph } = editor
-  const pageId = editor.state.currentPageId
-  const card = graph.createNode('COMPONENT', pageId, { name: 'Card', x: 3000 })
-  const body = graph.createNode('FRAME', card.id, { name: 'Body' })
-  graph.createNode('TEXT', body.id, { name: 'Hint', text: 'Hint' })
-  editor.convertToSlot(body.id)
-  const wide = graph.createNode('FRAME', pageId, { name: 'Page', width: 1200, height: 900 })
-  graph.createNode('RECTANGLE', wide.id, { name: 'A', x: 10, y: 20, width: 50, height: 40 })
-  graph.createNode('RECTANGLE', wide.id, { name: 'B', x: 100, y: 30, width: 50, height: 40 })
-  graph.createNode('FRAME', wide.id, { name: 'Box', x: 200, y: 5, width: 80, height: 80 })
-  graph.createInstance(card.id, wide.id, { x: 400 })
+  const wide = drawn('Page')
+  editor.convertToSlot(id('Body'))
+  graph.createInstance(id('Card'), wide.id, { x: 400 })
   const tablet = createBreakpoint(graph, wide.id, 768, 'Page')
   const phone = createBreakpoint(graph, wide.id, 390, 'Page')
   if (!tablet || !phone) throw new Error('No breakpoints')
-  await settle()
+  await followed()
   const artboards = { wide, tablet, phone }
 
   /** Each layer's name and place, with those inside it. */
@@ -35,7 +39,7 @@ async function setup() {
     const node = graph.getNode(id)
     if (!node) return 'gone'
     const inside = node.childIds.map(describeLayer).join(' ')
-    const at = node.parentId === pageId ? '' : `@${node.x},${node.y}`
+    const at = node.parentId === page ? '' : `@${node.x},${node.y}`
     return `${node.name}${at}${inside ? `(${inside})` : ''}`
   }
   const names = (id: string): string => describeLayer(id).replaceAll(/@[-\d.]+,[-\d.]+/g, '')
@@ -56,15 +60,15 @@ async function setup() {
   const check = async (edit: () => void, expected: string) => {
     const before = [shown(), describeLayer(wide.id)]
     edit()
-    await settle()
+    await followed()
     expect(shown()).toBe(expected)
     const after = describeLayer(wide.id)
     for (const _ of [1, 2]) {
       editor.undoAction()
-      await settle()
+      await followed()
       expect([shown(), describeLayer(wide.id)]).toEqual(before)
       editor.redoAction()
-      await settle()
+      await followed()
       expect(shown()).toBe(expected)
       expect(describeLayer(wide.id)).toBe(after)
     }
@@ -121,7 +125,7 @@ describe.each(['wide', 'tablet', 'phone'] as const)(
       const { editor, graph, layer, shown } = await setup()
       const moved = layer(width, 'A')
       editor.reorderChildWithUndo(moved, editor.state.currentPageId, 0)
-      await settle()
+      await followed()
       expect(shown()).toBe('Page(B Box Card(Body(Hint)))')
       expect(graph.getNode(moved)?.responsiveSource ?? null).toBeNull()
     })
@@ -134,33 +138,33 @@ describe('a page at several widths', () => {
     const before = shown()
     editor.reorderChildWithUndo(layer('wide', 'Box'), layer('phone', 'Box'), 0)
     editor.reorderChildWithUndo(layer('phone', 'Box'), layer('wide', 'Box'), 0)
-    await settle()
+    await followed()
     expect(shown()).toBe(before)
   })
 
   test('takes a slot over at narrower widths too, so the component fills none of them', async () => {
     const { editor, graph, layer, shown } = await setup()
     editor.updateNodeWithUndo(layer('wide', 'Hint'), { text: 'Mine' }, 'Text')
-    await settle()
+    await followed()
     const main = Array.from(graph.getAllNodes()).find(({ type }) => type === 'COMPONENT')
     graph.createNode('RECTANGLE', main?.childIds[0] ?? '', { name: 'Badge' })
-    await settle()
+    await followed()
     shown()
   })
 
   test('keeps on the phone what an instance changed, when the component changes', async () => {
-    const { editor, graph } = await setup()
-    const pageId = editor.state.currentPageId
-    const button = graph.createNode('COMPONENT', pageId, { name: 'Button' })
-    const label = graph.createNode('TEXT', button.id, { name: 'Label', text: 'Buy' })
-    const page = graph.createNode('FRAME', pageId, { name: 'Shop', width: 1200, height: 900 })
-    const instance = graph.createInstance(button.id, page.id)
-    const phone = createBreakpoint(graph, page.id, 390, 'Phone')
-    await settle()
+    const { editor, id } = stage([
+      component('Button', {}, words('Label', { text: 'Buy' })),
+      frame('Shop', { width: 1200, height: 900 })
+    ])
+    const { graph } = editor
+    const instance = graph.createInstance(id('Button'), id('Shop'))
+    const phone = createBreakpoint(graph, id('Shop'), 390, 'Phone')
+    await followed()
     editor.updateNodeWithUndo(instance?.childIds[0] ?? '', { text: 'Order' }, 'Text')
-    await settle()
-    graph.updateNode(label.id, { text: 'Pay' })
-    await settle()
+    await followed()
+    graph.updateNode(id('Label'), { text: 'Pay' })
+    await followed()
     const [copy] = graph.getChildren(phone?.id ?? '')
     expect(graph.getNode(copy.childIds[0])?.text).toBe('Order')
   })
