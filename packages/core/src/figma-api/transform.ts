@@ -30,12 +30,13 @@ export function setContainerTransform(scene: SceneGraph, node: SceneNode, matrix
  * Figma's plugin API turns a node; its flip and position stay.
  */
 export function withFigmaRotation(matrix: Mat3, degrees: number): Mat3 {
-  const turn = Matrix.rotated(((figmaRotation(matrix) - degrees) * Math.PI) / 180)
-  const linear = Matrix.multiply(turn, [matrix[0], matrix[1], 0, matrix[3], matrix[4], 0, 0, 0, 1])
-  return [linear[0], linear[1], matrix[2], linear[3], linear[4], matrix[5], 0, 0, 1]
+  const [a, b, x, c, d, y] = matrix
+  const { multiply, rotated } = Matrix
+  const turn = rotated(((figmaRotation(matrix) - degrees) * Math.PI) / 180)
+  return withOrigin(multiply(turn, [a, b, 0, c, d, 0, 0, 0, 1]), x, y)
 }
 
 /** `matrix` moved so its origin is at `x`, `y`. */
-export function withOrigin(matrix: Mat3, x: number, y: number): Mat3 {
-  return [matrix[0], matrix[1], x, matrix[3], matrix[4], y, 0, 0, 1]
+export function withOrigin([a, b, , c, d]: Mat3, x: number, y: number): Mat3 {
+  return [a, b, x, c, d, y, 0, 0, 1]
 }

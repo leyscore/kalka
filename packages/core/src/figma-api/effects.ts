@@ -22,8 +22,8 @@ const UNSUPPORTED_EFFECT_TYPES: ReadonlySet<unknown> = new Set(['SHADER'])
 
 // Figma rejects Infinity as well as NaN ("Number must be finite").
 const finite = v.pipe(v.number(), v.finite())
-const unit = v.pipe(finite, v.minValue(0), v.maxValue(1))
 const nonNegative = v.pipe(finite, v.minValue(0))
+const unit = v.pipe(nonNegative, v.maxValue(1))
 
 const color = v.strictObject({ r: unit, g: unit, b: unit, a: unit })
 const point = v.strictObject({ x: finite, y: finite })
@@ -50,8 +50,8 @@ const grain = { noiseSize: nonNegative, density: unit, blendMode: v.optional(ble
 const light = { lightIntensity: unit, lightAngle: finite, refraction: unit, dispersion: unit }
 
 const effectSchema = v.variant('type', [
-  shape(['INNER_SHADOW'], cast),
   shape(['DROP_SHADOW'], { ...cast, showShadowBehindNode: v.optional(v.boolean()) }),
+  shape(['INNER_SHADOW'], cast),
   shape(['LAYER_BLUR', 'BACKGROUND_BLUR'], {
     radius: nonNegative,
     blurType: v.optional(v.picklist(['NORMAL', 'PROGRESSIVE']), 'NORMAL'),
@@ -136,11 +136,15 @@ export function tryParseFigmaEffects(value: unknown): Effect[] | null {
 }
 
 /** What every effect holds in a document, for the kinds whose Figma shape leaves some of it out. */
-const unset = () => ({ color: { ...TRANSPARENT }, offset: { x: 0, y: 0 }, radius: 0, spread: 0 })
+const blank = ({ type, visible }: ParsedEffect): Effect => {
+  const nowhere = { offset: { x: 0, y: 0 }, radius: 0, spread: 0 }
+  return { type, color: { ...TRANSPARENT }, ...nowhere, visible }
+}
 
 /** The parsed shapes are copies already, so their colours and offsets can be kept as they are. */
-function toSceneEffect({ boundVariables: _bindings, ...parsed }: ParsedEffect): Effect {
-  const effect: Effect = { ...unset(), ...parsed }
+function toSceneEffect(written: ParsedEffect): Effect {
+  const { boundVariables: _bindings, ...parsed } = written
+  const effect: Effect = { ...blank(written), ...parsed }
   if ('blurType' in parsed) return withSettledBlur(effect)
   // Figma accepts PASS_THROUGH on shadows but stores NORMAL; it is a layer blend mode.
   if (isShadow(effect) && effect.blendMode === 'PASS_THROUGH') effect.blendMode = 'NORMAL'
@@ -211,11 +215,12 @@ const readBlur =
   }
 
 const readShadow = (effect: Effect, boundVariables: FigmaEffectBindings) => ({
-  ...pick(effect, ['visible', 'radius', 'spread']),
-  blendMode: effect.blendMode ?? 'NORMAL',
+  ...pick(effect, ['visible', 'radius']),
+  boundVariables,
   color: { ...effect.color },
   offset: { ...effect.offset },
-  boundVariables
+  spread: effect.spread,
+  blendMode: effect.blendMode ?? 'NORMAL'
 })
 
 /** How Figma's `effects` getter shows each kind, with its defaults for what the file left out. */

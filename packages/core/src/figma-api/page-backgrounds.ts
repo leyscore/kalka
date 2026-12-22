@@ -67,7 +67,7 @@ export function setPageBackgrounds(
 export function setDefaultPageBackground(
   scene: SceneGraph,
   page: SceneNode,
-  theme: InterfaceTheme = 'light'
-): void {
+  theme: InterfaceTheme
+) {
   setPageBackgrounds(scene, page, [plain(PAGE_DEFAULT_BACKGROUNDS[theme])])
 }

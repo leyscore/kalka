@@ -6,7 +6,6 @@ import type {
   SceneGraph,
   Variable,
   VariableCollection,
-  VariableType,
   VariableValue
 } from '@kalka/scene-graph'
 import { computeImageHash } from '@kalka/scene-graph/images'
@@ -114,9 +113,8 @@ export class FigmaAPI implements NodeProxyHost {
     this._pageId = graph.getPages().at(0)?.id ?? graph.rootId
   }
 
-  setRenderer(renderer: SkiaRenderer | null): void {
-    this._renderer = renderer
-  }
+  /** With a renderer, booleans and flattened layers take the outline that is drawn. */
+  setRenderer = (renderer: SkiaRenderer | null): void => void (this._renderer = renderer)
 
   get groupFitOptions(): GroupFitOptions {
     return groupFitOptions(this._renderer, this.graph)
@@ -190,9 +188,8 @@ export class FigmaAPI implements NodeProxyHost {
     this._pageId = id
   }
 
-  loadAllPagesAsync(): Promise<void> {
-    return Promise.resolve()
-  }
+  /** Every page is in memory from the start. */
+  loadAllPagesAsync = (): Promise<void> => Promise.resolve()
 
   createPage(): FigmaNodeProxy {
     const page = this.graph.addPage('Page')
@@ -226,9 +223,9 @@ export class FigmaAPI implements NodeProxyHost {
   }
 
   createImage(data: Uint8Array): { hash: string } {
-    const hash = computeImageHash(data)
-    this.graph.images.set(hash, data)
-    return { hash }
+    const image = { hash: computeImageHash(data) }
+    this.graph.images.set(image.hash, data)
+    return image
   }
 
   // --- Layers made of other layers ---
@@ -347,61 +344,43 @@ export class FigmaAPI implements NodeProxyHost {
 
   // --- The document's variables as they are stored, for tools; scripts have `figma.variables` ---
 
-  getVariableById(id: string): Variable | null {
-    return this.graph.variables.get(id) ?? null
-  }
+  getVariableById = (id: string): Variable | null => this.graph.variables.get(id) ?? null
 
   getLocalVariables(type?: string): Variable[] {
-    return [...this.graph.variables.values()].filter((variable) => !type || variable.type === type)
+    const all = Array.from(this.graph.variables.values())
+    return type ? all.filter((variable) => variable.type === type) : all
   }
 
-  createVariable(
-    name: string,
-    type: VariableType,
-    collectionId: string,
-    value?: VariableValue
-  ): Variable {
-    return this.graph.createVariable(name, type, collectionId, value)
-  }
+  createVariable = (...given: Parameters<SceneGraph['createVariable']>): Variable =>
+    this.graph.createVariable(...given)
 
+  deleteVariable = (id: string): void => this.graph.removeVariable(id)
+
+  /** Sets a variable's value in one mode, and lays out again the layers that follow it. */
   setVariableValue(id: string, modeId: string, value: VariableValue): void {
-    const variable = this.graph.variables.get(id)
-    if (!variable) throw new Error(`Variable "${id}" not found`)
-    variable.valuesByMode[modeId] = structuredClone(value)
+    const values = this.graph.variables.get(id)?.valuesByMode
+    if (!values) throw new Error(`Variable "${id}" not found`)
+    values[modeId] = structuredClone(value)
     reconcileVariableLayouts(this.graph, { variables: [id] })
   }
 
-  deleteVariable(id: string): void {
-    this.graph.removeVariable(id)
-  }
+  getVariableCollectionById = (id: string): VariableCollection | null =>
+    this.graph.variableCollections.get(id) ?? null
 
-  getVariableCollectionById(id: string): VariableCollection | null {
-    return this.graph.variableCollections.get(id) ?? null
-  }
+  getLocalVariableCollections = (): VariableCollection[] =>
+    Array.from(this.graph.variableCollections.values())
 
-  getLocalVariableCollections(): VariableCollection[] {
-    return [...this.graph.variableCollections.values()]
-  }
+  createVariableCollection = (name: string): VariableCollection => this.graph.createCollection(name)
 
-  createVariableCollection(name: string): VariableCollection {
-    return this.graph.createCollection(name)
-  }
+  deleteVariableCollection = (id: string): void => this.graph.removeCollection(id)
 
-  deleteVariableCollection(id: string): void {
-    this.graph.removeCollection(id)
-  }
-
-  bindVariable(nodeId: string, field: string, variableId: string): void {
-    this.graph.bindVariable(nodeId, field, variableId)
-    this._relayOut(nodeId)
+  bindVariable(nodeId: string, ...binding: [field: string, variableId: string]): void {
+    this.graph.bindVariable(nodeId, ...binding)
+    reconcileVariableLayouts(this.graph, { subtrees: [nodeId] })
   }
 
   unbindVariable(nodeId: string, field: string): void {
     this.graph.unbindVariable(nodeId, field)
-    this._relayOut(nodeId)
-  }
-
-  private _relayOut(nodeId: string): void {
     reconcileVariableLayouts(this.graph, { subtrees: [nodeId] })
   }
 
@@ -465,11 +444,11 @@ export class FigmaAPI implements NodeProxyHost {
   // --- What the host adds ---
 
   exportImage?: (nodeIds: string[], options: ExportImageOptions) => Promise<Uint8Array | null>
-  /** Where icon tools search and fetch icons; hosts may pass a self-hosted or bundled set. */
-  icons: IconProvider = iconify
   rasterCodec?: RasterCodec
-  /** The document as it was before the current AI run first edited `pageId`, or null if unedited. */
+  /** The document as the current AI run found it, or null if the run left `pageId` alone. */
   changeBaseline?: (pageId: string) => SceneGraph | null
+  /** Where icon tools look icons up: Iconify's service, or a set the host serves or bundles. */
+  icons: IconProvider = iconify
   /**
    * Lets go of layers the calling agent marked as being built, those named or all of them with
    * null, and returns those it let go of. Absent in hosts that show no such marks.

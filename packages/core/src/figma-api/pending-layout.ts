@@ -30,19 +30,19 @@ class PendingLayout {
   }
 }
 
-const pending = new WeakMap<SceneGraph, PendingLayout>()
+/** One recorder a graph, for its lifetime. */
+const recorders = new WeakMap<SceneGraph, PendingLayout>()
 
 /**
  * Records the graph's edits so that reading geometry lays out what they touched first, as Figma
- * does: a script that fills a child and then reads its width sees the filled width. A graph has
- * one recorder for its lifetime, kept across APIs: a script that failed before its tool laid
- * out its edits leaves them for the next read to lay out.
+ * does: a script that fills a child and then reads its width sees the filled width. Every API over
+ * a graph shares its recorder: a script that failed before its tool laid out its edits leaves them
+ * for the next read to lay out.
  */
 export function startPendingLayout(scene: SceneGraph): void {
-  if (!pending.has(scene)) pending.set(scene, new PendingLayout(scene))
+  const recorder = recorders.get(scene) ?? new PendingLayout(scene)
+  recorders.set(scene, recorder)
 }
 
 /** Lays out the edits recorded since the last geometry read. */
-export function flushPendingLayout(scene: SceneGraph): void {
-  pending.get(scene)?.flush()
-}
+export const flushPendingLayout = (scene: SceneGraph): void => recorders.get(scene)?.flush()

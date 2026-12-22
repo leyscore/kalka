@@ -6,16 +6,14 @@ type JSONObject = Record<string, unknown>
 
 const IDENTITY = ['id', 'type', 'name', 'x', 'y', 'width', 'height'] as const
 
-const TYPOGRAPHY = [
-  'fontFamily',
-  'fontSize',
-  'fontWeight',
-  'italic',
+const FONT = ['fontFamily', 'fontSize', 'fontWeight', 'italic'] as const
+const FLOW = [
   'textAlignHorizontal',
   'textAlignVertical',
   'textAutoResize',
   'textDirection'
 ] as const
+const TYPOGRAPHY = [...FONT, ...FLOW] as const
 
 /** The fields `names` of a layer that hold something else than `usual`. */
 function unusual(node: SceneNode, usual: Partial<Record<keyof SceneNode, unknown>>): JSONObject {

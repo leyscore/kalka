@@ -1,4 +1,6 @@
 import { uniq } from 'es-toolkit/array'
+import { omitBy, pick } from 'es-toolkit/object'
+import { isUndefined } from 'es-toolkit/predicate'
 
 import {
   mergeVectorNetworks,
@@ -33,12 +35,13 @@ export interface FigmaVectorPath {
 }
 
 type FigmaVectorRegion = {
+  readonly windingRule: WindingRule
   /** The segments around the region, a loop for its edge and one for each hole. */
   readonly loops: ReadonlyArray<readonly number[]>
-  readonly windingRule: WindingRule
+  /** The shared style of the region's own paints. */
+  readonly fillStyleId?: string
   /** The region's own paints, in place of the layer's. */
   readonly fills?: readonly Fill[]
-  readonly fillStyleId?: string
 }
 
 type Tangents = 'tangentStart' | 'tangentEnd'
@@ -192,15 +195,14 @@ const frozen = <Item extends object>(items: Item[]): readonly Readonly<Item>[] =
 /** A network as Figma reads it: every part filled in, and each region with its own paints. */
 function readNetwork(node: SceneNode): FigmaVectorNetwork {
   const network = node.vectorNetwork ?? nothing()
+  const assumed = {
+    ...pick(node, ['strokeCap', 'strokeJoin']),
+    cornerRadius: 0,
+    handleMirroring: 'NONE' as const
+  }
   return Object.freeze({
     vertices: frozen(
-      network.vertices.map((vertex) => ({
-        ...vertex,
-        strokeCap: vertex.strokeCap ?? node.strokeCap,
-        strokeJoin: vertex.strokeJoin ?? node.strokeJoin,
-        cornerRadius: vertex.cornerRadius ?? 0,
-        handleMirroring: vertex.handleMirroring ?? 'NONE'
-      }))
+      network.vertices.map((vertex) => ({ ...vertex, ...assumed, ...omitBy(vertex, isUndefined) }))
     ),
     segments: frozen(
       network.segments.map(({ tangentStart, tangentEnd, ...ends }) => ({

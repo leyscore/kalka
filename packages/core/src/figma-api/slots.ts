@@ -1,4 +1,4 @@
-import { isNil, mapValues, omitBy } from 'es-toolkit'
+import { isNil, omit, omitBy } from 'es-toolkit'
 
 import {
   createComponentPropertyId,
@@ -25,22 +25,17 @@ export type FigmaSlotSettings = {
   [Name in keyof SlotSettings]?: Name extends SlotLimit ? number | null : SlotSettings[Name]
 }
 
-type SlotLimit = 'maxChildren' | 'minChildren'
+const LIMITS = ['minChildren', 'maxChildren'] as const
+type SlotLimit = (typeof LIMITS)[number]
 
 /** Settings after a Figma change: null lifts a limit, and what is left out stays as it was. */
 export function mergeSlotSettings(
   current: SlotSettings | undefined,
   changes: FigmaSlotSettings
 ): SlotSettings {
-  const base: SlotSettings = { ...DEFAULT_SLOT_SETTINGS, ...current }
-  const flags = mapValues(
-    { stretchChildOnInsert: 0, displayEmptyByDefault: 0, allowPreferredValuesOnly: 0 },
-    (_unset, name) => changes[name] ?? base[name]
-  )
-  const limits = mapValues({ minChildren: 0, maxChildren: 0 }, (_unset, name) =>
-    changes[name] === undefined ? base[name] : (changes[name] ?? undefined)
-  )
-  return { ...flags, ...omitBy(limits, isNil) }
+  const kept = omitBy(changes, isNil) as Partial<SlotSettings>
+  const lifted = LIMITS.filter((limit) => changes[limit] === null)
+  return omit({ ...DEFAULT_SLOT_SETTINGS, ...current, ...kept }, lifted) as SlotSettings
 }
 
 export const figmaSlotSettings = (settings: SlotSettings): FigmaSlotSettings => ({

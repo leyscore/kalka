@@ -12,14 +12,13 @@ export interface FigmaFont {
 const REGULAR = 400
 
 /** The weight behind a style's name in lower case, with the other names foundries use. */
-const WEIGHTS = new Map<string, number>([
+const OTHER_NAMES = { 'ultra light': 200, 'demi bold': 600, 'ultra bold': 800, heavy: 900 }
+
+const WEIGHTS = new Map([
   ...Object.entries(FONT_WEIGHT_NAMES).map(
     ([weight, name]) => [name.toLowerCase(), Number(weight)] as const
   ),
-  ['ultra light', 200],
-  ['demi bold', 600],
-  ['ultra bold', 800],
-  ['heavy', 900]
+  ...Object.entries(OTHER_NAMES)
 ])
 
 /** Figma's name for a style, such as "Bold Italic"; a weight without a name reads as Regular. */

@@ -6,6 +6,7 @@ import {
   createComponentPropertyId,
   exposedInstances,
   instanceExposureIssue,
+  type InstanceExposureIssue,
   removeComponentProperty,
   resolveComponentPropertyValue,
   resolvedVariantDefinition,
@@ -167,6 +168,15 @@ function isExposed({ scene, node }: LayerHandle): boolean {
   return !!around && exposedInstances(scene, around).includes(node)
 }
 
+/** What Figma answers when a script exposes an instance it may not. */
+const EXPOSURE_REFUSALS: Record<InstanceExposureIssue, string> = {
+  'nothing-to-expose':
+    'Can only expose instances that have exposed nested instances or children with component property references.',
+  'not-in-component':
+    'Instance must be contained within a component or component set to be exposed.',
+  'not-primary': 'Can only expose primary instances.'
+}
+
 export const componentProperties = {
   componentPropertyDefinitions: {
     get({ scene, node }): Record<string, FigmaPropertyDefinition> {
@@ -236,16 +246,9 @@ export const componentProperties = {
         throw new Error('isExposedInstance is only supported on instances')
       }
       const issue = instanceExposureIssue(scene, node)
-      if (issue === 'not-in-component') {
-        throw new Error(
-          'Instance must be contained within a component or component set to be exposed.'
-        )
-      }
-      if (issue === 'not-primary') throw new Error('Can only expose primary instances.')
-      if (exposed && issue) {
-        throw new Error(
-          'Can only expose instances that have exposed nested instances or children with component property references.'
-        )
+      // An instance with nothing to expose may still be set back to not exposed.
+      if (issue && (exposed || issue !== 'nothing-to-expose')) {
+        throw new Error(EXPOSURE_REFUSALS[issue])
       }
       layer.change({ isExposedInstance: exposed })
     }

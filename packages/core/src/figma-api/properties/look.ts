@@ -121,12 +121,9 @@ function styleLink(kind: SharedStyleKind): Writable<string> {
 const styleLinkSetter = (kind: SharedStyleKind) => async (layer: LayerHandle, styleId: string) =>
   linkStyle(layer, kind, styleId)
 
-const CORNERS = [
-  'topLeftRadius',
-  'topRightRadius',
-  'bottomRightRadius',
-  'bottomLeftRadius'
-] as const
+const CORNERS = (['topLeft', 'topRight', 'bottomRight', 'bottomLeft'] as const).map(
+  (corner) => `${corner}Radius` as const
+)
 
 const corner = (field: (typeof CORNERS)[number]): Writable<number> => ({
   get: ({ node }) => node[field],
