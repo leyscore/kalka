@@ -168,19 +168,23 @@ describe('group resize reflows path text instead of squashing it', () => {
     const drag: DragResize = {
       type: 'resize',
       handle: 'se',
-      startX: 256,
-      startY: 256,
-      origRect: { x: 0, y: 0, width: 256, height: 256 },
+      start: { x: 256, y: 256 },
       nodeId: group.id,
-      origVectorNetwork: null,
-      origFillGeometry: [],
-      origStrokeGeometry: [],
-      origDerivedTextGlyphs: null,
-      origStrokes: [],
-      origTextPathData: null,
-      origTextPathBox: null,
-      origStyle: {},
-      origChildren: new Map([[text.id, origChild]])
+      before: {
+        x: 0,
+        y: 0,
+        width: 256,
+        height: 256,
+        vectorNetwork: null,
+        fillGeometry: [],
+        strokeGeometry: [],
+        derivedTextGlyphs: null,
+        strokes: [],
+        textPathData: null,
+        textPathBox: null,
+        style: {}
+      },
+      inside: new Map([[text.id, origChild]])
     }
 
     // Drag the SE handle right by 256px: 256x256 -> 512x256 (non-uniform).
@@ -275,22 +279,26 @@ describe('direct (non-group) resize reflows path text instead of squashing it', 
     const drag: DragResize = {
       type: 'resize',
       handle: 'se',
-      startX: 256,
-      startY: 256,
-      origRect: { x: 0, y: 0, width: 256, height: 256 },
+      start: { x: 256, y: 256 },
       nodeId: text.id,
-      origVectorNetwork: null,
-      origFillGeometry: [],
-      origStrokeGeometry: copyGeometryPaths(text.strokeGeometry),
-      origDerivedTextGlyphs: seeds.map((g) => ({
-        ...g,
-        commandsBlob: new Uint8Array(g.commandsBlob)
-      })),
-      origStrokes: copyStrokes(text.strokes),
-      origTextPathData: structuredClone(expectDefined(text.textPathData)),
-      origTextPathBox: { ...box },
-      origStyle: {},
-      origChildren: null
+      before: {
+        x: 0,
+        y: 0,
+        width: 256,
+        height: 256,
+        vectorNetwork: null,
+        fillGeometry: [],
+        strokeGeometry: copyGeometryPaths(text.strokeGeometry),
+        derivedTextGlyphs: seeds.map((g) => ({
+          ...g,
+          commandsBlob: new Uint8Array(g.commandsBlob)
+        })),
+        strokes: copyStrokes(text.strokes),
+        textPathData: structuredClone(expectDefined(text.textPathData)),
+        textPathBox: { ...box },
+        style: {}
+      },
+      inside: null
     }
 
     // Drag the SE handle right by 256px: 256x256 -> 512x256 (non-uniform).
@@ -419,22 +427,26 @@ describe('resize + export integration: real commit path clears stale raw payload
     const drag: DragResize = {
       type: 'resize',
       handle: 'se',
-      startX: 256,
-      startY: 256,
-      origRect: { x: 0, y: 0, width: 256, height: 256 },
+      start: { x: 256, y: 256 },
       nodeId: text.id,
-      origVectorNetwork: null,
-      origFillGeometry: [],
-      origStrokeGeometry: copyGeometryPaths(text.strokeGeometry),
-      origDerivedTextGlyphs: seeds.map((g) => ({
-        ...g,
-        commandsBlob: new Uint8Array(g.commandsBlob)
-      })),
-      origStrokes: copyStrokes(text.strokes),
-      origTextPathData: structuredClone(expectDefined(text.textPathData)),
-      origTextPathBox: { ...box },
-      origStyle: {},
-      origChildren: null
+      before: {
+        x: 0,
+        y: 0,
+        width: 256,
+        height: 256,
+        vectorNetwork: null,
+        fillGeometry: [],
+        strokeGeometry: copyGeometryPaths(text.strokeGeometry),
+        derivedTextGlyphs: seeds.map((g) => ({
+          ...g,
+          commandsBlob: new Uint8Array(g.commandsBlob)
+        })),
+        strokes: copyStrokes(text.strokes),
+        textPathData: structuredClone(expectDefined(text.textPathData)),
+        textPathBox: { ...box },
+        style: {}
+      },
+      inside: null
     }
 
     // Drag the SE handle right by 256px: 256x256 -> 512x256 (non-uniform).
