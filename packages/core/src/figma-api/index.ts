@@ -246,7 +246,11 @@ export class FigmaAPI implements NodeProxyHost {
   ungroup(group: FigmaNodeProxy): FigmaNodeProxy[]
   ungroup(group: SceneNode & ChildrenMixin): SceneNode[]
   ungroup(group: FigmaParent): FigmaNodeProxy[] | SceneNode[] {
-    const released = ungroupNode(this.graph, nodeIdOf(group)) ?? []
+    const { id, parentId, childIds } = rawNodeOf(this.graph, group)
+    // A text or a shape holds nothing to release, and was only deleted.
+    if (!this.graph.isContainer(id)) throw new Error('in ungroup: Expected a layer with children')
+    prepareSlotWrap(this.graph, { layers: childIds, into: parentId ?? id, by: 'ungroup' })
+    const released = ungroupNode(this.graph, id) ?? []
     return released.map((id) => this.wrapNode(id))
   }
 
