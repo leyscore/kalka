@@ -23,7 +23,7 @@ function describe(layer: NodeResult) {
   const shown = details({
     parent: parent && `${parent.name} (${parent.id})`,
     text: layer.text,
-    fill: fillLabel(layer.fills as Fill[]),
+    fill: fillLabel(layer.fills),
     radius: cornerRadius && `${cornerRadius}px`,
     rotate: rotation && `${Math.round(rotation)}°`
   })
