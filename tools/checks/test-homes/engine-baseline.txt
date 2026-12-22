@@ -40,18 +40,7 @@ tests/engine/app/diagnostics/recorder.test.ts
 tests/engine/app/diagnostics/settings.test.ts
 tests/engine/app/diagnostics/subscriptions.test.ts
 tests/engine/app/diagnostics/transport.test.ts
-tests/engine/app/document/autosave/create.test.ts
-tests/engine/app/document/close/controller.test.ts
-tests/engine/app/document/close/exit.test.ts
-tests/engine/app/document/io/browser.test.ts
 tests/engine/app/document/io/changes.test.ts
-tests/engine/app/document/io/deep-link.test.ts
-tests/engine/app/document/io/imported-document.test.ts
-tests/engine/app/document/io/pending-open.test.ts
-tests/engine/app/document/io/source-identity.test.ts
-tests/engine/app/document/io/web/link.test.ts
-tests/engine/app/document/recovery/controller.test.ts
-tests/engine/app/document/recovery/store.test.ts
 tests/engine/app/editor/fonts/browser-fetch.test.ts
 tests/engine/app/editor/panes.test.ts
 tests/engine/app/editor/preparation/controller.test.ts
@@ -82,7 +71,6 @@ tests/engine/app/shell/menu/file-batch.test.ts
 tests/engine/app/shell/menu/schema.test.ts
 tests/engine/app/shell/menu/shortcut.test.ts
 tests/engine/app/shell/toast.test.ts
-tests/engine/app/tabs/open-file-dedup.test.ts
 tests/engine/app/tauri/http.test.ts
 tests/engine/app/usage/summarize.test.ts
 tests/engine/app/vector-edit-transforms.test.ts
@@ -343,9 +331,7 @@ tests/engine/snap/basic.test.ts
 tests/engine/tauri/acp-transport.test.ts
 tests/engine/tauri/automation-files.test.ts
 tests/engine/tauri/command.test.ts
-tests/engine/tauri/document-io.test.ts
 tests/engine/tauri/fig-export.test.ts
-tests/engine/tauri/file-actions.test.ts
 tests/engine/tauri/font-cache.test.ts
 tests/engine/tauri/fonts.test.ts
 tests/engine/tauri/harness-process.test.ts
