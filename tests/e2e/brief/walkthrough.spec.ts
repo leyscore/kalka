@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test } from '#tests/helpers/chat/fixture'
+import { pickMoreTool } from '#tests/helpers/editor/more-tools'
 
 /**
  * A walkthrough brief: the person talks while clicking layers, each thing said is kept with the
@@ -61,7 +62,7 @@ test('a recorded brief keeps what was said with the layers shown, and reaches th
   const [, buttonId] = await makeFrames(page)
   await transcribeInOrder(page)
 
-  await page.locator('[data-slot="brief-tool"]').click()
+  await pickMoreTool(page, 'brief')
   const recorder = page.locator('[data-slot="brief-recorder"]')
   await expect(recorder).toHaveAttribute('data-phase', 'recording')
   await expect(recorder.locator('[data-slot="brief-showing"]')).toContainText('Hero title')
@@ -104,7 +105,7 @@ test('a moment can be dropped, and dropping the last one discards the brief', as
   await makeFrames(page)
   await transcribeInOrder(page)
 
-  await page.locator('[data-slot="brief-tool"]').click()
+  await pickMoreTool(page, 'brief')
   const recorder = page.locator('[data-slot="brief-recorder"]')
   await expect(recorder).toHaveAttribute('data-phase', 'recording')
   await page.waitForTimeout(800)

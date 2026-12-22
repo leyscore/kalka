@@ -4,6 +4,7 @@ import * as v from 'valibot'
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { flag, number, oneOf, text } from '#core/tools/input'
 import { layerTool, setLayerProperties } from '#core/tools/layer-tool'
+import { writeLayer } from '#core/tools/layers'
 
 import { WRITING_DIRECTIONS } from './layout-properties'
 
@@ -59,7 +60,7 @@ export const updateNode = layerTool({
       (value) => value === undefined
     )
     const storedNames = Object.keys(stored)
-    if (storedNames.length > 0) figma.graph.updateNode(id, stored)
+    if (storedNames.length > 0) writeLayer(figma.graph, id, stored)
     return { id, updated: [...updated, ...storedNames] }
   }
 })

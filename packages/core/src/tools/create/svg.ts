@@ -1,5 +1,6 @@
 import * as v from 'valibot'
 
+import { prepareSlotInsert } from '#core/figma-api/slots'
 import { createSVGNodesFromImport, prepareSVGImport, svgImportFonts } from '#core/io/formats/svg'
 import { number, text } from '#core/tools/input'
 import { nodeSummary } from '#core/tools/layers'
@@ -37,6 +38,7 @@ export const importSVG = defineTool({
       svgImportFonts(drawing).map(({ family, style }) => figma.loadFontAsync({ family, style }))
     )
     const parent = parentId ?? figma.currentPage.id
+    prepareSlotInsert(figma.graph, parent)
     const layer = createSVGNodesFromImport(figma.graph, parent, drawing, root)
     return layer ? nodeSummary(layer) : NOTHING_TO_IMPORT
   }

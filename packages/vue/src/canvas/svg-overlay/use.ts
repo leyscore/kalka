@@ -43,10 +43,13 @@ export interface UseSVGOverlayOptions {
    * redraws when they change; return the same array while nothing changed.
    */
   getAgentWork?: (pageId: string) => readonly AgentWorkMark[]
+  /** Whether to mark the selection, which is not where it says in a page shown another way. */
+  showSelection?: () => boolean
 }
 
 /** The same empty list every frame, so a pane without agents never redraws for it. */
 const NO_AGENT_WORK: readonly AgentWorkMark[] = []
+const NOTHING_SELECTED: ReadonlySet<string> = new Set()
 
 /**
  * Editor chrome over the DOM scene, drawn as SVG: labels, selection, guides, rulers. It draws a
@@ -85,6 +88,9 @@ export function useSVGOverlay(
     return options.getAgentWork?.(pageId) ?? NO_AGENT_WORK
   }
 
+  const markedIds = ({ selectedIds }: EditorState): ReadonlySet<string> =>
+    options.showSelection?.() === false ? NOTHING_SELECTED : selectedIds
+
   /** Draws one requested frame; true while flashes or AI marks animate and need the next. */
   function tick(): boolean {
     const element = host.value
@@ -107,7 +113,7 @@ export function useSVGOverlay(
       state.panY,
       state.zoom,
       state.currentPageId,
-      state.selectedIds,
+      markedIds(state),
       state.hoveredNodeId,
       state.designIssues,
       state.presenceCursors,
@@ -131,7 +137,7 @@ export function useSVGOverlay(
       graph: editor.graph,
       view: { panX: state.panX, panY: state.panY, zoom: state.zoom },
       overlays,
-      selectedIds: overlays.playing ? new Set() : state.selectedIds,
+      selectedIds: overlays.playing ? NOTHING_SELECTED : markedIds(state),
       measureText,
       pageId: state.currentPageId,
       viewportSize: { width, height },
@@ -175,7 +181,7 @@ export function useSVGOverlay(
         state.panY,
         state.zoom,
         state.currentPageId,
-        state.selectedIds,
+        markedIds(state),
         state.hoveredNodeId,
         state.designIssues,
         state.presenceCursors,

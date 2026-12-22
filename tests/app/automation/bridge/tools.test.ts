@@ -112,3 +112,50 @@ describe('write_html, naming HTML of the reply', () => {
     expect(error).toContain('"hero"')
   })
 })
+
+describe('what a tool shows', () => {
+  /** A document with a card on the canvas, and what is in the middle of it. */
+  function shown() {
+    const doc = new OpenDocument()
+    const card = doc.draw('FRAME', { x: 1000, y: 2000, width: 2400, height: 400 })
+    const { state, getViewportSize } = doc.store
+    const { width, height } = getViewportSize()
+    const view = () => ({
+      zoom: state.zoom,
+      x: (width / 2 - state.panX) / state.zoom,
+      y: (height / 2 - state.panY) / state.zoom
+    })
+    return { doc, card, state, view }
+  }
+
+  test('is the point and the zoom it asks for', async () => {
+    const { doc, view } = shown()
+    await doc.tool('viewport_set', { x: 300, y: 200, zoom: 2 })
+    expect(view()).toEqual({ zoom: 2, x: 300, y: 200 })
+    expect(await doc.tool('viewport_get')).toMatchObject({ zoom: 2, center: { x: 300, y: 200 } })
+  })
+
+  test('is the whole of the layers it brings into view', async () => {
+    const { doc, card, view } = shown()
+    await doc.tool('viewport_zoom_to_fit', { ids: [card] })
+    expect(view()).toMatchObject({ zoom: 0.75, x: 2200, y: 2200 })
+  })
+
+  test('is the layers it selects', async () => {
+    const { doc, card, state } = shown()
+    await doc.tool('select_nodes', { ids: [card] })
+    expect([...state.selectedIds]).toEqual([card])
+  })
+
+  test('stays as it is for a page that is not on screen', async () => {
+    const { doc, card, state, view } = shown()
+    doc.store.select([card])
+    const before = view()
+    const other = doc.graph.addPage('Other').id
+    const away = doc.draw('FRAME', { inside: other })
+    await doc.tool('viewport_set', { x: 300, y: 200, zoom: 2 }, other)
+    await doc.tool('select_nodes', { ids: [away] }, other)
+    expect(view()).toEqual(before)
+    expect([...state.selectedIds]).toEqual([card])
+  })
+})

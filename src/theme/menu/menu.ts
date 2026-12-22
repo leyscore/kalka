@@ -1,5 +1,5 @@
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingFit, floatingSurface } from '@/theme/overlay'
 
 /** Shared row geometry of a menu: an item and an item that opens a submenu line up exactly. */
 const row =
@@ -11,11 +11,7 @@ const row =
  */
 export default {
   slots: {
-    content: [
-      'z-50 max-h-(--reka-popper-available-height) overflow-y-auto p-1.5',
-      floatingSurface,
-      motionStyles.floating
-    ],
+    content: ['z-50 p-1.5', floatingSurface, floatingFit, motionStyles.floating],
     item: [row, 'data-[disabled]:cursor-default data-[disabled]:text-muted/50'],
     subTrigger: row,
     separator: 'mx-1.5 my-1 h-px bg-hairline',

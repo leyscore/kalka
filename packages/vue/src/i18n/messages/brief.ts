@@ -5,7 +5,7 @@ import { count, params } from '@nanostores/i18n'
  * marked ready sets off.
  */
 export const brief = {
-  recordBrief: 'Brief',
+  recordBrief: 'Record a brief',
   recordBriefHint: 'Record a brief: talk while clicking the layers you mean',
   starting: 'Starting the microphone…',
   preparing: 'Getting the speech model ready…',

@@ -61,6 +61,31 @@ describe('edits of a page written as HTML', () => {
     )
   })
 
+  test('keep what the element is under the pointer', async () => {
+    const { editor, code, card } = await setup()
+    editor.graph.updateNode(card.id, {
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }]
+    })
+    expect(code()).toContain('.card:hover { background: red !important; }')
+    editor.graph.updateNode(card.id, { opacity: 0.5 })
+    expect(code()?.match(/!important/g)).toHaveLength(1)
+  })
+
+  test('leave a hover that says something else alone, and give one back when undone', async () => {
+    const { editor, code, card } = await setup()
+    editor.select([card.id])
+    editor.setOpacity(0.5)
+    expect(code()).not.toContain('!important')
+    editor.updateNodeWithUndo(card.id, {
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }]
+    })
+    expect(code()).toContain('!important')
+    editor.undo.undo()
+    expect(code()).not.toContain('!important')
+    editor.undo.undo()
+    expect(code()).toBe(PAGE)
+  })
+
   test('are undone to the character, and redone', async () => {
     const { editor, code, card } = await setup()
     editor.select([card.id])

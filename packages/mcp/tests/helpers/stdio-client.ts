@@ -12,17 +12,24 @@ interface StdioClientOptions {
   socketPath?: string | null
   /** The token the bridge is told to show. */
   authToken?: string | null
+  /** Which tools the bridge lists: every one, unless a test asks for the short list. */
+  toolList?: 'short' | 'full'
   /** What the client can do for the server, and how it answers when asked. */
   answers?: ClientAnswers
 }
 
 /** This process's environment, with no Kalka setting but where the tests keep the discovery file. */
-function bridgeEnvironment({ socketPath, authToken }: StdioClientOptions): Record<string, string> {
+function bridgeEnvironment({
+  socketPath,
+  authToken,
+  toolList = 'full'
+}: StdioClientOptions): Record<string, string> {
   const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith('KALKA_MCP_'))
   const settings = {
     KALKA_MCP_DISCOVERY_PATH: process.env.KALKA_MCP_DISCOVERY_PATH,
     KALKA_MCP_SOCKET: socketPath,
-    KALKA_MCP_AUTH_TOKEN: authToken
+    KALKA_MCP_AUTH_TOKEN: authToken,
+    KALKA_MCP_TOOL_LIST: toolList
   }
   return Object.fromEntries(
     // An empty value is not the same as none: the bridge would try to open that socket.

@@ -109,6 +109,15 @@ export function followMainComponent(graph: SceneGraph, instance: SceneNode): voi
   for (const [id, change] of mainComponentLinks(graph, instance)) graph.updateNode(id, change)
 }
 
+/** Links the outermost instances of a layer to their main components, as a paste does. */
+export function followMainComponents(graph: SceneGraph, layer: SceneNode): void {
+  if (layer.type !== 'INSTANCE') {
+    for (const child of graph.getChildren(layer.id)) followMainComponents(graph, child)
+  } else if (graph.getNode(layer.componentId ?? '')?.type === 'INSTANCE') {
+    followMainComponent(graph, layer)
+  }
+}
+
 /**
  * Copies of a detached instance, in the instances of a component it sits in, follow a frame from
  * now on and become one. What was changed on them is then kept by the instance around them.

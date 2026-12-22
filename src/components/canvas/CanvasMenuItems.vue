@@ -46,7 +46,7 @@ function itemTestId({ testId, id }: MenuActionNode): string | undefined {
         <icon-hugeicons-chevron-right class="size-3.5 text-muted" />
       </ContextMenuSubTrigger>
       <ContextMenuPortal>
-        <ContextMenuSubContent :class="ui.content">
+        <ContextMenuSubContent :collision-padding="8" :class="ui.content">
           <CanvasMenuItems :items="item.sub" />
         </ContextMenuSubContent>
       </ContextMenuPortal>
