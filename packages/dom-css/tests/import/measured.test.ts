@@ -462,4 +462,20 @@ describe('a measured table', () => {
     // Each cell hugs its text, so the browser's grid sizes the column by the widest one.
     expect(cells.every((layer) => layer.layoutMode === 'HORIZONTAL')).toBe(true)
   })
+
+  test('what auto layout places has the place it was drawn at before any layout runs', () => {
+    const flex = { ...BLOCK, display: 'flex', 'align-items': 'center', 'line-height': '24px' }
+    const link = element('a', box(100, 50, 224, 44), flex, [
+      element('div', box(114, 62, 20, 20), { ...BLOCK, 'background-color': 'rgb(0, 0, 0)' }),
+      { type: 'text', text: 'Library', layoutBox: box(148, 62.5, 50, 19) }
+    ])
+    const { graph, artboard } = graphOf(measured([link]))
+    const [layer] = graph.getChildren(artboard?.id ?? '')
+    expect(layer?.layoutMode).toBe('HORIZONTAL')
+    const places = graph.getChildren(layer?.id ?? '').map(({ x, y }) => [x, y])
+    expect(places).toEqual([
+      [14, 12],
+      [48, 10]
+    ])
+  })
 })

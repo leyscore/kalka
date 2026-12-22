@@ -40,8 +40,9 @@ test('a written page keeps the colors its :root variables and body rule give', a
   )
   await expect.poll(() => drawn(page, 'h1', 'color')).toBe('rgb(217, 72, 15)')
   expect(await drawn(page, '.btn', 'background-color')).toBe('rgb(20, 17, 15)')
-  expect(await drawn(page, 'body > [data-kalka-id]', 'background-color')).toBe('rgb(247, 243, 236)')
-  expect(await drawn(page, 'body > [data-kalka-id]', 'padding-left')).toBe('24px')
+  // The first layer of the artboard is the page.
+  expect(await drawn(page, '[data-kalka-id]', 'background-color')).toBe('rgb(247, 243, 236)')
+  expect(await drawn(page, '[data-kalka-id]', 'padding-left')).toBe('24px')
   canvas.assertNoErrors()
 })
 
@@ -66,6 +67,7 @@ test('text that names no font is in the font of the canvas', async ({ page }) =>
         : null
     })
   await expect.poll(family).toBe('Inter')
+  await expect.poll(() => drawn(page, 'p', 'font-family')).toMatch(/^"?Inter/)
   canvas.assertNoErrors()
 })
 
