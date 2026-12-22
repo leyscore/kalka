@@ -1,9 +1,9 @@
 import type { SceneGraph, SceneNode, Vector } from './'
 import { getWorldMatrix } from './coordinate'
 import Matrix from './matrix'
+import { isShownOnCanvas } from './opened'
 import { childIdsTopFirst } from './stacking'
 import { parentOf } from './tree'
-import { isShownOnCanvas } from './opened'
 
 /**
  * Finds the layer at a point of the canvas, as Figma does for clicks, hovers and drops. A click
