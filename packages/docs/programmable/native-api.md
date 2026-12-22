@@ -1,29 +1,24 @@
 ---
-title: Native JavaScript APIs
-description: Find Kalka's public document, editor, layout, and design-authoring APIs.
+title: JavaScript Libraries
+description: The packages Kalka is made of, and which one to import for what.
 ---
 
-# Native JavaScript APIs
+# JavaScript Libraries
 
-Kalka's native APIs are the ordinary JavaScript libraries used by the editor itself. There is no separate RPC-style authoring language or parallel agent implementation.
+The editor is built from packages you can import. Their type declarations have the exact signatures; this page says where to look.
 
-| Responsibility | Public entry point | Start here |
-| --- | --- | --- |
-| Document nodes, hierarchy, variables, instances, geometry | `@kalka/scene-graph` | [Scene Graph](../reference/scene-graph) |
-| Editing actions, selection, undo, component properties, events | `@kalka/core/editor` | `createEditor()` and its inferred `Editor` type; [custom editor shell](./sdk/) |
-| Declarative scene construction | `@kalka/design-jsx` for elements, helpers, and JSX export; `@kalka/core/design-jsx` to render them | [JSX guide](./jsx-renderer) and [authoring reference](../reference/design-authoring) |
-| Layout computation | `@kalka/core/layout` | `computeLayout(graph, frameId)` and `computeAllLayouts(graph, scopeId)` |
-| Figma-compatible scripting | `@kalka/core/figma-api` | [Compatibility](../reference/figma-compatibility) |
-| Schema-backed agent operations | `@kalka/core/tools` | [MCP](./mcp-server) |
+| To                                                                 | Import                                                                              |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| Hold a document in memory: layers, variables, components, geometry | `SceneGraph` from `@kalka/scene-graph`, see [Scene Graph](../reference/scene-graph) |
+| Edit it as the app does, with selection, events and undo           | `createEditor` from `@kalka/core/editor`                                            |
+| Lay it out                                                         | `computeLayout` and `computeAllLayouts` from `@kalka/core/layout`                   |
+| Draw from JSX                                                      | `@kalka/design-jsx` and `@kalka/core/design-jsx`, see [Design JSX](./jsx-renderer)  |
+| Run Figma scripts                                                  | `@kalka/core/figma-api`, see [Scripting](./cli/scripting)                           |
+| Offer the agents' tools                                            | `ALL_TOOLS` from `@kalka/core/tools`, see [MCP Tools](../reference/mcp-tools)       |
+| Put an editor on a page                                            | `@kalka/vue`, see [Vue SDK](./sdk/)                                                 |
 
-Use the owning package's public exports, not workspace source paths. Package declarations describe the current callable signatures; the table above identifies ownership rather than duplicating every method.
+## Graph or editor
 
-## Mutation boundaries
+A change made on the graph is just that: nothing can undo it, instances are not brought up to date and nothing is laid out again. That suits a script that builds a file. In anything people edit, go through the editor's actions, which do all of it.
 
-Graph operations are low-level document mutations. They do not automatically constitute an editor undo transaction. Use editor actions for interactive edits that need selection, undo, component synchronization, and layout orchestration. Direct layout functions compute geometry; they are not replacements for editor actions.
-
-## Agent access
-
-Library imports, agent tools, and the `eval` scripting environment are distinct entry points. The installed execution environment determines which objects and functions an agent can access. Do not assume `graph`, `editor`, or arbitrary package imports are available in `eval` simply because those APIs exist in the library. Existing Figma-compatible scripting remains supported.
-
-Shared authoring guidance is maintained in Core and composed into chat/codegen prompts and the installable skill. Examples belong with their implementation and should be exercised against the public API.
+Scripts given to `kalka eval` see `figma` and `kalka`, not these packages.

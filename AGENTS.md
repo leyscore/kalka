@@ -1,131 +1,121 @@
 # Kalka
 
-Kalka: a design editor whose canvas is real HTML and CSS. Vue 3 app; each artboard is a sandboxed iframe the browser lays out and paints; an SVG overlay draws the editor's feedback. The browser is also the only layout engine, off screen too. CanvasKit (Skia WASM) remains for raster export, thumbnails and boolean geometry. Electron desktop app, also runs in the browser. Bun workspace monorepo. Forked from OpenPencil; the plan and milestones live in the ignored `scratch/PLAN.md`.
+Kalka: a design editor whose canvas is real HTML and CSS. Vue 3 app; each artboard is a sandboxed iframe the browser lays out and paints; an SVG overlay draws the editor's feedback. The browser is also the only layout engine, off screen too. CanvasKit (Skia WASM) remains for raster export, thumbnails and boolean geometry. Electron desktop app, also runs in the browser. Bun workspace monorepo. Forked from OpenPencil.
 
-This file holds the repository map and the rules that apply everywhere. Rules for one folder live in that folder's `AGENTS.md`. **Before changing files under a mapped path, read this file and that path's guide.** Paths in every guide are repository-relative. Process for humans (setup, PRs, commits) is in `CONTRIBUTING.md`; product direction and Figma gaps are in `packages/docs/development/roadmap.md`.
+Every folder in the map below may have a guide of its own. **Before you change a file, read this page and the guide of its folder.** Paths are given from the root of the repository. How to set up, commit and open a pull request is in `CONTRIBUTING.md`.
 
 ## Map
 
-| Path                   | Owns                                                                                                                                                                                              | Guide                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `packages/scene-graph` | Framework-neutral graph, node types, geometry, copy/snap/undo, variables, instances, hit testing, plus the shared primitives formats need: color conversion and management, CSS value parsing, text/layout direction | `packages/scene-graph/AGENTS.md`  |
-| `packages/pen`         | Pencil.dev `.pen` model, parser, SceneGraph adapter                                                                                                                                               | —                                 |
-| `packages/kiwi`        | SceneGraph-independent Kiwi schema/runtime, codecs, containers, parse helpers                                                                                                                     | `packages/fig/AGENTS.md`          |
-| `packages/fig`         | `.fig` archives, SceneGraph conversion, metadata policy, component/instance interpretation, Figma clipboard                                                                                       | `packages/fig/AGENTS.md`          |
-| `packages/core` | Editor, layout runner (browser engines only: the canvas, hidden iframes, the CLI's render host), CanvasKit renderer for exports and thumbnails, Figma API, tools, clipboard, vector conversion, document I/O including the Kalka folder; depends on scene-graph and the format packages (pen, kiwi, fig, dom-css, design-jsx); no browser DOM | `packages/core/AGENTS.md` |
-| `packages/dom-css`     | DOM/CSS/HTML/JSX/Tailwind projection and browser/headless adapters; depends only on scene-graph and emit, and takes engine services such as web-font resolution as injected options               | `packages/dom-css/AGENTS.md`      |
-| `packages/emit`        | Source emission for exporters: ESTree and JSX builders, template filling, and esrap printing, with the literal rules that keep exported strings from being reinterpreted                          | —                                 |
-| `packages/design-jsx`  | Kalka design JSX: elements, paint/effect helpers, variables, schema and authoring reference, JSX export, and a renderer that takes icons, SVG, and layout as injected services               | `packages/design-jsx/AGENTS.md`   |
-| `packages/vue` | Headless Vue 3 SDK primitives, composables, commands, i18n, menu model, and the DOM canvas (`canvas/dom-scene`) with its SVG overlay (`canvas/svg-overlay`) | `packages/vue/AGENTS.md` |
-| `packages/cli`         | Headless `.fig` inspection, export, linting, `eval`                                                                                                                                               | `packages/cli/AGENTS.md`          |
-| `packages/mcp`         | stdio and Hono HTTP MCP server reusing Core tools                                                                                                                                                 | `packages/mcp/AGENTS.md`          |
-| `packages/harness`     | Optional Node companion for HarnessAgent sessions                                                                                                                                                 | `packages/harness/AGENTS.md`      |
-| `packages/docs`        | Developer documentation (VitePress, English, not deployed)                                                                                                                                                                          | `packages/docs/AGENTS.md`         |
-| `server` | Self-hosted Kalka server (AGPL-3.0): Cloudflare Worker and Docker image, its own npm package with its own tests (`npm test` against a running server); the root checks do not cover it, `.github/workflows/server.yml` builds and smoke-tests its image | `server/README.md` |
-| `src` | Vue/Vite app: services and state in `src/app/**`, views in `src/views/**`, UI in `src/components/**`; desktop APIs come through `@tauri-apps/*` imports that `vite/aliases.ts` points at Electron implementations in `src/app/platform/tauri` | `src/AGENTS.md` |
-| `electron` | Electron shell: window and `kalka-app://` protocol, IPC handlers, bundled MCP server, packaging | `electron/AGENTS.md` |
-| `extension` | Kalka Snapshot, the Chrome extension that inspects a web page and copies an element as Kalka layers or HTML and CSS | `extension/AGENTS.md` |
-| `tests`                | Central app, integration, E2E, native, and Figma acceptance tests                                                                                                                                 | `tests/AGENTS.md`                 |
-| `tools`, `.github`     | Private repo tooling, CI classification, releases, brand generation                                                                                                                               | `tools/AGENTS.md`                 |
-| `plugins/kalka` | Claude plugin bundle (directory listing): the installable agent skill in `skills/kalka` and the local `kalka-mcp` server | `packages/core/AGENTS.md` (Tools) |
-| `assets/demo`          | Learn the basics as a Kalka folder: the `/demo` document                                                                                                                                          | `tools/AGENTS.md`                 |
-| `assets/brand`         | Canonical brand artwork                                                                                                                                                                           | `assets/brand/README.md`          |
+| Folder                 | What is there                                                                                                                                                                  | Guide                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| `packages/scene-graph` | The document in memory: layers, variables, instances, geometry, undo, hit testing, colors, and the table between layers and CSS                                                | `packages/scene-graph/AGENTS.md`  |
+| `packages/engine`      | Heavy computing in Rust, compiled to WebAssembly                                                                                                                               | `packages/engine/README.md`       |
+| `packages/dom-css`     | Layers to HTML, CSS, Tailwind, React, Vue and Storybook, and HTML and CSS to layers                                                                                            | `packages/dom-css/AGENTS.md`      |
+| `packages/emit`        | Writes the code that exports produce, from syntax trees                                                                                                                        | `packages/emit/README.md`         |
+| `packages/design-jsx`  | The JSX that agents and scripts draw with                                                                                                                                      | `packages/design-jsx/AGENTS.md`   |
+| `packages/kiwi`        | Figma's binary encoding. It knows nothing of layers                                                                                                                            | `packages/fig/AGENTS.md`          |
+| `packages/fig`         | `.fig` files and Figma's clipboard, to layers and back                                                                                                                         | `packages/fig/AGENTS.md`          |
+| `packages/pen`         | Reads Pencil's `.pen` files                                                                                                                                                    | `packages/pen/README.md`          |
+| `packages/core`        | The editor without a screen: actions, tools of agents, file formats, fonts, lint, the running of layout, raster export with Skia. No DOM here                                  | `packages/core/AGENTS.md`         |
+| `packages/vue`         | The canvas, and components, composables and messages without a look                                                                                                            | `packages/vue/AGENTS.md`          |
+| `packages/cli`         | The `kalka` command                                                                                                                                                            | `packages/cli/AGENTS.md`          |
+| `packages/mcp`         | The MCP server, over stdio and HTTP, with Core's tools                                                                                                                         | `packages/mcp/AGENTS.md`          |
+| `packages/harness`     | A Node process that runs coding agents for the chat                                                                                                                            | `packages/harness/AGENTS.md`      |
+| `packages/docs`        | Developer documentation, not online                                                                                                                                            | `packages/docs/AGENTS.md`         |
+| `src`                  | The app: services and state in `src/app`, screens in `src/views`, interface in `src/components`. Its `@tauri-apps/*` imports run on Electron, through `src/app/platform/tauri` | `src/AGENTS.md`                   |
+| `electron`             | The desktop shell and its installers                                                                                                                                           | `electron/AGENTS.md`              |
+| `extension`            | Kalka Snapshot, a Chrome extension that copies part of a page as layers                                                                                                        | `extension/AGENTS.md`             |
+| `server`               | The server people can host themselves. AGPL-3.0, with an npm install and tests of its own, which the checks here leave out                                                     | `server/README.md`                |
+| `tests`                | Tests of the app, and of packages together                                                                                                                                     | `tests/AGENTS.md`                 |
+| `tools`, `.github`     | Checks, generators, releases, CI                                                                                                                                               | `tools/AGENTS.md`                 |
+| `plugins/kalka`        | The Claude plugin: the skill for agents, and the MCP server it starts                                                                                                          | `packages/core/AGENTS.md` (Tools) |
+| `assets/demo`          | The lessons that `/demo` opens                                                                                                                                                 | `tools/AGENTS.md`                 |
+| `assets/brand`         | The logo                                                                                                                                                                       | `assets/brand/README.md`          |
 
 ## Commands
 
-- `bun run dev:portless` — preferred browser server at `https://kalka.localhost`; worktrees get `https://<branch>.kalka.localhost` and a sibling `mcp.kalka` URL with isolated runtime discovery.
-- `bun run dev` — fixed `http://localhost:1420`; use only for Playwright, the desktop app and Dev Containers. The dev MCP server takes port 7600; set `KALKA_DEV_MCP_PORT` when a Kalka desktop app already holds it.
-- `bun run dev:desktop` — Electron desktop app on the dev server; `bun run package:desktop` builds installers (`electron/AGENTS.md`).
-- A fresh worktree needs `bun install` and `bun run build:packages` before docs, Storybook, or any workflow that resolves workspace subpath exports; without the package builds those resolve to missing `packages/*/dist` targets.
-- `bun run check` — complete build, lint, type, architecture, docs, package, dependency, security, tooling, and duplication gate.
-- `bun run format` — format and sort imports.
-- `bun run test:unit` / `bun run test` / `bun run test:storybook` — engine/unit, app Playwright, and Storybook Playwright suites. See `tests/AGENTS.md` for server selection and worktree ports.
-- `bun kalka --help` — current CLI command list.
+Start with `bun install`, then `bun run build:packages`: packages, docs and Storybook find each other through what that builds. Build again after a change to a package that others use.
 
-Before a PR run `bun run check`, `bun run format`, `bun run test:unit`, and `bun run test`.
+| Command                                                       | What it does                                                                                                                                      |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run dev:portless`                                        | Serves the app at `https://kalka.localhost`, and a worktree at an address with its branch's name, so several can run                              |
+| `bun run dev`                                                 | Serves it at port 1420, for Playwright and the desktop app. Its MCP server wants port 7600: set `KALKA_DEV_MCP_PORT` if an installed Kalka has it |
+| `bun run dev:desktop`                                         | Runs the desktop app                                                                                                                              |
+| `bun kalka --help`                                            | Runs the command line from source                                                                                                                 |
+| `bun run format`                                              | Formats, and sorts imports                                                                                                                        |
+| `bun run check`                                               | Runs every check but the tests                                                                                                                    |
+| `bun run test:unit`, `bun run test`, `bun run test:storybook` | Run the unit tests, the app in a browser, and the components (`tests/AGENTS.md`)                                                                  |
 
-## Package boundaries
+A pull request is ready when `check`, `format`, `test:unit` and `test` have passed.
 
-- Across package/app boundaries import the owning package's public exports, never workspace internals or forwarding-only shims. `@kalka/scene-graph` owns graph types and primitives; `@kalka/kiwi` owns low-level Kiwi/FIG helpers; `@kalka/core` provides the compatibility barrel plus the subpaths listed in `packages/core/package.json`.
-- `bun run check:arch` enforces: public workspace exports, framework-neutral Core, no app services in views or shared UI, property-panel internals scoped to that panel.
-- Package aliases are `#core/*`, `#fig/*`, `#vue/*`, `#cli/*`, `#mcp/*`, `#dom-css/*`, `#design-jsx/*`, `#emit/*`; a package's own tests use `#core-tests/*`, `#fig-tests/*`, and `#dom-css-tests/*`; the app uses `@/`. Prefer clear relative imports nearby. Never escape an alias root with `../` (for example `#tests/../vite`); fix module ownership instead.
-- Never drill with `../../`: one `../` to a sibling folder is fine, two or more means an alias. This holds in tests as much as in source — a test reaches its package's source through `#<pkg>/*` and its own helpers through `#<pkg>-tests/*`. `kalka/no-deep-parent-relative-imports` enforces it for imports and `kalka/no-deep-parent-relative-paths` for paths built from `import.meta`; a new test directory must be added to `lint:structure` so the rules reach it.
-- Reuse named types from `@kalka/scene-graph`; do not respell `Color`, `Vector`, `SceneNode`, `Effect`, `Fill`, or `Stroke`.
+## Packages
 
-## Code conventions
+- Import what a package exports, never a file inside it. `bun run check:arch` refuses the rest, and also keeps the DOM out of Core, app services out of views and shared interface code, and the inside of the properties panel in that panel.
+- Inside a package use its alias: `#core/*`, `#vue/*`, `#fig/*` and so on for sources, `#core-tests/*` for test helpers, `@/` in the app. One `../` is fine, two are not (`kalka/no-deep-parent-relative-imports`). List a new folder of tests in the `lint:structure` script, or no rule reaches it.
+- Take `Color`, `Vector`, `Fill`, `Effect`, `SceneNode` and the like from `@kalka/scene-graph`. `bun run test:type-shapes` finds a type written twice.
 
-- Put code and tests in the established owning domain; inspect nearby structure before adding files. Group multi-file domains in subfolders instead of repeated sibling prefixes (`selection/container.ts`, not `selection-container.ts`).
-- Non-component folders and files use lowercase or kebab-case except standard entrypoints (`README.md`, `AGENTS.md`, `index.ts`). Component domains use kebab-case folders; Vue files stay PascalCase and component composables camelCase. Do not add new PascalCase app folders or root-level base controls; migrate old ones when touched.
-- No `any`, non-null assertions, or `Math.random()`; use precise types, guards, and `crypto.getRandomValues()` — through `randomHex`, `randomInt`, and `randomIndex` from `@kalka/scene-graph/random` rather than new copies. New component property IDs come from `createComponentPropertyId()`, and graph entity IDs from the `SceneGraph`'s generator (`createNode`, `createCollection`, `createMode`).
-- Valibot for first-party runtime validation. Keep Zod only where an upstream dependency requires it; never maintain parallel first-party schemas in both.
-- Use existing dependencies before writing utilities: `culori` for color conversion, VueUse for browser, event, focus, clipboard, storage, and timer behavior (one-shot rAF or service-owned timers are fine when clearer), `dedent` for multiline prompt composition and embedded examples. Keep substantial prompt prose in the owning Markdown source and compose it.
-- Reach for `es-toolkit` before hand-writing a collection or object helper: `uniq`/`uniqBy` over `Set` round trips, `compact` over `filter(Boolean)`, `groupBy`/`keyBy`/`partition`/`countBy` over accumulator loops, `pick`/`omit`/`mapValues`/`mapKeys` over rewriting `Object.entries`, `isEmptyObject`/`isEqual` over manual checks. Keep native code where it is a single clear call (`map`, `some`, `Object.fromEntries` of a direct mapping) or on a measured hot path such as per-frame rendering and layout. `kalka/prefer-es-toolkit` enforces the `uniq` and `compact` cases.
-- Use `js-base64` directly for Base64: `fromUint8Array`/`toUint8Array` for bytes, `encode`/`decode` for text, and `isValid` before decoding input from outside (clipboard, imported files, tool arguments). Do not wrap it or use `atob`, `btoa`, or `Buffer` Base64 conversions; `kalka/no-hand-rolled-base64` enforces this.
-- Parse JSON from outside the process (clipboard, files, network, storage, tool arguments) with `v.safeParse(v.pipe(v.string(), v.parseJson(), Schema), text)`, so malformed JSON and a wrong shape fail the same way. Never assert a type on a `JSON.parse` or `.json()` result other than `unknown`; `kalka/no-unvalidated-json-parse` enforces this in source, tests, and tooling.
-- Browser-shipped code targets the supported browser baseline in `src/app/shell/support/baseline.ts`: TypeScript `lib` stays ES2023 and `compat/compat` rejects missing Web APIs; Node-only packages (`cli`, `mcp`, `harness`) are exempt. Details in `src/AGENTS.md` (Browser baseline).
-- Components must not hold module-level mutable state. Name repeated or cross-feature constants; app-wide values belong in `src/constants.ts`.
-- Window API augmentations belong to the owning compilation boundary: `src/global.d.ts` for the app, the package's `global.d.ts` for package DOM gaps. Never put `declare global` in specs or implementation modules; include canonical declarations through tsconfig. Keep app API contracts named and owned by their implementation domain; derive vendor API types from top-level type imports. Optional runtime globals stay optional and need a runtime guard.
-- Use `structuredClone` or typed copy helpers for nested mutable data. Self-review for duplication, named shared types, precise unions, and files approaching ~600 lines.
-- Detect desktop with `IS_TAURI`, never ad-hoc `__TAURI_INTERNALS__` checks; the Electron preload defines that global, so `IS_TAURI` is true in the desktop app.
+## Code
 
-### Dependency documentation
+- Look for what exists before writing: in the folder, in the packages above, then in the dependencies. `bun run test:dupes` refuses copied code.
+- Put a file with the feature it serves. When a feature needs several, give it a folder with short names, `selection/container.ts` rather than `selection-container.ts`. Names are in kebab-case, except Vue components in PascalCase and their composables in camelCase.
+- Split a file before it reaches about 600 lines.
+- No `any` and no `!`. Narrow with a guard, or make the type say what is true.
+- Randomness comes from `randomHex`, `randomInt` and `randomIndex` in `@kalka/scene-graph/random`. Ids of layers and variables come from the graph, those of component properties from `createComponentPropertyId()`.
+- Check with Valibot whatever comes from outside: files, clipboard, network, storage, arguments of tools. Parse JSON inside the schema with `v.parseJson()`, so that bad JSON and a bad shape fail alike (`kalka/no-unvalidated-json-parse`). Zod stays where a library asks for it.
+- For lists and objects use `es-toolkit`, unless one native call does it or the code runs for every frame (`kalka/prefer-es-toolkit`). For events, focus, timers and storage in the browser use VueUse, for colors `culori`, for Base64 `js-base64` directly (`kalka/no-hand-rolled-base64`), for long text in code `dedent`.
+- Long prompts are Markdown files, next to the code that sends them.
+- A component keeps no changing state at the level of its module: two of them would share it.
+- Copy nested values with `structuredClone` or the copy helpers of the scene graph.
+- What runs in browsers keeps to the ones Kalka supports, listed in `src/app/shell/support/baseline.ts`. `cli`, `mcp` and `harness` run in Node and are free of that.
+- Additions to `Window` go in `src/global.d.ts`, or in the `global.d.ts` of the package. Something that may be missing is typed as optional.
+- `IS_TAURI` says whether this is the desktop app. The name dates from Tauri, and it is true in Electron.
 
-Before using an unfamiliar dependency API or writing a replacement, inspect existing project wrappers and read the official documentation. Start with these indexes, then fetch specific pages rather than entire `llms-full.txt` dumps. Match versions in the manifests and lockfile; verify signatures against installed types when versions differ. Do not guess APIs or invent primitives already supplied by dependencies. Read current Reka UI, VueUse, and Tailwind/tailwind-variants docs before inventing UI primitives or composables, and update local wrappers deliberately when upstream APIs changed.
+### Libraries
 
-| Dependency                   | Official documentation entrypoint                                                              |
-| ---------------------------- | ---------------------------------------------------------------------------------------------- |
-| Vue                          | https://vuejs.org/llms.txt                                                                     |
-| VueUse                       | https://vueuse.org/guide/ — follow individual composable documentation.                        |
-| Reka UI                      | https://reka-ui.com/llms.txt                                                                   |
-| Electron                     | https://www.electronjs.org/docs/latest                                                         |
-| Tauri v2 (API shapes only)   | https://v2.tauri.app/llms.txt — the `@tauri-apps/*` interfaces that `src/app/platform/tauri` implements on Electron. |
-| Tailwind CSS                 | https://tailwindcss.com/docs                                                                   |
-| Tailwind Variants            | https://www.tailwind-variants.org/llms.txt                                                     |
-| Motion (use the Vue section) | https://motion.dev/llms.txt                                                                    |
-| Valibot                      | https://valibot.dev/llms.txt                                                                   |
-| es-toolkit                   | https://es-toolkit.dev/llms.txt                                                                |
-| CanvasKit                    | https://skia.org/docs/user/modules/canvaskit/ and installed `canvaskit-wasm/types/index.d.ts`. |
+Read the documentation of the version we use before calling something you do not know, and see whether the project already wraps it. Where the two differ, the installed types are right.
 
-VueUse serves HTML at its `llms.txt` URL; Tailwind CSS and Skia have no verified index. If an index disappears or returns HTML, fall back to official API documentation, not guessed methods or unofficial generated indexes.
+| Library                                           | Start here                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------------ |
+| Vue                                               | https://vuejs.org/llms.txt                                               |
+| VueUse                                            | https://vueuse.org/functions                                             |
+| Reka UI                                           | https://reka-ui.com/llms.txt                                             |
+| Tailwind CSS, Tailwind Variants                   | https://tailwindcss.com/docs, https://www.tailwind-variants.org/llms.txt |
+| Motion, for Vue                                   | https://motion.dev/llms.txt                                              |
+| Valibot                                           | https://valibot.dev/llms.txt                                             |
+| es-toolkit                                        | https://es-toolkit.dev/llms.txt                                          |
+| Electron                                          | https://www.electronjs.org/docs/latest                                   |
+| Tauri, for the shape of the interfaces we imitate | https://v2.tauri.app/llms.txt                                            |
+| CanvasKit                                         | `canvaskit-wasm/types/index.d.ts`, in `node_modules`                     |
 
 ## Tests
 
-Follow `packages/docs/development/testing.md` and `tests/AGENTS.md`. Package-local tests mirror source domains; central app tests mirror `src/app/**`; central integration requires a genuinely cross-owner contract. Test contracts, not source text; never commit temporary or profile specs. Pixel-affecting renderer changes need committed canvas snapshots; simple CSS-only UI changes need visual verification, not new automated tests.
+`packages/docs/development/testing.md` says where a test goes and what makes a good one, and `tests/AGENTS.md` has the rules. In short: a change in behavior comes with a test of what people would notice, a change of pixels on the canvas comes with a picture, and a change of CSS in the interface is looked at in both themes.
 
-## Documentation and changelog
+## Changelog and documentation
 
-- `CHANGELOG.md` — curated user-facing changes by version; `Unreleased` stays first. `README.md` — concise features, setup, CLI, and overview. `AGENTS.md` files — contributor/agent rules. `packages/docs/` — public site (`packages/docs/AGENTS.md`). Keep internal plans in ignored `scratch/`.
-- For user-facing work add one present-tense outcome under the single appropriate `Unreleased` category: `Breaking changes`, `Added`, `Changed`, `Fixed`, `Performance`, or `Security`. Treat it as release notes: omit tests, benchmarks, CI, internal refactors/tooling, and bugs both introduced and fixed since the last release. End sentences with periods and retain issue/PR references. Update `README.md` when appropriate and the owning `AGENTS.md` when architecture or conventions change.
-- `CHANGELOG.md` merges with git's `union` driver (`.gitattributes`), so two branches adding entries combine instead of conflicting; the driver concatenates blindly, which is why the pass below is load-bearing rather than tidy-up.
-- After merges, compare the whole section with changes since the latest release, preserve important outcomes, consolidate related work, and remove duplicate bullets and headings.
-- Before finalizing `Unreleased`: compare released behavior at the latest tag with the final implementation, not commit subjects; verify questionable fixes existed at that tag and fold fixes to newly added features into the feature bullet; check public exports, model/config/data contracts, and peer requirements for `Breaking changes`; remove superseded intermediate behavior; state platform requirements and concrete supported behavior instead of unqualified claims; run `bun run check:changelog`. Keep historical sections unchanged.
+- A change that people will notice gets one line under `Unreleased` in `CHANGELOG.md`, in the present tense: what they can do now, or what no longer goes wrong. Leave out tests, tooling, rewrites, and bugs that no release had. A fix to something still unreleased goes into the line that announces it.
+- Git keeps both sides when two branches edit the changelog, so a merge can leave the same line or heading twice. Read `Unreleased` through after one, and run `bun run check:changelog`.
+- Before a release, compare `Unreleased` with what the last tag did rather than with the commits, and move changes to public exports and saved files under `Breaking changes`. Released sections stay as they are.
+- `README.md` presents Kalka, `packages/docs` explains how it works, and guides like this one give rules. Update the one your change makes wrong. Plans and notes go in `scratch/`, which Git ignores.
 
-## Commits, PRs, and issues
+## Commits and pull requests
 
-`CONTRIBUTING.md` is canonical for commit messages, PR titles and bodies, and attribution. Digest:
+`CONTRIBUTING.md` has the rules and the reasons. What agents get wrong most:
 
-- Conventional Commits (`feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build`, `ci`, `chore`); short imperative subjects, rationale in the body; release commits are exactly `Release vX.Y.Z`. Preserve product casing: DOM/CSS, HTML, JSX, Tailwind, Kiwi, `.fig`, MCP, CLI, AI, ACP, i18n. Validate with `bun run check:commits --last` or `--from`/`--to`.
-- PR titles are Conventional Commits because GitHub uses them as merge subjects; branch-update merges get explicit subjects such as `chore: merge master into <branch>`. Do not rewrite published history solely to normalize messages.
-- Disclose AI assistance in the PR's AI assistance section, never as commit authorship, `Co-authored-by` trailers, promotional signatures, or session links. Preserve human co-author credits and third-party notices.
-- Stacked pull requests: `gh stack`, rebase never merge, land from the top layer via the merge queue (`CONTRIBUTING.md#stacked-pull-requests`).
-- Issues, PR descriptions, and public comments use concise concrete technical prose: lead with the problem and outcome, add a short example when needed, avoid filler, promotional claims, decorative emojis, unnecessary tables, and file-by-file inventories. Link long logs or design notes.
+- A commit and the title of a pull request read `type: what it does`, in English, as `fix: keep the selection after a paste`. Check with `bun run check:commits --last`.
+- An assistant is named in the "AI assistance" part of the pull request, and nowhere else: no `Co-authored-by`, no signature, no link to a session. People and notices that are already credited stay credited.
+- Say which commands you ran and what they answered. A check you skipped is worth a line too.
 
-## Code review
+## Reviewing
 
-- Review codebase fit, not just the diff. Inspect the owning folder, nearby analogous implementations, shared helpers and types, public exports, callers, and tests. Prefer an existing abstraction when it fits; do not invent a parallel pattern or demand unrelated cleanup.
-- Verify findings against the current PR head and pinned dependency APIs. Give the concrete failing scenario and consequence; distinguish demonstrated bugs from hardening and preferences. State when runtime validation or dependency source was unavailable.
-- On re-review, check later commits and the discussion before repeating a finding. Green checks and resolved threads are not substitutes for reviewing the current code.
-- Request evidence appropriate to the change: engine tests for state contracts, Storybook for isolated component states, browser integration tests for workflows, canvas snapshots for rendering, native tests for platform delivery. One does not prove another.
-- Preserve intentional behavior unless a concrete regression is demonstrated; for example, preferences and native credentials cannot transact together, so documented partial-save outcomes and retryable drafts are not bugs.
-- Keep comments concise and actionable; cite the location and the repository rule or existing analogue. Independently assess automated suggestions; never bulk-apply or bulk-resolve them to make a bot green.
+- Read around the change: who calls it, what the folder already has, what the tests hold. The most useful remark is often that a function exists.
+- Report a bug with the steps that show it and what it costs. Say so when something is only a preference, or when you could not run it.
+- Before you repeat a remark, look at the commits and answers that came since. Check what a bot suggests like anything else.
+- Some odd behavior is on purpose. A key and a preference are saved in two places, for instance, and one can fail: the app reports a partial save, and that is right.
 
-## Maintaining these guides
+## These guides
 
-- One rule per bullet, at most three sentences, ending with its anchor: the enforcing check, the analogous file, or the test. A rule that can become a lint, `check:arch` boundary, or type-level test should become one, and the prose is then removed.
-- A rule lives in exactly one guide: here if it applies across the repository, otherwise in the nearest `AGENTS.md` of the owning folder. Explanations belong in `packages/docs/development/`, not in guides.
-- Every nested `AGENTS.md` is listed in the Map above; `bun run check:docs` fails on an unlisted or missing guide. Nested guides are classified as documentation by CI.
-- When a section here passes about ten lines, move it to a domain guide and leave the map row.
-
-## Reference
-
-[`figma-use`](https://github.com/dannote/figma-use) is a historical code reference and a live-Figma oracle (`packages/core/AGENTS.md`, Figma API); verify current paths, types, and behavior before adapting anything from it.
+- A guide holds rules that someone would otherwise break. Each is short, and ends with what proves it: a check, a file, a test. When a check can enforce it, write the check and drop the rule.
+- A rule is written once, here if it holds everywhere, else in the guide of its folder. Explanations go in `packages/docs/development`.
+- List a new guide in the map. `bun run check:docs` looks for it.
+- [`figma-use`](https://github.com/dannote/figma-use) helps to compare with the real Figma (`packages/core/AGENTS.md`, Figma API). Its code is old: do not take it as an example.

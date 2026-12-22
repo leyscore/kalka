@@ -55,5 +55,5 @@ Read in order:
 7. [Validation and oracle methodology](https://github.com/leyscore/kalka/blob/main/packages/fig/docs/validation.md)
 
 See also [system architecture](./architecture), [testing](./testing), and the
-[development roadmap](./roadmap). Fixture provenance belongs next to fixtures; individual
+[page on Figma files](../reference/figma-compatibility). Fixture provenance belongs next to fixtures; individual
 benchmark runs and temporary oracle results do not belong in architecture documentation.

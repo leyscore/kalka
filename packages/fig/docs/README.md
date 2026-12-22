@@ -37,4 +37,4 @@ acceptance against Figma, tracked per document as known limitations.
 
 Keep temporary file keys, benchmark runs, experimental findings, and current blockers in
 ignored `scratch/` notes or the integration PR. Fixture provenance belongs alongside fixtures.
-The [public roadmap](../../docs/development/roadmap.md) owns product-level direction.
+[Kalka and Figma Files](../../docs/reference/figma-compatibility.md) says what this means for people.

@@ -1,61 +1,64 @@
 ---
 title: Behaviours and Preview
-description: How components become working controls, how agents and scripts author them, and how preview runs them as live Reka UI islands.
+description: How a component becomes a working control, how Preview runs it, and how to add a kind of control.
 ---
 
 # Behaviours and Preview
 
-A behaviour makes a main component or component set work as a real control: a Switch, Slider, Tabs, Text field, and so on, after [Reka UI](https://reka-ui.com)'s primitives. It adds no node types. It describes which of the component's existing properties hold the control's values, which of its slots draw the control's parts, and which variants draw its interaction states. Preview then runs the control as the real Reka UI component, and code export can generate the same.
+A designer draws a switch as two pictures, one on and one off. A behaviour is what tells Kalka that they are a switch. Preview can then flip it, and exported code can use a real one. Nothing new is drawn for this: the behaviour only says which property of the component is the value, and which slot is the thumb.
 
-## The model
+The controls follow [Reka UI](https://reka-ui.com), the library that Preview and generated Vue code run them with. There are buttons, text and number fields, toggles, switches, checkboxes, radios, sliders, progress bars, tabs, collapsibles and accordions, and groups of the kinds that go in groups.
 
-The model lives in `@kalka/scene-graph` (`packages/scene-graph/src/behaviours/`).
+## What a behaviour holds
 
-- **Kinds and contracts** (`kinds.ts`). `BEHAVIOUR_CONTRACTS` gives each kind its values and parts, keyed by kind, so a kind without a contract does not type-check. Contracts follow Reka UI's anatomy: every Reka subcomponent is a slot of the component, the component itself is the root, and a slot that holds repeated parts names the Reka part of its children, such as the tab list's triggers or a group's items.
-- **Storage** (`schema.ts`, `model.ts`). A behaviour is stored as the `behaviour` field of Kalka's plugin data on the component or set, with properties and slots bound by id. Its role is `content`, so it travels with library assets and counts towards their update hash. `.fig` export renames the bound ids to the GUIDs it gives the properties.
-- **Values**: a boolean is a variant property (with the values that mean on and off) or a boolean property; text is a text property; a number is the behaviour's own range, since Figma has no number property; a choice is which child of a slot is active.
-- **States**: a variant property whose values draw rest, hover, pressed, focus, and disabled.
-- **Specs** (`spec.ts`). `behaviourFromSpec` and `behaviourToSpec` convert between the stored behaviour and a spec that names properties and slots, which is how every authoring surface except the panel writes it. Errors name what the component has.
+`packages/scene-graph/src/behaviours` is the model. `kinds.ts` has a contract for each control, made of the values it has and the parts it is built from.
 
-## Authoring surfaces
+A value is one of four types, and each finds its place in the design differently:
 
-All of them write the same model.
+| Type      | Where it comes from                                                                       |
+| --------- | ----------------------------------------------------------------------------------------- |
+| On or off | A variant property, with the name of its value for each, or a true and false property     |
+| Text      | A text property                                                                           |
+| Number    | The behaviour itself, with a smallest, a largest and a step: Figma has no number property |
+| Choice    | Which layer of a slot is the active one, such as a tab                                    |
 
-| Surface | Where | Notes |
-|---|---|---|
-| Behaviour section | `src/components/properties/component-properties/behaviour/`, `useBehaviour` in `packages/vue` | Binds by id; Core's editor actions (`setBehaviour`, `addBehaviourText`, `addBehaviourVariant`, `addBehaviourPart`) create what is missing in one undo step. |
-| `kalka` scripting API | `packages/core/src/kalka-api/` | The `kalka` global next to `figma` in every script runner, through `compileScript`. |
-| Tools | `packages/core/src/tools/create/behaviours.ts` | `set_behaviour`, `get_behaviour`, `create_slot`, built on the `kalka` API. |
-| Design JSX | `packages/design-jsx/src/behaviours/`, `export/reka.ts` | Reka-named elements (`Switch.Root`, `Switch.Thumb`) render and export components with behaviours. |
+A part is always a slot, never a layer found by its name, so renaming a layer breaks nothing. On top of these, one variant property can hold the looks at rest, under the pointer, pressed, focused and disabled.
 
-## Preview islands
+The behaviour is saved with the component, as plugin data. It follows it into a library, and counts as a change to publish. `missingBindings` lists what keeps one from working, such as a property that was deleted.
 
-Preview is a per-pane mode (`EditorViewState.play`). It runs controls as real components; it never simulates them on the canvas.
+## Ways to set one
 
-1. **Islands.** `playIslandRoots` (Core) picks the top-level layers of the page that hold an instance with a behaviour. The renderer skips them while the pane previews, and `PlayIslands` (`packages/vue/src/canvas/islands/`) mounts one island per root, laid over the canvas at the pan and zoom of the canvas's last drawn frame, so the islands never run ahead of a canvas still catching up while panning and zooming.
-2. **Shadow DOM.** Each island renders into its own shadow root: app CSS does not reach in, island CSS does not leak out, fonts already loaded by the app apply, and the island moves with the canvas in the same frame. Wheel gestures over an island are passed to the canvas.
-3. **State to design.** An island keeps each control's state (values, choice, number, typed text, hover, pressed, focus). Core's `resolvePlayState` copies the island's layers into a private graph and shows each instance in its state: the matching variant, boolean properties, and layers a control reveals, such as tab panels. The copy comes from the page extractor history and export use (`extractPageContext`), with every variant of each instance's set so it can switch, and the document's variables and images shared rather than copied, since a state never changes them. The document is never changed.
-4. **Design to DOM.** The private graph is projected to DOM through `@kalka/dom-css`, the same projection HTML export uses, so island fidelity and export fidelity improve together.
-5. **DOM to Reka.** Each projected layer has a role: a control's root, a part, a group's item, a tab trigger or panel, or a text input. `behaviourControls` and `controlRoles` in `@kalka/dom-css` (`packages/dom-css/src/behaviours/`) assign them, so code export reads the same roles. Roles wrap the layer in its Reka UI primitive with `asChild`, so Reka renders through the designed element. Typing, focus, keyboard navigation, and accessibility are the browser's and Reka's.
+| From                                            | Code                                                       |
+| ----------------------------------------------- | ---------------------------------------------------------- |
+| The Behaviour section of the properties panel   | `src/components/properties/component-properties/behaviour` |
+| A script, with `kalka.setBehaviour`             | `packages/core/src/kalka-api`                              |
+| An agent, with `set_behaviour`                  | `packages/core/src/tools/create`                           |
+| Design JSX, with elements such as `Switch.Root` | `packages/design-jsx/src/behaviours`                       |
 
-Controls and DOM keys use layer paths (names below the island root), not node ids: a variant switch rebuilds an instance's layers with new ids, and a stable path keeps the DOM in place, including a focused input.
+The panel picks properties from a list. The others name them, and `behaviourFromSpec` turns the names into ids, or fails with the names that the component does have.
 
-## Code export
+## Preview
 
-Export reads the same model as preview. `behaviourArgs` gives a component set its props: a boolean value drawn by an on/off variant property becomes `checked`, `pressed`, `open`, or `disabled`.
+In Preview, each artboard that holds a control is covered by an island: the same artboard, but working. It sits exactly over the canvas, in a shadow root, so its styles and the app's do not mix.
 
-`stateStyles` merges a set's variants into one markup tree, matching layers by layer path:
+What you do in an island goes round this circle:
 
-- The rest variant is the base. Each other variant becomes a rule holding only what it changes, under conditions on the control's root.
-- The conditions are the attributes Reka and Radix set, `data-state` and `data-disabled`; the browser's `:hover`, `:active`, and `:focus-visible`; and a `data-*` attribute for any other variant property, which the generated component sets from its prop.
-- Layers only some variants draw stay in the tree, hidden where absent, and a label that reads differently is a layer per state. A combination the set doesn't draw combines from its parts, and a drawn combination keeps only what its parts don't already give.
+1. **You act.** The control is a Reka UI component, so clicks, keys and focus are handled as on a real page. The island notes the new state: on, typed text, the open tab, whether the pointer is over it.
+2. **The design answers.** `resolvePlayState` copies the artboard, and in the copy puts each instance in the variant and the properties of its state. The document itself never changes.
+3. **The copy is drawn**, by the code that also exports HTML. What works in one works in the other.
+4. **Layers get their jobs.** `controlRoles`, in `packages/dom-css`, says which layer is the root of a control, which is a part, and which holds the text. `parts.ts`, in `packages/vue/src/canvas/islands`, puts the matching Reka component around it, and the layer you drew stays the element on the page.
 
-`stateStylesToCSS` writes the result as a stylesheet with a readable class per layer. `stateStylesToTailwind` writes it as utilities behind state variants, with a named group per control so a control nested in another reacts only to its own root.
+Switching variant gives the layers inside an instance new ids. Islands therefore know a layer by its path of names, which stays the same. Without that, a text field would lose the focus at the first letter.
 
-## Adding a kind or a part
+## Exported code
 
-1. Add the kind to `BEHAVIOUR_KINDS` and its contract to `BEHAVIOUR_CONTRACTS` in scene-graph; part ids follow Reka's part names.
-2. Map it in preview: its root and parts in `packages/vue/src/canvas/islands/controls/`, with the Reka primitives it uses.
-3. Name its elements in design JSX: `REKA_PARTS` in `packages/design-jsx/src/behaviours/index.ts`, which rendering and export both read.
-4. Label it in the Behaviour section (`labels.ts`) and translate the strings.
-5. Cover the model and spec in scene-graph tests, preview in `tests/e2e/components/behaviours.spec.ts`, and JSX in `packages/core/tests/design-jsx/behaviours.test.ts`.
+`packages/dom-css/src/behaviours/states` turns the variants of a component into one piece of markup with rules. The variant at rest gives the base. Every other one gives only what differs, under the condition that brings it: the attributes that the control sets, such as `data-state`, or `:hover`, `:active` and `:focus-visible`. A layer that some variants lack is there and hidden. The rules come out as CSS or as Tailwind classes.
+
+## Adding a control
+
+1. Give it a contract in `kinds.ts`. From there the compiler points out most of what is missing.
+2. Say how it runs, in `packages/vue/src/canvas/islands/parts.ts`.
+3. Name its elements for JSX, in `REKA_PARTS`.
+4. Say how each framework writes it, in `packages/dom-css/src/export/components/kinds.ts`.
+5. Name and describe it in `labels.ts`, and translate that.
+6. Test the contract in the scene graph, the JSX in `packages/core/tests/design-jsx/behaviours.test.ts`, and the control itself in `tests/e2e/components/behaviours.spec.ts`.

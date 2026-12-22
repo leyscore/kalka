@@ -9,5 +9,5 @@ Rules:
 - `src/behaviours/index.ts` says what each Reka UI element is; rendering, export, completion, and the reference all read it.
 - `src/streaming/` parses JSX as it streams in and shows the static subset as trees without evaluating expressions; Core's `packages/core/src/design-jsx/preview/` stages and records those trees on the canvas.
 - JSX export (`src/export/`) collects typed props through `props.ts` and prints them with `@kalka/emit`'s JSX builders; never build JSX from string fragments.
-- `src/reference/authoring.md` is the source of the shared authoring reference. Run `bun run generate:authoring-reference` after changing it or the schema; never edit the generated copies.
+- Agents learn design JSX from `src/reference/authoring.md`. After a change to it or to the schema, `bun run generate:authoring-reference` writes the copies that the docs, the chat and the plugin carry; those are not edited.
 - Tests that need icons, layout, or the bound renderer live in `packages/core/tests/design-jsx`; tests of trees, parsing, schema, and export live in `packages/design-jsx/tests`.
