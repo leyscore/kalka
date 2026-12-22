@@ -13,10 +13,11 @@ import {
 import type { ControlSize } from '@/theme/control'
 import theme, { inputAdornment } from '@/theme/input/input'
 
+import { useFocusOnShow } from './useFocusOnShow'
+
 /** What the browser's own field takes; these reach it with the other attributes. */
 type NativeInput = Pick<
   InputHTMLAttributes,
-  | 'autofocus'
   | 'disabled'
   | 'id'
   | 'max'
@@ -47,6 +48,7 @@ const {
   size = 'md',
   state = 'idle',
   tone = 'default',
+  autofocus,
   class: className,
   ui
 } = defineProps<
@@ -57,6 +59,8 @@ const {
     density?: 'compact' | 'comfortable'
     size?: ControlSize
     tone?: 'default' | 'panel'
+    /** Takes the keyboard each time the field appears. */
+    autofocus?: boolean
     class?: HTMLAttributes['class']
     ui?: Partial<Record<'root' | 'input' | keyof typeof inputAdornment, string>>
   } & /* @vue-ignore */ NativeInput
@@ -65,6 +69,7 @@ const value = defineModel<string | number>({ required: true })
 const emit = defineEmits<{ enter: [event: KeyboardEvent] }>()
 
 const input = useTemplateRef<HTMLInputElement>('input')
+useFocusOnShow(input, () => autofocus)
 defineExpose({
   blur: () => input.value?.blur(),
   focus: (options?: FocusOptions) => input.value?.focus(options),

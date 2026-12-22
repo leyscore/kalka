@@ -1,5 +1,6 @@
 import { ROTATION_SNAP_DEGREES } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
 import {
   hitTestCornerRotationByMatrix,
@@ -8,8 +9,8 @@ import {
 } from '#vue/shared/input/geometry'
 import type { DragRotate } from '#vue/shared/input/types'
 
-function angleFrom(centerX: number, centerY: number, cx: number, cy: number): number {
-  return (Math.atan2(cy - centerY, cx - centerX) * 180) / Math.PI
+function angleFrom(center: Vector, cx: number, cy: number): number {
+  return (Math.atan2(cy - center.y, cx - center.x) * 180) / Math.PI
 }
 
 /** The same angle within half a turn either way. */
@@ -29,17 +30,16 @@ export function tryStartRotation(editor: Editor, cx: number, cy: number): DragRo
   if (!pressed) return null
 
   const geometry = liveGeometry(editor)
-  const { x: centerX, y: centerY } = geometry.rotationOrigin(node)
+  const center = geometry.rotationOrigin(node)
   const { rotation } = geometry.node(node)
   editor.setRotationPreview({ nodeId, angle: rotation })
   return {
     type: 'rotate',
     nodeId,
-    centerX,
-    centerY,
-    startAngle: angleFrom(centerX, centerY, cx, cy),
-    origRotation: rotation,
-    rotationDirection: geometry.rotationDirection(node)
+    center,
+    pointerAngle: angleFrom(center, cx, cy),
+    rotation,
+    direction: geometry.rotationDirection(node)
   }
 }
 
@@ -51,8 +51,8 @@ export function handleRotateMove(
   editor: Editor,
   shiftKey: boolean
 ) {
-  const turned = shortestTurn(angleFrom(d.centerX, d.centerY, cx, cy) - d.startAngle)
-  const angle = d.origRotation + turned * d.rotationDirection
+  const turned = shortestTurn(angleFrom(d.center, cx, cy) - d.pointerAngle)
+  const angle = d.rotation + turned * d.direction
   const step = ROTATION_SNAP_DEGREES
   const landed = shiftKey ? Math.round(angle / step) * step : angle
   editor.setRotationPreview({ nodeId: d.nodeId, angle: shortestTurn(landed) })
@@ -61,9 +61,9 @@ export function handleRotateMove(
 /** Records the turn as one undo step, unless the layer is back where it was. */
 export function commitRotation(d: DragRotate, editor: Editor) {
   const preview = editor.state.rotationPreview
-  if (preview?.nodeId === d.nodeId && preview.angle !== d.origRotation) {
+  if (preview?.nodeId === d.nodeId && preview.angle !== d.rotation) {
     editor.updateNode(d.nodeId, { rotation: preview.angle })
-    editor.commitRotation(d.nodeId, d.origRotation)
+    editor.commitRotation(d.nodeId, d.rotation)
   }
   if (editor.state.rotationPreview === preview) editor.setRotationPreview(null)
 }

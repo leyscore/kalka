@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import { whenChanged } from '@/app/home/when'
 import { errorFacts } from '@/app/runtime/error'
 
 /** What every list of files on Home does: searches names, writes dates, and says what failed. */
@@ -15,10 +16,13 @@ export function useFileList(query: () => string) {
     return !search.value || text.toLocaleLowerCase(locale.value).includes(search.value)
   }
 
-  /** The day and time a file last changed; nothing for one whose date is unknown. */
+  /** When a file last changed, in words or in `format`; nothing where that is unknown. */
   function dateOf(updatedAt: string | number, format?: Intl.DateTimeFormatOptions): string {
     const date = new Date(updatedAt)
-    return date.getTime() === 0 ? '' : date.toLocaleString(locale.value, format)
+    if (date.getTime() === 0) return ''
+    return format
+      ? date.toLocaleString(locale.value, format)
+      : whenChanged(date.getTime(), locale.value)
   }
 
   /** Runs what a card was asked, showing over the list why it failed. False when it did. */
