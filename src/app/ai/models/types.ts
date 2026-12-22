@@ -16,10 +16,6 @@ export const THINKING_LEVELS = [
 ] as const
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number]
 
-/** What Pi may do without asking. */
-export const HARNESS_PERMISSION_MODES = ['allow-reads', 'allow-edits', 'allow-all'] as const
-export type HarnessPermissionMode = (typeof HARNESS_PERMISSION_MODES)[number]
-
 /** How to reach a provider. Models of the same provider share one, and with it one key. */
 export type AIModelConnection = {
   id: string
@@ -43,8 +39,6 @@ export type AIModelProfile = {
   customModelID: string
   maxOutputTokens: number
   thinkingLevel: ThinkingLevel
-  /** Only for Pi. */
-  harnessPermissionMode?: HarnessPermissionMode
   capabilities: AIModelCapability[]
 }
 

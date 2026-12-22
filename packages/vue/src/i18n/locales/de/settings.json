@@ -98,7 +98,7 @@
   "shortcutsDescription": "Die Tasten, auf die Kalka auf Ihrer Tastatur hört.",
   "agentDescription": "Was der Agent darf und wie er arbeitet.",
   "agentRights": "Rechte",
-  "agentRightsDescription": "Die Werkzeuge, die er in Ihren Dateien nutzen darf.",
+  "agentRightsDescription": "Was er tun darf. Dieselbe Auswahl steht unter dem Chatfeld.",
   "drawingTools": "Zeichenwerkzeuge",
   "drawingToolsDescription": "Jedes Werkzeug nach Gruppe erlauben oder ausschalten.",
   "choose": "Auswählen",

@@ -13,7 +13,6 @@ import {
 import { readLegacyAIModelStorage } from '@/app/ai/models/storage'
 import {
   AI_MODEL_CAPABILITIES,
-  HARNESS_PERMISSION_MODES,
   THINKING_LEVELS,
   type AIModelAssignments,
   type AIModelCapability,
@@ -80,7 +79,6 @@ const SavedProfile = v.object({
   /** Before thinking levels: Pi's own level, and an effort typed for the provider. */
   harnessThinkingLevel: v.optional(v.unknown()),
   reasoningEffort: v.optional(v.unknown()),
-  harnessPermissionMode: v.fallback(v.optional(v.picklist(HARNESS_PERMISSION_MODES)), undefined),
   capabilities: v.fallback(SavedCapabilities, (): AIModelCapability[] => ['tools'])
 })
 

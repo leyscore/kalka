@@ -18,10 +18,11 @@ const CodexConfig = v.object({
 
 const external = { name: 'linear', command: '/usr/bin/linear-mcp', args: [], env: [] }
 const builtIn = builtInMCPServer({ authorizationToken: 'secret' })
+const usual = { access: 'ask', web: 'ask' } as const
 
 describe('Codex', () => {
   test("gets Kalka's server through its config, with its tools approved", () => {
-    const launch = agentLaunch('codex', [builtIn, external])
+    const launch = agentLaunch('codex', [builtIn, external], usual)
 
     expect(launch.mcpServers).toEqual([external])
     const parsed = v.safeParse(
@@ -39,21 +40,41 @@ describe('Codex', () => {
     expect(CODEX_BUILT_IN_SERVER_NAME).not.toBe('kalka')
   })
 
-  test('gets the servers as they are when Kalka sends none of its own', () => {
-    expect(agentLaunch('codex', [external])).toEqual({ env: {}, mcpServers: [external] })
+  test('searches live only once the person allows the web', () => {
+    const searchFor = (web: 'off' | 'ask' | 'on') => {
+      const { env, mcpServers } = agentLaunch('codex', [external], { access: 'ask', web })
+      expect(mcpServers).toEqual([external])
+      return JSON.parse(env.CODEX_CONFIG)
+    }
+    expect(searchFor('off')).toEqual({ web_search: 'disabled' })
+    expect(searchFor('ask')).toEqual({ web_search: 'cached' })
+    expect(searchFor('on')).toEqual({ web_search: 'live' })
   })
 })
 
 describe('Claude Code', () => {
   test("allows Kalka's tools and nothing else", () => {
-    const launch = agentLaunch('claude-code', [builtIn, external])
+    const launch = agentLaunch('claude-code', [builtIn, external], usual)
     expect(launch.mcpServers).toEqual([builtIn, external])
     expect(launch.meta).toEqual({
       claudeCode: { options: { allowedTools: [`mcp__${builtIn.name}__*`] } }
     })
   })
+
+  test('has no tool that writes or runs anything where it only looks', () => {
+    const { meta } = agentLaunch('claude-code', [builtIn], { access: 'read', web: 'off' })
+    expect(meta).toMatchObject({
+      claudeCode: {
+        options: {
+          tools: ['Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch'],
+          disallowedTools: ['WebFetch', 'WebSearch'],
+          strictMcpConfig: true
+        }
+      }
+    })
+  })
 })
 
 test('other agents start as before', () => {
-  expect(agentLaunch('gemini-cli', [builtIn])).toEqual({ env: {}, mcpServers: [builtIn] })
+  expect(agentLaunch('gemini-cli', [builtIn], usual)).toEqual({ env: {}, mcpServers: [builtIn] })
 })

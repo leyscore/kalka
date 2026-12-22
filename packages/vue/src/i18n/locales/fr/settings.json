@@ -98,7 +98,7 @@
   "shortcutsDescription": "Les touches de Kalka, sur votre clavier.",
   "agentDescription": "Ce que l’agent a le droit de faire, et comment il travaille.",
   "agentRights": "Droits",
-  "agentRightsDescription": "Les outils qu’il peut utiliser dans vos fichiers.",
+  "agentRightsDescription": "Ce qu’il peut faire. Les mêmes choix sont sous la zone de saisie.",
   "drawingTools": "Outils de dessin",
   "drawingToolsDescription": "Autorisez ou coupez chaque outil, par famille.",
   "choose": "Choisir",

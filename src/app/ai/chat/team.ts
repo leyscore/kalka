@@ -6,6 +6,7 @@ import type { AgentToolset } from '@/app/ai/chat/tool-loop'
 import type { AIModelRole } from '@/app/ai/models/types'
 import { BUILT_IN_AGENT_MENTION } from '@/app/comments/service'
 import type { EditorStore } from '@/app/editor/active-store'
+import type { AgentAccess } from '@/app/settings/preferences/choices'
 
 /** Agents that work in one document at once, the main chat's included. */
 export const MAX_AGENTS = 3
@@ -105,7 +106,8 @@ export async function joinTeam(
     onError,
     role = 'design',
     instructions,
-    toolset
+    toolset,
+    access
   }: {
     onError: (error: unknown) => void
     /**
@@ -117,6 +119,8 @@ export async function joinTeam(
     instructions?: string
     /** What it may call, when its job is narrower than designing. */
     toolset?: AgentToolset
+    /** Its own rights, for an agent the person set up apart from the chat's. */
+    access?: AgentAccess
   }
 ): Promise<JoinTeamResult> {
   const existing = findTeamAgent(store, name)
@@ -151,7 +155,8 @@ export async function joinTeam(
     instructions: [teamInstructions(systemPrompt, name), instructions]
       .filter((part) => part !== undefined)
       .join('\n\n'),
-    toolset
+    toolset,
+    access
   })
   const chat: Chat<UIMessage> = new Chat<UIMessage>({
     transport,

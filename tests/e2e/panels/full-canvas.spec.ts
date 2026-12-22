@@ -98,17 +98,21 @@ test('an agent waiting on a permission is named, and asks inside its conversatio
     const { requestPermissionFromUser } = await import(path)
     return requestPermissionFromUser({
       sessionId: 'session',
-      toolCall: { toolCallId: 'call', title: 'Read stripe.com', rawInput: { url: 'stripe.com' } },
+      toolCall: {
+        toolCallId: 'call',
+        kind: 'fetch',
+        title: 'Fetch',
+        rawInput: { url: 'stripe.com' }
+      },
       options: [
         { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
         { optionId: 'no', name: 'Reject', kind: 'reject_once' }
       ]
     })
   })
-  await expect(page.getByTestId('acp-permission-dialog')).toHaveCount(0)
   await page.getByText('Pebble is waiting for you').click()
   const card = page.getByTestId('acp-permission-card')
-  await expect(card).toContainText('Read stripe.com')
+  await expect(card).toContainText('stripe.com')
   await card.getByRole('button', { name: 'Allow once' }).click()
   await expect(card).toHaveCount(0)
   expect(await answer).toEqual({ outcome: { outcome: 'selected', optionId: 'once' } })

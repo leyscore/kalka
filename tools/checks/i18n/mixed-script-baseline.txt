@@ -43,6 +43,7 @@ ja:ai.aiSetupWelcomeDescription
 ja:ai.aiSetupWelcomeTitle
 ja:ai.apiKey
 ja:ai.apiType
+ja:ai.attachSiteWrong
 ja:ai.baseURL
 ja:ai.baseURLPlaceholder
 ja:ai.changePreviewHint
@@ -84,6 +85,7 @@ ja:ai.mainModelTitle
 ja:ai.maxAgentStepsHint
 ja:ai.modelID
 ja:ai.modelRoleDesignDescription
+ja:ai.permissionUntilClosed
 ja:ai.piModelHint
 ja:ai.provider
 ja:ai.runShowApp
@@ -430,6 +432,7 @@ zh-cn:ai.aiSetupWelcomeDescription
 zh-cn:ai.aiSetupWelcomeTitle
 zh-cn:ai.apiKey
 zh-cn:ai.apiType
+zh-cn:ai.attachSiteWrong
 zh-cn:ai.baseURL
 zh-cn:ai.baseURLPlaceholder
 zh-cn:ai.changePreviewHint
@@ -470,6 +473,7 @@ zh-cn:ai.mainModelTitle
 zh-cn:ai.maxAgentStepsHint
 zh-cn:ai.modelID
 zh-cn:ai.modelRoleDesignDescription
+zh-cn:ai.permissionUntilClosed
 zh-cn:ai.piModelHint
 zh-cn:ai.provider
 zh-cn:ai.runShowApp

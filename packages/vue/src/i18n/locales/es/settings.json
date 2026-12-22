@@ -98,7 +98,7 @@
   "shortcutsDescription": "Las teclas de Kalka en tu teclado.",
   "agentDescription": "Lo que el agente puede hacer y cómo trabaja.",
   "agentRights": "Permisos",
-  "agentRightsDescription": "Las herramientas que puede usar en tus archivos.",
+  "agentRightsDescription": "Lo que puede hacer. Las mismas opciones están bajo el campo del chat.",
   "drawingTools": "Herramientas de dibujo",
   "drawingToolsDescription": "Permite o desactiva cada herramienta, por familia.",
   "choose": "Elegir",

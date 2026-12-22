@@ -98,7 +98,7 @@
   "shortcutsDescription": "Клавиши Kalka на вашей клавиатуре.",
   "agentDescription": "Что разрешено агенту и как он работает.",
   "agentRights": "Права",
-  "agentRightsDescription": "Инструменты, доступные ему в ваших файлах.",
+  "agentRightsDescription": "Что ему можно. Те же настройки есть под полем чата.",
   "drawingTools": "Инструменты рисования",
   "drawingToolsDescription": "Разрешайте или отключайте каждый инструмент по группам.",
   "choose": "Выбрать",

@@ -6,6 +6,7 @@ import { DEFAULT_SNAPPING_PREFERENCES } from '@kalka/core/editor'
 import { resolveAgentStepLimit } from '@/app/ai/chat/step-limit'
 
 import {
+  AGENT_ACCESS,
   ANIMATION_PREFERENCES,
   CANVAS_BACKGROUNDS,
   CHANGE_PREVIEW_SIZES,
@@ -18,7 +19,9 @@ import {
   ONBOARDING_STEP_STATES,
   ONBOARDING_TEAM_SIZES,
   REASONING_DISPLAYS,
+  REFERENCE_LIBRARIES,
   RUN_TIME_LIMITS,
+  WEB_ACCESS,
   WORKFLOW_FOCUSES
 } from './choices'
 
@@ -80,6 +83,11 @@ const appPreferencesSchema = group({
     reduceAgentAnimations: flag(false)
   }),
   chat: group({
+    /** Only the person changes these two: `settings/automation.ts` must not offer them. */
+    access: choice(AGENT_ACCESS, 'ask'),
+    web: choice(WEB_ACCESS, 'ask'),
+    /** Where the agent looks for references before the others. */
+    firstLibrary: choice(REFERENCE_LIBRARIES, 'inspo'),
     reasoningDisplay: choice(REASONING_DISPLAYS, 'collapsed'),
     maxAgentSteps: v.fallback(
       v.pipe(v.unknown(), v.transform(resolveAgentStepLimit)),

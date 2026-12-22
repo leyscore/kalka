@@ -110,7 +110,7 @@ export const settings = {
   shortcutsDescription: 'The keys Kalka listens to, on your keyboard.',
   agentDescription: 'What the agent may do, and how it works.',
   agentRights: 'Rights',
-  agentRightsDescription: 'The tools it may use in your files.',
+  agentRightsDescription: 'What it may do. The same choices are under the chat field.',
   drawingTools: 'Drawing tools',
   drawingToolsDescription: 'Allow or turn off each tool, family by family.',
   choose: 'Choose',
