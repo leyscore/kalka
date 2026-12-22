@@ -7,6 +7,7 @@
 ### Fixed
 
 - On a page with a tablet or phone version, a layer added to a component comes once in its instances, instead of twice with a `.fig` file that no longer saves. What you put in a slot there saves too, and swapping an instance on the phone leaves the wide page's as it is.
+- On a page with a tablet or phone version, grouping layers, wrapping them in auto layout, or moving one from a version to another no longer doubles them, and undo and redo bring every version back as it was. What you change in an instance stays on the narrower versions too: they went back to the component's when it changed, or once a `.fig` file was opened again.
 - A document with a text an agent set to cut what does not fit (`TRUNCATE`) can be saved as `.fig`, instead of the whole save failing.
 - On macOS, a copy of Kalka kept outside the startup disk, such as on an external drive, offers the new version as a download instead of replacing itself: when macOS refused to write the new version there, the old one was already gone.
 - What an agent creates directly in a slot of an instance, with `create_instance`, `write_html`, `render`, `import_svg` or `insert_icon`, is kept in a `.fig` file: it was gone after reopening, or stopped the file from being saved. The rest of an instance refuses new layers, with a message that says where they can go.

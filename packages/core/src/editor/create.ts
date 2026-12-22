@@ -233,7 +233,6 @@ export function createEditor(options?: EditorOptions) {
     scheduleComponentSync,
     responsive: createResponsiveSync({
       getGraph: () => _graph,
-      isReplaying: () => undo.isReplaying,
       requestRender
     }),
     requestRender,

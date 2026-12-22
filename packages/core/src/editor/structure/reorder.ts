@@ -1,5 +1,7 @@
 import { pick } from 'es-toolkit'
 
+import { isInCounterpart } from '@kalka/scene-graph'
+
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { prepareSlotEdits } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
@@ -28,7 +30,7 @@ export function createStructureReorderActions(ctx: EditorContext) {
     if (!parent || parent.layoutMode === 'NONE') return
 
     const node = ctx.graph.getNode(nodeId)
-    if (!node) return
+    if (!node || isInCounterpart(ctx.graph, nodeId, parentId)) return
     const origParentId = node.parentId ?? ctx.state.currentPageId
     const origX = node.x
     const origY = node.y
@@ -63,7 +65,7 @@ export function createStructureReorderActions(ctx: EditorContext) {
     assertNodeEditable(ctx.graph, nodeId)
     assertNodeEditable(ctx.graph, newParentId)
     const node = ctx.graph.getNode(nodeId)
-    if (!node) return
+    if (!node || isInCounterpart(ctx.graph, nodeId, newParentId)) return
     const origParentId = node.parentId ?? ctx.state.currentPageId
     if (!prepareSlotEdits(ctx, [origParentId, newParentId])) return
     const origIndex = ctx.graph.getNode(origParentId)?.childIds.indexOf(nodeId) ?? 0
