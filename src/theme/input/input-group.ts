@@ -6,10 +6,8 @@ import { fills, row } from '../vocabulary'
 export default parts(
   {
     root: {
-      base: [
-        'min-w-0 rounded-xl border border-hairline bg-panel-field transition-[border-color,box-shadow] duration-150',
-        'focus-within:border-accent/50 focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_14%,transparent)]'
-      ],
+      // The caret says the text is being typed in; the controls of the strip show their own focus.
+      base: 'min-w-0 rounded-xl border border-hairline bg-panel-field',
       on: { disabled: { true: 'opacity-60' } }
     },
     toolbar: {

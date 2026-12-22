@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '#tests/helpers/chat/fixture'
 
 async function openHomePrompt(page: Page) {
-  await page.getByTestId('tabbar-dashboard').click()
+  await page.getByTestId('tabbar-home').click()
   const home = page.getByTestId('recent-files-home')
   await expect(home).toBeVisible()
   return {
@@ -79,7 +79,7 @@ test('a link alone offers three things to do with it', async ({ configuredChat: 
   await expect(page.locator('[data-slot="tab-item"]').filter({ hasText: 'studio' })).toBeVisible()
 
   // The link is used up: Home asks its question again.
-  await page.getByTestId('tabbar-dashboard').click()
+  await page.getByTestId('tabbar-home').click()
   await expect(prompt).toHaveValue('')
 })
 
@@ -90,7 +90,7 @@ test('a request half written waits on Home while a design is open', async ({
   await prompt.fill('A landing page for a')
   await chat.page.getByTestId('tabbar-tab').first().click()
   await expect(prompt).toHaveCount(0)
-  await chat.page.getByTestId('tabbar-dashboard').click()
+  await chat.page.getByTestId('tabbar-home').click()
   await expect(prompt).toHaveValue('A landing page for a')
 })
 

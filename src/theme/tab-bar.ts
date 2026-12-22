@@ -4,7 +4,7 @@ const tabBarTheme = parts(
   {
     // The tabs are pills straight on the backdrop, clear of the floating panels below.
     // Embedded in the editor's top bar they share one bar, and the canvas keeps the room.
-    // On the desktop the bar on its own, as on the Dashboard, is the window's title bar: it comes
+    // On the desktop the bar on its own, as on Home, is the window's title bar: it comes
     // first, above any banner, moves the window and keeps clear of the window controls
     // (`title-bar` in `src/app.css`). Inside the editor's top bar, that bar is the title bar.
     root: {
@@ -14,9 +14,8 @@ const tabBarTheme = parts(
     // Sized by its tabs until the bar runs out of room; then it scrolls and fades the clipped side.
     scroller:
       'scrollbar-none h-full min-w-0 scroll-px-8 overflow-x-auto data-overflow-end:mask-r-from-[calc(100%-2rem)] data-overflow-start:mask-l-from-[calc(100%-2rem)]',
-    // The Dashboard stays first, in the same pill as the designs while it is the open tab.
-    dashboard:
-      'no-drag me-1.5 flex h-[30px] shrink-0 cursor-pointer touch-manipulation items-center gap-2 rounded-lg ps-2.5 pe-3 text-[13px] font-medium text-muted transition-colors outline-none select-none hover:bg-tab-active/50 hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus data-active:bg-tab-active data-active:text-surface',
+    // Home stays first, in the same pill as the designs while it is the open tab.
+    home: 'no-drag me-1.5 flex size-[30px] shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-lg text-muted transition-colors outline-none select-none hover:bg-tab-active/50 hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus data-active:bg-tab-active data-active:text-surface',
     list: 'flex h-full items-center gap-0.5',
     // A new tab grows in beside the others rather than appearing at once.
     item: {
