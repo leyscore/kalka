@@ -96,7 +96,7 @@ class PageProjector {
   /** The markup each element writes back among its children, as the layer kept it. */
   readonly kept = new Map<DesignElement, readonly KeptHTML[]>()
 
-  private readonly projection: (nodeId: string) => DesignDocument
+  private readonly projection: ReturnType<typeof layerProjection>
 
   constructor(
     private readonly graph: SceneGraph,
