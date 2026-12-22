@@ -57,14 +57,8 @@ const { x, y, width, height, updateProp, commitProp } = usePosition()
   <div class="grid grid-cols-2 gap-2">
     <input :value="x" @input="updateProp('x', Number(($event.target as HTMLInputElement).value))" />
     <input :value="y" @input="updateProp('y', Number(($event.target as HTMLInputElement).value))" />
-    <input
-      :value="width"
-      @input="updateProp('width', Number(($event.target as HTMLInputElement).value))"
-    />
-    <input
-      :value="height"
-      @input="updateProp('height', Number(($event.target as HTMLInputElement).value))"
-    />
+    <input :value="width" @input="updateProp('width', Number(($event.target as HTMLInputElement).value))" />
+    <input :value="height" @input="updateProp('height', Number(($event.target as HTMLInputElement).value))" />
   </div>
 </template>
 ```
@@ -73,7 +67,11 @@ const { x, y, width, height, updateProp, commitProp } = usePosition()
 
 ```vue
 <script setup lang="ts">
-import { PropertyListRoot, useEditorPropertyList, useFillControls } from '@kalka/vue'
+import {
+  PropertyListRoot,
+  useEditorPropertyList,
+  useFillControls
+} from '@kalka/vue'
 
 const fillControls = useFillControls()
 const fills = useEditorPropertyList('fills')

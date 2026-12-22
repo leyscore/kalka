@@ -47,18 +47,8 @@ describe('loaded font weights', () => {
     expect(matchedWeight(600, geist)).toBe(600)
     expect(matchedWeight(500, geist)).toBe(400)
     expect(matchedWeight(300, geist)).toBe(400)
-    expect(
-      matchedWeight(500, [
-        [400, 400],
-        [500, 500]
-      ])
-    ).toBe(500)
-    expect(
-      matchedWeight(450, [
-        [300, 300],
-        [700, 700]
-      ])
-    ).toBe(300)
+    expect(matchedWeight(500, [[400, 400], [500, 500]])).toBe(500)
+    expect(matchedWeight(450, [[300, 300], [700, 700]])).toBe(300)
     expect(matchedWeight(800, [[100, 1000]])).toBe(800)
     expect(matchedWeight(700, [])).toBe(700)
   })

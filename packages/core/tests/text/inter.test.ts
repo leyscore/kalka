@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-
 import { parse } from 'opentype.js'
 
 import { SceneGraph } from '@kalka/scene-graph'

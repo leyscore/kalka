@@ -6,7 +6,12 @@ import type { SVGDrawing } from './drawing'
 import { backdropBlur, effectsFilter } from './effects'
 import { svg, type SVGAttrs, type SVGNode } from './node'
 import { paintValue } from './paint'
-import { geometryBlobToSVGPath, round, vectorNetworkToSVGPaths } from './paths'
+import {
+  geometryBlobToSVGPath,
+  looseSegmentsToSVGPath,
+  round,
+  vectorNetworkToSVGPaths
+} from './paths'
 import { boxElement, ellipseElement, lineElement, polygonElement } from './shapes'
 import {
   arrowheads,
@@ -68,6 +73,8 @@ function vectorElements(
     for (const d of vectorNetworkToSVGPaths(vectorNetwork)) {
       elements.push(svg('path', { d, ...attrs }))
     }
+    const loose = attrs.stroke ? looseSegmentsToSVGPath(vectorNetwork) : ''
+    if (loose) elements.push(svg('path', { d: loose, ...attrs, fill: 'none' }))
   }
   if (attrs.stroke) {
     // A saved stroke is the area it covers, so its paint fills it.

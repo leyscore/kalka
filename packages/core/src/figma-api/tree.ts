@@ -1,4 +1,4 @@
-import { createsComponentCycle, type SceneNode } from '@kalka/scene-graph'
+import { createsComponentCycle, isInCounterpart, type SceneNode } from '@kalka/scene-graph'
 
 import type { LayerHandle } from './layer'
 import type { FigmaNodeProxy } from './proxy'
@@ -35,6 +35,9 @@ export function moveInto(
   child.requireEditable()
   if (createsComponentCycle(scene, child.id, parent.id)) {
     throw new Error(`in ${method}: Cannot move node. Reparenting would create a component cycle`)
+  }
+  if (isInCounterpart(scene, child.id, parent.id)) {
+    throw new Error(`in ${method}: Cannot move node. New parent is the same layer at another width`)
   }
   prepareSlotMove(scene, { child: child.id, into: parent.id, by: method })
 

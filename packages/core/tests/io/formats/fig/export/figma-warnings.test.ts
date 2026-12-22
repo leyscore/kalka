@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
-
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
+
+import { SceneGraph } from '@kalka/scene-graph'
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
 
@@ -62,3 +62,4 @@ describe('.fig export warnings', () => {
     expect(plain?.pluginData.some((entry) => entry.key === 'style')).toBe(false)
   })
 })
+

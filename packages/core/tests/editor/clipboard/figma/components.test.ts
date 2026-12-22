@@ -99,9 +99,7 @@ test.each(['without', 'with'])(
     graph.createNode('FRAME', card.id, { name: 'Header' })
     const instance = graph.createNode('INSTANCE', page, { name: 'Card', componentId: card.id })
     // They match the component's layer by name and place, so linking everything would take them.
-    const added = ['Badge', 'Header'].map((name) =>
-      graph.createNode('FRAME', instance.id, { name })
-    )
+    const added = ['Badge', 'Header'].map((name) => graph.createNode('FRAME', instance.id, { name }))
     const symbol = copied('SYMBOL', 'Other', {}, copied('FRAME', 'Slot'))
     pasteFromFigma(how === 'with' ? [symbol, use(symbol)] : [copied('RECTANGLE', 'Box')], { graph })
     expect(graph.getChildren(instance.id)).toEqual(added)

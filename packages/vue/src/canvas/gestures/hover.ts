@@ -60,18 +60,19 @@ export function createCanvasHover(options: HoverOptions) {
     editor.setMeasurementMode(measures ? (deep ? 'deep' : 'shallow') : 'off')
     if (!pointer || !isInside || isDragging() || editor.state.activeTool !== 'SELECT') return
     const { cx, cy } = pointer
-    cursor.value = updateHoverCursor(cx, cy, editor, hitFns, deep)
-    editor.setAutoLayoutHover(measures ? null : resolveAutoLayoutHover(cx, cy, editor))
+    const handle = updateHoverCursor(cx, cy, editor, hitFns, deep)
+    cursor.value = handle
+    editor.setAutoLayoutHover(measures || handle ? null : resolveAutoLayoutHover(cx, cy, editor))
   }
 
   function hoverSelection({ cx, cy, sx, sy, event }: CanvasPress) {
     const { measurementMode } = editor.state
     const deep = measurementMode === 'deep' || event.metaKey || event.ctrlKey
-    const layout = measurementMode === 'off' ? resolveAutoLayoutHover(cx, cy, editor) : null
-    cursor.value =
-      options.guideCursor(sx, sy) ??
-      updateHoverCursor(cx, cy, editor, hitFns, deep) ??
-      autoLayoutValueCursor(layout, editor)
+    const handle = options.guideCursor(sx, sy) ?? updateHoverCursor(cx, cy, editor, hitFns, deep)
+    // Under a handle, a press takes that rather than the padding it is drawn over.
+    const showsValues = !handle && measurementMode === 'off'
+    const layout = showsValues ? resolveAutoLayoutHover(cx, cy, editor) : null
+    cursor.value = handle ?? autoLayoutValueCursor(layout, editor)
     editor.setAutoLayoutHover(layout)
   }
 

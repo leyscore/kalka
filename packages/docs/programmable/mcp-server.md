@@ -51,20 +51,20 @@ The desktop app includes its MCP server and starts it itself; nothing needs inst
 
 Connecting adds a `kalka` entry to the client's user configuration and changes nothing else in the file: other servers, settings and comments stay as they are, in JSON with comments (VS Code, Zed) as in Codex's TOML. Kalka copies the previous file beside it as `<file>.kalka-backup` before changing it, and connecting again when the entry is current writes nothing. Claude Code is connected through `claude mcp add-json --scope user` when the `claude` CLI is installed, replacing an earlier `kalka` entry, and through `~/.claude.json` otherwise or when the CLI fails; the CLI's output then shows under Details. On Windows an npm install of the CLI (`claude.cmd`) runs through `cmd.exe`. Kalka finds CLIs on the `PATH` of your login shell, read once from `zsh` or `bash` when the app starts from the Dock or a launcher.
 
-| Client                                             | File Kalka edits                                                        | Key                   |
-| -------------------------------------------------- | ----------------------------------------------------------------------- | --------------------- |
-| Claude Desktop                                     | `claude_desktop_config.json` in Claude's application support folder     | `mcpServers`          |
-| Claude Code                                        | `~/.claude.json` (or `claude mcp add-json`)                             | `mcpServers`          |
-| Cursor                                             | `~/.cursor/mcp.json`                                                    | `mcpServers`          |
-| VS Code                                            | `User/mcp.json` in VS Code's settings folder                            | `servers`             |
-| Windsurf                                           | `~/.codeium/windsurf/mcp_config.json`                                   | `mcpServers`          |
-| Codex                                              | `~/.codex/config.toml`                                                  | `[mcp_servers.kalka]` |
-| Gemini CLI                                         | `~/.gemini/settings.json`                                               | `mcpServers`          |
-| [Antigravity](https://antigravity.google/docs/mcp) | `~/.gemini/config/mcp_config.json`                                      | `mcpServers`          |
-| [Kiro](https://kiro.dev/docs/mcp/configuration/)   | `~/.kiro/settings/mcp.json`                                             | `mcpServers`          |
-| [Zed](https://zed.dev/docs/ai/mcp)                 | `~/.config/zed/settings.json`, `%APPDATA%\Zed\settings.json` on Windows | `context_servers`     |
-| LM Studio                                          | `~/.lmstudio/mcp.json`                                                  | `mcpServers`          |
-| opencode                                           | `~/.config/opencode/opencode.json`                                      | `mcp`                 |
+| Client | File Kalka edits | Key |
+| --- | --- | --- |
+| Claude Desktop | `claude_desktop_config.json` in Claude's application support folder | `mcpServers` |
+| Claude Code | `~/.claude.json` (or `claude mcp add-json`) | `mcpServers` |
+| Cursor | `~/.cursor/mcp.json` | `mcpServers` |
+| VS Code | `User/mcp.json` in VS Code's settings folder | `servers` |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` | `mcpServers` |
+| Codex | `~/.codex/config.toml` | `[mcp_servers.kalka]` |
+| Gemini CLI | `~/.gemini/settings.json` | `mcpServers` |
+| [Antigravity](https://antigravity.google/docs/mcp) | `~/.gemini/config/mcp_config.json` | `mcpServers` |
+| [Kiro](https://kiro.dev/docs/mcp/configuration/) | `~/.kiro/settings/mcp.json` | `mcpServers` |
+| [Zed](https://zed.dev/docs/ai/mcp) | `~/.config/zed/settings.json`, `%APPDATA%\Zed\settings.json` on Windows | `context_servers` |
+| LM Studio | `~/.lmstudio/mcp.json` | `mcpServers` |
+| opencode | `~/.config/opencode/opencode.json` | `mcp` |
 
 Xcode's coding assistant is not in the list: Apple documents Xcode as an MCP server for external agents (`xcrun mcpbridge`), not where its own agents read third-party servers.
 
@@ -107,7 +107,6 @@ Use the kalka MCP server to look at the current page and add a small hero sectio
 To run the stdio server from a checkout instead:
 
 ::: code-group
-
 ```json [Bun]
 {
   "mcpServers": {
@@ -118,7 +117,6 @@ To run the stdio server from a checkout instead:
   }
 }
 ```
-
 ```json [Node.js]
 {
   "mcpServers": {
@@ -129,7 +127,6 @@ To run the stdio server from a checkout instead:
   }
 }
 ```
-
 :::
 
 ## HTTP
@@ -190,16 +187,7 @@ Most tools accept optional `document_id` and `page_id` fields. Pass them explici
 Every tool call that runs on a document ends its result with one more text block naming where it ran, after the tool's own blocks, which stay as they were:
 
 ```json
-{
-  "target": {
-    "documentId": "tab-2",
-    "documentName": "Checkout",
-    "path": "/designs/checkout.fig",
-    "pageId": "0:1",
-    "pageName": "Flows",
-    "tokensHash": "3f9a1c07b2de"
-  }
-}
+{"target":{"documentId":"tab-2","documentName":"Checkout","path":"/designs/checkout.fig","pageId":"0:1","pageName":"Flows","tokensHash":"3f9a1c07b2de"}}
 ```
 
 `documentId` is the `document_id` other calls take. `tokensHash` is a short fingerprint of the document's variables and collections: their names, types, modes and values. It changes whenever a token is added, removed, renamed or set to another value, so an agent that compares it with the one it saw when it last read the tokens knows whether to read them again. The same object is in the result's `_meta` under `kalka/document` for clients that read results as data. While [only the selection is shared](#selection-scope) the `path` is left out. `save_file`, `close_file`, `activate_document`, `undo` and `redo` keep reporting it as `target` in their own result.
@@ -220,11 +208,11 @@ The server keeps each file for 5 minutes, at most 32 files and 64 MB in all, the
 
 A few tools ask the client for something while a call runs, through two MCP features a client may support: a form for its user (elicitation, `elicitation/create`) and a completion from its own model (sampling, `sampling/createMessage`). Kalka asks only when the client declared the capability in its handshake; a client that did not gets the behavior described for each tool, so no call waits on a question nobody can answer.
 
-| Tool                | Asks                                                                                                                       | When                                                                                                                 | Without the capability                          |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `close_file`        | The user: save, discard, or keep the document open (no save for a document without a file, unless the call gives a `path`) | The document has unsaved changes and the call passed no `unsaved`                                                    | Fails with the unsaved-changes error, as before |
-| `delete_collection` | The user: delete or keep                                                                                                   | Layers are bound to the collection's variables: they lose those bindings, and undo does not bring the variables back | Deletes, as before                              |
-| `name_layers`       | The client's model, for names of default-named layers                                                                      | Every call                                                                                                           | Not listed                                      |
+| Tool | Asks | When | Without the capability |
+|------|------|------|------------------------|
+| `close_file` | The user: save, discard, or keep the document open (no save for a document without a file, unless the call gives a `path`) | The document has unsaved changes and the call passed no `unsaved` | Fails with the unsaved-changes error, as before |
+| `delete_collection` | The user: delete or keep | Layers are bound to the collection's variables: they lose those bindings, and undo does not bring the variables back | Deletes, as before |
+| `name_layers` | The client's model, for names of default-named layers | Every call | Not listed |
 
 If the user keeps the document or the collection, or dismisses the form, the call succeeds with `closed: false` or `deleted: false` and a `reason`, and nothing changes. An answer that is not one of the offered options counts as dismissing the form.
 
@@ -246,11 +234,11 @@ Kalka currently registers 100+ shared design tools, plus MCP-only document and p
 
 Three read tools share their names, arguments, and meaning with the tools of Figma's Dev Mode MCP server, so prompts and agent skills written for Figma work against Kalka. Each also takes Figma's `fileKey`, `clientLanguages`, and `clientFrameworks` and ignores them: Kalka reads the open document. Node IDs are Kalka IDs such as `0:12`; the `0-12` form that Figma links use is accepted too. The [`use_figma`](#use-figma) write tool does the same for Plugin API scripts.
 
-| Tool                   | Arguments                                                                                                                                                         | Returns                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_metadata`         | `nodeId` (optional), `depth` (optional, Kalka only)                                                                                                               | `xml`: one element per layer, named after its type (`frame`, `text`, `component-set`), with `id`, `name`, `x` and `y` relative to the parent, `width`, `height`, and `hidden="true"` for hidden layers; children nest inside. Without `nodeId` it outlines the selection, or lists the pages when nothing is selected; a page ID outlines that page. Past `depth`, a layer carries a `children` count instead. An unknown ID returns an `error` with the page list. |
-| `get_variable_defs`    | `nodeId` (optional)                                                                                                                                               | `definitions`: each variable and style name the node, the selection, or (with neither) the current page uses, including descendants, mapped to its value in the mode the layers are in, with colors as hex and aliases resolved. `variables` adds each variable's collection, mode, and `valuesByMode`; `styles` lists the shared styles with their values.                                                                                                         |
-| `search_design_system` | `query` (a string or a list of up to 10), `includeComponents`, `includeVariables`, `includeStyles` (all default `true`), `limit` (per kind and query, default 20) | `results`, one per query: matching `components` (document components and component sets, and components of enabled libraries), `variables` with their values by mode, and `styles`. Every word of a query must appear in the name, so `button primary` finds `Button/Primary`.                                                                                                                                                                                      |
+| Tool | Arguments | Returns |
+|------|-----------|---------|
+| `get_metadata` | `nodeId` (optional), `depth` (optional, Kalka only) | `xml`: one element per layer, named after its type (`frame`, `text`, `component-set`), with `id`, `name`, `x` and `y` relative to the parent, `width`, `height`, and `hidden="true"` for hidden layers; children nest inside. Without `nodeId` it outlines the selection, or lists the pages when nothing is selected; a page ID outlines that page. Past `depth`, a layer carries a `children` count instead. An unknown ID returns an `error` with the page list. |
+| `get_variable_defs` | `nodeId` (optional) | `definitions`: each variable and style name the node, the selection, or (with neither) the current page uses, including descendants, mapped to its value in the mode the layers are in, with colors as hex and aliases resolved. `variables` adds each variable's collection, mode, and `valuesByMode`; `styles` lists the shared styles with their values. |
+| `search_design_system` | `query` (a string or a list of up to 10), `includeComponents`, `includeVariables`, `includeStyles` (all default `true`), `limit` (per kind and query, default 20) | `results`, one per query: matching `components` (document components and component sets, and components of enabled libraries), `variables` with their values by mode, and `styles`. Every word of a query must appear in the name, so `button primary` finds `Button/Primary`. |
 
 Library variables and styles are found once the document holds them, as it does after using them; the library catalog lists components only.
 
@@ -258,18 +246,18 @@ Library variables and styles are found once the document holds them, as it does 
 
 `use_figma` runs Figma Plugin API JavaScript on the open document, as the tool of the same name on Figma's remote MCP server does, so scripts and skills written for it (such as Figma's `figma-use`) run locally. It is on by default, so agents and skills written for Figma work without setup. Like `eval` it runs code in the app with the document's full access, scoped to the open document; turn it off in Settings → MCP if you don't want agents to run scripts.
 
-| Argument                               | Meaning                                                                                                                                                                                                                                                              |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `code`                                 | The script. It runs in an async function: top-level `await` and `return` work, and a final bare expression is returned too. `figma` is the [Figma API](/programmable/cli/scripting#supported-api-surface), `kalka` what Kalka adds to it, and `console` is captured. |
-| `fileKey`, `description`, `skillNames` | Accepted and ignored; Kalka runs on the open document.                                                                                                                                                                                                               |
+| Argument | Meaning |
+|----------|---------|
+| `code` | The script. It runs in an async function: top-level `await` and `return` work, and a final bare expression is returned too. `figma` is the [Figma API](/programmable/cli/scripting#supported-api-surface), `kalka` what Kalka adds to it, and `console` is captured. |
+| `fileKey`, `description`, `skillNames` | Accepted and ignored; Kalka runs on the open document. |
 
 The result is an object:
 
-| Field                                                | Contents                                                                                                                                                                 |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `result`                                             | The return value as JSON. A returned layer becomes `{ id, type, name }`, `figma.mixed` the string `"figma.mixed"`, bytes Base64; functions and `undefined` are left out. |
-| `createdNodeIds`, `changedNodeIds`, `removedNodeIds` | The layers the script made, edited (including those its edits laid out again), and deleted.                                                                              |
-| `logs`                                               | `console` output and `figma.notify` messages, as `{ level, message }`.                                                                                                   |
+| Field | Contents |
+|-------|----------|
+| `result` | The return value as JSON. A returned layer becomes `{ id, type, name }`, `figma.mixed` the string `"figma.mixed"`, bytes Base64; functions and `undefined` are left out. |
+| `createdNodeIds`, `changedNodeIds`, `removedNodeIds` | The layers the script made, edited (including those its edits laid out again), and deleted. |
+| `logs` | `console` output and `figma.notify` messages, as `{ level, message }`. |
 
 A script that throws makes the call fail with `The script failed: <error>` and `safeToRetryWithoutCanvasRead`, as Figma reports it. When that is `false`, the script changed layers before it failed; the message lists them, and the changes stay until undone. A Plugin API member Kalka does not implement throws a `TypeError` that names it and says why, such as `figma.createSticky is not supported in Kalka: …`; the list is `UNSUPPORTED_PLUGIN_API` in `@kalka/core/figma-api`.
 
@@ -279,15 +267,15 @@ Each call is one undo step on the page it starts on. Unlike Figma, the script st
 
 `find_nodes` finds the layers to change before a bulk edit or a token migration. Its filters combine, and every one is optional:
 
-| Argument                    | Matches                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`, `text`              | Layer name, or a text layer's content: a case-insensitive substring, or a whole-value pattern with `*` and `?` (`Button*`, `Icon/2?`)                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `type`                      | Node type such as `FRAME`, `TEXT`, or `INSTANCE`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `style`                     | `{ property, value }` against the CSS Kalka writes for the layer: its fields as CSS plus the CSS it keeps as written, the declarations `getCSSAsync` returns. A color matches in any notation (`#2F5BEA`, `rgb(47 91 234)`, `hsl()`, `oklch()`), alpha included, and also inside `border`, `box-shadow`, and gradients; a length matches in `px` or `rem`, and a longhand such as `padding-left` reads from `padding`. `*` and `?` match the whole value as text. Without `property` every declaration is tried; without `value` every layer declaring `property` matches |
-| `variable`                  | A variable's name (`color/primary`), ID, or CSS custom property (`--color-primary`). `variable_match: "bound"` (default) finds layers bound to it directly or through a variable that aliases it, in any mode. `"unbound"` finds layers that hold its value in one of its modes without binding a variable there: solid fill and stroke colors for a color, the fields its scopes allow for a number (corner radius, gap and padding, size, stroke weight, opacity, font size, line height, letter spacing), font family and text for a string. `"any"` returns both      |
-| `tolerance`                 | How close values must be: Euclidean distance in 0–255 RGB for colors (default 1), pixels for lengths (default 0.01)                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `within`, `page`, `root_id` | Where to look: the current page (default), `selection`, or `document`; `page` names another page by name or ID; `root_id` searches one layer and its descendants                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `limit`                     | Most nodes returned, 1–1000 (default 100)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Argument | Matches |
+|----------|---------|
+| `name`, `text` | Layer name, or a text layer's content: a case-insensitive substring, or a whole-value pattern with `*` and `?` (`Button*`, `Icon/2?`) |
+| `type` | Node type such as `FRAME`, `TEXT`, or `INSTANCE` |
+| `style` | `{ property, value }` against the CSS Kalka writes for the layer: its fields as CSS plus the CSS it keeps as written, the declarations `getCSSAsync` returns. A color matches in any notation (`#2F5BEA`, `rgb(47 91 234)`, `hsl()`, `oklch()`), alpha included, and also inside `border`, `box-shadow`, and gradients; a length matches in `px` or `rem`, and a longhand such as `padding-left` reads from `padding`. `*` and `?` match the whole value as text. Without `property` every declaration is tried; without `value` every layer declaring `property` matches |
+| `variable` | A variable's name (`color/primary`), ID, or CSS custom property (`--color-primary`). `variable_match: "bound"` (default) finds layers bound to it directly or through a variable that aliases it, in any mode. `"unbound"` finds layers that hold its value in one of its modes without binding a variable there: solid fill and stroke colors for a color, the fields its scopes allow for a number (corner radius, gap and padding, size, stroke weight, opacity, font size, line height, letter spacing), font family and text for a string. `"any"` returns both |
+| `tolerance` | How close values must be: Euclidean distance in 0–255 RGB for colors (default 1), pixels for lengths (default 0.01) |
+| `within`, `page`, `root_id` | Where to look: the current page (default), `selection`, or `document`; `page` names another page by name or ID; `root_id` searches one layer and its descendants |
+| `limit` | Most nodes returned, 1–1000 (default 100) |
 
 The result has `count`, every layer that matched, `truncated` when there are more than `limit`, and `nodes`, each with `id`, `name`, `type`, and `page` (`id` and `name`). A `style` filter adds `styles`: the matched `property` and declared `value`, and the `variables` bound to the fields it comes from. A `variable` filter adds `tokens`: the binding `field` (`fills/0/color`, `cornerRadius`), the CSS `properties` it gives the layer, the `value`, the `variable`, and `bound`; a bound match names the `mode` the layer reads it in and `throughAlias` when an alias is bound, and an unbound one lists the `modes` whose value it holds. Pass that `field` to `bind_variable` to migrate a layer to the token.
 
@@ -295,209 +283,209 @@ For example, `{ "style": { "property": "background-color", "value": "#2F5BEA" },
 
 ### Document
 
-| Tool                | Description                                                                                                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `open_file`         | Open a `.fig` file for editing                                                                                                                                            |
-| `close_file`        | Close an open document tab; `unsaved: "save"` or `"discard"` decides what happens to unsaved changes, or the user does when the client [supports forms](#client-requests) |
-| `save_file`         | Save the current document to a `.fig` file                                                                                                                                |
-| `new_document`      | Create a new empty document                                                                                                                                               |
-| `list_documents`    | List open app documents/tabs, whether each has unsaved changes, and their pages                                                                                           |
-| `activate_document` | Bring a document tab to the front, optionally on a given page                                                                                                             |
+| Tool | Description |
+|------|-------------|
+| `open_file` | Open a `.fig` file for editing |
+| `close_file` | Close an open document tab; `unsaved: "save"` or `"discard"` decides what happens to unsaved changes, or the user does when the client [supports forms](#client-requests) |
+| `save_file` | Save the current document to a `.fig` file |
+| `new_document` | Create a new empty document |
+| `list_documents` | List open app documents/tabs, whether each has unsaved changes, and their pages |
+| `activate_document` | Bring a document tab to the front, optionally on a given page |
 
 ### History
 
-| Tool   | Description                                          |
-| ------ | ---------------------------------------------------- |
-| `undo` | Undo the newest change made through MCP or the CLI   |
+| Tool | Description |
+|------|-------------|
+| `undo` | Undo the newest change made through MCP or the CLI |
 | `redo` | Redo the newest change undone through MCP or the CLI |
 
 The history is shared with the person in the editor. `undo` and `redo` refuse when the newest step was made in the editor, so an agent never reverts the user's work. Each editing tool call is one undo step. An `eval` or `use_figma` script is recorded against its target page, so edits it makes after switching `figma.currentPage` are not undoable.
 
 ### Settings
 
-| Tool              | Description                                                                                                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_settings`    | Read app settings: appearance, snapping, canvas rendering, recovery, AI chat, AI model and thinking level, Code panel, and design check preferences |
-| `list_settings`   | List every key `update_settings` accepts with its current value and accepted values                                                                 |
-| `update_settings` | Change settings with a partial object shaped like `get_settings` output; invalid keys and values are rejected                                       |
+| Tool | Description |
+|------|-------------|
+| `get_settings` | Read app settings: appearance, snapping, canvas rendering, recovery, AI chat, AI model and thinking level, Code panel, and design check preferences |
+| `list_settings` | List every key `update_settings` accepts with its current value and accepted values |
+| `update_settings` | Change settings with a partial object shaped like `get_settings` output; invalid keys and values are rejected |
 
 Changes apply live in the open app. Settings tools never expose credentials, model connections, MCP connections, storage, or tool access; `ai.designModel` only picks among configured model profiles. The available keys are listed in [Controlling the App](/programmable/cli/app-control#settings).
 
 ### Read
 
-| Tool                   | Description                                                                                                                  |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `get_selection`        | Get the selected nodes, with their direct children by default; `depth` sets how many levels                                  |
-| `get_page_tree`        | Get the full node tree of the current page                                                                                   |
-| `get_metadata`         | XML outline of a node or the selection: ids, types, names, positions, and sizes; see [Figma-named tools](#figma-named-tools) |
-| `get_current_page`     | Get the current page name and ID                                                                                             |
-| `get_node`             | Get detailed properties of a node by ID                                                                                      |
-| `find_nodes`           | Find layers by name, type, text, CSS value, or variable; see [Find by style or token](#find-nodes)                           |
-| `get_components`       | List all components in the document                                                                                          |
-| `search_design_system` | Search components, variables, and styles of the document and its libraries by name                                           |
-| `list_pages`           | List all pages                                                                                                               |
-| `list_variables`       | List design variables                                                                                                        |
-| `list_collections`     | List variable collections                                                                                                    |
-| `list_fonts`           | List fonts used in the current page                                                                                          |
-| `list_available_fonts` | List font families the current host can render                                                                               |
-| `get_font_status`      | Report requested faces, loaded sources, active substitutions, why an installed face could not be loaded, and affected nodes  |
-| `page_bounds`          | Get bounding box of all objects on the current page                                                                          |
-| `node_bounds`          | Get bounding box of a node                                                                                                   |
-| `node_ancestors`       | Get ancestor chain of a node                                                                                                 |
-| `node_children`        | Get direct children of a node                                                                                                |
-| `node_tree`            | Get the subtree rooted at a node                                                                                             |
-| `node_bindings`        | Get variable bindings on a node                                                                                              |
+| Tool | Description |
+|------|-------------|
+| `get_selection` | Get the selected nodes, with their direct children by default; `depth` sets how many levels |
+| `get_page_tree` | Get the full node tree of the current page |
+| `get_metadata` | XML outline of a node or the selection: ids, types, names, positions, and sizes; see [Figma-named tools](#figma-named-tools) |
+| `get_current_page` | Get the current page name and ID |
+| `get_node` | Get detailed properties of a node by ID |
+| `find_nodes` | Find layers by name, type, text, CSS value, or variable; see [Find by style or token](#find-nodes) |
+| `get_components` | List all components in the document |
+| `search_design_system` | Search components, variables, and styles of the document and its libraries by name |
+| `list_pages` | List all pages |
+| `list_variables` | List design variables |
+| `list_collections` | List variable collections |
+| `list_fonts` | List fonts used in the current page |
+| `list_available_fonts` | List font families the current host can render |
+| `get_font_status` | Report requested faces, loaded sources, active substitutions, why an installed face could not be loaded, and affected nodes |
+| `page_bounds` | Get bounding box of all objects on the current page |
+| `node_bounds` | Get bounding box of a node |
+| `node_ancestors` | Get ancestor chain of a node |
+| `node_children` | Get direct children of a node |
+| `node_tree` | Get the subtree rooted at a node |
+| `node_bindings` | Get variable bindings on a node |
 
 ### Create
 
-| Tool                | Description                                                                                     |
-| ------------------- | ----------------------------------------------------------------------------------------------- |
-| `create_shape`      | Create a shape (`FRAME`, `RECTANGLE`, `ELLIPSE`, `TEXT`, `LINE`, `STAR`, `POLYGON`, `SECTION`)  |
-| `create_vector`     | Create a vector node from a path string                                                         |
-| `create_slice`      | Create an export slice                                                                          |
-| `create_page`       | Create a new page                                                                               |
-| `render`            | Render JSX to design nodes — create entire component trees in one call                          |
-| `create_component`  | Convert a frame/group into a component                                                          |
-| `create_instance`   | Create an instance of a component                                                               |
-| `create_slot`       | Make a frame inside a main component a slot                                                     |
-| `set_behaviour`     | Make a component behave as a Reka UI control, by its property and slot names; `null` removes it |
-| `get_behaviour`     | Read a component's behaviour and what it still misses; without an ID, list every kind           |
-| `node_to_component` | Convert an existing node into a component in-place                                              |
+| Tool | Description |
+|------|-------------|
+| `create_shape` | Create a shape (`FRAME`, `RECTANGLE`, `ELLIPSE`, `TEXT`, `LINE`, `STAR`, `POLYGON`, `SECTION`) |
+| `create_vector` | Create a vector node from a path string |
+| `create_slice` | Create an export slice |
+| `create_page` | Create a new page |
+| `render` | Render JSX to design nodes — create entire component trees in one call |
+| `create_component` | Convert a frame/group into a component |
+| `create_instance` | Create an instance of a component |
+| `create_slot` | Make a frame inside a main component a slot |
+| `set_behaviour` | Make a component behave as a Reka UI control, by its property and slot names; `null` removes it |
+| `get_behaviour` | Read a component's behaviour and what it still misses; without an ID, list every kind |
+| `node_to_component` | Convert an existing node into a component in-place |
 
 ### Modify
 
-| Tool                  | Description                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------ |
-| `set_fill`            | Set fill color (hex)                                                                             |
-| `set_stroke`          | Set stroke color, weight, alignment                                                              |
-| `set_effects`         | Add a shadow, a blur (progressive too), noise, texture, or glass, or replace the effects with it |
-| `update_node`         | Update position, size, opacity, corner radius, text, font                                        |
-| `set_layout`          | Set auto-layout (flexbox) — direction, spacing, padding, alignment                               |
-| `set_constraints`     | Set resize constraints                                                                           |
-| `set_rotation`        | Set rotation angle in degrees                                                                    |
-| `set_opacity`         | Set opacity (0–1)                                                                                |
-| `set_radius`          | Set corner radius (uniform or per-corner)                                                        |
-| `set_minmax`          | Set min/max width and height constraints                                                         |
-| `set_text`            | Set text content of a `TEXT` node                                                                |
-| `set_font`            | Set font family and weight                                                                       |
-| `set_font_range`      | Set font properties on a character range                                                         |
-| `set_text_resize`     | Set text auto-resize mode (fixed/auto-width/auto-height)                                         |
-| `set_visible`         | Show or hide a node                                                                              |
-| `set_blend`           | Set blend mode                                                                                   |
-| `set_locked`          | Lock or unlock a node                                                                            |
-| `set_stroke_align`    | Set stroke alignment (inside/center/outside)                                                     |
-| `set_stroke_draw`     | Set a vector's or line's width profile preset and brush (Figma Draw)                             |
-| `set_text_properties` | Set text layout: alignment, auto-resize, text case, decoration, truncation                       |
-| `set_layout_child`    | Configure auto-layout child: sizing, grow, alignment, absolute positioning                       |
-| `node_move`           | Move a node to a new position                                                                    |
-| `node_resize`         | Resize a node                                                                                    |
-| `node_replace_with`   | Replace a node with another node                                                                 |
-| `arrange`             | Align or distribute selected nodes                                                               |
+| Tool | Description |
+|------|-------------|
+| `set_fill` | Set fill color (hex) |
+| `set_stroke` | Set stroke color, weight, alignment |
+| `set_effects` | Add a shadow, a blur (progressive too), noise, texture, or glass, or replace the effects with it |
+| `update_node` | Update position, size, opacity, corner radius, text, font |
+| `set_layout` | Set auto-layout (flexbox) — direction, spacing, padding, alignment |
+| `set_constraints` | Set resize constraints |
+| `set_rotation` | Set rotation angle in degrees |
+| `set_opacity` | Set opacity (0–1) |
+| `set_radius` | Set corner radius (uniform or per-corner) |
+| `set_minmax` | Set min/max width and height constraints |
+| `set_text` | Set text content of a `TEXT` node |
+| `set_font` | Set font family and weight |
+| `set_font_range` | Set font properties on a character range |
+| `set_text_resize` | Set text auto-resize mode (fixed/auto-width/auto-height) |
+| `set_visible` | Show or hide a node |
+| `set_blend` | Set blend mode |
+| `set_locked` | Lock or unlock a node |
+| `set_stroke_align` | Set stroke alignment (inside/center/outside) |
+| `set_stroke_draw` | Set a vector's or line's width profile preset and brush (Figma Draw) |
+| `set_text_properties` | Set text layout: alignment, auto-resize, text case, decoration, truncation |
+| `set_layout_child` | Configure auto-layout child: sizing, grow, alignment, absolute positioning |
+| `node_move` | Move a node to a new position |
+| `node_resize` | Resize a node |
+| `node_replace_with` | Replace a node with another node |
+| `arrange` | Align or distribute selected nodes |
 
 ### Prototype
 
-| Tool                  | Description                                                                                                                                                                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `get_interactions`    | Read a layer's interactions in the Plugin API `reactions` shape, and the flow that starts at it                                                                                                        |
-| `set_interactions`    | Replace a layer's interactions: triggers with navigate, overlay, scroll to, change to, back, link, set variable, set variable mode and conditional actions; what Kalka cannot play is refused with why |
-| `set_prototype_flows` | Set the current page's flows, in order, by the frame each starts at                                                                                                                                    |
+| Tool | Description |
+|------|-------------|
+| `get_interactions` | Read a layer's interactions in the Plugin API `reactions` shape, and the flow that starts at it |
+| `set_interactions` | Replace a layer's interactions: triggers with navigate, overlay, scroll to, change to, back, link, set variable, set variable mode and conditional actions; what Kalka cannot play is refused with why |
+| `set_prototype_flows` | Set the current page's flows, in order, by the frame each starts at |
 
 ### Structure
 
-| Tool                | Description                                                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `delete_node`       | Delete a node                                                                                                                  |
-| `clone_node`        | Duplicate a node                                                                                                               |
-| `rename_node`       | Rename a node                                                                                                                  |
-| `name_layers`       | Rename default-named layers with names the client's model suggests; only for clients that support [sampling](#client-requests) |
-| `reparent_node`     | Move a node into a different parent                                                                                            |
-| `select_nodes`      | Select nodes by ID                                                                                                             |
-| `group_nodes`       | Group nodes                                                                                                                    |
-| `ungroup_node`      | Ungroup a group                                                                                                                |
-| `flatten_nodes`     | Flatten nodes into a single vector                                                                                             |
-| `boolean_union`     | Boolean union of two or more nodes                                                                                             |
-| `boolean_subtract`  | Boolean subtraction                                                                                                            |
-| `boolean_intersect` | Boolean intersection                                                                                                           |
-| `boolean_exclude`   | Boolean exclusion                                                                                                              |
+| Tool | Description |
+|------|-------------|
+| `delete_node` | Delete a node |
+| `clone_node` | Duplicate a node |
+| `rename_node` | Rename a node |
+| `name_layers` | Rename default-named layers with names the client's model suggests; only for clients that support [sampling](#client-requests) |
+| `reparent_node` | Move a node into a different parent |
+| `select_nodes` | Select nodes by ID |
+| `group_nodes` | Group nodes |
+| `ungroup_node` | Ungroup a group |
+| `flatten_nodes` | Flatten nodes into a single vector |
+| `boolean_union` | Boolean union of two or more nodes |
+| `boolean_subtract` | Boolean subtraction |
+| `boolean_intersect` | Boolean intersection |
+| `boolean_exclude` | Boolean exclusion |
 
 ### Vector Path
 
-| Tool         | Description                                   |
-| ------------ | --------------------------------------------- |
-| `path_get`   | Get the path data of a vector node            |
-| `path_set`   | Set the path data of a vector node            |
-| `path_scale` | Scale a vector path                           |
-| `path_flip`  | Flip a vector path horizontally or vertically |
-| `path_move`  | Translate a vector path                       |
+| Tool | Description |
+|------|-------------|
+| `path_get` | Get the path data of a vector node |
+| `path_set` | Set the path data of a vector node |
+| `path_scale` | Scale a vector path |
+| `path_flip` | Flip a vector path horizontally or vertically |
+| `path_move` | Translate a vector path |
 
 ### Export
 
-| Tool           | Description                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------- |
+| Tool | Description |
+|------|-------------|
 | `export_image` | Export nodes as PNG, JPG, or WEBP, returned inline or as a link ([Files tools return](#returned-files)) |
-| `export_svg`   | Export nodes as SVG markup                                                                              |
+| `export_svg` | Export nodes as SVG markup |
 
 ### Viewport
 
-| Tool                   | Description                                  |
-| ---------------------- | -------------------------------------------- |
-| `viewport_get`         | Get current viewport position and zoom level |
-| `viewport_set`         | Set viewport position and zoom               |
-| `viewport_zoom_to_fit` | Zoom viewport to fit specified nodes         |
+| Tool | Description |
+|------|-------------|
+| `viewport_get` | Get current viewport position and zoom level |
+| `viewport_set` | Set viewport position and zoom |
+| `viewport_zoom_to_fit` | Zoom viewport out until the specified nodes fit |
 
 ### Variables
 
-| Tool                | Description                                                                                                                       |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `get_variable_defs` | Variables and styles a node or the selection uses, with values in every mode                                                      |
-| `get_variable`      | Get a variable by ID or name                                                                                                      |
-| `find_variables`    | Find variables by name pattern or type                                                                                            |
-| `create_variable`   | Create a new variable in a collection                                                                                             |
-| `set_variable`      | Set a variable value in a mode                                                                                                    |
-| `delete_variable`   | Delete a variable                                                                                                                 |
-| `bind_variable`     | Bind a variable to a node property                                                                                                |
-| `get_collection`    | Get a variable collection by ID or name                                                                                           |
-| `create_collection` | Create a new variable collection                                                                                                  |
+| Tool | Description |
+|------|-------------|
+| `get_variable_defs` | Variables and styles a node or the selection uses, with values in every mode |
+| `get_variable` | Get a variable by ID or name |
+| `find_variables` | Find variables by name pattern or type |
+| `create_variable` | Create a new variable in a collection |
+| `set_variable` | Set a variable value in a mode |
+| `delete_variable` | Delete a variable |
+| `bind_variable` | Bind a variable to a node property |
+| `get_collection` | Get a variable collection by ID or name |
+| `create_collection` | Create a new variable collection |
 | `delete_collection` | Delete a variable collection; asks first when layers are bound to its variables and the client [supports forms](#client-requests) |
 
 ### Analyze
 
-| Tool                 | Description                                                                |
-| -------------------- | -------------------------------------------------------------------------- |
-| `analyze_colors`     | Analyze color palette usage across the document                            |
-| `analyze_typography` | Analyze font/size/weight distribution                                      |
-| `analyze_spacing`    | Analyze gap and padding values                                             |
-| `analyze_clusters`   | Detect repeated patterns (potential components)                            |
-| `lint`               | Check accessibility and consistency issues, with fixes and suggestions     |
-| `lint_fix`           | Apply safe lint fixes, and optionally the first suggestion of each finding |
+| Tool | Description |
+|------|-------------|
+| `analyze_colors` | Analyze color palette usage across the document |
+| `analyze_typography` | Analyze font/size/weight distribution |
+| `analyze_spacing` | Analyze gap and padding values |
+| `analyze_clusters` | Detect repeated patterns (potential components) |
+| `lint` | Check accessibility and consistency issues, with fixes and suggestions |
+| `lint_fix` | Apply safe lint fixes, and optionally the first suggestion of each finding |
 
 ### Diff
 
-| Tool          | Description                                                           |
-| ------------- | --------------------------------------------------------------------- |
+| Tool | Description |
+|------|-------------|
 | `diff_create` | Patch that turns one node tree into another, as JSX attribute changes |
-| `diff_jsx`    | Structural diff between two nodes as design JSX                       |
-| `diff_show`   | Preview the patch that setting JSX attributes on a node would produce |
-| `diff_apply`  | Apply a patch after checking the nodes still match its old values     |
-| `diff_visual` | Pixel diff between two rendered nodes, returned as an image           |
+| `diff_jsx` | Structural diff between two nodes as design JSX |
+| `diff_show` | Preview the patch that setting JSX attributes on a node would produce |
+| `diff_apply` | Apply a patch after checking the nodes still match its old values |
+| `diff_visual` | Pixel diff between two rendered nodes, returned as an image |
 
 ### Navigation
 
-| Tool          | Description                    |
-| ------------- | ------------------------------ |
+| Tool | Description |
+|------|-------------|
 | `switch_page` | Switch to a page by name or ID |
 
 ### Presence
 
-| Tool                      | Description                                                                                                                                                                                                |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool | Description |
+|------|-------------|
 | `finish_working_on_nodes` | Release the [working marks](#working-marks) on the given `node_ids` and the layers inside them, or on everything the agent is working on when called without IDs. Returns `released`, the layers let go of |
 
 ### Escape Hatch
 
-| Tool        | Description                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------------------- |
-| `eval`      | Execute JavaScript with full Figma Plugin API access                                                  |
+| Tool | Description |
+|------|-------------|
+| `eval` | Execute JavaScript with full Figma Plugin API access |
 | `use_figma` | Run a Figma Plugin API script as Figma's `use_figma` does; see [Writing with `use_figma`](#use-figma) |
 
 Both run code in the app with the document's full access. `eval` is offered only when `KALKA_MCP_EVAL=1` is set; `use_figma` is on by default and can be turned off in Settings → MCP.

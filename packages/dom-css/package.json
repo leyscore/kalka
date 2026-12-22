@@ -2,20 +2,7 @@
   "name": "@kalka/dom-css",
   "version": "0.2.1",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/leyscore/kalka.git",
-    "directory": "packages/dom-css"
-  },
-  "files": [
-    "dist",
-    "src",
-    "README.md"
-  ],
   "type": "module",
-  "sideEffects": false,
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "imports": {
     "#dom-css/*": {
       "types": "./src/*",
@@ -62,10 +49,14 @@
       "default": "./dist/jsx-dev-runtime.js"
     }
   },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
-  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
   "scripts": {
     "build": "bunx tsdown --config tsdown.config.ts",
     "check": "bun run typecheck && bun run test && bun run build && bun run smoke:dist",
@@ -74,18 +65,17 @@
     "test": "bun test tests",
     "typecheck": "bunx tsc --noEmit -p tsconfig.test.json"
   },
-  "dependencies": {
-    "@acemir/cssom": "^0.9.31",
-    "@kalka/emit": "workspace:*",
-    "css-tree": "^3.2.1",
-    "cssesc": "^3.0.0",
-    "dedent": "^1.7.2",
-    "es-toolkit": "^1.52.0",
-    "js-base64": "^3.9.3",
-    "parse5": "^8.0.1",
-    "postcss-value-parser": "^4.2.0",
-    "tailwindcss": "^4.3.3",
-    "twirlwind": "^0.4.1"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leyscore/kalka.git",
+    "directory": "packages/dom-css"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "peerDependencies": {
+    "@kalka/scene-graph": "workspace:*"
   },
   "devDependencies": {
     "@iconify/react": "^6.0.2",
@@ -104,7 +94,17 @@
     "typescript": "~5.8.3",
     "vue": "^3.5.43"
   },
-  "peerDependencies": {
-    "@kalka/scene-graph": "workspace:*"
+  "dependencies": {
+    "@acemir/cssom": "^0.9.31",
+    "@kalka/emit": "workspace:*",
+    "css-tree": "^3.2.1",
+    "cssesc": "^3.0.0",
+    "dedent": "^1.7.2",
+    "es-toolkit": "^1.52.0",
+    "js-base64": "^3.9.3",
+    "parse5": "^8.0.1",
+    "postcss-value-parser": "^4.2.0",
+    "tailwindcss": "^4.3.3",
+    "twirlwind": "^0.4.1"
   }
 }

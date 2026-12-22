@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pickMoreTool } from '#tests/helpers/editor/more-tools'
 
 /** Compare: two frames at one width, side by side, overlaid, or with their differences outlined. */
 
@@ -41,7 +42,7 @@ async function twoCards(page: Page) {
 
 test('compares the selected frame with its neighbour in three modes', async ({ page }) => {
   await twoCards(page)
-  await page.getByTestId('toolbar-compare').click()
+  await pickMoreTool(page, 'compare')
   const view = page.locator('[data-slot="compare-view"]')
   await expect(view).toHaveAttribute('data-mode', 'side')
   await expect(view.locator('img')).toHaveCount(2)
@@ -55,8 +56,12 @@ test('compares the selected frame with its neighbour in three modes', async ({ p
   await expect(page.locator('[data-slot="compare-area"]')).toHaveCount(1)
   await expect(page.locator('[data-slot="compare-status"]')).toContainText('1 area differs')
 
+  // While it compares, its own button stands in the toolbar, beside the menu it came from.
+  const tool = page.getByTestId('toolbar-compare')
+  await expect(tool).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
   await expect(view).toHaveCount(0)
+  await expect(tool).toHaveCount(0)
 })
 
 test('with nothing selected, compares the first frame of a page of versions', async ({ page }) => {
@@ -73,7 +78,7 @@ test('with nothing selected, compares the first frame of a page of versions', as
     })
     store.select([])
   })
-  await page.getByTestId('toolbar-compare').click()
+  await pickMoreTool(page, 'compare')
   const view = page.locator('[data-slot="compare-view"]')
   await expect(view.locator('img')).toHaveCount(2)
   await expect(view.locator('[data-slot="compare-bar"]')).toContainText('Mockup')
@@ -102,7 +107,7 @@ test('opens on a document that replaced the one the tab started with, as an open
     )
     store.select([ids[1] ?? ''])
   })
-  await page.getByTestId('toolbar-compare').click()
+  await pickMoreTool(page, 'compare')
   const view = page.locator('[data-slot="compare-view"]')
   await expect(view.locator('img')).toHaveCount(2)
   await expect(view.locator('[data-slot="compare-bar"]')).toContainText('Version B')

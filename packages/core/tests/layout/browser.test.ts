@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-
 import { fromUint8Array } from 'js-base64'
 
 import { BrowserLayoutEngine, type LayoutPage } from '@kalka/core/layout'
@@ -58,7 +57,7 @@ describe('browser layout engine', () => {
     expect(requests).toEqual([[`${family} 400`], [`${family} 400`]])
   })
 
-  test('sends a document from Figma its Inter 3.19 file, named Inter', async () => {
+  test("sends a document from Figma its Inter 3.19 file, named Inter", async () => {
     const graph = new SceneGraph()
     graph.interVersion = '3.19'
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 200, height: 100 })

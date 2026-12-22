@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
-import { fakeFontCatalogue, type FakeCatalogueFamily } from '#core-tests/helpers/font-catalogue'
-
 import {
   downloadCatalogueFont,
   downloadInstallableFont,
   findCatalogueFont,
   searchFontCatalogue
 } from '#core/text/project-fonts/catalogue'
+import { fakeFontCatalogue, type FakeCatalogueFamily } from '#core-tests/helpers/font-catalogue'
 
 const FAMILIES: FakeCatalogueFamily[] = [
   { id: 'inter', family: 'Inter' },
@@ -51,14 +50,13 @@ describe('font catalogue download', () => {
     const font = await downloadCatalogueFont('inter-tight', { fetch })
     expect(font).toMatchObject({ family: 'Inter Tight', license: 'OFL-1.1', source: 'fontsource' })
     expect(font.licenseText).toContain('SIL OPEN FONT LICENSE')
-    expect(
-      font.faces.map(({ file, weight, unicodeRange }) => ({ file, weight, unicodeRange }))
-    ).toEqual([
-      { file: 'latin-wght-normal.woff2', weight: '100 900', unicodeRange: 'U+0000-00FF' },
-      { file: 'cyrillic-wght-normal.woff2', weight: '100 900', unicodeRange: 'U+0400-045F' },
-      { file: 'latin-wght-italic.woff2', weight: '100 900', unicodeRange: 'U+0000-00FF' },
-      { file: 'cyrillic-wght-italic.woff2', weight: '100 900', unicodeRange: 'U+0400-045F' }
-    ])
+    expect(font.faces.map(({ file, weight, unicodeRange }) => ({ file, weight, unicodeRange })))
+      .toEqual([
+        { file: 'latin-wght-normal.woff2', weight: '100 900', unicodeRange: 'U+0000-00FF' },
+        { file: 'cyrillic-wght-normal.woff2', weight: '100 900', unicodeRange: 'U+0400-045F' },
+        { file: 'latin-wght-italic.woff2', weight: '100 900', unicodeRange: 'U+0000-00FF' },
+        { file: 'cyrillic-wght-italic.woff2', weight: '100 900', unicodeRange: 'U+0400-045F' }
+      ])
   })
 
   test('a script the text uses comes too', async () => {

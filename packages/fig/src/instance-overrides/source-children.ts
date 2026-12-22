@@ -3,7 +3,7 @@ import { sortBy } from 'es-toolkit/array'
 import { setInstanceOverride, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import type { MaterializedInstance } from './materialize-instance'
-import { occurrences } from './occurrence/path'
+import { followPath, LostStep, occurrences } from './occurrence/path'
 import type { InstanceOccurrence } from './occurrence/types'
 
 /** A component as it was read, with the layers it became. */
@@ -40,7 +40,8 @@ function* matchLayers(
 
 /**
  * Leaves out of an instance not yet built the layers deleted from its component since the file
- * was opened, and puts the others in the order the component has them in now.
+ * was opened, with what it changes on them, and puts the others in the order the component has
+ * them in now.
  */
 export function reconcileOccurrenceStructure(
   root: InstanceOccurrence,
@@ -54,15 +55,19 @@ export function reconcileOccurrenceStructure(
   }
   const component = components.get(mainComponentId)
   if (!component) throw new Error(`Missing component occurrence ${mainComponentId}`)
-  const { nodes } = component.materialized
+  const { nodes, root: main } = component.materialized
+  // One moved elsewhere in the component keeps its place, with what the instance changes on it,
+  // until the sync that follows moves it.
+  const isMoved = ({ id }: SceneNode): boolean => graph.isDescendant(id, main.id)
 
   const reconcile = (layer: InstanceOccurrence, original: InstanceOccurrence): void => {
     const node = nodes.get(original)
     const places = new Map(graph.getChildren(node?.id ?? '').map(({ id }, place) => [id, place]))
     const originals = new Map(original.children.map((child) => [child.sourceId, child]))
     const placeOf = ({ sourceId }: InstanceOccurrence): number => {
-      const child = originals.get(sourceId)
-      return places.get((child && nodes.get(child)?.id) ?? '') ?? -1
+      const child = nodes.get(originals.get(sourceId) ?? layer)
+      if (!child || !graph.getNode(child.id)) return -1
+      return places.get(child.id) ?? (isMoved(child) ? places.size : -1)
     }
     layer.children = sortBy(
       layer.children.filter((child) => placeOf(child) !== -1),
@@ -77,6 +82,10 @@ export function reconcileOccurrenceStructure(
     }
   }
   reconcile(root, component.occurrence)
+  root.propertyClaims = root.propertyClaims.filter(({ path }) => {
+    const target = followPath(root, path)
+    return !(target instanceof LostStep) || target.found > 0
+  })
 }
 
 /**

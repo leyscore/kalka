@@ -13,7 +13,7 @@ Place a test with the source that owns its contract. Choose the runtime separate
 | Application workflows and visuals       | `tests/e2e/<workflow>/**/*.spec.ts`                            |
 | Native WebView and shell delivery       | `tests/e2e/native/**/*.spec.ts`                                |
 | Figma compatibility acceptance          | `tests/figma/**/*.spec.ts`                                     |
-| User stories played in the interface    | `tests/user/<domain>/*.md`                                     |
+| User stories played in the interface    | `tests/user/<domain>/*.md`                                      |
 | Private tool contracts                  | `tools/<owner>/tests/`                                         |
 
 For example, `packages/core/src/canvas/text/prepared.ts` maps to `packages/core/tests/canvas/text/prepared.test.ts`; `src/app/demo/viewport.ts` maps to `tests/app/demo/viewport.test.ts`. A substantial module may have a matching test directory rather than one large test file. Application E2E, external-system acceptance and large contract suites are intentional exceptions to file-for-file mirroring.
@@ -79,14 +79,14 @@ Existing global-based helpers are migration debt, not the preferred API. Migrate
 
 Current commands:
 
-| Suite                          | Command                        |
-| ------------------------------ | ------------------------------ |
-| Engine/unit                    | `bun run test:unit`            |
-| Quick unit, parallel           | `bun run test:unit:quick`      |
-| Quick unit, per-file isolation | `bun run test:unit:isolated`   |
-| App browser E2E                | `bun run test`                 |
-| Storybook browser              | `bun run test:storybook`       |
-| Figma acceptance               | `bun run test:figma`           |
+| Suite                          | Command                      |
+| ------------------------------ | ---------------------------- |
+| Engine/unit                    | `bun run test:unit`          |
+| Quick unit, parallel           | `bun run test:unit:quick`    |
+| Quick unit, per-file isolation | `bun run test:unit:isolated` |
+| App browser E2E                | `bun run test`               |
+| Storybook browser              | `bun run test:storybook`     |
+| Figma acceptance               | `bun run test:figma`         |
 | Desktop app smoke              | `bun run --cwd electron smoke` |
 
 Unit tests lay layers out in Chromium, as the canvas does: the `bun test` preload `tests/helpers/layout/browser.ts` routes layout to the desktop app's render host, one per test process, started by the first layout and closed after the run (or after each file with `--isolate`). Build it once per checkout with `node electron/node_modules/electron/install.js` and `bun run --cwd electron build:render-host`; on Linux run the tests under `xvfb-run`. Without it every test that lays out fails and names those commands. Text lays out in the Inter the app bundles, so sizes match the canvas on every platform. A test of what happens before layout, such as text sizing itself from a measurer, installs `keepStoredLayout()` from `#core-tests/helpers/layout`; a test that only reads geometry a fixture saved needs no layout at all.

@@ -1,5 +1,5 @@
 import { computeBounds } from '@kalka/scene-graph/geometry'
-import type { Rect, Vector } from '@kalka/scene-graph/primitives'
+import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 
 import { IS_BROWSER } from '#core/constants'
 
@@ -10,6 +10,12 @@ export interface ViewportState {
   zoom: number
 }
 
+/** The size a view is fitted to where no host says how large its canvas is. */
+export const defaultViewSize = (): Size =>
+  IS_BROWSER
+    ? { width: window.innerWidth, height: window.innerHeight }
+    : { width: 1280, height: 720 }
+
 export interface FigmaViewport {
   center: Vector
   zoom: number
@@ -18,9 +24,10 @@ export interface FigmaViewport {
 
 const PADDING = 80
 
-/** `figma.viewport` over `state`; scrolling to layers hands the new state to `update`. */
+/** `figma.viewport` over `state`, `size` large; scrolling to layers hands the new state to `update`. */
 export function figmaViewport(
   state: ViewportState,
+  size: () => Size,
   update: (next: ViewportState) => void
 ): FigmaViewport {
   return {
@@ -32,9 +39,8 @@ export function figmaViewport(
 
       const contentW = b.width + PADDING * 2
       const contentH = b.height + PADDING * 2
-      const viewW = IS_BROWSER ? window.innerWidth : 1280
-      const viewH = IS_BROWSER ? window.innerHeight : 720
-      const zoom = Math.min(viewW / contentW, viewH / contentH, 1)
+      const view = size()
+      const zoom = Math.min(view.width / contentW, view.height / contentH, 1)
       update({ x: b.x + b.width / 2, y: b.y + b.height / 2, zoom })
     }
   }

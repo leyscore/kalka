@@ -1,7 +1,11 @@
 import type { ArcData, SceneNode, Vector } from '@kalka/scene-graph'
-import { polygonVertices } from '@kalka/scene-graph/geometry'
-
-import { nodeHasRadius } from '#core/canvas/shape/corners'
+import {
+  cornerRadii,
+  drawSmoothBox,
+  nodeHasRadius,
+  nodeHasSmoothCorners,
+  polygonVertices
+} from '@kalka/scene-graph/geometry'
 
 import { svg, type SVGAttrs, type SVGNode } from './node'
 import { round } from './paths'
@@ -36,6 +40,24 @@ function roundedBoxPath(node: SceneNode): string {
   ].join('')
 }
 
+/** A box whose corners are smoothed, as Figma eases them into its edges. */
+function smoothBoxPath(node: SceneNode): string {
+  const steps: string[] = []
+  const box = [0, 0, node.width, node.height]
+  drawSmoothBox(
+    {
+      moveTo: (x, y) => steps.push(`M${at(x, y)}`),
+      lineTo: (x, y) => steps.push(`L${at(x, y)}`),
+      cubicTo: (x1, y1, x2, y2, x, y) => steps.push(`C${at(x1, y1)} ${at(x2, y2)} ${at(x, y)}`),
+      arcTo: (radius, x, y) => steps.push(`A${at(radius, radius)} 0 0 1 ${at(x, y)}`)
+    },
+    box,
+    cornerRadii(node),
+    node.cornerSmoothing
+  )
+  return `${steps.join('')}Z`
+}
+
 /**
  * A box layer's edge as one element, which its fills and its clip both follow: a rect, a rect
  * with `rx` and `ry` for one radius, or a path when each corner has its own.
@@ -43,6 +65,7 @@ function roundedBoxPath(node: SceneNode): string {
 export function boxElement(node: SceneNode, attrs: SVGAttrs): SVGNode {
   const size = { width: round(node.width), height: round(node.height) }
   if (!nodeHasRadius(node)) return svg('rect', { ...size, ...attrs })
+  if (nodeHasSmoothCorners(node)) return svg('path', { d: smoothBoxPath(node), ...attrs })
   if (node.independentCorners) return svg('path', { d: roundedBoxPath(node), ...attrs })
   // SVG would clamp each of rx and ry to its own side; the canvas keeps the corner circular.
   const radius = round(Math.min(node.cornerRadius, node.width / 2, node.height / 2))

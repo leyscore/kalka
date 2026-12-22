@@ -2,9 +2,9 @@ import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { FIXTURES } from '#core-tests/helpers/paths'
-
 import { engineAvailable } from '@kalka/engine'
+
+import { FIXTURES } from '#core-tests/helpers/paths'
 
 import { parseFigFile } from '#core/io/formats/fig'
 import { writeKalkaFolder } from '#core/io/formats/kalka'

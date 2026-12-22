@@ -45,7 +45,7 @@ if (!page) throw new Error('Expected an initial page')
 const editor = createEditor({
   graph,
   state: reactive(createDefaultEditorState(page.id)),
-  getViewportSize: () => ({ width: 1200, height: 800 })
+  getViewportSize: () => ({ width: 1200, height: 800 }),
 })
 ```
 
@@ -123,14 +123,16 @@ useDomScene(sceneRef, editor, {
   vectorElement: domSceneVectorElement(editor),
   onPresented: () => {
     console.log('Page shown')
-  }
+  },
 })
 </script>
 
 <template>
   <div class="grid h-full grid-rows-[1fr_auto]">
     <div ref="sceneRef" class="relative size-full overflow-hidden" />
-    <div class="border-t px-3 py-2 text-xs text-muted">Selected: {{ selectedCount }}</div>
+    <div class="border-t px-3 py-2 text-xs text-muted">
+      Selected: {{ selectedCount }}
+    </div>
   </div>
 </template>
 ```

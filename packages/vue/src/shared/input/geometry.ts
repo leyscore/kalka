@@ -15,6 +15,10 @@ import type { HandlePosition } from '#vue/shared/input/types'
 
 /** How far from a handle's middle, in screen pixels, the pointer still takes it. */
 export const HANDLE_REACH = 6
+/** How far inside a layer, in screen pixels, its edges resize it; outside, as far as a handle. */
+const EDGE_REACH_INSIDE = 4
+/** A layer thinner than this on screen has no edges to drag, so that it can still be moved. */
+const MIN_EDGE_DISTANCE = 12
 /** How far from a corner, beyond its handle, a drag rotates. */
 export const ROTATE_REACH = 16
 
@@ -101,20 +105,60 @@ function isWithin(radius: number, a: Vector, b: Vector): boolean {
   return (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= radius ** 2
 }
 
-/** The resize handle at a point, and the angle its cursor turns to on the canvas. */
+/** A resize handle, and the angle its cursor turns to on the canvas. */
+export interface ResizeHandle {
+  handle: HandlePosition
+  rotation: number
+}
+
+function resizeHandle(
+  handle: HandlePosition,
+  node: SceneNode,
+  geometry: SceneGeometry
+): ResizeHandle {
+  const angle = degrees(geometry.direction(node, RESIZES_ALONG[handle]))
+  return { handle, rotation: (angle + 360) % 360 }
+}
+
+/** The resize handle at a point. */
 export function resizeHandleAt(
   at: Vector,
   node: SceneNode,
   geometry: SceneGeometry,
   zoom: number
-): { handle: HandlePosition; rotation: number } | null {
+): ResizeHandle | null {
   const points = geometry.handles(node, selectionHandleRect(node))
   const handle = HANDLES.find((position) => isWithin(HANDLE_REACH / zoom, at, points[position]))
-  if (!handle) return null
-  return {
-    handle,
-    rotation: (degrees(geometry.direction(node, RESIZES_ALONG[handle])) + 360) % 360
+  return handle ? resizeHandle(handle, node, geometry) : null
+}
+
+/** The edge of a layer at a point, away from its handles, which resizes it as in Figma. */
+export function resizeEdgeAt(
+  at: Vector,
+  node: SceneNode,
+  geometry: SceneGeometry,
+  zoom: number
+): ResizeHandle | null {
+  const point = geometry.toLocal(node, at)
+  if (!point) return null
+  const { x, y, width, height } = selectionHandleRect(node)
+  const [left, top] = [point.x - x, point.y - y]
+  const [right, bottom] = [width - left, height - top]
+  const isOn = (inside: number, size: number) =>
+    size * zoom >= MIN_EDGE_DISTANCE &&
+    inside * zoom >= -HANDLE_REACH &&
+    inside * zoom <= Math.min(EDGE_REACH_INSIDE, (size * zoom) / 4)
+
+  let edge: HandlePosition | null = null
+  if (left >= 0 && right >= 0) {
+    if (isOn(top, height)) edge = 'n'
+    else if (isOn(bottom, height)) edge = 's'
   }
+  if (!edge && top >= 0 && bottom >= 0) {
+    if (isOn(left, width)) edge = 'w'
+    else if (isOn(right, width)) edge = 'e'
+  }
+  return edge && resizeHandle(edge, node, geometry)
 }
 
 /** Whether a point is on the handle above the layer, which turns it. */

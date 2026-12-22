@@ -105,9 +105,7 @@ describe('diff_apply', () => {
     // The menu's own values matched, and still nothing of the patch may land.
     expect(getNodeOrThrow(graph, menu.id).opacity).toBe(1)
 
-    expect(await callDiff(figma, 'diff_apply', { patch, force: true })).toMatchObject({
-      applied: 2
-    })
+    expect(await callDiff(figma, 'diff_apply', { patch, force: true })).toMatchObject({ applied: 2 })
     expect(getNodeOrThrow(graph, logo.id).width).toBe(120)
   })
 

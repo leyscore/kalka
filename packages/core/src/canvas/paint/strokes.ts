@@ -8,6 +8,7 @@ import {
   lineArrowEndpoints,
   type ArrowEndpoint
 } from '@kalka/scene-graph/arrow-caps'
+import { nodeHasSmoothCorners } from '@kalka/scene-graph/geometry'
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import type { SkiaRenderer } from '#core/canvas/renderer'
@@ -22,7 +23,6 @@ import {
   withShape,
   type Shape
 } from '#core/canvas/shape'
-import { nodeHasSmoothCorners } from '#core/canvas/shape/corners'
 import { vectorNetworkToCenterlinePath } from '#core/vector'
 import { strokeOutlinePolygons } from '#core/vector/stroke-outline'
 

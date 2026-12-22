@@ -118,6 +118,7 @@ import type { ProjectFont } from './fonts'
 import { LayerIndex } from './spatial'
 export type { DropTargetOptions } from './hit-test'
 import { renewCopiedProperties } from './components/copied-properties'
+import { followMainComponents } from './instances/standalone'
 import { LayerMethods } from './layer-methods'
 import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
@@ -1019,6 +1020,7 @@ export class SceneGraph extends LayerMethods {
       renewCopiedProperties(this, [clone.id])
       releaseCopiedSlots(this, clone.id)
     }
+    if (clone) followMainComponents(this, clone)
     return clone
   }
 

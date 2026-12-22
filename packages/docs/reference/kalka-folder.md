@@ -31,16 +31,16 @@ my-design/
 
 Only `project.json` is required. Paths inside the folder always use `/`. Hidden files and folders (`.git`, `.kalka-save`, …) are never part of the document.
 
-| Path                        | Written by Kalka            | Read by Kalka     | Edit by hand                            |
-| --------------------------- | --------------------------- | ----------------- | --------------------------------------- |
-| `project.json`              | always                      | always            | yes, carefully: ids tie it to the pages |
-| `pages/*.html`              | always                      | always            | yes                                     |
-| `styles.css`                | always                      | class rules       | yes                                     |
-| `design-system/tokens.json` | always                      | always            | yes                                     |
-| `design-system/tokens.css`  | always                      | no, it is derived | no, it is rewritten                     |
-| `assets/images/*`           | always                      | always            | add files referenced by a page          |
-| `fonts/**`                  | when the document has fonts | always            | yes                                     |
-| `instructions/**`           | once, on the first save     | by the agents     | yes, it is yours                        |
+| Path | Written by Kalka | Read by Kalka | Edit by hand |
+| --- | --- | --- | --- |
+| `project.json` | always | always | yes, carefully: ids tie it to the pages |
+| `pages/*.html` | always | always | yes |
+| `styles.css` | always | class rules | yes |
+| `design-system/tokens.json` | always | always | yes |
+| `design-system/tokens.css` | always | no, it is derived | no, it is rewritten |
+| `assets/images/*` | always | always | add files referenced by a page |
+| `fonts/**` | when the document has fonts | always | yes |
+| `instructions/**` | once, on the first save | by the agents | yes, it is yours |
 
 ## `project.json`
 
@@ -73,14 +73,14 @@ Only `project.json` is required. Paths inside the folder always use `/`. Hidden 
 }
 ```
 
-| Field         | Meaning                                                                                                                                                                                                                                                                                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`      | Always `"kalka"`. It tells a Kalka folder from any other `project.json`.                                                                                                                                                                                                                                                                          |
-| `version`     | The format's version, an integer. This page describes `1`. Kalka refuses a folder with a higher version.                                                                                                                                                                                                                                          |
-| `root.id`     | The document's id. `root.props` holds document fields CSS cannot (see [Props](#props)).                                                                                                                                                                                                                                                           |
-| `pages[]`     | The pages in order. `id` and `name` are the page's, `file` its HTML relative to the folder. `internal: true` marks a page the layer list hides (one holding remote components, for instance). `artboards` gives where each top-level layer of the page sits on the canvas, by id; HTML has no place for it. `props` holds page fields CSS cannot. |
-| `settings`    | `colorSpace` (`srgb` or `display-p3`), `activeModes` (the mode each variable collection shows, by collection id), `libraries` (enabled libraries, as props), `interVersion` (`"3.19"` for documents from Figma, absent means Inter 4), `thumbnail` (the layer the file's thumbnail shows). All optional.                                          |
-| `variables[]` | Each collection's identity: its id, name, modes, default mode, an optional `modeAttribute`, and its variables' ids and names. `tokens.json` holds the values by name; this ties each name to the id layers bind to, and `props` keeps what DTCG has no place for.                                                                                 |
+| Field | Meaning |
+| --- | --- |
+| `format` | Always `"kalka"`. It tells a Kalka folder from any other `project.json`. |
+| `version` | The format's version, an integer. This page describes `1`. Kalka refuses a folder with a higher version. |
+| `root.id` | The document's id. `root.props` holds document fields CSS cannot (see [Props](#props)). |
+| `pages[]` | The pages in order. `id` and `name` are the page's, `file` its HTML relative to the folder. `internal: true` marks a page the layer list hides (one holding remote components, for instance). `artboards` gives where each top-level layer of the page sits on the canvas, by id; HTML has no place for it. `props` holds page fields CSS cannot. |
+| `settings` | `colorSpace` (`srgb` or `display-p3`), `activeModes` (the mode each variable collection shows, by collection id), `libraries` (enabled libraries, as props), `interVersion` (`"3.19"` for documents from Figma, absent means Inter 4), `thumbnail` (the layer the file's thumbnail shows). All optional. |
+| `variables[]` | Each collection's identity: its id, name, modes, default mode, an optional `modeAttribute`, and its variables' ids and names. `tokens.json` holds the values by name; this ties each name to the id layers bind to, and `props` keeps what DTCG has no place for. |
 
 A page file in `pages/` that `project.json` does not list still opens, as a new page named after its file, so adding a page can be as simple as adding an HTML file.
 
@@ -91,26 +91,17 @@ Each page is a complete HTML document. Kalka writes it like this:
 ```html
 <!doctype html>
 <html>
-  <head>
-    <meta charset="utf-8" />
-    <title>Home</title>
-    <link rel="stylesheet" href="../design-system/tokens.css" />
-    <link rel="stylesheet" href="../styles.css" />
-  </head>
-  <body data-kalka-page="1250460284:2">
-    <div
-      data-kalka-id="1250460284:6"
-      data-kalka-name="Card"
-      style="width: 320px; height: 200px; background-color: #FFFFFF; border-radius: 16px; display: flex; flex-direction: column; gap: 12px; padding: 24px"
-    >
-      <span
-        data-kalka-id="1250460284:7"
-        data-kalka-name="Title"
-        style="width: 200px; height: 30px; color: #000000; font-family: Inter; font-size: 24px"
-        >Hello</span
-      >
-    </div>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <title>Home</title>
+  <link rel="stylesheet" href="../design-system/tokens.css">
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body data-kalka-page="1250460284:2">
+  <div data-kalka-id="1250460284:6" data-kalka-name="Card" style="width: 320px; height: 200px; background-color: #FFFFFF; border-radius: 16px; display: flex; flex-direction: column; gap: 12px; padding: 24px">
+    <span data-kalka-id="1250460284:7" data-kalka-name="Title" style="width: 200px; height: 30px; color: #000000; font-family: Inter; font-size: 24px">Hello</span>
+  </div>
+</body>
 </html>
 ```
 
@@ -121,17 +112,17 @@ Each page is a complete HTML document. Kalka writes it like this:
 
 ### Layer attributes
 
-| Attribute             | Meaning                                                                                                                                                                                                                                                                      |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data-kalka-id`       | The layer's id. Keep it: comments, instances, variables and Git history refer to layers by id. An element without one is a new layer.                                                                                                                                        |
-| `data-kalka-name`     | The name shown in the layer list. Without it, a text layer is named after its text and another layer after its `id`, its first class or its tag.                                                                                                                             |
-| `data-kalka-type`     | The layer type, lowercase with `-` (`frame`, `rectangle`, `ellipse`, `text`, `vector`, `instance`, `component`, `component-set`, …), written only when the tag does not imply it. A `span` is a text layer, an `svg` a vector, a `section` a section, anything else a frame. |
-| `data-kalka-locked`   | The layer is locked.                                                                                                                                                                                                                                                         |
-| `data-kalka-internal` | The layer is internal, hidden from the layer list.                                                                                                                                                                                                                           |
-| `hidden`              | The layer is hidden. `styles.css` makes `[hidden]` `display: none`.                                                                                                                                                                                                          |
-| `data-kalka-style-id` | On a shared style's definition: the id layers that use the style refer to.                                                                                                                                                                                                   |
-| `data-kalka-props`    | Fields CSS cannot hold, as JSON (see [Props](#props)). They win over what the CSS says.                                                                                                                                                                                      |
-| `data-kalka-page`     | On `<body>`: the page's id.                                                                                                                                                                                                                                                  |
+| Attribute | Meaning |
+| --- | --- |
+| `data-kalka-id` | The layer's id. Keep it: comments, instances, variables and Git history refer to layers by id. An element without one is a new layer. |
+| `data-kalka-name` | The name shown in the layer list. Without it, a text layer is named after its text and another layer after its `id`, its first class or its tag. |
+| `data-kalka-type` | The layer type, lowercase with `-` (`frame`, `rectangle`, `ellipse`, `text`, `vector`, `instance`, `component`, `component-set`, …), written only when the tag does not imply it. A `span` is a text layer, an `svg` a vector, a `section` a section, anything else a frame. |
+| `data-kalka-locked` | The layer is locked. |
+| `data-kalka-internal` | The layer is internal, hidden from the layer list. |
+| `hidden` | The layer is hidden. `styles.css` makes `[hidden]` `display: none`. |
+| `data-kalka-style-id` | On a shared style's definition: the id layers that use the style refer to. |
+| `data-kalka-props` | Fields CSS cannot hold, as JSON (see [Props](#props)). They win over what the CSS says. |
+| `data-kalka-page` | On `<body>`: the page's id. |
 
 A layer drawn as one SVG cannot hold child elements, so its child layers follow it in an inert `<template data-kalka-children-of="<layer id>">`.
 

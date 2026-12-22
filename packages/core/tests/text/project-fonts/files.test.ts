@@ -1,15 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
+import { fontsFromFiles, mergeProjectFont } from '#core/text/project-fonts/files'
 import { fakeFontBytes } from '#core-tests/helpers/font-catalogue'
 import { sampleProjectFont } from '#core-tests/helpers/project-fonts'
 
-import { fontsFromFiles, mergeProjectFont } from '#core/text/project-fonts/files'
-
 async function fixture(name: string) {
-  return {
-    name,
-    data: new Uint8Array(await Bun.file(`tests/fixtures/fonts/${name}`).arrayBuffer())
-  }
+  return { name, data: new Uint8Array(await Bun.file(`tests/fixtures/fonts/${name}`).arrayBuffer()) }
 }
 
 describe('fonts someone adds', () => {
@@ -41,10 +37,7 @@ describe('fonts someone adds', () => {
       { name: 'Brand-Regular.woff2', data: fakeFontBytes('x') },
       { name: 'OFL.txt', data: new TextEncoder().encode('SIL OPEN FONT LICENSE Version 1.1') }
     ])
-    expect(fonts[0]).toMatchObject({
-      license: 'OFL-1.1',
-      licenseText: 'SIL OPEN FONT LICENSE Version 1.1'
-    })
+    expect(fonts[0]).toMatchObject({ license: 'OFL-1.1', licenseText: 'SIL OPEN FONT LICENSE Version 1.1' })
   })
 
   test('a file that is no font is refused by name', () => {
@@ -56,10 +49,8 @@ describe('fonts someone adds', () => {
   })
 
   test('files added to a family the document keeps join it', () => {
-    const added = fontsFromFiles([{ name: 'Brand-Bold.woff2', data: fakeFontBytes('bold') }])
-      .fonts[0]
-    const kept = fontsFromFiles([{ name: 'Brand-Regular.woff2', data: fakeFontBytes('x') }])
-      .fonts[0]
+    const added = fontsFromFiles([{ name: 'Brand-Bold.woff2', data: fakeFontBytes('bold') }]).fonts[0]
+    const kept = fontsFromFiles([{ name: 'Brand-Regular.woff2', data: fakeFontBytes('x') }]).fonts[0]
     expect(mergeProjectFont(kept, added).faces.map((face) => face.file)).toEqual([
       'Brand-Regular.woff2',
       'Brand-Bold.woff2'

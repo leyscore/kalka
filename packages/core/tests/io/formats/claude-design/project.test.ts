@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-
 import { zipSync } from 'fflate'
 
 import {
@@ -137,10 +136,7 @@ describe('readClaudeDesignProject', () => {
       'project/': new Uint8Array()
     })
     const read = claudeDesignFilesFromZip(archive)
-    expect(read.map((file) => file.path).sort()).toEqual([
-      'project/Main.dc.html',
-      'project/canvas.json'
-    ])
+    expect(read.map((file) => file.path).sort()).toEqual(['project/Main.dc.html', 'project/canvas.json'])
     expect(readClaudeDesignProject(read).boards.map((board) => board.component)).toEqual(['Main'])
   })
 })
@@ -149,9 +145,7 @@ describe('claudeDesignBoardDocument', () => {
   test('inlines uploads and the project stylesheets a board links', async () => {
     const project = readClaudeDesignProject(
       files({
-        'project/canvas.json': JSON.stringify({
-          boards: { 'Main.dc.html': { x: 0, y: 0, w: 800, h: 600 } }
-        }),
+        'project/canvas.json': JSON.stringify({ boards: { 'Main.dc.html': { x: 0, y: 0, w: 800, h: 600 } } }),
         'project/Main.dc.html': component(
           '<img src="/_blob/abc123" alt=""><div style="background: url(\'../_blob/missing\')"></div>',
           '',

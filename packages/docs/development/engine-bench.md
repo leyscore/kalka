@@ -23,18 +23,18 @@ git worktree add ../kalka-main origin/main
 bun run bench:engine --base ../kalka-main
 ```
 
-The **Engine bench** workflow does the same on a GitHub runner from its _Run workflow_ button, with the branch to measure and the base to compare with; the comparison lands in the job summary and the reports in its artifact.
+The **Engine bench** workflow does the same on a GitHub runner from its *Run workflow* button, with the branch to measure and the base to compare with; the comparison lands in the job summary and the reports in its artifact.
 
-| Option            | Meaning                                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------------------------- |
-| `--doc LIST`      | Generated documents, comma-separated: `generated-20k`, `generated-100k`. Default both; `none` for none. |
-| `--fig PATH`      | A real `.fig` to measure too, named after its file. Repeat for several.                                 |
-| `--runs N`        | Cold runs per figure. Default 3; the median is reported.                                                |
-| `--only LIST`     | `open`, `stages`, `kalka`, comma-separated.                                                             |
-| `--base DIR`      | Another checkout, installed and built, measured first the same way; the report compares with it.        |
-| `--baseline FILE` | A `report.json` saved earlier to compare with instead.                                                  |
-| `--output DIR`    | Where `report.json`, `report.md` and the generated documents go. Default `.cache/engine-bench`.         |
-| `--label TEXT`    | The run's name in the report. Default the current branch.                                               |
+| Option           | Meaning                                                                                                     |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| `--doc LIST`     | Generated documents, comma-separated: `generated-20k`, `generated-100k`. Default both; `none` for none.     |
+| `--fig PATH`     | A real `.fig` to measure too, named after its file. Repeat for several.                                     |
+| `--runs N`       | Cold runs per figure. Default 3; the median is reported.                                                    |
+| `--only LIST`    | `open`, `stages`, `kalka`, comma-separated.                                                                 |
+| `--base DIR`     | Another checkout, installed and built, measured first the same way; the report compares with it.           |
+| `--baseline FILE`| A `report.json` saved earlier to compare with instead.                                                      |
+| `--output DIR`   | Where `report.json`, `report.md` and the generated documents go. Default `.cache/engine-bench`.            |
+| `--label TEXT`   | The run's name in the report. Default the current branch.                                                   |
 
 ## What it measures
 
@@ -42,7 +42,7 @@ Every figure comes from a fresh Bun process, so each open is cold, as it is when
 
 - **Open**: `createFigDocumentSession` and a `loadPage` of every page a person can open, as the reader worker does. Median and best of the runs.
 - **Heap per layer**: the JavaScript heap after a full garbage collection, with the graph held, minus the heap before the open, divided by the layers the graph holds. Bun runs JavaScriptCore, so this is the engine's own cost, not the app's: it compares between commits, not with Chromium's figures.
-- **Stages**: one more open under Bun's `--cpu-prof`. Each sample taken under `createFigDocumentSession` or `loadPage` counts for the deepest frame of its stack that belongs to a known module: `fflate` is _zip_, `fzstd` _zstd_, `packages/kiwi` _kiwi_, `packages/scene-graph` _graph_, `packages/fig`, `packages/core` and `crates` _conversion_; samples with none of them are _other_. Builtins and the garbage collector count for the code that called them. The profiler slows the run down, so stage times add up to more than the open time; read them as shares. The report also lists the busiest files.
+- **Stages**: one more open under Bun's `--cpu-prof`. Each sample taken under `createFigDocumentSession` or `loadPage` counts for the deepest frame of its stack that belongs to a known module: `fflate` is *zip*, `fzstd` *zstd*, `packages/kiwi` *kiwi*, `packages/scene-graph` *graph*, `packages/fig`, `packages/core` and `crates` *conversion*; samples with none of them are *other*. Builtins and the garbage collector count for the code that called them. The profiler slows the run down, so stage times add up to more than the open time; read them as shares. The report also lists the busiest files.
 - **.kalka write and read**: `writeKalkaFolder` on the opened graph, then `readKalkaFolder` on the files it wrote, in memory, without the disk; the run fails if the folder reads back a different number of layers.
 
 ## Reading a comparison

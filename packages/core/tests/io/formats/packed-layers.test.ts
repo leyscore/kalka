@@ -2,11 +2,12 @@ import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { FIXTURES } from '#core-tests/helpers/paths'
 import { omit } from 'es-toolkit'
 import { unzipSync } from 'fflate'
 
 import type { SceneGraph } from '@kalka/scene-graph'
+
+import { FIXTURES } from '#core-tests/helpers/paths'
 
 import { exportFigFile, parseFigFile } from '#core/io/formats/fig'
 import { readKalkaFolder, writeKalkaFolder } from '#core/io/formats/kalka'
