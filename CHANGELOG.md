@@ -6,6 +6,7 @@
 
 - An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
 - Deleting the last layer of a component that another component shows no longer stops the document from being saved as `.fig`. A frame or a component emptied of its layers is empty in its instances too.
+- An agent can no longer group, ungroup, flatten or move out layers that an instance takes from its component, which left a document that could not be saved as `.fig`. A copy of one goes on the page and follows its component, and so do instances in a slot with content of its own.
 - On a page with a tablet or phone version, grouping layers, wrapping them in auto layout, or moving one from a version to another no longer doubles them, and undo and redo bring every version back as it was. What you change in an instance stays on the narrower versions too: they went back to the component's when it changed, or once a `.fig` file was opened again.
 - Edit a component while a `.fig` file is still loading its other pages: those pages open and the document saves, even when a layer their instances changed was deleted or moved. Before, such a page stayed closed and saving failed. A small edit no longer shifts layers on the pages loaded after it.
 

@@ -10,6 +10,7 @@ import {
   slotScope,
   type ComponentPropertyType,
   type SceneGraph,
+  type SceneNode,
   type SlotLimitViolation,
   type SlotSettings
 } from '@kalka/scene-graph'
@@ -96,8 +97,35 @@ export function prepareSlotMove(
     )
   const sourceParentId = g.getNode(childId)?.parentId
   const source = sourceParentId ? slotScope(g, sourceParentId) : undefined
+  if (source?.kind === 'locked')
+    throw new Error(`in ${method}: Cannot move node. Node is inside of an instance`)
   if (target.kind === 'slot') claimSlotContent(g, target)
   if (source?.kind === 'slot') claimSlotContent(g, source)
+}
+
+/**
+ * Ready putting layers into a new one, as `group` and `createComponentFromNode` do. Neither the
+ * layers nor the place of the new one may be a component's inside an instance: the document could
+ * not be written as a `.fig` file after.
+ */
+export function prepareSlotWrap(
+  g: SceneGraph,
+  wrap: { layers: readonly string[]; into: string; by: string }
+): void {
+  const parents = new Set([wrap.into, ...wrap.layers.map((id) => g.getNode(id)?.parentId)])
+  const scopes = [...parents].flatMap((id) => (id ? [slotScope(g, id)] : []))
+  if (scopes.some(({ kind }) => kind === 'locked'))
+    throw new Error(`in ${wrap.by}: Cannot move node. Node is inside of an instance`)
+  for (const scope of scopes) if (scope.kind === 'slot') claimSlotContent(g, scope)
+}
+
+/** The layer a copy of `node` goes in: beside it, or on `pageId` when an instance's layers are fixed. */
+export function prepareSlotCopy(g: SceneGraph, node: SceneNode, pageId: string): string {
+  if (!node.parentId) return pageId
+  const scope = slotScope(g, node.parentId)
+  if (scope.kind === 'locked') return pageId
+  if (scope.kind === 'slot') claimSlotContent(g, scope)
+  return node.parentId
 }
 
 /**

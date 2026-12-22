@@ -52,7 +52,7 @@ import { getPageBackgrounds, setPageBackgrounds } from './page-backgrounds'
 import * as PluginData from './plugin-data'
 import { installPrototypeAccessors } from './prototype'
 import { nodeProxyToJSON } from './serialization'
-import { installSlotAccessors, prepareSlotMove, prepareSlotRemoval } from './slots'
+import { installSlotAccessors, prepareSlotCopy, prepareSlotMove, prepareSlotRemoval } from './slots'
 import * as TextProxy from './text'
 import { containerTransform, setContainerTransform } from './transform'
 import * as Traversal from './traversal'
@@ -406,10 +406,11 @@ export class FigmaNodeProxy {
     this[INTERNAL_GRAPH].reorderChild(child[INTERNAL_ID], this[INTERNAL_ID], index)
   }
 
+  /** A copy next to the layer, or on the page for one an instance takes from its component. */
   clone(): FigmaNodeProxy {
     assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
     const n = this._raw()
-    const parentId = n.parentId ?? this[INTERNAL_API].currentPageId
+    const parentId = prepareSlotCopy(this[INTERNAL_GRAPH], n, this[INTERNAL_API].currentPageId)
     const cloned = this[INTERNAL_GRAPH].cloneTree(this[INTERNAL_ID], parentId)
     if (!cloned) throw new Error(`Failed to clone node ${this[INTERNAL_ID]}`)
     // A slot's copy is a plain frame: the slot binding belongs to the original alone.

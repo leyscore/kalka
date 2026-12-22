@@ -110,6 +110,7 @@ import type { ProjectFont } from './fonts'
 import * as HitTest from './hit-test'
 export type { DropTargetOptions } from './hit-test'
 import * as Instances from './instances'
+import { followMainComponents } from './instances/standalone'
 import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
 import { fontRelativeChanges } from './paragraphs'
@@ -944,6 +945,7 @@ export class SceneGraph {
     // Copies point at one another, as a paste's do: an instance at a component cloned with it,
     // as Figma's clone does, and its override records at its copies' new ids.
     remapCopiedReferences(this, ids)
+    if (clone) followMainComponents(this, clone)
     return clone
   }
 
