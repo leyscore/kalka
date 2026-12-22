@@ -28,6 +28,18 @@ export function inlineCSS(declarations: CSSDeclarations): string {
     .replaceAll('"', '&quot;')
 }
 
+/**
+ * Several elements written onto a page follow one another, as in a browser's body and in the
+ * preview drawn while they stream, so they become one frame laid out like that body.
+ */
+export function asOnePage(html: string, { variables, body }: PageRules, width: number): string {
+  const style = inlineCSS({ width: `${width}px`, ...variables, ...body })
+  return `<div style="${style}">${html}</div>`
+}
+
+/** Kept code is drawn by the browser alone, whose own font its text falls back to. */
+export const KEPT_CODE_FONT = 'html{font-family:initial}'
+
 /** The custom properties a layer's CSS can read: its own, then those of the layers around it. */
 export function variablesInScope(graph: SceneGraph, id: string): CSSDeclarations {
   const node = graph.getNode(id)

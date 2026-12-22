@@ -250,6 +250,7 @@
   "clientLinkPublishing": "Enviando el prototipo…",
   "handoffEntry": "Preparar para desarrollo",
   "handoffEntryDescription": "Una página de entrega con las pantallas, componentes, estados e interacciones, y los archivos exportados.",
+  "handoffPrepare": "Preparar",
   "handoffTitle": "Preparar para desarrollo",
   "handoffDescription": "Todo lo que un desarrollador necesita de esta página, en un solo lugar y legible sin Kalka.",
   "handoffScreens": "Pantallas",

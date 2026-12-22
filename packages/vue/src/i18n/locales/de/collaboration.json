@@ -250,6 +250,7 @@
   "clientLinkPublishing": "Prototyp wird gesendet…",
   "handoffEntry": "Für Entwickler vorbereiten",
   "handoffEntryDescription": "Eine Übergabeseite mit Screens, Komponenten, Zuständen und Interaktionen sowie den exportierten Dateien.",
+  "handoffPrepare": "Vorbereiten",
   "handoffTitle": "Für Entwickler vorbereiten",
   "handoffDescription": "Alles, was Entwickler für diese Seite brauchen, an einem Ort, lesbar ohne Kalka.",
   "handoffScreens": "Screens",

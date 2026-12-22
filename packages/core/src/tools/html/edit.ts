@@ -1,5 +1,8 @@
 import * as v from 'valibot'
 
+import { findPageId } from '#core/io/subgraph'
+import { computeAllLayouts } from '#core/layout'
+import { codePlace, writeCode } from '#core/tools/html/code'
 import { nodeIdInput, text } from '#core/tools/input'
 import { notFound } from '#core/tools/layers'
 import { RUN, defineTool } from '#core/tools/schema'
@@ -39,6 +42,15 @@ export const editHTML = defineTool({
       return {
         error: `find occurs ${count} times: include more surrounding markup so it occurs once.`
       }
-    return writeHTML.execute(figma, { html: html.replace(find, () => replace), replace_id: id })
+    const edited = html.replace(find, () => replace)
+    const layers = codePlace(figma.graph, { replace: id })
+      ? await writeCode(figma.graph, { replace: id }, edited)
+      : null
+    if (layers) {
+      const pageId = findPageId(figma.graph, layers[0]?.id ?? id)
+      if (pageId) computeAllLayouts(figma.graph, pageId)
+      return { layers: layers.map(({ id, name, type }) => ({ id, name, type })) }
+    }
+    return writeHTML.execute(figma, { html: edited, replace_id: id })
   }
 })

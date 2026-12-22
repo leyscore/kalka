@@ -8,6 +8,7 @@ export {
   fieldsOwning,
   layerCSS,
   STYLE_FIELDS,
+  styleEdits,
   styleAfterFieldChanges
 } from './sync'
 export { firstCSSNumber, laysOutChildren, px } from './types'
@@ -19,3 +20,4 @@ export * from './grid'
 export * from './paint-from-css'
 
 export * from './table'
+export { borderInset, sizeInsideBorder } from './stroke'
