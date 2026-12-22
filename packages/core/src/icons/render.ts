@@ -171,7 +171,7 @@ function fitPaths(graph: SceneGraph, frameId: string, size: number): void {
   for (const path of graph.getChildren(frameId)) {
     const box = scaledChildRect(path, { width: size, height: size }, frame)
     const drawn = createResizeSnapshot(path)
-    const geometry = scaledGeometryChanges(drawn, path.width, path.height, box.width, box.height)
+    const geometry = scaledGeometryChanges(drawn, path, box)
     graph.updateNode(path.id, { ...box, ...geometry })
   }
 }

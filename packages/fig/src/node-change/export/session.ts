@@ -4,10 +4,7 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 import type { NodeChange, StyleReference } from '@kalka/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@kalka/kiwi/fig/guid'
 import {
-  resolvedEffectBindings,
-  resolvedNumericBindings,
-  resolvedPaintBindings,
-  resolvedValueBindings,
+  BoundValues,
   type ComponentPropertyDefinition,
   type PluginDataEntry,
   type SceneGraph,
@@ -255,14 +252,13 @@ export class ExportSession {
   resolve(node: SceneNode): SceneNode {
     const known = this.resolved.get(node)
     if (known) return known
-    const values: Partial<SceneNode> = {}
-    for (const resolveBindings of [
-      resolvedNumericBindings,
-      resolvedPaintBindings,
-      resolvedEffectBindings,
-      resolvedValueBindings
-    ])
-      Object.assign(values, resolveBindings(this.graph, node, 'default'))
+    const bound = new BoundValues(this.graph, node, 'default')
+    const values: Partial<SceneNode> = {
+      ...bound.numbers(),
+      ...bound.paints(),
+      ...bound.effects(),
+      ...bound.content()
+    }
     const resolved = isEmptyObject(values) ? node : { ...node, ...values }
     this.resolved.set(node, resolved)
     return resolved

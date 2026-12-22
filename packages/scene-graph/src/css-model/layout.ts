@@ -1,7 +1,7 @@
 import { parseCSSNumber } from '../css'
 import { GAPS, GRID_GAPS, PADDINGS as PADDING_FIELDS } from '../fields/families'
 import { turningPoint } from '../geometry'
-import { layoutSizingInParent } from '../layout-sizing'
+import { LayerSizing } from '../layout-sizing'
 import { stacksFirstOnTop } from '../stacking'
 import { resolveNodeTextDirection } from '../text-direction'
 import type { SceneNode } from '../types'
@@ -26,7 +26,7 @@ function growsAlongParent(node: SceneNode, parent: SceneNode | undefined): boole
     return false
   if (node.layoutPositioning === 'ABSOLUTE') return false
   const axis = parent.layoutMode === 'HORIZONTAL' ? 'HORIZONTAL' : 'VERTICAL'
-  return node.layoutGrow > 0 || layoutSizingInParent(parent, node, axis) === 'FILL'
+  return node.layoutGrow > 0 || new LayerSizing(node, parent).on(axis) === 'FILL'
 }
 
 /**

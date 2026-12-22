@@ -1,4 +1,4 @@
-import { layoutSizing, type GridPosition, type GridTrack, type SceneNode } from '@kalka/scene-graph'
+import { type GridPosition, type GridTrack, type SceneNode, LayerSizing } from '@kalka/scene-graph'
 
 import type { ExportSource } from './source'
 import { flag, positive, unless, type JSXProp } from './value'
@@ -100,7 +100,9 @@ export function filledSizeProps(
   const fills = (axis: 'HORIZONTAL' | 'VERTICAL', isAlong: boolean) => {
     // Across it, a layer stretched by `items="stretch"` has that written on the parent.
     const isOwnChoice = isAlong ? grow === undefined : layer.layoutAlignSelf === 'STRETCH'
-    return isOwnChoice && layoutSizing(source.graph, layer, axis) === 'FILL' ? 'fill' : undefined
+    return isOwnChoice && LayerSizing.of(source.graph, layer).on(axis) === 'FILL'
+      ? 'fill'
+      : undefined
   }
   return [
     ['grow', grow],

@@ -1,8 +1,8 @@
 {
   "name": "@kalka/docs",
   "version": "0.1.0",
-  "license": "MIT",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "imports": {
     "#docs/*": "./.vitepress/*"
@@ -14,6 +14,9 @@
     "check": "bun ../../tools/checks/docs/src/check.ts",
     "preview": "vitepress preview"
   },
+  "dependencies": {
+    "@iconify/vue": "^5.0.1"
+  },
   "devDependencies": {
     "@kalka/brand-tools": "workspace:*",
     "@shikijs/vitepress-twoslash": "^4.4.3",
@@ -22,8 +25,5 @@
     "vitepress-plugin-llms": "1.12.2",
     "vue": "^3.5.43",
     "vue-component-meta": "^3.3.10"
-  },
-  "dependencies": {
-    "@iconify/vue": "^5.0.1"
   }
 }

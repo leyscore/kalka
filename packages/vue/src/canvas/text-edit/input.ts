@@ -113,8 +113,8 @@ export function createTextEditInput(options: TextEditInputOptions) {
   function openContainer({ id }: SceneNode, cx: number, cy: number) {
     const { graph } = editor
     const inside =
-      graph.hitTestSelectable(cx, cy, id, new Set()) ??
-      (graph.isPointInNode(id, cx, cy) ? graph.getNode(id) : null)
+      graph.hitTestSelectable({ x: cx, y: cy }, new Set(), { scopeId: id }) ??
+      (graph.isPointInNode(id, { x: cx, y: cy }) ? graph.getNode(id) : null)
     const hit = inside && stopAtIcon(inside, id)
     editor.enterContainer(id)
     if (hit?.type === 'TEXT') editTextAt(hit, cx, cy, editor)

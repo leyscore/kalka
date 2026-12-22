@@ -50,12 +50,12 @@ The editor state tracks `hoveredNodeId` — the node currently under the cursor.
 
 The system uses Figma's **inverse command** pattern. Each undo entry contains the forward changes and their automatically-computed inverse:
 
-| Operation | Forward | Inverse |
-|-----------|---------|---------|
-| Create node | `{guid, phase: CREATED, ...props}` | `{guid, phase: REMOVED}` |
-| Delete node | `{guid, phase: REMOVED}` | `{guid, phase: CREATED, ...allProps}` |
-| Change prop | `{guid, fill: "#F00"}` | `{guid, fill: "#00F"}` |
-| Move node | `{guid, parentIndex: newParent}` | `{guid, parentIndex: oldParent}` |
+| Operation   | Forward                            | Inverse                               |
+| ----------- | ---------------------------------- | ------------------------------------- |
+| Create node | `{guid, phase: CREATED, ...props}` | `{guid, phase: REMOVED}`              |
+| Delete node | `{guid, phase: REMOVED}`           | `{guid, phase: CREATED, ...allProps}` |
+| Change prop | `{guid, fill: "#F00"}`             | `{guid, fill: "#00F"}`                |
+| Move node   | `{guid, parentIndex: newParent}`   | `{guid, parentIndex: oldParent}`      |
 
 Before applying any change, affected fields are snapshotted. The snapshot becomes the inverse.
 
@@ -65,18 +65,18 @@ Before applying any change, affected fields are snapshotted. The snapshot become
 
 The browser lays layers out from their CSS, on the canvas and off it, and the measured boxes are written back to `x`, `y`, `width` and `height`. Figma's auto-layout properties map to CSS flexbox and grid through the CSS model (`@kalka/scene-graph/css-model`):
 
-| Figma Property | CSS |
-|---|---|
-| `stackMode: HORIZONTAL` | `flex-direction: row` |
-| `stackMode: VERTICAL` | `flex-direction: column` |
-| `stackSpacing` | `gap` |
-| `stackPadding` | `padding` |
-| `stackJustify: MIN/CENTER/MAX/SPACE_BETWEEN` | `justify-content` |
-| `stackCounterAlign` | `align-items` |
-| `stackPrimarySizing: FIXED/HUG/FILL` | `width`/`height` + `flex-grow` |
-| `stackChildPrimaryGrow` | `flex-grow` |
-| `stackChildAlignSelf` | `align-self` |
-| `stackPositioning: ABSOLUTE` | `position: absolute` |
+| Figma Property                               | CSS                            |
+| -------------------------------------------- | ------------------------------ |
+| `stackMode: HORIZONTAL`                      | `flex-direction: row`          |
+| `stackMode: VERTICAL`                        | `flex-direction: column`       |
+| `stackSpacing`                               | `gap`                          |
+| `stackPadding`                               | `padding`                      |
+| `stackJustify: MIN/CENTER/MAX/SPACE_BETWEEN` | `justify-content`              |
+| `stackCounterAlign`                          | `align-items`                  |
+| `stackPrimarySizing: FIXED/HUG/FILL`         | `width`/`height` + `flex-grow` |
+| `stackChildPrimaryGrow`                      | `flex-grow`                    |
+| `stackChildAlignSelf`                        | `align-self`                   |
+| `stackPositioning: ABSOLUTE`                 | `position: absolute`           |
 
 See [Architecture](/development/architecture#layout) for the engines that lay layers out.
 

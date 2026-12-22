@@ -56,7 +56,7 @@ function pathTextChanges(
 function layerChanges({ before }: DragResize, rect: Rect): Partial<SceneNode> {
   return {
     ...rect,
-    ...scaledGeometryChanges(before, before.width, before.height, rect.width, rect.height),
+    ...scaledGeometryChanges(before, before, rect),
     ...pathTextChanges(before, rect)
   }
 }

@@ -2,12 +2,12 @@ import type { ComputedRef } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 import {
-  fillingParentUpdates,
   type LayoutAlign,
   type LayoutCounterAlign,
   type LayoutSizing,
   type NumericNodeProperty,
-  type SceneNode
+  type SceneNode,
+  LayerSizing
 } from '@kalka/scene-graph'
 
 import { startSizeEdit, type SizeEdit } from '#vue/controls/layout/size-edit'
@@ -65,7 +65,9 @@ export function useLayoutEdits(editor: Editor, node: ComputedRef<SceneNode | nul
     const label = `Set ${axis} sizing`
     // A parent that hugs this side turns fixed first: it cannot size the layer that fills it.
     const parent =
-      sizing === 'FILL' ? fillingParentUpdates(editor.graph, layer, SIZING_AXIS[axis]) : undefined
+      sizing === 'FILL'
+        ? LayerSizing.filledParent(editor.graph, layer, SIZING_AXIS[axis])
+        : undefined
     editor.undo.runBatch(label, () => {
       if (parent) editor.updateNodeWithUndo(parent.id, parent.updates, label)
       change(label, axisSizingChanges(editor.graph, layer, axis, sizing))

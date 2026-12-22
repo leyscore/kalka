@@ -70,7 +70,7 @@ export function createIconActions(ctx: EditorContext) {
       if (!target) return pageId
       return readIcon(target) ? acceptingParent(ctx, target.parentId ?? pageId) : target.id
     }
-    const under = ctx.graph.hitTestDropTarget(center.x, center.y, new Set(), pageId)
+    const under = ctx.graph.hitTestDropTarget(center, { scopeId: pageId })
     return under ? acceptingParent(ctx, under.id) : pageId
   }
 

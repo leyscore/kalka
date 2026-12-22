@@ -91,16 +91,37 @@ The examples below are executed by the authoring-reference tests. Create the nam
 
 ```jsx
 <Frame name="Review note" w={280} h="hug" flex="col" gap={8} p={16} bg="#FFFFFF">
-<Text name="Author" size={12} weight="medium" color="#252A31">June Lee</Text>
-<Text name="Message" w="fill" size={12} color="#6B7079">Give the date a little more room at the bottom.</Text>
+  <Text name="Author" size={12} weight="medium" color="#252A31">
+    June Lee
+  </Text>
+  <Text name="Message" w="fill" size={12} color="#6B7079">
+    Give the date a little more room at the bottom.
+  </Text>
 </Frame>
 ```
 
 ## Variable-bound spacing and typography
 
 ```jsx
-<Frame name="Bound note" w={280} h="hug" flex="col" gap={designVar('Space/small')} p={designVar('Space/medium')} bg="#FFFFFF">
-<Text name="Message" w="fill" size={designVar('Type/body')} lineHeight={designVar('Type/body-leading')} letterSpacing={designVar('Type/body-tracking')} color="#252A31">A note that grows with its content.</Text>
+<Frame
+  name="Bound note"
+  w={280}
+  h="hug"
+  flex="col"
+  gap={designVar('Space/small')}
+  p={designVar('Space/medium')}
+  bg="#FFFFFF"
+>
+  <Text
+    name="Message"
+    w="fill"
+    size={designVar('Type/body')}
+    lineHeight={designVar('Type/body-leading')}
+    letterSpacing={designVar('Type/body-tracking')}
+    color="#252A31"
+  >
+    A note that grows with its content.
+  </Text>
 </Frame>
 ```
 

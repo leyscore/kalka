@@ -31,8 +31,12 @@ Components that behave as controls are written with Reka UI's element names, in 
 
 ```tsx
 <Switch.Root name="Switch" modelValue="State">
-  <Component name="State=Off" w={44} h={24}><Switch.Thumb x={2} y={2} w={20} h={20} /></Component>
-  <Component name="State=On" w={44} h={24}><Switch.Thumb x={22} y={2} w={20} h={20} /></Component>
+  <Component name="State=Off" w={44} h={24}>
+    <Switch.Thumb x={2} y={2} w={20} h={20} />
+  </Component>
+  <Component name="State=On" w={44} h={24}>
+    <Switch.Thumb x={22} y={2} w={20} h={20} />
+  </Component>
 </Switch.Root>
 ```
 

@@ -112,12 +112,12 @@ Each collection's default mode goes in `:root`. Every other mode overrides the v
 
 ```css
 :root {
-  --color-blue-500: #3B82F5;
+  --color-blue-500: #3b82f5;
   --color-primary: var(--color-blue-500);
 }
 
 /* Theme: Dark */
-[data-theme="dark"] {
+[data-theme='dark'] {
   --color-primary: var(--color-blue-300);
 }
 ```

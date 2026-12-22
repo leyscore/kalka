@@ -1,5 +1,5 @@
 import { SIZE_FIELDS } from '../fields/geometry'
-import { layoutSizingInParent } from '../layout-sizing'
+import { LayerSizing } from '../layout-sizing'
 import type { SceneNode } from '../types'
 import { pickStyle } from './from-css'
 import { constrainedSize } from './position'
@@ -21,7 +21,7 @@ export function hugs(node: SceneNode, axis: Axis): boolean {
     return grows === 'WIDTH_AND_HEIGHT' || (grows === 'HEIGHT' && axis === 'height')
   }
   if (node.layoutMode === 'NONE') return false
-  // A grid sizes like a row: its columns along the primary axis (`layoutSizing`).
+  // A grid sizes like a row: its columns along the primary axis (see `LayerSizing`).
   const mainAxis = node.layoutMode === 'VERTICAL' ? 'height' : 'width'
   return node[axis === mainAxis ? 'primaryAxisSizing' : 'counterAxisSizing'] === 'HUG'
 }
@@ -31,7 +31,7 @@ export function hugs(node: SceneNode, axis: Axis): boolean {
  * stretching, along it by growing from a zero basis, or either axis of a grid cell.
  */
 function stretches(node: SceneNode, parent: SceneNode | undefined, axis: Axis): boolean {
-  const sizing = layoutSizingInParent(parent, node, axis === 'width' ? 'HORIZONTAL' : 'VERTICAL')
+  const sizing = new LayerSizing(node, parent).on(axis === 'width' ? 'HORIZONTAL' : 'VERTICAL')
   if (sizing !== 'FILL' || parent === undefined) return false
   const along = (parent.layoutMode === 'HORIZONTAL') === (axis === 'width')
   return !(along && hugsAlongItsAxis(parent))

@@ -1,12 +1,10 @@
 import {
-  layoutSizing,
-  layoutSizingError,
-  layoutSizingUpdates,
   type LayoutGrid,
   type LayoutMode,
   type LayoutSizing,
   type LayoutSizingAxis,
-  type SceneNode
+  type SceneNode,
+  LayerSizing
 } from '@kalka/scene-graph'
 import {
   AUTO_LAYOUT_GRID_COUNT,
@@ -55,14 +53,14 @@ const SIZINGS: readonly string[] = ['FIXED', 'HUG', 'FILL'] satisfies LayoutSizi
 /** How a layer sizes along one axis of the canvas, whichever way its parent flows. */
 function sizing(name: string, axis: LayoutSizingAxis): Writable<string> {
   return {
-    get: ({ scene, node }) => layoutSizing(scene, node, axis),
+    get: ({ scene, node }) => LayerSizing.of(scene, node).on(axis),
     set(layer, value) {
       if (!SIZINGS.includes(value)) throw new TypeError(`Invalid ${name}: ${String(value)}`)
       const { scene, node } = layer
       const wanted = value as LayoutSizing
-      const refusal = layoutSizingError(scene, node, wanted)
+      const refusal = LayerSizing.of(scene, node).refusal(wanted)
       if (refusal) throw new Error(`in set_${name}: ${refusal}`)
-      layer.change(layoutSizingUpdates(scene, node, axis, wanted))
+      layer.change(LayerSizing.of(scene, node).changes(axis, wanted))
     }
   }
 }

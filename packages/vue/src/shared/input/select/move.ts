@@ -35,7 +35,7 @@ export function pressesSelection(
   return [...state.selectedIds].some((id) => {
     if (id === hit.id) return false
     const holdsHit = graph.isDescendant(hit.id, id)
-    return holdsHit || (graph.isDescendant(id, hit.id) && graph.isPointInNode(id, cx, cy))
+    return holdsHit || (graph.isDescendant(id, hit.id) && graph.isPointInNode(id, { x: cx, y: cy }))
   })
 }
 

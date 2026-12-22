@@ -115,11 +115,10 @@ import { cloneNodeProps } from './copy'
 import { styleAfterFieldChanges } from './css-model/sync'
 import { bindNodeEvents, createdOneByOne } from './events'
 import type { ProjectFont } from './fonts'
-import * as HitTest from './hit-test'
 import { LayerIndex } from './spatial'
 export type { DropTargetOptions } from './hit-test'
 import { renewCopiedProperties } from './components/copied-properties'
-import * as Instances from './instances'
+import { LayerMethods } from './layer-methods'
 import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
 import { editableCopy, isLockingNodeWrites, lockNode, relockNode, writingNodes } from './node-lock'
@@ -141,7 +140,6 @@ import { markSourceFieldsEdited } from './source-metadata'
 import { GLYPH_AFFECTING_KEYS, invalidateTextCaches, TEXT_PICTURE_KEYS } from './text-picture'
 import { remapCopiedReferences } from './transfer/copied'
 import * as Variables from './variables'
-import { VariableMethods } from './variables/methods'
 import { normalizeVectorNetwork } from './vector-network'
 import { WorkInProgress } from './work-in-progress'
 
@@ -228,7 +226,7 @@ function withStyleGivingWay(node: SceneNode, changes: Partial<SceneNode>): Parti
   return style ? { ...changes, style } : changes
 }
 
-export class SceneGraph extends VariableMethods {
+export class SceneGraph extends LayerMethods {
   nodes = new Map<string, SceneNode>()
   images = new Map<string, Uint8Array>()
   /** Fonts the document carries itself, by family; see `fonts.ts`. */
@@ -1006,53 +1004,6 @@ export class SceneGraph extends VariableMethods {
     this.emitter.emit('node:deleted', id, parentId)
   }
 
-  hitTest(px: number, py: number, scopeId?: string): SceneNode | null {
-    return HitTest.hitTest(this, px, py, scopeId)
-  }
-
-  /** `pad`, in canvas units, grows each shape's box, as Figma takes clicks just outside one. */
-  hitTestDeep(
-    px: number,
-    py: number,
-    scopeId?: string,
-    pad = 0,
-    options: HitTest.DeepHitOptions = {}
-  ): SceneNode | null {
-    return HitTest.hitTestDeep(this, px, py, scopeId, pad, options)
-  }
-
-  hitTestSelectable(
-    px: number,
-    py: number,
-    scopeId: string,
-    selectedIds: ReadonlySet<string>,
-    pad = 0
-  ): SceneNode | null {
-    return HitTest.hitTestSelectable(this, px, py, scopeId, selectedIds, pad)
-  }
-
-  hitTestOpenContainer(px: number, py: number, scopeId: string): SceneNode | null {
-    return HitTest.hitTestOpenContainer(this, px, py, scopeId)
-  }
-
-  isOpenContainer(nodeId: string): boolean {
-    return HitTest.isOpenContainer(this, nodeId)
-  }
-
-  isPointInNode(nodeId: string, px: number, py: number): boolean {
-    return HitTest.isPointInNode(this, nodeId, px, py)
-  }
-
-  hitTestDropTarget(
-    px: number,
-    py: number,
-    excludeIds: ReadonlySet<string>,
-    scopeId?: string,
-    options?: HitTest.DropTargetOptions
-  ): SceneNode | null {
-    return HitTest.hitTestDropTarget(this, px, py, excludeIds, scopeId, options)
-  }
-
   cloneTree(
     sourceId: string,
     parentId: string,
@@ -1087,54 +1038,6 @@ export class SceneGraph extends VariableMethods {
     ids.set(originalId, copy.id)
     for (const childId of original.childIds) this.cloneSubtree(childId, copy.id, {}, ids)
     return copy
-  }
-
-  createInstance(
-    componentId: string,
-    parentId: string,
-    overrides: Partial<SceneNode> = {}
-  ): SceneNode | null {
-    return Instances.createInstance(this, componentId, parentId, overrides)
-  }
-
-  populateInstanceChildren(
-    instanceId: string,
-    componentId: string,
-    mode: Instances.NodeCloneMode = 'deep'
-  ): void {
-    Instances.populateInstanceChildren(this, instanceId, componentId, mode)
-  }
-
-  swapInstanceComponent(
-    instanceId: string,
-    componentId: string,
-    options?: Instances.SwapInstanceOptions
-  ): void {
-    Instances.swapInstanceComponent(this, instanceId, componentId, options)
-  }
-
-  syncInstances(componentId: string): void {
-    Instances.syncInstances(this, componentId)
-  }
-
-  syncInstancesTogether(componentIds: Iterable<string>): void {
-    Instances.syncInstancesTogether(this, componentIds)
-  }
-
-  syncInstance(instanceId: string): void {
-    Instances.syncInstance(this, instanceId)
-  }
-
-  detachInstance(instanceId: string): void {
-    Instances.detachInstance(this, instanceId)
-  }
-
-  getMainComponent(instanceId: string): SceneNode | undefined {
-    return Instances.getMainComponent(this, instanceId)
-  }
-
-  getInstances(componentId: string): SceneNode[] {
-    return Instances.getInstances(this, componentId)
   }
 
   /**

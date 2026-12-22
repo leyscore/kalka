@@ -41,7 +41,7 @@ import {
   domSceneVectorElement,
   useDomScene,
   ToolbarRoot,
-  PageListRoot,
+  PageListRoot
 } from '@kalka/vue'
 
 const graph = new SceneGraph()
@@ -51,7 +51,7 @@ if (!page) throw new Error('Expected an initial page')
 const editor = createEditor({
   graph,
   state: reactive(createDefaultEditorState(page.id)),
-  getViewportSize: () => ({ width: 1440, height: 900 }),
+  getViewportSize: () => ({ width: 1440, height: 900 })
 })
 provideEditor(editor)
 
@@ -91,9 +91,7 @@ useDomScene(sceneRef, editor, { vectorElement: domSceneVectorElement(editor) })
 
     <main ref="sceneRef" class="relative overflow-hidden" />
 
-    <aside class="border-l">
-      Properties panel here
-    </aside>
+    <aside class="border-l">Properties panel here</aside>
   </div>
 </template>
 ```

@@ -2,7 +2,7 @@ import { isEqual, uniq } from 'es-toolkit'
 
 import type { SceneGraph } from './index'
 import { INSTANCE_SYNC_FIELDS } from './instances/fields'
-import { layoutSizingInParent } from './layout-sizing'
+import { LayerSizing } from './layout-sizing'
 import type { Vector } from './primitives'
 import type { SceneNode } from './types'
 
@@ -184,8 +184,8 @@ export function isLayoutResult(
       node.layoutPositioning !== 'ABSOLUTE'
     )
   }
-  if (field === 'width') return layoutSizingInParent(parent, node, 'HORIZONTAL') !== 'FIXED'
-  if (field === 'height') return layoutSizingInParent(parent, node, 'VERTICAL') !== 'FIXED'
+  if (field === 'width') return new LayerSizing(node, parent).on('HORIZONTAL') !== 'FIXED'
+  if (field === 'height') return new LayerSizing(node, parent).on('VERTICAL') !== 'FIXED'
   return false
 }
 

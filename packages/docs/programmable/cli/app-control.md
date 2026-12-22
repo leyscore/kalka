@@ -47,7 +47,12 @@ kalka redo --document-id tab-123 --json
 ```json
 {
   "result": { "applied": true, "label": "Set opacity", "scope": "document" },
-  "target": { "documentId": "tab-123", "documentName": "Landing", "pageId": "0:1", "pageName": "Page 1" }
+  "target": {
+    "documentId": "tab-123",
+    "documentName": "Landing",
+    "pageId": "0:1",
+    "pageName": "Page 1"
+  }
 }
 ```
 
@@ -74,27 +79,27 @@ kalka settings set ai.thinkingLevel high
 
 `settings list` prints every key you can change with its current value and the values it accepts; `--json` gives the same as an array of `{ key, value, type, values }`. Values are read as JSON when they parse (`false`, `100`, `"auto"`) and as plain strings otherwise. Invalid keys and values are rejected without changing anything.
 
-| Key | Values |
-|-----|--------|
-| `appearance.theme` | `dark`, `light`, `auto` |
-| `appearance.language` | `en`, `de`, `es`, `fr`, `it`, `ja`, `pl`, `ru`, `zh-CN` |
-| `appearance.animations` | `system`, `off` |
-| `appearance.reduceAgentAnimations` | `true`, `false` (agents' edits show at once instead of animating in) |
-| `editing.snapping.geometry` | `true`, `false` |
-| `editing.snapping.objects` | `true`, `false` |
-| `editing.snapping.pixelGrid` | `true`, `false` |
-| `rendering.canvasBackground` | `kalka`, `document` (Kalka's canvas color or the page color the document saved) |
-| `recovery.enabled` | `true`, `false` |
-| `chat.reasoningDisplay` | `collapsed`, `while-thinking`, `expanded` |
-| `chat.maxAgentSteps` | integer 1–1000 |
-| `chat.changePreviewSize` | `off`, `small`, `medium`, `large` |
-| `chat.followAgents` | `true`, `false` (the view follows agents while they work) |
-| `ai.designModel` | ID or name of a model profile that can design, from `settings list`; switches the model the AI chat uses |
-| `ai.thinkingLevel` | `default`, `off`, `minimal`, `low`, `medium`, `high`, `xhigh`; sets the Design profile's level and the chat's next message (not for ACP agents, which choose their own) |
-| `code.defaultSource` | `design-jsx`, `tailwind-jsx`, `html-css` (what the Code panel shows first) |
-| `designCheck.showOnCanvas` | `true`, `false` |
-| `designCheck.preset` | `recommended`, `strict`, `accessibility` |
-| `designCheck.disabledRules` | JSON array of rule IDs, e.g. `["no-default-names"]`; see `kalka lint --list-rules` |
+| Key                                | Values                                                                                                                                                                  |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `appearance.theme`                 | `dark`, `light`, `auto`                                                                                                                                                 |
+| `appearance.language`              | `en`, `de`, `es`, `fr`, `it`, `ja`, `pl`, `ru`, `zh-CN`                                                                                                                 |
+| `appearance.animations`            | `system`, `off`                                                                                                                                                         |
+| `appearance.reduceAgentAnimations` | `true`, `false` (agents' edits show at once instead of animating in)                                                                                                    |
+| `editing.snapping.geometry`        | `true`, `false`                                                                                                                                                         |
+| `editing.snapping.objects`         | `true`, `false`                                                                                                                                                         |
+| `editing.snapping.pixelGrid`       | `true`, `false`                                                                                                                                                         |
+| `rendering.canvasBackground`       | `kalka`, `document` (Kalka's canvas color or the page color the document saved)                                                                                         |
+| `recovery.enabled`                 | `true`, `false`                                                                                                                                                         |
+| `chat.reasoningDisplay`            | `collapsed`, `while-thinking`, `expanded`                                                                                                                               |
+| `chat.maxAgentSteps`               | integer 1–1000                                                                                                                                                          |
+| `chat.changePreviewSize`           | `off`, `small`, `medium`, `large`                                                                                                                                       |
+| `chat.followAgents`                | `true`, `false` (the view follows agents while they work)                                                                                                               |
+| `ai.designModel`                   | ID or name of a model profile that can design, from `settings list`; switches the model the AI chat uses                                                                |
+| `ai.thinkingLevel`                 | `default`, `off`, `minimal`, `low`, `medium`, `high`, `xhigh`; sets the Design profile's level and the chat's next message (not for ACP agents, which choose their own) |
+| `code.defaultSource`               | `design-jsx`, `tailwind-jsx`, `html-css` (what the Code panel shows first)                                                                                              |
+| `designCheck.showOnCanvas`         | `true`, `false`                                                                                                                                                         |
+| `designCheck.preset`               | `recommended`, `strict`, `accessibility`                                                                                                                                |
+| `designCheck.disabledRules`        | JSON array of rule IDs, e.g. `["no-default-names"]`; see `kalka lint --list-rules`                                                                                      |
 
 Credentials and API keys, model connections and base URLs, MCP connections, storage, and tool access are deliberately not available here: an automation client can't read secrets or grant itself access. `ai.designModel` only chooses among model profiles you already set up in **Settings → Models**.
 

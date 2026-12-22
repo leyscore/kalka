@@ -19,20 +19,20 @@ than a few months as unverified.
 Whether the **web build** can reach the provider at all. The desktop build bypasses CORS entirely
 (provider requests go through the main process, which no page CORS policy applies to), so a ❌ here still works on desktop.
 
-| Provider             | Base URL                                          | Browser | Notes                                                                                          | Tested     |
-| -------------------- | ------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------- | ---------- |
-| OpenRouter           | `https://openrouter.ai/api/v1`                    | ✅      | `ACAO: *`                                                                                      | 2026-07-30 |
-| OpenAI               | `https://api.openai.com/v1`                       | ✅      | `ACAO: *`                                                                                      | 2026-07-30 |
-| Groq                 | `https://api.groq.com/openai/v1`                  | ✅      | `ACAO: *`                                                                                      | 2026-07-30 |
-| Google               | `https://generativelanguage.googleapis.com`       | ✅      | echoes origin                                                                                  | 2026-07-30 |
-| DeepSeek             | `https://api.deepseek.com`                        | ✅      | echoes origin                                                                                  | 2026-07-30 |
-| Z.ai                 | `https://api.z.ai/api/anthropic`                  | ✅      | echoes origin                                                                                  | 2026-07-30 |
-| MiniMax              | `https://api.minimax.io/v1`                       | ✅      | echoes origin                                                                                  | 2026-07-30 |
-| Nebius AI Studio     | `https://api.studio.nebius.com/v1`                | ✅      | `ACAO: *`                                                                                      | 2026-07-30 |
-| Nebius Token Factory | `https://api.tokenfactory.<region>.nebius.com/v1` | ✅      | `ACAO: *`; catalog differs per region                                                          | 2026-07-30 |
+| Provider             | Base URL                                          | Browser | Notes                                                                                     | Tested     |
+| -------------------- | ------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------- | ---------- |
+| OpenRouter           | `https://openrouter.ai/api/v1`                    | ✅      | `ACAO: *`                                                                                 | 2026-07-30 |
+| OpenAI               | `https://api.openai.com/v1`                       | ✅      | `ACAO: *`                                                                                 | 2026-07-30 |
+| Groq                 | `https://api.groq.com/openai/v1`                  | ✅      | `ACAO: *`                                                                                 | 2026-07-30 |
+| Google               | `https://generativelanguage.googleapis.com`       | ✅      | echoes origin                                                                             | 2026-07-30 |
+| DeepSeek             | `https://api.deepseek.com`                        | ✅      | echoes origin                                                                             | 2026-07-30 |
+| Z.ai                 | `https://api.z.ai/api/anthropic`                  | ✅      | echoes origin                                                                             | 2026-07-30 |
+| MiniMax              | `https://api.minimax.io/v1`                       | ✅      | echoes origin                                                                             | 2026-07-30 |
+| Nebius AI Studio     | `https://api.studio.nebius.com/v1`                | ✅      | `ACAO: *`                                                                                 | 2026-07-30 |
+| Nebius Token Factory | `https://api.tokenfactory.<region>.nebius.com/v1` | ✅      | `ACAO: *`; catalog differs per region                                                     | 2026-07-30 |
 | Anthropic            | `https://api.anthropic.com`                       | ✅      | Requires `anthropic-dangerous-direct-browser-access: true`; Kalka sends it in the web app | 2026-07-30 |
-| Scaleway             | `https://api.scaleway.ai/<project-id>/v1`         | ⚠️      | `ACAO: *` on success, **absent on errors** — a bad key reads as a network failure              | 2026-07-31 |
-| TensorX              | `https://api.tensorx.ai/v1`                       | ⚠️      | `ACAO: *` on success, **absent on errors** (401/403/500). Reported to their support            | 2026-07-31 |
+| Scaleway             | `https://api.scaleway.ai/<project-id>/v1`         | ⚠️      | `ACAO: *` on success, **absent on errors** — a bad key reads as a network failure         | 2026-07-31 |
+| TensorX              | `https://api.tensorx.ai/v1`                       | ⚠️      | `ACAO: *` on success, **absent on errors** (401/403/500). Reported to their support       | 2026-07-31 |
 
 ### The common failure
 

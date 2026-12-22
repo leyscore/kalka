@@ -2,28 +2,28 @@
 
 ## Core Technologies
 
-| Layer | Technology | Why |
-|-------|-----------|-----|
-| **Canvas** | Browser DOM and CSS, one sandboxed iframe per artboard | What the canvas shows is the page that ships |
-| **Overlay** | SVG | Selection, guides and handles above the page, crisp at any zoom |
-| **Raster export** | Skia CanvasKit WASM | Thumbnails, boolean geometry and exports outside the desktop app |
-| **UI Framework** | Vue 3 + VueUse | Reactive composition API, excellent TypeScript support |
-| **Components** | Reka UI | Headless, accessible UI primitives (tree, slider, etc.) |
-| **Styling** | Tailwind CSS 4 | Utility-first, fast iteration, dark theme |
-| **Layout** | The browser | The canvas's own iframes, hidden iframes for what it does not show, and the desktop app's render host for the CLI and tests |
-| **Text editing** | ProseMirror | Rich text edited in place inside the artboard's page |
-| **File formats** | Kalka folder (HTML, CSS, JSON); Kiwi binary + Zstd | Folders open in any code editor and diff in Git; `.fig` for Figma files |
-| **Collaboration** | Trystero + Yjs | P2P WebRTC via MQTT signaling, CRDT sync, y-indexeddb persistence |
-| **Color** | culori | Color space conversions (HSV, RGB, hex) |
-| **AI/MCP** | MCP SDK + Hono | Bundled MCP server with HTML tools, stdio + HTTP transports |
-| **JSX Transform** | Sucrase | Lightweight (201 KB) JSX → JS, synchronous, browser-compatible |
-| **Events** | nanoevents | 108 bytes, typed event emitter for SceneGraph mutations |
-| **Desktop** | Electron | The same Chromium on every system, so the canvas renders identically everywhere |
-| **Build** | Vite 7 | Fast HMR, native ES modules |
-| **Testing** | Playwright + bun:test | Visual regression (E2E) + fast unit tests |
-| **Linting** | oxlint | Rust-based, orders of magnitude faster than ESLint |
-| **Formatting** | oxfmt | Rust-based formatter |
-| **Type Checking** | typescript-go (tsgo) | Native Go implementation of TypeScript type checker |
+| Layer             | Technology                                             | Why                                                                                                                         |
+| ----------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| **Canvas**        | Browser DOM and CSS, one sandboxed iframe per artboard | What the canvas shows is the page that ships                                                                                |
+| **Overlay**       | SVG                                                    | Selection, guides and handles above the page, crisp at any zoom                                                             |
+| **Raster export** | Skia CanvasKit WASM                                    | Thumbnails, boolean geometry and exports outside the desktop app                                                            |
+| **UI Framework**  | Vue 3 + VueUse                                         | Reactive composition API, excellent TypeScript support                                                                      |
+| **Components**    | Reka UI                                                | Headless, accessible UI primitives (tree, slider, etc.)                                                                     |
+| **Styling**       | Tailwind CSS 4                                         | Utility-first, fast iteration, dark theme                                                                                   |
+| **Layout**        | The browser                                            | The canvas's own iframes, hidden iframes for what it does not show, and the desktop app's render host for the CLI and tests |
+| **Text editing**  | ProseMirror                                            | Rich text edited in place inside the artboard's page                                                                        |
+| **File formats**  | Kalka folder (HTML, CSS, JSON); Kiwi binary + Zstd     | Folders open in any code editor and diff in Git; `.fig` for Figma files                                                     |
+| **Collaboration** | Trystero + Yjs                                         | P2P WebRTC via MQTT signaling, CRDT sync, y-indexeddb persistence                                                           |
+| **Color**         | culori                                                 | Color space conversions (HSV, RGB, hex)                                                                                     |
+| **AI/MCP**        | MCP SDK + Hono                                         | Bundled MCP server with HTML tools, stdio + HTTP transports                                                                 |
+| **JSX Transform** | Sucrase                                                | Lightweight (201 KB) JSX → JS, synchronous, browser-compatible                                                              |
+| **Events**        | nanoevents                                             | 108 bytes, typed event emitter for SceneGraph mutations                                                                     |
+| **Desktop**       | Electron                                               | The same Chromium on every system, so the canvas renders identically everywhere                                             |
+| **Build**         | Vite 7                                                 | Fast HMR, native ES modules                                                                                                 |
+| **Testing**       | Playwright + bun:test                                  | Visual regression (E2E) + fast unit tests                                                                                   |
+| **Linting**       | oxlint                                                 | Rust-based, orders of magnitude faster than ESLint                                                                          |
+| **Formatting**    | oxfmt                                                  | Rust-based formatter                                                                                                        |
+| **Type Checking** | typescript-go (tsgo)                                   | Native Go implementation of TypeScript type checker                                                                         |
 
 ## Why...
 
@@ -46,4 +46,4 @@ The browser already implements CSS layout completely, so the canvas uses it, and
 ## Additional Technologies
 
 | Technology | Purpose | Status |
-|-----------|---------|--------|
+| ---------- | ------- | ------ |

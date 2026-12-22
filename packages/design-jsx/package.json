@@ -2,7 +2,20 @@
   "name": "@kalka/design-jsx",
   "version": "0.2.1",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leyscore/kalka.git",
+    "directory": "packages/design-jsx"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
   "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "imports": {
     "#design-jsx/*": {
       "types": "./src/*",
@@ -30,32 +43,16 @@
       "default": "./dist/jsx-dev-runtime.js"
     }
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "sideEffects": false,
-  "files": [
-    "dist",
-    "src",
-    "README.md"
-  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "build": "bunx tsdown --config tsdown.config.ts",
     "check": "bun run typecheck && bun run build && bun run smoke:dist",
     "prepack": "bun run build",
     "smoke:dist": "bun scripts/smoke-dist.ts",
     "typecheck": "bunx tsc --noEmit -p tsconfig.json"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/leyscore/kalka.git",
-    "directory": "packages/design-jsx"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
-  },
-  "peerDependencies": {
-    "@kalka/scene-graph": "workspace:*"
   },
   "dependencies": {
     "@kalka/emit": "workspace:*",
@@ -73,5 +70,8 @@
     "tsdown": "^0.22.14",
     "typescript": "~5.8.3",
     "unplugin-raw": "^0.7.0"
+  },
+  "peerDependencies": {
+    "@kalka/scene-graph": "workspace:*"
   }
 }
