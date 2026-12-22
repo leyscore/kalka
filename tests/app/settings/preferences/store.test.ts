@@ -50,6 +50,16 @@ describe('parseAppPreferences', () => {
     })
   })
 
+  test('makes tablet and phone versions only for who asks, whatever 0.2.1 stored for everyone', () => {
+    expect(parseAppPreferences({ workflow: { autoResponsive: true } }).workflow).toEqual({
+      ...DEFAULT_APP_PREFERENCES.workflow,
+      agentBreakpoints: false
+    })
+    expect(
+      parseAppPreferences({ workflow: { agentBreakpoints: true } }).workflow.agentBreakpoints
+    ).toBe(true)
+  })
+
   test('remembers that guided AI setup was finished or skipped', () => {
     expect(parseAppPreferences({ onboarding: { aiSetup: 'done' } }).onboarding.aiSetup).toBe('done')
     expect(parseAppPreferences({ onboarding: { aiSetup: 'later' } }).onboarding.aiSetup).toBe(

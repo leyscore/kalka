@@ -12,7 +12,7 @@ Coding agents need the desktop app; the browser cannot start programs on your co
 
 The agent reaches the canvas through the MCP server built into the desktop app, so there is no MCP package to install.
 
-Then open **Settings → Models → Run guided setup**, choose the agent under **Coding agents on this computer**, and check that the agent shows as installed. **Check again** looks again after you install something.
+Then open **Settings → Models → Run guided setup**, choose the agent under **Coding agents installed here**, and check that the agent shows as installed. **Check again** looks again after you install something.
 
 ### Let your agent set itself up
 

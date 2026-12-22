@@ -10,12 +10,9 @@ export type { SupportLink } from './advice'
  * What the page says instead of starting the app. It shows before Vue and the i18n catalogs
  * exist, so it is plain English by design.
  */
-export interface SupportNotice {
-  readonly heading: string
-  readonly paragraphs: readonly string[]
+export interface SupportNotice extends Required<Advice> {
   /** Technical facts shown behind a disclosure and prefilled into a bug report. */
   readonly details: readonly string[]
-  readonly links: readonly SupportLink[]
 }
 
 export const SYSTEM_REQUIREMENTS_URL =

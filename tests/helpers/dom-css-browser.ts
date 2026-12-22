@@ -126,10 +126,12 @@ export async function publicBrowserHTMLSceneGraph(page: Page, html: string, cssT
       const card = pageNode ? graph.getChildren(pageNode.id)[0] : undefined
       return card
         ? {
+            cornerRadius: card.cornerRadius,
             height: card.height,
             itemSpacing: card.itemSpacing,
             layoutMode: card.layoutMode,
             paddingLeft: card.paddingLeft,
+            style: card.style,
             type: card.type,
             width: card.width
           }

@@ -2,11 +2,12 @@ import { tv } from 'tailwind-variants'
 
 import type { DialogUI } from '@/components/ui/dialog/ui'
 
+/** The question before a document closes unsaved: a dialog without the rules between its parts. */
 export const documentCloseUI = {
-  header: 'border-b-0 px-5 pt-5 pb-4',
-  title: 'mb-1 text-pretty break-words',
+  footer: 'flex-wrap border-t-0 pt-0 pb-5',
+  header: 'border-b-0 pt-5 pb-4',
   description: 'leading-relaxed',
-  footer: 'flex-wrap border-t-0 px-5 pt-0 pb-5'
+  title: 'mb-1 text-pretty break-words'
 } satisfies DialogUI
 
 export const documentCloseButtonUI = { base: 'min-w-18 justify-center' }

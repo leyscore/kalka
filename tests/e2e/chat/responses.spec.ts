@@ -76,7 +76,7 @@ test('transport errors show a safe localized toast', async ({ configuredChat: ch
   await chat.submit('Trigger missing agent error')
   await expect(
     chat.page.locator('[data-slot="toast"]').filter({
-      hasText: 'The model request failed. Check the provider settings and try again.'
+      hasText: 'The model couldn’t answer. Look over the provider settings, then try again.'
     })
   ).toBeVisible()
 })

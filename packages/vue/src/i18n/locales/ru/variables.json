@@ -91,7 +91,6 @@
   "copyStylesheet": "Копировать таблицу стилей",
   "expand": "Развернуть",
   "collapse": "Свернуть",
-  "rowActions": "Действия с {name}",
   "modeAttribute": "Атрибут переключения",
   "modeAttributeHint": "Режимы, переключаемые вручную, включаются с помощью {example}.",
   "modeAttributeInvalid": "Используйте буквы, цифры, дефисы и подчёркивания, начиная с буквы.",
@@ -170,7 +169,6 @@
   "tweaksMore": "Другие параметры",
   "tweaksResetAll": "Сбросить все ползунки",
   "tweaksChoose": "Выбрать видимые ползунки",
-  "tweaksNotOnScreen": "На этом экране нечего настраивать",
   "tweaksRefresh": "Добавить новые слои",
   "tweaksRemove": "Удалить настройки"
 }
