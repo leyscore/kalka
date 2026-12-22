@@ -26,7 +26,7 @@ export const APP_MENU_ICONS: Record<AppMenuIcon, Component> = {
   variables: IconVariables
 }
 
-const MODIFIERS = new Set(['MOD', 'SHIFT', 'ALT'])
+const MODIFIERS = new Set(['MOD', 'CTRL', 'SHIFT', 'ALT'])
 
 /** A menu token's keys, each on its own: modifiers as the platform names them, others as written. */
 function paletteKeys(token: string): string[] {
