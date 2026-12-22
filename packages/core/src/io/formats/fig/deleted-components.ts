@@ -103,7 +103,7 @@ function ownFields(node: Node): Partial<SceneNode> {
 
 /**
  * The instances of deleted components, by component; those inside another one come later. The
- * components others hold an instance of come last, since those make that instance again.
+ * components others hold, or hold an instance of, come last, since those make them again.
  */
 function orphansByComponent(graph: SceneGraph): Map<string, Node[]> {
   const orphans = graph.nodesOfType('INSTANCE').filter((node) => isOrphan(graph, node))
@@ -123,7 +123,8 @@ function orphansByComponent(graph: SceneGraph): Map<string, Node[]> {
     if (group) group.push(node)
     else groups.set(node.componentId, [node])
   }
-  const held = new Set(orphans.filter(isInside).map(({ componentId }) => componentId))
+  const inside = [...orphans, ...graph.nodesOfType('COMPONENT')].filter(isInside)
+  const held = new Set(inside.map(({ componentId }) => componentId))
   return new Map(sortBy([...groups], [([componentId]) => held.has(componentId)]))
 }
 
@@ -185,7 +186,7 @@ function rebuildComponent(
         ...ownFields(child),
         ...unchanged(source, child),
         // A layer moved out of the component before the deletion keeps its ID where it is now.
-        id: graph.hasNode(source) ? undefined : source,
+        ...(graph.hasNode(source) ? {} : { id: source }),
         componentId: nested?.id ?? shownId ?? null
       })
       if (layer.id !== source) moved.set(source, layer.id)
