@@ -14,7 +14,7 @@ import { errorFacts } from '@/app/runtime/error'
 import { toast } from '@/app/shell/ui'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import { AppConfirmationDialog } from '@/components/ui/dialog'
+import { AppDeletionDialog } from '@/components/ui/dialog'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import { filesNote } from '@/theme/home/start'
 
@@ -22,7 +22,7 @@ import { filesNote } from '@/theme/home/start'
  * The server's trash: each deleted file with who deleted it and when it goes for good, to
  * restore it or erase it now. Files wait here 30 days.
  */
-const { files, common, locale } = useI18n()
+const { files, locale } = useI18n()
 const state = shallowRef<'loading' | 'ready' | { failed: string }>('loading')
 
 onMounted(() =>
@@ -89,13 +89,10 @@ function askToErase(document: TrashedDocument): void {
   >
     {{ files.trashEmpty }}
   </p>
-  <AppConfirmationDialog
+  <AppDeletionDialog
     v-model:open="asking"
-    tone="danger"
-    :heading="files.eraseFile"
+    :action="files.eraseFile"
     :description="files.eraseFileConfirm({ name: toErase?.name ?? '' })"
-    :confirm-label="files.eraseFile"
-    :cancel-label="common.cancel"
     @confirm="toErase && change(toErase, eraseServerDocument)"
   />
 </template>

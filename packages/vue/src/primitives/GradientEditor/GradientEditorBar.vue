@@ -5,15 +5,19 @@ import { shallowRef } from 'vue'
 
 import type { GradientStop } from '@kalka/scene-graph'
 
-const { stops, activeStopIndex, barBackground, ui } = defineProps<{
+interface GradientBar {
+  /** The gradient as a CSS background. */
+  barBackground: string
   stops: GradientStop[]
   activeStopIndex: number
-  barBackground: string
+  /** A class for the bar. */
   ui?: { bar?: string }
-}>()
+}
+const { barBackground, stops, activeStopIndex, ui } = defineProps<GradientBar>()
 const emit = defineEmits<{
-  selectStop: [index: number]
+  /** The stop follows the pointer, to a fraction of the bar. */
   dragStop: [index: number, position: number]
+  selectStop: [index: number]
 }>()
 
 const barRef = templateRef<HTMLElement>('barRef')
@@ -45,10 +49,10 @@ defineExpose({ barRef })
 <template>
   <div
     ref="barRef"
-    :class="ui?.bar"
     :style="{ background: barBackground }"
-    @pointermove="dragTo"
+    :class="ui?.bar"
     @pointerup="drop"
+    @pointermove="dragTo"
   >
     <slot v-bind="{ stops, activeStopIndex, barBackground, draggingIndex, actions }" />
   </div>

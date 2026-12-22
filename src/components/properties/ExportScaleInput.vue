@@ -1,17 +1,13 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
+import { DropdownMenuItem } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { onDeactivated, ref, useTemplateRef, watch } from 'vue'
 
 import { normalizeDecimalComma, useRetainedPopup } from '@kalka/vue'
 
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { AS_TYPED } from '@/components/ui/input/as-typed'
+import ButtonMenu from '@/components/ui/menu/ButtonMenu.vue'
+import { menuItem } from '@/components/ui/menu/menu'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { exportScale } from '@/theme/export'
 import inputTheme from '@/theme/input/input'
@@ -28,7 +24,6 @@ const scale = defineModel<number>({ required: true })
 
 const ui = exportScale()
 const inputClass = tv(inputTheme)({ size: 'sm', class: ui.input() })
-const menu = useMenuUI({ content: ui.menu() })
 const itemClass = menuItem({ justify: 'between' })
 
 const { open, portalActive } = useRetainedPopup()
@@ -54,6 +49,9 @@ function revert() {
   input.value?.blur()
 }
 
+/** Scales are worked out, so two that read the same may differ by a rounding. */
+const isPicked = (preset: number) => Math.abs(scale.value - preset) < 1e-9
+
 function pick(preset: number) {
   scale.value = preset
   open.value = false
@@ -66,12 +64,8 @@ function pick(preset: number) {
       <input
         ref="input"
         v-model="text"
-        v-bind="$attrs"
+        v-bind="{ ...$attrs, ...AS_TYPED }"
         type="text"
-        autocomplete="off"
-        autocorrect="off"
-        autocapitalize="off"
-        spellcheck="false"
         :aria-label="label"
         :class="inputClass"
         @focus="input?.select()"
@@ -79,29 +73,22 @@ function pick(preset: number) {
         @keydown.enter.prevent="input?.blur()"
         @keydown.escape.prevent="revert"
       />
-      <DropdownMenuRoot v-model:open="open">
-        <DropdownMenuTrigger as-child>
+      <ButtonMenu v-model:open="open" :present="portalActive" :ui="{ content: ui.menu() }">
+        <template #trigger>
           <button type="button" :aria-label="label" :class="ui.trigger()">
             <icon-hugeicons-chevron-down class="size-3 text-muted" />
           </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuPortal v-if="portalActive">
-          <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menu.content">
-            <DropdownMenuItem
-              v-for="preset in presets"
-              :key="preset"
-              :class="itemClass"
-              @select="pick(preset)"
-            >
-              <span>{{ preset }}x</span>
-              <icon-hugeicons-check
-                v-if="Math.abs(scale - preset) < 1e-9"
-                class="size-3 text-primary"
-              />
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenuRoot>
+        </template>
+        <DropdownMenuItem
+          v-for="preset in presets"
+          :key="preset"
+          :class="itemClass"
+          @select="pick(preset)"
+        >
+          <span>{{ preset }}x</span>
+          <icon-hugeicons-check v-if="isPicked(preset)" class="size-3 text-primary" />
+        </DropdownMenuItem>
+      </ButtonMenu>
     </div>
   </Tip>
 </template>

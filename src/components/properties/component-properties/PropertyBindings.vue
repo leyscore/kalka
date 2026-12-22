@@ -14,9 +14,10 @@ import PropertyBindingRow from './PropertyBindingRow.vue'
  * says how many variants have it.
  */
 const { disabled, groups, totalVariants } = defineProps<{
-  groups: ComponentBindingGroup[]
-  totalVariants: number
+  /** Nothing can be unbound, as in a document open to view only. */
   disabled?: boolean
+  totalVariants: number
+  groups: ComponentBindingGroup[]
 }>()
 const emit = defineEmits<{ select: [id: string]; unbind: [binding: ComponentBinding] }>()
 
@@ -58,9 +59,8 @@ function reach(count: number) {
         <div class="flex flex-col gap-1 pl-3">
           <PropertyBindingRow
             v-for="binding in bindings"
+            v-bind="{ binding, disabled }"
             :key="binding.nodeId"
-            :binding="binding"
-            :disabled="disabled"
             v-on="relay"
           />
         </div>

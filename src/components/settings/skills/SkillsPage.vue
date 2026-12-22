@@ -54,9 +54,11 @@ const kalka = computed(() =>
     />
     <SettingsPage v-else>
       <div :class="settingsParts()">
-        <SettingsSection data-test-id="settings-own-skills">
-          <template #title>{{ settings.ownSkills }}</template>
-          <template #description>{{ settings.ownSkillsDescription }}</template>
+        <SettingsSection
+          data-test-id="settings-own-skills"
+          :heading="settings.ownSkills"
+          :description="settings.ownSkillsDescription"
+        >
           <template #actions>
             <AppButton variant="outline" data-test-id="settings-new-skill" @click="editing = null">
               <template #leading><icon-hugeicons-plus class="size-3" /></template>
@@ -80,9 +82,11 @@ const kalka = computed(() =>
             </SettingsRow>
           </SettingsGroup>
         </SettingsSection>
-        <SettingsSection data-test-id="settings-kalka-skills">
-          <template #title>{{ settings.kalkaSkills }}</template>
-          <template #description>{{ settings.kalkaSkillsDescription }}</template>
+        <SettingsSection
+          data-test-id="settings-kalka-skills"
+          :heading="settings.kalkaSkills"
+          :description="settings.kalkaSkillsDescription"
+        >
           <SettingsGroup>
             <SettingsSwitch
               v-for="skill in kalka"
@@ -95,9 +99,10 @@ const kalka = computed(() =>
             />
           </SettingsGroup>
         </SettingsSection>
-        <SettingsSection>
-          <template #title>{{ settings.projectSkills }}</template>
-          <template #description>{{ settings.projectSkillsDescription }}</template>
+        <SettingsSection
+          :heading="settings.projectSkills"
+          :description="settings.projectSkillsDescription"
+        >
         </SettingsSection>
       </div>
     </SettingsPage>

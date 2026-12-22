@@ -15,9 +15,12 @@ import type { IslandState } from '#vue/canvas/islands/state'
 interface IslandView {
   /** The island's layers in their current states. */
   graph: SceneGraph
+  /** The island's own layer, which paths start from. */
   rootId: string
-  roles: ReadonlyMap<string, ControlRole>
+  /** How each control runs now. */
   state: IslandState
+  /** What each layer is to a control, by its path. */
+  roles: ReadonlyMap<string, ControlRole>
   /** What a layer plays behind its own content, such as a presented video paint's clip. */
   media?: (nodeId: string) => VNode | null
 }

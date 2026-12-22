@@ -4,18 +4,10 @@ import { computed } from 'vue'
 import { ACP_AGENTS, AI_PROVIDERS } from '@kalka/core/constants'
 import { useAIMessages, useCredentialMessages } from '@kalka/vue'
 
-import type { AgentSetupState, PiSetupState } from '@/app/ai/agents/setup'
 import { modelProviderName } from '@/app/ai/models/provider-name'
-import {
-  localServerAt,
-  type OnboardingConnectionPatch,
-  type OnboardingConnectionState
-} from '@/app/ai/models/settings/onboarding/connections'
-import {
-  ONBOARDING_SERVER_PROVIDER,
-  type OnboardingAccess
-} from '@/app/ai/models/settings/onboarding/plan'
-import type { OnboardingSignInStatus } from '@/app/ai/models/settings/onboarding/sign-in'
+import { localServerAt } from '@/app/ai/models/settings/onboarding/connections'
+import { ONBOARDING_SERVER_PROVIDER } from '@/app/ai/models/settings/onboarding/plan'
+import type { OnboardingWay } from '@/app/ai/models/settings/onboarding/way'
 import AgentSetup from '@/components/settings/agents/AgentSetup.vue'
 import PiSetup from '@/components/settings/agents/PiSetup.vue'
 import SettingsKeyField from '@/components/settings/form/SettingsKeyField.vue'
@@ -27,55 +19,27 @@ import AISetupServer from './AISetupServer.vue'
 import AISetupSignIn from './AISetupSignIn.vue'
 
 /** All it takes to connect one agent, provider or server, whichever this is. */
-const {
-  providerID,
-  state,
-  hasSavedKey = false,
-  agentSetup,
-  piSetup,
-  serverVision = false,
-  signInStatus = 'idle',
-  recommended = false,
-  disabled = false
-} = defineProps<{
-  providerID: OnboardingAccess
-  state: OnboardingConnectionState
-  /** There is a key already for what is typed. */
-  hasSavedKey?: boolean
-  /** What was found on this computer of a coding agent, or of Pi. */
-  agentSetup?: AgentSetupState
-  piSetup?: PiSetupState
-  /** The server's model can look at pictures. */
-  serverVision?: boolean
-  signInStatus?: OnboardingSignInStatus
+const { way } = defineProps<{
+  way: OnboardingWay
   /** Kalka proposes it, to be paid by use. The person did not pick it. */
   recommended?: boolean
-  disabled?: boolean
+  /** The setup is being saved. */
+  busy?: boolean
 }>()
-const emit = defineEmits<{
-  update: [patch: OnboardingConnectionPatch]
-  serverVision: [value: boolean]
-  test: []
-  signIn: []
-  reopenSignIn: []
-  cancelSignIn: []
-  signOut: []
-  checkAgent: []
-  installAgent: []
-  installMcp: []
-}>()
+/** The server's model can look at pictures. */
+const serverVision = defineModel<boolean>('serverVision')
 const ai = useAIMessages()
 const credentials = useCredentialMessages()
 const ui = aiSetupConnection()
 
-const isServer = computed(() => providerID === ONBOARDING_SERVER_PROVIDER)
-const agent = computed(() => ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID))
-const provider = computed(() => AI_PROVIDERS.find(({ id }) => id === providerID))
+const isServer = computed(() => way.id === ONBOARDING_SERVER_PROVIDER)
+const agent = computed(() => ACP_AGENTS.find(({ id }) => `acp:${id}` === way.id))
+const provider = computed(() => AI_PROVIDERS.find(({ id }) => id === way.id))
 /** A well-known server shows its own logo. */
-const logo = computed(() => localServerAt(state.customBaseURL)?.value ?? providerID)
+const logo = computed(() => localServerAt(way.state.customBaseURL)?.value ?? way.id)
 
 const keyWords = computed(() => {
-  if (hasSavedKey) {
+  if (way.keySaved) {
     return { hint: ai.value.aiSetupSavedKeyHint, placeholder: credentials.value.savedReplace }
   }
   return {
@@ -86,60 +50,45 @@ const keyWords = computed(() => {
 </script>
 
 <template>
-  <section :class="ui.root()" :data-provider="providerID">
+  <section :class="ui.root()" :data-provider="way.id">
     <h3 :class="ui.title()">
       <ProviderLogo :provider="logo" />
-      {{ isServer ? ai.aiSetupAccessServer : modelProviderName(providerID) }}
+      {{ isServer ? ai.aiSetupAccessServer : modelProviderName(way.id) }}
     </h3>
     <AgentSetup
-      v-if="agent && agentSetup"
-      :agent="agent"
-      :setup="agentSetup"
-      @check="emit('checkAgent')"
-      @install-agent="emit('installAgent')"
-      @install-mcp="emit('installMcp')"
+      v-if="agent && way.found.agent"
+      v-bind="{ agent, setup: way.found.agent }"
+      @check="way.look()"
+      @install="way.install"
     />
     <PiSetup
-      v-else-if="piSetup"
-      :setup="piSetup"
-      @check="emit('checkAgent')"
-      @install-harness="emit('installAgent')"
-      @install-mcp="emit('installMcp')"
+      v-else-if="way.found.pi"
+      :setup="way.found.pi"
+      @check="way.look()"
+      @install="way.install"
     />
     <template v-else>
       <p v-if="recommended" :class="ui.words()">{{ ai.aiSetupMeteredNote }}</p>
       <AISetupSignIn
-        v-if="providerID === 'openrouter'"
-        :status="signInStatus"
-        :account="state.account"
-        :disabled="disabled"
-        @sign-in="emit('signIn')"
-        @reopen="emit('reopenSignIn')"
-        @cancel="emit('cancelSignIn')"
-        @sign-out="emit('signOut')"
+        v-if="way.id === 'openrouter'"
+        :account="way.state.account"
+        :sign-in="way.signIn"
+        :busy="busy"
       />
-      <AISetupServer
-        v-if="isServer"
-        :state="state"
-        :vision="serverVision"
-        @update="emit('update', $event)"
-        @vision="emit('serverVision', $event)"
-      />
+      <AISetupServer v-if="isServer" v-model:vision="serverVision" :way="way" />
       <!-- Signing in brought a key, and OpenRouter vouched for it. -->
-      <template v-if="!state.account">
+      <template v-if="!way.state.account">
         <SettingsKeyField
           v-bind="keyWords"
           :label="ai.apiKey"
           :saved="false"
           :key-u-r-l="provider?.keyURL"
-          :model-value="state.apiKey"
-          @update:model-value="emit('update', { apiKey: $event })"
+          :model-value="way.state.apiKey"
+          @update:model-value="way.type({ apiKey: $event })"
         />
         <ProviderConnectionTestButton
-          :status="state.test"
-          :reason="state.reason"
-          :disabled="disabled"
-          @test="emit('test')"
+          v-bind="{ status: way.state.test, reason: way.state.reason, disabled: busy }"
+          @test="way.test()"
         />
       </template>
     </template>

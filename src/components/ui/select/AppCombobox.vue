@@ -19,18 +19,11 @@ import { computed, ref } from 'vue'
 
 import { useRetainedPopup } from '@kalka/vue'
 
+import { AS_TYPED } from '@/components/ui/input/as-typed'
 import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme from '@/theme/select/combobox'
 
 import { groupInOrder, searchOptions, type AppComboboxOption } from './options'
-
-/** Names and codes are searched as typed, without the browser's help. */
-const AS_TYPED = {
-  spellcheck: 'false',
-  autocapitalize: 'off',
-  autocorrect: 'off',
-  autocomplete: 'off'
-} as const
 
 /**
  * A select with a search field at the top of its list, for long lists such as models. The query

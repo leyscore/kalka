@@ -37,13 +37,18 @@ export interface FillSwatchProps extends PrimitiveProps {
   label?: string
 }
 
-export interface FillSwatchSlotProps extends FillLook {
-  color: Color
+type NoneOr<Fields> = { [Name in keyof Fields]: Fields[Name] | undefined }
+
+/** How the variable binding around a swatch stands, when there is one. */
+interface SwatchBinding {
+  stateAttrs: BindableValueStateAttrs
+  bindingState: BindingState
+}
+
+export interface FillSwatchSlotProps extends FillLook, NoneOr<SwatchBinding> {
   /** CSS background that previews the fill. */
   background: string
-  /** The variable binding around the swatch, when there is one. */
-  bindingState: BindingState | undefined
-  stateAttrs: BindableValueStateAttrs | undefined
+  color: Color
 }
 
 export interface FillSwatchSlots {

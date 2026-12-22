@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useClipboard } from '@vueuse/core'
 import { tv } from 'tailwind-variants'
 import { computed, defineAsyncComponent, useTemplateRef } from 'vue'
 
@@ -8,10 +7,10 @@ import { useI18n } from '@kalka/vue'
 
 import { useCodePanel } from '@/app/code/panel/use'
 import { useEditorStore } from '@/app/editor/active-store'
+import CodeCopyButton from '@/components/code-editor/CodeCopyButton.vue'
 import HandoffSection from '@/components/handoff/HandoffSection.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
-import Tip from '@/components/ui/overlay/Tip.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import { codePanel } from '@/theme/code/panel'
 import statusTheme from '@/theme/feedback/status'
@@ -24,7 +23,7 @@ const CodeEditor = defineAsyncComponent(() => import('@/components/code-editor/C
 const editor = useTemplateRef<InstanceType<typeof CodeEditor>>('editor')
 
 const store = useEditorStore()
-const { code, common } = useI18n()
+const { code } = useI18n()
 const ui = codePanel()
 
 const { source, draft, edited, composing, layers, status, error, readOnly, empty, ...panel } =
@@ -50,9 +49,6 @@ const statusText = computed(() => {
   if (status.value === 'error') return code.value.previewFailed
   return edited.value ? code.value.updatedLive : code.value.jsxUpToDate
 })
-
-const { copy, copied } = useClipboard({ copiedDuring: 2000 })
-const { copy: copyReference, copied: referenceCopied } = useClipboard({ copiedDuring: 2000 })
 </script>
 
 <template>
@@ -66,19 +62,14 @@ const { copy: copyReference, copied: referenceCopied } = useClipboard({ copiedDu
         :ui="{ trigger: ui.source() }"
         @update:model-value="panel.changeSource"
       />
-      <Tip v-if="!isHTML" :label="code.copyJSXReference">
-        <AppButton
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          shape="square"
-          data-test-id="code-panel-copy-ref"
-          @click="copyReference(JSX_REFERENCE)"
-        >
-          <icon-hugeicons-check v-if="referenceCopied" :class="ui.done()" />
-          <icon-hugeicons-book-open-01 v-else class="size-3" />
-        </AppButton>
-      </Tip>
+      <CodeCopyButton
+        v-if="!isHTML"
+        data-test-id="code-panel-copy-ref"
+        :name="code.copyJSXReference"
+        :text="JSX_REFERENCE"
+      >
+        <icon-hugeicons-book-open-01 class="size-3" />
+      </CodeCopyButton>
     </header>
 
     <!-- Annotations, dev status, measurements and dev resources of the selected layer. -->
@@ -137,17 +128,7 @@ const { copy: copyReference, copied: referenceCopied } = useClipboard({ copiedDu
           <icon-hugeicons-rotate-ccw class="size-3" />
           {{ code.reset }}
         </AppButton>
-        <AppButton
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          data-test-id="code-panel-copy"
-          @click="copy(draft)"
-        >
-          <icon-hugeicons-check v-if="copied" :class="ui.done()" />
-          <icon-hugeicons-copy v-else class="size-3" />
-          {{ copied ? common.copied : common.copy }}
-        </AppButton>
+        <CodeCopyButton data-test-id="code-panel-copy" :text="draft" />
       </div>
     </footer>
   </div>

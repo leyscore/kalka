@@ -4,15 +4,10 @@ import type { Variable } from '@kalka/scene-graph'
 
 import type { BindingProvider, BindingTarget } from '#vue/controls/binding-provider/types'
 
-const spaceVariable = (id: string, name: string, value: number): Variable => ({
-  id,
-  name,
-  type: 'FLOAT',
-  collectionId: 'example',
-  valuesByMode: { default: value },
-  description: '',
-  hiddenFromPublishing: false
-})
+import { exampleVariable } from './variable'
+
+const spaceVariable = (id: string, name: string, value: number) =>
+  exampleVariable('FLOAT', id, name, value)
 
 /** The width of an imaginary layer. */
 export const widthOf = (nodeId: string): BindingTarget => ({ nodeId, path: 'width' })

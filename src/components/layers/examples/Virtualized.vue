@@ -11,11 +11,16 @@ import { LAYER_ROW_HEIGHT } from '@/theme/layers/tree'
 
 const FRAMES = 100
 
-const shown = { layoutMode: 'NONE', visible: true, locked: false }
+const shown = { layoutMode: 'NONE', visible: true, locked: false } as const
 /** Frames that hold one rectangle each, in a tree with nothing of the editor around it. */
 const frames = reactive(
   Array.from({ length: FRAMES }, (_, at): LayerNode => {
-    const child = { id: `child-${at}`, name: `Child ${at + 1}`, type: 'RECTANGLE', ...shown }
+    const child: LayerNode = {
+      id: `child-${at}`,
+      name: `Child ${at + 1}`,
+      type: 'RECTANGLE',
+      ...shown
+    }
     return { id: `node-${at}`, name: `Layer ${at + 1}`, type: 'FRAME', ...shown, children: [child] }
   })
 )

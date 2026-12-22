@@ -23,7 +23,7 @@ import TeamInviteDialog from '@/components/team/TeamInviteDialog.vue'
 import TeamPage from '@/components/team/TeamPage.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { AppConfirmationDialog } from '@/components/ui/dialog'
+import { AppDeletionDialog } from '@/components/ui/dialog'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
@@ -34,7 +34,7 @@ import { teamPage } from '@/theme/team'
  * their account, then the invitations no one has used yet, and a way to invite more.
  */
 const messages = useCollaborationMessages()
-const { common, locale } = useI18n()
+const { locale } = useI18n()
 const team = useTeam()
 const avatar = useAvatar()
 const ui = teamPage()
@@ -202,8 +202,11 @@ function inviteLabel(invite: TeamInvite): string {
       </div>
     </SettingsGroup>
 
-    <SettingsSection v-if="team.invites.value.length" data-test-id="team-invites">
-      <template #title>{{ messages.pendingInvites }}</template>
+    <SettingsSection
+      v-if="team.invites.value.length"
+      data-test-id="team-invites"
+      :heading="messages.pendingInvites"
+    >
       <SettingsGroup>
         <div v-for="invite in team.invites.value" :key="invite.id" :class="ui.row()">
           <span
@@ -226,13 +229,10 @@ function inviteLabel(invite: TeamInvite): string {
     </SettingsSection>
 
     <TeamInviteDialog v-model:open="inviting" :server="serverName" />
-    <AppConfirmationDialog
+    <AppDeletionDialog
       v-model:open="confirmRemove"
-      :heading="messages.removeMember"
+      :action="messages.removeMember"
       :description="messages.removeMemberConfirm({ name: removing?.name ?? '' })"
-      :cancel-label="common.cancel"
-      :confirm-label="messages.removeMember"
-      tone="danger"
       @confirm="confirmRemoval"
     />
   </TeamPage>

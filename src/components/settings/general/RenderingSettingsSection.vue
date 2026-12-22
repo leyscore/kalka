@@ -18,10 +18,7 @@ const { rendering } = useI18n()
 </script>
 
 <template>
-  <SettingsSection>
-    <template #title>{{ rendering.settingsTitle }}</template>
-    <template #description>{{ rendering.settingsDescription }}</template>
-
+  <SettingsSection :heading="rendering.settingsTitle" :description="rendering.settingsDescription">
     <SettingsGroup>
       <SettingsRow
         :label="rendering.documentPageColor"

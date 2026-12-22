@@ -1,13 +1,9 @@
 <script setup lang="ts">
-import {
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogDescription,
-  AlertDialogTitle
-} from 'reka-ui'
+import { AlertDialogAction, AlertDialogCancel, AlertDialogDescription } from 'reka-ui'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 
+import AppAlertDialogHeading from './AppAlertDialogHeading.vue'
 import AppAlertDialogRoot from './AppAlertDialogRoot.vue'
 import AppDialogBody from './AppDialogBody.vue'
 import AppDialogFooter from './AppDialogFooter.vue'
@@ -38,11 +34,7 @@ const open = defineModel<boolean>('open', { default: false })
 
 <template>
   <AppAlertDialogRoot v-model:open="open">
-    <div class="border-b border-border px-4 py-3">
-      <AlertDialogTitle class="text-md font-semibold text-surface">
-        {{ heading }}
-      </AlertDialogTitle>
-    </div>
+    <AppAlertDialogHeading>{{ heading }}</AppAlertDialogHeading>
     <AppDialogBody v-if="description">
       <AlertDialogDescription class="text-xs text-muted">
         {{ description }}

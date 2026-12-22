@@ -27,14 +27,10 @@ const animations = computed(() => [
 <template>
   <SettingsPage>
     <div :class="settingsParts()" data-test-id="settings-appearance-panel">
-      <SettingsSection>
-        <template #title>{{ menu.theme }}</template>
-        <template #description>{{ settings.themeDescription }}</template>
+      <SettingsSection :heading="menu.theme" :description="settings.themeDescription">
         <SettingsGroup><ThemePicker v-model="theme" /></SettingsGroup>
       </SettingsSection>
-      <SettingsSection>
-        <template #title>{{ menu.language }}</template>
-        <template #description>{{ settings.languageDescription }}</template>
+      <SettingsSection :heading="menu.language" :description="settings.languageDescription">
         <SettingsGroup>
           <AppearanceMenu
             :model-value="locale"
@@ -45,9 +41,7 @@ const animations = computed(() => [
           />
         </SettingsGroup>
       </SettingsSection>
-      <SettingsSection>
-        <template #title>{{ settings.motion }}</template>
-        <template #description>{{ settings.motionDescription }}</template>
+      <SettingsSection :heading="settings.motion" :description="settings.motionDescription">
         <SettingsGroup>
           <AppearanceMenu
             v-model="animationPreference"
