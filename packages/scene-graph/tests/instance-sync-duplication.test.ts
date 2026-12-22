@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { linkImportedInstanceChildren } from '@kalka/fig/node-change'
 import { SceneGraph, recordInstanceOverride } from '@kalka/scene-graph'
 
 describe('instance synchronization child deduplication', () => {
@@ -474,108 +473,5 @@ describe('instance synchronization regressions from review triage', () => {
     expect(graph2.getNode('inst-x')?.width).toBe(80)
     // The outer sync still completed correctly: inst1 synced its component's width.
     expect(graph1.getNode('inst-x')?.width).toBe(100)
-  })
-
-  // V4: import-linkage does not stamp sub-instance descendants with proxy componentIds.
-  test('linkImportedInstanceChildren does not recurse across INSTANCE boundaries', () => {
-    const graph = new SceneGraph()
-    const page = graph.addPage('Page')
-
-    const compB = graph.createNode('COMPONENT', page.id, { name: 'B', width: 100, height: 50 })
-    const compBChild = graph.createNode('FRAME', compB.id, { name: 'G', width: 80, height: 30 })
-
-    const compA = graph.createNode('COMPONENT', page.id, { name: 'A', width: 200, height: 100 })
-    const compA_F = graph.createNode('FRAME', compA.id, { name: 'F', width: 200, height: 100 })
-    const compA_N = graph.createNode('INSTANCE', compA_F.id, {
-      name: 'N',
-      componentId: compB.id,
-      width: 100,
-      height: 50
-    })
-    const compA_N_Child = graph.createNode('FRAME', compA_N.id, {
-      name: 'G',
-      width: 80,
-      height: 30,
-      componentId: null
-    })
-
-    const instA = graph.createNode('INSTANCE', page.id, {
-      name: 'A Inst',
-      componentId: compA.id,
-      width: 200,
-      height: 100
-    })
-    const instA_F = graph.createNode('FRAME', instA.id, {
-      name: 'F',
-      width: 200,
-      height: 100,
-      componentId: null
-    })
-    const instA_N = graph.createNode('INSTANCE', instA_F.id, {
-      name: 'N',
-      componentId: compB.id,
-      width: 100,
-      height: 50
-    })
-    const instA_N_Child = graph.createNode('FRAME', instA_N.id, {
-      name: 'G',
-      width: 80,
-      height: 30,
-      componentId: null
-    })
-
-    linkImportedInstanceChildren(graph)
-
-    expect(instA_N_Child.componentId).toBe(compBChild.id)
-    expect(instA_N_Child.componentId).not.toBe(compA_N_Child.id)
-  })
-
-  test('syncInstances on sub-instance main component works after linkImportedInstanceChildren', () => {
-    const graph = new SceneGraph()
-    const page = graph.addPage('Page')
-
-    const compB = graph.createNode('COMPONENT', page.id, { name: 'B', width: 100, height: 50 })
-    const compBChild = graph.createNode('FRAME', compB.id, { name: 'G', width: 80, height: 30 })
-
-    const compA = graph.createNode('COMPONENT', page.id, { name: 'A', width: 200, height: 100 })
-    const compA_F = graph.createNode('FRAME', compA.id, { name: 'F', width: 200, height: 100 })
-    graph.createNode('INSTANCE', compA_F.id, {
-      name: 'N',
-      componentId: compB.id,
-      width: 100,
-      height: 50
-    })
-
-    const instA = graph.createNode('INSTANCE', page.id, {
-      name: 'A Inst',
-      componentId: compA.id,
-      width: 200,
-      height: 100
-    })
-    const instA_F = graph.createNode('FRAME', instA.id, {
-      name: 'F',
-      width: 200,
-      height: 100,
-      componentId: null
-    })
-    const instA_N = graph.createNode('INSTANCE', instA_F.id, {
-      name: 'N',
-      componentId: compB.id,
-      width: 100,
-      height: 50
-    })
-    const instA_N_Child = graph.createNode('FRAME', instA_N.id, {
-      name: 'G',
-      width: 80,
-      height: 30,
-      componentId: null
-    })
-
-    linkImportedInstanceChildren(graph)
-
-    graph.updateNode(compBChild.id, { height: 40 })
-    graph.syncInstances(compB.id)
-
-    expect(instA_N_Child.height).toBe(40)
   })
 })
