@@ -12,15 +12,37 @@ import {
   promptStream,
   type ACPPromptSession
 } from '@/app/ai/acp/transport'
+import { createDeferred } from '@/app/runtime/deferred'
 
-function fakeSession(reply: Promise<PromptResponse>): ACPPromptSession {
+const running = createDeferred<undefined>().promise
+
+function fakeSession(
+  reply: Promise<PromptResponse>,
+  closed: Promise<void> = running
+): ACPPromptSession {
   return {
     sessionId: 'session',
     onUpdate: null,
     connection: {
       prompt: () => reply,
-      cancel: async () => undefined
+      cancel: async () => undefined,
+      closed
     }
+  }
+}
+
+/** A session whose agent said something, then leaves its prompt unanswered. */
+function unansweredSession() {
+  const exit = createDeferred<undefined>()
+  const session = fakeSession(createDeferred<PromptResponse>().promise, exit.promise)
+  return {
+    session,
+    say: (text: string) =>
+      session.onUpdate?.({
+        sessionId: 'session',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+      }),
+    exit: () => exit.resolve(undefined)
   }
 }
 
@@ -44,6 +66,43 @@ describe('promptStream', () => {
     expect(chunks).toContainEqual({ type: 'error', errorText: 'No credit' })
     expect(chunks.at(-1)).toEqual({ type: 'finish', finishReason: 'error' })
   })
+
+  test('ends with a failure when the agent exits, keeping what it wrote', async () => {
+    const { session, say, exit } = unansweredSession()
+    session.reply = new AbortController()
+    const reading = readAll(promptStream(session, 'test', undefined, String))
+    say('Half a page')
+    exit()
+    const chunks = await reading
+    expect(chunks).toContainEqual(expect.objectContaining({ delta: 'Half a page' }))
+    expect(chunks.find(({ type }) => type === 'error')).toEqual({
+      type: 'error',
+      errorText: 'AgentExitedError: Agent process exited unexpectedly.'
+    })
+    expect(chunks.at(-1)).toEqual({ type: 'finish', finishReason: 'error' })
+    expect(session.reply.signal.aborted).toBe(true)
+  })
+
+  test('takes the answer of an agent that exits right after it', async () => {
+    const answer = createDeferred<PromptResponse>()
+    const exit = createDeferred<undefined>()
+    const reading = readAll(
+      promptStream(fakeSession(answer.promise, exit.promise), 'test', undefined, String)
+    )
+    exit.resolve(undefined)
+    answer.resolve({ stopReason: 'end_turn' })
+    expect((await reading).at(-1)).toEqual({ type: 'finish', finishReason: 'stop' })
+  })
+
+  test('ends without a failure when the app stops the agent', async () => {
+    const { session, exit } = unansweredSession()
+    const reading = readAll(promptStream(session, 'test', undefined, String))
+    session.stopping = true
+    exit()
+    const chunks = await reading
+    expect(chunks.some(({ type }) => type === 'error')).toBe(false)
+    expect(chunks.at(-1)).toEqual({ type: 'finish', finishReason: 'stop' })
+  })
 })
 
 describe('ACPChatTransport', () => {
@@ -61,7 +120,8 @@ describe('ACPChatTransport', () => {
           prompts.push(prompt[0].text)
           return { stopReason: 'end_turn' }
         },
-        cancel: async () => undefined
+        cancel: async () => undefined,
+        closed: running
       }
     })
     const send = async (text: string, abortSignal?: AbortSignal) =>

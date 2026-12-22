@@ -304,9 +304,7 @@ pub extern "C" fn engine_graph_clear(handle: u32, slot: u32, key: u32) -> u32 {
 /// Every field the layer sets itself, as `[varint key][value]…`, in the result.
 #[no_mangle]
 pub extern "C" fn engine_graph_own_fields(handle: u32, slot: u32) -> u32 {
-    finish(with_store(handle, |store| {
-        store.own_fields(slot).map(<[u8]>::to_vec)
-    }))
+    finish(with_store(handle, |store| store.own_fields(slot)))
 }
 
 #[no_mangle]
