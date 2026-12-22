@@ -24,7 +24,7 @@ afterEach(async () => {
 })
 
 test('a rename in one document leaves the other tabs as they were', () => {
-  createHomeTab()
+  opened.push(createHomeTab())
   const [first, second] = [open(), open()]
   const before = allTabs.value
   second.store.state.documentName = 'Poster'
