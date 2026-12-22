@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { createLibraryRevision, materializeLibraryAsset } from '@kalka/core/library'
 import {
@@ -11,77 +11,60 @@ import {
   type Behaviour
 } from '@kalka/scene-graph'
 
-const OTHER_PLUGIN = { pluginId: 'tokens-studio', key: 'theme', value: 'dark' }
+const ASSET = 'lamp'
+const { librarySource } = KALKA_PLUGIN_DATA
+/** What another plugin wrote on the component. */
+const FOREIGN = { pluginId: 'handoff-notes', key: 'status', value: 'approved' }
+const SWITCH: Behaviour = {
+  ...emptyBehaviour('switch'),
+  booleans: { value: { propertyId: 'power', on: 'Lit', off: 'Dark' } }
+}
 
-/** A Switch set with a behaviour, plugin data of another plugin, and a stale library source. */
-function switchLibrary(behaviour: Behaviour) {
+/** Publishes a set of two variants that does this. It once came from another library itself. */
+function publish(behaviour: Behaviour) {
   const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const set = graph.createNode('COMPONENT_SET', page.id, {
-    name: 'Switch',
-    componentKey: 'switch',
+  const variantOptions = ['Dark', 'Lit']
+  const set = graph.createNode('COMPONENT_SET', graph.getPages()[0].id, {
+    name: 'Lamp',
+    componentKey: ASSET,
     componentPropertyDefinitions: [
-      {
-        id: 'state',
-        name: 'State',
-        type: 'VARIANT',
-        defaultValue: 'Off',
-        variantOptions: ['Off', 'On']
-      }
+      { id: 'power', name: 'Power', type: 'VARIANT', defaultValue: 'Dark', variantOptions }
     ]
   })
-  for (const value of ['Off', 'On'])
-    graph.createNode('COMPONENT', set.id, {
-      name: `State=${value}`,
-      componentKey: `switch-${value}`,
-      componentPropertyValues: { State: value }
-    })
-  const stale = pluginDataEntry(KALKA_PLUGIN_DATA.librarySource, {
-    identity: { libraryId: 'elsewhere', assetKey: 'switch', revisionId: 'old' },
+  for (const power of variantOptions) {
+    const values = { componentPropertyValues: { Power: power } }
+    const names = { name: `Power=${power}`, componentKey: `${ASSET}-${power}` }
+    graph.createNode('COMPONENT', set.id, { ...names, ...values })
+  }
+  const origin = pluginDataEntry(librarySource, {
+    identity: { libraryId: 'another', assetKey: ASSET, revisionId: 'first' },
     sourceNodeId: null,
     readOnly: true
   })
-  graph.updateNode(set.id, {
-    pluginData: [...withBehaviour(set, behaviour), OTHER_PLUGIN, stale]
-  })
-  return graph
+  graph.updateNode(set.id, { pluginData: [...withBehaviour(set, behaviour), FOREIGN, origin] })
+  return createLibraryRevision({ libraryId: 'lights', name: 'Lights', graph })
 }
 
-const SWITCH: Behaviour = {
-  ...emptyBehaviour('switch'),
-  booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } }
-}
+test('a component from a library does what it did, and keeps what other plugins wrote', async () => {
+  const graph = new SceneGraph()
+  const { componentSetId } = materializeLibraryAsset(graph, await publish(SWITCH), ASSET)
+  const set = componentSetId ? graph.getNode(componentSetId) : undefined
+  if (!set) throw new Error('The component was not added')
 
-describe('plugin content in libraries', () => {
-  test('a published control keeps its behaviour and other plugins’ data, not bookkeeping', async () => {
-    const revision = await createLibraryRevision({
-      libraryId: 'controls',
-      name: 'Controls',
-      graph: switchLibrary(SWITCH)
-    })
-    const consumer = new SceneGraph()
-    const { componentSetId } = materializeLibraryAsset(consumer, revision, 'switch')
-    const set = consumer.getNode(componentSetId ?? '')
-    if (!set) throw new Error('Switch not inserted')
+  expect(readBehaviour(set)).toEqual(SWITCH)
+  expect(set.pluginData).toContainEqual(FOREIGN)
+  // Where the published component came from does not concern who uses it.
+  expect(set.pluginData.filter(({ key }) => key === librarySource.key)).toEqual([])
+})
 
-    expect(readBehaviour(set)).toEqual(SWITCH)
-    expect(set.pluginData).toContainEqual(OTHER_PLUGIN)
-    expect(set.pluginData.map((entry) => entry.key)).not.toContain(
-      KALKA_PLUGIN_DATA.librarySource.key
-    )
-  })
+test('a component that does something else is an update', async () => {
+  const contentOf = async (behaviour: Behaviour) => {
+    const { manifest } = await publish(behaviour)
+    return manifest.assets.find(({ key }) => key === ASSET)?.contentHash
+  }
+  const published = await contentOf(SWITCH)
 
-  test('changing only a behaviour changes the asset, so instances are offered the update', async () => {
-    const hash = async (behaviour: Behaviour) =>
-      (
-        await createLibraryRevision({
-          libraryId: 'controls',
-          name: 'Controls',
-          graph: switchLibrary(behaviour)
-        })
-      ).manifest.assets.find((asset) => asset.key === 'switch')?.contentHash
-
-    expect(await hash(SWITCH)).toBe(await hash(structuredClone(SWITCH)))
-    expect(await hash({ ...SWITCH, kind: 'toggle' })).not.toBe(await hash(SWITCH))
-  })
+  expect(published).toBeString()
+  expect(await contentOf(structuredClone(SWITCH))).toBe(published)
+  expect(await contentOf({ ...SWITCH, kind: 'toggle' })).not.toBe(published)
 })

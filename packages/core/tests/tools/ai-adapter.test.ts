@@ -1,157 +1,110 @@
 import { describe, expect, test } from 'bun:test'
 
 import { toolModelMessageSchema } from 'ai'
+import { isFunction } from 'es-toolkit'
 import * as v from 'valibot'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { defineTool, toolsToAI, type ToolLogEntry } from '@kalka/core/tools'
 import { SceneGraph } from '@kalka/scene-graph'
 
-type ToolFactory = Parameters<typeof toolsToAI>[2]['tool']
-
-// The adapter only forwards definitions to the factory; an identity factory exposes them.
-const tool = ((definition: unknown) => definition) as ToolFactory
-
-type ModelOutputTool = {
-  toModelOutput(options: { output: unknown }): unknown
-}
-
-function adapt(output: unknown): ModelOutputTool {
-  const def = defineTool({
-    name: 'image_tool',
-    description: 'Returns a fixed result',
-    execution: { kind: 'sync', mutation: 'none' },
-    input: v.strictObject({}),
-    execute: () => output
-  })
-  const figma = new FigmaAPI(new SceneGraph())
-  const tools = toolsToAI([def], { getFigma: () => figma }, { tool })
-  const adapted: unknown = tools.image_tool
-  if (!hasModelOutput(adapted)) throw new Error('image_tool has no toModelOutput')
-  return adapted
-}
-
-function hasModelOutput(value: unknown): value is ModelOutputTool {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'toModelOutput' in value &&
-    typeof value.toModelOutput === 'function'
-  )
-}
-
-describe('AI adapter model output', () => {
-  test('sends any image result as a file with its metadata as text', () => {
-    const output = { mimeType: 'image/png', base64: 'AAAA', changedPixels: 12 }
-    expect(adapt(output).toModelOutput({ output })).toEqual({
-      type: 'content',
-      value: [
-        { type: 'text', text: '{"changedPixels":12}' },
-        { type: 'file', mediaType: 'image/png', data: { type: 'data', data: 'AAAA' } }
-      ]
-    })
-  })
-
-  test('sends further images after the first, without their bytes in the text', () => {
-    const output = {
-      mimeType: 'image/png',
-      base64: 'AAAA',
-      images: [
-        { mimeType: 'image/webp', base64: 'BBBB' },
-        { mimeType: 'text/plain', base64: 'CC' }
-      ],
-      note: 'Two pictures'
-    }
-    expect(adapt(output).toModelOutput({ output })).toEqual({
-      type: 'content',
-      value: [
-        { type: 'text', text: '{"note":"Two pictures"}' },
-        { type: 'file', mediaType: 'image/png', data: { type: 'data', data: 'AAAA' } },
-        { type: 'file', mediaType: 'image/webp', data: { type: 'data', data: 'BBBB' } }
-      ]
-    })
-  })
-
-  test.each([
-    { mimeType: 'image/png', base64: 'AAAA', images: [{ mimeType: 'image/png', base64: 'BBBB' }] },
-    { mimeType: 'image/png', base64: 'AAAA', changedPixels: 12 },
-    { mimeType: 'image/png', base64: 'AAAA' },
-    { mimeType: 'application/pdf', base64: 'AAAA' }
-  ])('produces a tool message the AI SDK accepts in the next prompt (%p)', (output) => {
-    const message = {
-      role: 'tool',
-      content: [
-        {
-          type: 'tool-result',
-          toolCallId: 'call',
-          toolName: 'image_tool',
-          output: adapt(output).toModelOutput({ output })
-        }
-      ]
-    }
-    expect(toolModelMessageSchema.safeParse(message).success).toBe(true)
-  })
-
-  test('keeps non-image results as JSON', () => {
-    const output = { mimeType: 'application/pdf', base64: 'AAAA' }
-    expect(adapt(output).toModelOutput({ output })).toEqual({ type: 'json', value: output })
+const Adapted = v.object({
+  probe: v.object({
+    execute:
+      v.custom<(input: object, call: { toolCallId: string }) => Promise<unknown>>(isFunction),
+    toModelOutput: v.custom<(result: { output: unknown }) => unknown>(isFunction)
   })
 })
 
-type ExecutableTool = {
-  execute(args: Record<string, unknown>, options: { toolCallId: string }): Promise<unknown>
-}
-
-function hasExecute(value: unknown): value is ExecutableTool {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'execute' in value &&
-    typeof value.execute === 'function'
-  )
-}
-
-async function runLogged(execute: () => unknown) {
-  const def = defineTool({
-    name: 'logged_tool',
-    description: 'Runs the given body',
+/** A tool that does this, as the AI SDK would be given it, and what it writes in the log. */
+function adapted(execute: () => unknown) {
+  const probe = defineTool({
+    name: 'probe',
+    description: 'Does what a test wants',
     execution: { kind: 'sync', mutation: 'none' },
     input: v.strictObject({}),
     execute
   })
+  const log: ToolLogEntry[] = []
   const figma = new FigmaAPI(new SceneGraph())
-  const entries: ToolLogEntry[] = []
-  const tools = toolsToAI(
-    [def],
-    { getFigma: () => figma, onToolLog: (entry) => entries.push(entry) },
-    { tool }
-  )
-  const adapted: unknown = tools.logged_tool
-  if (!hasExecute(adapted)) throw new Error('logged_tool has no execute')
-  const result = await adapted.execute({}, { toolCallId: 'call' })
-  return { result, entries }
+  // The SDK's own `tool` gives back what it is given.
+  const sdk = { tool: (definition: unknown) => definition } as Parameters<typeof toolsToAI>[2]
+  const options = { getFigma: () => figma, onToolLog: (entry: ToolLogEntry) => log.push(entry) }
+  return { ...v.parse(Adapted, toolsToAI([probe], options, sdk)).probe, log }
 }
 
-describe('AI adapter tool log', () => {
-  test('gives the model the message and the log what was thrown', async () => {
-    const thrown = new TypeError('stops.map is not a function')
-    const { result, entries } = await runLogged(() => {
-      throw thrown
+/** What the model is told when a tool answers this. */
+const told = (output: unknown) => adapted(() => output).toModelOutput({ output })
+
+const PNG = { mimeType: 'image/png', base64: 'cG5n' }
+const WEBP = { mimeType: 'image/webp', base64: 'd2VicA==' }
+const PDF = { mimeType: 'application/pdf', base64: 'cGRm' }
+const words = (text: string) => ({ type: 'text', text })
+const file = ({ mimeType, base64 }: typeof PNG) => ({
+  type: 'file',
+  mediaType: mimeType,
+  data: { type: 'data', data: base64 }
+})
+
+describe('the model is given', () => {
+  test('a picture to look at, and the rest of the answer in words', () => {
+    expect(told({ ...PNG, width: 40 })).toEqual({
+      type: 'content',
+      value: [words('{"width":40}'), file(PNG)]
     })
-    expect(result).toEqual({ error: 'stops.map is not a function' })
-    expect(entries).toMatchObject([{ error: 'stops.map is not a function', cause: thrown }])
   })
 
-  test('logs a returned error as a failure, like a thrown one', async () => {
-    const { entries } = await runLogged(() => ({
-      id: '999:999',
-      error: 'Node "999:999" not found'
-    }))
-    expect(entries).toMatchObject([{ error: 'Node "999:999" not found', cause: undefined }])
+  test('every picture of an answer, but nothing that is not one', () => {
+    expect(told({ ...PNG, images: [WEBP, PDF], caption: 'Before and after' })).toEqual({
+      type: 'content',
+      value: [words('{"caption":"Before and after"}'), file(PNG), file(WEBP)]
+    })
   })
 
-  test('logs a result without an error as a success', async () => {
-    const { entries } = await runLogged(() => ({ id: '1:2', name: 'Card' }))
-    expect(entries[0]?.error).toBeUndefined()
+  test('any other answer as it is', () => {
+    expect(told(PDF)).toEqual({ type: 'json', value: PDF })
+  })
+
+  test.each([PNG, { ...PNG, width: 40 }, { ...PNG, images: [PNG] }, PDF])(
+    'what the SDK takes as the answer of a tool: %p',
+    (output) => {
+      const answer = {
+        type: 'tool-result',
+        toolCallId: '1',
+        toolName: 'probe',
+        output: told(output)
+      }
+      const { success } = toolModelMessageSchema.safeParse({ role: 'tool', content: [answer] })
+      expect(success).toBeTrue()
+    }
+  )
+})
+
+describe('the log of the tools has', () => {
+  const call = async (execute: () => unknown) => {
+    const { execute: run, log } = adapted(execute)
+    const answer = await run({}, { toolCallId: '1' })
+    expect(log).toHaveLength(1)
+    return { answer, entry: log[0] }
+  }
+
+  test('the error that a tool threw, of which the model gets the message', async () => {
+    const cause = new RangeError('There is no page 9')
+    const { answer, entry } = await call(() => {
+      throw cause
+    })
+    expect(answer).toEqual({ error: 'There is no page 9' })
+    expect(entry.error).toBe('There is no page 9')
+    expect(entry.cause).toBe(cause)
+  })
+
+  test('the error that a tool answers', async () => {
+    const { entry } = await call(() => ({ id: '9:9', error: 'There is no layer 9:9' }))
+    expect(entry.error).toBe('There is no layer 9:9')
+    expect(entry.cause).toBeUndefined()
+  })
+
+  test('no error when there is none', async () => {
+    expect((await call(() => ({ id: '1:2' }))).entry.error).toBeUndefined()
   })
 })
