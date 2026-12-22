@@ -54,6 +54,8 @@ Kalka maps browser-computed DOM/CSS styles into SceneGraph fields through `@kalk
 
 HTML export, Tailwind HTML, and Tailwind JSX (`sceneNodesToTailwindJSX`) share one SceneGraph → CSS projection; Tailwind classes are derived from that CSS.
 
+A layer of a page kept as HTML has code of its own, so its Tailwind exports start from that code instead: every element stays, the page's rules become utilities on the elements they match, and states, media queries and pseudo-elements become variants. Where Tailwind orders two utilities against the page's cascade, the winning one takes `!`. Rules no utility can say (`@keyframes`, `@font-face`, `::selection`) stay in a leading `<style>`.
+
 | SceneGraph | CSS | Notes |
 |---|---|---|
 | auto layout | `display: flex`, `flex-direction`, gaps, padding | Row direction is the default and is not written. |

@@ -56,16 +56,27 @@ describe('HTMLSource', () => {
     expect(source.states(id)).toHaveLength(1)
   })
 
+  test('tells what an element is styled by, and the rules that no element shows', () => {
+    const source = read('<style>a { top: 0 } a::selection { color: red }</style><a>x</a>')
+    const id = idOf(source, 'a')
+    expect(source.styles(id).flatMap((state) => state.declarations)).toEqual([
+      { name: 'top', value: '0', important: false }
+    ])
+    expect(source.rules().flatMap((rule) => rule.unread ?? [])).toHaveLength(1)
+  })
+
   test('tells its rules, changes one and adds another beside it', () => {
     const source = read(PAGE)
     expect(source.rules()).toEqual([
       {
         selector: '.card',
+        unread: [],
         around: [],
         declarations: [{ name: 'color', value: 'var(--ink)', important: false }]
       },
       {
         selector: '.card:hover',
+        unread: [],
         around: [],
         declarations: [{ name: 'opacity', value: '.8', important: false }]
       }
