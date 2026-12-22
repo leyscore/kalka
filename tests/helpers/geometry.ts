@@ -1,4 +1,4 @@
-import type { SceneGraph, SceneNode, Vector } from '@kalka/scene-graph'
+import type { SceneNode, Vector } from '@kalka/scene-graph'
 
 type Placed = Pick<
   SceneNode,
@@ -17,17 +17,6 @@ export function nestedGeometryData(flipX = false, flipY = false) {
     section: { ...placed('SECTION', 'Rotated section', [140, 140, 500, 350], 25), flipX },
     frame: { ...placed('FRAME', 'Nested frame', [100, 100, 220, 120], -55), flipY }
   }
-}
-
-/** The same two layers, on a page. */
-export function nestedGeometryFixture(
-  graph: SceneGraph,
-  parentId: string,
-  ...mirrored: Parameters<typeof nestedGeometryData>
-) {
-  const layers = nestedGeometryData(...mirrored)
-  const section = graph.createNode('SECTION', parentId, layers.section)
-  return { section, frame: graph.createNode('FRAME', section.id, layers.frame) }
 }
 
 /**

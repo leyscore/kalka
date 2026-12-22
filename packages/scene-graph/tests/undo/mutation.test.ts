@@ -1,150 +1,77 @@
-import { describe, test, expect } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { SceneGraph, UndoManager, type SceneNode } from '@kalka/scene-graph'
+import { type SceneNode, UndoManager } from '@kalka/scene-graph'
 
-import { getNodeOrThrow } from '../helpers/assert'
+import { at, box, stage } from '../helpers/stage'
 
-// ---------------------------------------------------------------------------
-// SceneGraph + UndoManager — integration (updateNodeWithUndo pattern)
-// ---------------------------------------------------------------------------
+type Fields = Partial<SceneNode>
 
-describe('SceneGraph + UndoManager — updateNode undo integration', () => {
-  function makeSetup() {
-    const graph = new SceneGraph()
-    const undo = new UndoManager()
-    const pageId = graph.getPages()[0].id
-
-    function updateWithUndo(
-      id: string,
-      changes: Partial<Parameters<SceneGraph['updateNode']>[1]>,
-      label: string
-    ) {
-      const node = getNodeOrThrow(graph, id)
-      const previous = Object.fromEntries(
-        (Object.keys(changes) as Array<keyof SceneNode>).map((k) => [k, node[k]])
-      )
-      graph.updateNode(id, changes)
-      undo.push({
-        label,
-        forward: () => graph.updateNode(id, changes),
-        inverse: () => graph.updateNode(id, previous as Parameters<SceneGraph['updateNode']>[1])
-      })
-    }
-
-    return { graph, undo, pageId, updateWithUndo }
+/** Two boxes in the page's corner, and changes to them that can be undone. */
+function edited() {
+  const s = stage(box('A', at(0, 0)), box('B', at(0, 0)))
+  const undo = new UndoManager()
+  const entry = (name: string, before: Fields, after: Fields) => ({
+    label: `Change ${name}`,
+    forward: () => s.graph.updateNode(s.id(name), after),
+    inverse: () => s.graph.updateNode(s.id(name), before)
+  })
+  const change = (...args: Parameters<typeof entry>) => {
+    const made = entry(...args)
+    made.forward()
+    undo.push(made)
   }
+  return { undo, layer: s.layer, entry, change }
+}
 
-  test('update then undo restores previous value', () => {
-    const { graph, undo, pageId, updateWithUndo } = makeSetup()
-    const id = graph.createNode('RECTANGLE', pageId, { x: 0, y: 0, width: 100, height: 100 }).id
+test('undo goes back through the changes one by one, and redo through them again', () => {
+  const { undo, layer, change } = edited()
+  for (const x of [10, 20, 30]) change('A', { x: x - 10 }, { x })
 
-    updateWithUndo(id, { x: 200 }, 'move')
-    expect(getNodeOrThrow(graph, id).x).toBe(200)
-
-    undo.undo()
-    expect(getNodeOrThrow(graph, id).x).toBe(0)
-  })
-
-  test('update → undo → redo restores updated value', () => {
-    const { graph, undo, pageId, updateWithUndo } = makeSetup()
-    const id = graph.createNode('RECTANGLE', pageId, { x: 0, y: 0, width: 100, height: 100 }).id
-
-    updateWithUndo(id, { width: 250 }, 'resize')
-    undo.undo()
-    expect(getNodeOrThrow(graph, id).width).toBe(100)
-    undo.redo()
-    expect(getNodeOrThrow(graph, id).width).toBe(250)
-  })
-
-  test('multiple updates undo in LIFO order', () => {
-    const { graph, undo, pageId, updateWithUndo } = makeSetup()
-    const id = graph.createNode('RECTANGLE', pageId, { x: 0, y: 0, width: 100, height: 100 }).id
-
-    updateWithUndo(id, { x: 10 }, 'step1')
-    updateWithUndo(id, { x: 20 }, 'step2')
-    updateWithUndo(id, { x: 30 }, 'step3')
-
-    undo.undo()
-    expect(getNodeOrThrow(graph, id).x).toBe(20)
-    undo.undo()
-    expect(getNodeOrThrow(graph, id).x).toBe(10)
-    undo.undo()
-    expect(getNodeOrThrow(graph, id).x).toBe(0)
-  })
-
-  test('new action after undo clears redo stack', () => {
-    const { graph, undo, pageId, updateWithUndo } = makeSetup()
-    const id = graph.createNode('RECTANGLE', pageId, { x: 0, y: 0, width: 100, height: 100 }).id
-
-    updateWithUndo(id, { x: 100 }, 'a')
-    updateWithUndo(id, { x: 200 }, 'b')
-    undo.undo()
-    expect(undo.canRedo).toBe(true)
-
-    // new action should kill redo
-    updateWithUndo(id, { x: 300 }, 'c')
-    expect(undo.canRedo).toBe(false)
-    expect(getNodeOrThrow(graph, id).x).toBe(300)
-  })
-
-  test('undo does not affect other nodes', () => {
-    const { graph, undo, pageId, updateWithUndo } = makeSetup()
-    const a = graph.createNode('RECTANGLE', pageId, { x: 0, y: 0, width: 50, height: 50 }).id
-    const b = graph.createNode('RECTANGLE', pageId, { x: 0, y: 0, width: 50, height: 50 }).id
-
-    updateWithUndo(a, { x: 100 }, 'move a')
-    updateWithUndo(b, { x: 200 }, 'move b')
-
-    undo.undo() // undoes move b
-    expect(getNodeOrThrow(graph, b).x).toBe(0)
-    expect(getNodeOrThrow(graph, a).x).toBe(100) // a unaffected
-
-    undo.undo() // undoes move a
-    expect(getNodeOrThrow(graph, a).x).toBe(0)
-  })
-
-  test('multi-field update: all fields restored on undo', () => {
-    const { graph, undo, pageId, updateWithUndo } = makeSetup()
-    const id = graph.createNode('RECTANGLE', pageId, { x: 0, y: 0, width: 100, height: 100 }).id
-
-    updateWithUndo(id, { x: 50, y: 75, width: 200, height: 300 }, 'big move')
-    const after = getNodeOrThrow(graph, id)
-    expect(after.x).toBe(50)
-    expect(after.y).toBe(75)
-    expect(after.width).toBe(200)
-    expect(after.height).toBe(300)
-
-    undo.undo()
-    const restored = getNodeOrThrow(graph, id)
-    expect(restored.x).toBe(0)
-    expect(restored.y).toBe(0)
-    expect(restored.width).toBe(100)
-    expect(restored.height).toBe(100)
-  })
-
-  test('batch: multiple updates undo as one', () => {
-    const { graph, undo, pageId } = makeSetup()
-    const id = graph.createNode('RECTANGLE', pageId, { x: 0, y: 0, width: 100, height: 100 }).id
-
-    undo.beginBatch('batch move')
-    undo.apply({
-      label: 'x',
-      forward: () => graph.updateNode(id, { x: 10 }),
-      inverse: () => graph.updateNode(id, { x: 0 })
+  const seen = (step: () => unknown) =>
+    [1, 2, 3].map(() => {
+      step()
+      return layer('A').x
     })
-    undo.apply({
-      label: 'y',
-      forward: () => graph.updateNode(id, { y: 20 }),
-      inverse: () => graph.updateNode(id, { y: 0 })
-    })
-    undo.commitBatch()
+  expect(seen(() => undo.undo())).toEqual([20, 10, 0])
+  expect(seen(() => undo.redo())).toEqual([10, 20, 30])
+})
 
-    expect(getNodeOrThrow(graph, id).x).toBe(10)
-    expect(getNodeOrThrow(graph, id).y).toBe(20)
-    expect(undo.undoLabel).toBe('batch move')
+test('a change made after an undo leaves nothing to redo', () => {
+  const { undo, layer, change } = edited()
+  change('A', { x: 0 }, { x: 100 })
+  change('A', { x: 100 }, { x: 200 })
+  undo.undo()
+  expect(undo.canRedo).toBe(true)
 
-    undo.undo()
-    expect(getNodeOrThrow(graph, id).x).toBe(0)
-    expect(getNodeOrThrow(graph, id).y).toBe(0)
-  })
+  change('A', { x: 100 }, { x: 300 })
+  expect(undo.canRedo).toBe(false)
+  undo.redo()
+  expect(layer('A').x).toBe(300)
+})
+
+test('undo brings back every field of the last change, and leaves other layers', () => {
+  const { undo, layer, change } = edited()
+  const corner = at(0, 0)
+  change('A', corner, at(50, 75, 200, 300))
+  change('B', { x: 0 }, { x: 200 })
+
+  undo.undo()
+  expect(layer('A')).toMatchObject(at(50, 75, 200, 300))
+  expect(layer('B').x).toBe(0)
+  undo.undo()
+  expect(layer('A')).toMatchObject(corner)
+})
+
+test('changes applied in a batch are undone together, under its name', () => {
+  const { undo, layer, entry } = edited()
+  undo.beginBatch('Move')
+  undo.apply(entry('A', { x: 0 }, { x: 10 }))
+  undo.apply(entry('A', { y: 0 }, { y: 20 }))
+  undo.commitBatch()
+  expect(layer('A')).toMatchObject({ x: 10, y: 20 })
+  expect(undo.undoLabel).toBe('Move')
+
+  undo.undo()
+  expect(layer('A')).toMatchObject({ x: 0, y: 0 })
+  expect(undo.canUndo).toBe(false)
 })

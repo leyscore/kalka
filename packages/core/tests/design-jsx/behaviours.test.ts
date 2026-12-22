@@ -1,220 +1,177 @@
 import { describe, expect, test } from 'bun:test'
 
-import { getNodeOrThrow } from '#core-tests/helpers/assert'
+import { Canvas } from '#core-tests/helpers/design-jsx'
 
-import { renderJSX } from '@kalka/core/design-jsx'
 import { sceneNodeToJSX } from '@kalka/design-jsx'
-import {
-  missingBindings,
-  readBehaviour,
-  SceneGraph,
-  type SceneNode
-} from '@kalka/scene-graph'
+import { missingBindings, readBehaviour, type SceneNode } from '@kalka/scene-graph'
 
-async function render(jsx: string) {
-  const graph = new SceneGraph()
-  const [result] = await renderJSX(graph, jsx)
-  const root = getNodeOrThrow(graph, result.id)
-  const behaviour = readBehaviour(root)
-  if (!behaviour) throw new Error(`${root.name} has no behaviour`)
-  const names = (definitions: SceneNode['componentPropertyDefinitions']) =>
-    definitions.map((item) => `${item.name}:${item.type}`)
-  return { graph, root, behaviour, names, missing: missingBindings(graph, root, behaviour) }
+const TOGGLE = `
+  <Switch.Root name="Toggle" modelValue="Power" states="Pointer">
+    <Component name="Power=Off, Pointer=Default" w={40} h={20}><Switch.Thumb x={2} y={2} w={16} h={16} /></Component>
+    <Component name="Power=On, Pointer=Default" w={40} h={20}><Switch.Thumb x={22} y={2} w={16} h={16} /></Component>
+    <Component name="Power=Off, Pointer=Hover" w={40} h={20}><Switch.Thumb x={2} y={2} w={16} h={16} /></Component>
+  </Switch.Root>`
+const RADIO = `
+  <RadioGroup.Item name="Radio" modelValue="Picked">
+    <Component name="Picked=Off" w={16} h={16} />
+    <Component name="Picked=On" w={16} h={16} />
+  </RadioGroup.Item>`
+const TABS = `
+  <Tabs.Root name="Settings" w={300} flex="col">
+    <Tabs.List flex="row" gap={4}>
+      <Tabs.Trigger><Text>Profile</Text></Tabs.Trigger>
+      <Tabs.Trigger><Text>Billing</Text></Tabs.Trigger>
+    </Tabs.List>
+    <Tabs.Content><Text>Who you are</Text></Tabs.Content>
+    <Tabs.Content><Text>What you pay</Text></Tabs.Content>
+  </Tabs.Root>`
+
+const behaviourOf = (layer: SceneNode) => {
+  const behaviour = readBehaviour(layer)
+  if (!behaviour) throw new Error(`${layer.name} does nothing`)
+  return behaviour
 }
 
-describe('Reka UI elements in design JSX', () => {
-  test('a Switch.Root with variants is a set whose thumb is one slot across its variants', async () => {
-    const { graph, root, behaviour, missing } = await render(`
-      <Switch.Root name="Switch" modelValue="State" states="Interaction">
-        <Component name="State=Off, Interaction=Default" w={44} h={24}>
-          <Switch.Thumb x={2} y={2} w={20} h={20} />
-        </Component>
-        <Component name="State=On, Interaction=Default" w={44} h={24}>
-          <Switch.Thumb x={22} y={2} w={20} h={20} />
-        </Component>
-        <Component name="State=Off, Interaction=Hover" w={44} h={24}>
-          <Switch.Thumb x={2} y={2} w={20} h={20} />
-        </Component>
-      </Switch.Root>
-    `)
-    expect(root.type).toBe('COMPONENT_SET')
+/** Draws JSX whose layer must have everything its behaviour needs. */
+async function complete(jsx: string, canvas = new Canvas()) {
+  const { layer, warnings } = await canvas.render(jsx)
+  const behaviour = behaviourOf(layer)
+  expect(missingBindings(canvas.graph, layer, behaviour)).toEqual([])
+  return { canvas, layer, behaviour, warnings }
+}
+
+/** A radio button, and a group of them with these items in it. */
+async function radioGroup(items: (radio: string) => string) {
+  const canvas = new Canvas()
+  const { layer: radio } = await canvas.render(RADIO)
+  const jsx = `<RadioGroup.Root name="Offer">${items(radio.id)}</RadioGroup.Root>`
+  return { radio, ...(await complete(jsx, canvas)) }
+}
+
+describe('a Reka UI element is drawn as', () => {
+  test('a component set for a switch, whose variants share the slot of the thumb', async () => {
+    const { canvas, layer, behaviour } = await complete(TOGGLE)
+
+    expect(layer.type).toBe('COMPONENT_SET')
     expect(behaviour.kind).toBe('switch')
     expect(behaviour.booleans.value).toMatchObject({ on: 'On', off: 'Off' })
     expect(behaviour.states).toMatchObject({ rest: 'Default', hover: 'Hover' })
-    const thumbs = [...graph.getAllNodes()].filter((node) => node.name === 'Thumb')
-    expect(thumbs).toHaveLength(3)
-    expect(
-      new Set(thumbs.map((thumb) => thumb.componentPropertyReferences[0]?.propertyId))
-    ).toEqual(new Set([behaviour.parts.thumb]))
-    expect(missing).toEqual([])
+    const slots = canvas
+      .inside(layer)
+      .map((variant) =>
+        canvas.inside(variant).map(({ componentPropertyReferences: [slot] }) => slot.propertyId)
+      )
+    const { thumb } = behaviour.parts
+    expect(thumb).toBeString()
+    expect(slots).toEqual([[thumb], [thumb], [thumb]] as string[][])
   })
 
-  test('a TextField.Input becomes the field’s text property', async () => {
-    const { root, behaviour, names, missing } = await render(`
-      <TextField.Root name="Field" w={200} h={36}>
-        <TextField.Input x={10} y={10}>Email</TextField.Input>
-      </TextField.Root>
-    `)
-    expect(names(root.componentPropertyDefinitions)).toEqual(['Text:TEXT'])
-    expect(behaviour.texts.value?.propertyId).toBe(root.componentPropertyDefinitions[0]?.id)
-    expect(missing).toEqual([])
+  test('a field with a property for what is typed in it', async () => {
+    const { layer, behaviour } = await complete(`
+      <TextField.Root name="Search" w={180} h={32}>
+        <TextField.Input x={8} y={8}>Find a file</TextField.Input>
+      </TextField.Root>`)
+    const [typed, ...others] = layer.componentPropertyDefinitions
+
+    expect(typed).toMatchObject({ name: 'Text', type: 'TEXT' })
+    expect(others).toEqual([])
+    expect(behaviour.texts.value?.propertyId).toBe(typed.id)
   })
 
-  test('tab triggers and panels go in their List and Panels slots, the first panel showing', async () => {
-    const { graph, root, behaviour, missing } = await render(`
-      <Tabs.Root name="Tabs" w={240} flex="col">
-        <Tabs.List flex="row" gap={8}>
-          <Tabs.Trigger><Text>Account</Text></Tabs.Trigger>
-          <Tabs.Trigger><Text>Password</Text></Tabs.Trigger>
-        </Tabs.List>
-        <Tabs.Content><Text>Your name</Text></Tabs.Content>
-        <Tabs.Content><Text>Your password</Text></Tabs.Content>
-      </Tabs.Root>
-    `)
-    expect(graph.getChildren(root.id).map((child) => child.name)).toEqual(['List', 'Panels'])
-    const panels = graph.getChildren(graph.getChildren(root.id)[1]?.id ?? '')
-    expect(panels.map((panel) => panel.visible)).toEqual([true, false])
-    expect(Object.keys(behaviour.parts).sort()).toEqual(['list', 'panels'])
-    expect(missing).toEqual([])
+  test('a list of tabs over their panels, of which the first shows', async () => {
+    const { canvas, layer, behaviour } = await complete(TABS)
+
+    expect(canvas.inside(layer).map(({ name }) => name)).toEqual(['List', 'Panels'])
+    expect(canvas.inside(layer, 'Panels').map(({ visible }) => visible)).toEqual([true, false])
+    expect(new Set(Object.keys(behaviour.parts))).toEqual(new Set(['list', 'panels']))
   })
 
-  test('a radio group’s items are instances of its RadioGroup.Item component in an Items slot', async () => {
-    const graph = new SceneGraph()
-    const [radio] = await renderJSX(
-      graph,
-      `<RadioGroup.Item name="Radio" modelValue="Checked">
-        <Component name="Checked=Off" w={20} h={20} />
-        <Component name="Checked=On" w={20} h={20} />
-      </RadioGroup.Item>`
+  test('a slot of instances for the radio buttons of a group', async () => {
+    const { canvas, layer, radio } = await radioGroup((id) =>
+      `<RadioGroup.Item of="${id}" />`.repeat(2)
     )
-    const [group] = await renderJSX(
-      graph,
-      `<RadioGroup.Root name="Plan">
-        <RadioGroup.Item of="${radio.id}" />
-        <RadioGroup.Item of="${radio.id}" />
-      </RadioGroup.Root>`
-    )
-    const root = getNodeOrThrow(graph, group.id)
-    const [items] = graph.getChildren(root.id)
-    expect(items?.name).toBe('Items')
-    expect(graph.getChildren(items?.id ?? '').map((item) => item.type)).toEqual([
-      'INSTANCE',
-      'INSTANCE'
-    ])
-    expect(readBehaviour(getNodeOrThrow(graph, radio.id))?.kind).toBe('radio')
-    const behaviour = readBehaviour(root)
-    expect(behaviour && missingBindings(graph, root, behaviour)).toEqual([])
-  })
-
-  test('a part with content and no layout of its own hugs it in a column', async () => {
-    const { graph, root } = await render(`
-      <Collapsible.Root name="Question" w={360} flex="col">
-        <Collapsible.Trigger flex="row" gap={8}><Text>Can I cancel?</Text></Collapsible.Trigger>
-        <Collapsible.Content><Text>Yes, any time from your account.</Text></Collapsible.Content>
-      </Collapsible.Root>
-    `)
-    const [, content] = graph.getChildren(root.id)
-    const [text] = graph.getChildren(content?.id ?? '')
-    expect(content?.layoutMode).toBe('VERTICAL')
-    expect(content?.width).toBe(text?.width)
-    expect(content?.height).toBe(text?.height)
-
-    // One sized under any name keeps its own size and no layout.
-    const { graph: sizedGraph, root: sized } = await render(`
-      <Collapsible.Root name="Question" w={360} flex="col">
-        <Collapsible.Trigger flex="row"><Text>Can I cancel?</Text></Collapsible.Trigger>
-        <Collapsible.Content width={200} height={40}><Text>Yes.</Text></Collapsible.Content>
-      </Collapsible.Root>
-    `)
-    const [, sizedContent] = sizedGraph.getChildren(sized.id)
-    expect([sizedContent?.layoutMode, sizedContent?.width, sizedContent?.height]).toEqual([
-      'NONE',
-      200,
-      40
-    ])
-
-    // A part drawn as a shape keeps the size it is given.
-    const { graph: switchGraph, root: switchRoot } = await render(`
-      <Switch.Root name="Switch" w={44} h={24}><Switch.Thumb w={20} h={20} /></Switch.Root>
-    `)
-    const [thumb] = switchGraph.getChildren(switchRoot.id)
-    expect([thumb?.layoutMode, thumb?.width, thumb?.height]).toEqual(['NONE', 20, 20])
-  })
-
-  test('an item chooses its variant by the set’s variant property, which is no unknown prop', async () => {
-    const graph = new SceneGraph()
-    const [radio] = await renderJSX(
-      graph,
-      `<RadioGroup.Item name="Radio" modelValue="Checked">
-        <Component name="Checked=Off" w={20} h={20} />
-        <Component name="Checked=On" w={20} h={20} />
-      </RadioGroup.Item>`
-    )
-    const [group] = await renderJSX(
-      graph,
-      `<RadioGroup.Root name="Plan">
-        <RadioGroup.Item of="${radio.id}" />
-        <RadioGroup.Item of="${radio.id}" Checked="On" Tone="Loud" />
-      </RadioGroup.Root>`
-    )
-    const [items] = graph.getChildren(group.id)
-    const chosen = graph
-      .getChildren(items?.id ?? '')
-      .map((item) => graph.getNode(item.componentId ?? '')?.name)
-    expect(chosen).toEqual(['Checked=Off', 'Checked=On'])
-    expect(group.warnings).toEqual(['Unsupported prop "Tone" on <RadioGroup.Item> is ignored.'])
+    expect(behaviourOf(radio).kind).toBe('radio')
+    expect(canvas.inside(layer).map(({ name }) => name)).toEqual(['Items'])
+    expect(canvas.inside(layer, 'Items').map(({ type }) => type)).toEqual(['INSTANCE', 'INSTANCE'])
   })
 })
 
-describe('Reka UI elements in JSX export', () => {
-  test('a switch set exports as Switch.Root with its thumb and renders back the same', async () => {
-    const graph = new SceneGraph()
-    const [first] = await renderJSX(
-      graph,
-      `<Switch.Root name="Switch" modelValue="State">
-        <Component name="State=Off" w={44} h={24}><Switch.Thumb x={2} y={2} w={20} h={20} /></Component>
-        <Component name="State=On" w={44} h={24}><Switch.Thumb x={22} y={2} w={20} h={20} /></Component>
-      </Switch.Root>`
-    )
-    const code = sceneNodeToJSX(first.id, graph)
-    expect(code).toContain('<Switch.Root')
-    expect(code).toContain('modelValue={{ property: "State", on: "On", off: "Off" }}')
-    expect(code.match(/<Switch\.Thumb/g)).toHaveLength(2)
+test('an item picks its variant, and is told of a property it does not have', async () => {
+  const { canvas, layer, warnings } = await radioGroup(
+    (id) => `<RadioGroup.Item of="${id}" /><RadioGroup.Item of="${id}" Picked="On" Volume="Loud" />`
+  )
+  const variants = canvas
+    .inside(layer, 'Items')
+    .map(({ componentId }) => canvas.at(componentId ?? '').name)
 
-    const [second] = await renderJSX(graph, code)
-    const again = readBehaviour(getNodeOrThrow(graph, second.id))
-    const before = readBehaviour(getNodeOrThrow(graph, first.id))
-    expect(again?.kind).toBe('switch')
-    expect(again?.booleans.value).toMatchObject({ on: 'On', off: 'Off' })
-    expect(Object.keys(again?.parts ?? {})).toEqual(Object.keys(before?.parts ?? {}))
+  expect(variants).toEqual(['Picked=Off', 'Picked=On'])
+  expect(warnings).toEqual(['Unsupported prop "Volume" on <RadioGroup.Item> is ignored.'])
+})
+
+describe('the size of a part', () => {
+  const answer = async (size: string) => {
+    const { canvas, layer } = await complete(`
+      <Collapsible.Root name="Question" w={320} flex="col">
+        <Collapsible.Trigger flex="row" gap={8}><Text>Is there a trial?</Text></Collapsible.Trigger>
+        <Collapsible.Content${size}><Text>Yes, of two weeks.</Text></Collapsible.Content>
+      </Collapsible.Root>`)
+    const [, content] = canvas.inside(layer)
+    return { content, text: canvas.inside(content)[0] }
+  }
+
+  test('is the one of what is in it, set in a column', async () => {
+    const { content, text } = await answer('')
+    const { width, height } = text
+    expect(content).toMatchObject({ layoutMode: 'VERTICAL', width, height })
   })
 
-  test('tabs and a radio group export their repeated parts and items as Reka writes them', async () => {
-    const graph = new SceneGraph()
-    const [radio] = await renderJSX(
-      graph,
-      `<RadioGroup.Item name="Radio" modelValue="Checked">
-        <Component name="Checked=Off" w={20} h={20} />
-        <Component name="Checked=On" w={20} h={20} />
-      </RadioGroup.Item>`
-    )
-    const [group] = await renderJSX(
-      graph,
-      `<RadioGroup.Root name="Plan"><RadioGroup.Item of="${radio.id}" /></RadioGroup.Root>`
-    )
-    expect(sceneNodeToJSX(group.id, graph)).toContain(`<RadioGroup.Item of="${radio.id}" />`)
+  test('is the one it is given, by either name, which leaves it without a layout', async () => {
+    const { content } = await answer(' width={210} height={30}')
+    expect(content).toMatchObject({ layoutMode: 'NONE', width: 210, height: 30 })
+  })
 
-    const [tabs] = await renderJSX(
-      graph,
-      `<Tabs.Root name="Tabs">
-        <Tabs.List><Tabs.Trigger><Text>One</Text></Tabs.Trigger></Tabs.List>
-        <Tabs.Content><Text>First</Text></Tabs.Content>
-      </Tabs.Root>`
+  test('is the one it is given when the part is a shape', async () => {
+    const canvas = new Canvas()
+    const { layer } = await canvas.render(
+      '<Switch.Root name="Toggle" w={40} h={20}><Switch.Thumb w={16} h={16} /></Switch.Root>'
     )
-    const code = sceneNodeToJSX(tabs.id, graph)
-    expect(code).toContain('<Tabs.List')
-    expect(code).toContain('<Tabs.Trigger')
-    expect(code).toContain('<Tabs.Content')
-    expect(code).not.toContain('name="Panels"')
+    expect(canvas.inside(layer)).toMatchObject([{ layoutMode: 'NONE', width: 16, height: 16 }])
+  })
+})
+
+describe('an element is written as Reka UI has it', () => {
+  test('when it is a switch, which is drawn from it again', async () => {
+    const { canvas, layer, behaviour } = await complete(TOGGLE)
+    const jsx = sceneNodeToJSX(layer.id, canvas.graph)
+    expect(jsx).toStartWith('<Switch.Root ')
+    expect(jsx).toContain('modelValue={{ property: "Power", on: "On", off: "Off" }}')
+    expect(jsx.split('<Switch.Thumb ')).toHaveLength(4)
+
+    const { behaviour: again } = await complete(jsx, canvas)
+    expect(again.kind).toBe('switch')
+    expect(again.booleans.value).toMatchObject({ on: 'On', off: 'Off' })
+    expect(Object.keys(again.parts)).toEqual(Object.keys(behaviour.parts))
+  })
+
+  test('when it is a group of radio buttons, each from its component', async () => {
+    const { canvas, layer, radio } = await radioGroup((id) => `<RadioGroup.Item of="${id}" />`)
+    const jsx = sceneNodeToJSX(layer.id, canvas.graph)
+    expect(jsx).toContain(`<RadioGroup.Item of="${radio.id}" />`)
+  })
+
+  test('when it is tabs, without the layer their panels are in', async () => {
+    const { canvas, layer } = await complete(TABS)
+    const jsx = sceneNodeToJSX(layer.id, canvas.graph)
+    const parts = [...jsx.matchAll(/<(Tabs\.\w+)/g)].map(([, part]) => part)
+
+    expect(parts).toEqual([
+      'Tabs.Root',
+      'Tabs.List',
+      'Tabs.Trigger',
+      'Tabs.Trigger',
+      'Tabs.Content',
+      'Tabs.Content'
+    ])
+    expect(jsx).not.toContain('"Panels"')
   })
 })

@@ -44,9 +44,8 @@ export const acceptsChildren = (ctx: WithGraph, parentId: string): boolean =>
 /** The parent itself, or the nearest one around it that takes layers. */
 export function acceptingParent(ctx: WithGraph, parentId: string): string {
   const scope = slotScope(ctx.graph, parentId)
-  const holder = scope.kind === 'locked' ? scope.instance.id : parentId
-  const isClosed = holder !== parentId || isClosedElement(ctx.graph, parentId)
-  const outside = isClosed ? ctx.graph.getNode(holder)?.parentId : null
+  const closed = isClosedElement(ctx.graph, parentId) ? ctx.graph.getNode(parentId) : null
+  const outside = scope.kind === 'locked' ? scope.instance.parentId : closed?.parentId
   return outside ? acceptingParent(ctx, outside) : parentId
 }
 

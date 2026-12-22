@@ -34,7 +34,7 @@ export class VariablesDesk {
     return this.part('variables-cell-input')
   }
 
-  /** What the inspector shows for one variable, for several, and for the collection. */
+  /** What the inspector shows for one variable, and for several. */
   get inspector(): Locator {
     return this.part('token-inspector')
   }
@@ -43,8 +43,9 @@ export class VariablesDesk {
     return this.part('token-bulk-inspector')
   }
 
-  get collection(): Locator {
-    return this.part('collection-inspector')
+  /** The settings of a mode, once `openMode` or `addMode` opened them. */
+  get mode(): Locator {
+    return this.part('variables-mode')
   }
 
   /** The variable's name in the inspector. */
@@ -77,6 +78,8 @@ export class VariablesDesk {
     )
     await this.open()
     await expect(this.rows()).toHaveCount(plans.length)
+    // The page keeps showing the code from one opening to the next.
+    if (await this.stylesheet.isVisible()) await this.part('variables-show-code').click()
   }
 
   /** Opens the page from the design panel. */
@@ -84,6 +87,28 @@ export class VariablesDesk {
     const section = this.editor.page.getByRole('region', { name: 'Variables' })
     await section.getByRole('button', { name: 'Open variables' }).click()
     await expect(this.dialog).toBeVisible()
+  }
+
+  /** Shows the CSS names in the list, and the stylesheet under it. */
+  async showCode(): Promise<void> {
+    if (await this.stylesheet.isHidden()) await this.part('variables-show-code').click()
+    await expect(this.stylesheet).toBeVisible()
+  }
+
+  /** The top of a mode's column in the list. */
+  column(mode: string): Locator {
+    return this.part('variables-mode-column').filter({ hasText: mode })
+  }
+
+  async openMode(name: string): Promise<void> {
+    await this.column(name).click()
+    await expect(this.mode).toBeVisible()
+  }
+
+  /** Adds a mode, whose settings then open on their own. */
+  async addMode(): Promise<void> {
+    await this.part('variables-add-mode').click()
+    await expect(this.mode).toBeVisible()
   }
 
   /** Picks a kind in the menu of Create variable. The new name then opens for typing. */

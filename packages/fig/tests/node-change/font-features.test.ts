@@ -1,83 +1,66 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { applyFontFeaturesToKiwi, convertFontFeatures } from '#fig/node-change/font/features'
 
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 
-function apply(features: { tag: string; enabled: boolean }[]) {
-  const nc: NodeChange = { type: 'TEXT' }
-  applyFontFeaturesToKiwi(nc, features)
-  return nc
+/** The fields written for features given as "+TNUM" when they are on, and "-TNUM" when off. */
+function written(...features: string[]): NodeChange {
+  const record: NodeChange = {}
+  const named = features.map((name) => ({ tag: name.slice(1), enabled: name.startsWith('+') }))
+  applyFontFeaturesToKiwi(record, named)
+  return record
 }
+const TOGGLED = ['toggledOnOTFeatures', 'toggledOffOTFeatures'] as const
 
-test('enabled numeric features set their typed axis', () => {
-  expect(apply([{ tag: 'TNUM', enabled: true }]).fontVariantNumericSpacing).toBe('TABULAR')
-  expect(apply([{ tag: 'LNUM', enabled: true }]).fontVariantNumericFigure).toBe('LINING')
-  expect(apply([{ tag: 'AFRC', enabled: true }]).fontVariantNumericFraction).toBe('STACKED')
-  expect(apply([{ tag: 'SMCP', enabled: true }]).fontVariantCaps).toBe('SMALL')
+// Figma has a field for the figures, the capitals and the ligatures of a text, and lists of
+// features for all the rest.
+describe('a feature with a field of its own', () => {
+  test.each<[string, NodeChange]>([
+    ['+TNUM', { fontVariantNumericSpacing: 'TABULAR' }],
+    ['+LNUM', { fontVariantNumericFigure: 'LINING' }],
+    ['+AFRC', { fontVariantNumericFraction: 'STACKED' }],
+    ['+SMCP', { fontVariantCaps: 'SMALL' }],
+    ['-PNUM', { fontVariantNumericSpacing: 'NORMAL' }],
+    ['-SMCP', { fontVariantCaps: 'NORMAL' }],
+    ['+LIGA', { fontVariantCommonLigatures: true }],
+    ['-LIGA', { fontVariantCommonLigatures: false }]
+  ])('%s is written there', (feature, fields) => {
+    expect(written(feature)).toMatchObject(fields)
+  })
+
+  // The file format does not know their names, and a file with them could not be written.
+  test.each(['-PNUM', '-TNUM', '-LNUM', '-ONUM', '-FRAC', '-AFRC', '-SMCP', '-C2SC'])(
+    '%s is not in the lists',
+    (feature) => {
+      for (const list of TOGGLED) expect(written(feature)[list]).toBeUndefined()
+    }
+  )
+
+  test.each<[string[], NodeChange]>([
+    [['+TNUM', '-PNUM'], { fontVariantNumericSpacing: 'TABULAR' }],
+    [['-PNUM', '+TNUM'], { fontVariantNumericSpacing: 'TABULAR' }],
+    [['+SMCP', '-C2SC'], { fontVariantCaps: 'SMALL' }]
+  ])('%j has the one that is on, in any order', (features, fields) => {
+    expect(written(...features)).toMatchObject(fields)
+  })
 })
 
-test('disabled numeric features clear their axis instead of writing an unknown enum member', () => {
-  // The regression: PNUM/TNUM/LNUM/ONUM/FRAC are absent from the schema's OpenTypeFeature
-  // enum, so emitting them as raw tags made every affected export throw.
-  for (const tag of ['PNUM', 'TNUM', 'LNUM', 'ONUM', 'FRAC', 'AFRC', 'SMCP', 'C2SC']) {
-    const nc = apply([{ tag, enabled: false }])
-    expect([nc.toggledOnOTFeatures, nc.toggledOffOTFeatures]).toEqual([undefined, undefined])
-  }
-  expect(apply([{ tag: 'PNUM', enabled: false }]).fontVariantNumericSpacing).toBe('NORMAL')
-  expect(apply([{ tag: 'SMCP', enabled: false }]).fontVariantCaps).toBe('NORMAL')
+test('other features are in the lists, if the file format knows them', () => {
+  expect(written('+CASE', '-KERN')).toMatchObject({
+    toggledOnOTFeatures: ['CASE'],
+    toggledOffOTFeatures: ['KERN']
+  })
+  for (const list of TOGGLED) expect(written('+ZZZZ', '-YYYY')[list]).toBeUndefined()
 })
 
-test('an enabled tag on an axis wins over a disabled sibling tag', () => {
-  // "TNUM on, PNUM off" describes tabular figures; the disabled sibling must not clear it.
-  expect(
-    apply([
-      { tag: 'TNUM', enabled: true },
-      { tag: 'PNUM', enabled: false }
-    ]).fontVariantNumericSpacing
-  ).toBe('TABULAR')
-  expect(
-    apply([
-      { tag: 'PNUM', enabled: false },
-      { tag: 'TNUM', enabled: true }
-    ]).fontVariantNumericSpacing
-  ).toBe('TABULAR')
-  expect(
-    apply([
-      { tag: 'SMCP', enabled: true },
-      { tag: 'C2SC', enabled: false }
-    ]).fontVariantCaps
-  ).toBe('SMALL')
-})
-
-test('raw tags survive only when the schema can encode them', () => {
-  const known = apply([
-    { tag: 'CASE', enabled: true },
-    { tag: 'KERN', enabled: false }
+test('features are read from both the lists and the fields', () => {
+  const lists: NodeChange = { toggledOnOTFeatures: ['DLIG'], toggledOffOTFeatures: ['LIGA'] }
+  expect(convertFontFeatures(lists)).toEqual([
+    { tag: 'DLIG', enabled: true },
+    { tag: 'LIGA', enabled: false }
   ])
-  expect(known.toggledOnOTFeatures).toEqual(['CASE'])
-  expect(known.toggledOffOTFeatures).toEqual(['KERN'])
-
-  const unknown = apply([
-    { tag: 'ZZZZ', enabled: true },
-    { tag: 'YYYY', enabled: false }
-  ])
-  expect(unknown.toggledOnOTFeatures).toBeUndefined()
-  expect(unknown.toggledOffOTFeatures).toBeUndefined()
-})
-
-test('boolean features map in both directions', () => {
-  expect(apply([{ tag: 'LIGA', enabled: false }]).fontVariantCommonLigatures).toBe(false)
-  expect(apply([{ tag: 'LIGA', enabled: true }]).fontVariantCommonLigatures).toBe(true)
-})
-
-test('the feature model round-trips through the Kiwi fields', () => {
-  const nc = apply([
-    { tag: 'TNUM', enabled: true },
-    { tag: 'LIGA', enabled: false },
-    { tag: 'CASE', enabled: true }
-  ])
-  expect(convertFontFeatures(nc)).toEqual([
+  expect(convertFontFeatures(written('+TNUM', '-LIGA', '+CASE'))).toEqual([
     { tag: 'LIGA', enabled: false },
     { tag: 'TNUM', enabled: true },
     { tag: 'CASE', enabled: true }

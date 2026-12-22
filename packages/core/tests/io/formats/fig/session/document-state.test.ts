@@ -1,106 +1,80 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
-import { inertPopulationWorker } from '#core-tests/helpers/fig/population-worker'
+import { bufferOf, draw } from '#core-tests/helpers/fig/file'
+import { inertPopulationWorker, manualPopulation } from '#core-tests/helpers/fig/population-worker'
+import { add } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph } from '@kalka/scene-graph'
 
-import { serializeSceneGraph, deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
+import { deserializeSceneGraph, serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import {
-  createPopulationWorkerClient,
   registerFigPopulationWorker,
   releaseFigPopulationWorker
 } from '#core/kiwi/fig/population/client'
 import { applyFigPopulationDelta } from '#core/kiwi/fig/population/delta'
 import {
+  recoverReaderPage,
   registerReaderRecovery,
-  updateReaderRecovery,
-  recoverReaderPage
+  updateReaderRecovery
 } from '#core/kiwi/fig/session/document-state'
-import type { FigSessionPopulateRequest, FigSessionResponse } from '#core/kiwi/fig/session/protocol'
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
-test('rejected worker response cannot mark an unloaded page loaded in recovery', async () => {
-  await initCodec()
-  const source = new SceneGraph()
-  source.createNode('RECTANGLE', source.getPages()[0].id, { name: 'First' })
-  source.createNode('RECTANGLE', source.addPage('Second').id, { name: 'Second node' })
-  const bytes = await exportFigFile(source)
-  const backend = openReaderSession(bytes.buffer as ArrayBuffer, 'first-page')
-  const graph = deserializeSceneGraph(serializeSceneGraph(backend.graph))
-  registerReaderRecovery(graph, bytes.buffer as ArrayBuffer, structuredClone(backend.checkpoint()))
-  let request: FigSessionPopulateRequest | undefined
-  const port = {
-    onmessage: null as ((event: MessageEvent<FigSessionResponse>) => void) | null,
-    start: () => undefined,
-    close: () => undefined,
-    postMessage: (message: FigSessionPopulateRequest) => {
-      request = message
-    }
-  }
-  const worker = {
-    terminate: () => undefined,
-    postMessage: () => undefined,
-    onerror: null,
-    onmessage: null
-  }
-  const client = createPopulationWorkerClient(graph, worker, port)
-  const pageId = graph.getPages()[1].id
+const opened: SceneGraph[] = []
+afterEach(() => opened.splice(0).forEach(releaseFigPopulationWorker))
+
+/** A file of a shape on each page, open at its first page here, and in the reader of a worker. */
+async function openWithReader() {
+  const file = await draw((graph) => {
+    add(graph, 'RECTANGLE', 'One')
+    add(graph, 'RECTANGLE', 'Two', {}, graph.addPage('Second'))
+    add(graph, 'RECTANGLE', 'Three', {}, graph.addPage('Third'))
+  })
+  const reader = openReaderSession(bufferOf(file), 'first-page')
+  const graph = deserializeSceneGraph(serializeSceneGraph(reader.graph))
+  registerReaderRecovery(graph, bufferOf(file), structuredClone(reader.checkpoint()))
+  opened.push(graph)
+  const pageIds = graph.getPages().map(({ id }) => id)
+  const layersOn = (index: number) => graph.getChildren(pageIds[index])
+  return { reader, graph, pageIds, layersOn }
+}
+
+test('a page whose answer came too late is not taken for a loaded one', async () => {
+  const { reader, graph, pageIds, layersOn } = await openWithReader()
+  const { client, answer } = manualPopulation(graph)
   try {
-    const pending = client.populate(pageId)
-    if (!request) throw new Error('Missing request')
-    const result = backend.populate(pageId)
-    graph.updateNode(graph.rootId, { name: 'Edited locally' })
-    port.onmessage?.({
-      data: {
-        type: 'population-result',
-        requestId: request.requestId,
-        baseRevision: request.baseRevision,
-        ...structuredClone(result)
-      }
-    } as MessageEvent<FigSessionResponse>)
-    expect(await pending).toBeNull()
-    expect(graph.getChildren(pageId)).toHaveLength(0)
-    expect(recoverReaderPage(graph, pageId)).toBe(true)
-    expect(graph.getChildren(pageId)[0].name).toBe('Second node')
-    expect(graph.getNode(graph.rootId)?.name).toBe('Edited locally')
+    const loading = client.populate(pageIds[1])
+    graph.updateNode(graph.rootId, { name: 'Edited meanwhile' })
+    answer(reader.populate(pageIds[1]))
+
+    expect(await loading).toBeNull()
+    expect(layersOn(1)).toEqual([])
+    expect(recoverReaderPage(graph, pageIds[1])).toBe(true)
+    expect(layersOn(1).map(({ name }) => name)).toEqual(['Two'])
+    expect(graph.getNode(graph.rootId)?.name).toBe('Edited meanwhile')
   } finally {
     client.terminate()
-    releaseFigPopulationWorker(graph)
   }
 })
 
-test('page preparation recovers an invalidated replacement worker without replacing edited graph', async () => {
-  await initCodec()
-  const source = new SceneGraph()
-  source.createNode('RECTANGLE', source.getPages()[0].id, { name: 'First' })
-  source.createNode('RECTANGLE', source.addPage('Second').id, { name: 'Second node' })
-  source.createNode('RECTANGLE', source.addPage('Third').id, { name: 'Third node' })
-  const bytes = await exportFigFile(source)
-  const backend = openReaderSession(bytes.buffer as ArrayBuffer, 'first-page')
-  const graph = deserializeSceneGraph(serializeSceneGraph(backend.graph))
-  registerReaderRecovery(graph, bytes.buffer as ArrayBuffer, structuredClone(backend.checkpoint()))
-  const secondResult = backend.populate(graph.getPages()[1].id)
-  applyFigPopulationDelta(graph, structuredClone(secondResult.delta))
-  if (!secondResult.checkpoint) throw new Error('Missing checkpoint')
-  updateReaderRecovery(graph, structuredClone(secondResult.checkpoint))
-  const secondNode = graph.getChildren(graph.getPages()[1].id)[0]
+test('without its worker, an edited document reads the pages left by itself', async () => {
+  const { reader, graph, pageIds, layersOn } = await openWithReader()
+  const { delta, checkpoint } = structuredClone(reader.populate(pageIds[1]))
+  if (!checkpoint) throw new Error('No checkpoint')
+  applyFigPopulationDelta(graph, delta)
+  updateReaderRecovery(graph, checkpoint)
   registerFigPopulationWorker(graph, inertPopulationWorker())
   const editor = createEditor({ graph })
-  const first = graph.getChildren(graph.getPages()[0].id)[0]
-  graph.updateNode(first.id, { name: 'Edited' })
-  try {
-    await editor.preparePage(graph.getPages()[2].id)
-    expect(graph.getChildren(graph.getPages()[1].id)).toEqual([secondNode])
-    expect(graph.getChildren(graph.getPages()[2].id)[0].name).toBe('Third node')
-    expect(editor.graph).toBe(graph)
-    expect(graph.getNode(first.id)).toBe(first)
-    expect(first.name).toBe('Edited')
-    expect(graph.getChildren(graph.getPages()[1].id)[0].name).toBe('Second node')
-  } finally {
-    releaseFigPopulationWorker(graph)
-  }
-  expect(() => recoverReaderPage(graph, graph.getPages()[2].id)).toThrow('No reader recovery state')
+  const [[one], [two]] = [layersOn(0), layersOn(1)]
+  graph.updateNode(one.id, { name: 'Edited' })
+
+  await editor.preparePage(pageIds[2])
+
+  expect(editor.graph).toBe(graph)
+  expect(graph.getNode(one.id)).toBe(one)
+  expect(layersOn(1)).toEqual([two])
+  expect([0, 1, 2].map((index) => layersOn(index)[0].name)).toEqual(['Edited', 'Two', 'Three'])
+
+  releaseFigPopulationWorker(graph)
+  expect(() => recoverReaderPage(graph, pageIds[2])).toThrow('No reader recovery state')
 })

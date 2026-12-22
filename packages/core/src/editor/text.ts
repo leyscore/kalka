@@ -83,7 +83,8 @@ export function createTextActions(ctx: EditorContext, { deleteNodes }: TextActio
   function finishExternal({ typed, lettering }: TextEditSession, layer: SceneNode) {
     // A field with nothing typed in it shows its placeholder, which its layer then says.
     const placeholder = layer.text === '' ? emptyFieldText(ctx.graph, layer) : ''
-    if (placeholder) readingWritten(ctx.graph, () => updateTextEditNode(layer.id, { text: placeholder }))
+    if (placeholder)
+      readingWritten(ctx.graph, () => updateTextEditNode(layer.id, { text: placeholder }))
     const now = typedText(layer)
     if (isSameText(typed, now)) return false
     const fields = ['text', 'styleRuns', 'listLines'] as const

@@ -1,82 +1,68 @@
 import { describe, expect, test } from 'bun:test'
 
-import { FigmaAPI } from '@kalka/core/figma-api'
-import { SceneGraph } from '@kalka/scene-graph'
+import { Agent } from '#core-tests/helpers/agent'
 
-import { designToTokens, importDesignTokens, type TokenExport } from '#core/tools/codegen/tokens'
-
-/** `defineTool` erases a tool's result to `unknown`; this tool returns its stylesheet as `output`. */
-interface TokensToolResult extends Omit<TokenExport, 'css'> {
-  output: string
-}
-
-const run = async (
-  figma: FigmaAPI,
-  args: Parameters<typeof designToTokens.execute>[1]
-): Promise<TokensToolResult> => (await designToTokens.execute(figma, args)) as TokensToolResult
-
-function themeTokens() {
-  const graph = new SceneGraph()
-  const figma = new FigmaAPI(graph)
-  const primitives = graph.createCollection('Primitives')
-  const blue = graph.createVariable('Blue/500', 'COLOR', primitives.id, {
-    r: 0.23,
-    g: 0.51,
-    b: 0.96,
-    a: 1
-  })
+/** What an agent gets for a theme whose accent is a color of a palette, but for one mode. */
+function tokensOf(input: Record<string, unknown>) {
+  const agent = new Agent()
+  const { graph } = agent
+  const palette = graph.createCollection('Palette')
   const theme = graph.createCollection('Theme')
-  graph.renameMode(theme.id, theme.defaultModeId, 'Light')
-  graph.addMode(theme.id, 'dark', 'Dark')
-  const primary = graph.createVariable('Primary', 'COLOR', theme.id, { aliasId: blue.id })
-  primary.valuesByMode.dark = { r: 0.58, g: 0.77, b: 0.99, a: 1 }
-  graph.createVariable('Gap', 'FLOAT', theme.id, 8)
-  return figma
+  graph.renameMode(theme.id, theme.defaultModeId, 'Day')
+  graph.addMode(theme.id, 'night', 'Night')
+  const teal = { r: 0, g: 0.5, b: 0.5, a: 1 }
+  const { id: aliasId } = graph.createVariable('Teal/600', 'COLOR', palette.id, teal)
+  const accent = graph.createVariable('Accent', 'COLOR', theme.id, { aliasId })
+  accent.valuesByMode.night = { r: 0.4, g: 1, b: 1, a: 1 }
+  graph.createVariable('Gutter', 'FLOAT', theme.id, 8)
+  return Promise.resolve(agent.run('design_to_tokens', input))
 }
 
-describe('design_to_tokens', () => {
-  test('writes defaults, mode scopes, and aliases as references', async () => {
-    const result = await run(themeTokens(), { format: 'css' })
-    expect(result.output).toContain('--color-primary: var(--color-blue-500);')
-    expect(result.output).toContain('[data-theme="dark"] {\n  --color-primary: #94C4FC;\n}')
-    expect(result.tokenCount).toBe(3)
-    expect(result.issues).toEqual([])
+describe('an agent gets the variables of a document as', () => {
+  test('CSS, where a variable that follows another still does, and a mode has its own', async () => {
+    expect(await tokensOf({ format: 'css' })).toMatchObject({
+      tokenCount: 3,
+      issues: [],
+      output: expect.stringMatching(
+        /--color-accent: var\(--color-teal-600\);[^]*\[data-theme="night"\] \{\n {2}--color-accent: #66FFFF;\n\}/
+      )
+    })
   })
 
-  test('keeps references to tokens left out by a filter', async () => {
-    const result = await run(themeTokens(), { format: 'css', collection: 'theme', type: 'COLOR' })
-    expect(result.output).toContain('--color-primary: var(--color-blue-500);')
-    expect(result.output).not.toContain('--color-blue-500:')
-    expect(result.output).not.toContain('--gap')
-    expect(result.tokenCount).toBe(1)
+  test('CSS with only those it asks for, even if they follow one that is not there', async () => {
+    const asked = { format: 'css', collection: 'theme', type: 'COLOR' }
+    const { output, tokenCount } = (await tokensOf(asked)) as Record<string, string | number>
+    const declared = [...String(output).matchAll(/^ *(--[\w-]+):/gm)].map(([, name]) => name)
+
+    expect(tokenCount).toBe(1)
+    expect(new Set(declared)).toEqual(new Set(['--color-accent']))
+    expect(output).toContain('--color-accent: var(--color-teal-600);')
   })
 
-  test('writes a Tailwind v4 theme with a variant per mode', async () => {
-    const result = await run(themeTokens(), { format: 'tailwind' })
-    expect(result.output).toStartWith('@theme {')
-    expect(result.output).toContain(':root {\n  --gap: 8px;\n}')
-    expect(result.output).toContain(
-      '@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));'
+  test('a theme of Tailwind 4, with a variant for its mode', async () => {
+    const { output } = (await tokensOf({ format: 'tailwind' })) as { output: string }
+    expect(output).toStartWith('@theme {')
+    // Tailwind has no utilities for a length of this name, so it stays a plain variable.
+    expect(output).toContain(':root {\n  --gutter: 8px;\n}')
+    expect(output).toContain(
+      '@custom-variant night (&:where([data-theme="night"], [data-theme="night"] *));'
     )
   })
 })
 
-describe('import_design_tokens', () => {
-  test('says so when the files hold no token, instead of answering that nothing changed', async () => {
-    const text = (token: object) => JSON.stringify({ color: { ink: token } })
-    const options = { add_missing: true, styles: true }
-    const figma = new FigmaAPI(new SceneGraph())
-    const legacy = await importDesignTokens.execute(figma, {
-      ...options,
-      files: [{ path: 'theme.json', text: text({ type: 'color', value: '#111111' }) }]
+test('an agent is told when the file it imports has no token, and why', async () => {
+  const load = (token: object) =>
+    new Agent().run('import_design_tokens', {
+      add_missing: true,
+      styles: true,
+      files: [{ path: 'colors.json', text: JSON.stringify({ brand: { ink: token } }) }]
     })
-    expect(legacy).toMatchObject({ added: 0, note: expect.stringContaining('$value') })
-
-    const valid = await importDesignTokens.execute(figma, {
-      ...options,
-      files: [{ path: 'theme.json', text: text({ $type: 'color', $value: '#111111' }) }]
-    })
-    expect(valid).toMatchObject({ added: 1 })
-    expect(valid).not.toHaveProperty('note')
+  const read = await load({ $type: 'color', $value: '#123456' })
+  expect(read).toMatchObject({ added: 1 })
+  expect(read).not.toHaveProperty('note')
+  // Tokens were written like this before there was a standard.
+  expect(await load({ type: 'color', value: '#123456' })).toMatchObject({
+    added: 0,
+    note: expect.stringContaining('$value')
   })
 })
