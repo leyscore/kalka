@@ -16,7 +16,7 @@ export interface Update {
   currentVersion: string
   body?: string
   /** Kalka's own: this copy cannot install updates and must be downloaded again. */
-  manual?: boolean
+  manual?: 'unsigned' | 'other-volume'
   download(onEvent?: (event: DownloadEvent) => void): Promise<void>
   install(): Promise<void>
   close(): Promise<void>
@@ -27,7 +27,7 @@ const ReleaseSchema = v.nullable(
     version: v.string(),
     currentVersion: v.string(),
     body: v.optional(v.string()),
-    manual: v.optional(v.boolean())
+    manual: v.optional(v.picklist(['unsigned', 'other-volume']))
   })
 )
 const ProgressSchema = v.object({ total: v.number(), delta: v.number() })
