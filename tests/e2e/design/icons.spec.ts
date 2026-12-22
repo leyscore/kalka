@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { DesignPanel } from '#tests/helpers/editor/design-panel'
 import { IconPicker, IconRequests, insertIcon } from '#tests/helpers/editor/icon-picker'
+import { pickMoreTool } from '#tests/helpers/editor/more-tools'
 import { openEditor, useEditor } from '#tests/helpers/editor/session'
 import { openAppMenu } from '#tests/helpers/menu'
 
@@ -13,7 +14,7 @@ test.beforeAll(() => requests.answer(editor.page))
 test.beforeEach(() => requests.forget())
 
 async function openPicker() {
-  await editor.page.getByRole('button', { name: 'Insert icon' }).click()
+  await pickMoreTool(editor.page, 'insert-icon')
   const picker = new IconPicker(editor.page, 'Insert icon')
   await expect(picker.dialog).toBeVisible()
   return picker

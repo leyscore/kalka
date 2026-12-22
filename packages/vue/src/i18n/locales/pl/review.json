@@ -42,7 +42,7 @@
   "pinLabel": "Uwaga {number} z recenzji: {text}",
   "review": "Recenzja",
   "allHandled": "Każda uwaga ma odpowiedź.",
-  "compare": "Porównaj",
+  "compare": "Porównaj dwie ramki",
   "compareHint": "Porównaj dwie ramki obok siebie, nałożone lub po różnicach",
   "compareToReference": "Porównaj z wzorcem",
   "sideBySide": "Obok siebie",
