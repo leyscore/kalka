@@ -2,64 +2,52 @@ import { mock } from 'bun:test'
 
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import { createPopulationWorkerClient } from '#core/kiwi/fig/population/client'
-import type { FigSessionPopulateRequest, FigSessionResponse } from '#core/kiwi/fig/session/protocol'
+import {
+  figPopulationWorker,
+  registerFigPopulationWorker,
+  type FigPageReader
+} from '#core/kiwi/fig/population/client'
+import type { FigSessionResponse } from '#core/kiwi/fig/session/protocol'
 
-type PopulationResult = Extract<FigSessionResponse, { type: 'population-result' }>
+type Answer<Type extends FigSessionResponse['type']> = Extract<FigSessionResponse, { type: Type }>
+type PageAnswer =
+  | Omit<Answer<'population-result'>, 'requestId' | 'checkpoint'>
+  | Omit<Answer<'population-progress'>, 'requestId'>
+  | Omit<Answer<'population-error'>, 'requestId'>
 
-/**
- * A `Worker` that accepts messages and never answers. Session tests register it so the population
- * client reports a worker as available without starting a real worker thread.
- */
-export function inertPopulationWorker(): Worker {
-  return {
-    terminate: () => undefined,
-    postMessage: () => undefined,
-    onerror: null,
-    onmessage: null,
-    onmessageerror: null,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-    dispatchEvent: () => true
-  }
+/** What a page load that found nothing new says. */
+export const nothingNew = {
+  type: 'population-result' as const,
+  populated: true,
+  pageComplete: true,
+  delta: { created: [], updated: [], deleted: [], instanceIndex: new Map<string, Set<string>>() }
 }
 
-/** A client whose worker answers only what a test has it answer. */
+/** Gives a document a worker that loads its pages, and answers only what a test has it answer. */
 export function manualPopulation(graph: SceneGraph) {
-  const asked: FigSessionPopulateRequest[] = []
-  const worker = {
+  /** What the worker was sent, in order. */
+  const sent: { type: string; requestId?: string; step?: boolean }[] = []
+  const stop = mock(() => undefined)
+  const worker: FigPageReader['worker'] = { onerror: null }
+  const port: FigPageReader['port'] = {
     onmessage: null,
-    onerror: null,
-    postMessage: () => undefined,
-    terminate: mock(() => undefined)
+    postMessage: (message) => void sent.push(message),
+    start: () => undefined
   }
-  const port: Pick<MessagePort, 'postMessage' | 'start' | 'close' | 'onmessage'> = {
-    onmessage: null,
-    postMessage: (message) => {
-      if (message.type === 'populate') asked.push(message)
-    },
-    start: () => undefined,
-    close: () => undefined
-  }
-  const client = createPopulationWorkerClient(graph, worker, port)
-  /** Answers the last page asked for, `ahead` revisions after the one the request started from. */
-  const answer = (
-    result: Omit<PopulationResult, 'type' | 'requestId' | 'baseRevision'>,
-    ahead = 0
-  ) => {
-    const request = asked.at(-1)
-    if (!request) throw new Error('No page was asked for')
-    const { requestId, baseRevision } = request
+  registerFigPopulationWorker(graph, { worker, port, stop })
+  const client = figPopulationWorker(graph)
+  if (!client) throw new Error('The document has no worker')
+  /** Answers the last page asked for. */
+  const answer = (message: PageAnswer) => {
+    const requestId = sent.findLast(({ type }) => type === 'populate')?.requestId
+    if (!requestId) throw new Error('No page was asked for')
+    const checkpoint = { sources: [], componentIds: [], savedSizeNodeIds: [], loadedPageIds: [] }
     const data = structuredClone({
-      ...result,
-      type: 'population-result' as const,
-      requestId,
-      baseRevision: baseRevision + ahead
+      checkpoint: { ...checkpoint, components: [] },
+      ...message,
+      requestId
     })
-    port.onmessage?.call(
-      port as MessagePort,
-      new MessageEvent<FigSessionResponse>('message', { data })
-    )
+    port.onmessage?.call(port as MessagePort, new MessageEvent('message', { data }))
   }
-  return { client, worker, answer }
+  return { client, stop, sent, answer }
 }

@@ -3,7 +3,7 @@ import { APICallError, StreamProviderError } from 'ai'
 import { errorFacts, JSONRPC_AUTH_REQUIRED_CODE } from '@/app/runtime/error'
 
 const NO_CREDIT =
-  /insufficient (credit|balance|quota)|credit balance|payment required|quota exceeded|billing quota|top[ -]up/
+  /insufficient[ _](credit|balance|quota)|credit balance|no credits|out of credits?|payment required|quota exceeded|exceeded your current quota|billing quota|top[ -]up/
 
 /** What an error says when its status does not tell, the most specific reason first. */
 const TELLING_WORDS = [
@@ -131,6 +131,8 @@ function reasonOf(description: ErrorDescription): AIChatFailureReason {
   // A 403 that says the sign-in expired is a sign-in to renew, not a model the key cannot use.
   if (needsSignIn(description)) return 'authentication'
   const { status, text } = description
+  // OpenAI answers 429 both when asked too often and when the account has nothing left.
+  if (status === 429 && NO_CREDIT.test(text)) return 'insufficient-credit'
   const told = status === null ? undefined : STATUS_REASONS.get(status)
   if (told) return told
   return TELLING_WORDS.find(([, words]) => words.test(text))?.[0] ?? 'request-failed'

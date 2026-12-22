@@ -8,20 +8,23 @@ import type { SceneGraph } from '@kalka/scene-graph'
 import { deserializeSceneGraph, serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import {
   applyFigPopulationDelta,
-  buildFigPopulationDelta,
-  installFigMutationJournal,
-  type FigMutationJournal
+  recordPopulation,
+  type FigPopulationDelta
 } from '#core/kiwi/fig/population/delta'
 
 /** The document as another thread gets it. */
 const sentCopy = (graph: SceneGraph) => deserializeSceneGraph(serializeSceneGraph(graph))
 
-/** Reads a page, and hands over the journal of what that changed. */
-function journalOf(paged: PagedFile, index: number, use: (journal: FigMutationJournal) => void) {
-  const journal = installFigMutationJournal(paged.graph)
+/** Reads a page, and hands over what that changed. */
+function loadPage(
+  paged: PagedFile,
+  index: number,
+  use: (delta: (packed?: []) => FigPopulationDelta) => void
+) {
+  const journal = recordPopulation(paged.graph)
   try {
     paged.load(index)
-    use(journal)
+    use(journal.delta)
   } finally {
     journal.stop()
   }
@@ -67,10 +70,9 @@ async function openChips() {
   const packed = sentCopy(paged.graph)
   packed.enableNodePacking()
   const screensId = paged.pageId(0)
-  journalOf(paged, 0, (journal) => {
-    const delta = buildFigPopulationDelta(paged.graph, journal, [screensId])
-    applyFigPopulationDelta(received, structuredClone(delta))
-    const packedDelta = buildFigPopulationDelta(paged.graph, journal, [screensId], [])
+  loadPage(paged, 0, (delta) => {
+    applyFigPopulationDelta(received, structuredClone(delta()))
+    const packedDelta = delta([])
     expect(packedDelta.created).toEqual([])
     applyFigPopulationDelta(packed, structuredClone(packedDelta))
   })
@@ -117,13 +119,7 @@ test('a later page keeps what was edited since, whoever reads it', async () => {
   // Its own new layers take no id that a file could hold.
   expect(add(recovered, 'RECTANGLE', 'New').id).not.toMatch(/^0:/)
 
-  journalOf(paged, 1, (journal) => {
-    const pageIds = paged.graph.getPages().map(({ id }) => id)
-    applyFigPopulationDelta(
-      received,
-      structuredClone(buildFigPopulationDelta(paged.graph, journal, pageIds))
-    )
-  })
+  loadPage(paged, 1, (delta) => applyFigPopulationDelta(received, structuredClone(delta())))
   expect(idsOn(recovered, kitId)).toEqual(idsOn(paged.graph, kitId))
   expectKept(received, chip)
   expect(received.instanceIndex.get(chip.id)?.size).toBe(3)
