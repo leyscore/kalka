@@ -1,55 +1,47 @@
 <script setup lang="ts">
-import { computed, type HTMLAttributes } from 'vue'
+import { computed } from 'vue'
 
-import { useSlotClasses } from '@/components/ui/styles'
-import {
-  appButton,
-  type AppButtonColor,
-  type AppButtonShape,
-  type AppButtonSize,
-  type AppButtonVariant
-} from '@/theme/button/button'
+import { useSlotClasses, type Restyled } from '@/components/ui/styles'
+import { appButton, type ButtonLook, type ButtonTheme } from '@/theme/button/button'
 import { motionStyles } from '@/theme/motion/styles'
 
+/** A button with words, and room for an icon on either side of them. */
 const {
-  color = 'neutral',
   disabled = false,
   loading = false,
-  shape = 'rounded',
-  size = 'sm',
   type = 'button',
-  variant = 'ghost',
   class: className,
-  ui
-} = defineProps<{
-  color?: AppButtonColor
-  variant?: AppButtonVariant
-  size?: AppButtonSize
-  shape?: AppButtonShape
-  disabled?: boolean
-  /** Shows a spinner in place of the leading icon and blocks presses until the work ends. */
-  loading?: boolean
-  type?: 'button' | 'submit' | 'reset'
-  class?: HTMLAttributes['class']
-  ui?: { base?: string; icon?: string }
-}>()
+  color,
+  shape,
+  size,
+  ui,
+  variant
+} = defineProps<
+  ButtonLook &
+    Restyled<ButtonTheme> & {
+      type?: 'button' | 'submit' | 'reset'
+      /** Shows a spinner in place of the leading icon and blocks presses until the work ends. */
+      loading?: boolean
+      disabled?: boolean
+    }
+>()
 
 const classes = useSlotClasses(
-  () => appButton({ color: color, variant: variant, size: size, shape: shape }),
+  () => appButton({ color, shape, size, variant }),
   () => ui,
   () => ({ slot: 'base', class: className })
 )
-const blocked = computed(() => disabled || loading)
+const blocked = computed(() => loading || disabled)
 </script>
 
 <template>
   <button
-    data-slot="button"
     :type="type"
+    data-slot="button"
+    :class="classes.base"
     :disabled="blocked"
     :aria-disabled="blocked ? 'true' : undefined"
     :aria-busy="loading ? 'true' : undefined"
-    :class="classes.base"
   >
     <span v-if="loading" data-slot="loading-icon" :class="classes.icon">
       <icon-hugeicons-loading-03 :class="motionStyles.spinner" />

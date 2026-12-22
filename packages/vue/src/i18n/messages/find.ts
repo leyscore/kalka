@@ -1,8 +1,6 @@
 import { count, params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const findMessageDefaults = {
+export const find = {
   title: 'Find and replace',
   search: 'Find',
   searchPlaceholder: 'Find…',
@@ -38,5 +36,3 @@ export const findMessageDefaults = {
   layerName: 'Layer name',
   replaced: count({ one: 'Replaced {count} match', many: 'Replaced {count} matches' })
 } as const
-
-export const findMessages = i18n('find', findMessageDefaults)

@@ -23,7 +23,7 @@ const definitions = () => componentPropertyDefinitions(editor.page, scene.button
 async function makeLabelProperty() {
   await editor.select(scene.labelId)
   const typography = propertySection(editor.page, 'Typography')
-  await typography.getByRole('button', { name: /Apply component property/ }).click()
+  await typography.getByRole('button', { name: /Use a component property/ }).click()
   await editor.page.getByRole('menuitem', { name: /Create property/ }).click()
   await expect(typography.getByRole('button', { name: 'Detach property' })).toBeVisible()
 }

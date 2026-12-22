@@ -1,4 +1,4 @@
-import { CORNER_ROTATE_ZONE, HANDLE_HIT_RADIUS, LAYER_HIT_PAD } from '@kalka/core/constants'
+import { LAYER_HIT_PAD } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 import {
   createSceneGeometry,
@@ -12,6 +12,11 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { rotateCursor } from '#vue/shared/input/cursors'
 import type { CornerPosition, HandlePosition } from '#vue/shared/input/types'
+
+/** How far from a handle's middle, in screen pixels, the pointer still takes it. */
+export const HANDLE_REACH = 6
+/** How far from a corner, beyond its handle, a drag rotates. */
+export const ROTATE_REACH = 16
 
 /** A pointer position: on the canvas element in pixels, and in the document's coordinates. */
 export interface PointerCoords {
@@ -106,7 +111,7 @@ export function resizeHandleAt(
   zoom: number
 ): { handle: HandlePosition; rotation: number } | null {
   const points = geometry.handles(node, selectionHandleRect(node))
-  const radius = HANDLE_HIT_RADIUS / zoom
+  const radius = HANDLE_REACH / zoom
   const handle = HANDLES.find((position) => isWithin(points[position], cx, cy, radius))
   if (!handle) return null
   return {
@@ -136,7 +141,7 @@ export function hitTestTopRotationHandleByMatrix(
 ): boolean {
   const geometry = createSceneGeometry(graph, preview)
   const { handle } = rotationHandleLayout(node, geometry, zoom)
-  return isWithin(geometry.toWorld(node, handle), cx, cy, HANDLE_HIT_RADIUS / zoom)
+  return isWithin(geometry.toWorld(node, handle), cx, cy, HANDLE_REACH / zoom)
 }
 
 /** The corner a point rotates the layer from: near it, past its resize handle, and outside. */
@@ -159,8 +164,8 @@ export function hitTestCornerRotationByMatrix(
     const distance = Math.hypot(away.x, away.y) * zoom
     const inward = RESIZES_ALONG[position]
     return (
-      distance > HANDLE_HIT_RADIUS &&
-      distance <= CORNER_ROTATE_ZONE &&
+      distance > HANDLE_REACH &&
+      distance <= ROTATE_REACH &&
       away.x * inward.x < 0 &&
       away.y * inward.y < 0
     )

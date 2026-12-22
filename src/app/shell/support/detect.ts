@@ -3,17 +3,20 @@ import type { BaselineBrowser } from './baseline'
 export type BrowserFamily = 'chrome' | 'edge' | 'opera' | 'firefox' | 'safari' | 'unknown'
 export type OperatingSystem = 'macos' | 'ios' | 'windows' | 'linux' | 'android' | 'unknown'
 
-export interface SupportEnvironment {
+/** Versions only the desktop app can read. */
+interface DesktopVersions {
+  readonly osVersion?: string
+  /** The system's web engine, when it reports one. */
+  readonly webviewVersion?: string
+}
+
+export interface SupportEnvironment extends DesktopVersions {
   /** Whether the page runs inside the desktop app or a browser tab. */
   readonly host: 'desktop' | 'browser'
   readonly os: OperatingSystem
-  /** Operating system version, which only the desktop app knows. */
-  readonly osVersion?: string
   readonly browser: BrowserFamily
   /** Major version, with the minor kept for Safari (`16.4`), when the user agent names it. */
   readonly browserVersion?: number
-  /** Version of the system's web engine, when the desktop app reports it. */
-  readonly webviewVersion?: string
   readonly userAgent: string
 }
 
@@ -21,10 +24,8 @@ export interface SupportEnvironment {
 export type NavigatorFacts = Pick<Navigator, 'userAgent' | 'maxTouchPoints'>
 
 /** Facts only the desktop app can supply. */
-export interface DesktopFacts {
+export interface DesktopFacts extends DesktopVersions {
   readonly platform: string
-  readonly osVersion?: string
-  readonly webviewVersion?: string
 }
 
 /** The first system whose pattern the user agent matches; an iPhone's also says "Mac OS X". */

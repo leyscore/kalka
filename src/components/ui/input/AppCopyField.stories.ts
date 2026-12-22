@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 
+import { stage } from '@/components/ui/story'
 import type copyTheme from '@/theme/input/copy-field'
 
 import AppCopyField from './AppCopyField.vue'
@@ -19,11 +20,10 @@ const meta = {
     copyLabel: 'Copy',
     copiedLabel: 'Copied'
   },
-  render: (args) => ({
-    components: { AppCopyField },
-    setup: () => ({ args }),
-    template: '<div class="w-96 bg-panel p-6"><AppCopyField v-bind="args" /></div>'
-  })
+  render: stage(
+    { AppCopyField },
+    '<div class="w-96 bg-panel p-6"><AppCopyField v-bind="args" /></div>'
+  )
 } satisfies Meta<CopyFieldArgs>
 
 export default meta
