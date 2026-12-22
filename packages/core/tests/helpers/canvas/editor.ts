@@ -1,22 +1,19 @@
-import { afterEach } from 'bun:test'
+import { onTestFinished } from 'bun:test'
 
 import { SkiaRenderer } from '@kalka/core/canvas'
 import { initCanvasKit } from '@kalka/core/io'
 
 import { stage, type Drawing } from '../stage'
 
-const open: (() => void)[] = []
-
-/** Frees what a test drew on once it is over, a renderer or a session of one. */
+/**
+ * Frees what a test drew on once it is over, a renderer or a session of one. A renderer measures
+ * text for every editor until its own is closed; left open, it would do so in the files tested
+ * after this one, without their fonts. A hook of this module would only run for the first of the
+ * files that import it.
+ */
 export function closeAfterTest(close: () => void): void {
-  open.push(close)
+  onTestFinished(close)
 }
-
-// A renderer measures text for every editor until its own is closed; left open, it would do so
-// in the files tested after this one, without their fonts.
-afterEach(() => {
-  for (const close of open.splice(0).reverse()) close()
-})
 
 /** A stage that can draw, for what asks the renderer for the shape of a layer. */
 export async function drawnStage(...drawings: Drawing[]) {

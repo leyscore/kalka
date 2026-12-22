@@ -87,7 +87,11 @@ export function populateInstanceChildren(
  * owner's `sourceComponentId` override and record the swap itself; materialized documents
  * already carry the correspondence and only gain the swap.
  */
-function recordNestedSwap(graph: SceneGraph, instance: SceneNode, componentId: string): void {
+export function recordNestedSwap(
+  graph: SceneGraph,
+  instance: SceneNode,
+  componentId: string
+): void {
   const owner = instance.parentId ? findInstanceAncestor(graph, instance.parentId) : undefined
   if (!owner) return
   const existing = getInstanceOverride(

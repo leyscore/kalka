@@ -91,7 +91,12 @@ export function applyResize(
   // A drag kept in a Vue ref would put its proxies in the document, which cannot be copied.
   const d = toRaw(drag)
   const { nodeId, handle, start, before } = d
-  const dragged = calculateResizeRect(handle, before, cx - start.x, cy - start.y, constrain)
+  const dragged = calculateResizeRect(
+    handle,
+    before,
+    { x: cx - start.x, y: cy - start.y },
+    constrain
+  )
   const rect = constrain
     ? dragged
     : snapMovingEdges(d, nodeId, handle, dragged, editor, disableSnapping)

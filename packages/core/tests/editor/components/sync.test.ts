@@ -40,6 +40,22 @@ test('an edit goes through every component drawn with the one edited, and undo t
   }
 })
 
+test('a layer drawn in a component inside another reaches the instances of the outer one', async () => {
+  const { editor, id, layer, place } = stage([
+    component('Card', {}, component('Badge', { width: 40, height: 40 }))
+  ])
+  const { graph } = editor
+  const placed = place('Card', 'Placed')
+  await edited()
+  editor.createShape('RECTANGLE', 0, 0, 10, 10, id('Badge'))
+  await edited()
+  const [copy] = graph.getChildren(placed.id)
+  expect(graph.getChildren(copy.id).map(({ componentId }) => componentId)).toEqual(
+    layer('Badge').childIds
+  )
+  expect(layer('Badge').childIds).toHaveLength(1)
+})
+
 describe('what is laid out after an edit', () => {
   /** A button on one page, an instance of it on another, and a third page with neither. */
   function pages() {
