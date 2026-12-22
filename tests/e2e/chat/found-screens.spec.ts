@@ -38,7 +38,7 @@ async function askWithPictures(page: Page): Promise<void> {
 }
 
 const answers = (page: Page) =>
-  page.evaluate(() => (window as unknown as { answers: Promise<{ answer: string }[]> }).answers)
+  page.evaluate(() => Reflect.get(window, 'answers') as Promise<{ answer: string }[]>)
 
 test('screens the agent found are picked in large, over the canvas', async ({
   configuredChat: chat
@@ -57,9 +57,9 @@ test('screens the agent found are picked in large, over the canvas', async ({
   // Back in the chat, what was picked is kept.
   await board.getByRole('button', { name: 'See in the chat' }).click()
   await expect(board).toHaveCount(0)
-  await expect(page.locator('[data-test-id="agent-question-image"][data-state="on"]')).toHaveCount(
-    2
-  )
+  await expect(
+    page.getByTestId('agent-question-image').and(page.locator('[data-state="on"]'))
+  ).toHaveCount(2)
   await page.getByRole('button', { name: 'See in large' }).click()
 
   await use.click()
