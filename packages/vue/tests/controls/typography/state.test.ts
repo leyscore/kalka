@@ -5,7 +5,7 @@ import { createApp, effectScope, shallowReactive, watch } from 'vue'
 import { createDefaultEditorState, createEditor } from '@kalka/core/editor'
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { createTypographyState } from '#vue/controls/typography/actions'
+import { createTypographyState } from '#vue/controls/typography/state'
 import { EDITOR_KEY } from '#vue/editor/context'
 
 describe('typography panel state', () => {

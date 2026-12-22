@@ -10,7 +10,7 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-import type { JSXProp, JSXValue } from './value'
+import type { JSXFields, JSXProp, JSXValue } from './value'
 
 /**
  * A layer's prototype interactions as the `interactions` prop renders them back: the layers,
@@ -18,10 +18,8 @@ import type { JSXProp, JSXValue } from './value'
  * fills in. An action whose layer, variable or mode is gone is left out.
  */
 
-type JSXObject = { [key: string]: JSXValue | undefined }
-
-const present = (values: (JSXObject | null)[]) =>
-  values.filter((value): value is JSXObject => value !== null)
+const present = (values: (JSXFields | null)[]) =>
+  values.filter((value): value is JSXFields => value !== null)
 
 const DIRECTIONAL = new Set(['MOVE_IN', 'MOVE_OUT', 'PUSH', 'SLIDE_IN', 'SLIDE_OUT'])
 
@@ -36,7 +34,7 @@ function easingValue(easing: PrototypeEasing, defaultType: string): JSXValue | u
   return easing.type === defaultType ? undefined : easing.type
 }
 
-function transitionValue(transition: PrototypeTransition): JSXObject {
+function transitionValue(transition: PrototypeTransition): JSXFields {
   const base = createPrototypeTransition(transition.type)
   return {
     type: transition.type,
@@ -77,7 +75,7 @@ class InteractionWriter {
 
   // One branch per action type, as the union lists them.
   // eslint-disable-next-line complexity
-  action(action: PrototypeAction): JSXObject | null {
+  action(action: PrototypeAction): JSXFields | null {
     switch (action.type) {
       case 'BACK':
         return { back: true }
@@ -132,11 +130,11 @@ class InteractionWriter {
     }
   }
 
-  actions(actions: readonly PrototypeAction[]): JSXObject[] {
+  actions(actions: readonly PrototypeAction[]): JSXFields[] {
     return present(actions.map((action) => this.action(action)))
   }
 
-  interaction(reaction: PrototypeReaction): JSXObject | null {
+  interaction(reaction: PrototypeReaction): JSXFields | null {
     const actions = this.actions(reaction.actions)
     if (actions.length === 0) return null
     const { trigger } = reaction
@@ -150,10 +148,10 @@ class InteractionWriter {
   }
 }
 
-/** The `interactions` prop of a layer with interactions. */
-export function collectInteractionProps(node: SceneNode, graph: SceneGraph, props: JSXProp[]) {
-  if (node.reactions.length === 0) return
+/** The `interactions` prop of a layer that has any it can still carry out. */
+export function interactionProps(graph: SceneGraph, layer: SceneNode): JSXProp[] {
+  if (layer.reactions.length === 0) return []
   const writer = new InteractionWriter(graph)
-  const interactions = present(node.reactions.map((reaction) => writer.interaction(reaction)))
-  if (interactions.length > 0) props.push(['interactions', interactions])
+  const interactions = present(layer.reactions.map((reaction) => writer.interaction(reaction)))
+  return interactions.length > 0 ? [['interactions', interactions]] : []
 }

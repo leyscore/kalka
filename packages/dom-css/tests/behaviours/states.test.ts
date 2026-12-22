@@ -10,7 +10,7 @@ import {
   type StateRule,
   type StateStyles
 } from '#dom-css/behaviours/states/index'
-import { allElements } from '#dom-css/behaviours/states/layers'
+import { allElements } from '#dom-css/behaviours/states/tree'
 import { compileTailwindCSS } from '#dom-css/import/tailwind'
 import type { DesignElement, DesignNode } from '#dom-css/types'
 import { sortBy } from 'es-toolkit/array'

@@ -1,5 +1,6 @@
-// Design tokens as CSS custom properties: names, namespaces, units, and the stylesheet.
-export { featureConditionCSS, parseFeatureCondition, type FeatureCondition } from './conditions'
+// Variables as design tokens: what they are called in CSS, their units, and their stylesheet.
+export * from './conditions'
+export { defaultModeAttributeName, defaultModeCondition, modeAttribute } from './modes'
 export {
   collectionVariables,
   cssNameCodeSyntax,
@@ -10,18 +11,7 @@ export {
   variableCSSNames,
   variableNamespace
 } from './names'
-export {
-  buildTokenStylesheet,
-  defaultModeAttributeName,
-  defaultModeCondition,
-  loadTokenValidator,
-  modeAttribute,
-  tokenStylesheet,
-  type TokenStylesheet,
-  type TokenStylesheetFormat,
-  type TokenStylesheetIssue,
-  type TokenStylesheetOptions
-} from './stylesheet'
 export { DesignTokens } from './references'
+export * from './stylesheet'
 export { createTokenValidator, type TokenValidator } from './validate'
 export { tokenNumberToCSS, variableUnit } from './values'

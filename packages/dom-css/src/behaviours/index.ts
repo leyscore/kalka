@@ -1,11 +1,5 @@
-export { behaviourArgs, type BehaviourArgs, type BooleanArg } from './args'
-export {
-  behaviourControls,
-  booleanOf,
-  type BooleanModel,
-  type ControlModel,
-  type StatesModel
-} from './controls'
+export * from './args'
+export * from './controls'
 export { BUTTON_RESET, INPUT_RESET } from './reset'
-export { controlRoles, groupOf, type ControlRole } from './roles'
+export * from './roles'
 export * from './states'
