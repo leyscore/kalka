@@ -1,47 +1,48 @@
 import { TreeFragment } from '@lezer/common'
-import { parser } from '@lezer/javascript'
 
-import { projectPreview, type JSXPreviewSnapshot } from './projection'
+import { designJSXParser } from '../source/parser'
+import { readPreview, type JSXPreviewSnapshot } from './preview'
 
-export type { JSXPreviewNode, JSXPreviewPending, JSXPreviewSnapshot } from './projection'
+export type { JSXPreviewNode, JSXPreviewPending, JSXPreviewSnapshot } from './preview'
 
-const jsxParser = parser.configure({ dialect: 'jsx', top: 'SingleExpression' })
-const MAX_PREVIEW_SOURCE_LENGTH = 128_000
+/** The longest source, in UTF-16 units, that is worth previewing on every chunk. */
+const MAX_LENGTH = 128_000
+
+/** Previews one design JSX string as it arrives. */
+export interface StreamingJSXParser {
+  /**
+   * Adds source and returns what can be drawn so far. Each call reads the whole source again, so
+   * pass chunks as they are painted rather than token by token.
+   */
+  append(chunk: string): JSXPreviewSnapshot
+  /** Forgets the source, to preview another string. */
+  reset(): void
+}
 
 /**
- * Append-only, non-executing Design JSX preview parser. Own one instance per tool call.
- * Snapshots contain fresh data; later appends never mutate an earlier preview.
- * This is not final JSX validation: unsupported expressions are deliberately deferred.
- * Call append on coalesced chunks, not once per token, to bound projection work.
+ * Starts previewing a design JSX string while it is still being written. Nothing in it runs:
+ * elements whose props are plain data are shown, and the rest is listed as pending. Snapshots
+ * share nothing, so one that is kept does not change.
  */
-export function createStreamingJSXParser() {
+export function createStreamingJSXParser(): StreamingJSXParser {
   let source = ''
-  let fragments: readonly TreeFragment[] = []
-
-  function append(chunk: string): JSXPreviewSnapshot {
-    if (source.length + chunk.length > MAX_PREVIEW_SOURCE_LENGTH) {
-      throw new RangeError('JSX preview source limit exceeded')
+  let parsed: readonly TreeFragment[] = []
+  return {
+    append(chunk) {
+      const from = source.length
+      const longer = source + chunk
+      if (longer.length > MAX_LENGTH) throw new RangeError('JSX preview source limit exceeded')
+      const added = { fromA: from, toA: from, fromB: from, toB: longer.length }
+      const tree = designJSXParser.parse(longer, TreeFragment.applyChanges(parsed, [added]))
+      const snapshot = readPreview(tree.topNode, longer)
+      // Kept last, so a source over a limit leaves the parser as it was.
+      source = longer
+      parsed = TreeFragment.addTree(tree)
+      return snapshot
+    },
+    reset() {
+      source = ''
+      parsed = []
     }
-    const next = source + chunk
-    const changed = TreeFragment.applyChanges(fragments, [
-      {
-        fromA: source.length,
-        toA: source.length,
-        fromB: source.length,
-        toB: next.length
-      }
-    ])
-    const tree = jsxParser.parse(next, changed)
-    const snapshot = projectPreview(tree.topNode, next)
-    source = next
-    fragments = TreeFragment.addTree(tree)
-    return snapshot
   }
-
-  function reset(): void {
-    source = ''
-    fragments = []
-  }
-
-  return { append, reset }
 }

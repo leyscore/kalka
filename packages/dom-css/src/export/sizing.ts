@@ -13,20 +13,37 @@ import type { DesignStyleDeclaration } from '../types'
  * should lay it out, and what its children take over from it.
  */
 
-function children(graph: SceneGraph, node: SceneNode): SceneNode[] {
-  return node.childIds
-    .map((id) => graph.getNode(id))
-    .filter((child): child is SceneNode => child !== undefined)
-}
-
 function inFlow(graph: SceneGraph, node: SceneNode): SceneNode[] {
-  return children(graph, node).filter(
-    (child) => child.visible && child.layoutPositioning !== 'ABSOLUTE'
-  )
+  return graph
+    .getChildren(node.id)
+    .filter((child) => child.visible && child.layoutPositioning !== 'ABSOLUTE')
 }
 
 function isStack(node: SceneNode): boolean {
   return node.layoutMode === 'HORIZONTAL' || node.layoutMode === 'VERTICAL'
+}
+
+/**
+ * A frame that hugs, fixed at the size the tool its file comes from worked out for it. An axis the
+ * file says nothing about still hugs.
+ */
+export function asSavedSizes(node: SceneNode): SceneNode {
+  const { derivedLayout: saved } = node
+  if (!saved || !isStack(node)) return node
+  const fixed = { ...node }
+  const [along, across] =
+    node.layoutMode === 'HORIZONTAL'
+      ? (['width', 'height'] as const)
+      : (['height', 'width'] as const)
+  if (node.primaryAxisSizing === 'HUG' && saved[along] !== undefined) {
+    fixed.primaryAxisSizing = 'FIXED'
+    fixed[along] = saved[along]
+  }
+  if (node.counterAxisSizing === 'HUG' && saved[across] !== undefined) {
+    fixed.counterAxisSizing = 'FIXED'
+    fixed[across] = saved[across]
+  }
+  return fixed
 }
 
 /**

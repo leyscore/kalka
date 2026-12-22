@@ -1,24 +1,28 @@
 import type { LanguageModel } from 'ai'
 
+import type { AIProviderID } from '@kalka/core/constants'
+
 import { modelProviderAdapter } from '@/app/ai/providers/registry'
 import type { ModelConfig } from '@/app/ai/providers/types'
-import type { FetchFunction } from '@/app/http/types'
 import { isTauri } from '@/app/tauri/env'
 import { createTauriFetch } from '@/app/tauri/http'
 
 export type { ModelConfig } from '@/app/ai/providers/types'
 
-export function resolveLanguageModelID(
-  config: Pick<ModelConfig, 'providerID' | 'modelID' | 'customModelID'>
-): string {
-  if (
-    config.providerID === 'openrouter' ||
-    config.providerID === 'openai-compatible' ||
-    config.providerID === 'anthropic-compatible'
-  ) {
-    return config.customModelID.trim() || config.modelID
-  }
-  return config.modelID
+/** The providers whose model you may type yourself rather than pick from a list. */
+const TYPED_MODEL_PROVIDERS: ReadonlySet<AIProviderID> = new Set([
+  'openrouter',
+  'openai-compatible',
+  'anthropic-compatible'
+])
+
+export function resolveLanguageModelID({
+  providerID,
+  modelID,
+  customModelID
+}: Pick<ModelConfig, 'providerID' | 'modelID' | 'customModelID'>): string {
+  const typed = TYPED_MODEL_PROVIDERS.has(providerID) && customModelID.trim()
+  return typed || modelID
 }
 
 /**
@@ -29,12 +33,9 @@ const MODEL_IDLE_TIMEOUT_MS = 300_000
 
 // Replies stream through the desktop bridge as the model writes them, with no limit on their
 // total length; only a server that stops answering ends one.
-const streamingDesktopFetch = createTauriFetch({ stream: true, timeoutMs: MODEL_IDLE_TIMEOUT_MS })
-
-function desktopFetch(): FetchFunction | undefined {
-  return isTauri() ? streamingDesktopFetch : undefined
-}
+const desktopFetch = createTauriFetch({ stream: true, timeoutMs: MODEL_IDLE_TIMEOUT_MS })
 
 export function createLanguageModel(config: ModelConfig): LanguageModel {
-  return modelProviderAdapter(config.providerID).create(config, { fetch: desktopFetch() })
+  const fetch = isTauri() ? desktopFetch : undefined
+  return modelProviderAdapter(config.providerID).create(config, { fetch })
 }
