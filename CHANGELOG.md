@@ -37,6 +37,7 @@
 
 ### Fixed
 
+- An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
 - The welcome works with the keyboard alone: Tab goes round its controls instead of stopping at Continue, and no longer wanders into the illustration on the last screen. Long answers show whole.
 - HTML an agent writes looks on the canvas as it does in a browser in many more cases: colors, borders and sizes set with CSS variables, check marks, lines and dots drawn with `::before` and `::after`, the most specific rule winning over a later one, `width: 100%` inside a padded box, and boxes whose width leaves padding out.
 - The first text written in a font is measured in that font, so a title no longer wraps or sits off center the first time.

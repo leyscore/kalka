@@ -1,12 +1,5 @@
 <script setup lang="ts">
 import { compact } from 'es-toolkit/array'
-import {
-  TooltipContent,
-  TooltipPortal,
-  TooltipProvider,
-  TooltipRoot,
-  TooltipTrigger
-} from 'reka-ui'
 import { computed } from 'vue'
 
 import type { PlacedIssueMarker } from '@kalka/core/canvas'
@@ -19,6 +12,8 @@ import { isSystemIssue, issueDetail, ruleText } from '@/app/editor/design-check/
 import { sceneLayerIcon } from '@/app/editor/icons/layers'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
 import { issueTooltip } from '@/theme/design-check'
+
+import CanvasBubble from './CanvasBubble.vue'
 
 /**
  * Says what the marker under the pointer stands for. A marker sits on its layer; a pin on the
@@ -35,18 +30,6 @@ const styles = issueTooltip()
 
 /** The tooltip opens into the canvas, away from the edge a pin sits on. */
 const AWAY_FROM = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const
-
-/** The canvas draws its markers itself, so the tooltip hangs on the place of one, not an element. */
-const anchor = computed(() => {
-  if (!marker || !canvas) return null
-  const { x, y, width, height } = marker.rect
-  return {
-    getBoundingClientRect: () => {
-      const origin = canvas.getBoundingClientRect()
-      return new DOMRect(origin.left + x, origin.top + y, width, height)
-    }
-  }
-})
 
 const edge = computed(() => (marker?.direction ? edgeTowards(marker.direction) : null))
 
@@ -78,44 +61,35 @@ function detail(issue: DesignIssue): string {
 </script>
 
 <template>
-  <TooltipProvider disable-hoverable-content :delay-duration="0">
-    <TooltipRoot :open="marker !== null && summary.listed.length > 0">
-      <TooltipTrigger v-if="anchor" as-child :reference="anchor">
-        <span class="hidden" />
-      </TooltipTrigger>
-      <TooltipPortal>
-        <TooltipContent
-          data-test-id="issue-marker-tooltip"
-          align="start"
-          :side="edge ? AWAY_FROM[edge] : 'right'"
-          :side-offset="8"
-          :collision-padding="8"
-          :class="styles.content()"
-        >
-          <div :class="styles.header()">
-            <component
-              :is="sceneLayerIcon(layer)"
-              v-if="layer"
-              aria-hidden="true"
-              :class="styles.headerIcon()"
-            />
-            <span :class="styles.headerText()">{{ heading }}</span>
-          </div>
-          <div v-for="issue in summary.listed" :key="issue.id" :class="styles.item()">
-            <SeverityIcon :severity="issue.severity" :class="styles.itemIcon()" />
-            <div :class="styles.itemBody()">
-              <div :class="styles.itemTitle()">
-                {{ ruleText(issue.ruleId, messages, isSystemIssue(issue)).title }}
-              </div>
-              <div v-if="detail(issue)" :class="styles.itemDetail()">{{ detail(issue) }}</div>
-            </div>
-          </div>
-          <div v-if="summary.more > 0" :class="styles.more()">
-            {{ messages.markerMore({ count: summary.more }) }}
-          </div>
-          <div :class="styles.hint()">{{ edge ? messages.edgeHint : messages.markerHint }}</div>
-        </TooltipContent>
-      </TooltipPortal>
-    </TooltipRoot>
-  </TooltipProvider>
+  <CanvasBubble
+    data-test-id="issue-marker-tooltip"
+    :open="summary.listed.length > 0"
+    :canvas="canvas"
+    :place="marker?.rect"
+    :side="edge ? AWAY_FROM[edge] : 'right'"
+    :surface="styles.content()"
+  >
+    <div :class="styles.header()">
+      <component
+        :is="sceneLayerIcon(layer)"
+        v-if="layer"
+        aria-hidden="true"
+        :class="styles.headerIcon()"
+      />
+      <span :class="styles.headerText()">{{ heading }}</span>
+    </div>
+    <div v-for="issue in summary.listed" :key="issue.id" :class="styles.item()">
+      <SeverityIcon :severity="issue.severity" :class="styles.itemIcon()" />
+      <div :class="styles.itemBody()">
+        <div :class="styles.itemTitle()">
+          {{ ruleText(issue.ruleId, messages, isSystemIssue(issue)).title }}
+        </div>
+        <div v-if="detail(issue)" :class="styles.itemDetail()">{{ detail(issue) }}</div>
+      </div>
+    </div>
+    <div v-if="summary.more > 0" :class="styles.more()">
+      {{ messages.markerMore({ count: summary.more }) }}
+    </div>
+    <div :class="styles.hint()">{{ edge ? messages.edgeHint : messages.markerHint }}</div>
+  </CanvasBubble>
 </template>

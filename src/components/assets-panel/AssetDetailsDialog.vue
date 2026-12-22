@@ -7,6 +7,7 @@ import { useI18n } from '@kalka/vue'
 import type { Asset } from '@/app/editor/assets/catalog'
 import { layerIcon } from '@/app/editor/icons/layers'
 import { openExternalLink } from '@/app/shell/ui'
+import AssetFact from '@/components/assets-panel/AssetFact.vue'
 import AssetPreview from '@/components/assets-panel/AssetPreview.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogRoot, useDialogUI } from '@/components/ui/dialog'
@@ -65,20 +66,17 @@ const kind = computed(() =>
       </div>
 
       <div :class="classes.facts">
-        <section v-if="asset.description" class="mb-4">
-          <h3 :class="classes.heading">{{ panels.description }}</h3>
+        <AssetFact v-if="asset.description" :heading="panels.description" class="mb-4">
           <p data-test-id="asset-details-description" :class="classes.description">
             {{ asset.description }}
           </p>
-        </section>
-        <section v-if="asset.libraryKey" class="mb-4">
-          <h3 :class="classes.heading">{{ panels.assetLibraryBadge }}</h3>
+        </AssetFact>
+        <AssetFact v-if="asset.libraryKey" :heading="panels.assetLibraryBadge" class="mb-4">
           <p data-test-id="asset-details-library" :class="classes.libraryKey">
             {{ asset.libraryKey }}
           </p>
-        </section>
-        <section v-if="own?.docsURL" class="mb-4">
-          <h3 :class="classes.heading">{{ panels.documentation }}</h3>
+        </AssetFact>
+        <AssetFact v-if="own?.docsURL" :heading="panels.documentation" class="mb-4">
           <AppButton
             color="primary"
             variant="link"
@@ -90,9 +88,8 @@ const kind = computed(() =>
             <icon-hugeicons-book-open-01 class="size-3" />
             {{ panels.openDocs }}
           </AppButton>
-        </section>
-        <section v-if="own?.variants.properties.length">
-          <h3 :class="classes.heading">{{ panels.properties }}</h3>
+        </AssetFact>
+        <AssetFact v-if="own?.variants.properties.length" :heading="panels.properties">
           <div :class="classes.properties">
             <div
               v-for="{ name, values } in own.variants.properties"
@@ -104,7 +101,7 @@ const kind = computed(() =>
               <div :class="classes.propertyValues">{{ values.join(', ') }}</div>
             </div>
           </div>
-        </section>
+        </AssetFact>
       </div>
     </div>
   </AppDialogRoot>

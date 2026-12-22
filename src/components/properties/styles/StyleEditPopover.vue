@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { PopoverAnchor, PopoverClose, PopoverContent, PopoverPortal, PopoverRoot } from 'reka-ui'
+import { PopoverClose } from 'reka-ui'
 import { computed, type Component } from 'vue'
 
 import type { SceneNode, SharedStyleType } from '@kalka/scene-graph'
 import { useI18n, useRetainedPopup } from '@kalka/vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 
 import ColorStyleEditor from './ColorStyleEditor.vue'
@@ -44,31 +45,32 @@ const styles = usePopoverUI({
 </script>
 
 <template>
-  <PopoverRoot v-model:open="open">
-    <PopoverAnchor as-child>
+  <AppPopover
+    v-model:open="open"
+    side="left"
+    align="start"
+    :present="portalActive && definition !== null"
+    :surface="styles.content"
+    :aria-label="editing.title"
+    @focus-outside.prevent
+  >
+    <template #anchor>
       <slot />
-    </PopoverAnchor>
-    <PopoverPortal v-if="portalActive && definition">
-      <PopoverContent
-        side="left"
-        align="start"
-        :side-offset="8"
-        :aria-label="editing.title"
-        :class="styles.content"
-        @focus-outside.prevent
-      >
-        <div :class="styles.header">
-          <h3 class="truncate text-xs font-semibold text-surface">{{ editing.title }}</h3>
-          <PopoverClose as-child>
-            <AppButton :aria-label="common.close" class="ml-auto">
-              <icon-hugeicons-x class="size-3.5" />
-            </AppButton>
-          </PopoverClose>
-        </div>
-        <div :class="styles.body">
-          <component :is="editing.editor" v-if="editing.editor" :definition="definition" />
-        </div>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+    </template>
+    <div :class="styles.header">
+      <h3 class="truncate text-xs font-semibold text-surface">{{ editing.title }}</h3>
+      <PopoverClose as-child>
+        <AppButton :aria-label="common.close" class="ml-auto">
+          <icon-hugeicons-x class="size-3.5" />
+        </AppButton>
+      </PopoverClose>
+    </div>
+    <div :class="styles.body">
+      <component
+        :is="editing.editor"
+        v-if="editing.editor && definition"
+        :definition="definition"
+      />
+    </div>
+  </AppPopover>
 </template>
