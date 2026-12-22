@@ -117,7 +117,11 @@ const { menu: menuMessages } = useI18n()
                 <IconChevronRight class="size-3 text-muted" />
               </DropdownMenuSubTrigger>
               <DropdownMenuPortal>
-                <DropdownMenuSubContent :side-offset="4" :class="mainMenuCls.content">
+                <DropdownMenuSubContent
+                  :side-offset="4"
+                  :collision-padding="8"
+                  :class="mainMenuCls.content"
+                >
                   <template v-for="(item, i) in menu.items" :key="i">
                     <DropdownMenuSeparator
                       v-if="isMenuSeparator(item)"
@@ -129,7 +133,11 @@ const { menu: menuMessages } = useI18n()
                         <IconChevronRight class="size-3 text-muted" />
                       </DropdownMenuSubTrigger>
                       <DropdownMenuPortal>
-                        <DropdownMenuSubContent :side-offset="4" :class="subMenuCls.content">
+                        <DropdownMenuSubContent
+                          :side-offset="4"
+                          :collision-padding="8"
+                          :class="subMenuCls.content"
+                        >
                           <template v-for="(sub, j) in menuSubItems(item)" :key="j">
                             <DropdownMenuSeparator
                               v-if="isMenuSeparator(sub)"

@@ -36,7 +36,7 @@ const groups = computed(() =>
 )
 const displayValue = computed(() => selectedPreset.value?.name ?? panels.value.framePresetCustom)
 const selectUI = {
-  content: 'max-h-80',
+  content: 'max-h-[min(20rem,var(--reka-popper-available-height))]',
   viewport: 'max-h-80'
 }
 </script>

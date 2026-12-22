@@ -1,7 +1,7 @@
 import { tv } from 'tailwind-variants'
 
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingFit, floatingSurface } from '@/theme/overlay'
 
 /** The toolbar's avatar stack controls: your menu, collaborators to follow, and everyone. */
 export const presenceAvatars = tv({
@@ -13,7 +13,7 @@ export const presenceAvatars = tv({
     live: 'absolute -top-0.5 -right-0.5 size-2 rounded-full border border-panel bg-[var(--color-success-bg)]',
     overflow:
       'relative flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-panel bg-hover text-[10px] font-semibold text-surface outline-none focus-visible:ring-2 focus-visible:ring-panel-focus',
-    card: ['z-50 w-60 p-2', floatingSurface, motionStyles.floating],
+    card: ['z-50 w-60 p-2', floatingSurface, floatingFit, motionStyles.floating],
     leave: 'mt-2 w-full'
   }
 })
