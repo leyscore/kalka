@@ -42,9 +42,13 @@ export function createTypographyActions({
     if (node.value) editor.updateNodeWithUndo(node.value.id, changes(node.value), label)
   }
 
+  /** The last choice of each kind for each layer, while its face is on its way. */
+  const chosen = new Map<string, symbol>()
+
   /**
    * Loads a face before the layer takes it: a layer naming a face still on its way would read as
    * a missing font for that moment. The selection may move meanwhile; the layer stays the same.
+   * The last choice wins: a face that comes after a newer one was chosen is not taken.
    */
   async function changeFace(
     label: string,
@@ -53,7 +57,12 @@ export function createTypographyActions({
   ) {
     const layer = node.value
     if (!layer) return
+    const choice = Symbol(label)
+    const place = `${label} ${layer.id}`
+    chosen.set(place, choice)
     await loadFace(...face(layer))
+    if (chosen.get(place) !== choice) return
+    chosen.delete(place)
     if (editor.graph.getNode(layer.id)) editor.updateNodeWithUndo(layer.id, changes, label)
   }
 
