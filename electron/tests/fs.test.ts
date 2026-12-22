@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-import { watchFileChanges, type FileChange } from '../src/handlers/file-watch'
+import { watchFileChanges, watchFolderChanges, type FileChange } from '../src/handlers/file-watch'
 
 const folders: string[] = []
 const stops: (() => void)[] = []
@@ -81,5 +81,28 @@ describe('watching a document file', () => {
     rmSync(file)
     await until(() => events.length > 0)
     expect(events.at(-1)).toBe('remove')
+  })
+})
+
+describe('watching a Kalka folder', () => {
+  test('reports changes inside its folders once they settle, but not hidden ones', async () => {
+    const dir = folder()
+    mkdirSync(join(dir, 'pages'))
+    mkdirSync(join(dir, '.git'))
+    writeFileSync(join(dir, 'pages', 'home.html'), 'one')
+    const events: FileChange[] = []
+    stops.push(watchFolderChanges(dir, 100, (change) => events.push(change)))
+    await sleep(400)
+    events.length = 0
+
+    writeFileSync(join(dir, '.git', 'index'), 'staged')
+    await sleep(300)
+    expect(events).toEqual([])
+
+    for (const name of ['home', 'about', 'team'])
+      writeFileSync(join(dir, 'pages', `${name}.html`), 'two')
+    await until(() => events.length > 0)
+    await sleep(200)
+    expect(events).toEqual(['modify'])
   })
 })

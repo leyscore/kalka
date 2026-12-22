@@ -1,191 +1,93 @@
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  setDefaultTimeout,
-  test
-} from 'bun:test'
-import { mkdtemp, writeFile } from 'node:fs/promises'
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import { CLI_ENTRY } from '#cli-tests/helpers/paths'
-import * as v from 'valibot'
+import { runApp, TARGET } from '#cli-tests/helpers/app'
+import { openTerminal } from '#cli-tests/helpers/terminal'
 
 setDefaultTimeout(60_000)
 
-const TOKEN = 'cli-app-test-token'
-const TARGET = {
-  documentId: 'doc-2',
-  documentName: 'Landing',
-  pageId: '0:1',
-  pageName: 'Page 1'
+const { app, env } = runApp()
+const kalka = openTerminal({ env })
+
+/** What the app is asked by a command. */
+async function asks(...args: string[]) {
+  app.asked = []
+  await kalka.print(args)
+  return app.asked
 }
 
-const RequestJSON = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({ command: v.string(), args: v.record(v.string(), v.unknown()) })
-)
+describe('kalka documents', () => {
+  const doc = ['--document-id', 'doc-2']
 
-type Request = v.InferOutput<typeof RequestJSON>
-
-const requests: Request[] = []
-const responses = new Map<string, unknown>()
-let server: Server
-let discoveryPath: string
-
-beforeAll(async () => {
-  server = createServer((request, response) => {
-    let body = ''
-    request.on('data', (chunk: Buffer) => {
-      body += chunk.toString()
+  test('opens a file by its absolute path, and says which document answers', async () => {
+    expect(await kalka.json(['documents', 'open', 'designs/landing.fig'])).toEqual({
+      result: {},
+      target: TARGET
     })
-    request.on('end', () => {
-      const parsed = v.parse(RequestJSON, body)
-      requests.push(parsed)
-      response.writeHead(200, { 'Content-Type': 'application/json' })
-      response.end(
-        JSON.stringify({ ok: true, result: responses.get(parsed.command) ?? {}, target: TARGET })
-      )
-    })
+    expect(app.asked).toEqual([
+      { command: 'open_file', args: { path: kalka.path('designs/landing.fig') } }
+    ])
   })
-  await new Promise<void>((done) => {
-    server.listen(0, '127.0.0.1', done)
+
+  test('saves, closes and activates the document it is given', async () => {
+    const document_id = 'doc-2'
+    expect(await asks('documents', 'save', ...doc, '--path', 'out.fig')).toEqual([
+      { command: 'save_file', args: { document_id, path: kalka.path('out.fig') } }
+    ])
+    expect(await asks('documents', 'close', ...doc, '--discard')).toEqual([
+      { command: 'close_file', args: { document_id, unsaved: 'discard' } }
+    ])
+    expect(await asks('documents', 'activate', 'doc-2', '--page-id', '0:1')).toEqual([
+      { command: 'activate_document', args: { document_id, page_id: '0:1' } }
+    ])
   })
-  const dir = await mkdtemp(join(tmpdir(), 'kalka-cli-app-'))
-  discoveryPath = join(dir, 'discovery.json')
-  await writeFile(
-    discoveryPath,
-    JSON.stringify({
-      pid: process.pid,
-      socketPath: join(dir, 'missing.sock'),
-      httpPort: (server.address() as AddressInfo).port,
-      authRequired: true,
-      authToken: TOKEN,
-      version: '0.0.0-test',
-      startedAt: new Date().toISOString()
-    })
+
+  test('closes with its changes saved or discarded, not both', async () => {
+    expect(await asks('documents', 'close', '--save', '--path', 'draft.fig')).toEqual([
+      { command: 'close_file', args: { unsaved: 'save', path: kalka.path('draft.fig') } }
+    ])
+    await kalka.refusal(['documents', 'close', '--save', '--discard'])
+  })
+})
+
+test('kalka undo says what it undid', async () => {
+  app.answers.undo = { applied: true, label: 'Agent: set_opacity' }
+  expect(await kalka.print(['undo', '--document-id', 'doc-2'])).toContain(
+    'Undid: Agent: set_opacity'
   )
+  expect(app.asked).toEqual([{ command: 'undo', args: { document_id: 'doc-2' } }])
 })
 
-afterAll(() => {
-  server.close()
-})
-
-beforeEach(() => {
-  requests.length = 0
-  responses.clear()
-})
-
-async function cli(args: string[]) {
-  const proc = Bun.spawn([process.execPath, CLI_ENTRY, ...args], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env: { ...process.env, KALKA_MCP_DISCOVERY_PATH: discoveryPath }
-  })
-  const [stdout, stderr] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text()
-  ])
-  return { stdout: stdout.trim(), stderr: stderr.trim(), exitCode: await proc.exited }
-}
-
-describe('documents CLI', () => {
-  test('opens files by absolute path and reports the target document', async () => {
-    const opened = await cli(['documents', 'open', 'designs/landing.fig', '--json'])
-    expect(opened.exitCode).toBe(0)
-    expect(requests).toEqual([
-      { command: 'open_file', args: { path: resolve('designs/landing.fig') } }
-    ])
-    expect(JSON.parse(opened.stdout)).toEqual({ result: {}, target: TARGET })
-  })
-
-  test('saves, closes, and activates a targeted document', async () => {
-    await cli(['documents', 'save', '--document-id', 'doc-2', '--path', 'out.fig'])
-    await cli(['documents', 'close', '--document-id', 'doc-2', '--discard'])
-    await cli(['documents', 'activate', 'doc-2', '--page-id', '0:1'])
-    expect(requests).toEqual([
-      { command: 'save_file', args: { document_id: 'doc-2', path: resolve('out.fig') } },
-      { command: 'close_file', args: { document_id: 'doc-2', unsaved: 'discard' } },
-      { command: 'activate_document', args: { document_id: 'doc-2', page_id: '0:1' } }
+describe('kalka settings', () => {
+  test.each([
+    ['editing.snapping.pixelGrid', 'false', { editing: { snapping: { pixelGrid: false } } }],
+    ['appearance.theme', 'light', { appearance: { theme: 'light' } }]
+  ])('sets %s to %s, as JSON or else as text', async (key, value, settings) => {
+    app.answers.update_settings = { settings }
+    expect(await asks('settings', 'set', key, value)).toEqual([
+      { command: 'update_settings', args: { settings } }
     ])
   })
 
-  test('close --save forwards the save choice and an absolute path', async () => {
-    await cli(['documents', 'close', '--save', '--path', 'draft.fig'])
-    expect(requests).toEqual([
-      { command: 'close_file', args: { unsaved: 'save', path: resolve('draft.fig') } }
-    ])
-    const both = await cli(['documents', 'close', '--save', '--discard'])
-    expect(both.exitCode).toBe(1)
-  })
-})
-
-describe('history CLI', () => {
-  test('reports the undone change', async () => {
-    responses.set('undo', { applied: true, label: 'Agent: set_opacity' })
-    const undone = await cli(['undo', '--document-id', 'doc-2'])
-    expect(undone.exitCode).toBe(0)
-    expect(undone.stdout).toContain('Undid: Agent: set_opacity')
-    expect(requests).toEqual([{ command: 'undo', args: { document_id: 'doc-2' } }])
-  })
-})
-
-describe('settings CLI', () => {
-  test('sets a dotted key as a nested patch with a JSON or string value', async () => {
-    responses.set('update_settings', {
-      settings: { appearance: { theme: 'light' }, editing: { snapping: { pixelGrid: false } } }
-    })
-    await cli(['settings', 'set', 'editing.snapping.pixelGrid', 'false'])
-    const theme = await cli(['settings', 'set', 'appearance.theme', 'light'])
-    expect(theme.exitCode).toBe(0)
-    expect(requests).toEqual([
-      {
-        command: 'update_settings',
-        args: { settings: { editing: { snapping: { pixelGrid: false } } } }
-      },
-      { command: 'update_settings', args: { settings: { appearance: { theme: 'light' } } } }
-    ])
+  test('lists what can be set, and to which values', async () => {
+    const follow = { key: 'chat.followAgents', value: true, type: 'boolean', values: [true, false] }
+    const model = { key: 'ai.designModel', value: 'model-a', type: 'choice', values: ['model-a'] }
+    const settings = [follow, { ...model, labels: { 'model-a': 'Sonnet' } }]
+    app.answers.list_settings = { settings }
+    const printed = await kalka.print(['settings', 'list'])
+    expect(printed).toContain('chat.followAgents')
+    expect(printed).toContain('model-a (Sonnet)')
+    expect(app.asked).toEqual([{ command: 'list_settings', args: {} }])
+    expect(await kalka.json(['settings', 'list'])).toHaveLength(2)
   })
 
-  test('lists settable keys with their accepted values', async () => {
-    responses.set('list_settings', {
-      settings: [
-        { key: 'chat.followAgents', value: true, type: 'boolean', values: [true, false] },
-        {
-          key: 'ai.designModel',
-          value: 'model-a',
-          type: 'choice',
-          values: ['model-a'],
-          labels: { 'model-a': 'Sonnet' }
-        }
-      ]
-    })
-    const listed = await cli(['settings', 'list'])
-    expect(listed.exitCode).toBe(0)
-    expect(listed.stdout).toContain('chat.followAgents')
-    expect(listed.stdout).toContain('model-a (Sonnet)')
-    expect(requests).toEqual([{ command: 'list_settings', args: {} }])
-
-    const json = await cli(['settings', 'list', '--json'])
-    expect(JSON.parse(json.stdout)).toHaveLength(2)
-  })
-
-  test('reads one setting by dotted key and rejects unknown keys', async () => {
-    responses.set('get_settings', { settings: { appearance: { theme: 'auto' } } })
-    const theme = await cli(['settings', 'get', 'appearance.theme'])
-    expect(theme.stdout).toBe('auto')
-
-    const inherited = await cli(['settings', 'get', 'appearance.constructor'])
-    expect(inherited.exitCode).toBe(1)
-
-    const missing = await cli(['settings', 'get', 'appearance.font'])
-    expect(missing.exitCode).toBe(1)
-    expect(missing.stderr).toContain('Unknown setting "appearance.font"')
+  test('reads one setting, and refuses a key that is none', async () => {
+    app.answers.get_settings = { settings: { appearance: { theme: 'auto' } } }
+    const get = (key: string) => ['settings', 'get', key]
+    expect(await kalka.print(get('appearance.theme'))).toBe('auto')
+    expect(await kalka.refusal(get('appearance.font'))).toContain(
+      'Unknown setting "appearance.font"'
+    )
+    // Nor is what every object inherits.
+    await kalka.refusal(get('appearance.constructor'))
   })
 })
