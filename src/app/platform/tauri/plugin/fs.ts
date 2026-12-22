@@ -147,7 +147,7 @@ export interface WatchEvent {
 
 export type UnwatchFn = () => void
 
-/** Calls back when the file changes, at most once per `delayMs`. */
+/** Calls back when the file changes, or anything in the folder when `recursive`, at most once per `delayMs`. */
 export async function watch(
   paths: string | string[],
   callback: (event: WatchEvent) => void,
@@ -156,7 +156,8 @@ export async function watch(
   const id = await call<number>(
     'fs.watch',
     Array.isArray(paths) ? paths : [paths],
-    options?.delayMs ?? 0
+    options?.delayMs ?? 0,
+    options?.recursive ?? false
   )
   const stop = native().on(`fs:watch:${id}`, (event) => callback(event as WatchEvent))
   return () => {

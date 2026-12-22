@@ -1,5 +1,6 @@
 import { useIntervalFn } from '@vueuse/core'
 
+import { kalkaFolderChangedOutside } from '@/app/document/io/kalka-folder'
 import type { DocumentPlace } from '@/app/document/io/place'
 import { isTauri } from '@/app/tauri/env'
 
@@ -12,14 +13,18 @@ const DESKTOP_DELAY_MS = 500
 
 type StopWatching = () => void
 
-async function watchPath(path: string, onModified: () => void): Promise<StopWatching> {
+async function watchPath(
+  path: string,
+  onModified: () => void,
+  recursive = false
+): Promise<StopWatching> {
   const { watch } = await import('@tauri-apps/plugin-fs')
   return watch(
     path,
     ({ type }) => {
       if (typeof type === 'object' && 'modify' in type) onModified()
     },
-    { delayMs: DESKTOP_DELAY_MS }
+    { delayMs: DESKTOP_DELAY_MS, recursive }
   )
 }
 
@@ -43,7 +48,7 @@ async function watchHandle(
   return pause
 }
 
-/** Follows the file a document is saved in, for changes other apps make to it. */
+/** Follows the file or the Kalka folder a document is saved in, for changes other apps make to it. */
 export function createPlaceWatcher(onChangedOutside: () => void) {
   let ownWriteAt = 0
   /** Undoes the watch in place. Each watch has its own, so one that starts late knows it is over. */
@@ -56,17 +61,23 @@ export function createPlaceWatcher(onChangedOutside: () => void) {
 
   async function follow(place: DocumentPlace): Promise<void> {
     stop()
-    // A Kalka folder is many files: it is read again when it is opened again.
-    if (place.kind !== 'file') return
-    const { handle, path } = place
+    if (place.kind !== 'file' && place.kind !== 'folder') return
     const watching = { stop: (): void => undefined }
     current = watching
     const changed = () => {
       if (current === watching && Date.now() - ownWriteAt >= OWN_WRITE_MS) onChangedOutside()
     }
+    /** A save of a folder writes many files, over any time: its files tell whose change it is. */
+    const folderChanged = async (path: string) => {
+      const outside = await kalkaFolderChangedOutside(path)
+      if (outside && current === watching) onChangedOutside()
+    }
     let release: StopWatching | null = null
-    if (path && isTauri()) release = await watchPath(path, changed)
-    else if (handle) release = await watchHandle(handle, changed)
+    if (place.kind === 'folder') {
+      if (isTauri())
+        release = await watchPath(place.path, () => void folderChanged(place.path), true)
+    } else if (place.path && isTauri()) release = await watchPath(place.path, changed)
+    else if (place.handle) release = await watchHandle(place.handle, changed)
     if (!release) return
     if (current === watching) watching.stop = release
     else release()

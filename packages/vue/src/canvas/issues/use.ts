@@ -7,20 +7,18 @@ import type { Editor } from '@kalka/core/editor'
 import { getPointerCoords } from '#vue/shared/input/geometry'
 
 export interface CanvasIssueMarkerOptions {
-  /** Marker under a point in canvas-element CSS pixels; `useCanvas()` returns one. */
+  /** The marker at a point of the canvas element, in CSS pixels; `useCanvas()` gives this. */
   hitTest: (screenX: number, screenY: number) => PlacedIssueMarker | null
-  /** Called when the pointer enters, moves between, or leaves markers. */
+  /** The pointer went onto a marker, or off every one. */
   onHover?: (marker: PlacedIssueMarker | null) => void
-  /** Called on a primary click on a marker; the click never reaches selection or tools. */
+  /** A marker was clicked with the main button. */
   onActivate?: (marker: PlacedIssueMarker, event: MouseEvent) => void
 }
 
 /**
- * Makes design issue markers on an overlay canvas hoverable and clickable.
- *
- * Listeners run in the capture phase so a marker click is consumed before canvas input starts a
- * selection, marquee or drag. The hovered marker is cleared when the viewport moves, because the
- * marker layout it refers to is replaced on the next frame.
+ * The pointer on the issue markers drawn over the canvas. It hears of a press before the tools do,
+ * so that a click on a marker selects and draws nothing. When the view moves no marker is hovered:
+ * the next frame places them again.
  */
 export function useCanvasIssueMarkers(
   canvasRef: Readonly<Ref<HTMLCanvasElement | null>>,

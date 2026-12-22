@@ -1,101 +1,69 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToDesignDocument } from '@kalka/dom-css/export'
-import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import { frame, line, size, solid, words } from '#dom-css-tests/drawing'
+import { exported } from '#dom-css-tests/export/exported'
 
-function hugging() {
-  const graph = new SceneGraph()
-  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+import type { SceneNode } from '@kalka/scene-graph'
+
+test('a frame that hugs its content has the height that its file saved only when asked to', () => {
+  const list = frame('List', {
+    ...size(240, 0),
     layoutMode: 'VERTICAL',
-    primaryAxisSizing: 'HUG',
     counterAxisSizing: 'FIXED',
-    width: 240,
-    height: 0,
+    primaryAxisSizing: 'HUG',
     derivedLayout: { width: 240, height: 155 }
   })
-  return { graph, frame }
-}
-
-describe('saved sizes of hugging frames', () => {
-  it('fixes a hugging frame at the size its file saved when asked to', () => {
-    const { graph, frame } = hugging()
-    const [root] = sceneNodeToDesignDocument(graph, frame.id, { derivedSizes: true }).children
-    expect(root?.type === 'element' && root.inlineStyle?.height).toBe('155px')
-  })
-
-  it('leaves the frame to its content in exports', () => {
-    const { graph, frame } = hugging()
-    const [root] = sceneNodeToDesignDocument(graph, frame.id).children
-    expect(root?.type === 'element' && root.inlineStyle?.height).toBeUndefined()
-  })
+  expect(exported(list, { derivedSizes: true }).element.inlineStyle?.height).toBe('155px')
+  expect(exported(list).element.inlineStyle?.height).toBeUndefined()
 })
 
-describe('truncated text', () => {
-  function text(overrides: Partial<SceneNode>) {
-    const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', graph.getPages()[0].id, {
-      text: 'Supporting line text, lorem ipsum dolor',
-      width: 200,
-      height: 40,
-      lineHeight: 20,
-      textAutoResize: 'NONE',
-      textTruncation: 'ENDING',
-      ...overrides
-    })
-    const [root] = sceneNodeToDesignDocument(graph, node.id).children
-    return root?.type === 'element' ? root.inlineStyle : undefined
-  }
+describe('text that does not fit', () => {
+  // Two lines of it fit in its height.
+  const styleOf = (fields: Partial<SceneNode>) =>
+    exported(
+      words('Text', 'Supporting line text, lorem ipsum dolor', {
+        ...size(200, 40),
+        lineHeight: 20,
+        textAutoResize: 'NONE',
+        textTruncation: 'ENDING',
+        ...fields
+      })
+    ).element.inlineStyle
 
-  it('ends one line with an ellipsis', () => {
-    expect(text({ maxLines: 1 })).toMatchObject({
+  test('ends in an ellipsis on its only line', () => {
+    expect(styleOf({ maxLines: 1 })).toMatchObject({
       overflow: 'hidden',
       'white-space': 'nowrap',
       'text-overflow': 'ellipsis'
     })
   })
 
-  it('clamps to its line limit, or to the lines its fixed height holds', () => {
-    expect(text({ maxLines: 3 })?.['-webkit-line-clamp']).toBe('3')
-    expect(text({ maxLines: null })?.['-webkit-line-clamp']).toBe('2')
+  test.each([
+    ['its last line', 3, '3'],
+    ['the last line that fits when it has no limit', null, '2']
+  ])('ends on %s', (_, maxLines, clamp) => {
+    expect(styleOf({ maxLines })?.['-webkit-line-clamp']).toBe(clamp)
   })
 
-  it('leaves text that does not truncate alone', () => {
-    expect(text({ textTruncation: 'DISABLED' })?.overflow).toBeUndefined()
+  test('shows past its box when it is not to be cut', () => {
+    expect(styleOf({ textTruncation: 'DISABLED' })?.overflow).toBeUndefined()
   })
 })
 
-describe('lines and wrapped rows', () => {
-  it('draws a solid line as a centered band as thick as its stroke', () => {
-    const graph = new SceneGraph()
-    const line = graph.createNode('LINE', graph.getPages()[0].id, {
-      width: 300,
-      height: 0,
-      strokes: [
-        {
-          type: 'SOLID',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          weight: 2,
-          align: 'CENTER'
-        }
-      ]
-    })
-    const [root] = sceneNodeToDesignDocument(graph, line.id).children
-    const style = root?.type === 'element' ? root.inlineStyle : undefined
-    expect(style?.['box-shadow']).toBe('0 0 0 1px #000000')
-    expect(style?.outline).toBeUndefined()
-  })
+test('a line is a band as thick as its stroke, around where it is drawn', () => {
+  const strokes = [{ ...line(2, solid(0, 0, 0)), align: 'CENTER' as const }]
+  const rule = { type: 'LINE' as const, fields: { ...size(300, 0), strokes }, children: [] }
+  const style = exported(rule).element.inlineStyle
+  expect(style?.['box-shadow']).toBe('0 0 0 1px #000000')
+  expect(style?.outline).toBeUndefined()
+})
 
-  it('spaces wrapped rows like items when the file leaves their spacing unset', () => {
-    const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
-      layoutMode: 'HORIZONTAL',
-      layoutWrap: 'WRAP',
-      itemSpacing: 20,
-      counterAxisSpacing: Number.NaN
-    })
-    const [root] = sceneNodeToDesignDocument(graph, frame.id).children
-    expect(root?.type === 'element' && root.inlineStyle?.gap).toBe('20px')
+test('wrapped rows are as far apart as items when the file does not say how far', () => {
+  const tags = frame('Tags', {
+    layoutMode: 'HORIZONTAL',
+    layoutWrap: 'WRAP',
+    itemSpacing: 20,
+    counterAxisSpacing: Number.NaN
   })
+  expect(exported(tags).element.inlineStyle?.gap).toBe('20px')
 })

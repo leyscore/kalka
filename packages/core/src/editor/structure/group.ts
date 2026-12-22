@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import { prepareSlotEdits } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
 
 /**
@@ -21,23 +22,34 @@ export function ungroupNode(graph: SceneGraph, containerId: string): string[] | 
   return released
 }
 
-/** Ungroups a group and selects its layers, as one undo step. */
+/**
+ * Ungroups a group and selects its layers, as one undo step. A group that comes from the
+ * component of an instance stays.
+ */
 export function ungroupSelected(ctx: EditorContext, group: SceneNode | undefined) {
-  const parent = group?.parentId ? ctx.graph.getNode(group.parentId) : undefined
-  if (group?.type !== 'GROUP' || !parent) return
+  const { parentId } = group ?? {}
+  if (group?.type !== 'GROUP' || !parentId) return
+  ctx.undo.runBatch('Ungroup', () => {
+    if (prepareSlotEdits(ctx, [parentId])) ungroup(ctx, group, parentId)
+  })
+}
+
+function ungroup(ctx: EditorContext, group: SceneNode, parentId: string) {
+  const parent = ctx.graph.getNode(parentId)
+  if (!parent) return
   const before = new Set(ctx.state.selectedIds)
   const place = parent.childIds.indexOf(group.id)
   const removed = { ...group, childIds: [] }
   const layers = ctx.graph.getChildren(group.id).map(({ id, x, y }) => ({ id, at: { x, y } }))
 
-  const ungroup = () => {
+  const release = () => {
     const released = ungroupNode(ctx.graph, removed.id)
     if (released) ctx.setSelectedIds(new Set(released))
   }
-  ungroup()
+  release()
   ctx.undo.push({
     label: 'Ungroup',
-    forward: ungroup,
+    forward: release,
     inverse: () => {
       ctx.graph.createNode('GROUP', parent.id, removed)
       ctx.graph.insertChildAt(removed.id, parent.id, place)

@@ -1,27 +1,18 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import * as Y from 'yjs'
 
-import { claimRoot, readRoot } from '@/app/collab/shared-tree/fields'
+import { claimRoot, openSharedDocument, readRoot } from '@/app/collab/shared-tree/fields'
 
-function meta(): Y.Map<unknown> {
-  return new Y.Doc().getMap('meta')
-}
-
-describe('collab room root', () => {
-  test('the first claim sets the root and later claims leave it', () => {
-    const claims = meta()
-    expect(readRoot(claims)).toBeUndefined()
-    claimRoot(claims, 'z')
-    claimRoot(claims, 'a')
-    expect(readRoot(claims)).toBe('z')
+test('a room has the document of who shared first, once that can be read', () => {
+  const { meta } = openSharedDocument(new Y.Doc())
+  for (const broken of [undefined, 7, '', ['a']]) {
+    meta.set('root', broken)
+    expect(readRoot(meta)).toBeUndefined()
+  }
+  const roots = ['second', 'first'].map((root) => {
+    claimRoot(meta, root)
+    return readRoot(meta)
   })
-
-  test('a malformed root is ignored and replaced by the next claim', () => {
-    const claims = meta()
-    claims.set('root', 7)
-    expect(readRoot(claims)).toBeUndefined()
-    claimRoot(claims, 'a')
-    expect(readRoot(claims)).toBe('a')
-  })
+  expect(roots).toEqual(['second', 'second'])
 })

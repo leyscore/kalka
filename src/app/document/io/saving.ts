@@ -5,7 +5,11 @@ import { createAutosave } from '@/app/document/autosave'
 import { createDocumentChanges } from '@/app/document/io/changes'
 import { createDocumentContents } from '@/app/document/io/contents'
 import { downloadBlob } from '@/app/document/io/download'
-import { canHoldKalkaFolder, folderName } from '@/app/document/io/kalka-folder'
+import {
+  canHoldKalkaFolder,
+  folderName,
+  kalkaFolderChangedOutside
+} from '@/app/document/io/kalka-folder'
 import { pickSavePlace } from '@/app/document/io/pick'
 import {
   documentNameOf,
@@ -35,6 +39,8 @@ interface SavingOptions {
   editor: Editor
   state: { documentName: string; autosaveEnabled: boolean }
   watcher: ReturnType<typeof createPlaceWatcher>
+  /** Told when an autosave finds that another app changed the place since. */
+  onChangedOutside: () => void
 }
 
 /** A `.fig` keeps Kalka's CSS for Kalka; Figma draws the layers without it. */
@@ -48,7 +54,7 @@ function warnFigmaLosses(graph: Editor['graph']): void {
  * Where the document is saved, and everything that keeps it there: Save, Save As, autosave, and
  * recovery for what no file holds yet.
  */
-export function createDocumentSaving({ editor, state, watcher }: SavingOptions) {
+export function createDocumentSaving({ editor, state, watcher, onChangedOutside }: SavingOptions) {
   const changes = createDocumentChanges(editor)
   const contents = createDocumentContents(editor, state)
   const writeTo = createPlaceWriter({
@@ -60,6 +66,11 @@ export function createDocumentSaving({ editor, state, watcher }: SavingOptions) 
   let source: DocumentSourceIdentity = NO_SOURCE
   /** Whether a save to another place is under way. */
   let moving = false
+  /**
+   * Whether another app changed the place while edits here were unsaved. Only the person may
+   * replace its version then, by saving; an autosave would do it seconds after they were told.
+   */
+  let held = false
 
   const recovery = createDocumentRecovery({
     documentName: () => state.documentName,
@@ -68,15 +79,21 @@ export function createDocumentSaving({ editor, state, watcher }: SavingOptions) 
     isEnabled: () => recoveryEnabled.value,
     isKeptElsewhere: () =>
       isRecoveryKeptElsewhere(state) ||
-      (state.autosaveEnabled && isWritablePlace(place) && !autosave.isFailing()),
+      (state.autosaveEnabled && isWritablePlace(place) && !held && !autosave.isFailing()),
     sourcePath: () => (place.kind === 'file' ? restorableFilePath(place.path) : null)
   })
 
   const autosave = createAutosave({
     revision: changes.revision,
     isDue: () =>
-      state.autosaveEnabled && hasOwnPlace(place) && changes.revision() > changes.savedRevision(),
+      state.autosaveEnabled &&
+      !held &&
+      hasOwnPlace(place) &&
+      changes.revision() > changes.savedRevision(),
     save: async () => {
+      // The watch tells of a change a moment late, or never on some disks.
+      if (place.kind === 'folder' && (await kalkaFolderChangedOutside(place.path)))
+        return onChangedOutside()
       const revision = changes.capture()
       if (await writeTo(place)) await settle(revision)
     },
@@ -92,6 +109,7 @@ export function createDocumentSaving({ editor, state, watcher }: SavingOptions) 
   /** The document as it was at `revision` is safe where it is saved. */
   async function settle(revision: number): Promise<void> {
     changes.markSaved(revision)
+    held = false
     try {
       await recovery.release(revision)
     } catch (error) {
@@ -103,7 +121,14 @@ export function createDocumentSaving({ editor, state, watcher }: SavingOptions) 
   function moveTo(next: DocumentPlace, documentName = state.documentName): void {
     watcher.stop()
     place = next
+    held = false
     state.documentName = documentName
+  }
+
+  /** Leaves another app's version in place until the person saves over it or reloads. */
+  function holdAutosave(): void {
+    held = true
+    recovery.keepNow().catch((error) => console.warn('[Recovery] Snapshot failed:', error))
   }
 
   /** The document, as it is now, is what its place holds: nothing to save, nothing to recover. */
@@ -212,6 +237,7 @@ export function createDocumentSaving({ editor, state, watcher }: SavingOptions) 
     hasWritableSource: () => hasOwnPlace(place),
     hasUnsavedChanges: changes.hasUnsavedChanges,
     markDocumentSaved,
+    holdAutosave,
     setDocumentSource,
     setStorageDocumentSource,
     /** Where the next save goes, with the document still unsaved there. */

@@ -1,102 +1,74 @@
 import { describe, expect, test } from 'bun:test'
-import { readFile } from 'node:fs/promises'
 
 import * as v from 'valibot'
 
 import {
   BASELINE_ECMASCRIPT_LIB,
   BROWSER_BASELINE,
-  SUPPORT_SENTINELS,
   browserslistQueries,
   missingSupportSentinels,
-  viteBuildTarget,
-  type BaselineBrowser
+  SUPPORT_SENTINELS,
+  viteBuildTarget
 } from '@/app/shell/support/baseline'
 
 import { repoPath } from '#tests/helpers/paths'
 
-const BROWSERS = Object.keys(BROWSER_BASELINE) as BaselineBrowser[]
+const Names = v.array(v.string())
 
-const oxlintSettingsSchema = v.object({
-  settings: v.object({ browsers: v.array(v.string()) })
-})
-const tsconfigLibSchema = v.object({
-  compilerOptions: v.object({ lib: v.array(v.string()) })
-})
-const tsconfigTypesSchema = v.object({
-  compilerOptions: v.object({ types: v.array(v.string()) })
-})
-
-/** tsconfigs whose output ships to browsers and must stay on the baseline lib. */
-const BROWSER_TSCONFIGS = [
-  'tsconfig.json',
-  'packages/core/tsconfig.json',
-  'packages/vue/tsconfig.json',
-  'packages/dom-css/tsconfig.json',
-  'packages/fig/tsconfig.json',
-  'packages/pen/tsconfig.json'
-]
-
-async function readJSON<T>(schema: v.GenericSchema<unknown, T>, path: string): Promise<T> {
-  return v.parse(schema, JSON.parse(await readFile(repoPath(path), 'utf8')))
-}
-
-describe('browser baseline', () => {
-  test('derives the Vite build target from the baseline', () => {
-    expect(viteBuildTarget()).toEqual([
-      'chrome111',
-      'edge111',
-      'firefox128',
-      'safari16.4',
-      'ios16.4'
-    ])
+describe('the oldest browsers supported', () => {
+  test('are the ones the app is built for', () => {
+    const targets = ['chrome111', 'edge111', 'firefox128', 'safari16.4', 'ios16.4']
+    expect(viteBuildTarget()).toEqual(targets)
   })
 
-  test('oxlint checks Web APIs against the same browsers', async () => {
-    const { settings } = await readJSON(oxlintSettingsSchema, 'oxlint.json')
+  test('are the ones the linter checks Web APIs against', async () => {
+    const Oxlint = v.object({ settings: v.object({ browsers: Names }) })
+    const { settings } = v.parse(Oxlint, await Bun.file(repoPath('oxlint.json')).json())
     expect(settings.browsers).toEqual(browserslistQueries())
   })
 
-  test.each(BROWSER_TSCONFIGS)('%s pins the baseline ECMAScript lib', async (path) => {
-    const { compilerOptions } = await readJSON(tsconfigLibSchema, path)
-    expect(compilerOptions.lib[0]).toBe(BASELINE_ECMASCRIPT_LIB)
-  })
-
-  /**
-   * The app program is what `src/**` is judged by, so its global types decide which platform the
-   * app is written against. Bun's disagree with the browser's — its `fetch` carries a `preconnect`
-   * the DOM one does not — and leaving `types` unpinned lets any root `@types` package change that.
-   */
-  test('the app tsconfig pins global types and excludes Bun', async () => {
-    const { compilerOptions } = await readJSON(tsconfigTypesSchema, 'tsconfig.json')
-    expect(compilerOptions.types).not.toContain('bun')
-  })
-
-  test.each(BROWSERS)('no sentinel demands more than the %s baseline', (browser) => {
-    for (const sentinel of SUPPORT_SENTINELS) {
-      const since = sentinel.since[browser]
-      expect(since, `${sentinel.name} has no ${browser} entry`).toBeDefined()
-      expect(since ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(BROWSER_BASELINE[browser])
+  // Every program that ships to a browser: a newer built-in must be a type error in it.
+  test.each(['.', ...['core', 'vue', 'dom-css', 'fig', 'pen'].map((name) => `packages/${name}`)])(
+    'are the ones the types of %s know',
+    async (folder) => {
+      const Program = v.object({
+        compilerOptions: v.object({ lib: Names, types: v.optional(Names) })
+      })
+      const json: unknown = await Bun.file(repoPath(`${folder}/tsconfig.json`)).json()
+      const { lib, types } = v.parse(Program, json).compilerOptions
+      expect(lib[0]).toBe(BASELINE_ECMASCRIPT_LIB)
+      if (folder !== '.') return
+      // Bun's globals differ from a browser's, so the app must not see them, nor leave it to
+      // whichever types are installed.
+      expect(types).toBeDefined()
+      expect(types).not.toContain('bun')
     }
-  })
+  )
+})
 
-  test.each(BROWSERS)('at least one sentinel marks the %s baseline exactly', (browser) => {
-    const newest = Math.max(...SUPPORT_SENTINELS.map((sentinel) => sentinel.since[browser] ?? 0))
-    expect(newest).toBe(BROWSER_BASELINE[browser])
-  })
+describe('what an engine is tried for before the app starts', () => {
+  test.each(Object.entries(BROWSER_BASELINE))(
+    'is all in %s %d, and not all in the version before',
+    (browser, oldest) => {
+      const since = SUPPORT_SENTINELS.map(
+        (sentinel) => v.parse(v.record(v.string(), v.number()), sentinel.since)[browser]
+      )
+      expect(since).not.toContain(undefined)
+      expect(Math.max(...since)).toBe(oldest)
+    }
+  )
 
-  test('reports the names of failing sentinels and tolerates throwing tests', () => {
-    const missing = missingSupportSentinels([
-      { name: 'present', since: {}, test: () => true },
-      { name: 'absent', since: {}, test: () => false },
-      {
-        name: 'throws',
-        since: {},
-        test: () => {
-          throw new TypeError('not a function')
-        }
-      }
-    ])
-    expect(missing).toEqual(['absent', 'throws'])
+  test('is missing when its test fails, or cannot even run', () => {
+    const sentinel = (name: string, tried: () => boolean) => ({ name, since: {}, test: tried })
+    const broken = () => {
+      throw new ReferenceError('CSS is not defined')
+    }
+    expect(
+      missingSupportSentinels([
+        sentinel('there', () => true),
+        sentinel('not there', () => false),
+        sentinel('out of reach', broken)
+      ])
+    ).toEqual(['not there', 'out of reach'])
   })
 })

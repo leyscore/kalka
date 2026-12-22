@@ -1,62 +1,50 @@
 import type { Page } from '@playwright/test'
 
-export interface PropertyAuthoringScene {
-  buttonId: string
-  labelId: string
-  cardId: string
-  cardInstanceId: string
-}
+import { editorStore } from '../editor/store'
 
-/** A Button component with a Label text, nested in a Card component, and an instance of Card. */
-export function createPropertyAuthoringScene(page: Page): Promise<PropertyAuthoringScene> {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const button = store.graph.createNode('COMPONENT', pageId, { name: 'Button', width: 120 })
-    const label = store.graph.createNode('TEXT', button.id, { name: 'Label', text: 'Button' })
-    const card = store.graph.createNode('COMPONENT', pageId, { name: 'Card', y: 120, width: 200 })
-    const action = store.graph.createInstance(button.id, card.id, { name: 'Action' })
-    const cardInstance = store.graph.createInstance(card.id, pageId, { x: 300, y: 120 })
-    if (!action || !cardInstance) throw new Error('Expected instances')
+/** A Button component that says "Button", in a Card component, beside an instance of the Card. */
+export async function createPropertyAuthoringScene(page: Page) {
+  const store = await editorStore(page)
+  return store.evaluate(({ graph, state: { currentPageId: here } }) => {
+    const button = graph.createNode('COMPONENT', here, { name: 'Button', width: 120 })
+    const label = graph.createNode('TEXT', button.id, { name: 'Label', text: button.name })
+    const card = graph.createNode('COMPONENT', here, { name: 'Card', width: 200, y: 120 })
+    graph.createInstance(button.id, card.id, { name: 'Action' })
+    const placed = graph.createInstance(card.id, here, { x: 300, y: 120 })
+    if (!placed) throw new Error('The card has no instance')
     return {
       buttonId: button.id,
       labelId: label.id,
       cardId: card.id,
-      cardInstanceId: cardInstance.id
+      cardInstanceId: placed.id
     }
   })
 }
 
-export async function selectNode(page: Page, nodeId: string): Promise<void> {
-  await page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.select([id])
-  }, nodeId)
-}
+export type PropertyAuthoringScene = Awaited<ReturnType<typeof createPropertyAuthoringScene>>
 
-/** A component's property definitions, as name, type, and default. */
-export function componentPropertyDefinitions(page: Page, componentId: string) {
-  return page.evaluate((id) => {
-    const node = window.kalka?.getStore?.()?.graph.getNode(id)
-    return (node?.componentPropertyDefinitions ?? []).map(({ name, type, defaultValue }) => ({
-      name,
-      type,
-      defaultValue
-    }))
-  }, componentId)
-}
+export const selectNode = async (page: Page, nodeId: string) =>
+  (await editorStore(page)).evaluate((store, id) => store.select([id]), nodeId)
 
-/** The text a nested instance shows inside an instance. */
-export function nestedInstanceText(page: Page, instanceId: string, nestedName: string) {
-  return page.evaluate(
-    ({ id, name }) => {
-      const graph = window.kalka?.getStore?.()?.graph
-      const nested = graph?.getChildren(id).find((node) => node.name === name)
-      if (!graph || !nested) return null
-      return graph.getChildren(nested.id).find((node) => node.type === 'TEXT')?.text ?? null
-    },
-    { id: instanceId, name: nestedName }
+/** The properties of a component, without the ids they were given. */
+export const componentPropertyDefinitions = async (page: Page, componentId: string) =>
+  (await editorStore(page)).evaluate(
+    ({ graph }, id) =>
+      graph.getNode(id)?.componentPropertyDefinitions.map(({ name, type, defaultValue }) => ({
+        name,
+        type,
+        defaultValue
+      })) ?? [],
+    componentId
   )
-}
+
+/** What the instance called `nestedName`, inside another instance, says; null if it is not there. */
+export const nestedInstanceText = async (page: Page, instanceId: string, nestedName: string) =>
+  (await editorStore(page)).evaluate(
+    ({ graph }, [outer, name]) => {
+      const inner = graph.getChildren(outer).find((layer) => layer.name === name)
+      const says = inner && graph.getChildren(inner.id).find(({ type }) => type === 'TEXT')
+      return says?.text ?? null
+    },
+    [instanceId, nestedName]
+  )
