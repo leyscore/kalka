@@ -1,12 +1,13 @@
+import { compact } from 'es-toolkit/array'
+import { isEmptyObject } from 'es-toolkit/predicate'
+
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import {
   CODE_SYNTAX_PLATFORMS,
   VARIABLE_SCOPES,
-  type CodeSyntaxPlatform,
   type PluginDataEntry,
   type Variable,
-  type VariableCollection,
-  type VariableScope
+  type VariableCollection
 } from '@kalka/scene-graph'
 
 import { extractPluginData } from '../plugin-data'
@@ -18,88 +19,85 @@ import {
   withoutTokenPluginData
 } from './token'
 
+/** What a variable has besides its name, its type and its values. */
 type VariableMetadata = Pick<
   Variable,
+  | 'codeSyntax'
   | 'description'
   | 'hiddenFromPublishing'
-  | 'scopes'
-  | 'codeSyntax'
-  | 'pluginData'
   | 'key'
+  | 'pluginData'
+  | 'scopes'
   | 'version'
 >
 
-type ModeKey = (modeId: string) => string
-
-const isScope = (value: string): value is VariableScope =>
-  (VARIABLE_SCOPES as readonly string[]).includes(value)
-
-const isPlatform = (value: string): value is CodeSyntaxPlatform =>
-  (CODE_SYNTAX_PLATFORMS as readonly string[]).includes(value)
-
-function readCodeSyntax(nc: NodeChange): Variable['codeSyntax'] {
-  const entries = (nc.codeSyntax?.entries ?? []).flatMap(({ platform, value }) =>
-    isPlatform(platform) && value ? [[platform, value] as const] : []
-  )
-  return entries.length > 0 ? Object.fromEntries(entries) : undefined
+function filled<T>(items: T[]): T[] | undefined {
+  return items.length > 0 ? items : undefined
 }
 
-/** Figma keeps the description twice, as `description` and `symbolDescription`. */
+/** Whether a word of a record is one of those Kalka knows. */
+function isKnown<T extends string>(words: readonly T[], word: string): word is T {
+  return words.some((known) => known === word)
+}
+
+/** The code names a record gives a variable, on the platforms Kalka knows. */
+function readCodeSyntax({ codeSyntax }: NodeChange): Variable['codeSyntax'] {
+  const names: NonNullable<Variable['codeSyntax']> = {}
+  for (const { platform, value } of codeSyntax?.entries ?? [])
+    if (value && isKnown(CODE_SYNTAX_PLATFORMS, platform)) names[platform] = value
+  return isEmptyObject(names) ? undefined : names
+}
+
 export function readVariableMetadata(nc: NodeChange): VariableMetadata {
-  const scopes = nc.variableScopes?.filter(isScope)
-  const pluginData = withoutTokenPluginData(extractPluginData(nc))
-  const metadata: VariableMetadata = {
+  const { variableScopes = [], key, version } = nc
+  return {
+    // Figma writes a description twice, under both names.
     description: nc.description ?? nc.symbolDescription ?? '',
     hiddenFromPublishing: nc.isPublishable === false,
-    scopes: scopes?.length ? scopes : undefined,
+    scopes: filled(variableScopes.filter((scope) => isKnown(VARIABLE_SCOPES, scope))),
     codeSyntax: readCodeSyntax(nc),
-    pluginData: pluginData.length > 0 ? pluginData : undefined
+    pluginData: filled(withoutTokenPluginData(extractPluginData(nc))),
+    // Records naming a library's variable do so by its key and version.
+    ...(typeof key === 'string' && { key }),
+    ...(typeof version === 'string' && { version })
   }
-  // A library variable's identity, which records naming it use in place of its GUID.
-  if (typeof nc.key === 'string') metadata.key = nc.key
-  if (typeof nc.version === 'string') metadata.version = nc.version
-  return metadata
+}
+
+export function pluginDataNodeChange(entries: PluginDataEntry[] = []): NodeChange['pluginData'] {
+  return filled(mergePluginData(entries))
+}
+
+/** The plugin data something had, with what Kalka keeps there itself written anew. */
+function rewrittenPluginData(
+  before: PluginDataEntry[] = [],
+  ...own: (PluginDataEntry | undefined)[]
+): NodeChange['pluginData'] {
+  return pluginDataNodeChange([...withoutTokenPluginData(before), ...compact(own)])
 }
 
 export function variableMetadataNodeChange(
   variable: Variable,
-  modeKey: ModeKey
+  modeKey: (modeId: string) => string
 ): Partial<NodeChange> {
-  const codeSyntax = Object.entries(variable.codeSyntax ?? {}).flatMap(([platform, value]) =>
-    value ? [{ platform, value }] : []
-  )
-  const token = tokenPluginData(variable, modeKey)
-  const nc: Partial<NodeChange> = {
+  const { scopes = [], codeSyntax = {}, description } = variable
+  const names = Object.entries(codeSyntax).map(([platform, value]) => ({ platform, value }))
+  const entries = names.filter(({ value }) => value)
+  return {
     isPublishable: !variable.hiddenFromPublishing,
-    variableScopes: variable.scopes?.length ? variable.scopes : ['ALL_SCOPES'],
-    pluginData: pluginDataNodeChange([
-      ...withoutTokenPluginData(variable.pluginData ?? []),
-      ...(token ? [token] : [])
-    ])
+    variableScopes: filled(scopes) ?? ['ALL_SCOPES'],
+    pluginData: rewrittenPluginData(variable.pluginData, tokenPluginData(variable, modeKey)),
+    ...(description && { description, symbolDescription: description }),
+    ...(entries.length > 0 && { codeSyntax: { entries } })
   }
-  if (variable.description) {
-    nc.description = variable.description
-    nc.symbolDescription = variable.description
-  }
-  if (codeSyntax.length > 0) nc.codeSyntax = { entries: codeSyntax }
-  return nc
 }
 
 export function collectionPluginDataNodeChange(
   collection: VariableCollection,
-  modeKey: ModeKey
+  modeKey: (modeId: string) => string
 ): NodeChange['pluginData'] {
-  const conditions = modeConditionsPluginData(collection, modeKey)
-  const attribute = modeAttributePluginData(collection)
-  return pluginDataNodeChange([
-    ...withoutTokenPluginData(collection.pluginData ?? []),
-    ...(conditions ? [conditions] : []),
-    ...(attribute ? [attribute] : [])
-  ])
-}
-
-export function pluginDataNodeChange(
-  pluginData: PluginDataEntry[] | undefined
-): NodeChange['pluginData'] {
-  return pluginData?.length ? mergePluginData(pluginData) : undefined
+  return rewrittenPluginData(
+    collection.pluginData,
+    modeConditionsPluginData(collection, modeKey),
+    modeAttributePluginData(collection)
+  )
 }

@@ -727,7 +727,7 @@ function withFiniteNumbers(nc: NodeChange): NodeChange {
     typeof value === 'number' &&
     !Number.isFinite(value) &&
     !(Number.isNaN(value) && MEANINGFUL_NAN_FIELDS.has(key))
-  if (!Object.entries(nc).some(([key, value]) => dropped(value, key))) return nc
+  if (!Object.keys(nc).some((key) => dropped(Reflect.get(nc, key), key))) return nc
   return omitBy(nc, dropped)
 }
 

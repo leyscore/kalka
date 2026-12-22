@@ -1,4 +1,4 @@
-import { KALKA_PLUGIN_DATA, spacingPercent } from '@kalka/scene-graph'
+import { KALKA_PLUGIN_DATA, spacingPercent, type SceneNode } from '@kalka/scene-graph'
 
 import { buildNodeDerivedTextData } from '../derived-text/build'
 import { applyFontFeaturesToKiwi } from '../font/features'
@@ -51,6 +51,11 @@ export function writeGlyphs({ session, node, record }: LayerDraft): void {
   record.derivedTextData = buildNodeDerivedTextData(node, context)
 }
 
+/** `TRUNCATE` is the plugin API's word for a fixed box, which files have no name for. */
+export function writtenResizing({ textAutoResize }: SceneNode) {
+  return textAutoResize === 'TRUNCATE' ? 'NONE' : textAutoResize
+}
+
 export function writeText(draft: LayerDraft): void {
   const { node, record, saved } = draft
   const { textDirection, lineHeight } = KALKA_PLUGIN_DATA
@@ -72,8 +77,9 @@ export function writeText(draft: LayerDraft): void {
     record.fontVariations = node.fontVariations.map(fontVariationToKiwi)
 
   // Figma's files leave a fixed box out: a text read without one says so only once it was changed.
-  if (node.textAutoResize !== 'NONE' || !node.source.id || 'textAutoResize' in saved)
-    record.textAutoResize = node.textAutoResize
+  const resizing = writtenResizing(node)
+  if (resizing !== 'NONE' || !node.source.id || 'textAutoResize' in saved)
+    record.textAutoResize = resizing
   record.textAlignHorizontal = node.textAlignHorizontal
   record.textAlignVertical = node.textAlignVertical
   if (node.textCase !== 'ORIGINAL') record.textCase = node.textCase

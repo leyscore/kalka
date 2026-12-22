@@ -147,3 +147,37 @@ test('no slot is made in what an instance shows of a component inside its compon
   expect(editor.convertToSlot(plain.id)).toBeNull()
   expect(inner.componentPropertyDefinitions).toEqual([])
 })
+
+/** An instance of Outer, whose component Inner has a slot of its own, on the page or in a card. */
+function slotOfInnerComponent() {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const outer = graph.createNode('COMPONENT', page, { name: 'Outer', width: 200, height: 200 })
+  const inner = graph.createNode('COMPONENT', outer.id, { name: 'Inner', width: 100, height: 100 })
+  const body = graph.createNode('FRAME', inner.id, { name: 'Body', width: 50, height: 50 })
+  editor.select([body.id])
+  editor.createSlot()
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', width: 300, height: 300 })
+  const [alone, inCard] = [page, card.id].map((parent) => graph.createInstance(outer.id, parent))
+  graph.createInstance(card.id, page)
+  const fill = (id = '', name = '') => {
+    const [copy] = graph.getChildren(id)
+    editor.createShape('ELLIPSE', 0, 0, 10, 10, copy.childIds[0], name)
+  }
+  return { editor, graph, page, outer, card, alone, inCard, fill }
+}
+
+test('what an instance puts in the slot an inner component has itself reopens', async () => {
+  const { graph, card, alone, inCard, fill } = slotOfInnerComponent()
+  fill(alone?.id, 'On the page')
+  fill(inCard?.id, 'In the card')
+  graph.syncInstances(card.id)
+  const [before] = pagesOf(graph)
+  expect(before.match(/ELLIPSE On the page/g)).toHaveLength(1)
+  expect(before.match(/ELLIPSE In the card/g)).toHaveLength(2)
+
+  const reopened = await parseFigFile(await save(graph))
+  expect(pagesOf(reopened)[0]).toBe(before)
+  expect(pagesOf(await parseFigFile(await save(reopened)))[0]).toBe(before)
+})

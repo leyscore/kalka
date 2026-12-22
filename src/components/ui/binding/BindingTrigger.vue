@@ -1,13 +1,13 @@
 <script lang="ts">
 import type { PrimitiveProps } from 'reka-ui'
-import type { ClassValue } from 'tailwind-variants'
+import type { HTMLAttributes } from 'vue'
 
 import type { BindingFieldState, BindingFieldUI } from './ui'
 
 export interface BindingTriggerProps extends PrimitiveProps, BindingFieldState {
   /** The accessible name, such as "Bind to variable". */
   label: string
-  class?: ClassValue
+  class?: HTMLAttributes['class']
   ui?: BindingFieldUI
 }
 </script>

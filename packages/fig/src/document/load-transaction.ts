@@ -3,28 +3,34 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import type { AssemblyState } from './assembly'
 import type { SceneDependencyClosure } from './dependency-closure'
 
-/** Runs something and gives the layers it adds, whether it ends well or not. */
-function trackAdded(graph: SceneGraph): { added: ReadonlySet<string>; stop: () => void } {
+/**
+ * Watches a load: `added` gets the layers it adds, and `copies` a page the document had, just
+ * before the load changes it. Most loads leave the other pages alone, and copying them all for
+ * each page took most of the time a document of hundreds of pages opened in.
+ */
+function watchLoad(
+  graph: SceneGraph,
+  copies: Map<string, SceneNode>
+): { added: ReadonlySet<string>; stop: () => void } {
   const added = new Set<string>()
   const stop = graph.observeNodeChanges({
-    before: () => undefined,
+    before: (node) => {
+      if (node.type === 'CANVAS' && !copies.has(node.id) && !added.has(node.id))
+        copies.set(node.id, structuredClone(node))
+    },
     created: ({ id }) => added.add(id)
   })
   return { added, stop }
 }
 
-/** The layers there already that a load may write to: the pages, and what it reads again. */
+/** Copies, by layer id, of what a load reads again, which it may write to unwatched. */
 function copyExisting(
   { graph, sources }: AssemblyState,
   { contentIds, ancestorIds }: SceneDependencyClosure
-): Map<SceneNode, SceneNode> {
-  const ids = [
-    graph.rootId,
-    ...graph.getPages(true).map(({ id }) => id),
-    ...[...contentIds, ...ancestorIds].flatMap((sourceId) => sources.get(sourceId) ?? [])
-  ]
-  const nodes = new Set(ids.flatMap((id) => graph.getNode(id) ?? []))
-  return new Map([...nodes].map((node) => [node, structuredClone(node)]))
+): Map<string, SceneNode> {
+  const again = [...contentIds, ...ancestorIds].map((sourceId) => sources.get(sourceId))
+  const layers = [graph.rootId, ...again].flatMap((id) => (id && graph.getNode(id)) || [])
+  return new Map([...new Set(layers)].map((layer) => [layer.id, structuredClone(layer)]))
 }
 
 /** Lists an instance under the component it shows, or takes it off that list. */
@@ -55,7 +61,7 @@ export function loadPageTransaction(
     savedSizeNodes: new Set(state.savedSizeNodes)
   }
   const copies = copyExisting(state, closure)
-  const { added, stop } = trackAdded(graph)
+  const { added, stop } = watchLoad(graph, copies)
 
   const undo = (): void => {
     for (const id of added) {
@@ -64,11 +70,12 @@ export function loadPageTransaction(
       listInstance(graph, node, false)
       graph.deleteNodeRaw(id)
     }
-    for (const [node, copy] of copies) {
-      listInstance(graph, node, false)
-      graph.setNodeFieldsRaw(node.id, copy)
-      if (node.type === 'INSTANCE') listInstance(graph, node, true)
-    }
+    copies.forEach((copy, id) => {
+      const loaded = graph.getNode(id)
+      if (loaded) listInstance(graph, loaded, false)
+      graph.setNodeFieldsRaw(id, copy)
+      if (copy.type === 'INSTANCE') listInstance(graph, copy, true)
+    })
     for (const [componentId, instances] of graph.instanceIndex)
       if (instances.size === 0) graph.instanceIndex.delete(componentId)
     graph.clearAbsPosCache()
