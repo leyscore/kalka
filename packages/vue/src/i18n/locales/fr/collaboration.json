@@ -250,6 +250,7 @@
   "clientLinkPublishing": "Envoi du prototype…",
   "handoffEntry": "Préparer pour le dev",
   "handoffEntryDescription": "Une page Passation avec les écrans, composants, états et interactions, et les fichiers exportés.",
+  "handoffPrepare": "Préparer",
   "handoffTitle": "Préparer pour le dev",
   "handoffDescription": "Tout ce qu’un développeur doit savoir sur cette page, au même endroit, lisible sans Kalka.",
   "handoffScreens": "Écrans",

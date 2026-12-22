@@ -10,6 +10,7 @@ import {
 import { flowStartingPoints } from '@kalka/scene-graph'
 import { usePrototypeMessages } from '@kalka/vue'
 
+import { sharePanelOpen } from '@/app/collab/share-panel'
 import { useEditorStore } from '@/app/editor/active-store'
 import { presentInWindow } from '@/app/prototype/preview-window'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
@@ -51,10 +52,17 @@ const personas = computed(() => {
   if (!play.value || !presentable) return []
   return PLAY_PERSONAS.map((value) => {
     const available = personaAvailable(graph, value)
-    const label = available ? names.value[value] : messages.value.personaDarkUnavailable
-    return { value, label, disabled: !available }
+    const text = names.value[value]
+    const label = available ? text : messages.value.personaDarkUnavailable
+    return { value, text, label, disabled: !available }
   })
 })
+
+/** Share is in the top bar, which the preview takes away. */
+function share() {
+  store.stopPlay()
+  sharePanelOpen.value = true
+}
 
 function seeAs(picked: string) {
   const persona = PLAY_PERSONAS.find((candidate) => candidate === picked)
@@ -75,6 +83,7 @@ function seeAs(picked: string) {
     @leave="store.stopPlay()"
     @flow="store.presentFrom"
     @persona="seeAs"
+    @share="share"
     @window="presentInWindow(store)"
   />
 </template>
