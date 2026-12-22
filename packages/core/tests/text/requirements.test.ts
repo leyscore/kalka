@@ -63,7 +63,7 @@ describe('the characters fonts have to draw', () => {
   test('come with the texts they are in', () => {
     const { graph, parent, text } = page()
     const { id } = text({})
-    expect(collectGraphFontRequirements(graph, [parent.id]).nodes.map((node) => node.id)).toEqual([
+    expect(collectGraphFontRequirements(graph, [parent.id]).texts.map((node) => node.id)).toEqual([
       id
     ])
   })

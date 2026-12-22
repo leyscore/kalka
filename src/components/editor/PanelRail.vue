@@ -14,6 +14,8 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 import { glidePills } from '@/theme/motion/glide'
 import { panelRail } from '@/theme/panel/rail'
 
+/** Over the full-screen canvas the rail is a card as tall as its icons. */
+const { island = false } = defineProps<{ island?: boolean }>()
 const { panels, settings } = useI18n()
 const store = useEditorStore()
 const { agent, document, delivery } = useRailTabs()
@@ -73,7 +75,7 @@ const styles = panelRail()
       :active="isShown(tab.panel)"
       @choose="choose(tab.panel)"
     />
-    <div class="flex-1" />
+    <div aria-hidden="true" :class="island ? styles.divider() : styles.spacer()" />
     <PanelRailHelp />
     <Tip side="right" :label="settings.title">
       <button
