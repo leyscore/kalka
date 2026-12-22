@@ -1,4 +1,4 @@
-/* eslint-disable max-lines -- SceneGraph exposes a stable facade over domain modules */
+/* eslint-disable max-lines -- every operation on the graph is a method of one class */
 export { clearTextPicture, lockNodeWrites, isLockingNodeWrites } from './node-lock'
 export * from './mutation-impact'
 export * from './variables/bindings'
@@ -16,6 +16,7 @@ export {
   rescaleNodeTreeFrom,
   scaleNodeChanges
 } from './scaling'
+import { sumBy } from 'es-toolkit/math'
 import { omitBy, pick } from 'es-toolkit/object'
 import { isUndefined } from 'es-toolkit/predicate'
 
@@ -237,7 +238,9 @@ export class SceneGraph extends LayerMethods {
   activeMode = new Map<string, string>()
   rootId: string
   figKiwiVersion: number | null = null
-  /** Deflated kiwi schema bytes from the original .fig file, preserved for roundtrip fidelity. */
+  /**
+   * The schema of the `.fig` it was opened from, still compressed, to save it under the same one.
+   */
   figSchemaDeflated: Uint8Array | null = null
   documentColorSpace: DocumentColorSpace = 'srgb'
   /** The layer the file's thumbnail shows, Figma's Set as thumbnail; null for the default. */
@@ -555,16 +558,16 @@ export class SceneGraph extends LayerMethods {
   }
 
   /**
-   * The node itself or its nearest ancestor that matches. The walk visits at most as many nodes
-   * as the graph holds, so a parent cycle in bad data cannot hang it.
+   * The first layer that matches, going up from this one, itself included. A damaged file can have
+   * parents in a circle, so the climb stops after as many steps as there are layers.
    */
   closest(id: string, match: (node: SceneNode) => boolean): SceneNode | undefined {
-    let current = this.nodes.get(id)
-    for (let steps = 0; current && steps < this.nodes.size; steps++) {
-      if (match(current)) return current
-      current = current.parentId ? this.nodes.get(current.parentId) : undefined
+    let layer = this.nodes.get(id)
+    let stepsLeft = this.nodes.size
+    while (layer && !match(layer)) {
+      layer = layer.parentId && --stepsLeft > 0 ? this.nodes.get(layer.parentId) : undefined
     }
-    return undefined
+    return layer
   }
 
   clearAbsPosCache(): void {
@@ -607,16 +610,15 @@ export class SceneGraph extends LayerMethods {
     return id
   }
   private entityIdCount(): number {
-    let count = this.nodes.size + this.variables.size + this.variableCollections.size
-    for (const collection of this.variableCollections.values()) count += collection.modes.length
-    return count
+    const modes = sumBy([...this.variableCollections.values()], (each) => each.modes.length)
+    return modes + sumBy([this.nodes, this.variables, this.variableCollections], (map) => map.size)
   }
   /** Whether a node, variable, collection, or mode has this id. */
   isEntityIdTaken(id: string): boolean {
     if (this.nodes.has(id) || this.variables.has(id) || this.variableCollections.has(id))
       return true
-    // Callers replace collection maps and edit `modes` in place (history snapshots, transfer,
-    // undo), so an index of mode IDs would go stale; walk them without allocating instead.
+    // No index by mode id: undo, transfers and others edit `modes` in place, and would leave it
+    // wrong.
     for (const collection of this.variableCollections.values()) {
       for (const mode of collection.modes) if (mode.modeId === id) return true
     }
@@ -667,7 +669,7 @@ export class SceneGraph extends LayerMethods {
     this.emitter.emit('node:created', node)
     return node
   }
-  /** Publish synchronous graph events only after the supplied mutation succeeds. */
+  /** Nobody hears of what `action` did until it is done, and never if it throws. */
   withBufferedEvents<T>(action: () => T): T {
     return this.emitter.batch(action)
   }
@@ -787,8 +789,8 @@ export class SceneGraph extends LayerMethods {
   }
 
   /**
-   * Lays out what the document already holds: a page as it loads, or again once its fonts
-   * arrive. What this writes derives from the document; an edit's own layout is not this.
+   * For a layout that is not an edit: of a page that was just opened, or whose fonts just came in.
+   * Its sizes and positions follow from what the document says already.
    */
   applyDerivedLayoutDuring(fn: () => void): void {
     this.work.during('derived-layout', fn)
@@ -848,7 +850,9 @@ export class SceneGraph extends LayerMethods {
     this.applyNodeChanges(node, fontRelativeChanges(node, changes))
   }
 
-  /** Replay captured properties without dropping explicit undefined values or absent keys. */
+  /**
+   * Puts fields back as they were: `undefined` where that was the value, and gone if in `absent`.
+   */
   restoreNodeProperties(
     id: string,
     changes: Partial<SceneNode>,
@@ -1047,30 +1051,27 @@ export class SceneGraph extends LayerMethods {
    * walked once, so a cycle or repeated links in bad data cannot hang it or repeat its subtree.
    */
   flattenTree(parentId?: string, depth = 0): Array<{ node: SceneNode; depth: number }> {
-    const id = parentId ?? this.rootId
-    const parent = this.nodes.get(id)
-    if (!parent) return []
-    const result: Array<{ node: SceneNode; depth: number }> = []
-    const pending = [{ node: parent, depth, index: 0 }]
-    const walked = new Set([parent])
-    while (pending.length > 0) {
-      const frame = pending.at(-1)
-      if (!frame) break
-      if (frame.index >= frame.node.childIds.length) {
-        pending.pop()
-        continue
-      }
-      const child = this.nodes.get(frame.node.childIds[frame.index++])
-      if (!child) continue
-      const container = child.childIds.length > 0
-      if (container && walked.has(child)) continue
-      result.push({ node: child, depth: frame.depth })
-      if (container) {
-        walked.add(child)
-        pending.push({ node: child, depth: frame.depth + 1, index: 0 })
+    const flat: Array<{ node: SceneNode; depth: number }> = []
+    // The next layer to list is the last one here.
+    const waiting: typeof flat = []
+    const walked = new Set<SceneNode>()
+    const walk = (layer: SceneNode, at: number) => {
+      walked.add(layer)
+      for (const id of layer.childIds.toReversed()) {
+        const node = this.nodes.get(id)
+        if (node) waiting.push({ node, depth: at })
       }
     }
-    return result
+
+    const top = this.nodes.get(parentId ?? this.rootId)
+    if (top) walk(top, depth)
+    for (let next = waiting.pop(); next; next = waiting.pop()) {
+      const isParent = next.node.childIds.length > 0
+      if (isParent && walked.has(next.node)) continue
+      flat.push(next)
+      if (isParent) walk(next.node, next.depth + 1)
+    }
+    return flat
   }
 }
 export * from './annotations'

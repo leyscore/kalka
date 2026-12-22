@@ -1,17 +1,15 @@
 # `export-contract.json`
 
-Reduced from Figma's Save local copy canvas payload for a controlled document containing:
+A small document made in Figma and saved with Save local copy, cut down to eight records and the
+eleven glyph outlines they use. `ids` names the records, and `expected` has what the plugin API
+said of them.
 
-- A local Inter Medium text style at 14 px with 20 px line height.
-- A component with a Boolean visibility property bound to its text child.
-- A custom-named instance resized to 240×80 with the label hidden.
-- A second instance scaled to 75%, producing 150×45 bounds.
+- A text style, Inter Medium 14 on 20.
+- A component with a property that shows or hides its text.
+- An instance of it, renamed, 240 × 80, with the text hidden.
+- Another at 75%, so 150 × 45.
 
-The fixture retains eight records and eleven referenced glyph blobs (base64 encoded).
-`ids` identifies the source nodes; `expected` records observations from the Figma plugin API.
-Blob indexes were remapped to this fixture's blob table. Font digests are JSON byte arrays,
-not numeric-key objects. Temporary oracle page/style objects were removed after capture.
-
-The capture demonstrates modern typed `varValue` defaults and `PROP_REF` parameter bindings.
-See [the contract tests](./export-contract.test.ts). It is not a complete document compatibility
-fixture and does not prove every export claim in the expected data is currently implemented.
+It has properties in the form Figma writes now: values in `varValue`, and a `PROP_REF` in
+`parameterConsumptionMap` for the layer that follows one. Blob indexes are those of the fixture,
+and font digests are lists of numbers. `expected` may hold more than
+[the tests](./export-contract.test.ts) check.

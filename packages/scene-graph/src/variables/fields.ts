@@ -31,10 +31,10 @@ export function isNumericVariableBindingField(name: string): boolean {
   return NUMERIC_FIELDS.has(name)
 }
 
-/** Text content and font family are the string-valued bindings a node accepts. */
+/** What a text variable can be bound to. */
 export const STRING_BINDING_FIELDS: ReadonlySet<string> = new Set(['text', 'fontFamily'])
 
-/** Visibility is the only boolean-valued binding a node accepts. */
+/** What a true/false variable can be bound to. */
 export const BOOLEAN_BINDING_FIELDS: ReadonlySet<string> = new Set(['visible'])
 
 /** The parts of an effect a variable can be bound to, as Figma's `setBoundVariableForEffect`. */

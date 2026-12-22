@@ -2,7 +2,7 @@ import * as v from 'valibot'
 
 import type { PluginDataEntry } from '../types'
 
-/** The plugin id Kalka keeps its own state under, on nodes and in `.fig` files. */
+/** What Kalka signs its plugin data with, in memory as in a saved `.fig`. */
 export const KALKA_PLUGIN_ID = 'kalka'
 
 /**

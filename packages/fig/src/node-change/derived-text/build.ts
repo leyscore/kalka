@@ -12,8 +12,8 @@ type Baseline = NonNullable<FigmaTextLayout['baselines']>[number]
 type GlyphRecord = NonNullable<FigmaTextLayout['glyphs']>[number]
 
 /**
- * One shaped glyph in node space: `x`/`y` sit on its baseline, and `commands` are its outline in
- * pixels at `fontSize`, or `null` when the shaper could not tell which font drew it.
+ * A glyph placed on its baseline, in the layer's coordinates. Its `commands` draw it at `fontSize`;
+ * they are `null` if the font it came from is not known.
  */
 export interface ShapedTextGlyph
   extends
@@ -22,11 +22,11 @@ export interface ShapedTextGlyph
   commands: OutlineCommand[] | null
 }
 
-/** Text laid out at the node's width, as the renderer draws it. */
+/** The lines of a text layer, broken where the canvas breaks them. */
 export interface ShapedText {
   glyphs: ShapedTextGlyph[]
   baselines: Baseline[]
-  /** One entry per UTF-16 character: its x offset from the start of its line. */
+  /** How far into its line each UTF-16 unit of the text begins. */
   logicalIndexToCharacterOffsetMap: number[]
 }
 
@@ -195,7 +195,7 @@ function textLines(node: SceneNode, context: DerivedTextBuildContext): FigmaText
 
 const NOT_TRUNCATED = { truncationStartIndex: -1, truncatedHeight: -1 }
 
-/** The `derivedTextData` a text node is written with. */
+/** What Figma draws a text from until it lays it out itself: glyphs, baselines and fonts. */
 export function buildNodeDerivedTextData(
   node: SceneNode,
   context: DerivedTextBuildContext

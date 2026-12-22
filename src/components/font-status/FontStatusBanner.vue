@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 
 import type { DocumentFontFaceStatus } from '@kalka/core/text'
 import { FONT_WEIGHT_NAMES } from '@kalka/scene-graph'
-import { useI18n } from '@kalka/vue'
+import { useI18n, vTestId } from '@kalka/vue'
 
 import { useMissingDocumentFonts } from '@/app/editor/fonts/missing'
 import { useDocumentFontStatus } from '@/app/editor/fonts/status'
@@ -44,6 +44,22 @@ const visible = computed(() =>
     (issue) => !dismissedFaces.value.has(keyOf(issue)) && !addable.value.includes(issue.family)
   )
 )
+
+/** What can be done about all the issues at once. */
+const remedies = computed(() => [
+  {
+    name: 'select',
+    label: fonts.value.selectAffectedLayers,
+    disabled: false,
+    run: () => selectAffectedNodes()
+  },
+  {
+    name: 'retry',
+    label: retrying.value ? fonts.value.retrying : fonts.value.retry,
+    disabled: retrying.value,
+    run: () => retry()
+  }
+])
 
 function putAway() {
   dismissedFaces.value = new Set(issues.value.map(keyOf))
@@ -121,21 +137,15 @@ function replace(issue: DocumentFontFaceStatus, { family, weight }: FontReplacem
     <template v-if="expanded">
       <div :class="['flex items-center gap-1 px-2 py-1.5', UNFOLDED]">
         <button
+          v-for="{ name, label, disabled, run } in remedies"
+          :key="name"
           type="button"
-          data-test-id="font-status-select"
-          :class="ACTION"
-          @click="selectAffectedNodes"
-        >
-          {{ fonts.selectAffectedLayers }}
-        </button>
-        <button
-          type="button"
-          data-test-id="font-status-retry"
+          v-test-id="`font-status-${name}`"
           :class="[ACTION, 'disabled:opacity-50']"
-          :disabled="retrying"
-          @click="retry"
+          :disabled="disabled"
+          @click="run"
         >
-          {{ retrying ? fonts.retrying : fonts.retry }}
+          {{ label }}
         </button>
       </div>
       <ul :class="['grid max-h-60 gap-1 overflow-y-auto overscroll-contain px-3 py-2', UNFOLDED]">

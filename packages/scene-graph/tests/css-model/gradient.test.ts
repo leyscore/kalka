@@ -78,8 +78,8 @@ function figmaGradient(type: Fill['type'], gradientTransform: GradientTransform)
   }
 }
 
-// Figma's gradientTransform maps the layer's unit square onto gradient space, where a linear
-// gradient runs from (0, 0.5) to (1, 0.5) and the others are centred on (0.5, 0.5).
+// In Figma a gradient lives in a square of its own, where a linear one crosses from left to right
+// at half height, and the rest start from the middle. Its transform goes there from the layer.
 describe("gradients in Figma's transform convention as CSS", () => {
   test("Figma's default linear gradient starts at the top", () => {
     const fill = figmaGradient('GRADIENT_LINEAR', DEFAULT_GRADIENT_TRANSFORM)
