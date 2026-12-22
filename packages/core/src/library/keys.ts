@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import { visitWithComponents } from './graph-copy'
 import type { LibraryAssetType } from './model'
 
 /** Library ids and asset keys end up in file names and URLs, so both keep to safe characters. */
@@ -59,6 +60,11 @@ export function publishableLibraryRoots(graph: SceneGraph): LibraryAssetRoot[] {
     .filter((node) => !isHiddenFromPublishing(node) && !isVariant(graph, node))
 }
 
+/** What names a component in every revision, or null when nothing does. */
+export function stableKeyOf(node: SceneNode): string | null {
+  return node.componentKey ?? node.sourceLibraryKey ?? node.publishId ?? node.source.id
+}
+
 export interface AssetKeyAssignment {
   nodeId: string
   assetKey: string
@@ -77,7 +83,9 @@ function keyFromName(name: string): string {
 
 /**
  * Gives every component about to be published a key of its own. A key is written once: updates
- * find the component by it, however it is renamed later.
+ * find the component by it, however it is renamed later. Duplicating a frame or a page copies the
+ * keys inside, so the first component to hold a key keeps it and the copies get their own. Components the published ones use get
+ * one too, so that publishing them later changes nothing in what already uses them.
  */
 export function ensureLibraryAssetKeys(
   graph: SceneGraph,
@@ -97,12 +105,26 @@ export function ensureLibraryAssetKeys(
   }
 
   const assignments: AssetKeyAssignment[] = []
-  for (const { id, name, componentKey } of publishableLibraryRoots(graph)) {
-    if (chosen && !chosen.has(id)) continue
-    const existing = componentKey !== null && isValidLibraryAssetKey(componentKey)
+  const roots = publishableLibraryRoots(graph)
+  const firstHolders = new Map(roots.toReversed().map((root) => [root.componentKey, root.id]))
+  const published = roots.filter(({ id }) => !chosen || chosen.has(id))
+  for (const { id, name, componentKey } of published) {
+    const existing =
+      componentKey !== null &&
+      isValidLibraryAssetKey(componentKey) &&
+      firstHolders.get(componentKey) === id
     const assetKey = existing ? componentKey : freeKey(name)
     if (!existing) graph.updateNode(id, { componentKey: assetKey })
     assignments.push({ nodeId: id, assetKey, existing })
+  }
+  const used = visitWithComponents(
+    graph,
+    published.map((root) => root.id)
+  )
+  for (const id of used) {
+    const node = graph.getNode(id)
+    if (!isAssetRoot(node) || node.librarySource || isVariant(graph, node)) continue
+    if (!stableKeyOf(node)) graph.updateNode(id, { componentKey: freeKey(node.name) })
   }
   return assignments
 }
