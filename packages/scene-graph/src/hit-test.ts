@@ -3,7 +3,7 @@ import { getWorldMatrix } from './coordinate'
 import Matrix from './matrix'
 import { childIdsTopFirst } from './stacking'
 import { parentOf } from './tree'
-import { isShownOnCanvas } from './written-opened'
+import { isShownOnCanvas } from './opened'
 
 /**
  * Finds the layer at a point of the canvas, as Figma does for clicks, hovers and drops. A click
