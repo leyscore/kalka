@@ -328,6 +328,7 @@
   "lastOnTop": "Последний сверху",
   "alignTextBaseline": "Выравнивать по базовой линии текста",
   "alignmentInCell": "Выравнивание в ячейке",
+  "colorFormatHex": "Hex",
   "colorFormatRgb": "RGB",
   "colorFormatHsl": "HSL",
   "colorFormatHsb": "HSB",

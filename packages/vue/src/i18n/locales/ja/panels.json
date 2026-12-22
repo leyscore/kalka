@@ -340,6 +340,7 @@
   "lastOnTop": "最後を上に",
   "alignTextBaseline": "テキストのベースラインに揃える",
   "alignmentInCell": "セル内の配置",
+  "colorFormatHex": "Hex",
   "colorFormatRgb": "RGB",
   "colorFormatHsl": "HSL",
   "colorFormatHsb": "HSB",

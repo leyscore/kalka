@@ -192,6 +192,8 @@ test.describe('a fill and its variable', () => {
 
     // A color of its own takes the fill off the variable, in one step.
     await swatch().click()
+    await bench().page.getByTestId('color-format-select').click()
+    await bench().page.getByRole('option', { name: 'RGB' }).click()
     const red = bench().page.getByRole('spinbutton', { name: 'Red' })
     await expect(red).toHaveValue('255')
     await bench().type(red, '0')

@@ -17,6 +17,7 @@
 ### Changed
 
 - The editor sits in one rounded sheet, with a wider layers panel, the chosen layer in full blue and a magnifier beside Layers. The bar under a screen has a microphone. Settings › Models shows which coding agents are ready, and Settings › MCP shows each app with its logo.
+- The color picker opens on the hex code, with the eyedropper, the format and its values on one line.
 - The Typography section shows the font, its marks and both alignments; paragraph, list, direction, truncation and ligature settings open from the button beside the alignments, as in Figma.
 - The chat is simpler. One line at the top names the agent, opens your conversations and says what the agent is doing. An empty conversation offers four things to do with your screen. What the agent may do, its Internet access and how many versions it writes are behind one button under the field, and Follow agents is in the conversation's menu.
 - Keyboard shortcuts, in Settings and from Help, open on a drawn keyboard: press a key or click it to see the shortcuts that take it. Families are tabs, and each shortcut has a row of its own with keys that are easy to read. The keyboard follows your layout, such as AZERTY.

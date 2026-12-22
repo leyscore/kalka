@@ -54,7 +54,7 @@ test('paragraph spacing and the list buttons set the text apart as HTML paragrap
   expect((await layer()).paragraphSpacing).toBe(12)
   await expect(artboard().locator('ol > li')).toHaveCount(3)
 
-  await editor.press('Mod+z')
+  await editor.press('Escape', 'Mod+z')
   await expect.poll(lineKinds).toEqual([])
 })
 
@@ -91,6 +91,6 @@ test('list spacing sets the items of a list apart, and undoes in one step', asyn
   // The text hugs its height, so the two gaps between its three items grow it.
   await expect.poll(async () => (await layer()).height).toBeCloseTo(height + 16, 0)
 
-  await editor.press('Mod+z')
+  await editor.press('Escape', 'Mod+z')
   await expect.poll(async () => (await layer()).listSpacing).toBe(0)
 })

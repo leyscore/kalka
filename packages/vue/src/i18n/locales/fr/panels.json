@@ -326,6 +326,7 @@
   "lastOnTop": "Dernier au-dessus",
   "alignTextBaseline": "Aligner sur la ligne de base du texte",
   "alignmentInCell": "Alignement dans la cellule",
+  "colorFormatHex": "Hex",
   "colorFormatRgb": "RGB",
   "colorFormatHsl": "HSL",
   "colorFormatHsb": "HSB",
