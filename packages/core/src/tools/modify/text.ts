@@ -6,6 +6,7 @@ import { parseColor } from '@kalka/scene-graph/color'
 import { styleToWeight } from '#core/text/fonts'
 import { applyStyleToRange } from '#core/text/style-runs'
 import { toolNumber, nodeIdInput } from '#core/tools/input'
+import { writeLayer } from '#core/tools/layers'
 import { defineTool, nodeNotFound } from '#core/tools/schema'
 
 export const setText = defineTool({
@@ -84,7 +85,7 @@ export const setFontRange = defineTool({
     const raw = figma.graph.getNode(node.id)
     if (!raw) return { error: `Node "${args.id}" not found` }
     const runs = applyStyleToRange(raw.styleRuns, args.start, args.end, override, raw.text.length)
-    figma.graph.updateNode(node.id, { styleRuns: runs })
+    writeLayer(figma.graph, node.id, { styleRuns: runs })
     return { id: args.id, range: { start: args.start, end: args.end } }
   }
 })

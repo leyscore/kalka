@@ -4,6 +4,7 @@ import type { SceneNode } from '@kalka/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { toolNumber, nodeIdInput } from '#core/tools/input'
+import { writeLayer } from '#core/tools/layers'
 import { defineTool, nodeNotFound } from '#core/tools/schema'
 
 export const updateNode = defineTool({
@@ -79,27 +80,27 @@ export const updateNode = defineTool({
       updated.push('name')
     }
     if (args.text !== undefined) {
-      figma.graph.updateNode(node.id, { text: args.text })
+      writeLayer(figma.graph, node.id, { text: args.text })
       updated.push('text')
     }
     if (args.text_direction !== undefined) {
-      figma.graph.updateNode(node.id, {
+      writeLayer(figma.graph, node.id, {
         textDirection: args.text_direction as SceneNode['textDirection']
       })
       updated.push('textDirection')
     }
     if (args.flow_direction !== undefined) {
-      figma.graph.updateNode(node.id, {
+      writeLayer(figma.graph, node.id, {
         layoutDirection: args.flow_direction as SceneNode['layoutDirection']
       })
       updated.push('layoutDirection')
     }
     if (args.font_size !== undefined) {
-      figma.graph.updateNode(node.id, { fontSize: args.font_size })
+      writeLayer(figma.graph, node.id, { fontSize: args.font_size })
       updated.push('fontSize')
     }
     if (args.font_weight !== undefined) {
-      figma.graph.updateNode(node.id, { fontWeight: args.font_weight })
+      writeLayer(figma.graph, node.id, { fontWeight: args.font_weight })
       updated.push('fontWeight')
     }
     return { id: args.id, updated }
