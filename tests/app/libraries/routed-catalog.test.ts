@@ -1,96 +1,79 @@
-import { describe, expect, test } from 'bun:test'
-
 import 'fake-indexeddb/auto'
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
-
-import type { LibraryObjectStore } from '@/app/integrations/storage'
 import { LocalLibraryCatalog } from '@/app/libraries/catalog/local'
 import { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
 import { StorageLibraryCatalog } from '@/app/libraries/catalog/storage'
 
-class MemoryObjects implements LibraryObjectStore {
-  readonly values = new Map<string, Uint8Array>()
-  fail = false
-  async getObject(key: string) {
-    if (this.fail) throw new Error('offline')
-    return this.values.get(key) ?? null
-  }
-  async putObject(key: string, bytes: Uint8Array) {
-    if (this.fail) throw new Error('offline')
-    this.values.set(key, new Uint8Array(bytes))
-  }
-  async listObjects(prefix: string) {
-    if (this.fail) throw new Error('offline')
-    return [...this.values]
-      .filter(([key]) => key.startsWith(prefix))
-      .map(([key, value]) => ({ key, size: value.byteLength, etag: null }))
-  }
-}
+import { LibraryFiles } from '#tests/helpers/library-files'
+import { componentsOf, publishKit } from '#tests/helpers/library-kit'
 
-type CatalogDatabaseName = NonNullable<ConstructorParameters<typeof LocalLibraryCatalog>[0]>
+let files: LibraryFiles
+let local: LocalLibraryCatalog
+let catalog: RoutedLibraryCatalog
+beforeEach(() => {
+  files = new LibraryFiles()
+  local = new LocalLibraryCatalog(`libraries-${crypto.randomUUID()}`)
+  catalog = new RoutedLibraryCatalog(local)
+  spyOn(console, 'warn').mockImplementation(() => undefined)
+})
 
-/**
- * `LocalLibraryCatalog` infers its database-name parameter from the app's single default name, so
- * the parameter reads as that one literal even though any name opens a database. Each case needs
- * its own, so the widening happens here once, with the reason written down.
- */
-function isolatedCatalog(): LocalLibraryCatalog {
-  const databaseName: string = `library-cache-${crypto.randomUUID()}`
-  return new LocalLibraryCatalog(databaseName as CatalogDatabaseName)
-}
-
-function graph() {
-  const result = new SceneGraph()
-  result.createNode('COMPONENT', result.getPages()[0].id, {
-    name: 'Button',
-    componentKey: 'button'
+describe('libraries on this device', () => {
+  test('are published, listed and read, and refuse a revision made from an old one', async () => {
+    const first = await publishKit(catalog, componentsOf({ Button: 80 }))
+    const { revisionId } = first.manifest
+    await expect(publishKit(catalog, componentsOf({ Button: 90 }))).rejects.toThrow(
+      'latest revision has changed'
+    )
+    const next = await publishKit(catalog, componentsOf({ Button: 90 }), revisionId)
+    expect(await catalog.listLibraries()).toMatchObject([
+      { libraryId: 'kit', latestRevisionId: next.manifest.revisionId, assetCount: 1 }
+    ])
+    expect((await catalog.getRevision('kit')).manifest).toEqual(next.manifest)
+    expect((await catalog.getRevision('kit', revisionId)).manifest).toEqual(first.manifest)
+    await expect(catalog.getRevision('kit', 'none')).rejects.toThrow('not found: kit/none')
+    await expect(catalog.getRevision('none')).rejects.toThrow('not found: none/latest')
   })
-  return result
-}
+})
 
-describe('routed library catalog', () => {
-  test('caches remote revisions for offline retrieval', async () => {
-    const objects = new MemoryObjects()
-    const remote = new StorageLibraryCatalog(objects)
-    const local = isolatedCatalog()
-    const routed = new RoutedLibraryCatalog(local)
-    routed.useStorage(remote)
-    const published = await routed.publishRevision({
-      libraryId: 'design-system',
-      name: 'Design system',
-      graph: graph()
-    })
-    objects.fail = true
-    expect(
-      (await routed.getRevision('design-system', published.manifest.revisionId)).manifest
-    ).toEqual(published.manifest)
-    expect(await routed.listLibraries()).toMatchObject([
-      { libraryId: 'design-system', latestRevisionId: published.manifest.revisionId }
+describe('shared libraries', () => {
+  beforeEach(() => catalog.useStorage(new StorageLibraryCatalog(files)))
+
+  test('can be used offline once they were read', async () => {
+    const { manifest } = await publishKit(catalog, componentsOf({ Button: 80 }))
+    files.offline = true
+    expect((await catalog.getRevision('kit', manifest.revisionId)).manifest).toEqual(manifest)
+    expect(await catalog.listLibraries()).toMatchObject([
+      { libraryId: 'kit', latestRevisionId: manifest.revisionId }
     ])
   })
 
-  test('does not replace corrupted remote revisions with cached data', async () => {
-    const objects = new MemoryObjects()
-    const remote = new StorageLibraryCatalog(objects)
-    const local = isolatedCatalog()
-    const routed = new RoutedLibraryCatalog(local)
-    routed.useStorage(remote)
-    const published = await routed.publishRevision({
-      libraryId: 'design-system',
-      name: 'Design system',
-      graph: graph()
-    })
-    const key = `kalka/libraries/design-system/revisions/${published.manifest.revisionId}.json`
-    const bytes = objects.values.get(key)
-    if (!bytes) throw new Error('Expected remote revision')
-    objects.values.set(
-      key,
-      new TextEncoder().encode(new TextDecoder().decode(bytes).replace('Button', 'Corrupted'))
-    )
+  test('reading an old revision does not make it the latest offline', async () => {
+    const first = await publishKit(catalog, componentsOf({ Button: 80 }))
+    const next = await publishKit(catalog, componentsOf({ Button: 90 }), first.manifest.revisionId)
+    await catalog.getRevision('kit', first.manifest.revisionId)
+    files.offline = true
+    expect((await catalog.getRevision('kit')).manifest).toEqual(next.manifest)
+  })
 
-    await expect(
-      routed.getRevision('design-system', published.manifest.revisionId)
-    ).rejects.toThrow('hash mismatch')
+  test('are not replaced by the copy on this device when someone changed them', async () => {
+    const { manifest } = await publishKit(catalog, componentsOf({ Button: 80 }))
+    const [path] = files.paths
+    files.writeText(path, files.readText(path).replace('Button', 'Fake'))
+    await expect(catalog.getRevision('kit', manifest.revisionId)).rejects.toThrow('hash mismatch')
+  })
+
+  test('are published and read when this device has no room for a copy', async () => {
+    spyOn(local, 'cacheRevision').mockRejectedValue(new Error('QuotaExceededError'))
+    const { manifest } = await publishKit(catalog, componentsOf({ Button: 80 }))
+    expect((await catalog.getRevision('kit')).manifest).toEqual(manifest)
+  })
+
+  test('are left alone once the libraries on this device are picked again', async () => {
+    await publishKit(new StorageLibraryCatalog(files), componentsOf({ Button: 80 }))
+    expect(catalog.source).toBe('storage')
+    catalog.useLocal()
+    expect(catalog.source).toBe('local')
+    expect(await catalog.listLibraries()).toEqual([])
   })
 })
