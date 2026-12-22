@@ -146,14 +146,14 @@ function apply(styleId: string) {
             />
           </div>
           <div :class="cls.body">
-            <p v-if="groups.length === 0" class="px-2 py-3 text-[11px] text-muted">
+            <p v-if="groups.length === 0" class="px-2 py-3 text-2xs text-muted">
               {{ labels.empty }}
             </p>
-            <p v-else-if="shownGroups.length === 0" class="px-2 py-3 text-[11px] text-muted">
+            <p v-else-if="shownGroups.length === 0" class="px-2 py-3 text-2xs text-muted">
               {{ panels.noStylesFound }}
             </p>
             <div v-for="group in shownGroups" :key="group.folder" role="group">
-              <div v-if="group.folder" class="px-2 pt-2 pb-1 text-[11px] text-muted">
+              <div v-if="group.folder" class="px-2 pt-2 pb-1 text-2xs text-muted">
                 {{ group.folder }}
               </div>
               <button

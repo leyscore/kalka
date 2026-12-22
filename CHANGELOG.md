@@ -15,6 +15,7 @@
 
 ### Changed
 
+- Text is one size larger across the app: Home, Settings, the editor's panels, menus and the chat. The side panels and menus are a little wider so labels keep their room.
 - Home is a house at the start of the tabs instead of the word Dashboard, which leaves more room for the open designs. Fields across the app no longer light up in blue when you click in them; the border shows only when you reach them with the Tab key.
 - Share is laid out in clear steps: the link to copy, how others will see you (with **Change** beside it), a room to join, the public link and the handoff to developers. In a preview, the bar is under the screen, **View as** shows its choices side by side, and **Share** is one click away.
 - Labels across the app read as plain words, with a comma or a colon where a middle dot stood.

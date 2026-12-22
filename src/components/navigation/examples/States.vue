@@ -31,7 +31,7 @@ const tabs = [true, false].map((active) => ({
 
 const bar = slotClasses(tabBar())
 const card = 'rounded-lg border border-border p-3 shadow-lg'
-const title = 'mb-3 text-[11px] font-semibold tracking-wider text-muted uppercase'
+const title = 'mb-3 text-2xs font-semibold tracking-wider text-muted uppercase'
 </script>
 
 <template>

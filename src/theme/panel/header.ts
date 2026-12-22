@@ -7,7 +7,7 @@ const componentTint = { component: { true: 'text-component' } }
 const panelHeaderTheme = parts(
   {
     title: {
-      base: [clipped, 'text-[13px] font-semibold text-surface'],
+      base: [clipped, 'text-sm font-semibold text-surface'],
       on: componentTint
     },
     icon: { base: [centered, 'min-h-3.5 min-w-3.5 text-surface'], on: componentTint },

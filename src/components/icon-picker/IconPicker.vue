@@ -139,7 +139,7 @@ function pick(name: string) {
       <IconPreview :svg="previews.get(value)" class="size-5 text-surface" />
     </template>
     <template v-if="items.length > 0" #footer="{ highlighted }">
-      <p class="flex h-5 items-center gap-1.5 truncate px-1 text-[11px] text-muted">
+      <p class="flex h-5 items-center gap-1.5 truncate px-1 text-2xs text-muted">
         <span v-if="!highlighted" class="truncate">{{ status }}</span>
         <template v-else>
           <span class="truncate text-surface">{{ highlighted.label }}</span>

@@ -4,7 +4,7 @@ import * as v from 'valibot'
 import { IS_BROWSER } from '@kalka/core/constants'
 
 const EDITOR_LAYOUT_KEY = 'kalka:editor-layout'
-export const DEFAULT_EDITOR_LAYOUT: readonly [number, number, number] = [17, 64, 19]
+export const DEFAULT_EDITOR_LAYOUT: readonly [number, number, number] = [17, 62, 21]
 const EditorLayoutJSON = v.pipe(
   v.string(),
   v.parseJson(),
@@ -42,7 +42,7 @@ export function resetPanelWidths(): void {
  * panels scale with the window, but on a laptop a percent floor leaves too little room for their
  * labels, so each side panel also keeps this width.
  */
-export const SIDE_PANEL_MIN_WIDTH = { layers: 216, properties: 240 } as const
+export const SIDE_PANEL_MIN_WIDTH = { layers: 232, properties: 264 } as const
 
 const SIDE_PANEL_MIN_SIZE = 10
 const SIDE_PANEL_MAX_SIZE = 30

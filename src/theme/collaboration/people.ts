@@ -21,9 +21,9 @@ export const peopleStack = tv({
     root: 'flex items-center -space-x-1.5',
     person: 'relative inline-flex shrink-0',
     agents:
-      'absolute -right-1.5 -bottom-1 flex items-center gap-px rounded-full border border-panel bg-panel px-0.5 text-[10px] leading-none font-semibold',
+      'absolute -right-1.5 -bottom-1 flex items-center gap-px rounded-full border border-panel bg-panel px-0.5 text-3xs leading-none font-semibold',
     agentsIcon: 'size-2',
-    rest: 'relative flex shrink-0 items-center justify-center rounded-full border-2 border-panel bg-hover text-[10px] font-semibold text-surface'
+    rest: 'relative flex shrink-0 items-center justify-center rounded-full border-2 border-panel bg-hover text-3xs font-semibold text-surface'
   },
   variants: {
     size: { sm: { rest: 'size-6' }, md: { rest: 'size-7' } },

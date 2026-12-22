@@ -48,7 +48,7 @@ const edit = {
 
 <template>
   <div class="w-72 rounded-lg border border-border bg-panel p-2 shadow-lg">
-    <h2 class="mb-2 text-[11px] font-semibold text-muted">Layer Tree states</h2>
+    <h2 class="mb-2 text-2xs font-semibold text-muted">Layer Tree states</h2>
     <div :data-adjacent="adjacent || undefined" class="flex flex-col gap-1 data-adjacent:gap-0">
       <LayerRow
         v-for="({ look, ...state }, name) in states"

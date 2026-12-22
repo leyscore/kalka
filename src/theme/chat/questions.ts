@@ -8,7 +8,7 @@ import { tv } from 'tailwind-variants'
 export const chatQuestionsTheme = tv({
   slots: {
     root: 'mx-2.5 mb-2 flex flex-col gap-3 rounded-xl border border-float-border bg-float p-3 shadow-(--float-shadow) motion-safe:animate-float-in',
-    header: 'flex items-baseline justify-between gap-2 text-[11px] text-muted',
+    header: 'flex items-baseline justify-between gap-2 text-2xs text-muted',
     heading: 'min-w-0 truncate font-medium',
     count: 'shrink-0 tabular-nums',
     progress: 'flex gap-1',
@@ -22,25 +22,25 @@ export const chatQuestionsTheme = tv({
     chipCheck: 'size-3 shrink-0',
     chipLabel: 'min-w-0 grow',
     chipTag:
-      'absolute -top-2 right-2 rounded bg-accent px-1.5 py-px text-[10px] leading-tight font-medium text-white',
+      'absolute -top-2 right-2 rounded bg-accent px-1.5 py-px text-3xs leading-tight font-medium text-white',
     tiles: 'grid grid-cols-2 gap-2',
     tile: 'relative flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border-[1.5px] border-hairline bg-panel-field text-left transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-panel-focus data-[state=on]:border-accent',
     tileImage: 'aspect-[4/3] w-full bg-canvas object-cover',
     tileBadge:
       'absolute top-1.5 right-1.5 grid size-[18px] place-items-center rounded-full bg-accent text-white',
     tileBadgeIcon: 'size-3',
-    tileName: 'block truncate px-2 pt-1.5 text-[11px] leading-tight font-medium text-surface',
-    tileSource: 'block truncate px-2 pb-1.5 text-[10px] leading-tight text-muted',
+    tileName: 'block truncate px-2 pt-1.5 text-2xs leading-tight font-medium text-surface',
+    tileSource: 'block truncate px-2 pb-1.5 text-3xs leading-tight text-muted',
     onCanvas:
       'flex flex-wrap items-center gap-x-2 rounded-lg border border-hairline bg-panel-field py-1.5 pr-1 pl-2.5 text-xs text-surface',
     onCanvasIcon: 'size-3.5 shrink-0 text-muted',
     toChat: 'ml-auto',
     own: 'flex min-w-0 flex-wrap items-center gap-1.5',
     ownImage: 'size-8 shrink-0 rounded-md border border-hairline object-cover',
-    ownName: 'min-w-0 flex-1 truncate text-[11px] text-surface',
-    error: 'text-[11px] text-error',
+    ownName: 'min-w-0 flex-1 truncate text-2xs text-surface',
+    error: 'text-2xs text-error',
     footer: 'flex flex-wrap items-center justify-between gap-x-2 gap-y-1',
-    picked: 'text-[11px] text-muted tabular-nums',
+    picked: 'text-2xs text-muted tabular-nums',
     actions: 'ml-auto flex gap-1.5'
   }
 })

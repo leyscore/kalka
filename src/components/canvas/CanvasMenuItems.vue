@@ -16,7 +16,7 @@ import { menu, useMenuUI } from '@/components/ui/menu/menu'
 /** The rows of the canvas's context menu, down through its submenus. */
 const { items } = defineProps<{ items: MenuEntry[] }>()
 
-const ui = useMenuUI({ content: 'w-max max-w-80' })
+const ui = useMenuUI({ content: 'w-max max-w-96' })
 const component = menu({ tone: 'component' })
 const componentShortcut = { base: 'text-component/60' }
 

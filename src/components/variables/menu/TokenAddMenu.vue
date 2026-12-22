@@ -67,7 +67,7 @@ function pick(type: VariableType) {
           <component :is="TOKEN_TYPES[type].icon" :class="classes.icon" />
           <span class="flex min-w-0 flex-1 flex-col">
             <span>{{ types[TOKEN_TYPES[type].label] }}</span>
-            <span class="truncate text-[10px] text-muted">{{ types[TOKEN_TYPES[type].hint] }}</span>
+            <span class="truncate text-3xs text-muted">{{ types[TOKEN_TYPES[type].hint] }}</span>
           </span>
         </DropdownMenuItem>
       </DropdownMenuContent>

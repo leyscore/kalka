@@ -46,7 +46,7 @@ const meta = {
       profile: { name: 'Baurice Ley', detail: 'On this computer', initials: 'BL' }
     }),
     template: `
-      <TabsRoot :model-value="args.section" orientation="vertical" class="flex h-[560px] w-[236px] data-[folded=true]:w-[60px]" :data-folded="args.collapsed">
+      <TabsRoot :model-value="args.section" orientation="vertical" class="flex h-[560px] w-[252px] data-[folded=true]:w-[60px]" :data-folded="args.collapsed">
         <SettingsSidebar
           :groups="groups"
           :profile="profile"

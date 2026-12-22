@@ -54,7 +54,7 @@ const actions = computed((): MenuAction[] => [
         <span class="truncate text-muted group-data-[modified]/slot:text-surface">
           {{ panels[slot.modified ? 'slotModified' : 'slotDefault'] }}
         </span>
-        <span class="ml-auto shrink-0 text-[11px] text-muted">
+        <span class="ml-auto shrink-0 text-2xs text-muted">
           {{ panels.slotItemCount(slot.itemCount) }}
         </span>
       </div>

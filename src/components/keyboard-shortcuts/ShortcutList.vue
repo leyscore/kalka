@@ -104,7 +104,7 @@ defineExpose({ focusFilter: () => filter.value?.focus() })
         :aria-label="section.label"
         class="mb-4 break-inside-avoid"
       >
-        <h3 class="mb-1 px-1.5 text-[11px] font-medium text-muted">{{ section.label }}</h3>
+        <h3 class="mb-1 px-1.5 text-2xs font-medium text-muted">{{ section.label }}</h3>
         <ul>
           <li
             v-for="row in section.rows"
@@ -125,7 +125,7 @@ defineExpose({ focusFilter: () => filter.value?.focus() })
                 <kbd
                   v-for="(cap, index) in caps"
                   :key="index"
-                  class="min-w-5 rounded border border-hairline bg-panel-field px-1 text-center text-[11px] leading-[18px] text-surface"
+                  class="min-w-5 rounded border border-hairline bg-panel-field px-1 text-center text-2xs leading-[18px] text-surface"
                 >
                   {{ cap }}
                 </kbd>

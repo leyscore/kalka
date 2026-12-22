@@ -5,7 +5,7 @@ export const pageList = tv({
   slots: {
     panel: 'flex min-h-0 flex-1 flex-col',
     header: 'flex shrink-0 items-center justify-between py-1 pr-2.5 pl-4',
-    title: 'text-[11px] font-semibold text-muted',
+    title: 'text-2xs font-semibold text-muted',
     addIcon: 'size-3.5',
     frame: 'min-h-0 flex-1 overflow-hidden',
     viewport: [

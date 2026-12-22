@@ -28,13 +28,13 @@ export const conversationPickerTheme = tv({
     popover: [floatingSurface, motionStyles.floating, 'z-50 w-80 max-w-[calc(100vw-1rem)] p-2'],
     scopes: 'my-2 flex gap-1',
     scope:
-      'flex-1 rounded px-2 py-1 text-[11px] text-muted hover:bg-hover aria-pressed:bg-hover aria-pressed:text-surface',
+      'flex-1 rounded px-2 py-1 text-2xs text-muted hover:bg-hover aria-pressed:bg-hover aria-pressed:text-surface',
     results: 'max-h-64 space-y-0.5 overflow-y-auto',
     result:
       'flex w-full items-center gap-2 rounded px-2 py-2 text-left hover:bg-hover focus-visible:outline-panel-focus aria-[current=true]:bg-hover',
     resultText: 'min-w-0 flex-1 truncate',
     resultTitle: 'block truncate text-xs',
-    resultDocument: 'block truncate text-[10px] text-muted',
+    resultDocument: 'block truncate text-3xs text-muted',
     nothing: 'px-2 py-4 text-center text-xs text-muted'
   }
 })

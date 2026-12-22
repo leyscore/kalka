@@ -61,7 +61,7 @@ const { toggleAgent } = useLeftPanel()
             <input
               ref="nameInput"
               data-test-id="app-document-name-input"
-              class="w-32 min-w-0 rounded-md border border-accent bg-input px-1 py-0.5 text-[13px] text-surface outline-none"
+              class="w-32 min-w-0 rounded-md border border-accent bg-input px-1 py-0.5 text-sm text-surface outline-none"
               :value="store.state.documentName"
               @blur="commitRename($event)"
               @keydown="rename.onKeydown"

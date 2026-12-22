@@ -121,7 +121,7 @@ defineExpose({ focus: () => field.value?.focus() })
   <section
     role="dialog"
     :aria-label="messages.title"
-    class="flex w-72 flex-col gap-2 rounded-xl border border-border bg-panel p-3 text-sm text-surface shadow-xl"
+    class="flex w-72 flex-col gap-2 rounded-xl border border-border bg-panel p-3 text-md text-surface shadow-xl"
     data-slot="comment-thread"
     @pointerdown.stop
     @keydown="onKeydown"
@@ -159,7 +159,7 @@ defineExpose({ focus: () => field.value?.focus() })
           {{ message.author.name }}
           <Tip v-if="message.author.client" :label="messages.clientLabelTip">
             <span
-              class="rounded-full bg-hover px-1.5 text-[10px] leading-4 font-medium text-surface"
+              class="rounded-full bg-hover px-1.5 text-3xs leading-4 font-medium text-surface"
               data-slot="client-label"
               >{{ messages.clientLabel }}</span
             >
@@ -239,7 +239,7 @@ defineExpose({ focus: () => field.value?.focus() })
       ref="field"
       v-model="text"
       rows="2"
-      class="w-full resize-none rounded-lg border border-border bg-input px-2 py-1.5 text-sm outline-none tab-focus:border-accent"
+      class="w-full resize-none rounded-lg border border-border bg-input px-2 py-1.5 text-md outline-none tab-focus:border-accent"
       :aria-label="thread ? messages.replyPlaceholder : messages.placeholder"
       :placeholder="thread ? messages.replyPlaceholder : messages.placeholder"
     />

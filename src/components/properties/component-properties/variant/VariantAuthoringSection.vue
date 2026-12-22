@@ -54,7 +54,7 @@ function accept(propertyId: string, entry: string) {
       </PanelFieldGroup>
       <p
         v-if="clashes"
-        class="rounded bg-error-bg px-2 py-1.5 text-[10px] leading-4 text-error"
+        class="rounded bg-error-bg px-2 py-1.5 text-3xs leading-4 text-error"
         role="alert"
       >
         {{ `${panels.duplicateVariantValues}. ${panels.variantConflictHelp}.` }}

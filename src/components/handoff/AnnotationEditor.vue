@@ -158,7 +158,7 @@ watch(focusedAnnotation, async (id) => {
         :options="categoryOptions"
         :label="messages.category"
         data-test-id="annotation-category"
-        :ui="{ trigger: 'h-6 min-w-0 flex-1 text-[11px]' }"
+        :ui="{ trigger: 'h-6 min-w-0 flex-1 text-2xs' }"
         @update:model-value="setCategory"
       />
       <IconButton :label="messages.deleteAnnotation" @click="comments.remove(thread.id)">
@@ -170,7 +170,7 @@ watch(focusedAnnotation, async (id) => {
       ref="field"
       v-model="text"
       rows="2"
-      class="w-full resize-none rounded-md border border-border bg-input px-2 py-1 text-[11px] outline-none tab-focus:border-accent"
+      class="w-full resize-none rounded-md border border-border bg-input px-2 py-1 text-2xs outline-none tab-focus:border-accent"
       data-test-id="annotation-label"
       :aria-label="messages.annotationLabel"
       :placeholder="messages.annotationPlaceholder"
@@ -182,7 +182,7 @@ watch(focusedAnnotation, async (id) => {
       <li
         v-for="row in pinned"
         :key="row.name"
-        class="group flex items-center gap-2 font-mono text-[10px]"
+        class="group flex items-center gap-2 font-mono text-3xs"
         :data-property="row.name"
       >
         <span class="text-muted">{{ row.label }}</span>
@@ -202,7 +202,7 @@ watch(focusedAnnotation, async (id) => {
       :options="propertyOptions"
       :label="messages.pinProperty"
       data-test-id="annotation-pin-property"
-      :ui="{ trigger: 'h-6 text-[11px]' }"
+      :ui="{ trigger: 'h-6 text-2xs' }"
       @update:model-value="pin"
     />
   </li>

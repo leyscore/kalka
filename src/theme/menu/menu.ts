@@ -19,8 +19,8 @@ export default {
     item: [row, 'data-[disabled]:cursor-default data-[disabled]:text-muted/50'],
     subTrigger: row,
     separator: 'mx-1.5 my-1 h-px bg-hairline',
-    label: 'px-2.5 pt-1.5 pb-1 text-[11px] text-muted select-none',
-    shortcut: 'text-[11px] text-muted',
+    label: 'px-2.5 pt-1.5 pb-1 text-2xs text-muted select-none',
+    shortcut: 'text-2xs text-muted',
     icon: 'size-3 text-muted'
   },
   variants: {

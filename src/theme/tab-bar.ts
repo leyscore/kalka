@@ -28,7 +28,7 @@ const tabBarTheme = parts(
       }
     },
     trigger: {
-      base: 'flex h-full min-w-0 cursor-pointer touch-manipulation items-center gap-2 pl-3 text-[13px] transition-colors outline-none select-none focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:rounded-md',
+      base: 'flex h-full min-w-0 cursor-pointer touch-manipulation items-center gap-2 pl-3 text-sm transition-colors outline-none select-none focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:rounded-md',
       on: { active: { true: 'text-surface', false: 'text-muted hover:text-surface' } }
     },
     icon: 'size-3.5 shrink-0',
