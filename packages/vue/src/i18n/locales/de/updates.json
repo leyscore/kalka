@@ -17,6 +17,7 @@
   "installed": "Kalka {version} ist installiert",
   "restartToFinish": "Starte Kalka neu, um die neue Version zu verwenden.",
   "manualInstall": "Diese Kalka-Kopie ist nicht signiert, daher lässt macOS sie sich nicht selbst aktualisieren. Lade die neue Version herunter und ersetze Kalka im Ordner „Programme“.",
+  "manualInstallLocation": "Kalka aktualisiert sich nur vom Startvolume dieses Mac aus selbst. Lade die neue Version herunter und lege sie im Ordner „Programme“ ab.",
   "download": "Herunterladen",
   "restartNow": "Jetzt neu starten",
   "downloadFailed": "Das Update konnte nicht heruntergeladen werden: {error}",

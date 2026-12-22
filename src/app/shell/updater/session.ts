@@ -5,13 +5,16 @@ import type { UpdateFailureStep } from './messages'
 import type { DownloadProgress } from './progress'
 import { requestRestartApproval } from './restart'
 
+/** Why a macOS copy must be downloaded again: its signature, or where it is kept. */
+export type ManualUpdateReason = 'unsigned' | 'other-volume'
+
 export interface ReleaseInfo {
   version: string
   currentVersion: string
   /** The release's `CHANGELOG.md` section, as Markdown. */
   notes: string
-  /** This copy cannot install updates (an unsigned macOS build): it is downloaded again instead. */
-  manual: boolean
+  /** Why this macOS copy cannot install updates and is downloaded again instead. */
+  manual?: ManualUpdateReason
 }
 
 export type UpdaterState =
@@ -28,7 +31,7 @@ export type UpdaterState =
 export type PendingUpdate = Pick<
   Update,
   'version' | 'currentVersion' | 'body' | 'download' | 'install' | 'close'
-> & { manual?: boolean }
+> & { manual?: ManualUpdateReason }
 
 export interface UpdaterBackend {
   check(): Promise<PendingUpdate | null>
@@ -230,7 +233,7 @@ function releaseInfo(update: PendingUpdate): ReleaseInfo {
     version: update.version,
     currentVersion: update.currentVersion,
     notes: update.body?.trim() ?? '',
-    manual: update.manual ?? false
+    manual: update.manual
   }
 }
 

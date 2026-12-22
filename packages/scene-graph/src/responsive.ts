@@ -264,7 +264,7 @@ export function readyToRestructure(graph: SceneGraph, parentIds: readonly string
 }
 
 /** Whether a layer's children are there because a component has them. */
-function followsComponent(graph: SceneGraph, parentId: string): boolean {
+export function followsComponent(graph: SceneGraph, parentId: string): boolean {
   const scope = slotScope(graph, parentId)
   if (scope.kind === 'slot') return !ownsSlotContent(graph, scope.frame, scope.propertyId)
   return scope.kind === 'locked'

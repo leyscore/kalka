@@ -69,6 +69,39 @@ describe('instances in a page with a phone version', () => {
     expect(await reopened()).toEqual(pages(graph))
   })
 
+  test('instances still follow the component once a layer of its slot was moved or deleted', async () => {
+    const { editor, graph, card, desktop, phone, layer, pages, reopened } = await setup()
+    const body = layer(card.id, 'Body')
+    const badge = graph.createNode('RECTANGLE', body.id, { name: 'Badge', width: 10, height: 10 })
+    await settle()
+    graph.reorderChild(badge.id, body.id, 0)
+    await settle()
+    expect(outline(graph, desktop.id)).toBe('Desktop(Card(Title Body(Badge Hint)))')
+    expect(outline(graph, phone.id)).toBe('Phone(Card(Title Body(Badge Hint)))')
+
+    editor.select([layer(card.id, 'Hint').id])
+    editor.deleteSelected()
+    await settle()
+    expect(outline(graph, desktop.id)).toBe('Desktop(Card(Title Body(Badge)))')
+    expect(outline(graph, phone.id)).toBe('Phone(Card(Title Body(Badge)))')
+
+    editor.undoAction()
+    await settle()
+    expect(outline(graph, phone.id)).toBe('Phone(Card(Title Body(Badge Hint)))')
+    editor.redoAction()
+    await settle()
+    expect(outline(graph, phone.id)).toBe('Phone(Card(Title Body(Badge)))')
+    editor.undoAction()
+    await settle()
+    graph.createNode('RECTANGLE', body.id, { name: 'Last', width: 10, height: 10 })
+    await settle()
+    for (const artboard of [desktop, phone]) {
+      expect(outline(graph, artboard.id)).toEndWith('(Card(Title Body(Badge Hint Last)))')
+      expect(layer(artboard.id, 'Card').componentPropertyAssignments).toEqual({})
+    }
+    expect(await reopened()).toEqual(pages(graph))
+  })
+
   test('what is put in a slot, on either page, is in both, and the file saves', async () => {
     const { editor, graph, desktop, phone, layer, pages, reopened } = await setup()
     for (const [artboard, name] of [

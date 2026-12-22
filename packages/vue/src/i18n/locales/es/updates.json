@@ -17,6 +17,7 @@
   "installed": "Kalka {version} está instalado",
   "restartToFinish": "Reinicia Kalka para empezar a usar la nueva versión.",
   "manualInstall": "Esta copia de Kalka no está firmada, así que macOS no la deja actualizarse sola. Descarga la nueva versión y reemplaza Kalka en Aplicaciones.",
+  "manualInstallLocation": "Kalka solo se actualiza desde el disco de arranque de este Mac. Descarga la nueva versión y ponla en Aplicaciones.",
   "download": "Descargar",
   "restartNow": "Reiniciar ahora",
   "downloadFailed": "No se pudo descargar la actualización: {error}",

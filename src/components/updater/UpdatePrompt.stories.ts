@@ -29,8 +29,7 @@ const release: ReleaseInfo = {
 ### Performance
 
 - Reduce editor pauses while generating recovery snapshots and exporting text-heavy \`.fig\` documents.
-- Recompute layout only for the pages an edit affects, instead of every page.`,
-  manual: false
+- Recompute layout only for the pages an edit affects, instead of every page.`
 }
 
 type Args = { state: UpdaterState; currentVersion: string; installQuitsApp?: boolean }
@@ -58,7 +57,12 @@ export const Available: Story = {
 
 /** An unsigned macOS copy, which cannot replace itself: the update is downloaded again. */
 export const DownloadByHand: Story = {
-  args: { state: { status: 'available', release: { ...release, manual: true } } }
+  args: { state: { status: 'available', release: { ...release, manual: 'unsigned' } } }
+}
+
+/** A macOS copy kept off the startup disk, where a failed update could lose it. */
+export const DownloadByHandOtherVolume: Story = {
+  args: { state: { status: 'available', release: { ...release, manual: 'other-volume' } } }
 }
 
 export const WithoutNotes: Story = {

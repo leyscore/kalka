@@ -1,5 +1,6 @@
 import {
   copiesIn,
+  followsComponent,
   propagateResponsiveChange,
   readyToRestructure,
   reconcileBreakpoints,
@@ -120,7 +121,9 @@ export function createResponsiveSync(options: ResponsiveSyncOptions) {
     // the children of a deleted breakpoint artboard leave the primary alone.
     const withParent = parentId !== null && isDetached(current, parentId)
     const original = source ? current.getNode(source) : undefined
-    const isShared = !breakpoint && !withParent && !options.isReplaying()
+    // One the component no longer has goes from every instance of it on its own.
+    const byComponent = parentId !== null && followsComponent(current, parentId)
+    const isShared = !breakpoint && !withParent && !byComponent && !options.isReplaying()
     if (isShared && original?.parentId && readyToRestructure(current, [original.parentId]))
       current.deleteNode(original.id)
     schedule(parentId ? current.getNode(parentId) : undefined)
@@ -132,7 +135,9 @@ export function createResponsiveSync(options: ResponsiveSyncOptions) {
     const current = graph()
     const node = current.getNode(nodeId)
     const parent = current.getNode(parentId)
-    if (node?.responsiveSource && parent && !options.isReplaying()) {
+    // Layers put in order after the component are put so in every instance of it.
+    const byComponent = followsComponent(current, parentId)
+    if (node?.responsiveSource && parent && !byComponent && !options.isReplaying()) {
       const sourceParentId = parent.responsiveSource
       const source = current.getNode(node.responsiveSource)
       if (source?.parentId && sourceParentId && current.getNode(sourceParentId)) {

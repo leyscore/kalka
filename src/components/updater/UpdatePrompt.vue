@@ -90,7 +90,9 @@ function openNotesLink(event: MouseEvent) {
         <template v-else>
           <h1 :class="ui.title">{{ t.available({ version: release.version }) }}</h1>
           <p :class="ui.subtitle">{{ t.currentVersion({ version: release.currentVersion }) }}</p>
-          <p v-if="release.manual" :class="ui.subtitle">{{ t.manualInstall }}</p>
+          <p v-if="release.manual" :class="ui.subtitle">
+            {{ release.manual === 'unsigned' ? t.manualInstall : t.manualInstallLocation }}
+          </p>
         </template>
 
         <div :class="ui.notesHeader">
