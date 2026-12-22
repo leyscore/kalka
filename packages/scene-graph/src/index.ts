@@ -19,10 +19,10 @@ export {
 import { omitBy, pick } from 'es-toolkit/object'
 import { isUndefined } from 'es-toolkit/predicate'
 
-import { TRANSFORM_FIELDS, SIZE_FIELDS } from './fields/geometry'
-export { TRANSFORM_FIELDS, SIZE_FIELDS } from './fields/geometry'
-import { AUTO_LAYOUT_FIELDS, SIZE_CONSTRAINT_FIELDS } from './fields/layout'
-export { AUTO_LAYOUT_FIELDS, SIZE_CONSTRAINT_FIELDS } from './fields/layout'
+import { SIZE_CONSTRAINT_FIELDS, SIZE_FIELDS, TRANSFORM_FIELDS } from './fields/geometry'
+export { SIZE_CONSTRAINT_FIELDS, SIZE_FIELDS, TRANSFORM_FIELDS } from './fields/geometry'
+import { AUTO_LAYOUT_FIELDS } from './fields/layout'
+export { AUTO_LAYOUT_FIELDS } from './fields/layout'
 export { childIdsTopFirst, stacksFirstOnTop } from './stacking'
 export { CORNER_FIELDS, PAINT_FIELDS, STROKE_FIELDS } from './fields/appearance'
 export {
