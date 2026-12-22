@@ -11,7 +11,9 @@ const isElement = (node: Node): node is Element => node.nodeType === node.ELEMEN
 function isSame(from: Node, to: Node): boolean {
   if (from.nodeName !== to.nodeName) return false
   if (!isElement(from) || !isElement(to)) return true
-  return ['data-layer', LIVE_ATTR].every((name) => from.getAttribute(name) === to.getAttribute(name))
+  return ['data-layer', LIVE_ATTR].every(
+    (name) => from.getAttribute(name) === to.getAttribute(name)
+  )
 }
 
 /** What someone opened stays open. */

@@ -164,8 +164,7 @@ class PagePlayer {
     if (next !== this.window) mount.replaceChildren()
     this.window = next
     const size = windowOf(mount.ownerDocument, width, writtenWindowHeight(width))
-    const matches = (query: string) =>
-      size.matches(screen.dark ? askedInTheDark(query) : query)
+    const matches = (query: string) => size.matches(screen.dark ? askedInTheDark(query) : query)
     try {
       if (!this.draw(screen, matches)) return false
       const html = mount.firstElementChild

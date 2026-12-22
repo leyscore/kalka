@@ -11,8 +11,8 @@ import {
 import { extractPageContext, findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
-import { changingWritten } from './written'
 import { applyPresentVariables, type PresentVariables } from './variables'
+import { changingWritten } from './written'
 
 /** What a preview changes in one instance. */
 export interface InstanceState {

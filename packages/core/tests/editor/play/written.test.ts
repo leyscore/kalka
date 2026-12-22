@@ -35,7 +35,7 @@ describe('presenting a page kept as it was written', () => {
       shown.updateNode(text.node.id, { text: 'Zoe' })
       shown.updateNode(expectDefined(text.node.parentId), { visible: false })
     })
-    expect(codeOf(copy, screen)).toContain('<li style="display: none"><p>Zoe</p></li>')
+    expect(codeOf(copy, screen)).toContain('<li style="display: none !important"><p>Zoe</p></li>')
     expect(codeOf(graph, screen)).toBe(PAGE)
   })
 

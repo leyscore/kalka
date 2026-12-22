@@ -19,10 +19,13 @@ import { elementStyles } from './cells'
 import { inlineStyleOf, roomAround, styleable } from './element'
 import { writeStructure, type LayerBefore, type StructureChanges } from './structure'
 import { eraseTyped, wordsPlace, writeTyped, type WordsPlace } from './typed'
+import { isHiddenElement, showElement } from './visibility'
 import { writeWords } from './words'
 
 /** What the journal hears of a document's edits. */
-type JournalContext = Pick<EditorContext, 'graph'> & { undo: Pick<EditorContext['undo'], 'isReplaying'> }
+type JournalContext = Pick<EditorContext, 'graph'> & {
+  undo: Pick<EditorContext['undo'], 'isReplaying'>
+}
 
 /**
  * Writes the edits of layers into the code of the page they were written as, which is what the
@@ -115,6 +118,8 @@ export function createWrittenCodeJournal() {
       const dressed = styles.length > 0 || !isEqual(from.styleRuns, node.styleRuns)
       if (dressed) element = styleable(source, element)
       const room = roomAround(graph, artboard, node)
+      const isHidden = isHiddenElement(source, element)
+      if (isHidden) showElement(source, element, true)
       for (const [name, value] of styles) {
         source.edit({ op: 'style', id: element, name, value })
         // A button painted anew still changes under the pointer.
@@ -129,6 +134,8 @@ export function createWrittenCodeJournal() {
           ...room
         })
       if (node.type === 'TEXT') writeWords(source, element, from, node)
+      const hides = from.visible === node.visible ? isHidden : !node.visible
+      if (hides && id !== artboard.id) element = showElement(source, element, false)
     })
     if (element !== node.writtenElement) setElement(id, element)
     setCode(artboard, written)

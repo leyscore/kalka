@@ -87,6 +87,31 @@ describe('edits of a page written as HTML', () => {
     expect(code()).toBe(PAGE)
   })
 
+  test('hide an element, and show it again as it was', async () => {
+    const { editor, code, card, title } = await setup()
+    editor.updateNodeWithUndo(card.id, { visible: false })
+    expect(code()).toContain('style="border-radius: 4px; display: none !important"')
+    editor.updateNodeWithUndo(card.id, { visible: true })
+    expect(code()).toBe(PAGE)
+    editor.undo.undo()
+    editor.undo.undo()
+    expect(code()).toBe(PAGE)
+    editor.graph.updateNode(title.id, { visible: false })
+    expect(code()).toMatch(/<h1[^>]*display: none !important/)
+  })
+
+  test('of how a hidden element lays out what is in it do not bring it back', async () => {
+    const { editor, code, card } = await setup()
+    editor.graph.updateNode(card.id, { layoutMode: 'HORIZONTAL' })
+    expect(code()).toContain('display: flex')
+    editor.graph.updateNode(card.id, { visible: false })
+    editor.graph.updateNode(card.id, { layoutMode: 'VERTICAL' })
+    expect(code()).toMatch(/flex-direction: column[^"]*; display: none !important"/)
+    editor.graph.updateNode(card.id, { visible: true })
+    expect(code()).toContain('display: flex')
+    expect(code()).not.toContain('none')
+  })
+
   test('are undone to the character, and redone', async () => {
     const { editor, code, card } = await setup()
     editor.select([card.id])

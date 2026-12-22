@@ -7,6 +7,7 @@ import { styleEdits } from '@kalka/scene-graph/css-model'
 import { shownField, typeInField } from '#core/editor/page-elements/fields'
 import { layerElement, readElement } from '#core/editor/page-elements/tree'
 
+import { showWords } from './visibility'
 import { writeWords } from './words'
 
 /** What styles the words in an element from the element around them. */
@@ -57,8 +58,12 @@ export function writeTyped(
     source.edit({ op: 'style', id: element, name, value: value ?? null })
     source.edit({ op: 'outrank', id: element, name, ...room })
   }
-  if (isField) typeInField(source, element, before.text, after.text)
-  else writeWords(source, element, before, after)
+  if (isField) {
+    typeInField(source, element, before.text, after.text)
+    return
+  }
+  writeWords(source, element, before, after)
+  if (before.visible !== after.visible) showWords(source, element, after.visible)
 }
 
 /** Takes the words of a deleted text layer out of the element that holds them. */
