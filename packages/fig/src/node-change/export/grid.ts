@@ -22,24 +22,47 @@ function trackSize(track: GridTrack) {
   return { minSizing: sizing, maxSizing: sizing }
 }
 
+/** The component's grid a copy of it in an instance shows, whose tracks its cells are named after. */
+function originalGrid({ graph }: ExportSession, grid: SceneNode): SceneNode {
+  let original = grid
+  const followed = new Set<string>()
+  while (original.componentId && !followed.has(original.id)) {
+    followed.add(original.id)
+    const source = graph.getNode(original.componentId)
+    if (source?.layoutMode !== 'GRID') break
+    original = source
+  }
+  return original
+}
+
+function tracksOf(grid: SceneNode, axis: Axis): GridTrack[] {
+  return axis === 'columns' ? grid.gridTemplateColumns : grid.gridTemplateRows
+}
+
+function savedTrackIds(grid: SceneNode, axis: Axis): string[] {
+  const ids = gridTrackIds(
+    readEffectiveFigmaRawField(grid, axis === 'columns' ? 'gridColumns' : 'gridRows')
+  )
+  return ids.length === tracksOf(grid, axis).length ? ids : []
+}
+
 /**
  * The ids a grid's tracks are written with: an imported grid keeps the ids its file gave its
  * tracks while their number holds, so unedited children's anchors still name them; others get
- * ids minted once per grid and axis, which the grid and its children share.
+ * ids minted once per grid and axis, which the grid and its children share. A grid in an instance
+ * names its tracks as its component does, since its children's anchors come from there.
  */
 function trackGuids(session: ExportSession, grid: SceneNode, axis: Axis): GUID[] {
-  const tracks = axis === 'columns' ? grid.gridTemplateColumns : grid.gridTemplateRows
-  const raw = gridTrackIds(
-    readEffectiveFigmaRawField(grid, axis === 'columns' ? 'gridColumns' : 'gridRows')
+  const original = originalGrid(session, grid)
+  const own = savedTrackIds(grid, axis)
+  const saved = own.length > 0 ? own : savedTrackIds(original, axis)
+  return tracksOf(grid, axis).map((_, index) =>
+    session.propertyGuid(saved.at(index) ?? `grid-track:${original.id}:${axis}:${index}`)
   )
-  return tracks.map((_, index) => {
-    const imported = raw.length === tracks.length ? raw[index] : undefined
-    return session.propertyGuid(imported ?? `grid-track:${grid.id}:${axis}:${index}`)
-  })
 }
 
 function trackFields(session: ExportSession, grid: SceneNode, axis: Axis) {
-  const tracks = axis === 'columns' ? grid.gridTemplateColumns : grid.gridTemplateRows
+  const tracks = tracksOf(grid, axis)
   const ids = trackGuids(session, grid, axis)
   return {
     positions: {

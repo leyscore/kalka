@@ -196,7 +196,7 @@ export const prototype = {
   dataCapped: params('Only the first {max} rows are used.'),
   dataFill: 'Fill',
   filledWithData: params('Filled {count} layers with your data'),
-  viewAs: 'View as…',
+  viewAs: 'View as',
   personaDefault: 'As designed',
   personaNew: 'New user',
   personaLoaded: 'Busy user',
