@@ -4,7 +4,7 @@ import { getNodeOrThrow } from '#core-tests/helpers/assert'
 
 import { createEditor } from '@kalka/core/editor'
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+const settle = () => Bun.sleep(0)
 
 /** A button component used in a card component, and a card on the page. */
 function cardOnPage() {
