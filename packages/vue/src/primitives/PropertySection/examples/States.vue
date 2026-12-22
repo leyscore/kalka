@@ -45,9 +45,7 @@ const chip = 'rounded-full bg-[var(--vp-c-bg-alt)] px-3 py-1'
   >
     <PropertySectionRoot :class="[line, 'p-4']" default-open>
       <PropertySectionHeader class="mb-2 flex gap-2">
-        <PropertySectionTitle class="grow text-left font-medium">
-          Shape (click to fold)
-        </PropertySectionTitle>
+        <PropertySectionTitle class="grow text-left font-medium"> Shape </PropertySectionTitle>
         <PropertySectionActions> Turned {{ turns * 90 }}° </PropertySectionActions>
       </PropertySectionHeader>
       <PropertySectionContent class="flex flex-wrap gap-4">
@@ -93,7 +91,9 @@ const chip = 'rounded-full bg-[var(--vp-c-bg-alt)] px-3 py-1'
             <PropertyListRemove prop-key="fills" :index :class="chip"> Delete </PropertyListRemove>
           </PropertyListItem>
         </li>
-        <PropertyListAdd prop-key="fills" :item="SKY" :class="chip"> Paint over </PropertyListAdd>
+        <li>
+          <PropertyListAdd prop-key="fills" :item="SKY" :class="chip"> Paint over </PropertyListAdd>
+        </li>
       </ul>
     </PropertyListRoot>
 

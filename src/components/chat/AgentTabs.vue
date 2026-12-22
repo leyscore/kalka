@@ -47,13 +47,7 @@ const states = computed<Record<AgentTab['state'], string>>(() => ({
         </IconButton>
       </AddAgent>
     </header>
-    <div
-      role="tablist"
-      aria-orientation="vertical"
-      :aria-label="t.agentTabs"
-      :class="classes.list"
-      data-slot="agent-tabs"
-    >
+    <div role="group" :aria-label="t.agentTabs" :class="classes.list" data-slot="agent-tabs">
       <div
         v-for="tab in tabs"
         :key="tab.name ?? ''"
@@ -63,9 +57,8 @@ const states = computed<Record<AgentTab['state'], string>>(() => ({
       >
         <button
           type="button"
-          role="tab"
           :class="classes.tab"
-          :aria-selected="selected === tab.name"
+          :aria-pressed="selected === tab.name"
           :data-agent="tab.name ?? 'main'"
           @click="emit('select', tab.name)"
         >

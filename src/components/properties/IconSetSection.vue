@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { useIconSet, usePanelMessages } from '@kalka/vue'
 
@@ -28,7 +28,9 @@ const panels = usePanelMessages()
 const { icons, prefixes, wholePage, loneIcon, sets, setsLoading, loadSets, swapping, swap } =
   useIconSet()
 
-onMounted(() => void loadSets())
+const shown = computed(() => icons.value.length > 0 && !loneIcon.value)
+// The sets come from the Internet, so nothing is asked for until there are icons to change.
+watch(shown, (isShown) => isShown && void loadSets(), { immediate: true })
 
 /** The set every icon comes from, or none when they mix sets. */
 const MIXED = ''
@@ -87,11 +89,7 @@ async function change(prefix: string) {
 </script>
 
 <template>
-  <PanelSection
-    v-if="icons.length > 0 && !loneIcon"
-    :label="panels.iconsSection"
-    data-test-id="icon-set-section"
-  >
+  <PanelSection v-if="shown" :label="panels.iconsSection" data-test-id="icon-set-section">
     <template #actions>
       <span class="mr-1 text-2xs whitespace-nowrap text-muted tabular-nums">
         {{ panels.iconsInScope(icons.length) }}
