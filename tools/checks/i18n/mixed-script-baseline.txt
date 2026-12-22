@@ -1,3 +1,4 @@
+ja:agents.needsProvider
 ja:ai.agentGroupKalka
 ja:ai.agentsNeedDirectModel
 ja:ai.aiSetupAccessAPI
@@ -360,7 +361,6 @@ ja:welcome.aiIntro
 ja:welcome.aiTitle
 ja:welcome.claudeIntro
 ja:welcome.connectMCP
-ja:welcome.homeTitle
 ja:welcome.importClaudeDesign
 ja:welcome.importFigma
 ja:welcome.importFile
@@ -381,7 +381,6 @@ ja:welcome.presetLaptop
 ja:welcome.presetSocial
 ja:welcome.privacy
 ja:welcome.promptConnect
-ja:welcome.promptPlaceholder
 ja:welcome.promptPlaceholderSetup
 ja:welcome.scenePrompt
 ja:welcome.sceneReply
@@ -403,6 +402,7 @@ ja:welcome.voiceSystemDownload
 ja:welcome.voiceSystemIntro
 ja:welcome.voiceSystemName
 ja:welcome.voiceWebIntro
+zh-cn:agents.needsProvider
 zh-cn:ai.agentGroupKalka
 zh-cn:ai.agentsNeedDirectModel
 zh-cn:ai.aiSetupAccessAPI
@@ -764,7 +764,6 @@ zh-cn:welcome.aiIntro
 zh-cn:welcome.aiTitle
 zh-cn:welcome.claudeIntro
 zh-cn:welcome.connectMCP
-zh-cn:welcome.homeTitle
 zh-cn:welcome.importClaudeDesign
 zh-cn:welcome.importFigma
 zh-cn:welcome.importFile
@@ -783,7 +782,6 @@ zh-cn:welcome.pasteHTML
 zh-cn:welcome.pasteHTMLHint
 zh-cn:welcome.privacy
 zh-cn:welcome.promptConnect
-zh-cn:welcome.promptPlaceholder
 zh-cn:welcome.promptPlaceholderSetup
 zh-cn:welcome.scenePrompt
 zh-cn:welcome.sceneReply

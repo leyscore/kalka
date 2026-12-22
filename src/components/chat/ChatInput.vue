@@ -2,7 +2,6 @@
 import type { ChatStatus } from 'ai'
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 
-import { colorToCSS } from '@kalka/scene-graph/color'
 import { useAIMessages, useSelectionState, useVersionsMessages } from '@kalka/vue'
 
 import { MAX_IMAGE_ATTACHMENTS } from '@/app/ai/attachment/image/types'
@@ -10,11 +9,9 @@ import { selectionAskPending, takeSelectionAsk } from '@/app/ai/chat/ask-selecti
 import { appendReferencedNodeContext } from '@/app/ai/chat/context'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useAIChat } from '@/app/ai/chat/use'
-import { leadAgentName } from '@/app/ai/tools/run'
 import { versionCount } from '@/app/ai/versions/requests'
 import { useInstructionCatalog } from '@/app/document/instructions/catalog'
 import { useEditorStore } from '@/app/editor/active-store'
-import { namedAgentColor } from '@/app/presence/registry'
 import { openSettings } from '@/app/settings/open'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
@@ -28,6 +25,7 @@ import ChatAboutRow from './input/ChatAboutRow.vue'
 import ImageDraftList from './input/ImageDraftList.vue'
 import { releaseImages, useImageDrafts } from './input/useImageDrafts'
 import { useLayerReferences } from './input/useLayerReferences'
+import { useLeadAgent } from './input/useLeadAgent'
 
 /** The composer of the open document: the text, the images and layers it carries, who answers. */
 const {
@@ -117,11 +115,7 @@ watch(
   { immediate: true }
 )
 
-/** The creature the sky shows for this conversation, so the agent looks the same in both places. */
-const agent = computed(() => {
-  const name = leadAgentName(store)
-  return { seed: name, color: colorToCSS(namedAgentColor(store, name)) }
-})
+const agent = useLeadAgent(store)
 /** An installed agent sets its own effort. */
 const setsOwnEffort = computed(
   () => providerID.value === 'harness:pi' || providerID.value.startsWith('acp:')

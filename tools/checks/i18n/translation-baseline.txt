@@ -1,3 +1,4 @@
+de:agents.nameLabel
 de:ai.chatSettings
 de:ai.completions
 de:ai.modelAgentConnection
@@ -252,6 +253,7 @@ es:welcome.sourceX
 es:welcome.sourceYoutube
 es:welcome.voiceSize
 fr:ai.completions
+fr:ai.conversations
 fr:ai.modelAgentConnection
 fr:ai.modelCapabilityVisionShort
 fr:ai.modelRoleVision
@@ -295,7 +297,6 @@ fr:diagnostics.title
 fr:drawing.brushRotation
 fr:effects.saturation
 fr:effects.texture
-fr:files.dashboard
 fr:find.kindImage
 fr:find.kindInstance
 fr:find.kindSection

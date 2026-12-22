@@ -17,6 +17,7 @@ import { fractionalPosition } from '@kalka/scene-graph/order-keys'
 import { randomInt } from '@kalka/scene-graph/random'
 
 import { withFigExportRuntime } from '#core/canvas/text/shape'
+import { withDeletedComponents } from '#core/io/formats/fig/deleted-components'
 import { FigIdentities } from '#core/io/formats/fig/identities'
 import { variableRecords } from '#core/io/formats/fig/variables'
 import {
@@ -39,7 +40,7 @@ export function buildFigmaClipboardHTML(
   graph: SceneGraph,
   assetType: FigmaClipboardAssetType = 'UNKNOWN'
 ): Promise<string | null> {
-  const keyed = withLibraryKeys(graph)
+  const keyed = withLibraryKeys(withDeletedComponents(graph))
   return withFigExportRuntime(keyed, undefined, async (runtime) => {
     const { records, blobs } = await clipboardRecords(nodes, keyed, runtime)
     embedClipboardImages(records, blobs, keyed.images)

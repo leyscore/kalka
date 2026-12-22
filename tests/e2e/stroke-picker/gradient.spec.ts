@@ -1,49 +1,24 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { drawPainted, PaintPicker } from '#tests/helpers/paint-picker'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { propertyItems, propertySection } from '#tests/helpers/properties'
-
-async function selectedStroke(page: Page) {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    return store.graph.getNode(id)?.strokes?.[0] ?? null
-  })
-}
+const editor = useEditorSetup()
 
 /** Until the stroke panel opened the fill picker, a stroke could only ever be one flat color. */
-test('a stroke can be made a gradient and taken back to solid', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/')
-  await canvas.waitForInit()
+test('a stroke can be made a gradient and taken back to solid', async () => {
+  await drawPainted(editor.canvas, { stroke: true })
+  const picker = new PaintPicker(editor.canvas, 'strokes')
+  // Whatever paints it, the stroke keeps its place and its width.
+  const line = { weight: 1, align: 'INSIDE' }
+  expect(await picker.paint()).toMatchObject({ ...line, type: 'SOLID' })
 
-  await canvas.drawRect(120, 120, 180, 120)
-  await propertySection(page, 'Stroke').getByRole('button', { name: 'Add stroke' }).click()
-  await canvas.waitForRender()
-  expect(await selectedStroke(page)).toMatchObject({ type: 'SOLID' })
+  await picker.open()
+  await picker.kind('gradient').click()
+  await expect.poll(() => picker.paint()).toMatchObject({ ...line, type: 'GRADIENT_LINEAR' })
+  const { gradientStops = [] } = await picker.paint()
+  expect(gradientStops.length).toBeGreaterThan(1)
 
-  await propertyItems(page, 'strokes')
-    .first()
-    .getByRole('button', { name: 'Stroke', exact: true })
-    .click()
-  await expect(page.getByTestId('fill-picker-tab-gradient')).toBeVisible()
-
-  await page.getByTestId('fill-picker-tab-gradient').click()
-  await canvas.waitForRender()
-
-  const gradient = await selectedStroke(page)
-  expect(gradient?.type).toBe('GRADIENT_LINEAR')
-  expect(gradient?.gradientStops?.length).toBeGreaterThan(1)
-  // The stroke keeps its geometry across the paint change.
-  expect(gradient).toMatchObject({ weight: 1, align: 'INSIDE' })
-
-  await page.getByTestId('fill-picker-tab-solid').click()
-  await canvas.waitForRender()
-
-  // Switching back keeps the stops, as it does for a fill, so the gradient returns on re-pick.
-  const solid = await selectedStroke(page)
-  expect(solid?.type).toBe('SOLID')
-  expect(solid).toMatchObject({ weight: 1, align: 'INSIDE' })
-  canvas.assertNoErrors()
+  // As for a fill, the stops stay for when the gradient is picked again.
+  await picker.kind('solid').click()
+  await expect.poll(() => picker.paint()).toMatchObject({ ...line, type: 'SOLID', gradientStops })
+  editor.canvas.assertNoErrors()
 })

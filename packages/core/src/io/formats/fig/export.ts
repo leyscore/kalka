@@ -15,6 +15,10 @@ import { withFigExportRuntime } from '#core/canvas/text/shape'
 import { IS_TAURI } from '#core/constants/environment'
 import { packFigArchive } from '#core/io/formats/fig/compress'
 import { figFileContents, type FigFileExtrasOptions } from '#core/io/formats/fig/contents'
+import {
+  hasDeletedComponents,
+  withDeletedComponents
+} from '#core/io/formats/fig/deleted-components'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from '#core/io/formats/fig/patch/export'
 import { FigRecordWriter, type FigCanvas, type FigRecord } from '#core/io/formats/fig/record-writer'
 import { variableRecords } from '#core/io/formats/fig/variables'
@@ -48,7 +52,10 @@ export async function exportFigFile(
     if (file) return file === opened ? opened.slice() : file
   }
   return withFigExportRuntime(graph, options.ck, async (runtime) => {
-    const patched = reusable ? await writePatchedFigFile(graph, runtime, options) : null
+    const patched =
+      reusable && !hasDeletedComponents(graph)
+        ? await writePatchedFigFile(graph, runtime, options)
+        : null
     return patched ?? writeWholeFile(graph, runtime, options)
   })
 }
@@ -59,7 +66,7 @@ async function writeWholeFile(
   options: FigFileExtrasOptions
 ): Promise<Uint8Array> {
   await initCodec()
-  const graph = withEveryPage(source)
+  const graph = withDeletedComponents(withEveryPage(source))
   const writer = await FigRecordWriter.create(graph, runtime)
   const nodeChanges = wholeFileRecords(writer)
   const imageNames = nameImagesForFigma(nodeChanges, graph.images)
