@@ -6,20 +6,22 @@ import { expect, test } from '#tests/e2e/fixtures'
 
 const SHELF = '/src/app/storage/documents/shelf.ts'
 const DOCUMENTS = '/src/app/storage/documents/index.ts'
+const RECOVERY = '/src/app/document/recovery/store.ts'
+const SNAPSHOT_SHELF = '/src/app/document/recovery/shelves/database.ts'
 
 test('keeps recovery snapshots and local documents in IndexedDB', async ({ page }) => {
   await page.goto('/?test')
   const stored = await page.evaluate(
-    async ([shelfPath, documentsPath]) => {
-      const recoveryPath = '/src/app/document/recovery/idb.ts'
-      const { createIdbRecoveryStore } = await import(recoveryPath)
+    async ([shelfPath, documentsPath, storePath, snapshotShelfPath]) => {
+      const { createRecoveryStore } = await import(storePath)
+      const { createDatabaseShelf: createSnapshotShelf } = await import(snapshotShelfPath)
       const { createDatabaseShelf } = await import(shelfPath)
       const { LocalDocuments } = await import(documentsPath)
       const id = 'binary-probe'
       const bytes = new Uint8Array([1, 2, 3, 4])
       const numbers = (kept: Uint8Array | null | undefined) => (kept ? [...kept] : null)
 
-      const recovery = createIdbRecoveryStore()
+      const recovery = createRecoveryStore(createSnapshotShelf())
       await recovery.write({ id, documentName: 'Probe', figBytes: bytes })
       const snapshot = await recovery.read(id)
       await recovery.remove(id)
@@ -32,7 +34,7 @@ test('keeps recovery snapshots and local documents in IndexedDB', async ({ page 
       await documents.remove([id])
       return { snapshot: numbers(snapshot?.figBytes), file, picture }
     },
-    [SHELF, DOCUMENTS] as const
+    [SHELF, DOCUMENTS, RECOVERY, SNAPSHOT_SHELF] as const
   )
   expect(stored).toEqual({ snapshot: [1, 2, 3, 4], file: [1, 2, 3, 4], picture: [5, 6] })
 })

@@ -5,6 +5,7 @@ import type { TokensResult } from '@kalka/core/rpc'
 import { appOptions, documentArg } from '#cli/args'
 import { list } from '#cli/format'
 import { writeFolderFiles } from '#cli/kalka-folder'
+import { option } from '#cli/options'
 import { printJSON } from '#cli/output'
 import { readDocument } from '#cli/read-document'
 
@@ -33,17 +34,11 @@ export default defineCommand({
     ...documentArg,
     ...variableFilters,
     ...appOptions,
-    format: {
-      type: 'string',
-      description:
-        'css (:root and mode scopes), tailwind (@theme, mode scopes and variants), or dtcg (W3C design token files: one per collection mode, styles, and a resolver; needs --out)',
-      default: 'css'
-    },
-    out: {
-      type: 'string',
-      alias: 'o',
-      description: 'Folder to write dtcg token files into'
-    }
+    format: option(
+      'css (:root and mode scopes), tailwind (@theme, mode scopes and variants), or dtcg (W3C design token files: one per collection mode, styles, and a resolver; needs --out)',
+      { default: 'css' }
+    ),
+    out: option('Folder to write dtcg token files into', { alias: 'o' })
   },
   async run({ args }) {
     const { file, format, collection, type } = args
