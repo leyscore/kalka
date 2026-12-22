@@ -118,16 +118,13 @@ export interface PenPath {
   vertices: VectorVertex[]
   segments: VectorSegment[]
   /** The handle being pulled out of the last point, and the one across from it. */
-  dragTangent: Vector | null
-  oppositeDragTangent: Vector | null
+  pulled: { handle: Vector; opposite: Vector } | null
   /** The pointer is over the first point, where a click closes the path. */
   closingToFirst: boolean
   /** The first point is pressed: letting go closes the path. */
   pendingClose?: boolean
-  /** The open path being drawn on from one of its ends, with the look to give it back. */
-  resumingNodeId?: string
-  resumedFills?: SceneNode['fills']
-  resumedStrokes?: SceneNode['strokes']
+  /** The layer of the open path being drawn on from one of its ends, whose look it keeps. */
+  resumed?: Pick<SceneNode, 'id' | 'fills' | 'strokes'>
 }
 
 /** Where a dragged layer would land among the children of an auto layout frame. */

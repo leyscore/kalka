@@ -98,7 +98,7 @@ export function frameTitlesLayer(context: LabelContext): OverlayShape[] {
     overlays.rotationPreview
   )) {
     const placement = frameLabelPlacement(node, graph, overlays.rotationPreview)
-    const layout = labelLayout('frame', placement.width * view.zoom)
+    const layout = labelLayout('frame', { screenWidth: placement.width * view.zoom })
     if (!layout) continue
     const highlighted = selectedIds.has(node.id) || overlays.hoveredNodeId === node.id
     shapes.push({
@@ -128,13 +128,12 @@ export function sectionTitlesLayer(context: LabelContext): OverlayShape[] {
     visibleWorld(context),
     overlays.rotationPreview
   )) {
-    const measured = labelLayout('section', node.width * view.zoom, nested)
+    const room = { screenWidth: node.width * view.zoom, inside: nested }
+    const measured = labelLayout('section', room)
     if (!measured) continue
     const width = context.measureText(node.name, measured.fontSize, measured.fontWeight)
-    const layout = labelLayout('section', node.width * view.zoom, nested, {
-      width,
-      height: measured.fontSize
-    })
+    const text = { width, height: measured.fontSize }
+    const layout = labelLayout('section', { ...room, text })
     if (!layout) continue
     const { background, foreground } = sectionColors(context, graph, node)
     const { x, y, width: w, height: h } = layout.bounds
@@ -167,7 +166,7 @@ export function componentLabelsLayer(context: LabelContext): OverlayShape[] {
     visibleWorld(context),
     overlays.rotationPreview
   )) {
-    const layout = labelLayout('component', node.width * view.zoom, inside)
+    const layout = labelLayout('component', { screenWidth: node.width * view.zoom, inside })
     if (!layout?.icon) continue
     const size = layout.icon.width
     const cx = layout.icon.x + size / 2

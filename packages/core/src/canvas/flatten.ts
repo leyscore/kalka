@@ -11,6 +11,7 @@ import {
   nodePathTransform,
   visibleStrokes
 } from './boolean'
+import type { Studio } from './drawing'
 import type { SkiaRenderer } from './renderer'
 
 export type VectorFlattenProps = Pick<
@@ -36,14 +37,15 @@ export function vectorFromPath(
 
 /** Joins the path of every layer into one vector, or none when a layer has no path to give. */
 function joinNodes(
-  r: SkiaRenderer,
-  nodes: SceneNode[],
+  studio: Studio,
+  nodes: readonly SceneNode[],
   fills: Fill[],
-  pathOf: (node: SceneNode) => Path | null
+  pathOf: (studio: Studio, node: SceneNode) => Path | null
 ): VectorFlattenProps | null {
+  const { r } = studio
   const joined = new r.ck.PathBuilder()
   for (const node of nodes) {
-    const path = pathOf(node)
+    const path = pathOf(studio, node)
     if (!path) {
       joined.delete()
       return null
@@ -55,14 +57,9 @@ function joinNodes(
   return vector && { name: 'Flatten', fills, ...vector }
 }
 
-export function flattenNodesToVectorProps(
-  r: SkiaRenderer,
-  graph: SceneGraph,
-  nodes: SceneNode[]
-): VectorFlattenProps | null {
-  const fills = copyFills(nodes[0].fills)
-  return joinNodes(r, nodes, fills, (node) => makeBooleanSourcePath(r, node, graph))
-}
+/** Figma's Flatten: the layers' shapes and strokes as one vector, in the first layer's fills. */
+export const flattenNodesToVectorProps = (studio: Studio, nodes: readonly SceneNode[]) =>
+  joinNodes(studio, nodes, copyFills(nodes[0].fills), makeBooleanSourcePath)
 
 /** The outline of a stroke is filled with the stroke's paints, as Figma's Outline stroke does. */
 export function strokesAsFills(strokes: readonly Stroke[]): Fill[] {
@@ -86,11 +83,6 @@ function firstStrokes(graph: SceneGraph, nodes: readonly SceneNode[]): Stroke[] 
   return []
 }
 
-export function outlineStrokeNodesToVectorProps(
-  r: SkiaRenderer,
-  graph: SceneGraph,
-  nodes: SceneNode[]
-): VectorFlattenProps | null {
-  const fills = strokesAsFills(firstStrokes(graph, nodes))
-  return joinNodes(r, nodes, fills, (node) => makeStrokeOutlinePath(r, node, graph))
-}
+/** Figma's Outline stroke: what the layers' strokes cover as one vector, in the strokes' paints. */
+export const outlineStrokeNodesToVectorProps = (studio: Studio, nodes: readonly SceneNode[]) =>
+  joinNodes(studio, nodes, strokesAsFills(firstStrokes(studio.graph, nodes)), makeStrokeOutlinePath)

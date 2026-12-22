@@ -27,23 +27,21 @@ export interface ClipboardPayload {
  * A document of the copied layers and all they refer to by id: components, styles and variables.
  * The Figma payload is written from it, whatever becomes of the layers meanwhile.
  */
-function documentOf(source: SceneGraph, snapshot: ClipboardSnapshot): SceneGraph {
-  const { nodes, componentDependencies, styleDefinitions, variableDependencies } = snapshot
-  const graph = new SceneGraph()
-  graph.documentColorSpace = source.documentColorSpace
-  graph.interVersion = source.interVersion
-  graph.images = snapshot.images
+function documentOf(source: SceneGraph, { nodes, needs }: ClipboardSnapshot): SceneGraph {
+  const { components, styles, images, variables: tokens } = needs
+  const copy = new SceneGraph()
+  const { documentColorSpace, interVersion } = source
+  Object.assign(copy, { documentColorSpace, interVersion, images })
   const add = (layer: ClipboardNodeTree) => {
     // Children first: storing a layer locks it in tests, freezing what its fields hold.
     layer.children?.forEach(add)
-    graph.setNodeRaw(layer)
+    copy.setNodeRaw(layer)
   }
-  ;[...nodes, ...componentDependencies, ...styleDefinitions].forEach(add)
-  graph.indexInstances()
-  const { collections, variables } = variableDependencies
-  for (const collection of collections) graph.variableCollections.set(collection.id, collection)
-  for (const variable of variables) graph.variables.set(variable.id, variable)
-  return graph
+  for (const layers of [nodes, components, styles]) layers.forEach(add)
+  copy.indexInstances()
+  tokens.collections.forEach((it) => copy.variableCollections.set(it.id, it))
+  tokens.variables.forEach((it) => copy.variables.set(it.id, it))
+  return copy
 }
 
 export function createClipboardCopyActions(ctx: EditorContext) {

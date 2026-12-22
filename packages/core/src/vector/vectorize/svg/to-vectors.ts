@@ -6,14 +6,14 @@
  */
 import svgpath from 'svgpath'
 
-import type { Fill, Stroke, VectorNetwork } from '@kalka/scene-graph'
+import type { Fill, SceneNode, Stroke, VectorNetwork } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 import { computeBounds } from '@kalka/scene-graph/geometry'
 import type { Mat3 } from '@kalka/scene-graph/matrix'
 import { parseSVGPath } from '@kalka/scene-graph/parse-path'
 import type { Rect, Size } from '@kalka/scene-graph/primitives'
 
-import { createPathStroke } from '#core/icons/path-style'
+import { strokeOf } from '#core/icons/path-style'
 import { extractSVGContent } from '#core/icons/svg'
 import type {
   IconPathInfo,
@@ -29,11 +29,12 @@ import { computeAccurateBounds } from '#core/vector/segment'
 
 import { parseSVGGradients, resolveGradientFill, type SVGGradients } from './gradients'
 import {
-  type SVGViewportMapping,
-  applySVGTransformToPath,
+  fittedViewport,
   mapSVGPathToViewport,
-  resolveSVGViewportMapping,
-  subpathStarts
+  stretchedViewport,
+  subpathStarts,
+  transformSVGPath,
+  type SVGViewport
 } from './transform'
 
 export interface VectorizedClip {
@@ -43,27 +44,25 @@ export interface VectorizedClip {
   shapes: VectorNetwork[]
 }
 
-export interface VectorizedPath {
+/** What is around something an SVG draws. */
+interface Surrounded {
+  /** The clip regions, ordered like `IconPathInfo.clipPaths`. */
+  clips?: VectorizedClip[]
+  /** The elements it is in, which become layers. */
+  elements: SVGElementLayer[]
+}
+
+export interface VectorizedPath extends Surrounded, Pick<SceneNode, 'fills' | 'strokes'> {
   vectorNetwork: VectorNetwork
-  fills: Fill[]
-  strokes: Stroke[]
-  /** The clip regions around the path, ordered like `IconPathInfo.clipPaths`. */
-  clips?: VectorizedClip[]
-  elements: SVGElementLayer[]
 }
 
-/** SVG text, placed by the matrix from its element's coordinates into the target bounds. */
-export type VectorizedTextPiece = Omit<SVGTextPiece, 'runs'> & {
-  runs: Array<SVGTextRun & { fills: Fill[] }>
-}
+export type VectorizedTextRun = SVGTextRun & Pick<SceneNode, 'fills'>
+export type VectorizedTextPiece = Omit<SVGTextPiece, 'runs'> & { runs: VectorizedTextRun[] }
 
-export interface VectorizedText {
+export interface VectorizedText extends Surrounded, Pick<SVGTextInfo, 'pathIndex'> {
   pieces: VectorizedTextPiece[]
+  /** From the coordinates of the text's element to the box the SVG is drawn in. */
   matrix: Mat3
-  clips?: VectorizedClip[]
-  elements: SVGElementLayer[]
-  /** How many paths come before the text in drawing order. */
-  pathIndex: number
 }
 
 export interface SVGVectorizeResult {
@@ -73,9 +72,15 @@ export interface SVGVectorizeResult {
   contentBounds: Rect
 }
 
+interface SVGDrawingChoices {
+  defaultColor?: string
+  /** Fits the drawing as the SVG says, instead of stretching it over the box. */
+  preserveAspectRatio?: boolean
+}
+
 /** Everything the paths and texts of one SVG are drawn with. */
 interface Drawing {
-  viewport: SVGViewportMapping
+  viewport: SVGViewport
   gradients: SVGGradients
   /** What `currentColor` stands for, and what a shape without a fill is painted with. */
   defaultColor: string
@@ -87,15 +92,16 @@ interface Drawing {
 export function svgToVectorPaths(
   svgText: string,
   bounds: Size,
-  options: { defaultColor?: string; preserveAspectRatio?: boolean } = {}
+  { defaultColor = '#000000', preserveAspectRatio = false }: SVGDrawingChoices = {}
 ): SVGVectorizeResult | null {
   const content = extractSVGContent(svgText)
   if (content.paths.length === 0 && content.texts.length === 0) return null
 
-  const { defaultColor = '#000000', preserveAspectRatio = false } = options
   const space = parseSVGViewBox(svgText) ?? { x: 0, y: 0, ...parseSVGSize(svgText) }
   const drawing: Drawing = {
-    viewport: resolveSVGViewportMapping(svgText, space, bounds, preserveAspectRatio),
+    viewport: preserveAspectRatio
+      ? fittedViewport(svgText, space, bounds)
+      : stretchedViewport(space, bounds),
     gradients: parseSVGGradients(svgText),
     defaultColor,
     clips: new Map()
@@ -114,7 +120,7 @@ function drawPath(path: IconPathInfo, drawing: Drawing): { path: VectorizedPath;
   const transform = path.transform ?? null
   const strokes = strokesOf(path, drawing)
   const solid = solidFillsOf(path, defaultColor)
-  const data = mapSVGPathToViewport(applySVGTransformToPath(path.d, transform), viewport)
+  const data = mapSVGPathToViewport(transformSVGPath(path.d, transform), viewport)
   const vectorNetwork = parseSVGPath(data, path.fillRule, {
     // A stroke would also trace the edge that closes an open subpath in the fill.
     includeOpenRegions: solid.length > 0 && strokes.length === 0
@@ -161,12 +167,11 @@ function solidFillsOf({ fill, stroke, fillOpacity }: IconPathInfo, defaultColor:
   return fill && fill !== 'none' ? [solidFill(fill, fillOpacity, defaultColor)] : []
 }
 
-function strokesOf(path: IconPathInfo, { viewport, defaultColor }: Drawing): Stroke[] {
-  if (!path.stroke || path.stroke === 'none') return []
-  const color = colorOf(path.stroke, defaultColor)
-  const weight = path.strokeWidth * Math.min(viewport.scaleX, viewport.scaleY)
-  const stroke = createPathStroke(color, weight, path.strokeCap, path.strokeJoin)
-  return [{ ...stroke, opacity: path.strokeOpacity }]
+function strokesOf({ stroke }: IconPathInfo, { viewport, defaultColor }: Drawing): Stroke[] {
+  if (!stroke) return []
+  const width = stroke.width * Math.min(viewport.scale.x, viewport.scale.y)
+  const drawn = strokeOf({ ...stroke, width }, colorOf(stroke.paint, defaultColor))
+  return [{ ...drawn, opacity: stroke.opacity }]
 }
 
 /**
@@ -197,16 +202,16 @@ function drawClipShapes(
   place: (data: string) => string
 ): VectorNetwork[] {
   return shapes.map(({ d, transform, fillRule }) =>
-    parseSVGPath(place(applySVGTransformToPath(d, transform ?? null)), fillRule, {
+    parseSVGPath(place(transformSVGPath(d, transform)), fillRule, {
       includeOpenRegions: true
     })
   )
 }
 
 /** The matrix from an element's own coordinates, under `transform`, to the box drawn in. */
-function matrixOf(transform: string | null, viewport: SVGViewportMapping): Mat3 {
+function matrixOf(transform: string | null, viewport: SVGViewport): Mat3 {
   // The origin and the ends of both axes, each as a subpath of its own.
-  const data = applySVGTransformToPath('M0 0M1 0M0 1', transform)
+  const data = transformSVGPath('M0 0M1 0M0 1', transform)
   const starts = subpathStarts(svgpath(mapSVGPathToViewport(data, viewport)))
   const [origin = { x: 0, y: 0 }, right = { x: 1, y: 0 }, down = { x: 0, y: 1 }] = starts
   const x = { x: right.x - origin.x, y: right.y - origin.y }

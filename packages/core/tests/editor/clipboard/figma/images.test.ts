@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { expectDefined, getNodeOrThrow } from '#core-tests/helpers/assert'
+import { pictureOf } from '#core-tests/helpers/sketch'
 import { box, frame, stage } from '#core-tests/helpers/stage'
 
 import { initCodec } from '@kalka/core'
@@ -19,14 +20,7 @@ async function pastePictures(
   hashes: string[],
   resolve?: EditorOptions['resolveFigmaClipboardImages']
 ) {
-  const picture = (imageHash: string) => ({
-    type: 'IMAGE' as const,
-    imageHash,
-    imageScaleMode: 'FILL' as const,
-    color: { r: 0, g: 0, b: 0, a: 1 },
-    opacity: 1,
-    visible: true
-  })
+  const picture = (imageHash: string) => pictureOf(imageHash)
   const album = hashes.map((hash) => box('Picture', { fills: [picture(hash)] }))
   const { editor: source, id } = stage([frame('Album', {}, ...album)])
   const copied = await buildFigmaClipboardHTML(

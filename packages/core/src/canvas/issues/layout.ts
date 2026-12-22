@@ -3,13 +3,7 @@ import { orderBy } from 'es-toolkit/array'
 import type { SceneGraph } from '@kalka/scene-graph'
 import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 
-import {
-  ISSUE_EDGE_ARROW,
-  ISSUE_MARKER_GAP,
-  ISSUE_MARKER_OFFSET,
-  ISSUE_MARKER_RING_WIDTH,
-  ISSUE_MARKER_VIEWPORT_INSET
-} from '#core/constants'
+import { ISSUE_EDGE_PIN, ISSUE_MARKER } from '#core/constants'
 import { createSceneGeometry, type RotationPreview, type ViewportTransform } from '#core/geometry'
 
 import { areClose, bottom, insetBox, placeInside, right, sharedBox } from './boxes'
@@ -18,15 +12,10 @@ import { issueSeverityRank, markerSize, type MeasureLabel } from './label'
 import { markerTarget } from './target'
 import type { DesignIssueMarker, PlacedIssueMarker } from './types'
 
-/** The canvas on screen, with how much of its top and left the rulers cover. */
-export interface IssueMarkerView extends ViewportTransform, Size {
-  insetTop: number
-  insetLeft: number
-}
-
 export interface IssueMarkerLayoutOptions {
   pageId: string
-  view: IssueMarkerView
+  /** The canvas on screen; the rulers cover it as far as the point `clear`. */
+  view: ViewportTransform & Size & { clear: Vector }
   preview?: RotationPreview | null
   /** Layers left unmarked because a marker would cover their edit, such as text being typed. */
   suppressedIds?: ReadonlySet<string>
@@ -36,7 +25,7 @@ export interface IssueMarkerLayoutOptions {
 }
 
 /** Room for a pin at the edge of the view: its ring and the arrow it points with. */
-const EDGE_INSET = ISSUE_MARKER_VIEWPORT_INSET + ISSUE_EDGE_ARROW + 2 * ISSUE_MARKER_RING_WIDTH
+const EDGE_INSET = ISSUE_MARKER.inset + ISSUE_EDGE_PIN.arrow + 2 * ISSUE_MARKER.ring
 
 interface SeenIssue {
   marker: DesignIssueMarker
@@ -52,8 +41,8 @@ function layoutSeen(
 ): PlacedIssueMarker[] {
   const place = ({ x, y }: Vector, count: number): Rect => {
     const size = markerSize(count, measure)
-    const top = y - ISSUE_MARKER_OFFSET - size.height
-    return placeInside(area, x + ISSUE_MARKER_OFFSET, top, size)
+    const { offset } = ISSUE_MARKER
+    return placeInside(area, x + offset, y - offset - size.height, size)
   }
   const placed: PlacedIssueMarker[] = []
   // The worst goes first, so a marker never covers one that is worse or takes its color away.
@@ -69,7 +58,7 @@ function layoutSeen(
   for (const { marker, corner } of worstFirst) {
     const { nodeId, severity, count } = marker
     const rect = place(corner, count)
-    const joined = placed.find((other) => areClose(other.rect, rect, ISSUE_MARKER_GAP))
+    const joined = placed.find((other) => areClose(other.rect, rect, ISSUE_MARKER.mergeWithin))
     if (!joined) {
       placed.push({ key: nodeId, nodeIds: [nodeId], severity, count, rect, anchor: corner })
       continue
@@ -90,20 +79,19 @@ export function layoutIssueMarkers(
   markers: readonly DesignIssueMarker[],
   { pageId, view, preview, suppressedIds, obstacles = [], measureText }: IssueMarkerLayoutOptions
 ): PlacedIssueMarker[] {
-  const { insetLeft, insetTop, width, height } = view
+  const { clear, width, height } = view
   const inView = {
-    x: insetLeft,
-    y: insetTop,
-    width: Math.max(0, width - insetLeft),
-    height: Math.max(0, height - insetTop)
+    ...clear,
+    width: Math.max(0, width - clear.x),
+    height: Math.max(0, height - clear.y)
   }
   const edge = insetBox(inView, EDGE_INSET)
-  const geometry = createSceneGeometry(graph, preview)
+  const page = { graph, pageId, view, geometry: createSceneGeometry(graph, preview) }
   const seen: SeenIssue[] = []
   const distant: DistantIssue[] = []
   for (const marker of markers) {
     const node = suppressedIds?.has(marker.nodeId) ? undefined : graph.getNode(marker.nodeId)
-    const target = node && marker.count > 0 && markerTarget(graph, node, pageId, geometry, view)
+    const target = node && marker.count > 0 && markerTarget(node, page)
     if (!target) continue
     if (sharedBox(target, inView)) {
       seen.push({ marker, corner: { x: right(target), y: target.y } })
@@ -112,11 +100,12 @@ export function layoutIssueMarkers(
       distant.push({ marker, ...lookTowards(edge, middle) })
     }
   }
+  const { inset } = ISSUE_MARKER
   const area = {
-    x: insetLeft + ISSUE_MARKER_VIEWPORT_INSET,
-    y: insetTop + ISSUE_MARKER_VIEWPORT_INSET,
-    width: width - insetLeft - 2 * ISSUE_MARKER_VIEWPORT_INSET,
-    height: height - insetTop - 2 * ISSUE_MARKER_VIEWPORT_INSET
+    x: clear.x + inset,
+    y: clear.y + inset,
+    width: width - clear.x - 2 * inset,
+    height: height - clear.y - 2 * inset
   }
   return [
     ...layoutSeen(seen, area, measureText),

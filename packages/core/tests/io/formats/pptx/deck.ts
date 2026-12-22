@@ -63,7 +63,6 @@ export async function exportDeck(graph: SceneGraph, ...layers: SceneNode[]) {
   const counted: PPTXExportStats[] = []
   const bytes = await renderNodesToPPTX(
     graph,
-    graph.getPages()[0].id,
     layers.map(({ id }) => id),
     {
       rasterize: async (ids, _scale, options) => {

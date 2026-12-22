@@ -1,6 +1,6 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 
-import { add, box, color } from '#core-tests/helpers/sketch'
+import { add, box, color, pictureOf } from '#core-tests/helpers/sketch'
 
 import { SceneGraph, type Stroke } from '@kalka/scene-graph'
 
@@ -31,16 +31,7 @@ const strokes: Record<string, Stroke> = {
     weight: 4,
     align: 'OUTSIDE'
   },
-  image: {
-    type: 'IMAGE',
-    color: color(0, 0, 0),
-    imageHash: 'abc123',
-    imageScaleMode: 'FIT',
-    opacity: 1,
-    visible: true,
-    weight: 3,
-    align: 'CENTER'
-  }
+  image: { ...pictureOf('abc123', { imageScaleMode: 'FIT' }), weight: 3, align: 'CENTER' }
 }
 
 test.each(Object.entries(strokes))(

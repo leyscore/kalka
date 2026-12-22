@@ -11,7 +11,7 @@ import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 type Box = [x: number, y: number, width: number, height: number]
 type View = IssueMarkerLayoutOptions['view']
 
-const SEEN: View = { width: 800, height: 600, zoom: 1, panX: 0, panY: 0, insetTop: 0, insetLeft: 0 }
+const SEEN: View = { width: 800, height: 600, zoom: 1, panX: 0, panY: 0, clear: { x: 0, y: 0 } }
 
 const at = ([x, y, width, height]: Box) => ({ x, y, width, height })
 const warn = ({ id }: SceneNode, count = 1): DesignIssueMarker => ({
@@ -82,7 +82,7 @@ describe('a layer with an issue has a mark', () => {
   test('that stays in the window, clear of the rulers', () => {
     const { frame, mark } = openPage()
     const wide = frame([10, 10, 1000, 100])
-    const [{ rect }] = mark([warn(wide)], { view: { insetTop: 20, insetLeft: 20 } })
+    const [{ rect }] = mark([warn(wide)], { view: { clear: { x: 20, y: 20 } } })
     expect(rect).toEqual(at([780, 24, 16, 16]))
   })
 

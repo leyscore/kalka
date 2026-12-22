@@ -126,14 +126,9 @@ async function drawOpenDraft(tab: Tab): Promise<Uint8Array | null> {
   const { store } = tab
   const renderer = await store.loadCanvasKit()
   if (!renderer) return null
-  const bytes = renderThumbnail(
-    renderer.ck,
-    renderer,
-    store.graph,
-    store.state.currentPageId,
-    DRAFT_PREVIEW_WIDTH,
-    DRAFT_PREVIEW_HEIGHT
-  )
+  const shown = { graph: store.graph, pageId: store.state.currentPageId }
+  const within = { width: DRAFT_PREVIEW_WIDTH, height: DRAFT_PREVIEW_HEIGHT }
+  const bytes = renderThumbnail(renderer, shown, within)
   if (bytes) drawnPreviews.set(store.getRecoveryId(), bytes)
   return bytes
 }

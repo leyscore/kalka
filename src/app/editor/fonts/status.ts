@@ -78,8 +78,8 @@ async function lookAgain(
     issues.map(({ family, style }) => {
       // What failed before is not tried again until it is forgotten.
       fontManager.resetWebFontFailures(family, style)
-      fontResolver.reset(fontFaceDemand(family, style))
-      return loadFont(family, style, '', load.signal)
+      fontResolver.reset(fontFaceDemand({ family, style }))
+      return loadFont(family, style, { signal: load.signal })
     })
   )
   editor.renderer?.invalidateAllPictures()

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { variantProperty } from '#core-tests/helpers/sketch'
+
 import {
   createEditor,
   presentationStart,
@@ -169,15 +171,7 @@ describe('presenting a prototype', () => {
     const { editor, graph, pageId, home } = screens()
     const set = graph.createNode('COMPONENT_SET', pageId, {
       name: 'Toggle',
-      componentPropertyDefinitions: [
-        {
-          id: 'state',
-          name: 'State',
-          type: 'VARIANT',
-          defaultValue: 'Off',
-          variantOptions: ['Off', 'On']
-        }
-      ]
+      componentPropertyDefinitions: [variantProperty('State', ['Off', 'On'], 'state')]
     })
     const off = graph.createNode('COMPONENT', set.id, {
       name: 'State=Off',

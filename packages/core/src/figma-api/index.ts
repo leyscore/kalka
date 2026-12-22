@@ -18,7 +18,7 @@ import { wrapNodes } from '#core/editor/structure/container-wrap'
 import { ungroupNode } from '#core/editor/structure/group'
 import { iconify, type IconProvider } from '#core/icons'
 import type { RasterCodec } from '#core/io/formats/raster'
-import { createSVGNodes } from '#core/io/formats/svg'
+import { SVGDrawing } from '#core/io/formats/svg'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 import { documentFontStatus, type DocumentFontStatus } from '#core/text/font/status'
 import { loadDocumentFont } from '#core/text/prepare'
@@ -226,7 +226,10 @@ export class FigmaAPI implements NodeProxyHost {
   /** The layers Figma makes from SVG markup, on the current page at its origin. */
   // eslint-disable-next-line kalka/no-mixed-case-acronym-identifiers -- Figma Plugin API name.
   createNodeFromSvg(svg: string): FigmaFrameNode {
-    const node = createSVGNodes(this.graph, this._pageId, svg, { keepEmpty: true })
+    const node = SVGDrawing.read(svg)?.addTo(this.graph, {
+      parentId: this._pageId,
+      keepEmpty: true
+    })
     if (!node) throw new Error('in createNodeFromSvg: Failed to convert SVG file')
     return this.wrapNode(node.id) as FigmaFrameNode
   }

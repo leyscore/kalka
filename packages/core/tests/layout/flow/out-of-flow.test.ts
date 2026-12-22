@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { layOut, placeOf, type Box } from '#core-tests/helpers/laid-out'
+import { stacked } from '#core-tests/helpers/sketch'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
@@ -43,7 +44,7 @@ describe('a hidden layer', () => {
       height: 90
     })
     const plain = graph.createNode('RECTANGLE', row.id, { width: 60, height: 30 })
-    const set = { layoutMode: 'HORIZONTAL', primaryAxisSizing: 'FIXED', counterAxisSizing: 'FIXED' }
+    const set = { ...stacked('HORIZONTAL', 'FIXED', 'FIXED') }
     const inner = graph.createNode('FRAME', row.id, { ...set, width: 50, height: 25 } as never)
     graph.createNode('RECTANGLE', inner.id, { width: 10, height: 10 })
     const last = graph.createNode('RECTANGLE', row.id, { width: 40, height: 20 })
@@ -68,9 +69,7 @@ describe('a hidden layer', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
     const dialog = graph.createNode('COMPONENT', page.id, {
-      layoutMode: 'VERTICAL',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'FIXED',
+      ...stacked('VERTICAL', 'HUG', 'FIXED'),
       width: 120,
       height: 1
     })

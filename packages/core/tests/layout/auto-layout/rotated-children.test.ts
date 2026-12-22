@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { stacked } from '#core-tests/helpers/sketch'
+
 import { computeAllLayouts, SceneGraph } from '@kalka/core'
 
 describe('a turned layer in auto layout', () => {
@@ -8,9 +10,7 @@ describe('a turned layer in auto layout', () => {
   test('takes the space of the box around it', () => {
     const graph = new SceneGraph()
     const row = graph.createNode('FRAME', graph.getPages()[0].id, {
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'HUG',
+      ...stacked('HORIZONTAL'),
       itemSpacing: 10
     })
     const turned = graph.createNode('FRAME', row.id, { width: 100, height: 200, rotation: 90 })
@@ -29,9 +29,7 @@ describe('a turned layer in auto layout', () => {
   test('places a turned line by the box around it, from where it starts', () => {
     const graph = new SceneGraph()
     const row = graph.createNode('FRAME', graph.getPages()[0].id, {
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'HUG',
+      ...stacked('HORIZONTAL'),
       itemSpacing: 10
     })
     graph.createNode('FRAME', row.id, { width: 20, height: 20 })

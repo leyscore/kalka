@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
 import { box, stage, words, type Drawing } from '#core-tests/helpers/stage'
 
 import { TRANSPARENT } from '@kalka/core/constants'
 import type { Color, Fill } from '@kalka/scene-graph'
 
-const paint = (color: Color): Fill => ({ type: 'SOLID', color, opacity: 1, visible: true })
+const paint = (color: Color): Fill => paintOf(color)
 
 describe('combining layers', () => {
   // Recorded in Figma desktop 126 from the canvas.
