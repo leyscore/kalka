@@ -29,8 +29,7 @@ import { openSettings } from '@/app/settings/open'
 import { toast } from '@/app/shell/ui'
 import AgentQuestions from '@/components/chat/AgentQuestions.vue'
 import AgentTabs from '@/components/chat/AgentTabs.vue'
-import ChatAgentBanner from '@/components/chat/ChatAgentBanner.vue'
-import ChatHistory from '@/components/chat/ChatHistory.vue'
+import ChatIdeas from '@/components/chat/ChatIdeas.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
 import ChatReconnectNotice from '@/components/chat/ChatReconnectNotice.vue'
 import ChatRunLocation from '@/components/chat/ChatRunLocation.vue'
@@ -38,11 +37,10 @@ import ChatRunProgress from '@/components/chat/ChatRunProgress.vue'
 import ChatTranscript from '@/components/chat/ChatTranscript.vue'
 import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
 import ReferenceLibraries from '@/components/chat/connect/ReferenceLibraries.vue'
-import FollowAgentsToggle from '@/components/chat/FollowAgentsToggle.vue'
+import ChatHeader from '@/components/chat/header/ChatHeader.vue'
 import ConversationList from '@/components/chat/header/ConversationList.vue'
 import { releaseImages } from '@/components/chat/input/useImageDrafts'
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
-import ChatCardHeader from '@/components/chat/panel/ChatCardHeader.vue'
 import { submissionNotice } from '@/components/chat/panel/submissionNotice'
 import { useAgentBanner } from '@/components/chat/panel/useAgentBanner'
 import { useAgentTeam } from '@/components/chat/panel/useAgentTeam'
@@ -132,6 +130,11 @@ async function send(message: ChatSubmission) {
 }
 useMessageInbox(composer, send)
 
+const title = computed(() => {
+  const id = history.current.value?.id
+  return conversation.conversations.value.find((row) => row.id === id)?.title ?? ''
+})
+
 /** The list of conversations, over the one on screen until another is chosen. */
 const listing = ref(false)
 async function closeList() {
@@ -202,7 +205,7 @@ useRunTimeLimit(() => {
 <template>
   <div ref="panel" data-test-id="chat-panel" :class="classes.root">
     <ConversationList
-      v-if="listing && !card"
+      v-if="listing"
       :rows="conversation.conversations.value"
       :selected-id="history.current.value?.id"
       :state="banner?.state"
@@ -213,39 +216,24 @@ useRunTimeLimit(() => {
       @run-agent="runAgent"
     />
     <!-- Under the list, the conversation keeps its draft and its reply but takes no key. -->
-    <div :class="classes.conversation" :inert="listing && !card">
-      <ChatCardHeader
-        v-if="card && banner"
-        :name="banner.name"
-        :color="banner.color"
-        :state="banner.state"
-        :status="banner.status"
-        :leaves="teammate !== undefined"
-        @close="emit('close')"
-        @leave="teammate && agents.close(teammate.name)"
-      />
-      <!-- A named agent's conversation lasts as long as it does: there is none to choose from. -->
-      <ChatHistory
-        v-if="!card || !teammate"
-        :plain="card"
-        :conversations="conversation.conversations.value"
+    <div :class="classes.conversation" :inert="listing">
+      <ChatHeader
+        :agent="banner"
+        :closable="card"
         :disabled="history.busy.value"
+        :heading="title"
+        :named="teammate !== undefined"
         :saved="conversation.saved.value"
         :selected-id="history.current.value?.id"
+        @close="emit('close')"
         @create="conversation.create"
-        @list="listing = true"
         @delete="conversation.remove"
+        @leave="teammate && agents.close(teammate.name)"
+        @list="listing = true"
         @rename="conversation.rename"
         @save-trace="saveTrace"
-        @select="conversation.open"
-      >
-        <template #actions><FollowAgentsToggle /></template>
-        <ChatAgentBanner
-          v-if="banner && !card && !tabs.length"
-          v-bind="banner"
-          @show="followAgent"
-        />
-      </ChatHistory>
+        @show="followAgent"
+      />
       <p v-if="history.storageError.value" role="alert" :class="classes.failure">
         {{ t.chatStorageFailed }}
       </p>
@@ -260,7 +248,6 @@ useRunTimeLimit(() => {
       />
 
       <template v-if="messages.length || isConfigured">
-        <ProjectKnowledgeLine />
         <p
           v-if="status === 'ready' && history.current.value?.interrupted"
           role="status"
@@ -283,7 +270,11 @@ useRunTimeLimit(() => {
           @restore="submission.restore"
           @revert="submission.revert"
           @review="requestReview(getActiveEditorStore(), reviewTexts)"
-        />
+        >
+          <template #empty>
+            <ChatIdeas v-if="canWrite && !teammate"><ProjectKnowledgeLine /></ChatIdeas>
+          </template>
+        </ChatTranscript>
         <p v-if="heldByAgent" role="status" :class="classes.note">{{ t.chatAgentReadOnly }}</p>
         <p v-if="history.readOnly.value" role="status" :class="classes.note">
           {{ t.chatReadOnly }}

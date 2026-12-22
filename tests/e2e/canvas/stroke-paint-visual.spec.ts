@@ -1,142 +1,60 @@
-import type { StrokeCap } from '@kalka/scene-graph'
+import { test } from '@playwright/test'
 
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import type { Stroke } from '@kalka/scene-graph'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import { box } from '#tests/helpers/editor/layout'
+import { gradientPaint, solidPaint, strokeWith } from '#tests/helpers/editor/paint'
+import { expectPicture, SHAPES_ONLY } from '#tests/helpers/editor/picture'
+import { useEditor, type LayerPlan } from '#tests/helpers/editor/session'
+import { outline } from '#tests/helpers/vector-network'
 
-/**
- * A gradient stroke used to draw opaque black, because a stroke could only hold one color.
- * The strokes are heavy so the ring crosses each gradient's falloff: a radial or diamond
- * gradient is near-uniform at a node's perimeter, so a thin ring would not tell them apart.
- */
-test('gradient strokes', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const stops = [
-      { color: { r: 0.96, g: 0.35, b: 0.12, a: 1 }, position: 0 },
-      { color: { r: 0.23, g: 0.51, b: 0.96, a: 1 }, position: 1 }
-    ]
-    const kinds = [
-      'GRADIENT_LINEAR',
-      'GRADIENT_RADIAL',
-      'GRADIENT_ANGULAR',
-      'GRADIENT_DIAMOND'
-    ] as const
-    for (const [index, type] of kinds.entries()) {
-      store.graph.createNode('RECTANGLE', pageId, {
-        name: `${type} stroke visual`,
-        x: 70 + index * 200,
-        y: 80,
-        width: 130,
-        height: 130,
-        fills: [],
-        strokes: [
-          {
-            type,
-            color: { r: 0, g: 0, b: 0, a: 1 },
-            gradientStops: stops,
-            gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
-            weight: 44,
-            visible: true,
-            opacity: 1,
-            align: 'CENTER'
-          }
-        ]
-      })
-    }
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-    // A solid stroke beside them must be unaffected by the shader the others set.
-    store.graph.createNode('RECTANGLE', pageId, {
-      name: 'solid stroke visual',
-      x: 70,
-      y: 260,
-      width: 130,
-      height: 130,
-      fills: [],
-      strokes: [
-        {
-          type: 'SOLID',
-          color: { r: 0.13, g: 0.72, b: 0.33, a: 1 },
-          weight: 16,
-          visible: true,
-          opacity: 1,
-          align: 'CENTER'
-        }
-      ]
-    })
+type Gradient = Parameters<typeof gradientPaint>[0]
 
-    // Vector strokes draw through a different path: dashed ones stroke the path, undashed ones
-    // fill an outline with fillPaint, and arrowheads are filled shapes of their own.
-    const vectorStroke = (extra: Record<string, unknown>) => ({
-      type: 'GRADIENT_LINEAR' as const,
-      color: { r: 0, g: 0, b: 0, a: 1 },
-      gradientStops: stops,
-      gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
-      weight: 18,
-      visible: true,
-      opacity: 1,
-      align: 'CENTER' as const,
-      ...extra
-    })
-    const lines: Array<{ dashPattern?: number[]; cap?: StrokeCap }> = [
-      {},
-      { dashPattern: [24, 12] },
-      { cap: 'ARROW_EQUILATERAL' }
-    ]
-    for (const [index, extra] of lines.entries()) {
-      store.graph.createNode('VECTOR', pageId, {
-        name: `vector gradient stroke ${index}`,
-        x: 300,
-        y: 260 + index * 70,
-        width: 260,
-        height: 1,
-        strokeCap: extra.cap ?? 'NONE',
-        vectorNetwork: {
-          vertices: [
-            { x: 0, y: 0 },
-            { x: 260, y: 0 }
-          ],
-          segments: [
-            { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-          ],
-          regions: []
-        },
-        fills: [],
-        strokes: [vectorStroke(extra)]
-      })
-    }
+const orangeToBlue = (kind: Gradient) => gradientPaint(kind, [0.96, 0.35, 0.12], [0.23, 0.51, 0.96])
+const GREEN = solidPaint(0.13, 0.72, 0.33)
 
-    // A line has no height: its stroke and arrowheads draw entirely outside its box.
-    for (const [index, cap] of (['ARROW_LINES', 'NONE'] as const).entries()) {
-      store.graph.createNode('LINE', pageId, {
-        name: `line stroke ${index}`,
-        x: 640,
-        y: 300 + index * 70,
-        width: 200,
-        height: 0,
-        strokeCap: cap,
-        strokes: [
-          index === 0
-            ? {
-                type: 'SOLID',
-                color: { r: 0.13, g: 0.72, b: 0.33, a: 1 },
-                weight: 8,
-                visible: true,
-                opacity: 1,
-                align: 'CENTER'
-              }
-            : vectorStroke({ weight: 12 })
-        ]
-      })
-    }
+function ring(name: string, x: number, y: number, stroke: Stroke): LayerPlan {
+  return { ...box(name, 130, 130, x, y), fills: [], strokes: [stroke] }
+}
 
-    store.clearSelection()
-    store.requestRender()
+test('strokes take gradients, on boxes, paths, dashes, arrow heads and lines', async () => {
+  const sideways = orangeToBlue('GRADIENT_LINEAR')
+  const alongPath = (details?: Partial<Stroke>) => strokeWith(sideways, 18, details)
+  const path = (name: string, y: number, stroke: Stroke): LayerPlan => ({
+    ...box(name, 260, 1, 300, y),
+    type: 'VECTOR',
+    fills: [],
+    strokes: [stroke],
+    vectorNetwork: outline([
+      [0, 0],
+      [260, 0]
+    ])
   })
-  await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('gradient-strokes.png')
+
+  await editor.arrange([
+    // Thick rings: near the edge alone, a radial and a diamond gradient look the same.
+    ...(
+      ['GRADIENT_LINEAR', 'GRADIENT_RADIAL', 'GRADIENT_ANGULAR', 'GRADIENT_DIAMOND'] as const
+    ).map((kind, index) => ring(kind, 70 + index * 200, 80, strokeWith(orangeToBlue(kind), 44))),
+    // One plain color after them, which must not keep their gradient.
+    ring('Plain', 70, 260, strokeWith(GREEN, 16)),
+    // Each of these three is drawn its own way: an outline, a stroked path, shapes for the heads.
+    path('Whole', 260, alongPath()),
+    path('Dashed', 330, alongPath({ dashPattern: [24, 12] })),
+    {
+      ...path('Arrow', 400, alongPath({ cap: 'ARROW_EQUILATERAL' })),
+      strokeCap: 'ARROW_EQUILATERAL'
+    },
+    // A line has no height, so all it draws is out of its box.
+    {
+      ...box('Green arrow', 200, 0, 640, 300),
+      type: 'LINE',
+      strokeCap: 'ARROW_LINES',
+      strokes: [strokeWith(GREEN, 8)]
+    },
+    { ...box('Line', 200, 0, 640, 370), type: 'LINE', strokes: [strokeWith(sideways, 12)] }
+  ])
+  await expectPicture(editor, 'gradient-strokes', SHAPES_ONLY)
 })

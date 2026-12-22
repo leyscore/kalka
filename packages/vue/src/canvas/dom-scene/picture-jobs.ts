@@ -62,6 +62,9 @@ function snapshotJob(
   const maxPixels = slot.drawable ? LIST_PICTURE_DRAWN_PIXELS : SNAPSHOT_MAX_PIXELS
   const scale = snapshotScale(box, view.zoom, view.pixelRatio, maxPixels)
   const rescale = SNAPSHOT_RESCALE[kind]
+  // On screen, one its budget leaves softer than that is no stand-in: the artboard was to be
+  // pictured from a display list it no longer has, and wakes instead.
+  if (kind === 'pictured' && scale * rescale < view.zoom * view.pixelRatio) return null
   // Where a snapshot would hold no more than the thumbnail, the thumbnail stands in.
   if (scale <= (thumbnail?.scale ?? thumbnailScale(box)) * rescale) {
     return thumbnail ? null : { slot, kind: 'thumbnail', scale, urgent: true }

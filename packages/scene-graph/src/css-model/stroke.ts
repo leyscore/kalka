@@ -1,6 +1,6 @@
-import { isString } from 'es-toolkit/predicate'
+import { isEmptyObject, isString } from 'es-toolkit/predicate'
 
-import { parseCSSColor } from '../css'
+import { parseCSSColor, parseCSSNumber } from '../css'
 import type { SceneNode, Stroke } from '../types'
 import { pickStyle } from './from-css'
 import { outlineStroke, paintColor } from './paint-from-css'
@@ -130,15 +130,50 @@ function readStroke(style: CSSDeclarations, node: SceneNode): void {
   if (outline.dashed) node.dashPattern = dashes('dashed', outline.stroke.weight)
 }
 
+const NO_LINE = /^(?:none|hidden)\b/
+
+/** The width a `border` or `border-left` shorthand gives; undefined where it cannot be told. */
+function shorthandWidth(value: string): number | undefined {
+  if (/(?:^|\s)(?:none|hidden|0)(?:\s|$)/.test(value)) return 0
+  const width = /(?:^|\s)(\d*\.?\d+)px(?:\s|$)/.exec(value)?.[1]
+  return width === undefined ? undefined : Number(width)
+}
+
+/**
+ * How wide a layer's own CSS, which wins over its fields, makes its border on a side; undefined
+ * where that CSS says nothing of it. `isOutdone` when the fields give each side its width: they
+ * are written after a shorthand, and win over it.
+ */
+function ownBorderWidth(
+  style: CSSDeclarations,
+  side: string,
+  isOutdone: boolean
+): number | undefined {
+  let width: number | undefined
+  let isDrawn = true
+  for (const [property, value] of Object.entries(style)) {
+    if (property === 'border' || property === `border-${side}`) {
+      if (isOutdone) continue
+      width = shorthandWidth(value)
+      isDrawn = true
+    } else if (property === `border-${side}-width`) width = parseCSSNumber(value) ?? width
+    else if (property === `border-${side}-style`) isDrawn = !NO_LINE.test(value)
+  }
+  return isDrawn ? width : 0
+}
+
 /**
  * How wide the CSS border of a layer is on a side, as `writeStroke` draws it: none when an outline
  * draws the stroke. CSS counts insets from inside it, layers count places from their parent's corner.
  */
 export function borderInset(node: SceneNode, side: (typeof SIDES)[number][0]): number {
   const [stroke] = node.strokes
-  const isBorder = node.strokesIncludedInLayout || node.independentStrokeWeights
-  if (!isBorder || node.type === 'LINE' || !strokeColorToCSS(stroke)) return 0
-  if (!node.independentStrokeWeights) return stroke.weight
+  const isDrawn = node.type !== 'LINE' && Boolean(strokeColorToCSS(stroke))
+  const hasOwnSides = isDrawn && node.independentStrokeWeights
+  const own = isEmptyObject(node.style) ? undefined : ownBorderWidth(node.style, side, hasOwnSides)
+  if (own !== undefined) return own
+  if (!isDrawn) return 0
+  if (!hasOwnSides) return node.strokesIncludedInLayout ? stroke.weight : 0
   const field = SIDES.find(([name]) => name === side)?.[1]
   return field ? node[field] : 0
 }

@@ -1,84 +1,65 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import { placeInstance } from '#tests/helpers/editor/components'
+import { lightUp } from '#tests/helpers/editor/gesture'
+import { box, evenPadding } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { expectPicture, TO_THE_PIXEL } from '#tests/helpers/editor/picture'
+import { useEditor, type LayerPlan } from '#tests/helpers/editor/session'
 
-async function expectCanvas(name: string) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot(`${name}.png`, { maxDiffPixelRatio: 0, threshold: 0 })
+const editor = useEditor('/?test&no-chrome&no-rulers')
+
+/** A place in the card for each instance to fill as it likes. */
+const slotId = (name: string) => `card:${name.toLowerCase()}`
+
+function slot(name: string, height: number, holds: LayerPlan[] = []): LayerPlan {
+  return {
+    ...box(name, 228, height),
+    type: 'FRAME',
+    layoutAlignSelf: 'STRETCH',
+    fills: [],
+    componentPropertyReferences: [{ propertyId: slotId(name), field: 'SLOT_CONTENT' }],
+    holds
+  }
 }
 
-/** A card with a filled Body slot and an empty Footer slot; returns its instance. */
-async function createSlottedCard(): Promise<string> {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const graph = store.graph
-    const pageId = store.state.currentPageId
-    const white = [
-      { type: 'SOLID' as const, color: { r: 1, g: 1, b: 1, a: 1 }, visible: true, opacity: 1 }
-    ]
-    const card = graph.createNode('COMPONENT', pageId, {
-      name: 'Card',
-      x: 120,
-      y: 120,
-      width: 260,
-      height: 220,
-      fills: white,
+/** Puts a card on the page, its body filled and its footer empty, and an instance beside it. */
+async function placeCard() {
+  const { Card } = await editor.arrange([
+    {
+      ...box('Card', 260, 220, 120, 120),
+      type: 'COMPONENT',
+      fills: [solidPaint(1, 1, 1)],
       layoutMode: 'VERTICAL',
       itemSpacing: 12,
-      paddingLeft: 16,
-      paddingRight: 16,
-      paddingTop: 16,
-      paddingBottom: 16,
-      componentPropertyDefinitions: [
-        { id: 'card:body', name: 'Body', type: 'SLOT', defaultValue: '' },
-        { id: 'card:footer', name: 'Footer', type: 'SLOT', defaultValue: '' }
-      ]
-    })
-    const slot = (name: string, propertyId: string, height: number) =>
-      graph.createNode('FRAME', card.id, {
+      ...evenPadding(16),
+      componentPropertyDefinitions: ['Body', 'Footer'].map((name) => ({
+        id: slotId(name),
         name,
-        width: 228,
-        height,
-        layoutAlignSelf: 'STRETCH',
-        fills: [],
-        componentPropertyReferences: [{ propertyId, field: 'SLOT_CONTENT' }]
-      })
-    const body = slot('Body', 'card:body', 96)
-    graph.createNode('RECTANGLE', body.id, {
-      name: 'Placeholder',
-      width: 120,
-      height: 48,
-      fills: [
-        { type: 'SOLID', color: { r: 0.85, g: 0.88, b: 0.93, a: 1 }, visible: true, opacity: 1 }
+        type: 'SLOT',
+        defaultValue: ''
+      })),
+      holds: [
+        slot('Body', 96, [
+          { ...box('Placeholder', 120, 48), fills: [solidPaint(0.85, 0.88, 0.93)] }
+        ]),
+        slot('Footer', 64)
       ]
-    })
-    slot('Footer', 'card:footer', 64)
-    const instance = graph.createInstance(card.id, pageId, { x: 440, y: 120 })
-    if (!instance) throw new Error('Instance not created')
-    store.select([instance.id])
-    store.requestRender()
-    return instance.id
-  })
+    }
+  ])
+  return placeInstance(editor, Card, { x: 440, y: 120 })
 }
 
-test('selected instance outlines its slots and tints empty ones', async () => {
-  await createSlottedCard()
+test('a selected instance shows where its slots are, and tints the empty ones', async () => {
+  await editor.select(await placeCard())
   await editor.canvas.waitForRender()
-  await expectCanvas('slot-outlines-instance-selected')
+  await expectPicture(editor, 'slot-outlines-instance-selected', TO_THE_PIXEL)
 })
 
-test('selected slot frame and its hovered content render in slot pink', async () => {
-  const instanceId = await createSlottedCard()
-  await editor.page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const [body] = store.graph.getChildren(id)
-    store.select([body.id])
-    store.state.hoveredNodeId = store.graph.getChildren(body.id)[0]?.id ?? null
-    store.requestRender()
-  }, instanceId)
-  await editor.canvas.waitForRender()
-  await expectCanvas('slot-frame-selected')
+test('a selected slot, and what it holds under the pointer, are pink', async () => {
+  const [body] = (await editor.layer(await placeCard())).childIds
+  const [placeholder] = (await editor.layer(body)).childIds
+  await editor.select(body)
+  await lightUp(editor, placeholder)
+  await expectPicture(editor, 'slot-frame-selected', TO_THE_PIXEL)
 })
