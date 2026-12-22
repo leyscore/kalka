@@ -116,7 +116,13 @@ import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
 import { editableCopy, isLockingNodeWrites, lockNode, relockNode, writingNodes } from './node-lock'
 import type { PackedLayers } from './packed/batch'
-import { type NodeFields, type ReadableField, type SearchField, setsField } from './packed/layer'
+import {
+  holdsText,
+  type NodeFields,
+  type ReadableField,
+  type SearchField,
+  setsField
+} from './packed/layer'
 import { PackedNodeMap } from './packed/map'
 import { fontRelativeChanges } from './paragraphs'
 import { updateNodePreview, type NodePreviewObserver } from './preview'
@@ -325,6 +331,14 @@ export class SceneGraph {
   nodesNamed(prefix: string): Array<Readonly<SceneNode>> {
     if (this.nodes instanceof PackedNodeMap) return this.nodes.named(prefix)
     return [...this.nodes.values()].filter((node) => node.name.startsWith(prefix))
+  }
+  /**
+   * The ids of the nodes with the text `text` somewhere in `field`, at any depth, in insertion
+   * order, such as those with some plugin data. A few more may be among them, so check each.
+   */
+  nodeIdsHolding(field: SearchField, text: string): string[] {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.holding(field, text)
+    return Array.from(this.nodes).flatMap(([id, node]) => (holdsText(node[field], text) ? id : []))
   }
   /**
    * `fields` of the nodes with `ids`, in that order, ids the graph lacks left out. For a few

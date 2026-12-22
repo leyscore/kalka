@@ -57,6 +57,13 @@ export function setsField(node: SceneNode, fields: readonly SearchField[]): bool
   return fields.some((field) => field in node && !equal(node[field], values[field]))
 }
 
+/** Whether `text` is `value` or one of the values in it, at any depth. */
+export function holdsText(value: unknown, text: string): boolean {
+  if (value === text) return true
+  if (!value || typeof value !== 'object' || ArrayBuffer.isView(value)) return false
+  return Object.values(value).some((item) => holdsText(item, text))
+}
+
 /** Whether two field values are equal, for the small plain values defaults are made of. */
 function equal(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true
