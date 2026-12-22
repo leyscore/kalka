@@ -79,11 +79,8 @@ ja:ai.dictateHint
 ja:ai.dictationDenied
 ja:ai.dictationModelDownloading
 ja:ai.dictationSystemModelDownloading
-ja:ai.dictationWithProvider
-ja:ai.getProviderAPIKey
 ja:ai.maxAgentStepsHint
 ja:ai.modelID
-ja:ai.modelIDPlaceholder
 ja:ai.modelRoleDesignDescription
 ja:ai.modelsEmpty
 ja:ai.permissionUntilClosed
@@ -149,7 +146,6 @@ ja:automation.selectionScopeDescription
 ja:automation.serverCommandHint
 ja:automation.serverURL
 ja:automation.serverURLHint
-ja:automation.toolAccessDescription
 ja:automation.toolsRestartNotice
 ja:automation.transportHTTP
 ja:automation.webmcpDescription
@@ -239,9 +235,6 @@ ja:files.clipboardImageFetchFailed
 ja:files.clipboardImagesFetchFailed
 ja:files.draftsNotKeptStorage
 ja:files.duplicateFolderUnsupported
-ja:files.importFailed
-ja:files.importHTMLCSS
-ja:files.importHTMLCSSDescription
 ja:files.notRespondingTitle
 ja:find.hint
 ja:fonts.downloadFallbackPacksDescription
@@ -249,12 +242,6 @@ ja:fonts.dropFonts
 ja:fonts.filesRejected
 ja:fonts.searchCataloguePlaceholder
 ja:fonts.unsupportedFormat
-ja:media.getPexelsAPIKey
-ja:media.getUnsplashAccessKey
-ja:media.pexelsAPIKey
-ja:media.pexelsAlternativeOptional
-ja:media.stockPhotoToolOptional
-ja:media.unsplashAccessKey
 ja:media.vectorizationDescription
 ja:menu.aboutKalka
 ja:menu.aboutLicense
@@ -336,7 +323,6 @@ ja:settings.storageDescription
 ja:settings.temporaryDisableSnappingHint
 ja:settings.thisVersionDesktop
 ja:settings.thisVersionWeb
-ja:settings.toolsDescription
 ja:settings.usageDescription
 ja:settings.workflowFocusAI
 ja:settings.workflowFocusDesign
@@ -344,7 +330,6 @@ ja:settings.workflowFocusDesignDescription
 ja:shortcuts.askAI
 ja:shortcuts.toggleAI
 ja:storage.accessKeyID
-ja:storage.copyCors
 ja:storage.providerS3
 ja:updates.available
 ja:updates.installed
@@ -370,13 +355,11 @@ ja:welcome.connectMCP
 ja:welcome.ideasHint
 ja:welcome.importClaudeDesign
 ja:welcome.importFigma
-ja:welcome.importFile
 ja:welcome.importHTML
 ja:welcome.installTitle
 ja:welcome.intro
 ja:welcome.invalidURL
 ja:welcome.learnClaude
-ja:welcome.learnCodeHint
 ja:welcome.openFile
 ja:welcome.openURL
 ja:welcome.openURLHint
@@ -490,11 +473,8 @@ zh-cn:ai.designModelNeedsKey
 zh-cn:ai.dictationDenied
 zh-cn:ai.dictationModelDownloading
 zh-cn:ai.dictationSystemModelDownloading
-zh-cn:ai.dictationWithProvider
-zh-cn:ai.getProviderAPIKey
 zh-cn:ai.maxAgentStepsHint
 zh-cn:ai.modelID
-zh-cn:ai.modelIDPlaceholder
 zh-cn:ai.modelRoleDesignDescription
 zh-cn:ai.modelsEmpty
 zh-cn:ai.permissionUntilClosed
@@ -562,7 +542,6 @@ zh-cn:automation.selectionScopeDescription
 zh-cn:automation.serverCommandHint
 zh-cn:automation.serverURL
 zh-cn:automation.serverURLHint
-zh-cn:automation.toolAccessDescription
 zh-cn:automation.toolsRestartNotice
 zh-cn:automation.transportHTTP
 zh-cn:automation.webmcpDescription
@@ -652,9 +631,6 @@ zh-cn:files.clipboardImageFetchFailed
 zh-cn:files.clipboardImagesFetchFailed
 zh-cn:files.draftsNotKeptStorage
 zh-cn:files.duplicateFolderUnsupported
-zh-cn:files.importFailed
-zh-cn:files.importHTMLCSS
-zh-cn:files.importHTMLCSSDescription
 zh-cn:files.notRespondingTitle
 zh-cn:find.hint
 zh-cn:fonts.downloadFallbackPacksDescription
@@ -662,12 +638,6 @@ zh-cn:fonts.dropFonts
 zh-cn:fonts.filesRejected
 zh-cn:fonts.searchCataloguePlaceholder
 zh-cn:fonts.unsupportedFormat
-zh-cn:media.getPexelsAPIKey
-zh-cn:media.getUnsplashAccessKey
-zh-cn:media.pexelsAPIKey
-zh-cn:media.pexelsAlternativeOptional
-zh-cn:media.stockPhotoToolOptional
-zh-cn:media.unsplashAccessKey
 zh-cn:media.vectorizationDescription
 zh-cn:menu.aboutKalka
 zh-cn:menu.aboutLicense
@@ -748,7 +718,6 @@ zh-cn:settings.storageDescription
 zh-cn:settings.temporaryDisableSnappingHint
 zh-cn:settings.thisVersionDesktop
 zh-cn:settings.thisVersionWeb
-zh-cn:settings.toolsDescription
 zh-cn:settings.usageDescription
 zh-cn:settings.workflowFocusAI
 zh-cn:settings.workflowFocusDesign
@@ -756,7 +725,6 @@ zh-cn:settings.workflowFocusDesignDescription
 zh-cn:shortcuts.askAI
 zh-cn:shortcuts.toggleAI
 zh-cn:storage.accessKeyID
-zh-cn:storage.copyCors
 zh-cn:storage.providerS3
 zh-cn:updates.available
 zh-cn:updates.installed
@@ -782,13 +750,11 @@ zh-cn:welcome.connectMCP
 zh-cn:welcome.ideasHint
 zh-cn:welcome.importClaudeDesign
 zh-cn:welcome.importFigma
-zh-cn:welcome.importFile
 zh-cn:welcome.importHTML
 zh-cn:welcome.installTitle
 zh-cn:welcome.intro
 zh-cn:welcome.invalidURL
 zh-cn:welcome.learnClaude
-zh-cn:welcome.learnCodeHint
 zh-cn:welcome.openFile
 zh-cn:welcome.openURL
 zh-cn:welcome.openURLHint

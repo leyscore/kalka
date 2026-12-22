@@ -1,21 +1,15 @@
-import { tv } from 'tailwind-variants'
+import { column, row } from '../vocabulary'
 
-/** Control widths are plain strings so they can be forwarded to child UI props. */
-export const presetNumberSizes = {
-  select: 'w-full sm:w-44',
-  field: 'w-full sm:w-32'
-} as const
+/** The menu of usual values and the field for another one: full width until there is room. */
+export const presetNumberSizes = { field: 'w-full sm:w-32', select: 'w-full sm:w-44' }
 
 const presetNumberTheme = {
   slots: {
-    root: 'flex flex-col gap-1',
-    row: 'flex flex-wrap items-center gap-2',
-    error: 'text-xs text-error'
+    error: 'text-xs text-error',
+    row: [row, 'flex-wrap gap-2'],
+    root: [column, 'gap-1']
   }
-} as const
-
-export const presetNumber = tv(presetNumberTheme)
+}
 
 export type PresetNumberTheme = typeof presetNumberTheme
-
 export default presetNumberTheme

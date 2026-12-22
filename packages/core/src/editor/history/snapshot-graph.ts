@@ -4,30 +4,28 @@ import type { SceneGraph } from '@kalka/scene-graph'
 
 import { extractPageContext } from '#core/io/subgraph'
 
+import type { Side } from './diff'
 import { applyDocumentChange, type DocumentChange } from './document-change'
-import type { PageSnapshot } from './snapshot'
+import { pageOfSnapshot, type PageSnapshot } from './snapshot'
 
-function pageContext(source: SceneGraph, pageId: string, nodeIds: string[]): SceneGraph {
-  const graph = extractPageContext(source, pageId, nodeIds)
-  graph.images = new Map(source.images)
-  graph.variables = structuredClone(source.variables)
-  graph.variableCollections = structuredClone(source.variableCollections)
-  return graph
+/** A graph of its own with one page and `layerIds`, and the document's pictures and variables. */
+function standalone(source: SceneGraph, pageId: string, layerIds: string[] = []): SceneGraph {
+  const { images, variables, variableCollections } = source
+  return Object.assign(extractPageContext(source, pageId, layerIds), {
+    images: new Map(images),
+    ...structuredClone({ variables, variableCollections })
+  })
 }
 
 /**
- * A standalone copy of the document whose snapshot page is as it was when taken, so a past
- * state can be rendered or diffed next to the live one. Other pages are left empty.
+ * The document apart from the live one, with the page of a snapshot as it was then, so a past
+ * state can be drawn or compared with the present one. Other pages are left empty.
  */
-export function graphFromPageSnapshot(
-  source: SceneGraph,
-  snapshot: PageSnapshot
-): SceneGraph | null {
-  // `snapshotPage` records the page first.
-  const page = snapshot.values().next().value
-  if (!page || !source.getNode(page.id)) return null
-  const graph = pageContext(source, page.id, [])
-  for (const node of snapshot.values()) graph.setNodeRaw(structuredClone(node))
+export function graphFromPageSnapshot(source: SceneGraph, snapshot: PageSnapshot) {
+  const page = pageOfSnapshot(snapshot)
+  if (!page || !source.hasNode(page.id)) return null
+  const graph = standalone(source, page.id)
+  for (const layer of snapshot.values()) graph.setNodeRaw(structuredClone(layer))
   graph.clearAbsPosCache()
   return graph
 }
@@ -40,15 +38,15 @@ export function graphFromPageSnapshot(
 export function graphFromDocumentChange(
   source: SceneGraph,
   change: DocumentChange,
-  side: 'before' | 'after'
+  side: Side
 ): SceneGraph | null {
   // A page's own id brings its whole subtree; a layer moved between pages can then move back.
-  const pageIds = uniq([change.pageId, ...change.pageIds]).filter((id) => source.getNode(id))
+  const pageIds = uniq([change.pageId, ...change.pageIds]).filter((id) => source.hasNode(id))
   // A change that removed every page it touched still needs one to build on; the past side
   // brings the removed ones back.
   const host = pageIds[0] ?? source.getPages()[0]?.id
   if (!host) return null
-  const graph = pageContext(source, host, pageIds)
+  const graph = standalone(source, host, pageIds)
   if (side === 'before') applyDocumentChange(graph, change, 'before')
   graph.clearAbsPosCache()
   return graph

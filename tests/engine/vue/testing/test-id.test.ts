@@ -1,43 +1,31 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { testIdSelector } from '@kalka/vue'
+import { testId, testIdSelector, toolbarFlyoutItemTestId, toolbarToolTestId } from '@kalka/vue'
 
-const originalCSSDescriptor = Reflect.getOwnPropertyDescriptor(globalThis, 'CSS')
-
-function restoreCSSGlobal() {
-  if (originalCSSDescriptor) {
-    Object.defineProperty(globalThis, 'CSS', originalCSSDescriptor)
-  } else {
-    Reflect.deleteProperty(globalThis, 'CSS')
-  }
-}
-
-afterEach(() => {
-  restoreCSSGlobal()
-})
-
-describe('testIdSelector', () => {
-  test('escapes selectors without requiring a browser CSS global', () => {
-    Reflect.deleteProperty(globalThis, 'CSS')
-
-    expect(testIdSelector('plain-id')).toBe('[data-test-id="plain-id"]')
-    expect(testIdSelector('a"b c')).toBe('[data-test-id="a\\"b\\ c"]')
-    expect(testIdSelector('1starts-with-digit')).toBe('[data-test-id="\\31 starts-with-digit"]')
-    expect(testIdSelector('-1after-hyphen')).toBe('[data-test-id="-\\31 after-hyphen"]')
-    expect(testIdSelector('-')).toBe('[data-test-id="\\-"]')
-    expect(testIdSelector('null\u0000char')).toBe('[data-test-id="null�char"]')
+describe('names tests find elements by', () => {
+  test('a selector keeps a name as written', () => {
+    for (const name of ['layer-row', 'Frame 1', '1st', '-', 'é/ü:[x]'])
+      expect(testIdSelector(name)).toBe(`[data-test-id="${name}"]`)
   })
 
-  test('uses native CSS.escape when the runtime provides it', () => {
-    Object.defineProperty(globalThis, 'CSS', {
-      configurable: true,
-      value: {
-        escape(value: string) {
-          return `native-${value}`
-        }
-      }
-    })
+  test('a selector escapes what would end or break its quotes', () => {
+    expect(testIdSelector('say "hi"')).toBe('[data-test-id="say \\22 hi\\22 "]')
+    expect(testIdSelector('a\\b')).toBe('[data-test-id="a\\5c b"]')
+    expect(testIdSelector('two\nlines')).toBe('[data-test-id="two\\a lines"]')
+  })
 
-    expect(testIdSelector('id')).toBe('[data-test-id="native-id"]')
+  test('an element without a name gets no attribute', () => {
+    expect(testId('zoom')).toEqual({ 'data-test-id': 'zoom' })
+    expect(testId(null)).toEqual({})
+  })
+
+  test('every toolbar tool has its own name, on the desktop and on mobile', () => {
+    const names = [false, true].flatMap((mobile) =>
+      ['FRAME', 'STAR'].flatMap((tool) => [
+        toolbarToolTestId(tool, mobile),
+        toolbarFlyoutItemTestId(tool, mobile)
+      ])
+    )
+    expect(new Set(names).size).toBe(names.length)
   })
 })

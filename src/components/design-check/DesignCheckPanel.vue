@@ -15,7 +15,7 @@ import DesignCheckRulesMenu from './DesignCheckRulesMenu.vue'
 import IssueGroup from './IssueGroup.vue'
 import IssueListPlaceholder from './IssueListPlaceholder.vue'
 import SeverityFilters from './SeverityFilters.vue'
-import type { IssueListHost, RuleIssues } from './types'
+import type { IssueListHost, RuleGroup } from './types'
 import { useIssueLine } from './useIssueLine'
 import { useIssueList } from './useIssueList'
 import { useLayerWatch } from './useLayerWatch'
@@ -39,7 +39,7 @@ const { point } = useLintSession(() => active, scope)
 
 /** Rules folded or unfolded by hand; the others show their issues unless they only suggest. */
 const unfolded = reactive(new Map<string, boolean>())
-const isUnfolded = ({ ruleId, severity }: RuleIssues) => unfolded.get(ruleId) ?? severity !== 'info'
+const isUnfolded = ({ ruleId, severity }: RuleGroup) => unfolded.get(ruleId) ?? severity !== 'info'
 
 const list = useTemplateRef<HTMLElement>('list')
 useIssueReveal(list, ({ ruleId, severity }) => {

@@ -1,126 +1,125 @@
-import { agentsMessageDefaults, agentsMessages } from '#vue/i18n/messages/agents'
-import { aiMessageDefaults, aiMessages } from '#vue/i18n/messages/ai'
-import { automationMessageDefaults, automationMessages } from '#vue/i18n/messages/automation'
-import { briefMessageDefaults, briefMessages } from '#vue/i18n/messages/brief'
-import { codeMessageDefaults, codeMessages } from '#vue/i18n/messages/code'
-import {
-  collaborationMessageDefaults,
-  collaborationMessages
-} from '#vue/i18n/messages/collaboration'
-import { commandMessageDefaults, commandMessages } from '#vue/i18n/messages/commands'
-import { commentsMessageDefaults, commentsMessages } from '#vue/i18n/messages/comments'
-import { commonMessageDefaults, commonMessages } from '#vue/i18n/messages/common'
-import { credentialsMessageDefaults, credentialsMessages } from '#vue/i18n/messages/credentials'
-import { designCheckMessageDefaults, designCheckMessages } from '#vue/i18n/messages/design-check'
-import { diagnosticsMessageDefaults, diagnosticsMessages } from '#vue/i18n/messages/diagnostics'
-import { dictationMessageDefaults, dictationMessages } from '#vue/i18n/messages/dictation'
-import { drawingMessageDefaults, drawingMessages } from '#vue/i18n/messages/drawing'
-import { editorMessageDefaults, editorMessages } from '#vue/i18n/messages/editor'
-import { effectMessageDefaults, effectMessages } from '#vue/i18n/messages/effects'
-import { filesMessageDefaults, filesMessages } from '#vue/i18n/messages/files'
-import { findMessageDefaults, findMessages } from '#vue/i18n/messages/find'
-import { fontsMessageDefaults, fontsMessages } from '#vue/i18n/messages/fonts'
-import { mediaMessageDefaults, mediaMessages } from '#vue/i18n/messages/media'
-import { menuMessageDefaults, menuMessages } from '#vue/i18n/messages/menu'
-import { pageMessageDefaults, pageMessages } from '#vue/i18n/messages/pages'
-import { panelMessageDefaults, panelMessages } from '#vue/i18n/messages/panels'
-import { projectMessageDefaults, projectMessages } from '#vue/i18n/messages/project'
-import { prototypeMessageDefaults, prototypeMessages } from '#vue/i18n/messages/prototype'
-import { recoveryMessageDefaults, recoveryMessages } from '#vue/i18n/messages/recovery'
-import { renameMessageDefaults, renameMessages } from '#vue/i18n/messages/rename'
-import { renderingMessageDefaults, renderingMessages } from '#vue/i18n/messages/rendering'
-import { reviewMessageDefaults, reviewMessages } from '#vue/i18n/messages/review'
-import { settingsMessageDefaults, settingsMessages } from '#vue/i18n/messages/settings'
-import { shortcutsMessageDefaults, shortcutsMessages } from '#vue/i18n/messages/shortcuts'
-import { storageMessageDefaults, storageMessages } from '#vue/i18n/messages/storage'
-import { toolMessageDefaults, toolMessages } from '#vue/i18n/messages/tools'
-import { updatesMessageDefaults, updatesMessages } from '#vue/i18n/messages/updates'
-import {
-  variableTypeMessageDefaults,
-  variableTypeMessages
-} from '#vue/i18n/messages/variable-types'
-import { variablesMessageDefaults, variablesMessages } from '#vue/i18n/messages/variables'
-import { versionsMessageDefaults, versionsMessages } from '#vue/i18n/messages/versions'
-import { welcomeMessageDefaults, welcomeMessages } from '#vue/i18n/messages/welcome'
+import { i18n } from '#vue/i18n/create'
+import { agents } from '#vue/i18n/messages/agents'
+import { ai } from '#vue/i18n/messages/ai'
+import { automation } from '#vue/i18n/messages/automation'
+import { brief } from '#vue/i18n/messages/brief'
+import { code } from '#vue/i18n/messages/code'
+import { collaboration } from '#vue/i18n/messages/collaboration'
+import { commands } from '#vue/i18n/messages/commands'
+import { comments } from '#vue/i18n/messages/comments'
+import { common } from '#vue/i18n/messages/common'
+import { credentials } from '#vue/i18n/messages/credentials'
+import { designCheck } from '#vue/i18n/messages/design-check'
+import { diagnostics } from '#vue/i18n/messages/diagnostics'
+import { dictation } from '#vue/i18n/messages/dictation'
+import { drawing } from '#vue/i18n/messages/drawing'
+import { editor } from '#vue/i18n/messages/editor'
+import { effects } from '#vue/i18n/messages/effects'
+import { files } from '#vue/i18n/messages/files'
+import { find } from '#vue/i18n/messages/find'
+import { fonts } from '#vue/i18n/messages/fonts'
+import { media } from '#vue/i18n/messages/media'
+import { menu } from '#vue/i18n/messages/menu'
+import { pages } from '#vue/i18n/messages/pages'
+import { panels } from '#vue/i18n/messages/panels'
+import { project } from '#vue/i18n/messages/project'
+import { prototype } from '#vue/i18n/messages/prototype'
+import { recovery } from '#vue/i18n/messages/recovery'
+import { rename } from '#vue/i18n/messages/rename'
+import { rendering } from '#vue/i18n/messages/rendering'
+import { review } from '#vue/i18n/messages/review'
+import { settings } from '#vue/i18n/messages/settings'
+import { shortcuts } from '#vue/i18n/messages/shortcuts'
+import { storage } from '#vue/i18n/messages/storage'
+import { tools } from '#vue/i18n/messages/tools'
+import { updates } from '#vue/i18n/messages/updates'
+import { variableTypes } from '#vue/i18n/messages/variable-types'
+import { variables } from '#vue/i18n/messages/variables'
+import { versions } from '#vue/i18n/messages/versions'
+import { welcome } from '#vue/i18n/messages/welcome'
 
-export {
-  agentsMessages,
-  aiMessages,
-  automationMessages,
-  briefMessages,
-  codeMessages,
-  collaborationMessages,
-  commandMessages,
-  commonMessages,
-  credentialsMessages,
-  designCheckMessages,
-  diagnosticsMessages,
-  dictationMessages,
-  drawingMessages,
-  editorMessages,
-  effectMessages,
-  prototypeMessages,
-  projectMessages,
-  filesMessages,
-  findMessages,
-  fontsMessages,
-  mediaMessages,
-  menuMessages,
-  pageMessages,
-  panelMessages,
-  recoveryMessages,
-  welcomeMessages,
-  renderingMessages,
-  renameMessages,
-  reviewMessages,
-  commentsMessages,
-  settingsMessages,
-  shortcutsMessages,
-  storageMessages,
-  toolMessages,
-  updatesMessages,
-  variablesMessages,
-  variableTypeMessages,
-  versionsMessages
+/** The editor's words in English, by domain; every translation has the same shape. */
+export const messageDefaults = {
+  agents,
+  ai,
+  automation,
+  brief,
+  code,
+  collaboration,
+  commands,
+  comments,
+  common,
+  credentials,
+  designCheck,
+  diagnostics,
+  dictation,
+  drawing,
+  editor,
+  effects,
+  files,
+  find,
+  fonts,
+  media,
+  menu,
+  pages,
+  panels,
+  project,
+  prototype,
+  recovery,
+  rename,
+  rendering,
+  review,
+  settings,
+  shortcuts,
+  storage,
+  tools,
+  updates,
+  variableTypes,
+  variables,
+  versions,
+  welcome
 }
 
-export const messageDefaults = {
-  agents: agentsMessageDefaults,
-  ai: aiMessageDefaults,
-  automation: automationMessageDefaults,
-  brief: briefMessageDefaults,
-  code: codeMessageDefaults,
-  collaboration: collaborationMessageDefaults,
-  commands: commandMessageDefaults,
-  common: commonMessageDefaults,
-  credentials: credentialsMessageDefaults,
-  designCheck: designCheckMessageDefaults,
-  diagnostics: diagnosticsMessageDefaults,
-  dictation: dictationMessageDefaults,
-  drawing: drawingMessageDefaults,
-  editor: editorMessageDefaults,
-  effects: effectMessageDefaults,
-  prototype: prototypeMessageDefaults,
-  project: projectMessageDefaults,
-  files: filesMessageDefaults,
-  find: findMessageDefaults,
-  fonts: fontsMessageDefaults,
-  media: mediaMessageDefaults,
-  menu: menuMessageDefaults,
-  pages: pageMessageDefaults,
-  panels: panelMessageDefaults,
-  recovery: recoveryMessageDefaults,
-  rendering: renderingMessageDefaults,
-  rename: renameMessageDefaults,
-  review: reviewMessageDefaults,
-  comments: commentsMessageDefaults,
-  settings: settingsMessageDefaults,
-  shortcuts: shortcutsMessageDefaults,
-  storage: storageMessageDefaults,
-  tools: toolMessageDefaults,
-  updates: updatesMessageDefaults,
-  variables: variablesMessageDefaults,
-  variableTypes: variableTypeMessageDefaults,
-  versions: versionsMessageDefaults,
-  welcome: welcomeMessageDefaults
-} as const
+type Domain = keyof typeof messageDefaults
+
+/** A domain's words in the language in use, for code to read or follow. */
+const inUse = <D extends Domain>(domain: D) => i18n(domain, messageDefaults[domain])
+
+export const agentsMessages = inUse('agents')
+export const aiMessages = inUse('ai')
+export const automationMessages = inUse('automation')
+export const briefMessages = inUse('brief')
+export const codeMessages = inUse('code')
+export const collaborationMessages = inUse('collaboration')
+export const commandMessages = inUse('commands')
+export const commentsMessages = inUse('comments')
+export const commonMessages = inUse('common')
+export const credentialsMessages = inUse('credentials')
+export const designCheckMessages = inUse('designCheck')
+export const diagnosticsMessages = inUse('diagnostics')
+export const dictationMessages = inUse('dictation')
+export const drawingMessages = inUse('drawing')
+export const editorMessages = inUse('editor')
+export const effectMessages = inUse('effects')
+export const filesMessages = inUse('files')
+export const findMessages = inUse('find')
+export const fontsMessages = inUse('fonts')
+export const mediaMessages = inUse('media')
+export const menuMessages = inUse('menu')
+export const pageMessages = inUse('pages')
+export const panelMessages = inUse('panels')
+export const projectMessages = inUse('project')
+export const prototypeMessages = inUse('prototype')
+export const recoveryMessages = inUse('recovery')
+export const renameMessages = inUse('rename')
+export const renderingMessages = inUse('rendering')
+export const reviewMessages = inUse('review')
+export const settingsMessages = inUse('settings')
+export const shortcutsMessages = inUse('shortcuts')
+export const storageMessages = inUse('storage')
+export const toolMessages = inUse('tools')
+export const updatesMessages = inUse('updates')
+export const variableTypeMessages = inUse('variableTypes')
+export const variablesMessages = inUse('variables')
+export const versionsMessages = inUse('versions')
+export const welcomeMessages = inUse('welcome')
