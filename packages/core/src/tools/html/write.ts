@@ -9,7 +9,12 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-import { frameContainer, frameSheet, rememberFrameSheet } from '#core/design-jsx/frame-css'
+import {
+  frameContainer,
+  frameSheet,
+  pageUsesClass,
+  rememberFrameSheet
+} from '#core/design-jsx/frame-css'
 import {
   finishRenderPlacement,
   HTML_PAGE_WIDTH,
@@ -65,6 +70,23 @@ function placesItself(section: SceneNode, args: { replace_id?: string; x?: numbe
     section.layoutPositioning === 'ABSOLUTE' &&
     (section.x !== 0 || section.y !== 0)
   )
+}
+
+/**
+ * The classes the page styles itself: those of its own sheet, and those of the HTML going into it
+ * that no layer there has yet.
+ */
+async function ownClasses(
+  graph: SceneGraph,
+  parentId: string,
+  pageSheet: string,
+  html: string
+): Promise<Set<string>> {
+  const { classesStyledBy } = await import('@kalka/dom-css/import')
+  const own = classesStyledBy(pageSheet)
+  for (const name of classesStyledBy(styleSheets(html)))
+    if (!own.has(name) && !pageUsesClass(graph, parentId, name)) own.add(name)
+  return own
 }
 
 /** How many children of each written layer the result lists. */
@@ -190,12 +212,15 @@ export const writeHTML = defineTool({
     const written = unescapedHTML(args.html)
     const placeholders = instancePlaceholders(figma.graph, written.html)
     const html = resolveHTMLImageReferences(figma.graph, placeholders.html)
-    // Classes written earlier style this HTML as they will on the canvas; its own rules win.
-    const classes = await documentClassSheets(figma.graph)
     const graph = figma.graph
     const placement = resolveRenderPlacement(graph, args, figma.currentPageId)
     const container = frameContainer(graph, placement)
     const pageSheet = frameSheet(graph, placement.parentId)
+    // Classes written earlier style this HTML as they will on the canvas; its own rules win.
+    const classes = await documentClassSheets(
+      graph,
+      await ownClasses(graph, placement.parentId, pageSheet, html)
+    )
     const sheet = [classes.written, pageSheet, classes.edited]
       .filter((css) => css !== '')
       .join('\n')
