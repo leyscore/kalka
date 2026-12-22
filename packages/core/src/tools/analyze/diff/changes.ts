@@ -4,7 +4,8 @@ import { sceneNodeToJSX } from '@kalka/design-jsx'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { findPageId } from '#core/io/subgraph'
-import { defineTool } from '#core/tools/schema'
+import { text } from '#core/tools/input'
+import { RUN, defineTool } from '#core/tools/schema'
 
 import { treeEdits, type TreeEdit } from './edits'
 import { patchResult } from './result'
@@ -37,12 +38,12 @@ function editsToLayer(states: RunStates, id: string, pageId: string): TreeEdit[]
 export const diffChanges = defineTool({
   name: 'diff_changes',
   description:
-    'Patch of what this run changed: a node, or the whole current page, compared with its page before the run first edited it. Same format as diff_create, matching nodes by ID, so diff_apply can replay it on the starting state. Use it before reporting to confirm that only the intended layers changed.',
+    'Show what you have changed since this run began, on the current page or in one layer. Check it before you report, to be sure that nothing else moved. The answer is a patch like the one from diff_create, with layers matched by ID; diff_apply replays it on the state the run started from.',
+  execution: RUN.read,
   // Only an AI chat run records the state it started from.
   exposure: { mcp: false, webmcp: false },
-  execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
-    id: v.optional(v.pipe(v.string(), v.description('Node to compare (default: the current page)')))
+    id: v.optional(text('Look at this layer only (default: the current page)'))
   }),
   execute: ({ changeBaseline, currentPage, graph }, { id }) => {
     if (!changeBaseline) return { error: 'diff_changes is available only in an AI chat run' }
