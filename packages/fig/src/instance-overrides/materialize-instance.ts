@@ -32,11 +32,34 @@ function occurrenceMetadata(current: InstanceOccurrence, converted: ConvertedRec
  */
 const OWN_FIELDS = new Set(['childIds', 'source', 'instanceOverrides'])
 
-/** Maps and sets are written in place, so values holding them are never shared. */
-function holdsCollections(value: unknown): boolean {
-  if (value instanceof Map || value instanceof Set) return true
-  if (value === null || typeof value !== 'object' || ArrayBuffer.isView(value)) return false
-  return Object.values(value).some(holdsCollections)
+const isPlain = (value: object): boolean => {
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+/**
+ * Whether two values are equal and may be one object. Maps and sets are written in place, so
+ * values holding them never are. One walk answers both, as every field of every layer asks.
+ */
+function mayBeShared(value: unknown, original: unknown): boolean {
+  if (typeof value !== 'object' || value === null) {
+    return value === original || (Number.isNaN(value) && Number.isNaN(original))
+  }
+  if (value instanceof Map || value instanceof Set) return false
+  if (value === original && ArrayBuffer.isView(value)) return true
+  if (typeof original !== 'object' || original === null) return false
+  if (Array.isArray(value)) {
+    if (!Array.isArray(original) || value.length !== original.length) return false
+    return value.every((item, index) => mayBeShared(item, original[index]))
+  }
+  if (!isPlain(value) || !isPlain(original)) return isEqual(value, original)
+  const keys = Object.keys(value)
+  if (keys.length !== Object.keys(original).length) return false
+  return keys.every(
+    (key) =>
+      Object.hasOwn(original, key) &&
+      mayBeShared(Reflect.get(value, key), Reflect.get(original, key))
+  )
 }
 
 /**
@@ -56,7 +79,7 @@ function shareUnchanged(
     const value: unknown = Reflect.get(node, field)
     const original: unknown = Reflect.get(source, field)
     if (value === original || value === null || typeof value !== 'object') continue
-    if (holdsCollections(value) || !isEqual(value, original)) continue
+    if (!mayBeShared(value, original)) continue
     Reflect.set(shared, field, original)
   }
   graph.setNodeFieldsRaw(node.id, shared)
