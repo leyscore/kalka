@@ -153,6 +153,11 @@ const documentId = v.pipe(v.string(), v.nonEmpty(), v.maxLength(64))
 /** On layers. */
 const LAYER_DATA = {
   textDirection: textPluginDataField('textDirection', 'format', DIRECTIONS),
+  /**
+   * Marks a text whose record holds its line height as the text sets it. Without the mark, Auto
+   * and texts of several sizes read the height of their saved lines, as Figma's own files need.
+   */
+  lineHeight: textPluginDataField('lineHeight', 'format', ['AS_SET']),
   /** The direction of an auto layout. */
   layoutDirection: textPluginDataField('layoutDirection', 'format', DIRECTIONS),
   /** Says that a frame is a component set, which it can't be told from in the format. */

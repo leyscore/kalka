@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { answerSaveDialog, savedFile } from '#tests/helpers/editor/files'
 import { EditorSession, useEditor } from '#tests/helpers/editor/session'
 import { openAppMenu } from '#tests/helpers/menu'
 
@@ -18,44 +19,22 @@ async function turnAutosaveOn(page: Page) {
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
-/** Has the save dialog answer with a real, empty file of the browser's private storage. */
-async function chooseFileInSaveDialog(name: string) {
-  await editor.page.evaluate(async (fileName) => {
-    const folder = await navigator.storage.getDirectory()
-    const file = await folder.getFileHandle(fileName, { create: true })
-    window.showSaveFilePicker = async () => {
-      // A second question would mean the app forgot where the document lives.
-      window.showSaveFilePicker = () => Promise.reject(new Error('Asked where to save again'))
-      return file
-    }
-  }, name)
-}
-
-/** When the file was last written, and its size. */
-function savedFile(name: string) {
-  return editor.page.evaluate(async (fileName) => {
-    const folder = await navigator.storage.getDirectory()
-    const { size, lastModified } = await (await folder.getFileHandle(fileName)).getFile()
-    return { size, lastModified }
-  }, name)
-}
-
 test('autosave triggers after scene changes with a file handle', async () => {
   test.setTimeout(45_000)
-  await chooseFileInSaveDialog('Landing.fig')
+  await answerSaveDialog(editor.page, 'Landing.fig')
   await editor.press('Mod+Shift+s')
   await expect
-    .poll(async () => (await savedFile('Landing.fig')).size, { timeout: 10_000 })
+    .poll(async () => (await savedFile(editor.page, 'Landing.fig')).size, { timeout: 10_000 })
     .toBeGreaterThan(0)
   await expect.poll(unsaved).toBe(false)
-  const first = await savedFile('Landing.fig')
+  const first = await savedFile(editor.page, 'Landing.fig')
 
   await turnAutosaveOn(editor.page)
 
   await editor.draw('r', 400, 300, 60, 60)
   expect(await unsaved()).toBe(true)
   await expect.poll(unsaved, { timeout: 15_000 }).toBe(false)
-  const second = await savedFile('Landing.fig')
+  const second = await savedFile(editor.page, 'Landing.fig')
   expect(second.lastModified).toBeGreaterThan(first.lastModified)
   expect(second.size).toBeGreaterThan(first.size)
 })

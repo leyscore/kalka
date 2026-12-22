@@ -1,229 +1,103 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { box, evenPadding, place } from '#tests/helpers/editor/layout'
+import { boxOf, useEditor, type Point } from '#tests/helpers/editor/session'
 
-async function clickCanvas(page: Page, x: number, y: number) {
-  const canvas = page.getByTestId('canvas-element')
-  const box = await canvas.boundingBox()
-  if (!box) throw new Error('Canvas has no bounding box')
-  await page.mouse.click(box.x + x, box.y + y)
-}
+const editor = useEditor('/')
+let stackId = ''
 
-async function dblclickCanvas(page: Page, x: number, y: number) {
-  const canvas = page.getByTestId('canvas-element')
-  const box = await canvas.boundingBox()
-  if (!box) throw new Error('Canvas has no bounding box')
-  await canvas.dispatchEvent('dblclick', {
-    clientX: box.x + x,
-    clientY: box.y + y,
-    bubbles: true,
-    cancelable: true
-  })
-}
+/** Points of the stack below: its top padding, and the gap between its two children. */
+const TOP_PADDING = { x: 300, y: 130 }
+const GAP = { x: 300, y: 184 }
 
-async function setupAutoLayoutFrame(page: Page) {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-
-    store.state.panX = 0
-    store.state.panY = 0
-    store.state.zoom = 1
-
-    const pageId = store.state.currentPageId
-    const frame = store.graph.createNode('FRAME', pageId, {
-      name: 'Padding editor frame',
-      x: 160,
-      y: 120,
-      width: 280,
-      height: 160,
+test.beforeEach(async () => {
+  const { Stack } = await editor.arrange([
+    {
+      type: 'FRAME',
+      name: 'Stack',
+      ...place(160, 120, 280, 160),
       layoutMode: 'VERTICAL',
       itemSpacing: 8,
-      paddingTop: 20,
-      paddingRight: 20,
-      paddingBottom: 20,
-      paddingLeft: 20
-    })
-    store.graph.createNode('RECTANGLE', frame.id, {
-      name: 'Child',
-      x: 180,
-      y: 140,
-      width: 120,
-      height: 40
-    })
-    store.graph.createNode('RECTANGLE', frame.id, {
-      name: 'Second child',
-      x: 180,
-      y: 188,
-      width: 120,
-      height: 40
-    })
-    store.runLayoutForNode(frame.id)
-    store.select([frame.id])
-    store.requestRender()
-    return frame.id
-  })
+      ...evenPadding(20),
+      holds: [box('Above', 120, 40), box('Below', 120, 40)]
+    }
+  ])
+  stackId = Stack
+  await editor.select(Stack)
+})
+
+const popover = () => editor.page.getByTestId('auto-layout-value-editor')
+const stack = () => editor.layer(stackId)
+
+/** Double-clicks a band of the stack, which opens its value to edit. */
+async function openValue({ x, y }: Point) {
+  const at = await editor.spot(x, y)
+  await editor.page.mouse.move(at.x, at.y)
+  await editor.canvas.waitForRender()
+  await editor.doubleClick(x, y)
+  await expect(popover()).toBeVisible()
 }
 
-async function framePaddingTop(page: Page, frameId: string) {
-  return page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getNode(id)?.paddingTop ?? null
-  }, frameId)
+/** Drags the opened value sideways, which raises it and closes the editor. */
+async function scrubValue() {
+  await editor.canvas.dragNumberField(popover().getByTestId('auto-layout-value-input'), 40)
 }
 
-async function frameGap(page: Page, frameId: string) {
-  return page.evaluate(
-    (id) => window.kalka?.getStore?.().graph.getNode(id)?.itemSpacing ?? null,
-    frameId
-  )
-}
+test('double-clicking an auto-layout padding handle opens a scrub editor', async () => {
+  await openValue(TOP_PADDING)
+  await expect(popover().getByRole('spinbutton')).toHaveAttribute('aria-valuenow', '20')
+  await scrubValue()
 
-test('double-clicking an auto-layout padding handle opens a scrub editor', async ({ page }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
-
-  const frameId = await setupAutoLayoutFrame(page)
-  await canvas.waitForRender()
-
-  await canvas.hover(300, 130)
-  await dblclickCanvas(page, 300, 130)
-
-  const editor = page.getByTestId('auto-layout-value-editor')
-  await expect(editor).toBeVisible()
-
-  await canvas.dragNumberField(editor.getByTestId('auto-layout-value-input'), 40)
-
-  await expect(editor).toHaveCount(0)
-  const changedPadding = await framePaddingTop(page, frameId)
-  expect(changedPadding).not.toBeNull()
-  expect(changedPadding).toBeGreaterThan(20)
-
-  await canvas.undo()
-  expect(await framePaddingTop(page, frameId)).toBe(20)
-  canvas.assertNoErrors()
+  await expect(popover()).toHaveCount(0)
+  expect((await stack()).paddingTop).toBeGreaterThan(20)
+  expect(await stack()).toMatchObject({ paddingBottom: 20, itemSpacing: 8 })
+  await editor.press('Mod+z')
+  await expect.poll(async () => (await stack()).paddingTop).toBe(20)
 })
 
-test('clicking the canvas closes the auto-layout padding editor', async ({ page }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+test('double-clicking an auto-layout gap edits it like a padding, as in Figma', async () => {
+  await openValue(GAP)
+  await expect(popover().getByRole('spinbutton')).toHaveAttribute('aria-valuenow', '8')
+  await scrubValue()
 
-  await setupAutoLayoutFrame(page)
-  await canvas.waitForRender()
-
-  await canvas.hover(300, 130)
-  await dblclickCanvas(page, 300, 130)
-  const editor = page.getByTestId('auto-layout-value-editor')
-  await expect(editor).toBeVisible()
-
-  await clickCanvas(page, 80, 80)
-  await expect(editor).toHaveCount(0)
-  canvas.assertNoErrors()
+  await expect(popover()).toHaveCount(0)
+  expect((await stack()).itemSpacing).toBeGreaterThan(8)
+  expect(await stack()).toMatchObject(evenPadding(20))
+  await editor.press('Mod+z')
+  await expect.poll(async () => (await stack()).itemSpacing).toBe(8)
 })
 
-test('auto-layout padding editor follows canvas pan while open', async ({ page }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
-
-  await setupAutoLayoutFrame(page)
-  await canvas.waitForRender()
-
-  await canvas.hover(300, 130)
-  await dblclickCanvas(page, 300, 130)
-  const editor = page.getByTestId('auto-layout-value-editor')
-  await expect(editor).toBeVisible()
-  const before = await editor.boundingBox()
-  if (!before) throw new Error('Padding editor has no bounding box')
-
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.pan(40, 0)
-  })
-  await canvas.waitForRender()
-
-  const after = await editor.boundingBox()
-  if (!after) throw new Error('Padding editor has no bounding box after pan')
-  expect(after.x).toBeGreaterThan(before.x + 20)
-  canvas.assertNoErrors()
+test('clicking the canvas closes the auto-layout padding editor', async () => {
+  await openValue(TOP_PADDING)
+  await editor.click(80, 80)
+  await expect(popover()).toHaveCount(0)
 })
 
-test('double-clicking an auto-layout gap edits it like a padding, as in Figma', async ({
-  page
-}) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+test('auto-layout padding editor follows canvas pan while open', async () => {
+  await openValue(TOP_PADDING)
+  const before = await boxOf(popover())
 
-  const frameId = await setupAutoLayoutFrame(page)
-  await canvas.waitForRender()
-
-  // The gap between the two children: the frame's padding top, a 40 px child, then 8 px.
-  await canvas.hover(300, 120 + 20 + 40 + 4)
-  await dblclickCanvas(page, 300, 120 + 20 + 40 + 4)
-  const editor = page.getByTestId('auto-layout-value-editor')
-  await expect(editor).toBeVisible()
-  await expect(editor.getByRole('spinbutton')).toHaveAttribute('aria-valuenow', '8')
-
-  await canvas.dragNumberField(editor.getByTestId('auto-layout-value-input'), 40)
-  await expect(editor).toHaveCount(0)
-  expect(await frameGap(page, frameId)).toBeGreaterThan(8)
-
-  await canvas.undo()
-  expect(await frameGap(page, frameId)).toBe(8)
-  canvas.assertNoErrors()
+  const { x, y } = await editor.spot(80, 80)
+  await editor.page.mouse.move(x, y)
+  await editor.page.mouse.wheel(-40, 0)
+  await expect.poll(async () => (await boxOf(popover())).x).toBeCloseTo(before.x + 40, -1)
 })
 
-test('selecting another layer closes the value editor and keeps the value it had', async ({
-  page
-}) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+test('selecting another layer closes the value editor and keeps the value it had', async () => {
+  await openValue(TOP_PADDING)
+  await scrubValue()
+  await openValue(TOP_PADDING)
+  const { paddingTop, childIds } = await stack()
+  expect(paddingTop).toBeGreaterThan(20)
 
-  const frameId = await setupAutoLayoutFrame(page)
-  await canvas.waitForRender()
-
-  await canvas.hover(300, 130)
-  await dblclickCanvas(page, 300, 130)
-  const editor = page.getByTestId('auto-layout-value-editor')
-  await expect(editor).toBeVisible()
-  await canvas.dragNumberField(editor.getByTestId('auto-layout-value-input'), 40)
-  await canvas.hover(300, 130)
-  await dblclickCanvas(page, 300, 130)
-  await expect(editor).toBeVisible()
-  const committed = await framePaddingTop(page, frameId)
-
-  await page.evaluate(() => window.kalka?.getStore?.().clearSelection())
-  await expect(editor).toHaveCount(0)
-  expect(await framePaddingTop(page, frameId)).toBe(committed)
-  canvas.assertNoErrors()
+  await editor.select(childIds[1])
+  await expect(popover()).toHaveCount(0)
+  expect((await stack()).paddingTop).toBe(paddingTop)
 })
 
-test('deleting the frame closes its value editor', async ({ page }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
-
-  const frameId = await setupAutoLayoutFrame(page)
-  await canvas.waitForRender()
-
-  await canvas.hover(300, 130)
-  await dblclickCanvas(page, 300, 130)
-  const editor = page.getByTestId('auto-layout-value-editor')
-  await expect(editor).toBeVisible()
-
-  await page.evaluate((id) => window.kalka?.getStore?.().graph.deleteNode(id), frameId)
-  await expect(editor).toHaveCount(0)
-  canvas.assertNoErrors()
+test('deleting the frame closes its value editor', async () => {
+  await openValue(TOP_PADDING)
+  // As an agent would: the keyboard is in the value editor.
+  await editor.page.evaluate((id) => window.kalka?.getStore?.()?.graph.deleteNode(id), stackId)
+  await expect(popover()).toHaveCount(0)
 })

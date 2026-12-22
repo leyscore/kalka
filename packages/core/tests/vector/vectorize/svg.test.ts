@@ -147,7 +147,8 @@ describe('gradients of an SVG', () => {
   /** The fill of a path in the middle half of the bounds. */
   function fillFrom(gradient: string, rest = '') {
     const body = `<defs>${gradient}</defs>${box(25, 25, 50, `fill="url(#g)" ${rest}`)}`
-    return drawn('viewBox="0 0 100 100"', body).paths[0].fills[0]
+    return drawn('viewBox="0 0 100 100" xmlns:xlink="http://www.w3.org/1999/xlink"', body).paths[0]
+      .fills[0]
   }
 
   /** Where points of a gradient's own square land in the box of the path. */
@@ -204,6 +205,26 @@ describe('gradients of an SVG', () => {
     const [, down, left] = placed(turned, CIRCLE_POINTS)
     expectClose(down, 0.5, 1)
     expectClose(left, 0, 0.5)
+  })
+
+  test('take what they leave out from the gradient they refer to', () => {
+    const base = `<linearGradient id="base" x1="1" x2="0">${STOPS}</linearGradient>`
+    const [start, end] = placed(
+      `<linearGradient id="g" xlink:href="#base" x2="0.5"/>${base}`,
+      LINE_ENDS
+    )
+    expectClose(start, 1, 0)
+    expectClose(end, 0.5, 0)
+    const radial = fillFrom(`<radialGradient id="g" href="#base"/>${base}`)
+    expect(radial).toMatchObject({ type: 'GRADIENT_RADIAL', gradientStops: [{}, {}] })
+  })
+
+  test('that refer to each other keep what they have', () => {
+    const fill = fillFrom(
+      `<linearGradient id="g" href="#h"/><linearGradient id="h" href="#g">${STOPS}</linearGradient>`
+    )
+    expect(fill.gradientStops).toHaveLength(2)
+    expect(fillFrom('<linearGradient id="g" href="#g"/>').type).toBe('SOLID')
   })
 
   test('are left out when they have no stops', () => {

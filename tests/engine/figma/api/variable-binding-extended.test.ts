@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/core'
 import { FigmaAPI } from '@kalka/core/figma-api'
-import { nodeProxyToJSON } from '@kalka/core/figma-api/serialization'
 import { setInstanceOverride } from '@kalka/scene-graph'
 
 import { getNodeOrThrow } from '#tests/helpers/assert'
@@ -11,7 +10,7 @@ function pageId(graph: SceneGraph): string {
   return graph.getPages()[0].id
 }
 
-/** Narrows a serialized `nodeProxyToJSON` member, which the serializer types as `unknown`. */
+/** Narrows a member of `toJSON()`, which the serializer types as `unknown`. */
 function asRecord(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null) {
     throw new Error(`${label} was expected to be an object`)
@@ -285,10 +284,10 @@ describe('unbindVariable', () => {
   })
 })
 
-// ─── nodeProxyToJSON includes boundVariables ─────────────────────────────
+// ─── toJSON includes boundVariables ─────────────────────────────
 
-describe('nodeProxyToJSON boundVariables', () => {
-  test('nodeProxyToJSON includes boundVariables with resolved info', () => {
+describe('toJSON boundVariables', () => {
+  test('toJSON includes boundVariables with resolved info', () => {
     const graph = new SceneGraph()
     setupColorVars(graph, 'v1')
     const node = graph.createNode('RECTANGLE', pageId(graph), {
@@ -297,7 +296,7 @@ describe('nodeProxyToJSON boundVariables', () => {
     })
     graph.bindVariable(node.id, 'fills/0/color', 'v1')
     const api = new FigmaAPI(graph)
-    const json = nodeProxyToJSON(graph, api, node.id)
+    const json = api.wrapNode(node.id).toJSON()
     expect(json.boundVariables).toBeDefined()
     const bindings = asRecord(json.boundVariables, 'boundVariables')
     expect(bindings['fills/0/color']).toBeDefined()
@@ -306,11 +305,11 @@ describe('nodeProxyToJSON boundVariables', () => {
     expect(binding.variableName).toBe('Var v1')
   })
 
-  test('nodeProxyToJSON omits boundVariables when none exist', () => {
+  test('toJSON omits boundVariables when none exist', () => {
     const graph = new SceneGraph()
     const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'Rect' })
     const api = new FigmaAPI(graph)
-    const json = nodeProxyToJSON(graph, api, node.id)
+    const json = api.wrapNode(node.id).toJSON()
     expect(json.boundVariables).toBeUndefined()
   })
 })

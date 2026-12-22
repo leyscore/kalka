@@ -1,5 +1,6 @@
 import type { ComponentsJSON } from '@nanostores/i18n'
 
+import agents from './agents.json'
 import ai from './ai.json'
 import automation from './automation.json'
 import brief from './brief.json'
@@ -38,6 +39,7 @@ import versions from './versions.json'
 import welcome from './welcome.json'
 
 export default {
+  agents,
   ai,
   automation,
   brief,

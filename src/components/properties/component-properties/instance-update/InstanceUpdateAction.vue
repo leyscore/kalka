@@ -7,7 +7,8 @@ import { usePanelMessages } from '@kalka/vue'
 
 import type { EditorStore } from '@/app/editor/session'
 import type { LibraryService } from '@/app/libraries'
-import ActionMenu, { type MenuAction } from '@/components/properties/panel/ActionMenu.vue'
+import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
+import type { MenuAction } from '@/components/properties/panel/actions'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
 import { useInstanceUpdate } from './use'
