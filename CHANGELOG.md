@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- A file opened on the first launch loads behind the welcome, instead of its loading screen covering part of it.
 - Closing a large file soon after opening it frees its memory at once instead of minutes later.
 - Copying an instance that sits inside another instance, such as a button in a card, works instead of failing without a word, and the copy follows the button's own component.
 - Undoing the deletion of a variable or a collection links it again to every layer that used it, instead of bringing back the variable alone.
