@@ -71,6 +71,21 @@ describe('edits of a page written as HTML', () => {
     expect(code()?.match(/!important/g)).toHaveLength(1)
   })
 
+  test('leave a hover that says something else alone, and give one back when undone', async () => {
+    const { editor, code, card } = await setup()
+    editor.select([card.id])
+    editor.setOpacity(0.5)
+    expect(code()).not.toContain('!important')
+    editor.updateNodeWithUndo(card.id, {
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }]
+    })
+    expect(code()).toContain('!important')
+    editor.undo.undo()
+    expect(code()).not.toContain('!important')
+    editor.undo.undo()
+    expect(code()).toBe(PAGE)
+  })
+
   test('are undone to the character, and redone', async () => {
     const { editor, code, card } = await setup()
     editor.select([card.id])
