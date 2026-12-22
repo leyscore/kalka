@@ -68,20 +68,22 @@ for (const way of ['Return', 'a click'] as const) {
     documents
   }) => {
     await documents.close()
-    await expect(documents.question).toBeVisible()
-    const asked = page.evaluate(
-      () =>
-        new Promise<string | undefined>((resolve) => {
-          window.showSaveFilePicker = (options) => {
-            resolve(options?.suggestedName)
-            return Promise.reject(new DOMException('Turned down', 'AbortError'))
-          }
-        })
-    )
+    await expect(
+      documents.question.getByRole('button', { name: 'Save', exact: true })
+    ).toBeFocused()
+    // In place before the answer: a key can overtake a script still on its way to the page.
+    const picker = await page.evaluateHandle(() => {
+      const { promise, resolve } = Promise.withResolvers<string | undefined>()
+      window.showSaveFilePicker = (options) => {
+        resolve(options?.suggestedName)
+        return Promise.reject(new DOMException('Turned down', 'AbortError'))
+      }
+      return { asked: promise }
+    })
     if (way === 'Return') await page.keyboard.press('Enter')
     else await documents.answer('Save')
 
-    expect(await asked).toMatch(/^Untitled/)
+    expect(await picker.evaluate(({ asked }) => asked)).toMatch(/^Untitled/)
     await expect(documents.question).toBeHidden()
     // It is still there to be closed, and still unsaved.
     await documents.close()
