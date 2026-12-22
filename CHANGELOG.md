@@ -19,6 +19,9 @@
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
 - An instance follows its component again once detaching it is undone.
 - Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
+- A rotated line opened from a `.fig` file sits where Figma has it, instead of half its length away.
+- A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
+- A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
 - A large document in S3 storage opens over a slow connection: its download is no longer cut off after 20 seconds.
 - Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
 - A component added to a file since its library was last published can be published too, instead of stopping the publication.
