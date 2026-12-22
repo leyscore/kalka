@@ -70,13 +70,11 @@ export function measurementSegmentShapes(
 }
 
 function selectedBounds(graph: SceneGraph, selectedIds: ReadonlySet<string>): Rect | null {
-  const nodes: SceneNode[] = []
-  for (const id of selectedIds) {
+  const boxes = [...selectedIds].flatMap((id) => {
     const node = graph.getNode(id)
-    if (node) nodes.push(node)
-  }
-  if (nodes.length === 0) return null
-  return computeBounds(nodes.map((node) => getAxisAlignedWorldBounds(node, graph)))
+    return node ? [getAxisAlignedWorldBounds(node, graph)] : []
+  })
+  return boxes.length > 0 ? computeBounds(boxes) : null
 }
 
 /** The hovered layer's outline, as a quad on screen. */

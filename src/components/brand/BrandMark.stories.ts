@@ -1,34 +1,28 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import type { StoryObj } from '@storybook/vue3-vite'
 
+import type { BrandArtwork, BrandGround } from './artwork'
 import BrandMark from './BrandMark.vue'
-import type { BrandMarkProps } from './types'
 
-const meta = {
-  title: 'App/Brand/Mark',
-  component: BrandMark,
-  args: { variant: 'mark', appearance: 'light', class: 'size-32' }
-} satisfies Meta<BrandMarkProps>
+export default { title: 'App/Brand/Mark', component: BrandMark }
 
-export default meta
-type Story = StoryObj<BrandMarkProps>
-
-export const Mark: Story = {}
-export const Micro: Story = { args: { variant: 'micro', class: 'size-4' } }
-export const Monochrome: Story = { args: { variant: 'mono' } }
-export const AppIcon: Story = { args: { variant: 'app-icon' } }
-export const AppIconDark: Story = {
-  args: { variant: 'app-icon', appearance: 'dark' },
-  render: (args) => ({
-    components: { BrandMark },
-    setup: () => ({ args }),
-    template: '<div class="bg-neutral-800 p-8"><BrandMark v-bind="args" /></div>'
-  })
+/** One drawing at a size, on the ground it is made for. */
+function drawing(
+  variant: BrandArtwork,
+  size: string,
+  dark?: { ground: string }
+): StoryObj<{ variant: BrandArtwork; appearance: BrandGround; class: string }> {
+  const appearance = dark ? 'dark' : 'light'
+  return {
+    args: { variant, appearance, class: size },
+    decorators: dark
+      ? [() => ({ template: `<div class="${dark.ground} p-8"><story /></div>` })]
+      : []
+  }
 }
-export const Dark: Story = {
-  args: { appearance: 'dark' },
-  render: (args) => ({
-    components: { BrandMark },
-    setup: () => ({ args }),
-    template: '<div class="bg-gray-950 p-8"><BrandMark v-bind="args" /></div>'
-  })
-}
+
+export const Mark = drawing('mark', 'size-32')
+export const Micro = drawing('micro', 'size-4')
+export const Monochrome = drawing('mono', 'size-32')
+export const AppIcon = drawing('app-icon', 'size-32')
+export const AppIconDark = drawing('app-icon', 'size-32', { ground: 'bg-neutral-800' })
+export const Dark = drawing('mark', 'size-32', { ground: 'bg-gray-950' })

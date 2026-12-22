@@ -20,13 +20,11 @@ export { MOVE_DRAG_START_THRESHOLD_PX } from '#vue/shared/input/press'
 /** How far across its flow a layer is dragged before it leaves its auto layout frame. */
 const CROSS_AXIS_REACH = 96
 
-/** Keys held during a move. Figma maps Control to both, Shift to an axis lock. */
-export interface MoveModifiers {
-  /** Turns off snapping and drops into auto layout as an absolute-positioned layer. */
-  ctrlKey?: boolean
-  /** Locks the move to the axis it has travelled furthest along. */
-  shiftKey?: boolean
-}
+/**
+ * Keys held during a move, as in Figma. Control turns off snapping and drops into auto layout as
+ * an absolute-positioned layer; Shift locks the move to the axis it has travelled furthest along.
+ */
+export type MoveModifiers = Partial<Pick<MouseEvent, 'ctrlKey' | 'shiftKey'>>
 
 function lockToAxis({ x, y }: Vector): Vector {
   return Math.abs(x) >= Math.abs(y) ? { x, y: 0 } : { x: 0, y }

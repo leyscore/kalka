@@ -1,7 +1,12 @@
-import { reactive } from 'vue'
+import { computed, reactive, shallowRef, watch } from 'vue'
 
-import type { InstanceState } from '@kalka/core/editor'
-import { booleanOf, type ControlModel } from '@kalka/dom-css/export'
+import type { Editor, InstanceState } from '@kalka/core/editor'
+import {
+  behaviourControls,
+  booleanOf,
+  controlRoles,
+  type ControlModel
+} from '@kalka/dom-css/export'
 import { numberSettings, type BehaviourKind, type InteractionState } from '@kalka/scene-graph'
 
 type Controls = ReadonlyMap<string, ControlModel>
@@ -13,11 +18,16 @@ export interface ControlState {
   number: number
   /** The chosen tab, radio, toggle, or accordion item, as its index; '' when none is. */
   choice: string
+  /** The pointer is over it. */
   hovered: boolean
+  /** It is held down. */
   pressed: boolean
   /** Whether the control shows focus: from the keyboard, or always for a text field. */
   focused: boolean
 }
+
+/** How a control starts: the person has not come near it. */
+const UNTOUCHED = { hovered: false, pressed: false, focused: false }
 
 /** The fields whose Filled value follows whether they hold text. */
 const FIELDS: ReadonlySet<BehaviourKind> = new Set(['textField', 'textarea', 'numberField'])
@@ -44,9 +54,7 @@ function startState(control: ControlModel): ControlState {
     texts,
     number: numberSettings(control.behaviour, 'value')?.default ?? 0,
     choice: drawnChoice(control),
-    hovered: false,
-    pressed: false,
-    focused: false
+    ...UNTOUCHED
   }
 }
 
@@ -58,6 +66,29 @@ export function createIslandState(controls: Controls) {
 }
 
 export type IslandState = ReturnType<typeof createIslandState>
+
+/**
+ * The controls of a layer that runs on its own, what each layer in it is to them, and how the
+ * person left them. An edit of the design that leaves the same controls keeps them as they were
+ * set; another layer, or another `revision`, starts them again as designed.
+ */
+export function useRunningControls(editor: Editor, rootId: () => string, revision: () => number) {
+  const design = computed(() => {
+    void editor.state.sceneVersion
+    const controls = behaviourControls(editor.graph, rootId())
+    return { controls, roles: controlRoles(controls), paths: [...controls.keys()].join('\n') }
+  })
+  const running = shallowRef(createIslandState(design.value.controls))
+  watch([rootId, revision, () => design.value.paths], () => {
+    running.value = createIslandState(design.value.controls)
+  })
+  return {
+    running,
+    roles: computed(() => design.value.roles),
+    /** How each instance is shown now. */
+    instances: computed(() => instanceStates(design.value.controls, running.value))
+  }
+}
 
 /** Whether a control is disabled: its disabled value is on, or it is drawn disabled. */
 export function isDisabled(control: ControlModel, state: ControlState): boolean {
