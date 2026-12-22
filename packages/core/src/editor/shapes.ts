@@ -62,11 +62,12 @@ export function createShapeActions(ctx: EditorContext) {
       ...extra
     })
     const { id } = layer
+    // Redo makes the layer as it was drawn; layers put in it since have steps of their own.
     const made = { ...layer }
     ctx.undo.push({
       label: `Create ${type.toLowerCase()}`,
       forward: () => {
-        ctx.graph.createNode(type, parentId, made)
+        ctx.graph.createNode(type, parentId, { ...made, childIds: [] })
       },
       inverse: () => {
         ctx.graph.deleteNode(id)

@@ -2,8 +2,10 @@
 
 const TEXT_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
 
+/** HTML has no null character, so a text that holds one is written without it. */
 export function escapeText(text: string): string {
-  return text.replaceAll(/[&<>]/g, (character) => TEXT_ESCAPES[character])
+  const written = text.includes('\0') ? text.replaceAll('\0', '') : text
+  return written.replaceAll(/[&<>]/g, (character) => TEXT_ESCAPES[character])
 }
 
 /** Escapes a value to go between double quotes. */

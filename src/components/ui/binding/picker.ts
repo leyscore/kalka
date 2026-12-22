@@ -1,7 +1,7 @@
 import type { Color } from '@kalka/scene-graph/primitives'
 import type { BindingState } from '@kalka/vue'
 
-import type { BindingFieldUI } from './ui'
+import type { BindingFieldState, BindingFieldUI } from './ui'
 
 /** A variable as the picker lists it. */
 export interface VariablePickerItem {
@@ -13,7 +13,16 @@ export interface VariablePickerItem {
   color?: Color
 }
 
-export interface VariablePickerProps {
+/** The wording of "create a variable from this value", under the list. */
+export interface NewVariableText {
+  createNamePlaceholder?: string
+  createSubmitLabel?: string
+  /** The name offered, selected, when creating starts. */
+  createDefaultName?: string
+}
+
+export interface VariablePickerProps
+  extends NewVariableText, Pick<BindingFieldState, 'disabled' | 'derived'> {
   items: VariablePickerItem[]
   /** The variable the value is bound to now; it carries the check. */
   selected?: string
@@ -27,12 +36,6 @@ export interface VariablePickerProps {
   closeLabel?: string
   /** Under the list: creates a variable from the value. Left out, there is no such action. */
   createLabel?: string
-  createNamePlaceholder?: string
-  createSubmitLabel?: string
-  /** The name offered, selected, when creating starts. */
-  createDefaultName?: string
-  disabled?: boolean
-  derived?: boolean
   side?: 'left' | 'right' | 'top' | 'bottom'
   ui?: BindingFieldUI
 }
