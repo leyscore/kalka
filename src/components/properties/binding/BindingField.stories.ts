@@ -1,52 +1,49 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
-import BindingFieldStates from './examples/States.vue'
+import States from './examples/States.vue'
 
-const meta = {
+const description =
+  'App-private binding skins for quiet fields, variable identity pills, hover affordances, and the variable picker.'
+
+export default {
   title: 'App/Editor/Properties/Binding Field',
-  component: BindingFieldStates,
+  component: States,
   tags: ['autodocs'],
-  parameters: {
-    docs: {
-      description: {
-        component:
-          'App-private binding skins for quiet fields, variable identity pills, hover affordances, and the variable picker.'
-      }
-    }
-  }
-} satisfies Meta<typeof BindingFieldStates>
+  parameters: { docs: { description: { component: description } } }
+} satisfies Meta
 
-export default meta
-type Story = StoryObj<typeof meta>
+/** Left as it opens, for the end-to-end test that creates and detaches a variable. */
+export const PickerActions: StoryObj = {}
 
-export const PickerActions: Story = {}
-
-export const StateMatrix: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
+export const StateMatrix: StoryObj = {
+  play: async ({ canvas, canvasElement, step }) => {
+    // Read again each time: a field is drawn anew when it goes from its pill to its number.
+    const field = (name: string) => canvas.getByLabelText(`${name} field`)
     const page = within(canvasElement.ownerDocument.body)
-    const detachField = canvas.getByLabelText('Detach bound field')
-    await expect(detachField).toHaveAttribute('data-bound')
 
-    await userEvent.click(detachField)
-    const detachInput = canvas.getByRole('spinbutton', { name: 'Detach bound field' })
-    await expect(detachInput).toBeVisible()
-    await expect(detachField).toHaveAttribute('data-bound')
+    await step('Typing detaches the variable, and Escape brings it back', async () => {
+      await expect(field('Detach bound')).toHaveAttribute('data-bound')
+      await userEvent.click(field('Detach bound'))
+      const number = canvas.getByRole('spinbutton', { name: 'Detach bound field' })
+      await expect(number).toBeVisible()
+      await expect(field('Detach bound')).toHaveAttribute('data-bound')
 
-    await userEvent.clear(detachInput)
-    await userEvent.type(detachInput, '32')
-    await expect(detachField).toHaveAttribute('data-unbound')
-    await userEvent.keyboard('{Escape}')
-    await expect(canvas.getByLabelText('Detach bound field')).toHaveAttribute('data-bound')
+      await userEvent.clear(number)
+      await userEvent.type(number, '32')
+      await expect(field('Detach bound')).toHaveAttribute('data-unbound')
+      await userEvent.keyboard('{Escape}')
+      await expect(field('Detach bound')).toHaveAttribute('data-bound')
+    })
 
-    const unboundField = canvas.getByLabelText('Unbound field')
-    const trigger = within(unboundField).getByRole('button', { name: 'Apply variable' })
-    await userEvent.click(trigger)
-    const search = page.getByPlaceholderText('Search variables')
-    await expect(search).toBeVisible()
-    await userEvent.type(search, 'lg')
-    await userEvent.keyboard('{ArrowDown}{Enter}')
-    await expect(canvas.getByLabelText('Unbound field')).toHaveAttribute('data-bound')
+    await step('The keyboard alone finds and applies a variable', async () => {
+      await userEvent.click(
+        within(field('Unbound')).getByRole('button', { name: 'Apply variable' })
+      )
+      const search = page.getByPlaceholderText('Search variables')
+      await expect(search).toBeVisible()
+      await userEvent.type(search, 'lg{ArrowDown}{Enter}')
+      await expect(field('Unbound')).toHaveAttribute('data-bound')
+    })
   }
 }
