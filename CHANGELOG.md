@@ -56,6 +56,7 @@
 - Large documents open about twice as fast and take far less memory: the layers no one is editing stay in a compact form until they are looked at. Turn it off with Compact large documents in Settings.
 - The rest of a large page opened from a `.fig` file comes in sooner on a computer with several cores, which now read its layers side by side.
 - Agents design a screen in far fewer steps and tokens, in the app and from any MCP client. What an agent reads before drawing is seven times shorter and comes with the state of the document, `get_screenshot` returns the lint and the layers with the picture, results are compact, and the longer guides are read by topic with `get_design_guide` when the work needs one.
+- The guide an agent reads before it writes code from a design starts from the design's own HTML, tokens and component map, and has it compare the result with a screenshot.
 - `write_html` names layers from `data-kalka-name`, and `replace_id` also takes the name of an empty placeholder, so an agent sends a frame and all its sections in one go.
 - Tablet and phone versions are added on their own only once you turn them on in Settings › Preferences: an agent asked for one screen now leaves one screen.
 - The chat's conversations open as a list over the panel, each with a face, its title and when it last changed, instead of a small menu. Several agents at work show one under the other, each with its creature, what it is doing and whether it waits on you.

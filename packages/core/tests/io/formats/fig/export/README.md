@@ -1,17 +1,17 @@
-# `export-contract.json`
+# The `export-contract.json` fixture
 
-Reduced from Figma's Save local copy canvas payload for a controlled document containing:
+A small document made in Figma and copied out of it, to check that Kalka reads and writes component properties as Figma does. [The tests](./export-contract.test.ts) use it.
 
-- A local Inter Medium text style at 14 px with 20 px line height.
-- A component with a Boolean visibility property bound to its text child.
-- A custom-named instance resized to 240×80 with the label hidden.
-- A second instance scaled to 75%, producing 150×45 bounds.
+It has one component and two instances:
 
-The fixture retains eight records and eleven referenced glyph blobs (base64 encoded).
-`ids` identifies the source nodes; `expected` records observations from the Figma plugin API.
-Blob indexes were remapped to this fixture's blob table. Font digests are JSON byte arrays,
-not numeric-key objects. Temporary oracle page/style objects were removed after capture.
+- **Oracle Card**, a component. A boolean property shows or hides its label, whose text style is Inter Medium, 14 px on 20 px lines.
+- **Custom card**, an instance under another name, 240 by 80, with the label hidden.
+- An instance that keeps the component's name, scaled to 75%, so 150 by 45.
 
-The capture demonstrates modern typed `varValue` defaults and `PROP_REF` parameter bindings.
-See [the contract tests](./export-contract.test.ts). It is not a complete document compatibility
-fixture and does not prove every export claim in the expected data is currently implemented.
+In the file, `records` holds the eight records that are left and `blobs` the eleven glyph outlines they point to, in base64. `ids` tells which record is which, and `expected` what Figma's plugin API answered for the instances.
+
+What makes it worth keeping is the recent form of two values: the property's default is in `varValue`, and the label follows the property through a `PROP_REF`.
+
+Three things differ from the original copy. Blobs that nothing used are gone, so the others have new indexes. Font digests are arrays of bytes, where JSON would have written objects with numbered keys. The page and the style made only for the capture were deleted in Figma afterwards.
+
+The tests do not cover all of `expected`, and the fixture says nothing about other parts of the format.
