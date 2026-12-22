@@ -4,17 +4,18 @@ import { fromUint8Array } from 'js-base64'
 import { writtenArtboard, writtenSource, type SceneGraph } from '@kalka/scene-graph'
 import { videoType } from '@kalka/scene-graph/images'
 
-import { imageDataURL } from '../data-url'
+import { encodedImageDataURL, imageDataURL } from '../data-url'
 import { SOURCE_ID_ATTR } from '../tidy/attributes'
 import { utilityPageDocument } from './page'
 
-/** A picture or a clip of the document, as the code of a page names it. */
-const REFERENCE = /kalka-image:([\w-]+)/g
+/** A picture or a clip of the document, as the code of a page names it, inside an SVG file too. */
+const REFERENCE = /kalka-image(:|%3A)([\w-]+)/gi
 
 function withImages(graph: SceneGraph, text: string): string {
-  return text.replaceAll(REFERENCE, (reference, hash: string) => {
+  return text.replaceAll(REFERENCE, (reference, colon: string, hash: string) => {
     const bytes = graph.images.get(hash)
     if (!bytes) return reference
+    if (colon !== ':') return encodedImageDataURL(bytes)
     const clip = videoType(bytes)
     return clip ? `data:${clip};base64,${fromUint8Array(bytes)}` : imageDataURL(bytes)
   })

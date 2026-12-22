@@ -1,161 +1,65 @@
-# Navigation performance benchmark
+---
+title: Navigation Performance
+description: Record a trackpad gesture, replay it, and compare how smoothly two versions of Kalka follow it.
+---
 
-The navigation benchmark measures the complete wheel/trackpad-to-render pipeline. It is intentionally separate from the synchronous microbenchmark in `tests/e2e/viewport/zoom-pan.spec.ts`: accepting JavaScript calls quickly does not prove smooth navigation.
+# Navigation Performance
 
-## What it captures
+This benchmark replays a recorded pan or pinch and measures how the canvas follows. Use it when you touch wheel handling, the view, or the way artboards come and go. For the app as a whole, see [App Benchmark](./app-benchmark).
 
-Every run writes `recording.json`, `metrics.json`, and `environment.json`. When tracing is enabled, it also writes `trace.json.gz`:
+## Replaying a gesture
 
-- `trace.json.gz` (when tracing is enabled): Chromium tracing data for Perfetto or Chrome tracing tools.
-- `recording.json`: wheel samples plus Kalka input, viewport, and navigation events.
-- `metrics.json`: frame pacing, input latency, zoom-anchor drift, and viewport jumps.
-- `environment.json`: browser, runtime, replay mode, and source gesture information.
-
-Kalka emits User Timing marks under `kalka:*`, including wheel receipt/flush, viewport mutation, and navigation phase changes. The recording also runs a continuous `requestAnimationFrame` heartbeat and observes browser Long Tasks, so display stalls remain visible even when Kalka does not render.
-
-## Record a physical macOS trackpad gesture
-
-1. Start a production preview (preferred) or development server:
-
-   ```sh
-   bun run build
-   bun run preview -- --port 1420
-   ```
-
-2. Open:
-
-   ```text
-   http://localhost:1420/?test&no-chrome&no-rulers&navigation-benchmark
-   ```
-
-3. In DevTools, start recording:
-
-   ```js
-   kalka.test.navigation.startRecording('macbook-fast-pinch-reversal')
-   ```
-
-4. Perform exactly one gesture, allow the canvas to become crisp, then stop and copy the result:
-
-   ```js
-   copy(JSON.stringify(kalka.test.navigation.stopRecording(), null, 2))
-   ```
-
-5. Save the result under `tests/fixtures/navigation/gestures/`. Do not edit delta values or timestamps. Remove document names if they contain private information.
-
-Record at least slow pan, momentum pan, direction reversal, slow pinch, fast pinch in/out, pinch reversal, diagonal pan, and the personally observed failing gesture. Recordings from actual hardware must use `source: "macos-trackpad"`; generated fixtures use `source: "synthetic"`.
-
-## Benchmark a real `.fig` fixture
-
-Use `current-document` with an explicit browser-served fixture path. The runner waits for loading and page population, applies layout through the normal document-open path, zooms to fit, and waits on the active renderer's explicit settlement contract before recording:
+Build the app and serve it, then run the benchmark from another terminal:
 
 ```sh
+bun run build && bun run preview -- --port 1420
+
 bun run benchmark:navigation \
   --url http://localhost:1420/ \
   --gesture tests/fixtures/navigation/gestures/synthetic-pinch-reversal.json \
-  --mode dom \
-  --scenario current-document \
-  --document tests/fixtures/gold-preview.fig \
-  --no-trace \
-  --output artifacts/navigation-benchmark/gold-preview
+  --scenario large-flat \
+  --output artifacts/navigation-benchmark/mine
 ```
 
-`environment.json` records the resolved local document path so reports cannot silently mix generated and real-document runs. The runner serves the exact local bytes through an isolated Playwright route, so production Vite preview does not return its SPA fallback for non-public test fixtures.
+| Option           | Choices                                                                                                                                        |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--scenario`     | `light`, 80 shapes. `large-flat`, 5,000. `raster-stress`, 1,000, some with shadows. `current-document`, a file of yours, given by `--document` |
+| `--mode`         | `cdp` sends the gesture as the browser would receive it. `dom` sends events inside the page, which repeats more exactly                        |
+| `--no-trace`     | Measures without recording a trace, which costs a little                                                                                       |
+| `--cpu-profile`  | Samples the code too. This slows what you measure, so use it to find a cause and not to compare                                                |
+| `--software-gpu` | Allows a computer with no graphics card. Those times say nothing about a real one                                                              |
 
-## Replay with Chromium tracing
+To see what an edit costs, add `--mutate-node` with a layer's id and `--mutate-opacity` with a value. With `--replay-after-mutation` the gesture plays again before the canvas has settled.
 
-```sh
-bun run benchmark:navigation \
-  --url http://localhost:1420/ \
-  --gesture tests/fixtures/navigation/gestures/synthetic-pinch-reversal.json \
-  --mode cdp \
-  --scenario raster-stress \
-  --output artifacts/navigation-benchmark/current
-```
+## Reading the result
 
-`--mode cdp` sends browser input through the Chrome DevTools Protocol. `--mode dom` deterministically dispatches events inside the page and is useful for scheduler/correctness debugging. Neither mode is represented as physical WKWebView input.
+| File               | What is in it                                                           |
+| ------------------ | ----------------------------------------------------------------------- |
+| `metrics.json`     | The numbers                                                             |
+| `recording.json`   | Each input and what the view did                                        |
+| `environment.json` | The browser, the graphics card, the document                            |
+| `trace.json.gz`    | A trace for [Perfetto](https://ui.perfetto.dev). Search it for `kalka:` |
 
-Use `--no-trace` for the lowest-overhead metrics pass. Run a separate diagnostic pass with tracing enabled, and add `--cpu-profile` only when stack sampling is needed: CPU profiling can perturb the timing being measured.
+Look at the slow end first. The time between frames is given as a median, 95th and 99th percentiles and a maximum, with how many frames came later than 8, 16, 33 and 50 ms. An average hides the one long pause that people feel. The other numbers are the delay from the wheel to the screen, and two that should be close to zero: how far the point under the pointer drifts during a zoom, and how far the view jumps between two frames.
 
-Performance runs require a hardware-accelerated Metal/ANGLE context and fail if Chromium falls back to SwiftShader. Use `--software-gpu` only for portable correctness and CI smoke runs; never compare its timings with hardware results. Every run records the unmasked GL renderer and vendor in `environment.json`.
-
-Open the trace:
-
-```sh
-open https://ui.perfetto.dev
-```
-
-Then load `trace.json.gz` and search for `kalka:`.
-
-## Baseline comparison
-
-Build and run the same gesture against `v0.14.0` and the candidate in separate clean worktrees, on the same machine and power state. Alternate baseline/candidate runs rather than completing every baseline run first. Use release builds, fixed 1280×800 CSS viewport and DPR 2, and at least five measured repetitions after one warmup.
-
-Do not gate shared CI on absolute timing. Dedicated benchmark hardware may gate on same-run baseline ratios and correctness invariants. Always retain raw traces for regressions.
-
-Compare two completed runs:
+## Comparing two versions
 
 ```sh
 bun tools/dev/navigation-benchmark/src/cli.ts compare \
-  --baseline artifacts/navigation-benchmark/v0.14.0/metrics.json \
-  --candidate artifacts/navigation-benchmark/current/metrics.json \
-  --output artifacts/navigation-benchmark/comparison.json
+  --baseline artifacts/navigation-benchmark/before/metrics.json \
+  --candidate artifacts/navigation-benchmark/mine/metrics.json
 ```
 
-## Metrics
+Take both on the same computer, plugged in, each version in a folder of its own. Go back and forth between them, five times each, after one run that you throw away. Times from two computers cannot be compared, and shared CI machines vary too much to fail a pull request on.
 
-The report includes:
+## Recording a gesture
 
-- Frame interval median, p95, p99, maximum, and counts over 8.33/16.67/33.33/50 ms.
-- Render CPU interval and CanvasKit flush timing.
-- Wheel-to-viewport and wheel-to-render-end latency.
-- Maximum zoom focal-point drift in screen pixels.
-- Maximum presented viewport displacement between rendered frames.
+The gestures in the repository are generated. One from a real trackpad says more, especially one that felt wrong:
 
-The runner contains no warmup or settlement sleeps. `waitForSettlement()` requires an idle navigation lifecycle and a settled DOM scene: every artboard document loaded with its fonts, no projection left to patch, no layout left to read back, and no reveal playing. Its timeout rejects the benchmark and reports renderer state.
+1. Open `http://localhost:1420/?test&no-chrome&no-rulers&navigation-benchmark`.
+2. In the console: `kalka.test.navigation.startRecording('fast-pinch')`.
+3. Make one gesture, and wait for the canvas to be sharp.
+4. In the console: `copy(JSON.stringify(kalka.test.navigation.stopRecording(), null, 2))`.
+5. Save it in `tests/fixtures/navigation/gestures`, with `source` set to `macos-trackpad`. Leave the numbers as they are, and take out the name of the document if it is private.
 
-### Benchmark content mutation and cancellation
-
-Use the exact imported node ID plus a deterministic property mutation to measure selective refresh:
-
-```sh
-bun run benchmark:navigation \
-  --url 'http://localhost:1420/' \
-  --gesture tests/fixtures/navigation/gestures/synthetic-repeated-pinch-reversal.json \
-  --mode dom \
-  --scenario current-document \
-  --document tests/fixtures/gold-preview.fig \
-  --mutate-node '0:5' \
-  --mutate-opacity 0.11 \
-  --no-trace \
-  --output artifacts/navigation-benchmark/gold-preview-mutation
-```
-
-Add `--replay-after-mutation` to wait until the mutation reaches the scene and then replay the gesture before it settles.
-
-Mutation-only and combined runs record their mutation parameters in `environment.json`.
-
-Averages alone are not acceptance criteria. Inspect p95/p99, maximum stalls, contiguous missed frames, and motion discontinuities.
-
-## Required fixture matrix
-
-Permanent benchmark scenarios should cover:
-
-- **Light:** isolates input and scheduling overhead.
-- **Large flat:** stresses culling and traversal.
-- **Realistic:** nested frames, text, images, gradients, effects, masks, and instances.
-- **Raster stress:** expensive retained-backing creation and coverage changes.
-- **Imported `.fig`:** exercises imported-document rendering paths.
-
-Keep large or binary `.fig` fixtures in Git LFS. Synthetic fixture generation must be deterministic.
-
-## Native macOS acceptance
-
-Replayed input does not establish physical trackpad behavior. Before a release with navigation changes:
-
-1. Build a release desktop app with `bun run package:desktop`.
-2. Record the same gesture on physical target hardware.
-3. Capture Instruments **Time Profiler** and **Core Animation** traces, including Kalka's renderer and GPU processes.
-4. Check input delivery, main-thread/WASM work, GPU/compositor stalls, viewport continuity, and final crisp settlement.
-5. Store the recording, metrics, hardware/macOS metadata, and Instruments trace as release artifacts.
-
-Native automation may add OS-level scroll injection, but it must preserve continuous-scroll and momentum phases before being called trackpad-equivalent. Synthetic composition or DOM wheel events are not native acceptance evidence.
+A replay never proves that a real trackpad feels right. Before a release that changes navigation, try it by hand in the built desktop app.

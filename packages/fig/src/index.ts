@@ -1,3 +1,4 @@
+export { FIG_CANVAS_COMMENT } from './older-blurs'
 export { figmaLosses, type FigmaLoss, type FigmaLossKind } from './document/figma-losses'
 export { materializeFigFragment, type FragmentMaterializationOptions } from './document/fragment'
 export type {

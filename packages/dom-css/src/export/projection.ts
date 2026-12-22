@@ -40,7 +40,7 @@ export interface ProjectionOptions extends EngineDrawing {
   tokens?: boolean | DesignTokens
   /** Applies masks, with `mask-image` on the layers above them. */
   masks?: boolean
-  /** Draws pattern fills and tiled images, as backgrounds that repeat. */
+  /** Draws patterns, and images `object-fit` cannot place or that lie among other fills, as backgrounds. */
   tiles?: boolean
 
   // To draw as the canvas does

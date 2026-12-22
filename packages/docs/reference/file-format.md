@@ -1,88 +1,59 @@
 ---
-title: File Format
-description: Technical reference for Kalka .fig and .pen document formats, Kiwi binary structure, import pipeline, and export behavior.
+title: File Formats
+description: The files Kalka opens and saves, and what a .fig file is made of.
 ---
 
-# File Format
+# File Formats
 
-This page covers `.fig` and `.pen`. Kalka's own format, the Kalka folder and the `.kalka` file that zips it, is specified in [Kalka Folder Format](./kalka-folder.md).
+| Format                                   | Opens                          | Saves | Exports |
+| ---------------------------------------- | ------------------------------ | ----- | ------- |
+| Kalka folder, or `.kalka` which zips one | Yes                            | Yes   | Yes     |
+| `.fig`, from Figma                       | Yes                            | Yes   | Yes     |
+| `.pen`, from Pencil                      | Yes                            | No    | No      |
+| HTML and CSS, or a web address           | As layers                      | No    | Yes     |
+| PNG, JPG, WebP, SVG, PDF, PowerPoint     | Images as fills, SVG as layers | No    | Yes     |
+| React, Vue and Tailwind code, Storybook  | No                             | No    | Yes     |
 
-::: warning Figma round-trip limitations
-Complex Figma documents can lose visual fidelity when saved by Kalka and reopened in Figma, even without edits. Component content, colors, and text may differ or appear missing. This is an existing compatibility limitation; preserving the layer count does not guarantee the same appearance.
+The [Kalka folder](./kalka-folder) is the native format and has its own page. [Exporting](/programmable/cli/exporting) covers the rest of the last column. This page is about the other two that open as documents.
 
-Keep the original `.fig`, use **Save As** for a Kalka copy, and inspect the exported copy in Figma before replacing your original.
+## Inside a `.fig`
+
+A `.fig` is a ZIP archive:
+
+| Entry           | What it is                                                                                          |
+| --------------- | --------------------------------------------------------------------------------------------------- |
+| `canvas.fig`    | The document                                                                                        |
+| `images/`       | Pictures, each named by the SHA-1 of its bytes. `videos/` works the same, in copies that carry them |
+| `thumbnail.png` | The preview that file lists show                                                                    |
+| `meta.json`     | The name of the file and the like                                                                   |
+| `kalka/`        | What Kalka adds, such as the fonts of the document. Figma ignores it                                |
+
+Files from before the archive are `canvas.fig` alone, and open too.
+
+`canvas.fig` begins with the eight letters `fig-kiwi` and a version. Two blocks follow, each after its length, and all these numbers are 32 bits, little-endian. The first block is a schema, deflated. The second is the document, written according to that schema and compressed with Zstandard or deflate.
+
+The schema is in [Kiwi](https://github.com/evanw/kiwi), a compact binary format. Because the file carries it, Kalka reads each file with the schema it came with, and can write back fields that it does not know. The document is a flat list of records, one for each layer, page, style or variable. A record names its parent and its place among the others, and holds only the fields that were set. Longer data, such as paths and glyphs, comes at the end, and records point at it by number.
+
+## Opening
+
+The records become a [scene graph](./scene-graph). The page you see comes first, and the others as they are needed. Most of the work goes into instances: a file says what an instance changes, not what it looks like, so each one is worked out from its component. [The .fig reader](/development/fig-reader) explains how.
+
+## Saving
+
+A document that came from a `.fig` is not written again from scratch. Kalka compares each layer you touched with what it was, puts the fields that differ in its record, and copies every other record as it was. What Kalka does not understand in the file therefore stays there.
+
+A document with no `.fig` behind it, such as one made in Kalka, is written whole. The thumbnail shows the layer you chose, else a page named "Cover", else the first page. The desktop app compresses with Zstandard as Figma does, and the browser with deflate, which Figma reads as well.
+
+What a `.fig` has no field for, such as HTML tags, classes, behaviours and shaders, goes in the records as plugin data. Kalka finds it there; in Figma it has no effect.
+
+::: warning Keep the original
+A design with many nested instances may look different once Figma opens the copy that Kalka saved. Use **Save As**, and look at the copy in Figma before it replaces your file. [Kalka and Figma files](./figma-compatibility) says what to look at.
 :::
 
-## .fig File Structure
+## The clipboard
 
-A `.fig` file is a ZIP archive containing a Kiwi-encoded binary message:
+Copying in Figma puts the same records on the clipboard, hidden in a piece of HTML. Kalka reads and writes that, so layers paste in both directions, with their components, styles and variables. Kalka also adds the text of the layers, for other apps.
 
-| Offset | Content |
-|--------|---------|
-| 0 | Magic header `fig-kiwi` (8 bytes) |
-| 8 | Version (4 bytes, uint32 LE) |
-| 12 | Schema length (4 bytes, uint32 LE) |
-| 16 | Compressed Kiwi schema |
-| … | Message length (4 bytes, uint32 LE) |
-| … | Compressed Kiwi message — `NodeChange[]` (entire document) |
-| … | Blob data — images, vector networks, fonts |
+## Pencil files
 
-## Import Pipeline
-
-```
-.fig file → parse header → decompress Zstd → decode Kiwi schema
-  → decode message → NodeChange[] → build SceneGraph
-  → resolve blob refs → render on canvas
-```
-
-## Export Pipeline
-
-```
-SceneGraph → NodeChange[] → Kiwi encode → compress (Zstd/deflate)
-  → build ZIP (header + schema + message + thumbnail.png)
-  → write .fig file
-```
-
-Export uses <kbd>⌘</kbd><kbd>S</kbd> (Save) and <kbd>⇧</kbd><kbd>⌘</kbd><kbd>S</kbd> (Save As) with native OS dialogs on the desktop app. The exported file includes a `thumbnail.png` required by Figma for file preview. Kalka uses the first page named exactly `Cover` (case-insensitive), then the first page whose name contains `Cover`. The desktop app also caches this Cover after opening a file so Recent Files can prefer the generated preview without modifying the source `.fig`.
-
-Compression uses Zstd through Node's `zlib` in the desktop app's main process, with deflate as the fallback in the browser.
-
-## Kiwi Binary Codec
-
-The codec handles Figma's 194-definition Kiwi schema with `NodeChange` as the central type (~390 fields). Key components:
-
-| Module | Purpose |
-|--------|---------|
-| `kiwi-schema` | Kiwi parser (from [evanw/kiwi](https://github.com/nicolo-ribaudo/kiwi)), patched for ESM and sparse field IDs |
-| `codec.ts` | Encode/decode messages using the Kiwi schema |
-| `protocol.ts` | Wire format parsing and message type detection |
-| `schema.ts` | 194 message/enum/struct definitions |
-
-### Sparse Field IDs
-
-Figma's schema uses non-contiguous field IDs (e.g. 1, 2, 5, 10 with gaps). The kiwi-schema parser handles this correctly.
-
-### Compression
-
-`.fig` files use Zstd compression for both the schema and message payloads. Decompression uses the `fzstd` library. For export, the desktop app's main process compresses with Zstd through Node's `zlib` (`build_fig_file`), which writes correct frame headers. In the browser, deflate via `fflate` is used as a fallback.
-
-## Supported Formats
-
-| Format | Open / Read | Save / Write | Export |
-|--------|-------------|--------------|--------|
-| `.fig` (Figma) | ✅ | ✅ | ✅ |
-| `.pen` (Pencil) | ✅ | — | — |
-| `.png` | — | — | ✅ |
-| `.jpg` | — | — | ✅ |
-| `.webp` | — | — | ✅ |
-| `.svg` | — | — | ✅ |
-| `.jsx` | — | — | ✅ |
-
-## Clipboard Format
-
-Copy/paste uses the same Kiwi binary encoding:
-
-1. **Copy** — encode selected `NodeChange[]` to Kiwi binary, compress, write to clipboard as `application/x-figma-design` MIME type
-2. **Paste** — read clipboard, decompress, decode Kiwi binary, create nodes in scene graph
-
-Encoding happens synchronously in the copy event handler (not async Clipboard API) for browser compatibility. This enables bidirectional clipboard between Kalka and Figma.
+A `.pen` is JSON. Kalka reads its layers, components with their changes, variables and themes, and opens them as one page. It does not write the format: save the result as a Kalka folder or a `.fig`.
