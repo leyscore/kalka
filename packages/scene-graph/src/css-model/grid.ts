@@ -1,41 +1,48 @@
 import type { GridTrack, SceneNode } from '../types'
-import type { CSSDeclarations } from './types'
+import { type CSSDeclarations, declare, type FieldCSS, px } from './types'
 
-function trackToCSS(track: GridTrack): string {
-  if (track.sizing === 'FR') return `${track.value}fr`
-  if (track.sizing === 'FIXED') return `${track.value}px`
-  return 'auto'
+function trackSize({ sizing, value }: GridTrack): string {
+  switch (sizing) {
+    case 'FIXED':
+      return px(value)
+    case 'FR':
+      return `${value}fr`
+    default:
+      return 'auto'
+  }
 }
 
-/** Equal `1fr` tracks use Tailwind's `grid-cols-N` form, which keeps them from overflowing. */
-function tracksToCSS(tracks: GridTrack[]): string {
-  if (tracks.every((track) => track.sizing === 'FR' && track.value === 1))
-    return `repeat(${tracks.length}, minmax(0, 1fr))`
-  return tracks.map(trackToCSS).join(' ')
+/** A grid template, or undefined without tracks, which leaves them to the browser. */
+function template(tracks: readonly GridTrack[]): string | undefined {
+  if (tracks.length === 0) return undefined
+  const sizes = tracks.map(trackSize)
+  // Tailwind's `grid-cols-N`: unlike a plain 1fr, these tracks don't grow with their content.
+  if (sizes.every((size) => size === '1fr')) return `repeat(${sizes.length}, minmax(0, 1fr))`
+  return sizes.join(' ')
 }
 
-export function addGridContainer(
-  style: CSSDeclarations,
-  node: SceneNode,
-  css: (field: string, literal: string) => string
-): void {
-  style.display = 'grid'
-  if (node.gridTemplateColumns.length > 0)
-    style['grid-template-columns'] = tracksToCSS(node.gridTemplateColumns)
-  if (node.gridTemplateRows.length > 0)
-    style['grid-template-rows'] = tracksToCSS(node.gridTemplateRows)
-  if (node.gridColumnGap > 0) style['column-gap'] = css('gridColumnGap', `${node.gridColumnGap}px`)
-  if (node.gridRowGap > 0) style['row-gap'] = css('gridRowGap', `${node.gridRowGap}px`)
+export function addGridContainer(style: CSSDeclarations, node: SceneNode, css: FieldCSS): void {
+  const gap = (field: 'gridColumnGap' | 'gridRowGap') =>
+    node[field] > 0 ? css(field, px(node[field])) : undefined
+  declare(style, {
+    display: 'grid',
+    'grid-template-columns': template(node.gridTemplateColumns),
+    'grid-template-rows': template(node.gridTemplateRows),
+    'column-gap': gap('gridColumnGap'),
+    'row-gap': gap('gridRowGap')
+  })
 }
 
-/** A span sets the whole placement, so the start follows it. */
-export function addGridPlacement(style: CSSDeclarations, node: SceneNode): void {
-  const position = node.gridPosition
-  if (!position) return
-  if (position.columnSpan > 1)
-    style['grid-column'] = `span ${position.columnSpan} / span ${position.columnSpan}`
-  if (position.column > 0) style['grid-column-start'] = String(position.column)
-  if (position.rowSpan > 1)
-    style['grid-row'] = `span ${position.rowSpan} / span ${position.rowSpan}`
-  if (position.row > 0) style['grid-row-start'] = String(position.row)
+/** Where a layer is in its parent's grid. A line of 0 leaves the choice to the browser. */
+export function addGridPlacement(style: CSSDeclarations, { gridPosition }: SceneNode): void {
+  if (!gridPosition) return
+  const { column, columnSpan, row, rowSpan } = gridPosition
+  const place = (axis: 'column' | 'row', line: number, span: number) =>
+    declare(style, {
+      // The span resets the line that the layer starts at, so it goes first.
+      [`grid-${axis}`]: span > 1 ? `span ${span} / span ${span}` : undefined,
+      [`grid-${axis}-start`]: line > 0 ? `${line}` : undefined
+    })
+  place('column', column, columnSpan)
+  place('row', row, rowSpan)
 }
