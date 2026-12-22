@@ -5,13 +5,8 @@ import { DEFAULT_SNAPPING_PREFERENCES, createEditor } from '@kalka/core/editor'
 import type { DragEditNode } from '#vue/shared/input/types'
 import { applyNodeEditSnap } from '#vue/shared/input/vector/snap'
 
-function createDrag(startX: number, startY: number): DragEditNode {
-  return {
-    type: 'edit-node',
-    startX,
-    startY,
-    origPositions: new Map([[0, { x: startX, y: startY }]])
-  }
+function createDrag(x: number, y: number): DragEditNode {
+  return { type: 'edit-node', start: { x, y }, points: new Map([[0, { x, y }]]) }
 }
 
 describe('vector edit snapping', () => {
