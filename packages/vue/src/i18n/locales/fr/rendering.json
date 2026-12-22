@@ -4,5 +4,7 @@
   "documentPageColor": "Fond propre à la page",
   "documentPageColorDescription": "Afficher derrière les artboards la couleur de fond enregistrée dans chaque page, au lieu du canevas de Kalka.",
   "instantPreviews": "Aperçus instantanés",
-  "instantPreviewsDescription": "Dessiner les artboards vus de loin à partir de ce que le navigateur a peint, et afficher un document déjà ouvert pendant son chargement. Application de bureau uniquement."
+  "instantPreviewsDescription": "Dessiner les artboards vus de loin à partir de ce que le navigateur a peint, et afficher un document déjà ouvert pendant son chargement. Application de bureau uniquement.",
+  "compactLayers": "Compacter les gros documents",
+  "compactLayersDescription": "Garder sous forme compacte les calques des gros documents que personne ne modifie : ils s’ouvrent plus vite et prennent moins de mémoire. Pour les documents ouverts ensuite."
 }
