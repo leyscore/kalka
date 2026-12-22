@@ -54,8 +54,8 @@ export function planOutdatedLibraryInstances(
 ): LibraryInstanceUpdate[] {
   const descriptors = new Map(revision.manifest.assets.map((asset) => [asset.key, asset]))
   const updates: LibraryInstanceUpdate[] = []
-  for (const instance of graph.getAllNodes()) {
-    if (instance.type !== 'INSTANCE' || !instance.componentId) continue
+  for (const instance of graph.nodesOfType('INSTANCE')) {
+    if (!instance.componentId) continue
     if (instanceIds && !instanceIds.has(instance.id)) continue
     const component = graph.getNode(instance.componentId)
     const identity = component?.librarySource?.identity

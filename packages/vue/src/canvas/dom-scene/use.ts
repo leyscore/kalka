@@ -231,8 +231,8 @@ export function useDomScene(
     /** Redraws the page's boolean operations, once path operations can combine their operands. */
     redrawBooleanOperations() {
       if (!projector) return
-      for (const node of editor.graph.getAllNodes()) {
-        if (node.type === 'BOOLEAN_OPERATION') projector.nodeUpdated(node.id, {})
+      for (const node of editor.graph.nodesOfType('BOOLEAN_OPERATION')) {
+        projector.nodeUpdated(node.id, {})
       }
       redraw()
     },

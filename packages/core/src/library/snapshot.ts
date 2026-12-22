@@ -76,7 +76,9 @@ export function extractLibrarySnapshot(
   source: SceneGraph,
   assetNodeIds?: string[]
 ): PortableLibrarySnapshot {
-  const roots = (assetNodeIds ?? [...source.getAllNodes()].map((node) => node.id))
+  const roots = (
+    assetNodeIds ?? source.nodesOfType('COMPONENT', 'COMPONENT_SET').map((node) => node.id)
+  )
     .map((id) => source.getNode(id))
     .filter(
       (node): node is SceneNode => node?.type === 'COMPONENT' || node?.type === 'COMPONENT_SET'

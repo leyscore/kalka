@@ -81,7 +81,7 @@ export function useComponentProperties(targets?: () => SceneNode[]) {
       if (definition.type === 'VARIANT') {
         options = variantOptions(editor, firstInstance, definition.name)
       } else if (definition.type === 'INSTANCE_SWAP') {
-        componentNodes ??= [...editor.graph.getAllNodes()]
+        componentNodes ??= editor.graph.nodesOfType('COMPONENT')
         // Each layer the property swaps, in every selected instance, must not hold its own choice.
         const parentIds = instances.value.flatMap((instance) =>
           findComponentPropertyTargets(editor.graph, instance, definition.id).flatMap((target) =>

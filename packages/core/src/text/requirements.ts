@@ -13,10 +13,13 @@ import { transformTextCase } from './case'
 import { weightToStyle } from './font/style'
 import { fontFamilyKey } from './inter'
 
+/** The fields of a text that say which faces it names. */
+type FaceFields = Pick<SceneNode, 'type' | 'fontFamily' | 'fontWeight' | 'italic' | 'styleRuns'>
+
 /** Faces by what they are called, so one named twice is kept once. */
 type Faces = Map<string, FontFamilyStyle>
 
-function addFaces(faces: Faces, node: SceneNode, interVersion: InterVersion): void {
+function addFaces(faces: Faces, node: FaceFields, interVersion: InterVersion): void {
   if (node.type !== 'TEXT') return
   const own: CharacterStyleOverride = {}
   for (const run of [own, ...node.styleRuns.map(({ style }) => style)]) {
@@ -35,7 +38,7 @@ function addFaces(faces: Faces, node: SceneNode, interVersion: InterVersion): vo
  * Figma's Inter 3.19, Inter is `INTER_3_FAMILY`.
  */
 export function collectNodeFontFaces(
-  node: SceneNode,
+  node: FaceFields,
   interVersion: InterVersion = DEFAULT_INTER_VERSION
 ): FontFamilyStyle[] {
   const faces: Faces = new Map()

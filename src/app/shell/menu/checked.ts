@@ -1,6 +1,8 @@
+import { mapValues } from 'es-toolkit/object'
+
 import type { SnappingPreferences } from '@kalka/core/editor'
 
-import { APP_MENU_SCHEMA, type AppMenuEntry } from '@/app/shell/menu/schema'
+import { APP_MENU_ITEMS } from '@/app/shell/menu/schema'
 import { viewOptionChecked, type ViewOptionsState } from '@/app/shell/menu/view-actions'
 
 /** What the menu's check items show. */
@@ -8,11 +10,11 @@ export interface MenuCheckSource {
   state: ViewOptionsState & {
     autosaveEnabled: boolean
     showRulers: boolean
+    showRemoteCursors: boolean
+    snappingPreferences: SnappingPreferences
     showPixelGrid?: boolean
     showLayoutGrids?: boolean
     documentColorSpace?: string
-    showRemoteCursors: boolean
-    snappingPreferences: SnappingPreferences
     keepToolSelected?: boolean
     renameDuplicates?: boolean
   }
@@ -20,70 +22,57 @@ export interface MenuCheckSource {
   designIssuesOnCanvas: boolean
 }
 
-/** Whether a check item of the app menu is checked; undefined for an item that is not one. */
+type MenuCheck = (source: MenuCheckSource) => boolean
+
+const colorProfile =
+  (space: string): MenuCheck =>
+  ({ state }) =>
+    state.documentColorSpace === space
+const theme =
+  (name: string): MenuCheck =>
+  (source) =>
+    source.theme === name
+const snapping =
+  (target: keyof SnappingPreferences): MenuCheck =>
+  ({ state }) =>
+    state.snappingPreferences[target]
+
+/** When each check item is ticked. The grids show unless turned off; the rest are off until on. */
+const MENU_CHECKS: Partial<Record<string, MenuCheck>> = {
+  autosave: ({ state }) => state.autosaveEnabled,
+  'color-profile-srgb': colorProfile('srgb'),
+  'color-profile-p3': colorProfile('display-p3'),
+  'view-rulers': ({ state }) => state.showRulers,
+  'view-pixel-grid': ({ state }) => state.showPixelGrid ?? true,
+  'view-layout-grids': ({ state }) => state.showLayoutGrids ?? true,
+  'view-multiplayer-cursors': ({ state }) => state.showRemoteCursors,
+  'view-design-issues': (source) => source.designIssuesOnCanvas,
+  'theme-light': theme('light'),
+  'theme-dark': theme('dark'),
+  'theme-auto': theme('auto'),
+  'snap-geometry': snapping('geometry'),
+  'snap-objects': snapping('objects'),
+  'snap-pixel-grid': snapping('pixelGrid'),
+  'keep-tool-selected': ({ state }) => state.keepToolSelected ?? false,
+  'rename-duplicated-layers': ({ state }) => state.renameDuplicates ?? false
+}
+
+/** Whether a check item of the app menu is ticked; undefined for an item that is not one. */
 export function appMenuChecked(id: string, source: MenuCheckSource): boolean | undefined {
-  const { state } = source
-  switch (id) {
-    case 'autosave':
-      return state.autosaveEnabled
-    case 'view-rulers':
-      return state.showRulers
-    case 'view-pixel-grid':
-      return state.showPixelGrid !== false
-    case 'color-profile-srgb':
-      return state.documentColorSpace === 'srgb'
-    case 'color-profile-p3':
-      return state.documentColorSpace === 'display-p3'
-    case 'view-layout-grids':
-      return state.showLayoutGrids !== false
-    case 'view-multiplayer-cursors':
-      return state.showRemoteCursors
-    case 'view-design-issues':
-      return source.designIssuesOnCanvas
-    case 'snap-geometry':
-      return state.snappingPreferences.geometry
-    case 'snap-objects':
-      return state.snappingPreferences.objects
-    case 'snap-pixel-grid':
-      return state.snappingPreferences.pixelGrid
-    case 'keep-tool-selected':
-      return state.keepToolSelected === true
-    case 'rename-duplicated-layers':
-      return state.renameDuplicates === true
-    case 'theme-light':
-      return source.theme === 'light'
-    case 'theme-dark':
-      return source.theme === 'dark'
-    case 'theme-auto':
-      return source.theme === 'auto'
-    default:
-      return viewOptionChecked(id, state)
-  }
+  return MENU_CHECKS[id]?.(source) ?? viewOptionChecked(id, source.state)
 }
 
-function checkboxIds(entries: readonly AppMenuEntry[]): string[] {
-  return entries.flatMap((entry) => {
-    if (entry.type === 'separator') return []
-    return [...(entry.checkbox ? [entry.id] : []), ...checkboxIds(entry.sub ?? [])]
-  })
-}
-
-/** The app menu's check items, which the desktop app's native menu has too. */
-export const MENU_CHECKBOX_IDS: readonly string[] = APP_MENU_SCHEMA.flatMap((group) =>
-  checkboxIds(group.items)
-)
+const CHECK_ITEMS = Object.fromEntries([...APP_MENU_ITEMS].filter(([, entry]) => entry.checkbox))
 
 /** Every check item's state, for the native menu to show. */
 export function menuChecks(source: MenuCheckSource): Record<string, boolean> {
-  return Object.fromEntries(
-    MENU_CHECKBOX_IDS.map((id) => [id, appMenuChecked(id, source) ?? false])
-  )
+  return mapValues(CHECK_ITEMS, ({ id }) => appMenuChecked(id, source) ?? false)
 }
 
 /** The items whose state differs from what the native menu was last told. */
 export function changedChecks(
   next: Record<string, boolean>,
-  shown: Record<string, boolean> | undefined
+  shown: Record<string, boolean> = {}
 ): [string, boolean][] {
-  return Object.entries(next).filter(([id, checked]) => shown?.[id] !== checked)
+  return Object.entries(next).filter(([id, checked]) => shown[id] !== checked)
 }

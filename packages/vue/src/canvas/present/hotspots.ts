@@ -39,7 +39,7 @@ export function useHotspotHints(measure: (element: HTMLElement) => Omit<HotspotB
   function flash(frames: Iterable<HotspotFrame>) {
     const boxes: HotspotBox[] = []
     for (const { rootId, graph, elementOf } of frames) {
-      for (const node of graph.getAllNodes()) {
+      for (const node of graph.nodesSetting('reactions')) {
         if (node.id === rootId || node.reactions.length === 0) continue
         if (!graph.isDescendant(node.id, rootId)) continue
         const element = elementOf(node.id)

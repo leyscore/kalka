@@ -43,7 +43,7 @@ export function removeVariable(graph: SceneGraph, id: string): void {
   if (collection) {
     collection.variableIds = collection.variableIds.filter((vid) => vid !== id)
   }
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.nodesSetting('boundVariables')) {
     const hadBinding = Object.values(node.boundVariables).includes(id)
     if (!hadBinding) continue
     graph.willChangeNode(node)

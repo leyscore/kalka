@@ -1,4 +1,4 @@
-import type { InterVersion, SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { InterVersion, NodeFields, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
 import { cssFontFamily } from '#core/text/inter'
@@ -42,7 +42,12 @@ interface NodeFaces {
   key: string
 }
 
-function nodeFaces(node: SceneNode, interVersion: InterVersion): NodeFaces {
+/** The fields of a text layer `nodeFaces` reads. */
+const FACE_FIELDS = ['type', 'name', 'fontFamily', 'fontWeight', 'italic', 'styleRuns'] as const
+
+type FaceFields = NodeFields<(typeof FACE_FIELDS)[number]>
+
+function nodeFaces(node: FaceFields, interVersion: InterVersion): NodeFaces {
   const faces = collectNodeFontFaces(node, interVersion)
   const key = faces.map(({ family, style }) => `${family}\0${style}`).join('\n')
   return { name: node.name, faces, key }
@@ -137,6 +142,31 @@ export class PageFontUses {
     const after = nodeFaces(node, this.graph.interVersion)
     this.#texts.set(nodeId, after)
     return before?.key !== after.key || before.name !== after.name
+  }
+
+  /** Reads layers that were loaded together. True when they add faces to the status. */
+  load(nodeIds: readonly string[]): boolean {
+    const nodes = this.graph.readNodeFields(nodeIds, ['type', 'parentId'])
+    const parents = new Map(nodes.map(({ id, parentId }) => [id, parentId]))
+    // What is on the page, by layer, as many texts share their ancestors.
+    const onPage = new Map<string, boolean>([[this.pageId, true]])
+    const isOnPage = (id: string | null): boolean => {
+      if (!id) return false
+      let answer = onPage.get(id)
+      if (answer === undefined) {
+        // Until answered, so parents in a loop in bad data end there.
+        onPage.set(id, false)
+        const parentId = parents.has(id) ? parents.get(id) : this.graph.getNode(id)?.parentId
+        answer = isOnPage(parentId ?? null)
+        onPage.set(id, answer)
+      }
+      return answer
+    }
+    const texts = nodes.filter((node) => node.type === 'TEXT' && isOnPage(node.parentId))
+    const ids = texts.map(({ id }) => id)
+    for (const node of this.graph.readNodeFields(ids, FACE_FIELDS))
+      this.#texts.set(node.id, nodeFaces(node, this.graph.interVersion))
+    return ids.length > 0
   }
 
   status(manager: FontManager = fontManager): DocumentFontStatus {

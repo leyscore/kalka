@@ -100,10 +100,14 @@ export function trackArchiveChanges(graph: SceneGraph): void {
     created: (node) => {
       if (edits()) entry.created.add(node.id)
       else if (entry.touched.size > 0) entry.loadedAfterEdits.add(node.id)
+    },
+    loaded: (ids) => {
+      if (entry.touched.size > 0) for (const id of ids) entry.loadedAfterEdits.add(id)
     }
   })
   graph.onNodeEvents({
     created: (node) => touch(node.id),
+    loaded: () => undefined,
     updated: touch,
     reparented: touch,
     reordered: touch,

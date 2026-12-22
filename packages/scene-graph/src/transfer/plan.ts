@@ -74,7 +74,7 @@ export function prepareGraphTransfer(input: GraphTransferInput) {
   // Layers name a style by the style's own ID, which a transferred style keeps unless the
   // target already holds another style by it: IDs read from Figma are only unique in one file.
   const targetStyleIds = new Set<string>()
-  for (const node of target.getAllNodes())
+  for (const node of target.nodesSetting('sharedStyleType'))
     if (node.sharedStyleType !== null && node.source.id) targetStyleIds.add(node.source.id)
   const styles = new Map<string, string>()
   for (const node of ordered) {
