@@ -2,7 +2,7 @@ import { editorCommandMetadata, type EditorCommandId } from '@kalka/vue'
 
 import type { EditorStore } from '@/app/editor/active-store'
 import type { MenuActions } from '@/app/shell/menu/actions'
-import { appMenuTinykeysShortcut } from '@/app/shell/menu/shortcut'
+import { appMenuShortcut, shortcutTokenToTinykeys } from '@/app/shell/menu/shortcut'
 
 /** What a shortcut can act on: the open document, and the parts of the app around it. */
 export interface ShortcutContext {
@@ -45,7 +45,7 @@ type ShortcutOptions = Omit<ShortcutDefinition, 'id' | 'keys' | 'run'> & {
  * settles (`shortcutCode`): Option types another character on a Mac, and so do letters in Cyrillic.
  */
 export function menuKeys(item: string): string {
-  const keys = appMenuTinykeysShortcut(item)
+  const keys = shortcutTokenToTinykeys(appMenuShortcut(item))
   if (!keys) throw new Error(`The menu item "${item}" shows no key to bind`)
   return keys.replace(/(?<=^|\+)[A-Z]$/, 'Key$&')
 }

@@ -1,5 +1,7 @@
 import type { VNode } from 'vue'
 
+import { fuzzySearch } from '@kalka/vue'
+
 /** A choice of the searchable picker. */
 export interface AppPickerItem {
   value: string
@@ -29,6 +31,16 @@ export interface PickerWording {
 /** What a picker's owner may draw before each choice, such as an icon or a color. */
 export interface PickerItemSlots {
   leading?(props: { item: AppPickerItem }): VNode[]
+}
+
+/** The choices a typed query leaves, best match first; all of them while nothing is typed. */
+export function searchOptions<Option extends object>(
+  options: Option[],
+  fields: Extract<keyof Option, string>[],
+  query: string
+): Option[] {
+  const term = query.trim()
+  return term ? fuzzySearch(options, fields, term) : options
 }
 
 /**
