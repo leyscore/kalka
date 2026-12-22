@@ -1,9 +1,11 @@
-import { watchBrowserFile, watchTauriFile } from '@/app/document/io/watch-targets'
-import { IS_TAURI } from '@/constants'
+import { watchBrowserFile, watchTauriFile, watchTauriFolder } from '@/app/document/io/watch-targets'
+import { isTauri } from '@/app/tauri/env'
 
 type FileWatchOptions = {
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
+  /** Whether the path is a Kalka folder rather than a file. */
+  isFolder: () => boolean
   getLastWriteTime: () => number
   reloadFromDisk: () => void
 }
@@ -11,6 +13,7 @@ type FileWatchOptions = {
 export function createFileWatcher({
   getFilePath,
   getFileHandle,
+  isFolder,
   getLastWriteTime,
   reloadFromDisk
 }: FileWatchOptions) {
@@ -28,7 +31,9 @@ export function createFileWatcher({
     const filePath = getFilePath()
     const fileHandle = getFileHandle()
 
-    if (filePath && IS_TAURI) {
+    if (filePath && isTauri() && isFolder()) {
+      unwatchFile = await watchTauriFolder(filePath, reloadFromDisk)
+    } else if (filePath && isTauri()) {
       unwatchFile = await watchTauriFile(filePath, getLastWriteTime, reloadFromDisk)
     } else if (fileHandle) {
       unwatchFile = await watchBrowserFile(

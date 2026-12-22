@@ -37,23 +37,26 @@ export function createDocumentIOActions(
     markDocumentSaved: () => sourceActions.markDocumentSaved(),
     preparationController
   })
+  const onChangedOutside = createOutsideChangeHandler({
+    hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
+    reload: () => {
+      void reloadFromDisk()
+    },
+    warn: (reload) => {
+      sourceActions.holdAutosave()
+      const messages = notificationMessages.get()
+      toast.warning(messages.fileChangedOutside({ name: state.documentName || 'Untitled' }), {
+        label: messages.reloadFromDisk,
+        run: reload
+      })
+    }
+  })
   const { startWatchingFile, stopWatchingFile } = createFileWatcher({
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     getLastWriteTime: sourceState.getLastWriteTime,
-    reloadFromDisk: createOutsideChangeHandler({
-      hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
-      reload: () => {
-        void reloadFromDisk()
-      },
-      warn: (reload) => {
-        const messages = notificationMessages.get()
-        toast.warning(messages.fileChangedOutside({ name: state.documentName || 'Untitled' }), {
-          label: messages.reloadFromDisk,
-          run: reload
-        })
-      }
-    })
+    isFolder: () => sourceState.getSourceFormat() === 'kalka-folder',
+    reloadFromDisk: onChangedOutside
   })
   const { setViewportSize, fitCurrentPageToViewport, fitPageTopToViewport } =
     createDocumentViewportActions(editor, viewportSize)
@@ -62,6 +65,7 @@ export function createDocumentIOActions(
     state,
     stopWatchingFile,
     startWatchingFile,
+    onChangedOutside,
     getRenderer: () => editor.renderer,
     ...sourceState
   })
