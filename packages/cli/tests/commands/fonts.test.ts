@@ -1,10 +1,11 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 import { join } from 'node:path'
 
-import type { DocumentFontStatus } from '@kalka/core/text'
-
 import { FIXTURES } from '#cli-tests/helpers/paths'
 import { openTerminal } from '#cli-tests/helpers/terminal'
+import { uniq } from 'es-toolkit/array'
+
+import type { DocumentFontStatus } from '@kalka/core/text'
 
 setDefaultTimeout(60_000)
 
@@ -16,7 +17,7 @@ const status = async (file: string) => (await kalka.json(['fonts', file])) as Do
 test('kalka fonts finds the fonts that come with Kalka', async () => {
   const { faithful, faces } = await status(PREVIEW)
   expect(faithful).toBe(true)
-  expect([...new Set(faces.map(({ source }) => source))]).toEqual(['bundled'])
+  expect(uniq(faces.map(({ source }) => source))).toEqual(['bundled'])
 })
 
 test('kalka fonts prints them by family', async () => {
@@ -30,5 +31,5 @@ test('kalka fonts reports a font that is nowhere', async () => {
   })
   const { faithful, issues } = await status(file)
   expect(faithful).toBe(false)
-  expect([...new Set(issues.map((face) => face.status))]).toEqual(['unresolved'])
+  expect(uniq(issues.map((face) => face.status))).toEqual(['unresolved'])
 })

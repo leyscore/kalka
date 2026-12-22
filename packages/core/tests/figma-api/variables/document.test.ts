@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { nodeProxyToJSON } from '@kalka/core/figma-api/serialization'
-
 import { Script } from '../helpers/script'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
@@ -63,14 +61,14 @@ describe('the modes of a layer', () => {
 })
 
 describe('the bindings of a layer', () => {
-  test('are listed by nodeProxyToJSON with the name of the variable', () => {
+  test('are part of its data, with the name of the variable', () => {
     const { figma, made } = collection('Colors')
     const { id } = figma.createVariable('primary', 'COLOR', made.id, RED)
     const rect = figma.draw('RECTANGLE')
-    const json = () => nodeProxyToJSON(figma.graph, figma, rect.id)
-    expect(json().boundVariables).toBeUndefined()
+    const bindings = () => rect.toJSON().boundVariables
+    expect(bindings()).toBeUndefined()
     figma.bindVariable(rect.id, 'fills/0/color', id)
-    expect(json().boundVariables).toMatchObject({
+    expect(bindings()).toMatchObject({
       'fills/0/color': { variableId: id, variableName: 'primary' }
     })
   })

@@ -1,8 +1,9 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 
+import { openTerminal } from '#cli-tests/helpers/terminal'
+
 import { readKalkaFolder } from '@kalka/core/io/formats/kalka'
 
-import { openTerminal } from '#cli-tests/helpers/terminal'
 import { readFolderFiles } from '#cli/kalka-folder'
 
 setDefaultTimeout(120_000)

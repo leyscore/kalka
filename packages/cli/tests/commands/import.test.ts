@@ -21,7 +21,8 @@ async function importPage(html: string, output: string, ...options: string[]) {
   // A `.fig` is what the command writes unless it is told otherwise.
   if (format === 'json') options.push('--format', 'json')
   const said = await kalka.json(['import', page, ...options, '--output', output])
-  expect(said).toMatchObject({ format, output, pages: 1, rootElements: 1 })
+  const written = { format, output: kalka.path(output), pages: 1, rootElements: 1 }
+  expect(said).toMatchObject(written)
 }
 
 /** The first element of an imported page, with the styles it resolved to. */

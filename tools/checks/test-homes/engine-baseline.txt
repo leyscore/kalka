@@ -82,15 +82,6 @@ tests/engine/app/tabs/open-file-dedup.test.ts
 tests/engine/app/tauri/http.test.ts
 tests/engine/app/usage/summarize.test.ts
 tests/engine/app/vector-edit-transforms.test.ts
-tests/engine/cli/app-client.test.ts
-tests/engine/cli/eval.test.ts
-tests/engine/cli/export/font-policy.test.ts
-tests/engine/cli/export/index.test.ts
-tests/engine/cli/export/storybook.test.ts
-tests/engine/cli/fonts.test.ts
-tests/engine/cli/headless.test.ts
-tests/engine/cli/import.test.ts
-tests/engine/cli/overlaps.test.ts
 tests/engine/collab/room-id.test.ts
 tests/engine/collab/yjs-sync.test.ts
 tests/engine/color/basic.test.ts
@@ -274,7 +265,6 @@ tests/engine/tools/analyze/overlaps/index.test.ts
 tests/engine/tools/analyze/overlaps/page-scope.test.ts
 tests/engine/tools/calc/expression.test.ts
 tests/engine/tools/calc/tool.test.ts
-tests/engine/tools/cli.test.ts
 tests/engine/tools/create.test.ts
 tests/engine/tools/describe.test.ts
 tests/engine/tools/eval-wrap.test.ts

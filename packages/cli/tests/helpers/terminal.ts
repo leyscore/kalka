@@ -32,6 +32,13 @@ export class Terminal {
     this.env = env
   }
 
+  /** The same folder, with more in the environment. */
+  with(env: Record<string, string>): Terminal {
+    const terminal = new Terminal({ env: { ...this.env, ...env } })
+    terminal.dir = this.dir
+    return terminal
+  }
+
   path(...parts: string[]): string {
     return join(this.dir, ...parts)
   }
@@ -50,7 +57,9 @@ export class Terminal {
   /** Runs `kalka` to its end, whatever that is. */
   async run(args: string[], stdin?: string) {
     const command = this.start(args, stdin)
-    const [stdout, stderr] = await Promise.all([command.stdout.text(), command.stderr.text()])
+    const [stdout, stderr] = await Promise.all(
+      [command.stdout, command.stderr].map((stream) => new Response(stream).text())
+    )
     return {
       exitCode: await command.exited,
       stdout: stdout.trim(),

@@ -15,7 +15,7 @@ const engine = (...areas: string[]) => areas.map((area) => `tests/engine/${area}
  */
 export const UNIT_TEST_GROUPS = {
   app: ['tests/app', 'tests/integration', ...engine('acp', 'app', 'collab', 'tauri')],
-  cli: [...packages('cli'), ...engine('cli')],
+  cli: packages('cli'),
   desktop: ['electron/tests', 'extension/tests'],
   core: [
     ...packages('core'),

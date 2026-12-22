@@ -1,8 +1,8 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import type { AnalyzeOverlapsResult } from '@kalka/core/rpc'
-
 import { openTerminal } from '#cli-tests/helpers/terminal'
+
+import type { AnalyzeOverlapsResult } from '@kalka/core/rpc'
 
 setDefaultTimeout(60_000)
 

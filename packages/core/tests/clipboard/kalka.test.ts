@@ -16,6 +16,12 @@ import {
 } from '@kalka/scene-graph'
 import { geometryBlobBounds } from '@kalka/scene-graph/geometry'
 
+/** A copy as Kalka writes it, whatever it holds. */
+function written(content: string): string {
+  const data = fromUint8Array(deflateSync(new TextEncoder().encode(content)))
+  return `<!--(kalka)${data}(/kalka)-->`
+}
+
 const read = (html: string) => expectDefined(parseKalkaClipboard(html), 'Kalka clipboard')
 
 function desk() {
@@ -38,6 +44,39 @@ function desk() {
   const copy = (...layers: SceneNode[]) => read(buildKalkaClipboardHTML(layers, graph))
   return { graph, page, image, copy }
 }
+
+test('a copy holds its layers as they are', () => {
+  const { graph, page, copy } = desk()
+  const card = graph.createNode('RECTANGLE', page, { name: 'Card', x: 5, y: 6 })
+  const { id, type, name, x, y } = card
+  expect(copy(card).nodes).toMatchObject([{ id, type, name, x, y }])
+})
+
+describe('a copy is ignored', () => {
+  const layer = { id: '0:1', type: 'VECTOR', x: 0, y: 0 }
+  const outline = { windingRule: 'NONZERO', commandsBlob: { 0: 1, 1: 300 } }
+
+  test.each<[why: string, layer: object]>([
+    ['a coordinate is text', { x: '5' }],
+    ['a layer is of no known type', { type: 'WIDGET' }],
+    ['a layer inside is broken', { type: 'FRAME', children: [{ id: 7 }] }],
+    ['an outline is missing', { fillGeometry: [null] }],
+    ['an outline holds more than bytes', { fillGeometry: [outline] }]
+  ])('when %s', (_why, broken) => {
+    const html = (look: object) =>
+      written(JSON.stringify({ format: 'kalka/v1', nodes: [{ ...layer, ...look }] }))
+    expect(parseKalkaClipboard(html({}))).not.toBeNull()
+    expect(parseKalkaClipboard(html(broken))).toBeNull()
+  })
+
+  test.each([
+    '{"format": "kalka/v1", "nodes": [',
+    '{"format": "kalka/v2", "nodes": []}',
+    '{"format": "kalka/v1", "nodes": {}}'
+  ])('when it is %s', (content) => {
+    expect(parseKalkaClipboard(written(content))).toBeNull()
+  })
+})
 
 describe('images in a copy', () => {
   test('come with every layer that shows them', () => {
@@ -94,8 +133,7 @@ describe('the overrides of a copied instance', () => {
     const overrides = { text: 'Self', '0:2:text': 'Custom' }
     const instance = { id: 'instance', type: 'INSTANCE', overrides, children: [] }
     const old = JSON.stringify({ format: 'kalka/v1', nodes: [instance], images: {} })
-    const data = fromUint8Array(deflateSync(new TextEncoder().encode(old)))
-    const [pasted] = read(`<!--(kalka)${data}(/kalka)-->`).nodes
+    const [pasted] = read(written(old)).nodes
     expect([textOf(pasted, pasted.id), textOf(pasted, '0:2')]).toEqual(['Self', 'Custom'])
   })
 })

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { expectDefined } from '#core-tests/helpers/assert'
 import { sharedGoldPreviewFixture } from '#core-tests/helpers/fig/fixtures'
 import { HEAVY_TEST_TIMEOUT_MS } from '#core-tests/helpers/test-utils'
+import { groupBy } from 'es-toolkit/array'
 
 import {
   buildFigmaClipboardHTML,
@@ -67,7 +68,7 @@ describe('gold-preview.fig copied whole', () => {
     // The same layers in the same order, but for those that Figma's format cannot tell apart.
     const looks = ({ type, name, width, height }: SceneNode) =>
       [type, name, Math.round(width), Math.round(height)].join('|')
-    const pasted = Map.groupBy(everyLayer(target, targetPage), looks)
+    const pasted = groupBy(everyLayer(target, targetPage), looks)
     const kept = (layer: SceneNode) => ({
       name: layer.name,
       clips: layer.clipsContent,
@@ -76,7 +77,7 @@ describe('gold-preview.fig copied whole', () => {
       arc: layer.arcData !== null
     })
     const pairs = everyLayer(graph, page).flatMap((layer) => {
-      const match = pasted.get(looks(layer))?.shift()
+      const match = pasted[looks(layer)]?.shift()
       return match ? [{ before: kept(layer), after: kept(match) }] : []
     })
     expect(pairs.length).toBeGreaterThan(0)

@@ -19,7 +19,7 @@ const slotOf = (instance: FigmaNodeProxy | undefined) =>
 function card(...content: string[]) {
   const figma = new Script()
   const component = figma.draw('COMPONENT', { name: 'Card' })
-  const slot = component.createSlot()
+  const slot = component.createSlot() as FigmaSlotNode
   for (const name of content) figma.draw('TEXT', { name, inside: slot })
   const [property] = Object.keys(component.componentPropertyDefinitions)
   return { figma, component, slot, property }

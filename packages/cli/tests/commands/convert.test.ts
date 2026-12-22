@@ -13,7 +13,12 @@ test('kalka convert writes a Kalka folder, and a .kalka file of the same documen
     expect((await kalka.run(['convert', from, '-f', format, '-o', to])).exitCode).toBe(0)
   }
   await convert(join(FIXTURES, 'slots.fig'), 'folder', 'slots')
-  expect(await kalka.list('slots')).toEqual(['design-system', 'pages', 'project.json', 'styles.css'])
+  expect(await kalka.list('slots')).toEqual([
+    'design-system',
+    'pages',
+    'project.json',
+    'styles.css'
+  ])
   await convert('slots', 'kalka', 'slots.kalka')
   const [folder, archive] = await Promise.all(
     ['slots', 'slots.kalka'].map((name) => kalka.json(['info', name]))
