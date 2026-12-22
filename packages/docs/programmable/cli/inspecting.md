@@ -1,209 +1,96 @@
 ---
 title: Inspecting Files
-description: Browse node trees, search by name or type, and dig into properties from the terminal.
+description: See what a design file holds, find layers, audit its values and check it, from a terminal.
 ---
 
 # Inspecting Files
 
-The CLI lets you explore design documents without opening the editor. Every command also works on the live app — just omit the file argument.
+These commands read a design and change nothing. Give them a `.fig` or `.kalka` file or a [Kalka folder](/reference/kalka-folder), or no file at all to read the document open in the desktop app. All of them take `--json`; the [CLI reference](/reference/cli) has the other options.
 
-::: tip Run it
+## An unknown file
 
-The CLI is not published under the Kalka name yet. From a checkout, `bun kalka <command>` runs it; the examples below use its command name, `kalka`.
-
-```sh
-bun kalka --help
-```
-
-:::
-
-## Document Info
-
-Get a quick overview — page count, total nodes, fonts used, file size:
+Start wide, then narrow down:
 
 ```sh
-kalka info design.fig
+kalka info landing.fig              # how many pages and layers, which fonts
+kalka pages landing.fig             # the pages
+kalka tree landing.fig --depth 2    # the layers of the first page, two levels down
+kalka node landing.fig --id 1:23    # everything about one layer
+kalka variables landing.fig         # its variables, by collection
 ```
 
-## Font Diagnostics
+`tree` prints an ID beside each layer. That ID is what `node`, `export --node` and `diff` ask for.
 
-Report requested font faces, available sources, substitutions, and affected layers:
+## Finding layers {#query-with-xpath}
+
+`find` looks for part of a name, a type, or both:
 
 ```sh
-kalka fonts design.fig
-kalka fonts design.fig --json
-kalka fonts --document-id tab-123 --page-id 0:1
+kalka find landing.fig --name button --type INSTANCE
 ```
 
-File mode checks all document pages using the CLI host's available fonts without downloading online fonts. Live mode reports the targeted app document/page, whose loaded fonts may differ from the CLI host. Faces are reported as `available`, `substituted`, or `unresolved`; JSON output includes `faithful`, `faces`, and `issues`.
+`query` takes an [XPath](https://developer.mozilla.org/en-US/docs/Web/XPath) selector for anything finer. The elements are layer types and the attributes are properties of the layer:
 
-Use [export font policies](./exporting#font-substitution-policy) to warn about or reject substitutions during file-backed raster and PDF exports.
+| To find                                        | Selector                             |
+| ---------------------------------------------- | ------------------------------------ |
+| Text under 12 px                               | `//TEXT[@fontSize < 12]`             |
+| Hidden layers                                  | `//*[@visible = false]`              |
+| Text that says “Sign in” somewhere             | `//TEXT[contains(@text, 'Sign in')]` |
+| Instances placed right inside a section        | `//SECTION/INSTANCE`                 |
+| Frames that lay their children out in a column | `//FRAME[@layoutMode = 'VERTICAL']`  |
 
-## Node Tree
+A selector can test `name`, `text`, `visible`, `locked`, `x`, `y`, `width`, `height`, `rotation`, `opacity`, `blendMode`, `cornerRadius`, `strokeWeight`, `layoutMode`, `itemSpacing`, the four `padding…` sides, `fontFamily`, `fontSize`, `fontWeight`, `lineHeight` and `letterSpacing`.
 
-Print the full node hierarchy:
+## Fonts {#font-diagnostics}
+
+`kalka fonts` lists the font faces the text asks for and what each one gets on this computer: `available`, `substituted` by another face, or `unresolved`. For a file it only looks at the fonts already here and downloads none. For the document in the app it reports what the app has loaded, which can be more.
+
+An export can stop, warn or carry on when a face is missing; see [missing fonts](./exporting#font-substitution-policy).
+
+## Auditing values
+
+The `analyze` commands count what a design really uses, most used first:
+
+| Command              | Shows                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `analyze colors`     | Each color with its number of uses; `--similar` groups the ones that are nearly the same |
+| `analyze typography` | Each family, size and weight; `--group-by size` for the sizes alone                      |
+| `analyze spacing`    | Gaps and paddings, and those that miss the grid (`--grid 4`)                             |
+| `analyze clusters`   | Structures repeated often enough to deserve a component                                  |
+| `analyze overlaps`   | Layers that cover each other or stick out of their parent                                |
+
+A gray used twice beside another used two thousand times is usually a mistake. So is the one 13 px gap in a file of 8, 16 and 24.
+
+## Design check {#lint-designs}
+
+`kalka lint` runs the same check as the editor's design check, on names, structure, layout, consistency and accessibility:
 
 ```sh
-kalka tree design.fig
+kalka lint landing.fig                          # the recommended rules
+kalka lint landing.fig --preset accessibility   # or strict
+kalka lint landing.fig --rule color-contrast
+kalka lint landing.fig --fix -o fixed.fig       # apply the fixes that cannot surprise
+kalka lint landing.fig --list-rules
 ```
 
-```
-[0] [page] "Getting started" (0:46566)
-  [0] [section] "" (0:46567)
-    [0] [frame] "Body" (0:46568)
-      [0] [frame] "Introduction" (0:46569)
-        [0] [frame] "Introduction Card" (0:46570)
-          [0] [frame] "Guidance" (0:46571)
-```
+`--fix` binds a color to the variable that has the same value and rounds geometry to whole pixels. Everything else is left to you, as a suggestion in the report.
 
-## Find Nodes
+Some rules compare the design with its own system:
 
-Search by type:
+- Gaps, paddings, corner radii and text sizes are held against the number variables scoped to them. A value that equals a variable can be bound by `--fix`; another gets the nearest variable as a suggestion. A document without such variables has its spacing and radii checked against steps of 4 px, and its text sizes not at all.
+- `no-detached-instances` finds a frame built like one of the document's components and suggests an instance in its place, with its text and colors kept as overrides. The `strict` preset also goes by the frame's name.
+
+## A design system from a site
+
+When you open a site from its link, Kalka offers **Make design system**, and so does a right-click on the imported artboard. One undo step adds a **System** page with the site's colors, text sizes, fonts, spacing and radii as variables, its shadows as styles, and its buttons, fields and cards as components. The imported page is bound to all of it, so changing a variable changes the page, and `kalka lint` measures new pages against it.
+
+If the document's folder has instructions for agents, Kalka then offers **Use for new designs**, which writes that rule in `instructions/rules.md`.
+
+## In scripts
+
+`--json` gives a script the data in place of the report:
 
 ```sh
-kalka find design.fig --type TEXT
-```
-
-Search by name:
-
-```sh
-kalka find design.fig --name "Button"
-```
-
-Both flags can be combined to narrow results further.
-
-## Query with XPath
-
-Use XPath selectors to find nodes by type, attributes, and tree structure:
-
-```sh
-kalka query design.fig "//FRAME"
-```
-
-### Useful patterns
-
-**By type:**
-
-```sh
-kalka query design.fig "//TEXT"                    # All text nodes
-kalka query design.fig "//COMPONENT"               # All components
-kalka query design.fig "//INSTANCE"                # All instances
-```
-
-**By attributes:**
-
-```sh
-kalka query design.fig "//FRAME[@width < 300]"                # Frames under 300px wide
-kalka query design.fig "//*[@cornerRadius > 0]"               # Rounded corners
-kalka query design.fig "//*[@visible = false]"                # Hidden nodes
-kalka query design.fig "//TEXT[@fontSize >= 24]"              # Large text
-kalka query design.fig "//*[@opacity < 1]"                    # Semi-transparent nodes
-```
-
-**By name and text content:**
-
-```sh
-kalka query design.fig "//TEXT[contains(@name, 'Button')]"    # Name contains 'Button'
-kalka query design.fig "//TEXT[contains(@text, 'Hello')]"     # Text content contains 'Hello'
-```
-
-**By hierarchy:**
-
-```sh
-kalka query design.fig "//SECTION//TEXT"            # Text inside sections
-kalka query design.fig "//FRAME/TEXT"               # Direct text children of frames
-kalka query design.fig "//COMPONENT_SET//INSTANCE"  # Instances inside component sets
-```
-
-### Queryable attributes
-
-`name`, `width`, `height`, `x`, `y`, `visible`, `opacity`, `cornerRadius`, `fontSize`, `fontFamily`, `fontWeight`, `layoutMode`, `itemSpacing`, `paddingTop`, `paddingRight`, `paddingBottom`, `paddingLeft`, `strokeWeight`, `rotation`, `locked`, `blendMode`, `text`, `lineHeight`, `letterSpacing`
-
-### Example output
-
-```
-  Found 5 nodes
-
-[0] [frame] "Logo  92×32" (0:9)
-[1] [frame] "logo-short-6  31×32" (0:10)
-[2] [frame] "wrapper  128×73" (0:20)
-[3] [frame] "pen-drawing  148×52" (0:21)
-[4] [frame] "surprised-emoji  32×32" (0:26)
-```
-
-## Node Details
-
-Inspect all properties of a specific node by its ID:
-
-```sh
-kalka node design.fig --id 1:23
-```
-
-## Pages
-
-List all pages in the document:
-
-```sh
-kalka pages design.fig
-```
-
-## Variables
-
-List design variables and their collections:
-
-```sh
-kalka variables design.fig
-```
-
-## Live App Mode
-
-When the desktop app is running, omit the file argument — the CLI connects via RPC and operates on the live canvas:
-
-```sh
-kalka documents list    # list open document/page IDs
-kalka tree              # inspect the active live document
-kalka tree --document-id tab-123 --page-id 0:1
-kalka eval --document-id tab-123 --page-id 0:1 -c "..."
-```
-
-Use `kalka documents list --json` in agent workflows, then pass `--document-id` and `--page-id` explicitly instead of relying on the visible active tab/page. To open, save, switch, and close documents, undo, change settings, or call any editor tool, see [Controlling the App](/programmable/cli/app-control).
-
-## Lint Designs
-
-Check documents for naming, layout, structure, and accessibility issues:
-
-```sh
-kalka lint design.fig
-kalka lint design.pen --preset strict
-kalka lint design.fig --rule color-contrast
-kalka lint design.fig --list-rules
-kalka lint design.fig --fix -o fixed.fig
-```
-
-Use `--json` for machine-readable output; each message carries its `fix` and `suggestions` as data. `--fix` applies the safe fixes — binding colors to the color variable they match and rounding geometry to whole pixels — and writes the result to the `.fig` file given with `-o`.
-
-### Checks against a design system
-
-Once a document has a design system, such as the one Kalka makes from an imported site, the check reads it from the document:
-
-- `consistent-spacing`, `consistent-radius` and `consistent-font-size` compare gaps, padding, corner radii and text sizes with the number variables scoped to gap, corner radius and font size. A value equal to a variable gets a safe fix that binds it; any other value gets the suggestion **Use** the nearest variable, which changes the value and binds it. Without such variables, spacing and radius fall back to the 4 px scale and text sizes are not checked.
-- `no-detached-instances` reports a frame that has the structure and classes of a component in the document, with the suggestion to replace it with an instance. Its text and colors become overrides, so the content stays as it was. The `strict` preset also reports frames named like a component (`byName`).
-
-## Design Systems from a Site
-
-After a site opens from a link, a notification offers **Make design system**; right-clicking an imported artboard offers the same. It adds a **System** page in one undo step:
-
-- a variable collection named after the site: the colors the layers really use, grouped and named by hue and lightness (`Color/Indigo/600`), text sizes (`Font size/base`, `lg`, `xl`…), fonts, spacing, and corner radii, each scoped so the property pickers offer it;
-- effect styles for the shadows;
-- components for the site's buttons, fields and cards, with every copy on the imported artboard replaced by an instance;
-- the imported layers bound to those variables, so changing a variable changes the site.
-
-When the document's folder has agent instructions, a second notification offers **Use this system from now on**, which adds a rule to `instructions/rules.md` so agents design new pages with the system's variables and components. The design check then reports what a new page uses outside it. In the editor, `createDesignSystem(rootIds)` does the same from code and returns `null` when the layers hold nothing to extract.
-
-## JSON Output
-
-All commands support `--json` for machine-readable output — pipe into `jq`, feed to CI scripts, or process with other tools:
-
-```sh
-kalka tree design.fig --json | jq '.[] | .name'
+kalka lint landing.fig --json > lint.json
+kalka analyze colors landing.fig --json | jq '.colors | length'
 ```

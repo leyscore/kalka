@@ -1,18 +1,16 @@
 # @kalka/harness
 
-Optional Node companion runtime for coding-agent harness sessions. It owns the backend-neutral session lifecycle, opaque resume-state persistence, and the JSONL sidecar protocol used by host applications.
+Runs a coding agent for the chat of [Kalka](https://kalka.design)'s desktop app. The app starts `kalka-harness` and talks to it over stdin and stdout, one JSON message a line.
 
-The first backend uses AI SDK `HarnessAgent`, Pi, and local `just-bash`. Pi runs in the Node host process; `just-bash` provides an isolated in-memory workspace and shell without requiring cloud infrastructure.
+The agent is Pi, driven by the AI SDK's harness. It works in a small shell and a folder that exist only in memory (`just-bash`), so it touches no file of yours.
 
-## Current scope
+## What it does
 
-- Backend-neutral, streaming session service.
-- Atomic, bounded persistence of opaque harness resume state.
-- JSONL stdio sidecar transport.
-- Pi + `just-bash` backend.
+- Opens sessions, sends what the agent says as it comes, and stops when told to. This part does not know which agent it runs.
+- Keeps what an agent needs to resume, up to a limit, without reading it. A file is replaced whole or not at all.
 
-The package is installed as an optional companion CLI for the desktop application. It is not bundled into every Tauri build; install `@kalka/harness` globally to make the `kalka-harness` command available. It runs on Node 22.15 or later, or Bun: Pi's MCP adapter publishes TypeScript sources, which the companion strips through Node's module hooks. Credentials are supplied to the companion process at runtime and are never written to resume-state storage.
+Install it with `npm install -g @kalka/harness`; it does not come with the app. It needs Node 22.15 or later, or Bun, because part of Pi is published as TypeScript, which it has Node strip as it loads. The app gives it the keys when it starts, and they are never written to disk.
 
 ## Local sandbox limitation
 
-`just-bash` is process-local and in-memory. Multi-turn sessions work while the sidecar remains alive, but its sandbox cannot be reattached after a process restart. A backend that reports `sessionResume: 'live-process'`, as Pi does, therefore starts a stopped session fresh and drops its saved state. Durable restart recovery requires a persistent sandbox provider in a later integration.
+The agent's files live in the memory of this process. A conversation goes on while it runs. Once it has stopped, the files are gone, so Pi starts afresh and what was saved to resume is dropped (`sessionResume: 'live-process'`).

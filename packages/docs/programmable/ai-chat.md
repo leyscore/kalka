@@ -1,128 +1,70 @@
 ---
 title: AI Chat
-description: Built-in AI assistant with 90+ tools for creating and modifying designs.
+description: Ask for designs and changes in words, with your own model or coding agent.
 ---
 
 # AI Chat
 
-Press <kbd>⌘</kbd><kbd>J</kbd> (<kbd>Ctrl</kbd> + <kbd>J</kbd>) to open the AI assistant. Describe what you want — it creates shapes, sets styles, manages layout, works with components, and analyzes your design.
+<kbd>⌘</kbd> <kbd>J</kbd> (<kbd>Ctrl</kbd> <kbd>J</kbd>) opens the chat beside your layers. Say what you want; the assistant draws it on the canvas with the same [tools](../reference/mcp-tools) other agents get, looks at a picture of the result and corrects itself.
 
-## Setup
+> Make a pricing page with three plans, the middle one highlighted
 
-The first time you open Kalka, guided setup asks what AI should help with and what you already use: a [coding agent](./coding-agents) such as Claude Code, Codex, Gemini CLI, or Pi in the desktop app, an API account, or a local or company server. It connects that access and assigns it to the **Design agent** and **Vision** roles, keeping anything you configured by hand. With OpenRouter you can sign in instead of pasting an API key. Skip it to start designing, and run it again from **Settings → Models → Run guided setup**. To configure models by hand:
+> These buttons have four different radii. Pick one and use it everywhere
 
-1. Open the AI chat panel (<kbd>⌘</kbd><kbd>J</kbd>)
-2. Click the settings icon
-3. Add a model and configure its provider, model ID, credentials, and capabilities
-4. Save the model and assign it to **Design agent**
+> Turn this into a component I can switch on in the preview
 
-You can configure multiple reusable models and separately assign models for design work, reviews, fast tasks, and image input. Models using the same provider connection reuse its stored credential.
+What you have selected goes with the message, so “this” works. You can also pin layers to a message or attach a picture.
 
-The chat composer grows with multiline prompts and can pin the current canvas selection as explicit node context. Assistant messages show provider reasoning in collapsible sections and provide a per-response copy action. Image attachments remain available for visual references when a Vision model is configured. Streaming responses use a hardened Markdown renderer with Shiki-highlighted code blocks; unsafe link protocols and embedded data images are blocked.
+## Choose what answers {#setup}
 
-## Step limit
+Guided setup asks on the first start, and is under **Settings → Models** afterwards. There are three ways:
 
-In **Settings → Agent**, set **Steps allowed per message** to a whole number from 1 to 1,000. The default is 50. Press Enter or leave the field to save a valid value; invalid drafts do not replace the saved preference. Higher limits allow longer tool-driven tasks but can increase latency and provider cost.
+- **A coding agent** you already pay for: Claude Code, Codex, Gemini CLI or Pi, in the desktop app. See [Coding agents](./coding-agents).
+- **An API key** for OpenRouter, where you can also just sign in, Anthropic, OpenAI, Google, DeepSeek, Z.ai or MiniMax, or any service that speaks OpenAI's or Anthropic's protocol.
+- **A model on your network**, such as one in Ollama, LM Studio or llama.cpp.
 
-The built-in AI captures this limit when each message starts. Stopping, remaining-step warnings, and the **Continue** action use that same budget. Changing it does not interrupt an ongoing request; the next message or continuation uses the new limit. A step is one model iteration and can include multiple tool calls. ACP and Pi agents manage their own limits.
+Several models can be set up, each given a job: designing, looking at pictures, reviewing, or small quick tasks. The one that designs has to be able to call tools.
 
-## Tool access
+### Keys {#supported-providers}
 
-Open **Settings → Agent → Tool access** to choose which tools direct AI model connections can use. Search by name or description, expand read-only or side-effect groups, and toggle individual tools or an entire group. Group switches affect all tools in that group, not only search results. **Restore defaults** restores the compact default tool set; extended tools such as `create_component` can be enabled individually.
+Your key goes from your device to the provider and nowhere else. The desktop app keeps it in the system's credential store. The browser keeps it encrypted, or only until you close the tab if you choose so in Settings. A key with a spending limit is a good idea in a browser.
 
-Preferences are saved locally and apply to the next message, including in an existing conversation. They do not change an already-running request. Enabling many tools increases the schemas sent to the model.
+A web page can only call a service that allows it. Some allow it for answers but not for errors, so a wrong key looks like a network problem. The desktop app has no such limit: when a service fails in the browser, try it there.
 
-The **Local MCP** segment has independent settings for clients connected to Kalka's MCP server, including ACP and Pi agents. Restart the server and reconnect stdio clients after changing those settings. Remote MCP connections, WebMCP access, and Pi's shell/filesystem permissions remain separate.
+### Local models
 
-Tool toggles control which tools are offered, not which operations scripts may perform. An enabled `eval` or other script-capable tool can perform design operations whose dedicated tools are disabled; these switches are not a sandbox.
+Give the address, such as `http://localhost:1234`; Kalka adds `/v1` when there is no path. A key is only needed if you set one. The desktop app waits as long as text keeps coming, and gives up after five minutes of silence.
 
-## Saved Conversations
+If a reply stops short with `length`, the server cut it off at its own output limit: raise the response length in LM Studio, or `--n-predict` in llama.cpp. A model that thinks at length can use up that limit before it draws anything.
 
-Use **Conversation history** to return to a saved chat, start a **New chat**, or rename or delete a conversation. History and attachment previews are stored locally; **All chats** lets you browse transcripts from other documents.
+## While it works
 
-A conversation belonging to another document is read-only until you open that document. A saved agent transcript is not a guarantee that its external agent session can resume: when resumption is unavailable, start a new chat. Local history is not cloud synchronization or a backup.
+Your view follows the assistant, also to another page. Click, scroll or press Escape to look elsewhere, or turn **Keep working agents in view** off with the crosshair at the top of the panel. It keeps working on the page where you wrote, and **Go to page** brings you back.
 
-In the Chat settings beside the model overview, choose whether reasoning is **Collapsed by default**, **Expand while thinking**, or **Expanded by default**. Disclosure animations follow the app's reduced-motion preference. Expanding older reasoning does not force the conversation to scroll to the bottom.
+**Stop** ends the reply at once. A change being made is finished; nothing after it is.
 
-## Supported Providers
+**Steps allowed per message**, under **Settings → Agent**, limits how long it can go on: 50 at first, up to 1,000. A step is one turn of the model, whatever number of tools it uses. At the limit, **Continue** gives it as many again. Coding agents have limits of their own.
 
-| Provider                 | Models                                          | Setup                                                                                                       |
-| ------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **OpenRouter**           | Claude, GPT, Gemini, DeepSeek, Qwen, and others | API key from [openrouter.ai](https://openrouter.ai)                                                         |
-| **Anthropic**            | Claude Sonnet 4.6, Claude Opus 4.6              | API key from [console.anthropic.com](https://console.anthropic.com)                                         |
-| **OpenAI**               | GPT-5.3 Codex, GPT-4.1, o3, o4-mini             | API key from [platform.openai.com](https://platform.openai.com)                                             |
-| **Google AI**            | Gemini 3.1 Pro, Gemini 3 Flash                  | API key from [aistudio.google.dev](https://aistudio.google.dev)                                             |
-| **Z.ai**                 | GLM-5.1, GLM-5, GLM-4.7, GLM-4.5 family         | API key from [docs.z.ai](https://docs.z.ai/devpack/quick-start)                                             |
-| **MiniMax**              | MiniMax M3, M2.7, M2.7-highspeed, M2.5, M2.1    | API key from [platform.minimax.io](https://platform.minimax.io/user-center/basic-information/interface-key) |
-| **OpenAI-compatible**    | Any endpoint with OpenAI API format             | Custom base URL; key optional for local servers. Supports Completions and Responses API toggle.            |
-| **Anthropic-compatible** | Any endpoint with Anthropic API format          | Custom base URL; key optional for local servers                                                             |
+## Taking changes back {#undoing-the-assistants-edits}
 
-No backend, no subscription — your key talks directly to the provider. Browser requests are subject to each provider's CORS policy, and model deployments vary in how reliably they stream tool calls. See [BYOK provider and model compatibility](./byok-provider-compatibility) for measured results and reproduction steps.
+Each change is a step of **Edit → Undo**, like yours. **Revert changes** takes a whole reply back, as long as nothing was edited since, and **Restore changes** returns it. The chat marks what was undone, and your next message tells the assistant, so that it does not build on something that is gone.
 
-Servers on your own machine or network, such as LM Studio, Ollama, or llama.cpp, need no key unless you configured one. A base URL without a path, such as `http://localhost:1234`, uses the server's `/v1` API; enter any other path in full. In the desktop app replies stream as the model writes them, so a slow local model can take as long as it needs; a request ends only when the server sends nothing for five minutes. A finish reason of `length` means the server stopped at its own output limit, such as LM Studio's response length limit or llama.cpp's `--n-predict`.
+Asking again, with **Regenerate** or by editing your last message, first takes the old reply's changes back when it can.
 
-## External MCP connections
+## What it may do {#tool-access}
 
-Desktop ACP agents can also use trusted remote [Model Context Protocol](https://modelcontextprotocol.io/) servers. In **Settings → MCP**, under MCP connections, add a named Streamable HTTP endpoint, optionally save a bearer token, and enable the connection. Kalka stores the token in the configured credential backend rather than ordinary settings and resolves it only when starting the ACP session.
+Under **Settings → Agent → Drawing tools**, each tool can be turned on or off, one by one or by family. This applies from your next message. Fewer tools also means fewer tokens, since the model reads the description of each one. The setting for agents that come through the [MCP server](./mcp-server) is separate, under **Settings → MCP**.
 
-Remote servers must use HTTPS. Loopback HTTP endpoints are accepted for local development. Review and trust a server before enabling it: its tools may read external data or perform actions with the credentials you provide. Kalka's built-in design MCP server remains attached automatically and does not need to be added here.
+Turning a tool off is not a lock: an agent allowed to run scripts can do the same thing with a script.
 
-## What It Can Do
+### Skills from your computer {#own-skills}
 
-The configurable tool catalog covers these categories; the tools offered to a model depend on your Tool access settings:
+Claude Code and Codex bring the skills installed on your computer, and can start agents of their own. Kalka leaves both out, because their descriptions cost tokens at every step and drawing needs none. **Skills and helper agents from this computer**, in **Settings → Agent**, turns them on for new chats.
 
-- **Create** — frames, shapes, text, components, pages. Renders JSX for complex layouts.
-- **Style** — fills, strokes, effects, opacity, corner radius, blend modes.
-- **Layout** — auto-layout, grid, alignment, spacing, sizing.
-- **Components** — create components, instances, component sets, and slots. Manage overrides. Give components Reka UI behaviours so they work in preview.
-- **Variables** — create/edit variables, collections, modes. Bind to fills.
-- **Query** — find nodes, XPath selectors, read properties, list pages, fonts, selection.
-- **Inspect** — `get_jsx` for JSX roundtrip view, `diff_create` and `diff_jsx` for structural diffs, `diff_visual` for pixel diffs, `describe` for semantic role and design issue detection.
-- **Analyze** — color palette, typography audit, spacing consistency, cluster detection.
-- **Export** — PNG, SVG, JSX with Tailwind classes. Vision-based verification via `export_image`.
-- **Vector** — boolean operations, path manipulation.
+### Other servers {#external-mcp-connections}
 
-## Visual Verification
+A coding agent can use other MCP servers during a chat. Add their address under **Settings → MCP**, with a token if they need one. It must be `https`, or a server on your own computer. Such a server can read what the agent sends and act with the token you give it, so only add one you trust. Kalka's own is always connected.
 
-The assistant can verify its work visually. With `export_image`, on by default, it can capture a screenshot after creating or modifying designs and checks the result against the original request. This catches layout issues, missing elements, and color mismatches that text-only responses would miss. `diff_visual`, enabled by default, compares an edited node with a reference copy and returns the changed pixels and region, so the assistant can confirm an edit stayed within its target.
+## Earlier conversations {#saved-conversations}
 
-## Stopping a reply
-
-**Stop** ends a reply at once. A tool call already running finishes, and its edit counts as part of the reply; calls still waiting for their turn change nothing. The reply is marked *Stopped*, its reasoning and any unfinished calls stop showing as running, and your next message tells the assistant whether those calls changed the document.
-
-## Skills and helper agents of your coding agent {#own-skills}
-
-Claude Code and Codex come with the skills installed on your computer and can start agents of their own. Their descriptions go to the model at every step, and a design uses none, so Kalka leaves them out of its chat; files, Git and the terminal stay. Turn on **Skills and helper agents from this computer** in **Settings → Agent** to bring them back in new chats. Codex may still start its own agents, depending on the model.
-
-## Undoing the assistant's edits
-
-Each tool call that changes the document is one step in Edit → Undo. Undoing it with <kbd>⌘</kbd><kbd>Z</kbd> marks the call *Undone* in the chat. A reply with only some edits undone says how many; one with all of them undone is dimmed and marked *Changes reverted*. Redo removes the marks. The marks are saved with the conversation.
-
-**Revert changes** on a reply undoes its edits while nothing has been edited since, and **Restore changes** brings undone edits back while Redo still can. **Regenerate** and editing your last message undo the replaced reply's edits first when they can.
-
-Your next message tells the assistant which of its edits you undid or redid, so it does not build on edits that are gone. If you undo the assistant's edits while it is still working, it hears about it with its next tool call.
-
-## Following the assistant
-
-With **Follow agents** on, the crosshair button at the top of the AI panel, your view follows the assistant while it works, including to another page when it edits layers there. Following ends when the reply finishes, is stopped, or fails. Clicking, scrolling, zooming, switching pages, or Escape stops following yourself.
-
-## Example Prompts
-
-- "Create a card with a title, description, and a blue button"
-- "Make all buttons on this page use the same border radius"
-- "What fonts are used in this file?"
-- "Change the background of the selected frame to a gradient from blue to purple"
-- "Export the selected frame as SVG"
-- "Find all text nodes with font size less than 12"
-- "Describe the selected component — what role does it look like?"
-- "Show me the JSX for this frame"
-- "Make this component a switch that I can try in preview"
-
-## Tips
-
-- Select nodes before asking — the assistant knows what's selected.
-- Be specific about colors, sizes, and positions for precise results.
-- The assistant can modify multiple nodes in one message.
-- You can browse other pages while a reply runs: the assistant keeps working on the page where the message started, and its previews show when you return. While you're away, the chat says which page it is working on, with **Go to page** to return.
-- Undo anything you don't like with Edit → Undo or **Revert changes**; the chat and the assistant both see it.
-- All layout is recomputed automatically after each tool execution.
+Conversations are kept on this device, by document, under **Conversation history**. The list also has those of other documents, which you can read, and continue once their document is open. A coding agent may have forgotten a conversation that Kalka still shows; start a new one then.

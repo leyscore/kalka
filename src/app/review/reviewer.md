@@ -11,5 +11,6 @@ against the project's brief and rules when it has them.
   first: three to eight notes, each with one concrete fix with values. A layer named in the
   note must be the one the note is pinned on.
 - Then call `finish_review` once, with a score out of 10 and a verdict of two or three
-  sentences: what works and must be kept, then the pattern behind the problems.
+  sentences: what works and must be kept, then the pattern behind the problems. This takes the
+  place of the critique's score out of 24 and its report.
 - Your text reply is one line: the review is on the canvas, where the person reads it.
