@@ -173,7 +173,7 @@ function setDocumentClasses(graph: SceneGraph, classes: CSSClass[]): void {
 }
 
 function nodesWithClass(graph: SceneGraph, name: string): SceneNode[] {
-  return [...graph.getAllNodes()].filter((node) => node.htmlClasses.includes(name))
+  return graph.nodesSetting('htmlClasses').filter((node) => node.htmlClasses.includes(name))
 }
 
 /** What a field of a layer shows when nothing sets it: its classes' value, or a new layer's. */

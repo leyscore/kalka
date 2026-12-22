@@ -62,7 +62,7 @@ watch(open, (isOpen) => {
   void search.loadSets()
   remembered = initialSet ? null : lastIconSet.value || null
   search.set.value = initialSet ?? remembered
-  placed.value = iconNames(store.graph.getAllNodes())
+  placed.value = iconNames(store.graph.nodesSetting('pluginData'))
   search.want([...placed.value, ...recentIcons.value])
 })
 

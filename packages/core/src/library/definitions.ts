@@ -6,18 +6,18 @@ const addressOf = (identity: LibraryAssetIdentity): string =>
   [identity.libraryId, identity.revisionId, identity.assetKey].join('\u0000')
 
 /**
- * The library components a document holds, by library, revision and asset. One pass over the
+ * The library components a document holds, by library, revision and asset. One search of the
  * document answers every lookup; components added afterwards are not in it.
  */
 export class LibraryDefinitions {
   readonly #byAddress = new Map<string, SceneNode>()
 
   constructor(graph: SceneGraph) {
-    graph.forEachNode((node) => {
-      if (!node.librarySource) return
+    for (const node of graph.nodesSetting('librarySource')) {
+      if (!node.librarySource) continue
       const address = addressOf(node.librarySource.identity)
       if (!this.#byAddress.has(address)) this.#byAddress.set(address, node)
-    })
+    }
   }
 
   find(identity: LibraryAssetIdentity): SceneNode | undefined {

@@ -114,8 +114,8 @@ export function planOutdatedLibraryInstances(
   }
 
   const updates: LibraryInstanceUpdate[] = []
-  graph.forEachNode(({ id, type, componentId }) => {
-    if (type !== 'INSTANCE' || !componentId || (instanceIds && !instanceIds.has(id))) return
+  for (const { id, componentId } of graph.nodesOfType('INSTANCE')) {
+    if (!componentId || (instanceIds && !instanceIds.has(id))) continue
     let move = moves.get(componentId)
     if (move === undefined) {
       const component = graph.getNode(componentId)
@@ -123,6 +123,6 @@ export function planOutdatedLibraryInstances(
       moves.set(componentId, move)
     }
     if (move) updates.push({ instanceId: id, ...move })
-  })
+  }
   return updates
 }

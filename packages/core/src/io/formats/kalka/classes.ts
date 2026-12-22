@@ -42,7 +42,7 @@ export function readClassRules(text: string | undefined): ClassRule[] {
 }
 
 function usedKind(graph: SceneGraph, name: string): CSSClassKind {
-  const user = [...graph.getAllNodes()].find((node) => node.htmlClasses.includes(name))
+  const user = graph.nodesSetting('htmlClasses').find((node) => node.htmlClasses.includes(name))
   return user ? cssClassKind(user) : 'box'
 }
 

@@ -1,65 +1,33 @@
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 
-import type { getNodeContext } from './helpers'
-import { helperCall, type JSXProp, type JSXValue } from './value'
+import type { ExportSource } from './source'
+import { flag, unless, type JSXProp, type JSXValue } from './value'
 
-/** Constraints apply where a parent does not lay its children out. */
-function hasConstraints(node: SceneNode, ctx: ReturnType<typeof getNodeContext>): boolean {
-  return !ctx.parentIsAutoLayout || node.layoutPositioning === 'ABSOLUTE'
+/** How a layer follows its parent's edges, where no layout decides it. */
+export function constraintProps(layer: SceneNode): JSXProp[] {
+  const horizontal = unless('min', layer.horizontalConstraint.toLowerCase())
+  const vertical = unless('min', layer.verticalConstraint.toLowerCase())
+  return horizontal || vertical ? [['constraints', { horizontal, vertical }]] : []
 }
 
-function collectConstraintProps(
-  node: SceneNode,
-  ctx: ReturnType<typeof getNodeContext>,
-  props: JSXProp[]
-): void {
-  if (!hasConstraints(node, ctx)) return
-  const horizontal = node.horizontalConstraint === 'MIN' ? undefined : node.horizontalConstraint
-  const vertical = node.verticalConstraint === 'MIN' ? undefined : node.verticalConstraint
-  if (!horizontal && !vertical) return
-  props.push([
-    'constraints',
-    { horizontal: horizontal?.toLowerCase(), vertical: vertical?.toLowerCase() }
-  ])
+/** The variables a layer's fields follow, by field in alphabetical order. */
+function bindings(source: ExportSource, layer: SceneNode): JSXValue | undefined {
+  const fields = Object.keys(layer.boundVariables).toSorted((a, b) => a.localeCompare(b))
+  if (fields.length === 0) return undefined
+  return Object.fromEntries(
+    fields.map((field) => [field, source.variable(layer.boundVariables[field])])
+  )
 }
 
-function collectSizeLimitProps(node: SceneNode, props: JSXProp[]): void {
-  if (node.minWidth != null) props.push(['minW', node.minWidth])
-  if (node.maxWidth != null) props.push(['maxW', node.maxWidth])
-  if (node.minHeight != null) props.push(['minH', node.minHeight])
-  if (node.maxHeight != null) props.push(['maxH', node.maxHeight])
-}
-
-/**
- * Variables are named when the name is unique in the document, which is how `designVar`
- * resolves them, and referenced by ID otherwise.
- */
-function variableRef(graph: SceneGraph, variableId: string): JSXValue {
-  const variable = graph.variables.get(variableId)
-  if (!variable) return variableId
-  const sameName = [...graph.variables.values()].filter((v) => v.name === variable.name)
-  return sameName.length === 1 ? helperCall('designVar', variable.name) : variableId
-}
-
-function collectBindingProps(node: SceneNode, graph: SceneGraph, props: JSXProp[]): void {
-  const bindings = Object.entries(node.boundVariables).toSorted(([a], [b]) => a.localeCompare(b))
-  if (bindings.length === 0) return
-  props.push([
-    'bind',
-    Object.fromEntries(bindings.map(([field, id]) => [field, variableRef(graph, id)]))
-  ])
-}
-
-export function collectStateProps(
-  node: SceneNode,
-  ctx: ReturnType<typeof getNodeContext>,
-  graph: SceneGraph,
-  props: JSXProp[]
-): void {
-  collectConstraintProps(node, ctx, props)
-  collectSizeLimitProps(node, props)
-  if (node.isMask) props.push(['mask', node.maskType.toLowerCase()])
-  if (!node.visible) props.push(['visible', false])
-  if (node.locked) props.push(['locked', true])
-  collectBindingProps(node, graph, props)
+export function stateProps(source: ExportSource, layer: SceneNode): JSXProp[] {
+  return [
+    ['minW', layer.minWidth ?? undefined],
+    ['maxW', layer.maxWidth ?? undefined],
+    ['minH', layer.minHeight ?? undefined],
+    ['maxH', layer.maxHeight ?? undefined],
+    ['mask', layer.isMask ? layer.maskType.toLowerCase() : undefined],
+    ['visible', layer.visible ? undefined : false],
+    ['locked', flag(layer.locked)],
+    ['bind', bindings(source, layer)]
+  ]
 }

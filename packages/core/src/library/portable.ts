@@ -58,17 +58,10 @@ export function deserializeLibraryRevision({
 }: SerializedComponentLibraryRevision): ComponentLibraryRevision {
   const graph = new SceneGraph()
   const nodes = new Map<string, SceneNode>()
-  const instances = new Map<string, Set<string>>()
-  for (const [id, layer] of stored.nodes) {
-    nodes.set(id, readLayer(layer))
-    if (!layer.componentId) continue
-    const users = instances.get(layer.componentId)
-    if (users) users.add(layer.id)
-    else instances.set(layer.componentId, new Set([layer.id]))
-  }
+  for (const [id, layer] of stored.nodes) nodes.set(id, readLayer(layer))
   graph.replaceNodes(nodes)
+  graph.indexInstances()
   graph.rootId = stored.rootId
-  graph.instanceIndex = instances
   graph.documentColorSpace = stored.documentColorSpace
   graph.activeMode = new Map(stored.activeMode)
   graph.images = new Map(copyEntries(stored.images))

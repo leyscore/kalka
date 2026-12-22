@@ -63,6 +63,9 @@ export function useIconSet() {
   }
   useEditorEvent('graph:replaced', refresh)
   useEditorEvent('node:created', (node) => refreshIf(isIcon(node)))
+  useEditorEvent('nodes:loaded', (ids) =>
+    refreshIf(editor.graph.readNodeFields(ids, ['pluginData']).some(isIcon))
+  )
   useEditorEvent('node:deleted', (id) => refreshIf(found.has(id) || !!page?.ids.has(id)))
   useEditorEvent('node:updated', (_id, changes, previous) =>
     refreshIf(
@@ -128,7 +131,7 @@ function isIconData(entries: SceneNode['pluginData'] | undefined): boolean {
 }
 
 /** Whether the node is an icon, checking for its entry before reading it, which is far cheaper. */
-function isIcon(node: SceneNode): boolean {
+function isIcon(node: Pick<SceneNode, 'pluginData'>): boolean {
   return isIconData(node.pluginData) && !!readIcon(node)
 }
 

@@ -44,10 +44,11 @@ export function resolveComponentPropertyValue(graph: SceneGraph, value: string):
     const componentId = direct.childIds.find((id) => graph.getNode(id)?.type === 'COMPONENT')
     return componentId ? (graph.getNode(componentId) ?? null) : null
   }
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.nodesOfType('COMPONENT')) {
     if (
-      node.type === 'COMPONENT' &&
-      (node.componentKey === value || node.sourceLibraryKey === value || node.source.id === value)
+      node.componentKey === value ||
+      node.sourceLibraryKey === value ||
+      node.source.id === value
     ) {
       return node
     }
@@ -187,9 +188,7 @@ function componentSubtree(graph: SceneGraph, componentId: string): SceneNode[] {
 }
 
 function componentInstances(graph: SceneGraph, componentId: string): SceneNode[] {
-  return [...graph.getAllNodes()].filter(
-    (node) => node.type === 'INSTANCE' && node.componentId === componentId
-  )
+  return graph.nodesOfType('INSTANCE').filter((node) => node.componentId === componentId)
 }
 
 function removePropertyFromNode(graph: SceneGraph, node: SceneNode, propertyId: string): void {

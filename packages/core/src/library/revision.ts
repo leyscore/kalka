@@ -30,9 +30,11 @@ export function extractLibrarySnapshot(
   source: SceneGraph,
   assetNodeIds?: string[]
 ): PortableLibrarySnapshot {
+  const candidates = assetNodeIds
+    ? assetNodeIds.map((id) => source.getNode(id))
+    : source.nodesOfType('COMPONENT', 'COMPONENT_SET')
   const roots: SceneNode[] = []
-  for (const id of assetNodeIds ?? source.nodeIds()) {
-    const node = source.getNode(id)
+  for (const node of candidates) {
     if (!isAssetRoot(node) || !node.parentId) continue
     if (!isVariant(source, node) && !isHiddenFromPublishing(node)) roots.push(node)
   }

@@ -52,12 +52,11 @@ export function isVariant(graph: SceneGraph, node: SceneNode): boolean {
 
 /** The document's own components and sets that show in a library, in layer order. */
 export function publishableLibraryRoots(graph: SceneGraph): LibraryAssetRoot[] {
-  const roots: LibraryAssetRoot[] = []
-  graph.forEachNode((node) => {
-    if (!isAssetRoot(node) || node.librarySource?.readOnly) return
-    if (!isHiddenFromPublishing(node) && !isVariant(graph, node)) roots.push(node)
-  })
-  return roots
+  return graph
+    .nodesOfType('COMPONENT', 'COMPONENT_SET')
+    .filter(isAssetRoot)
+    .filter((node) => !node.librarySource?.readOnly)
+    .filter((node) => !isHiddenFromPublishing(node) && !isVariant(graph, node))
 }
 
 export interface AssetKeyAssignment {
@@ -86,9 +85,8 @@ export function ensureLibraryAssetKeys(
 ): AssetKeyAssignment[] {
   const chosen = assetNodeIds && new Set(assetNodeIds)
   const taken = new Set<string>()
-  graph.forEachNode(({ componentKey }) => {
+  for (const { componentKey } of graph.nodesSetting('componentKey'))
     if (componentKey && isValidLibraryAssetKey(componentKey)) taken.add(componentKey)
-  })
 
   const freeKey = (name: string) => {
     const wanted = keyFromName(name)
@@ -113,13 +111,12 @@ export function ensureLibraryAssetKeys(
 export function duplicateLibraryAssetKeys(graph: SceneGraph): Map<string, string[]> {
   const holders = new Map<string, string[]>()
   const repeated = new Map<string, string[]>()
-  graph.forEachNode((node) => {
-    const key = isAssetRoot(node) && node.componentKey
-    if (!key) return
+  for (const { id, componentKey: key } of graph.nodesOfType('COMPONENT', 'COMPONENT_SET')) {
+    if (!key) continue
     const ids = holders.get(key) ?? []
-    ids.push(node.id)
+    ids.push(id)
     holders.set(key, ids)
     if (ids.length > 1) repeated.set(key, ids)
-  })
+  }
   return repeated
 }

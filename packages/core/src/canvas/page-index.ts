@@ -59,6 +59,7 @@ export class PageIndex<T> {
     const structure = () => change({ kind: 'structure' })
     this.unsubscribe = graph.onNodeEvents({
       created: (node) => change({ kind: 'structure', created: node }),
+      loaded: structure,
       deleted: structure,
       reparented: structure,
       reordered: structure,

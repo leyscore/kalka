@@ -108,9 +108,10 @@ export function openReaderSession(
     },
     /**
      * Loads the rest of a page, or with `step` only its next few artboards. `onProgress` is
-     * called as the load advances, as `loadPage` calls it.
+     * called as the load advances, as `loadPage` calls it. With `packs` the delta suits a graph
+     * that packs its nodes.
      */
-    populate(pageId: string, onProgress?: () => void, step = false) {
+    populate(pageId: string, onProgress?: () => void, step = false, packs = false) {
       const sourceId = sourceByGraph.get(pageId)
       if (!sourceId) throw new Error(`Unknown graph page ${pageId}`)
       const prepared = ahead
@@ -127,7 +128,7 @@ export function openReaderSession(
           checkpoint: session.checkpoint(),
           populated,
           pageComplete: session.loadedPageIds.has(sourceId),
-          delta: buildFigPopulationDelta(session.graph, journal, loadedGraphIds())
+          delta: buildFigPopulationDelta(session.graph, journal, loadedGraphIds(), packs)
         }
       } finally {
         journal.stop()
