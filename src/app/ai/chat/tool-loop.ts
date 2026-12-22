@@ -22,8 +22,7 @@ import { createAITools, currentRun, endRun, LEAD_LANE, recordStep, startRun } fr
 import { enabledAIToolDefinitions } from '@/app/ai/tools/catalog'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import type { Run } from '@/app/ai/tools/run'
-import { recordModelStepCompleted } from '@/app/diagnostics/events'
-import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
+import { recordModelStepCompleted, type AIDiagnosticContext } from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
 import { EXTERNAL_MCP_TOOL_PREFIX, externalMCPTools } from '@/app/integrations/mcp/client'
 

@@ -1,22 +1,23 @@
+type Settle<T> = Parameters<ConstructorParameters<typeof Promise<T>>[0]>
+
+/** A promise settled from outside: `resolve` and `reject` belong to whoever holds it. */
 export interface Deferred<T> {
   readonly promise: Promise<T>
-  readonly resolve: (value: T | PromiseLike<T>) => void
-  readonly reject: (reason?: unknown) => void
+  readonly resolve: Settle<T>[0]
+  readonly reject: Settle<T>[1]
 }
 
 /**
- * A promise whose settlement is owned by the caller.
- *
- * Equivalent to `Promise.withResolvers()`, which is newer than the supported
- * browser baseline (`@/app/shell/support/baseline`) and therefore outside the
- * ES2023 lib; `es-toolkit` offers no counterpart.
+ * What `Promise.withResolvers()` makes, for the browsers we support that lack it
+ * (`@/app/shell/support/baseline`).
  */
 export function createDeferred<T>(): Deferred<T> {
-  let resolve: Deferred<T>['resolve'] = () => undefined
-  let reject: Deferred<T>['reject'] = () => undefined
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
+  const settle: { with?: Settle<T> } = {}
+  const promise = new Promise<T>((...functions) => {
+    settle.with = functions
   })
+  // A promise calls its executor before the constructor returns.
+  if (!settle.with) throw new Error('The promise did not start')
+  const [resolve, reject] = settle.with
   return { promise, resolve, reject }
 }

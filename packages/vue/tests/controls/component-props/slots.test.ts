@@ -1,15 +1,16 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { SceneGraph, instanceSlotFrames } from '@kalka/scene-graph'
-import type { ComponentPropertyDefinition } from '@kalka/scene-graph'
+import { instanceSlotFrames, type ComponentPropertyDefinition } from '@kalka/scene-graph'
 import { slotInstanceOptions, slotLimits } from '@kalka/vue'
 
-function card() {
-  const graph = new SceneGraph()
-  const pageId = graph.getPages()[0].id
-  const item = graph.createNode('COMPONENT', pageId, { name: 'Item', componentKey: 'item-key' })
-  const other = graph.createNode('COMPONENT', pageId, { name: 'Avatar' })
-  const definition: ComponentPropertyDefinition = {
+import { componentLibrary } from './library'
+
+/** A card with one slot, for one or two of the library's list items. */
+function cardWithSlot() {
+  const library = componentLibrary()
+  const item = library.component('Item', { componentKey: 'item-key' })
+  library.component('Avatar')
+  const slot: ComponentPropertyDefinition = {
     id: 'card:body',
     name: 'Body',
     type: 'SLOT',
@@ -23,52 +24,43 @@ function card() {
       stretchChildOnInsert: false
     }
   }
-  const component = graph.createNode('COMPONENT', pageId, {
-    name: 'Card',
-    componentPropertyDefinitions: [definition]
-  })
-  const body = graph.createNode('FRAME', component.id, {
-    name: 'Body',
-    componentPropertyReferences: [{ propertyId: definition.id, field: 'SLOT_CONTENT' }]
-  })
-  graph.createNode('TEXT', body.id, { name: 'Default' })
-  return { graph, item, other, definition, component }
+  const card = library.component('Card', { componentPropertyDefinitions: [slot] })
+  const references = [{ propertyId: slot.id, field: 'SLOT_CONTENT' as const }]
+  const body = library.frame('Body', { componentPropertyReferences: references }, card.id)
+  return { ...library, item, slot, card, body }
 }
 
-describe('slot property model', () => {
-  test('finds the instance frame that holds a slot', () => {
-    const { graph, component } = card()
-    const instance = graph.createInstance(component.id, graph.getPages()[0].id)
-    if (!instance) throw new Error('No instance')
-    expect(instanceSlotFrames(graph, instance).map((frame) => frame.name)).toEqual(['Body'])
+test('an instance of the card has the frame of its slot', () => {
+  const { graph, use, card } = cardWithSlot()
+  const [frame, another] = instanceSlotFrames(graph, use(card))
+  expect(frame?.name).toBe('Body')
+  expect(another).toBeUndefined()
+})
+
+test('the limits tell which hold, and which layers are not preferred', () => {
+  const { graph, use, text, item, slot, body } = cardWithSlot()
+  const note = text('Note', {}, body.id)
+  use(item, body.id)
+  const check = () => slotLimits(graph, slot, graph.getChildren(body.id))
+  expect(check()).toEqual({
+    limits: [
+      { kind: 'minimum', count: 1, met: true },
+      { kind: 'maximum', count: 2, met: true },
+      { kind: 'preferred', met: false, offending: 1 }
+    ],
+    offendingIds: [note.id]
   })
 
-  test('measures limits against the content and names offending layers', () => {
-    const { graph, item, definition, component } = card()
-    const body = graph.getChildren(component.id)[0]
-    const preferred = graph.createInstance(item.id, body.id)
-    if (!preferred) throw new Error('No instance')
-    const content = graph.getChildren(body.id)
-    const [text] = content
-    expect(slotLimits(graph, definition, content)).toEqual({
-      limits: [
-        { kind: 'minimum', count: 1, met: true },
-        { kind: 'maximum', count: 2, met: true },
-        { kind: 'preferred', met: false, offending: 1 }
-      ],
-      offendingIds: [text.id]
-    })
-    expect(slotLimits(graph, definition, []).limits[0]).toMatchObject({ met: false })
-  })
+  graph.deleteNode(note.id)
+  use(item, body.id)
+  use(item, body.id)
+  expect(check().limits.map(({ met }) => met)).toEqual([true, false, true])
+  expect(slotLimits(graph, slot, []).limits[0]).toMatchObject({ kind: 'minimum', met: false })
+})
 
-  test('lists components with preferred ones first', () => {
-    const { graph, definition } = card()
-    expect(
-      slotInstanceOptions(graph, definition).map(({ name, preferred }) => [name, preferred])
-    ).toEqual([
-      ['Item', true],
-      ['Avatar', false],
-      ['Card', false]
-    ])
-  })
+test('the picker offers preferred components before the others', () => {
+  const { graph, slot } = cardWithSlot()
+  const offered = slotInstanceOptions(graph, slot)
+  expect(offered.map(({ name }) => name)).toEqual(['Item', 'Avatar', 'Card'])
+  expect(offered.filter(({ preferred }) => preferred).map(({ name }) => name)).toEqual(['Item'])
 })

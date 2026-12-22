@@ -18,8 +18,32 @@
 
 ### Fixed
 
+- A file opened on the first launch loads behind the welcome, instead of its loading screen covering part of it.
+- A padded frame whose HTML asks for `box-sizing: content-box` keeps its size. It grew by its padding each time the canvas drew it.
+- A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
+- A PNG or JPG exported at 2x or more in the desktop app always fills the image, instead of sometimes coming out small in the corner of an empty one.
+- Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
+- A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
+- A frame set left to right inside a right-to-left one is laid out left to right.
+- Importing HTML without a browser, as the CLI and the MCP server do, reads a `gap` written for rows and columns at once.
+- Saving a page with thousands of layers directly on it takes under a second instead of eight.
+- A stroke's weight, alignment and dashes, and Clip content, changed inside an instance are kept in .fig files instead of going back to the component's.
+- Save works on a document opened from a link in the browser: it downloads a copy, where it did nothing before, and recovery keeps your edits until then.
+- Cancelling the browser's Save dialog no longer opens a second box that asks for a name.
+- Opening a Kalka folder while it is being saved waits for the save, and a folder whose name ends in `.kalka` saves.
+- An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and two saves of a Kalka folder no longer mix.
+- A menu taller than the window, such as Object on a laptop, scrolls to its last items instead of running off the screen.
+- Publishing a library again right after publishing it remembers which library it is and shows only what changed since, instead of offering everything as new under an ID you could change.
+- A rotated line opened from a `.fig` file sits where Figma has it, instead of half its length away.
+- A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
+- A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
+- Detaching an instance keeps the instances inside it linked to their own components, and detaching one inside another detaches both, as in Figma, instead of showing it twice.
+- Move to page leaves the layers of an instance in place instead of taking them out of it.
+- Dragging a component into another one it uses, in the layers panel, leaves it where it is instead of breaking the updates of instances. Sections stay out of frames there too.
+- Undo pressed while a menu is open no longer takes back, without a word, what was typed in a field left earlier, such as a variable's new name.
 - Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
 - Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
+- Undoing Flatten or Outline stroke puts every layer back in its place in the stack, also when other layers sat between them.
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
 - An instance follows its component again once detaching it is undone.
 - Closing a large file soon after opening it frees its memory at once instead of minutes later.
@@ -35,11 +59,12 @@
 - Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
 - Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
 - Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
-- A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
-- A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
+- An SVG whose clip or copies refer to themselves imports instead of failing or drawing shapes twice, and one that asks for a billion copies no longer freezes Kalka.
+- Importing an SVG keeps a gradient that takes its colors from another one, instead of turning it black, and no longer draws the hidden shapes of its patterns, markers and symbols, or the text of a clip.
 - Turned lines and shapes placed freely in an auto layout stay where they are: they slid by a fraction of a pixel each time the canvas drew them, several pixels after a few zooms.
 - Converting a document to another color space keeps the opacity of its fills and strokes, and converts gradients on part of a text too.
 - Arrow keys pressed right after selecting another layer move it in a step that Undo takes back.
+- When Kalka stops loading in the browser, as when one of its files never arrives, the opening screen says so after about 12 seconds and offers to reload, instead of staying blue without a word.
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
 - HTML an agent writes keeps the colors its `:root` variables name, its page background and its SVG symbols: buttons, footers and drawings no longer turn blank or black once the page is written. `@media` rules and viewport units read the width of the screen being written, instead of the editor window.
@@ -52,6 +77,7 @@
 - SVG exports keep all of a text styled in places: the characters outside its styled parts are no longer lost, and no space appears where two styles meet.
 - Agents keep their MCP server when two Kalka apps are open and the one that started it is closed: the other starts its own within a few seconds, instead of showing Stopped until it is restarted.
 - Importing design tokens reads Tokens Studio themes kept in their own `$themes.json`, with the token sets in files beside it.
+- Undoing a move out of a frame, or a section taking in the layers under it, puts each layer back at its place among the others, instead of in front of them all.
 - A document whose component was deleted saves as a `.fig` file again, and its instances keep their layers when the file is opened.
 - In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
 - Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
@@ -63,6 +89,10 @@
 - Text in title case downloads the small letters of its web font too, instead of drawing them in a fallback font.
 - Fields that open to be typed in take the keyboard every time: a link or a document added in the Project panel, and the dialogs for a text link, a theme, Offset path, Simplify and the font catalogue, which gave it to their Close button.
 - When an agent that runs on your computer stops by itself in the middle of a reply, or while it starts, the chat says so, keeps what the agent wrote and offers Retry, instead of staying on Working. A permission question it left open closes with it.
+- In a split view, the active canvas shows its own zoom in its header, instead of the one it had when it was split.
+- In the desktop app, pasting after copying layers brings the layers even when they also read as SVG code, and still works while another app keeps the clipboard busy.
+- Closing one canvas of a split view leaves the sizes of the others around it as you dragged them.
+- A text's line height stays as set in a `.fig` file: Auto no longer becomes a fixed height, and a line of two sizes no longer grows when the file is opened.
 
 ### Performance
 
@@ -99,11 +129,14 @@
 
 ### Changed
 
+- Agents build a new page section by section: the frame with a placeholder per section first, then each section, so the page grows on the canvas instead of appearing at once after a minute. Claude Code, Codex and Gemini in the chat write their HTML in their reply, and the canvas draws it as it streams, as with the built-in agent. A connected agent also starts as the chat opens, so the first message no longer waits about half a minute for it.
+- `batch_update` takes CSS `styles` for each layer, so an agent fixes many layers in one call.
 - A Kalka folder keeps what Kalka does not edit: scripts, styles, links and meta tags, comments, custom elements, templates and SVG drawn by hand, in a page's head or among its layers, are written back as they were, in their place, instead of being dropped when the folder opens. They do not show on the canvas.
 - Saving a Kalka folder leaves alone what did not change: a page whose layers are as the folder had them keeps its file byte for byte, with the comments, spacing and elements written by hand, and so do `styles.css`, the tokens and `project.json`. A file already as saved is not written again, so Git shows only what the save changed. The desktop app and `kalka convert -f folder` into an existing folder both do this.
 
 ### Fixed
 
+- Text set in a system font stack (`-apple-system, BlinkMacSystemFont, …` or `system-ui`) draws in the system font instead of a serif, and no longer reports its faces as unavailable or substituted.
 - A right click on the name above a frame, a section or a component selects it and opens its menu, as a left click selects it, instead of a menu for nothing selected.
 - Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel, and / asks the agent on AZERTY and QWERTZ, where it is typed with Shift. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
 - Number fields, export scales and number variables accept a decimal comma: 12,5 is 12.5.

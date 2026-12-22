@@ -11,19 +11,13 @@ import {
   type PrototypeAction,
   type PrototypeEasing,
   type PrototypeReaction,
-  type PrototypeTransition
+  type PrototypeTransition,
+  type SceneNode
 } from '@kalka/scene-graph'
 import { orderKeyBetween } from '@kalka/scene-graph/order-keys'
 
-import {
-  assertProxyEditable,
-  graph,
-  raw,
-  updateNode,
-  type NodeProxyInternals,
-  type ProxyThis
-} from '#core/figma-api/accessor-utils'
-
+import type { LayerHandle } from './layer'
+import type { MethodTable, PropertyTable } from './property'
 import { variableActionFromFigma, variableActionToFigma } from './prototype-variables'
 
 /**
@@ -282,72 +276,58 @@ export function reactionsFromFigma(value: unknown): PrototypeReaction[] {
 
 const flowSchema = v.array(v.object({ nodeId: v.string(), name: v.string() }))
 
-export function installPrototypeAccessors(prototype: object, internals: NodeProxyInternals): void {
-  Object.defineProperties(prototype, {
-    reactions: {
-      get(this: ProxyThis) {
-        return Object.freeze(reactionsToFigma(raw(this, internals).reactions))
-      },
-      set(this: ProxyThis, value: unknown) {
-        updateNode(this, internals, { reactions: reactionsFromFigma(value) })
-      }
-    },
-    setReactionsAsync: {
-      value(this: ProxyThis, value: unknown): Promise<void> {
-        try {
-          updateNode(this, internals, { reactions: reactionsFromFigma(value) })
-          return Promise.resolve()
-        } catch (error) {
-          return Promise.reject(error instanceof Error ? error : new Error(String(error)))
-        }
-      }
-    },
-    // A page's flows, in order, each by the frame it starts at.
-    flowStartingPoints: {
-      get(this: ProxyThis) {
-        const node = raw(this, internals)
-        if (node.type !== 'CANVAS') return undefined
-        return Object.freeze(
-          flowStartingPoints(graph(this, internals), node.id).map((flow) => ({
-            nodeId: flow.node.id,
-            name: flow.startingPoint.name
-          }))
-        )
-      },
-      set(this: ProxyThis, value: unknown) {
-        const page = raw(this, internals)
-        if (page.type !== 'CANVAS') throw new Error('flowStartingPoints is a page property')
-        const parsed = v.safeParse(flowSchema, value)
-        if (!parsed.success) throw new Error('flowStartingPoints takes { nodeId, name } entries')
-        assertProxyEditable(this, internals)
-        const scene = graph(this, internals)
-        const wanted = new Map(parsed.output.map((flow) => [flow.nodeId, flow.name]))
-        for (const id of wanted.keys())
-          if (scene.getNode(id)?.parentId !== page.id)
-            throw new Error(`A flow starts at a top-level frame of the page; ${id} is not one`)
-        let position: string | null = null
-        const order = new Map<string, string>()
-        for (const id of wanted.keys()) {
-          position = orderKeyBetween(position, null)
-          order.set(id, position)
-        }
-        for (const child of scene.getChildren(page.id)) {
-          const name = wanted.get(child.id)
-          const at = order.get(child.id)
-          if (name === undefined || at === undefined) {
-            if (child.prototypeStartingPoint)
-              scene.updateNode(child.id, { prototypeStartingPoint: null })
-            continue
-          }
-          scene.updateNode(child.id, {
-            prototypeStartingPoint: {
-              name,
-              description: child.prototypeStartingPoint?.description ?? '',
-              position: at
-            }
-          })
-        }
-      }
+type FlowStart = v.InferOutput<typeof flowSchema>[number]
+
+const setReactions = (layer: LayerHandle, value: unknown): void =>
+  layer.change({ reactions: reactionsFromFigma(value) })
+
+/** Makes `flows` the ones that start on a page, in their order; a flow kept keeps its notes. */
+function setFlows({ scene }: LayerHandle, page: SceneNode, flows: readonly FlowStart[]): void {
+  const wanted = new Map(flows.map(({ nodeId, name }) => [nodeId, { name, position: '' }]))
+  let last: string | null = null
+  for (const [id, flow] of wanted) {
+    if (scene.getNode(id)?.parentId !== page.id) {
+      throw new Error(`A flow starts at a top-level frame of the page; ${id} is not one`)
     }
-  })
+    last = flow.position = orderKeyBetween(last, null)
+  }
+  for (const { id, prototypeStartingPoint: current } of scene.getChildren(page.id)) {
+    const flow = wanted.get(id)
+    if (!flow && !current) continue
+    scene.updateNode(id, {
+      prototypeStartingPoint: flow ? { ...flow, description: current?.description ?? '' } : null
+    })
+  }
 }
+
+export const prototypeProperties = {
+  reactions: {
+    get: ({ node }): readonly unknown[] => Object.freeze(reactionsToFigma(node.reactions)),
+    set: setReactions
+  },
+  // A page's flows, in order, each by the frame it starts at.
+  flowStartingPoints: {
+    get({ scene, node }): readonly FlowStart[] | undefined {
+      if (node.type !== 'CANVAS') return undefined
+      return Object.freeze(
+        flowStartingPoints(scene, node.id).map((flow) => ({
+          nodeId: flow.node.id,
+          name: flow.startingPoint.name
+        }))
+      )
+    },
+    set(layer, value: unknown) {
+      const page = layer.node
+      if (page.type !== 'CANVAS') throw new Error('flowStartingPoints is a page property')
+      const parsed = v.safeParse(flowSchema, value)
+      if (!parsed.success) throw new Error('flowStartingPoints takes { nodeId, name } entries')
+      layer.requireEditable()
+      setFlows(layer, page, parsed.output)
+    }
+  }
+} satisfies PropertyTable
+
+export const prototypeMethods = {
+  setReactionsAsync: async (layer, reactions: readonly unknown[]): Promise<void> =>
+    setReactions(layer, reactions)
+} satisfies MethodTable

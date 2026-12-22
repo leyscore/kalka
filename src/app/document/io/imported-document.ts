@@ -1,8 +1,8 @@
 import { createEditor, type Editor } from '@kalka/core/editor'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { SceneGraph } from '@kalka/scene-graph'
 
 import { loadFont } from '@/app/editor/fonts'
-import type { EditorPreparationHandle as DocumentLoadSession } from '@/app/editor/preparation/types'
+import type { EditorPreparationHandle } from '@/app/editor/preparation/controller'
 
 export interface ApplyImportedDocumentOptions {
   /**
@@ -18,34 +18,40 @@ export interface ApplyImportedDocumentOptions {
   partial?: boolean
 }
 
-export async function applyImportedDocument(
-  editor: Editor,
-  imported: SceneGraph,
-  load?: DocumentLoadSession,
-  options: ApplyImportedDocumentOptions = {}
-) {
-  const firstPage = imported.getPages()[0] as SceneNode | undefined
-  const pageId = firstPage?.id ?? imported.rootId
-  const stagingEditor = createEditor({
-    graph: imported,
-    loadFont,
-    skipInitialGraphSetup: true
-  })
+/** Loads a document's first page, its layers, fonts and layout, in an editor of its own. */
+async function prepareFirstPage(
+  graph: SceneGraph,
+  load: EditorPreparationHandle | undefined,
+  options: ApplyImportedDocumentOptions
+): Promise<void> {
+  const page = graph.getPages().at(0)
+  load?.update({ phase: 'populating-page', detail: page?.name ?? null })
+  const offstage = createEditor({ graph, loadFont, skipInitialGraphSetup: true })
   try {
-    load?.update({ phase: 'populating-page', detail: firstPage?.name ?? null })
-    const prepared = await stagingEditor.preparePage(pageId, {
+    const prepared = await offstage.preparePage(page?.id ?? graph.rootId, {
+      ...options,
       signal: load?.signal,
-      laidOutOnCanvas: options.laidOutOnCanvas,
-      partial: options.partial,
       onProgress: (progress) => load?.update(progress)
     })
     load?.signal.throwIfAborted()
     if (!prepared) throw new Error('Imported page preparation was superseded')
-
-    editor.replaceGraph(imported)
-    editor.undo.clear()
-    editor.clearSelection()
   } finally {
-    stagingEditor.dispose()
+    offstage.dispose()
   }
+}
+
+/**
+ * Replaces the document an editor holds. The new one is prepared out of sight first, so a load
+ * that fails or is cancelled leaves the editor as it was.
+ */
+export async function applyImportedDocument(
+  editor: Editor,
+  imported: SceneGraph,
+  load?: EditorPreparationHandle,
+  options: ApplyImportedDocumentOptions = {}
+): Promise<void> {
+  await prepareFirstPage(imported, load, options)
+  editor.replaceGraph(imported)
+  editor.undo.clear()
+  editor.clearSelection()
 }

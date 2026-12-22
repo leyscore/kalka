@@ -3,8 +3,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 
 import type { DesignTokenSourceFile } from '@kalka/core/io/formats/design-tokens'
 
-import { saveExportedFile } from '@/app/document/export/files'
-import { downloadBlob } from '@/app/document/io/browser'
+import { deliverFile } from '@/app/document/export/deliver'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
@@ -29,8 +28,8 @@ export async function exportDesignTokenArchive({ graph, state }: EditorStore): P
     files.map(({ path, content }) => [path, strToU8(JSON.stringify(content, null, 2) + '\n')])
   )
   const fileName = `${state.documentName || 'Design'} tokens.zip`
-  const zip = zipSync(archive)
-  await saveExportedFile(zip, fileName, 'Design tokens', '.zip', 'application/zip', downloadBlob)
+  const type = { label: 'Design tokens', extension: 'zip', mime: 'application/zip' }
+  await deliverFile({ name: fileName, type, content: zipSync(archive) })
   const names = uniq(
     issues.map((issue) => (issue.kind === 'unsupported-effect' ? issue.style : issue.token))
   )

@@ -32,7 +32,7 @@ import { computed } from 'vue'
 import { useI18n, type LayerNode } from '@kalka/vue'
 
 import type { LayerIssueMark } from '@/app/editor/design-check/layers'
-import { COMPONENT_TYPES, nodeIcon } from '@/app/editor/icons'
+import { isComponentLayer, layerIcon } from '@/app/editor/icons/layers'
 import LayerIssue from '@/components/design-check/LayerIssueMark.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { LAYER_INDENT, LAYER_ROW_HEIGHT, layerElementMark } from '@/theme/layers/tree'
@@ -52,7 +52,7 @@ const { menu } = useI18n()
 
 const kind = computed(() => {
   if (layer.slot) return 'slot'
-  return COMPONENT_TYPES.has(layer.type) ? 'component' : undefined
+  return isComponentLayer(layer) ? 'component' : undefined
 })
 const lockLabel = computed(() => (layer.locked ? menu.value.unlock : menu.value.lock))
 const visibilityLabel = computed(() => (layer.visible ? menu.value.hide : menu.value.show))
@@ -84,7 +84,7 @@ const dropStyle = computed(() =>
     @dblclick="emit('rename')"
   >
     <LayerFold :name="layer.name" :foldable :expanded @toggle="emit('fold')" />
-    <component :is="nodeIcon(layer)" data-slot="icon" :data-kind="kind" :class="classes.icon" />
+    <component :is="layerIcon(layer)" data-slot="icon" :data-kind="kind" :class="classes.icon" />
     <span data-slot="label" :data-kind="kind" :class="classes.name">{{ layer.name }}</span>
     <span
       v-if="element"

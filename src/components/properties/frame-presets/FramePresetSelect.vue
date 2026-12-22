@@ -4,11 +4,7 @@ import { computed } from 'vue'
 import { useI18n, useSelectionState } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import {
-  findFrameResizePreset,
-  FRAME_RESIZE_PRESET_CATEGORIES,
-  FRAME_RESIZE_PRESETS
-} from '@/app/editor/frame-presets'
+import { FRAME_SIZE_CATEGORIES, presetOfSize } from '@/app/editor/frame-presets'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppGroupedSelect from '@/components/ui/select/AppGroupedSelect.vue'
 
@@ -17,20 +13,20 @@ const { panels } = useI18n()
 const { selectedNode: frame } = useSelectionState()
 const store = useEditorStore()
 
-const matched = computed(() => {
-  if (!frame.value) return undefined
-  const { height, name, width } = frame.value
-  return findFrameResizePreset(width, height, name)
-})
+/** The value of a frame whose size is no preset's. No preset has this name. */
+const CUSTOM = 'custom'
+const matched = computed(() => frame.value && presetOfSize(frame.value))
 const menu = computed(() =>
-  FRAME_RESIZE_PRESET_CATEGORIES.map(({ labelKey, presets }) => ({
+  FRAME_SIZE_CATEGORIES.map(({ labelKey, presets }) => ({
     label: panels.value[labelKey],
-    items: presets.map(({ id, name }) => ({ value: id, label: name }))
+    items: presets.map(({ name }) => ({ value: name, label: name }))
   }))
 )
 
-function resize(presetId: string) {
-  const size = FRAME_RESIZE_PRESETS.find(({ id }) => id === presetId)
+function resize(chosen: string) {
+  const size = FRAME_SIZE_CATEGORIES.flatMap(({ presets }) => presets).find(
+    ({ name }) => name === chosen
+  )
   if (size && frame.value?.type === 'FRAME') store.resizeFrameToPreset(frame.value.id, size)
 }
 </script>
@@ -42,7 +38,7 @@ function resize(presetId: string) {
       :aria-label="panels.framePreset"
       :display-value="matched?.name ?? panels.framePresetCustom"
       :groups="menu"
-      :model-value="matched?.id ?? 'custom'"
+      :model-value="matched?.name ?? CUSTOM"
       :ui="{ content: 'max-h-80', viewport: 'max-h-80' }"
       @update:model-value="resize"
     />

@@ -1,5 +1,5 @@
-import { describeDiagnosticError, recordStorageFailure } from '@/app/diagnostics'
-import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
+import { recordFailure } from '@/app/diagnostics'
+import type { EditorPreparationHandle } from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
 import {
   activeStorageProviderID,
@@ -15,7 +15,7 @@ import { keepDownload } from '@/app/storage/sync'
 
 import { sessionToOpenIn } from '../start'
 import { getTabsSnapshot, showTab, type Tab } from '../strip'
-import { dropFailedSession, failLoad, FIG_ON_CANVAS, figFile, readFig, showDocument } from './show'
+import { dropFailedSession, FIG_ON_CANVAS, figFile, readFig, showDocument } from './show'
 
 function tabOnStorage(providerId: StorageProviderID, documentId: string): Tab | undefined {
   return getTabsSnapshot().find(({ store }) => {
@@ -68,9 +68,8 @@ async function download(
 
 function reportFailure(load: EditorPreparationHandle, name: string, error: unknown): void {
   if (load.signal.aborted) return
-  const diagnostic = describeDiagnosticError(error)
-  failLoad(load, 'read-failed', error, diagnostic.retryable ?? true)
-  recordStorageFailure({ operation: 'download', ...diagnostic })
+  load.fail('read-failed')
+  recordFailure('storage.operation.failed', { operation: 'download' }, error)
   toast.error(notificationMessages.get().openFileFailed({ name, error: errorFacts(error).message }))
 }
 
