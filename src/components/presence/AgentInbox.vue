@@ -20,13 +20,15 @@ import { agentInboxTheme } from '@/theme/presence/inbox'
  * screens they finished to review. It shows only while something waits; answering opens the
  * questions in the AI panel, reviewing goes to the screens and selects them.
  */
+/** Beside the agents' faces, which already say who waits for an answer, only the screens to review. */
+const { reviewOnly = false } = defineProps<{ reviewOnly?: boolean }>()
 const store = useEditorStore()
 const { ai, locale } = useI18n()
 const { activeTab } = useAIChat()
 const work = finishedWork(store)
 const open = ref(false)
 
-const questions = computed(() => pendingQuestions.value)
+const questions = computed(() => (reviewOnly ? [] : pendingQuestions.value))
 /** Finished work whose screens are still in the document, newest first. */
 const finished = computed(() => {
   void store.state.sceneVersion
