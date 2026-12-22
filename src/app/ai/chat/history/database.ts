@@ -4,17 +4,21 @@ import type { ConversationMeta } from '@/app/ai/chat/history/types'
 import type { RunTrace, TraceAsset } from '@/app/ai/chat/trace/types'
 import { APP_DATABASE_NAMES, connectAppDatabase, defineAppDatabase } from '@/app/storage/idb'
 
+type ById<Value> = { key: string; value: Value }
+
 export interface ChatDatabase extends DBSchema {
-  conversations: { key: string; value: ConversationMeta; indexes: { document: string } }
+  conversations: ById<ConversationMeta> & { indexes: { document: string } }
   /** `Conversation['messages']` with each Blob stored as bytes (`./blobs`). */
-  messages: { key: string; value: unknown }
-  files: { key: string; value: FileSystemFileHandle }
-  deleted: { key: string; value: true }
-  selected: { key: string; value: string }
+  messages: ById<unknown>
+  /** The conversation last open in each document, by the document. */
+  selected: ById<string>
+  /** Conversations removed, so that a save still under way does not bring one back. */
+  deleted: ById<true>
+  files: ById<FileSystemFileHandle>
   /** Each run a conversation sent, removed with the conversation (`@/app/ai/chat/trace`). */
   runs: { key: [string, string]; value: RunTrace; indexes: { conversation: string } }
   /** Instructions and tool sets runs share, under their fingerprints. */
-  traceAssets: { key: string; value: TraceAsset }
+  traceAssets: ById<TraceAsset>
 }
 
 type Stores = StoreNames<ChatDatabase>[]

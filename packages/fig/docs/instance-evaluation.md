@@ -125,9 +125,11 @@ Figma retains such records after deletions, so the application reader opts into 
 ## Implementation and tests
 
 - [Interpreter](../src/instance-overrides/interpret.ts)
-- [Static source routing](../src/instance-overrides/source-index.ts)
+- [Choices on their way down](../src/instance-overrides/choices.ts)
+- [Addresses in the source records](../src/instance-overrides/addresses.ts)
+- [Component loops](../src/instance-overrides/trail.ts)
 - [Occurrence path resolution](../src/instance-overrides/occurrence/path.ts)
-- [Binding evaluation](../src/instance-overrides/interpret-bindings.ts)
+- [Binding evaluation](../src/instance-overrides/bindings/properties.ts)
 - [Text provenance](../src/instance-overrides/text-provenance.ts)
 - [Addressing tests](../tests/instance/addressing.test.ts)
 - [Binding precedence tests](../tests/instance/bindings.test.ts)

@@ -1,35 +1,137 @@
-import { groupBy } from 'es-toolkit'
+import { mapValues } from 'es-toolkit/object'
 
 import { UNSET_GUID } from '@kalka/kiwi/fig/guid'
 import type { SceneNode } from '@kalka/scene-graph'
 
-/** The style reference Figma writes for a style an instance has cleared. */
+/** What Figma writes in place of a style that an instance took off. */
 export const CLEARED_STYLE = { guid: { ...UNSET_GUID } }
 
 /**
- * How a claim on a raw Kiwi field maps onto SceneGraph. Materialization records the
- * mapped scene fields as overridden, uniform scale multiplies `length` values, and
- * export serializes each `kind` back into the raw field.
+ * The fields of Figma's records that an instance can claim, by the way their values are written
+ * back, each with the layer fields it sets. One with several sets them all.
  */
+const FIELDS_BY_KIND = {
+  scalar: { name: 'name', opacity: 'opacity', fontSize: 'fontSize' },
+  visible: { visible: 'visible' },
+  // The styles of ranges go with the characters (Figma desktop 126).
+  text: { textData: ['text', 'styleRuns'] },
+  'text-style': { styleIdForText: 'textStyleId' },
+  paint: { fillPaints: 'fills', strokePaints: 'strokes' },
+  size: { size: ['width', 'height'] },
+  'layout-distance': {
+    stackSpacing: 'itemSpacing',
+    stackCounterSpacing: 'counterAxisSpacing',
+    stackHorizontalPadding: 'paddingLeft',
+    stackVerticalPadding: 'paddingTop',
+    stackPaddingRight: 'paddingRight',
+    stackPaddingBottom: 'paddingBottom'
+  },
+  'layout-mode': {
+    textAutoResize: 'textAutoResize',
+    stackChildPrimaryGrow: 'layoutGrow',
+    stackPrimarySizing: 'primaryAxisSizing',
+    stackCounterSizing: 'counterAxisSizing',
+    stackChildAlignSelf: 'layoutAlignSelf'
+  },
+  // Written as the layer's own record has them (Figma desktop 126).
+  node: {
+    cornerRadius: 'cornerRadius',
+    rectangleTopLeftCornerRadius: 'topLeftRadius',
+    rectangleTopRightCornerRadius: 'topRightRadius',
+    rectangleBottomRightCornerRadius: 'bottomRightRadius',
+    rectangleBottomLeftCornerRadius: 'bottomLeftRadius',
+    rectangleCornerRadiiIndependent: 'independentCorners',
+    cornerSmoothing: 'cornerSmoothing',
+    strokeWeight: 'strokeWeight',
+    strokeAlign: 'strokeAlign',
+    borderTopWeight: 'borderTopWeight',
+    borderRightWeight: 'borderRightWeight',
+    borderBottomWeight: 'borderBottomWeight',
+    borderLeftWeight: 'borderLeftWeight',
+    borderStrokeWeightsIndependent: 'independentStrokeWeights',
+    strokeCap: 'strokeCap',
+    strokeJoin: 'strokeJoin',
+    miterLimit: 'strokeMiterLimit',
+    dashPattern: 'dashPattern',
+    blendMode: 'blendMode',
+    effects: 'effects',
+    locked: 'locked',
+    frameMaskDisabled: 'clipsContent',
+    layoutGrids: 'layoutGrids',
+    styleIdForGrid: 'gridStyleId',
+    styleIdForFill: 'fillStyleId',
+    styleIdForStrokeFill: 'strokeStyleId',
+    styleIdForEffect: 'effectStyleId',
+    stackPrimaryAlignItems: 'primaryAxisAlign',
+    stackCounterAlignItems: 'counterAxisAlign',
+    stackPositioning: 'layoutPositioning',
+    stackMode: 'layoutMode',
+    stackWrap: 'layoutWrap',
+    stackReverseZIndex: 'itemReverseZIndex',
+    bordersTakeSpace: 'strokesIncludedInLayout',
+    minSize: ['minWidth', 'minHeight'],
+    maxSize: ['maxWidth', 'maxHeight'],
+    gridColumns: 'gridTemplateColumns',
+    gridColumnsSizing: 'gridTemplateColumns',
+    gridRows: 'gridTemplateRows',
+    gridRowsSizing: 'gridTemplateRows',
+    gridColumnGap: 'gridColumnGap',
+    gridRowGap: 'gridRowGap',
+    gridColumnAnchor: 'gridPosition',
+    gridRowAnchor: 'gridPosition',
+    gridColumnSpan: 'gridPosition',
+    gridRowSpan: 'gridPosition',
+    gridChildHorizontalAlign: 'gridChildHorizontalAlign',
+    gridChildVerticalAlign: 'layoutAlignSelf',
+    scrollDirection: 'overflowDirection',
+    scrollBehavior: 'scrollBehavior',
+    fontName: ['fontFamily', 'fontWeight', 'italic'],
+    fontVariations: 'fontVariations',
+    lineHeight: ['lineHeight', 'lineHeightUnit'],
+    letterSpacing: ['letterSpacing', 'letterSpacingUnit'],
+    paragraphSpacing: 'paragraphSpacing',
+    paragraphIndent: 'paragraphIndent',
+    listSpacing: 'listSpacing',
+    leadingTrim: 'leadingTrim',
+    textDecorationStyle: 'textDecorationStyle',
+    textDecorationThickness: 'textDecorationThickness',
+    textUnderlineOffset: 'textUnderlineOffset',
+    textDecorationSkipInk: 'textDecorationSkipInk',
+    textDecorationFillPaints: 'textDecorationFills',
+    toggledOnOTFeatures: 'fontFeatures',
+    toggledOffOTFeatures: 'fontFeatures',
+    textCase: 'textCase',
+    textDecoration: 'textDecoration',
+    textAlignHorizontal: 'textAlignHorizontal',
+    textAlignVertical: 'textAlignVertical',
+    textTruncation: 'textTruncation',
+    maxLines: 'maxLines'
+  },
+  reactions: { prototypeInteractions: 'reactions' },
+  // What Figma has no field for: a claim carries all the plugin data of the layer.
+  'plugin-data': {
+    pluginData: [
+      'textDirection',
+      'layoutDirection',
+      'htmlTag',
+      'htmlClasses',
+      'shader',
+      'strokeBrush'
+    ]
+  }
+} as const satisfies Record<string, Record<string, keyof SceneNode | readonly (keyof SceneNode)[]>>
+
+type Kinds = typeof FIELDS_BY_KIND
+type Kind = keyof Kinds
+
+export type RawOverrideField = { [K in Kind]: keyof Kinds[K] }[Kind]
+
 export interface OverrideField {
+  readonly kind: Kind
   readonly scene: readonly (keyof SceneNode)[]
-  readonly kind:
-    | 'scalar'
-    | 'visible'
-    | 'text'
-    | 'text-style'
-    | 'paint'
-    | 'size'
-    | 'layout-distance'
-    | 'layout-mode'
-    | 'node'
-    | 'reactions'
-    | 'plugin-data'
-  /** A placed-space distance that an instance's uniform scale multiplies. */
-  readonly length?: true
   /**
-   * For `node` claims: the value Figma reads when the record leaves the field out, written
-   * explicitly so a claim of the default still overrides the component.
+   * What Figma takes a record without the field for. A claim of just that has to be written out,
+   * or the component's value stays.
    */
   readonly absent?: unknown
 }
@@ -37,214 +139,114 @@ export interface OverrideField {
 /** A decoration's thickness or offset left to the font: no length of Figma's is without a unit. */
 const AUTOMATIC = { value: 0, units: 'RAW' }
 
-/** Raw override fields an instance owner may claim, keyed by their Kiwi name. */
-export const OVERRIDE_FIELDS = {
-  name: { scene: ['name'], kind: 'scalar' },
-  opacity: { scene: ['opacity'], kind: 'scalar' },
-  fontSize: { scene: ['fontSize'], kind: 'scalar', length: true },
-  visible: { scene: ['visible'], kind: 'visible' },
-  // Figma claims styled ranges with the characters (desktop 126).
-  textData: { scene: ['text', 'styleRuns'], kind: 'text' },
-  styleIdForText: { scene: ['textStyleId'], kind: 'text-style' },
-  fillPaints: { scene: ['fills'], kind: 'paint' },
-  strokePaints: { scene: ['strokes'], kind: 'paint' },
-  size: { scene: ['width', 'height'], kind: 'size', length: true },
-  stackSpacing: { scene: ['itemSpacing'], kind: 'layout-distance', length: true },
-  stackCounterSpacing: { scene: ['counterAxisSpacing'], kind: 'layout-distance', length: true },
-  stackHorizontalPadding: { scene: ['paddingLeft'], kind: 'layout-distance', length: true },
-  stackVerticalPadding: { scene: ['paddingTop'], kind: 'layout-distance', length: true },
-  stackPaddingRight: { scene: ['paddingRight'], kind: 'layout-distance', length: true },
-  stackPaddingBottom: { scene: ['paddingBottom'], kind: 'layout-distance', length: true },
-  textAutoResize: { scene: ['textAutoResize'], kind: 'layout-mode' },
-  stackChildPrimaryGrow: { scene: ['layoutGrow'], kind: 'layout-mode' },
-  stackPrimarySizing: { scene: ['primaryAxisSizing'], kind: 'layout-mode' },
-  stackCounterSizing: { scene: ['counterAxisSizing'], kind: 'layout-mode' },
-  stackChildAlignSelf: { scene: ['layoutAlignSelf'], kind: 'layout-mode' },
-  // Claimed as the layer's own record writes them (Figma desktop 126 claim encoding).
-  cornerRadius: { scene: ['cornerRadius'], kind: 'node', length: true, absent: 0 },
-  rectangleTopLeftCornerRadius: { scene: ['topLeftRadius'], kind: 'node', length: true, absent: 0 },
-  rectangleTopRightCornerRadius: {
-    scene: ['topRightRadius'],
-    kind: 'node',
-    length: true,
-    absent: 0
-  },
-  rectangleBottomRightCornerRadius: {
-    scene: ['bottomRightRadius'],
-    kind: 'node',
-    length: true,
-    absent: 0
-  },
-  rectangleBottomLeftCornerRadius: {
-    scene: ['bottomLeftRadius'],
-    kind: 'node',
-    length: true,
-    absent: 0
-  },
-  rectangleCornerRadiiIndependent: { scene: ['independentCorners'], kind: 'node', absent: false },
-  cornerSmoothing: { scene: ['cornerSmoothing'], kind: 'node', absent: 0 },
-  strokeWeight: { scene: ['strokeWeight'], kind: 'node', length: true, absent: 1 },
-  strokeAlign: { scene: ['strokeAlign'], kind: 'node', absent: 'CENTER' },
-  borderTopWeight: { scene: ['borderTopWeight'], kind: 'node', length: true },
-  borderRightWeight: { scene: ['borderRightWeight'], kind: 'node', length: true },
-  borderBottomWeight: { scene: ['borderBottomWeight'], kind: 'node', length: true },
-  borderLeftWeight: { scene: ['borderLeftWeight'], kind: 'node', length: true },
-  borderStrokeWeightsIndependent: {
-    scene: ['independentStrokeWeights'],
-    kind: 'node',
-    absent: false
-  },
-  strokeCap: { scene: ['strokeCap'], kind: 'node', absent: 'NONE' },
-  strokeJoin: { scene: ['strokeJoin'], kind: 'node', absent: 'MITER' },
-  miterLimit: { scene: ['strokeMiterLimit'], kind: 'node', absent: 4 },
-  dashPattern: { scene: ['dashPattern'], kind: 'node', length: true, absent: [] },
-  blendMode: { scene: ['blendMode'], kind: 'node', absent: 'PASS_THROUGH' },
-  effects: { scene: ['effects'], kind: 'node', absent: [] },
-  locked: { scene: ['locked'], kind: 'node', absent: false },
-  frameMaskDisabled: { scene: ['clipsContent'], kind: 'node' },
-  layoutGrids: { scene: ['layoutGrids'], kind: 'node', absent: [] },
-  styleIdForGrid: { scene: ['gridStyleId'], kind: 'node', absent: CLEARED_STYLE },
-  // An instance that clears a style the component applies claims the unset GUID (desktop 126).
-  styleIdForFill: { scene: ['fillStyleId'], kind: 'node', absent: CLEARED_STYLE },
-  styleIdForStrokeFill: { scene: ['strokeStyleId'], kind: 'node', absent: CLEARED_STYLE },
-  styleIdForEffect: { scene: ['effectStyleId'], kind: 'node', absent: CLEARED_STYLE },
-  stackPrimaryAlignItems: { scene: ['primaryAxisAlign'], kind: 'node' },
-  stackCounterAlignItems: { scene: ['counterAxisAlign'], kind: 'node' },
-  stackPositioning: { scene: ['layoutPositioning'], kind: 'node' },
-  stackMode: { scene: ['layoutMode'], kind: 'node', absent: 'NONE' },
-  stackWrap: { scene: ['layoutWrap'], kind: 'node', absent: 'NO_WRAP' },
-  stackReverseZIndex: { scene: ['itemReverseZIndex'], kind: 'node', absent: false },
-  bordersTakeSpace: { scene: ['strokesIncludedInLayout'], kind: 'node', absent: false },
-  minSize: {
-    scene: ['minWidth', 'minHeight'],
-    kind: 'node',
-    length: true,
-    absent: { value: { x: 0, y: 0 } }
-  },
-  maxSize: {
-    scene: ['maxWidth', 'maxHeight'],
-    kind: 'node',
-    length: true,
-    absent: { value: { x: Number.POSITIVE_INFINITY, y: Number.POSITIVE_INFINITY } }
-  },
-  gridColumns: { scene: ['gridTemplateColumns'], kind: 'node' },
-  gridColumnsSizing: { scene: ['gridTemplateColumns'], kind: 'node' },
-  gridRows: { scene: ['gridTemplateRows'], kind: 'node' },
-  gridRowsSizing: { scene: ['gridTemplateRows'], kind: 'node' },
-  gridColumnGap: { scene: ['gridColumnGap'], kind: 'node', length: true },
-  gridRowGap: { scene: ['gridRowGap'], kind: 'node', length: true },
-  // Without an anchor, the unset GUID: no track has it, so the cell is placed automatically.
-  gridColumnAnchor: { scene: ['gridPosition'], kind: 'node', absent: { ...UNSET_GUID } },
-  gridRowAnchor: { scene: ['gridPosition'], kind: 'node', absent: { ...UNSET_GUID } },
-  gridColumnSpan: { scene: ['gridPosition'], kind: 'node' },
-  gridRowSpan: { scene: ['gridPosition'], kind: 'node' },
-  gridChildHorizontalAlign: { scene: ['gridChildHorizontalAlign'], kind: 'node' },
-  gridChildVerticalAlign: { scene: ['layoutAlignSelf'], kind: 'node' },
-  scrollDirection: { scene: ['overflowDirection'], kind: 'node', absent: 'NONE' },
-  scrollBehavior: { scene: ['scrollBehavior'], kind: 'node', absent: 'SCROLLS' },
-  fontName: { scene: ['fontFamily', 'fontWeight', 'italic'], kind: 'node' },
-  fontVariations: { scene: ['fontVariations'], kind: 'node', absent: [] },
-  lineHeight: {
-    scene: ['lineHeight', 'lineHeightUnit'],
-    kind: 'node',
-    absent: { value: 100, units: 'PERCENT' }
-  },
-  letterSpacing: { scene: ['letterSpacing', 'letterSpacingUnit'], kind: 'node' },
-  paragraphSpacing: { scene: ['paragraphSpacing'], kind: 'node', absent: 0 },
-  paragraphIndent: { scene: ['paragraphIndent'], kind: 'node', absent: 0 },
-  listSpacing: { scene: ['listSpacing'], kind: 'node', absent: 0 },
-  leadingTrim: { scene: ['leadingTrim'], kind: 'node', absent: 'NONE' },
-  textDecorationStyle: { scene: ['textDecorationStyle'], kind: 'node', absent: 'SOLID' },
-  textDecorationThickness: { scene: ['textDecorationThickness'], kind: 'node', absent: AUTOMATIC },
-  textUnderlineOffset: { scene: ['textUnderlineOffset'], kind: 'node', absent: AUTOMATIC },
-  textDecorationSkipInk: { scene: ['textDecorationSkipInk'], kind: 'node' },
-  textDecorationFillPaints: { scene: ['textDecorationFills'], kind: 'node', absent: [] },
-  toggledOnOTFeatures: { scene: ['fontFeatures'], kind: 'node', absent: [] },
-  toggledOffOTFeatures: { scene: ['fontFeatures'], kind: 'node', absent: [] },
-  textCase: { scene: ['textCase'], kind: 'node', absent: 'ORIGINAL' },
-  textDecoration: { scene: ['textDecoration'], kind: 'node', absent: 'NONE' },
-  textAlignHorizontal: { scene: ['textAlignHorizontal'], kind: 'node' },
-  textAlignVertical: { scene: ['textAlignVertical'], kind: 'node' },
-  textTruncation: { scene: ['textTruncation'], kind: 'node', absent: 'DISABLED' },
-  maxLines: { scene: ['maxLines'], kind: 'node', absent: 0 },
-  prototypeInteractions: { scene: ['reactions'], kind: 'reactions' },
-  // What Figma has no field for: a claim carries all the plugin data of the layer.
-  pluginData: {
-    scene: ['textDirection', 'layoutDirection', 'htmlTag', 'htmlClasses', 'shader', 'strokeBrush'],
-    kind: 'plugin-data'
-  }
-} as const satisfies Record<string, OverrideField>
-
-export type RawOverrideField = keyof typeof OVERRIDE_FIELDS
-
-type RawFieldOfKind<K extends OverrideField['kind']> = {
-  [R in RawOverrideField]: (typeof OVERRIDE_FIELDS)[R]['kind'] extends K ? R : never
-}[RawOverrideField]
-
-const entries = Object.entries(OVERRIDE_FIELDS) as [RawOverrideField, OverrideField][]
-
-/** Scene fields that carry an instance override, with the raw fields each serializes to. */
-export const SCENE_OVERRIDE_FIELDS: ReadonlyMap<
-  keyof SceneNode,
-  readonly { raw: RawOverrideField; field: OverrideField }[]
-> = new Map(
-  Object.entries(
-    groupBy(
-      entries.flatMap(([raw, field]) => field.scene.map((scene) => ({ scene, raw, field }))),
-      (entry) => entry.scene
-    )
-  ).map(([scene, claims]) => [
-    scene as keyof SceneNode,
-    claims.map(({ raw, field }) => ({ raw, field }))
-  ])
-)
-
-function rawFieldsOfKind<K extends OverrideField['kind']>(kind: K): RawFieldOfKind<K>[] {
-  return entries.flatMap(([raw, field]) => (field.kind === kind ? [raw as RawFieldOfKind<K>] : []))
+const ABSENT: Partial<Record<RawOverrideField, unknown>> = {
+  cornerRadius: 0,
+  rectangleTopLeftCornerRadius: 0,
+  rectangleTopRightCornerRadius: 0,
+  rectangleBottomRightCornerRadius: 0,
+  rectangleBottomLeftCornerRadius: 0,
+  rectangleCornerRadiiIndependent: false,
+  cornerSmoothing: 0,
+  strokeWeight: 1,
+  strokeAlign: 'CENTER',
+  borderStrokeWeightsIndependent: false,
+  strokeCap: 'NONE',
+  strokeJoin: 'MITER',
+  miterLimit: 4,
+  dashPattern: [],
+  blendMode: 'PASS_THROUGH',
+  effects: [],
+  locked: false,
+  layoutGrids: [],
+  styleIdForGrid: CLEARED_STYLE,
+  // Figma desktop 126 writes this for a style an instance took off its component's.
+  styleIdForFill: CLEARED_STYLE,
+  styleIdForStrokeFill: CLEARED_STYLE,
+  styleIdForEffect: CLEARED_STYLE,
+  stackMode: 'NONE',
+  stackWrap: 'NO_WRAP',
+  stackReverseZIndex: false,
+  bordersTakeSpace: false,
+  minSize: { value: { x: 0, y: 0 } },
+  maxSize: { value: { x: Number.POSITIVE_INFINITY, y: Number.POSITIVE_INFINITY } },
+  // No track has the unset GUID, so the cell is placed automatically.
+  gridColumnAnchor: { ...UNSET_GUID },
+  gridRowAnchor: { ...UNSET_GUID },
+  scrollDirection: 'NONE',
+  scrollBehavior: 'SCROLLS',
+  fontVariations: [],
+  lineHeight: { value: 100, units: 'PERCENT' },
+  paragraphSpacing: 0,
+  paragraphIndent: 0,
+  listSpacing: 0,
+  leadingTrim: 'NONE',
+  textDecorationStyle: 'SOLID',
+  textDecorationThickness: AUTOMATIC,
+  textUnderlineOffset: AUTOMATIC,
+  textDecorationFillPaints: [],
+  toggledOnOTFeatures: [],
+  toggledOffOTFeatures: [],
+  textCase: 'ORIGINAL',
+  textDecoration: 'NONE',
+  textTruncation: 'DISABLED',
+  maxLines: 0
 }
 
-/** Scalars share one name on both sides and serialize verbatim. */
-export const SCALAR_OVERRIDE_FIELDS: readonly RawFieldOfKind<'scalar'>[] = rawFieldsOfKind('scalar')
-
-/** Layout distances by scene field, mapped to the raw field uniform scale treats as a length. */
-export const LAYOUT_DISTANCE_FIELDS: Readonly<Record<string, RawFieldOfKind<'layout-distance'>>> =
-  Object.fromEntries(
-    rawFieldsOfKind('layout-distance').map((raw) => [OVERRIDE_FIELDS[raw].scene[0], raw])
+export const OVERRIDE_FIELDS = Object.assign(
+  {},
+  ...Object.entries(FIELDS_BY_KIND).map(([kind, fields]) =>
+    mapValues(
+      fields as Record<string, keyof SceneNode | readonly (keyof SceneNode)[]>,
+      (scene, raw) => ({
+        kind: kind as Kind,
+        scene: [scene].flat(),
+        absent: ABSENT[raw as RawOverrideField]
+      })
+    )
   )
+) as Readonly<Record<RawOverrideField, OverrideField>>
+
+type RawClaim = { raw: RawOverrideField; field: OverrideField }
+
+function claimsBySceneField(): ReadonlyMap<keyof SceneNode, readonly RawClaim[]> {
+  const claims = new Map<keyof SceneNode, RawClaim[]>()
+  for (const [raw, field] of Object.entries(OVERRIDE_FIELDS) as [RawOverrideField, OverrideField][])
+    for (const scene of field.scene)
+      claims.set(scene, [...(claims.get(scene) ?? []), { raw, field }])
+  return claims
+}
+
+/** The layer fields an instance can change, with the fields of a record that say so. */
+export const SCENE_OVERRIDE_FIELDS = claimsBySceneField()
+
+/** The gaps and paddings of auto layout. */
+export const LAYOUT_DISTANCE_FIELDS = Object.keys(
+  FIELDS_BY_KIND['layout-distance']
+) as (keyof Kinds['layout-distance'])[]
 
 /**
- * A component's own identity, which an instance does not take from it: Figma writes these on
- * component records only, and on an instance only its own override key and symbol version.
- * Measured over `gold-preview`, `material3`, `slots`, and `variable-override-precedence`:
- * 26,211 instance records, none carrying the rest.
+ * What an instance does not take from its component. An instance's record says so itself, or else
+ * the default holds: in saved files, a nested instance without a grow, of a component that
+ * grows, did not grow when it was resized.
+ *
+ * First comes what makes a component one. Of 26,211 instance records in `gold-preview`,
+ * `material3`, `slots` and `variable-override-precedence`, none has any of it but an override
+ * key and a symbol version of its own. Then comes how a layer sits in what holds it.
  */
-export const COMPONENT_IDENTITY_FIELDS = [
+export const UNINHERITED_COMPONENT_FIELDS = [
+  'componentPropDefs',
+  'variantPropSpecs',
+  'overrideKey',
   'componentKey',
-  'sourceLibraryKey',
   'publishID',
   'publishedVersion',
-  'sharedSymbolVersion',
   'isSymbolPublishable',
-  'variantPropSpecs',
-  'componentPropDefs',
-  'overrideKey'
-] as const
+  'sharedSymbolVersion',
+  'sourceLibraryKey',
 
-/**
- * How a layer sits in its parent. Figma writes these on an instance record whenever they differ
- * from the default, even when they equal the component's, so a missing one is the default: in
- * saved files, resized nested instances that omit grow, of a growing component, did not grow.
- */
-export const PARENT_PLACEMENT_FIELDS = [
-  'stackChildAlignSelf',
-  'stackChildPrimaryGrow',
   'stackPositioning',
+  'stackChildPrimaryGrow',
+  'stackChildAlignSelf',
   'horizontalConstraint',
   'verticalConstraint'
-] as const
-
-/** A component's fields an instance occurrence never takes from it. */
-export const UNINHERITED_COMPONENT_FIELDS = [
-  ...COMPONENT_IDENTITY_FIELDS,
-  ...PARENT_PLACEMENT_FIELDS
 ] as const

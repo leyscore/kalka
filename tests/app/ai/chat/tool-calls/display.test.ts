@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { fromUint8Array } from 'js-base64'
-
 import {
   displayedToolOutput,
   groupMessageParts,
@@ -15,167 +13,121 @@ import {
   type ToolCallPart
 } from '@/app/ai/chat/tool-calls/display'
 
-function call(part: Partial<ToolCallPart> & { type: `tool-${string}` }): ToolCallPart {
-  return {
-    toolCallId: part.type,
-    state: 'input-available',
-    input: {},
-    ...part
-  } as ToolCallPart
+/** A call of `tool` still at work. */
+function working(tool: string, input: object = {}): ToolCallPart {
+  return { type: `tool-${tool}`, toolCallId: tool, state: 'input-available', input }
 }
 
-describe('tool call display', () => {
-  test('summarizes render calls by their root element and name, even while streaming', () => {
-    const partial = call({
+/** A call of `tool` that answered. */
+function answered(tool: string, output: object, input: object = {}): ToolCallPart {
+  return { type: `tool-${tool}`, toolCallId: tool, state: 'output-available', input, output }
+}
+
+describe('the line that sums a call up', () => {
+  test.each([
+    ['the root layer JSX names', 'render', { jsx: '<Frame name="Pricing" />' }, 'Frame “Pricing”'],
+    [
+      'the root element, never a named child',
+      'render',
+      { jsx: '<Frame w={320}>\n  <Text name="Price">$9</Text>\n</Frame>' },
+      'Frame'
+    ],
+    ['the first line of a script', 'eval', { code: 'const a = 1\nreturn a' }, 'const a = 1'],
+    ['what is searched', 'find_nodes', { query: 'Button' }, 'Button'],
+    ['how many layers are changed', 'batch_update', { ids: ['1:2', '1:3'] }, '2 nodes']
+  ])('is %s', (_, tool, input, summary) => {
+    expect(toolSummary(working(tool, input))).toBe(summary)
+  })
+
+  test('is there, with the source, while the JSX still arrives', () => {
+    const code = '<Frame name="Pricing" w={1200}>\n  <Text>Pl'
+    const arriving: ToolCallPart = {
       type: 'tool-render',
+      toolCallId: 'draw',
       state: 'input-streaming',
-      input: { jsx: '<Frame name="Pricing" w={1200}>\n  <Text>Pl' }
-    })
-    expect(toolSummary(partial)).toBe('Frame “Pricing”')
-    expect(toolSource(partial)).toEqual({
-      code: '<Frame name="Pricing" w={1200}>\n  <Text>Pl',
-      language: 'design-jsx'
-    })
+      input: { jsx: code }
+    }
+    expect(toolSummary(arriving)).toBe('Frame “Pricing”')
+    expect(toolSource(arriving)).toEqual({ code, language: 'design-jsx' })
+  })
+})
+
+describe('the layers a call links to', () => {
+  test('are those it was given and those it made', () => {
+    const output = { id: '2:1', results: [{ id: '2:2' }] }
+    const replaced = answered('render', output, { replace_id: '1:1' })
+    expect(toolNodeIds(replaced)).toEqual(['1:1', '2:1', '2:2'])
   })
 
-  test('names a render call only by its root element, not by a named child', () => {
-    const unnamedRoot = call({
+  test('leave out one it deleted', () => {
+    expect(toolNodeIds(answered('delete_node', { deleted: '1:5', id: '1:5' }))).toEqual([])
+  })
+})
+
+describe('the error a call shows', () => {
+  test('is the one it failed with', () => {
+    const failed: ToolCallPart = {
       type: 'tool-render',
-      input: { jsx: '<Frame w={320}>\n  <Text name="Price">$9</Text>\n</Frame>' }
-    })
-    expect(toolSummary(unnamedRoot)).toBe('Frame')
+      toolCallId: 'failed',
+      state: 'output-error',
+      input: {},
+      errorText: 'Boom'
+    }
+    expect(toolErrorText(failed)).toBe('Boom')
   })
 
-  test('summarizes scripts by their first line and other calls by a naming field', () => {
-    expect(toolSummary(call({ type: 'tool-eval', input: { code: 'const a = 1\nreturn a' } }))).toBe(
-      'const a = 1'
-    )
-    expect(toolSummary(call({ type: 'tool-find_nodes', input: { query: 'Button' } }))).toBe(
-      'Button'
-    )
-    expect(toolSummary(call({ type: 'tool-batch_update', input: { ids: ['1:2', '1:3'] } }))).toBe(
-      '2 nodes'
-    )
-  })
-
-  test('collects targeted and produced node ids, but not deleted ones', () => {
-    expect(
-      toolNodeIds(
-        call({
-          type: 'tool-render',
-          state: 'output-available',
-          input: { replace_id: '1:1' },
-          output: { id: '2:1', results: [{ id: '2:2' }] }
-        })
-      )
-    ).toEqual(['1:1', '2:1', '2:2'])
-    expect(
-      toolNodeIds(
-        call({
-          type: 'tool-delete_node',
-          state: 'output-available',
-          input: {},
-          output: { deleted: '1:5', id: '1:5' }
-        })
-      )
-    ).toEqual([])
-  })
-
-  test('reads errors from failed calls and from error outputs', () => {
-    expect(toolErrorText(call({ type: 'tool-x', state: 'output-error', errorText: 'Boom' }))).toBe(
-      'Boom'
-    )
-    expect(
-      toolErrorText(
-        call({ type: 'tool-x', state: 'output-available', output: { error: 'Not found' } })
-      )
-    ).toBe('Not found')
-  })
-
-  test('shows exported images inline and elides their base64 from the JSON output', () => {
-    const base64 = fromUint8Array(new Uint8Array([137, 80, 78, 71]))
-    const part = call({
-      type: 'tool-export_image',
-      state: 'output-available',
-      output: { base64, mimeType: 'image/png', width: 10 }
-    })
-    expect(toolImage(part)).toBe(`data:image/png;base64,${base64}`)
-    expect(displayedToolOutput(part)).toEqual({
-      base64: `<${base64.length} base64 characters>`,
-      mimeType: 'image/png',
-      width: 10
-    })
-    expect(
-      toolImage(
-        call({
-          type: 'tool-export_image',
-          state: 'output-available',
-          output: { base64, mimeType: 'image/svg+xml' }
-        })
-      )
-    ).toBeNull()
-  })
-
-  test('groups consecutive tool calls between other parts', () => {
-    const parts: ChatMessagePart[] = [
-      { type: 'text', text: 'Plan' },
-      call({ type: 'tool-get_selection' }),
-      call({ type: 'tool-render' }),
-      { type: 'text', text: 'Done' },
-      call({ type: 'tool-describe' })
-    ]
-    expect(
-      groupMessageParts(parts).map((group) =>
-        group.kind === 'tools' ? group.parts.map(({ index }) => index) : group.index
-      )
-    ).toEqual([0, [1, 2], 3, [4]])
-  })
-
-  test('keeps a run of calls together across text and reasoning that say nothing', () => {
-    const parts: ChatMessagePart[] = [
-      call({ type: 'tool-get_selection' }),
-      { type: 'text', text: '' },
-      call({ type: 'tool-render' }),
-      { type: 'reasoning', text: '  ' },
-      call({ type: 'tool-render', toolCallId: 'again' })
-    ]
-    expect(
-      groupMessageParts(parts).map((group) =>
-        group.kind === 'tools' ? group.parts.map(({ index }) => index) : group.index
-      )
-    ).toEqual([[0, 2, 4]])
-  })
-
-  test('keeps a run of calls together across the unrendered step boundaries between them', () => {
-    const parts: ChatMessagePart[] = [
-      call({ type: 'tool-get_selection' }),
-      { type: 'step-start' },
-      call({ type: 'tool-render' }),
-      { type: 'step-start' },
-      { type: 'text', text: 'Done' }
-    ]
-    expect(
-      groupMessageParts(parts).map((group) =>
-        group.kind === 'tools' ? group.parts.map(({ index }) => index) : group.index
-      )
-    ).toEqual([[0, 2], 4])
+  test('is the one its answer tells, also when an MCP server wrapped it', () => {
+    expect(toolErrorText(answered('get_node', { error: 'Not found' }))).toBe('Not found')
+    const result = { isError: true, content: [{ type: 'text', text: 'Missing layer' }] }
+    expect(toolErrorText(answered('get_node', { result, error: null }))).toBe('Missing layer')
   })
 })
 
-describe('toolHasInput', () => {
-  test('counts source or any argument as input', () => {
-    expect(toolHasInput(call({ type: 'tool-render', input: { jsx: '<Frame />' } }))).toBe(true)
-    expect(toolHasInput(call({ type: 'tool-get_node', input: { id: '1:2' } }))).toBe(true)
-    expect(toolHasInput(call({ type: 'tool-get_selection', input: {} }))).toBe(false)
-    expect(toolHasInput(call({ type: 'tool-get_selection', input: undefined }))).toBe(false)
+describe('a picture a tool returns', () => {
+  const base64 = 'iVBORw=='
+
+  test('is shown as one, and its data is only counted in the answer', () => {
+    const exported = answered('export_image', { base64, mimeType: 'image/png', width: 10 })
+    expect(toolImage(exported)).toBe('data:image/png;base64,iVBORw==')
+    const shown = { base64: '<8 base64 characters>', mimeType: 'image/png', width: 10 }
+    expect(displayedToolOutput(exported)).toEqual(shown)
+  })
+
+  test('is not shown when it is SVG, which could run scripts', () => {
+    expect(toolImage(answered('export_image', { base64, mimeType: 'image/svg+xml' }))).toBeNull()
   })
 })
 
-test('the card shows the first text explanation in a wrapped MCP failure', () => {
-  const result = { isError: true, content: [{ type: 'text', text: 'Missing layer' }] }
-  expect(
-    toolErrorText(
-      call({ type: 'tool-x', state: 'output-available', output: { result, error: null } })
+describe('calls in a row', () => {
+  /** Each group as the places of its parts: a list for a row of calls, a number for the rest. */
+  const places = (parts: ChatMessagePart[]) =>
+    groupMessageParts(parts).map((group) =>
+      group.kind === 'part' ? group.index : group.parts.map(({ index }) => index)
     )
-  ).toBe('Missing layer')
+  const look = working('get_selection')
+  const draw = working('render')
+  const words = (text: string): ChatMessagePart => ({ type: 'text', text })
+
+  test('stand together until the agent says something', () => {
+    const told = [words('Plan'), look, draw, words('Done'), working('describe')]
+    expect(places(told)).toEqual([0, [1, 2], 3, [4]])
+  })
+
+  test.each<[string, ChatMessagePart]>([
+    ['an empty text', words('')],
+    ['blank reasoning', { type: 'reasoning', text: '  ' }],
+    ['a new step', { type: 'step-start' }]
+  ])('are not parted by %s', (_, silent) => {
+    expect(places([look, silent, draw])).toEqual([[0, 2]])
+    expect(places([look, draw, silent, words('Done')])).toEqual([[0, 1], 3])
+  })
+})
+
+test('a call given nothing has no input to open', () => {
+  expect(toolHasInput(working('render', { jsx: '<Frame />' }))).toBe(true)
+  expect(toolHasInput(working('get_node', { id: '1:2' }))).toBe(true)
+  expect(toolHasInput(working('get_selection'))).toBe(false)
+  expect(toolHasInput({ ...working('get_selection'), input: undefined } as ToolCallPart)).toBe(
+    false
+  )
 })

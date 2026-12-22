@@ -1,140 +1,121 @@
 import { cloneRecord } from '#fig/node-change/clone'
 import { mergeVariableConsumptionMaps } from '#fig/node-change/variable/bindings'
 import { mergeVariableModeMaps } from '#fig/node-change/variable/maps'
+import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { GUID, NodeChange } from '@kalka/kiwi/fig/codec'
 
+import type { SourceAddresses } from '../addresses'
 import { declareVariableBindingUnits } from '../bindings/variables'
+import type { PropertyClaim } from '../choices'
 import { applyDerivedEntry } from '../derived-symbol-data'
-import type { PropertyLayer } from '../layers'
-import { resolvesInSourceComponent, type SourceIndex } from '../source-index'
+import type { SourceIndex } from '../source-index'
 import { yieldToInheritedTextStyle } from '../style/inherited-text'
 import { invalidateInheritedTextData } from '../text-provenance'
-import type { DerivedSymbolOverride } from '../types'
-import { findSegment, isRootGuid, pathError, resolveOccurrencePath, SegmentError } from './path'
+import { derivedSymbolDataOf } from '../types'
+import { followPath, followStep, InstancePathError, LostStep, namesInstance } from './path'
 import type { InstanceOccurrence, InterpretInstanceOptions } from './types'
 
-/** What applying an owner's property claims reads, one per interpretation. */
-export interface ClaimContext {
-  readonly index: SourceIndex
-  readonly options: InterpretInstanceOptions
-  /** Fields set by an owner's assignment, by the rank of that owner. */
-  readonly assignedFields: WeakMap<InstanceOccurrence, Map<string, number>>
-  /** Components an occurrence expanded before an outer decision replaced them. */
-  readonly replacedComponents: WeakMap<InstanceOccurrence, readonly GUID[]>
+/** What was decided for a layer while it was read, which claims for it have to go by. */
+interface Decided {
+  /** The rank of the instance that assigned each field a value. */
+  assigned: ReadonlyMap<string, number>
+  replaced: readonly GUID[]
 }
 
-export function createClaimContext(
-  index: SourceIndex,
-  options: InterpretInstanceOptions
-): ClaimContext {
-  return { index, options, assignedFields: new WeakMap(), replacedComponents: new WeakMap() }
-}
+/** Puts what instances say of their layers on layers already read, in one read of a file. */
+export class LayerClaims {
+  private readonly decided = new WeakMap<InstanceOccurrence, Decided>()
 
-function applyPropertyClaim(
-  { index, assignedFields }: ClaimContext,
-  owner: InstanceOccurrence,
-  ownerRank: number,
-  target: InstanceOccurrence,
-  layer: PropertyLayer
-): void {
-  // An outer owner's assignment supersedes this owner's explicit value for the same field.
-  const bound = assignedFields.get(target)
-  const retained = Object.fromEntries(
-    Object.entries(layer.props).filter(([field]) => {
-      const rank = bound?.get(field)
-      return rank === undefined || rank >= ownerRank
-    })
-  )
-  if (index.textStyle) yieldToInheritedTextStyle(target, retained, index.textStyle)
-  if (Object.keys(retained).length === 0) return
-  declareVariableBindingUnits(target, retained as NodeChange)
-  invalidateInheritedTextData(target.properties, retained)
-  Object.assign(
-    target.properties,
-    cloneRecord(retained),
-    mergeVariableConsumptionMaps(target.properties, retained as NodeChange),
-    // A claimed mode map sets or clears the collections it names; the layer keeps the others.
-    mergeVariableModeMaps(target.properties, retained as NodeChange)
-  )
-  if ('name' in retained) target.hasOwnName = true
-  owner.propertyClaims.push({
-    declaredBy: owner.sourceId,
-    path: structuredClone(layer.path),
-    properties: structuredClone(retained)
-  })
-}
+  constructor(
+    private readonly index: SourceIndex,
+    private readonly addresses: SourceAddresses,
+    private readonly options: InterpretInstanceOptions
+  ) {}
 
-/**
- * A claim that addressed a component an instance on its path no longer expands is
- * stale, not wrong: some outer decision replaced that subtree after it was written.
- */
-function isRemovedTarget(
-  { index, replacedComponents }: ClaimContext,
-  owner: InstanceOccurrence,
-  path: readonly GUID[]
-): boolean {
-  let current = owner
-  for (const [position, segment] of path.entries()) {
-    const rest = path.slice(position)
-    const replaced = replacedComponents.get(current) ?? []
-    if (replaced.some((component) => resolvesInSourceComponent(index, component, rest))) return true
-    if (position === 0 && isRootGuid(current, segment)) continue
-    try {
-      current = findSegment(current, segment)
-    } catch (error) {
-      if (!(error instanceof SegmentError)) throw error
-      return false
+  note(layer: InstanceOccurrence, decided: Decided): void {
+    this.decided.set(layer, decided)
+  }
+
+  /** Sets the values an instance claims. Instances further out come later, and so win. */
+  apply(owner: InstanceOccurrence, rank: number, claims: readonly PropertyClaim[]): void {
+    for (const { path, values } of claims) {
+      const layer = this.layerAt(owner, path)
+      if (!layer) continue
+      const claimed = this.claimable(layer, rank, values)
+      if (isEmptyObject(claimed)) continue
+      this.set(layer, claimed)
+      owner.propertyClaims.push({
+        declaredBy: owner.sourceId,
+        path: structuredClone(path),
+        properties: structuredClone(claimed)
+      })
     }
   }
-  return false
-}
 
-/** Resolve an owner's declared path in its built subtree, or decide how to skip it. */
-function resolveClaimTarget(
-  context: ClaimContext,
-  owner: InstanceOccurrence,
-  path: readonly GUID[]
-): InstanceOccurrence | undefined {
-  try {
-    return resolveOccurrencePath(owner, path)
-  } catch (cause) {
-    if (!(cause instanceof SegmentError)) throw cause
-    const error = pathError(owner.sourceId, owner.mainComponentId, path, cause)
-    if (error.diagnostic.reason === 'missing-target' && isRemovedTarget(context, owner, path))
-      return undefined
-    if (!context.options.onUnresolvedProperty) throw error
-    context.options.onUnresolvedProperty(error.diagnostic)
+  /** Sets the bounds Figma saved for an instance's layers. Its own are on its record. */
+  applyDerived(owner: InstanceOccurrence, record: NodeChange): void {
+    if (!this.options.derivedBounds) return
+    for (const entry of derivedSymbolDataOf(record)) {
+      const path = entry.guidPath?.guids ?? []
+      const layer = path.length > 0 ? this.layerAt(owner, path) : undefined
+      if (layer && layer !== owner) applyDerivedEntry(layer, entry)
+    }
+  }
+
+  /** The values left once properties assigned further out, and the text's style, have theirs. */
+  private claimable(
+    layer: InstanceOccurrence,
+    rank: number,
+    values: PropertyClaim['values']
+  ): PropertyClaim['values'] {
+    const assigned = this.decided.get(layer)?.assigned
+    const claimed = Object.fromEntries(
+      Object.entries(values).filter(([field]) => (assigned?.get(field) ?? rank) >= rank)
+    )
+    if (this.index.textStyle) yieldToInheritedTextStyle(layer, claimed, this.index.textStyle)
+    return claimed
+  }
+
+  private set(layer: InstanceOccurrence, claimed: NodeChange): void {
+    const { properties } = layer
+    declareVariableBindingUnits(layer, claimed)
+    invalidateInheritedTextData(properties, claimed)
+    // Maps of variables and modes add to those of the layer, where they do not name the same.
+    const maps = {
+      ...mergeVariableConsumptionMaps(properties, claimed),
+      ...mergeVariableModeMaps(properties, claimed)
+    }
+    Object.assign(properties, cloneRecord(claimed), maps)
+    layer.hasOwnName ||= 'name' in claimed
+  }
+
+  private layerAt(
+    owner: InstanceOccurrence,
+    path: readonly GUID[]
+  ): InstanceOccurrence | undefined {
+    const layer = followPath(owner, path)
+    if (!(layer instanceof LostStep)) return layer
+    if (layer.found === 0 && this.wasReplaced(owner, path)) return undefined
+    const { sourceId: id, mainComponentId } = owner
+    const error = new InstancePathError({ id, mainComponentId }, path, layer)
+    if (!this.options.onUnresolvedProperty) throw error
+    this.options.onUnresolvedProperty(error.diagnostic)
     return undefined
   }
-}
 
-/** Apply an owner's property layers to the subtree it built, outer assignments winning. */
-export function applyPropertyClaims(
-  context: ClaimContext,
-  owner: InstanceOccurrence,
-  ownerRank: number,
-  claims: readonly PropertyLayer[]
-): void {
-  for (const claim of claims) {
-    const target = resolveClaimTarget(context, owner, claim.path)
-    if (target) applyPropertyClaim(context, owner, ownerRank, target, claim)
-  }
-}
-
-/** Apply the saved bounds an owner derived for its descendants. */
-export function applyDerivedBounds(
-  context: ClaimContext,
-  owner: InstanceOccurrence,
-  source: NodeChange
-): void {
-  if (!context.options.derivedBounds) return
-  const derived = source.derivedSymbolData as DerivedSymbolOverride[] | undefined
-  for (const entry of derived ?? []) {
-    const path = entry.guidPath?.guids
-    if (!path?.length) continue
-    const target = resolveClaimTarget(context, owner, path)
-    if (!target || target === owner) continue // Placed root bounds belong to its NodeChange.
-    applyDerivedEntry(target, entry)
+  /** Whether a path led to a layer of a component that another took the place of on the way. */
+  private wasReplaced(owner: InstanceOccurrence, path: readonly GUID[]): boolean {
+    let layer = owner
+    for (const [at, step] of path.entries()) {
+      const rest = path.slice(at)
+      const replaced = this.decided.get(layer)?.replaced ?? []
+      if (replaced.some((component) => this.addresses.leadsSomewhere(component, rest))) return true
+      if (at === 0 && namesInstance(layer, step)) continue
+      const next = followStep(layer, step)
+      if (next instanceof LostStep) return false
+      layer = next
+    }
+    return false
   }
 }

@@ -1,37 +1,19 @@
-import { test, expect } from '#tests/helpers/chat/fixture'
-import { injectMockChatTransport } from '#tests/helpers/chat/transport'
+import { expect, test } from '#tests/helpers/chat/fixture'
+import { transportsIn } from '#tests/helpers/chat/in-page'
 
-test('creating a new chat does not connect before an explicit submission', async ({
+test('a new chat connects to its provider with the first message, not before', async ({
   configuredChat: chat,
   page
 }) => {
-  const probe = await page.evaluateHandle(() => {
-    const setTransport = window.kalka?.setChatTransport
-    if (!setTransport) throw new Error('Transport override unavailable')
-    const state = { connections: 0 }
-    setTransport(() => {
-      state.connections++
-      return {
-        async sendMessages() {
-          throw new Error('Intentional test provider failure')
-        },
-        async reconnectToStream() {
-          return null
-        }
-      }
-    })
-    return state
-  })
+  const transports = await transportsIn(page)
+  const seen = await transports.evaluateHandle((play) => play.countConnections())
+  const connections = () => seen.evaluate((provider) => provider.connections)
 
-  try {
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
-    await expect(chat.input).toBeVisible()
-    await expect(page.getByRole('button', { name: 'New chat', exact: true })).toBeEnabled()
-    expect(await probe.evaluate((state) => state.connections)).toBe(0)
-    await chat.submit('Connect only for this request')
-    await expect.poll(() => probe.evaluate((state) => state.connections)).toBe(1)
-  } finally {
-    await injectMockChatTransport(page)
-    await probe.dispose()
-  }
+  await chat.newChat()
+  await expect(chat.input).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New chat', exact: true })).toBeEnabled()
+  expect(await connections()).toBe(0)
+
+  await chat.submit('Connect only for this request')
+  await expect.poll(connections).toBe(1)
 })
