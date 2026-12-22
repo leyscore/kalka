@@ -183,7 +183,6 @@ es:ai.turnTokens
 es:automation.authenticationBearer
 es:automation.remoteActivityEntry
 es:automation.statusError
-es:brief.recordBrief
 es:code.editorDesignLabel
 es:code.sourceDesignJSX
 es:code.sourceHTMLCSS
@@ -286,7 +285,6 @@ fr:automation.port
 fr:automation.remoteActivityEntry
 fr:automation.version
 fr:brief.momentLabel
-fr:brief.recordBrief
 fr:brief.sizeStory
 fr:code.editorDesignLabel
 fr:code.sourceDesignJSX
@@ -474,7 +472,6 @@ it:ai.turnDurationSeconds
 it:automation.authenticationBearer
 it:automation.remoteActivityEntry
 it:automation.serverType
-it:brief.recordBrief
 it:brief.sizeLeaderboard
 it:code.editorDesignLabel
 it:code.sourceDesignJSX
@@ -619,7 +616,6 @@ pl:automation.authenticationBearer
 pl:automation.port
 pl:automation.remoteActivityEntry
 pl:brief.momentLabel
-pl:brief.recordBrief
 pl:code.editorDesignLabel
 pl:code.sourceDesignJSX
 pl:code.sourceHTMLCSS

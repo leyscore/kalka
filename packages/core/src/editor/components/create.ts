@@ -1,14 +1,14 @@
-import type { SceneNode } from '@kalka/scene-graph'
+import { slotPropertyId, type SceneNode } from '@kalka/scene-graph'
 
 import { newLayerDefaults } from '#core/editor/shapes/defaults'
 
 /**
  * Whether making a component from this layer turns the layer itself into the component. Figma
  * converts a frame or a group in place, from the canvas and from the plugin API, and wraps any
- * other layer.
+ * other layer. So does a slot, which stays the frame that instances of its component fill.
  */
 export function becomesComponent(node: SceneNode): boolean {
-  return node.type === 'FRAME' || node.type === 'GROUP'
+  return (node.type === 'FRAME' || node.type === 'GROUP') && !slotPropertyId(node)
 }
 
 /** Look of a component wrapped around layers: white like a new component, named after one layer. */

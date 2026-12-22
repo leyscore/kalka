@@ -38,7 +38,7 @@
   "pinLabel": "评审意见 {number}：{text}",
   "review": "评审",
   "allHandled": "每条意见都已处理。",
-  "compare": "对比",
+  "compare": "对比两个画框",
   "compareHint": "并排、叠加或按差异对比两个画框",
   "compareToReference": "与参考对比",
   "sideBySide": "并排",

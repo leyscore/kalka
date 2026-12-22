@@ -48,6 +48,17 @@ describe('shapes', () => {
     ])
   })
 
+  test('smoothed corners ease into their edges, one radius or four', () => {
+    const box = { ...RED_BOX, cornerSmoothing: 1 }
+    const [even] = drawn('RECTANGLE', { ...box, cornerRadius: 10 })
+    expect(even).toStartWith('<path d="M80 0C')
+    expect(even.match(/A10 10 0 0 1/g)).toHaveLength(4)
+    const [uneven] = drawn('RECTANGLE', { ...box, independentCorners: true, topLeftRadius: 10 })
+    // Only the corner with a radius curves.
+    expect(uneven.match(/A/g)).toHaveLength(1)
+    expect(uneven).toContain('L0 20C')
+  })
+
   test('a line runs from one end of its box to the other', () => {
     const drawing = drawn('LINE', { width: 100, height: 0, strokes: [line(INK, 2)] })
     // Moved in by half the stroke, which the file has room for.

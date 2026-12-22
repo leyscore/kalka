@@ -112,11 +112,32 @@ describe("gradients in Figma's transform convention as CSS", () => {
     )
   })
 
-  test('diamond gradients draw as the radial one they are closest to', () => {
-    const fill = figmaGradient('GRADIENT_DIAMOND', IDENTITY_GRADIENT_TRANSFORM)
-    expect(fillLayerToCSS(fill, 200, 100)).toBe(
-      'radial-gradient(50% 50% at 50% 50%, #FF0000 0%, #0000FF 100%)'
+  test('a diamond gradient draws its four quadrants, each a straight run to its corner', () => {
+    const fill = figmaGradient('GRADIENT_DIAMOND', {
+      ...IDENTITY_GRADIENT_TRANSFORM,
+      m00: 2,
+      m02: -0.5
+    })
+    fill.opacity = 0.5
+    const css = fillLayerToCSS(fill, 200, 100) ?? ''
+    const drawing = decodeURIComponent(css.slice(css.indexOf(',') + 1, -2))
+    expect(css).toStartWith('url("data:image/svg+xml,')
+    // Stretched over the layer, whatever its size, and moved where the transform puts it.
+    expect(drawing).toContain("viewBox='0 0 1 1' preserveAspectRatio='none'")
+    expect(drawing).toContain("transform='matrix(0.5 0 0 1 0.25 0)'")
+    expect(drawing).toContain(
+      "<stop offset='0' stop-color='#FF0000' stop-opacity='0.5'/><stop offset='1' stop-color='#0000FF' stop-opacity='0.5'/>"
     )
+    const ends = [...drawing.matchAll(/x2='([\d.]+)' y2='([\d.]+)'/g)].map(
+      ([, x, y]) => `${x} ${y}`
+    )
+    expect(ends).toEqual(['0.75 0.75', '0.25 0.75', '0.25 0.25', '0.75 0.25'])
+  })
+
+  test('a diamond gradient without stops draws nothing', () => {
+    const fill = figmaGradient('GRADIENT_DIAMOND', IDENTITY_GRADIENT_TRANSFORM)
+    fill.gradientStops = []
+    expect(fillLayerToCSS(fill, 200, 100)).toBeUndefined()
   })
 
   test('an angular gradient starts along its x axis', () => {
