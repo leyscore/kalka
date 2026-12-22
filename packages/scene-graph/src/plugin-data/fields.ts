@@ -159,6 +159,11 @@ const sourceLibraryPublication: v.GenericSchema<unknown, SourceLibraryPublicatio
 export const KALKA_PLUGIN_DATA = {
   /** A text node's direction, on TEXT nodes. */
   textDirection: textPluginDataField('textDirection', 'format', DIRECTIONS),
+  /**
+   * Marks a text whose record holds its line height as the text sets it. Without the mark, Auto
+   * and texts of several sizes read the height of their saved lines, as Figma's own files need.
+   */
+  lineHeight: textPluginDataField('lineHeight', 'format', ['AS_SET']),
   /** An auto-layout frame's direction. */
   layoutDirection: textPluginDataField('layoutDirection', 'format', DIRECTIONS),
   /** Marks a component set Figma would read as a plain frame. */

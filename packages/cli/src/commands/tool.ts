@@ -7,6 +7,7 @@ import { ALL_TOOLS, isToolExposed, toolChangesDocument, type ToolDef } from '@ka
 
 import { appOptions, documentArg, jsonOption, writeOptions } from '#cli/args'
 import { bold, dim, entity, kv, list } from '#cli/format'
+import { input, option } from '#cli/options'
 import { heading, orStop, print, printJSON } from '#cli/output'
 import { runTool } from '#cli/read-document'
 import { readText } from '#cli/read-text'
@@ -46,7 +47,7 @@ const listTools = defineCommand({
 const describe = defineCommand({
   meta: { description: "Show a tool's description and JSON Schema for its arguments" },
   args: {
-    name: { type: 'positional', description: 'Tool name', required: true },
+    name: input('Tool name'),
     ...jsonOption
   },
   run: ({ args }) =>
@@ -95,13 +96,10 @@ const call = defineCommand({
     description: 'Run one tool against the running app, or headlessly against a document file'
   },
   args: {
-    name: { type: 'positional', description: 'Tool name from `tool list`', required: true },
+    name: input('Tool name from `tool list`'),
     ...documentArg,
-    args: { type: 'string', description: 'Tool arguments as a JSON object' },
-    'args-file': {
-      type: 'string',
-      description: 'Read tool arguments from a JSON file, or - for stdin'
-    },
+    args: option('Tool arguments as a JSON object'),
+    'args-file': option('Read tool arguments from a JSON file, or - for stdin'),
     ...writeOptions,
     ...appOptions
   },

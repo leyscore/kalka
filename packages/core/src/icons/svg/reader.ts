@@ -22,8 +22,11 @@ import {
 } from './style'
 import { textPieces } from './text'
 
-/** Elements that only hold what others refer to. */
-const HOLDERS = new Set(['defs', 'clipPath', 'mask', 'symbol'])
+/** Elements that only hold what others refer to. Of these, `<use>` can only draw a symbol. */
+const HOLDERS = new Set(['defs', 'clipPath', 'marker', 'mask', 'pattern', 'symbol'])
+
+/** How many copies within copies are drawn: a few lines of `<use>` can ask for a billion. */
+const NESTED_COPIES = 100_000
 
 /** What an element gets from those around it. */
 interface Surroundings {
@@ -32,11 +35,11 @@ interface Surroundings {
   /** The clips and layers around the element, outermost first. */
   clipPaths: SVGClipPathRegion[]
   elements: SVGElementLayer[]
-  /** What was followed to get here: the elements drawn by reference, and not on their own. */
-  references: readonly Element[]
-  /** Where the paths go: the drawing, or the clip being read. */
-  paths: IconPathInfo[]
+  /** Whether a reference draws the element. Its id then names the original, not this copy. */
+  isCopy: boolean
 }
+
+const NOTHING = { style: INITIAL_STYLE, transform: null, clipPaths: [], elements: [] }
 
 function joinTransforms(outer: string | null, inner: string | null): string | null {
   return outer && inner ? `${outer} ${inner}` : (inner ?? outer)
@@ -47,23 +50,31 @@ class SVGReader {
   readonly paths: IconPathInfo[] = []
   readonly texts: SVGTextInfo[] = []
   readonly #root: Element
-  readonly #byId = new Map<string, Element>()
+  readonly #byId: ReadonlyMap<string, Element>
+  /** The elements being read, from the root in. A copy of one of them would never end. */
+  readonly #open = new Set<Element>()
   #layers = 0
+  #nestedCopies = 0
 
-  constructor(root: Element) {
+  /** `root` is the element to read: the whole drawing, or a clip of it. */
+  constructor(root: Element, byId: ReadonlyMap<string, Element>) {
     this.#root = root
-    for (const element of Array.from(root.getElementsByTagName('*'))) {
-      const id = element.getAttribute('id')
-      if (id) this.#byId.set(id, element)
-    }
-    const nothing = { transform: null, clipPaths: [], elements: [], references: [] }
-    this.#read(root, { ...nothing, style: INITIAL_STYLE, paths: this.paths })
+    this.#byId = byId
+  }
+
+  read(around: Surroundings): this {
+    this.#read(this.#root, around)
+    return this
   }
 
   #read(element: Element, around: Surroundings): void {
-    const tag = tagOf(element)
-    if (HOLDERS.has(tag) && around.references.length === 0) return
+    this.#open.add(element)
+    this.#draw(element, around)
+    this.#open.delete(element)
+  }
 
+  #draw(element: Element, around: Surroundings): void {
+    const tag = tagOf(element)
     const transform = joinTransforms(around.transform, element.getAttribute('transform'))
     const clip = this.#clipOf(element, transform)
     const clipPaths = clip ? [...around.clipPaths, clip] : around.clipPaths
@@ -72,7 +83,7 @@ class SVGReader {
       const layer: SVGElementLayer = {
         key: this.#layers++,
         kind,
-        name: around.references.length > 0 ? null : element.getAttribute('id') || null,
+        name: around.isCopy ? null : element.getAttribute('id') || null,
         opacity: opacityIn(ownStyle(element)('opacity')),
         clip: clip && clipPaths.length - 1
       }
@@ -80,20 +91,26 @@ class SVGReader {
     }
 
     if (tag === 'text') return this.#addText(element, inside, () => layered('shape'))
-    if (isShape(tag)) return addPath(outlineOf(tag, element), layered('shape'))
+    if (isShape(tag)) return this.#addPath(outlineOf(tag, element), layered('shape'))
 
     // A group is a layer; another container only becomes one to keep its clip or opacity.
     const group = layered('group')
     const fades = group.elements[group.elements.length - 1].opacity !== 1 && element !== this.#root
     const within = tag === 'g' || clip || fades ? group : inside
     if (tag === 'use') this.#follow(element, within)
-    else for (const child of element.childNodes) if (isElement(child)) this.#read(child, within)
+    else
+      for (const child of element.childNodes)
+        if (isElement(child) && !HOLDERS.has(tagOf(child))) this.#read(child, within)
+  }
+
+  #addPath(d: string | null, around: Surroundings): void {
+    if (d) this.paths.push(pathOf(d, around))
   }
 
   #addText(element: Element, inside: Surroundings, layered: () => Surroundings): void {
     const pieces = textPieces(element, inside.style)
     if (pieces.length > 0)
-      this.texts.push({ pieces, pathIndex: inside.paths.length, ...placed(layered()) })
+      this.texts.push({ pieces, pathIndex: this.paths.length, ...placed(layered()) })
   }
 
   /** Draws what a `<use>` refers to, moved to its place, unless it is being drawn already. */
@@ -102,27 +119,28 @@ class SVGReader {
     const move = x === 0 && y === 0 ? null : `translate(${x} ${y})`
     const href = use.getAttribute('href') ?? use.getAttribute('xlink:href')
     const target = href?.startsWith('#') ? this.#byId.get(href.slice(1)) : undefined
-    if (!target || around.references.includes(target)) return
+    if (!target || this.#open.has(target)) return
+    const tag = tagOf(target)
+    if (HOLDERS.has(tag) && tag !== 'symbol') return
+    if (around.isCopy && ++this.#nestedCopies > NESTED_COPIES) return
     const transform = joinTransforms(around.transform, move)
-    this.#read(target, { ...around, transform, references: [...around.references, target] })
+    this.#read(target, { ...around, transform, isCopy: true })
   }
 
-  /** The region of the `<clipPath>` that an element's `clip-path` names. */
+  /** The region of the `<clipPath>` that an element's `clip-path` names. Nothing clips a clip. */
   #clipOf(element: Element, transform: string | null): SVGClipPathRegion | null {
+    if (tagOf(this.#root) === 'clipPath') return null
     const reference = element.getAttribute('clip-path')?.trim() ?? ''
     const id = /^url\(\s*['"]?#([^'")\s]+)['"]?\s*\)$/.exec(reference)?.[1]
     const target = id === undefined ? undefined : this.#byId.get(id)
     if (id === undefined || !target || tagOf(target) !== 'clipPath') return null
 
     const fitsBox = target.getAttribute('clipPathUnits') === 'objectBoundingBox'
-    const paths: IconPathInfo[] = []
-    this.#read(target, {
+    const { paths } = new SVGReader(target, this.#byId).read({
+      ...NOTHING,
       style: { ...INITIAL_STYLE, fill: '#000000' },
       transform: fitsBox ? null : transform,
-      clipPaths: [],
-      elements: [],
-      references: [target],
-      paths
+      isCopy: true
     })
     return {
       id,
@@ -140,10 +158,9 @@ function placed({ transform, clipPaths, elements }: Surroundings) {
   return { transform, elements, clipPaths: clipPaths.length > 0 ? clipPaths : undefined }
 }
 
-function addPath(d: string | null, around: Surroundings): void {
-  if (!d) return
-  const { style, paths } = around
-  paths.push({
+function pathOf(d: string, around: Surroundings): IconPathInfo {
+  const { style } = around
+  return {
     d,
     ...placed(around),
     fill: paintIn(style.fill),
@@ -154,11 +171,16 @@ function addPath(d: string | null, around: Surroundings): void {
     strokeWidth: numberIn(style['stroke-width'], 1),
     strokeCap: style['stroke-linecap'],
     strokeJoin: style['stroke-linejoin']
-  })
+  }
 }
 
 /** The shapes and text that an SVG element draws. */
 export function readSVG(root: Element): SVGContent {
-  const { paths, texts } = new SVGReader(root)
+  const byId = new Map<string, Element>()
+  for (const element of Array.from(root.getElementsByTagName('*'))) {
+    const id = element.getAttribute('id')
+    if (id) byId.set(id, element)
+  }
+  const { paths, texts } = new SVGReader(root, byId).read({ ...NOTHING, isCopy: false })
   return { paths, texts }
 }

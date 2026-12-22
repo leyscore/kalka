@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { compact } from 'es-toolkit/array'
 import { computed } from 'vue'
 
 import { useDesignCheckMessages } from '@kalka/vue'
@@ -9,29 +8,39 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 import { pageIssueBadge } from '@/theme/design-check'
 
 /**
- * Errors and warnings on a page, like the problem count an IDE shows next to a file. Nothing
- * shows for a page without them, or one not checked yet (`null`).
+ * How many problems a page has, beside its name in the page list. Suggestions do not count, and
+ * a page without problems, or not checked yet (`null`), shows nothing.
  */
 const { counts } = defineProps<{ counts: DesignIssueCounts | null }>()
 
 const messages = useDesignCheckMessages()
-const errors = computed(() => counts?.error ?? 0)
-const warnings = computed(() => counts?.warning ?? 0)
-const total = computed(() => errors.value + warnings.value)
-const severity = computed(() => (errors.value > 0 ? 'error' : 'warning'))
-const styles = computed(() => pageIssueBadge({ severity: severity.value }))
-const label = computed(() =>
-  compact([
-    errors.value > 0 ? `${messages.value.errors}: ${errors.value}` : null,
-    warnings.value > 0 ? `${messages.value.warnings}: ${warnings.value}` : null
-  ]).join(', ')
-)
+
+const badge = computed(() => {
+  const problems = [
+    { severity: 'error' as const, name: messages.value.errors, count: counts?.error ?? 0 },
+    { severity: 'warning' as const, name: messages.value.warnings, count: counts?.warning ?? 0 }
+  ].filter(({ count }) => count > 0)
+  if (problems.length === 0) return null
+  const [{ severity }] = problems
+  const total = problems.reduce((sum, { count }) => sum + count, 0)
+  return {
+    severity,
+    text: total > 99 ? '99+' : total,
+    label: problems.map(({ name, count }) => `${name}: ${count}`).join(', '),
+    class: pageIssueBadge({ severity })
+  }
+})
 </script>
 
 <template>
-  <Tip v-if="total > 0" :label="label">
-    <span role="img" :aria-label="label" :data-issue-severity="severity" :class="styles">
-      {{ total > 99 ? '99+' : total }}
+  <Tip v-if="badge" :label="badge.label">
+    <span
+      role="img"
+      :aria-label="badge.label"
+      :data-issue-severity="badge.severity"
+      :class="badge.class"
+    >
+      {{ badge.text }}
     </span>
   </Tip>
 </template>

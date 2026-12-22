@@ -1,23 +1,24 @@
-import { IS_BROWSER } from '@/constants'
-
 /**
- * File System Access is Chromium-only today; other browsers download instead. This module is
- * the one place that touches the API, so callers cannot drift on the availability check.
+ * The browser's own Save dialog. Only Chromium has one that hands back a file to write; elsewhere
+ * files are downloaded. Nothing else in the app looks for the API itself.
  */
+function saveDialog() {
+  return 'window' in globalThis ? window.showSaveFilePicker?.bind(window) : undefined
+}
+
+/** Whether the browser can save a file where the person chooses. */
 export function supportsFileSystemAccess(): boolean {
-  return IS_BROWSER && typeof window.showSaveFilePicker === 'function'
+  return saveDialog() !== undefined
 }
 
 /**
- * Opens the browser save picker. Resolves to null when the browser has no picker, and rejects
- * with `AbortError` when the user cancels so callers can keep cancel and failure distinct.
+ * Asks where to save, in the browser's own dialog. Null where there is none; it rejects with an
+ * `AbortError` when the person cancels, which is not a failure.
  */
 export async function pickBrowserSaveFile(
   options: FilePickerOptions
 ): Promise<FileSystemFileHandle | null> {
-  // Checked inline rather than through the predicate so TypeScript narrows the method.
-  if (!IS_BROWSER || typeof window.showSaveFilePicker !== 'function') return null
-  return window.showSaveFilePicker(options)
+  return (await saveDialog()?.(options)) ?? null
 }
 
 /**

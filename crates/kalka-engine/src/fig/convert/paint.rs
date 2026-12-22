@@ -15,15 +15,15 @@ fn truthy(value: Option<f64>) -> Option<f64> {
     value.filter(|n| *n != 0.0 && !n.is_nan())
 }
 
-fn number(object: &Object, name: &str) -> Option<f64> {
+fn number(object: &Object, name: &'static str) -> Option<f64> {
     object.get(name)?.number()
 }
 
-fn text<'a>(object: &Object<'a>, name: &str) -> Option<&'a str> {
+fn text<'a>(object: &Object<'a>, name: &'static str) -> Option<&'a str> {
     object.get(name)?.text()
 }
 
-fn boolean(object: &Object, name: &str) -> Option<bool> {
+fn boolean(object: &Object, name: &'static str) -> Option<bool> {
     object.get(name)?.boolean()
 }
 
@@ -231,12 +231,9 @@ fn stroke_align(align: Option<&str>) -> &'static str {
     }
 }
 
-/// A layer's paints and effects, its stroke weight and alignment. `vector_join` is the join of
+/// A layer's strokes, their weight and alignment. `vector_join` is the join of
 /// the first vertex of its vector network that sets one, for a record that sets none itself.
-pub fn write(json: &mut Json, record: &Record, vector_join: Option<&str>) {
-    json.key("fills");
-    write_fills(json, record.get("fillPaints"));
-
+pub fn write_strokes(json: &mut Json, record: &Record, vector_join: Option<&str>) {
     let weight = record.number("strokeWeight");
     let align = stroke_align(record.text("strokeAlign"));
     let cap = record.text("strokeCap").unwrap_or("NONE");
@@ -262,7 +259,9 @@ pub fn write(json: &mut Json, record: &Record, vector_join: Option<&str>) {
     json.end_array();
     json.key("strokeWeight").number(weight.unwrap_or(1.0));
     json.key("strokeAlign").string(align);
+}
 
+pub fn write_effects(json: &mut Json, record: &Record) {
     json.key("effects").begin_array();
     if let Some(effects) = record.get("effects").and_then(|e| e.objects()) {
         for effect in effects.flatten() {

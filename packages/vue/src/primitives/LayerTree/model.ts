@@ -1,11 +1,27 @@
 import { pick } from 'es-toolkit/object'
 
 import { readIcon, slotPropertyId } from '@kalka/scene-graph'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { NodeFields, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import type { LayerNode, LayerRow, LayerSelectionMode } from '#vue/primitives/LayerTree/types'
 
-function layerLook(layer: SceneNode): Required<Omit<LayerNode, 'children'>> {
+/** What a row shows of its layer and where it sits, read without the layer's other fields. */
+const ROW_FIELDS = [
+  'name',
+  'type',
+  'layoutMode',
+  'visible',
+  'locked',
+  'isMask',
+  'internalOnly',
+  'componentPropertyReferences',
+  'pluginData',
+  'childIds'
+] as const
+
+type RowLayer = NodeFields<(typeof ROW_FIELDS)[number]>
+
+function layerLook(layer: RowLayer): Required<Omit<LayerNode, 'children'>> {
   return {
     id: layer.id,
     name: layer.name,
@@ -55,18 +71,18 @@ export function createLayerTreeIndex(graph: SceneGraph, pageId: string): LayerTr
   const branches = new Map<string, LayerNode[]>()
   const touched = new Set<string>()
 
-  /** The children shown of a layer, front to back. */
-  function shownChildren(parentId: string): SceneNode[] {
-    const childIds = graph.getNode(parentId)?.childIds ?? []
-    const shown: SceneNode[] = []
-    for (let at = childIds.length - 1; at >= 0; at--) {
-      const child = graph.getNode(childIds[at])
-      if (child && !child.internalOnly) shown.push(child)
-    }
-    return shown
+  function childIdsOf(id: string): readonly string[] {
+    return graph.readNodeFields([id], ['childIds']).at(0)?.childIds ?? []
   }
 
-  function listInto(branch: LayerNode[], topId: string, layer: SceneNode): LayerNode {
+  /** The layers of a list of children that show, front to back. */
+  function shownChildren(childIds: readonly string[]): RowLayer[] {
+    return graph
+      .readNodeFields(childIds.toReversed(), ROW_FIELDS)
+      .filter(({ internalOnly }) => !internalOnly)
+  }
+
+  function listInto(branch: LayerNode[], topId: string, layer: RowLayer): LayerNode {
     const row: LayerNode = layerLook(layer)
     // A row still held after its branch was listed again must not come back into the index.
     if (branches.get(topId) === branch) {
@@ -78,13 +94,15 @@ export function createLayerTreeIndex(graph: SceneGraph, pageId: string): LayerTr
       Object.defineProperty(row, 'children', {
         enumerable: true,
         get: () =>
-          (children ??= shownChildren(row.id).map((child) => listInto(branch, topId, child)))
+          (children ??= shownChildren(childIdsOf(row.id)).map((child) =>
+            listInto(branch, topId, child)
+          ))
       })
     }
     return row
   }
 
-  function rowOf(top: SceneNode): LayerNode {
+  function rowOf(top: RowLayer): LayerNode {
     const listed = branches.get(top.id)?.at(0)
     if (listed) return listed
     const branch: LayerNode[] = []
@@ -108,7 +126,7 @@ export function createLayerTreeIndex(graph: SceneGraph, pageId: string): LayerTr
   return {
     byId,
     items() {
-      const tops = shownChildren(pageId)
+      const tops = shownChildren(childIdsOf(pageId))
       const present = new Set(tops.map((top) => top.id))
       // All that is out of date goes before anything is listed again: a layer moved between two
       // artboards is in the old rows of one and the new rows of the other.
