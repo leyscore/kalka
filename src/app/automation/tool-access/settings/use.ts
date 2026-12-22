@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, readonly, ref, watch } from 'vue'
 
 import { configurableAITools } from '@/app/ai/tools/catalog'
 import { aiToolOverrides, disabledAITools } from '@/app/ai/tools/preferences'
@@ -10,6 +10,7 @@ import type { ToolAccessTarget } from '../types'
 
 /** Whose tools the page shows: Kalka's own agent, or the apps that connect to Kalka. */
 const target = ref<ToolAccessTarget>('ai')
+export const toolAccessTarget = readonly(target)
 
 const lists = {
   ai: {

@@ -30,7 +30,7 @@
   "decisionIgnored": "意见 {number} 保持原样",
   "nothingToReview": "请选择要评审的画框，或先让智能体做一个。",
   "reviewBusy": "已有 {max} 个智能体在工作。请等其中一个完成后再试。",
-  "reviewNeedsModel": "评审需要在“设置 › AI 与智能体”中用 API 密钥连接的模型。",
+  "reviewNeedsModel": "评审需要在“设置 › 模型”中用 API 密钥连接的模型。",
   "openAISettings": "打开设置",
   "sentToAgent": "已发送给智能体",
   "noteIgnored": "已忽略该意见",
