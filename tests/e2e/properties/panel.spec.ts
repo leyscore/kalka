@@ -241,7 +241,7 @@ test.describe('a fill and its variable', () => {
   })
 
   test('fill color can create and bind a variable', async () => {
-    const offer = /^Create color variable from #?[0-9A-F]{6}$/
+    const offer = /^Make #?[0-9A-F]{6} a color variable$/
     await bench().extractVariable(firstFill(), offer, 'Surface/default')
     await expect(firstFill().getByText('Surface/default')).toBeVisible()
     expect(await bench().boundName('fills/0/color')).toBe('Surface/default')
@@ -251,7 +251,7 @@ test.describe('a fill and its variable', () => {
 test('width can create, bind, and detach a number variable', async () => {
   await freshRectangle()
   const badge = field('width').getByText('Card/width')
-  await bench().extractVariable(field('width'), 'Create number variable from 80', 'Card/width')
+  await bench().extractVariable(field('width'), 'Make 80 a number variable', 'Card/width')
   await expect(badge).toBeVisible()
   expect(await bench().boundName('width')).toBe('Card/width')
 
@@ -276,7 +276,7 @@ test('bound NumberField detach edit is one undo step', async () => {
   const bound = [0, 'Radius/default']
   const startEditing = () => radius.click({ position: { x: 40, y: 13 } })
 
-  await bench().extractVariable(radius, 'Create number variable from 0', 'Radius/default')
+  await bench().extractVariable(radius, 'Make 0 a number variable', 'Radius/default')
   await expect(radius.getByText('Radius/default')).toBeVisible()
 
   // Passing through the field is no edit: undo still takes back the binding.

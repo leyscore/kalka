@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import { stage } from '@/components/ui/story'
 import type alertTheme from '@/theme/feedback/alert'
 
 import AppAlert from './AppAlert.vue'
@@ -19,11 +20,7 @@ const meta = {
     heading: 'This document is read-only',
     description: 'It was shared with you to view. Duplicate it to make changes.'
   },
-  render: (args) => ({
-    components: { AppAlert },
-    setup: () => ({ args }),
-    template: '<div class="w-96 max-w-full"><AppAlert v-bind="args" /></div>'
-  })
+  render: stage({ AppAlert }, '<div class="w-96 max-w-full"><AppAlert v-bind="args" /></div>')
 } satisfies Meta<AlertArgs>
 
 export default meta
@@ -51,10 +48,9 @@ export const Error: Story = {
 /** Actions sit under the text, for the step that fixes what the alert reports. */
 export const WithActions: Story = {
   args: { tone: 'warning' },
-  render: (args) => ({
-    components: { AppAlert, AppButton },
-    setup: () => ({ args }),
-    template: `
+  render: stage(
+    { AppAlert, AppButton },
+    `
       <div class="w-96 max-w-full">
         <AppAlert v-bind="args">
           <template #actions>
@@ -63,5 +59,5 @@ export const WithActions: Story = {
         </AppAlert>
       </div>
     `
-  })
+  )
 }

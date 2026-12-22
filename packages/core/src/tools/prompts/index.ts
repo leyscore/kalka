@@ -2,6 +2,7 @@ import { JSX_REFERENCE } from '@kalka/design-jsx'
 
 import antiSlop from './anti-slop.md?raw'
 import codegen from './codegen.md?raw'
+import designBrief from './design-brief.md?raw'
 import designGuide from './design-guide.md?raw'
 import bauhaus from './styles/bauhaus.md?raw'
 import bento from './styles/bento.md?raw'
@@ -22,6 +23,13 @@ import warmOrganic from './styles/warm-organic.md?raw'
  * reference is joined verbatim: dedenting it would flatten its indented code examples.
  */
 export const CODEGEN_PROMPT = [codegen.trim(), JSX_REFERENCE].join('\n\n')
+
+/**
+ * What an agent reads before it designs: how to work in few steps, how to write the HTML, how to
+ * decide the look and what gives a machine away. It is read again on every turn of a run, so it
+ * stays short; the longer guides below are read by topic, when the work needs one.
+ */
+export const DESIGN_BRIEF = designBrief.trim()
 
 /** How to design in Kalka like a senior designer: decide, set up the system, compose, review. */
 export const DESIGN_GUIDE = designGuide.trim()

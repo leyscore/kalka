@@ -137,7 +137,7 @@ test('images dropped anywhere on the chat attach, with SVGs drawn as PNGs', asyn
   ]
   expect(await dragOntoChat(chat.page, files, { drop: false })).toBe(true)
   const overlay = chat.page.locator('[data-slot="drop-overlay"]')
-  await expect(overlay).toContainText('Drop images to attach')
+  await expect(overlay).toContainText('Drop your images here')
 
   await dragOntoChat(chat.page, files)
   await expect(overlay).toBeHidden()
@@ -161,10 +161,10 @@ test('a full message shows why more images cannot be dropped', async ({ configur
   const photo: DroppedFile[] = [{ name: 'photo.png', type: 'image/png', content: 'png' }]
   await dragOntoChat(chat.page, photo, { drop: false })
   await expect(chat.page.locator('[data-slot="drop-overlay"]')).toContainText(
-    'Up to 4 images per message'
+    'A message holds up to 4 images'
   )
   await dragOntoChat(chat.page, photo)
   await expect(chat.page.locator('[data-slot="drop-overlay"]')).toBeHidden()
   await expect(chat.page.getByRole('button', { name: /Remove image/ })).toHaveCount(4)
-  await expect(chat.page.getByText('Up to 4 images per message', { exact: true })).toBeVisible()
+  await expect(chat.page.getByText('A message holds up to 4 images', { exact: true })).toBeVisible()
 })

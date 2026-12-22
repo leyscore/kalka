@@ -1,19 +1,15 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const collaborationMessageDefaults = {
+export const collaboration = {
   inThisRoom: 'In this room',
   onThisPage: 'On this page',
   yourName: 'Your name',
-  enterYourName: 'Enter your name',
   shareThisFile: 'Share this file',
   joinRoom: 'Join room',
   join: 'Join',
   roomLink: 'Room link',
-  joinCollaboration: 'Join collaboration',
-  orJoinRoom: 'or join a room',
-  pasteRoomLinkOrId: 'Paste room link or ID',
+  orJoinRoom: 'or enter someone’s room',
+  pasteRoomLinkOrId: 'A room’s link or ID',
   connected: 'Connected',
   disconnect: 'Disconnect',
   share: 'Share',
@@ -30,35 +26,35 @@ export const collaborationMessageDefaults = {
   agentEditing: 'Editing',
   agentIdle: 'Idle',
   sharedFile: 'Shared file',
-  invalidRoomLink: 'That isn’t a room link or ID.',
+  invalidRoomLink: 'No room has this link or ID.',
   joiningTitle: 'Joining the room…',
-  connectingDescription: 'Connecting to the room’s servers.',
-  lookingDescription: 'Looking for people in this room.',
-  receivingDescription: params('Getting the file from {name}.'),
+  connectingDescription: 'Reaching the servers of this room.',
+  lookingDescription: 'Seeing who is in this room.',
+  receivingDescription: params('{name} is sending you the file.'),
   othersWaiting: params('Also waiting: {names}'),
-  unreachableTitle: 'Can’t reach the room’s servers',
+  unreachableTitle: 'The room’s servers don’t answer',
   unreachableDescription:
-    'Check your internet connection. Kalka keeps trying and opens the file once it connects.',
-  waitingTitle: 'Waiting for someone who has this file',
+    'Are you online? Kalka goes on trying, and opens the file as soon as it gets through.',
+  waitingTitle: 'Nobody who has this file is here yet',
   waitingDescription:
-    'Rooms aren’t stored on a server. The file lives on the devices of the people who’ve been in the room, so it can only open while one of them is online.',
-  waitingAskSharer: 'Ask the person who shared the link to open it.',
-  waitingCheckLink: 'Check that the link is complete.',
-  waitingOpensAutomatically: 'The file opens here as soon as someone with it joins.',
+    'No server keeps the file of a room. It is on the devices of those who have been here, so one of them has to be online for it to open.',
+  waitingAskSharer: 'Ask whoever sent you the link to open it too.',
+  waitingCheckLink: 'See if part of the link is missing.',
+  waitingOpensAutomatically: 'Once someone who has the file comes in, it opens by itself.',
   copyLink: 'Copy link',
   linkCopied: 'Copied',
   leave: 'Leave',
-  statusLive: params('Live · {count} here'),
-  statusAlone: 'Only you here — changes sync when others join',
-  leftRoomTitle: 'You left this room',
-  leftRoomDescription: 'This is now a local copy. Save it to keep it.',
+  statusLive: params('Live, {count} here'),
+  statusAlone: 'You are alone here. Others get your changes when they join',
+  leftRoomTitle: 'You are out of this room',
+  leftRoomDescription: 'What you see is your own copy now. Save it if you want to keep it.',
   dismiss: 'Dismiss',
-  openInDesktopApp: 'Open in desktop app',
+  openInDesktopApp: 'Continue in the desktop app',
   downloadDesktopApp: 'Download',
-  appearsAs: params('You’ll appear as {name}'),
+  appearsAs: params('Others will see you as {name}'),
   changeName: 'Change',
   joinRoomEllipsis: 'Join room…',
-  joinRoomDescription: 'Paste a room link or ID to open a file someone shared with you.',
+  joinRoomDescription: 'Someone shared a file with you? Its room link or ID opens it.',
   nameSettingTitle: 'Your name',
   namePreview: 'How teammates see you',
   changePhoto: 'Change photo',
@@ -66,7 +62,7 @@ export const collaborationMessageDefaults = {
   removePhoto: 'Remove photo',
   photoUnreadable: 'This image could not be read. Try a PNG, JPEG or WebP file.',
   serverConnected: 'Connected',
-  nameSettingDescription: 'Others see this name next to your cursor in shared rooms.',
+  nameSettingDescription: 'The name on your cursor when you share a room with others.',
   serverTab: 'Server',
   serverSettingsTitle: 'Kalka server',
   serverSettingsDescription:
@@ -89,7 +85,7 @@ export const collaborationMessageDefaults = {
     'This server isn’t set up yet. Open its page to create the first administrator.',
   serverSessionExpired: 'Your session on this server ended. Sign in again.',
   serverPopupBlocked:
-    'Your browser blocked the sign-in window. Allow pop-ups for Kalka and try again.',
+    'The sign-in window was blocked by your browser. Let Kalka open pop-ups, then try again.',
   serverWaitingForBrowser: 'Finish signing in in your browser…',
   serverNoDocuments: params(
     'No files on {server} yet. To put one here, open it, then Share › Save on {server}.'
@@ -187,7 +183,6 @@ export const collaborationMessageDefaults = {
   createInviteLink: 'Create a link',
   inviteLinkReady: 'Share this link. It works once, for 7 days.',
   invitesSent: params('Invitations sent: {count}'),
-  adminsOnly: 'Only administrators see the team.',
   teamName: 'Team name',
   teamNameHint: 'Shown to everyone in the sidebar and in invitations.',
   passwordSignIn: 'Sign in with a password',
@@ -317,7 +312,6 @@ export const collaborationMessageDefaults = {
   handoffCancel: 'Cancel',
   handoffSent: params('Branch {branch} sent. Your browser opens the pull request to finish.'),
   handoffSentNoLink: params('Branch {branch} sent. Open a pull request from it on your Git host.'),
-  handoffOpenPullRequest: 'Open the pull request',
   handoffFailed: params('The handoff could not be prepared. {error}'),
   handoffPageTitle: params('Handoff: {name}'),
   handoffPageIntro:
@@ -335,5 +329,3 @@ export const collaborationMessageDefaults = {
   handoffPageNone: 'None on this page.',
   handoffCommit: params('Handoff: {name}')
 } as const
-
-export const collaborationMessages = i18n('collaboration', collaborationMessageDefaults)
