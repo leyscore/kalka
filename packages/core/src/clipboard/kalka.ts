@@ -26,7 +26,7 @@ import { LAYER_TYPES } from '#core/io/formats/kalka/constants'
  */
 const FORMAT = 'kalka/v1'
 
-/** The first group names the marker: the app was called OpenPencil before it was Kalka. */
+/** The first group names the marker: designs copied before the app was called Kalka have another. */
 const PAYLOAD = /<!--\((kalka|openpencil)\)(.*?)\(\/\1\)-->/s
 
 /** The layers of a copy and the pictures they show: another document may not have the rest. */

@@ -4,7 +4,7 @@ Tools that only this repository uses. Each is in `tools/<role>/<domain>`, with i
 
 | Role        | Contract                                                                                                               | Domains                                                                                                                      |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `checks/`   | Read the tree and exit non-zero; never write inside the repository except an own baseline behind an explicit `--write` | `architecture`, `lint`, `i18n`, `secret-scan`, `type-shapes`, `docs`, `test-homes`, `package-quality`, `openpencil-heritage` |
+| `checks/`   | Read the tree and exit non-zero; never write inside the repository except an own baseline behind an explicit `--write` | `architecture`, `lint`, `i18n`, `secret-scan`, `type-shapes`, `docs`, `test-homes`, `package-quality` |
 | `generate/` | Write generated files or artifacts, idempotently                                                                       | `brand`, `demo`, `tauri-menu`, `authoring-reference`, `build-cache`, `visual-oracles`                                        |
 | `release/`  | Build, verify, and publish packages (desktop installers come from electron-builder)                                    | `package-artifacts`, `release-packages`                                                                                      |
 | `ci/`       | Consumed by workflows: path classification and gate policy                                                             | `policy`                                                                                                                     |
@@ -12,7 +12,6 @@ Tools that only this repository uses. Each is in `tools/<role>/<domain>`, with i
 
 - `bun run check` only reads. What `generate/` and `release/` write is compared with the sources by a check, as `generate/authoring-reference` does with the `check.ts` next to its `generate.ts`.
 - The root of the repository comes from `resolveWorkspaceRoot` (`@kalka/package-artifacts-tools`), never from climbing folders. Files side by side import each other by relative paths.
-- `checks/openpencil-heritage` measures the share of source lines still identical to OpenPencil at the fork commit it pins, fetching that commit from the public repository once; CI fails when a change raises both the inherited line count and the share of code or tests (`bun run check:openpencil-heritage --base <ref>`).
 - Which tests may still sit in `tests/engine` is in `checks/test-homes/engine-baseline.txt`, read by `check:test-homes`. How unit tests are split into groups is in `dev/unit-tests` (`tests/AGENTS.md`).
 - There is no `scripts/` folder: the scripts of the root `package.json` start the tools' files themselves.
 

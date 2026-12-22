@@ -14,8 +14,7 @@ export const JOBS: Record<string, readonly Scope[]> = {
   desktop: ['code'],
   'unit-tests': ['code'],
   'fig-regression': ['code'],
-  'rust-engine': ['code'],
-  'openpencil-heritage': ['code']
+  'rust-engine': ['code']
 }
 
 /** A job as GitHub's `needs` context describes it. */
