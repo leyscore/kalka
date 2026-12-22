@@ -46,6 +46,8 @@ export interface SpeechStatus {
   installed: { app: string; model: string } | null
   /** The models Kalka offers to download for the language, the recommended one first. */
   catalog: CatalogModelID[]
+  /** Those of them Kalka already downloaded. */
+  downloaded: CatalogModelID[]
   /** The download under way or just ended, if any. */
   download: DownloadState | null
 }
@@ -71,9 +73,7 @@ async function bestModel(language: string): Promise<InstalledModel | null> {
 const NO_SYSTEM = { available: false, installed: false }
 
 /** A helper the build puts in the app's resources (`scripts/build-speech.ts`). */
-export function nativeHelper(
-  name: 'kalka-speech' | 'whisper-cli' | 'parakeet-cli'
-): string | null {
+export function nativeHelper(name: 'kalka-speech' | 'whisper-cli' | 'parakeet-cli'): string | null {
   const file = process.platform === 'win32' ? `${name}.exe` : name
   const path = app.isPackaged
     ? join(process.resourcesPath, 'native', file)
@@ -125,7 +125,13 @@ export function speechHandlers() {
     /** What this computer already has for `language`. */
     async status(_context: unknown, language: unknown): Promise<SpeechStatus> {
       if (!v.is(LOCALE, language))
-        return { system: NO_SYSTEM, installed: null, catalog: [], download: downloadState() }
+        return {
+          system: NO_SYSTEM,
+          installed: null,
+          catalog: [],
+          downloaded: [],
+          download: downloadState()
+        }
       const [system, model] = await Promise.all([systemStatus(language), bestModel(language)])
       // A model is offered only when the tool that runs it ships with this build.
       const catalog = catalogFor(language).filter((id) =>
@@ -135,6 +141,7 @@ export function speechHandlers() {
         system,
         installed: model && { app: model.app, model: model.name },
         catalog,
+        downloaded: catalog.filter((id) => existsSync(join(ownModels(), CATALOG[id].file))),
         download: downloadState()
       }
     },

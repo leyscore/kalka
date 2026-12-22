@@ -39,6 +39,8 @@ export const settings = {
   mediaDescription: 'Services that bring images into your designs.',
   aiDescription: 'The AI Kalka can use, and which one does what.',
   mcpDescription: 'Everything that connects Kalka to other tools, both ways.',
+  dictationDescription:
+    'Speak instead of typing, with the microphone button of the chat and of Home.',
   usageDescription: 'What the AI used on this device: requests, tokens and cost.',
   diagnosticsDescription: 'Technical events kept on this device to help fix problems.',
   languageDescription: 'The language of menus, panels and messages.',
@@ -52,6 +54,7 @@ export const settings = {
   snapToPixelGridDescription:
     'Layers you move, edges you resize and vector points land on whole pixels.',
   temporaryDisableSnappingHint: 'To drag without snapping, hold Control.',
+  navDictation: 'Dictation',
   usage: 'Usage',
   diagnostics: 'Diagnostics',
   media: 'Media',

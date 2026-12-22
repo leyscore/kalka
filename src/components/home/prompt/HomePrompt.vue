@@ -120,7 +120,7 @@ function send(request: string, typed = request): void {
       :label="welcome.promptLabel"
       :placeholder="isConfigured ? welcome.promptPlaceholder : welcome.promptPlaceholderSetup"
       @paste="drafts.paste"
-      @settings="openSettings('agent')"
+      @settings="openSettings('dictation')"
       @submit="send($event)"
       @suggest="instructions.refresh"
     >

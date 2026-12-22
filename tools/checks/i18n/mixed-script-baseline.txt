@@ -78,9 +78,7 @@ ja:ai.designModelNeedsKey
 ja:ai.dictateHint
 ja:ai.dictationDenied
 ja:ai.dictationModelDownloading
-ja:ai.dictationOpenSettings
 ja:ai.dictationSystemModelDownloading
-ja:ai.dictationUnavailable
 ja:ai.mainModelTitle
 ja:ai.maxAgentStepsHint
 ja:ai.modelID
@@ -228,6 +226,10 @@ ja:diagnostics.usageDescription
 ja:diagnostics.usageHistoryDescription
 ja:diagnostics.usageOff
 ja:diagnostics.usagePaid
+ja:dictation.accountDescription
+ja:dictation.keyHint
+ja:dictation.smallHint
+ja:dictation.system
 ja:editor.showUI
 ja:files.browserFileAPINotSupported
 ja:files.clipboardImageFetchFailed
@@ -469,9 +471,7 @@ zh-cn:ai.customModelID
 zh-cn:ai.designModelNeedsKey
 zh-cn:ai.dictationDenied
 zh-cn:ai.dictationModelDownloading
-zh-cn:ai.dictationOpenSettings
 zh-cn:ai.dictationSystemModelDownloading
-zh-cn:ai.dictationUnavailable
 zh-cn:ai.mainModelTitle
 zh-cn:ai.maxAgentStepsHint
 zh-cn:ai.modelID
@@ -621,6 +621,11 @@ zh-cn:diagnostics.usageDescription
 zh-cn:diagnostics.usageHistoryDescription
 zh-cn:diagnostics.usageOff
 zh-cn:diagnostics.usagePaid
+zh-cn:dictation.accountDescription
+zh-cn:dictation.keyHint
+zh-cn:dictation.nothing
+zh-cn:dictation.smallHint
+zh-cn:dictation.system
 zh-cn:files.browserFileAPINotSupported
 zh-cn:files.clipboardImageFetchFailed
 zh-cn:files.clipboardImagesFetchFailed
