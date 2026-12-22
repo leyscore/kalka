@@ -21,15 +21,22 @@ function refusal({ options }: RequestPermissionRequest): string {
   return answer?.optionId ?? ''
 }
 
-function answer(pending: PendingPermission, optionId: string): void {
+function settle(pending: PendingPermission, outcome: RequestPermissionResponse['outcome']): void {
   clearTimeout(pending.timer)
   permissionQueue.value = permissionQueue.value.filter((other) => other !== pending)
-  pending.resolve({ outcome: { outcome: 'selected', optionId } })
+  pending.resolve({ outcome })
 }
 
+function answer(pending: PendingPermission, optionId: string): void {
+  settle(pending, { outcome: 'selected', optionId })
+}
+
+/** Asks the person, until the `reply` the agent asked it for ends, stopped or failed. */
 export function requestPermissionFromUser(
-  request: RequestPermissionRequest
+  request: RequestPermissionRequest,
+  reply?: AbortSignal
 ): Promise<RequestPermissionResponse> {
+  if (reply?.aborted) return Promise.resolve({ outcome: { outcome: 'cancelled' } })
   const { promise, resolve } = createDeferred<RequestPermissionResponse>()
   const pending: PendingPermission = {
     request,
@@ -37,6 +44,7 @@ export function requestPermissionFromUser(
     timer: setTimeout(() => answer(pending, refusal(request)), ACP_PERMISSION_TIMEOUT_MS)
   }
   permissionQueue.value = [...permissionQueue.value, pending]
+  reply?.addEventListener('abort', () => settle(pending, { outcome: 'cancelled' }), { once: true })
   return promise
 }
 

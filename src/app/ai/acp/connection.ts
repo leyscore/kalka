@@ -5,9 +5,11 @@ import {
   type Client,
   type InitializeResponse
 } from '@agentclientprotocol/sdk'
+import { delay } from 'es-toolkit'
 
 import type { ACPAgentDef } from '@kalka/core/constants'
 
+import { AgentExitedError } from '@/app/ai/agents/exited'
 import { recordFailure } from '@/app/diagnostics'
 import { errorSummary } from '@/app/runtime/error'
 import type { TauriChild } from '@/app/tauri/process'
@@ -58,6 +60,22 @@ interface ACPConnectionOptions {
 }
 
 /**
+ * A request's answer, or a failure once the agent is gone: the connection itself leaves the
+ * requests of an agent that exited waiting forever.
+ */
+export function whileRunning<T>(
+  { closed }: Pick<ClientSideConnection, 'closed'>,
+  request: Promise<T>
+): Promise<T> {
+  const exited = closed.then(async () => {
+    // An agent may answer and exit at once; the answer it managed to send counts.
+    await delay(0)
+    throw new AgentExitedError()
+  })
+  return Promise.race([request, exited])
+}
+
+/**
  * Runs the next step of starting an agent whose process is up. A step that fails stops the
  * process, so none is left behind.
  */
@@ -91,7 +109,10 @@ export async function openACPConnection({
   })
   const connection = new ClientSideConnection(() => client, ndJsonStream(input, output))
   const initialized = await startStep(agentDef, child, () =>
-    connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
+    whileRunning(
+      connection,
+      connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
+    )
   )
   return { connection, child, initialized }
 }
