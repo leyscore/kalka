@@ -10,7 +10,7 @@ import { print, stop } from '#cli/output'
 import { electronRenderContext } from '#cli/render/electron'
 import { useBrowserLayout } from '#cli/render/layout'
 
-import { applyExportFontPolicy, exportFontRoots } from './font-policy'
+import { applyFontPolicy, type ExportTarget } from './font-policy'
 import { takesScale } from './formats'
 import type { ExportArgs } from './options'
 import { writeExport } from './write'
@@ -35,13 +35,10 @@ function defaultName(file: string, formatId: string, scale: number | undefined):
   return `${basename(file, extname(file))}${scale ? `@${scale}x` : ''}.${extension}`
 }
 
-/** What is exported: a layer, a page, or everything. */
-type Scope = { scope: 'node'; nodeId: string } | { scope: 'page'; pageId: string }
-
 function render(
   graph: SceneGraph,
   formatId: string,
-  target: Scope | { scope: 'document' },
+  target: ExportTarget,
   fileName: string,
   options: unknown
 ): Promise<ExportResult> {
@@ -73,9 +70,11 @@ export async function exportFromFile(
   const wholeDocument = DOCUMENT_FORMATS.has(format) && !args.page && !args.node
   // A layer may be on any page.
   await loadPages(graph, wholeDocument || args.node ? undefined : pageId)
-  const pageIds = graph.getPages().map((page) => page.id)
-  const roots = exportFontRoots(args.node, pageId, pageIds, wholeDocument)
-  await applyExportFontPolicy(graph, roots, format, args['font-policy'])
+  const part: ExportTarget = args.node
+    ? { scope: 'node', nodeId: args.node }
+    : { scope: 'page', pageId }
+  const target = wholeDocument ? ({ scope: 'document' } as const) : part
+  await applyFontPolicy(args['font-policy'], { graph, target, format })
   if (args.thumbnail) {
     stop('Thumbnail export is not supported by the shared file export path yet.')
   }
@@ -85,8 +84,6 @@ export async function exportFromFile(
   const formatId = isTailwindJSX ? 'tailwind-jsx' : format.toLowerCase()
   const scale = takesScale(format) ? Number(args.scale) : undefined
   const path = resolve(args.output || defaultName(file, formatId, scale))
-  const part: Scope = args.node ? { scope: 'node', nodeId: args.node } : { scope: 'page', pageId }
-  const target = wholeDocument ? ({ scope: 'document' } as const) : part
   const result = await render(graph, formatId, target, basename(path), formatOptions(format, args))
   await writeExport(path, result)
   print(ok(`Target: ${targetLabel(args, wholeDocument)}`))
