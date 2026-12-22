@@ -5,7 +5,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 
 import { applyImportedDocument } from '@/app/document/io/imported-document'
 import { createEditorPreparationController } from '@/app/editor/preparation/controller'
-import { createInitialAppEditorState } from '@/app/editor/session/types'
+import { createAppEditorState } from '@/app/editor/session/state'
 
 function setup() {
   const imported = new SceneGraph()
@@ -31,7 +31,7 @@ test('the document read takes the place of the one shown, with no history or sel
 
 test('a load cancelled while its page is prepared leaves the document shown as it was', async () => {
   const { editor, before, imported } = setup()
-  const loads = createEditorPreparationController(createInitialAppEditorState(before.rootId))
+  const loads = createEditorPreparationController(createAppEditorState(before.rootId))
   const load = loads.begin({ kind: 'document-open' })
   load.cancel()
   const applying = applyImportedDocument(editor, imported, load)

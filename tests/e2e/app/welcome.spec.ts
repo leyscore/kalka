@@ -118,13 +118,11 @@ test('a file loading on the first launch stays behind the welcome', async ({ pag
     const store = window.kalka?.getStore?.()
     if (!store) throw new Error('Kalka store not initialized')
     store.state.preparation = {
-      id: 1,
       kind: 'document-open',
       phase: 'decoding',
       subject: null,
       detail: 'design.fig',
-      progress: null,
-      startedAt: 0
+      progress: null
     }
   })
 

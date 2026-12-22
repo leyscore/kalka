@@ -6,11 +6,11 @@ import IconType from '~icons/hugeicons/type'
 
 import type { LintFixRequest } from '@kalka/core/lint'
 
-import type { DesignIssue } from '@/app/editor/design-check/issues'
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 import { safeFixes } from '@/app/editor/design-check/listing'
 
 import IssueGroup from './IssueGroup.vue'
-import type { IssueLine, IssueListHost, RuleIssues } from './types'
+import type { IssueLine, IssueListHost, RuleGroup } from './types'
 
 /** Each story's lines by layer; what a line leaves out reads as a plain, untouched layer. */
 type Lines = Record<string, Pick<IssueLine, 'layer'> & Partial<IssueLine>>
@@ -35,10 +35,10 @@ function hostFor(lines: Lines): IssueListHost {
   }
 }
 
-type RuleText = Pick<RuleIssues, 'ruleId' | 'severity' | 'title' | 'help'>
+type RuleText = Pick<RuleGroup, 'ruleId' | 'severity' | 'title' | 'help'>
 
 /** A rule that found one issue on each layer of `lines`, with the fixes given for some. */
-function ruleOn(lines: Lines, text: RuleText, fixes: LintFixRequest[] = []): RuleIssues {
+function ruleOn(lines: Lines, text: RuleText, fixes: LintFixRequest[] = []): RuleGroup {
   const issues = Object.keys(lines).map((nodeId): DesignIssue => ({
     id: `${text.ruleId}:${nodeId}:0`,
     ruleId: text.ruleId,
@@ -112,7 +112,7 @@ const ODD_RADIUS: Lines = {
 }
 
 interface StoryArgs {
-  rule: RuleIssues
+  rule: RuleGroup
   host: IssueListHost
   open?: boolean
 }
