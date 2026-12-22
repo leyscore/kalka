@@ -1,7 +1,8 @@
-import { omit } from 'es-toolkit'
+import { omit, partition } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '../'
 import { diffLayers, isInternalPage, type LayerChange } from './layers'
+import { placeAfterNearest } from './order'
 
 /**
  * Bringing one state's layer changes into another, as a branch merge or an update from main
@@ -17,6 +18,15 @@ export interface LayerMerge {
   conflicts: Set<string>
 }
 
+/** The IDs both lists of changes name, in `incoming`'s order. */
+export function changedOnBothSides(
+  incoming: readonly { id: string }[],
+  own: readonly { id: string }[]
+): string[] {
+  const ownIds = new Set(own.map(({ id }) => id))
+  return incoming.flatMap(({ id }) => (ownIds.has(id) ? [id] : []))
+}
+
 /**
  * The changes `incoming` made since `base`, and which of them meet changes `target` made since
  * then. Without a base, as from a server older than branch bases, the target is the base and
@@ -28,86 +38,73 @@ export function layerMerge(
   incoming: SceneGraph
 ): LayerMerge {
   const changes = diffLayers(base ?? target, incoming)
-  if (!base) return { changes, conflicts: new Set() }
-  const own = new Set(diffLayers(base, target).map((change) => change.id))
-  return {
-    changes,
-    conflicts: new Set(changes.filter((change) => own.has(change.id)).map((change) => change.id))
-  }
+  const own = base ? diffLayers(base, target) : []
+  return { changes, conflicts: new Set(changedOnBothSides(changes, own)) }
 }
 
-/**
- * The target's parent for a layer whose parent in `from` is `parentId`; roots differ. A style
- * taken into a document without the page that holds styles brings that page.
- */
-function targetParent(target: SceneGraph, from: SceneGraph, parentId: string | null) {
-  if (!parentId) return undefined
-  const existing = target.getNode(parentId === from.rootId ? target.rootId : parentId)
-  const page = from.getNode(parentId)
-  if (existing || !page || !isInternalPage(from, page)) return existing
-  const props = omit(structuredClone(page), ['id', 'parentId', 'childIds'])
-  return target.createNodeWithId(page.id, 'CANVAS', target.rootId, { ...props, childIds: [] })
-}
+/** One edit of `target` that takes layers as `from` has them. */
+class LayerTransfer {
+  constructor(
+    private readonly target: SceneGraph,
+    private readonly from: SceneGraph
+  ) {}
 
-/**
- * Where a layer goes among the target parent's other children: after the nearest earlier
- * sibling it has in `from` that the target parent also holds, or first.
- */
-function targetIndex(from: SceneGraph, node: SceneNode, others: readonly string[]): number {
-  const siblings = from.getNode(node.parentId ?? '')?.childIds ?? []
-  for (let index = siblings.indexOf(node.id) - 1; index >= 0; index--) {
-    const placed = others.indexOf(siblings[index] ?? '')
-    if (placed !== -1) return placed + 1
-  }
-  return 0
-}
-
-function copySubtree(target: SceneGraph, from: SceneGraph, id: string, parentId: string): void {
-  const node = from.getNode(id)
-  if (!node) return
-  const props = omit(structuredClone(node), ['id', 'parentId', 'childIds'])
-  target.createNodeWithId(id, node.type, parentId, { ...props, childIds: [] })
-  for (const childId of node.childIds) copySubtree(target, from, childId, id)
-}
-
-function place(target: SceneGraph, from: SceneGraph, node: SceneNode, parent: SceneNode): void {
-  const others = parent.childIds.filter((childId) => childId !== node.id)
-  const index = targetIndex(from, node, others)
-  if (target.getNode(node.id)?.parentId === parent.id && parent.childIds[index] === node.id) return
-  target.insertChildAt(node.id, parent.id, index)
-}
-
-function applyOne(target: SceneGraph, from: SceneGraph, change: LayerChange): boolean {
-  if (change.kind === 'removed') {
-    if (!target.getNode(change.id)) return true
-    target.deleteNode(change.id)
-    return true
-  }
-  const node = from.getNode(change.id)
-  if (!node) return false
-  const parent = targetParent(target, from, node.parentId)
-  if (change.kind === 'added') {
-    if (!parent || target.getNode(change.id)) return false
-    copySubtree(target, from, change.id, parent.id)
-    place(target, from, node, parent)
-    return true
-  }
-  if (!target.getNode(change.id)) return false
-  if (change.fields.length > 0) {
-    const values: Partial<SceneNode> = {}
-    const absent: (keyof SceneNode)[] = []
-    for (const field of change.fields) {
-      if (field in node) Object.assign(values, { [field]: structuredClone(node[field]) })
-      else absent.push(field)
+  /** Makes one change; false when the target has no place for it. */
+  take(change: LayerChange): boolean {
+    if (change.kind === 'removed') {
+      this.target.deleteNode(change.id)
+      return true
     }
-    values.source = structuredClone(node.source)
-    target.restoreNodeProperties(change.id, values, absent)
-  }
-  if (change.moved) {
+    const layer = this.from.getNode(change.id)
+    // A layer the target already has cannot be added, nor one it lacks changed.
+    if (!layer || this.target.hasNode(layer.id) === (change.kind === 'added')) return false
+    if (change.fields.length > 0) this.takeFields(layer, change.fields)
+    if (change.kind === 'changed' && !change.moved) return true
+    const parent = this.parentFor(layer)
     if (!parent) return false
-    place(target, from, node, parent)
+    if (change.kind === 'added') this.copy(layer, parent.id)
+    this.place(layer, parent)
+    return true
   }
-  return true
+
+  private takeFields(layer: SceneNode, fields: readonly (keyof SceneNode)[]): void {
+    const [present, absent] = partition(fields, (field) => field in layer)
+    const values = Object.fromEntries(present.map((field) => [field, layer[field]]))
+    const changes = structuredClone({ ...values, source: layer.source })
+    this.target.restoreNodeProperties(layer.id, changes, absent)
+  }
+
+  /**
+   * The target's counterpart of the layer's parent; roots differ. A style taken into a document
+   * without the page that holds styles brings that page.
+   */
+  private parentFor({ parentId }: SceneNode): SceneNode | undefined {
+    const { target, from } = this
+    if (!parentId) return undefined
+    const counterpart = target.getNode(parentId === from.rootId ? target.rootId : parentId)
+    if (counterpart) return counterpart
+    const page = from.getNode(parentId)
+    return page && isInternalPage(from, page) ? this.copyAlone(page, target.rootId) : undefined
+  }
+
+  private copyAlone(layer: SceneNode, parentId: string): SceneNode {
+    const fields = structuredClone(omit(layer, ['id', 'parentId', 'childIds']))
+    return this.target.createNodeWithId(layer.id, layer.type, parentId, fields)
+  }
+
+  private copy(layer: SceneNode, parentId: string): void {
+    this.copyAlone(layer, parentId)
+    for (const child of this.from.getChildren(layer.id)) this.copy(child, layer.id)
+  }
+
+  private place(layer: SceneNode, parent: SceneNode): void {
+    const order = this.from.getNode(layer.parentId ?? '')?.childIds ?? []
+    const others = parent.childIds.filter((id) => id !== layer.id)
+    const index = placeAfterNearest(order, layer.id, others)
+    const inPlace = parent.childIds[index] === layer.id
+    if (inPlace && this.target.getNode(layer.id)?.parentId === parent.id) return
+    this.target.insertChildAt(layer.id, parent.id, index)
+  }
 }
 
 /**
@@ -119,16 +116,15 @@ export function applyLayerChanges(
   from: SceneGraph,
   changes: readonly LayerChange[]
 ): string[] {
-  for (const [hash, data] of from.images)
-    if (!target.images.has(hash)) target.images.set(hash, data)
-  const skipped: string[] = []
+  for (const [hash, image] of from.images)
+    if (!target.images.has(hash)) target.images.set(hash, image)
   // Removals last, so a layer moved out of a removed frame is placed before the frame goes.
-  const ordered = [
-    ...changes.filter((change) => change.kind !== 'removed'),
-    ...changes.filter((change) => change.kind === 'removed')
-  ]
+  const [removals, others] = partition(changes, (change) => change.kind === 'removed')
+  const transfer = new LayerTransfer(target, from)
+  const skipped: string[] = []
   target.withBufferedEvents(() => {
-    for (const change of ordered) if (!applyOne(target, from, change)) skipped.push(change.id)
+    for (const change of [...others, ...removals])
+      if (!transfer.take(change)) skipped.push(change.id)
   })
   return skipped
 }

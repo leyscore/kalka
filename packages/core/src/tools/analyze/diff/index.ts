@@ -1,5 +1,5 @@
-export { diffChanges } from './changes'
-export { diffDocuments, type DocumentDiff, type DocumentDiffOptions } from './documents'
+export * from './documents'
 export { diffApply, diffCreate, diffShow } from './tools'
-export { diffVisual } from './visual'
+export { diffChanges } from './changes'
 export { diffPageLayersJSX, jsxPatch, type LayerJSXChange } from './jsx'
+export { diffVisual } from './visual'

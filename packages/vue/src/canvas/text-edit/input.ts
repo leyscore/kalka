@@ -2,114 +2,94 @@ import { getNodeEditCapability, type Editor } from '@kalka/core/editor'
 import { readIcon, type SceneNode } from '@kalka/scene-graph'
 
 import type { CanvasLabelKind } from '#vue/canvas/labels/edit'
+import type { HitTestFns } from '#vue/shared/input/select'
 import type { DragState } from '#vue/shared/input/types'
+import { nodeEditMethods } from '#vue/shared/input/vector/state'
 
-type NodeEditMethods = Partial<{ enterNodeEditMode: (nodeId: string) => void }>
-type GetCoords = (e: MouseEvent) => { cx: number; cy: number }
-type HitTest = (cx: number, cy: number, deep: boolean) => SceneNode | null
-type SetDrag = (drag: DragState) => void
-
-type TextEditInputOptions = {
+interface TextEditInputOptions {
   editor: Editor
-  getCoords: GetCoords
-  hitTestInScope: HitTest
-  hitTestSectionTitle: (cx: number, cy: number) => SceneNode | null
-  hitTestComponentLabel: (cx: number, cy: number) => SceneNode | null
-  hitTestFrameTitle: (cx: number, cy: number) => SceneNode | null
-  getClickCount: () => number
-  wasSelectedBeforeClickSequence: (id: string) => boolean
-  onEditCanvasLabel?: (kind: CanvasLabelKind, node: SceneNode) => void
-  setDrag: SetDrag
+  hitFns: HitTestFns
+  setDrag: (drag: DragState) => void
+  renameLabel: (kind: CanvasLabelKind, node: SceneNode) => void
+  /** Which click of a double or triple click this is, from 1. */
+  clickCount: () => number
+  /** Whether a layer was selected before the first of the clicks that follow each other. */
+  wasSelectedBefore: (id: string) => boolean
 }
 
-export function createTextEditInput(options: TextEditInputOptions) {
-  const {
-    editor,
-    getCoords,
-    hitTestInScope,
-    hitTestSectionTitle,
-    hitTestComponentLabel,
-    hitTestFrameTitle,
-    getClickCount,
-    wasSelectedBeforeClickSequence,
-    onEditCanvasLabel,
-    setDrag
-  } = options
+/** The caret and layer of the text being edited, with a page point in the layer's own box. */
+function editedText({ graph, state, textCaret }: Editor, cx: number, cy: number) {
+  const node = state.editingTextId ? graph.getNode(state.editingTextId) : undefined
+  if (!textCaret || !node) return null
+  const { x, y } = graph.getAbsolutePosition(node.id)
+  return { caret: textCaret, node, x: cx - x, y: cy - y }
+}
 
-  function handleTextEditClick(cx: number, cy: number, shiftKey: boolean): boolean {
-    const textEd = editor.textCaret
-    const editNode = editor.state.editingTextId
-      ? editor.graph.getNode(editor.state.editingTextId)
-      : null
-    if (!textEd || !editNode) {
+/** Selects text from where the drag began to the pointer. */
+export function selectTextTo(editor: Editor, cx: number, cy: number) {
+  const text = editedText(editor, cx, cy)
+  if (!text) return
+  text.caret.setCursorAt(text.x, text.y, true)
+  editor.requestRender()
+}
+
+/** Edits a text with the word under the pointer selected, as a double-click does. */
+function editTextAt(text: SceneNode, cx: number, cy: number, editor: Editor) {
+  editor.select([text.id])
+  editor.startTextEditing(text.id)
+  // Text the editor refuses, such as path text without its font, stays selected only.
+  if (editor.state.editingTextId !== text.id) return
+  const edited = editedText(editor, cx, cy)
+  if (!edited) return
+  edited.caret.selectWordAt(edited.x, edited.y)
+  editor.requestRender()
+}
+
+/** What clicks do to text and to what holds it: the caret, and what a double-click opens. */
+export function createTextEditInput(options: TextEditInputOptions) {
+  const { editor, hitFns, clickCount, wasSelectedBefore } = options
+
+  /** Puts the caret in the edited text; a press outside it ends the edit, and may open another. */
+  function pressEditedText(cx: number, cy: number, shiftKey: boolean): boolean {
+    const text = editedText(editor, cx, cy)
+    if (!text) {
       editor.commitTextEdit()
       return false
     }
-    const abs = editor.graph.getAbsolutePosition(editNode.id)
-    const localX = cx - abs.x
-    const localY = cy - abs.y
-    if (localX < 0 || localY < 0 || localX > editNode.width || localY > editNode.height) {
+    const { caret, node, x, y } = text
+    if (x < 0 || y < 0 || x > node.width || y > node.height) {
       editor.commitTextEdit()
-      const hit = hitTestInScope(cx, cy, true)
-      if (hit?.type === 'TEXT' && hit.id !== editNode.id) {
-        startTextEditingAt(hit, cx, cy)
-        return true
-      }
-      return false
+      const hit = hitFns.hitTestInScope(cx, cy, true)
+      if (hit?.type !== 'TEXT' || hit.id === node.id) return false
+      editTextAt(hit, cx, cy, editor)
+      return true
     }
-    if (getClickCount() >= 3) {
-      textEd.selectAll()
-    } else if (getClickCount() === 2) {
-      textEd.selectWordAt(localX, localY)
-    } else {
-      textEd.setCursorAt(localX, localY, shiftKey)
-      setDrag({ type: 'text-select', startX: cx, startY: cy })
+    const clicks = clickCount()
+    if (clicks >= 3) caret.selectAll()
+    else if (clicks === 2) caret.selectWordAt(x, y)
+    else {
+      caret.setCursorAt(x, y, shiftKey)
+      options.setDrag({ type: 'text-select' })
     }
     editor.requestRender()
     return true
-  }
-
-  function startTextEditingAt(hit: SceneNode, cx: number, cy: number) {
-    editor.select([hit.id])
-    editor.startTextEditing(hit.id)
-    // Text the editor refuses, such as path text without its font, stays selected only.
-    if (editor.state.editingTextId !== hit.id) return
-    const textEd = editor.textCaret
-    if (textEd) {
-      const abs = editor.graph.getAbsolutePosition(hit.id)
-      textEd.selectWordAt(cx - abs.x, cy - abs.y)
-      editor.requestRender()
-    }
-  }
-
-  function getContainerDescendantHit(
-    containerId: string,
-    cx: number,
-    cy: number
-  ): SceneNode | null {
-    // Double-clicking goes one level into the container, as in Figma.
-    const hit = editor.graph.hitTestSelectable(cx, cy, containerId, new Set())
-    if (hit) return hit
-    return editor.graph.isPointInNode(containerId, cx, cy)
-      ? (editor.graph.getNode(containerId) ?? null)
-      : null
   }
 
   /**
    * Double-clicking the name above a section, frame or component renames it in place and keeps
    * it selected, as in Figma. A locked layer or a library's read-only component keeps its name.
    */
-  function startLabelRename(cx: number, cy: number): boolean {
-    const labels: [CanvasLabelKind, SceneNode | null][] = [
-      ['section-title', hitTestSectionTitle(cx, cy)],
-      ['component-label', hitTestComponentLabel(cx, cy)],
-      ['frame-title', hitTestFrameTitle(cx, cy)]
+  function openLabel(cx: number, cy: number): boolean {
+    const labels: Array<[CanvasLabelKind, SceneNode | null]> = [
+      ['section-title', hitFns.hitTestSectionTitle(cx, cy)],
+      ['component-label', hitFns.hitTestComponentLabel(cx, cy)],
+      ['frame-title', hitFns.hitTestFrameTitle(cx, cy)]
     ]
     for (const [kind, node] of labels) {
       if (!node) continue
       editor.select([node.id])
       if (!node.locked && getNodeEditCapability(editor.graph, node.id).editable)
-        onEditCanvasLabel?.(kind, node)
+        options.renameLabel(kind, node)
       return true
     }
     return false
@@ -120,73 +100,57 @@ export function createTextEditInput(options: TextEditInputOptions) {
    * stops at an icon, and only the next one goes into its paths.
    */
   function stopAtIcon(hit: SceneNode, selectedId: string | undefined): SceneNode {
-    let icon: SceneNode | undefined
-    for (let node: SceneNode | undefined = hit; node && node.id !== selectedId;) {
-      if (readIcon(node)) icon = node
-      node = node.parentId ? editor.graph.getNode(node.parentId) : undefined
+    let stop = hit
+    let node: SceneNode | undefined = hit
+    while (node && node.id !== selectedId) {
+      if (readIcon(node)) stop = node
+      node = editor.graph.getNode(node.parentId ?? '')
     }
-    return icon ?? hit
+    return stop
   }
 
-  function handleContainerDoubleClick(
-    selectedId: string | undefined,
-    cx: number,
-    cy: number
-  ): boolean {
-    const selectedNode = selectedId ? editor.graph.getNode(selectedId) : undefined
-    if (
-      !selectedNode ||
-      !selectedId ||
-      !editor.graph.isContainer(selectedId) ||
-      selectedNode.locked
-    ) {
-      return false
-    }
-    const deep = getContainerDescendantHit(selectedId, cx, cy)
-    const hit = deep ? stopAtIcon(deep, selectedId) : deep
-    editor.enterContainer(selectedId)
-    if (hit?.type === 'TEXT') startTextEditingAt(hit, cx, cy)
+  /** Goes one level into the selected container, as a double-click does in Figma. */
+  function openContainer({ id }: SceneNode, cx: number, cy: number) {
+    const { graph } = editor
+    const inside =
+      graph.hitTestSelectable(cx, cy, id, new Set()) ??
+      (graph.isPointInNode(id, cx, cy) ? graph.getNode(id) : null)
+    const hit = inside && stopAtIcon(inside, id)
+    editor.enterContainer(id)
+    if (hit?.type === 'TEXT') editTextAt(hit, cx, cy, editor)
     else if (hit) editor.select([hit.id])
     else editor.clearSelection()
-    return true
   }
 
-  function onDblClick(e: MouseEvent) {
-    const nodeEditEditor = editor as Editor & NodeEditMethods
-    if (editor.state.editingTextId) return
-
-    const { cx, cy } = getCoords(e)
-    if (startLabelRename(cx, cy)) return
-
-    const selectedId =
-      editor.state.selectedIds.size === 1 ? [...editor.state.selectedIds][0] : undefined
-    // The first click of this double-click selected an icon: it stays the icon, as in Figma.
-    const selectedNode = selectedId ? editor.graph.getNode(selectedId) : undefined
-    if (selectedNode && readIcon(selectedNode) && !wasSelectedBeforeClickSequence(selectedNode.id))
-      return
-    if (handleContainerDoubleClick(selectedId, cx, cy)) return
-
-    const deep = hitTestInScope(cx, cy, true)
-    if (!deep) return
-    const hit = stopAtIcon(deep, selectedId)
-
-    if (hit.type === 'TEXT') {
-      const isTopLevelText = hit.parentId === editor.state.currentPageId
-      if (!isTopLevelText && selectedId !== hit.id && !wasSelectedBeforeClickSequence(hit.id)) {
-        editor.select([hit.id])
-        return
-      }
-      startTextEditingAt(hit, cx, cy)
-      return
-    }
-
+  /** Opens the layer a double-click landed on: a text or a path to edit, or a layer to select. */
+  function openLayer(hit: SceneNode, selectedId: string | undefined, cx: number, cy: number) {
     if (hit.type === 'VECTOR') {
-      nodeEditEditor.enterNodeEditMode?.(hit.id)
+      nodeEditMethods(editor).enterNodeEditMode?.(hit.id)
       return
     }
-
-    editor.select([hit.id])
+    const opensText =
+      hit.type === 'TEXT' &&
+      (hit.parentId === editor.state.currentPageId ||
+        hit.id === selectedId ||
+        wasSelectedBefore(hit.id))
+    if (opensText) editTextAt(hit, cx, cy, editor)
+    else editor.select([hit.id])
   }
 
-  return { handleTextEditClick, onDblClick }
+  function openAt(cx: number, cy: number) {
+    const { graph, state } = editor
+    if (state.editingTextId || openLabel(cx, cy)) return
+    const [first, other] = state.selectedIds
+    const selected = first && !other ? graph.getNode(first) : undefined
+    // The first click of this double-click selected an icon: it stays the icon, as in Figma.
+    if (selected && readIcon(selected) && !wasSelectedBefore(selected.id)) return
+    if (selected && !selected.locked && graph.isContainer(selected.id)) {
+      openContainer(selected, cx, cy)
+      return
+    }
+    const hit = hitFns.hitTestInScope(cx, cy, true)
+    if (hit) openLayer(stopAtIcon(hit, selected?.id), selected?.id, cx, cy)
+  }
+
+  return { pressEditedText, openAt }
 }
