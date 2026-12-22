@@ -48,7 +48,7 @@ import {
   sceneNodeToKiwiWithContext,
   type KiwiNodeChange
 } from './export/node'
-import { exportTextData, fontVariationToKiwi } from './text/data-export'
+import { exportTextData, fontVariationToKiwi, writtenTextAutoResize } from './text/data-export'
 import { exportTextLines } from './text/lines'
 import { toKiwiWindingRule } from './vector/geometry'
 
@@ -127,7 +127,7 @@ function serializeTextProps(
   if (node.fontVariations.length > 0) {
     nc.fontVariations = node.fontVariations.map(fontVariationToKiwi)
   }
-  const autoResize = node.textAutoResize
+  const autoResize = writtenTextAutoResize(node)
   const rawNodeFields = effectiveFigmaRawNodeFields(node)
   if (!node.source.id || autoResize !== 'NONE' || 'textAutoResize' in rawNodeFields) {
     nc.textAutoResize = autoResize

@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- What an agent creates directly in a slot of an instance, with `create_instance`, `write_html`, `render`, `import_svg` or `insert_icon`, is kept in a `.fig` file: it was gone after reopening, or stopped the file from being saved. The rest of an instance refuses new layers, with a message that says where they can go.
+- A document with a text an agent set to cut what does not fit (`TRUNCATE`) can be saved as `.fig`, instead of the whole save failing.
 
 ## 0.2.3 — 2026-12-22
 
