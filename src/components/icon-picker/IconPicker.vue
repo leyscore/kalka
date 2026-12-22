@@ -9,9 +9,9 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { lastIconSet, recentIcons, rememberIcon } from '@/app/editor/icon-picker/history'
 import { formatNumber } from '@/app/i18n/number'
 import AppCombobox from '@/components/ui/select/AppCombobox.vue'
-import type { AppComboboxOption } from '@/components/ui/select/AppCombobox.vue'
 import AppPicker from '@/components/ui/select/AppPicker.vue'
 import type { AppPickerItem } from '@/components/ui/select/AppPicker.vue'
+import type { AppComboboxOption } from '@/components/ui/select/options'
 
 import IconPreview from './IconPreview.vue'
 

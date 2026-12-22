@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed } from 'vue'
 
 import type { Fill } from '@kalka/scene-graph'
-import { useI18n } from '@kalka/vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
 import AppPicker, { type AppPickerItem } from '@/components/ui/select/AppPicker.vue'
 
 import BindingTrigger from './BindingTrigger.vue'
+import CreateVariable from './CreateVariable.vue'
 import type { VariablePickerProps } from './picker'
-import { useBindingFieldUI } from './ui'
+import { useBindingFieldUI, type BindingLook } from './ui'
 
 /**
  * Chooses the variable a value is bound to. The properties panel binds a layer's field with it
@@ -23,32 +23,23 @@ const {
   createSubmitLabel = 'Create',
   derived = false,
   disabled = false,
-  closeLabel,
-  createLabel,
-  detachLabel,
-  emptyLabel,
   items,
-  searchPlaceholder,
-  selected,
-  side,
   state,
-  triggerLabel,
   ui
 } = defineProps<VariablePickerProps>()
-const open = defineModel<boolean>('open', { default: false })
-/** `highlight` is the variable under the pointer or the keys, for the owner to preview. */
 const emit = defineEmits<{
-  select: [id: string]
-  highlight: [id: string | null]
-  detach: []
   create: [name: string]
+  detach: []
+  /** The variable under the pointer or the keys, for the owner to preview. */
+  highlight: [id: string | null]
+  select: [id: string]
 }>()
+const open = defineModel<boolean>('open', { default: false })
 
-const { common } = useI18n()
-const classes = computed(() =>
-  useBindingFieldUI({ state: state, open: open.value, disabled: disabled, derived: derived }, ui)
-)
-const listed = computed<AppPickerItem[]>(() =>
+const look = computed<BindingLook>(() => ({ state, derived, disabled, open: open.value }))
+const classes = computed(() => useBindingFieldUI(look.value, ui))
+
+const choices = computed<AppPickerItem[]>(() =>
   items.map((item) => ({ value: item.id, label: item.name, group: item.collection }))
 )
 
@@ -64,62 +55,26 @@ const swatches = computed(() => {
 /** The footer's actions concern the field itself, so they end any variable's preview. */
 const endPreview = () => emit('highlight', null)
 
-const creating = ref(false)
-const newName = ref('')
-const nameField = useTemplateRef<HTMLInputElement>('nameField')
-const nameGiven = computed(() => newName.value.trim() !== '')
-
-function startCreating() {
-  endPreview()
-  newName.value = createDefaultName
-  creating.value = true
-  void nextTick(() => {
-    nameField.value?.focus()
-    nameField.value?.select()
-  })
-}
-
-function create() {
-  const name = newName.value.trim()
-  if (name) emit('create', name)
-}
-
 function detach() {
-  emit('detach')
   open.value = false
+  emit('detach')
 }
-
-watch(open, (opened) => {
-  if (!opened) creating.value = false
-})
 </script>
 
 <template>
   <span data-slot="anchor" class="inline-flex shrink-0 items-center">
     <AppPicker
       v-model:open="open"
-      :heading="triggerLabel"
-      :items="listed"
-      :selected="selected"
+      v-bind="{ searchPlaceholder, emptyLabel, closeLabel, selected, side }"
       density="compact"
-      :search-placeholder="searchPlaceholder"
-      :empty-label="emptyLabel"
-      :close-label="closeLabel ?? common.close"
+      :items="choices"
+      :heading="triggerLabel"
       :tooltip="triggerLabel"
-      :side="side"
-      @select="emit('select', $event)"
       @highlight="emit('highlight', $event)"
+      @select="emit('select', $event)"
     >
       <template #trigger>
-        <BindingTrigger
-          v-bind="$attrs"
-          :label="triggerLabel"
-          :state="state"
-          :open="open"
-          :disabled="disabled"
-          :derived="derived"
-          :ui="ui"
-        />
+        <BindingTrigger v-bind="{ ...$attrs, ...look }" :label="triggerLabel" :ui="ui" />
       </template>
       <template #leading="{ item }">
         <FillSwatch
@@ -133,50 +88,28 @@ watch(open, (opened) => {
       <template #footer>
         <AppButton
           v-if="state !== 'unbound'"
-          size="xs"
-          data-slot="action"
           class="w-full justify-start"
-          @pointerenter="endPreview"
+          data-slot="action"
+          size="xs"
           @click="detach"
+          @pointerenter="endPreview"
         >
           <template #leading><icon-hugeicons-unlink-01 class="size-3" /></template>
           {{ detachLabel }}
         </AppButton>
-        <form
-          v-if="creating"
-          data-slot="createForm"
-          :class="classes.createForm"
-          @submit.prevent="create"
-          @keydown.esc.prevent.stop="creating = false"
-        >
-          <input
-            ref="nameField"
-            v-model="newName"
-            data-slot="createInput"
-            :placeholder="createNamePlaceholder"
-            :class="classes.createInput"
-          />
-          <AppButton
-            type="submit"
-            size="xs"
-            variant="soft"
-            data-slot="createSubmit"
-            :disabled="!nameGiven"
-          >
-            {{ createSubmitLabel }}
-          </AppButton>
-        </form>
-        <AppButton
-          v-else-if="createLabel"
-          size="xs"
-          data-slot="action"
-          class="w-full justify-start"
+        <!-- Closing the picker leaves a half-typed name behind. -->
+        <CreateVariable
+          v-if="createLabel"
+          :key="String(open)"
+          :classes="classes"
+          :label="createLabel"
+          :placeholder="createNamePlaceholder"
+          :submit-label="createSubmitLabel"
+          :default-name="createDefaultName"
           @pointerenter="endPreview"
-          @click="startCreating"
-        >
-          <template #leading><icon-hugeicons-plus class="size-3" /></template>
-          <span class="min-w-0 flex-1 truncate text-left">{{ createLabel }}</span>
-        </AppButton>
+          @start="endPreview"
+          @create="emit('create', $event)"
+        />
       </template>
     </AppPicker>
   </span>

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import IconDelete from '~icons/hugeicons/delete-02'
 import IconShare from '~icons/hugeicons/share-08'
 
+import { stage } from '@/components/ui/story'
 import type {
   AppButtonColor,
   AppButtonShape,
@@ -39,10 +40,9 @@ const meta = {
     color: { control: 'inline-radio', options: COLORS },
     variant: { control: 'select', options: VARIANTS }
   },
-  render: (args) => ({
-    components: { AppButton, IconDelete, IconShare },
-    setup: () => ({ args }),
-    template: `
+  render: stage(
+    { AppButton, IconDelete, IconShare },
+    `
       <div class="flex min-h-40 flex-wrap items-center gap-3 bg-app p-6 text-surface">
         <AppButton v-bind="args">
           <template #leading><IconShare /></template>
@@ -55,7 +55,7 @@ const meta = {
         </AppButton>
       </div>
     `
-  })
+  )
 } satisfies Meta<ButtonArgs>
 
 export default meta
@@ -72,10 +72,9 @@ export const Loading: Story = { args: { loading: true } }
 
 /** Every color in every variant, with a disabled solid button closing each row. */
 export const ColorMatrix: Story = {
-  render: () => ({
-    components: { AppButton },
-    setup: () => ({ colors: COLORS, variants: VARIANTS }),
-    template: `
+  render: stage(
+    { AppButton },
+    `
       <div class="flex flex-col gap-4 bg-panel p-6 text-surface">
         <div v-for="color in colors" :key="color" class="flex flex-wrap items-center gap-3">
           <AppButton v-for="variant in variants" :key="variant" :color="color" :variant="variant">
@@ -84,15 +83,16 @@ export const ColorMatrix: Story = {
           <AppButton :color="color" variant="solid" disabled>Disabled</AppButton>
         </div>
       </div>
-    `
-  })
+    `,
+    () => ({ colors: COLORS, variants: VARIANTS })
+  )
 }
 
 /** A short CJK label stays on one line in a narrow button; a wrapping one opts in through `ui`. */
 export const ConstrainedLabels: Story = {
-  render: () => ({
-    components: { AppButton },
-    template: `
+  render: stage(
+    { AppButton },
+    `
       <div class="flex w-64 flex-col gap-3 bg-panel p-4 text-surface">
         <AppButton variant="outline" :ui="{ base: 'w-16' }">保存设置</AppButton>
         <AppButton variant="outline" :ui="{ base: 'h-auto w-32 whitespace-normal py-2' }">
@@ -100,17 +100,17 @@ export const ConstrainedLabels: Story = {
         </AppButton>
       </div>
     `
-  })
+  )
 }
 
 export const Sizes: Story = {
-  render: () => ({
-    components: { AppButton },
-    setup: () => ({ sizes: ['xs', 'sm', 'md', 'lg'] }),
-    template: `
+  render: stage(
+    { AppButton },
+    `
       <div class="flex items-center gap-3 bg-app p-6 text-surface">
         <AppButton v-for="size in sizes" :key="size" :size="size" variant="soft">{{ size }}</AppButton>
       </div>
-    `
-  })
+    `,
+    () => ({ sizes: ['xs', 'sm', 'md', 'lg'] })
+  )
 }

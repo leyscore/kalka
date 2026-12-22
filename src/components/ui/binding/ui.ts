@@ -9,15 +9,27 @@ const bindingField = tv(theme)
 
 export type BindingFieldUI = ThemeUI<BindingFieldTheme>
 
-/** How a field bound to a variable looks: its binding, an open picker, a derived value. */
-export interface BindingFieldUIOptions {
+/** What shows on a field about its binding, on the pill and the diamond alike. */
+export interface BindingLook {
   state?: BindingState
-  open?: boolean
-  disabled?: boolean
+  /** The value comes from elsewhere, such as an instance's main component. */
   derived?: boolean
+  disabled?: boolean
+  /** The variable picker is open. */
+  open?: boolean
 }
 
-/** The parts of a bound field (pill, trigger, create form) in the given state. */
-export function useBindingFieldUI(options: BindingFieldUIOptions = {}, ui?: BindingFieldUI) {
-  return slotClasses(bindingField(options), ui)
+/** The classes of a bound field's parts: its pill, its diamond, the form that creates a variable. */
+export function useBindingFieldUI(look: BindingLook = {}, ui?: BindingFieldUI) {
+  return slotClasses(bindingField(look), ui)
+}
+
+/** The same look as attributes, present when true, for owners' styles and for tests. */
+export function bindingData({ derived, disabled, open }: BindingLook) {
+  const present = (on?: boolean) => (on ? '' : undefined)
+  return {
+    'data-open': present(open),
+    'data-derived': present(derived),
+    'data-disabled': present(disabled)
+  }
 }

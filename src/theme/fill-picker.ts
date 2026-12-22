@@ -1,31 +1,33 @@
-const fillPickerTheme = {
-  slots: {
-    tab: 'flex size-6 cursor-pointer items-center justify-center rounded border-none p-0 text-muted transition-colors outline-none focus-visible:ring-1 focus-visible:ring-panel-focus',
-    barStop:
-      'absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-sm border-2 border-white/60 shadow-sm outline-none data-[dragging]:cursor-grabbing focus-visible:ring-1 focus-visible:ring-panel-focus',
-    listStop: 'flex items-center gap-1 py-0.5'
-  },
-  variants: {
-    active: {
-      true: {
-        tab: 'bg-hover text-surface',
-        barStop: 'border-white',
-        listStop: 'rounded bg-hover/50'
-      },
-      false: {
-        tab: 'hover:bg-hover hover:text-surface'
+import { parts } from './parts'
+import { centered, focusRing, row } from './vocabulary'
+
+/** The kinds of fill across the top of the picker, and a gradient's stops on its bar and list. */
+const fillPickerTheme = parts(
+  {
+    tab: {
+      base: [
+        centered,
+        focusRing,
+        'size-6 cursor-pointer rounded border-none p-0 text-muted transition-colors'
+      ],
+      on: {
+        active: { true: 'bg-hover text-surface', false: 'hover:bg-hover hover:text-surface' }
       }
     },
-    dragging: {
-      true: { barStop: 'cursor-grabbing' },
-      false: {}
+    listStop: {
+      base: [row, 'gap-1 py-0.5'],
+      on: { active: { true: 'rounded bg-hover/50' } }
+    },
+    barStop: {
+      base: [
+        focusRing,
+        'absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-sm border-2 border-white/60 shadow-sm data-[dragging]:cursor-grabbing'
+      ],
+      on: { active: { true: 'border-white' }, dragging: { true: 'cursor-grabbing' } }
     }
   },
-  defaultVariants: {
-    active: false,
-    dragging: false
-  }
-}
+  { active: false, dragging: false }
+)
 
 export type FillPickerTheme = typeof fillPickerTheme
 export default fillPickerTheme
