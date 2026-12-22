@@ -469,5 +469,7 @@
   "connectionServer": "自分のサーバー",
   "connectionModels": "{count} 個のモデル",
   "searchProviders": "プロバイダーを検索",
-  "otherServer": "別のサーバー"
+  "otherServer": "別のサーバー",
+  "selectionAsk": "「{name}」の何を変えますか？",
+  "selectionActions": "この画面の操作"
 }

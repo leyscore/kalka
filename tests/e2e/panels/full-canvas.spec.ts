@@ -125,7 +125,7 @@ test('a selected screen gets its properties and a bar to ask, compare and commen
   await expect(page.getByTestId('island-properties')).toBeVisible()
   const bar = page.getByTestId('selection-bar')
   await expect(bar).toBeVisible()
-  await bar.getByRole('button', { name: 'Ask AI' }).click()
+  await bar.getByRole('button', { name: 'What should change in' }).click()
   await expect(page.locator('[data-slot="selection-prompt"]')).toBeVisible()
   await expect(bar).toHaveCount(0)
 })

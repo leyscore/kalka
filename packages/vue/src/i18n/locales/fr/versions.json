@@ -39,5 +39,12 @@
   "decisionTitle": "Versions de « {request} »",
   "decisionOriginal": "{name} (l'écran d'avant)",
   "decisionKeptAll": "Toutes les versions gardées, pour les retravailler.",
-  "handedBack": "Ensuite : {names}"
+  "handedBack": "Ensuite : {names}",
+  "states": "États",
+  "statesBeside": "Créés à côté de l’écran",
+  "statesAll": "Les quatre",
+  "stateEmptyHint": "Aucune donnée pour l’instant",
+  "stateLoadingHint": "Le contenu arrive",
+  "stateErrorHint": "Quelque chose a échoué",
+  "stateLongTextHint": "Des noms et des titres très longs"
 }
