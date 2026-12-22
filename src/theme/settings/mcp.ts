@@ -8,10 +8,10 @@ export const clientList = tv({
     lines: 'flex flex-col divide-y divide-hairline',
     line: 'flex flex-col gap-2 px-3 py-2',
     client: 'flex items-center gap-3',
-    dot: 'size-1.5 shrink-0 rounded-full data-[state=connected]:bg-success data-[state=detected]:bg-muted data-[state=missing]:bg-border',
+    mark: 'grid size-8 shrink-0 place-items-center rounded-lg bg-panel-field text-xs font-medium text-surface',
     words: 'min-w-0 flex-1',
     name: 'text-xs font-medium text-surface',
-    status: 'text-2xs text-muted',
+    status: 'text-2xs text-muted data-[state=connected]:text-success',
     more: 'group flex w-full items-center gap-1.5 border-t border-hairline px-3 py-2 text-left text-2xs text-muted transition-colors hover:text-surface',
     chevron: 'size-3 transition-transform group-aria-expanded:rotate-90'
   }

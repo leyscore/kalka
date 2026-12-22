@@ -260,3 +260,9 @@ test('double-click does not toggle tree expand', async () => {
 
   editor.canvas.assertNoErrors()
 })
+
+test('the magnifier beside Layers opens the search', async () => {
+  await editor.page.getByTestId('layers-find').click()
+  await expect(editor.page.getByTestId('find-panel')).toBeVisible()
+  await editor.page.keyboard.press('Escape')
+})

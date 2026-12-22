@@ -3,6 +3,7 @@ import type { ChatTransport, UIMessage } from 'ai'
 import type { HarnessSessionConfiguration } from '@kalka/harness'
 
 import { stampRunTimes } from '@/app/ai/chat/progress/stats'
+import { unlessAborted } from '@/app/runtime/abort'
 
 import { HarnessConversation } from './conversation'
 import { spawnHarnessProcess } from './process'
@@ -26,12 +27,13 @@ function lastPrompt(messages: UIMessage[]): string {
 /** Runs a chat through Pi, starting the companion again when a message finds it gone. */
 export class HarnessChatTransport implements ChatTransport<UIMessage> {
   private conversation: HarnessConversation | null = null
+  /** Pi on its way up. A message stopped meanwhile leaves it to the next one. */
+  private starting: Promise<HarnessConversation> | null = null
 
   constructor(private readonly chat: HarnessChat) {}
 
   async sendMessages({ messages, abortSignal }: SendOptions) {
-    const conversation = this.conversation ?? (await this.open())
-    await conversation.start(this.chat.configuration)
+    const conversation = await unlessAborted(this.ready(), abortSignal)
     return stampRunTimes(conversation.turn(lastPrompt(messages), abortSignal))
   }
 
@@ -46,6 +48,19 @@ export class HarnessChatTransport implements ChatTransport<UIMessage> {
 
   async destroy(): Promise<void> {
     await this.leave()?.destroy()
+  }
+
+  private ready(): Promise<HarnessConversation> {
+    this.starting ??= this.start().finally(() => {
+      this.starting = null
+    })
+    return this.starting
+  }
+
+  private async start(): Promise<HarnessConversation> {
+    const conversation = this.conversation ?? (await this.open())
+    await conversation.start(this.chat.configuration)
+    return conversation
   }
 
   private async open(): Promise<HarnessConversation> {

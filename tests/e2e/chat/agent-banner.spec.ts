@@ -4,7 +4,7 @@ test('the agent says it is not connected until a provider is, then that it is re
   chat
 }) => {
   await chat.chatTab.click()
-  const banner = chat.page.locator('[data-slot="chat-agent-banner"]')
+  const banner = chat.page.locator('[data-slot="chat-header"]')
   await expect(banner).toHaveAttribute('data-state', 'offline')
   await expect(banner).toContainText('Not connected')
 

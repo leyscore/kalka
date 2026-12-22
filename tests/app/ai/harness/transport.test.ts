@@ -27,6 +27,9 @@ class FakeCompanion {
   readonly refusals: Record<string, string> = {}
   /** The pipe to the companion is broken for turns. */
   broken = false
+  /** What it still has to answer, while Pi is starting. */
+  private readonly unanswered: string[] = []
+  slow = false
 
   spawn = async (): Promise<HarnessProcess> => {
     this.starts++
@@ -50,8 +53,15 @@ class FakeCompanion {
 
   private receive({ id, method }: Request): void {
     this.asked.push({ id, method })
-    if (method !== 'session.turn') this.answer(id, this.refusals[method])
+    if (this.slow) this.unanswered.push(id)
+    else if (method !== 'session.turn') this.answer(id, this.refusals[method])
     else if (this.broken) throw new Error('Pipe closed')
+  }
+
+  /** Pi is up: what waited for it gets its answer. */
+  ready(): void {
+    this.slow = false
+    for (const id of this.unanswered.splice(0)) this.answer(id)
   }
 
   /** How many times it was asked for something. */
@@ -154,8 +164,7 @@ test('a turn that is over is not stopped, which would hit the next one', async (
 })
 
 test('a message stopped before it went out does not go', async () => {
-  const reply = await send(AbortSignal.abort())
-  expect((await read(reply)).last).toMatchObject({ type: 'finish' })
+  await expect(send(AbortSignal.abort())).rejects.toThrow('aborted')
   expect(companion.count('session.turn')).toBe(0)
 })
 
@@ -178,6 +187,21 @@ test('a companion that exits fails its turn, and the next message starts another
   await pong()
   expect(companion.starts).toBe(2)
   expect(companion.count('session.create')).toBe(2)
+})
+
+test('Stop while Pi starts ends the message at once, and the next one takes the same Pi', async () => {
+  companion.slow = true
+  const stop = new AbortController()
+  const stopped = send(stop.signal)
+  await Bun.sleep(0)
+  stop.abort()
+  await expect(stopped).rejects.toThrow('aborted')
+  const next = pong()
+  await Bun.sleep(0)
+  companion.ready()
+  await next
+  expect(companion.starts).toBe(1)
+  expect(companion.count('session.create')).toBe(1)
 })
 
 test('ending the chat in the middle of a turn ends the reply, without an error', async () => {

@@ -8,15 +8,13 @@ import { MAX_IMAGE_ATTACHMENTS } from '@/app/ai/attachment/image/types'
 import { selectionAskPending, takeSelectionAsk } from '@/app/ai/chat/ask-selection'
 import { appendReferencedNodeContext } from '@/app/ai/chat/context'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
-import { useAIChat } from '@/app/ai/chat/use'
 import { versionCount } from '@/app/ai/versions/requests'
 import { useInstructionCatalog } from '@/app/document/instructions/catalog'
 import { useEditorStore } from '@/app/editor/active-store'
 import { openSettings } from '@/app/settings/open'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
-import ChatThinkingSelect from '@/components/chat/ChatThinkingSelect.vue'
-import ChatRights from '@/components/chat/rights/ChatRights.vue'
+import ChatOptions from '@/components/chat/rights/ChatOptions.vue'
 import AttachMenu from '@/components/references/AttachMenu.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
 import { slotClasses } from '@/components/ui/styles'
@@ -64,7 +62,6 @@ const versionTexts = useVersionsMessages()
 const classes = slotClasses(chatComposerTheme())
 const store = useEditorStore()
 const { editor, selectedIds } = useSelectionState()
-const { providerID } = useAIChat()
 const instructions = useInstructionCatalog(() => store)
 
 const composer = useTemplateRef<ComposerField>('composer')
@@ -79,6 +76,11 @@ function submit(displayText: string) {
   const nodes = references.take()
   const modelText = appendReferencedNodeContext(displayText, nodes)
   emit('submit', { displayText, modelText, nodes, images: drafts.take() })
+}
+
+function pointFromMenu(close: () => void) {
+  close()
+  references.togglePoint()
 }
 
 /** Why images dropped now would not be attached, or null when they would. */
@@ -118,10 +120,6 @@ watch(
 )
 
 const agent = useLeadAgent(store)
-/** An installed agent sets its own effort. */
-const setsOwnEffort = computed(
-  () => providerID.value === 'harness:pi' || providerID.value.startsWith('acp:')
-)
 const hint = computed(() => {
   const count = versionCount.value
   return versions && count > 1 ? versionTexts.value.placeholder({ count }) : placeholder
@@ -162,15 +160,26 @@ const hint = computed(() => {
         :full="full"
         @image="drafts.choose"
         @site="composer?.insert($event)"
-      />
+      >
+        <template #canvas="{ choice, icon, close }">
+          <button
+            type="button"
+            :class="choice"
+            :disabled="!canPoint || pointed"
+            @click="pointFromMenu(close)"
+          >
+            <icon-hugeicons-cursor-02 :class="icon" aria-hidden="true" />
+            {{ t.pointOnCanvas }}
+          </button>
+        </template>
+      </AttachMenu>
     </template>
     <template #model>
       <div :class="classes.model">
         <ChatProfileSelect v-bind="agent" />
-        <div v-if="!setsOwnEffort" :class="classes.effort"><ChatThinkingSelect /></div>
-        <ChatRights />
       </div>
     </template>
+    <template #options><ChatOptions :versions="versions" /></template>
     <template #overlay>
       <AppDropOverlay
         shape="field"

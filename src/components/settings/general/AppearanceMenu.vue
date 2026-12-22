@@ -20,7 +20,7 @@ const line = settingsLine({ kind: 'switch' })
       v-model="value"
       :label="label"
       :options="options"
-      :ui="{ trigger: 'w-full sm:w-52' }"
+      :ui="{ trigger: 'w-full sm:w-auto sm:max-w-64' }"
     />
   </label>
 </template>

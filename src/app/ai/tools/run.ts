@@ -16,6 +16,7 @@ import {
 } from '@/app/presence/activity'
 import { DEFAULT_CALLSIGN } from '@/app/presence/callsigns'
 import { showAgentEdit, stopAgentReveals } from '@/app/presence/edit-effect'
+import { agentWorkEnded } from '@/app/presence/finished'
 import { addAgent, agentPlacement, type AgentHandle } from '@/app/presence/registry'
 import type { AgentPlanSection } from '@/app/presence/types'
 
@@ -142,6 +143,7 @@ export function endRun(store: EditorStore, run?: Run, lane = LEAD_LANE): void {
     stopAgentReveals(state.agent)
     // The reply is over, so is its work: nothing stays marked as being built.
     finishWorking(store, state.agent)
+    agentWorkEnded(store, state.agent)
   }
   state.agent?.update({
     status: 'idle',

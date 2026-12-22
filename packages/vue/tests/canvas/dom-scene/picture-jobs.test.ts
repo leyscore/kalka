@@ -78,7 +78,7 @@ describe('picture jobs', () => {
     expect(job?.urgent).toBe(true)
     // Asked once: with or without an answer, the pictures that follow are the usual ones.
     slot.listed = true
-    expect(pictureJob(slot, { ...view, zoom: 1 }, 0, options)?.kind).toBe('pictured')
+    expect(pictureJob(slot, { ...view, zoom: 0.25 }, 0, options)?.kind).toBe('pictured')
     slot.edited()
     expect(slot.listed).toBe(false)
   })
@@ -88,6 +88,22 @@ describe('picture jobs', () => {
     const later = jobRank({ slot, kind: 'list', scale: 0, urgent: false }, 0)
     expect(jobRank({ slot, kind: 'pictured', scale: 0, urgent: true }, 1e6)).toBeLessThan(later)
     expect(later).toBeLessThan(jobRank({ slot, kind: 'keep', scale: 0, urgent: false }, 0))
+  })
+
+  test('a snapshot too small to be sharp on screen is not taken', () => {
+    const options = { lookups: true, lookupsReady: true, keeps: false, lists: true }
+    const slot = pictured()
+    slot.looked = true
+    slot.listed = true
+    slot.key = 'k'
+    slot.thumbnail = { content: 0, kept: true, scale: 0.15, bitmap }
+    for (const zoom of [0.5, 0.9, 1, 1.09, 2]) {
+      expect(pictureJob(slot, { ...view, zoom, pixelRatio: 2 }, 0, options)).toBeNull()
+    }
+    expect(pictureJob(slot, { ...view, zoom: 0.2, pixelRatio: 2 }, 0, options)).toMatchObject({
+      kind: 'pictured',
+      scale: 0.4
+    })
   })
 
   test('a list picture drawn mid-zoom is drawn again where the zoom ends', () => {
