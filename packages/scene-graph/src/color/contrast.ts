@@ -3,29 +3,30 @@ import { wcagContrast } from 'culori'
 import { BLACK, WHITE } from '../constants'
 import type { Color } from '../primitives'
 
-/** Opaque color seen when `foreground` at `alpha` is drawn over an opaque `background`. */
+type OpaqueColor = Omit<Color, 'a'>
+
+const CHANNELS = ['r', 'g', 'b'] as const
+
+/** What the eye sees of a color laid on an opaque one: an opaque color again. */
 export function compositeOver(foreground: Color, background: Color, alpha = foreground.a): Color {
-  const mix = (top: number, bottom: number) => top * alpha + bottom * (1 - alpha)
-  return {
-    r: mix(foreground.r, background.r),
-    g: mix(foreground.g, background.g),
-    b: mix(foreground.b, background.b),
-    a: 1
+  const seen: Color = { ...BLACK }
+  for (const channel of CHANNELS) {
+    seen[channel] = foreground[channel] * alpha + background[channel] * (1 - alpha)
   }
+  return seen
 }
 
-/** WCAG 2 contrast ratio of two colors, from 1 to 21; alpha is ignored, so composite first. */
-export function contrastRatio(
-  a: Pick<Color, 'r' | 'g' | 'b'>,
-  b: Pick<Color, 'r' | 'g' | 'b'>
-): number {
-  return wcagContrast(
-    { mode: 'rgb', r: a.r, g: a.g, b: a.b },
-    { mode: 'rgb', r: b.r, g: b.g, b: b.b }
-  )
+/** How well two opaque colors tell apart after WCAG 2, from 1 for the same one up to 21. */
+export function contrastRatio(first: OpaqueColor, second: OpaqueColor): number {
+  return wcagContrast({ mode: 'rgb', ...opaque(first) }, { mode: 'rgb', ...opaque(second) })
 }
 
-/** Black or white, whichever reads better on an opaque `background`. */
-export function readableForeground(background: Pick<Color, 'r' | 'g' | 'b'>): Color {
-  return contrastRatio(background, BLACK) >= contrastRatio(background, WHITE) ? BLACK : WHITE
+function opaque({ r, g, b }: OpaqueColor): OpaqueColor {
+  return { r, g, b }
+}
+
+/** The color to write with on an opaque background: black, or white when that reads better. */
+export function readableForeground(background: OpaqueColor): Color {
+  const [onBlack, onWhite] = [BLACK, WHITE].map((ink) => contrastRatio(background, ink))
+  return onBlack >= onWhite ? BLACK : WHITE
 }
