@@ -12,7 +12,8 @@ import {
 
 import { useCollaborationMessages } from '@kalka/vue'
 
-import { useCollabInjected, useCollabState } from '@/app/collab/context'
+import { useCollabInjected, useRoomView } from '@/app/collab/context'
+import { useCollabIdentity } from '@/app/collab/identity'
 import { useJoinRoom } from '@/app/collab/join'
 import type { ServerLinkRole } from '@/app/collab/server/api'
 import { serverDocumentLink, shareToServer } from '@/app/collab/server/documents'
@@ -28,7 +29,8 @@ import { useServerFile } from './server-file'
 /** The Share panel: what its sections read of the room on screen, and what they do to it. */
 function createCollabPanel() {
   const collab = useCollabInjected()
-  const state = useCollabState()
+  const room = useRoomView()
+  const identity = useCollabIdentity()
   const store = useActiveEditorStoreRef()
   const messages = useCollaborationMessages()
   const openRoomFrom = useJoinRoom()
@@ -46,17 +48,16 @@ function createCollabPanel() {
   watch(
     popoverOpen,
     (open) => {
-      const { hasChosenName, localName } = state.value
-      if (open) nameDraft.value = hasChosenName ? localName : ''
+      if (open) nameDraft.value = identity.hasChosenName.value ? identity.name.value : ''
     },
     { immediate: true }
   )
   function saveName(): void {
     const name = nameDraft.value.trim()
-    if (name && name !== state.value.localName) collab?.setLocalName(name)
+    if (name && name !== identity.name.value) identity.setName(name)
   }
 
-  const shareURL = computed(() => (state.value.roomId ? getShareURL(state.value.roomId) : ''))
+  const shareURL = computed(() => (room.value.roomId ? getShareURL(room.value.roomId) : ''))
 
   /** Puts the file in a live room, with its link ready to send. */
   function share(): void {
@@ -106,7 +107,8 @@ function createCollabPanel() {
   return {
     ...serverFile,
     messages,
-    state,
+    room,
+    ownName: identity.name,
     popoverOpen,
     /** The room's role wins over the account's: a file shared to view makes an editor a viewer. */
     viewOnly: useDocumentViewOnly(),

@@ -2,6 +2,7 @@ import { castArray } from 'es-toolkit/compat'
 import { isString } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
+import type { PlannedSection } from '@kalka/core/figma-api'
 import type { AgentEdit } from '@kalka/vue'
 
 import { dropSessionQuestions } from '@/app/ai/questions/queue'
@@ -17,7 +18,6 @@ import { showAgentEdit, stopAgentReveals } from '@/app/presence/edit-effect'
 import { agentWorkEnded, agentWorkResumed } from '@/app/presence/finished'
 import { addAgent, agentPlacement, presenceOf, type AgentHandle } from '@/app/presence/registry'
 import { MAX_NAME_LENGTH } from '@/app/presence/schema'
-import type { AgentPlanSection } from '@/app/presence/types'
 
 /** After this long without a tool call, a session's agent rests and leaves the canvas. */
 export const MCP_AGENT_IDLE_MS = 20_000
@@ -252,7 +252,7 @@ export function setSessionStatus(store: EditorStore, session: AgentSession, text
 export function setSessionPlan(
   store: EditorStore,
   session: AgentSession,
-  sections: readonly AgentPlanSection[]
+  sections: readonly PlannedSection[]
 ): void {
   const plan = sections.length > 0 ? [...sections] : undefined
   existingAgent(store, session)?.handle.update({ plan })

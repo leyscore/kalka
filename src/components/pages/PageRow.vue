@@ -11,7 +11,7 @@ import { computed, useTemplateRef, watch } from 'vue'
 import { useI18n, type useFlatReorderDrag, type useInlineRename } from '@kalka/vue'
 
 import type { DesignIssueCounts } from '@/app/editor/design-check/issue'
-import type { PagePresenceEntry } from '@/app/presence/registry'
+import type { Figure } from '@/app/presence/room'
 import PageIssueBadge from '@/components/design-check/PageIssueBadge.vue'
 import PagePresenceHover from '@/components/presence/PagePresenceHover.vue'
 import PresenceMarkers from '@/components/presence/PresenceMarkers.vue'
@@ -28,7 +28,7 @@ const { id, name, current, divider, removable, issues, reorder, edit } = defineP
   /** A document keeps one page. */
   removable: boolean
   /** The people and agents at work on the page. */
-  presence: PagePresenceEntry[]
+  presence: Figure[]
   issues: DesignIssueCounts | null
   reorder: ReturnType<typeof useFlatReorderDrag>
   edit: ReturnType<typeof useInlineRename<string>>

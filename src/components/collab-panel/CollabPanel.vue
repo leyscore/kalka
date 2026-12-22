@@ -20,7 +20,7 @@ const store = useActiveEditorStoreRef()
 const self = usePresenceSelf()
 
 const people = computed(() =>
-  presenceRows(self.value, panel.state.peers, (pageId) => store.value?.graph.getNode(pageId)?.name)
+  presenceRows(self.value, panel.room.peers, (pageId) => store.value?.graph.getNode(pageId)?.name)
 )
 
 function follow(target: FollowTarget | null): void {
@@ -44,8 +44,8 @@ useLiveClientLink(
     <PresenceAvatars
       :rows="people"
       :following="collab?.following.value ?? null"
-      :connected="panel.state.status === 'live'"
-      :in-room="panel.state.inRoom"
+      :connected="panel.room.status === 'live'"
+      :in-room="panel.room.roomId !== null"
       @follow="follow"
       @rename="rename"
       @leave="panel.leave"

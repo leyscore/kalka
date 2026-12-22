@@ -11,16 +11,16 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import { presencePopover } from '@/theme/mobile/presence-popover'
 
 const { collaboration } = useI18n()
-const { state, people, peopleLabel, statusText, following, follow, leave, rename } = useMobileRoom()
+const { room, people, peopleLabel, statusText, following, follow, leave, rename } = useMobileRoom()
 const styles = presencePopover()
 </script>
 
 <template>
-  <PopoverRoot v-if="state.inRoom">
+  <PopoverRoot v-if="room.roomId !== null">
     <PopoverTrigger as-child>
       <HudButton :label="peopleLabel" data-test-id="mobile-presence" :class="styles.trigger()">
         <span :class="styles.summary()">
-          <span :data-status="state.status" :class="styles.dot()" />
+          <span :data-status="room.status" :class="styles.dot()" />
           <AvatarStack :people="people" :max="4" />
         </span>
       </HudButton>
