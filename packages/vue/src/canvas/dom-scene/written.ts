@@ -1,4 +1,11 @@
-import { animationKeyframesCSS, imageDataURL, LAYER_ID_ATTR } from '@kalka/dom-css/export'
+import {
+  animationKeyframesCSS,
+  imageDataURL,
+  LAYER_ID_ATTR,
+  mediaURL,
+  offlineCSS,
+  takeOffline
+} from '@kalka/dom-css/export'
 import {
   WRITTEN_ELEMENT_ATTR,
   WRITTEN_PAGE_CSS,
@@ -28,6 +35,9 @@ const STILL_CSS =
 /** An artboard that is one element of its page leaves out the box of the `body` around it. */
 const BARE_BODY_CSS =
   'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;border:0!important}body{padding:0!important}'
+
+/** A page without scripts shows the controls of any clip, asked for or not. */
+const CLIP_CSS = 'video:not([controls])::-webkit-media-controls{display:none!important}'
 
 /** Turns and scales move the boxes layout gave, which are what a layer's place and size are. */
 const UNTRANSFORMED_CSS =
@@ -68,7 +78,7 @@ function resolveImages(page: ParentNode, graph: SceneGraph): void {
   const resolve = (text: string) =>
     text.replace(IMAGE_REFERENCE, (reference, hash: string) => {
       const bytes = graph.images.get(hash)
-      return bytes ? imageDataURL(bytes) : reference
+      return bytes ? mediaURL(bytes) : reference
     })
   for (const element of page.querySelectorAll('*'))
     for (const name of IMAGE_ATTRIBUTES) {
@@ -112,10 +122,10 @@ const AT_REST: PageShowing = { in: 'frame', plays: false }
 const isAtRest = (showing: PageShowing) => showing.in === 'frame' && !showing.plays
 
 function baseCSS(html: string, showing: PageShowing): string {
-  if (isAtRest(showing)) return FRAME_CSS + STILL_CSS + WRITTEN_PAGE_CSS
+  if (isAtRest(showing)) return FRAME_CSS + CLIP_CSS + STILL_CSS + WRITTEN_PAGE_CSS
   // The code names the animations of the Prototype tab, and whoever plays it brings them.
   const base = WRITTEN_PAGE_CSS + animationKeyframesCSS(html)
-  return showing.in === 'frame' ? FRAME_CSS + base : base
+  return showing.in === 'frame' ? FRAME_CSS + CLIP_CSS + base : base
 }
 
 /** The page an artboard was written as, each element carrying the id of its layer. */
@@ -149,6 +159,12 @@ export function writtenPage(
   }
   if (!root) return null
   fillImages(page, graph)
+  for (const part of [page, ...roots]) {
+    takeOffline(part)
+    rewriteSheets(part, offlineCSS)
+  }
+  // A clip at rest shows its first frame, once it has it.
+  for (const clip of page.querySelectorAll('video')) clip.preload = 'auto'
 
   const style = page.createElement('style')
   style.setAttribute(PAGE_STYLE_ATTR, '')
