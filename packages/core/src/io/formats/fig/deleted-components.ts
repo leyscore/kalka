@@ -1,4 +1,4 @@
-import { isEqual, pick } from 'es-toolkit'
+import { isEqual, pick, sortBy } from 'es-toolkit'
 
 import {
   cloneInstanceOverrideState,
@@ -101,7 +101,10 @@ function ownFields(node: Node): Partial<SceneNode> {
   return { ...structuredClone(fields), instanceOverrides: createInstanceOverrideState() }
 }
 
-/** The instances of deleted components, by component; those inside another one come later. */
+/**
+ * The instances of deleted components, by component; those inside another one come later. The
+ * components others hold an instance of come last, since those make that instance again.
+ */
 function orphansByComponent(graph: SceneGraph): Map<string, Node[]> {
   const orphans = [...graph.getAllNodes()]
     .filter(({ type }) => type === 'INSTANCE')
@@ -122,7 +125,8 @@ function orphansByComponent(graph: SceneGraph): Map<string, Node[]> {
     if (group) group.push(node)
     else groups.set(node.componentId, [node])
   }
-  return groups
+  const held = new Set(orphans.filter(isInside).map(({ componentId }) => componentId))
+  return new Map(sortBy([...groups], [([componentId]) => held.has(componentId)]))
 }
 
 /** Gives a component made again the slot property a layer of it holds the content of. */
@@ -206,7 +210,17 @@ function rebuildComponent(
   /** Which component a nested instance was of went with the deleted one, so it gets its own. */
   const copyAsComponent = (instance: Node) => {
     const copy = graph.cloneTree(instance.id, pageId, COMPONENT_FIELDS)
-    if (copy) unlink(graph, copy)
+    if (copy) {
+      unlink(graph, copy)
+      for (const nested of nestedInstances(graph, copy)) {
+        const main = nested.componentId ? graph.getNode(nested.componentId) : undefined
+        if (main) followChain(graph, nested)
+        else {
+          const made = copyAsComponent(nested)
+          if (made) showCopy(graph, nested, made)
+        }
+      }
+    }
     return copy
   }
 
@@ -276,6 +290,45 @@ function keepLook(graph: SceneGraph, instance: Node): void {
   }
 }
 
+/** The instances in a component, without those inside other instances. */
+function nestedInstances(graph: SceneGraph, component: Node): Node[] {
+  return graph
+    .getChildren(component.id)
+    .flatMap((child) => (child.type === 'INSTANCE' ? [child] : nestedInstances(graph, child)))
+}
+
+/** Links an instance and its layers to a component copied from it. */
+function showCopy(graph: SceneGraph, layer: Node, copied: Node): void {
+  graph.updateNode(layer.id, {
+    componentId: copied.id,
+    instanceOverrides: createInstanceOverrideState()
+  })
+  for (const [index, id] of layer.childIds.entries()) {
+    const child = graph.getNode(id)
+    const copy = graph.getNode(copied.childIds.at(index) ?? '')
+    if (child && copy) showCopy(graph, child, copy)
+  }
+}
+
+/**
+ * Links an instance that stands alone to a component. One that came out of a deleted component,
+ * where it was detached, still shows the instance in there.
+ */
+function followChain(graph: SceneGraph, instance: Node): void {
+  const visit = (layer: Node) => {
+    const source = layer.componentId ? graph.getNode(layer.componentId) : undefined
+    if (source?.componentId) graph.updateNode(layer.id, { componentId: source.componentId })
+    for (const child of graph.getChildren(layer.id)) visit(child)
+  }
+  const seen = new Set<string>()
+  let main = graph.getNode(instance.componentId ?? '')
+  while (main?.type === 'INSTANCE' && !seen.has(main.id)) {
+    seen.add(main.id)
+    visit(instance)
+    main = graph.getNode(instance.componentId ?? '')
+  }
+}
+
 /** Makes the layers copied from an instance a component's own. */
 function unlink(graph: SceneGraph, component: Node): void {
   const visit = (node: Node) => {
@@ -317,5 +370,6 @@ export function withDeletedComponents(graph: SceneGraph): SceneGraph {
   for (let groups = orphansByComponent(copy); groups.size > 0; groups = orphansByComponent(copy))
     for (const [componentId, instances] of groups)
       if (!copy.nodes.has(componentId)) rebuildComponent(copy, page.id, componentId, instances)
+      else for (const instance of instances) followChain(copy, instance)
   return copy
 }
