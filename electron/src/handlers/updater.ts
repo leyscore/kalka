@@ -7,6 +7,7 @@ import electronUpdater, { type ProgressInfo, type UpdateInfo } from 'electron-up
 
 import { emit, registerAll, type CallContext } from '../ipc'
 import { canSelfUpdateSignature } from './signature'
+import { canReplaceInPlace } from './update-location'
 import { markExiting } from './windows'
 
 const { autoUpdater } = electronUpdater
@@ -16,14 +17,13 @@ let downloaded = false
 /** Why Squirrel.Mac turned the downloaded update down; it reports this after the download. */
 let installError: Error | null = null
 
-let selfUpdate: Promise<boolean> | null = null
+let signatureUpdates: Promise<boolean> | null = null
 
-/** False on a macOS copy that cannot install updates, which must be downloaded again instead. */
-function canInstallUpdates(): Promise<boolean> {
-  selfUpdate ??= (async () => {
-    if (process.platform !== 'darwin') return true
-    // The executable sits in Kalka.app/Contents/MacOS.
-    const bundle = join(dirname(app.getPath('exe')), '..', '..')
+/** Why a macOS copy cannot install updates and must be downloaded again instead. */
+type ManualReason = 'unsigned' | 'other-volume'
+
+function signatureAllowsUpdates(bundle: string): Promise<boolean> {
+  signatureUpdates ??= (async () => {
     try {
       const { stderr } = await promisify(execFile)('/usr/bin/codesign', ['-dv', bundle])
       return canSelfUpdateSignature(stderr)
@@ -31,7 +31,15 @@ function canInstallUpdates(): Promise<boolean> {
       return false
     }
   })()
-  return selfUpdate
+  return signatureUpdates
+}
+
+async function manualReason(): Promise<ManualReason | undefined> {
+  if (process.platform !== 'darwin') return undefined
+  // The executable sits in Kalka.app/Contents/MacOS.
+  const bundle = join(dirname(app.getPath('exe')), '..', '..')
+  if (!(await signatureAllowsUpdates(bundle))) return 'unsigned'
+  return (await canReplaceInPlace(bundle, app.getPath('temp'))) ? undefined : 'other-volume'
 }
 
 /** The release's notes as Markdown: one text, or one per version skipped over. */
@@ -77,10 +85,13 @@ export function registerUpdaterHandlers(): void {
           version: result.updateInfo.version,
           currentVersion: app.getVersion(),
           body: releaseNotes(result.updateInfo),
-          manual: !(await canInstallUpdates())
+          manual: await manualReason()
         }
       },
       async download({ sender }: CallContext) {
+        // A downloaded update installs on quit, so a copy that cannot take one never gets it.
+        const manual = await manualReason()
+        if (manual) throw new Error(`This copy of Kalka cannot update itself (${manual})`)
         const progress = ({ total, delta }: ProgressInfo) =>
           emit(sender, 'updater:progress', { total, delta })
         autoUpdater.on('download-progress', progress)

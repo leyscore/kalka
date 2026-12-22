@@ -5,6 +5,7 @@
 ### Fixed
 
 - A document with a text an agent set to cut what does not fit (`TRUNCATE`) can be saved as `.fig`, instead of the whole save failing.
+- On macOS, a copy of Kalka kept outside the startup disk, such as on an external drive, offers the new version as a download instead of replacing itself: when macOS refused to write the new version there, the old one was already gone.
 
 ## 0.2.3 — 2026-12-22
 

@@ -12,7 +12,7 @@ import {
 const NOTES = '### Fixed\n\n- Keep the update prompt on screen.\n'
 
 /** An update whose downloads the test finishes by hand. */
-function fakeUpdate(options: { failInstall?: string; manual?: boolean } = {}) {
+function fakeUpdate(options: { failInstall?: string; manual?: PendingUpdate['manual'] } = {}) {
   const calls: string[] = []
   const downloads: Array<{
     emit: (event: DownloadEvent) => void
@@ -86,19 +86,22 @@ describe('createUpdaterSession', () => {
         version: '0.16.0',
         currentVersion: '0.15.1',
         notes: NOTES.trim(),
-        manual: false
+        manual: undefined
       }
     })
   })
 
   test('never downloads an update this copy cannot install', async () => {
-    const { update, calls } = fakeUpdate({ manual: true })
+    const { update, calls } = fakeUpdate({ manual: 'other-volume' })
     const session = createUpdaterSession(fakeBackend(async () => update).backend)
 
     await session.check()
     await session.install()
 
-    expect(session.state.value).toMatchObject({ status: 'available', release: { manual: true } })
+    expect(session.state.value).toMatchObject({
+      status: 'available',
+      release: { manual: 'other-volume' }
+    })
     expect(calls).toEqual([])
   })
 
