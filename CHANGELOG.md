@@ -37,6 +37,7 @@
 
 ### Fixed
 
+- An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
 - Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
 - An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
