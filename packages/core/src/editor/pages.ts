@@ -36,6 +36,15 @@ export function createPageActions(ctx: EditorContext) {
 
   const pageIndex = (pageId: string) => ctx.graph.getPages().findIndex(({ id }) => id === pageId)
 
+  /** The place among the document's children that puts a page at `index` of the pages listed. */
+  function childIndex(pageId: string, index: number): number {
+    const { graph } = ctx
+    const others = graph.getChildren(graph.rootId).filter(({ id }) => id !== pageId)
+    const listed = others.filter(({ internalOnly }) => !internalOnly)
+    const next = listed.at(index)
+    return next ? others.indexOf(next) : others.length
+  }
+
   /** Shows a prepared page, unless another switch started since. */
   function commitPageSwitch({ pageId, generation }: PreparedPage): boolean {
     if (generation !== loading.pageSwitchCount()) return false
@@ -70,7 +79,7 @@ export function createPageActions(ctx: EditorContext) {
     const page = subtree.get(pageId)
     if (!page) return
     restoreSubtree(ctx.graph, page, ctx.graph.rootId, subtree)
-    ctx.graph.reorderChild(pageId, ctx.graph.rootId, index)
+    ctx.graph.reorderChild(pageId, ctx.graph.rootId, childIndex(pageId, index))
   }
 
   /** Removes a page, showing the one that takes its place when it was shown. */
@@ -107,7 +116,7 @@ export function createPageActions(ctx: EditorContext) {
 
   function addPage(name = `Page ${ctx.graph.getPages().length + 1}`): string {
     const page = ctx.graph.addPage(name)
-    setDefaultPageBackground(ctx.graph, page, ctx.state.theme)
+    setDefaultPageBackground(ctx.graph, page, ctx.state.theme ?? 'light')
     return showNewPage('Add page', page.id, pageIndex(page.id))
   }
 
@@ -126,7 +135,7 @@ export function createPageActions(ctx: EditorContext) {
     const place = (id: string) =>
       graph.getChildren(graph.rootId).findIndex((page) => page.id === id)
     graph.reorderChild(copy.id, graph.rootId, place(pageId) + 1)
-    return showNewPage('Duplicate page', copy.id, place(copy.id))
+    return showNewPage('Duplicate page', copy.id, pageIndex(copy.id))
   }
 
   /** Deletes a page and its layers as one undo step, which brings both back where they were. */
@@ -150,7 +159,8 @@ export function createPageActions(ctx: EditorContext) {
     const from = pageIndex(pageId)
     const to = Math.max(0, Math.min(index, ctx.graph.getPages().length - 1))
     if (from === -1 || from === to) return
-    const moveTo = (place: number) => ctx.graph.insertChildAt(pageId, ctx.graph.rootId, place)
+    const moveTo = (place: number) =>
+      ctx.graph.insertChildAt(pageId, ctx.graph.rootId, childIndex(pageId, place))
     ctx.undo.execute({
       label: 'Move page',
       forward: () => moveTo(to),

@@ -34,7 +34,7 @@ export const getDiagnosticsRetention = () => diagnosticsRetention.value
 
 /** The recorder reads the settings above, so it is loaded only once something needs it. */
 async function recorded() {
-  const { diagnostics } = await import('./recorder')
+  const { diagnostics } = await import('./journal')
   return diagnostics
 }
 

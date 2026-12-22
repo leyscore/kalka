@@ -1,7 +1,7 @@
 import { tryOnScopeDispose } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 
-import { vectorizeProviderID } from '@/app/editor/vectorize'
+import { chosenVectorizer } from '@/app/editor/vectorize'
 import { useVectorizeSettings } from '@/app/editor/vectorize/settings/use'
 import {
   pexelsKeyStatus,
@@ -22,7 +22,7 @@ export type MediaSettingsService = keyof typeof libraries | 'vectorize'
 /** Edits the key of one image service, and for vectorization also which provider does it. */
 export function useMediaSettingsEditor(service: MediaSettingsService) {
   const key = ref('')
-  const providerID = ref(vectorizeProviderID.value)
+  const providerID = ref(chosenVectorizer.value)
   const chosenBefore = providerID.value
   const vector = service === 'vectorize' ? useVectorizeSettings(key, providerID) : null
   const library = service === 'vectorize' ? null : libraries[service]
@@ -44,7 +44,7 @@ export function useMediaSettingsEditor(service: MediaSettingsService) {
     if (!vector) return false
     const clearing = removed.value && !typed
     if (!(await (clearing ? vector.clearCredential() : vector.saveCredential()))) return false
-    if (!isGone()) vectorizeProviderID.value = providerID.value
+    if (!isGone()) chosenVectorizer.value = providerID.value
     return true
   }
 

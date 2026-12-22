@@ -1,117 +1,119 @@
 import type { SceneGraph, SceneNode, Variable, VariableCollection } from '@kalka/scene-graph'
-import { mapVariableValueReferences, variableValueReferences } from '@kalka/scene-graph'
+import {
+  mapVariableValueReferences,
+  STYLE_LINK_FIELDS,
+  variableValueReferences
+} from '@kalka/scene-graph'
 
+type IdMap = ReadonlyMap<string, string>
+
+/** The variables some copied layers use, with their collections. */
 export interface ClipboardVariables {
+  /** The mode each collection was showing, by the collection's id. */
   activeModes: Array<[string, string]>
   variables: Variable[]
   collections: VariableCollection[]
 }
 
-export function captureClipboardVariables(
-  graph: SceneGraph,
-  nodes: SceneNode[]
-): ClipboardVariables {
-  const variables = new Map<string, Variable>()
-  const collections = new Map<string, VariableCollection>()
-  function visit(id: string) {
-    if (variables.has(id)) return
-    const variable = graph.variables.get(id)
-    if (!variable) return
-    variables.set(id, structuredClone(variable))
-    const collection = graph.variableCollections.get(variable.collectionId)
-    if (collection) collections.set(collection.id, structuredClone(collection))
-    for (const value of Object.values(variable.valuesByMode))
-      for (const reference of variableValueReferences(value)) visit(reference)
-  }
-  for (const node of nodes) for (const id of Object.values(node.boundVariables)) visit(id)
-  const activeModes: Array<[string, string]> = []
-  for (const collectionId of collections.keys()) {
-    const modeId = graph.activeMode.get(collectionId)
-    if (modeId) activeModes.push([collectionId, modeId])
-  }
-  return { activeModes, variables: [...variables.values()], collections: [...collections.values()] }
+/** What the ids of a snapshot from another document become in the one it is pasted into. */
+export interface PastedIds {
+  variables: IdMap
+  collections: IdMap
+  modes: IdMap
+  styles: IdMap
 }
 
-export function importClipboardVariables(graph: SceneGraph, dependencies: ClipboardVariables) {
-  const variableIds = new Map(
-    dependencies.variables.map((variable) => [variable.id, crypto.randomUUID()])
-  )
-  const collectionIds = new Map(
-    dependencies.collections.map((collection) => [collection.id, crypto.randomUUID()])
-  )
-  const modeIds = new Map(
-    dependencies.collections.flatMap((collection) =>
-      collection.modes.map((mode) => [mode.modeId, crypto.randomUUID()] as const)
-    )
-  )
-  const collections = dependencies.collections.map((collection) => ({
-    ...structuredClone(collection),
-    id: collectionIds.get(collection.id) ?? collection.id,
-    modes: collection.modes.map((mode) => ({
-      ...mode,
-      modeId: modeIds.get(mode.modeId) ?? mode.modeId
-    })),
-    defaultModeId: modeIds.get(collection.defaultModeId) ?? collection.defaultModeId,
-    variableIds: collection.variableIds.flatMap((id) => {
-      const mapped = variableIds.get(id)
-      return mapped ? [mapped] : []
-    })
+const newIds = (ids: readonly string[]): IdMap =>
+  new Map(ids.map((id) => [id, crypto.randomUUID()]))
+
+/** An id's new name; what the snapshot does not hold keeps its own. */
+const renamed = (ids: IdMap, id: string): string => ids.get(id) ?? id
+
+/** Copies the variables bound on `nodes`, and those their values lead to. */
+export function captureClipboardVariables(
+  graph: SceneGraph,
+  nodes: readonly SceneNode[]
+): ClipboardVariables {
+  const used = new Map<string, Variable>()
+  const use = (id: string) => {
+    const variable = graph.variables.get(id)
+    if (!variable || used.has(id)) return
+    used.set(id, variable)
+    Object.values(variable.valuesByMode).flatMap(variableValueReferences).forEach(use)
+  }
+  for (const { boundVariables } of nodes) Object.values(boundVariables).forEach(use)
+
+  const variables = [...used.values()]
+  const collectionIds = new Set(variables.map(({ collectionId }) => collectionId))
+  const collections = [...collectionIds].flatMap((id) => graph.variableCollections.get(id) ?? [])
+  const activeModes = collections.flatMap(({ id }): ClipboardVariables['activeModes'] => {
+    const mode = graph.activeMode.get(id)
+    return mode ? [[id, mode]] : []
+  })
+  return structuredClone({ activeModes, variables, collections })
+}
+
+/**
+ * Names a snapshot's variables anew for the document they go into, so that they never meet the
+ * ones it has. `add` puts them there and `remove` takes them back.
+ */
+export function prepareClipboardVariables(graph: SceneGraph, copied: ClipboardVariables) {
+  const ids = {
+    variables: newIds(copied.variables.map(({ id }) => id)),
+    collections: newIds(copied.collections.map(({ id }) => id)),
+    modes: newIds(copied.collections.flatMap(({ modes }) => modes.map(({ modeId }) => modeId)))
+  }
+  const variableId = (id: string) => renamed(ids.variables, id)
+  const modeId = (id: string) => renamed(ids.modes, id)
+
+  const collections = copied.collections.map((collection) => ({
+    ...collection,
+    id: renamed(ids.collections, collection.id),
+    modes: collection.modes.map((mode) => ({ ...mode, modeId: modeId(mode.modeId) })),
+    defaultModeId: modeId(collection.defaultModeId),
+    // Only some of a collection's variables may have been copied.
+    variableIds: collection.variableIds.flatMap((id) => ids.variables.get(id) ?? [])
   }))
-  const variables = dependencies.variables.map((variable) => ({
-    ...structuredClone(variable),
-    id: variableIds.get(variable.id) ?? variable.id,
-    collectionId: collectionIds.get(variable.collectionId) ?? variable.collectionId,
+  const variables = copied.variables.map((variable) => ({
+    ...variable,
+    id: variableId(variable.id),
+    collectionId: renamed(ids.collections, variable.collectionId),
     valuesByMode: Object.fromEntries(
       Object.entries(variable.valuesByMode).map(([mode, value]) => [
-        modeIds.get(mode) ?? mode,
-        mapVariableValueReferences(
-          value,
-          (id) => variableIds.get(id) ?? id,
-          (id) => modeIds.get(id) ?? id
-        )
+        modeId(mode),
+        mapVariableValueReferences(value, variableId, modeId)
       ])
     )
   }))
-  function apply() {
-    for (const collection of collections) graph.addCollection(structuredClone(collection))
-    for (const variable of variables) graph.addVariable(structuredClone(variable))
-    for (const [collectionId, modeId] of dependencies.activeModes) {
-      const nextCollectionId = collectionIds.get(collectionId)
-      const nextModeId = modeIds.get(modeId)
-      if (nextCollectionId && nextModeId) graph.activeMode.set(nextCollectionId, nextModeId)
+
+  return {
+    ids,
+    add: () => {
+      for (const collection of collections) graph.addCollection(structuredClone(collection))
+      for (const variable of variables) graph.addVariable(structuredClone(variable))
+      for (const [collection, mode] of copied.activeModes)
+        if (ids.collections.has(collection) && ids.modes.has(mode))
+          graph.activeMode.set(renamed(ids.collections, collection), modeId(mode))
+    },
+    remove: () => {
+      for (const { id } of collections) graph.removeCollection(id)
     }
   }
-  function revert() {
-    for (const collection of collections) graph.removeCollection(collection.id)
-  }
-  return { variableIds, collectionIds, modeIds, apply, revert }
 }
 
-/** Remap only declared references; never rewrite arbitrary node strings. */
-export function remapClipboardVariableBindings(
-  node: SceneNode,
-  variables: ReadonlyMap<string, string>,
-  collections: ReadonlyMap<string, string>,
-  modeIds: ReadonlyMap<string, string> = new Map(),
-  styleIds: ReadonlyMap<string, string> = new Map()
-): void {
+/** Points a copied layer at the pasted variables, modes and styles: only the fields that name one. */
+export function renameLayerReferences(node: SceneNode, ids: PastedIds): void {
   node.boundVariables = Object.fromEntries(
-    Object.entries(node.boundVariables).map(([field, id]) => [field, variables.get(id) ?? id])
+    Object.entries(node.boundVariables).map(([field, id]) => [field, renamed(ids.variables, id)])
   )
   node.variableModes = Object.fromEntries(
-    Object.entries(node.variableModes).map(([id, mode]) => [
-      collections.get(id) ?? id,
-      modeIds.get(mode) ?? mode
+    Object.entries(node.variableModes).map(([collection, mode]) => [
+      renamed(ids.collections, collection),
+      renamed(ids.modes, mode)
     ])
   )
-  for (const key of [
-    'fillStyleId',
-    'strokeStyleId',
-    'textStyleId',
-    'effectStyleId',
-    'gridStyleId'
-  ] as const) {
-    const id = node[key]
-    if (id && styleIds.has(id)) node[key] = styleIds.get(id) ?? id
+  for (const field of STYLE_LINK_FIELDS) {
+    const style = node[field]
+    if (style) node[field] = renamed(ids.styles, style)
   }
 }
