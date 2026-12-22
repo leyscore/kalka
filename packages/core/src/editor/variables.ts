@@ -2,8 +2,12 @@ import { omit, omitBy } from 'es-toolkit/object'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import {
+  cloneInstanceOverrideState,
+  findInstanceAncestor,
   isModeAttributeName,
+  variableBindingOwner,
   type BindingScope,
+  type SceneNode,
   type TokenExpression,
   type Variable,
   type VariableCollection,
@@ -71,6 +75,31 @@ export function createVariableActions(ctx: EditorContext) {
   function refreshVariables(scope: BindingScope) {
     loadBoundFontFamilies(ctx, reconcileVariableLayouts(ctx.graph, scope))
     ctx.requestRender()
+  }
+
+  /**
+   * What removing `ids` takes off the layers bound to them, to give back on undo: the bindings,
+   * and the overrides the removal records on the instances around them.
+   */
+  function bindingsTo(ids: readonly string[]): () => void {
+    const removed = new Set(ids)
+    const { graph } = ctx
+    const layers = new Map<string, Pick<SceneNode, 'boundVariables' | 'variableBindingScales'>>()
+    const owners = new Map<string, SceneNode['instanceOverrides']>()
+    for (const node of graph.nodesSetting('boundVariables')) {
+      if (!Object.values(node.boundVariables).some((id) => removed.has(id))) continue
+      layers.set(node.id, {
+        boundVariables: { ...node.boundVariables },
+        variableBindingScales: { ...node.variableBindingScales }
+      })
+      for (const owner of [variableBindingOwner(graph, node), findInstanceAncestor(graph, node.id)])
+        if (owner) owners.set(owner.id, cloneInstanceOverrideState(owner.instanceOverrides))
+    }
+    return () => {
+      for (const [id, overrides] of owners)
+        graph.updateNode(id, { instanceOverrides: cloneInstanceOverrideState(overrides) })
+      for (const [id, bindings] of layers) graph.updateNode(id, structuredClone(bindings))
+    }
   }
 
   /** Every variable in a collection, the ones a change to its modes can reach. */
@@ -160,6 +189,7 @@ export function createVariableActions(ctx: EditorContext) {
       .map((vid) => ctx.graph.variables.get(vid))
       .filter((v): v is Variable => v != null)
       .map((v) => structuredClone(v))
+    const restoreBindings = bindingsTo(snapshot.variableIds)
     ctx.graph.removeCollection(id)
     ctx.undo.push({
       label: 'Remove collection',
@@ -168,8 +198,9 @@ export function createVariableActions(ctx: EditorContext) {
         refreshVariables(scope)
       },
       inverse: () => {
-        ctx.graph.addCollection(snapshot)
-        for (const v of variables) ctx.graph.addVariable(v)
+        ctx.graph.addCollection(structuredClone(snapshot))
+        for (const v of variables) ctx.graph.addVariable(structuredClone(v))
+        restoreBindings()
         refreshVariables(scope)
       }
     })
@@ -197,6 +228,7 @@ export function createVariableActions(ctx: EditorContext) {
     if (!variable) return
     const snapshot = structuredClone(variable)
     const order = [...(ctx.graph.variableCollections.get(variable.collectionId)?.variableIds ?? [])]
+    const restoreBindings = bindingsTo([id])
     ctx.graph.removeVariable(id)
     ctx.undo.push({
       label: 'Remove variable',
@@ -208,6 +240,7 @@ export function createVariableActions(ctx: EditorContext) {
       inverse: () => {
         ctx.graph.addVariable(structuredClone(snapshot))
         placeVariables(snapshot.collectionId, order)
+        restoreBindings()
         refreshVariables({ variables: [id] })
       }
     })
