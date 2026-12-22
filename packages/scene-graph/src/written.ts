@@ -1,6 +1,8 @@
+import { isEqual, pick } from 'es-toolkit'
+
 import { HTMLSource } from '@kalka/engine'
 
-import type { CSSDeclarations } from './types'
+import type { SceneNode } from './types'
 
 /**
  * HTML and CSS an artboard was written as, kept as it was. It is the design: the artboard's
@@ -8,6 +10,11 @@ import type { CSSDeclarations } from './types'
  */
 export interface WrittenHTML {
   html: string
+  /**
+   * The ids of its elements and texts in document order, which `writtenElement` names. Absent
+   * until an edit adds or takes one away: they are then 0, 1, 2…
+   */
+  ids?: readonly number[]
 }
 
 /** The attribute that carries an element's id from the code to what a browser makes of it. */
@@ -30,7 +37,7 @@ const sources = new WeakMap<WrittenHTML, HTMLSource>()
 export function writtenSource(written: WrittenHTML): HTMLSource | undefined {
   let source = sources.get(written)
   if (!source) {
-    source = HTMLSource.create(written.html)
+    source = HTMLSource.create(written.html, written.ids)
     if (source) sources.set(written, source)
   }
   return source
@@ -45,29 +52,55 @@ export function writtenMarkup(written: WrittenHTML, width: number): string | und
 }
 
 /**
- * The code with an element's `style` and, when given, its text changed, everything else left as
- * it was written; the same object when nothing changes or the page refuses it.
+ * The code after `change` edited it, everything else left as it was written; the same object when
+ * nothing changes or the page refuses it.
  */
 export function editWritten(
   written: WrittenHTML,
-  element: number,
-  style: CSSDeclarations,
-  text?: string
+  change: (source: HTMLSource) => void
 ): WrittenHTML {
-  const source = HTMLSource.create(written.html)
+  const source = HTMLSource.create(written.html, written.ids)
   if (!source) return written
-  for (const [name, value] of Object.entries(style))
-    source.edit({ op: 'style', id: element, name, value })
-  // An element that holds nothing but text is followed by that text.
-  if (text !== undefined) source.edit({ op: 'text', id: element + 1, value: text })
+  change(source)
   const html = source.text
   if (html === written.html) {
     source.dispose()
     return written
   }
-  const edited = { html }
+  const { ids } = source
+  const edited: WrittenHTML = ids ? { html, ids } : { html }
   sources.set(edited, source)
   return edited
+}
+
+/**
+ * What the layers a gesture is changing were like before it: their code is written only once the
+ * gesture ends, so until then it still says that.
+ */
+export class PreviewedLayers {
+  private readonly fields = new Map<string, Partial<SceneNode>>()
+
+  /** Notes what a preview of `node` changed, `previous` holding those fields as they were. */
+  changed(node: SceneNode, previous: Partial<SceneNode>): void {
+    const before = { ...previous, ...this.fields.get(node.id) }
+    // A gesture that is given up puts every field back.
+    if (isEqual(pick(node, Object.keys(before) as (keyof SceneNode)[]), before))
+      this.fields.delete(node.id)
+    else this.fields.set(node.id, before)
+  }
+
+  /** The changed fields as the layer's code still has them. */
+  before(id: string): Partial<SceneNode> | undefined {
+    return this.fields.get(id)
+  }
+
+  forget(id: string): void {
+    this.fields.delete(id)
+  }
+
+  clear(): void {
+    this.fields.clear()
+  }
 }
 
 let keeps = false

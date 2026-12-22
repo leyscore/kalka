@@ -607,6 +607,33 @@ pub unsafe extern "C" fn engine_source_new(ptr: *const u8, len: usize) -> u32 {
     }))
 }
 
+/// `Source::ids`, each a little-endian `u32`.
+#[no_mangle]
+pub extern "C" fn engine_source_ids(handle: u32) -> u32 {
+    finish(with_source(handle, |source| {
+        Ok(source.ids().flat_map(u32::to_le_bytes).collect())
+    }))
+}
+
+/// `Source::restore_ids`, from what `engine_source_ids` gave; fails on those of another text.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_restore_ids(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    let ids: Vec<u32> = input(ptr, len)
+        .chunks_exact(4)
+        .map(|id| u32::from_le_bytes([id[0], id[1], id[2], id[3]]))
+        .collect();
+    finish(with_source(handle, |source| {
+        if source.restore_ids(&ids) {
+            Ok(Vec::new())
+        } else {
+            Err("The ids are those of another page".into())
+        }
+    }))
+}
+
 #[no_mangle]
 pub extern "C" fn engine_source_drop(handle: u32) {
     SOURCES.with(|sources| {

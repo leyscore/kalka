@@ -1,5 +1,5 @@
 use super::css::{self, Item, Rule};
-use super::{NodeKind, Refusal, Source};
+use super::{LetterStyle, NodeKind, Refusal, Source};
 
 const PAGE: &str = r#"<!doctype html>
 <html lang="en">
@@ -382,4 +382,138 @@ fn edits_come_as_json() {
     assert!(edit(r#"{"op":"fly","id":1}"#.into()).is_err());
     assert!(edit("no".into()).is_err());
     assert_eq!(source.text(), "<p style=\"color: red;\">One<b>2</b></p>");
+}
+
+/// The page after an element's words went from `was` to `now`.
+fn retyped(html: &str, element: &str, was: &str, now: &str) -> Result<String, Refusal> {
+    let mut source = Source::new(html);
+    source.retype(id_of(&source, element, 0), was, now)?;
+    Ok(source.text().to_string())
+}
+
+#[test]
+fn typing_changes_the_letters_and_keeps_the_markup_among_them() {
+    let page = "<p class=x>\n  Open <a class=\"y\" href=/z>every  day</a>, all &copy; year\n</p>";
+    let was = "Open every day, all © year";
+    let to = |now: &str| retyped(page, "p", was, now).unwrap();
+    assert_eq!(
+        to("Open every long day, all © year"),
+        page.replace("every  day", "every long  day")
+    );
+    assert_eq!(
+        to("Now open every day, all © year"),
+        page.replace("Open", "Now open")
+    );
+    // Typed at the end of the link, it is in the link; past the comma, it is not.
+    assert_eq!(
+        to("Open every days, all © year"),
+        page.replace("day<", "days<")
+    );
+    assert_eq!(
+        to("Open, all © year"),
+        "<p class=x>\n  Open, all &copy; year\n</p>"
+    );
+}
+
+#[test]
+fn a_link_whose_words_are_deleted_goes_with_them() {
+    assert_eq!(
+        retyped(
+            "<p>Go <a href=/>here</a> now</p>",
+            "p",
+            "Go here now",
+            "Go  now"
+        )
+        .unwrap(),
+        "<p>Go  now</p>"
+    );
+}
+
+#[test]
+fn spaces_typed_side_by_side_all_show() {
+    let twice = retyped("<p>a b</p>", "p", "a b", "a  b").unwrap();
+    assert_eq!(twice, "<p>a &nbsp;b</p>");
+    assert_eq!(
+        retyped(&twice, "p", "a  b", "a  bc").unwrap(),
+        "<p>a &nbsp;bc</p>"
+    );
+    let ended = retyped("<p>a\n</p>", "p", "a", "a ").unwrap();
+    assert_eq!(retyped(&ended, "p", "a ", "a b").unwrap(), "<p>a b\n</p>");
+}
+
+#[test]
+fn an_element_emptied_can_be_typed_in_again() {
+    let mut source = Source::new("<p>One</p><p>Two</p>");
+    let (first, second) = (id_of(&source, "p", 0), id_of(&source, "p", 1));
+    source.retype(first, "One", "").unwrap();
+    assert_eq!(source.text(), "<p></p><p>Two</p>");
+    // Read again, each element is still told apart by the id it had.
+    let ids: Vec<u32> = source.ids().collect();
+    let mut again = Source::new(source.text());
+    assert!(again.restore_ids(&ids));
+    again.retype(first, "", "1 < 2").unwrap();
+    again.retype(second, "Two", "Three").unwrap();
+    assert_eq!(again.text(), "<p>1 &lt; 2</p><p>Three</p>");
+    assert!(!Source::new("<p>").restore_ids(&ids));
+}
+
+#[test]
+fn typing_is_refused_where_it_would_guess() {
+    let page = "<p>One<br>Two</p>";
+    assert_eq!(retyped(page, "p", "One Two", "One"), Err(Refusal::Misread));
+    assert_eq!(
+        retyped(page, "p", "One\nTwo", "OneTwo"),
+        Err(Refusal::Misread)
+    );
+    assert_eq!(
+        retyped(page, "p", "One\nTwo", "One\n\nTwo"),
+        Err(Refusal::Misread)
+    );
+    assert_eq!(
+        retyped(page, "p", "One\nTwo", "One\nTwos").unwrap(),
+        "<p>One<br>Twos</p>"
+    );
+}
+
+#[test]
+fn the_content_of_an_element_is_written_again_and_nothing_around_it() {
+    let mut source = Source::new("<ul><li>One<li><b>Two</b> <i>x</i></ul><p>After</p>");
+    source
+        .set_content(id_of(&source, "li", 1), "<em>2</em>")
+        .unwrap();
+    assert_eq!(source.text(), "<ul><li>One<li><em>2</em></ul><p>After</p>");
+    let before = source.text().to_string();
+    let result = source.set_content(id_of(&source, "li", 1), "</ul>");
+    assert_eq!((result, source.text()), (Err(Refusal::Misread), &*before));
+}
+
+fn weight(value: &str, own: bool) -> [LetterStyle<'_>; 1] {
+    [LetterStyle {
+        name: "font-weight",
+        value,
+        own,
+    }]
+}
+
+#[test]
+fn styled_letters_get_a_span_and_the_markup_around_them_stays() {
+    let page = "<p>Go <a class=\"y\" href=/>right here</a> &copy;</p>";
+    let mut source = Source::new(page);
+    let p = id_of(&source, "p", 0);
+    let was = "Go right here ©";
+    source.dress(p, was, 9..13, &weight("700", false)).unwrap();
+    let bold = page.replace("here", "<span style=\"font-weight: 700\">here</span>");
+    assert_eq!(source.text(), bold);
+    source.dress(p, was, 9..13, &weight("800", false)).unwrap();
+    assert_eq!(source.text(), bold.replace("700", "800"));
+
+    let mut plain = Source::new("<p>One two</p>");
+    let p = id_of(&plain, "p", 0);
+    plain
+        .dress(p, "One two", 4..7, &weight("700", false))
+        .unwrap();
+    plain
+        .dress(p, "One two", 4..7, &weight("400", true))
+        .unwrap();
+    assert_eq!(plain.text(), "<p>One two</p>");
 }

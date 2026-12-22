@@ -5,6 +5,7 @@
 //! a browser builds it, and each edit reads the text again: an element keeps its id through an
 //! edit that does not remove it.
 
+mod content;
 pub mod css;
 mod edit;
 mod lexer;
@@ -16,6 +17,7 @@ mod tests;
 
 use std::ops::Range;
 
+pub use content::LetterStyle;
 pub use edit::Refusal;
 pub use lexer::Attribute;
 
@@ -69,6 +71,24 @@ impl Source {
             nodes,
             next_id,
         }
+    }
+
+    /// Gives the nodes the ids they had when this text was last held, in document order. False
+    /// when they are not as many as the nodes, so they are those of another text.
+    pub fn restore_ids(&mut self, ids: &[u32]) -> bool {
+        if ids.len() != self.nodes.len() {
+            return false;
+        }
+        for (node, &id) in self.nodes.iter_mut().zip(ids) {
+            node.id = id;
+        }
+        self.next_id = ids.iter().max().map_or(0, |last| last + 1);
+        true
+    }
+
+    /// The id of each node, in document order.
+    pub fn ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.nodes.iter().map(|node| node.id)
     }
 
     pub fn text(&self) -> &str {

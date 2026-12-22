@@ -3,7 +3,7 @@ import { toUint8Array } from 'js-base64'
 import { lengthPrefixed, run } from './runtime'
 
 export { engineAvailable, setEngineEnabled } from './runtime'
-export { HTMLSource, type HTMLEdit, type HTMLEditRefusal } from './html-source'
+export { HTMLSource, type HTMLEdit, type HTMLEditRefusal, type LetterStyle } from './html-source'
 export { SpatialIndex, SPATIAL_RECORD } from './spatial'
 
 /**

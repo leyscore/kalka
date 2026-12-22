@@ -100,10 +100,14 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
     requestRenderFor(graph)
   }
 
-  function onNodePreviewUpdated(id: string, changes: Partial<SceneNode>) {
+  function onNodePreviewUpdated(
+    id: string,
+    changes: Partial<SceneNode>,
+    previous: Partial<SceneNode>
+  ) {
     const { nodePicture } = rendererInvalidationForChanges(changes, { preview: true })
     invalidateRenderersForChange(options.getRenderers(), id, changes, nodePicture)
-    options.emitEditorEvent('node:previewUpdated', id, changes)
+    options.emitEditorEvent('node:previewUpdated', id, changes, previous)
   }
 
   function onNodeStructureChanged(nodeId: string) {

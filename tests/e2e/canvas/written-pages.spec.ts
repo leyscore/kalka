@@ -75,6 +75,14 @@ function drawn(page: Page, selector: string, property: string, pseudo?: string) 
   )
 }
 
+/** The code of the artboard. */
+function code(page: Page) {
+  return page.evaluate(() => {
+    const graph = window.kalka?.getStore?.().graph
+    return graph && [...graph.getAllNodes()].find((node) => node.written)?.written?.html
+  })
+}
+
 test('a page is drawn from the code it was written as, its layers on their elements', async ({
   page
 }) => {
@@ -141,23 +149,98 @@ test('an edit of a layer is written into the page and drawn from it', async ({ p
       store.setOpacity(0.5)
       store.updateNodeWithUndo(card.id, { width: 500 }, 'Resize')
     })
-  const code = () =>
-    page.evaluate(() => {
-      const graph = window.kalka?.getStore?.().graph
-      return graph && [...graph.getAllNodes()].find((node) => node.written)?.written?.html
-    })
-  const written = await code()
+  const written = await code(page)
   await edit()
   await expect.poll(() => drawn(page, '.card', 'opacity')).toBe('0.5')
   await expect.poll(() => drawn(page, '.card', 'width')).toBe('500px')
-  expect(await code()).toContain('.card:hover { opacity: 1 }')
+  expect(await code(page)).toContain('.card:hover { opacity: 1 }')
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
 
   await page.evaluate(() => {
     window.kalka?.getStore?.().undo.undo()
     window.kalka?.getStore?.().undo.undo()
   })
-  expect(await code()).toBe(written)
+  expect(await code(page)).toBe(written)
   await expect.poll(() => drawn(page, '.card', 'opacity')).toBe('1')
+  canvas.assertNoErrors()
+})
+
+test('a gesture shows on the page as it goes, and its code is written once it ends', async ({
+  page
+}) => {
+  const canvas = await write(
+    page,
+    `<style>.card { width: 300px; background: #eee }</style>
+     <main style="width:800px"><div class="card" style="color: red"><p>Open</p></div></main>`
+  )
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const written = await code(page)
+  const drag = (end: 'commit' | 'cancel') =>
+    page.evaluate((end) => {
+      const store = window.kalka?.getStore?.()
+      const card =
+        store && [...store.graph.getAllNodes()].find((node) => node.htmlClasses.includes('card'))
+      if (!store || !card) return
+      const preview = store.beginNodePreview('Resize')
+      preview.update(card.id, { width: 420 })
+      window.setTimeout(() => preview[end](), 600)
+    }, end)
+  await drag('cancel')
+  await expect.poll(() => drawn(page, '.card', 'width')).toBe('420px')
+  expect(await code(page)).toBe(written)
+  await expect.poll(() => drawn(page, '.card', 'width')).toBe('300px')
+  expect(await code(page)).toBe(written)
+
+  await drag('commit')
+  await expect.poll(() => drawn(page, '.card', 'width')).toBe('420px')
+  await expect.poll(() => code(page)).toContain('width: 420px')
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  canvas.assertNoErrors()
+})
+
+test('words typed in a layer go into its element, around the markup in it', async ({ page }) => {
+  const canvas = await write(
+    page,
+    `<main style="width:800px"><p>Open <a class="day" href="/days">daily</a></p><p>After</p></main>`
+  )
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const written = await code(page)
+  const edit = () =>
+    page.evaluate(() => {
+      const store = window.kalka?.getStore?.()
+      const text =
+        store && [...store.graph.getAllNodes()].find((node) => node.text === 'Open daily')
+      if (!store || !text) throw new Error('No text')
+      store.select([text.id])
+      store.startTextEditing(text.id)
+    })
+  const editable = page.frameLocator('iframe[data-kalka-artboard]').locator('.ProseMirror')
+  await edit()
+  await expect(editable).toBeVisible()
+  // Leaving without typing leaves the page as it was.
+  await page.keyboard.press('Escape')
+  await expect(editable).toHaveCount(0)
+  await expect.poll(() => drawn(page, 'a.day', 'display')).toBe('inline')
+  expect(await code(page)).toBe(written)
+
+  await edit()
+  await expect(editable).toBeVisible()
+  await expect(editable).toBeFocused()
+  // It opens with all of its words selected, and may miss the first key when opened again.
+  await expect(async () => {
+    await page.keyboard.press('ArrowLeft')
+    expect(await editable.evaluate((text) => text.ownerDocument.getSelection()?.isCollapsed)).toBe(
+      true
+    )
+  }).toPass()
+  await page.keyboard.type('Now ')
+  await expect(editable).toHaveText('Now Open daily')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => code(page)).toBe(written?.replace('Open', 'Now Open'))
+  await expect.poll(() => drawn(page, 'a.day', 'display')).toBe('inline')
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+
+  await page.evaluate(() => window.kalka?.getStore?.().undo.undo())
+  expect(await code(page)).toBe(written)
   canvas.assertNoErrors()
 })
