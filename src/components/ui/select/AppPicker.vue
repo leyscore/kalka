@@ -1,16 +1,46 @@
 <script lang="ts">
+import type { PopoverContentProps } from 'reka-ui'
+
+import type { ThemeUI } from '@/components/ui/styles'
+import type { AppPickerTheme } from '@/theme/select/picker'
+
+import type { AppPickerItem, PickerWording } from './options'
+
 export type { AppPickerItem } from './options'
+
+export interface AppPickerProps extends PickerWording {
+  /** The open list's title, also its accessible name. */
+  heading: string
+  /** A tooltip on the trigger. */
+  tooltip?: string
+  side?: PopoverContentProps['side']
+  align?: PopoverContentProps['align']
+
+  items: AppPickerItem[]
+  /** The current choice, which carries a check. */
+  selected?: string
+  /**
+   * `local` filters `items` by the query itself; `remote` shows `items` as given, for an owner
+   * that searches through `v-model:query`.
+   */
+  search?: 'local' | 'remote'
+  /** The items are still coming: placeholders stand in, and `emptyLabel` is announced. */
+  loading?: boolean
+  /** More items exist past the shown ones; scrolling near the end emits `loadMore`. */
+  hasMore?: boolean
+
+  density?: 'compact' | 'comfortable'
+  /**
+   * `grid` shows only each item's thumbnail, eight to a row, and hands the highlighted item to
+   * the footer to name it: for choosing by sight among many, such as icons.
+   */
+  layout?: 'list' | 'grid'
+  ui?: ThemeUI<AppPickerTheme>
+}
 </script>
 
 <script setup lang="ts">
-import {
-  PopoverClose,
-  PopoverContent,
-  PopoverPortal,
-  PopoverRoot,
-  PopoverTrigger,
-  type PopoverContentProps
-} from 'reka-ui'
+import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { shallowRef, watch, type VNode } from 'vue'
 
@@ -18,11 +48,11 @@ import { useI18n, useRetainedPopup } from '@kalka/vue'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
-import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
+import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/select/picker'
 
 import AppPickerList from './AppPickerList.vue'
-import type { AppPickerItem, PickerItemSlots, PickerWording } from './options'
+import type { PickerItemSlots } from './options'
 
 /**
  * A titled popover with a searchable list to choose from: variables, styles, components, icons.
@@ -35,37 +65,7 @@ const {
   search = 'local',
   side = 'left',
   ui
-} = defineProps<
-  PickerWording & {
-    /** The open list's title, also its accessible name. */
-    heading: string
-    /** A tooltip on the trigger. */
-    tooltip?: string
-    side?: PopoverContentProps['side']
-    align?: PopoverContentProps['align']
-
-    items: AppPickerItem[]
-    /** The current choice, which carries a check. */
-    selected?: string
-    /**
-     * `local` filters `items` by the query itself; `remote` shows `items` as given, for an owner
-     * that searches through `v-model:query`.
-     */
-    search?: 'local' | 'remote'
-    /** The items are still coming: placeholders stand in, and `emptyLabel` is announced. */
-    loading?: boolean
-    /** More items exist past the shown ones; scrolling near the end emits `loadMore`. */
-    hasMore?: boolean
-
-    density?: 'compact' | 'comfortable'
-    /**
-     * `grid` shows only each item's thumbnail, eight to a row, and hands the highlighted item to
-     * the footer to name it: for choosing by sight among many, such as icons.
-     */
-    layout?: 'list' | 'grid'
-    ui?: ThemeUI<typeof theme>
-  }
->()
+} = defineProps<AppPickerProps>()
 const emit = defineEmits<{
   /** The item under the pointer or the keys, so the owner can preview it. */
   highlight: [value: string | null]
