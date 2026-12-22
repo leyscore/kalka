@@ -1,6 +1,10 @@
 import * as v from 'valibot'
 
-import { finishRenderPlacement, resolveRenderPlacement } from '#core/design-jsx/placement'
+import {
+  finishRenderPlacement,
+  jsxPlacement,
+  resolveRenderPlacement
+} from '#core/design-jsx/placement'
 import { number, text } from '#core/tools/input'
 import { nodeSummary } from '#core/tools/layers'
 import { defineTool, RUN } from '#core/tools/schema'
@@ -30,7 +34,7 @@ export const render = defineTool({
     const { graph } = figma
     // The renderer is loaded by the first call that draws, not by every host that lists tools.
     const jsx = await import('#core/design-jsx')
-    const placement = resolveRenderPlacement(graph, args, figma.currentPageId)
+    const placement = jsxPlacement(resolveRenderPlacement(graph, args, figma.currentPageId))
     const layers = await jsx.designJSXRenderer(figma.icons).renderJSX(graph, args.jsx, placement)
     finishRenderPlacement(graph, layers, placement)
 
