@@ -1,38 +1,44 @@
-import type { ImageAttachmentDraft, PreparedImageAttachment } from '@/app/ai/attachment/image/types'
+import {
+  isImageAttachmentMediaType,
+  type ImageAttachmentDraft,
+  type PreparedImageAttachment
+} from '@/app/ai/attachment/image/types'
 import type { ImagePresentation } from '@/app/ai/attachment/presentation/types'
 
-export function imageDraftPresentations(
+function imagePresentation(
   messageId: string,
-  images: ImageAttachmentDraft[]
-): ImagePresentation[] {
-  return images.map((image) => ({
-    id: crypto.randomUUID(),
-    messageId,
-    kind: 'image',
-    name: image.file.name,
-    preview: image.file,
-    mediaType:
-      image.file.type === 'image/jpeg' ||
-      image.file.type === 'image/webp' ||
-      image.file.type === 'image/png'
-        ? image.file.type
-        : 'image/png',
-    originalSize: { x: 0, y: 0 }
-  }))
+  image: Pick<ImagePresentation, 'name' | 'preview' | 'mediaType' | 'originalSize'>
+): ImagePresentation {
+  return { id: crypto.randomUUID(), messageId, kind: 'image', ...image }
 }
 
+/** Images as a message shows them while they are prepared; their size is not known yet. */
+export function imageDraftPresentations(
+  messageId: string,
+  images: readonly ImageAttachmentDraft[]
+): ImagePresentation[] {
+  return images.map(({ file }) =>
+    imagePresentation(messageId, {
+      name: file.name,
+      preview: file,
+      mediaType: isImageAttachmentMediaType(file.type) ? file.type : 'image/png',
+      originalSize: { x: 0, y: 0 }
+    })
+  )
+}
+
+/** Images as a sent message keeps them, named after the files they came from. */
 export function preparedImagePresentations(
   messageId: string,
-  drafts: ImageAttachmentDraft[],
-  images: PreparedImageAttachment[]
+  drafts: readonly ImageAttachmentDraft[],
+  images: readonly PreparedImageAttachment[]
 ): ImagePresentation[] {
-  return images.map((image, index) => ({
-    id: crypto.randomUUID(),
-    messageId,
-    kind: 'image',
-    name: drafts[index]?.file.name ?? `Image ${index + 1}`,
-    preview: image.blob,
-    mediaType: image.mediaType,
-    originalSize: { x: image.originalWidth, y: image.originalHeight }
-  }))
+  return images.map(({ blob, mediaType, originalWidth, originalHeight }, index) =>
+    imagePresentation(messageId, {
+      name: drafts.at(index)?.file.name ?? `Image ${index + 1}`,
+      preview: blob,
+      mediaType,
+      originalSize: { x: originalWidth, y: originalHeight }
+    })
+  )
 }

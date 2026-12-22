@@ -10,30 +10,31 @@ export interface OpenRouterKeyInfo {
 }
 
 export class OpenRouterKeyError extends Error {
+  override name = 'OpenRouterKeyError'
   constructor(readonly status: number) {
     super(`OpenRouter rejected the key with status ${status}`)
-    this.name = 'OpenRouterKeyError'
   }
 }
 
 /** Only the fields setup shows; anything missing reads as an unnamed key on the free tier. */
-const keyInfoSchema = v.object({
-  data: v.object({
-    label: v.fallback(v.string(), ''),
-    is_free_tier: v.fallback(v.boolean(), false)
-  })
-})
+const KeyInfo = v.pipe(
+  v.object({
+    data: v.object({
+      label: v.fallback(v.string(), ''),
+      is_free_tier: v.fallback(v.boolean(), false)
+    })
+  }),
+  v.transform(({ data }): OpenRouterKeyInfo => ({ label: data.label, freeTier: data.is_free_tier }))
+)
 
 /** Checks that OpenRouter accepts a key and reports what it belongs to. */
 export async function fetchOpenRouterKeyInfo(
   key: string,
-  fetchImpl: typeof fetch = fetch
+  request: typeof fetch = fetch
 ): Promise<OpenRouterKeyInfo> {
-  const response = await fetchImpl(OPENROUTER_KEY_INFO_URL, {
-    headers: { authorization: `Bearer ${key}` }
-  })
+  const headers = { authorization: `Bearer ${key}` }
+  const response = await request(OPENROUTER_KEY_INFO_URL, { headers })
   if (!response.ok) throw new OpenRouterKeyError(response.status)
-  const parsed = v.safeParse(keyInfoSchema, await response.json())
-  const data = parsed.success ? parsed.output.data : { label: '', is_free_tier: false }
-  return { label: data.label, freeTier: data.is_free_tier }
+  const info = v.safeParse(KeyInfo, await response.json())
+  return info.success ? info.output : { label: '', freeTier: false }
 }
