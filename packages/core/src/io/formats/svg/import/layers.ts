@@ -110,7 +110,7 @@ class SVGLayerBuilder {
     })
   }
 
-  /** Adds a `<text>`; one with several pieces is a group of them, as in Figma. */
+  /** Adds a text layer, or a group of them when the element places its text in several spots. */
   addText(text: VectorizedText): void {
     const { pieces, matrix } = text
     this.enter(text, (parentId, element) => {
@@ -208,9 +208,8 @@ class SVGLayerBuilder {
 }
 
 /**
- * Builds the layers Figma makes from SVG: a group per `<g>`, a vector per shape and a text layer
- * per text, each named by its `id`, and a clip group around anything clipped. Groups are fitted
- * to their layers last.
+ * Makes layers of an SVG that match its structure: groups for `<g>` and for clips, vectors, texts,
+ * all named after their `id`. The size of a group comes last, once its layers are in.
  */
 export function addSVGLayers(
   graph: SceneGraph,

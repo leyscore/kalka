@@ -105,7 +105,7 @@ export function combineComponentsAsVariants(
   const variants = layersOf(scene, componentIds, ['COMPONENT'], required)
   if (!scene.hasNode(parentId)) throw new Error('Parent node not found')
 
-  // The plugin API wraps the variants exactly; see `variantSetProps`.
+  // Scripts get a set without padding or outline.
   const look = variantSetProps(scene, variants, parentId, 'script')
   const set = wrapNodes(scene, 'COMPONENT_SET', variants, { parentId, index }, look)
   applyVariantProperties(scene, variants, set.id)
@@ -113,9 +113,9 @@ export function combineComponentsAsVariants(
 }
 
 /**
- * Makes a component from a layer as Figma's `createComponentFromNode` does: a frame or group
- * becomes a new component with its look and children in its place in the stack, and any other
- * layer is wrapped; see `becomesComponent`. Unlike the canvas command, the component takes a new id.
+ * Turns a layer into a component for scripts. A frame or a group hands over its look, its children
+ * and its place among its siblings, then goes; a component wraps any other layer. Either way the id
+ * is new, unlike with the command on the canvas.
  */
 export function componentFromNode(scene: SceneGraph, node: SceneNode, parentId: string): SceneNode {
   const place = scene.getNode(parentId)?.childIds.indexOf(node.id) ?? -1

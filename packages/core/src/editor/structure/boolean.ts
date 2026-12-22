@@ -103,7 +103,7 @@ export function booleanOperationSelected(
       return made.node
     }
     const id = recordWrap(ctx, OPERATION_NAMES[operation], operands, combine, () => {
-      // The groups around the boolean go back first, so the operands' places mean what they did.
+      // The operands' old places count from these groups, so the groups go first.
       if (fit) undoGroupFit(ctx.graph, fit)
       // An operand deleted since then, such as by someone else in the file, comes back too.
       for (const { id } of operands)

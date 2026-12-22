@@ -21,9 +21,11 @@ export type LayerDrawer = (node: SceneNode, drawing: SVGDrawing) => SVGNode | nu
 
 export interface SVGDrawingOptions {
   colorSpace: RenderColorSpace
-  /** Starts every def id, so SVGs inlined on one page cannot reference each other's defs. */
+  /**
+   * Goes in front of every id. Two SVGs in one HTML page would otherwise mix up their gradients.
+   */
   idPrefix?: string
-  /** Paints drawn in `currentColor`, such as an icon's tinted paths, so CSS `color` sets them. */
+  /** Which paints of a layer follow the CSS `color` of the page, as those of an icon can. */
   tint?: (node: SceneNode) => ReadonlyArray<'fill' | 'stroke'>
   booleanPath?: BooleanPathResolver
 }

@@ -40,14 +40,14 @@ export const diffChanges = defineTool({
   description:
     'Show what you have changed since this run began, on the current page or in one layer. Check it before you report, to be sure that nothing else moved. The answer is a patch like the one from diff_create, with layers matched by ID; diff_apply replays it on the state the run started from.',
   execution: RUN.read,
-  // Only an AI chat run records the state it started from.
+  // Elsewhere there is no starting point to compare with.
   exposure: { mcp: false, webmcp: false },
   input: v.strictObject({
     id: v.optional(text('Look at this layer only (default: the current page)'))
   }),
   execute: ({ changeBaseline, currentPage, graph }, { id }) => {
     if (!changeBaseline) return { error: 'diff_changes is available only in an AI chat run' }
-    // A layer is compared with its own page's start; a removed one is looked up on this page.
+    // Its page as it was tells what changed. A layer that is gone is searched on the current page.
     const pageId = (id ? findPageId(graph, id) : undefined) ?? currentPage.id
     const start = changeBaseline(pageId)
     if (!start) return { diff: null, message: 'This run has not changed that page' }

@@ -13,17 +13,16 @@ export interface PPTXExportStats {
   fallbackReasons: Record<string, number>
 }
 
-export interface PPTXRasterizeOptions {
-  /** Draw the layers' own fills, strokes, and effects without the layers in them. */
+/** A picture that stands for a layer on its slide, `scale` pixels to each one of the page. */
+export interface PPTXPicture {
+  nodeId: string
+  scale: number
+  /** Leaves out the layers inside, for a frame's own fills, strokes, and effects. */
   paintOnly?: boolean
 }
 
-/** Draws layers as one PNG; null when they show nothing. */
-export type PPTXRasterize = (
-  nodeIds: string[],
-  scale: number,
-  options?: PPTXRasterizeOptions
-) => Promise<Uint8Array | null>
+/** Draws a picture as a PNG; null when it would show nothing. */
+export type PPTXRasterize = (picture: PPTXPicture) => Promise<Uint8Array | null>
 
 export interface PPTXExportOptions {
   /** Pixels per scene unit in fallback pictures; 2 unless set. */

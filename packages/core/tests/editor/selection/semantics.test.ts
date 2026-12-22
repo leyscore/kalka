@@ -5,7 +5,7 @@ import { box, component, doAndUndo, frame, oval, stage } from '#core-tests/helpe
 describe('what is selected together', () => {
   const nested = () => stage([frame('Frame', {}, box('Child')), box('Other')])
 
-  // Figma desktop 126: a layer and its own ancestor are never selected together.
+  // In Figma desktop 126, selecting a layer lets go of those around it and in it.
   test('of nested layers, the outermost', () => {
     const { select, selected } = nested()
     select('Child', 'Frame')

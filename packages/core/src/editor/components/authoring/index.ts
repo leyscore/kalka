@@ -1,43 +1,55 @@
-import { exposableInstances } from '@kalka/scene-graph'
+import { exposableInstances, type ComponentPropertyDefinition } from '@kalka/scene-graph'
 
 import type { EditorContext } from '#core/editor/types'
 
 import { componentAuthoringContext } from './context'
-import {
-  createComponentProperty,
-  deleteComponentProperty,
-  moveComponentProperty,
-  renameComponentProperty,
-  setComponentPropertyDefault
-} from './definitions'
-import {
-  bindComponentProperty,
-  exposeComponentProperty,
-  getComponentPropertyBindings,
-  setInstanceExposed
-} from './links'
+import type { ExposableComponentField } from './fields'
+import { getComponentPropertyBindings, LinkableField, setInstanceExposed } from './links'
+import { EditedProperties } from './properties'
 
 /**
  * A main component's text, boolean and swap properties: the properties themselves (in
- * `definitions`), and the layers they drive (in `links`).
+ * `properties`), and the layers they drive (in `links`).
  */
 export function createComponentAuthoringActions(ctx: EditorContext) {
-  const edit =
-    <Args extends unknown[], Result>(command: (ctx: EditorContext, ...args: Args) => Result) =>
-    (...args: Args): Result =>
-      command(ctx, ...args)
+  type PropertyType = ComponentPropertyDefinition['type']
+  const propertiesOf = (ownerId: string) => EditedProperties.open(ctx, ownerId)
 
   return {
     getComponentPropertyAuthoring: (nodeId: string) => componentAuthoringContext(ctx.graph, nodeId),
-    getComponentPropertyBindings: edit(getComponentPropertyBindings),
+    getComponentPropertyBindings: (ownerId: string, id: string) =>
+      getComponentPropertyBindings(ctx, ownerId, id),
     getExposableInstances: (componentId: string) => exposableInstances(ctx.graph, componentId),
-    createComponentProperty: edit(createComponentProperty),
-    exposeComponentProperty: edit(exposeComponentProperty),
-    bindComponentProperty: edit(bindComponentProperty),
-    renameComponentProperty: edit(renameComponentProperty),
-    setComponentPropertyDefault: edit(setComponentPropertyDefault),
-    deleteComponentProperty: edit(deleteComponentProperty),
-    moveComponentProperty: edit(moveComponentProperty),
-    setInstanceExposed: edit(setInstanceExposed)
+    setInstanceExposed: (nodeId: string, exposed: boolean) =>
+      setInstanceExposed(ctx, nodeId, exposed),
+
+    createComponentProperty: (
+      ownerId: string,
+      name: string,
+      type: PropertyType,
+      defaultValue: string
+    ) => propertiesOf(ownerId)?.add({ name, type, defaultValue }) ?? null,
+    renameComponentProperty: (ownerId: string, id: string, name: string) =>
+      propertiesOf(ownerId)?.rename(id, name) ?? false,
+    setComponentPropertyDefault: (ownerId: string, id: string, value: string) =>
+      propertiesOf(ownerId)?.setDefault(id, value) ?? false,
+    deleteComponentProperty: (ownerId: string, id: string) =>
+      propertiesOf(ownerId)?.remove(id) ?? false,
+    moveComponentProperty: (ownerId: string, id: string, index: number) =>
+      propertiesOf(ownerId)?.move(id, index) ?? false,
+
+    exposeComponentProperty: (nodeId: string, field: ExposableComponentField, name: string) =>
+      LinkableField.open(ctx, nodeId, field)?.expose(name) ?? null,
+    /** Links a layer's field to a property, which it shows from then on; null takes it off. */
+    bindComponentProperty: (
+      nodeId: string,
+      field: ExposableComponentField,
+      propertyId: string | null
+    ): boolean => {
+      const linkable = LinkableField.open(ctx, nodeId, field)
+      if (propertyId) return linkable?.link(propertyId) ?? false
+      linkable?.unlink()
+      return linkable !== null
+    }
   }
 }

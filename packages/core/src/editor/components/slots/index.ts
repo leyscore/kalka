@@ -95,7 +95,7 @@ export function createSlotActions(ctx: EditorContext) {
         added = graph.createInstance(componentId, frameId)?.id
       })
       if (!added) return null
-      // Undo removes the new instance, so it must not stay selected.
+      // Otherwise undo would leave a deleted layer selected.
       const select = (ids: Iterable<string>) => () => ctx.setSelectedIds(new Set(ids))
       ctx.undo.execute({ label, forward: select([added]), inverse: select(selection) })
       return added

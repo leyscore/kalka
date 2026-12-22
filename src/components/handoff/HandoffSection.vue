@@ -24,6 +24,7 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { namedChoices } from '@/components/ui/select/choices'
 
 import AnnotationEditor from './AnnotationEditor.vue'
 import DevResourcesList from './DevResourcesList.vue'
@@ -67,11 +68,13 @@ const status = computed<Status>(() => {
   if (!review.value) return 'none'
   return review.value.status === 'completed' ? 'completed' : 'ready'
 })
-const statusOptions = computed(() => [
-  { value: 'none' as const, label: messages.value.statusNone },
-  { value: 'ready' as const, label: messages.value.statusReady },
-  { value: 'completed' as const, label: messages.value.statusCompleted }
-])
+const statusOptions = computed(() =>
+  namedChoices(messages.value, {
+    none: 'statusNone',
+    ready: 'statusReady',
+    completed: 'statusCompleted'
+  })
+)
 
 function setStatus(next: Status) {
   const target = node.value

@@ -1,4 +1,4 @@
-// Not the format's barrel: the editor always loads this file, and the exporter is loaded on demand.
+// Imported file by file: going through the format's index would load the exporter with the editor.
 import {
   applyTokenImport,
   styleNodeProps,
@@ -56,7 +56,7 @@ export function createDesignTokenActions(
   ctx: EditorContext,
   ...commands: Parameters<typeof editorTarget> extends [unknown, ...infer Rest] ? Rest : never
 ) {
-  /** Applies an import plan as one undo step; nothing is deleted. */
+  /** Does what an import planned, undone together. It adds and updates, but never removes. */
   const importDesignTokens = (plan: TokenImportPlan): TokenImportResult =>
     ctx.undo.runBatch('Import design tokens', () => {
       const result = applyTokenImport(editorTarget(ctx, ...commands), plan)

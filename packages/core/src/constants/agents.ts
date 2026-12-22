@@ -13,7 +13,7 @@ export interface ACPAgentDef {
   adapterPackage?: string
   /** The agent's own CLI, when the program is an adapter for it. */
   cliCommand?: string
-  /** The vendor's installation guide for the agent itself. */
+  /** Where people learn to install it. */
   setupURL?: string
   /**
    * How to sign in to the agent in a terminal, for agents whose ACP `authenticate` cannot do it:

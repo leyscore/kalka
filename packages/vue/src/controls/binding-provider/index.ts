@@ -17,6 +17,7 @@ export {
 } from '#vue/controls/binding-provider/number'
 export type {
   BindingMutationSource,
+  BindingBatch,
   BindingProvider,
   BindingState,
   BindingTarget,

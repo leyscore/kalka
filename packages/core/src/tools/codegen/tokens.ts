@@ -25,7 +25,7 @@ export interface TokenExport {
   tokenCount: number
 }
 
-/** The document's variables as a token stylesheet, shared by the tool, the CLI, and the app. */
+/** Writes the variables as CSS or as a Tailwind theme. The app and the CLI call it as well. */
 export async function exportTokenStylesheet(
   graph: SceneGraph,
   { format, collection, type }: TokenExportOptions
@@ -48,7 +48,7 @@ export async function exportTokenStylesheet(
   }
 }
 
-/** The document's variables and styles as W3C design token files. */
+/** Writes variables and styles in the W3C format for design tokens. */
 export async function exportTokenFiles(graph: SceneGraph) {
   const tokens = await import('#core/io/formats/design-tokens')
   const { files, issues } = tokens.exportDesignTokens(graph)

@@ -21,7 +21,7 @@ const CONTAINERS = {
 
 export type ContainerType = keyof typeof CONTAINERS
 
-/** Sibling layers bottom to top, whatever order they were selected in. */
+/** The selected siblings in the order they are drawn. */
 export function inStackOrder(graph: SceneGraph, layers: readonly SceneNode[], parentId: string) {
   const stack = new Map(graph.getNode(parentId)?.childIds.map((id, index) => [id, index]))
   const level = (layer: SceneNode) => stack.get(layer.id) ?? -1
