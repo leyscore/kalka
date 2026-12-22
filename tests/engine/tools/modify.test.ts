@@ -1,320 +1,173 @@
 import { describe, expect, test } from 'bun:test'
 
+import { pick } from 'es-toolkit'
+
 import { computeAllLayouts } from '@kalka/core'
 
-import { expectDefined, getNodeOrThrow } from '#tests/helpers/assert'
-import { getTool, setupToolTest, type ToolResult } from '#tests/helpers/tools'
+import { expectDefined } from '#tests/helpers/assert'
+import { Workbench } from '#tests/helpers/workbench'
 
-describe('set_fill', () => {
-  test('sets solid fill', () => {
-    const { figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(100, 100)
+/** A document with one layer, and tools called on that layer. */
+function one(type: 'FRAME' | 'RECTANGLE' | 'TEXT') {
+  const bench = new Workbench()
+  const id = bench.draw(type)
+  return {
+    bench,
+    id,
+    apply: <Answer>(tool: string, args: object) => bench.run<Answer>(tool, { id, ...args }),
+    layer: () => bench.layer(id),
+    stored: () => bench.stored(id)
+  }
+}
 
-    const tool = getTool('set_fill')
-    tool.execute(figma, { id: frame.id, color: '#ff0000' })
-
-    const fills = expectDefined(figma.getNodeById(frame.id), 'frame node').fills
-    expect(fills.length).toBe(1)
-    expect(fills[0].color.r).toBeCloseTo(1)
-    expect(fills[0].color.g).toBeCloseTo(0)
-    expect(fills[0].color.b).toBeCloseTo(0)
+describe('appearance', () => {
+  test('set_fill replaces what the layer was filled with', () => {
+    const { apply, layer } = one('FRAME')
+    apply('set_fill', { color: '#00ff00' })
+    apply('set_fill', { color: '#ff0000' })
+    expect(layer().fills).toMatchObject([{ type: 'SOLID', color: { r: 1, g: 0, b: 0 } }])
   })
 
-  test('returns error for missing node', () => {
-    const { figma } = setupToolTest()
-    const tool = getTool('set_fill')
-    const result = tool.execute(figma, { id: 'nonexistent', color: '#ff0000' }) as ToolResult
-    expect(result.error).toContain('not found')
+  test('set_fill says when there is no such layer', () => {
+    const answer = new Workbench().run('set_fill', { id: 'nonexistent', color: '#ff0000' })
+    expect(answer.error).toContain('not found')
   })
-})
 
-describe('set_stroke', () => {
-  test('sets stroke', () => {
-    const { figma } = setupToolTest()
-    const rect = figma.createRectangle()
-    rect.resize(100, 100)
+  test('set_stroke draws a line of a color and weight', () => {
+    const { apply, layer } = one('RECTANGLE')
+    apply('set_stroke', { color: '#0000ff', weight: 2 })
+    expect(layer().strokes).toMatchObject([{ color: { r: 0, g: 0, b: 1 }, weight: 2 }])
+  })
 
-    const tool = getTool('set_stroke')
-    tool.execute(figma, { id: rect.id, color: '#0000ff', weight: 2 })
-
-    const strokes = expectDefined(figma.getNodeById(rect.id), 'rectangle node').strokes
-    expect(strokes.length).toBe(1)
-    expect(strokes[0].color.b).toBeCloseTo(1)
-    expect(strokes[0].weight).toBe(2)
+  test('set_constraints pins each axis', () => {
+    const { apply, layer } = one('RECTANGLE')
+    apply('set_constraints', { horizontal: 'CENTER', vertical: 'STRETCH' })
+    expect(layer().constraints).toEqual({ horizontal: 'CENTER', vertical: 'STRETCH' })
   })
 })
 
 describe('set_effects', () => {
-  test('adds drop shadow', () => {
-    const { figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(100, 100)
-
-    const tool = getTool('set_effects')
-    tool.execute(figma, {
-      id: frame.id,
-      type: 'DROP_SHADOW',
-      color: '#000000',
-      offset_x: 0,
-      offset_y: 4,
-      radius: 8,
-      spread: 0
-    })
-
-    const effects = expectDefined(figma.getNodeById(frame.id), 'frame node').effects
-    expect(effects.length).toBe(1)
-    expect(effects[0].type).toBe('DROP_SHADOW')
+  test.each([
+    ['a shadow', { type: 'DROP_SHADOW', color: '#000000', offset_y: 4, radius: 8, spread: 0 }],
+    ['a blur, which has no color', { type: 'BACKGROUND_BLUR', radius: 10 }]
+  ])('adds %s', (_, effect) => {
+    const { apply, layer } = one('FRAME')
+    apply('set_effects', effect)
+    expect(layer().effects).toMatchObject([{ type: effect.type, radius: effect.radius }])
   })
 
-  test('adds blur without color', () => {
-    const { figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(100, 100)
-
-    const tool = getTool('set_effects')
-    tool.execute(figma, { id: frame.id, type: 'BACKGROUND_BLUR', radius: 10 })
-
-    const effects = expectDefined(figma.getNodeById(frame.id), 'frame node').effects
-    expect(effects.length).toBe(1)
-    expect(effects[0].type).toBe('BACKGROUND_BLUR')
-  })
-
-  test('adds a progressive blur, noise, texture and glass, and replaces them', () => {
-    const { figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(100, 100)
-    const tool = getTool('set_effects')
-
-    tool.execute(figma, {
-      id: frame.id,
-      type: 'FOREGROUND_BLUR',
-      radius: 12,
-      progressive: true,
-      start_radius: 2
-    })
-    tool.execute(figma, { id: frame.id, type: 'NOISE', noise_type: 'DUOTONE', density: 0.3 })
-    tool.execute(figma, { id: frame.id, type: 'TEXTURE', radius: 6 })
-    tool.execute(figma, { id: frame.id, type: 'GLASS', radius: 8, refraction: 0.4 })
-
-    const node = () => expectDefined(figma.getNodeById(frame.id), 'frame node')
-    expect(node().effects).toMatchObject([
-      {
-        type: 'LAYER_BLUR',
-        blurType: 'PROGRESSIVE',
-        radius: 12,
-        startRadius: 2,
-        startOffset: { x: 0.5, y: 0 },
-        endOffset: { x: 0.5, y: 1 }
-      },
+  test('stacks progressive blur, noise, texture and glass until told to replace them', () => {
+    const { apply, layer } = one('FRAME')
+    for (const effect of [
+      { type: 'FOREGROUND_BLUR', radius: 12, progressive: true, start_radius: 2 },
+      { type: 'NOISE', noise_type: 'DUOTONE', density: 0.3 },
+      { type: 'TEXTURE', radius: 6 },
+      { type: 'GLASS', radius: 8, refraction: 0.4 }
+    ]) {
+      apply('set_effects', effect)
+    }
+    const downwards = { startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 } }
+    expect(layer().effects).toMatchObject([
+      { type: 'LAYER_BLUR', blurType: 'PROGRESSIVE', radius: 12, startRadius: 2, ...downwards },
       { type: 'NOISE', noiseType: 'DUOTONE', density: 0.3 },
       { type: 'TEXTURE', radius: 6, clipToShape: true },
       { type: 'GLASS', radius: 8, refraction: 0.4, depth: 20 }
     ])
 
-    tool.execute(figma, { id: frame.id, type: 'INNER_SHADOW', replace: true })
-    expect(node().effects.map((effect) => effect.type)).toEqual(['INNER_SHADOW'])
+    apply('set_effects', { type: 'INNER_SHADOW', replace: true })
+    expect(layer().effects.map(({ type }) => type)).toEqual(['INNER_SHADOW'])
   })
 })
 
 describe('update_node', () => {
-  test('updates position and size', () => {
-    const { figma } = setupToolTest()
-    const rect = figma.createRectangle()
-    rect.resize(100, 100)
+  test('moves, resizes and fades a layer, and says what it changed', () => {
+    const { apply, layer } = one('RECTANGLE')
+    const changes = { x: 50, y: 75, width: 200, height: 150, opacity: 0.5 }
+    const { updated } = apply<{ updated: string[] }>('update_node', changes)
 
-    const tool = getTool('update_node')
-    const result = tool.execute(figma, {
-      id: rect.id,
-      x: 50,
-      y: 75,
-      width: 200,
-      height: 150,
-      opacity: 0.5
-    }) as ToolResult
-
-    expect(result.updated).toContain('x')
-    expect(result.updated).toContain('size')
-    expect(result.updated).toContain('opacity')
-
-    const node = expectDefined(figma.getNodeById(rect.id), 'rectangle node')
-    expect(node.x).toBe(50)
-    expect(node.y).toBe(75)
-    expect(node.width).toBe(200)
-    expect(node.height).toBe(150)
-    expect(node.opacity).toBe(0.5)
+    expect(updated).toEqual(expect.arrayContaining(['x', 'size', 'opacity']))
+    const { x, y, width, height, opacity } = layer()
+    expect({ x, y, width, height, opacity }).toEqual(changes)
   })
 
-  test('updates corner radius', () => {
-    const { figma } = setupToolTest()
-    const rect = figma.createRectangle()
-    rect.resize(100, 100)
-
-    const tool = getTool('update_node')
-    tool.execute(figma, { id: rect.id, corner_radius: 12 })
-
-    expect(expectDefined(figma.getNodeById(rect.id), 'rectangle node').cornerRadius).toBe(12)
+  test('rounds the corners', () => {
+    const { apply, layer } = one('RECTANGLE')
+    apply('update_node', { corner_radius: 12 })
+    expect(layer().cornerRadius).toBe(12)
   })
 })
 
 describe('set_layout', () => {
-  test('sets auto-layout', () => {
-    const { figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(300, 200)
+  const SIZING = ['primaryAxisSizing', 'counterAxisSizing'] as const
 
-    const tool = getTool('set_layout')
-    tool.execute(figma, {
-      id: frame.id,
-      direction: 'VERTICAL',
-      spacing: 16,
-      padding: 20
+  test('sets the direction, gap and padding', () => {
+    const { apply, stored } = one('FRAME')
+    apply('set_layout', { direction: 'VERTICAL', spacing: 16, padding: 20 })
+    expect(stored()).toMatchObject({
+      layoutMode: 'VERTICAL',
+      itemSpacing: 16,
+      paddingLeft: 20,
+      paddingTop: 20
     })
-
-    const node = expectDefined(figma.getNodeById(frame.id), 'frame node')
-    expect(node.layoutMode).toBe('VERTICAL')
-    expect(node.itemSpacing).toBe(16)
-    expect(node.paddingLeft).toBe(20)
-    expect(node.paddingTop).toBe(20)
   })
 
-  test('defaults to HUG sizing when enabling auto-layout', () => {
-    const { graph, figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(300, 200)
+  test('makes a frame hug its content on both axes when it turns the layout on', () => {
+    const { apply, stored } = one('FRAME')
+    // As in Figma, a new frame hugs along its main axis only.
+    expect(stored().layoutMode).toBe('NONE')
+    expect(pick(stored(), SIZING)).toEqual({ primaryAxisSizing: 'HUG', counterAxisSizing: 'FIXED' })
 
-    const rawBefore = getNodeOrThrow(graph, frame.id)
-    expect(rawBefore.layoutMode).toBe('NONE')
-    // A new frame hugs along its main axis, as in Figma.
-    expect(rawBefore.primaryAxisSizing).toBe('HUG')
-    expect(rawBefore.counterAxisSizing).toBe('FIXED')
-
-    const tool = getTool('set_layout')
-    tool.execute(figma, { id: frame.id, direction: 'VERTICAL' })
-
-    const rawAfter = getNodeOrThrow(graph, frame.id)
-    expect(rawAfter.layoutMode).toBe('VERTICAL')
-    expect(rawAfter.primaryAxisSizing).toBe('HUG')
-    expect(rawAfter.counterAxisSizing).toBe('HUG')
+    apply('set_layout', { direction: 'VERTICAL' })
+    expect(stored().layoutMode).toBe('VERTICAL')
+    expect(pick(stored(), SIZING)).toEqual({ primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' })
   })
 
-  test('preserves sizing modes when updating existing auto-layout', () => {
-    const { graph, figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(300, 200)
-
-    const tool = getTool('set_layout')
-    tool.execute(figma, { id: frame.id, direction: 'HORIZONTAL' })
-
-    // Manually set primary axis back to FIXED (user wants fixed width)
-    graph.updateNode(frame.id, { primaryAxisSizing: 'FIXED' })
-    expect(getNodeOrThrow(graph, frame.id).primaryAxisSizing).toBe('FIXED')
-
-    // Updating spacing should NOT reset sizing modes
-    tool.execute(figma, { id: frame.id, spacing: 24 })
-
-    const raw = getNodeOrThrow(graph, frame.id)
-    expect(raw.primaryAxisSizing).toBe('FIXED')
-    expect(raw.counterAxisSizing).toBe('HUG')
+  test('leaves the sizing alone once the layout is on', () => {
+    const { bench, id, apply, stored } = one('FRAME')
+    apply('set_layout', { direction: 'HORIZONTAL' })
+    bench.graph.updateNode(id, { primaryAxisSizing: 'FIXED' })
+    apply('set_layout', { spacing: 24 })
+    expect(pick(stored(), SIZING)).toEqual({ primaryAxisSizing: 'FIXED', counterAxisSizing: 'HUG' })
   })
 
-  test('HUG default enables hug-to-fit with 5 children', () => {
-    const { graph, figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(320, 100)
-
-    const tool = getTool('set_layout')
-    tool.execute(figma, { id: frame.id, direction: 'VERTICAL', spacing: 8, padding: 16 })
-
-    for (let i = 0; i < 5; i++) {
-      const child = figma.createRectangle()
-      child.resize(280, 50)
-      frame.appendChild(child)
+  test('lets the frame grow around its children', () => {
+    const { bench, id, apply, stored } = one('FRAME')
+    apply('set_layout', { direction: 'VERTICAL', spacing: 8, padding: 16 })
+    const children = 5
+    for (let index = 0; index < children; index++) {
+      bench.draw('RECTANGLE', { parent_id: id, width: 280, height: 50 })
     }
+    computeAllLayouts(bench.graph)
 
-    computeAllLayouts(graph)
-
-    const node = getNodeOrThrow(graph, frame.id)
-    expect(node.primaryAxisSizing).toBe('HUG')
-    // 16 (top pad) + 5*50 (children) + 4*8 (gaps) + 16 (bottom pad) = 314
-    expect(node.height).toBe(314)
-  })
-})
-
-describe('set_constraints', () => {
-  test('sets constraints', () => {
-    const { figma } = setupToolTest()
-    const rect = figma.createRectangle()
-    rect.resize(100, 100)
-
-    const tool = getTool('set_constraints')
-    tool.execute(figma, { id: rect.id, horizontal: 'CENTER', vertical: 'STRETCH' })
-
-    const node = expectDefined(figma.getNodeById(rect.id), 'rectangle node')
-    expect(node.constraints.horizontal).toBe('CENTER')
-    expect(node.constraints.vertical).toBe('STRETCH')
+    expect(stored().primaryAxisSizing).toBe('HUG')
+    expect(stored().height).toBe(16 + children * 50 + (children - 1) * 8 + 16)
   })
 })
 
 describe('set_font_range', () => {
-  test('applies font style to text range and survives serialization', () => {
-    const { figma, graph } = setupToolTest()
-    const createText = getTool('create_shape')
-    const setText = getTool('set_text')
-    const setFontRange = getTool('set_font_range')
+  function styled(text: string, style: object) {
+    const { apply, stored } = one('TEXT')
+    apply('set_text', { text })
+    apply('set_font_range', { start: 0, ...style })
+    return stored().styleRuns
+  }
 
-    const created = createText.execute(figma, {
-      type: 'TEXT',
-      x: 0,
-      y: 0,
-      width: 200,
-      height: 20
-    }) as ToolResult
-    setText.execute(figma, { id: created.id, text: 'Hello World' })
-    setFontRange.execute(figma, {
-      id: created.id,
-      start: 0,
-      end: 5,
-      family: 'Inter',
-      size: 18,
-      style: 'Bold'
-    })
-
-    const node = getNodeOrThrow(graph, expectDefined(created.id, 'created node id'))
-    expect(node.styleRuns.length).toBeGreaterThan(0)
-    for (const run of node.styleRuns) {
-      expect(run.style).toBeDefined()
-      expect(typeof run.start).toBe('number')
-      expect(typeof run.length).toBe('number')
+  test('styles part of a text', () => {
+    const runs = styled('Hello World', { end: 5, family: 'Inter', size: 18, style: 'Bold' })
+    for (const { start, length, style } of runs) {
+      expect([typeof start, typeof length]).toEqual(['number', 'number'])
+      expect(style).toBeDefined()
     }
-    const boldRun = node.styleRuns.find((r) => r.style.fontWeight === 700)
-    expect(boldRun).toBeDefined()
-    expect(expectDefined(boldRun, 'bold style run').start).toBe(0)
-    expect(expectDefined(boldRun, 'bold style run').length).toBe(5)
+    const bold = runs.filter(({ style }) => style.fontWeight === 700)
+    expect(bold).toMatchObject([{ start: 0, length: 5 }])
   })
 
-  test('applies color to text range', () => {
-    const { figma, graph } = setupToolTest()
-    const createText = getTool('create_shape')
-    const setText = getTool('set_text')
-    const setFontRange = getTool('set_font_range')
-
-    const created = createText.execute(figma, {
-      type: 'TEXT',
-      x: 0,
-      y: 0,
-      width: 200,
-      height: 20
-    }) as ToolResult
-    setText.execute(figma, { id: created.id, text: 'Red text' })
-    setFontRange.execute(figma, { id: created.id, start: 0, end: 3, color: '#ff0000' })
-
-    const node = getNodeOrThrow(graph, expectDefined(created.id, 'created node id'))
-    const colorRun = node.styleRuns.find((r) => r.style.fills?.length)
-    expect(colorRun).toBeDefined()
-    expect(
-      expectDefined(expectDefined(colorRun, 'color style run').style.fills, 'color style fills')[0]
-        ?.color.r
-    ).toBeCloseTo(1)
+  test('colors part of a text', () => {
+    const runs = styled('Red text', { end: 3, color: '#ff0000' })
+    const colored = expectDefined(
+      runs.find(({ style }) => style.fills?.length),
+      'colored run'
+    )
+    expect(colored.style.fills?.[0].color.r).toBeCloseTo(1)
   })
 })

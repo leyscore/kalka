@@ -66,6 +66,21 @@ describe('editing instance slots', () => {
     expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments).toEqual({})
   })
 
+  test('duplicating a layer of an untouched slot claims it, and one undo restores both', () => {
+    const { editor, slot } = setup()
+    const [original] = editor.graph.getChildren(slot.id)
+    editor.select([original.id])
+    editor.duplicateSelected()
+    expect(names(editor, slot)).toEqual(['Default', 'Default'])
+    expect(ownsSlotContent(editor.graph, slot)).toBe(true)
+
+    editor.undoAction()
+    const restored = expectDefined(editor.graph.getNode(slot.id), 'slot after undo')
+    expect(names(editor, restored)).toEqual(['Default'])
+    expect(ownsSlotContent(editor.graph, restored)).toBe(false)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
   test('the rest of an instance refuses layers', () => {
     const { editor, pageId, instance, free, title } = setup()
     expect(editor.reparentNodes([free.id], instance.id)).toBe(false)
@@ -145,5 +160,26 @@ describe('editing instance slots', () => {
     const restored = editor.graph.getChildren(instance.id).find((child) => slotPropertyId(child))
     expect(restored && names(editor, restored)).toEqual(['Default'])
     expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments).toEqual({})
+  })
+
+  test('an instance in a slot with its own content still follows its component', async () => {
+    const { editor, card, item, slot, instance } = setup()
+    const label = editor.graph.createNode('TEXT', item.id, { name: 'Label', text: 'One' })
+    const body = expectDefined(editor.graph.getChildren(card.id).find(slotPropertyId))
+    editor.graph.createInstance(item.id, body.id)
+    editor.graph.syncInstance(instance.id)
+    const shown = () =>
+      editor.graph.getChildren(expectDefined(editor.graph.getChildren(slot.id)[1]).id)
+    editor.updateNodeWithUndo(shown()[0].id, { opacity: 0.5 })
+
+    editor.createShape('RECTANGLE', 0, 0, 10, 10, slot.id, 'Drawn')
+    editor.updateNodeWithUndo(label.id, { text: 'Two' })
+    editor.createShape('ELLIPSE', 0, 0, 10, 10, item.id, 'Dot')
+    await Promise.resolve()
+    expect(shown().map(({ name, text }) => [name, text])).toEqual([
+      ['Label', 'Two'],
+      ['Dot', '']
+    ])
+    expect(shown()[0].opacity).toBe(0.5)
   })
 })

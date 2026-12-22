@@ -156,21 +156,49 @@ function addTurnedBox(node: SceneNode, margins: Margins): void {
   margins.bottom += turned.y + turned.height - node.height
 }
 
+/** Whether a layer turned enough for the box around it to differ from its own. */
+function leavesItsBox(node: SceneNode): boolean {
+  return Math.abs(Math.sin((node.rotation * Math.PI) / 180)) > 1e-4
+}
+
+/**
+ * The size a turned layer keeps on the axes it fills. The space it takes comes from its size
+ * (`addTurnedBox`), so a size taken from the space left would change that space in turn: each
+ * layout would give another size, growing without end at a quarter turn.
+ */
+function sizeOnceTurned(node: SceneNode, parent: SceneNode): DesignStyleDeclaration {
+  if (!leavesItsBox(node)) return {}
+  const style: DesignStyleDeclaration = {}
+  for (const [side, axis] of [
+    ['width', 'HORIZONTAL'],
+    ['height', 'VERTICAL']
+  ] as const) {
+    if (layoutSizingInParent(parent, node, axis) !== 'FILL') continue
+    if (node[side] > 0) style[side] = `${round(node[side])}px`
+    if (parent.layoutMode !== axis) continue
+    style['flex-grow'] = '0'
+    style['flex-shrink'] = '0'
+    style['flex-basis'] = 'auto'
+  }
+  return style
+}
+
 function round(value: number): number {
   return Math.round(value * 1000) / 1000
 }
 
 /**
- * The margins a layer in its parent's flow takes where auto layout places it differently from
- * flexbox: its parent's overflowing padding, and the box it turns into.
+ * What a layer in its parent's flow takes where auto layout places it differently from flexbox:
+ * margins for its parent's overflowing padding and for the box it turns into, and its own size
+ * once turned.
  */
-export function flowMargins(graph: SceneGraph, node: SceneNode): DesignStyleDeclaration {
+export function flowPlacement(graph: SceneGraph, node: SceneNode): DesignStyleDeclaration {
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
   if (!parent || !isStack(parent) || node.layoutPositioning === 'ABSOLUTE') return {}
   const margins: Margins = { top: 0, right: 0, bottom: 0, left: 0 }
   addOverflowingPadding(graph, node, parent, margins)
   addTurnedBox(node, margins)
-  const style: DesignStyleDeclaration = {}
+  const style = sizeOnceTurned(node, parent)
   for (const side of ['top', 'right', 'bottom', 'left'] as const) {
     const value = round(margins[side])
     if (value !== 0) style[`margin-${side}`] = `${value}px`

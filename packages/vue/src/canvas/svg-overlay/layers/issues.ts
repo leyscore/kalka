@@ -15,17 +15,14 @@ import { css, WHITE, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
 /** The layer whose issue is under the pointer or open. */
 const HIGHLIGHT = { tint: 0.08, width: 1.5 }
 
-/** Half the base of an edge pin's chevron. */
-const EDGE_ARROW_HALF_WIDTH = 4
-const MARKER_SHADOW_OFFSET_Y = 1
-const MARKER_SHADOW_ALPHA = 0.3
-/** SVG shapes cannot blur; the shadow is faked with a soft outer band of this width. */
-const MARKER_SHADOW_SPREAD = 1.5
-const MARKER_HOVER_HALO = 3
-const MARKER_HOVER_HALO_ALPHA = 0.28
-/** Baseline below the vertical center for 10px Inter digits and the exclamation mark. */
-const MARKER_TEXT_BASELINE = 3.5
-const MARKER_FONT_WEIGHT = 700
+/** An edge pin's chevron: half its base. */
+const CHEVRON = { half: 4 }
+/** Under a pill. SVG shapes cannot blur, so a second, wider band stands for a soft edge. */
+const SHADOW = { drop: 1, spread: 1.5, fill: css({ r: 0, g: 0, b: 0, a: 0.15 }) }
+/** Around the pill under the pointer. */
+const HALO = { grow: 3, alpha: 0.28 }
+/** The count or exclamation mark; `drop` puts its baseline below the pill's middle. */
+const DIGITS = { drop: 3.5, weight: 700 }
 const TARGET_DASH = 3
 
 const COLORS: Record<DesignIssueSeverity, Color> = {
@@ -33,7 +30,6 @@ const COLORS: Record<DesignIssueSeverity, Color> = {
   warning: { r: 1, g: 0.702, b: 0.078, a: 1 },
   info: { r: 0.55, g: 0.55, b: 0.55, a: 1 }
 }
-const SHADOW = css({ r: 0, g: 0, b: 0, a: MARKER_SHADOW_ALPHA / 2 })
 /** Amber needs dark text; red and gray read best with white. */
 const ON_WARNING = css({ r: 0, g: 0, b: 0, a: 0.85 })
 
@@ -124,8 +120,8 @@ function edgeArrow({ rect, direction }: PlacedIssueMarker, fill: string): Overla
   })
   const ring = ISSUE_MARKER_RING_WIDTH
   return [
-    triangle(ISSUE_EDGE_ARROW + ring * 2, EDGE_ARROW_HALF_WIDTH + ring, WHITE),
-    triangle(ISSUE_EDGE_ARROW, EDGE_ARROW_HALF_WIDTH, fill)
+    triangle(ISSUE_EDGE_ARROW + ring * 2, CHEVRON.half + ring, WHITE),
+    triangle(ISSUE_EDGE_ARROW, CHEVRON.half, fill)
   ]
 }
 
@@ -133,12 +129,12 @@ function markerShapes(marker: PlacedIssueMarker, isHovered: boolean): OverlaySha
   const { rect, severity, count } = marker
   const color = COLORS[severity]
   const ring = ISSUE_MARKER_RING_WIDTH
-  const under = { ...rect, y: rect.y + MARKER_SHADOW_OFFSET_Y }
-  const halo = capsule(rect, ring + MARKER_HOVER_HALO, css(color, MARKER_HOVER_HALO_ALPHA))
+  const under = { ...rect, y: rect.y + SHADOW.drop }
+  const halo = capsule(rect, ring + HALO.grow, css(color, HALO.alpha))
   const center = pointIn(rect)
   return [
-    capsule(under, ring + MARKER_SHADOW_SPREAD, SHADOW),
-    capsule(under, ring, SHADOW),
+    capsule(under, ring + SHADOW.spread, SHADOW.fill),
+    capsule(under, ring, SHADOW.fill),
     ...(isHovered ? [halo] : []),
     ...edgeArrow(marker, css(color)),
     capsule(rect, ring, WHITE),
@@ -146,11 +142,11 @@ function markerShapes(marker: PlacedIssueMarker, isHovered: boolean): OverlaySha
     {
       type: 'text',
       x: center.x,
-      y: center.y + MARKER_TEXT_BASELINE,
+      y: center.y + DIGITS.drop,
       text: issueMarkerLabel(count),
       fill: severity === 'warning' ? ON_WARNING : WHITE,
       fontSize: READOUT.fontSize,
-      fontWeight: MARKER_FONT_WEIGHT,
+      fontWeight: DIGITS.weight,
       anchor: 'middle'
     }
   ]

@@ -5,13 +5,9 @@ import type { SceneNode } from '@kalka/scene-graph'
 import type { ColorFieldFormat } from '#vue/controls/color-model/types'
 import { createPaintOkHCL, type PaintKind } from '#vue/controls/okhcl/paint'
 import { useEditor } from '#vue/editor/context'
+import { optionsOf } from '#vue/shared/options'
 
-const FIELD_OPTIONS = [
-  { value: 'rgb' as const, label: 'RGB' },
-  { value: 'hsl' as const, label: 'HSL' },
-  { value: 'hsb' as const, label: 'HSB' },
-  { value: 'okhcl' as const, label: 'OkHCL' }
-]
+const FIELD_OPTIONS = optionsOf({ rgb: 'RGB', hsl: 'HSL', hsb: 'HSB', okhcl: 'OkHCL' })
 
 /** Reads and edits the OkHCL colors of fills and strokes, and the format their fields show. */
 export function useOkHCL() {

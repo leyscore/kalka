@@ -32,3 +32,17 @@ test('component edits propagate across definition dependencies and undo/redo', a
   await Promise.resolve()
   expect(placedInner.paddingLeft).toBe(12)
 })
+
+test('an edit to a component inside another reaches the instances of the outer one', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const card = graph.createNode('COMPONENT', page, { name: 'Card' })
+  const badge = graph.createNode('COMPONENT', card.id, { name: 'Badge', width: 40, height: 40 })
+  const placed = expectDefined(graph.createInstance(card.id, page))
+  await Promise.resolve()
+  editor.createShape('RECTANGLE', 0, 0, 10, 10, badge.id)
+  await Promise.resolve()
+  const [copy] = graph.getChildren(placed.id)
+  expect(graph.getChildren(copy.id).map(({ componentId }) => componentId)).toEqual(badge.childIds)
+})

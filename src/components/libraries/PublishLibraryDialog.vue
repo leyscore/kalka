@@ -60,7 +60,7 @@ watch(
     loading.value = true
     const existing = readSourceLibraryPublication(editor.graph)
     publication.value = existing
-    libraryId.value = existing?.libraryId ?? libraryId.value
+    libraryId.value = existing?.libraryId ?? ''
     libraryName.value = existing?.name ?? editor.graph.getNode(editor.graph.rootId)?.name ?? ''
     try {
       if (existing) {

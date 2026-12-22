@@ -14,9 +14,7 @@ export interface UseTypographyOptions {
 }
 
 /**
- * Returns typography-related state and actions for the current text selection.
- *
- * This composable is designed for text property panels and formatting controls.
+ * The type settings of the selected text, or of the characters selected in it, and their edits.
  */
 export function useTypography(options: UseTypographyOptions = {}) {
   const editor = useEditor()

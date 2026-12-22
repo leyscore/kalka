@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, spyOn, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
@@ -6,62 +6,62 @@ import { openDemoDocument } from '@/app/demo/document'
 import { createEditorStore } from '@/app/editor/session'
 import { appPreferences } from '@/app/settings/preferences/store'
 
-const originalFetch = globalThis.fetch
+import { fetchStub } from '#tests/helpers/fetch'
 
-/** A fetch of the demo that runs `meanwhile` before the bytes arrive, as a user could. */
-function stubDemoFetch(meanwhile: () => void = () => undefined, ok = true) {
-  globalThis.fetch = Object.assign(
-    async () => {
-      meanwhile()
-      return new Response(new Uint8Array([1, 2, 3]), { status: ok ? 200 : 404 })
-    },
-    { preconnect: originalFetch.preconnect }
-  )
-}
-
+const cleanUp: (() => void)[] = []
 afterEach(() => {
-  globalThis.fetch = originalFetch
+  for (const undo of cleanUp.splice(0)) undo()
 })
 
-describe('opening the demo', () => {
-  test('opens the bundled lesson in a tab that is still blank', async () => {
-    const store = createEditorStore()
-    const open = spyOn(store, 'openKalkaFile').mockResolvedValue(undefined)
-    stubDemoFetch()
-    await openDemoDocument(store)
-    expect(open).toHaveBeenCalledTimes(1)
-    expect(open.mock.calls[0]?.[0].name).toBe('Demo.kalka')
-  })
-
-  test('keeps design-check markers off the demo until another document opens', async () => {
-    const store = createEditorStore()
-    spyOn(store, 'openKalkaFile').mockResolvedValue(undefined)
-    const previous = appPreferences.value.designCheck.showOnCanvas
-    appPreferences.value.designCheck.showOnCanvas = true
-    try {
-      stubDemoFetch()
-      await openDemoDocument(store)
-      expect(store.designCheck.enabled.value).toBe(false)
-      store.replaceGraph(new SceneGraph())
-      expect(store.designCheck.enabled.value).toBe(true)
-    } finally {
-      appPreferences.value.designCheck.showOnCanvas = previous
-    }
-  })
-
-  test('leaves a tab alone once something was drawn while the demo loaded', async () => {
-    const store = createEditorStore()
-    const open = spyOn(store, 'openKalkaFile').mockResolvedValue(undefined)
-    stubDemoFetch(() => {
-      store.graph.createNode('RECTANGLE', store.state.currentPageId, { width: 10, height: 10 })
+/** A blank tab asked for the demo, which the server answers after `meanwhile`. */
+function askedForDemo(status = 200) {
+  const store = createEditorStore()
+  const opened = spyOn(store, 'openKalkaFile').mockResolvedValue(undefined)
+  const wait = { meanwhile: () => undefined as unknown }
+  const fetched = spyOn(globalThis, 'fetch').mockImplementation(
+    fetchStub(async () => {
+      wait.meanwhile()
+      return new Response('demo', { status })
     })
-    await openDemoDocument(store)
-    expect(open).not.toHaveBeenCalled()
-  })
+  )
+  cleanUp.push(
+    () => fetched.mockRestore(),
+    () => store.dispose()
+  )
+  return { store, wait, files: () => opened.mock.calls.map(([file]) => file.name) }
+}
 
-  test('fails when the bundled file is missing', async () => {
-    const store = createEditorStore()
-    stubDemoFetch(undefined, false)
-    await expect(openDemoDocument(store)).rejects.toThrow('The demo document is unavailable (404)')
-  })
+test('the demo opens in a tab that is blank', async () => {
+  const { store, files } = askedForDemo()
+  await openDemoDocument(store)
+  expect(files()).toEqual(['Demo.kalka'])
+})
+
+test('the demo leaves alone a tab used while it was on its way', async () => {
+  const drawn = askedForDemo()
+  drawn.wait.meanwhile = () =>
+    drawn.store.graph.createNode('FRAME', drawn.store.state.currentPageId)
+  await openDemoDocument(drawn.store)
+  const opened = askedForDemo()
+  opened.wait.meanwhile = () => opened.store.replaceGraph(new SceneGraph())
+  await openDemoDocument(opened.store)
+  expect([drawn.files(), opened.files()]).toEqual([[], []])
+})
+
+test('design checks do not mark the demo, but the document after it', async () => {
+  const { designCheck } = appPreferences.value
+  const before = designCheck.showOnCanvas
+  cleanUp.push(() => (designCheck.showOnCanvas = before))
+  designCheck.showOnCanvas = true
+  const { store } = askedForDemo()
+  await openDemoDocument(store)
+  expect(store.designCheck.enabled.value).toBe(false)
+  store.replaceGraph(new SceneGraph())
+  expect(store.designCheck.enabled.value).toBe(true)
+})
+
+test('a demo that is not there says so', async () => {
+  const { store, files } = askedForDemo(404)
+  await expect(openDemoDocument(store)).rejects.toThrow('The demo document is unavailable (404)')
+  expect(files()).toEqual([])
 })

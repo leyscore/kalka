@@ -16,10 +16,8 @@ import { useEffectMessages, useI18n } from '#vue/i18n/useI18n.js'
 type PatchEffect = (index: number, changes: Partial<Effect>) => void
 
 /**
- * Returns effect-editing helpers for property panels.
- *
- * This composable manages default effect creation, expanded-row state,
- * scrub-preview behavior, and effect type/color updates.
+ * The effects list of a panel: which effect is open, and its edits. A drag shows on the canvas as
+ * it goes and makes one undo step when it is let go of.
  */
 export function useEffectsControls() {
   const editor = useEditor()
