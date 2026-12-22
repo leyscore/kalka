@@ -31,10 +31,10 @@ test('an agent added starts its task in a conversation of its own', async ({
   await task.press('Enter')
 
   await expect(panel).toBeHidden()
-  const team = page.locator('[data-slot="agent-tabs"]').getByRole('tab')
+  const team = page.locator('[data-slot="agent-tabs"] [data-agent]')
   await expect(team).toHaveCount(2)
   await expect(team.first()).toContainText('Pebble')
-  await expect(team.last()).toHaveAttribute('aria-selected', 'true')
+  await expect(team.last()).toHaveAttribute('aria-pressed', 'true')
   await expect(team.last()).toContainText('Working')
   await expect(team.last()).toContainText('Draw the legal notice page')
   await expect(chat.userMessage()).toContainText('Draw the legal notice page')
@@ -56,7 +56,7 @@ test('a document full of agents says so instead of adding one', async ({
     await panel.getByTestId('add-agent-start').click()
     await expect(panel).toBeHidden()
   }
-  await expect(page.locator('[data-slot="agent-tabs"]').getByRole('tab')).toHaveCount(3)
+  await expect(page.locator('[data-slot="agent-tabs"] [data-agent]')).toHaveCount(3)
   await add.click()
   await expect(panel.getByRole('status')).toContainText('keeps up to 3 agents')
   await panel.getByTestId('add-agent-task').fill('The blog')
@@ -78,7 +78,7 @@ test('an agent whose reply fails says why, and starts over on request', async ({
 
   const reason = page.getByTestId('teammate-failure')
   await expect(reason).toContainText('out of credit')
-  const added = page.locator('[data-slot="agent-tabs"]').getByRole('tab').last()
+  const added = page.locator('[data-slot="agent-tabs"] [data-agent]').last()
   await expect(added).toContainText('Stopped')
   await expect(chat.toast).toHaveCount(0)
 

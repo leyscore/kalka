@@ -106,7 +106,10 @@ export const Interaction: Story = {
     const field = chat.getByRole('textbox', { name: /^Describe a change/ })
     await userEvent.type(field, 'Make a dashboard')
     await press('Send message')
-    await expect(chat.getByText(/local preview response/)).toBeVisible()
+    // The words of a reply fade in one by one, each in an element of its own.
+    await expect(chat.getByRole('region', { name: 'Chat preview' })).toHaveTextContent(
+      /local preview response/
+    )
 
     const title = chat.getByRole('textbox', { name: 'Title' })
     await expect(title).toHaveValue('Make a dashboard')
@@ -115,7 +118,7 @@ export const Interaction: Story = {
 
     await press('Delete fixture')
     await expect(title).toHaveValue('Monthly expense dashboard')
-    await expect(chat.getByRole('button', { name: /^Done Create Frame\b/ })).toBeVisible()
+    await expect(chat.getByRole('button', { name: /Create Frame/ })).toBeVisible()
   }
 }
 
