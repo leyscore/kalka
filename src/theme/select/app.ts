@@ -1,18 +1,19 @@
-import selectTheme from './select'
+import { parts } from '../parts'
+import { optionCheck } from '../vocabulary'
+import { selectContent, selectParts } from './select'
 
-const appSelectTheme = {
-  slots: {
-    ...selectTheme.slots,
-    trigger: [selectTheme.slots.trigger, 'w-full min-w-0 pr-2 pl-[9px]'],
-    value: [selectTheme.slots.value, 'min-w-0 flex-1 truncate text-left'],
-    content: [selectTheme.slots.content, 'max-h-56'],
-    viewport: [selectTheme.slots.viewport, 'p-0.5'],
-    item: [selectTheme.slots.item, 'py-0 pr-2 pl-6 text-xs'],
-    indicator: 'absolute left-1.5 inline-flex items-center justify-center'
+/** The app's select: a field that opens a short list, the chosen option checked in the margin. */
+const appSelectTheme = parts(
+  {
+    indicator: optionCheck,
+    item: [selectParts.item, 'py-0 pr-2 pl-6 text-xs'],
+    viewport: 'p-0.5',
+    content: selectContent('max-h-56'),
+    value: selectParts.value,
+    trigger: [selectParts.trigger, 'w-full pr-2 pl-[9px]']
   },
-  variants: selectTheme.variants,
-  defaultVariants: selectTheme.defaultVariants
-}
+  { padding: 'sm' }
+)
 
 export type AppSelectTheme = typeof appSelectTheme
 export default appSelectTheme

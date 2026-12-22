@@ -5,7 +5,7 @@ import { computed } from 'vue'
 import { useI18n } from '@kalka/vue'
 
 import type { Asset } from '@/app/editor/assets/catalog'
-import { NODE_ICONS } from '@/app/editor/icons'
+import { layerIcon } from '@/app/editor/icons/layers'
 import { openExternalLink } from '@/app/shell/ui'
 import AssetPreview from '@/components/assets-panel/AssetPreview.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -32,7 +32,10 @@ const kind = computed(() =>
   <AppDialogRoot v-model:open="open" size="lg" data-test-id="asset-details-dialog">
     <header :class="classes.header">
       <div :class="classes.identity">
-        <component :is="NODE_ICONS[asset.type]" :class="classes.icon" />
+        <component
+          :is="layerIcon({ type: asset.type, layoutMode: 'NONE' })"
+          :class="classes.icon"
+        />
         <div class="min-w-0">
           <DialogTitle :class="dialog.title" class="truncate">{{ asset.name }}</DialogTitle>
           <p :class="classes.kind">
