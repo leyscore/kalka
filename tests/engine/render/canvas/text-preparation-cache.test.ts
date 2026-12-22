@@ -35,8 +35,9 @@ async function fixture(maxEntries = 8, maxUnits = 1000) {
     built.push(paragraph)
     return paragraph
   }
+  const fonts = (generation: number) => ({ provider, generation })
   function use(variant = 'draw', generation = 1) {
-    return cache.use(node, variant, generation, provider, build, ({ paragraph }) =>
+    return cache.use(node, variant, fonts(generation), build, ({ paragraph }) =>
       paragraph.getHeight()
     )
   }
@@ -48,6 +49,7 @@ async function fixture(maxEntries = 8, maxUnits = 1000) {
     cache,
     built,
     build,
+    fonts,
     use,
     dispose() {
       cache.clear()
@@ -96,8 +98,7 @@ describe('text preparation cache', () => {
         f.cache.use(
           node,
           'draw',
-          fontManager.generation(),
-          f.provider,
+          f.fonts(fontManager.generation()),
           () => buildParagraph(renderer, node),
           ({ paragraph }) => paragraph.getHeight()
         )
@@ -130,35 +131,37 @@ describe('text preparation cache', () => {
     try {
       f.use('coverage', 1)
       f.cache.recordGlyphCoverage(f.node)
-      expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(true)
-      expect(f.cache.hasGlyphCoverage(f.node, 2, f.provider)).toBe(false)
-      expect(f.cache.hasGlyphCoverage(f.node, 1, otherProvider)).toBe(false)
+      expect(f.cache.hasGlyphCoverage(f.node, f.fonts(1))).toBe(true)
+      expect(f.cache.hasGlyphCoverage(f.node, f.fonts(2))).toBe(false)
+      expect(f.cache.hasGlyphCoverage(f.node, { provider: otherProvider, generation: 1 })).toBe(
+        false
+      )
       f.graph.updateNodePreview(f.node.id, { x: 50, rotation: 20 })
-      expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(true)
+      expect(f.cache.hasGlyphCoverage(f.node, f.fonts(1))).toBe(true)
       // Layout resizing the box shapes the same glyphs, unless truncation hides some of them.
       f.graph.updateNodePreview(f.node.id, { width: 80 })
-      expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(true)
+      expect(f.cache.hasGlyphCoverage(f.node, f.fonts(1))).toBe(true)
       f.cache.deleteNode(f.node.id, { keepShaping: true })
-      expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(true)
+      expect(f.cache.hasGlyphCoverage(f.node, f.fonts(1))).toBe(true)
       f.graph.updateNodePreview(f.node.id, { textTruncation: 'ENDING' })
-      expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(false)
+      expect(f.cache.hasGlyphCoverage(f.node, f.fonts(1))).toBe(false)
       f.cache.recordGlyphCoverage(f.node)
       f.graph.updateNodePreview(f.node.id, { width: 60 })
-      expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(false)
+      expect(f.cache.hasGlyphCoverage(f.node, f.fonts(1))).toBe(false)
       f.graph.updateNodePreview(f.node.id, { textTruncation: 'DISABLED' })
       f.cache.recordGlyphCoverage(f.node)
       f.cache.deleteNode(f.node.id)
-      expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(false)
+      expect(f.cache.hasGlyphCoverage(f.node, f.fonts(1))).toBe(false)
       f.use('coverage', 1)
       f.cache.recordGlyphCoverage(f.node)
       f.cache.deleteNode('unrelated')
-      expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(true)
+      expect(f.cache.hasGlyphCoverage(f.node, f.fonts(1))).toBe(true)
       f.cache.deleteNode('another')
       f.cache.deleteNode('overflow')
-      expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(false)
+      expect(f.cache.hasGlyphCoverage(f.node, f.fonts(1))).toBe(false)
       f.cache.recordGlyphCoverage(f.node)
       f.use('draw', 2)
-      expect(f.cache.hasGlyphCoverage(f.node, 2, f.provider)).toBe(false)
+      expect(f.cache.hasGlyphCoverage(f.node, f.fonts(2))).toBe(false)
     } finally {
       otherProvider.delete()
       f.dispose()
@@ -169,7 +172,7 @@ describe('text preparation cache', () => {
     const f = await fixture()
     let measured = 0
     const measure = (width: number, generation = 1) =>
-      f.cache.measure(f.node, width, generation, f.provider, () => {
+      f.cache.measure(f.node, width, f.fonts(generation), () => {
         measured++
         return { width, height: f.node.text.length }
       })
@@ -256,7 +259,7 @@ describe('text preparation cache', () => {
     const otherProvider = f.ck.TypefaceFontProvider.Make()
     try {
       const observe = (generation: number) =>
-        f.cache.use(f.node, 'coverage', generation, f.provider, f.build, (prepared) => {
+        f.cache.use(f.node, 'coverage', f.fonts(generation), f.build, (prepared) => {
           const previous = prepared.missingGlyphs
           prepared.missingGlyphs = []
           return previous
@@ -268,9 +271,15 @@ describe('text preparation cache', () => {
       expect(f.built).toHaveLength(3)
       expect(observe(2)).toBeUndefined()
       expect(f.built.slice(0, 3).every((p) => p.isDeleted())).toBe(true)
-      f.cache.use(f.node, 'coverage', 2, otherProvider, f.build, (prepared) => {
-        expect(prepared.missingGlyphs).toBeUndefined()
-      })
+      f.cache.use(
+        f.node,
+        'coverage',
+        { provider: otherProvider, generation: 2 },
+        f.build,
+        (prepared) => {
+          expect(prepared.missingGlyphs).toBeUndefined()
+        }
+      )
       expect(f.built[3].isDeleted()).toBe(true)
     } finally {
       f.dispose()
@@ -321,7 +330,7 @@ describe('text preparation cache', () => {
       expect(f.built).toHaveLength(2)
       expect(f.built.every((p) => p.isDeleted())).toBe(true)
       expect(() =>
-        f.cache.use(f.node, 'draw', 1, f.provider, f.build, () => {
+        f.cache.use(f.node, 'draw', f.fonts(1), f.build, () => {
           throw new Error('draw failed')
         })
       ).toThrow('draw failed')

@@ -188,6 +188,22 @@ const PATH_OPS = {
   EXCLUDE: 'XOR'
 } as const
 
+/** Lends `use` the combined shape of an operation, if there is one, and frees it afterwards. */
+function withOperationPath<T>(
+  r: SkiaRenderer,
+  operation: SceneNode,
+  graph: SceneGraph,
+  use: (path: Path) => T
+): T | null {
+  const combined = makeBooleanOperationPath(r, operation, graph)
+  if (!combined) return null
+  try {
+    return use(combined)
+  } finally {
+    combined.delete()
+  }
+}
+
 /** The combined shape of a boolean operation's operands, in the operation's own coordinates. */
 export function makeBooleanOperationPath(
   r: SkiaRenderer,
@@ -217,22 +233,19 @@ export function makeBooleanOperationPath(
 }
 
 /**
- * Measures boolean operations for the group refit: the tight box of the combined shape in the
- * parent's space, which Figma sizes a boolean to, or null for an empty result, which keeps the
- * operands' box as Figma does.
+ * How to fit a group around its content: as Figma does, a boolean operation is as large as what it
+ * draws. Without a renderer, or when it draws nothing, its operands decide.
  */
-export function booleanResultBounds(
-  r: SkiaRenderer,
-  graph: SceneGraph
-): NonNullable<GroupFitOptions['booleanBounds']> {
-  return (node) => {
-    const path = makeBooleanOperationPath(r, node, graph)
-    if (!path) return null
-    const [left, top, right, bottom] = path.computeTightBounds()
-    path.delete()
-    if (right <= left && bottom <= top) return null
-    return { x: node.x + left, y: node.y + top, width: right - left, height: bottom - top }
-  }
+export function groupFitOptions(r: SkiaRenderer | null, graph: SceneGraph): GroupFitOptions {
+  if (!r) return {}
+  const booleanBounds = (operation: SceneNode) =>
+    withOperationPath(r, operation, graph, (combined) => {
+      const [x, y, right, bottom] = combined.computeTightBounds()
+      const [width, height] = [right - x, bottom - y]
+      const drawsNothing = width <= 0 && height <= 0
+      return drawsNothing ? null : { x: operation.x + x, y: operation.y + y, width, height }
+    })
+  return { booleanBounds }
 }
 
 /**
@@ -244,17 +257,10 @@ export function booleanOperationOutline(
   node: SceneNode,
   graph: SceneGraph
 ): { d: string; evenOdd: boolean } | null {
-  const path = makeBooleanOperationPath(r, node, graph)
-  if (!path) return null
-  const d = path.toSVGString()
-  const evenOdd = path.getFillType() === r.ck.FillType.EvenOdd
-  path.delete()
-  return d ? { d, evenOdd } : null
-}
-
-/** Group refit options that size booleans to their result when a renderer can measure it. */
-export function groupFitOptions(r: SkiaRenderer | null, graph: SceneGraph): GroupFitOptions {
-  return r ? { booleanBounds: booleanResultBounds(r, graph) } : {}
+  return withOperationPath(r, node, graph, (combined) => {
+    const d = combined.toSVGString()
+    return d ? { d, evenOdd: combined.getFillType() === r.ck.FillType.EvenOdd } : null
+  })
 }
 
 /** Draws the combined shape in the operation's own fills, then its strokes along the middle. */
@@ -264,14 +270,13 @@ export function drawBooleanOperation(
   node: SceneNode,
   graph: SceneGraph
 ): void {
-  const path = makeBooleanOperationPath(r, node, graph)
-  if (!path) return
-  const fills = node.fills.map((fill) => ({ ...fill, blendMode: undefined }))
-  paintFills(r, fills, node, graph, () => canvas.drawPath(path, r.brushes.fill))
-  for (const { visible, color: own, opacity, weight: width } of node.strokes) {
-    if (!visible) continue
-    const color = resolvePaintColor('strokes', own, 0, node, graph)
-    canvas.drawPath(path, setPen(r, { color, opacity, width }))
-  }
-  path.delete()
+  withOperationPath(r, node, graph, (combined) => {
+    const fills = node.fills.map((fill) => ({ ...fill, blendMode: undefined }))
+    paintFills(r, fills, node, graph, () => canvas.drawPath(combined, r.brushes.fill))
+    for (const { visible, color: own, opacity, weight: width } of node.strokes) {
+      if (!visible) continue
+      const color = resolvePaintColor('strokes', own, 0, node, graph)
+      canvas.drawPath(combined, setPen(r, { color, opacity, width }))
+    }
+  })
 }
