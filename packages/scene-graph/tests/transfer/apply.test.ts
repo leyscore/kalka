@@ -1,128 +1,133 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import {
   applyGraphTransfer,
+  CommittedGraphEventError,
   getSharedStyles,
-  prepareGraphTransfer,
-  SceneGraph,
-  CommittedGraphEventError
+  type SceneGraph
 } from '@kalka/scene-graph'
 
-function setup() {
-  const source = new SceneGraph(),
-    target = new SceneGraph()
-  const root = source.createNode('FRAME', source.getPages()[0].id)
-  source.createNode('RECTANGLE', root.id)
-  const collection = source.createCollection('Spacing')
-  source.createVariable('Spacing', 'FLOAT', collection.id, 12)
-  source.images.set('existing', new Uint8Array([1]))
-  source.images.set('new', new Uint8Array([2]))
-  target.images.set('existing', new Uint8Array([1]))
-  const plan = prepareGraphTransfer({
-    source,
-    target,
-    rootIds: [root.id],
-    dependencyPageIds: [],
-    parentId: target.getPages()[0].id
-  })
-  return { target, plan }
+import { box, frame, stage, type Stage } from '../helpers/stage'
+import { copying, planOf } from './copying'
+
+/** A copy of a card with a box in it, and of a variable. */
+function cardCopy() {
+  const { from, to, plan } = copying(frame('Card', {}, box('Box')))
+  const spacing = from.graph.createCollection('Spacing')
+  from.graph.createVariable('Small', 'FLOAT', spacing.id, 12)
+  return { to, graph: to.graph, plan: plan('Card') }
 }
 
-test('transfer events see the complete graph and repeated insertion cannot overwrite it', () => {
-  const { target, plan } = setup()
-  target.onNodeEvents({
-    created: () => expect(target.getChildren(plan.rootIds[0])).toHaveLength(1)
+/** All that a copy could add to a document. */
+const contents = (graph: SceneGraph) => ({
+  layers: [...graph.nodeIds()],
+  variables: [...graph.variables.keys()],
+  collections: [...graph.variableCollections.keys()],
+  modes: [...graph.activeMode],
+  images: [...graph.images.keys()]
+})
+
+describe('a copy into another document', () => {
+  test('is announced once all of it is there, and cannot be made twice', () => {
+    const { to, graph, plan } = cardCopy()
+    const seen: string[][] = []
+    graph.onNodeEvents({ created: () => seen.push(to.inside(plan.rootIds[0])) })
+    applyGraphTransfer(graph, plan)
+    expect(seen).toEqual([['Box'], ['Box']])
+    expect(() => applyGraphTransfer(graph, plan)).toThrow('Transfer identity collision')
   })
-  applyGraphTransfer(target, plan)
-  expect(() => applyGraphTransfer(target, plan)).toThrow('Transfer identity collision')
-})
 
-test('transfer rolls back inserted nodes and buffered events on mutation failure', () => {
-  const { target, plan } = setup()
-  const before = [...target.nodeIds()]
-  let events = 0
-  target.onNodeEvents({ created: () => events++ })
-  const create = target.createNodeWithId.bind(target)
-  let calls = 0
-  target.createNodeWithId = (...args) => {
-    if (++calls === 2) throw new Error('Injected mutation failure')
-    return create(...args)
-  }
-  expect(() => applyGraphTransfer(target, plan)).toThrow('Injected mutation failure')
-  expect([...target.nodeIds()]).toEqual(before)
-  expect(target.getChildren(target.getPages()[0].id)).toHaveLength(0)
-  expect(events).toBe(0)
-  expect(target.variables.size).toBe(0)
-  expect(target.variableCollections.size).toBe(0)
-  expect(target.activeMode.size).toBe(0)
-  expect([...target.images]).toEqual([['existing', new Uint8Array([1])]])
-})
-
-test('tampered resource ownership cannot change an existing destination collection', () => {
-  const { target, plan } = setup()
-  const existing = target.createCollection('Existing')
-  plan.variables[0].collectionId = existing.id
-  expect(() => applyGraphTransfer(target, plan)).toThrow('Invalid variable membership')
-  expect(existing.variableIds).toEqual([])
-  expect(target.variableCollections.size).toBe(1)
-})
-
-for (const corruption of ['binding', 'override', 'topology'] as const) {
-  test(`commit rejects tampered ${corruption} references before inserting resources`, () => {
-    const { target, plan } = setup()
-    if (corruption === 'binding') plan.nodes[0].props.boundVariables = { paddingLeft: 'missing' }
-    if (corruption === 'override')
-      plan.nodes[0].props.instanceOverrides?.descendants.set('missing', new Map())
-    if (corruption === 'topology') plan.rootIds.push(plan.nodes[1].id)
-    const before = [...target.nodeIds()]
-    expect(() => applyGraphTransfer(target, plan)).toThrow()
-    expect([...target.nodeIds()]).toEqual(before)
-    expect(target.variables.size).toBe(0)
-    expect(target.variableCollections.size).toBe(0)
-  })
-}
-
-test('observer failure reports committed transfer instead of rolling it back', () => {
-  const { target, plan } = setup()
-  target.onNodeEvents({
-    created: () => {
-      throw new Error('Observer')
+  test('leaves nothing, and tells no one, if it fails halfway', () => {
+    const { graph, to, plan } = cardCopy()
+    const before = contents(graph)
+    let told = 0
+    graph.onNodeEvents({ created: () => told++ })
+    const create = graph.createNodeWithId.bind(graph)
+    let layers = 0
+    graph.createNodeWithId = (...args) => {
+      layers++
+      if (layers > 1) throw new Error('Out of room')
+      return create(...args)
     }
+
+    expect(() => applyGraphTransfer(graph, plan)).toThrow('Out of room')
+    expect(layers).toBe(2)
+    expect(contents(graph)).toEqual(before)
+    expect(to.inside(to.page)).toEqual([])
+    expect(told).toBe(0)
   })
-  expect(() => applyGraphTransfer(target, plan)).toThrow(CommittedGraphEventError)
-  expect(target.getChildren(plan.rootIds[0])).toHaveLength(1)
+
+  test('stays if it is a listener that fails', () => {
+    const { graph, to, plan } = cardCopy()
+    graph.onNodeEvents({
+      created: () => {
+        throw new Error('Listener')
+      }
+    })
+    expect(() => applyGraphTransfer(graph, plan)).toThrow(CommittedGraphEventError)
+    expect(to.inside(plan.rootIds[0])).toEqual(['Box'])
+  })
 })
 
-test('a style named by an ID the target already uses for another style comes in under a new one', () => {
-  const source = new SceneGraph(),
-    target = new SceneGraph()
-  const style = (graph: SceneGraph, pageId: string, name: string) => {
-    const node = graph.createNode('RECTANGLE', pageId, {
+describe('a plan that was changed since it was made', () => {
+  type Plan = ReturnType<typeof planOf>
+  const changes: [string, (plan: Plan, graph: SceneGraph) => unknown, string][] = [
+    [
+      'to put a variable in a collection of the document',
+      ({ variables: [variable] }, graph) => {
+        variable.collectionId = [...graph.variableCollections.keys()][0]
+      },
+      'Invalid variable membership'
+    ],
+    [
+      'to bind a missing variable',
+      ({ nodes: [card] }) => {
+        card.props.boundVariables = { paddingLeft: 'missing' }
+      },
+      'Missing variable transfer mapping'
+    ],
+    [
+      'to override a missing layer',
+      ({ nodes: [card] }) => card.props.instanceOverrides?.descendants.set('missing', new Map()),
+      'Missing node transfer mapping'
+    ],
+    [
+      'to have a layer twice',
+      ({ rootIds, nodes }) => rootIds.push(nodes[1].id),
+      'Invalid transfer root topology'
+    ]
+  ]
+  test.each(changes)('%s is refused before anything is added', (_, change, message) => {
+    const { graph, plan } = cardCopy()
+    const existing = graph.createCollection('Existing')
+    const before = contents(graph)
+    change(plan, graph)
+    expect(() => applyGraphTransfer(graph, plan)).toThrow(message)
+    expect(contents(graph)).toEqual(before)
+    expect(existing.variableIds).toEqual([])
+  })
+})
+
+test('a copied style gets another id if the document has a style with that one', () => {
+  const ID = '1:42'
+  const addStyle = ({ graph }: Stage, page: string, name: string) => {
+    const { id, source } = graph.createNode('RECTANGLE', page, {
       name,
       sharedStyleType: 'FILL',
       internalOnly: true
     })
-    graph.setNodeFieldsRaw(node.id, { source: { ...node.source, id: '1:42' } })
-    return node
+    graph.setNodeFieldsRaw(id, { source: { ...source, id: ID } })
   }
-  const library = source.addPage('Styles')
-  source.updateNode(library.id, { internalOnly: true })
-  style(source, library.id, 'Incoming')
-  const root = source.createNode('RECTANGLE', source.getPages()[0].id, { fillStyleId: '1:42' })
-  style(target, target.getPages()[0].id, 'Existing')
-  const plan = prepareGraphTransfer({
-    source,
-    target,
-    rootIds: [root.id],
-    dependencyPageIds: [library.id],
-    parentId: target.getPages()[0].id
-  })
-  applyGraphTransfer(target, plan)
+  const [from, to] = [stage(box('Box', { fillStyleId: ID })), stage()]
+  const styles = from.graph.addPage('Styles').id
+  from.graph.updateNode(styles, { internalOnly: true })
+  addStyle(from, styles, 'Copied')
+  addStyle(to, to.page, 'Existing')
 
-  const pasted = target.getNode(plan.rootIds[0])
-  const named = (id: string | null | undefined) =>
-    getSharedStyles(target, 'fill').find((candidate) => candidate.id === id)?.name
-  expect(pasted?.fillStyleId).not.toBe('1:42')
-  expect(named(pasted?.fillStyleId)).toBe('Incoming')
-  expect(named('1:42')).toBe('Existing')
+  applyGraphTransfer(to.graph, planOf(from, to, 'Box', [styles]))
+  const { fillStyleId } = to.layer('Box')
+  const byId = new Map(getSharedStyles(to.graph, 'fill').map(({ id, name }) => [id, name]))
+  expect(fillStyleId).not.toBe(ID)
+  expect(byId.get(fillStyleId ?? '')).toBe('Copied')
+  expect(byId.get(ID)).toBe('Existing')
 })

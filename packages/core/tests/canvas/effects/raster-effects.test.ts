@@ -1,74 +1,20 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
+import { exported } from '#core-tests/helpers/canvas/exported'
+import { effect, solid as painted, withStage, type Drawing } from '#core-tests/helpers/canvas/stage'
 
-import { SceneGraph, type Effect, type Fill } from '@kalka/scene-graph'
+import { SceneGraph } from '@kalka/scene-graph'
 
-import { SkiaRenderer } from '#core/canvas/renderer'
-import { getCanvasKit } from '#core/canvaskit'
-import { renderNodesToImage } from '#core/io/formats/raster/render'
+const solid = (grey: number) => painted({ r: grey, g: grey, b: grey, a: 1 })
 
-let ck: Awaited<ReturnType<typeof getCanvasKit>>
-
-beforeAll(async () => {
-  ck = await getCanvasKit()
-})
-
-const solid = (value: number): Fill => ({
-  type: 'SOLID',
-  color: { r: value, g: value, b: value, a: 1 },
-  opacity: 1,
-  visible: true
-})
-
-const effectBase = {
-  color: { r: 0, g: 0, b: 0, a: 1 },
-  offset: { x: 0, y: 0 },
-  radius: 0,
-  spread: 0,
-  visible: true
-}
-
-/** The layer exported at 1x, as RGBA bytes with its width. */
-function exportPixels(graph: SceneGraph, nodeId: string): { pixels: Uint8Array; width: number } {
-  const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
-  const renderer = new SkiaRenderer(ck, surface)
-  try {
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, graph.getPages()[0].id, [nodeId], {
-        scale: 1,
-        format: 'PNG'
-      }),
-      'png'
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-    const width = image.width()
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width,
-        height: image.height()
-      }),
-      'pixels'
-    )
-    image.delete()
-    return { pixels: new Uint8Array(pixels), width }
-  } finally {
-    surface.delete()
-  }
-}
-
-function pixel(image: { pixels: Uint8Array; width: number }, x: number, y: number) {
-  const at = (y * image.width + x) * 4
-  return {
-    r: image.pixels[at] ?? 0,
-    g: image.pixels[at + 1] ?? 0,
-    b: image.pixels[at + 2] ?? 0,
-    a: image.pixels[at + 3] ?? 0
-  }
-}
+/** A layer as its picture shows it, exported at its own size. */
+const pictureOf = (graph: SceneGraph, layerId: string): Promise<Drawing> =>
+  withStage(({ ck, renderer }) => {
+    const layer = graph.getNode(layerId)
+    if (!layer) throw new Error('No layer to export')
+    const pageId = graph.getPages()[0].id
+    return exported({ ck, renderer, graph, pageId }, [layer]).drawing
+  })
 
 /** A white frame with black vertical stripes 10 pixels wide. */
 function stripes(graph: SceneGraph, parentId: string): void {
@@ -77,17 +23,15 @@ function stripes(graph: SceneGraph, parentId: string): void {
 }
 
 describe('raster export of the newer effects', () => {
-  test('a progressive layer blur grows from its start point to its end point', () => {
+  test('a progressive layer blur grows from its start point to its end point', async () => {
     const graph = new SceneGraph()
-    const progressive: Effect = {
-      ...effectBase,
-      type: 'LAYER_BLUR',
+    const progressive = effect('LAYER_BLUR', {
       radius: 24,
       blurType: 'PROGRESSIVE',
       startRadius: 0,
       startOffset: { x: 0.5, y: 0 },
       endOffset: { x: 0.5, y: 1 }
-    }
+    })
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
       width: 100,
       height: 100,
@@ -95,15 +39,15 @@ describe('raster export of the newer effects', () => {
       effects: [progressive]
     })
     stripes(graph, frame.id)
-    const image = exportPixels(graph, frame.id)
+    const image = await pictureOf(graph, frame.id)
     // Within a stripe, away from the frame's edges: black near the sharp start, grey near the
     // blurred end.
-    expect(pixel(image, 45, 4).r).toBeLessThan(40)
-    expect(pixel(image, 45, 50).r).toBeGreaterThan(pixel(image, 45, 4).r)
-    expect(pixel(image, 45, 92).r).toBeGreaterThan(60)
+    expect(image.at(45, 4)[0]).toBeLessThan(40)
+    expect(image.at(45, 50)[0]).toBeGreaterThan(image.at(45, 4)[0])
+    expect(image.at(45, 92)[0]).toBeGreaterThan(60)
   })
 
-  test('glass dispersion splits colours at its edges', () => {
+  test('glass dispersion splits colours at its edges', async () => {
     const graph = new SceneGraph()
     const board = graph.createNode('FRAME', graph.getPages()[0].id, {
       width: 100,
@@ -111,43 +55,39 @@ describe('raster export of the newer effects', () => {
       fills: [solid(1)]
     })
     stripes(graph, board.id)
-    const glass: Effect = {
-      ...effectBase,
-      type: 'GLASS',
+    const glass = effect('GLASS', {
       radius: 0,
       refraction: 1,
       depth: 20,
       dispersion: 1,
       lightIntensity: 0,
       lightAngle: -45
-    }
+    })
     graph.createNode('FRAME', board.id, { width: 100, height: 100, fills: [], effects: [glass] })
-    const image = exportPixels(graph, board.id)
+    const image = await pictureOf(graph, board.id)
     let fringe = 0
     for (let y = 0; y < 100; y += 2) {
       for (let x = 0; x < 100; x++) {
-        const { r, b } = pixel(image, x, y)
+        const [r, , b] = image.at(x, y)
         fringe = Math.max(fringe, Math.abs(r - b))
       }
     }
     expect(fringe).toBeGreaterThan(60)
   })
 
-  test('a texture clipped to its shape stays inside the layer', () => {
-    const textured = (clipToShape: boolean) => {
+  test('a texture clipped to its shape stays inside the layer', async () => {
+    const textured = async (clipToShape: boolean) => {
       const graph = new SceneGraph()
       const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
         width: 100,
         height: 100,
         fills: []
       })
-      const texture: Effect = {
-        ...effectBase,
-        type: 'TEXTURE',
+      const texture = effect('TEXTURE', {
         radius: 12,
         noiseSize: 1,
         clipToShape
-      }
+      })
       graph.createNode('RECTANGLE', frame.id, {
         x: 30,
         y: 30,
@@ -156,35 +96,33 @@ describe('raster export of the newer effects', () => {
         fills: [solid(0)],
         effects: [texture]
       })
-      const image = exportPixels(graph, frame.id)
+      const image = await pictureOf(graph, frame.id)
       let outside = 0
       for (let y = 0; y < 100; y++) {
         for (let x = 0; x < 100; x++) {
           const inside = x >= 30 && x < 70 && y >= 30 && y < 70
-          if (!inside && pixel(image, x, y).a > 0) outside++
+          if (!inside && image.alpha(x, y) > 0) outside++
         }
       }
       return outside
     }
-    expect(textured(true)).toBe(0)
-    expect(textured(false)).toBeGreaterThan(0)
+    expect(await textured(true)).toBe(0)
+    expect(await textured(false)).toBeGreaterThan(0)
   })
 
-  test('a glass lights its rim as the canvas does', () => {
-    const lit = (lightIntensity: number) => {
+  test('a glass lights its rim as the canvas does', async () => {
+    const lit = async (lightIntensity: number) => {
       const graph = new SceneGraph()
       const board = graph.createNode('FRAME', graph.getPages()[0].id, {
         width: 100,
         height: 100,
         fills: [solid(0)]
       })
-      const glass: Effect = {
-        ...effectBase,
-        type: 'GLASS',
+      const glass = effect('GLASS', {
         refraction: 0,
         lightIntensity,
         lightAngle: -45
-      }
+      })
       graph.createNode('FRAME', board.id, {
         x: 20,
         y: 20,
@@ -193,17 +131,17 @@ describe('raster export of the newer effects', () => {
         fills: [],
         effects: [glass]
       })
-      return exportPixels(graph, board.id)
+      return pictureOf(graph, board.id)
     }
-    const dark = lit(0)
-    const bright = lit(1)
+    const dark = await lit(0)
+    const bright = await lit(1)
     // As the canvas's `box-shadow` insets: at -45° the bright rim runs along the bottom and
     // right edges, a fainter one along the top and left.
-    expect(pixel(dark, 50, 79).r).toBe(0)
-    expect(pixel(bright, 50, 79).r).toBeGreaterThan(120)
-    expect(pixel(bright, 79, 50).r).toBeGreaterThan(120)
-    expect(pixel(bright, 50, 20).r).toBeGreaterThan(20)
-    expect(pixel(bright, 50, 20).r).toBeLessThan(pixel(bright, 50, 79).r)
-    expect(pixel(bright, 50, 50).r).toBe(0)
+    expect(dark.at(50, 79)[0]).toBe(0)
+    expect(bright.at(50, 79)[0]).toBeGreaterThan(120)
+    expect(bright.at(79, 50)[0]).toBeGreaterThan(120)
+    expect(bright.at(50, 20)[0]).toBeGreaterThan(20)
+    expect(bright.at(50, 20)[0]).toBeLessThan(bright.at(50, 79)[0])
+    expect(bright.at(50, 50)[0]).toBe(0)
   })
 })

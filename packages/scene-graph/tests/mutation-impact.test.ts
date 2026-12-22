@@ -1,125 +1,77 @@
 import { describe, expect, test } from 'bun:test'
 
-import { collectSceneMutation, mutationLayoutScopeIds, SceneGraph } from '@kalka/scene-graph'
+import { collectSceneMutation, mutationLayoutScopeIds, type SceneGraph } from '@kalka/scene-graph'
 
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
+import { at, box, frame, stage } from './helpers/stage'
 
-function transferSetup() {
-  const graph = new SceneGraph()
-  const page = pageId(graph)
-  const left = graph.createNode('FRAME', page)
-  const right = graph.createNode('FRAME', page)
-  const child = graph.createNode('RECTANGLE', left.id)
-  return { graph, left, right, child }
-}
+const twoFrames = () => stage(frame('Left', {}, frame('Child', {}, box('Leaf'))), frame('Right'))
 
-describe('scene mutation impact', () => {
-  test('collects created and updated nodes with current parents', async () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const { result, impact } = await collectSceneMutation(graph, () => {
-      const frame = graph.createNode('FRAME', page)
-      graph.updateNode(frame.id, { width: 240 })
-      return frame.id
+describe('what an operation did to the document', () => {
+  test('has the layers it made and changed, with the parents they are in', async () => {
+    const { graph, page } = stage()
+    const { result: made, impact } = await collectSceneMutation(graph, () => {
+      const { id } = graph.createNode('FRAME', page)
+      graph.updateNode(id, { width: 240 })
+      return id
     })
-
-    expect(impact.createdNodeIds).toContain(result)
-    expect(impact.changedNodeIds).toContain(result)
-    expect(impact.currentParentIds).toContain(page)
-    expect(mutationLayoutScopeIds(impact)).toContain(result)
+    expect([...impact.createdNodeIds]).toEqual([made])
+    expect([...impact.changedNodeIds]).toContain(made)
+    expect([...impact.currentParentIds]).toContain(page)
+    expect([...mutationLayoutScopeIds(impact)]).toContain(made)
   })
 
-  test('retains the old parent when deleting', async () => {
-    const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph))
-    const child = graph.createNode('RECTANGLE', parent.id)
-
-    const { impact } = await collectSceneMutation(graph, () => graph.deleteNode(child.id))
-
-    expect(impact.deletedNodeIds).toContain(child.id)
-    expect(impact.previousParentIds).toContain(parent.id)
+  test('has the parent of a layer it deleted', async () => {
+    const { graph, id } = twoFrames()
+    const [left, child] = [id('Left'), id('Child')]
+    const { impact } = await collectSceneMutation(graph, () => graph.deleteNode(child))
+    expect([...impact.deletedNodeIds]).toContain(child)
+    expect([...impact.previousParentIds]).toContain(left)
   })
 
-  test('retains old and new parents when reparenting', async () => {
-    const { graph, left, right, child } = transferSetup()
+  const moves: [string, (graph: SceneGraph, child: string, parent: string) => void][] = [
+    ['reparentNode', (graph, child, parent) => graph.reparentNode(child, parent)],
+    ['reorderChild', (graph, child, parent) => graph.reorderChild(child, parent, 0)],
+    ['insertChildAt', (graph, child, parent) => graph.insertChildAt(child, parent, 0)]
+  ]
+  test.each(moves)('has both parents of a layer that %s moved', async (_, move) => {
+    const { graph, id, inside } = twoFrames()
+    const [left, right, child] = ['Left', 'Right', 'Child'].map(id)
+    const { impact } = await collectSceneMutation(graph, () => move(graph, child, right))
 
-    const { impact } = await collectSceneMutation(graph, () =>
-      graph.reparentNode(child.id, right.id)
-    )
-
-    expect(impact.previousParentIds).toContain(left.id)
-    expect(impact.currentParentIds).toContain(right.id)
+    expect([...impact.previousParentIds]).toContain(left)
+    expect([...impact.currentParentIds]).toContain(right)
+    expect([inside(left), inside(right)]).toEqual([[], ['Child']])
+    expect(graph.getNode(child)?.parentId).toBe(right)
   })
 
-  test('retains old and new parents when reorderChild transfers a node', async () => {
-    const { graph, left, right, child } = transferSetup()
+  test('is no longer collected once the operation failed', async () => {
+    const { graph, page } = stage()
+    const failed = collectSceneMutation(graph, () => Promise.reject(new Error('failed')))
+    expect(await failed.catch((error: unknown) => error)).toEqual(new Error('failed'))
 
-    const { impact } = await collectSceneMutation(graph, () =>
-      graph.reorderChild(child.id, right.id, 0)
-    )
-
-    expect(child.parentId).toBe(right.id)
-    expect(left.childIds).not.toContain(child.id)
-    expect(right.childIds).toContain(child.id)
-    expect(impact.previousParentIds).toContain(left.id)
-    expect(impact.currentParentIds).toContain(right.id)
-  })
-
-  test('does not detach insertChildAt targets when the destination is missing', () => {
-    const { graph, left, child } = transferSetup()
-
-    graph.insertChildAt(child.id, 'missing', 0)
-
-    expect(child.parentId).toBe(left.id)
-    expect(left.childIds).toContain(child.id)
-  })
-
-  test('rejects cyclic insertChildAt destinations without mutating the tree', () => {
-    const { graph, left, child } = transferSetup()
-    const grandchild = graph.createNode('FRAME', child.id)
-
-    const originalPageChildren = [...(graph.getNode(pageId(graph))?.childIds ?? [])]
-    const originalLeftChildren = [...left.childIds]
-    const originalLeftParentId = left.parentId
-    const originalChildParentId = child.parentId
-
-    graph.insertChildAt(left.id, left.id, 0)
-    graph.insertChildAt(left.id, grandchild.id, 0)
-
-    expect(left.parentId).toBe(originalLeftParentId)
-    expect(left.childIds).toEqual(originalLeftChildren)
-    expect(child.parentId).toBe(originalChildParentId)
-    expect(graph.getNode(pageId(graph))?.childIds).toEqual(originalPageChildren)
-    expect(grandchild.childIds).not.toContain(left.id)
-  })
-
-  test('retains old and new parents when insertChildAt transfers a node', async () => {
-    const { graph, left, right, child } = transferSetup()
-
-    const { impact } = await collectSceneMutation(graph, () =>
-      graph.insertChildAt(child.id, right.id, 0)
-    )
-
-    expect(impact.previousParentIds).toContain(left.id)
-    expect(impact.currentParentIds).toContain(right.id)
-  })
-
-  test('unsubscribes when an operation throws', async () => {
-    const graph = new SceneGraph()
-    const rejection = collectSceneMutation(graph, async () => {
-      throw new Error('failed')
-    })
-    await rejection.then(
-      () => {
-        throw new Error('Expected rejection')
-      },
-      (error: unknown) => expect(error).toMatchObject({ message: 'failed' })
-    )
-
-    graph.createNode('RECTANGLE', pageId(graph))
+    graph.createNode('RECTANGLE', page, at(0, 0))
     const { impact } = await collectSceneMutation(graph, () => undefined)
     expect(impact.changedNodeIds.size).toBe(0)
   })
+})
+
+test('a layer is not put in a missing one, in itself, or in what it holds', () => {
+  const { graph, page, id, inside } = twoFrames()
+  const [left, child, leaf] = ['Left', 'Child', 'Leaf'].map(id)
+  graph.insertChildAt(child, 'missing', 0)
+  graph.insertChildAt(left, left, 0)
+  graph.insertChildAt(left, child, 0)
+  graph.insertChildAt(left, leaf, 0)
+
+  expect([page, left, child, leaf].map(inside)).toEqual([
+    ['Left', 'Right'],
+    ['Child'],
+    ['Leaf'],
+    []
+  ])
+  expect([left, child, leaf].map((each) => graph.getNode(each)?.parentId)).toEqual([
+    page,
+    left,
+    child
+  ])
 })

@@ -1,118 +1,81 @@
-import { expect, test } from 'bun:test'
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 
+import { bufferOf, draw, recordsIn } from '#core-tests/helpers/fig/file'
+import { add } from '#core-tests/helpers/sketch'
 import { isEqual } from 'es-toolkit/predicate'
 
 import { exportFigFile } from '@kalka/core/io'
-import { parseFigBuffer } from '@kalka/fig'
-import { initCodec } from '@kalka/core/kiwi'
-import { SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph } from '@kalka/scene-graph'
 
 import { parseFigFileViaWorker } from '#core/io/formats/fig/read'
-import {
-  createFigPopulationWorker,
-  releaseFigPopulationWorker
-} from '#core/kiwi/fig/population/client'
+import { figPopulationWorker, releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
 
-test('saving an unedited worker-opened .fig returns its original bytes', async () => {
-  await initCodec()
-  const source = new SceneGraph()
-  source.createNode('TEXT', source.getPages()[0].id, { text: 'First' })
-  source.createNode('TEXT', source.addPage('Second').id, { text: 'Second' })
-  const bytes = await exportFigFile(source)
+setDefaultTimeout(20_000)
 
-  const opened = await parseFigFileViaWorker(bytes.slice().buffer, { populate: 'first-page' })
-  try {
-    expect(await exportFigFile(opened)).toEqual(bytes)
-  } finally {
-    releaseFigPopulationWorker(opened)
-  }
-}, 20000)
+const opened: SceneGraph[] = []
+afterEach(() => opened.splice(0).forEach(releaseFigPopulationWorker))
 
-test('loading a page through the worker keeps saving the original bytes', async () => {
-  await initCodec()
-  const source = new SceneGraph()
-  source.createNode('TEXT', source.getPages()[0].id, { text: 'First' })
-  source.createNode('TEXT', source.addPage('Second').id, { text: 'Second' })
-  const bytes = await exportFigFile(source)
-
-  const opened = await parseFigFileViaWorker(bytes.slice().buffer, { populate: 'first-page' })
-  try {
-    const second = opened.getPages()[1]
-    expect(await createFigPopulationWorker(opened)?.populate(second.id)).toBe(true)
-    expect(opened.getChildren(second.id)).toHaveLength(1)
-    expect(await exportFigFile(opened)).toEqual(bytes)
-  } finally {
-    releaseFigPopulationWorker(opened)
-  }
-}, 20000)
-
-test('an edited worker-opened .fig is written by the worker with only its edit re-encoded', async () => {
-  await initCodec()
-  const source = new SceneGraph()
-  source.createNode('RECTANGLE', source.getPages()[0].id, { name: 'Kept' })
-  source.createNode('RECTANGLE', source.getPages()[0].id, { name: 'Renamed' })
-  source.createNode('TEXT', source.addPage('Second').id, { text: 'Second' })
-  const bytes = await exportFigFile(source)
-
-  const opened = await parseFigFileViaWorker(bytes.slice().buffer, { populate: 'first-page' })
-  try {
-    const renamed = opened.getChildren(opened.getPages()[0].id)[1]
-    opened.updateNode(renamed.id, { name: 'Renamed again' })
-    const written = parseFigBuffer((await exportFigFile(opened)).slice().buffer).nodeChanges
-    const original = parseFigBuffer(bytes.slice().buffer).nodeChanges
-    expect(written.map((record) => record.name)).toEqual(
-      original.map((record) => (record.name === 'Renamed' ? 'Renamed again' : record.name))
-    )
-    expect(written.filter((record, index) => !isEqual(record, original[index]))).toHaveLength(1)
-  } finally {
-    releaseFigPopulationWorker(opened)
-  }
-}, 20000)
-
-async function openViaWorker() {
-  await initCodec()
-  const source = new SceneGraph()
-  source.createNode('RECTANGLE', source.getPages()[0].id, { name: 'Edited' })
-  source.createNode('TEXT', source.addPage('Second').id, { text: 'Second' })
-  source.createNode('TEXT', source.addPage('Third').id, { text: 'Third' })
-  const bytes = await exportFigFile(source)
-  return parseFigFileViaWorker(bytes.slice().buffer, { populate: 'first-page' })
+/** Two shapes and a text on a page each, read by a worker that holds the file. */
+async function openInWorker() {
+  const file = await draw((graph) => {
+    add(graph, 'RECTANGLE', 'Shape')
+    add(graph, 'RECTANGLE', 'Other shape')
+    for (const name of ['Second', 'Third'])
+      add(graph, 'TEXT', `${name} text`, {}, graph.addPage(name))
+  })
+  const graph = await parseFigFileViaWorker(bufferOf(file), { populate: 'first-page' })
+  opened.push(graph)
+  const pageIds = graph.getPages().map(({ id }) => id)
+  const rename = () =>
+    graph.updateNode(graph.getChildren(pageIds[0])[0].id, { name: 'Renamed shape' })
+  return { file, graph, pageIds, rename, worker: figPopulationWorker(graph) }
 }
 
-function edit(graph: SceneGraph) {
-  const [edited] = graph.getChildren(graph.getPages()[0].id)
-  graph.updateNode(edited.id, { name: 'Edited again' })
-}
+const namesIn = (file: Uint8Array) => [...recordsIn(file).values()].map(({ name }) => name)
 
-const names = (bytes: Uint8Array) =>
-  parseFigBuffer(bytes.slice().buffer).nodeChanges.flatMap((record) => record.name ?? [])
+describe('a document opened by a worker', () => {
+  test('is saved as the bytes it was opened from', async () => {
+    const { file, graph } = await openInWorker()
+    expect(await exportFigFile(graph)).toEqual(file)
+  })
 
-test('a page load that finds the graph diverged leaves the worker writing the archive', async () => {
-  const opened = await openViaWorker()
-  edit(opened)
-  try {
-    const worker = createFigPopulationWorker(opened)
-    expect(await worker?.populate(opened.getPages()[1].id)).toBeNull()
+  test('is saved as those bytes after another of its pages is loaded', async () => {
+    const { file, graph, pageIds, worker } = await openInWorker()
+    expect(await worker?.populate(pageIds[1])).toBe(true)
+    expect(graph.getChildren(pageIds[1])).toHaveLength(1)
+    expect(await exportFigFile(graph)).toEqual(file)
+  })
+
+  test('is saved with the edited record changed, and no other', async () => {
+    const { file, graph, rename } = await openInWorker()
+    const before = recordsIn(file)
+    rename()
+
+    const saved = await exportFigFile(graph)
+
+    const after = recordsIn(saved)
+    expect([...after.keys()]).toEqual([...before.keys()])
+    const changed = [...after].filter(([id, record]) => !isEqual(record, before.get(id)))
+    expect(changed.map(([id, { name }]) => [before.get(id)?.name, name])).toEqual([
+      ['Shape', 'Renamed shape']
+    ])
+  })
+
+  test('is still saved by the worker once it no longer loads pages for it', async () => {
+    const { graph, pageIds, rename, worker } = await openInWorker()
+    rename()
+    expect(await worker?.populate(pageIds[1])).toBeNull()
     worker?.terminate()
-    expect(names(await exportFigFile(opened))).toContain('Edited again')
-  } finally {
-    releaseFigPopulationWorker(opened)
-  }
-}, 20000)
+    expect(namesIn(await exportFigFile(graph))).toContain('Renamed shape')
+  })
 
-test('an abandoned page load stops the worker, and the archive is written without it', async () => {
-  const opened = await openViaWorker()
-  try {
-    const controller = new AbortController()
-    const loading = createFigPopulationWorker(opened)?.populate(
-      opened.getPages()[2].id,
-      controller.signal
-    )
-    controller.abort()
+  test('is saved without the worker when a page load was given up', async () => {
+    const { graph, pageIds, rename, worker } = await openInWorker()
+    const given = new AbortController()
+    const loading = worker?.populate(pageIds[2], given.signal)
+    given.abort()
     await expect(loading).rejects.toThrow('Aborted')
-    edit(opened)
-    expect(names(await exportFigFile(opened))).toContain('Edited again')
-  } finally {
-    releaseFigPopulationWorker(opened)
-  }
-}, 20000)
+    rename()
+    expect(namesIn(await exportFigFile(graph))).toContain('Renamed shape')
+  })
+})

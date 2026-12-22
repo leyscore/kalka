@@ -9,6 +9,7 @@ import type { AgentAccess, WebAccess } from '@/app/settings/preferences/choices'
 import { agentAccess, webAccess } from './preferences'
 import { sendShowing } from './presentation'
 import { joinTeam, shownAgent, teamOf, type JoinTeamResult } from './team'
+import { tellTeammateStopped } from './teammate-stopped'
 
 /** What the person asks of an agent as they add it. */
 export interface AgentRequest {
@@ -47,19 +48,18 @@ const ownChoice = <Value>(chosen: Value, shared: Value) => (chosen === shared ? 
  */
 export async function recruitAgent(
   store: EditorStore,
-  { access, modelId, name, task, web }: AgentRequest,
-  onError: (error: unknown) => void
+  { access, modelId, name, task, web }: AgentRequest
 ): Promise<JoinTeamResult> {
   const joined = await joinTeam(store, name, {
     role: 'team',
     modelId,
     access: ownChoice(access, agentAccess.value),
     web: ownChoice(web, webAccess.value),
-    onError
+    onError: () => tellTeammateStopped(store, name)
   })
   if ('error' in joined) return joined
   shownAgent(store).value = name
   flyToNextCreation(store)
-  sendShowing(joined.agent.chat, task, task).catch(onError)
+  sendShowing(joined.agent.chat, task, task).catch(() => undefined)
   return joined
 }

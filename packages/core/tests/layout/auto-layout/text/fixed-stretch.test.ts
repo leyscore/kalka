@@ -1,50 +1,51 @@
 import { describe, expect, test } from 'bun:test'
 
 import { computeAllLayouts, SceneGraph } from '@kalka/core'
+import type { SceneNode } from '@kalka/scene-graph'
 
-// Reduced from BIZUP's classification label rows: a 10px marker and a
-// fixed-size 16px text box that fills both axes in a cross-axis HUG row.
-// Figma counts the fixed box towards the hug; the browser counts only the text it stretches,
-// and the CSS the layers project does not say otherwise yet.
-describe('fixed text intrinsic cross-axis size', () => {
-  for (const layoutMode of ['HORIZONTAL', 'VERTICAL'] as const) {
-    test.failing(`${layoutMode} HUG includes a stretched fixed text box`, () => {
+// From a real file: a label of a fixed height, 16, that fills a row as high as its content.
+// Figma makes the row 16 high; the browser counts only the text of a label it stretches, and the
+// CSS of the layers does not say otherwise yet.
+describe.each(['HORIZONTAL', 'VERTICAL'] as const)(
+  'a label that fills a %s frame',
+  (layoutMode) => {
+    /** A size along the frame, and across it. */
+    const sized = (along: number, across: number) =>
+      layoutMode === 'HORIZONTAL'
+        ? { width: along, height: across }
+        : { width: across, height: along }
+    const across = ({ width, height }: SceneNode) => (layoutMode === 'HORIZONTAL' ? height : width)
+    const along = ({ width, height }: SceneNode) => (layoutMode === 'HORIZONTAL' ? width : height)
+
+    test.failing('gives it the size it has across', () => {
       const graph = new SceneGraph()
-      const row = layoutMode === 'HORIZONTAL'
       const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+        ...sized(332, 16),
         layoutMode,
-        width: row ? 332 : 16,
-        height: row ? 16 : 332,
-        primaryAxisSizing: 'FIXED',
-        counterAxisSizing: 'HUG',
+        itemSpacing: 8,
         counterAxisAlign: 'CENTER',
-        itemSpacing: 8
+        primaryAxisSizing: 'FIXED',
+        counterAxisSizing: 'HUG'
       })
-      const marker = graph.createNode('RECTANGLE', frame.id, { width: 10, height: 10 })
-      const text = graph.createNode('TEXT', frame.id, {
-        text: 'Classificação Silver',
-        width: row ? 314 : 16,
-        height: row ? 16 : 314,
+      const bullet = graph.createNode('RECTANGLE', frame.id, sized(10, 10))
+      const label = graph.createNode('TEXT', frame.id, {
+        ...sized(314, 16),
+        text: 'Categoria Ouro',
         textAutoResize: 'NONE',
-        layoutGrow: 1,
-        layoutAlignSelf: 'STRETCH'
+        layoutAlignSelf: 'STRETCH',
+        layoutGrow: 1
       })
+      // The second pass must find nothing left to change.
+      for (let pass = 0; pass < 2; pass++) computeAllLayouts(graph)
 
-      computeAllLayouts(graph)
-      computeAllLayouts(graph)
+      expect(across(frame)).toBe(16)
+      expect([along(label), across(label)]).toEqual([314, 16])
+      expect(layoutMode === 'HORIZONTAL' ? bullet.y : bullet.x).toBe(3)
 
-      expect(row ? frame.height : frame.width).toBe(16)
-      expect(row ? text.height : text.width).toBe(16)
-      expect(row ? text.width : text.height).toBe(314)
-      expect(row ? marker.y : marker.x).toBe(3)
-
-      // A definite parent cross size still controls stretch, not the old box.
-      graph.updateNode(frame.id, {
-        counterAxisSizing: 'FIXED',
-        ...(row ? { height: 12 } : { width: 12 })
-      })
+      // Once the frame has a size of its own, the label takes that one.
+      graph.updateNode(frame.id, { ...sized(332, 12), counterAxisSizing: 'FIXED' })
       computeAllLayouts(graph)
-      expect(row ? text.height : text.width).toBe(12)
+      expect(across(label)).toBe(12)
     })
   }
-})
+)

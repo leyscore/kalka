@@ -2,159 +2,105 @@ import { describe, expect, test } from 'bun:test'
 
 import { reconcileRenderedLayers } from '#design-jsx/index'
 
-import { SceneGraph, type NodeType, type SceneNode } from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-interface Layer {
-  type: NodeType
-  name: string
-  width?: number
-  children?: Layer[]
+import { draw, type Drawing } from './helpers/jsx'
+
+const frame = (name: string, ...inner: Drawing[]): Drawing => ['FRAME', { name }, ...inner]
+const square = (name: string, width = 10): Drawing => ['RECTANGLE', { name, width }]
+const dot = (name: string): Drawing => ['ELLIPSE', { name }]
+
+/** Draws what a page has, then what its code renders now, and brings the first to the second. */
+function rerender(before: Drawing[], after: Drawing[]) {
+  const graph = new SceneGraph()
+  const had = before.map((drawing) => draw(graph, drawing))
+  const inside = had.map(({ id }) => graph.getChildren(id).map((child) => child.id))
+  const rendered = after.map((drawing) => draw(graph, drawing))
+  const idsOf = (layers: SceneNode[]) => layers.map(({ id }) => id)
+  const { rootIds, ids } = reconcileRenderedLayers(graph, idsOf(had), idsOf(rendered))
+  return { graph, had: idsOf(had), inside, rendered: idsOf(rendered), rootIds, ids }
 }
 
-/** Builds layers the way a render leaves them: a fresh subtree under the page. */
-function build(graph: SceneGraph, layer: Layer, parentId = graph.getPages()[0].id): string {
-  const node = graph.createNode(layer.type, parentId, {
-    name: layer.name,
-    width: layer.width ?? 10
+describe('layers rendered again', () => {
+  test('stay the same layers, with what the code says now', () => {
+    const card = (width: number): Drawing => [
+      'FRAME',
+      { name: 'Card', width: width * 4 },
+      square('Swatch', width)
+    ]
+    const { graph, had, inside, rendered, rootIds, ids } = rerender([card(50)], [card(80)])
+
+    expect(rootIds).toEqual(had)
+    expect(graph.getNode(had[0])?.width).toBe(320)
+    expect(graph.getChildren(had[0])).toMatchObject([{ id: inside[0][0], width: 80 }])
+    // The rendered layers are gone; their ids lead to the ones that stayed.
+    expect(graph.getNode(rendered[0])).toBeUndefined()
+    expect(ids.get(rendered[0])).toBe(had[0])
   })
-  for (const child of layer.children ?? []) build(graph, child, node.id)
-  return node.id
-}
 
-function children(graph: SceneGraph, id: string): SceneNode[] {
-  return graph.getChildren(id)
-}
+  test('follow the order of the code, where some are new and some are gone', () => {
+    const { graph, had, inside } = rerender(
+      [frame('List', square('First'), square('Second'), square('Third'))],
+      [frame('List', square('Third'), dot('Bullet'), square('First'))]
+    )
+    const [first, second, third] = inside[0]
+    const [top, middle, bottom, ...others] = graph.getChildren(had[0])
 
-describe('reconcileRenderedLayers', () => {
-  test('updates matched layers in place and keeps their ids', () => {
-    const graph = new SceneGraph()
-    const before = build(graph, {
-      type: 'FRAME',
-      name: 'Card',
-      width: 200,
-      children: [{ type: 'RECTANGLE', name: 'Swatch', width: 40 }]
-    })
-    const swatchId = children(graph, before)[0].id
-    const after = build(graph, {
-      type: 'FRAME',
-      name: 'Card',
-      width: 320,
-      children: [{ type: 'RECTANGLE', name: 'Swatch', width: 80 }]
-    })
+    expect([top.id, bottom.id]).toEqual([third, first])
+    expect(middle).toMatchObject({ type: 'ELLIPSE', name: 'Bullet' })
+    expect(others).toBeEmpty()
+    expect(graph.getNode(second)).toBeUndefined()
+  })
 
-    const { rootIds, ids } = reconcileRenderedLayers(graph, [before], [after])
+  test('are replaced when they turn into something else', () => {
+    const { graph, had, inside, ids } = rerender(
+      [frame('Card', square('Mark'))],
+      [frame('Card', dot('Mark'))]
+    )
+    const [mark, ...others] = graph.getChildren(had[0])
 
-    expect(rootIds).toEqual([before])
-    expect(graph.getNode(after)).toBeUndefined()
-    expect(graph.getNode(before)?.width).toBe(320)
-    expect(children(graph, before).map((child) => [child.id, child.width])).toEqual([
-      [swatchId, 80]
+    expect(others).toBeEmpty()
+    expect(mark.type).toBe('ELLIPSE')
+    expect(mark.id).not.toBe(inside[0][0])
+    expect([...ids.values()]).toContain(mark.id)
+  })
+
+  test('are deleted when the code draws fewer', () => {
+    const { graph, had, rootIds } = rerender([frame('One'), frame('Two')], [frame('Only one')])
+    expect(rootIds).toEqual([had[0]])
+    expect(graph.getPages().flatMap((page) => graph.getChildren(page.id))).toMatchObject([
+      { id: had[0], name: 'Only one' }
     ])
-    expect(ids.get(after)).toBe(before)
   })
+})
 
-  test('adds, removes and reorders children to match the code', () => {
-    const graph = new SceneGraph()
-    const before = build(graph, {
-      type: 'FRAME',
-      name: 'List',
-      children: [
-        { type: 'RECTANGLE', name: 'A' },
-        { type: 'RECTANGLE', name: 'B' },
-        { type: 'RECTANGLE', name: 'C' }
-      ]
-    })
-    const [a, , c] = children(graph, before).map((child) => child.id)
-    const after = build(graph, {
-      type: 'FRAME',
-      name: 'List',
-      children: [
-        { type: 'RECTANGLE', name: 'C' },
-        { type: 'ELLIPSE', name: 'New' },
-        { type: 'RECTANGLE', name: 'A' }
-      ]
-    })
-
-    reconcileRenderedLayers(graph, [before], [after])
-
-    expect(children(graph, before).map((child) => child.name)).toEqual(['C', 'New', 'A'])
-    const [first, , last] = children(graph, before).map((child) => child.id)
-    expect([first, last]).toEqual([c, a])
+test('a link in the prototype leads to the layer that stayed', () => {
+  const flow = frame('Flow', square('Home'), frame('Details'))
+  const graph = new SceneGraph()
+  const linked = draw(graph, flow)
+  const rendered = draw(graph, flow)
+  const [, details] = graph.getChildren(linked.id)
+  const [home, target] = graph.getChildren(rendered.id)
+  graph.updateNode(home.id, {
+    reactions: [
+      {
+        trigger: { type: 'ON_CLICK', delay: 0, keyCodes: [] },
+        actions: [
+          {
+            type: 'NODE',
+            navigation: 'NAVIGATE',
+            destinationId: target.id,
+            transition: null,
+            overlayRelativePosition: null,
+            preserveScrollPosition: false,
+            resetScrollPosition: false
+          }
+        ]
+      }
+    ]
   })
+  reconcileRenderedLayers(graph, [linked.id], [rendered.id])
 
-  test('replaces a layer whose type changed', () => {
-    const graph = new SceneGraph()
-    const before = build(graph, {
-      type: 'FRAME',
-      name: 'Card',
-      children: [{ type: 'RECTANGLE', name: 'Dot' }]
-    })
-    const after = build(graph, {
-      type: 'FRAME',
-      name: 'Card',
-      children: [{ type: 'ELLIPSE', name: 'Dot' }]
-    })
-
-    const { ids } = reconcileRenderedLayers(graph, [before], [after])
-
-    const [dot] = children(graph, before)
-    expect(dot.type).toBe('ELLIPSE')
-    expect([...ids.values()]).toContain(dot.id)
-  })
-
-  test('keeps extra rendered roots and deletes missing ones', () => {
-    const graph = new SceneGraph()
-    const one = build(graph, { type: 'FRAME', name: 'One' })
-    const two = build(graph, { type: 'FRAME', name: 'Two' })
-    const next = build(graph, { type: 'FRAME', name: 'One again' })
-
-    const { rootIds } = reconcileRenderedLayers(graph, [one, two], [next])
-
-    expect(rootIds).toEqual([one])
-    expect(graph.getNode(one)?.name).toBe('One again')
-    expect(graph.getNode(two)).toBeUndefined()
-  })
-
-  test('interactions go to the kept layers the rendered ones were folded into', () => {
-    const graph = new SceneGraph()
-    const layers: Layer = {
-      type: 'FRAME',
-      name: 'Flow',
-      children: [
-        { type: 'FRAME', name: 'Home', children: [{ type: 'RECTANGLE', name: 'Open' }] },
-        { type: 'FRAME', name: 'Details' }
-      ]
-    }
-    const before = build(graph, layers)
-    const after = build(graph, layers)
-    const find = (rootId: string, name: string) =>
-      [...graph.getAllNodes()].find(
-        (node) => node.name === name && graph.closest(node.id, (n) => n.id === rootId)
-      )
-    const open = find(after, 'Open')
-    const details = find(after, 'Details')
-    if (!open || !details) throw new Error('rendered layers missing')
-    graph.updateNode(open.id, {
-      reactions: [
-        {
-          trigger: { type: 'ON_CLICK', delay: 0, keyCodes: [] },
-          actions: [
-            {
-              type: 'NODE',
-              destinationId: details.id,
-              navigation: 'NAVIGATE',
-              transition: null,
-              preserveScrollPosition: false,
-              resetScrollPosition: false,
-              overlayRelativePosition: null
-            }
-          ]
-        }
-      ]
-    })
-    const keptDetails = find(before, 'Details')
-    reconcileRenderedLayers(graph, [before], [after])
-    const keptOpen = find(before, 'Open')
-    expect(keptOpen?.reactions[0]?.actions[0]).toMatchObject({ destinationId: keptDetails?.id })
-  })
+  const [link] = graph.getChildren(linked.id)
+  expect(link.reactions[0].actions).toMatchObject([{ destinationId: details.id }])
 })

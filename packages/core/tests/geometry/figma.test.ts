@@ -9,97 +9,99 @@ import {
 } from '@kalka/core/geometry'
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-// Recorded in Figma desktop 126 by reading and typing into the properties panel's X, Y, and
-// rotation fields for layers a script made.
+// Every number here was read in the properties panel of Figma, desktop version 126, for layers
+// made by a script, or after typing in the fields X, Y and rotation of that panel.
 
-const round = (value: number) => Math.round(value * 1000) / 1000
+type Placed = Pick<SceneNode, 'id'>
 
-function setup() {
+function openPanel() {
   const graph = new SceneGraph()
   const figma = new FigmaAPI(graph)
-  const rect = (rotation = 0) => {
-    const node = figma.createRectangle()
-    node.x = 100
-    node.y = 100
-    node.resize(100, 50)
-    node.rotation = rotation
-    return node
-  }
-  const raw = (id: string): SceneNode => {
+  const layer = ({ id }: Placed): SceneNode => {
     const node = graph.getNode(id)
-    if (!node) throw new Error(`Missing ${id}`)
+    if (!node) throw new Error(`No layer ${id}`)
     return node
   }
-  const shown = (id: string) => {
-    const { x, y } = panelPosition(raw(id), graph)
-    return [round(x), round(y), round(panelRotation(raw(id), graph))]
+  /** X, Y and the rotation, to three decimals. */
+  const read = (placed: Placed): number[] => {
+    const node = layer(placed)
+    const { x, y } = panelPosition(node, graph)
+    return [x, y, panelRotation(node, graph)].map((value) => Number(value.toFixed(3)) + 0)
   }
-  return { graph, figma, rect, raw, shown }
+  const place = <
+    Node extends ReturnType<typeof figma.createRectangle> | ReturnType<typeof figma.createFrame>
+  >(
+    node: Node,
+    [x, y, width, height]: [x: number, y: number, width: number, height: number]
+  ): Node => {
+    node.x = x
+    node.y = y
+    node.resize(width, height)
+    return node
+  }
+  const card = () => place(figma.createRectangle(), [100, 100, 100, 50])
+  return { graph, figma, layer, read, place, card }
 }
 
-describe('properties panel position and rotation', () => {
-  test('X and Y are the top-left of the turned layer’s box, rotation counterclockwise', () => {
-    const { rect, shown } = setup()
-    expect(shown(rect().id)).toEqual([100, 100, 0])
-    expect(shown(rect(30).id)).toEqual([100, 50, 30])
-    expect(shown(rect(-30).id)).toEqual([75, 100, -30])
+describe('the panel shows', () => {
+  test.each([
+    [0, [100, 100, 0]],
+    [30, [100, 50, 30]],
+    [-30, [75, 100, -30]]
+  ])('the corner of the box around a layer turned left by %d°', (rotation, shown) => {
+    const { card, read } = openPanel()
+    const layer = card()
+    layer.rotation = rotation
+    expect(read(layer)).toEqual(shown)
   })
 
-  test('a horizontal flip reads as 180°', () => {
-    const { figma, shown } = setup()
-    const node = figma.createRectangle()
-    node.resize(100, 50)
-    node.relativeTransform = [
+  test('half a turn for a layer that is mirrored', () => {
+    const { card, read } = openPanel()
+    const layer = card()
+    layer.relativeTransform = [
       [-1, 0, 200],
       [0, 1, 100]
     ]
-    expect(shown(node.id)).toEqual([100, 100, 180])
+    expect(read(layer)).toEqual([100, 100, 180])
   })
 
-  test('inside groups and turned frames, positions are measured from the container’s box', () => {
-    const { figma, shown } = setup()
-    const frame = figma.createFrame()
-    frame.x = 500
-    frame.y = 40
-    frame.resize(300, 300)
-    const inner = figma.createRectangle()
-    frame.appendChild(inner)
-    inner.x = 30
-    inner.y = 60
-    inner.resize(40, 20)
-    const other = figma.createRectangle()
-    frame.appendChild(other)
-    other.x = 120
-    other.y = 80
-    const group = figma.group([inner, other], frame)
-    expect(shown(inner.id)).toEqual([30, 60, 0])
-    expect(shown(group.id)).toEqual([30, 60, 0])
-
-    const turned = figma.createFrame()
-    turned.x = 900
-    turned.y = 40
-    turned.resize(200, 200)
-    turned.rotation = 90
-    const child = figma.createRectangle()
-    turned.appendChild(child)
-    child.x = 10
-    child.y = 20
-    child.resize(40, 20)
-    expect(shown(child.id)).toEqual([20, 150, 90])
+  test('the place of a layer in its frame, whatever group it is in', () => {
+    const { figma, place, read } = openPanel()
+    const frame = place(figma.createFrame(), [500, 40, 300, 300])
+    const members = [figma.createRectangle(), figma.createRectangle()]
+    for (const member of members) frame.appendChild(member)
+    place(members[0], [30, 60, 40, 20])
+    Object.assign(members[1], { x: 120, y: 80 })
+    const group = figma.group(members, frame)
+    expect([read(members[0]), read(group)]).toEqual([
+      [30, 60, 0],
+      [30, 60, 0]
+    ])
   })
 
-  test('typing a rotation turns the layer about its center, typing X or Y moves its box', () => {
-    const { graph, rect, raw, shown } = setup()
-    const { id } = rect()
-    const apply = (changes: Partial<SceneNode>) => graph.updateNode(id, changes)
-
-    apply(panelRotationChange(raw(id), graph, 30))
-    expect(shown(id)).toEqual([94.199, 78.349, 30])
-    apply(panelPositionChange(raw(id), graph, 'x', 0))
-    expect(shown(id)).toEqual([0, 78.349, 30])
-    apply(panelPositionChange(raw(id), graph, 'y', 0))
-    expect(shown(id)).toEqual([0, 0, 30])
-    apply(panelRotationChange(raw(id), graph, -45))
-    expect(shown(id)).toEqual([2.768, -6.382, -45])
+  test('its place in the box around a frame that is turned', () => {
+    const { figma, place, read } = openPanel()
+    const frame = place(figma.createFrame(), [900, 40, 200, 200])
+    frame.rotation = 90
+    const inside = figma.createRectangle()
+    frame.appendChild(inside)
+    expect(read(place(inside, [10, 20, 40, 20]))).toEqual([20, 150, 90])
   })
+})
+
+test('a rotation typed there turns a layer about its middle, and X or Y move its box', () => {
+  const { graph, card, layer, read } = openPanel()
+  const typed = card()
+  const turn = (degrees: number) => panelRotationChange(layer(typed), graph, degrees)
+  const move = (axis: 'x' | 'y') => panelPositionChange(layer(typed), graph, axis, 0)
+  const steps: Array<[() => Partial<SceneNode>, number[]]> = [
+    [() => turn(30), [94.199, 78.349, 30]],
+    [() => move('x'), [0, 78.349, 30]],
+    [() => move('y'), [0, 0, 30]],
+    [() => turn(-45), [2.768, -6.382, -45]]
+  ]
+  for (const [change, shown] of steps) {
+    graph.updateNode(typed.id, change())
+    expect(read(typed)).toEqual(shown)
+  }
 })

@@ -5,150 +5,115 @@ import {
   clearSlotContent,
   ownsSlotContent,
   resetSlotContent,
-  SceneGraph,
-  slotPropertyId,
-  slotScope,
-  type SceneNode
+  slotScope
 } from '@kalka/scene-graph'
 
-/** A component set with a Small and a Large variant, each with a `Content` slot. */
-function panel(graph: SceneGraph, page: SceneNode) {
-  const set = graph.createNode('COMPONENT_SET', page.id, { name: 'Panel' })
-  const variant = (name: string, propertyId: string, slotName = 'Content') => {
-    const component = graph.createNode('COMPONENT', set.id, {
-      name,
-      componentPropertyDefinitions: [
-        { id: propertyId, name: slotName, type: 'SLOT', defaultValue: '' }
-      ]
-    })
-    const slot = graph.createNode('FRAME', component.id, {
-      name: slotName,
-      componentPropertyReferences: [{ propertyId, field: 'SLOT_CONTENT' }]
-    })
-    graph.createNode('TEXT', slot.id, { name: 'Default', text: 'Default' })
-    return component
-  }
+import { assigns, defines, drivenBy } from '../helpers/properties'
+import { component, frame, stage, text, variants } from '../helpers/stage'
+
+/** A variant with a slot, whose property is `<variant>:slot`, and a text in it by default. */
+function variant(name: string, slotName = 'Content') {
+  const id = `${name}:slot`
+  const slot = frame(slotName, drivenBy(id, 'SLOT_CONTENT'), text('Default'))
+  return component(name, defines([id, 'SLOT', '', { name: slotName }]), slot)
+}
+
+/** An instance of the small panel, and what is in its slot. */
+function panel() {
+  const s = stage(
+    variants('Panel', {}, variant('Small'), variant('Large'), variant('Other', 'Body'))
+  )
+  const instance = s.instance('Small')
+  const content = () => s.inside(instance.childIds[0])
+  const slot = s.within(instance, 'Content')
   return {
-    small: variant('Size=Small', 'small:content'),
-    large: variant('Size=Large', 'large:content'),
-    other: variant('Size=Other', 'other:body', 'Body')
+    s,
+    instance,
+    slot,
+    content,
+    /** Puts a layer of its own in the slot in place of the default. */
+    fill: () => {
+      s.graph.deleteNode(slot.childIds[0])
+      s.draw(slot.id, text('Mine'))
+      s.graph.updateNode(instance.id, assigns({ 'Small:slot': '' }))
+    },
+    renameDefault: () => {
+      s.graph.updateNode(s.id('Default'), { name: 'Renamed' })
+      s.graph.syncInstances(s.id('Small'))
+    }
   }
 }
 
-function slotChildren(graph: SceneGraph, instance: SceneNode): string[] {
-  const slot = graph.getChildren(instance.id).find((child) => slotPropertyId(child))
-  return slot ? graph.getChildren(slot.id).map((child) => child.name) : []
-}
-
-/** An instance of `component` whose own content replaced the slot's default. */
-function filled(graph: SceneGraph, page: SceneNode, component: SceneNode, propertyId: string) {
-  const instance = graph.createInstance(component.id, page.id)
-  if (!instance) throw new Error('No instance')
-  const slot = graph.getChildren(instance.id)[0]
-  for (const id of Array.from(slot.childIds)) graph.deleteNode(id)
-  graph.createNode('TEXT', slot.id, { name: 'Mine', text: 'Mine' })
-  graph.updateNode(instance.id, { componentPropertyAssignments: { [propertyId]: '' } })
-  return instance
-}
-
-describe('instance slot content', () => {
-  test('component sync keeps the content an instance owns', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const { small } = panel(graph, page)
-    const owned = filled(graph, page, small, 'small:content')
-    const untouched = graph.createInstance(small.id, page.id)
-    if (!untouched) throw new Error('No instance')
-
-    const defaultText = graph.getChildren(graph.getChildren(small.id)[0].id)[0]
-    graph.updateNode(defaultText.id, { name: 'Edited default' })
-    graph.syncInstances(small.id)
-
-    expect(slotChildren(graph, owned)).toEqual(['Mine'])
-    expect(slotChildren(graph, untouched)).toEqual(['Edited default'])
+describe('what an instance put in a slot', () => {
+  test('stays when its component changes, which other instances follow', () => {
+    const { s, content, fill, renameDefault } = panel()
+    const other = s.instance('Small')
+    fill()
+    renameDefault()
+    expect(content()).toEqual(['Mine'])
+    expect(s.inside(other.childIds[0])).toEqual(['Renamed'])
   })
 
-  test('a variant switch carries content to the slot of the same name', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const { small, large } = panel(graph, page)
-    const instance = filled(graph, page, small, 'small:content')
-
-    graph.swapInstanceComponent(instance.id, large.id)
-
-    expect(slotChildren(graph, instance)).toEqual(['Mine'])
-    expect(instance.componentPropertyAssignments).toEqual({ 'large:content': '' })
+  test('goes to the slot with the same name in another variant', () => {
+    const { s, instance, content, fill } = panel()
+    fill()
+    s.graph.swapInstanceComponent(instance.id, s.id('Large'))
+    expect(content()).toEqual(['Mine'])
+    expect(instance).toMatchObject(assigns({ 'Large:slot': '' }))
   })
 
-  test('content without a slot of the same name in the new component is dropped', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const { small, other } = panel(graph, page)
-    const instance = filled(graph, page, small, 'small:content')
-    const mine = slotChildren(graph, instance)
-
-    graph.swapInstanceComponent(instance.id, other.id)
-
-    expect(mine).toEqual(['Mine'])
-    expect(slotChildren(graph, instance)).toEqual(['Default'])
+  test('is deleted if the other variant has no such slot', () => {
+    const { s, instance, content, fill } = panel()
+    fill()
+    expect(content()).toEqual(['Mine'])
+    s.graph.swapInstanceComponent(instance.id, s.id('Other'))
+    expect(content()).toEqual(['Default'])
     expect(instance.componentPropertyAssignments).toEqual({})
-    expect([...graph.getAllNodes()].filter((node) => node.name === 'Mine')).toEqual([])
+    expect(() => s.layer('Mine')).toThrow()
   })
 })
 
-describe('slot scope', () => {
-  function setup() {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const { small } = panel(graph, page)
-    const instance = graph.createInstance(small.id, page.id)
-    if (!instance) throw new Error('No instance')
-    const [slot] = graph.getChildren(instance.id)
-    const componentSlot = graph.getChildren(small.id)[0]
-    return { graph, page, small, instance, slot, componentSlot }
-  }
-  const slotOf = (graph: SceneGraph, id: string) => {
-    const scope = slotScope(graph, id)
-    if (scope.kind !== 'slot') throw new Error(`Expected a slot, got ${scope.kind}`)
+describe('the slot that a layer is in', () => {
+  function slotAt({ s }: ReturnType<typeof panel>, id: string) {
+    const scope = slotScope(s.graph, id)
+    if (scope.kind !== 'slot') throw new Error(`The layer is ${scope.kind}`)
     return scope
   }
 
-  test('classifies pages, component slots, instance slots, and the rest of an instance', () => {
-    const { graph, page, instance, slot, componentSlot } = setup()
-    const nested = graph.createNode('FRAME', slot.id, { name: 'Group' })
-    expect(slotScope(graph, page.id).kind).toBe('free')
-    expect(slotScope(graph, componentSlot.id).kind).toBe('free')
-    expect(slotScope(graph, instance.id).kind).toBe('locked')
-    expect(slotOf(graph, slot.id).frame.id).toBe(slot.id)
-    expect(slotOf(graph, nested.id).frame.id).toBe(slot.id)
+  test('is that of an instance, whose other layers are locked', () => {
+    const made = panel()
+    const { s, instance, slot } = made
+    s.draw(slot.id, frame('Added'))
+    const kind = (id: string) => slotScope(s.graph, id).kind
+    expect([s.page, s.id('Content'), instance.id].map(kind)).toEqual(['free', 'free', 'locked'])
+    for (const id of [slot.id, s.within(slot, 'Added').id])
+      expect(slotAt(made, id).frame.id).toBe(slot.id)
   })
 
-  test('claiming keeps the content but stops it following the component', () => {
-    const { graph, small, instance, slot } = setup()
-    const [copied] = graph.getChildren(slot.id)
-    expect(copied.componentId).not.toBeNull()
+  test('can be claimed as it is, and no longer follows the component', () => {
+    const made = panel()
+    const { s, instance, slot, content, renameDefault } = made
+    const copy = s.within(slot, 'Default')
+    expect(copy.componentId).toBe(s.id('Default'))
 
-    claimSlotContent(graph, slotOf(graph, slot.id))
-
-    expect(ownsSlotContent(graph, slot)).toBe(true)
-    expect(graph.getChildren(slot.id).map((child) => child.name)).toEqual(['Default'])
-    expect(copied.componentId).toBeNull()
-    const defaultText = graph.getChildren(graph.getChildren(small.id)[0].id)[0]
-    graph.updateNode(defaultText.id, { name: 'Edited default' })
-    graph.syncInstances(small.id)
-    expect(graph.getChildren(slot.id).map((child) => child.name)).toEqual(['Default'])
-    expect(instance.componentPropertyAssignments).toEqual({ 'small:content': '' })
+    claimSlotContent(s.graph, slotAt(made, slot.id))
+    expect(ownsSlotContent(s.graph, slot)).toBe(true)
+    expect(copy.componentId).toBeNull()
+    expect(instance).toMatchObject(assigns({ 'Small:slot': '' }))
+    renameDefault()
+    expect(content()).toEqual(['Default'])
   })
 
-  test('reset brings back the component content, and clear empties an owned slot', () => {
-    const { graph, instance, slot } = setup()
-    clearSlotContent(graph, slotOf(graph, slot.id))
-    expect(graph.getChildren(slot.id)).toEqual([])
-    expect(ownsSlotContent(graph, slot)).toBe(true)
+  test('can be emptied, and then follow the component again', () => {
+    const made = panel()
+    const { s, instance, slot, content } = made
+    clearSlotContent(s.graph, slotAt(made, slot.id))
+    expect(content()).toEqual([])
+    expect(ownsSlotContent(s.graph, slot)).toBe(true)
 
-    resetSlotContent(graph, slotOf(graph, slot.id))
-    expect(graph.getChildren(slot.id).map((child) => child.name)).toEqual(['Default'])
+    resetSlotContent(s.graph, slotAt(made, slot.id))
+    expect(content()).toEqual(['Default'])
+    expect(s.within(slot, 'Default').componentId).toBe(s.id('Default'))
     expect(instance.componentPropertyAssignments).toEqual({})
-    expect(graph.getChildren(slot.id)[0].componentId).not.toBeNull()
   })
 })
