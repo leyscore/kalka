@@ -2,22 +2,19 @@ import { computed } from 'vue'
 
 import type { MaskType } from '@kalka/scene-graph'
 
-import { useEditor } from '#vue/editor/context'
 import { useSelectionState } from '#vue/editor/selection-state/use'
 
-/** Headless state and actions for the selected mask node. */
+/** How the selected mask hides the layers above it: by its transparency or its brightness. */
 export function useMask() {
-  const editor = useEditor()
-  const { selectedNode } = useSelectionState()
+  const { editor, selectedNode } = useSelectionState()
+  const mask = computed(() => (selectedNode.value?.isMask ? selectedNode.value : null))
 
-  const active = computed(() => selectedNode.value?.isMask === true)
-  const maskType = computed(() => selectedNode.value?.maskType ?? 'ALPHA')
-
-  function setMaskType(value: MaskType) {
-    const node = selectedNode.value
-    if (!node?.isMask || node.maskType === value) return
-    editor.updateNodeWithUndo(node.id, { maskType: value }, 'Change mask type')
+  return {
+    active: computed(() => mask.value !== null),
+    maskType: computed(() => selectedNode.value?.maskType ?? 'ALPHA'),
+    setMaskType: (maskType: MaskType) => {
+      if (mask.value && mask.value.maskType !== maskType)
+        editor.updateNodeWithUndo(mask.value.id, { maskType }, 'Change mask type')
+    }
   }
-
-  return { active, maskType, setMaskType }
 }

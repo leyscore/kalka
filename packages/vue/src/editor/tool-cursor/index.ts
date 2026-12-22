@@ -1,25 +1,15 @@
 import type { Tool } from '@kalka/core/editor'
 
-const TOOL_CURSORS: Record<Tool, string> = {
+/** The tools that do not draw; every other tool draws, with a crosshair. */
+const NON_DRAWING_CURSORS: Partial<Record<Tool, string>> = {
   SELECT: 'default',
-  FRAME: 'crosshair',
-  SECTION: 'crosshair',
-  RECTANGLE: 'crosshair',
-  ELLIPSE: 'crosshair',
-  LINE: 'crosshair',
-  ARROW: 'crosshair',
-  POLYGON: 'crosshair',
-  STAR: 'crosshair',
-  TEXT: 'text',
-  PEN: 'crosshair',
-  PENCIL: 'crosshair',
   SCALE: 'default',
   SHAPE_BUILDER: 'default',
-  VARIABLE_WIDTH: 'crosshair',
-  HAND: 'grab'
+  HAND: 'grab',
+  TEXT: 'text'
 }
 
+/** The CSS cursor of the canvas for a tool; `override` wins, for a handle under the pointer. */
 export function toolCursor(tool: Tool, override?: string | null): string {
-  if (override) return override
-  return TOOL_CURSORS[tool] ?? 'default'
+  return override || (NON_DRAWING_CURSORS[tool] ?? 'crosshair')
 }
