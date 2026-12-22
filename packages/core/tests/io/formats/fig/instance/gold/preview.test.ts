@@ -3,6 +3,8 @@ import { expect, setDefaultTimeout, test } from 'bun:test'
 import { bufferOf } from '#core-tests/helpers/fig/file'
 import { readFixtureArrayBuffer } from '#core-tests/helpers/fig/fixtures'
 import { GOLD_INPUT } from '#core-tests/helpers/fig/gold'
+import { named } from '#core-tests/io/formats/fig/roundtrip/reopen'
+import { compact } from 'es-toolkit/array'
 
 import { FigmaAPI } from '@kalka/core'
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
@@ -17,8 +19,6 @@ import {
   type InstanceOccurrence
 } from '@kalka/fig/instance-overrides'
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
-
-import { named } from '../../roundtrip/reopen'
 
 setDefaultTimeout(30_000)
 
@@ -145,7 +145,7 @@ test('the label of one badge can be written over, and its component changed afte
       .flatMap((child) => [...(child.name === name ? [child] : []), ...within(child, name)])
   const saved = within(named(reopened, 'Saved input', 'INSTANCE'), '_badge-and-tag')
   const savedTexts = saved.flatMap((tag) => within(tag, 'Placeholder').map(({ text }) => text))
-  expect(savedTexts.filter(Boolean)).toEqual(['Edited badge', 'Badge', 'Badge'])
+  expect(compact(savedTexts)).toEqual(['Edited badge', 'Badge', 'Badge'])
   for (const tag of saved)
     for (const icon of ICONS_HIDDEN)
       expect(within(tag, icon).map(({ visible }) => visible)).toEqual([false])
