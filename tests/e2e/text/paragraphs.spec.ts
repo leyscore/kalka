@@ -44,8 +44,9 @@ test('line height and letter spacing take a percentage, and keep it with the fon
 })
 
 test('paragraph spacing and the list buttons set the text apart as HTML paragraphs and lists', async () => {
-  await desk.setNumber('Paragraph spacing', '12')
-  await desk.typography
+  const details = await desk.details()
+  await desk.setNumber('Paragraph spacing', '12', details)
+  await details
     .getByRole('group', { name: 'List' })
     .getByRole('button', { name: 'Numbered list' })
     .click()
@@ -53,7 +54,7 @@ test('paragraph spacing and the list buttons set the text apart as HTML paragrap
   expect((await layer()).paragraphSpacing).toBe(12)
   await expect(artboard().locator('ol > li')).toHaveCount(3)
 
-  await editor.press('Mod+z')
+  await editor.press('Escape', 'Mod+z')
   await expect.poll(lineKinds).toEqual([])
 })
 
@@ -73,7 +74,8 @@ test('typing "- " starts a bulleted item, and Enter on an empty item leaves the 
 })
 
 test('list spacing sets the items of a list apart, and undoes in one step', async () => {
-  await desk.typography
+  const details = await desk.details()
+  await details
     .getByRole('group', { name: 'List' })
     .getByRole('button', { name: 'Bulleted list' })
     .click()
@@ -82,13 +84,13 @@ test('list spacing sets the items of a list apart, and undoes in one step', asyn
   await editor.canvas.waitForRender()
   const { height } = await layer()
 
-  await desk.setNumber('List spacing', '8')
+  await desk.setNumber('List spacing', '8', details)
   await expect.poll(async () => (await layer()).listSpacing).toBe(8)
   await expect(items.first()).toHaveCSS('margin-bottom', '8px')
   await expect(items.last()).toHaveCSS('margin-bottom', '0px')
   // The text hugs its height, so the two gaps between its three items grow it.
   await expect.poll(async () => (await layer()).height).toBeCloseTo(height + 16, 0)
 
-  await editor.press('Mod+z')
+  await editor.press('Escape', 'Mod+z')
   await expect.poll(async () => (await layer()).listSpacing).toBe(0)
 })

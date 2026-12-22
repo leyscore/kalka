@@ -1,43 +1,36 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { createFigDocumentSession } from '@kalka/fig'
-import { SceneGraph } from '@kalka/scene-graph'
+import { draw, PagedFile } from '#core-tests/helpers/fig/file'
+import { add } from '#core-tests/helpers/sketch'
 
-for (const mutation of ['delete', 'reorder', 'add'] as const) {
-  test(`later loads preserve live ${mutation} of component children`, async () => {
-    await initCodec()
-    const source = new SceneGraph()
-    const first = source.getPages()[0]
-    const second = source.addPage('Second')
-    const component = source.createNode('COMPONENT', first.id)
-    source.createNode('RECTANGLE', component.id, { name: 'A' })
-    source.createNode('RECTANGLE', component.id, { name: 'B' })
-    source.createInstance(component.id, second.id)
-    const bytes = await exportFigFile(source)
-    const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
-    session.loadPage(session.pages[0].id)
-    const live = [...session.graph.getAllNodes()].find((node) => node.type === 'COMPONENT')
-    if (!live) throw new Error('Missing component')
-    if (mutation === 'delete') session.graph.deleteNode(live.childIds[0])
-    else if (mutation === 'reorder') session.graph.insertChildAt(live.childIds[1], live.id, 0)
-    else session.graph.createNode('ELLIPSE', live.id, { name: 'C' })
-    const before = structuredClone([...session.graph.nodeEntries()])
-    session.loadPage(session.pages[1].id)
-    expect(session.loadedPageIds.has(session.pages[1].id)).toBe(true)
-    const after = session.graph.getNode(live.id)
-    if (mutation === 'delete') expect(after?.childIds).toHaveLength(1)
-    else if (mutation === 'add') {
-      expect(after?.childIds).toHaveLength(3)
-      const placed = [...session.graph.getAllNodes()].find(
-        (node) => node.type === 'INSTANCE' && node.parentId === session.graph.getPages()[1].id
-      )
-      expect(placed && session.graph.getChildren(placed.id).map((node) => node.name)).toEqual([
-        'A',
-        'B',
-        'C'
-      ])
-    } else expect(after?.childIds).toEqual(before.find(([id]) => id === live.id)?.[1].childIds)
-  })
-}
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+
+type Edit = (graph: SceneGraph, component: SceneNode) => void
+
+const edits: [what: string, edit: Edit, component: string[]][] = [
+  ['removed', (graph, { childIds }) => graph.deleteNode(childIds[0]), ['B']],
+  ['moved', (graph, { id, childIds }) => graph.insertChildAt(childIds[1], id, 0), ['B', 'A']],
+  ['added', (graph, component) => void add(graph, 'ELLIPSE', 'C', {}, component), ['A', 'B', 'C']]
+]
+
+test.each(edits)(
+  'a layer %s in a component stays so when a page is read later',
+  async (what, edit, layers) => {
+    const file = new PagedFile(
+      await draw((graph) => {
+        const component = add(graph, 'COMPONENT', 'Component')
+        for (const name of ['A', 'B']) add(graph, 'RECTANGLE', name, {}, component)
+        graph.createInstance(component.id, graph.addPage('Second').id)
+      })
+    )
+    const namesIn = ({ id }: SceneNode) => file.graph.getChildren(id).map(({ name }) => name)
+    const [component] = file.load(0)
+    edit(file.graph, component)
+    expect(namesIn(component)).toEqual(layers)
+
+    const [placed] = file.load(1)
+    expect(file.session.loadedPageIds.has(file.session.pages[1].id)).toBe(true)
+    expect(file.all('COMPONENT').map(namesIn)).toEqual([layers])
+    if (what === 'added') expect(namesIn(placed)).toEqual(layers)
+  }
+)

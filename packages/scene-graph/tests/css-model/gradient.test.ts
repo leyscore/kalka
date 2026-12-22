@@ -39,7 +39,9 @@ describe('CSS linear gradients as fills', () => {
     expect(down.x).toBeCloseTo(0.5)
     expect(down.y).toBeCloseTo(0)
     const toLeft = linearGradientFill(`linear-gradient(to left, ${PURPLE}, ${PINK})`, 100, 100)
-    expect(gradientPoint(toLeft?.gradientTransform ?? IDENTITY_GRADIENT_TRANSFORM, { x: 0, y: 0.5 }).x).toBeCloseTo(1)
+    expect(
+      gradientPoint(toLeft?.gradientTransform ?? IDENTITY_GRADIENT_TRANSFORM, { x: 0, y: 0.5 }).x
+    ).toBeCloseTo(1)
   })
 
   test('the export writes an imported gradient back as it was', () => {
@@ -86,7 +88,11 @@ describe("gradients in Figma's transform convention as CSS", () => {
 
   test('an asymmetric linear gradient keeps its stops where Figma draws them', () => {
     // From a quarter to three quarters of the width: x' = 2x - 0.5.
-    const fill = figmaGradient('GRADIENT_LINEAR', { ...IDENTITY_GRADIENT_TRANSFORM, m00: 2, m02: -0.5 })
+    const fill = figmaGradient('GRADIENT_LINEAR', {
+      ...IDENTITY_GRADIENT_TRANSFORM,
+      m00: 2,
+      m02: -0.5
+    })
     expect(fillLayerToCSS(fill, 200, 100)).toBe('linear-gradient(90deg, #FF0000 25%, #0000FF 75%)')
   })
 
@@ -114,12 +120,12 @@ describe("gradients in Figma's transform convention as CSS", () => {
   })
 
   test('an angular gradient starts along its x axis', () => {
-    expect(fillLayerToCSS(figmaGradient('GRADIENT_ANGULAR', IDENTITY_GRADIENT_TRANSFORM), 200, 100)).toBe(
-      'conic-gradient(from 90deg at 50% 50%, #FF0000 0%, #0000FF 100%)'
-    )
-    expect(fillLayerToCSS(figmaGradient('GRADIENT_ANGULAR', DEFAULT_GRADIENT_TRANSFORM), 200, 100)).toBe(
-      'conic-gradient(from 180deg at 50% 50%, #FF0000 0%, #0000FF 100%)'
-    )
+    expect(
+      fillLayerToCSS(figmaGradient('GRADIENT_ANGULAR', IDENTITY_GRADIENT_TRANSFORM), 200, 100)
+    ).toBe('conic-gradient(from 90deg at 50% 50%, #FF0000 0%, #0000FF 100%)')
+    expect(
+      fillLayerToCSS(figmaGradient('GRADIENT_ANGULAR', DEFAULT_GRADIENT_TRANSFORM), 200, 100)
+    ).toBe('conic-gradient(from 180deg at 50% 50%, #FF0000 0%, #0000FF 100%)')
   })
 
   test('a Figma gradient read back from its CSS keeps its direction', () => {

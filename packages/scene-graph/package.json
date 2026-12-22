@@ -16,6 +16,10 @@
   "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "imports": {
+    "#scene-graph/*": "./src/*.ts",
+    "#scene-graph-tests/*": "./tests/*.ts"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

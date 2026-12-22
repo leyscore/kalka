@@ -2,523 +2,249 @@ import { describe, expect, test } from 'bun:test'
 
 import { sceneNodeAttributes, sceneNodeToJSX, selectionToJSX } from '#design-jsx/index'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import { SceneGraph, type Effect, type GridTrack, type SceneNode } from '@kalka/scene-graph'
 
-function makeGraph() {
-  const graph = new SceneGraph()
-  graph.createNode('CANVAS', graph.rootId, { name: 'Page 1' })
-  return graph
-}
+import { BLACK, draw, jsxOf, paint } from './helpers/jsx'
 
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
+const RED = { r: 1, g: 0, b: 0, a: 1 }
+const box = (name: string, width: number, height: number, more: Partial<SceneNode> = {}) => ({
+  name,
+  width,
+  height,
+  ...more
+})
+const effect = (type: Effect['type'], radius: number, y = 0, alpha = 0): Effect => ({
+  type,
+  radius,
+  color: { ...BLACK, a: alpha },
+  offset: { x: 0, y },
+  spread: 0,
+  visible: true
+})
+const padding = (vertical: number, horizontal: number) => ({
+  paddingTop: vertical,
+  paddingBottom: vertical,
+  paddingLeft: horizontal,
+  paddingRight: horizontal
+})
 
-describe('sceneNodeToJSX', () => {
-  test('basic rectangle', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Box',
-      width: 100,
-      height: 50
-    })
-    const jsx = sceneNodeToJSX(node.id, graph)
-    expect(jsx).toBe('<Rectangle name="Box" w={100} h={50} />')
+describe('a shape', () => {
+  test.each<[string, Partial<SceneNode>, string]>([
+    [
+      'only its name and size, not what is by default',
+      { opacity: 1, rotation: 0, cornerRadius: 0 },
+      ''
+    ],
+    ['its color', { fills: [paint({ r: 1, g: 1, b: 1, a: 1 })] }, 'bg="#FFFFFF"'],
+    ['its radius', { cornerRadius: 16 }, 'rounded={16}'],
+    [
+      'the radius of each round corner when they differ',
+      {
+        cornerRadius: 20,
+        independentCorners: true,
+        topLeftRadius: 20,
+        bottomLeftRadius: 20,
+        topRightRadius: 0,
+        bottomRightRadius: 0
+      },
+      'roundedTL={20} roundedBL={20}'
+    ],
+    ['its opacity and rotation', { opacity: 0.5, rotation: 45 }, 'opacity={0.5} rotate={45}'],
+    [
+      'its stroke',
+      { strokes: [{ ...paint(RED), type: 'SOLID', weight: 2, align: 'INSIDE' }] },
+      'stroke="#FF0000" strokeWidth={2}'
+    ],
+    [
+      'a shadow and a blur in short',
+      { effects: [effect('DROP_SHADOW', 8, 4, 0.2), effect('LAYER_BLUR', 4)] },
+      'shadow="0 4 8 #00000033" blur={4}'
+    ],
+    [
+      'the blur of what is behind it for what it is',
+      { effects: [effect('BACKGROUND_BLUR', 12)] },
+      'effects={[backgroundBlur(12)]}'
+    ],
+    [
+      'two shadows in one attribute',
+      { effects: [effect('DROP_SHADOW', 4, 2, 0.2), effect('DROP_SHADOW', 16, 8, 0.2)] },
+      `effects={[
+  dropShadow({ x: 0, y: 2, radius: 4, color: "#00000033" }),
+  dropShadow({ x: 0, y: 8, radius: 16, color: "#00000033" })
+]}`
+    ]
+  ])('is written with %s', (_, fields, attributes) => {
+    const written = ['<Rectangle name="Card" w={320} h={200}', attributes, '/>']
+    expect(jsxOf('RECTANGLE', box('Card', 320, 200, fields))).toBe(
+      written.filter((part) => part !== '').join(' ')
+    )
+  })
+})
+
+describe('a text', () => {
+  test('is written with its style around its words', () => {
+    const style = { fontSize: 18, fontWeight: 700, fills: [paint(BLACK)] }
+    const jsx = jsxOf('TEXT', { name: 'Title', text: 'Hello World', ...style })
+
+    expect(jsx).toMatch(/^<Text name="Title" [^>]*>Hello World<\/Text>$/)
+    for (const attribute of ['size={18}', 'weight="bold"', 'color="#000000"'])
+      expect(jsx).toContain(` ${attribute}`)
   })
 
-  test('rectangle with fill and rounded corners', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Card',
-      width: 320,
-      height: 200,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }],
-      cornerRadius: 16
-    })
-    const jsx = sceneNodeToJSX(node.id, graph)
-    expect(jsx).toContain('w={320}')
-    expect(jsx).toContain('h={200}')
-    expect(jsx).toContain('bg="#FFFFFF"')
-    expect(jsx).toContain('rounded={16}')
-    expect(jsx).toContain('<Rectangle')
-    expect(jsx).toContain('/>')
+  test('closes itself when it is empty', () => {
+    expect(jsxOf('TEXT', { name: 'Empty', text: '' })).toMatch(/^<Text name="Empty"[^>]* \/>$/)
   })
 
-  test('text node', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
-      name: 'Title',
-      width: 200,
-      height: 24,
-      text: 'Hello World',
-      fontSize: 18,
-      fontWeight: 700,
-      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
-    })
-    const jsx = sceneNodeToJSX(node.id, graph)
-    expect(jsx).toContain('<Text')
-    expect(jsx).toContain('size={18}')
-    expect(jsx).toContain('weight="bold"')
-    expect(jsx).toContain('color="#000000"')
-    expect(jsx).toContain('>Hello World</Text>')
+  test('says that it is read from the right', () => {
+    expect(jsxOf('TEXT', { text: 'مرحبا', textDirection: 'RTL' })).toContain(' dir="rtl"')
   })
+})
 
-  test('rtl text node', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
-      name: 'Arabic Title',
-      width: 200,
-      height: 24,
-      text: 'مرحبا',
-      textDirection: 'RTL'
-    })
-    const jsx = sceneNodeToJSX(node.id, graph)
-    expect(jsx).toContain('dir="rtl"')
-  })
+describe('a row or a column', () => {
+  const FIXED = { primaryAxisSizing: 'FIXED', counterAxisSizing: 'FIXED' } as const
 
-  test('frame with auto-layout', () => {
-    const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      name: 'Row',
-      width: 400,
-      height: 100,
+  test('is written with its gap, its padding and the size it does not get from its content', () => {
+    const jsx = jsxOf('FRAME', {
+      ...box('Row', 400, 100, padding(12, 12)),
       layoutMode: 'HORIZONTAL',
       itemSpacing: 16,
-      paddingTop: 12,
-      paddingRight: 12,
-      paddingBottom: 12,
-      paddingLeft: 12,
       primaryAxisSizing: 'FIXED',
       counterAxisSizing: 'HUG'
     })
-    const jsx = sceneNodeToJSX(frame.id, graph)
-    expect(jsx).toContain('flex="row"')
-    expect(jsx).toContain('gap={16}')
-    expect(jsx).toContain('p={12}')
-    expect(jsx).toContain('w={400}')
+    expect(jsx).toBe('<Frame name="Row" flex="row" w={400} gap={16} p={12} />')
   })
 
-  test('frame with rtl auto-layout', () => {
-    const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      name: 'Row RTL',
-      width: 400,
-      height: 100,
-      layoutMode: 'HORIZONTAL',
-      layoutDirection: 'RTL'
+  test('is written with one padding for each axis when the two sides are equal', () => {
+    const jsx = jsxOf('FRAME', {
+      ...box('Box', 100, 100, padding(8, 16)),
+      ...FIXED,
+      layoutMode: 'HORIZONTAL'
     })
-    const jsx = sceneNodeToJSX(frame.id, graph)
-    expect(jsx).toContain('dir="rtl"')
+    expect(jsx).toBe('<Frame name="Box" flex="row" w={100} h={100} py={8} px={16} />')
   })
 
-  test('a frame set left to right says so, for the right-to-left frame around it', () => {
-    const graph = makeGraph()
+  test('has its layers inside, the hidden ones too', () => {
+    const jsx = jsxOf(
+      'FRAME',
+      { ...box('Card', 320, 200), ...FIXED, layoutMode: 'VERTICAL', itemSpacing: 8 },
+      ['RECTANGLE', box('Image', 320, 120)],
+      ['RECTANGLE', box('Badge', 50, 20, { visible: false })],
+      ['FRAME', box('Footer', 320, 40), ['TEXT', { name: 'Label', text: 'Card title' }]]
+    )
+    const [open, image, badge, footer, label, ...close] = jsx.split('\n')
+
+    expect(open).toBe('<Frame name="Card" flex="col" h={200} w={320} gap={8}>')
+    expect(image).toBe('  <Rectangle name="Image" w={320} h={120} />')
+    expect(badge).toBe('  <Rectangle name="Badge" w={50} h={20} visible={false} />')
+    expect(footer).toBe('  <Frame name="Footer" w={320} h={40}>')
+    expect(label).toMatch(/^ {4}<Text name="Label".*>Card title<\/Text>$/)
+    expect(close).toEqual(['  </Frame>', '</Frame>'])
+  })
+
+  test('says its direction where it is not the one around it', () => {
     const row = { layoutMode: 'HORIZONTAL', width: 400, height: 100 } as const
-    const outer = graph.createNode('FRAME', pageId(graph), { ...row, layoutDirection: 'RTL' })
-    graph.createNode('FRAME', outer.id, { ...row, layoutDirection: 'LTR' })
-    graph.createNode('FRAME', outer.id, row)
-    const directions = [...sceneNodeToJSX(outer.id, graph).matchAll(/dir="(\w+)"/g)]
-    expect(directions.map(([, direction]) => direction)).toEqual(['rtl', 'ltr'])
-  })
-
-  test('frame with children', () => {
-    const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      name: 'Card',
-      width: 320,
-      height: 200,
-      layoutMode: 'VERTICAL',
-      itemSpacing: 8,
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'FIXED'
-    })
-    graph.createNode('RECTANGLE', frame.id, {
-      name: 'Image',
-      width: 320,
-      height: 120
-    })
-    graph.createNode('TEXT', frame.id, {
-      name: 'Title',
-      width: 200,
-      height: 20,
-      text: 'Card Title',
-      fontSize: 16,
-      fontWeight: 700,
-      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
-    })
-
-    const jsx = sceneNodeToJSX(frame.id, graph)
-    expect(jsx).toContain('<Frame')
-    expect(jsx).toContain('flex="col"')
-    expect(jsx).toContain('gap={8}')
-    expect(jsx).toContain('  <Rectangle')
-    expect(jsx).toContain('  <Text')
-    expect(jsx).toContain('>Card Title</Text>')
-    expect(jsx).toContain('</Frame>')
-  })
-
-  test('asymmetric padding', () => {
-    const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      name: 'Box',
-      width: 100,
-      height: 100,
-      layoutMode: 'HORIZONTAL',
-      paddingTop: 8,
-      paddingRight: 16,
-      paddingBottom: 8,
-      paddingLeft: 16,
-      primaryAxisSizing: 'FIXED',
-      counterAxisSizing: 'FIXED'
-    })
-    const jsx = sceneNodeToJSX(frame.id, graph)
-    expect(jsx).toContain('py={8}')
-    expect(jsx).toContain('px={16}')
-    expect(jsx).not.toContain('pt=')
-    expect(jsx).not.toContain('pb=')
-  })
-
-  test('independent corners', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Pill',
-      width: 100,
-      height: 40,
-      cornerRadius: 20,
-      independentCorners: true,
-      topLeftRadius: 20,
-      topRightRadius: 0,
-      bottomRightRadius: 0,
-      bottomLeftRadius: 20
-    })
-    const jsx = sceneNodeToJSX(node.id, graph)
-    expect(jsx).toContain('roundedTL={20}')
-    expect(jsx).toContain('roundedBL={20}')
-    expect(jsx).not.toContain('roundedTR=')
-    expect(jsx).not.toContain('roundedBR=')
-  })
-
-  test('opacity and rotation', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      width: 50,
-      height: 50,
-      opacity: 0.5,
-      rotation: 45
-    })
-    const jsx = sceneNodeToJSX(node.id, graph)
-    expect(jsx).toContain('opacity={0.5}')
-    expect(jsx).toContain('rotate={45}')
-  })
-
-  test('stroke', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      width: 100,
-      height: 100,
-      strokes: [
-        {
-          type: 'SOLID',
-          color: { r: 1, g: 0, b: 0, a: 1 },
-          weight: 2,
-          opacity: 1,
-          visible: true,
-          align: 'INSIDE' as const
-        }
-      ]
-    })
-    const jsx = sceneNodeToJSX(node.id, graph)
-    expect(jsx).toContain('stroke="#FF0000"')
-    expect(jsx).toContain('strokeWidth={2}')
-  })
-
-  test('hidden children are kept and marked hidden', () => {
-    const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      name: 'Parent',
-      width: 100,
-      height: 100
-    })
-    graph.createNode('RECTANGLE', frame.id, {
-      name: 'Visible',
-      width: 50,
-      height: 50
-    })
-    graph.createNode('RECTANGLE', frame.id, {
-      name: 'Hidden',
-      width: 50,
-      height: 50,
-      visible: false
-    })
-    expect(sceneNodeToJSX(frame.id, graph)).toBe(
-      [
-        '<Frame name="Parent" w={100} h={100}>',
-        '  <Rectangle name="Visible" w={50} h={50} />',
-        '  <Rectangle name="Hidden" w={50} h={50} visible={false} />',
-        '</Frame>'
-      ].join('\n')
+    const jsx = jsxOf(
+      'FRAME',
+      { ...row, layoutDirection: 'RTL' },
+      ['FRAME', { ...row, layoutDirection: 'LTR' }],
+      ['FRAME', row]
     )
+    expect(jsx.split('\n').map((line) => /dir="(\w+)"/.exec(line)?.[1])).toEqual([
+      'rtl',
+      'ltr',
+      undefined,
+      undefined
+    ])
+  })
+})
+
+describe('a grid', () => {
+  const share: GridTrack = { sizing: 'FR', value: 1 }
+  const grid = (columns: GridTrack[], rows: GridTrack[]) => ({
+    ...box('Grid', 400, 300),
+    layoutMode: 'GRID' as const,
+    gridTemplateColumns: columns,
+    gridTemplateRows: rows
   })
 
-  test('empty text node renders self-closing', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
-      name: 'Empty',
-      width: 100,
-      height: 20,
-      text: ''
-    })
-    const jsx = sceneNodeToJSX(node.id, graph)
-    expect(jsx).toContain('/>')
-    expect(jsx).not.toContain('</Text>')
-  })
-
-  test('omits default values', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      width: 100,
-      height: 100,
-      opacity: 1,
-      rotation: 0,
-      cornerRadius: 0
-    })
-    const jsx = sceneNodeToJSX(node.id, graph)
-    expect(jsx).not.toContain('opacity')
-    expect(jsx).not.toContain('rotate')
-    expect(jsx).not.toContain('rounded')
-  })
-
-  test('effects: shadow and blur', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      width: 100,
-      height: 100,
-      effects: [
-        {
-          type: 'DROP_SHADOW',
-          color: { r: 0, g: 0, b: 0, a: 0.25 },
-          offset: { x: 0, y: 4 },
-          radius: 8,
-          spread: 0,
-          visible: true
-        },
-        {
-          type: 'LAYER_BLUR',
-          color: { r: 0, g: 0, b: 0, a: 0 },
-          offset: { x: 0, y: 0 },
-          radius: 4,
-          spread: 0,
-          visible: true
-        }
-      ]
-    })
-    const jsx = sceneNodeToJSX(node.id, graph)
-    expect(jsx).toContain('shadow="0 4 8')
-    expect(jsx).toContain('blur={4}')
-  })
-
-  test('effects: two shadows become one effects prop, not duplicate attributes', () => {
-    const graph = makeGraph()
-    const shadow = {
-      type: 'DROP_SHADOW' as const,
-      color: { r: 0, g: 0, b: 0, a: 0.2 },
-      offset: { x: 0, y: 2 },
-      radius: 4,
-      spread: 0,
-      visible: true
-    }
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Card',
-      width: 10,
-      height: 10,
-      effects: [shadow, { ...shadow, offset: { x: 0, y: 8 }, radius: 16 }]
-    })
-    expect(sceneNodeToJSX(node.id, graph)).toBe(
-      [
-        '<Rectangle name="Card" w={10} h={10} effects={[',
-        '  dropShadow({ x: 0, y: 2, radius: 4, color: "#00000033" }),',
-        '  dropShadow({ x: 0, y: 8, radius: 16, color: "#00000033" })',
-        ']} />'
-      ].join('\n')
-    )
-  })
-
-  test('effects: a background blur is not exported as a layer blur', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Glass',
-      width: 10,
-      height: 10,
-      effects: [
-        {
-          type: 'BACKGROUND_BLUR',
-          color: { r: 0, g: 0, b: 0, a: 0 },
-          offset: { x: 0, y: 0 },
-          radius: 12,
-          spread: 0,
-          visible: true
-        }
-      ]
-    })
-    expect(sceneNodeToJSX(node.id, graph)).toBe(
-      '<Rectangle name="Glass" w={10} h={10} effects={[backgroundBlur(12)]} />'
-    )
-  })
-
-  test('grid layout frame', () => {
-    const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      name: 'Grid',
-      width: 400,
-      height: 300,
-      layoutMode: 'GRID',
-      gridTemplateColumns: [
-        { sizing: 'FR', value: 1 },
-        { sizing: 'FR', value: 1 },
-        { sizing: 'FR', value: 1 }
-      ],
-      gridTemplateRows: [
-        { sizing: 'FR', value: 1 },
-        { sizing: 'FR', value: 1 }
-      ],
+  test('is written with its tracks and the gaps between them', () => {
+    const jsx = jsxOf('FRAME', {
+      ...grid([share, share, share], [share, share]),
+      ...padding(12, 12),
       gridColumnGap: 16,
-      gridRowGap: 8,
-      paddingTop: 12,
-      paddingRight: 12,
-      paddingBottom: 12,
-      paddingLeft: 12
+      gridRowGap: 8
     })
-    const jsx = sceneNodeToJSX(frame.id, graph)
-    expect(jsx).toContain('grid')
-    expect(jsx).toContain('columns="1fr 1fr 1fr"')
-    expect(jsx).toContain('rows="1fr 1fr"')
-    expect(jsx).toContain('columnGap={16}')
-    expect(jsx).toContain('rowGap={8}')
-    expect(jsx).toContain('p={12}')
-    expect(jsx).toContain('w={400}')
-    expect(jsx).not.toContain('flex')
-  })
-
-  test('grid with mixed track sizes', () => {
-    const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      width: 600,
-      height: 400,
-      layoutMode: 'GRID',
-      gridTemplateColumns: [
-        { sizing: 'FIXED', value: 200 },
-        { sizing: 'FR', value: 1 },
-        { sizing: 'AUTO', value: 0 }
-      ],
-      gridTemplateRows: [],
-      gridColumnGap: 0,
-      gridRowGap: 0
-    })
-    const jsx = sceneNodeToJSX(frame.id, graph)
-    expect(jsx).toContain('columns="200px 1fr auto"')
-    expect(jsx).not.toContain('rows=')
-    expect(jsx).not.toContain('columnGap')
-  })
-
-  test('child grid position', () => {
-    const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      width: 400,
-      height: 300,
-      layoutMode: 'GRID',
-      gridTemplateColumns: [
-        { sizing: 'FR', value: 1 },
-        { sizing: 'FR', value: 1 }
-      ],
-      gridTemplateRows: [
-        { sizing: 'FR', value: 1 },
-        { sizing: 'FR', value: 1 }
-      ],
-      gridColumnGap: 0,
-      gridRowGap: 0
-    })
-    const child = graph.createNode('RECTANGLE', frame.id, {
-      name: 'Span',
-      width: 100,
-      height: 50,
-      gridPosition: { column: 1, row: 2, columnSpan: 2, rowSpan: 1 }
-    })
-    const jsx = sceneNodeToJSX(child.id, graph)
-    expect(jsx).toContain('colStart={1}')
-    expect(jsx).toContain('rowStart={2}')
-    expect(jsx).toContain('colSpan={2}')
-    expect(jsx).not.toContain('rowSpan')
-  })
-})
-
-describe('sceneNodeAttributes', () => {
-  test('prints each attribute as sceneNodeToJSX does, on one line', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Box',
-      width: 100,
-      height: 50,
-      strokes: [
-        {
-          type: 'SOLID',
-          color: { r: 1, g: 0, b: 0, a: 1 },
-          weight: 2,
-          opacity: 1,
-          visible: true,
-          align: 'OUTSIDE'
-        },
-        {
-          type: 'SOLID',
-          color: { r: 0, g: 0, b: 1, a: 1 },
-          weight: 1,
-          opacity: 1,
-          visible: false,
-          align: 'INSIDE'
-        }
-      ]
-    })
-    const attributes = sceneNodeAttributes(node.id, graph) ?? []
-    expect(attributes.map((attribute) => attribute.name)).toEqual(['name', 'w', 'h', 'strokes'])
-    expect(attributes.every((attribute) => !attribute.source.includes('\n'))).toBe(true)
-    expect(sceneNodeToJSX(node.id, graph)).toStartWith(
-      `<Rectangle ${attributes
-        .slice(0, 3)
-        .map((attribute) => attribute.source)
-        .join(' ')}`
+    expect(jsx).toBe(
+      '<Frame name="Grid" grid columns="1fr 1fr 1fr" rows="1fr 1fr" w={400} h={300} columnGap={16} rowGap={8} p={12} />'
     )
   })
 
-  test("writes a text node's content as a text attribute", () => {
-    const graph = makeGraph()
-    const node = graph.createNode('TEXT', pageId(graph), { name: 'Note', text: 'Two\nlines' })
-    expect(sceneNodeAttributes(node.id, graph)?.at(-1)).toEqual({
-      name: 'text',
-      source: 'text={"Two\\nlines"}'
-    })
+  test('is written with tracks of every kind, and without rows or gaps it does not have', () => {
+    const tracks: GridTrack[] = [
+      { sizing: 'FIXED', value: 200 },
+      share,
+      { sizing: 'AUTO', value: 0 }
+    ]
+    expect(jsxOf('FRAME', { ...grid(tracks, []), gridColumnGap: 0, gridRowGap: 0 })).toBe(
+      '<Frame name="Grid" grid columns="200px 1fr auto" w={400} />'
+    )
   })
 
-  test('is null for a node the export skips', () => {
-    const graph = makeGraph()
-    expect(sceneNodeAttributes(pageId(graph), graph)).toBeNull()
+  test('has layers that say which cells they take', () => {
+    const cells = { column: 1, row: 2, columnSpan: 2, rowSpan: 1 }
+    const jsx = jsxOf('FRAME', grid([share, share], [share, share]), [
+      'RECTANGLE',
+      box('Wide', 100, 50, { gridPosition: cells })
+    ])
+    expect(jsx.split('\n')[1]).toBe(
+      '  <Rectangle name="Wide" w={100} h={50} colStart={1} rowStart={2} colSpan={2} />'
+    )
   })
 })
 
-describe('selectionToJSX', () => {
-  test('multiple nodes separated by blank lines', () => {
-    const graph = makeGraph()
-    const a = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'A',
-      width: 10,
-      height: 10
+test('the layers of a selection are written one after the other, a line apart', () => {
+  const graph = new SceneGraph()
+  const layers = [
+    draw(graph, ['RECTANGLE', box('A', 10, 10)]),
+    draw(graph, ['ELLIPSE', box('B', 20, 20)])
+  ]
+  expect(
+    selectionToJSX(
+      layers.map(({ id }) => id),
+      graph
+    )
+  ).toBe('<Rectangle name="A" w={10} h={10} />\n\n<Ellipse name="B" w={20} h={20} />')
+})
+
+describe('the attributes of a layer, one by one', () => {
+  test('are those of its JSX, each on one line', () => {
+    const graph = new SceneGraph()
+    const stroke = { ...paint(RED), type: 'SOLID', weight: 2, align: 'OUTSIDE' } as const
+    const strokes = [stroke, { ...stroke, visible: false }]
+    const { id } = draw(graph, ['RECTANGLE', box('Box', 100, 50, { strokes })])
+    const attributes = sceneNodeAttributes(id, graph) ?? []
+    const [name, w, h, written] = attributes.map(({ source }) => source)
+
+    expect(attributes.map((attribute) => attribute.name)).toEqual(['name', 'w', 'h', 'strokes'])
+    const jsx = sceneNodeToJSX(id, graph)
+    expect(jsx).toStartWith(`<Rectangle ${name} ${w} ${h} strokes={[\n`)
+    expect(written).not.toContain('\n')
+    expect(written.replaceAll(/\s/g, '')).toBe(
+      jsx.slice(jsx.indexOf('strokes='), -' />'.length).replaceAll(/\s/g, '')
+    )
+  })
+
+  test('include the words of a text', () => {
+    const graph = new SceneGraph()
+    const { id } = draw(graph, ['TEXT', { name: 'Note', text: 'Two\nlines' }])
+    expect(sceneNodeAttributes(id, graph)?.at(-1)).toEqual({
+      name: 'text',
+      source: String.raw`text={"Two\nlines"}`
     })
-    const b = graph.createNode('ELLIPSE', pageId(graph), {
-      name: 'B',
-      width: 20,
-      height: 20
-    })
-    const jsx = selectionToJSX([a.id, b.id], graph)
-    expect(jsx).toContain('<Rectangle')
-    expect(jsx).toContain('<Ellipse')
-    expect(jsx).toContain('\n\n')
+  })
+
+  test('are none for what has no JSX, such as a page', () => {
+    const graph = new SceneGraph()
+    expect(sceneNodeAttributes(graph.getPages()[0].id, graph)).toBeNull()
   })
 })

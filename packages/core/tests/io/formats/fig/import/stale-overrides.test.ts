@@ -1,72 +1,68 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
+import { bufferOf } from '#core-tests/helpers/fig/file'
 import { readFixtureArrayBuffer } from '#core-tests/helpers/fig/fixtures'
 import { HEAVY_TEST_TIMEOUT_MS, runsHeavyTests } from '#core-tests/helpers/test-utils'
 
-import { exportFigFile, initCodec, parseFigFile } from '@kalka/core'
+import { exportFigFile, parseFigFile } from '@kalka/core/io'
 import { parseFigBuffer } from '@kalka/fig'
 
 import { readerDiagnostics, registerReaderSession } from '#core/kiwi/fig/session/document-state'
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
-// Each full material3.fig graph takes gigabytes, and the collector does not run on its own
-// between steps, so release them explicitly.
-afterEach(() => {
-  Bun.gc(true)
-})
+const readKit = () => readFixtureArrayBuffer('material3.fig')
 
-// material3.fig retains overrides on 58114:20598 that address 57994:10133, a node the
-// archive no longer contains. Figma keeps such records; opening the file must not.
-test.if(runsHeavyTests)(
-  'opening a file skips overrides against deleted nodes and reports them',
-  () => {
-    const reader = openReaderSession(readFixtureArrayBuffer('material3.fig'), 'all')
-    const stale = reader.diagnostics.filter(
-      (entry) =>
+// The document takes gigabytes, and is not let go of in time by itself. For the same reason each
+// step below is a function of its own, that gives back no more than the next one needs.
+const letGo = () => Bun.gc(true)
+afterEach(letGo)
+
+describe.if(runsHeavyTests)('a design kit that speaks of layers it no longer has', () => {
+  test(
+    'opens, and reports what it could not apply',
+    () => {
+      const { diagnostics, graph } = openReaderSession(readKit(), 'all')
+      const missing = diagnostics.flatMap((entry) =>
         (entry.kind === 'property' || entry.kind === 'assignment') &&
-        entry.diagnostic.ownerId === '58114:20598' &&
         entry.diagnostic.reason === 'missing-target'
-    )
-    expect(stale.length).toBeGreaterThan(0)
-    expect(reader.graph.getPages().length).toBeGreaterThan(1)
-  },
-  HEAVY_TEST_TIMEOUT_MS
-)
+          ? entry.diagnostic.ownerId
+          : []
+      )
+      // This instance changes a layer that its component lost.
+      expect(missing).toContain('58114:20598')
+      expect(graph.getPages().length).toBeGreaterThan(1)
+    },
+    HEAVY_TEST_TIMEOUT_MS
+  )
 
-// The Internal Only Canvas keeps instances of deleted components. Export loads every page,
-// so an edited document must still export and reopen with those instances intact.
-// Each step keeps only what the next one checks, so one full graph is alive at a time.
-async function exportEditedDocument(): Promise<{ bytes: Uint8Array; orphanCount: number }> {
-  await initCodec()
-  const reader = openReaderSession(readFixtureArrayBuffer('material3.fig'), 'first-page')
-  const page = reader.graph.getPages()[0]
-  reader.graph.updateNode(page.id, { name: 'Edited page' })
-  registerReaderSession(readFixtureArrayBuffer('material3.fig'), reader.session, reader.diagnostics)
-  const bytes = await exportFigFile(reader.graph)
-  const orphans = readerDiagnostics(reader.graph).filter((entry) => entry.kind === 'component')
-  return { bytes, orphanCount: orphans.length }
-}
+  async function saveEdited() {
+    const { graph, session, diagnostics } = openReaderSession(readKit(), 'first-page')
+    graph.updateNode(graph.getPages()[0].id, { name: 'Edited page' })
+    registerReaderSession(readKit(), session, diagnostics)
+    const file = await exportFigFile(graph)
+    // Saving read every page, those with instances of deleted components too.
+    const orphans = readerDiagnostics(graph).filter(({ kind }) => kind === 'component').length
+    return { file, orphans }
+  }
 
-async function reopenedPageNames(bytes: Uint8Array): Promise<string[]> {
-  const reopened = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
-  return reopened.getPages().map((node) => node.name)
-}
+  const pageNamesIn = async (file: Uint8Array) =>
+    (await parseFigFile(bufferOf(file))).getPages().map(({ name }) => name)
 
-function exportedOrphanCount(bytes: Uint8Array): number {
-  const { nodeChanges } = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-  return nodeChanges.filter((node) => node.type === 'INSTANCE' && !node.symbolData?.symbolID).length
-}
+  const instancesOfNothing = (file: Uint8Array) =>
+    parseFigBuffer(bufferOf(file)).nodeChanges.filter(
+      ({ type, symbolData }) => type === 'INSTANCE' && !symbolData?.symbolID
+    ).length
 
-test.if(runsHeavyTests)(
-  'an edited document with instances of deleted components exports and reopens',
-  async () => {
-    const { bytes, orphanCount } = await exportEditedDocument()
-    expect(orphanCount).toBeGreaterThan(0)
-    Bun.gc(true)
-    expect(await reopenedPageNames(bytes)).toContain('Edited page')
-    Bun.gc(true)
-    // Each orphan is still an instance record, with no component to point at.
-    expect(exportedOrphanCount(bytes)).toBe(orphanCount)
-  },
-  HEAVY_TEST_TIMEOUT_MS * 4
-)
+  test(
+    'is saved and opened again with its instances of deleted components',
+    async () => {
+      const { file, orphans } = await saveEdited()
+      letGo()
+      expect(orphans).toBeGreaterThan(0)
+      expect(await pageNamesIn(file)).toContain('Edited page')
+      letGo()
+      expect(instancesOfNothing(file)).toBe(orphans)
+    },
+    HEAVY_TEST_TIMEOUT_MS * 4
+  )
+})

@@ -1,86 +1,56 @@
 import { expect, test } from 'bun:test'
 
 import { guid } from '#fig-tests/helpers/guid'
+import { documentOf, idOf, instanceOf, layer, openLayers } from '#fig-tests/helpers/records'
+import type { Layer } from '#fig-tests/helpers/records'
 import { collectSceneDependencies } from '#fig/document/dependency-closure'
 import { createSourceIndex } from '#fig/instance-overrides/source-index'
 
-import { materializeDocument } from '@kalka/fig'
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+const hidden = (...children: Layer[]) => layer('CANVAS', { internalOnly: true }, children)
 
-test('retains external preferred choices separately from required component dependencies', () => {
-  const changes = [
-    { guid: guid(1), type: 'CANVAS' },
-    {
-      guid: guid(2),
-      type: 'SYMBOL',
-      parentIndex: { guid: guid(1), position: '!' },
-      componentPropDefs: [
-        {
-          id: guid(90),
-          type: 'INSTANCE_SWAP',
-          initialValue: { guidValue: guid(3) },
-          preferredValues: { instanceSwapValues: [{ key: 'external' }, { key: 'local' }] }
-        }
-      ]
-    },
-    { guid: guid(3), type: 'SYMBOL', key: 'local', parentIndex: { guid: guid(4), position: '!' } },
-    { guid: guid(4), type: 'CANVAS', internalOnly: true }
-  ] as NodeChange[]
-  const result = collectSceneDependencies(changes, undefined, createSourceIndex(changes))
-  expect(result.contentIds.has('1:3')).toBe(true)
-  expect([...result.externalPreferredKeys]).toEqual(['external'])
-  expect(result.missingIds.size).toBe(0)
+/** What has to be read of a document to show the pages that are not hidden. */
+function neededFor(layers: Layer[]) {
+  const records = documentOf(layers)
+  const needed = collectSceneDependencies(records, undefined, createSourceIndex(records))
+  expect(needed.missingIds).toEqual(new Set())
+  return needed
+}
+
+test('a hidden page is read for the components in use, and not for all that is on it', () => {
+  const used = layer('SYMBOL', { name: 'Used' })
+  const broken = instanceOf(layer('SYMBOL'), { name: 'Broken' })
+  const shelf = layer('FRAME', { name: 'Shelf' }, [used, broken])
+  const placed = instanceOf(used)
+  const layers = [placed, hidden(shelf)]
+
+  const { contentIds, ancestorIds } = neededFor(layers)
+  expect([used, placed].every((each) => contentIds.has(idOf(each)))).toBe(true)
+  // Those two, and the page.
+  expect(contentIds.size).toBe(3)
+  expect(ancestorIds).toContain(idOf(shelf))
+
+  const { at } = openLayers(layers)
+  expect(at(used).parentId).toBe(at(shelf).id)
+  expect(() => at(broken)).toThrow('No layer at Broken')
 })
 
-test('includes component ownership without pulling in unrelated internal definitions', () => {
-  const changes: NodeChange[] = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
-    {
-      guid: guid(3),
-      type: 'CANVAS',
-      internalOnly: true,
-      parentIndex: { guid: guid(1), position: '"' }
-    },
-    { guid: guid(4), type: 'FRAME', parentIndex: { guid: guid(3), position: '!' } },
-    { guid: guid(5), type: 'SYMBOL', parentIndex: { guid: guid(4), position: '!' } },
-    {
-      guid: guid(6),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(4), position: '"' },
-      symbolData: { symbolID: guid(99) }
-    },
-    {
-      guid: guid(7),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(2), position: '!' },
-      symbolData: { symbolID: guid(5) }
-    }
-  ]
-  const result = collectSceneDependencies(changes, undefined, createSourceIndex(changes))
-  expect([...result.contentIds].sort()).toEqual(['1:2', '1:5', '1:7'])
-  expect(result.ancestorIds.has('1:4')).toBe(true)
-  expect(result.missingIds.size).toBe(0)
-  expect(result.contentIds.has('1:6')).toBe(false)
-  const assembled = materializeDocument(changes)
-  const componentId = assembled.sources.get('1:5')
-  if (!componentId) throw new Error('Missing required component')
-  expect(assembled.graph.getNode(componentId)?.parentId).toBe(assembled.sources.get('1:4'))
-  expect(assembled.sources.has('1:6')).toBe(false)
-  const closureChanges = [
-    ...changes,
-    {
-      guid: guid(8),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(2), position: '"' },
-      symbolData: { symbolID: guid(99) }
-    }
-  ] as NodeChange[]
-  const reached = collectSceneDependencies(
-    closureChanges,
-    undefined,
-    createSourceIndex(closureChanges)
-  )
-  expect([...reached.missingComponentIds]).toEqual(['1:99'])
-  expect(reached.missingIds.size).toBe(0)
+test('a component that is not in the file is missed for what it is', () => {
+  const gone = layer('SYMBOL')
+  expect(neededFor([instanceOf(gone)]).missingComponentIds).toEqual(new Set([idOf(gone)]))
+})
+
+test('of the components that a swap prefers, those of other files are not needed', () => {
+  const local = layer('SYMBOL', { key: 'local' })
+  const swap = {
+    id: guid(90),
+    type: 'INSTANCE_SWAP',
+    initialValue: { guidValue: local.record.guid },
+    preferredValues: { instanceSwapValues: [{ key: 'elsewhere' }, { key: 'local' }] }
+  }
+  const { contentIds, externalPreferredKeys } = neededFor([
+    layer('SYMBOL', { componentPropDefs: [swap] }),
+    hidden(local)
+  ])
+  expect(contentIds).toContain(idOf(local))
+  expect(externalPreferredKeys).toEqual(new Set(['elsewhere']))
 })

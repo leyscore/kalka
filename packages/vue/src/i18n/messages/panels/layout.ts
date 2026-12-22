@@ -72,6 +72,8 @@ export const panelLayoutMessages = {
   letterSpacing: 'Letter spacing',
   textAlignment: 'Text alignment',
   verticalTextAlignment: 'Vertical text alignment',
+  justifyText: 'Justify',
+  textDetails: 'More text settings',
   textCase: 'Text case',
   textCaseOriginal: 'Original',
   textCaseUpper: 'Uppercase',
