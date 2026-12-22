@@ -10,13 +10,16 @@ import {
   type LabelCache,
   type LabelLayout
 } from '@kalka/core/canvas'
-import { COMPONENT_COLOR, SECTION_TITLE_RADIUS, SELECTION_COLOR } from '@kalka/core/constants'
+import { SELECTION_COLOR } from '@kalka/core/constants'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { WHITE } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
+import { COMPONENT_PURPLE } from '#vue/canvas/svg-overlay/look'
 import { css, type MeasureText, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+
+const TITLE_RADIUS = 5
 
 /** How far a frame's name fades into the canvas while the frame is not selected or hovered. */
 const FRAME_TITLE_MUTED_ALPHA = 0.5
@@ -135,7 +138,7 @@ export function sectionTitlesLayer(context: LabelContext): OverlayShape[] {
     if (!layout) continue
     const { background, foreground } = sectionColors(context, graph, node)
     const { x, y, width: w, height: h } = layout.bounds
-    const tag = { type: 'rect', x, y, width: w, height: h, rx: SECTION_TITLE_RADIUS } as const
+    const tag = { type: 'rect', x, y, width: w, height: h, rx: TITLE_RADIUS } as const
     shapes.push({
       type: 'group',
       matrix: labelScreenMatrix(labelTransform(node, graph, overlays.rotationPreview), view),
@@ -157,7 +160,7 @@ function diamond(cx: number, cy: number, radius: number): number[] {
 /** A component's name with its diamond, four small ones for a component set. */
 export function componentLabelsLayer(context: LabelContext): OverlayShape[] {
   const { graph, view, overlays } = context
-  const color = css(COMPONENT_COLOR)
+  const color = css(COMPONENT_PURPLE)
   const shapes: OverlayShape[] = []
   for (const { node, inside } of context.labels.getComponents(
     graph,
