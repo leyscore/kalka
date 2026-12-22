@@ -6,6 +6,13 @@
 @import 'vue-stream-markdown/index.css' layer(components);
 @import './theme/markdown/markdown.css';
 
+/*
+ * Focus the person reached with the Tab key. A field clicked with the pointer shows its caret and
+ * a lighter ground, without a border around it; `followTabFocus` sets the attribute.
+ */
+@custom-variant tab-focus (:where(html[data-tab-focus]) &:focus);
+@custom-variant tab-within (:where(html[data-tab-focus]) &:focus-within);
+
 @custom-variant motion-safe {
   @media (prefers-reduced-motion: no-preference) {
     &:where(:root:not([data-motion='off']), :root:not([data-motion='off']) *) {
@@ -517,6 +524,19 @@
   --font-sans: 'Geist Variable', 'Helvetica Neue', system-ui, sans-serif;
   --font-display: 'Bricolage Grotesque Variable', 'Helvetica Neue', sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /*
+   * Text sizes, from the smallest the app may use: counts and badges, the editor's tight rows,
+   * help and menus, a page's text and controls, then its introductions. Use these names rather
+   * than a size in pixels, so the whole app grows or shrinks here.
+   */
+  --text-3xs: 11px;
+  --text-2xs: 12px;
+  --text-xs: 13px;
+  --text-xs--line-height: 18px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-md: 15px;
+  --text-md--line-height: 22px;
   --color-brand-blue: #2f5bea;
   --color-brand-sky: #9db7f5;
   --color-brand-ink: #121214;
@@ -822,7 +842,7 @@ body,
 
 body {
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: var(--text-sm);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;

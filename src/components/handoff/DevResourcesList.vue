@@ -95,7 +95,7 @@ function remove(index: number) {
       <li
         v-for="(resource, index) in node.devResources"
         :key="`${index}:${resource.url}`"
-        class="group flex items-center gap-1 text-[11px]"
+        class="group flex items-center gap-1 text-2xs"
         data-slot="dev-resource"
       >
         <icon-hugeicons-link class="size-3 shrink-0 text-muted" />
@@ -126,7 +126,7 @@ function remove(index: number) {
       <li
         v-for="(entry, index) in inherited"
         :key="`inherited:${index}:${entry.resource.url}`"
-        class="flex items-center gap-1 text-[11px]"
+        class="flex items-center gap-1 text-2xs"
         data-slot="dev-resource-inherited"
       >
         <icon-hugeicons-link class="size-3 shrink-0 text-muted" />
@@ -138,7 +138,7 @@ function remove(index: number) {
         >
           {{ devResourceName(entry.resource) }}
         </a>
-        <span class="shrink-0 truncate text-[10px] text-muted">
+        <span class="shrink-0 truncate text-3xs text-muted">
           {{ messages.inheritedFrom({ name: entry.from.name }) }}
         </span>
       </li>
@@ -176,7 +176,7 @@ function remove(index: number) {
           {{ messages.cancel }}
         </AppButton>
       </div>
-      <p v-if="invalid" role="alert" class="text-[10px] text-error">{{ messages.invalidURL }}</p>
+      <p v-if="invalid" role="alert" class="text-3xs text-error">{{ messages.invalidURL }}</p>
     </form>
   </div>
 </template>

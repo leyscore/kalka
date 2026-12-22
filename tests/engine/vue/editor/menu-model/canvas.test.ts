@@ -30,7 +30,7 @@ function options(overrides: Partial<CanvasMenuOptions> = {}): CanvasMenuOptions 
     otherPages: [],
     moveSelectionToPage: (pageId: string) => pageId,
     selection: selection(),
-    t: { moveToPage: 'Move to page', arrange: 'Arrange', convert: 'Convert' },
+    t: { moveToPage: 'Move to page', arrangeAndMask: 'Arrange and mask' },
     ...overrides
   } as CanvasMenuOptions
 }
@@ -45,38 +45,32 @@ describe('buildCanvasContextMenu', () => {
       'selection.duplicate',
       'selection.delete',
       '---',
-      'selection.group',
-      'selection.frameSelection',
-      'selection.wrapInAutoLayout',
-      'selection.toggleMask',
-      '---',
-      'Arrange',
-      'Convert',
-      '---',
       'selection.createComponent',
+      'selection.wrapInAutoLayout',
+      'selection.group',
+      'Arrange and mask',
       '---',
       'selection.toggleVisibility',
       'selection.toggleLock'
     ])
   })
 
-  test('folds stacking order, flips and shape conversions into submenus', () => {
-    const menu = buildCanvasContextMenu(options())
-    const sub = (label: string) =>
-      itemIds(
-        menu.find((item): item is MenuActionNode => !item.separator && item.label === label)?.sub ??
-          []
-      )
-    expect(sub('Arrange')).toEqual([
+  test('folds framing, masks, stacking order, flips and conversions into one submenu', () => {
+    const arrange = buildCanvasContextMenu(options()).find(
+      (item): item is MenuActionNode => !item.separator && item.label === 'Arrange and mask'
+    )
+    expect(itemIds(arrange?.sub ?? [])).toEqual([
+      'selection.frameSelection',
+      'selection.toggleMask',
+      '---',
       'selection.bringToFront',
       'selection.bringForward',
       'selection.sendBackward',
       'selection.sendToBack',
       '---',
       'selection.flipHorizontal',
-      'selection.flipVertical'
-    ])
-    expect(sub('Convert')).toEqual([
+      'selection.flipVertical',
+      '---',
       'selection.flatten',
       'selection.outlineText',
       'selection.outlineStroke'

@@ -27,5 +27,5 @@ export const popoverTheme = {
 
 /** A tooltip's bubble, positioned by `Tip`. */
 export const tooltipTheme = {
-  base: ['pointer-events-none fixed z-50 px-2 py-1 text-[11px]', tooltipSurface, motionStyles.popup]
+  base: ['pointer-events-none fixed z-50 px-2 py-1 text-2xs', tooltipSurface, motionStyles.popup]
 }

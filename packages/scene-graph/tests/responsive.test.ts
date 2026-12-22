@@ -62,7 +62,8 @@ describe('breakpoints', () => {
   })
 
   test('a copy is found however its link came', () => {
-    const names = (graph: SceneGraph, id: string) => breakpointsOf(graph, id).map((b) => b.root.name)
+    const names = (graph: SceneGraph, id: string) =>
+      breakpointsOf(graph, id).map((b) => b.root.name)
     const { graph, desktop } = page()
     const pageId = graph.getPages()[0].id
     expect(names(graph, desktop.id)).toEqual([])

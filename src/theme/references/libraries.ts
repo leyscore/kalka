@@ -31,18 +31,18 @@ export const libraryList = tv({
       menu: {
         row: 'rounded-md px-2 py-1.5',
         name: 'text-xs',
-        hint: 'text-[11px]',
-        error: 'text-[11px]'
+        hint: 'text-2xs',
+        error: 'text-2xs'
       },
       settings: {
         row: 'min-h-12 px-4 py-2.5',
-        name: 'text-[13px]',
+        name: 'text-sm',
         hint: 'mt-0.5 text-xs',
         error: 'mt-0.5 text-xs'
       },
       welcome: {
         row: 'px-3.5 py-3',
-        name: 'text-[13px]',
+        name: 'text-sm',
         hint: 'mt-0.5 text-xs',
         error: 'mt-0.5 text-xs'
       }
@@ -61,9 +61,9 @@ export const attachMenu = tv({
     site: 'flex flex-col gap-1.5 px-2 py-1.5',
     siteLine: 'flex items-center gap-1.5',
     siteField: 'min-w-0 flex-1',
-    siteWrong: 'text-[11px] leading-snug text-error',
+    siteWrong: 'text-2xs leading-snug text-error',
     line: 'my-1.5 border-t border-hairline',
-    heading: 'px-2 pt-1 pb-1 text-[11px] text-muted'
+    heading: 'px-2 pt-1 pb-1 text-2xs text-muted'
   }
 })
 

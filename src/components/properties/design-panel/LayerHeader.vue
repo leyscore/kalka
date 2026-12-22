@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import type { SceneNode } from '@kalka/scene-graph'
 
+import type { OptionalSection } from '@/app/editor/design-panel/optional'
 import type { LayerTraits } from '@/app/editor/design-panel/subject'
 import { sceneLayerIcon } from '@/app/editor/icons/layers'
 import PropertyBoundField from '@/components/properties/component-properties/PropertyBoundField.vue'
@@ -14,7 +15,12 @@ import { designPanel } from '@/theme/panel/design'
 
 import LayerActions from './LayerActions.vue'
 
-const { layer, traits } = defineProps<{ layer: SceneNode; traits: LayerTraits }>()
+const { layer, traits, waiting } = defineProps<{
+  layer: SceneNode
+  traits: LayerTraits
+  waiting: readonly OptionalSection[]
+}>()
+const emit = defineEmits<{ open: [section: OptionalSection] }>()
 
 const { definition: linkedSwap } = usePropertyBinding('INSTANCE_SWAP')
 const icon = computed(() => sceneLayerIcon(layer))
@@ -36,6 +42,12 @@ const classes = designPanel()
       <PropertyBoundField v-if="linkedSwap" field="INSTANCE_SWAP" compact />
       <template v-else>{{ layer.name }}</template>
     </span>
-    <template #actions><LayerActions :layer="layer" :traits="traits" /></template>
+    <template #actions
+      ><LayerActions
+        :layer="layer"
+        :traits="traits"
+        :waiting="waiting"
+        @open="emit('open', $event)"
+    /></template>
   </PanelHeader>
 </template>

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { openLayerSection } from '#tests/helpers/properties'
 
 /** A screen with padding, a gap, rounded corners, a heading and a colored button. */
 async function screen(page: Page) {
@@ -36,6 +37,7 @@ function padding(page: Page, id: string) {
 
 test('tweaks restyle a whole screen and save presets', async ({ page }) => {
   const frame = await screen(page)
+  await openLayerSection(page, 'tweaks')
   const section = page.getByTestId('tweaks-section')
   await section.getByRole('button', { name: 'Create tweaks' }).click()
 
@@ -66,6 +68,7 @@ test('tweaks restyle a whole screen and save presets', async ({ page }) => {
 
 test('removing tweaks keeps the screen as it looks', async ({ page }) => {
   const frame = await screen(page)
+  await openLayerSection(page, 'tweaks')
   const section = page.getByTestId('tweaks-section')
   await section.getByRole('button', { name: 'Create tweaks' }).click()
   const spacing = section.getByRole('slider', { name: 'Spacing' })
@@ -101,6 +104,7 @@ test('color swatches and dark mode are one click each', async ({ page }) => {
       fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
     })
   }, frame)
+  await openLayerSection(page, 'tweaks')
   const section = page.getByTestId('tweaks-section')
   await section.getByRole('button', { name: 'Create tweaks' }).click()
 
@@ -123,6 +127,7 @@ test('arrow keys on a focused slider change the tweak, not the selected screen',
   page
 }) => {
   const frame = await screen(page)
+  await openLayerSection(page, 'tweaks')
   const section = page.getByTestId('tweaks-section')
   await section.getByRole('button', { name: 'Create tweaks' }).click()
   const spacing = section.getByRole('slider', { name: 'Spacing' })
@@ -136,6 +141,7 @@ test('arrow keys on a focused slider change the tweak, not the selected screen',
 
 test('a right click on a preset renames it', async ({ page }) => {
   await screen(page)
+  await openLayerSection(page, 'tweaks')
   const section = page.getByTestId('tweaks-section')
   await section.getByRole('button', { name: 'Create tweaks' }).click()
   await section.getByTestId('tweak-preset-save').click()

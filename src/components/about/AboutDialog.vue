@@ -21,7 +21,7 @@ const { menu } = useI18n()
   >
     <div class="flex flex-col items-center gap-3 py-2 text-center">
       <BrandMark variant="app-icon" decorative class="size-14" />
-      <span class="text-sm font-medium text-surface">Kalka</span>
+      <span class="text-md font-medium text-surface">Kalka</span>
       <span class="text-xs text-muted" data-test-id="about-version">{{
         `${menu.aboutVersion} ${APP_VERSION}`
       }}</span>

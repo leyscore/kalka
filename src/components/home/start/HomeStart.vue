@@ -55,7 +55,7 @@ const presets = computed(() => {
 
 <template>
   <div class="flex w-full flex-col items-center gap-2.5">
-    <span id="home-sizes" class="text-[13px] text-muted">{{ welcome.orStartWithSize }}</span>
+    <span id="home-sizes" class="text-sm text-muted">{{ welcome.orStartWithSize }}</span>
     <div aria-labelledby="home-sizes" role="group" :class="homeSizes">
       <button
         v-for="preset in presets"

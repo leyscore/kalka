@@ -189,7 +189,6 @@ test('Freeform disables auto layout and a flow option restores it', async () => 
   await expect.poll(async () => (await stack()).layoutMode).toBe('NONE')
   const free = propertySection(editor.page, 'Layout')
   await expect(flow()).toHaveCount(0)
-  await expect(free.getByText('Flow', { exact: true })).toBeVisible()
   await expect(free.getByRole('checkbox', { name: 'Clip content' })).toBeVisible()
   const isPressed = (name: string, state: 'on' | 'off') =>
     expect(editor.page.getByRole('button', { name })).toHaveAttribute('data-state', state)

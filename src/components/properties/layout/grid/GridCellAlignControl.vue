@@ -37,7 +37,7 @@ function place(across: string, down: string) {
 
 <template>
   <div class="mt-2">
-    <label class="mb-1 block text-[11px] text-muted">{{ panels.alignmentInCell }}</label>
+    <label class="mb-1 block text-2xs text-muted">{{ panels.alignmentInCell }}</label>
     <LayoutAlignmentControl
       data-test-id="grid-cell-alignment"
       :cells="cells"

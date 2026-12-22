@@ -16,6 +16,7 @@ const STACK_FIELDS = {
   itemSpacing: 'stackSpacing',
   counterAxisSpacing: 'stackCounterSpacing',
   layoutWrap: 'stackWrap',
+  counterAxisAlignContent: 'stackCounterAlignContent',
   paddingTop: 'stackVerticalPadding',
   paddingRight: 'stackPaddingRight',
   paddingBottom: 'stackPaddingBottom',
@@ -119,6 +120,7 @@ function newLayout({ node }: LayerDraft): StackField[] {
   if (node.layoutMode !== 'NONE') {
     if (node.layoutWrap === 'WRAP') fields.push('layoutWrap')
     if (node.counterAxisSpacing > 0) fields.push('counterAxisSpacing')
+    if (node.counterAxisAlignContent !== 'AUTO') fields.push('counterAxisAlignContent')
   }
   if (node.itemReverseZIndex) fields.push('itemReverseZIndex')
   if (node.layoutPositioning === 'ABSOLUTE') fields.push('layoutPositioning')

@@ -93,7 +93,7 @@ async function change(prefix: string) {
     data-test-id="icon-set-section"
   >
     <template #actions>
-      <span class="mr-1 text-[11px] whitespace-nowrap text-muted tabular-nums">
+      <span class="mr-1 text-2xs whitespace-nowrap text-muted tabular-nums">
         {{ panels.iconsInScope(icons.length) }}
       </span>
     </template>
@@ -116,7 +116,7 @@ async function change(prefix: string) {
         </template>
       </AppCombobox>
     </PanelFieldGroup>
-    <p class="mt-1 text-[11px] text-muted">
+    <p class="mt-1 text-2xs text-muted">
       {{
         swapping
           ? panels.changingIconSet

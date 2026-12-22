@@ -16,8 +16,8 @@ export const fills = 'min-w-0 flex-1'
 export const clipped = 'min-w-0 truncate'
 
 /** The panel's text sizes, from a field's label down to the smallest note. */
-export const labelText = 'text-[11px]'
-export const noteText = 'text-[10px]'
+export const labelText = 'text-2xs'
+export const noteText = 'text-3xs'
 
 /** The thin focus outline of panel rows and small controls. */
 export const focusRing = 'outline-none focus-visible:ring-1 focus-visible:ring-panel-focus'

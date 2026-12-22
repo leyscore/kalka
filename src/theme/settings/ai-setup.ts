@@ -9,7 +9,7 @@ export const aiSetup = tv({
     words: 'text-xs leading-relaxed text-muted',
     advanced: 'mr-1 ml-auto',
     welcome: 'rounded-lg border border-accent/25 bg-accent/5 p-4',
-    welcomeTitle: 'text-sm font-semibold text-surface',
+    welcomeTitle: 'text-md font-semibold text-surface',
     welcomeWords: 'mt-2 text-xs leading-relaxed text-muted'
   }
 })
@@ -18,10 +18,10 @@ export const aiSetup = tv({
 export const aiSetupAccess = tv({
   slots: {
     group: 'flex flex-col gap-2',
-    title: 'text-[11px] font-semibold text-muted',
+    title: 'text-2xs font-semibold text-muted',
     words: 'text-xs leading-relaxed text-muted',
     // Looks like a group's title. Its cards bring their own space, for it to unfold with them.
-    more: 'py-1.5 text-[11px] font-semibold text-muted transition-colors hover:text-surface',
+    more: 'py-1.5 text-2xs font-semibold text-muted transition-colors hover:text-surface',
     moreCards: 'flex flex-col gap-2 pt-1'
   }
 })
@@ -47,6 +47,6 @@ export const aiSetupSignIn = tv({
     waiting: `size-3.5 shrink-0 ${motionStyles.spinner}`,
     account: 'ml-1 text-muted',
     buttons: 'flex items-center gap-2',
-    or: 'text-[11px] font-semibold text-muted'
+    or: 'text-2xs font-semibold text-muted'
   }
 })

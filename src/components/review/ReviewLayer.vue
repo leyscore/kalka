@@ -152,7 +152,7 @@ function toggle(id: string) {
       v-for="pin in pins"
       :key="pin.finding.id"
       type="button"
-      class="pointer-events-auto absolute flex size-5 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-component text-[10px] font-semibold text-white tabular-nums shadow-md transition-[scale] hover:scale-110 data-[open]:scale-125 data-[severity=blocking]:bg-issue-error data-[severity=important]:bg-issue-warning data-[status=fixed]:bg-success data-[status=fixing]:animate-pulse motion-reduce:transition-none"
+      class="pointer-events-auto absolute flex size-5 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-component text-3xs font-semibold text-white tabular-nums shadow-md transition-[scale] hover:scale-110 data-[open]:scale-125 data-[severity=blocking]:bg-issue-error data-[severity=important]:bg-issue-warning data-[status=fixed]:bg-success data-[status=fixing]:animate-pulse motion-reduce:transition-none"
       data-slot="review-pin"
       :data-severity="pin.finding.review.severity"
       :data-status="pin.status"
