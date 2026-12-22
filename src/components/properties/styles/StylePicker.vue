@@ -30,7 +30,8 @@ const typeLabels = useStyleTypeLabels()
 const labels = computed(() => typeLabels.value(kind))
 const { open, portalActive } = useRetainedPopup()
 const cls = usePopoverUI({
-  content: 'flex max-h-[min(28rem,70vh)] w-64 max-w-[calc(100vw-1rem)] flex-col overflow-hidden',
+  content:
+    'flex max-h-[min(28rem,70vh,var(--reka-popper-available-height))] w-64 max-w-[calc(100vw-1rem)] flex-col overflow-hidden',
   header: 'flex items-center gap-1.5 border-b border-border px-3 py-2',
   body: 'scrollbar-thin min-h-0 flex-1 overflow-y-auto p-1'
 })

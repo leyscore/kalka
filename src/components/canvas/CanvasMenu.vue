@@ -158,7 +158,13 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
 <template>
   <!-- Closing hands focus back to the canvas; when that lands just after a quick reopen, it
        must not close the new menu. Clicks outside and Escape still close it. -->
-  <ContextMenuContent :class="cls.menu" :side-offset="2" align="start" @close-auto-focus.prevent>
+  <ContextMenuContent
+    :collision-padding="8"
+    :class="cls.menu"
+    :side-offset="2"
+    align="start"
+    @close-auto-focus.prevent
+  >
     <template v-if="selectedGuide">
       <ContextMenuItem data-property="guide" :class="cls.item" @select="removeSelectedGuide">
         <span>{{ t.removeGuide }}</span>
@@ -296,7 +302,7 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
           <IconChevronRight class="size-3.5 text-muted" />
         </ContextMenuSubTrigger>
         <ContextMenuPortal>
-          <ContextMenuSubContent :class="cls.submenu">
+          <ContextMenuSubContent :collision-padding="8" :class="cls.submenu">
             <ContextMenuItem
               data-test-id="context-fill-realistic"
               :class="cls.item"
@@ -348,7 +354,7 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
             <IconChevronRight class="size-3.5 text-muted" />
           </ContextMenuSubTrigger>
           <ContextMenuPortal>
-            <ContextMenuSubContent :class="cls.submenu">
+            <ContextMenuSubContent :collision-padding="8" :class="cls.submenu">
               <template v-for="(sub, j) in item.sub" :key="j">
                 <ContextMenuSeparator v-if="sub.separator" :class="cls.sep" />
                 <ContextMenuItem

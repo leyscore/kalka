@@ -13,6 +13,7 @@
 - Edit a component while a `.fig` file is still loading its other pages: those pages open and the document saves, even when a layer their instances changed was deleted or moved. Before, such a page stayed closed and saving failed. A small edit no longer shifts layers on the pages loaded after it.
 - An instance inside another, such as a button in a card, keeps the color, visibility and other edits you gave it when the card's component changes.
 - Detaching an instance keeps the ones inside it linked to their components, and undoing it links it to its component again.
+- A menu, list or popover taller than the window scrolls instead of being cut at the edge, so its last entries can be reached on a small or scaled screen.
 
 ## 0.2.4 — 2026-12-22
 

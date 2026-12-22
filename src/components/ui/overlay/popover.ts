@@ -1,11 +1,11 @@
 import { tv } from 'tailwind-variants'
 
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingFit, floatingSurface } from '@/theme/overlay'
 
 export const popover = tv({
   slots: {
-    content: ['z-[100]', floatingSurface, motionStyles.floating],
+    content: ['z-[100]', floatingSurface, floatingFit, motionStyles.floating],
     header: '',
     body: '',
     footer: ''

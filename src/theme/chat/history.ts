@@ -1,7 +1,7 @@
 import { tv } from 'tailwind-variants'
 
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingFit, floatingSurface } from '@/theme/overlay'
 
 export const chatHistoryTheme = tv({
   slots: {
@@ -11,7 +11,12 @@ export const chatHistoryTheme = tv({
       'flex min-w-0 flex-1 items-center gap-1 rounded px-1.5 py-1 text-left text-xs text-surface hover:bg-hover disabled:opacity-50',
     title: 'min-w-0 flex-1 truncate',
     icon: 'size-3.5 shrink-0',
-    content: ['z-50 w-80 max-w-[calc(100vw-1rem)] p-2', floatingSurface, motionStyles.floating],
+    content: [
+      'z-50 w-80 max-w-[calc(100vw-1rem)] p-2',
+      floatingSurface,
+      floatingFit,
+      motionStyles.floating
+    ],
     input:
       'w-full rounded-md border border-transparent bg-panel-field px-2.5 py-1.5 text-xs outline-none placeholder:text-muted focus:border-panel-focus',
     scope: 'my-2 flex gap-1',

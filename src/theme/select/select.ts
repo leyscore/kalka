@@ -7,7 +7,7 @@ export default {
     trigger: [panelFieldBase, 'flex items-center justify-between text-xs'],
     value: 'min-w-0 flex-1 truncate text-left',
     content: [
-      'z-[110] min-w-[var(--reka-select-trigger-width)] overflow-hidden text-xs',
+      'z-[110] max-h-(--reka-popper-available-height) min-w-[var(--reka-select-trigger-width)] overflow-hidden text-xs',
       floatingSurface,
       motionStyles.floating
     ],

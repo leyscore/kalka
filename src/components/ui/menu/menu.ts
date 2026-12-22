@@ -1,11 +1,11 @@
 import { tv } from 'tailwind-variants'
 
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingFit, floatingSurface } from '@/theme/overlay'
 
 export const menu = tv({
   slots: {
-    content: ['z-50 p-1.5', floatingSurface, motionStyles.floating],
+    content: ['z-50 p-1.5', floatingSurface, floatingFit, motionStyles.floating],
     item: 'flex min-h-7 cursor-pointer items-center gap-2 rounded-md px-2.5 py-1 text-xs outline-none select-none data-[disabled]:cursor-default data-[disabled]:text-muted/50',
     separator: 'mx-1.5 my-1 h-px bg-hairline',
     label: 'px-2.5 pt-1.5 pb-1 text-[11px] text-muted select-none',

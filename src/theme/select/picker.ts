@@ -9,7 +9,7 @@ export const APP_PICKER_GRID_COLUMNS = 8
 const appPickerTheme = {
   slots: {
     content: [
-      'z-[100] flex max-h-96 w-64 max-w-[calc(100vw-1rem)] flex-col overflow-hidden',
+      'z-[100] flex max-h-[min(24rem,var(--reka-popper-available-height))] w-64 max-w-[calc(100vw-1rem)] flex-col overflow-hidden',
       floatingSurface,
       motionStyles.floating
     ],
