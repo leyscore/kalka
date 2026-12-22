@@ -1,8 +1,9 @@
 import type { NodeChange, StyleReference } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 
-import { forEachOverrideRecord } from '../instance-overrides/types'
+import { recordWithOverrides } from '../instance-overrides/types'
 
+/** The fields that name a style, on a layer, on what an instance changes, and on a text's ranges. */
 export const STYLE_REFERENCE_FIELDS = [
   'styleIdForFill',
   'styleIdForStrokeFill',
@@ -11,26 +12,21 @@ export const STYLE_REFERENCE_FIELDS = [
   'styleIdForGrid'
 ] as const
 
-/**
- * Include available style definitions, including references declared on override paths and by
- * ranges of text.
- */
+/** The styles a layer needs, of those the file has. */
 export function styleDependencies(
-  node: NodeChange,
+  layer: NodeChange,
   resolve: (reference: StyleReference) => string | undefined,
   available: ReadonlySet<string>
 ): Set<string> {
-  const result = new Set<string>()
-  forEachOverrideRecord(node, (source) => {
-    // Ranges of a text name their styles in its style table, as the record names its own.
-    for (const record of [source, ...(source.textData?.styleOverrideTable ?? [])]) {
+  const styles = new Set<string>()
+  for (const part of recordWithOverrides(layer)) {
+    const ranges = part.textData?.styleOverrideTable ?? []
+    for (const styled of [part, ...ranges])
       for (const field of STYLE_REFERENCE_FIELDS) {
-        const reference = record[field]
-        if (!reference) continue
-        const id = reference.guid ? guidToString(reference.guid) : resolve(reference)
-        if (id && available.has(id)) result.add(id)
+        const reference = styled[field]
+        const id = reference?.guid ? guidToString(reference.guid) : reference && resolve(reference)
+        if (id && available.has(id)) styles.add(id)
       }
-    }
-  })
-  return result
+  }
+  return styles
 }

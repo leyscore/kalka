@@ -1,62 +1,81 @@
-import { convertArrayToReadableStream, MockLanguageModelV4 } from 'ai/test'
+import type { ChatTransport, UIMessage } from 'ai'
+import { simulateReadableStream } from 'ai'
+import { MockLanguageModelV4 } from 'ai/test'
 
-import { createToolLoopTransport } from '@/app/ai/chat/tool-loop'
+import { MOCK_USAGE } from './usage'
 
-import { MOCK_USAGE, type ModelPart } from './usage'
+type ModelAnswer = Awaited<ReturnType<MockLanguageModelV4['doStream']>>
+/** One piece of what a model streams. */
+export type ModelPart = ModelAnswer['stream'] extends ReadableStream<infer Part> ? Part : never
 
-type Prompt = Parameters<MockLanguageModelV4['doStream']>[0]['prompt']
-
-const START: ModelPart = { type: 'stream-start', warnings: [] }
-const CARD = '<Frame name="Card" w={120} h={80} />'
-
-/** The words of the latest request, which can come in several parts. */
-function lastRequest(prompt: Prompt): string {
-  const request = prompt.findLast((message) => message.role === 'user')
-  const parts = request?.content ?? []
-  return parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
+/** The model writes `delta`, as its answer or as its reasoning. */
+export function says(delta: string, as: 'text' | 'reasoning' = 'text'): ModelPart[] {
+  const id = `${as}-block`
+  return [
+    { type: `${as}-start`, id },
+    { type: `${as}-delta`, id, delta },
+    { type: `${as}-end`, id }
+  ]
 }
 
-/** Draws a card when asked something, and says "Done" once it has the card. */
-function nextStep(prompt: Prompt, id: string): ModelPart[] {
-  const finish = (unified: 'stop' | 'tool-calls'): ModelPart => ({
-    type: 'finish',
-    finishReason: { unified, raw: undefined },
-    usage: MOCK_USAGE
-  })
-  if (prompt.at(-1)?.role === 'tool') {
-    const text: ModelPart[] = [
-      { type: 'text-start', id },
-      { type: 'text-delta', id, delta: 'Done' },
-      { type: 'text-end', id }
-    ]
-    return [...text, finish('stop')]
-  }
-  document.documentElement.dataset.lastModelRequest = lastRequest(prompt)
-  const input = JSON.stringify({ jsx: CARD })
-  return [{ type: 'tool-call', toolCallId: id, toolName: 'render', input }, finish('tool-calls')]
+/** The model calls a tool. */
+export function calls(toolCallId: string, toolName: string, input: object): ModelPart {
+  return { type: 'tool-call', toolCallId, toolName, input: JSON.stringify(input) }
 }
 
-/** Runs the app's own tool loop on a scripted model. This runs in the browser. */
-export function runToolLoopOnScript(): void {
-  const store = window.kalka?.getStore?.()
-  const setTransport = window.kalka?.setChatTransport
-  if (!store || !setTransport) throw new Error('The chat does not take another model here')
+type ModelRequest = Parameters<MockLanguageModelV4['doStream']>[0]
+/** What a model answers with: parts known in advance, or a stream it is still writing. */
+type Answer = ModelPart[] | ReadableStream<ModelPart>
 
-  const model = new MockLanguageModelV4({
-    modelId: 'scripted',
-    doStream: async ({ prompt }) => {
-      const parts = nextStep(prompt, `call-${model.doStreamCalls.length}`)
-      return { stream: convertArrayToReadableStream([START, ...parts]) }
+/** The part an answer ends on: waiting for its tools, or for good. */
+export function finished(unified: 'stop' | 'tool-calls'): ModelPart {
+  return { type: 'finish', finishReason: { unified, raw: undefined }, usage: MOCK_USAGE }
+}
+
+/**
+ * A model that answers its nth request with what `answer(n)` gives, and says nothing once that
+ * is undefined. Parts given in advance finish the way they imply.
+ */
+export function scriptedModel(
+  answer: (nth: number, request: ModelRequest) => Answer | undefined | Promise<Answer | undefined>
+): MockLanguageModelV4 {
+  let requests = 0
+  return new MockLanguageModelV4({
+    async doStream(request) {
+      const parts = (await answer(requests++, request)) ?? []
+      if (parts instanceof ReadableStream) return { stream: parts }
+      const callsTools = parts.some(({ type }) => type === 'tool-call')
+      const chunks = [...parts, finished(callsTools ? 'tool-calls' : 'stop')]
+      return {
+        stream: simulateReadableStream({ chunks, initialDelayInMs: null, chunkDelayInMs: null })
+      }
     }
   })
-  setTransport(() =>
-    createToolLoopTransport({
-      store,
-      model,
-      providerID: 'openai',
-      effectiveModelID: model.modelId,
-      maxOutputTokens: 1000,
-      thinkingLevel: () => 'default'
-    })
-  )
+}
+
+/** Sends a conversation, or one message saying `asked`, and gives the reply's stream. */
+export function send(
+  transport: ChatTransport<UIMessage>,
+  asked: string | UIMessage[],
+  { chatId = 'chat', signal }: { chatId?: string; signal?: AbortSignal } = {}
+) {
+  const messages: UIMessage[] =
+    typeof asked === 'string'
+      ? [{ id: 'request', role: 'user', parts: [{ type: 'text', text: asked }] }]
+      : asked
+  return transport.sendMessages({
+    trigger: 'submit-message',
+    messageId: undefined,
+    chatId,
+    messages,
+    abortSignal: signal
+  })
+}
+
+/** Reads a reply until it ends, or until `signal`, which stops listening as the chat does. */
+export async function readToEnd(
+  stream: ReadableStream<unknown>,
+  signal?: AbortSignal
+): Promise<void> {
+  await stream.pipeTo(new WritableStream(), { signal })
 }

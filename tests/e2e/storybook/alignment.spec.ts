@@ -1,24 +1,33 @@
 import { expect, test } from '@playwright/test'
 
-test('alignment arrows move spatially without applying until activation', async ({ page }) => {
-  await page.goto('/iframe.html?id=app-editor-properties-layout-alignment--default&viewMode=story')
-  const first = page.getByRole('button', { name: 'Top left', exact: true })
-  await first.focus()
-  await first.press('ArrowRight')
-  const topCenter = page.getByRole('button', { name: 'Top center', exact: true })
-  await expect(topCenter).toBeFocused()
-  await expect(first).toHaveAttribute('aria-pressed', 'true')
-  await topCenter.press('ArrowDown')
-  const center = page.getByRole('button', { name: 'Middle center', exact: true })
-  await expect(center).toBeFocused()
-  await center.press('Space')
-  await expect(center).toHaveAttribute('aria-pressed', 'true')
-  await expect(first).toHaveAttribute('aria-pressed', 'false')
-  await center.press('End')
-  const last = page.getByRole('button', { name: 'Bottom right', exact: true })
-  await expect(last).toBeFocused()
-  await last.press('ArrowRight')
-  await expect(last).toBeFocused()
-  await last.press('Home')
-  await expect(first).toBeFocused()
+import { openStory } from '#tests/helpers/storybook'
+
+test('arrows walk over the nine alignments, and Space takes one', async ({ page }) => {
+  await openStory(page, 'app-editor-properties-layout-alignment--default')
+  const cell = (name: string) => page.getByRole('button', { name, exact: true })
+  const start = cell('Top left')
+  await start.focus()
+  for (const [key, reached] of [
+    ['ArrowRight', 'Top center'],
+    ['ArrowDown', 'Middle center']
+  ]) {
+    await page.keyboard.press(key)
+    await expect(cell(reached)).toBeFocused()
+    // Walking alone changes nothing.
+    await expect(start).toHaveAttribute('aria-pressed', 'true')
+  }
+
+  await page.keyboard.press('Space')
+  await expect(cell('Middle center')).toHaveAttribute('aria-pressed', 'true')
+  await expect(start).toHaveAttribute('aria-pressed', 'false')
+
+  for (const [key, reached] of [
+    ['End', 'Bottom right'],
+    // There is nothing further right.
+    ['ArrowRight', 'Bottom right'],
+    ['Home', 'Top left']
+  ]) {
+    await page.keyboard.press(key)
+    await expect(cell(reached)).toBeFocused()
+  }
 })

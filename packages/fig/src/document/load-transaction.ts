@@ -1,67 +1,89 @@
-import type { SceneNode } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import type { SceneDependencyClosure } from './dependency-closure'
 import type { AssemblyState } from './materialize'
 
-/** Roll back selected-page mutations without cloning unrelated document payloads. */
+/** Runs something and gives the layers it adds, whether it ends well or not. */
+function trackAdded(graph: SceneGraph): { added: ReadonlySet<string>; stop: () => void } {
+  const added = new Set<string>()
+  const stop = graph.observeNodeChanges({
+    before: () => undefined,
+    created: ({ id }) => added.add(id)
+  })
+  return { added, stop }
+}
+
+/** The layers there already that a load may write to: the pages, and what it reads again. */
+function copyExisting(
+  { graph, sources }: AssemblyState,
+  { contentIds, ancestorIds }: SceneDependencyClosure
+): Map<SceneNode, SceneNode> {
+  const ids = [
+    graph.rootId,
+    ...graph.getPages(true).map(({ id }) => id),
+    ...[...contentIds, ...ancestorIds].flatMap((sourceId) => sources.get(sourceId) ?? [])
+  ]
+  const nodes = new Set(ids.flatMap((id) => graph.getNode(id) ?? []))
+  return new Map([...nodes].map((node) => [node, structuredClone(node)]))
+}
+
+/** Lists an instance under the component it shows, or takes it off that list. */
+function listInstance({ instanceIndex }: SceneGraph, node: SceneNode, isListed: boolean): void {
+  const { id, type, componentId } = node
+  if (!componentId) return
+  const instances = instanceIndex.get(componentId)
+  if (!isListed) instances?.delete(id)
+  else if (instances) instances.add(id)
+  else if (type === 'INSTANCE') instanceIndex.set(componentId, new Set([id]))
+}
+
+/**
+ * Runs a load of some pages. If it fails, the graph is as it was before, with the same layer
+ * objects, and no one is told of anything.
+ */
 export function loadPageTransaction(
   state: AssemblyState,
   closure: SceneDependencyClosure,
-  action: () => void
+  load: () => void
 ): void {
-  const { graph } = state
-  // Only the layers the load adds are rolled back, so watch for them rather than list the graph.
-  const createdIds = new Set<string>()
-  const stopWatching = graph.observeNodeChanges({
-    before: () => undefined,
-    created: (node) => createdIds.add(node.id)
-  })
-  const snapshots = new Map<SceneNode, SceneNode>()
-  const candidateIds = new Set([graph.rootId, ...graph.getPages(true).map((page) => page.id)])
-  for (const source of [...closure.contentIds, ...closure.ancestorIds]) {
-    const id = state.sources.get(source)
-    if (id) candidateIds.add(id)
+  const { graph, nextImportedId } = state
+  const before = {
+    nextImportedId,
+    sources: new Map(state.sources),
+    components: new Map(state.components),
+    componentIds: new Map(state.componentIds),
+    savedSizeNodes: new Set(state.savedSizeNodes)
   }
-  for (const id of candidateIds) {
-    const node = graph.getNode(id)
-    if (node) snapshots.set(node, structuredClone(node))
+  const copies = copyExisting(state, closure)
+  const { added, stop } = trackAdded(graph)
+
+  const undo = (): void => {
+    for (const id of added) {
+      const node = graph.getNode(id)
+      if (!node) continue
+      listInstance(graph, node, false)
+      graph.deleteNodeRaw(id)
+    }
+    for (const [node, copy] of copies) {
+      listInstance(graph, node, false)
+      graph.setNodeFieldsRaw(node.id, copy)
+      if (node.type === 'INSTANCE') listInstance(graph, node, true)
+    }
+    for (const [componentId, instances] of graph.instanceIndex)
+      if (instances.size === 0) graph.instanceIndex.delete(componentId)
+    graph.clearAbsPosCache()
+    Object.assign(state, before)
   }
-  const sources = new Map(state.sources)
-  const components = new Map(state.components)
-  const componentIds = new Map(state.componentIds)
-  const sizes = new Set(state.savedSizeNodes)
-  const nextImportedId = state.nextImportedId
+
   graph.withBufferedEvents(() => {
     try {
-      action()
+      load()
     } catch (error) {
-      stopWatching()
-      for (const id of createdIds) {
-        const node = graph.getNode(id)
-        if (!node) continue
-        if (node.componentId) graph.instanceIndex.get(node.componentId)?.delete(id)
-        graph.deleteNodeRaw(id)
-      }
-      for (const [node, snapshot] of snapshots) {
-        if (node.componentId) graph.instanceIndex.get(node.componentId)?.delete(node.id)
-        graph.setNodeFieldsRaw(node.id, snapshot)
-        if (node.type === 'INSTANCE' && node.componentId) {
-          const entries = graph.instanceIndex.get(node.componentId) ?? new Set<string>()
-          entries.add(node.id)
-          graph.instanceIndex.set(node.componentId, entries)
-        }
-      }
-      state.sources = sources
-      state.components = components
-      state.componentIds = componentIds
-      state.savedSizeNodes = sizes
-      state.nextImportedId = nextImportedId
-      for (const [id, entries] of graph.instanceIndex)
-        if (!entries.size) graph.instanceIndex.delete(id)
-      graph.clearAbsPosCache()
+      stop()
+      undo()
       throw error
     } finally {
-      stopWatching()
+      stop()
     }
   })
 }

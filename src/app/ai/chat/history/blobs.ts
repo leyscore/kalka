@@ -2,15 +2,14 @@ import { isPlainObject } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
 /**
- * WebKit's IndexedDB cannot store Blobs in private contexts, such as Safari Private Browsing,
- * and aborts the whole write ("Error preparing Blob/File data to be stored in object store"),
- * so attachment previews and tool change images would stop every later save. Conversations
- * are stored with each Blob as its type and bytes instead, which every engine can store.
+ * A Blob as conversations keep it: its type and its bytes. Safari's private windows cannot keep
+ * a Blob itself, and give up the whole write over one ("Error preparing Blob/File data to be
+ * stored in object store"): a single picture would then stop every later save.
  */
 const StoredBlob = v.object({
-  storedBlob: v.literal(true),
+  bytes: v.instance(ArrayBuffer),
   type: v.string(),
-  bytes: v.instance(ArrayBuffer)
+  storedBlob: v.literal(true)
 })
 
 /** `value` with `change` applied to each entry of its arrays and plain objects, one level down. */

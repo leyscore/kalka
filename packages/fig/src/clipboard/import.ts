@@ -1,104 +1,94 @@
-import { inflateSync } from 'fflate'
-import { decode as decodeText, toUint8Array, isValid } from 'js-base64'
+import { decode as decodeText, isValid as isBase64, toUint8Array } from 'js-base64'
 import * as v from 'valibot'
 
-import type { NodeChange as KiwiNodeChange } from '@kalka/kiwi/fig/codec'
-import { decodeBinarySchema, compileSchema, ByteBuffer } from '@kalka/kiwi/schema-runtime'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import { decompressFigKiwiData, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
+import { ByteBuffer, compileSchema, decodeBinarySchema } from '@kalka/kiwi/schema-runtime'
+import { Extent } from '@kalka/scene-graph/geometry'
 
-import { parseFigKiwiChunks, decompressFigKiwiDataAsync } from '../node-change'
+import { idOf, parentIdOf } from '../instance-overrides/source-index'
 import { isFigClipboardVisualType } from '../node-classification'
 
-const FigmaClipboardMetaJSON = v.pipe(
+const ClipboardMetaJSON = v.pipe(
   v.string(),
   v.parseJson(),
-  v.object({ fileKey: v.string(), pasteID: v.number(), dataType: v.string() })
+  v.object({ pasteID: v.number(), fileKey: v.string(), dataType: v.string() })
 )
 
-type FigmaClipboardMeta = v.InferOutput<typeof FigmaClipboardMetaJSON>
-
+/** What Figma copied: records as in a file, and the bytes they point at. */
 export interface ParsedFigmaClipboard {
-  nodes: KiwiNodeChange[]
-  meta: FigmaClipboardMeta
+  meta: v.InferOutput<typeof ClipboardMetaJSON>
+  nodes: NodeChange[]
   blobs: Uint8Array[]
-  /** `STYLE_PROPERTIES` for Copy properties, which Paste skips and Paste properties reads. */
+  /** `STYLE_PROPERTIES` when properties were copied, which only Paste properties takes. */
   assetType: string
 }
 
+/** The part of a message that Figma puts between marks, in a comment of the HTML it copies. */
+function markedPart(html: string, mark: string): string | undefined {
+  const start = html.indexOf(`(${mark})`)
+  if (start === -1) return undefined
+  const from = start + mark.length + 2
+  const end = html.indexOf(`(/${mark})`, from)
+  if (end === -1) return undefined
+  const text = html.slice(from, end)
+  // Another application may have written it.
+  if (!isBase64(text)) throw new TypeError('Invalid Base64 string')
+  return text
+}
+
+/** The message, whose bytes only the schema that comes with it tells how to read. */
+function readMessage(container: Uint8Array) {
+  const chunks = parseFigKiwiChunks(container)
+  if (!chunks) return null
+  const [schema, message] = chunks.map(decompressFigKiwiData)
+  const { decodeMessage } = compileSchema(decodeBinarySchema(new ByteBuffer(schema)))
+  return (decodeMessage?.(message) ?? null) as {
+    nodeChanges?: NodeChange[]
+    blobs?: Array<{ bytes: Uint8Array | Record<string, number> }>
+    pasteAssetType?: string
+  } | null
+}
+
+/** Reads what Figma copied from the HTML of the clipboard; null for any other HTML. */
 export async function parseFigmaClipboard(html: string): Promise<ParsedFigmaClipboard | null> {
-  const metaMatch = html.match(/\(figmeta\)(.*?)\(\/figmeta\)/)
-  const bufMatch = html.match(/\(figma\)(.*?)\(\/figma\)/s)
-  if (!metaMatch || !bufMatch) return null
-
-  // Clipboard HTML comes from other applications, so its Base64 is checked first.
-  if (!isValid(metaMatch[1]) || !isValid(bufMatch[1])) throw new TypeError('Invalid Base64 string')
-  const parsedMeta = v.safeParse(FigmaClipboardMetaJSON, decodeText(metaMatch[1]))
-  if (!parsedMeta.success) return null
-  const meta = parsedMeta.output
-  const binary = toUint8Array(bufMatch[1])
-
+  const description = markedPart(html, 'figmeta')
+  const container = markedPart(html, 'figma')
+  if (description === undefined || container === undefined) return null
+  const meta = v.safeParse(ClipboardMetaJSON, decodeText(description))
+  if (!meta.success) return null
   try {
-    const chunks = parseFigKiwiChunks(binary)
-    if (!chunks) return null
-
-    const schemaBytes = inflateSync(chunks[0])
-    const schema = decodeBinarySchema(new ByteBuffer(schemaBytes))
-    const compiled = compileSchema(schema)
-    if (!compiled.decodeMessage) return null
-    const dataRaw = await decompressFigKiwiDataAsync(chunks[1])
-    const msg = compiled.decodeMessage(dataRaw) as {
-      nodeChanges?: KiwiNodeChange[]
-      blobs?: Array<{ bytes: Uint8Array | Record<string, number> }>
-      pasteAssetType?: string
+    const message = readMessage(toUint8Array(container))
+    if (!message) return null
+    const { nodeChanges: nodes = [], blobs = [], pasteAssetType: assetType = 'UNKNOWN' } = message
+    return {
+      meta: meta.output,
+      nodes,
+      blobs: blobs.map(({ bytes }) =>
+        bytes instanceof Uint8Array ? bytes : Uint8Array.from(Object.values(bytes))
+      ),
+      assetType
     }
-
-    const blobs: Uint8Array[] = (msg.blobs ?? []).map((b) =>
-      b.bytes instanceof Uint8Array ? b.bytes : new Uint8Array(Object.values(b.bytes))
-    )
-
-    return { nodes: msg.nodeChanges ?? [], meta, blobs, assetType: msg.pasteAssetType ?? 'UNKNOWN' }
   } catch {
     return null
   }
 }
 
-function isChildOfVisualNode(nc: KiwiNodeChange, parentTypes: Map<string, string>): boolean {
-  const parentId = nc.parentIndex?.guid
-    ? `${nc.parentIndex.guid.sessionID}:${nc.parentIndex.guid.localID}`
-    : null
-  return (
-    !!parentId && parentTypes.has(parentId) && isFigClipboardVisualType(parentTypes.get(parentId))
-  )
-}
-
+/** The box around copied layers, by those that are in no other. */
 export function figmaNodesBounds(
-  nodeChanges: KiwiNodeChange[]
+  records: NodeChange[]
 ): { x: number; y: number; w: number; h: number } | null {
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-
-  const parentTypes = new Map<string, string>()
-  for (const nc of nodeChanges) {
-    if (!nc.guid) continue
-    const id = `${nc.guid.sessionID}:${nc.guid.localID}`
-    parentTypes.set(id, nc.type ?? '')
+  const layers = records.filter(({ type }) => isFigClipboardVisualType(type))
+  const ids = new Set(layers.map(idOf))
+  const extent = new Extent()
+  for (const layer of layers) {
+    const parent = parentIdOf(layer)
+    if (parent !== undefined && ids.has(parent)) continue
+    const { m02: x, m12: y } = layer.transform ?? { m02: 0, m12: 0 }
+    const { x: width, y: height } = layer.size ?? { x: 0, y: 0 }
+    extent.addEdges(x, y, x + width, y + height)
   }
-
-  for (const nc of nodeChanges) {
-    if (!isFigClipboardVisualType(nc.type)) continue
-    if (isChildOfVisualNode(nc, parentTypes)) continue
-
-    const x = nc.transform?.m02 ?? 0
-    const y = nc.transform?.m12 ?? 0
-    const w = nc.size?.x ?? 0
-    const h = nc.size?.y ?? 0
-    minX = Math.min(minX, x)
-    minY = Math.min(minY, y)
-    maxX = Math.max(maxX, x + w)
-    maxY = Math.max(maxY, y + h)
-  }
-
-  if (minX === Infinity) return null
-  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+  if (extent.isEmpty) return null
+  const { x, y, width: w, height: h } = extent.toRect()
+  return { x, y, w, h }
 }

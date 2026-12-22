@@ -26,19 +26,23 @@ const emit = defineEmits<{ fix: [] }>()
 const ai = useAIMessages()
 
 const state = computed(() => {
-  if (check.outdated) return ai.value.aiSetupAgentOutdated
-  return check.ready ? ai.value.aiSetupAgentInstalled : ai.value.aiSetupAgentNotFound
+  const { aiSetupAgentInstalled, aiSetupAgentNotFound, aiSetupAgentOutdated } = ai.value
+  return {
+    ready: aiSetupAgentInstalled,
+    missing: aiSetupAgentNotFound,
+    outdated: aiSetupAgentOutdated
+  }[check.state]
 })
 const fix = computed(() => {
-  if (!check.action) return undefined
+  if (!check.fixable) return undefined
   if (check.installing) return ai.value.aiSetupAgentInstalling
-  return { install, update }[check.action]
+  return check.state === 'outdated' ? update : install
 })
 </script>
 
 <template>
   <SetupCheck
-    :ready="check.ready"
+    :ready="check.state === 'ready'"
     :fix="fix"
     :fixing="check.installing"
     :disabled="disabled"

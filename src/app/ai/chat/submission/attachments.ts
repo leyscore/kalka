@@ -6,10 +6,7 @@ import {
   preparedImagePresentations
 } from '@/app/ai/attachment/image/presentation'
 import { snapshotNode } from '@/app/ai/attachment/node/snapshot'
-import {
-  deleteMessageAttachments,
-  setMessageAttachments
-} from '@/app/ai/attachment/presentation/store'
+import { messageAttachments } from '@/app/ai/attachment/presentation/store'
 import { setVisibleMessageText } from '@/app/ai/chat/presentation'
 import { prepareSubmittedImages } from '@/app/ai/chat/submission/images'
 import type { ChatInstance, ChatSubmission } from '@/app/ai/chat/submission/types'
@@ -42,7 +39,7 @@ export async function showAttachments(
     { id: messageId, role: 'user', parts: [{ type: 'text', text: modelText }] }
   ]
   setVisibleMessageText(messageId, displayText)
-  setMessageAttachments(messageId, [...layers, ...imageDraftPresentations(messageId, images)])
+  messageAttachments.set(messageId, [...layers, ...imageDraftPresentations(messageId, images)])
   if (images.length === 0) return { request: { messageId, text: modelText } }
 
   try {
@@ -51,13 +48,13 @@ export async function showAttachments(
       request: { messageId, text, files },
       sending() {
         const pictures = preparedImagePresentations(messageId, images, prepared)
-        setMessageAttachments(messageId, [...layers, ...pictures])
+        messageAttachments.set(messageId, [...layers, ...pictures])
         for (const image of images) revokeImagePreviewURL(image.previewURL)
       }
     }
   } catch (error) {
     chat.messages = chat.messages.filter((message) => message.id !== messageId)
-    deleteMessageAttachments(messageId)
+    messageAttachments.delete(messageId)
     throw error
   }
 }
