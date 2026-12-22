@@ -12,18 +12,15 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 
 /** Why the local server is not running and what to do about it. */
-const {
-  failure,
-  restarting = false,
-  externallyManaged = false
-} = defineProps<{
+const { failure, externallyManaged } = defineProps<{
   failure: MCPFailure
-  restarting?: boolean
+  /** Something other than Kalka started the server, so only that can start it again. */
   externallyManaged?: boolean
+  restarting?: boolean
 }>()
-const emit = defineEmits<{ restart: [] }>()
-const automation = useAutomationMessages()
+defineEmits<{ restart: [] }>()
 const { copy } = useClipboard()
+const automation = useAutomationMessages()
 
 const reason = computed((): [heading: string, advice: string] => {
   const say = automation.value
@@ -85,11 +82,10 @@ async function copyReport(): Promise<void> {
         {{ automation.mcpFailureCopy }}
       </AppButton>
       <AppButton
+        v-bind="{ disabled: externallyManaged, loading: restarting }"
         size="xs"
         variant="outline"
-        :disabled="externallyManaged"
-        :loading="restarting"
-        @click="emit('restart')"
+        @click="$emit('restart')"
       >
         {{ externallyManaged ? automation.externallyManaged : automation.restart }}
       </AppButton>

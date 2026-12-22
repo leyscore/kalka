@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useI18n } from '@kalka/vue'
 
-import AppButton from '@/components/ui/button/AppButton.vue'
 import {
+  AppDialogActions,
   AppDialogBody,
   AppDialogFooter,
   AppDialogHeader,
@@ -24,7 +24,7 @@ const { heading, hint, action, problem, ready, size } = defineProps<{
 const emit = defineEmits<{ submit: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 defineSlots<{ default: () => unknown }>()
-const { common, welcome } = useI18n()
+const { common } = useI18n()
 </script>
 
 <template>
@@ -35,16 +35,7 @@ const { common, welcome } = useI18n()
       <AppAlert v-if="problem" class="mt-3" tone="error" :heading="problem" />
     </AppDialogBody>
     <AppDialogFooter>
-      <AppButton size="md" @click="open = false">{{ welcome.cancel }}</AppButton>
-      <AppButton
-        size="md"
-        variant="solid"
-        color="primary"
-        :disabled="!ready"
-        @click="emit('submit')"
-      >
-        {{ action }}
-      </AppButton>
+      <AppDialogActions :action="action" :disabled="!ready" @confirm="emit('submit')" />
     </AppDialogFooter>
   </AppDialogRoot>
 </template>

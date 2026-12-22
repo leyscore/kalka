@@ -129,14 +129,15 @@ const slotProps = computed<BindableValueSlotProps<V>>(() => {
   const first = targets.at(0)
   return {
     state: state.value,
+    stateAttrs: stateAttrs.value,
+    policy,
     bindingId: first && provider.getBindingId(first),
     variable: variable.value,
     resolvedValue: resolvedValue.value,
-    policy,
+    // What the picker shows.
     open: open.value,
-    searchTerm: searchTerm.value,
     variables: variables.value,
-    stateAttrs: stateAttrs.value,
+    searchTerm: searchTerm.value,
     actions
   }
 })

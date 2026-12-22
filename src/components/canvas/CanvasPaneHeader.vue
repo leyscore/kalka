@@ -1,11 +1,5 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
+import { DropdownMenuItem } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 import IconColumns from '~icons/hugeicons/layout-2-column'
@@ -15,6 +9,7 @@ import { useI18n } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import ButtonMenu from '@/components/ui/menu/ButtonMenu.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/canvas-pane-header'
@@ -44,7 +39,8 @@ const classes = useSlotClasses(
   () => styles({ active: isActive.value }),
   () => undefined
 )
-const menuClasses = useMenuUI({ content: 'min-w-40' })
+const menuUI = { content: 'min-w-40' }
+const { icon: menuIcon } = useMenuUI()
 </script>
 
 <template>
@@ -57,32 +53,23 @@ const menuClasses = useMenuUI({ content: 'min-w-40' })
     <span :class="classes.title">{{ view.page }}</span>
     <span :class="classes.zoom">{{ view.zoom }}%</span>
     <div :class="classes.actions">
-      <DropdownMenuRoot>
-        <DropdownMenuTrigger as-child>
+      <ButtonMenu :offset="3" :ui="menuUI">
+        <template #trigger>
           <IconButton size="xs" :label="splits.map(({ label }) => label).join(' / ')">
             <icon-hugeicons-panels-top-left :class="classes.icon" />
           </IconButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuPortal>
-          <DropdownMenuContent
-            side="bottom"
-            align="end"
-            :side-offset="3"
-            :class="menuClasses.content"
-          >
-            <DropdownMenuItem
-              v-for="{ direction, label, icon } in splits"
-              :key="direction"
-              :class="menuItem({ justify: 'start' })"
-              :disabled="!store.canSplitPane.value"
-              @select="store.splitPane(paneId, direction)"
-            >
-              <component :is="icon" :class="menuClasses.icon" />
-              <span>{{ label }}</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenuRoot>
+        </template>
+        <DropdownMenuItem
+          v-for="{ direction, label, icon } in splits"
+          :key="direction"
+          :class="menuItem({ justify: 'start' })"
+          :disabled="!store.canSplitPane.value"
+          @select="store.splitPane(paneId, direction)"
+        >
+          <component :is="icon" :class="menuIcon" />
+          <span>{{ label }}</span>
+        </DropdownMenuItem>
+      </ButtonMenu>
       <IconButton
         side="bottom"
         size="xs"

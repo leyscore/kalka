@@ -247,9 +247,7 @@ export type {
   GradientEditorStopSlots
 } from '#vue/primitives/GradientEditor'
 export {
-  buildLayerTreeModel,
   createLayerTreeIndex,
-  indexLayerNodes,
   layerSelectionForTarget,
   LayerTreeItem,
   LayerTreeRoot,

@@ -6,8 +6,8 @@ import { useI18n } from '@kalka/vue'
 
 import { offsetPathOpen, offsetPathPreview } from '@/app/editor/vector/offset-dialog'
 import { useCommandDialog } from '@/app/editor/vector/use-command-dialog'
-import AppButton from '@/components/ui/button/AppButton.vue'
 import {
+  AppDialogActions,
   AppDialogBody,
   AppDialogFooter,
   AppDialogHeader,
@@ -67,17 +67,12 @@ const { canApply, apply } = useCommandDialog({
       </div>
     </AppDialogBody>
     <AppDialogFooter>
-      <AppButton size="md" @click="offsetPathOpen = false">{{ common.cancel }}</AppButton>
-      <AppButton
+      <AppDialogActions
         data-test-id="offset-path-apply"
-        size="md"
-        color="primary"
-        variant="solid"
+        :action="common.apply"
         :disabled="!canApply"
-        @click="apply"
-      >
-        {{ common.apply }}
-      </AppButton>
+        @confirm="apply"
+      />
     </AppDialogFooter>
   </AppDialogRoot>
 </template>

@@ -71,9 +71,7 @@ function test(): Promise<void> {
     @save="save"
     @cancel="emit('cancel')"
   >
-    <SettingsSection>
-      <template #title>{{ settings.storage }}</template>
-      <template #description>{{ settings.saveChangesDescription }}</template>
+    <SettingsSection :heading="settings.storage" :description="settings.saveChangesDescription">
       <fieldset :disabled="busy" :class="settingsFields({ gap: 'wide' })">
         <SettingsTextField
           v-for="field in provider.preferenceFields"

@@ -37,15 +37,16 @@ export interface BindableValueActions<V = unknown> {
   bind(variableId: string): void
   /** Shows the field as if bound to a hovered variable; `null` takes it away. */
   preview(variableId: string | null): void
-  /** Leaves the targets with the value they show. */
-  unbind(): void
   /** Makes a variable of the field's value and binds the first target to it. */
   create(name: string): void
+  /** Leaves the targets with the value they show. */
+  unbind(): void
 
+  /** Looks for variables in the picker. */
+  setSearchTerm(term: string): void
+  togglePicker(): void
   openPicker(): void
   closePicker(): void
-  togglePicker(): void
-  setSearchTerm(term: string): void
 
   /** Starts an edit of the value, and tells whether the policy allows it. */
   beginMutation(source: BindingMutationSource): boolean

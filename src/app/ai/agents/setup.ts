@@ -203,7 +203,7 @@ export function usePiSetup(shown: MaybeRefOrGetter<boolean>, setup = useAgentSet
       return pi?.supported ? pi : undefined
     }),
     refresh: setup.refreshAgents,
-    installHarness: () => setup.installAgent(PI),
-    installMCP: setup.installMCP
+    install: (part: 'agent' | 'mcp') =>
+      part === 'mcp' ? setup.installMCP() : setup.installAgent(PI)
   }
 }

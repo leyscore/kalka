@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { SceneGraph, withIcon, type SceneNode } from '@kalka/scene-graph'
-import { buildLayerTreeModel, createLayerTreeIndex, patchLayerNode } from '@kalka/vue'
+import { createLayerTreeIndex, patchLayerNode } from '@kalka/vue'
 import type { LayerNode } from '@kalka/vue'
 
 /** A page with layers named in one line each, listed as the panel lists them: front to back. */
@@ -26,7 +26,8 @@ test('a frame that holds an icon is told apart, also when it becomes one later',
   const card = frame('Card')
   const cat = frame('cat')
   asIcon(cat, 'mdi:cat')
-  const { byId } = buildLayerTreeModel(graph, page)
+  const { byId, items } = createLayerTreeIndex(graph, page)
+  items()
   const row = byId.get(card.id)
   expect(byId.get(cat.id)?.icon).toBe(true)
   expect(row?.icon).toBe(false)

@@ -1,22 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
-import { computed, createApp, shallowReactive } from 'vue'
+import { liveEditor } from '#vue-tests/helpers/live-editor'
+import { computed } from 'vue'
 
-import { createDefaultEditorState, createEditor } from '@kalka/core/editor'
-import { SceneGraph } from '@kalka/scene-graph'
-
-import { EDITOR_KEY } from '#vue/editor/context'
 import { usePageList } from '#vue/primitives/PageList/usePageList'
 
 function setup() {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const state = shallowReactive(createDefaultEditorState(page.id))
-  const editor = createEditor({ graph, state })
+  const { editor, graph, page, inside } = liveEditor()
   const text = graph.createNode('TEXT', page.id, { name: 'Title', text: 'Hello' })
-  const app = createApp({ render: () => null })
-  app.provide(EDITOR_KEY, editor)
-  const { pages } = app.runWithContext(() => usePageList())
+  const { pages } = inside(usePageList)
   let reads = 0
   // What a menu builds from the pages: it should rebuild only when they change.
   const menu = computed(() => {

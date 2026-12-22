@@ -31,19 +31,19 @@ import { inputValue } from '#vue/shared/dom-events'
 
 const {
   modelValue,
-  min = -Infinity,
-  max = Infinity,
+  ariaLabel,
+  placeholder = 'Mixed',
   step = 1,
   sensitivity = 1,
-  placeholder = 'Mixed',
-  ariaLabel,
-  disabled = false,
+  min = Number.NEGATIVE_INFINITY,
+  max = Number.POSITIVE_INFINITY,
+  editPolicy = 'editable',
   inheritBinding = true,
-  bound = false,
-  editPolicy = 'editable'
+  bound,
+  disabled
 } = defineProps<NumberFieldRootProps>()
-const emit = defineEmits<NumberFieldRootEmits>()
 defineSlots<NumberFieldRootSlots>()
+const emit = defineEmits<NumberFieldRootEmits>()
 
 /** What a binding's policy lets this field do to a bound value. */
 const BINDING_POLICY: Partial<Record<BoundEditPolicy, NumberFieldEditPolicy>> = {
@@ -122,15 +122,16 @@ const evaluateDraft = () =>
     max
   })
 
-function startEdit() {
+async function startEdit() {
   if (editing.value || !canChange()) return
   begin()
-  draftValue.value = change.start.mixed ? '' : `${change.start.value}`
+  const { mixed, value } = change.start
+  draftValue.value = mixed ? '' : String(value)
   editing.value = true
-  void nextTick(() => {
-    inputRef.value?.focus()
-    inputRef.value?.select()
-  })
+  await nextTick()
+  const field = inputRef.value
+  field?.focus()
+  field?.select()
 }
 
 function setDraft(typed: string) {
@@ -229,11 +230,11 @@ const actions: NumberFieldActions = {
 }
 
 const state = computed<NumberFieldState>(() => ({
-  editing: editing.value,
-  scrubbing: scrubbing.value,
-  mixed: isMixed.value,
   disabled,
-  bound: isBound.value
+  bound: isBound.value,
+  mixed: isMixed.value,
+  scrubbing: scrubbing.value,
+  editing: editing.value
 }))
 const stateAttrs = computed(() => presenceAttrs(state.value))
 
@@ -261,12 +262,12 @@ const rootAttrs = computed<NumberFieldRootAttrs>(() => ({
 
 const slotProps = computed<NumberFieldSlotProps>(() => ({
   ...state.value,
-  state: state.value,
+  isMixed: state.value.mixed,
   modelValue,
-  displayValue: displayValue.value,
-  draftValue: draftValue.value,
-  isMixed: isMixed.value,
   placeholder,
+  draftValue: draftValue.value,
+  displayValue: displayValue.value,
+  state: state.value,
   attrs: rootAttrs.value,
   actions
 }))

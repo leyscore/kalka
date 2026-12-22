@@ -22,9 +22,11 @@ const models = computed(() => optionsForRole('team'))
 </script>
 
 <template>
-  <SettingsSection data-test-id="settings-agent-team">
-    <template #title>{{ settings.agentTeam }}</template>
-    <template #description>{{ settings.agentTeamDescription }}</template>
+  <SettingsSection
+    data-test-id="settings-agent-team"
+    :heading="settings.agentTeam"
+    :description="settings.agentTeamDescription"
+  >
     <SettingsGroup>
       <SettingsRow
         stacked

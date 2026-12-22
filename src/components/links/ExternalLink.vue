@@ -1,24 +1,14 @@
 <script setup lang="ts">
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
 
 import { openExternalLink } from '@/app/shell/ui'
-import type { ThemeUI } from '@/components/ui/styles'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import { IS_TAURI } from '@/constants'
 import linkTheme from '@/theme/link'
 
-const { href, ui } = defineProps<{
-  href: string
-  ui?: ThemeUI<typeof linkTheme>
-}>()
-
-const styles = computed(() => {
-  const theme = tv(linkTheme)()
-  return {
-    base: theme.base({ class: ui?.base }),
-    icon: theme.icon({ class: ui?.icon })
-  }
-})
+/** A link that leaves the app, and says so with an arrow. */
+const { href, ui } = defineProps<{ href: string; ui?: ThemeUI<typeof linkTheme> }>()
+const classes = useSlotClasses(tv(linkTheme), () => ui)
 
 /** Desktop WebViews cannot open external pages themselves, so route them to the system browser. */
 function navigate(event: MouseEvent) {
@@ -29,8 +19,8 @@ function navigate(event: MouseEvent) {
 </script>
 
 <template>
-  <a :href="href" target="_blank" rel="noopener noreferrer" :class="styles.base" @click="navigate">
+  <a :href="href" target="_blank" rel="noopener noreferrer" :class="classes.base" @click="navigate">
     <slot />
-    <icon-hugeicons-external-link :class="styles.icon" aria-hidden="true" />
+    <icon-hugeicons-external-link :class="classes.icon" aria-hidden="true" />
   </a>
 </template>

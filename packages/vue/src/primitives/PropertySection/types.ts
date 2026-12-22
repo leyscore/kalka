@@ -26,22 +26,22 @@ export interface PropertySectionStateAttrs extends PresenceAttrs<'empty' | 'disa
 /** Expands and collapses the section; each does nothing while it is disabled. */
 export type PropertySectionActionAPI = Record<'open' | 'close' | 'toggle', () => void>
 
-export interface PropertySectionSlotProps {
+interface SectionState {
+  /** Whether the content shows. */
   open: boolean
+  /** Whether there is nothing to show yet. */
   empty: boolean
   stateAttrs: PropertySectionStateAttrs
-  actions: PropertySectionActionAPI
 }
+
+export type PropertySectionSlotProps = SectionState & { actions: PropertySectionActionAPI }
 
 export interface PropertySectionRootSlots {
   default(section: PropertySectionSlotProps): VNode[]
 }
 
-type SectionState = Pick<PropertySectionSlotProps, 'open' | 'empty' | 'stateAttrs'> & {
-  disabled: boolean
-  slotProps: PropertySectionSlotProps
-}
+type Shared = SectionState & { disabled: boolean; slotProps: PropertySectionSlotProps }
 
 export type PropertySectionContext = {
-  [Name in keyof SectionState]: ComputedRef<SectionState[Name]>
+  [Name in keyof Shared]: ComputedRef<Shared[Name]>
 } & { actions: PropertySectionActionAPI }

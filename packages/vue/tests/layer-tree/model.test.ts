@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { setStage, strikeStages, type Sketch } from '#vue-tests/shared/input/stage'
 
 import {
-  buildLayerTreeModel,
+  createLayerTreeIndex,
   layerSelectionForTarget,
   patchLayerNode,
   visibleLayerRows
@@ -17,7 +17,8 @@ const frame = (holds: Record<string, Sketch>): Sketch => ['FRAME', [0, 0, 100, 1
 describe('the tree of a page', () => {
   function tree(sketches: Record<string, Sketch>) {
     const s = setStage(sketches)
-    const model = buildLayerTreeModel(s.editor.graph, s.page)
+    const { byId, items } = createLayerTreeIndex(s.editor.graph, s.page)
+    const model = { byId, items: items() }
     const rows = (...expanded: string[]) =>
       visibleLayerRows(model.items, new Set(expanded.map(s.id))).map(
         ({ node, level }) => `${level} ${node.name}`
@@ -32,6 +33,7 @@ describe('the tree of a page', () => {
       badge: BOX
     })
     expect(rows('card')).toEqual(['1 badge', '1 card', '2 title'])
+    expect(rows('card')).toHaveLength(3)
     expect(model.byId.get(s.id('title'))?.name).toBe('title')
     expect(model.byId.has(s.id('style'))).toBe(false)
   })
@@ -62,11 +64,9 @@ describe('a click on a row of a, b, c and d', () => {
     ['selects it alone if the last one clicked is out of sight', 'a', 'x', 'd', 'range', 'd']
   ])('%s', (_, selected, anchor, target, keys, after) => {
     const chosen = layerSelectionForTarget(
-      ['a', 'b', 'c', 'd'],
-      new Set(selected.split(' ')),
-      anchor,
       target,
-      { range: keys.includes('range'), additive: keys.includes('additive') }
+      { range: keys.includes('range'), additive: keys.includes('additive') },
+      { rows: ['a', 'b', 'c', 'd'], selected: new Set(selected.split(' ')), anchor }
     )
     expect([...chosen].join(' ')).toBe(after)
   })

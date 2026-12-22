@@ -11,12 +11,13 @@ import {
   type DesktopRunStatus
 } from '@/app/ai/chat/progress/desktop'
 import { call, native } from '@/app/platform/tauri/bridge'
+import { pageMotion } from '@/app/shell/motion'
 import { useAppTheme } from '@/app/shell/theme'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { agentWidgetTheme } from '@/theme/chat/progress'
 
 const { ai, locale } = useI18n()
-useHead({ title: 'Kalka', htmlAttrs: { lang: locale } })
+useHead({ title: 'Kalka', htmlAttrs: { lang: locale, 'data-motion': pageMotion } })
 useAppTheme()
 
 const ui = agentWidgetTheme()

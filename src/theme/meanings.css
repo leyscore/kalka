@@ -1,0 +1,27 @@
+/*
+ * The colors that say something: what a thing is, or how it went. Each is written once, for the
+ * light theme then for the dark one, and the page's `color-scheme` picks (`app.css`).
+ */
+@theme {
+  /* What a layer is. */
+  --color-component: light-dark(#7c3aed, #bb8cff);
+  --color-slot: light-dark(#db2777, #f45cc4);
+
+  /* How something went, in words and icons. */
+  --color-success: light-dark(#15803d, #4ade80);
+  --color-warning-text: light-dark(#92400e, #fde68a);
+  --color-warning-action: light-dark(#78350f, #fcd34d);
+  --color-error: light-dark(#b91c1c, #fa8585);
+
+  /* The same as a notice: its ground, and the line around it. */
+  --color-success-bg: #16a34a;
+  --color-warning-bg: light-dark(rgb(245 158 11 / 0.14), rgb(245 158 11 / 0.1));
+  --color-warning-border: light-dark(rgb(245 158 11 / 0.32), rgb(245 158 11 / 0.3));
+  --color-error-bg: light-dark(rgb(185 28 28 / 0.08), rgb(250 133 133 / 0.1));
+  --color-error-border: light-dark(rgb(185 28 28 / 0.28), rgb(250 133 133 / 0.4));
+
+  /* How much an issue of the design check matters, from the least. */
+  --color-issue-info: light-dark(#5f6673, #a6a6a6);
+  --color-issue-warning: light-dark(#8f5500, #ffb314);
+  --color-issue-error: light-dark(#dc3412, #f24822);
+}

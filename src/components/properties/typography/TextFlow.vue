@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import type { SceneNode } from '@kalka/scene-graph'
 import { useI18n, type useTypography } from '@kalka/vue'
 
-import NumberField from '@/components/inputs/NumberField.vue'
+import LabelledNumber from '@/components/inputs/LabelledNumber.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
@@ -43,15 +43,15 @@ const truncations = computed(() => [
       />
     </PanelFieldGroup>
   </PanelGrid>
-  <PanelFieldGroup v-if="node.textTruncation === 'ENDING'" class="mb-3" :label="panels.maxLines">
-    <NumberField
-      data-property="max-lines"
-      :aria-label="panels.maxLines"
-      :model-value="node.maxLines ?? 1"
-      :min="1"
-      :step="1"
-      @update:model-value="text.updateProp('maxLines', Math.max(1, Math.round($event)))"
-      @commit="(lines, before) => text.commitProp('maxLines', lines, before)"
-    />
-  </PanelFieldGroup>
+  <LabelledNumber
+    v-if="node.textTruncation === 'ENDING'"
+    class="mb-3"
+    property="max-lines"
+    :label="panels.maxLines"
+    :model-value="node.maxLines ?? 1"
+    :min="1"
+    :step="1"
+    @update:model-value="text.updateProp('maxLines', Math.max(1, Math.round($event)))"
+    @commit="(lines, before) => text.commitProp('maxLines', lines, before)"
+  />
 </template>
