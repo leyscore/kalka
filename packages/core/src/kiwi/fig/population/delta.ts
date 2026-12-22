@@ -16,7 +16,7 @@ export interface FigPopulationDelta {
    */
   created: SerializedNode[]
   /** The layers of `created` instead, when they go straight into the engine's memory. */
-  packed?: PackedLayers
+  packed?: PackedLayers[]
   updated: Array<[string, Partial<SceneNode>]>
   deleted: string[]
   instanceIndex: Array<[string, string[]]>
@@ -109,8 +109,11 @@ export function buildFigPopulationDelta(
   graph: SceneGraph,
   journal: FigMutationJournal,
   populatedRootIds: Iterable<string>,
-  /** Whether the graph the delta is for packs its nodes. */
-  packs = false
+  /**
+   * The layers read packed already, when the graph the delta is for packs its nodes; the graph
+   * does not have them.
+   */
+  packed?: readonly PackedLayers[]
 ): FigPopulationDelta {
   const updated: Array<[string, Partial<SceneNode>]> = []
   for (const [id, previous] of journal.before) {
@@ -125,8 +128,9 @@ export function buildFigPopulationDelta(
   }
   const created = [...journal.created].flatMap((id) => graph.getNode(id) ?? [])
   return {
-    created: packs ? [] : created.map(createNodeSerializer()),
-    packed: packs ? packLayers(created) : undefined,
+    created: packed ? [] : created.map(createNodeSerializer()),
+    // Ones made here may hold the others, so they come first.
+    packed: packed && (created.length > 0 ? [packLayers(created), ...packed] : [...packed]),
     updated,
     deleted: [...journal.deleted],
     instanceIndex: [...graph.instanceIndex].map(([id, ids]) => [id, [...ids]]),
@@ -138,7 +142,7 @@ export function applyFigPopulationDelta(graph: SceneGraph, delta: FigPopulationD
   const read = createNodeDeserializer()
   const { packed } = delta
   graph.applyImportedStateDuring(() => {
-    if (packed) graph.loadPackedNodes(packed)
+    for (const layers of packed ?? []) graph.loadPackedNodes(layers)
     for (const entry of delta.created) {
       const node = read(entry)
       graph.createNodeWithId(node.id, node.type, node.parentId, node)
@@ -154,5 +158,5 @@ export function applyFigPopulationDelta(graph: SceneGraph, delta: FigPopulationD
 
 /** The buffers of a delta to transfer rather than copy. */
 export function figPopulationDeltaTransferList(delta: FigPopulationDelta): Transferable[] {
-  return delta.packed ? [delta.packed.batch.layers.buffer] : []
+  return (delta.packed ?? []).map(({ batch }) => batch.layers.buffer)
 }

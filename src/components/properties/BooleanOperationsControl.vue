@@ -1,78 +1,50 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
-import IconChevronDown from '~icons/hugeicons/chevron-down'
-import IconCombine from '~icons/hugeicons/combine'
-import IconCopyMinus from '~icons/hugeicons/copy-minus'
-import IconCopyX from '~icons/hugeicons/copy-x'
-import IconListCollapse from '~icons/hugeicons/list-collapse'
-import IconSquaresIntersect from '~icons/hugeicons/squares-intersect'
+import { DropdownMenuTrigger } from 'reka-ui'
+import IconUnion from '~icons/hugeicons/combine'
+import IconSubtract from '~icons/hugeicons/copy-minus'
+import IconExclude from '~icons/hugeicons/copy-x'
+import IconFlatten from '~icons/hugeicons/list-collapse'
+import IconIntersect from '~icons/hugeicons/squares-intersect'
 
-import {
-  editorCommandMetadata,
-  formatShortcut,
-  useEditorCommands,
-  useI18n,
-  useRetainedPopup
-} from '@kalka/vue'
-import type { EditorCommandId } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
+import { useCommandActions } from '@/components/properties/panel/actions'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
-const { getCommand, runCommand } = useEditorCommands()
+/** The ways to make one shape of several. */
 const { commands } = useI18n()
-const { open: popupOpen, portalActive } = useRetainedPopup()
-
-const operations = [
-  { id: 'selection.booleanUnion', icon: IconCombine },
-  { id: 'selection.booleanSubtract', icon: IconCopyMinus },
-  { id: 'selection.booleanIntersect', icon: IconSquaresIntersect },
-  { id: 'selection.booleanExclude', icon: IconCopyX },
-  { id: 'selection.flatten', icon: IconListCollapse }
-] satisfies Array<{ id: EditorCommandId; icon: unknown }>
-
-const menuCls = useMenuUI({ content: 'min-w-44' })
-const itemCls = menuItem({ justify: 'between' })
+const actions = useCommandActions(
+  {
+    'boolean-operation-booleanUnion': 'selection.booleanUnion',
+    'boolean-operation-booleanSubtract': 'selection.booleanSubtract',
+    'boolean-operation-booleanIntersect': 'selection.booleanIntersect',
+    'boolean-operation-booleanExclude': 'selection.booleanExclude',
+    'boolean-operation-flatten': 'selection.flatten'
+  },
+  {
+    'boolean-operation-booleanUnion': IconUnion,
+    'boolean-operation-booleanSubtract': IconSubtract,
+    'boolean-operation-booleanIntersect': IconIntersect,
+    'boolean-operation-booleanExclude': IconExclude,
+    'boolean-operation-flatten': IconFlatten
+  }
+)
 </script>
 
 <template>
-  <DropdownMenuRoot v-model:open="popupOpen">
+  <ActionMenu :groups="[{ actions }]" width="min-w-44">
     <Tip :label="commands.booleanOperations">
-      <DropdownMenuTrigger as-child>
-        <button
-          data-test-id="boolean-operations-trigger"
-          class="flex h-7 items-center gap-1 rounded-md px-1.5 text-muted hover:bg-hover hover:text-surface data-[state=open]:bg-active data-[state=open]:text-surface"
-        >
-          <IconCombine class="size-4" />
-          <IconChevronDown class="size-3" />
-        </button>
+      <DropdownMenuTrigger
+        data-test-id="boolean-operations-trigger"
+        class="flex h-7 items-center gap-1 rounded-md px-1.5 text-muted hover:bg-hover hover:text-surface data-[state=open]:bg-active data-[state=open]:text-surface"
+      >
+        <IconUnion class="size-4" />
+        <icon-hugeicons-chevron-down class="size-3" />
       </DropdownMenuTrigger>
     </Tip>
-    <DropdownMenuPortal v-if="portalActive">
-      <DropdownMenuContent align="end" side="bottom" :side-offset="4" :class="menuCls.content">
-        <DropdownMenuItem
-          v-for="operation in operations"
-          :key="operation.id"
-          :data-test-id="`boolean-operation-${operation.id.replace('selection.', '')}`"
-          :class="itemCls"
-          :disabled="!getCommand(operation.id).enabled.value"
-          @select="runCommand(operation.id)"
-        >
-          <div class="flex min-w-0 items-center gap-2">
-            <component :is="operation.icon" class="size-3.5 shrink-0 text-muted" />
-            <span>{{ getCommand(operation.id).label }}</span>
-          </div>
-          <span class="ml-6 text-[11px] text-muted">{{
-            formatShortcut(editorCommandMetadata(operation.id).shortcut)
-          }}</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
+    <template #icon="{ action }">
+      <component :is="action.icon" class="size-3.5 shrink-0 text-muted" />
+    </template>
+  </ActionMenu>
 </template>

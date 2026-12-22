@@ -34,8 +34,8 @@ export interface KiwiCompactRequest {
   records: string
   /** The fields each record keeps. */
   keep: readonly string[]
-  /** A field to look for anywhere inside each record, such as `assetRef`. */
-  watch?: string
+  /** Up to eight groups of fields to look for anywhere inside each record, such as `assetRef`. */
+  watch?: ReadonlyArray<readonly string[]>
   /**
    * Picks the records whose enum `field` holds one of the members `values`, and leaves out
    * everything else, the root's other fields included.
@@ -48,7 +48,10 @@ export interface KiwiCompacted {
   message: Uint8Array<ArrayBuffer>
   /** Where each record of the answer starts in the original message. */
   starts: Uint32Array<ArrayBuffer>
-  /** 1 where a record of the answer holds the watched field somewhere, 0 elsewhere. */
+  /**
+   * Per record of the answer, a bit for each watched group it holds a field of, the first
+   * group's lowest.
+   */
   watched: Uint8Array<ArrayBuffer>
 }
 
@@ -64,7 +67,8 @@ function nameList(names: readonly string[]): Uint8Array {
  * without the engine; throws when the message does not match its schema.
  */
 export function compactKiwiMessage(request: KiwiCompactRequest): KiwiCompacted | undefined {
-  const names = [request.root, request.records, request.watch ?? '', ...request.keep]
+  const watch = (request.watch ?? []).map((group) => group.join(',')).join(';')
+  const names = [request.root, request.records, watch, ...request.keep]
   const only = request.only ? [request.only.field, ...request.only.values] : []
   const answer = run('engine_kiwi_compact', [
     ...lengthPrefixed(nameList(names)),
@@ -198,4 +202,5 @@ function isFieldRecord(value: unknown): value is Record<string, unknown> {
 
 export { GRAPH_NUMBER_FIELDS, GraphStore, type GraphNumberField } from './graph/store'
 export { type LayerBatch, LayerBatchWriter } from './graph/batch'
+export { FigReader, type FigReaderInput, type FigLayerPlace, type FigLayers } from './fig-reader'
 export type { GraphValue } from './graph/value'

@@ -1,12 +1,11 @@
 import type { CanvasKit, TypefaceFontProvider } from 'canvaskit-wasm'
 import { uniq } from 'es-toolkit/array'
 
-import type { FontVariation, InterVersion, SceneGraph } from '@kalka/scene-graph'
+import type { FontVariation, InterVersion } from '@kalka/scene-graph'
 
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
 import type { FontFallbackScript } from '#core/text/fallbacks'
 import { INTER_3_FAMILY } from '#core/text/inter'
-import { collectGraphFontKeys } from '#core/text/requirements'
 import { unicodeRangeCovers } from '#core/text/unicode-range'
 import {
   normalizedCoverageText,
@@ -383,10 +382,6 @@ export class FontManager {
   /** Where a loaded variable font's axes stand for `style`; null for any other font. */
   namedInstanceVariations(family: string, style: string): FontVariation[] | null {
     return this.#faces.variations(family, style)
-  }
-
-  collectFontKeys(graph: SceneGraph, nodeIds: string[]): Array<[string, string]> {
-    return collectGraphFontKeys(graph, nodeIds)
   }
 
   // Fallbacks, for characters a text's own font lacks

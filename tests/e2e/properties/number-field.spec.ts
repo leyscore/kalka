@@ -1,127 +1,99 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { expectDefined } from '#tests/helpers/assert'
+import { expect, test } from '@playwright/test'
+
+import { usePanel } from '#tests/helpers/panel'
 import { propertyField } from '#tests/helpers/properties'
-import { getSelectedNode } from '#tests/helpers/store'
 
-const editor = useEditorSetup()
+const bench = usePanel()
 
-function xField() {
-  return propertyField(editor.page, 'x')
-}
+const field = () => propertyField(bench().page, 'x')
+const input = () => field().getByRole('spinbutton', { name: 'X Axis' })
+const positions = () => bench().selection('x')
+const shownPosition = async () => Number(await field().getAttribute('aria-valuenow'))
 
-async function editField(field: ReturnType<typeof xField>) {
-  await field.click()
-  return field.getByRole('spinbutton', { name: 'X Axis' })
-}
-
-async function numericFieldValue(field: ReturnType<typeof xField>): Promise<number> {
-  return Number(expectDefined(await field.getAttribute('aria-valuenow'), 'field value'))
+/** Turns the field into its input, as a click does, then types into it. */
+async function enter(value: string, end?: 'Escape') {
+  await field().click()
+  await bench().type(input(), value, end)
 }
 
 test.beforeEach(async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(120, 100, 80, 80)
+  await bench().canvas.clearCanvas()
+  await bench().canvas.drawRect(120, 100, 80, 80)
 })
 
 test('NumberField commits arithmetic and relative expressions', async () => {
-  const field = xField()
-  const before = await numericFieldValue(field)
+  const start = await shownPosition()
+  await field().click()
+  // While it is edited, its input is the spin button, and the only one.
+  await expect(field()).not.toHaveAttribute('role')
+  await expect(field().getByRole('spinbutton')).toHaveCount(1)
+  await expect(input()).toHaveAttribute('role', 'spinbutton')
+  await expect(input()).toHaveAttribute('aria-label', 'X Axis')
 
-  let input = await editField(field)
-  await expect(field).not.toHaveAttribute('role')
-  await expect(input).toHaveAttribute('role', 'spinbutton')
-  await expect(input).toHaveAttribute('aria-label', 'X Axis')
-  await expect(field.getByRole('spinbutton')).toHaveCount(1)
-  await input.fill('*2')
-  await input.press('Enter')
-  await editor.canvas.waitForRender()
-  expect((await getSelectedNode(editor.page))?.x).toBe(before * 2)
-
-  input = await editField(field)
-  await input.fill('+10')
-  await input.press('Enter')
-  await editor.canvas.waitForRender()
-  expect((await getSelectedNode(editor.page))?.x).toBe(before * 2 + 10)
-  await expect(field).toHaveAttribute('aria-valuenow', String(before * 2 + 10))
-  editor.canvas.assertNoErrors()
+  await bench().type(input(), '*2')
+  expect(await positions()).toEqual([start * 2])
+  await enter('+10')
+  expect(await positions()).toEqual([start * 2 + 10])
+  await expect(field()).toHaveAttribute('aria-valuenow', `${start * 2 + 10}`)
+  bench().canvas.assertNoErrors()
 })
 
 test('a negative value typed over the selected value replaces it', async () => {
-  const field = xField()
-  await field.click({ clickCount: 3 })
-  await editor.page.keyboard.type('-12')
-  await editor.page.keyboard.press('Enter')
-  await editor.canvas.waitForRender()
-  expect((await getSelectedNode(editor.page))?.x).toBe(-12)
+  await field().click({ clickCount: 3 })
+  const { keyboard } = bench().page
+  await keyboard.type('-12')
+  await keyboard.press('Enter')
+  await expect.poll(positions).toEqual([-12])
 })
 
 test('NumberField invalid input and Escape restore the previous value', async () => {
-  const field = xField()
-  // Cancellation restores the exact graph coordinate, not its rounded display value.
-  const before = expectDefined((await getSelectedNode(editor.page))?.x, 'original x')
+  // Giving up puts back the exact position, not the rounded one the field shows.
+  const exact = await positions()
+  await field().click()
+  await input().fill('77')
+  await expect.poll(positions).toEqual([77])
+  await input().press('Escape')
+  await expect.poll(positions).toEqual(exact)
 
-  let input = await editField(field)
-  await input.fill('77')
-  await editor.canvas.waitForRender()
-  expect((await getSelectedNode(editor.page))?.x).toBe(77)
-  await input.press('Escape')
-  await editor.canvas.waitForRender()
-  expect((await getSelectedNode(editor.page))?.x).toBe(before)
-
-  input = await editField(field)
-  await input.fill('constructor')
-  await input.press('Enter')
-  await editor.canvas.waitForRender()
-  expect((await getSelectedNode(editor.page))?.x).toBe(before)
-  await expect(field).not.toHaveAttribute('data-editing')
-  editor.canvas.assertNoErrors()
+  await enter('constructor')
+  expect(await positions()).toEqual(exact)
+  await expect(field()).not.toHaveAttribute('data-editing')
+  bench().canvas.assertNoErrors()
 })
 
 test('NumberField Arrow keys honor Shift and Alt multipliers', async () => {
-  const field = xField()
-  const before = await numericFieldValue(field)
-  const input = await editField(field)
-
-  await input.press('ArrowUp')
-  await input.press('Shift+ArrowUp')
-  await input.press('Alt+ArrowDown')
-  await input.press('Enter')
-  await editor.canvas.waitForRender()
-
-  expect((await getSelectedNode(editor.page))?.x).toBe(before + 10.9)
-  editor.canvas.assertNoErrors()
+  const start = await shownPosition()
+  await field().click()
+  for (const key of ['ArrowUp', 'Shift+ArrowUp', 'Alt+ArrowDown', 'Enter']) await input().press(key)
+  await bench().canvas.waitForRender()
+  expect(await positions()).toEqual([start + 10.9])
+  bench().canvas.assertNoErrors()
 })
 
-test('mixed numeric edits cancel per-node values and commit zero in one undo step', async () => {
-  await editor.canvas.drawRect(300, 100, 80, 80)
-  await editor.canvas.selectAll()
-  const values = () =>
-    editor.page.evaluate(() =>
-      window.kalka
-        ?.getStore?.()
-        .getSelectedNodes()
-        .map((node) => node.x)
-    )
-  const original = await values()
-  let input = await editField(xField())
-  await input.fill('77')
-  expect(await values()).toEqual([77, 77])
-  await input.press('Escape')
-  expect(await values()).toEqual(original)
-  input = await editField(xField())
-  await input.fill('0')
-  await input.press('Enter')
-  expect(await values()).toEqual([0, 0])
-  await editor.page.evaluate(() => window.kalka?.getStore?.().undoAction())
-  expect(await values()).toEqual(original)
-})
+test.describe('with two layers selected', () => {
+  test.beforeEach(async () => {
+    await bench().canvas.drawRect(300, 100, 80, 80)
+    await bench().canvas.selectAll()
+    await bench().canvas.waitForRender()
+  })
 
-test('NumberField exposes mixed state through canonical data attributes', async () => {
-  await editor.canvas.drawRect(300, 100, 80, 80)
-  await editor.canvas.selectAll()
-  await editor.canvas.waitForRender()
+  test('mixed numeric edits cancel per-node values and commit zero in one undo step', async () => {
+    const apart = await positions()
+    await field().click()
+    await input().fill('77')
+    expect(await positions()).toEqual([77, 77])
+    await input().press('Escape')
+    expect(await positions()).toEqual(apart)
 
-  await expect(xField()).toHaveAttribute('data-mixed')
-  await expect(xField()).not.toHaveAttribute('aria-valuenow')
-  editor.canvas.assertNoErrors()
+    await enter('0')
+    expect(await positions()).toEqual([0, 0])
+    await bench().ask(({ editor }) => editor.undoAction(), null)
+    expect(await positions()).toEqual(apart)
+  })
+
+  test('NumberField exposes mixed state through canonical data attributes', async () => {
+    await expect(field()).toHaveAttribute('data-mixed')
+    await expect(field()).not.toHaveAttribute('aria-valuenow')
+    bench().canvas.assertNoErrors()
+  })
 })
