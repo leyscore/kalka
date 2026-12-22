@@ -143,6 +143,50 @@ function textBounds(element: DesignElement): LayoutBox | undefined {
   }
 }
 
+/**
+ * Measured words as the text layer draws them: a line height looser than the font's own leaves
+ * room over and under the glyphs, which the measure does not count and the layer does.
+ */
+function lineBoxes(text: SceneNode, words: LayoutBox): LayoutBox {
+  if (!text.lineHeight) return words
+  // A last line shorter than its line height is still one; glyphs a little taller are not two.
+  const lines = Math.ceil(words.height / text.lineHeight - 0.1)
+  const leading = Math.max(0, lines * text.lineHeight - words.height)
+  return { ...words, y: words.y - leading / 2, height: words.height + leading }
+}
+
+/** Places the words of a box that paints itself where the browser drew them in it. */
+function placeLabel(
+  frame: SceneNode,
+  label: SceneNode,
+  box: LayoutBox,
+  style: DesignStyleDeclaration,
+  words: LayoutBox | undefined
+): void {
+  const left = firstCSSNumber(style, 'padding-left') ?? 0
+  const right = firstCSSNumber(style, 'padding-right') ?? 0
+  const top = firstCSSNumber(style, 'padding-top') ?? 0
+  const bottom = firstCSSNumber(style, 'padding-bottom') ?? 0
+  const lineHeight = label.lineHeight ?? label.fontSize * 1.3
+  // Where the browser drew the words: a button taller than its line centers them.
+  const drawn = words && lineBoxes(label, words)
+  // One line (a badge, a button) keeps the width of its words, so slightly wider font metrics
+  // cannot wrap its last word; a paragraph wraps where the browser wrapped it.
+  const oneLine = (drawn?.height ?? box.height - top - bottom) < lineHeight * 1.5
+  const width = Math.max(1, box.width - left - right)
+  label.width = oneLine ? width : Math.ceil(width) + 1
+  // Words the browser wrapped keep the width they wrapped at, in auto layout too.
+  label.textAutoResize = oneLine ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
+  label.x = left
+  // Centered or right-aligned words that hug stay where the browser drew them.
+  if (oneLine && drawn && frame.layoutMode === 'NONE' && alignsAwayFromStart(style)) {
+    if (width > drawn.width + 2) label.textAutoResize = 'HEIGHT'
+    else label.x = drawn.x - box.x
+  }
+  if (drawn) label.height = drawn.height
+  label.y = drawn && frame.layoutMode === 'NONE' ? drawn.y - box.y : top
+}
+
 /** A block of text and inline elements as one text layer, inside its box when it paints one. */
 function createPhrasingNode(
   graph: SceneGraph,
@@ -166,24 +210,7 @@ function createPhrasingNode(
   const frame = createFrameNode(graph, parentId, element, style, placement)
   const label = createTextNode(graph, frame.id, text, inheritedTextStyle(style))
   label.styleRuns = styleRuns
-  if (box) {
-    const left = firstCSSNumber(style, 'padding-left') ?? 0
-    const right = firstCSSNumber(style, 'padding-right') ?? 0
-    const top = firstCSSNumber(style, 'padding-top') ?? 0
-    const bottom = firstCSSNumber(style, 'padding-bottom') ?? 0
-    const lineHeight = label.lineHeight ?? label.fontSize * 1.3
-    // Where the browser drew the words: a button taller than its line centers them.
-    const drawn = textBounds(element)
-    // One line (a badge, a button) keeps the width of its words, so slightly wider font metrics
-    // cannot wrap its last word; a paragraph wraps where the browser wrapped it.
-    const oneLine = (drawn?.height ?? box.height - top - bottom) < lineHeight * 1.5
-    const width = Math.max(1, box.width - left - right)
-    label.width = oneLine ? width : Math.ceil(width) + 1
-    // Words the browser wrapped keep the width they wrapped at, in auto layout too.
-    label.textAutoResize = oneLine ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
-    label.x = left
-    label.y = drawn && frame.layoutMode === 'NONE' ? drawn.y - box.y : top
-  }
+  if (box) placeLabel(frame, label, box, style, textBounds(element))
   return frame
 }
 
@@ -436,24 +463,25 @@ function createDesignNode(
       looseText(node.text, inheritedStyle),
       inheritedTextStyle(inheritedStyle)
     )
-    if (node.layoutBox) {
+    const drawn = node.layoutBox && lineBoxes(text, node.layoutBox)
+    if (drawn) {
       // Its measured size, not a guess from its length, also where auto layout places it.
       // Text the browser wrapped keeps its width and wraps there; one line hugs its words.
       const lineHeight = text.lineHeight ?? text.fontSize * 1.3
-      text.textAutoResize = node.layoutBox.height < lineHeight * 1.5 ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
-      text.width = Math.ceil(node.layoutBox.width) + 1
-      text.height = node.layoutBox.height
+      text.textAutoResize = drawn.height < lineHeight * 1.5 ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
+      text.width = Math.ceil(drawn.width) + 1
+      text.height = drawn.height
       const line = placement?.byMeasure
         ? undefined
         : lineBox(graph, parentId, inheritedStyle, placement)
       // Loose text among stacked blocks is a line as wide as they are: centered, it keeps that
       // width, or it would hug its words and sit at the start.
-      if (line && line > node.layoutBox.width + 2 && alignsAwayFromStart(inheritedStyle)) {
+      if (line && line > drawn.width + 2 && alignsAwayFromStart(inheritedStyle)) {
         text.width = line
         text.textAutoResize = 'HEIGHT'
       }
     }
-    if (placement?.byMeasure && node.layoutBox) placeAtMeasure(text, node.layoutBox, placement)
+    if (placement?.byMeasure && drawn) placeAtMeasure(text, drawn, placement)
     // Text that began mid-line, after an inline box, starts its first line there again.
     if (node.firstLineIndent)
       text.style = {
@@ -518,6 +546,8 @@ function authoredOverrides(graph: SceneGraph, node: SceneNode): DesignStyleDecla
     if (placed && PLACEMENT_PROPERTIES.has(property)) continue
     if (placed && sharesContainer(property, value)) continue
     if (clippedToText && property === 'background') continue
+    // One width written over a border on some sides only would draw the sides that have none.
+    if (node.independentStrokeWeights && property === 'border-width') continue
     if (!sameValue(value, written[property])) kept[property] = value
   }
   return kept

@@ -73,6 +73,11 @@ export interface CSSComputeOptions {
    * width. Left out, content renders 1000px wide and keeps its own root.
    */
   viewportWidth?: number
+  /**
+   * The layer the content is written into: its content box is what `inset: 0` on a root fills,
+   * and `style` the text styles the content inherits from it, such as `color`.
+   */
+  container?: { width: number; height: number; style: Record<string, string> }
 }
 
 export interface CSSRuntime {

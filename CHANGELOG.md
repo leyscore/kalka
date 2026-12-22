@@ -13,6 +13,8 @@
 
 - A round button or picture that takes its size from its content or its parent stays round when an agent writes it with `border-radius: 50%`, instead of becoming a rounded square.
 - A section an agent writes after its CSS classes keeps what they said: circles stay round, a border on one side stays on that side, and a corner radius set on the layer itself wins over its class.
+- A section an agent writes into a frame takes the frame's text color and font, and a layer set to fill the frame fills it, as if it were nested in the frame's own HTML
+- A centered label in a pill or a button stays centered when an agent writes it with a line height, a chevron keeps its two sides when its border width is set apart, and shapes painted in the text color keep that color in later sections
 - The design check no longer reports readable text on a gradient button or a translucent panel as low contrast: it measures the colors as they are drawn, and leaves out gradients and pictures.
 - Text an agent writes in Apple's system font (`"SF Pro Text", -apple-system`) keeps that look on the canvas instead of turning into a serif.
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
