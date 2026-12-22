@@ -91,14 +91,15 @@ test('a reply that failed before it wrote anything was not cut off', () => {
 })
 
 test("a reply settled from the chat's reactive state can still be saved", () => {
-  const chat = reactive({
+  const saved: { messages: UIMessage[] } = {
     messages: [
       reply([
         { type: 'reasoning', text: 'Planning', state: 'streaming' },
         call('c', 'input-available')
       ])
     ]
-  })
+  }
+  const chat = reactive<object>(saved) as typeof saved
   const [message] = chat.messages
   if (!message) throw new Error('No message')
   const settled = settleMessage(message, { end: 'stopped', changed: () => false })
