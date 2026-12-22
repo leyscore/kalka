@@ -16,6 +16,7 @@ export {
   rescaleNodeTreeFrom,
   scaleNodeChanges
 } from './scaling'
+import { sumBy } from 'es-toolkit/math'
 import { omitBy, pick } from 'es-toolkit/object'
 import { isUndefined } from 'es-toolkit/predicate'
 
@@ -561,12 +562,12 @@ export class SceneGraph extends LayerMethods {
    * parents in a circle, so the climb stops after as many steps as there are layers.
    */
   closest(id: string, match: (node: SceneNode) => boolean): SceneNode | undefined {
-    let current = this.nodes.get(id)
-    for (let steps = 0; current && steps < this.nodes.size; steps++) {
-      if (match(current)) return current
-      current = current.parentId ? this.nodes.get(current.parentId) : undefined
+    let layer = this.nodes.get(id)
+    let stepsLeft = this.nodes.size
+    while (layer && !match(layer)) {
+      layer = layer.parentId && --stepsLeft > 0 ? this.nodes.get(layer.parentId) : undefined
     }
-    return undefined
+    return layer
   }
 
   clearAbsPosCache(): void {
@@ -609,9 +610,8 @@ export class SceneGraph extends LayerMethods {
     return id
   }
   private entityIdCount(): number {
-    let count = this.nodes.size + this.variables.size + this.variableCollections.size
-    for (const collection of this.variableCollections.values()) count += collection.modes.length
-    return count
+    const modes = sumBy([...this.variableCollections.values()], (each) => each.modes.length)
+    return modes + sumBy([this.nodes, this.variables, this.variableCollections], (map) => map.size)
   }
   /** Whether a node, variable, collection, or mode has this id. */
   isEntityIdTaken(id: string): boolean {
@@ -1051,30 +1051,27 @@ export class SceneGraph extends LayerMethods {
    * walked once, so a cycle or repeated links in bad data cannot hang it or repeat its subtree.
    */
   flattenTree(parentId?: string, depth = 0): Array<{ node: SceneNode; depth: number }> {
-    const id = parentId ?? this.rootId
-    const parent = this.nodes.get(id)
-    if (!parent) return []
-    const result: Array<{ node: SceneNode; depth: number }> = []
-    const pending = [{ node: parent, depth, index: 0 }]
-    const walked = new Set([parent])
-    while (pending.length > 0) {
-      const frame = pending.at(-1)
-      if (!frame) break
-      if (frame.index >= frame.node.childIds.length) {
-        pending.pop()
-        continue
-      }
-      const child = this.nodes.get(frame.node.childIds[frame.index++])
-      if (!child) continue
-      const container = child.childIds.length > 0
-      if (container && walked.has(child)) continue
-      result.push({ node: child, depth: frame.depth })
-      if (container) {
-        walked.add(child)
-        pending.push({ node: child, depth: frame.depth + 1, index: 0 })
+    const flat: Array<{ node: SceneNode; depth: number }> = []
+    // The next layer to list is the last one here.
+    const waiting: typeof flat = []
+    const walked = new Set<SceneNode>()
+    const walk = (layer: SceneNode, at: number) => {
+      walked.add(layer)
+      for (const id of layer.childIds.toReversed()) {
+        const node = this.nodes.get(id)
+        if (node) waiting.push({ node, depth: at })
       }
     }
-    return result
+
+    const top = this.nodes.get(parentId ?? this.rootId)
+    if (top) walk(top, depth)
+    for (let next = waiting.pop(); next; next = waiting.pop()) {
+      const isParent = next.node.childIds.length > 0
+      if (isParent && walked.has(next.node)) continue
+      flat.push(next)
+      if (isParent) walk(next.node, next.depth + 1)
+    }
+    return flat
   }
 }
 export * from './annotations'
