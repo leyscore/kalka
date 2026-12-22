@@ -31,9 +31,9 @@ export interface StorageConnectionResult {
   message: string
 }
 
-/** A value read with the revision a later conditional write names. */
-export interface LibraryObjectValue {
-  bytes: Uint8Array | null
+/** An object, with the revision a later conditional write names when the service gives one. */
+export interface LibraryObjectRevision {
+  bytes: Uint8Array
   etag: string | null
 }
 
@@ -44,18 +44,18 @@ export interface LibraryObjectWriteOptions {
   ifNoneMatch?: '*'
 }
 
+export interface LibraryFile {
+  bytes: Uint8Array
+  contentType: string
+}
+
 /** Plain objects by key, in which component libraries are published. */
 export interface LibraryObjectStore {
   listObjects(prefix: string): Promise<{ key: string }[]>
   getObject(key: string): Promise<Uint8Array | null>
   /** Absent where the service has no revisions, so nothing published can be replaced. */
-  getObjectValue?(key: string): Promise<LibraryObjectValue>
-  putObject(
-    key: string,
-    bytes: Uint8Array,
-    contentType: string,
-    conditions?: LibraryObjectWriteOptions
-  ): Promise<void>
+  getRevision?(key: string): Promise<LibraryObjectRevision | null>
+  putObject(key: string, file: LibraryFile, conditions?: LibraryObjectWriteOptions): Promise<void>
 }
 
 /** A connection to the place a team keeps its documents. */
@@ -97,12 +97,17 @@ export interface StorageProviderRuntime {
   resolveCredential(field: string): Promise<string | null>
 }
 
-export interface StorageProvider {
+/** The settings a service needs, by who may see their values. */
+interface StorageFields {
+  preferenceFields: readonly StoragePreferenceField[]
+  credentialFields: readonly StorageCredentialField[]
+}
+
+/** A service that can keep documents, as Settings names and describes it. */
+export interface StorageProvider extends StorageFields {
   id: StorageProviderID
   label: string
   description: string
-  preferenceFields: readonly StoragePreferenceField[]
-  credentialFields: readonly StorageCredentialField[]
   createAdapter(runtime: StorageProviderRuntime): StorageAdapter
 }
 

@@ -30,12 +30,10 @@ const config: BaseRoomConfig = {
 export const joinTrysteroCollabRoom: JoinCollabRoom = (roomId) => {
   const room = joinRoom(config, roomId)
   return {
-    makeAction(namespace) {
-      const [send, receive] = room.makeAction<Uint8Array>(namespace)
-      return [
-        (data, peerId) => void send(data, peerId),
-        (handler) => receive((data, peerId) => handler(new Uint8Array(data), peerId))
-      ]
+    channel(name, receive) {
+      const [send, listen] = room.makeAction<Uint8Array>(name)
+      if (receive) listen((data, from) => receive(new Uint8Array(data), from))
+      return (data, onlyTo) => void send(data, onlyTo)
     },
     onPeerJoin: room.onPeerJoin,
     onPeerLeave: room.onPeerLeave,

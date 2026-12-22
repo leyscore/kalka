@@ -1,7 +1,7 @@
 import { IS_TAURI } from '@kalka/core/constants'
 
 import { readBoundedBody } from '@/app/document/io/web/body'
-import { tauriFetch } from '@/app/tauri/http'
+import { createTauriFetch } from '@/app/tauri/http'
 
 import { drawingAddress, trustedDrawingURL } from './drawing'
 import type { Vectorizer } from './services'
@@ -39,7 +39,10 @@ async function send(url: string, largest: number, init: RequestInit = {}): Promi
   }
   try {
     return IS_TAURI
-      ? await tauriFetch(url, request, largest, DESKTOP_PATIENCE_MS)
+      ? await createTauriFetch({ maxResponseBytes: largest, timeoutMs: DESKTOP_PATIENCE_MS })(
+          url,
+          request
+        )
       : await fetch(url, request)
   } catch (error) {
     throw patience.signal.aborted

@@ -5,4 +5,4 @@ import * as cssom from '@acemir/cssom'
 
 import { createTokenValidator } from './validate'
 
-export const tokenValidator = createTokenValidator((sheet) => cssom.parse(sheet))
+export const tokenValidator = createTokenValidator((sheet) => cssom.parse(sheet).cssRules)

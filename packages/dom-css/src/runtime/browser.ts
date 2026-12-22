@@ -1,6 +1,5 @@
 import { WRITTEN_ELEMENT_ATTR } from '@kalka/scene-graph'
 
-import { serializeHTML } from '../export/html'
 import { parseStyleDeclarations } from '../import/declarations'
 import type { CSSRuntime, DesignElement, DesignNode } from '../types'
 import { EMBED_TAGS, heldTag, isLoadingAttribute } from './embeds'
@@ -77,12 +76,10 @@ export function createBrowserCSSRuntime({
 }: BrowserCSSRuntimeOptions = {}): CSSRuntime {
   const page = requirePage(given, RUNTIME)
   return {
-    kind: 'browser',
     parseHTML: (html) => ({
       type: 'document',
       children: readNodes(parseInert(page, html, RUNTIME).body.childNodes)
     }),
-    serializeHTML,
     computeStyles: (document, cssText = '', options = {}) =>
       measureDocument(page, STAGES[sandbox], document, { cssText, options })
   }

@@ -10,7 +10,7 @@ import { hairlineStyle } from './hairlines'
 import { layerStyle, withoutBoxPaint } from './layer-style'
 import { maskStyle } from './masks'
 import { paintLayers } from './paint-layers'
-import type { SceneGraphToDesignOptions } from './projection'
+import type { ProjectionOptions } from './projection'
 import { asAutoLayoutSizes, asSavedSizes, flowPlacement } from './sizing'
 import {
   imageSourceURL,
@@ -69,10 +69,10 @@ function hasDrawnStroke(layer: SceneNode): boolean {
 export class LayerProjector {
   readonly tokens: DesignTokens | undefined
   readonly #graph: SceneGraph
-  readonly #options: SceneGraphToDesignOptions
+  readonly #options: ProjectionOptions
   readonly #traits = new Map<string, SiblingTraits>()
 
-  constructor(graph: SceneGraph, options: SceneGraphToDesignOptions) {
+  constructor(graph: SceneGraph, options: ProjectionOptions) {
     const { tokens = true } = options
     this.#graph = graph
     this.#options = options
@@ -81,7 +81,7 @@ export class LayerProjector {
 
   /** Projects a layer to go at the top of a document, or null for one that is not shown. */
   root(layer: SceneNode): DesignNode | null {
-    const modes: CSSModes = this.tokens?.defaultModes() ?? new Map<string, string>()
+    const modes: CSSModes = this.tokens?.defaultModes ?? new Map<string, string>()
     return this.#project(layer, { modes, interactive: false }, true)
   }
 
@@ -91,7 +91,7 @@ export class LayerProjector {
     if (layer.internalOnly && !internal) return null
     const graph = this.#graph
     const parent = layer.parentId ? graph.getNode(layer.parentId) : undefined
-    const entered = this.tokens?.enter(layer, around.modes, isRoot)
+    const entered = this.tokens?.enter(layer, isRoot ? null : around.modes)
     const modes = entered?.modes ?? around.modes
     const element = this.#element(
       {

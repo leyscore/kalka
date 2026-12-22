@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { createEditor } from '@kalka/core/editor'
-import { SceneGraph, type VectorNetwork } from '@kalka/scene-graph'
+import { SceneGraph } from '@kalka/scene-graph'
 
 import { createVectorEditHandleActions } from '@/app/editor/vector/handle-actions'
 import { smoothVertexTangents } from '@/app/editor/vector/handles'
@@ -9,20 +9,14 @@ import { createVectorEditLifecycle } from '@/app/editor/vector/lifecycle'
 import type { VectorEditState } from '@/app/editor/vector/types'
 
 import { expectDefined } from '#tests/helpers/assert'
+import { outline } from '#tests/helpers/vector-network'
 
 /** An open path bending at its middle point: (0, 0) → (100, 0) → (100, 100). */
-const ELBOW: VectorNetwork = {
-  vertices: [
-    { x: 0, y: 0 },
-    { x: 100, y: 0 },
-    { x: 100, y: 100 }
-  ],
-  segments: [
-    { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
-    { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-  ],
-  regions: []
-}
+const ELBOW = outline([
+  [0, 0],
+  [100, 0],
+  [100, 100]
+])
 
 function setup() {
   const graph = new SceneGraph()

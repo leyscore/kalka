@@ -1,7 +1,4 @@
-import {
-  sceneNodeToDesignDocument,
-  type SceneGraphToDesignOptions
-} from '#dom-css/export/projection'
+import { layerProjection, type EngineDrawing } from '#dom-css/export/projection'
 import type { DesignElement, DesignNode, DesignText } from '#dom-css/types'
 import { omit } from 'es-toolkit/object'
 
@@ -18,13 +15,10 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
+import type { LayerIdentity } from './types'
+
 /** One layer as one variant draws it. */
-export interface VariantLayer {
-  type: 'element'
-  /** The same for a layer in every variant that draws it the same way (`layerKey`). */
-  key: string
-  kind: string | undefined
-  name: string
+export interface VariantLayer extends LayerIdentity {
   element: DesignElement
   children: Array<VariantLayer | DesignText>
 }
@@ -102,14 +96,11 @@ function layersShownByCode(graph: SceneGraph, variant: SceneNode): Set<string> {
 export function projectVariant(
   graph: SceneGraph,
   variant: SceneNode,
-  { vectorElement }: Pick<SceneGraphToDesignOptions, 'vectorElement'> = {}
+  { vectorElement }: EngineDrawing = {}
 ): VariantLayer | null {
-  const { children: roots } = sceneNodeToDesignDocument(graph, variant.id, {
-    includeSourceIds: false,
-    vectorElement,
-    shown: layersShownByCode(graph, variant)
-  })
-  const element = roots.at(0)
+  const shown = layersShownByCode(graph, variant)
+  const project = layerProjection(graph, { shown, vectorElement, includeSourceIds: false })
+  const element = project(variant.id).children.at(0)
   if (element?.type !== 'element') return null
   const drawn = element.inlineStyle ?? {}
   element.inlineStyle = omit(drawn, PLACEMENT)

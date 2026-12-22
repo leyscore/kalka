@@ -1,3 +1,4 @@
+import { PI_CAPABILITIES } from '../src/backends/pi'
 import type {
   BackendEvent,
   HarnessBackend,
@@ -51,13 +52,7 @@ export class FakeBackend implements HarnessBackend {
   readonly log: string[] = []
 
   constructor(sessionResume: HarnessProviderCapability['sessionResume'] = 'persistent') {
-    this.capabilities = {
-      adapter: 'pi',
-      sandboxes: ['just-bash'],
-      structuredOutput: false,
-      sessionResume,
-      turnContinuation: true
-    }
+    this.capabilities = { ...PI_CAPABILITIES, sessionResume }
   }
 
   async createSession({ sessionId, resumeState }: SessionOptions) {

@@ -35,10 +35,10 @@ export function createWebFontFetch(
 ): FetchFunction {
   return async (input, init) => {
     const request = new Request(input, init)
-    const url = new URL(request.url)
-    if (url.origin === origin) return fetcher(request)
-    if (url.protocol !== 'https:' || !FONT_HOSTS.has(url.hostname))
-      throw new Error(`Unsupported web font host: ${url.hostname}`)
+    const from = new URL(request.url)
+    if (from.origin === origin) return fetcher(request)
+    const isService = from.protocol === 'https:' && FONT_HOSTS.has(from.hostname)
+    if (!isService) throw new Error(`Unsupported web font host: ${from.hostname}`)
     return readWhole(await fetcher(request))
   }
 }

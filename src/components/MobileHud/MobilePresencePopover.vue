@@ -11,17 +11,17 @@ import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { presencePopover } from '@/theme/mobile/presence-popover'
 
 const { collaboration } = useI18n()
-const { state, people, peopleLabel, statusText, following, follow, leave, rename } = useMobileRoom()
+const { room, people, peopleLabel, statusText, following, follow, leave, rename } = useMobileRoom()
 const styles = presencePopover()
 providePeopleActions({ following, follow, rename })
 </script>
 
 <template>
-  <AppPopover v-if="state.inRoom" :surface="styles.content()" @open-auto-focus.prevent>
+  <AppPopover v-if="room.roomId !== null" :surface="styles.content()" @open-auto-focus.prevent>
     <template #trigger>
       <HudButton :label="peopleLabel" data-test-id="mobile-presence" :class="styles.trigger()">
         <span :class="styles.summary()">
-          <span :data-status="state.status" :class="styles.dot()" />
+          <span :data-status="room.status" :class="styles.dot()" />
           <AvatarStack :people="people" :max="4" />
         </span>
       </HudButton>

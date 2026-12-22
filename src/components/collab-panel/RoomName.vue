@@ -41,14 +41,14 @@ function save(): void {
       v-model="panel.nameDraft"
       class="min-w-0 flex-1"
       :aria-label="panel.messages.yourName"
-      :placeholder="panel.state.localName"
+      :placeholder="panel.ownName"
       data-test-id="collab-name-input"
       @enter="save"
       @change="save"
     />
     <template v-else>
       <span :class="classes.selfName">
-        {{ panel.messages.appearsAs({ name: panel.state.localName }) }}
+        {{ panel.messages.appearsAs({ name: panel.ownName }) }}
       </span>
       <AppButton data-test-id="collab-change-name" @click="edit">
         {{ panel.messages.changeName }}

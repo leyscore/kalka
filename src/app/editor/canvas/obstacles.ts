@@ -3,24 +3,25 @@ import { watch, type Ref } from 'vue'
 
 import type { Rect } from '@kalka/scene-graph/primitives'
 
-/** Marks UI that floats over the canvas, such as the toolbar, for overlays to keep clear of. */
-const CANVAS_OBSTACLE_ATTRIBUTE = 'data-canvas-obstacle'
+/** The floating UI there is, such as the toolbar, which marks itself for overlays to avoid. */
+const floatingUI = () => Array.from(document.querySelectorAll('[data-canvas-obstacle]'))
 
-/** Floating UI over a canvas, as rectangles in the canvas's CSS pixels. */
-export function canvasOverlayObstacles(canvas: HTMLElement | null): Rect[] {
-  if (!canvas) return []
-  const box = canvas.getBoundingClientRect()
-  return [...document.querySelectorAll(`[${CANVAS_OBSTACLE_ATTRIBUTE}]`)].flatMap((element) => {
-    const rect = element.getBoundingClientRect()
-    if (rect.width === 0 || rect.height === 0) return []
-    return [
-      { x: rect.left - box.left, y: rect.top - box.top, width: rect.width, height: rect.height }
-    ]
-  })
+/** Boxes of elements in the canvas's own CSS pixels, without those that show nothing. */
+function boxesOver(canvas: HTMLElement, elements: readonly Element[]): Rect[] {
+  const origin = canvas.getBoundingClientRect()
+  return elements
+    .map((element) => element.getBoundingClientRect())
+    .filter(({ width, height }) => width > 0 && height > 0)
+    .map(({ left, top, width, height }) => ({
+      x: left - origin.left,
+      y: top - origin.top,
+      width,
+      height
+    }))
 }
 
-function sameElements(a: readonly Element[], b: readonly Element[]): boolean {
-  return a.length === b.length && a.every((element, index) => element === b[index])
+export function canvasOverlayObstacles(canvas: HTMLElement | null): Rect[] {
+  return canvas ? boxesOver(canvas, floatingUI()) : []
 }
 
 /**
@@ -46,13 +47,14 @@ export function useCanvasOverlayObstacles(canvas: Ref<HTMLElement | null>): () =
   useEventListener('resize', invalidate)
   tryOnScopeDispose(() => sizes?.disconnect())
   return () => {
-    const current = [...document.querySelectorAll(`[${CANVAS_OBSTACLE_ATTRIBUTE}]`)]
-    if (!sameElements(current, elements)) {
+    const current = floatingUI()
+    const isSame = current.every((element, place) => element === elements[place])
+    if (!isSame || current.length !== elements.length) {
       elements = current
       observe(canvas.value)
       cached = null
     }
-    cached ??= canvasOverlayObstacles(canvas.value)
+    cached ??= canvas.value ? boxesOver(canvas.value, elements) : []
     return cached
   }
 }

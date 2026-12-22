@@ -5,7 +5,7 @@ import { commandMessages, locale, prototypeMessages } from '@kalka/vue'
 
 import type { EditorStore } from '@/app/editor/active-store'
 import { toast } from '@/app/shell/ui'
-import { tauriFetch } from '@/app/tauri/http'
+import { createTauriFetch } from '@/app/tauri/http'
 import { IS_TAURI } from '@/constants'
 
 /** The most an API answer or a file may weigh: past it, it is not data for a mockup. */
@@ -38,7 +38,10 @@ export async function loadDataFromURL(address: string, authorization = ''): Prom
   try {
     const init: RequestInit = { headers, signal: controller.signal }
     const response = await (IS_TAURI
-      ? tauriFetch(url, init, MAX_DATA_BYTES, LOAD_TIMEOUT_MS)
+      ? createTauriFetch({ maxResponseBytes: MAX_DATA_BYTES, timeoutMs: LOAD_TIMEOUT_MS })(
+          url,
+          init
+        )
       : fetch(url, init))
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     const text = await response.text()

@@ -1,7 +1,8 @@
 import type { Color, SceneGraph, SceneNode, Variable, VariableValue } from '@kalka/scene-graph'
 
+import type { DesignElement } from '../types'
 import { aliasTarget } from './literals'
-import { modeAttribute } from './modes'
+import { modeSwitch } from './modes'
 import { collectionVariables, variableCSSNames, variableNamespace } from './names'
 import { variableUnit } from './values'
 
@@ -80,44 +81,39 @@ function matchesDrawn(node: SceneNode, field: string, token: ResolvedToken): boo
 export class DesignTokens {
   /** Every variable's custom property, dashes removed. */
   readonly names: ReadonlyMap<string, string>
-  /** The variables referred to so far, along with those their aliases go through. */
-  readonly used = new Set<string>()
+  /** Where CSS starts from, before any element switches modes. */
+  readonly defaultModes: CSSModes
   readonly #graph: SceneGraph
+  /** The variables referred to so far, along with those their aliases go through. */
+  readonly #used = new Set<string>()
 
   constructor(graph: SceneGraph) {
-    this.#graph = graph
+    const collections = [...graph.variableCollections.values()]
+    this.defaultModes = new Map(collections.map((it) => [it.id, it.defaultModeId]))
     this.names = variableCSSNames(collectionVariables(graph))
-  }
-
-  /** Where CSS starts from, before any element switches modes. */
-  defaultModes(): CSSModes {
-    const modes = new Map<string, string>()
-    for (const { id, defaultModeId } of this.#graph.variableCollections.values())
-      modes.set(id, defaultModeId)
-    return modes
+    this.#graph = graph
   }
 
   /**
    * What to write on an element so its tokens resolve as on the canvas, and the modes in force
-   * inside it. The top element (`root`) takes the modes active in the editor; one below only
-   * switches where its layer does. A mode under a condition of its own, or a return to the
+   * inside it. The top element, around which there are none, takes the modes active in the editor;
+   * one below only switches where its layer does. A mode under a condition of its own, or a return to the
    * default one, has no attribute to write, so those leave the modes as they were.
    */
   enter(
     node: SceneNode,
-    inherited: CSSModes,
-    root: boolean
-  ): { attrs: Record<string, string>; modes: CSSModes } {
-    const modes = new Map(inherited)
-    const attrs: Record<string, string> = {}
+    around: CSSModes | null
+  ): { attrs: DesignElement['attrs']; modes: CSSModes } {
+    const modes = new Map(around ?? this.defaultModes)
+    const attrs: DesignElement['attrs'] = {}
     for (const collection of this.#graph.variableCollections.values()) {
-      if (!root && !node.variableModes[collection.id]) continue
+      if (around && !node.variableModes[collection.id]) continue
       const drawnIn = this.#graph.getNodeVariableModeId(node.id, collection.id)
-      if (drawnIn === collection.defaultModeId || drawnIn === inherited.get(collection.id)) continue
+      if (drawnIn === collection.defaultModeId || drawnIn === modes.get(collection.id)) continue
       const mode = collection.modes.find(({ modeId }) => modeId === drawnIn)
       if (!mode || mode.condition) continue
-      const switched = modeAttribute(collection, mode)
-      attrs[switched.name] = switched.value
+      const { attribute, value } = modeSwitch(collection, mode)
+      attrs[attribute] = value
       modes.set(collection.id, drawnIn)
     }
     return { attrs, modes }
@@ -131,7 +127,7 @@ export class DesignTokens {
     if (!name) return undefined
     const token = this.#resolve(variable, node, modes)
     if (!token || !matchesDrawn(node, field, token)) return undefined
-    for (const { id } of token.chain) this.used.add(id)
+    for (const { id } of token.chain) this.#used.add(id)
     return `var(--${name})`
   }
 
@@ -165,7 +161,7 @@ export class DesignTokens {
    */
   stylesheetVariables(): Set<string> {
     // A Set visits what is added to it on the way, so this walks the aliases of aliases as well.
-    const needed = new Set(this.used)
+    const needed = new Set(this.#used)
     for (const id of needed) {
       const values = Object.values(this.#graph.variables.get(id)?.valuesByMode ?? {})
       for (const target of values.map(aliasTarget)) if (target !== undefined) needed.add(target)

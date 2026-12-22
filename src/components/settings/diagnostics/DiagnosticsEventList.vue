@@ -14,14 +14,14 @@ import { eventList } from '@/theme/settings/diagnostics'
 import DiagnosticsEvent from './DiagnosticsEvent.vue'
 
 /** What Kalka recorded lately, to filter and read before sending a report. */
-const { refreshStats } = defineProps<{ refreshStats: () => Promise<void> }>()
+const emit = defineEmits<{ recorded: [] }>()
 const messages = useDiagnosticsMessages()
 const ui = eventList()
 
-const recent = useRecentDiagnostics(
-  (event) => summarizeDiagnosticEvent(event, messages.value),
-  refreshStats
-)
+const recent = useRecentDiagnostics({
+  summarize: (event) => summarizeDiagnosticEvent(event, messages.value),
+  onRecorded: () => emit('recorded')
+})
 const { visible, total, hasMore, category } = recent
 
 const onlyProblems = computed({

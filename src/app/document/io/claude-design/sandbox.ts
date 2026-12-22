@@ -18,11 +18,8 @@ const WORKER_SOURCE = String.raw`
 self.onmessage = ({ data }) => {
   const { id } = data
   const blocked = () => { throw new Error('Network access is unavailable.') }
-  self.fetch = blocked
-  self.XMLHttpRequest = undefined
-  self.WebSocket = undefined
-  self.EventSource = undefined
-  self.importScripts = blocked
+  for (const name of ['fetch', 'importScripts']) self[name] = blocked
+  for (const name of ['XMLHttpRequest', 'EventSource', 'WebSocket']) self[name] = undefined
   const SETTLE_AT = 5000
   const MAX_FIRES = 5000
   const MAX_DEPTH = 24
