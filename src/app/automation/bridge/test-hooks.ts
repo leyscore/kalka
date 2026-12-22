@@ -13,7 +13,7 @@ function loadHandler(): Promise<HandleRequest> {
   return handler
 }
 
-/** Lets browser tests send MCP requests through the same handler the bridge uses. */
+/** Playwright has no MCP server, so its requests enter here and take the normal path afterwards. */
 export function exposeAutomationTestRequests() {
   exposeAutomationRequests(async (store, command, args) =>
     (await loadHandler())(store, command, args)

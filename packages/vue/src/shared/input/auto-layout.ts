@@ -122,7 +122,7 @@ function insertionAt(
   return { isRow, reversed, line, lineIndex, index }
 }
 
-/** Where layers dropped at the cursor go among an auto layout frame's children. */
+/** Turns a canvas point into an index in the frame's child order. */
 export function autoLayoutInsertIndex(
   frame: SceneNode,
   cx: number,

@@ -57,7 +57,7 @@ export function createPageSwitch(editor: Editor, preparations: EditorPreparation
       await show(pageId, load, partial)
       load.complete()
     } catch (error) {
-      // Another switch took over: its page is the one to show, so this one ends quietly.
+      // Aborted by a newer switch, which now owns the screen: this is not a failure to report.
       if (load.signal.aborted) return
       const canvasIsLate = error instanceof TimeoutError
       load.fail(canvasIsLate ? 'render-failed' : 'layout-failed')

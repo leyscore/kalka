@@ -34,9 +34,9 @@ const {
   copied = false
 } = defineProps<{
   status: PendingRoomStatus
-  /** The person's name in the room, generated until they set one. */
+  /** Editable here, so that people enter with the name they want. */
   name: string
-  /** Who the file is coming from, once it is on its way. */
+  /** Null until somebody starts sending the document. */
   sender?: string | null
   /** People here who wait for the file too. */
   othersWaiting?: string[]

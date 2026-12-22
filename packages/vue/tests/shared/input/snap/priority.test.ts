@@ -39,7 +39,7 @@ function land(bounds: Rect, { near, lines, points, on, zoom = 1 }: Around = {}) 
 }
 
 describe('what moves lands on', () => {
-  // Figma desktop 126 ends a move on whole pixels at any zoom, even from between them.
+  // Checked against Figma desktop 126, starting from fractional positions.
   test('a whole pixel, however close the view is, without a guide', () => {
     for (const zoom of [1, 16]) {
       const { correction, guides } = land(box(10.4, 20.6, 100, 80), { zoom })

@@ -136,7 +136,7 @@ export function createFollower(store: EditorStore, room: DocumentRoom): Follower
   }
 
   function goToPage(pageId: string): void {
-    // A switch cancels the one before it, so a stream of cursor updates must not restart it.
+    // Cursor updates keep arriving while the page loads; asking again would start it over.
     if (loadingPage === pageId) return
     loadingPage = pageId
     void store.switchPage(pageId).finally(() => {

@@ -21,7 +21,7 @@ import { createMutex } from '@/app/runtime/mutex'
 
 /** The editor a conversation was opened in, and which untitled document it showed then. */
 interface Owner {
-  /** Weak, so the history does not keep a closed document's editor alive. */
+  /** Lets a closed document be collected while its history entry is still around. */
   editor: WeakRef<ChatDocumentEditor>
   recoveryId: string
 }

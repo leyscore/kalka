@@ -19,7 +19,7 @@ interface Role {
 /** What is on or off, such as a checkbox being checked: a boolean or variant property. */
 export interface BehaviourBooleanControl extends Role, PropertyBinding {
   type: 'boolean'
-  /** The variant values that mean on and off. */
+  /** Names of the two variant values, for a set that does not call them true and false. */
   on?: string
   off?: string
 }

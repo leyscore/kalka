@@ -37,7 +37,7 @@ const facts = computed(() => {
     :aria-label="t.viewAttachment({ name: attachment.name })"
     @click="viewing = true"
   >
-    <!-- The button names the attachment; its thumbnail and caption need no second name. -->
+    <!-- Decorative: the button already has the file name as its label. -->
     <img v-if="picture" alt="" :src="picture" :class="classes.thumbnail" />
     <span :class="classes.name">{{ attachment.name }}</span>
   </button>

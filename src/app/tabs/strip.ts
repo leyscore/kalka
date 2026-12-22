@@ -98,7 +98,7 @@ export function showTab({ id, store }: Tab): void {
   setKalkaStore(store)
 }
 
-/** Shows the tab. False when no tab carries that id, so callers can tell a no-op apart. */
+/** Returns whether the tab exists. */
 export function switchTab(tabId: string): boolean {
   const tab = getTabById(tabId)
   if (tab) showTab(tab)

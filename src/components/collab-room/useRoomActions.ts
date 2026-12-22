@@ -70,7 +70,7 @@ export function useRoomActions() {
     pendingStatus,
     pending: computed(() => pendingStatus.value !== null),
     leftRoom: computed(() => collab?.leftRoom.value ?? false),
-    /** Who the file is coming from, while it is on its way. */
+    /** Null until somebody starts sending the document. */
     sender: computed(() => peers.value.sender),
     /** People in the room who have no file to show either. */
     othersWaiting: computed(() => peers.value.waiting),

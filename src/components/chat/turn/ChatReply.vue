@@ -34,8 +34,8 @@ const emit = defineEmits<{
 
 const classes = slotClasses(chatReplyTheme())
 
-// The AI SDK updates parts in place and replaces only the message, so copy each part for
-// the cards' computed state to see the new values.
+// The SDK mutates the parts, which computed values further down cannot see. New objects make them
+// update.
 const groups = computed(() => groupMessageParts(message.parts.map((part) => ({ ...part }))))
 const keyOf = (group: MessagePartGroup) =>
   group.kind === 'tools' ? `tools-${group.parts[0]?.index}` : `part-${group.index}`
@@ -49,7 +49,7 @@ const answer = computed(() => messageText(message))
 const edits = computed(() => undoOf(message)?.edits.length ?? 0)
 const undone = computed(() => new Set(undoOf(message)?.undone))
 const reverted = computed(() => edits.value > 0 && undone.value.size === edits.value)
-// A request that failed once its reply had started leaves the reply without content.
+// `step-start` is only a marker: a reply with nothing else failed before it said anything.
 const empty = computed(() => !message.parts.some((part) => part.type !== 'step-start'))
 /** An agent working over ACP makes its edits without undo entries here, so its calls count too. */
 const worked = computed(() => edits.value > 0 || message.parts.some(isToolUIPart))

@@ -2,8 +2,8 @@ import { parts } from '../parts'
 import { labelText, row } from '../vocabulary'
 
 /**
- * Text to take elsewhere, with a button that copies it. `command` is set apart like a terminal
- * line; `plain` is an address or token inside a settings row.
+ * A read-only value with a copy button. `command` looks like a terminal; `plain` suits links and
+ * tokens in Settings.
  */
 export default parts(
   {

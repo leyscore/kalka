@@ -28,12 +28,12 @@ export function useCodePanel({ active, patchCode }: CodePanelOptions) {
 
   const source = ref<CodeSource>(appPreferences.value.code.defaultSource)
   const draft = ref('')
-  /** The person has written in the code since it was generated for the current selection. */
+  /** Turns true with the first typed character, and false when code is generated again. */
   const edited = ref(false)
   const layers = useCodeLayers(() => source.value)
   const selection = computed(() => [...store.state.selectedIds].join(','))
 
-  /** The selection the code was written for. */
+  /** Ids of the layers whose code is shown, to notice when the selection changes. */
   let followed: string | null = null
   /** The scene as a preview left it, which the code already describes. */
   let previewed: number | null = null
@@ -99,7 +99,7 @@ export function useCodePanel({ active, patchCode }: CodePanelOptions) {
     immediate: true
   })
 
-  /** Dragging or scrubbing a value shows it at once; the code follows, once per frame. */
+  /** Scrubbing sends many updates per frame, and generating code is slower than that. */
   let frame = 0
   useEditorEvent('node:previewUpdated', () => {
     frame ||= requestAnimationFrame(() => {

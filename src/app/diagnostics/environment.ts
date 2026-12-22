@@ -1,6 +1,6 @@
 import { IS_TAURI } from '@/constants'
 
-/** What a copied report needs to reproduce a problem: which build, shell, and browser. */
+/** Goes at the top of a copied report. */
 export function diagnosticsEnvironment() {
   const browser = typeof navigator === 'undefined' ? null : navigator
   return {

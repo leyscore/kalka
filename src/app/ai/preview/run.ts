@@ -13,7 +13,7 @@ export function createRunPreview(store: EditorStore, lane = LEAD_LANE) {
   const preview = createCanvasPreview(store, () => runPageId(store, lane), {
     onFocus: (focus) => markRunPreview(store, focus, lane)
   })
-  /** Stops each call's abort listener; the request's signal outlives the calls it covers. */
+  /** One request can make many calls, and listeners left on its signal would pile up. */
   const forgetSignals = new Map<string, () => void>()
 
   function forgetSignal(callId: string): void {
@@ -39,7 +39,7 @@ export function createRunPreview(store: EditorStore, lane = LEAD_LANE) {
       forgetSignal(callId)
       preview.start(callId, signal)
       publish((agentId) => {
-        // A stopped call ends its preview here, so it ends everywhere else too.
+        // Aborting sends no other event, so peers have to be told here.
         const end = () => {
           forgetSignals.delete(callId)
           publishAgentPreview(store, { type: 'finish', agentId, callId })
