@@ -1,70 +1,52 @@
 import valueParser, { type FunctionNode, type Node } from 'postcss-value-parser'
 
 import type { GridTrack } from '../types'
-import { parseCSSNumber } from './values'
+import { parseCSSNumber, splitAtCommas } from './values'
 
-/** Bounds a `repeat()` count, which a typo could make huge. */
-const MAX_REPEATED_TRACKS = 100
+/** As many tracks as one `repeat()` may write, since a slip of the keyboard can ask for millions. */
+const LONGEST_REPEAT = 100
 
-/** `auto`, and sizes a grid track cannot express, size to their content rather than to 0. */
-function autoTrack(): GridTrack {
-  return { sizing: 'AUTO', value: 0 }
+/** What a size becomes that a grid track cannot hold: its content decides, where 0 would hide it. */
+const AUTO: Readonly<GridTrack> = { sizing: 'AUTO', value: 0 }
+
+function trackFromWord(word: string): GridTrack {
+  const size = valueParser.unit(word)
+  if (size && /^fr$/i.test(size.unit)) return { sizing: 'FR', value: Number(size.number) || 1 }
+  const value = parseCSSNumber(word)
+  return value === null ? { ...AUTO } : { sizing: 'FIXED', value }
 }
 
-/** A function's arguments, split at its commas. */
-function argumentsOf(node: FunctionNode): Node[][] {
-  const args: Node[][] = []
-  let current: Node[] = []
-  for (const child of node.nodes) {
-    if (child.type === 'div' && child.value === ',') {
-      args.push(current)
-      current = []
-    } else {
-      current.push(child)
-    }
+/** `auto-fill` and `auto-fit` depend on the size of the grid, so they count as one auto track. */
+function repeatedTracks([times = [], ...pattern]: Node[][]): GridTrack[] {
+  const word = times.find(({ type }) => type === 'word')
+  const count = Number(word?.value)
+  if (!Number.isInteger(count) || count < 1) return [{ ...AUTO }]
+  const tracks: GridTrack[] = []
+  for (let left = Math.min(count, LONGEST_REPEAT); left > 0; left--) {
+    tracks.push(...pattern.flatMap(readTracks))
   }
-  args.push(current)
-  return args
+  return tracks
 }
 
-function wordTrack(word: string): GridTrack {
-  const dimension = valueParser.unit(word)
-  if (dimension && dimension.unit.toLowerCase() === 'fr') {
-    return { sizing: 'FR', value: Number(dimension.number) || 1 }
+function tracksFromFunction({ value, nodes }: FunctionNode): GridTrack[] {
+  const args = splitAtCommas(nodes)
+  const name = value.toLowerCase()
+  if (name === 'repeat') return repeatedTracks(args)
+  // A track grows up to its maximum: `minmax(0, 1fr)` is the usual way to write `1fr`.
+  if (name === 'minmax') return readTracks(args.at(1) ?? [])
+  return [{ ...AUTO }]
+}
+
+function readTracks(nodes: readonly Node[]): GridTrack[] {
+  const tracks: GridTrack[] = []
+  for (const node of nodes) {
+    if (node.type === 'word') tracks.push(trackFromWord(node.value))
+    if (node.type === 'function') tracks.push(...tracksFromFunction(node))
   }
-  const pixels = parseCSSNumber(word)
-  return pixels === null ? autoTrack() : { sizing: 'FIXED', value: pixels }
+  return tracks
 }
 
-function functionTracks(node: FunctionNode): GridTrack[] {
-  const [first = [], second = [], ...rest] = argumentsOf(node)
-  switch (node.value.toLowerCase()) {
-    case 'repeat': {
-      const count = Number(first.find((child) => child.type === 'word')?.value)
-      // `auto-fill` and `auto-fit` depend on the container, which a track list cannot know.
-      if (!Number.isInteger(count) || count < 1) return [autoTrack()]
-      const tracks = tracksOf([second, ...rest].flat())
-      return Array.from({ length: Math.min(count, MAX_REPEATED_TRACKS) }, () =>
-        tracks.map((track) => ({ ...track }))
-      ).flat()
-    }
-    case 'minmax':
-      // The maximum decides how a track grows, as `minmax(0, 1fr)` is a 1fr column.
-      return tracksOf(second)
-    default:
-      return [autoTrack()]
-  }
-}
-
-function tracksOf(nodes: Node[]): GridTrack[] {
-  return nodes.flatMap((node) => {
-    if (node.type === 'word') return [wordTrack(node.value)]
-    if (node.type === 'function') return functionTracks(node)
-    return []
-  })
-}
-
-/** The tracks of a CSS track list, such as `repeat(3, minmax(0, 1fr)) 120px auto`. */
+/** Reads `grid-template-columns` or `-rows`, such as `repeat(3, minmax(0, 1fr)) 120px auto`. */
 export function parseCSSGridTracks(value: string): GridTrack[] {
-  return tracksOf(valueParser(value).nodes)
+  return readTracks(valueParser(value).nodes)
 }

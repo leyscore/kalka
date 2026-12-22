@@ -1,55 +1,28 @@
 import type { LayoutDirection, SceneNode, TextDirection } from './types'
 
-const RTL_CHAR_RE =
-  /\p{Script=Arabic}|\p{Script=Hebrew}|\p{Script=Syriac}|\p{Script=Thaana}|\p{Script=Nko}|\p{Script=Adlam}/u
-const LTR_CHAR_RE = /\p{Script=Latin}|\p{Script=Cyrillic}|\p{Script=Greek}/u
+type Direction = Exclude<TextDirection, 'AUTO'>
 
-export function detectTextDirection(text: string): Exclude<TextDirection, 'AUTO'> {
-  for (const char of text) {
-    if (RTL_CHAR_RE.test(char)) return 'RTL'
-    if (LTR_CHAR_RE.test(char)) return 'LTR'
-  }
-  return 'LTR'
+/** The first letter that belongs to a script with a direction, in `rtl` when it reads leftwards. */
+const DIRECTED_LETTER =
+  /(?<rtl>[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}])|[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]/u
+
+/** The way a text reads, after its first letter; digits and signs alone read rightwards. */
+export function detectTextDirection(text: string): Direction {
+  return DIRECTED_LETTER.exec(text)?.groups?.rtl ? 'RTL' : 'LTR'
 }
 
-export function resolveTextDirection(
-  direction: TextDirection,
-  text: string
-): Exclude<TextDirection, 'AUTO'> {
-  return direction === 'AUTO' ? detectTextDirection(text) : direction
+export function resolveTextDirection(chosen: TextDirection, text: string): Direction {
+  return chosen === 'AUTO' ? detectTextDirection(text) : chosen
 }
 
-export function resolveNodeTextDirection(
-  node: Pick<SceneNode, 'textDirection' | 'text'>
-): 'LTR' | 'RTL' {
+export function resolveNodeTextDirection(node: Pick<SceneNode, 'textDirection' | 'text'>) {
   return resolveTextDirection(node.textDirection, node.text)
 }
 
+/** The way a frame lays its layers out: its own, or that of the frame around it. */
 export function resolveNodeLayoutDirection(
-  node: { layoutDirection?: LayoutDirection },
-  inheritedDirection: Exclude<LayoutDirection, 'AUTO'> = 'LTR'
-): Exclude<LayoutDirection, 'AUTO'> {
-  return !node.layoutDirection || node.layoutDirection === 'AUTO'
-    ? inheritedDirection
-    : node.layoutDirection
-}
-
-export function isLogicalTextAlignStart(
-  node: Pick<SceneNode, 'textAlignHorizontal' | 'textDirection' | 'text'>
-): boolean {
-  const direction = resolveNodeTextDirection(node)
-  return (
-    (direction === 'LTR' && node.textAlignHorizontal === 'LEFT') ||
-    (direction === 'RTL' && node.textAlignHorizontal === 'RIGHT')
-  )
-}
-
-export function isLogicalTextAlignEnd(
-  node: Pick<SceneNode, 'textAlignHorizontal' | 'textDirection' | 'text'>
-): boolean {
-  const direction = resolveNodeTextDirection(node)
-  return (
-    (direction === 'LTR' && node.textAlignHorizontal === 'RIGHT') ||
-    (direction === 'RTL' && node.textAlignHorizontal === 'LEFT')
-  )
+  { layoutDirection = 'AUTO' }: { layoutDirection?: LayoutDirection },
+  inherited: Direction = 'LTR'
+): Direction {
+  return layoutDirection === 'AUTO' ? inherited : layoutDirection
 }

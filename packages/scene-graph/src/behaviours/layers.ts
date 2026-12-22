@@ -2,50 +2,51 @@ import type { SceneGraph } from '../index'
 import type { SceneNode } from '../types'
 import { behaviourOwner, readBehaviour } from './model'
 
-/** Whether an instance's main component, or its set, has a behaviour. */
-export function hasBehaviour(graph: SceneGraph, node: SceneNode): boolean {
-  if (node.type !== 'INSTANCE' || !node.componentId) return false
-  const component = graph.getNode(node.componentId)
-  const owner = component && behaviourOwner(graph, component)
-  return !!owner && !!readBehaviour(owner)
+/** Whether a layer is a working control: an instance whose main component, or its set, behaves. */
+export function hasBehaviour(graph: SceneGraph, { type, componentId }: SceneNode): boolean {
+  const main = type === 'INSTANCE' && componentId ? graph.getNode(componentId) : undefined
+  const owner = main && behaviourOwner(graph, main)
+  return owner ? readBehaviour(owner) !== null : false
 }
 
-/** A name as a path segment: `/` separates segments and `#` the twin index, so both are escaped. */
-const pathName = (name: string) => name.replace(/[%/#]/g, (char) => encodeURIComponent(char))
+/** A name with the two signs that mean something in a path escaped, and the escape sign itself. */
+function escapedName({ name }: SceneNode): string {
+  return name.replace(/[%/#]/g, encodeURIComponent)
+}
+
+/** One step of a path: a layer's name, and its rank when layers beside it share that name. */
+function stepTo(graph: SceneGraph, layer: SceneNode): string {
+  const siblings = layer.parentId ? graph.getChildren(layer.parentId) : []
+  const namesakes = siblings.filter(({ name }) => name === layer.name).map(({ id }) => id)
+  const rank = namesakes.length > 1 ? `#${namesakes.indexOf(layer.id)}` : ''
+  return escapedName(layer) + rank
+}
 
 /**
- * A layer's path below a root: the names of the layers down to it, with the position among
- * same-named siblings when names repeat. It stays the same when a variant switch rebuilds an
- * instance's layers, so it identifies controls and keeps their DOM in place.
+ * How to reach a layer from a root by the names on the way. Unlike an id, the path outlives a
+ * change of variant, which builds an instance's layers again, so controls keep their DOM.
  */
 export function layerPath(graph: SceneGraph, rootId: string, nodeId: string): string {
-  const segments: string[] = []
-  // `closest` stops on a parent cycle in bad data, where a hand-written walk would not.
-  graph.closest(nodeId, (node) => {
-    if (node.id === rootId) return true
-    const twins = node.parentId
-      ? graph.getChildren(node.parentId).filter((child) => child.name === node.name)
-      : []
-    const index = twins.findIndex((child) => child.id === node.id)
-    segments.unshift(twins.length > 1 ? `${pathName(node.name)}#${index}` : pathName(node.name))
-    return false
+  const steps: string[] = []
+  // Broken files can hold parents in a circle: `closest` gets out of it.
+  graph.closest(nodeId, (layer) => {
+    if (layer.id !== rootId) steps.push(stepTo(graph, layer))
+    return layer.id === rootId
   })
-  return segments.join('/')
+  return steps.reverse().join('/')
 }
 
-/** The layer at `path` below a root, the inverse of `layerPath`. */
+/** The layer that `layerPath` gave this path to. */
 export function findLayerByPath(
   graph: SceneGraph,
   rootId: string,
   path: string
 ): SceneNode | undefined {
-  let current = graph.getNode(rootId)
-  for (const segment of path ? path.split('/') : []) {
-    if (!current) return undefined
-    const hash = segment.lastIndexOf('#')
-    const name = hash === -1 ? segment : segment.slice(0, hash)
-    const twins = graph.getChildren(current.id).filter((child) => pathName(child.name) === name)
-    current = twins.at(hash === -1 ? 0 : Number(segment.slice(hash + 1)))
-  }
-  return current
+  const steps = path === '' ? [] : path.split('/')
+  return steps.reduce<SceneNode | undefined>((parent, step) => {
+    if (!parent) return undefined
+    const [name, rank = '0'] = step.split('#')
+    const namesakes = graph.getChildren(parent.id).filter((layer) => escapedName(layer) === name)
+    return namesakes.at(Number(rank))
+  }, graph.getNode(rootId))
 }
