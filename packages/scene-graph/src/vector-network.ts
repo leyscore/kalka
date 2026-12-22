@@ -7,271 +7,174 @@ import type { VectorNetwork, VectorSegment } from './types'
 
 export { cloneVectorNetwork }
 
-/** Concatenate vector networks while preserving independent geometry. */
+type SegmentEnds = Pick<VectorSegment, 'start' | 'end'>
+
+/** Puts several networks in one, each still apart from the others. Regions lose their own fills. */
 export function mergeVectorNetworks(networks: readonly VectorNetwork[]): VectorNetwork {
-  const vertices: VectorNetwork['vertices'] = []
-  const segments: VectorNetwork['segments'] = []
-  const regions: VectorNetwork['regions'] = []
-  let vertexOffset = 0
-  let segmentOffset = 0
-
+  const merged: VectorNetwork = { vertices: [], segments: [], regions: [] }
   for (const network of networks) {
-    for (const vertex of network.vertices) vertices.push({ ...vertex })
-    for (const segment of network.segments) {
-      segments.push({
-        ...segment,
-        start: segment.start + vertexOffset,
-        end: segment.end + vertexOffset,
-        tangentStart: { ...segment.tangentStart },
-        tangentEnd: { ...segment.tangentEnd }
-      })
+    const { vertices, segments, regions } = cloneVectorNetwork(network)
+    const firstVertex = merged.vertices.length
+    const firstSegment = merged.segments.length
+    for (const vertex of vertices) merged.vertices.push(vertex)
+    for (const segment of segments) {
+      const start = segment.start + firstVertex
+      merged.segments.push({ ...segment, start, end: segment.end + firstVertex })
     }
-    for (const region of network.regions) {
-      const loops: number[][] = []
-      for (const loop of region.loops) {
-        const shifted: number[] = []
-        for (const segmentIndex of loop) shifted.push(segmentIndex + segmentOffset)
-        loops.push(shifted)
-      }
-      regions.push({ windingRule: region.windingRule, loops })
+    for (const { windingRule, loops } of regions) {
+      const shifted = loops.map((loop) => loop.map((index) => index + firstSegment))
+      merged.regions.push({ windingRule, loops: shifted })
     }
-    vertexOffset += network.vertices.length
-    segmentOffset += network.segments.length
   }
-
-  return { vertices, segments, regions }
+  return merged
 }
 
-/**
- * Map a VectorNetwork through an affine matrix: vertices as points,
- * tangents as direction vectors (linear part only, no translation).
- * Returns a deep copy; the input is not mutated.
- */
-export function transformVectorNetwork(m: Mat3, vn: VectorNetwork): VectorNetwork {
-  const mapVector = (v: Vector): Vector => ({
-    x: m[0] * v.x + m[1] * v.y,
-    y: m[3] * v.x + m[4] * v.y
-  })
+/** A copy mapped through an affine matrix. Handles are offsets, so they turn but do not move. */
+export function transformVectorNetwork(matrix: Mat3, network: VectorNetwork): VectorNetwork {
+  const [xx, yx, dx, xy, yy, dy] = matrix
+  const turn = ({ x, y }: Vector): Vector => ({ x: xx * x + yx * y, y: xy * x + yy * y })
   return {
-    vertices: vn.vertices.map((v) => ({
-      ...v,
-      x: m[0] * v.x + m[1] * v.y + m[2],
-      y: m[3] * v.x + m[4] * v.y + m[5]
+    vertices: network.vertices.map((vertex) => {
+      const { x, y } = turn(vertex)
+      return { ...vertex, x: x + dx, y: y + dy }
+    }),
+    segments: network.segments.map((segment) => ({
+      ...segment,
+      tangentStart: turn(segment.tangentStart),
+      tangentEnd: turn(segment.tangentEnd)
     })),
-    segments: vn.segments.map((s) => ({
-      ...s,
-      tangentStart: mapVector(s.tangentStart),
-      tangentEnd: mapVector(s.tangentEnd)
-    })),
-    regions: vn.regions.map(copyVectorRegion)
+    regions: network.regions.map(copyVectorRegion)
   }
 }
 
-/** Structural equality of two VectorNetworks (order-sensitive, exact values). */
+/** Whether both hold the same points, segments and regions, in the same order. */
 export function vectorNetworksEqual(a: VectorNetwork, b: VectorNetwork): boolean {
-  return (
-    isEqual(a.vertices, b.vertices) &&
-    isEqual(a.segments, b.segments) &&
-    isEqual(a.regions, b.regions)
-  )
-}
-
-/**
- * Validate a VectorNetwork structure, returning an array of error messages.
- * Empty array means the network is valid.
- */
-export function validateVectorNetwork(value: unknown): string[] {
-  if (!isRecord(value)) return ['network must be an object']
-  if (!Array.isArray(value.vertices)) return ['vertices must be an array']
-  if (!Array.isArray(value.segments)) return ['segments must be an array']
-
-  const errors: string[] = []
-  validateVertices(value.vertices, errors)
-  validateSegments(value.segments, value.vertices.length, errors)
-  const typedSegments = value.segments.filter(isSegmentRecord)
-  if (value.regions !== undefined) {
-    if (Array.isArray(value.regions)) {
-      validateRegions(
-        value.regions,
-        value.segments.length,
-        typedSegments.length === value.segments.length ? typedSegments : null,
-        errors
-      )
-    } else {
-      errors.push('regions must be an array when provided')
-    }
-  }
-  return errors
-}
-
-function validateVertices(vertices: unknown[], errors: string[]): void {
-  for (let index = 0; index < vertices.length; index++) {
-    if (!isFiniteVector(vertices[index])) {
-      errors.push(`vertex[${index}]: x and y must be finite numbers`)
-    }
-  }
-}
-
-function validateSegments(segments: unknown[], vertexCount: number, errors: string[]): void {
-  for (let index = 0; index < segments.length; index++) {
-    const segment = segments[index]
-    if (!isRecord(segment)) {
-      errors.push(`segment[${index}] must be an object`)
-      continue
-    }
-    if (!isInteger(segment.start) || !isInteger(segment.end)) {
-      errors.push(`segment[${index}]: start and end must be integers`)
-      continue
-    }
-    if (segment.start < 0 || segment.start >= vertexCount) {
-      errors.push(`segment[${index}]: start index ${segment.start} out of range`)
-    }
-    if (segment.end < 0 || segment.end >= vertexCount) {
-      errors.push(`segment[${index}]: end index ${segment.end} out of range`)
-    }
-    validateSegmentTangents(segment, index, errors)
-  }
-}
-
-function validateSegmentTangents(
-  segment: Record<string, unknown>,
-  index: number,
-  errors: string[]
-): void {
-  for (const tangentKey of ['tangentStart', 'tangentEnd'] as const) {
-    const tangent = segment[tangentKey]
-    if (tangent !== undefined && !isFiniteVector(tangent)) {
-      errors.push(`segment[${index}]: ${tangentKey} must contain finite x and y numbers`)
-    }
-  }
-}
-
-function validateRegions(
-  regions: unknown[],
-  segmentCount: number,
-  segments: Array<Record<'start' | 'end', number>> | null,
-  errors: string[]
-): void {
-  for (let regionIndex = 0; regionIndex < regions.length; regionIndex++) {
-    const region = regions[regionIndex]
-    if (!isRecord(region) || !Array.isArray(region.loops)) {
-      errors.push(`region[${regionIndex}]: loops must be an array`)
-      continue
-    }
-    if (region.windingRule !== 'NONZERO' && region.windingRule !== 'EVENODD') {
-      errors.push(`region[${regionIndex}]: windingRule must be NONZERO or EVENODD`)
-    }
-    if (region.loops.length === 0) {
-      errors.push(`region[${regionIndex}]: loops must contain at least one loop`)
-    }
-    validateRegionLoops(region.loops, regionIndex, segmentCount, segments, errors)
-  }
-}
-
-function validateRegionLoops(
-  loops: unknown[],
-  regionIndex: number,
-  segmentCount: number,
-  segments: Array<Record<'start' | 'end', number>> | null,
-  errors: string[]
-): void {
-  for (let loopIndex = 0; loopIndex < loops.length; loopIndex++) {
-    const loop = loops[loopIndex]
-    if (!Array.isArray(loop)) {
-      errors.push(`region[${regionIndex}].loop[${loopIndex}] must be an array`)
-      continue
-    }
-    if (loop.length === 0) {
-      errors.push(`region[${regionIndex}].loop[${loopIndex}] must contain at least one segment`)
-      continue
-    }
-
-    const segmentIndices: number[] = []
-    for (const segmentIndex of loop) {
-      if (!isInteger(segmentIndex) || segmentIndex < 0 || segmentIndex >= segmentCount) {
-        errors.push(
-          `region[${regionIndex}].loop[${loopIndex}]: segment index ${String(segmentIndex)} out of range`
-        )
-      } else {
-        segmentIndices.push(segmentIndex)
-      }
-    }
-    if (segmentIndices.length !== loop.length) continue
-    if (new Set(segmentIndices).size !== segmentIndices.length) {
-      errors.push(`region[${regionIndex}].loop[${loopIndex}] must not repeat segments`)
-      continue
-    }
-    if (segments && !formsContinuousChain(segmentIndices, segments)) {
-      errors.push(`region[${regionIndex}].loop[${loopIndex}] segments must form a continuous chain`)
-    }
-  }
-}
-
-function formsContinuousChain(
-  indices: number[],
-  segments: Array<Record<'start' | 'end', number>>
-): boolean {
-  if (indices.length <= 1) return true
-  const first = segments[indices[0]]
-  return followsChain(indices, segments, first.end) || followsChain(indices, segments, first.start)
-}
-
-function followsChain(
-  indices: number[],
-  segments: Array<Record<'start' | 'end', number>>,
-  initialEnd: number
-): boolean {
-  let current = initialEnd
-  for (let index = 1; index < indices.length; index++) {
-    const segment = segments[indices[index]]
-    if (segment.start === current) current = segment.end
-    else if (segment.end === current) current = segment.start
-    else return false
-  }
-  return true
-}
-
-function isSegmentRecord(value: unknown): value is Record<'start' | 'end', number> {
-  return isRecord(value) && isInteger(value.start) && isInteger(value.end)
-}
-
-function isFiniteVector(value: unknown): value is Vector {
-  return (
-    isRecord(value) &&
-    typeof value.x === 'number' &&
-    Number.isFinite(value.x) &&
-    typeof value.y === 'number' &&
-    Number.isFinite(value.y)
-  )
-}
-
-function isInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value)
+  return (['vertices', 'segments', 'regions'] as const).every((part) => isEqual(a[part], b[part]))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-export type NormalizableVectorNetwork = Omit<VectorNetwork, 'regions'> & {
+function isPoint(value: unknown): value is Vector {
+  return isRecord(value) && Number.isFinite(value.x) && Number.isFinite(value.y)
+}
+
+function hasEnds(value: unknown): value is SegmentEnds {
+  return isRecord(value) && Number.isInteger(value.start) && Number.isInteger(value.end)
+}
+
+function isIndexUnder(count: number, value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < count
+}
+
+/** Whether each segment starts or ends where the one before it stopped, from either end. */
+function isChain([first, ...rest]: SegmentEnds[]): boolean {
+  return [first.end, first.start].some((stop) =>
+    rest.every(({ start, end }) => {
+      const meets = start === stop || end === stop
+      stop = start === stop ? end : start
+      return meets
+    })
+  )
+}
+
+function segmentProblems(segment: unknown, index: number, vertexCount: number): string[] {
+  const name = `segment[${index}]`
+  if (!isRecord(segment)) return [`${name} must be an object`]
+  if (!hasEnds(segment)) return [`${name}: start and end must be integers`]
+  const problems: string[] = []
+  for (const side of ['start', 'end'] as const) {
+    const vertex = segment[side]
+    if (vertex < 0 || vertex >= vertexCount) {
+      problems.push(`${name}: ${side} index ${vertex} out of range`)
+    }
+  }
+  const handles: Record<string, unknown> = segment
+  for (const handle of ['tangentStart', 'tangentEnd']) {
+    if (handles[handle] !== undefined && !isPoint(handles[handle])) {
+      problems.push(`${name}: ${handle} must contain finite x and y numbers`)
+    }
+  }
+  return problems
+}
+
+/** `ends` is null when a segment does not tell its own: that problem comes first. */
+interface KnownSegments {
+  count: number
+  ends: SegmentEnds[] | null
+}
+
+function loopProblems(loop: unknown, name: string, { count, ends }: KnownSegments): string[] {
+  if (!Array.isArray(loop)) return [`${name} must be an array`]
+  if (loop.length === 0) return [`${name} must contain at least one segment`]
+  const strays = loop.filter((index) => !isIndexUnder(count, index))
+  if (strays.length > 0) {
+    return strays.map((index) => `${name}: segment index ${String(index)} out of range`)
+  }
+  if (new Set(loop).size !== loop.length) return [`${name} must not repeat segments`]
+  return !ends || isChain(loop.map((index: number) => ends[index]))
+    ? []
+    : [`${name} segments must form a continuous chain`]
+}
+
+function regionProblems(region: unknown, index: number, segments: KnownSegments): string[] {
+  const name = `region[${index}]`
+  if (!isRecord(region) || !Array.isArray(region.loops)) return [`${name}: loops must be an array`]
+  const problems: string[] = []
+  if (region.windingRule !== 'NONZERO' && region.windingRule !== 'EVENODD') {
+    problems.push(`${name}: windingRule must be NONZERO or EVENODD`)
+  }
+  if (region.loops.length === 0) problems.push(`${name}: loops must contain at least one loop`)
+  const inLoops = region.loops.flatMap((loop: unknown, loopIndex) =>
+    loopProblems(loop, `${name}.loop[${loopIndex}]`, segments)
+  )
+  return [...problems, ...inLoops]
+}
+
+/** What keeps a value from being a vector network, one message each; nothing when it is one. */
+export function validateVectorNetwork(value: unknown): string[] {
+  if (!isRecord(value)) return ['network must be an object']
+  const { vertices, segments, regions = [] } = value
+  if (!Array.isArray(vertices)) return ['vertices must be an array']
+  if (!Array.isArray(segments)) return ['segments must be an array']
+  const problems = [
+    ...vertices.flatMap((vertex: unknown, index) =>
+      isPoint(vertex) ? [] : [`vertex[${index}]: x and y must be finite numbers`]
+    ),
+    ...segments.flatMap((segment: unknown, index) =>
+      segmentProblems(segment, index, vertices.length)
+    )
+  ]
+  if (!Array.isArray(regions)) return [...problems, 'regions must be an array when provided']
+  const known = { count: segments.length, ends: segments.every(hasEnds) ? segments : null }
+  return [
+    ...problems,
+    ...regions.flatMap((region: unknown, index) => regionProblems(region, index, known))
+  ]
+}
+
+/** A network as scripts and agents write it: straight segments may leave out their handles. */
+export interface NormalizableVectorNetwork {
+  vertices: VectorNetwork['vertices']
+  segments: Array<SegmentEnds & Partial<VectorSegment>>
   regions?: VectorNetwork['regions']
 }
 
-/**
- * Ensure every segment has tangentStart/tangentEnd and a regions array.
- * Missing tangents default to {x:0, y:0} (straight line segments).
- * Use at system boundaries where input may come from JSON/MCP.
- */
-export function normalizeVectorNetwork(vn: NormalizableVectorNetwork): VectorNetwork {
-  const ZERO: Vector = { x: 0, y: 0 }
+/** Fills in the handles and regions left out, for what comes from outside the app. */
+export function normalizeVectorNetwork({
+  vertices,
+  segments,
+  regions = []
+}: NormalizableVectorNetwork): VectorNetwork {
   return {
-    vertices: vn.vertices,
-    segments: vn.segments.map((s) => ({
-      start: s.start,
-      end: s.end,
-      tangentStart: (s as Partial<VectorSegment>).tangentStart ?? { ...ZERO },
-      tangentEnd: (s as Partial<VectorSegment>).tangentEnd ?? { ...ZERO }
+    vertices,
+    segments: segments.map(({ start, end, tangentStart, tangentEnd }) => ({
+      start,
+      end,
+      tangentStart: tangentStart ?? { x: 0, y: 0 },
+      tangentEnd: tangentEnd ?? { x: 0, y: 0 }
     })),
-    regions: vn.regions ?? []
+    regions
   }
 }

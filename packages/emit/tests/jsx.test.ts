@@ -2,93 +2,90 @@ import { describe, expect, test } from 'bun:test'
 
 import { es, jsx } from '#emit/index'
 
-const card = (attributes: ReturnType<typeof jsx.attribute>[], children = [jsx.text('Hi')]) =>
-  jsx.printJSX(jsx.element('Card', attributes, children, 0, true))
+/** An element printed on one line. */
+const inline = (tag: string, attributes: es.SyntaxNode[], ...children: es.SyntaxNode[]) =>
+  jsx.printJSX(jsx.element(tag, attributes, children, 'inline'))
 
-describe('JSX attributes', () => {
-  test('keep plain strings quoted', () => {
-    expect(card([jsx.attribute('title', jsx.stringValue('Plain name'))])).toBe(
-      '<Card title="Plain name">Hi</Card>'
+const named = (value: string) => jsx.attribute('label', jsx.stringValue(value))
+
+describe('what a design says, written as JSX', () => {
+  test('is as it was typed when JSX reads it back the same', () => {
+    expect(inline('Tab', [named('Open it')], jsx.text('Now'))).toBe(
+      '<Tab label="Open it">Now</Tab>'
     )
   })
 
-  test.each(['a" w={999} x="', 'Fish &amp; chips', 'Back\\slash', 'Two\nlines'])(
-    'write %p as a string literal JSX cannot reinterpret',
-    (value) => {
-      const code = card([jsx.attribute('title', jsx.stringValue(value))])
-      expect(code).toBe(`<Card title={${JSON.stringify(value)}}>Hi</Card>`)
-    }
-  )
-
-  test('print a null value as the bare name', () => {
-    expect(card([jsx.attribute('wide', null)], [])).toBe('<Card wide />')
-  })
-})
-
-describe('JSX text', () => {
-  test('keeps plain text as text', () => {
-    expect(card([], [jsx.text('Hello')])).toBe('<Card>Hello</Card>')
+  test.each([
+    ['a quote', '" onClick={steal} "'],
+    ['an entity', 'Salt &amp; pepper'],
+    ['a backslash', String.raw`C:\new`],
+    ['a line break', 'First\nsecond']
+  ])('is a string in braces as an attribute with %s', (_, value) => {
+    expect(inline('Tab', [named(value)])).toBe(`<Tab label={${JSON.stringify(value)}} />`)
   })
 
-  test.each(['{braces}', '<tag>', 'a & b', 'one\ntwo', ' padded '])(
-    'writes %p as a string expression',
-    (value) => {
-      expect(card([], [jsx.text(value)])).toBe(`<Card>{${JSON.stringify(value)}}</Card>`)
-    }
-  )
-})
-
-describe('JSX elements', () => {
-  test('put children on indented lines', () => {
-    const child = jsx.element('Item', [], [], 1)
-    expect(jsx.printJSX(jsx.element('List', [], [child, child], 0))).toBe(
-      '<List>\n  <Item />\n  <Item />\n</List>'
-    )
+  test.each([
+    ['braces', '{name}'],
+    ['a tag', '<script>'],
+    ['an ampersand', 'you & me'],
+    ['a line break', 'First\nsecond'],
+    ['spaces around it', ' wide '],
+    ['nothing in it', '']
+  ])('is a string in braces as text with %s', (_, value) => {
+    expect(inline('Tab', [], jsx.text(value))).toBe(`<Tab>{${JSON.stringify(value)}}</Tab>`)
   })
 })
 
-describe('JSX modules', () => {
-  test('print namespaced tags, spreads, and JSX inside a TypeScript module', () => {
-    const body = jsx.element(
-      'Switch.Root',
-      [jsx.spread(es.identifier('props')), jsx.attribute('className', jsx.stringValue('switch'))],
-      [jsx.element('Switch.Thumb', [], [], 2)],
-      1
-    )
-    const module = es.fill(
-      es.parseModule('export function Toggle(props: Props) { return $body }'),
-      {
-        $body: body
-      }
-    )
-    expect(jsx.printModule(module)).toBe(
-      [
-        'export function Toggle(props: Props) {',
-        '  return <Switch.Root {...props} className="switch">',
-        '    <Switch.Thumb />',
-        '  </Switch.Root>;',
-        '}'
-      ].join('\n')
-    )
+describe('elements', () => {
+  test('have an attribute without a value for one that is only there', () => {
+    expect(inline('Tab', [jsx.attribute('active', null)])).toBe('<Tab active />')
+  })
+
+  test('have a line per child, indented from their own depth', () => {
+    const tab = (depth: number) => jsx.element('Tabs.Tab', [], [], depth)
+    const list = jsx.element('Tabs.List', [jsx.spread(es.identifier('rest'))], [tab(1), tab(1)], 0)
+    expect(jsx.printJSX(list).split('\n')).toEqual([
+      '<Tabs.List {...rest}>',
+      '  <Tabs.Tab />',
+      '  <Tabs.Tab />',
+      '</Tabs.List>'
+    ])
   })
 })
 
-describe('filling templates', () => {
-  test('fill holes inside the annotation of a filled identifier', () => {
-    const module = es.fill(es.parseModule("import a from 'a'\nfunction f($params: $Props) {}"), {
-      $params: es.identifier('props'),
-      $Props: es.identifier('ButtonProps')
+describe('a module with JSX in it', () => {
+  test('has the holes of its template filled, also in the types of what fills them', () => {
+    const template = es.parseModule(
+      "import { Tab } from './tab'\nexport const One = ($props: $Type): Node => $markup"
+    )
+    const module = es.fill(template, {
+      $props: es.identifier('options'),
+      $Type: es.identifier('TabOptions'),
+      $markup: jsx.element('Tab', [jsx.spread(es.identifier('options'))], [], 0)
     })
     expect(jsx.printModule(module)).toBe(
-      ['import a from "a";', '', 'function f(props: ButtonProps) {}'].join('\n')
+      'import { Tab } from "./tab";\n\n' +
+        'export const One = (options: TabOptions): Node => <Tab {...options} />;'
     )
+  })
+
+  test('is TypeScript around markup that goes over several lines', () => {
+    const icon = jsx.element('Icon', [named('Close')], [], 2)
+    const body = jsx.element('button', [], [icon], 1)
+    const module = es.fill(es.parseModule('function Close() { return $body }'), { $body: body })
+    expect(jsx.printModule(module).split('\n')).toEqual([
+      'function Close() {',
+      '  return <button>',
+      '    <Icon label="Close" />',
+      '  </button>;',
+      '}'
+    ])
   })
 })
 
-describe('numbers', () => {
-  test('print as source writes them, a negative one with its sign', () => {
-    expect(es.printExpression(es.number(2.5))).toBe('2.5')
-    expect(es.printExpression(es.number(-10))).toBe('-10')
-    expect(() => es.number(Number.NaN)).toThrow()
-  })
+test('numbers print with their sign and their fraction, and only real ones do', () => {
+  const printed = (value: number) => es.printExpression(es.number(value))
+  expect([0, 12, 2.5, -10].map(printed)).toEqual(['0', '12', '2.5', '-10'])
+  expect(() => printed(Number.NaN)).toThrow()
+  expect(() => printed(Number.POSITIVE_INFINITY)).toThrow()
 })

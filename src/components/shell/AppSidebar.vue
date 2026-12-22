@@ -18,9 +18,11 @@ import { serverAccount } from '@/app/collab/server/account'
 import { cloudWorkspaceOf } from '@/app/collab/server/cloud-billing'
 import { filesListFromPath, filesPath } from '@/app/home/files-route'
 import { openSettings } from '@/app/settings/open'
+import { aiHidden } from '@/app/settings/preferences/store'
 import { homeSidebarCollapsed, toggleHomeSidebar } from '@/app/shell/sidebar/collapsed'
 import { openExternalLink } from '@/app/shell/ui'
 import { teamPageFromPath, teamPath } from '@/app/team/route'
+import AgentsHomeCard from '@/components/agents/AgentsHomeCard.vue'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import ShellSidebar from '@/components/shell/ShellSidebar.vue'
 import {
@@ -42,7 +44,7 @@ const route = useRoute()
 const router = useRouter()
 const identity = useCollabIdentity()
 const avatar = useAvatar()
-const ui = computed(() => shellSidebar({ collapsed: homeSidebarCollapsed.value }))
+const ui = computed(() => shellSidebar({ joined: true, collapsed: homeSidebarCollapsed.value }))
 
 const workspace = computed(() => {
   const account = serverAccount.value
@@ -127,6 +129,7 @@ function openDocs(): void {
     :selected="selected"
     :account="account"
     :label="files.placesLabel"
+    joined
     :collapsed="homeSidebarCollapsed"
     @select="select"
     @account="openSettings()"
@@ -135,6 +138,7 @@ function openDocs(): void {
       <BrandMark variant="app-icon" decorative class="size-8" />
     </template>
     <template #footer>
+      <AgentsHomeCard v-if="!aiHidden && !homeSidebarCollapsed" />
       <Tip side="right" :label="menu.documentation" :disabled="!homeSidebarCollapsed">
         <button
           type="button"

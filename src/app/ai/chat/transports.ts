@@ -3,20 +3,26 @@ import type { ChatTransport, UIMessage } from 'ai'
 import { ref, type Ref } from 'vue'
 
 import { ACP_AGENTS, type AIProviderID } from '@kalka/core/constants'
+import { documentSummary } from '@kalka/core/tools'
 
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/readiness'
 import { createAIModelRuntime, resolveModelConnectionAPIKey } from '@/app/ai/models'
 import type { ResolvedAIModelRole } from '@/app/ai/models/types'
+import { createRunPreview } from '@/app/ai/preview/run'
 import { restAgents } from '@/app/automation/agents'
 import { builtInAgentName } from '@/app/comments/service'
 import { diagnosticErrorDetails } from '@/app/diagnostics'
-import { recordChatCompleted, recordChatFailed, recordChatStopped } from '@/app/diagnostics/events'
-import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
+import {
+  recordChatCompleted,
+  recordChatFailed,
+  recordChatStopped,
+  type AIDiagnosticContext
+} from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
 
 import { endedUnfinished, settleReply } from './ended'
 import { classifyAIChatError, type AIChatFailure } from './failure'
-import SYSTEM_PROMPT from './system-prompt'
+import { CONNECTED_AGENT_PROMPT } from './system-prompt'
 import { createToolLoopTransport, directModelOptions } from './tool-loop'
 import { createRunRecorder } from './trace/recorder'
 import { createTraceStore } from './trace/store'
@@ -24,15 +30,30 @@ import { createTraceStore } from './trace/store'
 type Transport = ChatTransport<UIMessage>
 type ReportError = (error: unknown) => void
 
+/** What the document on screen holds: its page and the selection, as the agent would read it. */
+const openDocument = ({ graph, state }: EditorStore) =>
+  documentSummary(graph, state.currentPageId, [...state.selectedIds])
+
 /** A coding agent on this computer, reached over the Agent Client Protocol. */
-export async function createACPTransport(providerID: AIProviderID, onError?: ReportError) {
+export async function createACPTransport(
+  providerID: AIProviderID,
+  onError?: ReportError,
+  /** The document the agent works on: the HTML it writes in its reply is drawn there. */
+  store?: EditorStore
+) {
   const agentDef = ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID)
   if (!agentDef) throw new Error(`Unknown ACP agent: ${providerID}`)
   const [{ ACPChatTransport }, { homeDir }] = await Promise.all([
     import('@/app/ai/acp/transport'),
     import('@tauri-apps/api/path')
   ])
-  return new ACPChatTransport({ agentDef, cwd: await homeDir(), onError })
+  return new ACPChatTransport({
+    agentDef,
+    cwd: await homeDir(),
+    onError,
+    replyHTML: store && createRunPreview(store).html,
+    documentState: store && (() => JSON.stringify(openDocument(store)))
+  })
 }
 
 /** The model Pi runs, and what it signs in with: a saved AI Gateway key, or its CLI's own sign-in. */
@@ -69,7 +90,7 @@ async function createPiTransport(sessionId: string) {
     sandbox: 'just-bash' as const,
     model,
     settings: { ...(thinkingLevel !== 'default' && { thinkingLevel }), permissionMode },
-    instructions: SYSTEM_PROMPT,
+    instructions: CONNECTED_AGENT_PROMPT,
     mcpServers: await buildPiMCPServers()
   }
   return new HarnessChatTransport(sessionId, configuration, environment)
@@ -125,8 +146,10 @@ export function createChatSessionManager({
     if (isACPProvider.value) {
       await releaseAgent()
       await assertAgentReady('acp')
-      const transport = await createACPTransport(providerID.value, onError)
+      const transport = await createACPTransport(providerID.value, onError, store)
       stopAgent = () => transport.destroy()
+      // The agent starts now, before the first message needs it.
+      transport.warm()
       return { transport, agentKind: 'acp' as const }
     }
     if (isHarnessProvider.value) {

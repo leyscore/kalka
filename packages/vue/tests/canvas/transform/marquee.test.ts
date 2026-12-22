@@ -1,46 +1,35 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@kalka/core/editor'
+import { setStage, strikeStages, type Point, type Stage } from '#vue-tests/shared/input/stage'
 
 import { handleMarqueeMove } from '#vue/canvas/transform/marquee'
 
-let editor: Editor
+afterEach(strikeStages)
 
-afterEach(() => editor.dispose())
+// The frame is 200×100 and turned by a quarter around its middle, so the canvas shows it from
+// x 50 to 150 and from y −50 to 150. The dot, near its right end, shows near the bottom.
+const turned = () =>
+  setStage({
+    frame: ['FRAME', [0, 0, 200, 100], { rotation: 90 }, { dot: ['RECTANGLE', [150, 40, 30, 20]] }]
+  })
 
-function marquee(from: [number, number], to: [number, number], containerId?: string) {
+/** Names of the layers a marquee between two corners selects, on the page or inside a layer. */
+function caught({ editor, id }: Stage, from: Point, to: Point, inside?: string) {
   editor.clearSelection()
-  handleMarqueeMove(
-    editor,
-    { type: 'marquee', startX: from[0], startY: from[1], containerId },
-    ...to
-  )
-  return [...editor.state.selectedIds]
+  const [x, y] = from
+  const containerId = inside && id(inside)
+  handleMarqueeMove(editor, { type: 'marquee', start: { x, y }, containerId }, ...to)
+  return editor.getSelectedNodes().map(({ name }) => name)
 }
 
-describe('marquee selection', () => {
-  test('on the page, encloses a rotated frame by its drawn bounds', () => {
-    editor = createEditor()
-    const page = editor.state.currentPageId
-    // 200×100 turned a quarter about its center: drawn at x 50…150, y −50…150.
-    const frame = editor.graph.createNode('FRAME', page, { width: 200, height: 100, rotation: 90 })
-    editor.graph.createNode('RECTANGLE', frame.id, { width: 20, height: 20 })
-    expect(marquee([-10, -10], [210, 110])).toEqual([])
-    expect(marquee([40, -60], [160, 160])).toEqual([frame.id])
-  })
+test('a frame has to be inside the marquee as it shows, not as it was before it turned', () => {
+  const stage = turned()
+  expect(caught(stage, [-10, -10], [210, 110])).toEqual([])
+  expect(caught(stage, [40, -60], [160, 160])).toEqual(['frame'])
+})
 
-  test('inside a rotated frame, selects the children the marquee touches on the canvas', () => {
-    editor = createEditor()
-    const page = editor.state.currentPageId
-    const frame = editor.graph.createNode('FRAME', page, { width: 200, height: 100, rotation: 90 })
-    // Local (150…180, 40…60) is drawn near the bottom of the turned frame, around y 100…130.
-    const child = editor.graph.createNode('RECTANGLE', frame.id, {
-      x: 150,
-      y: 40,
-      width: 30,
-      height: 20
-    })
-    expect(marquee([60, 90], [140, 140], frame.id)).toEqual([child.id])
-    expect(marquee([60, -40], [140, 0], frame.id)).toEqual([])
-  })
+test('in a turned frame, the marquee takes the layers it touches where they show', () => {
+  const stage = turned()
+  expect(caught(stage, [60, 90], [140, 140], 'frame')).toEqual(['dot'])
+  expect(caught(stage, [60, -40], [140, 0], 'frame')).toEqual([])
 })

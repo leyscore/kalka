@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, watch } from 'vue'
 
 import { useViewportKind } from '@kalka/vue'
 
+import { useMorningAgents } from '@/app/automatic-agents/morning'
 import { useAutoCheckpoints } from '@/app/document/versions/checkpoints/use'
 import { provideTabEditorStore } from '@/app/editor/active-store'
 import { appRuntimeConfig } from '@/app/runtime/config'
@@ -34,6 +35,7 @@ const store = tab.store
 provideTabEditorStore(store)
 // While this tab shows its document, a version of it is kept now and then as it is edited.
 useAutoCheckpoints(store)
+useMorningAgents(store)
 
 const { isMobile } = useViewportKind()
 /** Until a room's document arrives there is nothing to edit, so its screen comes alone. */

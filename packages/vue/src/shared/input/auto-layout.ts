@@ -207,7 +207,7 @@ export function computeAutoLayoutIndicatorForFrame(
 
 /** The same line for a layer reordered inside the frame it is already in. */
 export function computeAutoLayoutIndicator(d: DragMove, cx: number, cy: number, editor: Editor) {
-  const frame = d.autoLayoutParentId ? editor.graph.getNode(d.autoLayoutParentId) : undefined
+  const frame = d.flowId ? editor.graph.getNode(d.flowId) : undefined
   if (!frame || frame.layoutMode === 'NONE') return
   computeAutoLayoutIndicatorForFrame(frame, cx, cy, editor, new Set(d.originals.keys()))
 }

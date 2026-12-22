@@ -91,7 +91,8 @@ function movedOriginals(editor: Editor): Map<string, MoveOriginal> {
     if (!node) continue
     const { x, y, style } = node
     const parentId = node.parentId ?? editor.state.currentPageId
-    originals.set(node.id, { x, y, parentId, style: { ...style } })
+    const index = editor.graph.getNode(parentId)?.childIds.indexOf(node.id)
+    originals.set(node.id, { x, y, parentId, index, style: { ...style } })
   }
   return originals
 }
@@ -117,27 +118,18 @@ export function createSelectionMoveDrag(
   duplicate: boolean
 ): DragMove {
   const selected = editor.state.selectedIds
-  const duplicated = duplicate && selected.size > 0
-  const previousSelection = new Set(selected)
-  const originals = duplicated ? duplicateSelection(editor) : movedOriginals(editor)
-  const drag: DragMove = {
+  const copies = duplicate && selected.size > 0
+  const copiedFrom = new Set(selected)
+  const originals = copies ? duplicateSelection(editor) : movedOriginals(editor)
+  return {
     type: 'move',
-    startX: cx,
-    startY: cy,
-    currentX: cx,
-    currentY: cy,
-    startScreenX: sx,
-    startScreenY: sy,
-    appliedDx: 0,
-    appliedDy: 0,
-    dragStarted: duplicated,
-    originals
+    originals,
+    start: { x: cx, y: cy },
+    pointer: { x: cx, y: cy },
+    pressed: { x: sx, y: sy },
+    offset: { x: 0, y: 0 },
+    // A copy lands even where it was made, so it counts as dragged from the start.
+    dragging: copies,
+    ...(copies ? { copiedFrom } : { flowId: reorderedFrame(originals, editor) })
   }
-  if (duplicated) {
-    drag.duplicated = true
-    drag.duplicatedPreviousSelection = previousSelection
-  } else {
-    drag.autoLayoutParentId = reorderedFrame(originals, editor)
-  }
-  return drag
 }

@@ -78,11 +78,13 @@ export function breakpointsOf(graph: SceneGraph, primaryId: string): Breakpoint[
   const primary = graph.getNode(primaryId)
   const page = primary?.parentId ? graph.getNode(primary.parentId) : undefined
   if (!primary || page?.type !== 'CANVAS') return []
-  return graph
-    .getChildren(page.id)
-    .filter((node) => node.responsiveSource === primaryId)
-    .map((root) => ({ root, width: root.width }))
-    .sort((a, b) => b.width - a.width)
+  const breakpoints: Breakpoint[] = []
+  // Asked at every edit of a layer: one pass over the page, without a list of its layers.
+  for (const id of page.childIds) {
+    const root = graph.getNode(id)
+    if (root?.responsiveSource === primaryId) breakpoints.push({ root, width: root.width })
+  }
+  return breakpoints.sort((a, b) => b.width - a.width)
 }
 
 /** The primary artboard a layer belongs to, through its breakpoint if it is a copy. */

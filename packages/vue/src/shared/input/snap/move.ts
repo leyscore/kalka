@@ -36,22 +36,21 @@ function dragParentId(drag: DragMove, editor: Editor): string {
 }
 
 /**
- * Where a move of `dx`, `dy` on the canvas takes the dragged layers, along the axes of the layer
+ * Where a move on the canvas takes the dragged layers, along the axes of the layer
  * that holds them: the move itself, plus what lands them on a layer, a guide or the pixel grid.
  */
 export function applyMoveSnap(
   drag: DragMove,
-  dx: number,
-  dy: number,
+  travelled: Vector,
   editor: Editor,
   disableSnapping = false
-): { dx: number; dy: number } {
+): Vector {
   const parentId = dragParentId(drag, editor)
-  const delta = worldDeltaToParentLocal({ x: dx, y: dy }, parentId, editor)
-  const bounds = disableSnapping ? null : movedBounds(drag, { x: dx, y: dy }, editor)
+  const delta = worldDeltaToParentLocal(travelled, parentId, editor)
+  const bounds = disableSnapping ? null : movedBounds(drag, travelled, editor)
   if (!bounds) {
     editor.setSnapGuides([])
-    return { dx: delta.x, dy: delta.y }
+    return delta
   }
 
   // An instance moved for a layer inside it is dragged without being selected.
@@ -60,5 +59,5 @@ export function applyMoveSnap(
   const snap = resolveObjectPixelSnap(moving, bounds, layers, editor, lines)
   editor.setSnapGuides(snap.guides)
   const landing = worldDeltaToParentLocal(snap.correction, parentId, editor)
-  return { dx: delta.x + landing.x, dy: delta.y + landing.y }
+  return { x: delta.x + landing.x, y: delta.y + landing.y }
 }

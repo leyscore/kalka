@@ -4,14 +4,21 @@ import type { SkiaRenderer } from '#core/canvas'
 import { booleanOperationPaints, createBooleanOperation } from '#core/editor/structure/boolean'
 
 import { flattenedVector } from './flatten'
-import { INTERNAL_ID, type FigmaNodeProxy } from './proxy'
+import { LAYER, type LayerHandle } from './layer'
+import type { FigmaNodeProxy } from './proxy'
 
-/** The scene node behind a plugin node, given as Figma's node type or as Kalka's proxy. */
-export function nodeIdOf(node: BaseNode | FigmaNodeProxy): string {
-  return (node as BaseNode & { [INTERNAL_ID]: string })[INTERNAL_ID]
+/** A node as scripts hand it back: typed as Figma's, or as Kalka's proxy. */
+export type FigmaLayer = BaseNode | FigmaNodeProxy
+
+/** A node that can hold others. */
+export type FigmaParent = (BaseNode & ChildrenMixin) | FigmaNodeProxy
+
+/** The ID of the layer behind a node. */
+export function nodeIdOf(node: FigmaLayer): string {
+  return (node as BaseNode & { [LAYER]: LayerHandle })[LAYER].id
 }
 
-export function rawNodeOf(graph: SceneGraph, node: BaseNode | FigmaNodeProxy): SceneNode {
+export function rawNodeOf(graph: SceneGraph, node: FigmaLayer): SceneNode {
   const id = nodeIdOf(node)
   const raw = graph.getNode(id)
   if (!raw) throw new Error(`Node ${id} not found`)
@@ -24,7 +31,7 @@ export type BooleanOperationType = 'UNION' | 'SUBTRACT' | 'INTERSECT' | 'EXCLUDE
 export function booleanOperationOf(
   graph: SceneGraph,
   operation: BooleanOperationType,
-  nodes: ReadonlyArray<BaseNode | FigmaNodeProxy>,
+  nodes: readonly FigmaLayer[],
   parentId: string,
   index: number | undefined,
   fit: GroupFitOptions
@@ -47,7 +54,7 @@ export function booleanOperationOf(
 export function flattenOf(
   graph: SceneGraph,
   renderer: SkiaRenderer | null,
-  nodes: ReadonlyArray<BaseNode | FigmaNodeProxy>,
+  nodes: readonly FigmaLayer[],
   parentId: string,
   index: number | undefined
 ): string {
