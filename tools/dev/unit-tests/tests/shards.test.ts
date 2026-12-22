@@ -45,7 +45,7 @@ test.each([
 test('only what needs a process of its own is heavy', () => {
   expect(all.heavy).toContain('tests/engine/io/fig/heavy/fixtures.test.ts')
   expect(all.heavy).toContain('packages/core/tests/io/formats/fig/roundtrip/glyph-blob.test.ts')
-  expect(all.light).toContain('tests/engine/dom-css/runtime.test.ts')
+  expect(all.light).toContain('packages/dom-css/tests/runtime/headless.test.ts')
   expect(isHeavy('tests/engine/render/canvas/cache.test.ts.snap')).toBe(false)
 })
 

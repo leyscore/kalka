@@ -11,8 +11,10 @@ import { computeBounds } from '@kalka/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
-import { DUPLICATE_FRAME_GAP } from '#core/constants'
 import type { EditorContext } from '#core/editor/types'
+
+/** Space Figma leaves between a duplicated top-level frame and the layers to its left. */
+const DUPLICATE_FRAME_GAP = 40
 
 function overlaps(a: Rect, b: Rect) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
