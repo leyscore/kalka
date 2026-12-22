@@ -73,7 +73,7 @@ test('a mention of someone reaches them as unread until they open the thread', a
 
   await replyAsGrace(page, '@Ada agreed, lighter weight?', ['Ada'])
 
-  await expect(page.getByText('Grace mentioned you', { exact: false })).toBeVisible()
+  await expect(page.getByText('Grace mentioned you', { exact: false }).first()).toBeVisible()
   const pin = page.locator('[data-slot="comment-pin"]')
   await expect(pin).toHaveAttribute('data-unread', 'true')
   await expect(page.locator('[data-slot="comment-tool-unread"]')).toBeVisible()

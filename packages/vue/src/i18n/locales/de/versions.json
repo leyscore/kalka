@@ -39,5 +39,12 @@
   "decisionTitle": "Versionen von „{request}“",
   "decisionOriginal": "{name} (der Screen vorher)",
   "decisionKeptAll": "Alle Versionen behalten, um sie weiter zu bearbeiten.",
-  "handedBack": "Als Nächstes: {names}"
+  "handedBack": "Als Nächstes: {names}",
+  "states": "Zustände",
+  "statesBeside": "Neben dem Bildschirm erstellt",
+  "statesAll": "Alle vier",
+  "stateEmptyHint": "Noch nichts zu zeigen",
+  "stateLoadingHint": "Der Inhalt kommt gleich",
+  "stateErrorHint": "Etwas ist schiefgegangen",
+  "stateLongTextHint": "Sehr lange Namen und Titel"
 }

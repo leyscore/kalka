@@ -17,15 +17,32 @@ import { welcomeReady } from '@/theme/onboarding'
  * greeting and one way in sit in the dark wedge between. Starting opens the two sides wide and
  * fades onto the app.
  */
-const { name, downloading = false } = defineProps<{
+const {
+  name,
+  downloading = false,
+  agent = null,
+  library = null
+} = defineProps<{
   name: string
   downloading?: boolean
+  /** The agent the person connected, and the library it looks in for references. */
+  agent?: string | null
+  library?: string | null
 }>()
 const emit = defineEmits<{ opening: []; start: [] }>()
 
 const { welcome } = useI18n()
 const ui = welcomeReady()
 const { width, height } = useWindowSize()
+
+/** What was just set up, so the person knows who draws and where it looks. */
+const summary = computed(() => {
+  const say = welcome.value
+  if (downloading) return say.readyIntroDownloading
+  if (agent && library) return say.readyWithBoth({ agent, library })
+  if (agent) return say.readyWithAgent({ agent })
+  return library ? say.readyWithLibrary({ library }) : null
+})
 
 /** Each line's length and slope, from a top corner to the bottom middle of the window. */
 const line = computed(() => ({
@@ -108,9 +125,7 @@ const light = { duration: 7, ease: 'linear', repeat: Infinity } as const
       <DialogTitle tabindex="-1" :class="ui.title()">
         {{ name ? welcome.readyTitleNamed({ name }) : welcome.readyTitle }}
       </DialogTitle>
-      <DialogDescription v-if="downloading" :class="ui.text()">
-        {{ welcome.readyIntroDownloading }}
-      </DialogDescription>
+      <DialogDescription v-if="summary" :class="ui.text()">{{ summary }}</DialogDescription>
       <button type="button" :class="ui.start()" data-test-id="welcome-finish" @click="start">
         {{ welcome.startDesigning }}
       </button>

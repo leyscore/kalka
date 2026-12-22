@@ -13,7 +13,6 @@ import {
 import { readLegacyAIModelStorage } from '@/app/ai/models/storage'
 import {
   AI_MODEL_CAPABILITIES,
-  HARNESS_PERMISSION_MODES,
   THINKING_LEVELS,
   type AIModelAssignments,
   type AIModelCapability,
@@ -80,7 +79,6 @@ const SavedProfile = v.object({
   /** Before thinking levels: Pi's own level, and an effort typed for the provider. */
   harnessThinkingLevel: v.optional(v.unknown()),
   reasoningEffort: v.optional(v.unknown()),
-  harnessPermissionMode: v.fallback(v.optional(v.picklist(HARNESS_PERMISSION_MODES)), undefined),
   capabilities: v.fallback(SavedCapabilities, (): AIModelCapability[] => ['tools'])
 })
 
@@ -126,13 +124,17 @@ function readProfile(
   }
 }
 
-/** Whether a model can take a role besides Design: agents cannot, and Vision needs images. */
+/**
+ * Whether a model can take a role besides Design: agents cannot, Vision needs images, and an
+ * added agent needs the drawing tools.
+ */
 export function servesRole(
   role: OptionalAIModelRole,
   providerID: AIProviderID,
   { capabilities }: Pick<AIModelProfile, 'capabilities'>
 ): boolean {
   if (isAgentProviderID(providerID)) return false
+  if (role === 'team') return capabilities.includes('tools')
   return role !== 'vision' || capabilities.includes('vision')
 }
 
@@ -144,12 +146,19 @@ function readAssignments(
   const find = (id: unknown) => models.find((profile) => profile.id === id)
   const design = find(saved.design) ?? models[0]
   const read = (role: OptionalAIModelRole): AIModelRoleAssignment => {
-    const profile = saved[role] === 'design' ? design : find(saved[role])
+    const assigned = role === 'team' ? (saved.team ?? 'design') : saved[role]
+    const profile = assigned === 'design' ? design : find(assigned)
     const provider = profile && connections.get(profile.connectionId)?.providerID
     if (!provider || !servesRole(role, provider, profile)) return null
-    return saved[role] === 'design' ? 'design' : profile.id
+    return assigned === 'design' ? 'design' : profile.id
   }
-  return { design: design.id, review: read('review'), fast: read('fast'), vision: read('vision') }
+  return {
+    design: design.id,
+    team: read('team'),
+    review: read('review'),
+    fast: read('fast'),
+    vision: read('vision')
+  }
 }
 
 /** Reads saved settings, bringing fields from earlier versions up to date; null without a model. */
@@ -203,6 +212,7 @@ export function legacyAIModelSettings(): AIModelSettings {
     models: [profile],
     assignments: {
       design: profile.id,
+      team: 'design',
       review: 'design',
       fast: 'design',
       vision: known?.includes('vision') ? 'design' : null

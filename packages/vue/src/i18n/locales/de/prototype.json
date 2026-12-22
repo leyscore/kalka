@@ -231,5 +231,6 @@
   "flowMapNoLinks": "Noch führt kein Screen zu einem anderen. Verknüpfe die Screens, um die Karte zu zeichnen.",
   "flowMapPresent": "Von hier präsentieren",
   "flowMapShow": "Auf der Arbeitsfläche zeigen",
-  "flowMapOverlay": "Öffnet sich über dem Screen"
+  "flowMapOverlay": "Öffnet sich über dem Screen",
+  "examples": "Beispiele"
 }

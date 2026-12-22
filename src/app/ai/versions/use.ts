@@ -58,7 +58,7 @@ export function useVersionRequests(options: {
 
   async function runJob(store: EditorStore): Promise<void> {
     const job = takeVersionJob(store)
-    if (job?.kind === 'states') await startStates(store, job.screenId, start)
+    if (job?.kind === 'states') await startStates(store, job.screenId, start, job.states)
     else if (job?.kind === 'mix') await startMix(store, job.setId, job.frameIds, job.wish, start)
   }
 

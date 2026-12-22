@@ -45,12 +45,12 @@ test('tooltips stay hoverable and clickable in WebKit', async () => {
   await editor.page.getByTestId('app-settings-back').click()
   await expect(chat.input).toBeVisible()
 
-  const options = editor.page.getByTestId('chat-options-trigger')
+  const options = editor.page.getByTestId('chat-access-trigger')
   await options.hover()
   await expect(
-    editor.page.locator('[role=tooltip]').filter({ hasText: 'Chat options' })
+    editor.page.locator('[role=tooltip]').filter({ hasText: 'What the agent does without asking' })
   ).toBeVisible()
   await options.click()
-  await editor.page.getByTestId('provider-settings-trigger').click()
+  await editor.page.getByTestId('chat-agent-settings').click()
   await expect(editor.page.getByTestId('app-settings-back')).toBeVisible()
 })

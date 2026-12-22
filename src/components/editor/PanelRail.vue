@@ -24,7 +24,7 @@ const variablesOpen = computed(() => store.state.variablesOpen)
 
 // The open panel's pill slides to the one chosen; a soft one follows the pointer.
 const root = useTemplateRef<HTMLElement>('root')
-useGlide(root, { items: 'button', active: 'button[data-active]', pillClass: glidePills.selected })
+useGlide(root, { items: 'button', active: 'button[data-active]', pillClass: glidePills.rail })
 useGlide(root, { items: 'button', hover: true, pillClass: glidePills.selectedHover })
 const styles = panelRail()
 </script>
