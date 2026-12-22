@@ -14,7 +14,7 @@ export interface FigSessionOpenRequest {
   type: 'open'
   /** The file, transferred; the worker keeps its own copy as the original archive. */
   buffer: ArrayBuffer
-  options?: Pick<ParseFigFileOptions, 'populate'>
+  options?: Pick<ParseFigFileOptions, 'populate' | 'conversionWorkers'>
   port: MessagePort
 }
 
