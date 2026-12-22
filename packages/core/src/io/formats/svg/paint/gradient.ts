@@ -45,7 +45,7 @@ function stopElements(stops: readonly GradientStop[], drawing: SVGDrawing): SVGN
   return stops.map(({ color, position }) =>
     svg('stop', {
       offset: `${round(position * 100)}%`,
-      'stop-color': drawing.color(color),
+      'stop-color': drawing.color({ ...color, a: 1 }),
       'stop-opacity': color.a < 1 ? round(color.a) : undefined
     })
   )
