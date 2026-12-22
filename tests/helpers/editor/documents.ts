@@ -108,14 +108,11 @@ export class OpenDocuments {
 
   /** Waits until the document in front has the layers of its open page. */
   async untilReady(): Promise<void> {
-    await expect
-      .poll(() =>
-        this.page.evaluate(() => {
-          const store = window.kalka?.getStore?.()
-          if (!store || store.state.preparation) return 0
-          return store.graph.getChildren(store.state.currentPageId).length
-        })
-      )
-      .toBeGreaterThan(0)
+    // A large file takes a busy machine longer than an expectation waits by itself.
+    await this.page.waitForFunction(() => {
+      const store = window.kalka?.getStore?.()
+      if (!store || store.state.preparation) return false
+      return store.graph.getChildren(store.state.currentPageId).length > 0
+    })
   }
 }

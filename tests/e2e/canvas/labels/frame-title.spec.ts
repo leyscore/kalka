@@ -1,70 +1,27 @@
-import type { Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { useEditor } from '#tests/helpers/editor/session'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-type Frame = { id: string; name: string; x: number; y: number; parentId: string | null }
+test('a frame that took another one in is picked and moved by its name', async () => {
+  const outer = await editor.draw('f', 100, 100, 400, 350)
+  const inner = await editor.draw('f', 650, 100, 150, 150)
+  await editor.press('v')
+  await editor.drag({ x: 725, y: 175 }, { x: 300, y: 280 })
+  expect((await editor.layers()).map(({ id }) => id)).toEqual([outer.id])
+  expect((await editor.layer(inner.id)).parentId).toBe(outer.id)
+  await editor.press('Escape', 'Escape')
+  expect(await editor.selection()).toEqual([])
 
-function topLevelFrames(page: Page): Promise<Frame[]> {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageNode = store.graph.getNode(store.state.currentPageId)
-    return (pageNode?.childIds ?? []).flatMap((id) => {
-      const node = store.graph.getNode(id)
-      return node?.type === 'FRAME'
-        ? [{ id, name: node.name, x: node.x, y: node.y, parentId: node.parentId }]
-        : []
-    })
-  })
-}
+  // Holding a frame, its body is background, as in Figma. Its name stands over its corner.
+  const name = { x: outer.x + 6, y: outer.y - 13 }
+  await editor.click(name.x, name.y)
+  await expect.poll(() => editor.selection()).toEqual([outer.id])
 
-function selection(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return [...store.state.selectedIds]
-  })
-}
-
-/** A point on a frame's name, which sits just above its top-left corner, in canvas pixels. */
-function namePoint(page: Page, frame: Frame) {
-  return page.evaluate((target) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const { zoom, panX, panY } = store.state
-    return { x: target.x * zoom + panX + 6, y: target.y * zoom + panY - 13 }
-  }, frame)
-}
-
-test('a frame holding a dragged-in frame is selected and moved by its name', async () => {
-  const { canvas, page } = editor
-  await canvas.selectTool('frame')
-  await canvas.drag(100, 100, 500, 450)
-  await canvas.selectTool('frame')
-  await canvas.drag(650, 100, 800, 250)
-  await canvas.selectTool('select')
-  // Drag the second frame by its body into the first.
-  await canvas.drag(725, 175, 300, 280)
-  await canvas.waitForRender()
-
-  const [outer] = await topLevelFrames(page)
-  expect(await topLevelFrames(page)).toHaveLength(1)
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
-  expect(await selection(page)).toEqual([])
-
-  // Its body is a background now, as in Figma, so its name is how it is picked.
-  const name = await namePoint(page, outer)
-  await canvas.click(name.x, name.y)
-  await expect.poll(() => selection(page)).toEqual([outer.id])
-
-  await page.keyboard.press('Escape')
-  await canvas.drag(name.x, name.y, name.x + 80, name.y + 40)
-  await canvas.waitForRender()
-  const [moved] = await topLevelFrames(page)
-  expect(moved.id).toBe(outer.id)
+  await editor.press('Escape')
+  await editor.drag(name, { x: name.x + 80, y: name.y + 40 })
+  const moved = await editor.layer(outer.id)
   expect(moved.x).toBeCloseTo(outer.x + 80, 0)
   expect(moved.y).toBeCloseTo(outer.y + 40, 0)
 })
