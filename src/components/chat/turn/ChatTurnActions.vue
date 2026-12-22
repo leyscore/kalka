@@ -4,6 +4,7 @@ import { computed } from 'vue'
 
 import { useI18n, useReviewMessages } from '@kalka/vue'
 
+import type { EarlyEnd } from '@/app/ai/chat/metadata'
 import { compactTokens, durationParts } from '@/app/ai/chat/progress/estimate'
 import { runDuration, type RunStats } from '@/app/ai/chat/progress/stats'
 import { turnEdits } from '@/app/ai/chat/turns'
@@ -23,7 +24,7 @@ const {
   messageId,
   reverted,
   reviewable,
-  stopped
+  ended = null
 } = defineProps<{
   messageId: string
   /** How long the reply ran and the tokens it used, as far as its agent said. */
@@ -33,8 +34,8 @@ const {
   undone?: number
   /** Every edit of the reply was undone, by Undo or Revert; it stays in the chat, marked. */
   reverted?: boolean
-  /** The user stopped the reply before it finished. */
-  stopped?: boolean
+  /** How the reply ended before it was finished. */
+  ended?: EarlyEnd | null
   /** The reply failed before any content, so asking again is a retry. */
   empty?: boolean
   canRegenerate?: boolean
@@ -78,7 +79,7 @@ const cost = computed(() =>
 /** Why the reply ended early. The time limit is a stop too, and says more than Stopped. */
 const ending = computed(() => {
   if (stats.timeLimit !== undefined) return 'time-limited'
-  return stopped ? 'stopped' : null
+  return ended
 })
 /** What of the reply's edits is undone, whether or not Redo can still bring it back. */
 const undoing = computed(() => {
@@ -108,6 +109,10 @@ const shown = computed(
       <template v-if="ending === 'time-limited'">
         <icon-hugeicons-time-quarter-pass :class="classes.noteIcon" aria-hidden="true" />
         {{ t.turnTimeLimited({ minutes: stats.timeLimit ?? 0 }) }}
+      </template>
+      <template v-else-if="ending === 'cut-off'">
+        <icon-hugeicons-unlink-01 :class="classes.noteIcon" aria-hidden="true" />
+        {{ t.turnCutOff }}
       </template>
       <template v-else>
         <icon-hugeicons-stop-circle :class="classes.noteIcon" aria-hidden="true" />

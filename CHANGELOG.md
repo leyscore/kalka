@@ -4,6 +4,7 @@
 
 ### Added
 
+- Choose the model and the thinking level of Claude Code, Codex or Gemini CLI from the chat: one menu lists the models your agent offers, with a search, beside how hard the model thinks. Each conversation keeps its own choice, a new one starts on the latest, and Settings › Models shows it for the Design agent.
 - Select a screen and a bar under it offers what comes next: say what should change, make 3 versions, write its empty, loading, error or long text state, make its phone version, fill it with examples, have it reviewed or comment on it.
 - Screens an agent finds for you, in Mobbin for instance, show in large over the canvas: touch those that speak to you, then let the agent take inspiration from them or look for others.
 - An automatic agent can have its own model and its own Internet access. One that has a model reached with your key works on its own even when the chat uses Claude Code or Codex.
@@ -46,6 +47,10 @@
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
 - Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
 - An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
+- A reply the connection cut in the middle says Cut off under it, also once the conversation is reopened, and the message names the connection instead of the provider settings.
+- A model on your own server, such as Ollama, starts without a key on a computer that has no keyring. Start did nothing there.
+- The choice between Ollama, LM Studio and another server fits in the agent's panel.
+- Stop, New chat and opening another conversation work at once while a connected agent, such as Claude Code, is still starting. They waited for it, up to half a minute.
 - The welcome works with the keyboard alone: Tab goes round its controls instead of stopping at Continue, and no longer wanders into the illustration on the last screen. Long answers show whole.
 - HTML an agent writes looks on the canvas as it does in a browser in many more cases: colors, borders and sizes set with CSS variables, check marks, lines and dots drawn with `::before` and `::after`, the most specific rule winning over a later one, `width: 100%` inside a padded box, and boxes whose width leaves padding out.
 - The first text written in a font is measured in that font, so a title no longer wraps or sits off center the first time.

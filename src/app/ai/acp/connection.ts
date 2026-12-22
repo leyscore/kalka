@@ -56,6 +56,8 @@ interface ACPConnectionOptions {
   env?: Record<string, string>
   client: Client
   destroying: () => boolean
+  /** The process is up, though the agent has not answered yet. */
+  onSpawn?: (child: TauriChild) => void
   onUnexpectedClose: () => void
 }
 
@@ -75,20 +77,26 @@ export function whileRunning<T>(
   return Promise.race([request, exited])
 }
 
+interface StartingAgent {
+  agentDef: ACPAgentDef
+  child: TauriChild
+  destroying: () => boolean
+}
+
 /**
  * Runs the next step of starting an agent whose process is up. A step that fails stops the
- * process, so none is left behind.
+ * process, so none is left behind. When the app itself stopped the agent, nothing went wrong.
  */
 export async function startStep<T>(
-  agent: ACPAgentDef,
-  child: TauriChild,
+  { agentDef, child, destroying }: StartingAgent,
   step: () => Promise<T>
 ): Promise<T> {
   try {
+    if (destroying()) throw new AgentExitedError()
     return await step()
   } catch (error) {
     await child.kill().catch(() => undefined)
-    throw startupError(error, agent)
+    throw destroying() ? error : startupError(error, agentDef)
   }
 }
 
@@ -96,6 +104,7 @@ export async function startStep<T>(
 export async function openACPConnection({
   agentDef,
   client,
+  onSpawn,
   ...options
 }: ACPConnectionOptions): Promise<ACPConnection> {
   const { id: logId, command, args } = agentDef
@@ -107,8 +116,9 @@ export async function openACPConnection({
   }).catch((error: unknown) => {
     throw startupError(error, agentDef)
   })
+  onSpawn?.(child)
   const connection = new ClientSideConnection(() => client, ndJsonStream(input, output))
-  const initialized = await startStep(agentDef, child, () =>
+  const initialized = await startStep({ agentDef, child, destroying: options.destroying }, () =>
     whileRunning(
       connection,
       connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })

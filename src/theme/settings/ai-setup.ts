@@ -29,9 +29,11 @@ export const aiSetupAccess = tv({
 /** One agent, provider or server being connected. */
 export const aiSetupConnection = tv({
   slots: {
-    root: 'flex flex-col gap-3 rounded-lg border border-hairline bg-group p-3',
+    root: '@container flex flex-col gap-3 rounded-lg border border-hairline bg-group p-3',
     title: 'flex items-center gap-2 text-xs font-semibold text-surface',
     words: 'text-xs leading-relaxed text-muted',
+    // The agent's panel is too narrow for the three names side by side.
+    servers: 'flex w-full flex-col items-stretch @2xs:flex-row @2xs:items-center',
     server: 'flex items-center gap-1.5'
   }
 })
