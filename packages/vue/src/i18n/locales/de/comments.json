@@ -3,8 +3,6 @@
   "commentOnLayer": "Kommentieren",
   "askAgent": "Den Agenten dazu fragen",
   "title": "Kommentare",
-  "showPins": "Kommentare anzeigen",
-  "hidePins": "Kommentare ausblenden",
   "open": "Offen",
   "resolved": "Erledigt",
   "empty": "Noch keine Kommentare. Drücken Sie C und klicken Sie ins Design, um einen zu hinterlassen.",
@@ -111,7 +109,6 @@
   "statusCompleted": "Abgeschlossen",
   "statusChanged": "Geändert",
   "completedBadge": "Abgeschlossen · {name}",
-  "statusNote": "Notiz für Entwickler",
   "filterAll": "Alle",
   "noReady": "Noch nichts hat einen Entwicklungsstatus. Markieren Sie einen Rahmen oder Abschnitt im Kontextmenü oder im Code-Tab.",
   "devResources": "Entwicklerressourcen",
@@ -125,5 +122,7 @@
   "inheritedFrom": "Von {name}",
   "handoff": "Übergabe",
   "clientLabel": "Kunde",
-  "clientLabelTip": "Über den Kundenlink hinterlassen, ohne Kalka-Konto"
+  "clientLabelTip": "Über den Kundenlink hinterlassen, ohne Kalka-Konto",
+  "showPins": "Kommentare anzeigen",
+  "hidePins": "Kommentare ausblenden"
 }

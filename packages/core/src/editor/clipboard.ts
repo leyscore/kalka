@@ -143,7 +143,7 @@ export function createClipboardActions(ctx: EditorContext) {
             const snapshot = allSnapshots.get(rootId)
             if (!snapshot) continue
             const parentId = snapshot.parentId ?? ctx.state.currentPageId
-            restoreSubtree(ctx.graph, snapshot, parentId, allSnapshots)
+            restoreSubtree(ctx.graph, allSnapshots, rootId, parentId)
           }
           handoff?.forward()
           ctx.setSelectedIds(new Set(newRootIds))

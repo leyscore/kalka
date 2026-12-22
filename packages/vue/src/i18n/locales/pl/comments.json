@@ -3,8 +3,6 @@
   "commentOnLayer": "Skomentuj",
   "askAgent": "Zapytaj agenta",
   "title": "Komentarze",
-  "showPins": "Pokaż komentarze",
-  "hidePins": "Ukryj komentarze",
   "open": "Otwarte",
   "resolved": "Rozwiązane",
   "empty": "Brak komentarzy. Naciśnij C i kliknij projekt, aby dodać komentarz.",
@@ -113,7 +111,6 @@
   "statusCompleted": "Ukończone",
   "statusChanged": "Zmienione",
   "completedBadge": "Ukończone · {name}",
-  "statusNote": "Notatka dla programistów",
   "filterAll": "Wszystkie",
   "noReady": "Nic nie ma jeszcze statusu. Oznacz ramkę lub sekcję z menu kontekstowego lub karty Kod.",
   "devResources": "Zasoby deweloperskie",
@@ -127,5 +124,7 @@
   "inheritedFrom": "Z {name}",
   "handoff": "Przekazanie",
   "clientLabel": "Klient",
-  "clientLabelTip": "Dodany przez link dla klienta, bez konta Kalka"
+  "clientLabelTip": "Dodany przez link dla klienta, bez konta Kalka",
+  "showPins": "Pokaż komentarze",
+  "hidePins": "Ukryj komentarze"
 }

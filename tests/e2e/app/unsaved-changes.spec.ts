@@ -31,7 +31,7 @@ test('Cancel retains the dirty document and recovery does not mark it saved', as
     await window.kalka?.getStore?.().persistRecoveryNow()
   })
   await page.getByTestId('tabbar-close').click()
-  const dialog = page.getByRole('alertdialog', { name: /Save changes to/ })
+  const dialog = page.getByRole('alertdialog', { name: /has unsaved changes/ })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeFocused()
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
@@ -42,7 +42,7 @@ test('Cancel retains the dirty document and recovery does not mark it saved', as
 
 test('Escape cancels the close and keeps focus inside the dialog', async ({ page }) => {
   await page.getByTestId('tabbar-close').click()
-  const dialog = page.getByRole('alertdialog', { name: /Save changes to/ })
+  const dialog = page.getByRole('alertdialog', { name: /has unsaved changes/ })
   await expect(dialog).toBeVisible()
   // Focus stays trapped among the dialog's answers.
   for (let step = 0; step < 4; step++) {

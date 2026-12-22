@@ -1,5 +1,4 @@
 {
-  "toolAccessDescription": "Configura separatamente gli strumenti di progettazione per l’IA integrata e il server MCP locale.",
   "toolAccessTarget": "Configura l’accesso agli strumenti per",
   "builtInAI": "IA integrata",
   "localMCP": "MCP locale",
@@ -66,7 +65,6 @@
   "rootDirectoryDescription": "Gli strumenti per i file sono limitati a questa cartella. Riavvia il server MCP per applicare le modifiche.",
   "tools": "Strumenti disponibili",
   "toolsEnabled": "{enabled} di {total} abilitati",
-  "enableAllTools": "Abilita tutti",
   "searchTools": "Cerca strumenti",
   "readOnlyTools": "Strumenti di sola lettura",
   "sideEffectTools": "Strumenti con effetti collaterali",
