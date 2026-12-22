@@ -262,7 +262,7 @@ export function convertFigmaTransformProps(
 
     // Scene nodes apply their reflection and rotation around the center. Decompose the Figma
     // matrix into that same linear transform, then recover the node translation so recomposing
-    // it produces the original matrix. Reflected rotations need their angle read from the
+    // it produces the original matrix. A line rotates around where it starts instead. Reflected rotations need their angle read from the
     // second row; treating them as ordinary rotations reverses connector instances by 180°.
     const radians = (rotation * Math.PI) / 180
     const cos = Math.cos(radians)
@@ -273,8 +273,13 @@ export function convertFigmaTransformProps(
     const m01 = flipX ? sin : -sin
     const m10 = sin
     const m11 = cos
-    x = t.m02 - centerX + m00 * centerX + m01 * centerY
-    y = t.m12 - centerY + m10 * centerX + m11 * centerY
+    if (nc.type === 'LINE') {
+      x = t.m02 - (flipX ? width : 0)
+      y = t.m12
+    } else {
+      x = t.m02 - centerX + m00 * centerX + m01 * centerY
+      y = t.m12 - centerY + m10 * centerX + m11 * centerY
+    }
   }
 
   return { x, y, width, height, rotation, flipX, flipY: false }

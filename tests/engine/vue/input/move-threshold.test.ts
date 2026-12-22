@@ -36,7 +36,7 @@ describe('selection move drag threshold', () => {
     const node = editor.graph.getNode(nodeId)
     expect(node?.x).toBe(10)
     expect(node?.y).toBe(20)
-    expect(drag.dragStarted).toBe(false)
+    expect(drag.dragging).toBe(false)
   })
 
   test('moves selected nodes once pointer movement exceeds threshold', () => {
@@ -48,7 +48,7 @@ describe('selection move drag threshold', () => {
     const node = editor.graph.getNode(nodeId)
     expect(node?.x).toBe(16)
     expect(node?.y).toBe(27)
-    expect(drag.dragStarted).toBe(true)
+    expect(drag.dragging).toBe(true)
   })
 
   test('preserves fractional movement when pixel snapping is disabled', () => {
@@ -104,8 +104,8 @@ describe('selection move drag threshold', () => {
     handleMoveMove(drag, 74, 43, 100, 100, editor, { ctrlKey: true })
 
     const angle = (-30 * Math.PI) / 180
-    expect(drag.appliedDx).toBeCloseTo(74 * Math.cos(angle) - 43 * Math.sin(angle), 3)
-    expect(drag.appliedDy).toBeCloseTo(74 * Math.sin(angle) + 43 * Math.cos(angle), 3)
+    expect(drag.offset.x).toBeCloseTo(74 * Math.cos(angle) - 43 * Math.sin(angle), 3)
+    expect(drag.offset.y).toBeCloseTo(74 * Math.sin(angle) + 43 * Math.cos(angle), 3)
     expect(editor.state.snapGuides).toEqual([])
   })
 
@@ -134,8 +134,8 @@ describe('selection move drag threshold', () => {
 
     expect(editor.state.snapGuides).toEqual([])
     const angle = (-30 * Math.PI) / 180
-    expect(drag.appliedDx).toBeCloseTo(74 * Math.cos(angle) - 43 * Math.sin(angle), 3)
-    expect(drag.appliedDy).toBeCloseTo(74 * Math.sin(angle) + 43 * Math.cos(angle), 3)
+    expect(drag.offset.x).toBeCloseTo(74 * Math.cos(angle) - 43 * Math.sin(angle), 3)
+    expect(drag.offset.y).toBeCloseTo(74 * Math.sin(angle) + 43 * Math.cos(angle), 3)
   })
 
   test('stores rounded preview displacement when targeting auto-layout', () => {
@@ -160,8 +160,8 @@ describe('selection move drag threshold', () => {
 
     handleMoveMove(drag, 150.6, 130.7, 10, 10, editor)
 
-    expect(drag.appliedDx).toBeCloseTo(140.75)
-    expect(drag.appliedDy).toBeCloseTo(110.75)
+    expect(drag.offset.x).toBeCloseTo(140.75)
+    expect(drag.offset.y).toBeCloseTo(110.75)
     expect(editor.graph.getNode(moving.id)).toMatchObject({ x: 151, y: 131 })
   })
 

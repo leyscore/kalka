@@ -376,13 +376,13 @@
       "name": "@kalka/fig",
       "version": "0.2.0",
       "dependencies": {
+        "@kalka/engine": "workspace:*",
         "es-toolkit": "^1.52.0",
         "fflate": "^0.8.3",
         "js-base64": "^3.9.3",
         "valibot": "^1.5.0",
       },
       "devDependencies": {
-        "@kalka/engine": "workspace:*",
         "@types/bun": "^1.3.14",
         "tsdown": "^0.22.14",
         "typescript": "~5.8.3",

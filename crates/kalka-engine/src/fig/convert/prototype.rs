@@ -24,11 +24,11 @@ fn seconds(value: Option<Value>, fallback: f64) -> f64 {
     js_round(finite_or(value, fallback) * 1000.0) / 1000.0
 }
 
-fn text<'a>(object: &Object<'a>, name: &str) -> Option<&'a str> {
+fn text<'a>(object: &Object<'a>, name: &'static str) -> Option<&'a str> {
     object.get(name)?.text()
 }
 
-fn flag(object: &Object, name: &str) -> Option<bool> {
+fn flag(object: &Object, name: &'static str) -> Option<bool> {
     object.get(name)?.boolean()
 }
 
@@ -181,7 +181,7 @@ struct Trigger {
 
 impl Trigger {
     fn read(event: Option<&Object>) -> Option<Self> {
-        let event_field = |name: &str| event.and_then(|event| event.get(name));
+        let event_field = |name: &'static str| event.and_then(|event| event.get(name));
         let kind = trigger_type(event_field("interactionType")?.text()?)?;
         let key_codes = event_field("keyTrigger")
             .and_then(|trigger| trigger.get("keyCodes"))
@@ -325,7 +325,7 @@ enum Action<'a> {
 }
 
 /// A number field kept as is, NaN included, or zero when unset.
-fn raw_number(object: &Object, name: &str) -> f64 {
+fn raw_number(object: &Object, name: &'static str) -> f64 {
     object
         .get(name)
         .and_then(|value| value.number())

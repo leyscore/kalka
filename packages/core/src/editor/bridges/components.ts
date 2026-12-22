@@ -2,95 +2,33 @@ import type { createComponentActions } from '#core/editor/components'
 import type { InstanceOverrideGroup } from '#core/editor/components/overrides'
 import type { createPageActions } from '#core/editor/pages'
 import type { createSelectionActions } from '#core/editor/selection'
-import type { createStructureActions } from '#core/editor/structure'
 
-type ComponentActions = ReturnType<typeof createComponentActions>
-type PageActions = ReturnType<typeof createPageActions>
-type SelectionActions = ReturnType<typeof createSelectionActions>
-type StructureActions = ReturnType<typeof createStructureActions>
-
+/**
+ * The commands on components as the editor offers them: those that act on given layers take the
+ * selected ones, and those that lead to a component turn to its page.
+ */
 export function createComponentBridge(
-  components: ComponentActions,
-  selection: SelectionActions,
-  structure: StructureActions,
-  pages: PageActions
+  components: ReturnType<typeof createComponentActions>,
+  { getSelectedNode: one, getSelectedNodes: all }: ReturnType<typeof createSelectionActions>,
+  { switchPage }: ReturnType<typeof createPageActions>
 ) {
   return {
-    createComponentFromSelection: () =>
-      components.createComponentFromSelection(
-        selection.getSelectedNodes(),
-        structure.wrapSelectionInContainer
-      ),
-    createMultipleComponents: () =>
-      components.createMultipleComponents(
-        selection.getSelectedNodes(),
-        structure.wrapSelectionInContainer
-      ),
-    createComponentSetFromComponents: () =>
-      components.createComponentSetFromComponents(
-        selection.getSelectedNodes(),
-        structure.wrapSelectionInContainer
-      ),
-    createInstanceFromComponent: components.createInstanceFromComponent,
-    detachInstance: () => components.detachInstance(selection.getSelectedNode()),
-    getInstanceOverrideGroups: components.getInstanceOverrideGroups,
+    ...components,
+
+    createComponentFromSelection: () => components.createComponentFromSelection(all()),
+    createMultipleComponents: () => components.createMultipleComponents(all()),
+    createComponentSetFromComponents: () => components.createComponentSetFromComponents(all()),
+    createSlot: () => components.createSlot(all()),
+
+    detachInstance: () => components.detachInstance(one()),
     resetInstanceChanges: (group?: InstanceOverrideGroup) =>
-      components.resetInstanceChanges(selection.getSelectedNodes(), group),
-    canPushInstanceChanges: () => components.canPushInstanceChanges(selection.getSelectedNode()),
-    pushChangesToMainComponent: () =>
-      components.pushChangesToMainComponent(selection.getSelectedNode()),
-    canRestoreMainComponent: () => components.canRestoreMainComponent(selection.getSelectedNode()),
-    restoreMainComponent: () => components.restoreMainComponent(selection.getSelectedNode()),
-    focusComponent: (componentId: string) =>
-      components.focusComponent(componentId, pages.switchPage),
-    goToMainComponent: () =>
-      components.goToMainComponent(selection.getSelectedNode(), pages.switchPage),
-    getComponentSetPropertyDefs: components.getComponentSetPropertyDefs,
-    createSlot: () => components.createSlot(selection.getSelectedNodes()),
-    convertToSlot: components.convertToSlot,
-    updateSlot: components.updateSlot,
-    removeSlot: components.removeSlot,
-    setBehaviour: components.setBehaviour,
-    addBehaviourText: components.addBehaviourText,
-    addBehaviourVariant: components.addBehaviourVariant,
-    addBehaviourPart: components.addBehaviourPart,
-    addBehaviourStates: components.addBehaviourStates,
-    addPropertyDefinition: components.addPropertyDefinition,
-    removePropertyDefinition: components.removePropertyDefinition,
-    renamePropertyDefinition: components.renamePropertyDefinition,
-    reorderPropertyDefinitions: components.reorderPropertyDefinitions,
-    renameVariantValue: components.renameVariantValue,
-    reorderVariantValues: components.reorderVariantValues,
-    setVariantPropertyValue: components.setVariantPropertyValue,
-    collectVariantOptions: components.collectVariantOptions,
-    findVariantByValues: components.findVariantByValues,
-    getDefaultVariantForComponentSet: components.getDefaultVariantForComponentSet,
-    getComponentSetVariantConflicts: components.getComponentSetVariantConflicts,
-    validateComponentSet: components.validateComponentSet,
-    getVariantOptionAvailability: components.getVariantOptionAvailability,
-    switchInstanceVariant: components.switchInstanceVariant,
-    addVariant: components.addVariant,
-    duplicateVariant: components.duplicateVariant,
-    getVariantOptions: components.getVariantOptions,
-    addVariantValue: components.addVariantValue,
-    removeVariantValue: components.removeVariantValue,
-    removeVariant: components.removeVariant,
-    getInstanceComponentPropertyDefinitions: components.getInstanceComponentPropertyDefinitions,
-    getInstanceComponentPropertyValue: components.getInstanceComponentPropertyValue,
-    setInstanceComponentProperty: components.setInstanceComponentProperty,
-    getComponentPropertyAuthoring: components.getComponentPropertyAuthoring,
-    getComponentPropertyBindings: components.getComponentPropertyBindings,
-    getExposableInstances: components.getExposableInstances,
-    createComponentProperty: components.createComponentProperty,
-    exposeComponentProperty: components.exposeComponentProperty,
-    bindComponentProperty: components.bindComponentProperty,
-    renameComponentProperty: components.renameComponentProperty,
-    setComponentPropertyDefault: components.setComponentPropertyDefault,
-    deleteComponentProperty: components.deleteComponentProperty,
-    moveComponentProperty: components.moveComponentProperty,
-    setInstanceExposed: components.setInstanceExposed,
-    resetSlot: components.resetSlot,
-    clearSlot: components.clearSlot,
-    addInstanceToSlot: components.addInstanceToSlot
+      components.resetInstanceChanges(all(), group),
+    canPushInstanceChanges: () => components.canPushInstanceChanges(one()),
+    pushChangesToMainComponent: () => components.pushChangesToMainComponent(one()),
+    canRestoreMainComponent: () => components.canRestoreMainComponent(one()),
+    restoreMainComponent: () => components.restoreMainComponent(one()),
+
+    focusComponent: (componentId: string) => components.focusComponent(componentId, switchPage),
+    goToMainComponent: () => components.goToMainComponent(one(), switchPage)
   }
 }

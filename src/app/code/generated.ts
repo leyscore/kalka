@@ -6,25 +6,18 @@ import type { SceneGraph } from '@kalka/scene-graph'
 import { formatHTML } from './format-html'
 import type { JSXSource } from './source'
 
-/** Generated code and the layer behind each of its elements, in pre-order. */
 export interface GeneratedCode {
-  code: string
+  /** The layer each element was written for, parents before their children. */
   layerIds: ReadonlyArray<string | null>
+  code: string
 }
 
-/** Something to start from, for new layers written with nothing selected. */
-const NEW_LAYER: GeneratedCode = {
-  code: '<Frame name="New frame" w={320} h={240} fill="#ffffff" />',
-  layerIds: []
-}
+/** What "Write JSX" starts from, with no layer yet. */
+const NEW_LAYER = '<Frame name="New frame" w={320} h={240} fill="#ffffff" />'
 
 /** The selection as editable Design JSX, or as read-only Tailwind JSX. */
-export function generatedCodeFor(
-  source: JSXSource,
-  graph: SceneGraph,
-  nodeIds: string[]
-): GeneratedCode {
-  if (nodeIds.length === 0) return NEW_LAYER
+export function generatedCodeFor(source: JSXSource, graph: SceneGraph, nodeIds: string[]) {
+  if (nodeIds.length === 0) return { code: NEW_LAYER, layerIds: [] } satisfies GeneratedCode
   if (source === 'design-jsx') return selectionToJSXWithLayers(nodeIds, graph)
   // Vector layers are drawn as SVG, as the HTML export draws them.
   return sceneNodesToTailwindJSXWithLayers(graph, nodeIds, { vectorElement })

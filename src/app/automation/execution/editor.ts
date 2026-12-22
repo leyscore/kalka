@@ -2,7 +2,6 @@ import { toRaw } from 'vue'
 
 import { executeAtomicTool, isEmptyDocumentChange, type DocumentChange } from '@kalka/core/editor'
 import type { FigmaAPI } from '@kalka/core/figma-api'
-import type { ToolDef } from '@kalka/core/tools'
 
 import type { EditorStore } from '@/app/editor/active-store'
 import { ensureGraphFonts } from '@/app/editor/fonts'
@@ -10,16 +9,14 @@ import { documentEditLock } from '@/app/runtime/mutex'
 
 import { touchedTopLayers } from './touched'
 
-/** Undo steps made through the automation bridge (MCP, CLI) start with this label. */
+/** What the undo steps of MCP and CLI calls are called, before what each did. */
 export const AUTOMATION_UNDO_LABEL = 'Agent'
 
-export function automationUndoLabel(operation: string): string {
-  return `${AUTOMATION_UNDO_LABEL}: ${operation}`
-}
+export const automationUndoLabel = (operation: string) => `${AUTOMATION_UNDO_LABEL}: ${operation}`
 
-export function isAutomationUndoLabel(label: string | null): boolean {
-  return label?.startsWith(`${AUTOMATION_UNDO_LABEL}: `) === true
-}
+/** Whether an undo step is a client's, so that a client may undo it. */
+export const isAutomationUndoLabel = (label: string | null): boolean =>
+  !!label?.startsWith(automationUndoLabel(''))
 
 /** Settle fonts before layout for the artboards written by a chat, MCP or CLI call. */
 export async function runAgentMutation<T>(
@@ -41,28 +38,44 @@ export async function runAgentMutation<T>(
   }
 }
 
-/** Commit first; asynchronous font availability is presentation work, not a transaction. */
+/**
+ * Lays the text layer a tool changed out again once its fonts are there. The edit is made and can
+ * be undone by then, so fonts that do not come must not make it look failed.
+ */
+async function settleText(
+  store: EditorStore,
+  { graph }: FigmaAPI,
+  id: string,
+  isLive: () => boolean
+): Promise<void> {
+  if (graph.getNode(id)?.type !== 'TEXT') return
+  try {
+    await ensureGraphFonts(graph, [id], store.renderer)
+    if (store.graph !== graph || !isLive()) return
+    store.runLayoutForNode(id)
+    store.requestRender()
+  } catch (error) {
+    console.warn('[Agent fonts]', error)
+  }
+}
+
+/** What `executeAtomicTool` takes after the editor. */
+type AtomicToolCall =
+  Parameters<typeof executeAtomicTool> extends [unknown, ...infer Call] ? Call : never
+
+/** Runs an editing tool whole or not at all, then waits for the fonts of the text it changed. */
 export async function executeAtomicEditorTool(
   store: EditorStore,
-  figma: FigmaAPI,
-  def: ToolDef,
-  args: Record<string, unknown>,
-  options: Parameters<typeof executeAtomicTool>[4] = {}
+  ...[figma, def, args, options = {}]: AtomicToolCall
 ): Promise<unknown> {
+  const { isLive = () => true } = options
   const result = executeAtomicTool(store, figma, def, args, options)
-  const targetId = typeof args.id === 'string' ? args.id : figma.currentPageId
-  if (figma.graph.getNode(targetId)?.type === 'TEXT') {
-    try {
-      await ensureGraphFonts(figma.graph, [targetId], store.renderer)
-      if (store.graph === figma.graph && options.isLive?.() !== false) {
-        store.runLayoutForNode(targetId)
-        store.requestRender()
-      }
-    } catch (error) {
-      // The edit is already committed and undoable. Font failure must not report it as failed.
-      console.warn('[Agent fonts]', error)
-    }
-  }
+  await settleText(
+    store,
+    figma,
+    typeof args.id === 'string' ? args.id : figma.currentPageId,
+    isLive
+  )
   return result
 }
 
