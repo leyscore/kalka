@@ -4,7 +4,6 @@ import { useRoute } from 'vue-router'
 
 import { useI18n } from '@kalka/vue'
 
-import { useCollabIdentity } from '@/app/collab/identity'
 import { filesListFromPath } from '@/app/home/files-route'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { homeSidebarCollapsed } from '@/app/shell/sidebar/collapsed'
@@ -20,14 +19,13 @@ import TeamSettingsPage from '@/components/team/TeamSettingsPage.vue'
 import { homeHero } from '@/theme/home/start'
 
 /**
- * Home, in the app's shell: the sidebar with the places, documentation and account; beside it, on
- * the sky, the greeting, the request to the agent, the sizes to start from and the ways to bring a
- * file in; then the recent files from every place on a frosted panel. At a list's address
+ * Home, in the app's shell: the sidebar with the places, documentation and account; beside it, in
+ * the middle of the page, the question, the request to the agent, the sizes to start from and the
+ * ways to bring a file in; then the recent files from every place. At a list's address
  * (`/files/<list>`) the page is that list in full instead, and at a team page's (`/team/<page>`)
  * that page.
  */
 const { files, welcome } = useI18n()
-const identity = useCollabIdentity()
 const route = useRoute()
 const onList = computed(() => filesListFromPath(route.path) !== null)
 const teamPage = computed(() => teamPageFromPath(route.path))
@@ -37,6 +35,7 @@ const teamPage = computed(() => teamPageFromPath(route.path))
   <ShellFrame
     :label="files.placesLabel"
     :menu-label="files.openMenu"
+    joined
     under-bar
     :collapsed="homeSidebarCollapsed"
   >
@@ -44,7 +43,7 @@ const teamPage = computed(() => teamPageFromPath(route.path))
       <AppSidebar />
     </template>
     <main
-      class="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-[max(0.75rem,env(safe-area-inset-left))] pb-3 md:px-0 md:pb-0"
+      class="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-[max(0.75rem,env(safe-area-inset-left))] md:px-0"
       data-test-id="recent-files-home"
     >
       <div v-if="teamPage" :class="homeHero.files({ list: true })">
@@ -53,13 +52,7 @@ const teamPage = computed(() => teamPageFromPath(route.path))
         <TeamSettingsPage v-else />
       </div>
       <section v-else-if="!onList" id="home-top" :class="homeHero.root">
-        <h1 :class="homeHero.title">
-          {{
-            identity.hasChosenName.value
-              ? welcome.greeting({ name: identity.name.value })
-              : welcome.homeTitle
-          }}
-        </h1>
+        <h1 :class="homeHero.title">{{ welcome.homeTitle }}</h1>
         <HomePrompt v-if="!aiHidden" :class="homeHero.prompt" />
         <HomeStart />
       </section>

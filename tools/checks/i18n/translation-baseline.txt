@@ -291,7 +291,6 @@ fr:diagnostics.title
 fr:drawing.brushRotation
 fr:effects.saturation
 fr:effects.texture
-fr:files.dashboard
 fr:find.kindImage
 fr:find.kindInstance
 fr:find.kindSection

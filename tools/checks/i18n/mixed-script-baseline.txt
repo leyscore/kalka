@@ -345,7 +345,6 @@ ja:welcome.aiIntro
 ja:welcome.aiTitle
 ja:welcome.claudeIntro
 ja:welcome.connectMCP
-ja:welcome.homeTitle
 ja:welcome.importClaudeDesign
 ja:welcome.importFigma
 ja:welcome.importHTML
@@ -364,7 +363,6 @@ ja:welcome.presetLaptop
 ja:welcome.presetSocial
 ja:welcome.privacy
 ja:welcome.promptConnect
-ja:welcome.promptPlaceholder
 ja:welcome.promptPlaceholderSetup
 ja:welcome.scenePrompt
 ja:welcome.sceneReply
@@ -732,7 +730,6 @@ zh-cn:welcome.aiIntro
 zh-cn:welcome.aiTitle
 zh-cn:welcome.claudeIntro
 zh-cn:welcome.connectMCP
-zh-cn:welcome.homeTitle
 zh-cn:welcome.importClaudeDesign
 zh-cn:welcome.importFigma
 zh-cn:welcome.importHTML
@@ -749,7 +746,6 @@ zh-cn:welcome.pasteHTML
 zh-cn:welcome.pasteHTMLHint
 zh-cn:welcome.privacy
 zh-cn:welcome.promptConnect
-zh-cn:welcome.promptPlaceholder
 zh-cn:welcome.promptPlaceholderSetup
 zh-cn:welcome.scenePrompt
 zh-cn:welcome.sceneReply

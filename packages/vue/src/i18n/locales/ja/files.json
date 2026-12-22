@@ -40,7 +40,6 @@
   "erasedOn": "{date} に消去",
   "fileActions": "{name} の操作",
   "placesLabel": "ナビゲーション",
-  "continueFile": "続ける",
   "noRecentFiles": "最近使用したファイルはありません",
   "noRecentFilesDescription": "デスクトップアプリで開いたファイルがここに表示されます。",
   "draftBadge": "下書き",

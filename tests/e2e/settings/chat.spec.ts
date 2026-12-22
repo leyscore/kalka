@@ -24,7 +24,7 @@ test('chat step limit validates, persists and preserves reasoning preferences', 
   const row = page
     .locator('[data-slot="settings-row"]')
     .filter({ hasText: 'Steps allowed per message' })
-  await expect(row).toContainText('For built-in AI only')
+  await expect(row).toContainText('How far built-in AI may go on one message')
   const limit = row.getByRole('combobox', { name: 'Steps allowed per message' })
   await expect(limit).toHaveText('50')
   // The numeric field only appears behind the custom option.

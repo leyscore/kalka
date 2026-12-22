@@ -27,6 +27,7 @@
   "resizePanel": "拖动以调整大小",
   "resetLayout": "重置布局",
   "islandsHint": "按 {shortcut} 恢复完整界面",
+  "leaveFullCanvas": "退出全屏画布（{shortcut}）",
   "properties": "属性",
   "keepPropertiesOpen": "保持属性面板打开"
 }

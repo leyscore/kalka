@@ -40,7 +40,6 @@
   "erasedOn": "Будет стёрт {date}",
   "fileActions": "Действия для {name}",
   "placesLabel": "Навигация",
-  "continueFile": "Продолжить",
   "noRecentFiles": "Недавних файлов пока нет",
   "noRecentFilesDescription": "Файлы, открытые в приложении для компьютера, появятся здесь.",
   "draftBadge": "Черновик",

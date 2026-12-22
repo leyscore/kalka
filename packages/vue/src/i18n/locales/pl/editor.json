@@ -27,6 +27,7 @@
   "resizePanel": "Przeciągnij, aby zmienić rozmiar",
   "resetLayout": "Przywróć układ",
   "islandsHint": "{shortcut} przywraca pełny interfejs",
+  "leaveFullCanvas": "Zamknij płótno na pełnym ekranie ({shortcut})",
   "properties": "Właściwości",
   "keepPropertiesOpen": "Zostaw właściwości otwarte"
 }

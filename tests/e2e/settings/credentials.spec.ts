@@ -19,7 +19,7 @@ test('storage settings keep secrets behind the credential manager', async ({ pag
   await save.click()
   await connection.click()
   await expect(secret).toHaveValue('')
-  await expect(secret).toHaveAttribute('placeholder', /Key saved/)
+  await expect(secret).toHaveAttribute('placeholder', /A key is saved/)
   expect(
     await page.evaluate(() => {
       // oxlint-disable-next-line kalka/no-direct-storage-access -- Inspect persisted bytes to detect plaintext credential leaks.
@@ -29,7 +29,7 @@ test('storage settings keep secrets behind the credential manager', async ({ pag
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await connection.click()
-  await expect(secret).toHaveAttribute('placeholder', /Key saved/)
+  await expect(secret).toHaveAttribute('placeholder', /A key is saved/)
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
   await save.click()
   await page.getByTestId('app-settings-back').click()
@@ -39,7 +39,7 @@ test('storage settings keep secrets behind the credential manager', async ({ pag
   await page.getByTestId('settings-section-storage').click()
   await connection.click()
   await expect(page.getByLabel('Endpoint', { exact: true })).toHaveValue('https://s3.example.com')
-  await expect(secret).not.toHaveAttribute('placeholder', /Key saved/)
+  await expect(secret).not.toHaveAttribute('placeholder', /A key is saved/)
 })
 
 test('MCP connections keep bearer tokens out of ordinary settings', async ({ page }) => {
@@ -74,20 +74,20 @@ test('MCP connections keep bearer tokens out of ordinary settings', async ({ pag
   await expect(section).toContainText('https://example.com/mcp')
   await expect(section).toContainText('Enabled')
   await section.getByRole('button', { name: /GitHub/ }).click()
-  await expect(section.getByPlaceholder(/Key saved/)).toBeVisible()
+  await expect(section.getByPlaceholder(/A key is saved/)).toBeVisible()
   await section.getByRole('button', { name: 'Clear', exact: true }).click()
   await section.getByRole('button', { name: 'Cancel', exact: true }).click()
   await section.getByRole('button', { name: /GitHub/ }).click()
-  await expect(section.getByPlaceholder(/Key saved/)).toBeVisible()
+  await expect(section.getByPlaceholder(/A key is saved/)).toBeVisible()
   await section.getByRole('button', { name: 'Clear', exact: true }).click()
   await section.getByRole('button', { name: 'Save', exact: true }).click()
   await section.getByRole('button', { name: /GitHub/ }).click()
-  await expect(section.getByPlaceholder(/Key saved/)).toHaveCount(0)
+  await expect(section.getByPlaceholder(/A key is saved/)).toHaveCount(0)
   await section.getByRole('button', { name: 'Delete connection' }).click()
   const confirmation = page.getByRole('alertdialog')
   await expect(confirmation).toContainText('remove its saved bearer token')
   await confirmation.getByRole('button', { name: 'Delete connection' }).click()
-  await expect(section).toContainText('No external MCP connections configured')
+  await expect(section).toContainText('You have no external MCP connection yet')
 })
 
 test('MCP automation settings filter and persist tool availability', async ({ page }) => {

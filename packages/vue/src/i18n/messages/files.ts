@@ -51,7 +51,6 @@ export const files = {
   placesLabel: 'Places',
   collapseSidebar: 'Collapse sidebar',
   expandSidebar: 'Expand sidebar',
-  continueFile: 'Continue',
   noRecentFiles: 'You haven’t opened a file yet',
   noRecentFilesDescription: 'What you open in the desktop app is listed here.',
   draftBadge: 'Draft',

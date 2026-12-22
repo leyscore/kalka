@@ -31,5 +31,6 @@ export const editor = {
   resetLayout: 'Reset layout',
   islandsHint: params('{shortcut} brings back the full interface'),
   properties: 'Properties',
+  leaveFullCanvas: params('Leave the full-screen canvas ({shortcut})'),
   keepPropertiesOpen: 'Keep the properties open'
 } as const

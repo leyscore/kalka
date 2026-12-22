@@ -138,14 +138,14 @@ async function serveOpenRouter(context: BrowserContext) {
 test('guided setup signs in with OpenRouter without pasting a key', async ({ page, context }) => {
   const { exchanges, keyChecks } = await serveOpenRouter(context)
   const setup = await openGuidedSetup(page)
-  const next = setup.getByRole('button', { name: 'Continue' })
+  const next = setup.getByRole('button', { name: 'Continue', exact: true })
   await next.click()
   await next.click()
   await setup.getByRole('button', { name: 'Add OpenRouter, billed by use' }).click()
 
   await expect(next).toBeDisabled()
   const popup = page.waitForEvent('popup')
-  await setup.getByRole('button', { name: 'Continue with OpenRouter' }).click()
+  await setup.getByRole('button', { name: 'Sign in to OpenRouter' }).click()
   await (await popup).waitForEvent('close')
   // Setup checks the key with OpenRouter itself instead of asking for a connection test.
   await expect(

@@ -25,7 +25,7 @@ test('model Save and Test explain missing fields and focus the first error', asy
   await save.click()
   await expect(name).toBeFocused()
   await expect(name).toHaveAttribute('aria-invalid', 'true')
-  await expect(name).toHaveAccessibleDescription(/^This field is required\./)
+  await expect(name).toHaveAccessibleDescription(/^This field can’t be empty\./)
   expect(
     await name.evaluate((control) => {
       const [errorID, hintID] = control.getAttribute('aria-describedby')?.split(' ') ?? []

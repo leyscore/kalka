@@ -118,7 +118,7 @@ export const RecommendOpenRouter: Story = {
   play: async () => {
     await tick(/Review designs visually/)
     await press('Continue', 'Continue', ADD_OPENROUTER)
-    await expect(button('Continue with OpenRouter')).toBeVisible()
+    await expect(button('Sign in to OpenRouter')).toBeVisible()
     await expect(button('Continue')).toBeDisabled()
   }
 }

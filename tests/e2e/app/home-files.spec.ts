@@ -45,12 +45,12 @@ test.use({
   }
 })
 
-test('Home shows the recent files from every place, led by the last one', async ({ page }) => {
+test('Home shows the recent files from every place, the last one first', async ({ page }) => {
   await page.goto('/?recent-files')
 
   const home = page.getByTestId('recent-files-home')
   await expect(home.getByRole('heading', { name: 'Recent', exact: true })).toBeVisible()
-  await expect(home.getByRole('button', { name: /^Landing.*Continue/ })).toBeVisible()
+  await expect(home.locator('[data-slot="document-entry"]').first()).toContainText('Landing')
   await expect(home.getByRole('button', { name: /^Pricing/ })).toBeVisible()
   await expect(home.getByRole('button', { name: /^Roadmap/ })).toBeVisible()
   await expect(home.getByRole('button', { name: 'Open the sample file' })).toBeVisible()

@@ -1,3 +1,4 @@
+import type { ImageAttachmentDraft } from '@/app/ai/attachment/image/types'
 import { offerStartPrompt } from '@/app/ai/chat/prompt-bar'
 import { queueChatPrompt } from '@/app/ai/chat/queued-prompt'
 import { isConfigured } from '@/app/ai/chat/storage'
@@ -5,7 +6,8 @@ import { useAIChat } from '@/app/ai/chat/use'
 import { openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
 import type { ServerLaunchStart } from '@/app/collab/server/launch'
 import { openDemoDocument } from '@/app/demo/document'
-import type { EditorStore } from '@/app/editor/active-store'
+import { getActiveEditorStoreOrNull, type EditorStore } from '@/app/editor/active-store'
+import { makeDesignSystem } from '@/app/editor/design-system'
 import { offerTourOnFirstDocument } from '@/app/onboarding/tour'
 import { openBrowserFileFromURL } from '@/app/shell/menu/files'
 import { createDocumentInCurrentTab } from '@/app/tabs'
@@ -14,10 +16,13 @@ import { createDocumentInCurrentTab } from '@/app/tabs'
  * A new document whose AI chat opens with the prompt as its first message. Without a model to
  * send it to, nothing is created and the caller offers AI setup, keeping the prompt.
  */
-export function startWithPrompt(prompt: string): 'started' | 'needs-setup' {
+export function startWithPrompt(
+  prompt: string,
+  images: ImageAttachmentDraft[] = []
+): 'started' | 'needs-setup' {
   if (!isConfigured.value) return 'needs-setup'
   const { store } = createDocumentInCurrentTab()
-  queueChatPrompt(store, prompt.trim())
+  queueChatPrompt(store, prompt.trim(), { images })
   useAIChat().activeTab.value = 'ai'
   return 'started'
 }
@@ -74,6 +79,13 @@ export function parseDocumentURL(text: string): URL | null {
 
 export function startFromURL(url: URL): Promise<void> {
   return openBrowserFileFromURL(url, { credentials: 'omit' })
+}
+
+/** A site opened from its link, with the design system it is made with already drawn from it. */
+export async function startSystemFromURL(url: URL): Promise<void> {
+  await startFromURL(url)
+  const store = getActiveEditorStoreOrNull()
+  if (store) await makeDesignSystem(store)
 }
 
 /**

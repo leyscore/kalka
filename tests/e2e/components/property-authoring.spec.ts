@@ -37,7 +37,7 @@ test.afterAll(async () => {
 test('links a layer field to a new property from the section that owns the field', async () => {
   await select(ids.labelId)
   const typography = propertySection(page, 'Typography')
-  await typography.getByRole('button', { name: /Apply component property/ }).click()
+  await typography.getByRole('button', { name: /Use a component property/ }).click()
   await page.getByRole('menuitem', { name: /Create property/ }).click()
 
   await expect(typography.getByRole('button', { name: 'Detach property' })).toBeVisible()

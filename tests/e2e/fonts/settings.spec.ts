@@ -45,7 +45,7 @@ test('font settings popover exposes web font access without desktop-only cache a
   await fontSettings.click()
   await expect(page.locator('[role=tooltip]').filter({ hasText: 'Font settings' })).toHaveCount(0)
 
-  await expect(page.getByText('Allow browser access to local fonts')).toBeVisible()
+  await expect(page.getByText('Which fonts the browser may use from your computer')).toBeVisible()
   await expect(page.getByTestId('font-settings-request-access')).toBeVisible()
   await expect(page.getByTestId('font-settings-toggle-online-fonts')).toHaveText('Disable')
   await expect(page.getByTestId('font-settings-provider-google')).toBeChecked()

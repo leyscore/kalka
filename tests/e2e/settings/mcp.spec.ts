@@ -72,7 +72,7 @@ test('MCP connection forms validate, retain invalid drafts and reset dirty state
   await save.click()
   await expect(name).toHaveAttribute('aria-invalid', 'true')
   await expect(url).toHaveAttribute('aria-invalid', 'true')
-  await expect(name).toHaveAccessibleDescription(/This field is required\./)
+  await expect(name).toHaveAccessibleDescription(/This field can’t be empty\./)
   await expect(name).toBeFocused()
   await name.fill('kalka')
   await url.fill('http://example.com/mcp')

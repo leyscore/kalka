@@ -27,6 +27,7 @@
   "resizePanel": "Arrastra para cambiar el tamaño",
   "resetLayout": "Restablecer disposición",
   "islandsHint": "{shortcut} recupera la interfaz completa",
+  "leaveFullCanvas": "Salir del lienzo a pantalla completa ({shortcut})",
   "properties": "Propiedades",
   "keepPropertiesOpen": "Mantener las propiedades abiertas"
 }
