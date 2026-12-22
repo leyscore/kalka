@@ -51,6 +51,9 @@ export function useDocumentFontStatus() {
   useEditorEvent('graph:replaced', rebuild)
   useEditorEvent('page:changed', rebuild)
   useEditorEvent('node:created', (node) => updateNode(node.id))
+  useEditorEvent('nodes:loaded', (ids) => {
+    if (uses?.load(ids)) refresh()
+  })
   useEditorEvent('node:updated', updateNode)
   useEditorEvent('node:deleted', updateNode)
   useEditorEvent('node:reparented', updateSubtree)

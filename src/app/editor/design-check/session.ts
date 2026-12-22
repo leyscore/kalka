@@ -124,6 +124,10 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
         touch(node.id)
         edit(node.id)
       },
+      loaded: (ids, parentIds) => {
+        for (const id of parentIds) touch(id)
+        for (const id of ids) edit(id)
+      },
       updated: (id) => {
         touch(id)
         edit(id)

@@ -105,6 +105,7 @@ function trackFreshArtboards(graph: SceneGraph): Set<string> {
   }
   graph.onNodeEvents({
     created: (node) => touch(node.id),
+    loaded: (_ids, parentIds) => touch(...parentIds),
     updated: (id) => touch(id),
     previewUpdated: (id) => touch(id),
     deleted: (_id, parentId) => touch(parentId),

@@ -36,14 +36,14 @@ export function publishingName(name: string, hidden: boolean): string {
 export function publishableLibraryRoots(
   graph: SceneGraph
 ): Array<SceneNode & { type: 'COMPONENT' | 'COMPONENT_SET' }> {
-  return [...graph.getAllNodes()].filter(
-    (node): node is SceneNode & { type: 'COMPONENT' | 'COMPONENT_SET' } => {
+  return graph
+    .nodesOfType('COMPONENT', 'COMPONENT_SET')
+    .filter((node): node is SceneNode & { type: 'COMPONENT' | 'COMPONENT_SET' } => {
       if (node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET') return false
       if (node.librarySource?.readOnly || isHiddenFromPublishing(node)) return false
       const parent = node.parentId ? graph.getNode(node.parentId) : undefined
       return parent?.type !== 'COMPONENT_SET'
-    }
-  )
+    })
 }
 
 function publishedRoots(graph: SceneGraph, assetNodeIds?: string[]): SceneNode[] {
@@ -58,9 +58,11 @@ export function ensureLibraryAssetKeys(
 ): AssetKeyAssignment[] {
   const roots = publishedRoots(graph, assetNodeIds)
   const used = new Set(
-    [...graph.getAllNodes()].flatMap((node) =>
-      node.componentKey && isValidLibraryAssetKey(node.componentKey) ? [node.componentKey] : []
-    )
+    graph
+      .nodesSetting('componentKey')
+      .flatMap((node) =>
+        node.componentKey && isValidLibraryAssetKey(node.componentKey) ? [node.componentKey] : []
+      )
   )
   return roots.map((node) => {
     if (node.componentKey && isValidLibraryAssetKey(node.componentKey)) {
@@ -78,8 +80,7 @@ export function ensureLibraryAssetKeys(
 
 export function duplicateLibraryAssetKeys(graph: SceneGraph): Map<string, string[]> {
   const byKey = new Map<string, string[]>()
-  for (const node of graph.getAllNodes()) {
-    if (node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET') continue
+  for (const node of graph.nodesOfType('COMPONENT', 'COMPONENT_SET')) {
     if (!node.componentKey) continue
     const ids = byKey.get(node.componentKey) ?? []
     ids.push(node.id)

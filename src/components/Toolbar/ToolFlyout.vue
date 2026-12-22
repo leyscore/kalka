@@ -1,142 +1,99 @@
 <script setup lang="ts">
 import {
-  ToolbarButton,
   DropdownMenuContent,
   DropdownMenuItemIndicator,
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuRoot,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  ToolbarButton
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
-import IconChevronDown from '~icons/hugeicons/chevron-down'
 
 import type { EditorToolDef } from '@kalka/core/editor'
 import {
-  isToolbarToolActive,
   toolbarFlyoutItemTestId,
   toolbarFlyoutTestId,
-  toolbarToolTestId,
-  useI18n,
-  vTestId
+  useEditorMessages,
+  vTestId,
+  type Tool
 } from '@kalka/vue'
-import type { Tool } from '@kalka/vue'
 
+import { toolIcons } from '@/app/editor/icons'
 import { useToolbarPopoverSide } from '@/components/Toolbar/edge'
-import ToolButton from '@/components/Toolbar/ToolButton.vue'
-import type { ToolbarUI, ToolIconMap, ToolLabels } from '@/components/Toolbar/types'
+import { toolKey, useToolNames } from '@/components/Toolbar/tools'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
-import { menu } from '@/components/ui/menu/menu'
-import toolbarTheme from '@/theme/toolbar'
+import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useSlotClasses } from '@/components/ui/styles'
+import theme from '@/theme/toolbar'
 
-const {
-  tool,
-  activeTool,
-  selectedTool,
-  toolIcons,
-  toolLabels,
-  toolShortcuts,
-  ui,
-  mobile = false,
-  idle = false
-} = defineProps<{
+/** A tool's button, given in the slot, and the arrow that opens the other tools of its group. */
+const { tool, mobile = false } = defineProps<{
   tool: EditorToolDef
-  activeTool: Tool
-  selectedTool: Tool
-  toolIcons: ToolIconMap
-  toolLabels: ToolLabels
-  toolShortcuts: Record<Tool, string>
-  ui?: ToolbarUI
+  /** The tool of the group in use, ticked in the menu. */
+  selected: Tool
   mobile?: boolean
-  /** A mode outside the tools, such as comments, holds the toolbar, so no tool shows pressed. */
-  idle?: boolean
 }>()
+const emit = defineEmits<{ select: [tool: Tool] }>()
 
-const toolbar = tv(toolbarTheme)
-const popoverSide = useToolbarPopoverSide()
-const { editor } = useI18n()
-const triggerActive = computed(() => !idle && isToolbarToolActive(tool, activeTool))
-const styles = computed(() => toolbar({ active: triggerActive.value, mobile }))
-
-const emit = defineEmits<{
-  select: [tool: Tool]
-}>()
-
-defineSlots<{
-  default(props: { label: string }): unknown
-}>()
-
-function flyoutItemClass() {
-  return menu({ justify: 'start' }).item({
-    class: toolbar().flyoutItem({ class: ui?.flyoutItem })
-  })
-}
+const side = useToolbarPopoverSide()
+const messages = useEditorMessages()
+const nameOf = useToolNames()
+const toolbar = tv(theme)
+const classes = useSlotClasses(
+  () => toolbar({ mobile }),
+  () => undefined
+)
+const menuClasses = useMenuUI({ content: toolbar().flyoutContent() })
+const rowClass = menuItem({ justify: 'start' })
 </script>
 
 <template>
-  <div :class="styles.flyoutGroup({ class: ui?.flyoutGroup })">
-    <slot :label="`${toolLabels[selectedTool]} (${tool.shortcut})`">
-      <ToolButton
-        :data-test-id="toolbarToolTestId(selectedTool, mobile)"
-        :icon="toolIcons[selectedTool]"
-        :label="toolLabels[selectedTool]"
-        :active="triggerActive"
-        :mobile="mobile"
-        :ui="ui"
-        @click="emit('select', selectedTool)"
-      />
-    </slot>
-
+  <div :class="classes.flyoutGroup">
+    <slot />
     <DropdownMenuRoot>
       <DropdownMenuTrigger as-child>
         <ToolbarButton
           v-test-id="toolbarFlyoutTestId(tool.key, mobile)"
+          :aria-label="messages.toolOptions({ tool: nameOf(tool.key) })"
           :data-mobile="mobile || undefined"
-          :aria-label="editor.toolOptions({ tool: toolLabels[tool.key] })"
-          :class="styles.flyoutTrigger({ class: ui?.flyoutTrigger })"
+          :class="classes.flyoutTrigger"
         >
-          <IconChevronDown :class="styles.flyoutTriggerIcon({ class: ui?.flyoutTriggerIcon })" />
+          <icon-hugeicons-chevron-down :class="classes.flyoutTriggerIcon" />
         </ToolbarButton>
       </DropdownMenuTrigger>
-
       <DropdownMenuPortal>
         <DropdownMenuContent
-          :side="popoverSide"
-          :side-offset="8"
           align="start"
-          :class="styles.flyoutContent({ class: ui?.flyoutContent })"
+          :side="side"
+          :side-offset="8"
+          :class="menuClasses.content"
         >
-          <DropdownMenuRadioGroup :model-value="selectedTool">
+          <DropdownMenuRadioGroup :model-value="selected">
             <DropdownMenuRadioItem
-              v-for="sub in tool.flyout"
-              :key="sub"
-              v-test-id="toolbarFlyoutItemTestId(sub, mobile)"
-              :value="sub"
-              :data-active="sub === selectedTool || undefined"
-              :class="flyoutItemClass()"
-              @select="emit('select', sub)"
+              v-for="option in tool.flyout"
+              :key="option"
+              v-test-id="toolbarFlyoutItemTestId(option, mobile)"
+              :value="option"
+              :data-active="option === selected || undefined"
+              :class="rowClass"
+              @select="emit('select', option)"
             >
               <span
-                data-slot="flyout-item-indicator"
-                :class="styles.flyoutItemIndicator({ class: ui?.flyoutItemIndicator })"
                 aria-hidden="true"
+                data-slot="flyout-item-indicator"
+                :class="classes.flyoutItemIndicator"
               >
                 <DropdownMenuItemIndicator>
                   <icon-hugeicons-check class="size-3.5" />
                 </DropdownMenuItemIndicator>
               </span>
-              <component
-                :is="toolIcons[sub]"
-                :class="styles.flyoutItemIcon({ class: ui?.flyoutItemIcon })"
-              />
-              <span :class="styles.flyoutItemLabel({ class: ui?.flyoutItemLabel })">
-                {{ toolLabels[sub] }}
-              </span>
-              <AppShortcutText v-if="!mobile && toolShortcuts[sub]">
-                {{ toolShortcuts[sub] }}
-              </AppShortcutText>
+              <component :is="toolIcons[option]" :class="classes.flyoutItemIcon" />
+              <span :class="classes.flyoutItemLabel">{{ nameOf(option) }}</span>
+              <AppShortcutText v-if="!mobile && toolKey(option)">{{
+                toolKey(option)
+              }}</AppShortcutText>
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>

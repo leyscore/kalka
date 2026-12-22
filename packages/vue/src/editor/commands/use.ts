@@ -1,8 +1,19 @@
 import { useStore } from '@nanostores/vue'
+import { mapValues } from 'es-toolkit/object'
 import { computed } from 'vue'
 
-import { createEditorCommandActions } from '#vue/editor/commands/actions'
-import { createEditorCommandMap } from '#vue/editor/commands/definitions'
+import { COMMAND_CATALOG } from '#vue/editor/commands/catalog'
+import { editorCommandMetadata } from '#vue/editor/commands/metadata'
+import { formatShortcut } from '#vue/editor/commands/shortcut'
+import type {
+  CommandContext,
+  CommandDefinition,
+  EditorCommand,
+  EditorCommandId,
+  EditorCommandMenuItem,
+  EditorCommands,
+  OpacityTarget
+} from '#vue/editor/commands/types'
 import { useEditor } from '#vue/editor/context'
 import { useSelectionCapabilities } from '#vue/editor/selection-capabilities/use'
 import { useSelectionState } from '#vue/editor/selection-state/use'
@@ -15,52 +26,81 @@ export type {
   EditorCommandMenuEntry,
   EditorCommandMenuItem,
   EditorCommandMenuSeparator
-} from './types'
+} from '#vue/editor/commands/types'
 
 /**
- * Builds a command-oriented interface on top of the current editor.
- *
- * Use this composable when building menus, toolbars, keyboard handlers, or
- * any other UI that should talk in terms of commands instead of raw editor
- * method calls.
+ * The editor's commands, bound to the current editor: each knows its translated name, whether it
+ * applies to the selection and how to run. Menus, toolbars and shortcuts name commands rather
+ * than call the editor, so all of them agree on what is available.
  */
 export function useEditorCommands() {
   const editor = useEditor()
   const selection = useSelectionState()
   const capabilities = useSelectionCapabilities()
+  const messages = useStore(commandMessages)
   const { pages } = usePageList()
-
-  const t = useStore(commandMessages)
-
   const otherPages = computed(() =>
-    pages.value.filter((page) => page.id !== editor.state.currentPageId)
+    pages.value.filter(({ id }) => id !== editor.state.currentPageId)
   )
+  let opacityTarget: OpacityTarget = { value: 1 }
 
   function moveSelectionToPage(pageId: string) {
-    if (!capabilities.canMoveToPage.value) return
-    editor.moveToPage(pageId)
+    if (capabilities.canMoveToPage.value) editor.moveToPage(pageId)
   }
 
-  let opacityTarget: { value: number; coalesceKey?: string } = { value: 1 }
-  function setOpacityTarget(value: number, coalesceKey?: string) {
-    opacityTarget = coalesceKey ? { value, coalesceKey } : { value }
-  }
-
-  const commands = createEditorCommandMap({
+  const context: CommandContext = {
     editor,
     selection,
-    capabilities,
-    messages: t,
-    otherPages,
-    moveSelectionToPage,
-    getOpacityTarget: () => opacityTarget
-  })
+    opacityTarget: () => opacityTarget,
+    moveToFirstOtherPage: () => moveSelectionToPage(otherPages.value[0].id)
+  }
+  const always = computed(() => true)
+
+  function bind({ name, when, run }: CommandDefinition, id: EditorCommandId): EditorCommand {
+    return {
+      id,
+      // Read when shown: a command's name follows the language, and sometimes the selection.
+      get label() {
+        return messages.value[typeof name === 'function' ? name(editor) : name]
+      },
+      enabled: when ? capabilities[when] : always,
+      run: () => void run(context)
+    }
+  }
+  const commands: EditorCommands = mapValues(COMMAND_CATALOG, bind)
+
+  /** Runs a command if it applies; a shortcut pressed when it does not does nothing. */
+  function runCommand(id: EditorCommandId) {
+    if (commands[id].enabled.value) commands[id].run()
+  }
+
+  /** A command as a menu shows it, under its own shortcut unless given another. */
+  function menuItem(
+    id: EditorCommandId,
+    shortcut = editorCommandMetadata(id).shortcut
+  ): EditorCommandMenuItem {
+    const { label, enabled } = commands[id]
+    return {
+      id,
+      label,
+      shortcut: formatShortcut(shortcut),
+      get disabled() {
+        return !enabled.value
+      },
+      action: () => runCommand(id)
+    }
+  }
 
   return {
     commands,
+    getCommand: (id: EditorCommandId) => commands[id],
+    runCommand,
+    menuItem,
     otherPages,
     moveSelectionToPage,
-    setOpacityTarget,
-    ...createEditorCommandActions(commands)
+    /** The opacity the next `selection.setOpacity` sets. */
+    setOpacityTarget: (value: number, coalesceKey?: string) => {
+      opacityTarget = { value, coalesceKey }
+    }
   }
 }
