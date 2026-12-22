@@ -33,6 +33,10 @@ export interface EngineExports {
   engine_graph_set_many(handle: number, slot: number, len: number): number
   engine_graph_clear(handle: number, slot: number, key: number): number
   engine_graph_own_fields(handle: number, slot: number): number
+  engine_graph_read(handle: number, count: number, len: number): number
+  engine_graph_slots_setting(handle: number, len: number): number
+  engine_graph_slots_starting(handle: number, key: number, len: number): number
+  engine_graph_slots_equal(handle: number, key: number, len: number): number
   engine_graph_parent(handle: number, slot: number): number
   engine_graph_children(handle: number, slot: number): number
   engine_graph_insert_child(handle: number, parent: number, slot: number, position: number): number
@@ -41,6 +45,7 @@ export interface EngineExports {
   engine_graph_slots(handle: number): number
   engine_graph_byte_size(handle: number): number
   engine_graph_load_fig(handle: number, ptr: number, len: number): number
+  engine_graph_load_batch(handle: number, ptr: number, len: number): number
   engine_spatial_new(): number
   engine_spatial_drop(handle: number): void
   engine_spatial_load(handle: number, ptr: number, len: number): number
@@ -62,6 +67,7 @@ type Operation =
   | 'engine_fig_convert'
   | 'engine_page_parse'
   | 'engine_graph_load_fig'
+  | 'engine_graph_load_batch'
 
 let instance: EngineExports | null | undefined
 let enabled = true
@@ -110,7 +116,7 @@ export function engineAvailable(): boolean {
 export function run(
   operation: Operation,
   input: Uint8Array | readonly Uint8Array[],
-  /** The level for `engine_deflate_raw`, the store handle for `engine_graph_load_fig`. */
+  /** The level for `engine_deflate_raw`, the store handle for the `engine_graph_load_` ones. */
   level?: number
 ): Uint8Array<ArrayBuffer> | undefined {
   const engine = enabled ? load() : null
@@ -129,8 +135,8 @@ export function run(
     // The deflate level and the store's handle ride in the same extra argument.
     if (operation === 'engine_deflate_raw')
       status = engine.engine_deflate_raw(ptr, length, level ?? 6)
-    else if (operation === 'engine_graph_load_fig')
-      status = engine.engine_graph_load_fig(level ?? 0, ptr, length)
+    else if (operation === 'engine_graph_load_fig' || operation === 'engine_graph_load_batch')
+      status = engine[operation](level ?? 0, ptr, length)
     else status = engine[operation](ptr, length)
   } finally {
     engine.engine_free(ptr, length)

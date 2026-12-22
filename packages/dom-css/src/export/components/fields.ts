@@ -1,178 +1,109 @@
-import type { BehaviourArgs } from '#dom-css/behaviours/args'
-import { INPUT_RESET } from '#dom-css/behaviours/reset'
+import { BUTTON_RESET, INPUT_RESET } from '#dom-css/behaviours/reset'
+import { allElements } from '#dom-css/behaviours/states/tree'
 import type { StateElement } from '#dom-css/behaviours/states/types'
 import { omit, pick } from 'es-toolkit/object'
-import { isEmptyObject } from 'es-toolkit/predicate'
 
 import { es } from '@kalka/emit'
-import {
-  DEFAULT_NUMBER_SETTINGS,
-  numberSettings,
-  type Behaviour,
-  type ComponentPropertyDefinition
-} from '@kalka/scene-graph'
 
-import type { GeneratedKind, RangeModel, TextModel } from './model'
+import { kindSpec, type GeneratedKind } from './kinds'
+import { restyle } from './placement'
+import type { LayerRoles } from './roles'
+import type { Range } from './types'
 
-/** Kinds that hold a number in a range. */
-const RANGED: ReadonlySet<GeneratedKind> = new Set(['slider', 'progress', 'numberField'])
-
-/** Kinds whose text layer is an input, and the text value that layer shows. */
-const INPUT_VALUES: Partial<Record<GeneratedKind, string>> = {
-  textField: 'value',
-  textarea: 'value',
-  numberField: 'text'
-}
-
-/** The text value whose bound layer a kind draws as its input, if it has one. */
-export const inputValue = (kind: GeneratedKind): string | undefined => INPUT_VALUES[kind]
-
-/** The number a ranged kind binds, starting where the design's behaviour does. */
-export function rangeModel(kind: GeneratedKind, behaviour: Behaviour): RangeModel | null {
-  if (!RANGED.has(kind)) return null
-  return { ...(numberSettings(behaviour, 'value') ?? DEFAULT_NUMBER_SETTINGS) }
-}
-
-/**
- * The text a text field or textarea binds. When the design draws it filled and empty, the
- * empty field shows its text property's words as a placeholder and starts empty; otherwise it
- * starts with them.
- */
-export function textModel(
-  kind: GeneratedKind,
-  definition: ComponentPropertyDefinition | undefined,
-  args: BehaviourArgs
-): TextModel | null {
-  if (kind !== 'textField' && kind !== 'textarea') return null
-  const words = typeof definition?.defaultValue === 'string' ? definition.defaultValue : ''
-  return args.filled ? { default: '', placeholder: words } : { default: words, placeholder: null }
-}
-
-/** A field's text layer drawn as its input, and the same layer in other words, which it replaces. */
-export interface InputLayers {
-  element: StateElement
-  replaced: StateElement[]
-}
-
-/** What a text layer's look is, as opposed to where it sits. */
+/** What typed words look like, which an input has to take from the layer it stands in for. */
 const TEXT_LOOK = [
-  'color',
-  'opacity',
-  'font-family',
-  'font-size',
-  'font-style',
-  'font-weight',
-  'letter-spacing',
-  'line-height',
-  'text-decoration',
-  'text-transform'
-]
+  'color opacity text-decoration text-transform letter-spacing line-height',
+  'font-family font-size font-style font-weight'
+].flatMap((group) => group.split(' '))
+
+const declares = (element: StateElement, property: string) => Object.hasOwn(element.base, property)
 
 /**
- * The input among a field's bound text layers: the one shown at rest. A layer reading other
- * words is the same layer in another state; drawn while filled, its look is the typed text's,
- * and the resting look becomes the placeholder's.
+ * Makes one input of the layers that show a field's text. The design may have several, reading
+ * other words in other states: the one shown at rest stays. If another is shown once the field is
+ * filled, that is how typed words look, and the resting look is the placeholder's.
  */
-export function inputLayers(bound: readonly StateElement[]): InputLayers | null {
-  const element = bound.find((layer) => layer.base.display !== 'none') ?? bound.at(0)
-  if (!element) return null
-  const replaced = bound.filter((layer) => layer !== element)
-  const filled = replaced.find((layer) =>
-    layer.rules.some((rule) => rule.conditions.some((condition) => condition.type === 'filled'))
+export function drawInput(
+  layers: readonly StateElement[],
+  roles: LayerRoles,
+  range: Range | undefined
+): void {
+  const input = layers.find(({ base }) => base.display !== 'none') ?? layers.at(0)
+  if (!input) return
+  for (const layer of layers) roles.add(layer, { input: layer === input ? 'drawn' : 'replaced' })
+
+  const whileFilled = layers.find(
+    (layer) =>
+      layer !== input &&
+      layer.rules.some(({ conditions }) => conditions.some(({ type }) => type === 'filled'))
   )
-  if (filled) {
-    const typed = pick(omit(filled.base, ['display']), TEXT_LOOK)
-    element.rules.push({
-      conditions: [],
-      pseudo: 'placeholder',
-      style: pick(element.base, TEXT_LOOK)
-    })
-    element.base = { ...element.base, ...typed }
-    // The layer shows in every state now, so states that hid or showed it no longer do.
-    element.rules = element.rules.filter((rule) => !rule.style.display)
+  if (whileFilled) {
+    const placeholder = pick(input.base, TEXT_LOOK)
+    input.rules.push({ conditions: [], pseudo: 'placeholder', style: placeholder })
+    input.base = { ...input.base, ...pick(whileFilled.base, TEXT_LOOK) }
+    // There is only this one layer now, so it no longer comes and goes with the state.
+    input.rules = input.rules.filter(({ style }) => !style.display)
   }
-  element.base = { ...INPUT_RESET, ...omit(element.base, ['display', 'white-space']) }
-  return { element, replaced }
-}
-
-/** What the library sets on a part it places itself, which the design's drawn place gives way to. */
-const PLACED: Partial<Record<GeneratedKind, Record<string, readonly string[]>>> = {
-  slider: { range: ['left', 'right', 'width'], thumb: ['left', 'right', 'transform'] },
-  progress: { indicator: ['width'] }
+  input.base = { ...INPUT_RESET, ...omit(input.base, ['display', 'white-space']) }
+  if (range) fitNumber(input, range)
 }
 
 /**
- * Gives a number field's input, which the design draws as words that hug their value, room
- * for its longest value rather than an input's default width, and no spinner of the browser's
- * own, since the design draws its steppers.
+ * Words are as wide as they read, but an input has a width of its own, so a number's gets room
+ * for the longest one in range. The browser's spinner goes, as the design draws its steppers.
  */
-export function numberInput(input: InputLayers | null, range: RangeModel | null): void {
-  if (!input || !range) return
-  const { element } = input
-  element.base = { ...element.base, appearance: 'textfield' }
-  element.rules.push({
+function fitNumber(input: StateElement, { min, max }: Range): void {
+  input.base.appearance = 'textfield'
+  input.rules.push({
     conditions: [],
     pseudo: '-webkit-inner-spin-button',
     style: { appearance: 'none', margin: '0' }
   })
-  if (Object.hasOwn(element.base, 'width')) return
-  const digits = Math.max(String(range.min).length, String(range.max).length)
-  element.base = { ...element.base, width: `${digits + 1}ch` }
+  const longest = Math.max(...[min, max].map((value) => String(value).length))
+  if (!declares(input, 'width')) input.base.width = `${longest + 1}ch`
 }
 
-/** Kinds whose root Reka and Radix render as a span, which a size alone does not lay out. */
-const SPAN_ROOTS: ReadonlySet<GeneratedKind> = new Set(['slider'])
-
-/** Lays a span root out as the block the design draws, unless the design says otherwise. */
-export function blockRoot(kind: GeneratedKind, root: StateElement): void {
-  if (SPAN_ROOTS.has(kind) && !Object.hasOwn(root.base, 'display'))
-    root.base = { ...root.base, display: 'block' }
-}
-
-/** Drops the place a slider or progress bar draws its moving parts at, which the value sets. */
-export function freePlacedParts(
-  kind: GeneratedKind,
-  parts: ReadonlyMap<StateElement, string>
-): void {
-  for (const [element, part] of parts) {
-    const placed = PLACED[kind]?.[part]
-    if (!placed) continue
-    element.base = omit(element.base, placed)
-    element.rules = element.rules
-      .map((rule) => ({ ...rule, style: omit(rule.style, placed) }))
-      .filter((rule) => !isEmptyObject(rule.style))
+/**
+ * Prepares the design's styles for the elements that will really have them: buttons look like
+ * nothing by themselves, parts are free to be moved by the value, and sizes mean what they mean
+ * in a design, padding and border included.
+ */
+export function adaptStyles(kind: GeneratedKind, root: StateElement, roles: LayerRoles): void {
+  const { buttons = [], placed = {} } = kindSpec(kind)
+  for (const [element, { part = '' }] of roles.entries()) {
+    if (buttons.includes(part)) element.base = { ...BUTTON_RESET, ...element.base }
+    if (Object.hasOwn(placed, part)) restyle(element, (style) => omit(style, placed[part]))
+  }
+  // Reka and Radix make a slider a span, on which a size alone does nothing.
+  if (kind === 'slider' && !declares(root, 'display')) root.base.display = 'block'
+  // A block would fill what it is in, where the design has the root hug its content.
+  if (!declares(root, 'width')) root.base.width = 'fit-content'
+  for (const element of allElements(root)) {
+    const sized = declares(element, 'width') || declares(element, 'height')
+    if (sized && !declares(element, 'box-sizing'))
+      element.base = { 'box-sizing': 'border-box', ...element.base }
   }
 }
 
-const PERCENT = es.parseExpression(`({ width: \`\${$share}%\` })`)
+const WITHIN = es.parseExpression('Math.min($max, Math.max($min, $value))')
+const FROM_MINIMUM = es.parseExpression('$value - $min')
+const PERCENTAGE = es.parseExpression('(($offset) / $span) * 100')
+const WIDTH_STYLE = es.parseExpression(`({ width: \`\${$share}%\` })`)
+
+/** `value` kept within its range. */
+export const withinRange = (value: es.SyntaxNode, { min, max }: Range): es.SyntaxNode =>
+  es.fill(WITHIN, { $value: value, $min: es.number(min), $max: es.number(max) })
 
 /**
- * A progress bar's indicator style, reaching the value's share of its range, the value held
- * within it: the value itself for a range of 0 to 100. Null for an empty range, which has no
- * share.
+ * The style of a progress bar's indicator, as wide as the share of the range that `value` has
+ * reached. Null when the range is empty, of which nothing is a share.
  */
-export function progressWidth(range: RangeModel, value: es.SyntaxNode): es.SyntaxNode | null {
+export function progressWidth(range: Range, value: es.SyntaxNode): es.SyntaxNode | null {
   const span = range.max - range.min
   if (span <= 0) return null
-  // A value outside the range fills the indicator no further than its ends.
-  const clamped = es.fill(es.parseExpression('Math.min($max, Math.max($min, $value))'), {
-    $value: value,
-    $min: es.number(range.min),
-    $max: es.number(range.max)
-  })
-  const offset =
-    range.min === 0
-      ? clamped
-      : es.fill(es.parseExpression('$value - $min'), {
-          $value: clamped,
-          $min: es.number(range.min)
-        })
-  const share =
-    span === 100
-      ? offset
-      : es.fill(es.parseExpression('(($offset) / $span) * 100'), {
-          $offset: offset,
-          $span: es.number(span)
-        })
-  return es.fill(PERCENT, { $share: share })
+  let share = withinRange(value, range)
+  // The steps that would change nothing, as for a range from 0 to 100, are not written out.
+  if (range.min !== 0) share = es.fill(FROM_MINIMUM, { $value: share, $min: es.number(range.min) })
+  if (span !== 100) share = es.fill(PERCENTAGE, { $offset: share, $span: es.number(span) })
+  return es.fill(WIDTH_STYLE, { $share: share })
 }

@@ -11,29 +11,33 @@ export interface SubmissionMessages {
   agentSetup: Record<AgentSetupProblem, string>
 }
 
+interface ErrorAction {
+  label: string
+  run: () => void
+}
+
 export interface SubmissionErrorOptions {
   messages: Ref<SubmissionMessages>
-  reportError: (message: string, action?: { label: string; run: () => void }) => void
+  reportError: (message: string, action?: ErrorAction) => void
   openModelSettings: () => void
   openSetup: () => void
+}
+
+/** What to tell someone whose message was not sent, and the button that fixes it, if any. */
+function explain(options: SubmissionErrorOptions, error: unknown): [string, ErrorAction?] {
+  const text = options.messages.value
+  if (error instanceof AgentSetupError) {
+    return [text.agentSetup[error.problem], { label: text.runSetup, run: options.openSetup }]
+  }
+  if (error instanceof VisionModelUnavailableError) {
+    const settings = { label: text.openSettings, run: options.openModelSettings }
+    return [text.visionUnavailable, settings]
+  }
+  return [text.requestFailed]
 }
 
 /** Explains why a message could not be sent, with the fix when there is one. */
 export function reportSubmissionError(options: SubmissionErrorOptions, error: unknown): void {
   console.error('Chat error:', error)
-  if (error instanceof AgentSetupError) {
-    options.reportError(options.messages.value.agentSetup[error.problem], {
-      label: options.messages.value.runSetup,
-      run: options.openSetup
-    })
-    return
-  }
-  if (error instanceof VisionModelUnavailableError) {
-    options.reportError(options.messages.value.visionUnavailable, {
-      label: options.messages.value.openSettings,
-      run: options.openModelSettings
-    })
-    return
-  }
-  options.reportError(options.messages.value.requestFailed)
+  options.reportError(...explain(options, error))
 }

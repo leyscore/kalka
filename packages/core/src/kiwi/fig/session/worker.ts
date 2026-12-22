@@ -3,6 +3,7 @@ import {
   serializeSceneGraph,
   type SerializedSceneGraph
 } from '#core/kiwi/fig/parse/transfer'
+import { figPopulationDeltaTransferList } from '#core/kiwi/fig/population/delta'
 import { createFigArchiveOperations } from '#core/kiwi/fig/session/archive'
 import type {
   FigSessionOpenRequest,
@@ -18,8 +19,8 @@ let port: MessagePort | undefined
 /** How often a page load reports that it is still advancing. */
 const PROGRESS_INTERVAL_MS = 1000
 
-function respond(message: FigSessionResponse): void {
-  port?.postMessage(message)
+function respond(message: FigSessionResponse, transfer: Transferable[] = []): void {
+  port?.postMessage(message, transfer)
 }
 
 function populate(request: Extract<FigSessionRequest, { type: 'populate' }>): void {
@@ -34,14 +35,18 @@ function populate(request: Extract<FigSessionRequest, { type: 'populate' }>): vo
       reportedAt = now
       respond({ type: 'population-progress', requestId })
     },
-    request.step === true
+    request.step === true,
+    request.packs === true
   )
-  respond({
-    type: 'population-result',
-    requestId: request.requestId,
-    baseRevision: request.baseRevision,
-    ...result
-  })
+  respond(
+    {
+      type: 'population-result',
+      requestId: request.requestId,
+      baseRevision: request.baseRevision,
+      ...result
+    },
+    figPopulationDeltaTransferList(result.delta)
+  )
   // With every page loaded the reader has nothing left to do; letting it go frees most of the
   // worker's memory. A later request for a hidden page falls back to the main thread.
   if (session.complete()) session = undefined

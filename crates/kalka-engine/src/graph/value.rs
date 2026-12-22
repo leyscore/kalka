@@ -32,9 +32,11 @@ pub const BYTES: u8 = 8;
 pub const BIGINT: u8 = 9;
 pub const UNDEFINED: u8 = 10;
 pub const BLOB: u8 = 11;
+/// Not a value: stands for a missing one where several are read together.
+pub const UNSET: u8 = 255;
 
 /// Nesting deeper than this is refused rather than risk the stack.
-const MAX_DEPTH: usize = 256;
+pub const MAX_DEPTH: usize = 256;
 
 pub fn write_varint(out: &mut Vec<u8>, mut value: u64) {
     while value >= 0x80 {
@@ -141,6 +143,15 @@ pub fn read_number(bytes: &[u8]) -> Option<f64> {
         }
         _ => None,
     }
+}
+
+/// The UTF-8 bytes of an encoded text; `None` for any other value.
+pub fn string_bytes(bytes: &[u8]) -> Option<&[u8]> {
+    if *bytes.first()? != STRING {
+        return None;
+    }
+    let (length, start) = read_varint(bytes, 1)?;
+    bytes.get(start..start.checked_add(usize::try_from(length).ok()?)?)
 }
 
 pub fn write_string(out: &mut Vec<u8>, text: &str) {
