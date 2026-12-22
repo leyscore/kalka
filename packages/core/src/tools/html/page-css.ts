@@ -1,41 +1,10 @@
 import type { PageRules } from '@kalka/dom-css/import'
-import type { CSSDeclarations, SceneGraph } from '@kalka/scene-graph'
 
-/**
- * What written HTML's style sheets say of the page around it: its custom properties, which the
- * layers' own CSS reads, and what its `body` paints and lays out.
- */
+/** What written HTML's style sheets say of the page around it, such as what its `body` paints. */
 
 /** The text of the `<style>` elements of written HTML. */
 export function styleSheets(html: string): string {
   return [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((match) => match[1]).join('\n')
-}
-
-/** A rule for the custom properties, or nothing without any. */
-export function rootRule(variables: CSSDeclarations): string {
-  const body = Object.entries(variables)
-    .map(([name, value]) => `${name}: ${value}`)
-    .join('; ')
-  return body ? `:root { ${body} }` : ''
-}
-
-/** Declarations as the text of a double-quoted `style` attribute. */
-export function inlineCSS(declarations: CSSDeclarations): string {
-  return Object.entries(declarations)
-    .map(([name, value]) => `${name}:${value};`)
-    .join('')
-    .replaceAll('&', '&amp;')
-    .replaceAll('"', '&quot;')
-}
-
-/** The custom properties a layer's CSS can read: its own, then those of the layers around it. */
-export function variablesInScope(graph: SceneGraph, id: string): CSSDeclarations {
-  const node = graph.getNode(id)
-  if (!node) return {}
-  const own = Object.fromEntries(
-    Object.entries(node.style).filter(([property]) => property.startsWith('--'))
-  )
-  return node.parentId ? { ...variablesInScope(graph, node.parentId), ...own } : own
 }
 
 /**

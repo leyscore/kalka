@@ -4,7 +4,7 @@ import { expectDefined } from '#core-tests/helpers/assert'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
-import { findCSSClass, SceneGraph } from '@kalka/scene-graph'
+import { SceneGraph } from '@kalka/scene-graph'
 
 function setup() {
   const graph = new SceneGraph()
@@ -19,17 +19,6 @@ function tool(name: string) {
 }
 
 describe('page CSS of written HTML', () => {
-  it('write_html keeps the page variables on the layer written for the page', async () => {
-    const { graph, figma } = setup()
-    const result = (await tool('write_html').execute(figma, {
-      html: '<style>:root{--paper:#f7f3ec;--ink:#14110f}body{background:var(--paper);font-family:"Inter",serif}.btn{background:var(--ink);padding:8px}</style><a class="btn"><b>Go</b></a><p style="border-color:var(--ink)">Bread</p>'
-    })) as { layers: { id: string }[] }
-    const frame = expectDefined(graph.getNode(result.layers[0].id), 'page frame')
-    expect(frame.style).toMatchObject({ '--paper': '#f7f3ec', '--ink': '#14110f' })
-    const button = findCSSClass(graph, 'btn')
-    expect(button?.style.fills?.[0]?.color).toMatchObject({ r: 20 / 255, g: 17 / 255 })
-  })
-
   it('write_html reads the variables of the page a later section is written into', async () => {
     const { graph, figma } = setup()
     const write = async (args: Record<string, string>) => {
@@ -39,15 +28,11 @@ describe('page CSS of written HTML', () => {
     const first = await write({
       html: '<style>:root{--ink:#14110f}</style><main style="width:900px"><p>Top</p></main>'
     })
-    expect(first.style['--ink']).toBe('#14110f')
     const section = await write({
       parent_id: first.id,
-      html: '<style>:root{--ink:#14110f;--gap:12px}.dark{background:var(--ink);padding:8px}</style><section class="dark"><p>More</p></section>'
+      html: '<style>.dark{background:var(--ink);padding:8px}</style><section class="dark"><p>More</p></section>'
     })
     expect(section.fills[0]?.color).toMatchObject({ r: 20 / 255, g: 17 / 255 })
-    // What the page around it defines already is not written again.
-    expect(section.style['--ink']).toBeUndefined()
-    expect(section.style['--gap']).toBe('12px')
   })
 
   it('write_html paints the page background on the one element written onto a page', async () => {
