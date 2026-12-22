@@ -46,7 +46,9 @@ export function useCanvasInput(
   onActivate?: () => void,
   isEnabled: () => boolean = () => true,
   /** Keeps a measurement Alt-clicked on the canvas; true when it was pinned. */
-  onPinMeasurement?: (from: string, measurement: CommentMeasurement) => boolean
+  onPinMeasurement?: (from: string, measurement: CommentMeasurement) => boolean,
+  /** Whether this canvas draws its rulers now, so its edges start guides only when it does. */
+  rulersShown?: () => boolean
 ) {
   const cursorOverride = ref<string | null>(null)
   const spaceHeld = ref(false)
@@ -71,7 +73,8 @@ export function useCanvasInput(
     setDrag,
     setCursor: (cursor) => {
       cursorOverride.value = cursor
-    }
+    },
+    rulersShown
   })
   const linkPan = createPrototypeLinkPan(editor, canvasRef)
   const gestures = createGestures({ editor, guides, linkPan, spaceHeld })
