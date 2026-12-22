@@ -2,198 +2,56 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { getAbsolutePositionFull, getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import { computeAbsoluteBounds } from '@kalka/scene-graph/geometry'
 import Matrix from '@kalka/scene-graph/matrix'
-import type { Vector } from '@kalka/scene-graph/primitives'
+import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
-import { createFlipRotateActions } from '#core/editor/alignment/flip-rotate'
+import { createFlipRotateActions } from './alignment/flip-rotate'
 import {
-  canPositionNode as canPlaceNode,
+  canPositionNode,
   canTidyUp,
   smartSelectionOf,
   type SmartGrid
-} from '#core/editor/alignment/smart-selection'
-import { tidyPositions, type TidyItem } from '#core/editor/alignment/tidy'
-
+} from './alignment/smart-selection'
+import { tidyPositions, type TidyItem } from './alignment/tidy'
 import { collectNodePositions, pushPositionUndo } from './history/position'
 import type { EditorContext } from './types'
 
-function computeAlignTarget(
-  min: number,
-  max: number,
-  size: number,
-  align: 'min' | 'center' | 'max'
-): number {
-  if (align === 'min') return min
-  if (align === 'center') return (min + max) / 2 - size / 2
-  return max - size
+type Axis = 'horizontal' | 'vertical'
+type Alignment = 'min' | 'center' | 'max'
+
+/** Where a layer of `size` starts for each alignment between `from` and `to`. */
+const PLACE: Record<Alignment, (from: number, to: number, size: number) => number> = {
+  min: (from) => from,
+  center: (from, to, size) => (from + to) / 2 - size / 2,
+  max: (_from, to, size) => to - size
 }
 
-function alignSingleNode(
-  ctx: EditorContext,
-  node: SceneNode,
-  axis: 'horizontal' | 'vertical',
-  align: 'min' | 'center' | 'max'
-) {
-  const parent = node.parentId ? ctx.graph.getNode(node.parentId) : undefined
-  const pw = parent?.width ?? 0
-  const ph = parent?.height ?? 0
+/** The fields that place and measure a box along each axis. */
+const ALONG = {
+  horizontal: { start: 'x', size: 'width' },
+  vertical: { start: 'y', size: 'height' }
+} as const
 
-  if (axis === 'horizontal') {
-    ctx.graph.updateNode(node.id, { x: computeAlignTarget(0, pw, node.width, align) })
-  } else {
-    ctx.graph.updateNode(node.id, { y: computeAlignTarget(0, ph, node.height, align) })
-  }
-}
-
-function alignMultipleNodes(
-  ctx: EditorContext,
-  nodes: SceneNode[],
-  axis: 'horizontal' | 'vertical',
-  align: 'min' | 'center' | 'max'
-) {
-  const absPositions = new Map<string, Vector>()
-  for (const n of nodes) absPositions.set(n.id, ctx.graph.getAbsolutePosition(n.id))
-
-  const getPos = (id: string) => absPositions.get(id) ?? { x: 0, y: 0 }
-  const b = computeAbsoluteBounds(nodes, getPos)
-  const minX = b.x
-  const minY = b.y
-  const maxX = b.x + b.width
-  const maxY = b.y + b.height
-
-  for (const n of nodes) {
-    const abs = absPositions.get(n.id)
-    if (!abs) continue
-    const parentAbs = n.parentId ? ctx.graph.getAbsolutePosition(n.parentId) : { x: 0, y: 0 }
-
-    if (axis === 'horizontal') {
-      const target = computeAlignTarget(minX, maxX, n.width, align)
-      ctx.graph.updateNode(n.id, { x: target - parentAbs.x })
-    } else {
-      const target = computeAlignTarget(minY, maxY, n.height, align)
-      ctx.graph.updateNode(n.id, { y: target - parentAbs.y })
-    }
-  }
-}
-
-function canPositionNode(ctx: EditorContext, node: SceneNode): boolean {
-  return canPlaceNode(ctx.graph, node)
-}
-
-function parentLocalDelta(ctx: EditorContext, node: SceneNode, worldDelta: Vector): Vector | null {
-  const parent = node.parentId ? ctx.graph.getNode(node.parentId) : undefined
-  if (!parent) return worldDelta
-  const inverse = Matrix.invert(getWorldMatrix(parent, ctx.graph))
-  if (!inverse) return null
-  const origin = Matrix.mapPoint(inverse, { x: 0, y: 0 })
-  const target = Matrix.mapPoint(inverse, worldDelta)
-  return { x: target.x - origin.x, y: target.y - origin.y }
-}
-
-function distributeMultipleNodes(
-  ctx: EditorContext,
-  nodes: SceneNode[],
-  axis: 'horizontal' | 'vertical'
-) {
-  const bounds = new Map(nodes.map((node) => [node.id, getAbsolutePositionFull(node, ctx.graph)]))
-  const coordinate = axis === 'horizontal' ? 'boundX' : 'boundY'
-  const size = axis === 'horizontal' ? 'width' : 'height'
-  const sorted = [...nodes].sort((a, b) => {
-    const delta = (bounds.get(a.id)?.[coordinate] ?? 0) - (bounds.get(b.id)?.[coordinate] ?? 0)
-    return delta || a.id.localeCompare(b.id)
-  })
-  const first = sorted[0]
-  const last = sorted.at(-1)
-  if (!last) return
-
-  const start = bounds.get(first.id)?.[coordinate] ?? 0
-  const end = (bounds.get(last.id)?.[coordinate] ?? 0) + (bounds.get(last.id)?.[size] ?? 0)
-  const totalSize = sorted.reduce((sum, node) => sum + (bounds.get(node.id)?.[size] ?? 0), 0)
-  const gap = (end - start - totalSize) / (sorted.length - 1)
-  let cursor = start
-
-  for (const node of sorted) {
-    const nodeBounds = bounds.get(node.id)
-    if (!nodeBounds) continue
-    const distance = cursor - nodeBounds[coordinate]
-    const localDelta = parentLocalDelta(
-      ctx,
-      node,
-      axis === 'horizontal' ? { x: distance, y: 0 } : { x: 0, y: distance }
-    )
-    if (!localDelta) continue
-    ctx.graph.updateNode(node.id, { x: node.x + localDelta.x, y: node.y + localDelta.y })
-    cursor += nodeBounds[size] + gap
-  }
-}
+const ORIGIN: Vector = { x: 0, y: 0 }
 
 export function createAlignmentActions(ctx: EditorContext) {
-  function canDistributeNodes(nodeIds: string[]): boolean {
-    const nodes = nodeIds
-      .map((id) => ctx.graph.getNode(id))
-      .filter((node): node is SceneNode => node != null)
-    return nodes.length >= 3 && nodes.every((node) => canPositionNode(ctx, node))
+  function layersOf(ids: Iterable<string>): SceneNode[] {
+    return Array.from(ids, (id) => ctx.graph.getNode(id)).filter((node) => node !== undefined)
   }
 
-  function alignNodes(
-    nodeIds: string[],
-    axis: 'horizontal' | 'vertical',
-    align: 'min' | 'center' | 'max'
-  ) {
-    if (nodeIds.length === 0) return
+  /** The layers, when there are `count` or more and each can be placed freely. */
+  function placeable(ids: readonly string[], count: number): SceneNode[] | null {
+    const nodes = layersOf(ids)
+    const free = nodes.every((node) => canPositionNode(ctx.graph, node))
+    return free && nodes.length >= count ? nodes : null
+  }
 
-    const nodes = nodeIds
-      .map((id) => ctx.graph.getNode(id))
-      .filter((n): n is SceneNode => n != null)
-    if (nodes.length === 0) return
-
-    const originals = collectNodePositions(
-      ctx,
-      nodes.map((node) => node.id)
-    )
-
-    if (nodes.length === 1) {
-      alignSingleNode(ctx, nodes[0], axis, align)
-    } else {
-      alignMultipleNodes(ctx, nodes, axis, align)
-    }
-
-    const finals = collectNodePositions(ctx, originals.keys())
-    pushPositionUndo(ctx, 'Align', originals, finals)
-
+  /** Runs `move` on the layers as one undo step, then lays out what it moved. */
+  function rearrange(label: string, nodeIds: readonly string[], move: () => void) {
+    const before = collectNodePositions(ctx, nodeIds)
+    move()
+    pushPositionUndo(ctx, label, before, collectNodePositions(ctx, before.keys()))
     for (const id of nodeIds) ctx.runLayoutForNode(id)
     ctx.requestRender()
-  }
-
-  function distributeNodes(nodeIds: string[], axis: 'horizontal' | 'vertical') {
-    const nodes = nodeIds
-      .map((id) => ctx.graph.getNode(id))
-      .filter((node): node is SceneNode => node != null)
-    if (!canDistributeNodes(nodeIds)) return
-
-    const originals = collectNodePositions(
-      ctx,
-      nodes.map((node) => node.id)
-    )
-    distributeMultipleNodes(ctx, nodes, axis)
-    const finals = collectNodePositions(ctx, originals.keys())
-    pushPositionUndo(ctx, 'Distribute', originals, finals)
-
-    for (const id of nodeIds) ctx.runLayoutForNode(id)
-    ctx.requestRender()
-  }
-
-  function canTidyNodes(nodeIds: string[]): boolean {
-    const nodes = nodeIds
-      .map((id) => ctx.graph.getNode(id))
-      .filter((node): node is SceneNode => node != null)
-    return nodes.length >= 2 && nodes.every((node) => canPositionNode(ctx, node))
-  }
-
-  function positionableNodes(nodeIds: Iterable<string>): SceneNode[] | null {
-    const nodes = [...nodeIds]
-      .map((id) => ctx.graph.getNode(id))
-      .filter((node): node is SceneNode => node != null)
-    return nodes.length > 0 && nodes.every((node) => canPositionNode(ctx, node)) ? nodes : null
   }
 
   /** The layers' boxes on the page, as Tidy up and smart selection see them. */
@@ -204,35 +62,79 @@ export function createAlignmentActions(ctx: EditorContext) {
     })
   }
 
+  /** A move on the page as the node's parent sees it, turned and flipped with the parent. */
+  function moveInParent(node: SceneNode, move: Vector): Vector | null {
+    const parent = node.parentId ? ctx.graph.getNode(node.parentId) : undefined
+    if (!parent) return move
+    const toParent = Matrix.invert(getWorldMatrix(parent, ctx.graph))
+    if (!toParent) return null
+    const from = Matrix.mapPoint(toParent, ORIGIN)
+    const to = Matrix.mapPoint(toParent, move)
+    return { x: to.x - from.x, y: to.y - from.y }
+  }
+
   /** Moves each layer so its box's top left corner lands on its target on the page. */
   function moveBoxesTo(targets: ReadonlyMap<string, Vector>) {
     for (const [id, target] of targets) {
       const node = ctx.graph.getNode(id)
       if (!node) continue
-      const box = getAbsolutePositionFull(node, ctx.graph)
-      const delta = parentLocalDelta(ctx, node, {
-        x: target.x - box.boundX,
-        y: target.y - box.boundY
-      })
-      if (delta) ctx.graph.updateNode(node.id, { x: node.x + delta.x, y: node.y + delta.y })
+      const { boundX, boundY } = getAbsolutePositionFull(node, ctx.graph)
+      const move = moveInParent(node, { x: target.x - boundX, y: target.y - boundY })
+      if (move) ctx.graph.updateNode(id, { x: node.x + move.x, y: node.y + move.y })
     }
   }
 
+  /** Aligns layers with each other, or a single one with its parent. */
+  function alignNodes(nodeIds: string[], axis: Axis, align: Alignment) {
+    const nodes = layersOf(nodeIds)
+    if (nodes.length === 0) return
+    const { start, size } = ALONG[axis]
+    const places = new Map(nodes.map(({ id }) => [id, ctx.graph.getAbsolutePosition(id)]))
+    const originOf = ({ parentId }: SceneNode) =>
+      parentId ? ctx.graph.getAbsolutePosition(parentId) : ORIGIN
+    const [only, ...others] = nodes
+    const parent = only.parentId ? ctx.graph.getNode(only.parentId) : undefined
+    const alone = others.length === 0
+    const area: Rect = alone
+      ? { ...ORIGIN, width: parent?.width ?? 0, height: parent?.height ?? 0 }
+      : computeAbsoluteBounds(nodes, (id) => places.get(id) ?? ORIGIN)
+    const from = area[start]
+    rearrange('Align', nodeIds, () => {
+      for (const node of nodes) {
+        const place = PLACE[align](from, from + area[size], node[size])
+        const origin = alone ? ORIGIN : originOf(node)
+        ctx.graph.updateNode(node.id, { [start]: place - origin[start] })
+      }
+    })
+  }
+
+  const canDistributeNodes = (nodeIds: string[]) => placeable(nodeIds, 3) !== null
+
+  /** Spaces layers evenly between the first and the last along the axis, which stay in place. */
+  function distributeNodes(nodeIds: string[], axis: Axis) {
+    const nodes = placeable(nodeIds, 3)
+    if (!nodes) return
+    const { start, size } = ALONG[axis]
+    const boxes = boxesOf(nodes).sort((a, b) => a[start] - b[start] || a.id.localeCompare(b.id))
+    const [first] = boxes
+    const last = boxes[boxes.length - 1]
+    const filled = boxes.reduce((total, box) => total + box[size], 0)
+    const gap = (last[start] + last[size] - first[start] - filled) / (boxes.length - 1)
+    let next = first[start]
+    const targets = new Map<string, Vector>()
+    for (const box of boxes) {
+      targets.set(box.id, { x: box.x, y: box.y, [start]: next })
+      next += box[size] + gap
+    }
+    rearrange('Distribute', nodeIds, () => moveBoxesTo(targets))
+  }
+
+  const canTidyNodes = (nodeIds: string[]) => placeable(nodeIds, 2) !== null
+
   /** Figma's Tidy up: the layers in an evenly spaced grid of the rows and columns they form. */
   function tidyNodes(nodeIds: string[]) {
-    if (!canTidyNodes(nodeIds)) return
-    const nodes = positionableNodes(nodeIds)
-    if (!nodes) return
-    const originals = collectNodePositions(
-      ctx,
-      nodes.map((node) => node.id)
-    )
-    moveBoxesTo(tidyPositions(boxesOf(nodes)))
-    const finals = collectNodePositions(ctx, originals.keys())
-    pushPositionUndo(ctx, 'Tidy up', originals, finals)
-
-    for (const id of nodeIds) ctx.runLayoutForNode(id)
-    ctx.requestRender()
+    const nodes = placeable(nodeIds, 2)
+    if (nodes) rearrange('Tidy up', nodeIds, () => moveBoxesTo(tidyPositions(boxesOf(nodes))))
   }
 
   /**
@@ -261,15 +163,13 @@ export function createAlignmentActions(ctx: EditorContext) {
   /** Records the layers' moves since `originals`, their positions in their parents, as one step. */
   function commitArrangement(originals: ReadonlyMap<string, Vector>, label: string) {
     const before = new Map(originals)
-    const finals = collectNodePositions(ctx, before.keys())
-    const moved = [...finals].some(([id, position]) => {
-      const original = before.get(id)
-      return !original || original.x !== position.x || original.y !== position.y
+    const after = collectNodePositions(ctx, before.keys())
+    const moved = [...after].some(([id, { x, y }]) => {
+      const from = before.get(id)
+      return from?.x !== x || from.y !== y
     })
-    if (moved) pushPositionUndo(ctx, label, before, finals)
+    if (moved) pushPositionUndo(ctx, label, before, after)
   }
-
-  const { flipNodes, rotateNodes } = createFlipRotateActions(ctx)
 
   return {
     alignNodes,
@@ -279,8 +179,7 @@ export function createAlignmentActions(ctx: EditorContext) {
     canTidyUpSelection,
     commitArrangement,
     distributeNodes,
-    flipNodes,
-    rotateNodes,
+    ...createFlipRotateActions(ctx),
     smartSelection,
     tidyNodes
   }

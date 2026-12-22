@@ -121,4 +121,20 @@ describe('nudgeSelected', () => {
     expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(100)
     expect(getNodeOrThrow(editor.graph, rect.id).y).toBe(200)
   })
+
+  test('a layer selected during a run is undone with the rest of it', () => {
+    const { editor, rect } = setup()
+    const other = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 10, y: 20 })
+
+    editor.nudgeSelected(1, 0)
+    editor.select([other.id])
+    editor.nudgeSelected(0, 1)
+    editor.flushNudge()
+    expect(getNodeOrThrow(editor.graph, other.id).y).toBe(21)
+
+    editor.undo.undo()
+    expect(getNodeOrThrow(editor.graph, rect.id).x).toBe(100)
+    expect(getNodeOrThrow(editor.graph, other.id).y).toBe(20)
+    expect(editor.undo.canUndo).toBe(false)
+  })
 })
