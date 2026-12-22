@@ -2,10 +2,9 @@ import { groupBy, orderBy } from 'es-toolkit/array'
 import { meanBy, sumBy } from 'es-toolkit/math'
 import * as v from 'valibot'
 
-import type { SceneNode } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import type { Size } from '@kalka/scene-graph/primitives'
 
-import type { FigmaAPI } from '#core/figma-api'
 import { number } from '#core/tools/input'
 import { pageLayers } from '#core/tools/layers'
 import { defineTool, RUN } from '#core/tools/schema'
@@ -37,7 +36,7 @@ export function calcClusterConfidence([first, ...others]: Sized[]): number {
 const toTen = (length: number): number => Math.round(length / 10) * 10
 
 /** Layers built the same way read the same: their type, rounded size, and kinds of children. */
-function signatureOf({ graph }: FigmaAPI, layer: SceneNode): string {
+export function signatureOf(graph: SceneGraph, layer: SceneNode): string {
   const children = tally(graph.getChildren(layer.id).map((child) => child.type))
     .map(([type, count]) => `${type}:${count}`)
     .sort()
@@ -80,7 +79,7 @@ export const analyzeClusters = defineTool({
       ({ type, width, height }) =>
         type !== 'INSTANCE' && type !== 'CANVAS' && !(width < smallest || height < smallest)
     )
-    const clusters = Object.entries(groupBy(candidates, (layer) => signatureOf(figma, layer)))
+    const clusters = Object.entries(groupBy(candidates, (layer) => signatureOf(figma.graph, layer)))
       .filter(([, alike]) => alike.length >= least)
       .map(([signature, alike]) => describeCluster(signature, alike))
     return {

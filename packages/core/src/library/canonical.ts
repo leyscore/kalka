@@ -2,7 +2,7 @@ import { uniq } from 'es-toolkit/array'
 
 import { contentPluginData, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-import { assertLibraryAssetKey, isAssetRoot } from './keys'
+import { assertLibraryAssetKey, isAssetRoot, isValidLibraryAssetKey, stableKeyOf } from './keys'
 
 /**
  * The text library content is hashed as. Published revisions are named after these hashes, so
@@ -150,9 +150,9 @@ function fieldWriter(key: keyof SceneNode): FieldWriter {
   }
 }
 
-/** The key that names a component in every revision; throws when nothing stable names it. */
+/** The key that names a published component in every revision; throws when nothing stable names it. */
 export function stableAssetKey(node: SceneNode): string {
-  const key = node.componentKey ?? node.sourceLibraryKey ?? node.publishId ?? node.source.id
+  const key = stableKeyOf(node)
   if (!key) throw new Error(`Component ${node.name} has no stable library asset key`)
   assertLibraryAssetKey(key)
   return key
@@ -236,8 +236,9 @@ export class LayerWriter {
   readonly #references: Partial<Record<string, FieldWriter>> = {
     componentKey: (node) => {
       const component = this.#componentOf(node)
-      const key = component ? JSON.stringify(stableAssetKey(component)) : 'null'
-      return `"componentKey":${key}`
+      const key = component && stableKeyOf(component)
+      // A variant often has no key. Its text, which follows, still tells it from another.
+      return `"componentKey":${key && isValidLibraryAssetKey(key) ? JSON.stringify(key) : 'null'}`
     },
     componentDependency: (node) => {
       const component = this.#componentOf(node)

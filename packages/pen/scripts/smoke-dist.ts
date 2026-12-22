@@ -1,14 +1,17 @@
-export {}
+import { deepStrictEqual } from 'node:assert/strict'
 
-const mod = await import('../dist/index.js')
+import { parsePenFile } from '../dist/index.js'
 
-const graph = mod.parsePenFile(
+/** Reads a small document with the built package, colours and paths and components included. */
+const graph = parsePenFile(
   JSON.stringify({
-    version: '1',
-    children: [{ id: 'frame', type: 'frame', name: 'Frame', width: 100, height: 50 }]
+    version: '2.17',
+    children: [
+      { id: 'mark', type: 'path', geometry: 'M0 0L8 0L8 8Z', fill: '#ff0000', reusable: true },
+      { id: 'tile', type: 'frame', reusable: true, children: [{ id: 'dot', type: 'ellipse' }] },
+      { id: 'use', type: 'ref', ref: 'tile' }
+    ]
   })
 )
-
-if (graph.getPages()[0]?.childIds.length !== 1) {
-  throw new Error('Expected built Pen package to parse a document')
-}
+deepStrictEqual(graph.getPages()[0]?.childIds, ['mark', 'tile', 'use'])
+deepStrictEqual(graph.getNode('use')?.childIds.length, 1)
