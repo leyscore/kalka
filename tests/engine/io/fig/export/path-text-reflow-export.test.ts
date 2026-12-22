@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { parseFigBuffer } from '@kalka/fig'
 
 import { exportFigFile } from '#core/io/formats/fig/export'
-import { calibratePathTextLayout, getTextPathData, reflowPathTextGlyphs } from '#core/text/path'
+import { calibratePathTextLayout, reflowPathTextGlyphs } from '#core/text/path'
 
 import { expectDefined } from '#tests/helpers/assert'
 import { loadFigFixture, uint8ArrayToArrayBuffer } from '#tests/helpers/fig/fixtures'
@@ -24,7 +24,7 @@ describe('TEXT_PATH reflow export hygiene (optional local)', () => {
       [...graph.getAllNodes()].find((n) => n.name === 'ArnoCoenen.art'),
       'path text node'
     )
-    const data = expectDefined(getTextPathData(node), 'text path data')
+    const data = expectDefined(node.textPathData, 'text path data')
     const box = expectDefined(node.textPathBox, 'textPathBox')
     const origGlyphs = expectDefined(node.derivedTextGlyphs, 'imported glyphs')
     const layout = expectDefined(calibratePathTextLayout(origGlyphs, data, box), 'layout')

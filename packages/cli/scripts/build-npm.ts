@@ -53,9 +53,13 @@ if (!result.success) {
 }
 
 await mkdir(join(outdir, 'bin'), { recursive: true })
-await writeFile(join(outdir, 'bin', 'kalka.js'), "#!/usr/bin/env node\nimport '../dist/index.js'\n", {
-  mode: 0o755
-})
+await writeFile(
+  join(outdir, 'bin', 'kalka.js'),
+  "#!/usr/bin/env node\nimport '../dist/index.js'\n",
+  {
+    mode: 0o755
+  }
+)
 await writeFile(
   join(outdir, 'package.json'),
   `${JSON.stringify(

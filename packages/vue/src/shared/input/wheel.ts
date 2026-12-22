@@ -1,13 +1,7 @@
-import { useEventListener } from '@vueuse/core'
-import { onScopeDispose, type Ref } from 'vue'
+import { clamp } from 'es-toolkit/math'
 
-import type { Editor } from '@kalka/core/editor'
-import { emitNavigationTrace } from '@kalka/core/profiler'
-
-import { createRafScheduler } from '#vue/shared/input/raf-scheduler'
-
-const WHEEL_DELTA_LINE = 1
-const WHEEL_DELTA_PAGE = 2
+/** Pixels one unit of a wheel event's delta stands for: a pixel, a line, or a page. */
+const PIXELS_PER_UNIT: Partial<Record<number, number>> = { 0: 1, 1: 40, 2: 800 }
 
 /*
  * Wheel navigation follows Figma's, measured in Figma 126 with real trackpad recordings and its
@@ -41,15 +35,6 @@ const MAX_NOTCH_ZOOM = 40
  */
 export const PINCH_SCALE_EXPONENT = 100 * PINCH_ZOOM_PER_DELTA
 
-type WheelAccum = {
-  deltaX: number
-  deltaY: number
-  zoomScale: number
-  zoomCenterX: number
-  zoomCenterY: number
-  hasZoom: boolean
-}
-
 type WheelPanInput = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'shiftKey'>
 type WheelModifierInput = Pick<WheelEvent, 'ctrlKey' | 'metaKey'>
 
@@ -58,61 +43,68 @@ export type WheelInput = WheelPanInput &
   WheelModifierInput &
   Pick<WheelEvent, 'timeStamp'> & { wheelDeltaX?: number; wheelDeltaY?: number }
 
-export type WheelPanDelta = { dx: number; dy: number }
-export type WheelPlatform = 'mac' | 'windows' | 'other'
+/** How far something moves, in whichever pixels the caller works in. */
+export type PixelDelta = { dx: number; dy: number }
+type WheelPlatform = 'mac' | 'windows' | 'other'
 export type WheelStep = { kind: 'pan'; dx: number; dy: number } | { kind: 'zoom'; scale: number }
 
-export function currentWheelPlatform(): WheelPlatform {
-  if (typeof navigator === 'undefined') return 'other'
-  if (/Mac|iPhone|iPad|iPod/.test(navigator.platform)) return 'mac'
-  return /Win/.test(navigator.platform) ? 'windows' : 'other'
+function currentWheelPlatform(): WheelPlatform {
+  const platform = typeof navigator === 'undefined' ? '' : navigator.platform
+  if (/Mac|iPhone|iPad|iPod/.test(platform)) return 'mac'
+  return platform.includes('Win') ? 'windows' : 'other'
 }
 
-function normalizedWheelDelta(event: WheelPanInput): WheelPanDelta {
-  let { deltaX, deltaY } = event
-  if (event.deltaMode === WHEEL_DELTA_LINE) {
-    deltaX *= 40
-    deltaY *= 40
-  } else if (event.deltaMode === WHEEL_DELTA_PAGE) {
-    deltaX *= 800
-    deltaY *= 800
-  }
-  return { dx: deltaX, dy: deltaY }
+function inPixels({ deltaX, deltaY, deltaMode }: WheelPanInput): PixelDelta {
+  const unit = PIXELS_PER_UNIT[deltaMode] ?? 1
+  return { dx: deltaX * unit, dy: deltaY * unit }
 }
 
-export function isWheelZoom(event: WheelModifierInput): boolean {
-  return event.ctrlKey || event.metaKey
+export function isWheelZoom({ ctrlKey, metaKey }: WheelModifierInput): boolean {
+  return ctrlKey || metaKey
 }
 
-function shiftToHorizontal(delta: WheelPanDelta, shiftKey: boolean): WheelPanDelta {
-  if (!shiftKey || Math.abs(delta.dx) >= Math.abs(delta.dy)) return delta
-  return { dx: delta.dy, dy: 0 }
+/** Shift turns a wheel that only goes up and down sideways. */
+function sideways(delta: PixelDelta, shiftKey: boolean): PixelDelta {
+  const isVertical = Math.abs(delta.dy) > Math.abs(delta.dx)
+  return shiftKey && isVertical ? { dx: delta.dy, dy: 0 } : delta
 }
 
-export function wheelPanDelta(event: WheelPanInput): WheelPanDelta {
-  return shiftToHorizontal(normalizedWheelDelta(event), event.shiftKey)
+export function wheelPanDelta(event: WheelPanInput): PixelDelta {
+  return sideways(inPixels(event), event.shiftKey)
 }
 
-function capLength(delta: WheelPanDelta, max: number): WheelPanDelta {
-  const length = Math.hypot(delta.dx, delta.dy)
-  if (length <= max) return delta
-  return { dx: (delta.dx * max) / length, dy: (delta.dy * max) / length }
+/** The same movement `by` times as far, no farther than `max`. */
+function lengthen({ dx, dy }: PixelDelta, by: number, max: number): PixelDelta {
+  const far = Math.hypot(dx, dy) * by
+  const factor = far > max ? (by * max) / far : by
+  return { dx: dx * factor, dy: dy * factor }
 }
 
-/** Whole wheel notches in deltaY's direction, when this Windows event is a mouse wheel notch. */
-function windowsNotches(event: WheelInput): WheelPanDelta | null {
+/** The notches a Windows mouse wheel turned, or null for a touchpad's finer movement. */
+function windowsNotches(event: WheelInput): PixelDelta | null {
   if (!Number.isInteger(event.deltaX) || !Number.isInteger(event.deltaY)) return null
-  const notches =
-    event.wheelDeltaX !== undefined && event.wheelDeltaY !== undefined
-      ? { dx: -event.wheelDeltaX, dy: -event.wheelDeltaY }
-      : normalizedWheelDelta(event)
-  if (Math.abs(notches.dx) < MIN_WHEEL_NOTCH && Math.abs(notches.dy) < MIN_WHEEL_NOTCH) return null
-  return { dx: notches.dx / WHEEL_NOTCH, dy: notches.dy / WHEEL_NOTCH }
+  const { wheelDeltaX, wheelDeltaY } = event
+  const turned =
+    wheelDeltaX === undefined || wheelDeltaY === undefined
+      ? inPixels(event)
+      : { dx: -wheelDeltaX, dy: -wheelDeltaY }
+  if (Math.max(Math.abs(turned.dx), Math.abs(turned.dy)) < MIN_WHEEL_NOTCH) return null
+  return { dx: turned.dx / WHEEL_NOTCH, dy: turned.dy / WHEEL_NOTCH }
 }
 
-function zoomStep(delta: number, perDelta: number): WheelStep {
-  const exponent = Math.max(-MAX_ZOOM_STEP, Math.min(MAX_ZOOM_STEP, -delta * perDelta))
-  return { kind: 'zoom', scale: Math.exp(exponent) }
+/** How far each notch moves: farther while they follow each other fast in one direction. */
+function createNotchSteps() {
+  let last = { time: -Infinity, signX: 0, signY: 0, step: 0 }
+  return (time: number, { dx, dy }: PixelDelta): number => {
+    const signX = Math.sign(dx)
+    const signY = Math.sign(dy)
+    const isFast = time - last.time < NOTCH_ACCELERATION_WINDOW_MS
+    const goesOn = isFast && signX === last.signX && signY === last.signY
+    // The step stops growing at the largest movement, so a long fast spin cannot overflow it.
+    const step = goesOn ? Math.min(last.step * NOTCH_ACCELERATION, MAX_NOTCH_PAN) : NOTCH_STEP
+    last = { time, signX, signY, step }
+    return step
+  }
 }
 
 /**
@@ -120,140 +112,25 @@ function zoomStep(delta: number, perDelta: number): WheelStep {
  * accelerates, so each canvas uses its own.
  */
 export function createWheelSteps(platform: WheelPlatform = currentWheelPlatform()) {
-  let lastNotch = { time: Number.NEGATIVE_INFINITY, signX: 0, signY: 0, step: 0 }
+  const notchStep = createNotchSteps()
 
-  function notchStep(event: WheelInput, notches: WheelPanDelta, zoom: boolean): WheelPanDelta {
-    const time = event.timeStamp
-    const signX = Math.sign(notches.dx)
-    const signY = Math.sign(notches.dy)
-    const accelerates =
-      time - lastNotch.time < NOTCH_ACCELERATION_WINDOW_MS &&
-      signX === lastNotch.signX &&
-      signY === lastNotch.signY
-    // The step stops growing at the largest movement, so a long fast spin cannot overflow it.
-    const step = accelerates
-      ? Math.min(lastNotch.step * NOTCH_ACCELERATION, MAX_NOTCH_PAN)
-      : NOTCH_STEP
-    lastNotch = { time, signX, signY, step }
-    return capLength(
-      { dx: notches.dx * step, dy: notches.dy * step },
-      zoom ? MAX_NOTCH_ZOOM : MAX_NOTCH_PAN
-    )
-  }
-
-  return function wheelStep(event: WheelInput): WheelStep {
-    const zoom = isWheelZoom(event)
+  return (event: WheelInput): WheelStep => {
+    const zooms = isWheelZoom(event)
     const notches = platform === 'windows' ? windowsNotches(event) : null
-    const delta = notches ? notchStep(event, notches, zoom) : normalizedWheelDelta(event)
-
-    if (zoom) {
-      const perDelta = event.ctrlKey && !notches ? PINCH_ZOOM_PER_DELTA : WHEEL_ZOOM_PER_DELTA
-      return zoomStep(delta.dy, perDelta)
+    const delta = notches
+      ? lengthen(
+          notches,
+          notchStep(event.timeStamp, notches),
+          zooms ? MAX_NOTCH_ZOOM : MAX_NOTCH_PAN
+        )
+      : inPixels(event)
+    if (!zooms) {
+      const pan = lengthen(sideways(delta, event.shiftKey), PAN_SCALE, MAX_PAN_PER_EVENT)
+      return { kind: 'pan', ...pan }
     }
-
-    const pan = shiftToHorizontal(delta, event.shiftKey)
-    const { dx, dy } = capLength(
-      { dx: pan.dx * PAN_SCALE, dy: pan.dy * PAN_SCALE },
-      MAX_PAN_PER_EVENT
-    )
-    return { kind: 'pan', dx, dy }
+    // Ctrl without a wheel's notches is how Chromium reports a pinch.
+    const perDelta = event.ctrlKey && !notches ? PINCH_ZOOM_PER_DELTA : WHEEL_ZOOM_PER_DELTA
+    const exponent = clamp(-delta.dy * perDelta, -MAX_ZOOM_STEP, MAX_ZOOM_STEP)
+    return { kind: 'zoom', scale: Math.exp(exponent) }
   }
-}
-
-const NAVIGATION_SETTLE_DELAY_MS = 120
-
-export function setupWheelPanZoom(canvasRef: Ref<HTMLCanvasElement | null>, editor: Editor) {
-  const wheelAccum: WheelAccum = {
-    deltaX: 0,
-    deltaY: 0,
-    zoomScale: 1,
-    zoomCenterX: 0,
-    zoomCenterY: 0,
-    hasZoom: false
-  }
-
-  const wheelStep = createWheelSteps()
-  let settleTimer: ReturnType<typeof setTimeout> | null = null
-
-  function scheduleSettle() {
-    if (settleTimer !== null) clearTimeout(settleTimer)
-    editor.setNavigationPhase('settling')
-    settleTimer = setTimeout(() => {
-      settleTimer = null
-      editor.setNavigationPhase('idle')
-      editor.requestRepaint()
-    }, NAVIGATION_SETTLE_DELAY_MS)
-  }
-
-  function flushWheel() {
-    emitNavigationTrace('wheel:flush', {
-      deltaX: wheelAccum.deltaX,
-      deltaY: wheelAccum.deltaY,
-      zoomScale: wheelAccum.zoomScale,
-      zoom: wheelAccum.hasZoom
-    })
-    editor.setHoveredNode(null)
-    if (wheelAccum.hasZoom) {
-      editor.setZoomAroundPoint(
-        editor.state.zoom * wheelAccum.zoomScale,
-        wheelAccum.zoomCenterX,
-        wheelAccum.zoomCenterY
-      )
-    } else {
-      editor.pan(wheelAccum.deltaX, wheelAccum.deltaY)
-    }
-    wheelAccum.deltaX = 0
-    wheelAccum.deltaY = 0
-    wheelAccum.zoomScale = 1
-    wheelAccum.hasZoom = false
-    scheduleSettle()
-  }
-
-  const wheelScheduler = createRafScheduler(flushWheel)
-
-  function onWheel(event: WheelEvent) {
-    const canvas = canvasRef.value
-    if (!canvas) return
-
-    emitNavigationTrace('wheel:received', {
-      deltaX: event.deltaX,
-      deltaY: event.deltaY,
-      deltaMode: event.deltaMode,
-      ctrlKey: event.ctrlKey,
-      metaKey: event.metaKey,
-      shiftKey: event.shiftKey,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      trusted: event.isTrusted
-    })
-
-    const step = wheelStep(event)
-    editor.setNavigationPhase(step.kind, performance.now())
-
-    if (step.kind === 'zoom') {
-      const rect = canvas.getBoundingClientRect()
-      wheelAccum.zoomCenterX = event.clientX - rect.left
-      wheelAccum.zoomCenterY = event.clientY - rect.top
-      wheelAccum.zoomScale *= step.scale
-      wheelAccum.hasZoom = true
-    } else {
-      wheelAccum.deltaX -= step.dx
-      wheelAccum.deltaY -= step.dy
-    }
-    wheelScheduler.schedule()
-  }
-
-  useEventListener(
-    canvasRef,
-    'wheel',
-    (event) => {
-      event.preventDefault()
-      onWheel(event)
-    },
-    { passive: false }
-  )
-
-  onScopeDispose(() => {
-    if (settleTimer !== null) clearTimeout(settleTimer)
-  })
 }

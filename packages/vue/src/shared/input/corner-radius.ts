@@ -1,8 +1,8 @@
 import type { Editor } from '@kalka/core/editor'
-import { createSceneGeometry } from '@kalka/core/geometry'
 import type { SceneNode } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
+import { liveGeometry } from '#vue/shared/input/geometry'
 import type {
   CornerKey,
   CornerPosition,
@@ -114,7 +114,7 @@ function selectedRoundedNode(editor: Editor): SceneNode | null {
 }
 
 function localPoint(editor: Editor, node: SceneNode, cx: number, cy: number): Vector | null {
-  return createSceneGeometry(editor.graph, editor.state.rotationPreview).toLocal(node, {
+  return liveGeometry(editor).toLocal(node, {
     x: cx,
     y: cy
   })

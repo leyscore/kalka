@@ -1,32 +1,21 @@
-import { uniqBy } from 'es-toolkit'
-import type { RemoteFontSource, ResolveFontResult } from 'unifont'
+import { sortBy, uniqBy } from 'es-toolkit/array'
+import type { FontFaceData, RemoteFontSource } from 'unifont'
 
 import type { WebFontFaceAsset, WebFontFaceRequest } from '@kalka/dom-css/export'
-import {
-  DEFAULT_FONT_FAMILY,
-  FIGMA_INTER_VERSION,
-  weightToStyle,
-  type InterVersion
-} from '@kalka/scene-graph'
+import { DEFAULT_FONT_FAMILY, FIGMA_INTER_VERSION, type InterVersion } from '@kalka/scene-graph'
 
+import { weightToStyle } from '#core/text/font/style'
 import { fontManager } from '#core/text/fonts'
 import { inter3FontURL } from '#core/text/inter'
 import { unicodeRangeCovers } from '#core/text/unicode-range'
-import {
-  createProviderUnifont,
-  isRemoteFontSource,
-  type WebFontResolveOptions
-} from '#core/text/web-font/providers'
-import {
-  WEB_FONT_PROVIDER_IDS,
-  webFontSubsetsForText,
-  type WebFontFetch,
-  type WebFontProviderId
-} from '#core/text/web-fonts'
+
+import { webFontSubsetsForText } from './coverage'
+import type { WebFontFetch } from './provider-fetch'
+import { createProviderUnifont, isRemoteFontSource } from './providers'
+import { WEB_FONT_PROVIDER_IDS, type WebFontProviderId } from './settings'
 
 export interface ExportWebFontFaceAssetsOptions {
   fonts: WebFontFaceRequest[]
-  providers?: WebFontProviderId[]
   assetBasePath?: string
   fetcher?: WebFontFetch
   /**
@@ -41,47 +30,30 @@ export interface ExportWebFontFaceAssetsOptions {
   text?: string
 }
 
-export interface ExportWebFontFaceAssetsResult {
-  assets: WebFontFaceAsset[]
-}
-
-function fontAssetExtension(source: RemoteFontSource): string {
-  if (source.format === 'woff2') return 'woff2'
-  if (source.format === 'woff') return 'woff'
-  if (source.format === 'opentype' || source.format === 'otf') return 'otf'
-  return 'ttf'
-}
-
-function fontAssetFormat(source: RemoteFontSource): WebFontFaceAsset['format'] {
-  if (source.format === 'woff2') return 'woff2'
-  if (source.format === 'woff') return 'woff'
-  if (source.format === 'opentype' || source.format === 'otf') return 'opentype'
-  return 'truetype'
-}
-
-export function slugFontFamily(family: string): string {
-  let slug = ''
-  let previousDash = false
-  for (const char of family.toLowerCase()) {
-    const code = char.charCodeAt(0)
-    const isAlpha = code >= 97 && code <= 122
-    const isDigit = code >= 48 && code <= 57
-    if (isAlpha || isDigit) {
-      slug += char
-      previousDash = false
-      continue
-    }
-    if (slug.length > 0 && !previousDash) {
-      slug += '-'
-      previousDash = true
-    }
-  }
-  return slug.endsWith('-') ? slug.slice(0, -1) : slug
-}
+type FaceStyle = Required<Pick<WebFontFaceRequest, 'family' | 'weight' | 'style'>>
 
 interface RemoteFace {
   source: RemoteFontSource
-  face: ResolveFontResult['fonts'][number]
+  face: FontFaceData
+}
+
+const FORMATS: Partial<Record<string, [WebFontFaceAsset['format'], extension: string]>> = {
+  woff2: ['woff2', 'woff2'],
+  woff: ['woff', 'woff'],
+  opentype: ['opentype', 'otf'],
+  otf: ['opentype', 'otf']
+}
+
+/** A family's name as its exported files start with it. */
+export function slugFontFamily(family: string): string {
+  return family
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, '-')
+    .replaceAll(/^-|-$/g, '')
+}
+
+function filePath(folder: string, { family, weight, style }: FaceStyle, ending: string): string {
+  return `${folder}/${slugFontFamily(family)}-${weight}-${style}${ending}`
 }
 
 /**
@@ -92,119 +64,117 @@ export function remoteFacesForText<T extends { face: { unicodeRange?: string[] }
   faces: readonly T[],
   text: string
 ): T[] {
-  const codePoints = Array.from(text, (character) => character.codePointAt(0) ?? 0)
-  const drawn = faces.filter(({ face }) => {
-    const range = face.unicodeRange?.join(',')
-    return range && codePoints.some((codePoint) => unicodeRangeCovers(range, codePoint))
-  })
+  const codePoints = Array.from(new Set(text), (character) => character.codePointAt(0) ?? 0)
+  const drawn = faces.filter(({ face: { unicodeRange = [] } }) =>
+    unicodeRange.some((range) =>
+      codePoints.some((codePoint) => unicodeRangeCovers(range, codePoint))
+    )
+  )
   return drawn.length > 0 ? drawn : faces.slice(0, 1)
 }
 
-async function resolveRemoteFontSources(
-  family: string,
-  request: WebFontFaceRequest,
+const priorityOf = ({ face }: RemoteFace) => face.meta?.priority ?? 0
+
+/** The files a provider has for a face: those `text` needs, or the Latin one without a text. */
+async function findFaces(
   provider: WebFontProviderId,
+  { family, weight, style }: FaceStyle,
   text: string | undefined
 ): Promise<RemoteFace[]> {
   const unifont = await createProviderUnifont(provider)
-  const options = {
-    weights: [String(request.weight)],
-    styles: [request.style ?? 'normal'],
+  const { fonts } = await unifont.resolveFont(family, {
+    weights: [String(weight)],
+    styles: [style],
     formats: ['woff2', 'woff', 'ttf'],
     subsets: text === undefined ? ['latin'] : webFontSubsetsForText(text)
-  } satisfies WebFontResolveOptions
-  const result = await unifont.resolveFont(family, options)
-  const faces = result.fonts
-    .toSorted((a, b) => (a.meta?.priority ?? 0) - (b.meta?.priority ?? 0))
-    .flatMap((face): RemoteFace[] => {
-      const source = face.src.find(isRemoteFontSource)
-      return source ? [{ source, face }] : []
-    })
-  if (text === undefined) return faces.slice(0, 1)
-  const preferred = faces.at(0)?.face.meta?.priority ?? 0
-  return uniqBy(
-    remoteFacesForText(
-      faces.filter(({ face }) => (face.meta?.priority ?? 0) === preferred),
-      text
-    ),
-    ({ source }) => source.url
-  )
+  })
+  const faces = fonts.flatMap((face): RemoteFace[] => {
+    const source = face.src.find(isRemoteFontSource)
+    return source ? [{ source, face }] : []
+  })
+  const ranked = sortBy(faces, [priorityOf])
+  if (text === undefined || ranked.length === 0) return ranked.slice(0, 1)
+  const best = ranked.filter((face) => priorityOf(face) === priorityOf(ranked[0]))
+  return uniqBy(remoteFacesForText(best, text), ({ source }) => source.url)
 }
 
-/** Kalka's own Inter 3.19 file for a face, or null when the face is another. */
-async function bundledInter3Asset(
-  request: WebFontFaceRequest,
-  assetBasePath: string,
-  interVersion: InterVersion | undefined
-): Promise<WebFontFaceAsset | null> {
-  if (interVersion !== FIGMA_INTER_VERSION || request.family !== DEFAULT_FONT_FAMILY) return null
-  const style = request.style ?? 'normal'
-  const url = inter3FontURL(weightToStyle(request.weight, style === 'italic'))
+/** Downloads a face from one provider, as one file or, split by script, several. */
+async function providerAssets(
+  provider: WebFontProviderId,
+  wanted: FaceStyle,
+  folder: string,
+  { fetcher = fetch, text }: Pick<ExportWebFontFaceAssetsOptions, 'fetcher' | 'text'>
+): Promise<WebFontFaceAsset[]> {
+  const faces = await findFaces(provider, wanted, text)
+  const downloads = await Promise.all(
+    faces.map(async ({ source, face }) => {
+      const response = await fetcher(source.url, face.meta?.init)
+      if (!response.ok) return []
+      return [{ source, face, content: new Uint8Array(await response.arrayBuffer()) }]
+    })
+  )
+  return downloads.flat().map(({ source, face, content }, index) => {
+    const [format, extension] = FORMATS[source.format ?? ''] ?? ['truetype', 'ttf']
+    const part = index > 0 ? `-${index + 1}` : ''
+    return {
+      family: wanted.family,
+      weight: face.weight ?? wanted.weight,
+      style: face.style ?? wanted.style,
+      display: face.display,
+      stretch: face.stretch,
+      unicodeRange: face.unicodeRange,
+      format,
+      path: filePath(folder, wanted, `${part}.${extension}`),
+      content
+    }
+  })
+}
+
+/** Kalka's own Inter 3.19 file for a face, or null when it cannot be read. */
+async function inter3Asset(face: FaceStyle, folder: string): Promise<WebFontFaceAsset | null> {
+  const url = inter3FontURL(weightToStyle(face.weight, face.style === 'italic'))
   const data = await fontManager.fetchBundledFont(url).catch(() => null)
   if (!data) return null
   return {
-    family: request.family,
-    weight: request.weight,
-    style,
+    ...face,
     format: 'woff',
-    path: `${assetBasePath}/${slugFontFamily(request.family)}-${request.weight}-${style}.woff`,
+    path: filePath(folder, face, '.woff'),
     content: new Uint8Array(data)
   }
 }
 
+/** The files an export ships for the faces it names, each from the first provider to have it. */
 export async function exportWebFontFaceAssets({
   fonts,
-  providers = WEB_FONT_PROVIDER_IDS.slice(),
   assetBasePath = 'assets/fonts',
-  fetcher = fetch,
   interVersion,
-  text
-}: ExportWebFontFaceAssetsOptions): Promise<ExportWebFontFaceAssetsResult> {
+  ...download
+}: ExportWebFontFaceAssetsOptions): Promise<{ assets: WebFontFaceAsset[] }> {
+  const wanted = uniqBy(
+    fonts.map(({ family, weight, style = 'normal' }): FaceStyle => ({ family, weight, style })),
+    ({ family, weight, style }) => `${family}|${weight}|${style}`
+  )
   const assets: WebFontFaceAsset[] = []
-  const seen = new Set<string>()
+  for (const face of wanted) {
+    const isInter3 = interVersion === FIGMA_INTER_VERSION && face.family === DEFAULT_FONT_FAMILY
+    const bundled = isInter3 ? await inter3Asset(face, assetBasePath) : null
+    assets.push(...(bundled ? [bundled] : await downloadFace(face, assetBasePath, download)))
+  }
+  return { assets }
+}
 
-  for (const request of fonts) {
-    const family = request.family
-    const requestStyle = request.style ?? 'normal'
-    const key = `${family}|${request.weight}|${requestStyle}`
-    if (seen.has(key)) continue
-    seen.add(key)
-
-    const bundled = await bundledInter3Asset(request, assetBasePath, interVersion)
-    if (bundled) {
-      assets.push(bundled)
-      continue
-    }
-
-    for (const provider of providers) {
-      try {
-        const resolved = await resolveRemoteFontSources(family, request, provider, text)
-        const fetched: WebFontFaceAsset[] = []
-        for (const { source, face } of resolved) {
-          const response = await fetcher(source.url, face.meta?.init)
-          if (!response.ok) continue
-          // A family split by script ships a file for each one the text draws.
-          const part = fetched.length > 0 ? `-${fetched.length + 1}` : ''
-          fetched.push({
-            family,
-            weight: face.weight ?? request.weight,
-            style: face.style ?? requestStyle,
-            display: face.display,
-            stretch: face.stretch,
-            unicodeRange: face.unicodeRange,
-            format: fontAssetFormat(source),
-            path: `${assetBasePath}/${slugFontFamily(family)}-${request.weight}-${requestStyle}${part}.${fontAssetExtension(source)}`,
-            content: new Uint8Array(await response.arrayBuffer())
-          })
-        }
-        if (fetched.length === 0) continue
-        assets.push(...fetched)
-        break
-      } catch (error) {
-        console.warn(`Failed to export ${family} from ${provider} fonts`, error)
-      }
+async function downloadFace(
+  face: FaceStyle,
+  folder: string,
+  download: Pick<ExportWebFontFaceAssetsOptions, 'fetcher' | 'text'>
+): Promise<WebFontFaceAsset[]> {
+  for (const provider of WEB_FONT_PROVIDER_IDS) {
+    try {
+      const assets = await providerAssets(provider, face, folder, download)
+      if (assets.length > 0) return assets
+    } catch (error) {
+      console.warn(`Failed to export ${face.family} from ${provider} fonts`, error)
     }
   }
-
-  return { assets }
+  return []
 }

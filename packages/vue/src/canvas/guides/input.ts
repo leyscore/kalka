@@ -4,8 +4,10 @@ import { computeGuideRedline, hitTestGuides } from '@kalka/core/canvas'
 import { RULER_SIZE } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 
-import { isPastPointerDragThreshold } from '#vue/shared/input/drag-threshold'
+import { startsDrag } from '#vue/shared/input/press'
 import type { DragGuide, DragState } from '#vue/shared/input/types'
+
+type Axis = DragGuide['axis']
 
 interface GuideInputOptions {
   canvasRef: Ref<HTMLCanvasElement | null>
@@ -15,116 +17,88 @@ interface GuideInputOptions {
   setCursor: (cursor: string | null) => void
 }
 
-export function selectedTopLevelGuideFrameId(editor: Editor): string | null {
-  if (editor.state.selectedIds.size !== 1) return null
-  const id = [...editor.state.selectedIds][0]
-  const node = editor.graph.getNode(id)
-  return node?.type === 'FRAME' && node.parentId === editor.state.currentPageId ? node.id : null
+const GUIDE_CURSOR: Record<Axis, string> = { x: 'ew-resize', y: 'ns-resize' }
+
+/** The frame on the page that is selected alone, which a guide dragged with Alt measures. */
+export function selectedTopLevelGuideFrameId({ graph, state }: Editor): string | null {
+  const [id, other] = state.selectedIds
+  const node = id && !other ? graph.getNode(id) : undefined
+  return node?.type === 'FRAME' && node.parentId === state.currentPageId ? node.id : null
 }
 
-export function createGuideInput({
-  canvasRef,
-  editor,
-  canvasToLocal,
-  setDrag,
-  setCursor
-}: GuideInputOptions) {
-  function viewport() {
-    const canvas = canvasRef.value
-    return {
-      panX: editor.state.panX,
-      panY: editor.state.panY,
-      zoom: editor.state.zoom,
-      width: canvas?.clientWidth ?? 0,
-      height: canvas?.clientHeight ?? 0
-    }
+/** The guides a press on a ruler starts, by its axis; the corner where rulers meet has none. */
+function rulerAxis(sx: number, sy: number): Axis | null {
+  const isOnLeft = sx < RULER_SIZE
+  const isOnTop = sy < RULER_SIZE
+  if (isOnLeft === isOnTop) return null
+  return isOnTop ? 'y' : 'x'
+}
+
+/** Ruler guides on the canvas: pulled out of a ruler, moved, copied with Alt, or thrown back. */
+export function createGuideInput(options: GuideInputOptions) {
+  const { canvasRef, editor, canvasToLocal, setDrag, setCursor } = options
+
+  function guideAt(sx: number, sy: number) {
+    const { panX, panY, zoom, currentPageId } = editor.state
+    const { clientWidth: width = 0, clientHeight: height = 0 } = canvasRef.value ?? {}
+    const viewport = { panX, panY, zoom, width, height }
+    return hitTestGuides(editor.graph, currentPageId, viewport, sx, sy)
   }
 
-  function hitTest(sx: number, sy: number) {
-    return hitTestGuides(editor.graph, editor.state.currentPageId, viewport(), sx, sy)
-  }
-
+  /** The frame or component under a point, which a guide dropped there belongs to, or the page. */
   function ownerAt(cx: number, cy: number): string {
-    let node = editor.graph.hitTestDeep(cx, cy, editor.state.currentPageId)
-    while (node) {
-      if (node.type === 'FRAME' || node.type === 'COMPONENT') return node.id
-      node = node.parentId ? (editor.graph.getNode(node.parentId) ?? null) : null
-    }
-    return editor.state.currentPageId
+    const { graph, state } = editor
+    let node = graph.hitTestDeep(cx, cy, state.currentPageId) ?? undefined
+    while (node && node.type !== 'FRAME' && node.type !== 'COMPONENT')
+      node = graph.getNode(node.parentId ?? '')
+    return node?.id ?? state.currentPageId
   }
 
-  function positionFor(ownerId: string, axis: DragGuide['axis'], cx: number, cy: number) {
+  /** Where a point falls along the axis of a guide, in its owner's own axes. */
+  function positionIn(ownerId: string, axis: Axis, cx: number, cy: number): number {
     const owner = editor.graph.getNode(ownerId)
-    const local = owner && owner.type !== 'CANVAS' ? canvasToLocal(cx, cy, owner.id) : null
-    return axis === 'x' ? (local?.lx ?? cx) : (local?.ly ?? cy)
+    if (!owner || owner.type === 'CANVAS') return axis === 'x' ? cx : cy
+    const { lx, ly } = canvasToLocal(cx, cy, ownerId)
+    return axis === 'x' ? lx : ly
   }
 
-  function cursor(axis: DragGuide['axis']) {
-    return axis === 'x' ? 'ew-resize' : 'ns-resize'
-  }
-
-  function rulerAxis(sx: number, sy: number): DragGuide['axis'] | null {
-    if (sx < RULER_SIZE && sy < RULER_SIZE) return null
-    if (sy < RULER_SIZE) return 'y'
-    if (sx < RULER_SIZE) return 'x'
-    return null
+  function pickUp(
+    guide: Pick<DragGuide, 'axis' | 'ownerId' | 'position' | 'source' | 'duplicate'>,
+    x: number,
+    y: number
+  ) {
+    setDrag({ type: 'guide', ...guide, pressed: { x, y }, pointer: { x, y }, moved: false })
   }
 
   function updateHover(sx: number, sy: number): string | null {
     const axis = rulerAxis(sx, sy)
-    if (axis) {
-      editor.setHoveredGuide(null)
-      return cursor(axis)
-    }
-    const hit = hitTest(sx, sy)
-    editor.setHoveredGuide(hit ? { ownerId: hit.ownerId, guideId: hit.guideId } : null)
-    return hit ? cursor(hit.axis) : null
+    const hit = axis ? null : guideAt(sx, sy)
+    editor.setHoveredGuide(hit && { ownerId: hit.ownerId, guideId: hit.guideId })
+    const pointed = axis ?? hit?.axis
+    return pointed ? GUIDE_CURSOR[pointed] : null
   }
 
   function tryStartExisting(sx: number, sy: number, duplicate = false): boolean {
-    if (rulerAxis(sx, sy)) return false
-    const hit = hitTest(sx, sy)
+    const hit = rulerAxis(sx, sy) ? null : guideAt(sx, sy)
     if (!hit) return false
-    editor.setSelectedGuide({ ownerId: hit.ownerId, guideId: hit.guideId })
+    const { axis, ownerId, guideId, position } = hit
+    editor.setSelectedGuide({ ownerId, guideId })
     editor.setHoveredGuide(null)
-    setCursor(cursor(hit.axis))
-    setDrag({
-      type: 'guide',
-      axis: hit.axis,
-      ownerId: hit.ownerId,
-      position: hit.position,
-      startScreenX: sx,
-      startScreenY: sy,
-      currentScreenX: sx,
-      currentScreenY: sy,
-      dragStarted: false,
-      guideId: hit.guideId,
-      originalOwnerId: hit.ownerId,
-      originalPosition: hit.position,
-      duplicate
-    })
+    setCursor(GUIDE_CURSOR[axis])
+    pickUp({ axis, ownerId, position, source: { ownerId, guideId }, duplicate }, sx, sy)
     return true
   }
 
   function tryStartFromRuler(sx: number, sy: number, cx: number, cy: number): boolean {
-    if (!('showRulers' in editor.state) || editor.state.showRulers !== true) return false
-    const axis = rulerAxis(sx, sy)
+    const axis = 'showRulers' in editor.state && editor.state.showRulers ? rulerAxis(sx, sy) : null
     if (!axis) return false
     const ownerId = ownerAt(cx, cy)
-    setDrag({
-      type: 'guide',
-      axis,
-      ownerId,
-      position: positionFor(ownerId, axis, cx, cy),
-      startScreenX: sx,
-      startScreenY: sy,
-      currentScreenX: sx,
-      currentScreenY: sy,
-      dragStarted: false
-    })
+    const position = positionIn(ownerId, axis, cx, cy)
+    pickUp({ axis, ownerId, position, source: null, duplicate: false }, sx, sy)
     return true
   }
 
+  /** Moves the guide under the pointer; `redlines` keeps it on a frame and measures it there. */
   function handleMove(
     drag: DragGuide,
     sx: number,
@@ -132,80 +106,75 @@ export function createGuideInput({
     cx: number,
     cy: number,
     redlines?: { frameId: string; deep: boolean }
-  ): void {
-    drag.currentScreenX = sx
-    drag.currentScreenY = sy
-    if (
-      !drag.dragStarted &&
-      !isPastPointerDragThreshold(drag.startScreenX, drag.startScreenY, sx, sy)
-    )
-      return
-    drag.dragStarted = true
-    setCursor(cursor(drag.axis))
+  ) {
+    const { axis, pressed } = drag
+    drag.pointer = { x: sx, y: sy }
+    drag.moved ||= startsDrag(sx - pressed.x, sy - pressed.y)
+    if (!drag.moved) return
+
+    setCursor(GUIDE_CURSOR[axis])
     drag.ownerId = redlines?.frameId ?? ownerAt(cx, cy)
-    drag.position = positionFor(drag.ownerId, drag.axis, cx, cy)
+    drag.position = positionIn(drag.ownerId, axis, cx, cy)
+    const { ownerId, position, source, duplicate } = drag
     editor.setGuidePreview({
-      ownerId: drag.ownerId,
-      axis: drag.axis,
-      position: drag.position,
-      source:
-        !drag.duplicate && drag.guideId && drag.originalOwnerId
-          ? { ownerId: drag.originalOwnerId, guideId: drag.guideId }
-          : undefined
+      ownerId,
+      axis,
+      position,
+      source: duplicate ? undefined : (source ?? undefined)
     })
+    const { graph, state } = editor
     editor.setGuideRedline(
       redlines
-        ? computeGuideRedline(
-            editor.graph,
-            editor.state.currentPageId,
-            redlines.frameId,
-            drag.axis,
-            drag.position,
-            redlines.deep
-          )
+        ? computeGuideRedline(graph, state.currentPageId, ownerId, axis, position, redlines.deep)
         : null
     )
   }
 
-  function finish(drag: DragGuide): void {
-    if (drag.dragStarted) {
-      if (drag.currentScreenX < RULER_SIZE || drag.currentScreenY < RULER_SIZE) {
-        if (!drag.duplicate && drag.guideId && drag.originalOwnerId) {
-          editor.removeGuide(drag.originalOwnerId, drag.guideId)
-          editor.setSelectedGuide(null)
-        }
-      } else if (drag.duplicate && drag.guideId && drag.originalOwnerId) {
-        const source = editor.graph
-          .getNode(drag.originalOwnerId)
-          ?.guides.find((guide) => guide.id === drag.guideId)
-        if (source) {
-          const guideId = editor.addGuide(drag.ownerId, drag.axis, drag.position)
-          if (guideId) editor.setSelectedGuide({ ownerId: drag.ownerId, guideId })
-        }
-      } else if (drag.guideId && drag.originalOwnerId) {
-        if (drag.ownerId === drag.originalOwnerId)
-          editor.moveGuide(drag.ownerId, drag.guideId, drag.position)
-        else editor.transferGuide(drag.originalOwnerId, drag.ownerId, drag.guideId, drag.position)
-        editor.setSelectedGuide({ ownerId: drag.ownerId, guideId: drag.guideId })
-      } else {
-        const guideId = editor.addGuide(drag.ownerId, drag.axis, drag.position)
-        if (guideId) editor.setSelectedGuide({ ownerId: drag.ownerId, guideId })
-      }
+  /** Adds a guide where the drag ended, and selects it; a copy needs its source still there. */
+  function place({ axis, ownerId, position, source }: DragGuide) {
+    const guides = source && editor.graph.getNode(source.ownerId)?.guides
+    if (source && !guides?.some(({ id }) => id === source.guideId)) return
+    const guideId = editor.addGuide(ownerId, axis, position)
+    if (guideId) editor.setSelectedGuide({ ownerId, guideId })
+  }
+
+  /** Puts the pressed guide where the drag ended, in another frame if it ended over one. */
+  function relocate({ ownerId, position }: DragGuide, source: NonNullable<DragGuide['source']>) {
+    const { guideId } = source
+    if (ownerId === source.ownerId) editor.moveGuide(ownerId, guideId, position)
+    else editor.transferGuide(source.ownerId, ownerId, guideId, position)
+    editor.setSelectedGuide({ ownerId, guideId })
+  }
+
+  /** A guide let go on a ruler is thrown away, except the one a copy was taken from. */
+  function discard({ source, duplicate }: DragGuide) {
+    if (!source || duplicate) return
+    editor.removeGuide(source.ownerId, source.guideId)
+    editor.setSelectedGuide(null)
+  }
+
+  function finish(drag: DragGuide) {
+    const { moved, pointer, source, duplicate } = drag
+    if (moved) {
+      if (Math.min(pointer.x, pointer.y) < RULER_SIZE) discard(drag)
+      else if (source && !duplicate) relocate(drag, source)
+      else place(drag)
     }
     clearHoverAndPreview()
   }
 
+  /** Delete takes away the selected guide, unless it is typed in a text. */
   function deleteSelected(event: KeyboardEvent): boolean {
     if (event.code !== 'Delete' && event.code !== 'Backspace') return false
-    const selected = editor.state.guides.selected
-    if (!selected || editor.state.editingTextId) return false
-    if (!editor.removeGuide(selected.ownerId, selected.guideId)) return false
+    const { guides, editingTextId } = editor.state
+    if (!guides.selected || editingTextId) return false
+    if (!editor.removeGuide(guides.selected.ownerId, guides.selected.guideId)) return false
     editor.setSelectedGuide(null)
     event.preventDefault()
     return true
   }
 
-  function clearHoverAndPreview(): void {
+  function clearHoverAndPreview() {
     editor.setGuidePreview(null)
     editor.setGuideRedline(null)
     editor.setHoveredGuide(null)
