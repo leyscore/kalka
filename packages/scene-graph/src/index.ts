@@ -264,6 +264,12 @@ export class SceneGraph {
   positionPreviewVersion = 0
   instanceIndex = new Map<string, Set<string>>()
 
+  /**
+   * The layers a breakpoint copy follows, with some none follows any more; undefined until asked
+   * for, and after layers came or were replaced without the graph hearing of each.
+   */
+  private responsiveSources: Set<string> | undefined
+
   constructor(private readonly idGenerator: () => string = generateId) {
     Object.defineProperty(this, 'layerIndex', { value: new LayerIndex(this) })
     const root = createDefaultNode(this.idGenerator, 'FRAME', {
@@ -380,6 +386,7 @@ export class SceneGraph {
    */
   setNodeRaw(node: SceneNode): void {
     lockNode(node, this.nodes.size)
+    this.noteResponsiveSource(node)
     this.nodes.set(node.id, node)
     this.layerIndex.reset()
   }
@@ -397,6 +404,7 @@ export class SceneGraph {
     const node = this.nodes.get(id)
     if (!node) return
     this.keepNodeObject(id)
+    this.noteResponsiveSource(changes)
     writingNodes(() => {
       Object.assign(node, changes)
       for (const key of absent) Reflect.deleteProperty(node, key)
@@ -430,6 +438,7 @@ export class SceneGraph {
     this.nodes = (this.packsIdleNodes && PackedNodeMap.create(nodes)) || nodes
     this.absPosCache.clear()
     this.layerIndex.reset()
+    this.responsiveSources = undefined
   }
   /**
    * From now on keeps the layers no one edits in the engine's memory, about a third of what
@@ -462,6 +471,7 @@ export class SceneGraph {
     if (!(this.nodes instanceof PackedNodeMap)) throw new Error('The graph does not pack its nodes')
     this.nodes.load(layers)
     this.layerIndex.reset()
+    this.responsiveSources = undefined
     const { ids, parentIds } = layers
     for (const observer of this.changeObservers) {
       if (observer.loaded) observer.loaded(ids)
@@ -759,8 +769,22 @@ export class SceneGraph {
     const { id, type, componentId } = { ...node, ...changes }
     this.indexInstance({ id, type, componentId })
   }
+  /**
+   * Whether a breakpoint copy may follow this layer. Asked at every edit, and nearly always no,
+   * so it is answered without looking at the layer's page.
+   */
+  mayHaveResponsiveCopies(id: string): boolean {
+    this.responsiveSources ??= new Set(
+      this.nodesSetting('responsiveSource').flatMap((node) => node.responsiveSource ?? [])
+    )
+    return this.responsiveSources.has(id)
+  }
+  private noteResponsiveSource({ responsiveSource }: Partial<SceneNode>): void {
+    if (responsiveSource) this.responsiveSources?.add(responsiveSource)
+  }
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
+    this.noteResponsiveSource(node)
     lockNode(node, this.nodes.size)
     this.nodes.set(node.id, node)
     this.layerIndex.moved(node.id)
@@ -928,6 +952,7 @@ export class SceneGraph {
     if (node) {
       this.keepNodeObject(id)
       changes = fontRelativeChanges(node, changes)
+      this.noteResponsiveSource(changes)
     }
     const appliedChanges = updateNodePreview(this, id, changes, (node, applied) => {
       for (const observe of this.previewObservers) observe(node, applied)
@@ -990,6 +1015,7 @@ export class SceneGraph {
     if (affectsLayout) this.absPosCache.clear()
     this.placementChanged(node, Object.keys(changes))
     if ('componentId' in changes || 'type' in changes) this.reindexInstance(node, changes)
+    this.noteResponsiveSource(changes)
     const keys = Object.keys(changes)
     writingNodes(() => {
       if (node.type === 'TEXT') invalidateTextCaches(node, changes)
