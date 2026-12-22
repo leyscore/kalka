@@ -50,6 +50,8 @@ export interface ToolCall {
   args: UnknownRecord
   /** The agent that calls; null for the CLI and other callers that show no agent. */
   session: AgentSession | null
+  /** The layers were drawn as the agent wrote them, so they show at once, with no reveal. */
+  drawn?: boolean
 }
 
 /** What a call returned, and what shows of it on the canvas. */
@@ -116,7 +118,7 @@ async function runAtomic(call: ToolCall, def: ToolDef, figma: FigmaAPI): Promise
 
 /** A tool that builds, moves or removes layers: what it changes is recorded as one undo step. */
 async function runRecorded(call: ToolCall, def: ToolDef, figma: FigmaAPI): Promise<ToolOutcome> {
-  const { args, session } = call
+  const { args, session, drawn } = call
   const { store } = call.target
   const pageId = writtenPage(store, args, figma.currentPageId)
   const run = () => runAgentMutation(store, pageId, () => def.execute(figma, args))
@@ -127,13 +129,13 @@ async function runRecorded(call: ToolCall, def: ToolDef, figma: FigmaAPI): Promi
   // An agent's change keeps the page as it was, so it can be put back from its list.
   if (session) noteAgentEdit(store, sessionAgentName(store, session), pageId)
   // An agent's new layers stay hidden until the edit's reveal plays them in.
-  const hold = session ? holdAgentCreations(store) : null
+  const hold = session && !drawn ? holdAgentCreations(store) : null
   try {
     const label = automationUndoLabel(def.name)
     outcome.result = await executeWithDocumentUndo(store, pageId, label, run, (change) => {
       const worked = workedLayers(store.graph, change, targetNodeIds(store, args))
       outcome.activity = { read: [], written: writtenLayers(change), worked }
-      outcome.edit = agentEditFromChange(change)
+      if (!drawn) outcome.edit = agentEditFromChange(change)
     })
     return outcome
   } catch (error) {

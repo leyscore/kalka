@@ -1,56 +1,49 @@
 import { prepareForClose } from '@/app/tabs'
-import { IS_TAURI } from '@/constants'
+import { isTauri } from '@/app/tauri/env'
 
-/** Shared approval so the window close handler and the Quit item cannot prompt twice. */
-export function createExitApproval(confirmDocuments: () => Promise<boolean>) {
-  let approved = false
-  let confirmation: Promise<boolean> | null = null
+/**
+ * Whether the app may go, asked of the open documents at most once: closing the window and Quit
+ * can come together, and must not ask twice. A refusal or a failure is forgotten, so the next
+ * request asks again.
+ */
+export function createExitApproval(ask: () => Promise<boolean>) {
+  let given = false
+  let asking: Promise<boolean> | null = null
 
   return {
-    isApproved: () => approved,
-    /** Another window kept its documents open, so the app stays: ask again on the next close. */
-    reset: () => {
-      approved = false
+    isApproved: () => given,
+    /** Takes the approval back, as when another window keeps its documents and the app stays. */
+    reset: (): void => {
+      given = false
     },
-    confirm: async (): Promise<boolean> => {
-      if (approved) return true
-      confirmation ??= confirmDocuments()
-        .then((agreed) => {
-          if (agreed) approved = true
-          return agreed
-        })
-        .finally(() => {
-          confirmation = null
-        })
-      return confirmation
+    async confirm(): Promise<boolean> {
+      if (given) return true
+      asking ??= ask()
+      try {
+        given = await asking
+        return given
+      } finally {
+        asking = null
+      }
     }
   }
 }
 
-const approval = createExitApproval(prepareForClose)
+/** The app's own approval: every open document agreed to close. */
+export const exitApproval = createExitApproval(prepareForClose)
 
-/** True once every open document agreed to close, so later requests skip the prompt. */
-export function isExitApproved(): boolean {
-  return approval.isApproved()
-}
-
-export function confirmAppExit(): Promise<boolean> {
-  return approval.confirm()
-}
-
-/** A quit this window agreed to stopped at another window (`electron/src/handlers/editors.ts`). */
-export function resetAppExitApproval(): void {
-  approval.reset()
-}
-
-/** Shared by the native Quit item and the platform exit request. */
+/** Quits when the open documents agree, for the menu's Quit and for one the system asks for. */
 export async function requestAppExit(): Promise<void> {
-  const bridge = IS_TAURI ? await import('@/app/platform/tauri/bridge') : null
-  // A Quit from the main process waits for this before falling back to a native box.
-  if (bridge) void bridge.call('window.acknowledgeClose')
-  if (!(await confirmAppExit())) {
+  const tell = async (word: 'window.acknowledgeClose' | 'window.cancelQuit') => {
+    if (!isTauri()) return
+    const { call } = await import('@/app/platform/tauri/bridge')
+    void call(word)
+  }
+  // The main process shows a question of its own unless it hears the page is asking.
+  await tell('window.acknowledgeClose')
+  if (!(await exitApproval.confirm())) {
     // The other windows are not asked once this one keeps its documents.
-    if (bridge) void bridge.call('window.cancelQuit')
+    await tell('window.cancelQuit')
     return
   }
   const { exit } = await import('@tauri-apps/plugin-process')

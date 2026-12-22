@@ -4,7 +4,7 @@ import { firstPageId } from '#core-tests/helpers/scene'
 
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-import { collectGraphFontKeys, collectGraphFontRequirements } from '#core/text/requirements'
+import { collectGraphFontRequirements } from '#core/text/requirements'
 
 const lato = { fontFamily: 'Lato', fontWeight: 400 }
 
@@ -25,7 +25,7 @@ describe('the faces the text under some layers names', () => {
     text({ fontWeight: 600, italic: true }, inner.id)
     text({ fontFamily: 'Poppins', fontWeight: 700 })
     graph.createNode('RECTANGLE', inner.id)
-    expect(collectGraphFontKeys(graph, [parent.id, 'gone']).toSorted()).toEqual([
+    expect(collectGraphFontRequirements(graph, [parent.id, 'gone']).faces.toSorted()).toEqual([
       ['Lato', 'Regular'],
       ['Lato', 'SemiBold Italic'],
       ['Poppins', 'Bold']
@@ -42,7 +42,7 @@ describe('the faces the text under some layers names', () => {
         { start: 2, length: 1, style: { fontWeight: 700 } }
       ]
     })
-    expect(collectGraphFontKeys(graph, [id])).toEqual([
+    expect(collectGraphFontRequirements(graph, [id]).faces).toEqual([
       ['Lato', 'Light'],
       ['Montserrat', 'Light'],
       ['Lato', 'Bold']
