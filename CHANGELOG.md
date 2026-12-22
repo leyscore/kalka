@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Automatic agents: hand over what comes back, such as reading over, translating or making other sizes. Give an agent a name, which gives it its face, say when it works (when a frame is marked ready, on request or every morning), what it does, and whether it may draw or only look. Make one from Home or from the bottom of the conversations, where a play button starts it on the open document; each works beside the main chat in its own conversation.
+
 ### Changed
 
+- The chat's conversations open as a list over the panel, each with a face, its title and when it last changed, instead of a small menu. Several agents at work show one under the other, each with its creature, what it is doing and whether it waits on you.
 - Settings are sorted one page per subject (Appearance, Editing, Shortcuts, Models, Agent, MCP, Skills, Usage, Shared storage, Images, Updates and Diagnostics), each saying what it is for, with a sidebar that folds, a path at the top and arrows between the pages you opened. Kalka's skills and your own moved there from the Project panel, which keeps those of the project's folder.
 - Calmer neutral greys in the dark theme and a warm white in the light one, across the editor, Home and Settings.
 - The full-screen canvas keeps only what you use: each agent is a small face at the bottom left whose conversation opens above it, Ask AI takes the place of the tools while you write, properties come with a selection, a small bar under a selected screen asks the agent, makes 3 versions or comments, rulers stay out of the way, and one button at the top leaves it.
@@ -12,6 +17,8 @@
 
 ### Fixed
 
+- Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
+- Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
 - An instance follows its component again once detaching it is undone.
 - Closing a large file soon after opening it frees its memory at once instead of minutes later.
@@ -44,6 +51,7 @@
 - SVG exports keep all of a text styled in places: the characters outside its styled parts are no longer lost, and no space appears where two styles meet.
 - Agents keep their MCP server when two Kalka apps are open and the one that started it is closed: the other starts its own within a few seconds, instead of showing Stopped until it is restarted.
 - Importing design tokens reads Tokens Studio themes kept in their own `$themes.json`, with the token sets in files beside it.
+- A document whose component was deleted saves as a `.fig` file again, and its instances keep their layers when the file is opened.
 - In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
 - Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
 - Opening a vector's points no longer removes the colors given to parts of its shape.

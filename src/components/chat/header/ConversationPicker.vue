@@ -1,19 +1,13 @@
 <script setup lang="ts">
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 
 import { useAIMessages } from '@kalka/vue'
 
 import { slotClasses } from '@/components/ui/styles'
 import { chatHeaderField, conversationPickerTheme } from '@/theme/chat/history'
 
-export interface ConversationRow {
-  id: string
-  title: string
-  documentName: string
-  /** It belongs to the open document. */
-  available: boolean
-}
+import { useConversationSearch, type ConversationRow } from './search'
 
 /** The conversation's name, opening the list of the others with a search. */
 const {
@@ -33,20 +27,7 @@ const emit = defineEmits<{ select: [id: string] }>()
 const t = useAIMessages()
 const classes = slotClasses(conversationPickerTheme())
 const open = ref(false)
-const search = ref('')
-/** Lists the conversations of every document, each with the name of its own. */
-const everywhere = ref(false)
-const scopes = computed(() => [
-  { everywhere: false, label: t.value.thisDocument },
-  { everywhere: true, label: t.value.allDocuments }
-])
-const found = computed(() => {
-  const wanted = search.value.trim().toLocaleLowerCase()
-  return rows.filter((row) => {
-    if (!everywhere.value && !row.available) return false
-    return `${row.title} ${row.documentName}`.toLocaleLowerCase().includes(wanted)
-  })
-})
+const { everywhere, found, scopes, search } = useConversationSearch(() => rows)
 
 function pick(id: string) {
   open.value = false
