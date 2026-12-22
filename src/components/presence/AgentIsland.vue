@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { inviteAgent } from '@/app/ai/chat/invite'
 import { shownAgent } from '@/app/ai/chat/team'
 import { useEditorStore } from '@/app/editor/active-store'
 import { follow, presenceOf } from '@/app/presence/registry'
@@ -43,18 +42,10 @@ function choose({ conversation, name }: AgentFace) {
     if (agent) follow(store, { kind: 'agent', agentId: agent.id })
   }
 }
-
-function add() {
-  openConversation(null)
-  inviteAgent(
-    store,
-    faces.value.map(({ name }) => name)
-  )
-}
 </script>
 
 <template>
-  <AgentFaces :faces="faces" :open="open" @choose="choose" @add="add">
+  <AgentFaces :faces="faces" :open="open" @choose="choose" @added="openConversation">
     <AgentInbox review-only />
   </AgentFaces>
 </template>
