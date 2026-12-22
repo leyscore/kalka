@@ -12,6 +12,7 @@ export { exportHTMLBundle } from './bundle'
 export { imageDataURL, mediaURL } from './data-url'
 export { offlineCSS, takeOffline } from '../runtime/offline'
 export { escapeAttribute } from './markup-text'
+export { EMBED_TAGS, embedSheet, heldTag, isLoadingAttribute } from '../runtime/embeds'
 export { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from '../runtime/sanitize'
 export {
   replaceDataImages,

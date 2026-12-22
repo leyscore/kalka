@@ -1,26 +1,16 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { writePage } from '#tests/helpers/written-html'
 
 /** Writes HTML with, or without, the setting that draws a page from its own code. */
 async function write(page: Page, html: string, fromCode = true) {
-  // The icon list isn't what is tested, and a machine without a network can't fetch it.
-  await page.route('https://api.iconify.design/**', (route) => route.fulfill({ json: {} }))
   await page.addInitScript((fromCode) => {
     if (window !== window.top) return
     // oxlint-disable-next-line kalka/no-direct-storage-access -- Seeds the page's own storage before the app loads.
     localStorage.setItem('kalka:written-html', String(fromCode))
   }, fromCode)
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await page.evaluate(
-    (html) => window.kalka?.test?.automation?.('tool', { name: 'write_html', args: { html } }),
-    html
-  )
-  await canvas.waitForRender()
-  return canvas
+  return writePage(page, html)
 }
 
 /**

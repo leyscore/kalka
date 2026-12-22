@@ -1,5 +1,6 @@
 //! Edits asked for as JSON, `{ op, id, … }`, the form they come in from JavaScript.
 
+use super::outrank::Room;
 use super::states::NewState;
 use super::{LetterStyle, Refusal, Source};
 use crate::json_parse::{self, JsonValue};
@@ -60,6 +61,23 @@ fn next(request: &JsonValue) -> Result<Option<u32>, String> {
     }
 }
 
+/// The widths inside elements, `[[id, width]]`.
+fn boxes(request: &JsonValue) -> Vec<(u32, f64)> {
+    let Some(JsonValue::Array(boxes)) = request.get("boxes") else {
+        return Vec::new();
+    };
+    boxes
+        .iter()
+        .filter_map(|entry| match entry {
+            JsonValue::Array(pair) => match pair.as_slice() {
+                [id, width] => Some((id.number()? as u32, width.number()?)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
 /// The styles to give letters, `[{ name, value, own }]`.
 fn styles(request: &JsonValue) -> Result<Vec<LetterStyle<'_>>, String> {
     let Some(JsonValue::Array(styles)) = request.get("styles") else {
@@ -84,7 +102,8 @@ impl Source {
         let request = json_parse::parse(request).ok_or("An edit of a page is not JSON")?;
         let request = &request;
         let id = index(request, "id")?;
-        Ok(match text(request, "op")? {
+        let operation = text(request, "op")?;
+        Ok(match operation {
             "attribute" => self.set_attribute(id, text(request, "name")?, value(request)?),
             "style" => self.set_style(id, text(request, "name")?, value(request)?),
             "text" => self.set_text(id, text(request, "value")?),
@@ -126,7 +145,25 @@ impl Source {
                 text(request, "value")?,
             ),
             "remove-rule" => self.remove_rule(id as usize, index(request, "part")? as usize),
-            "outrank" => self.outrank(id, text(request, "name")?, width(request)?),
+            "outrank" | "resize" => {
+                let room = Room {
+                    width: width(request)?,
+                    boxes: &boxes(request),
+                };
+                if operation == "resize" {
+                    let side = |key| request.get(key).and_then(JsonValue::number);
+                    let sides: Vec<(&str, f64)> = [
+                        ("width", side("layerWidth")),
+                        ("height", side("layerHeight")),
+                    ]
+                    .into_iter()
+                    .filter_map(|(name, length)| Some((name, length?)))
+                    .collect();
+                    self.resize(id, &sides, &room)
+                } else {
+                    self.outrank(id, text(request, "name")?, &room)
+                }
+            }
             other => return Err(format!("A page has no edit `{other}`")),
         })
     }
