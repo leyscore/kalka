@@ -1,3 +1,5 @@
+import { groupBy } from 'es-toolkit/array'
+
 import { IS_BROWSER } from '@kalka/core/constants'
 import {
   DESIGN_JSX_ELEMENTS,
@@ -13,11 +15,20 @@ import {
 } from './types'
 import { validateDesignJSXOutput } from './validate'
 
-/** What a program sees: the runtime type behind each element, and the helpers' names. */
+/** Each tag's runtime type; `Button.Root` is `Root` in an object of the parts of `Button`. */
+function elementTags() {
+  const tags: Record<string, string | Record<string, string>> = {}
+  const spaces = groupBy(DESIGN_JSX_ELEMENTS, ({ name }) => name.split('.')[0])
+  for (const [space, elements] of Object.entries(spaces)) {
+    const parts = elements.map(({ name, runtimeType }) => [name.split('.')[1], runtimeType])
+    tags[space] = elements[0].name === space ? elements[0].runtimeType : Object.fromEntries(parts)
+  }
+  return tags
+}
+
+/** What a program sees: the elements, and the helpers' names. */
 const vocabulary = {
-  elements: Object.fromEntries(
-    DESIGN_JSX_ELEMENTS.map(({ name, runtimeType }) => [name, runtimeType])
-  ),
+  elements: elementTags(),
   helpers: DESIGN_JSX_HELPERS.map(({ name }) => name)
 }
 

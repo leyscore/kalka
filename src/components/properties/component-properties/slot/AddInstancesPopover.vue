@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n } from '@kalka/vue'
-import type { SlotInstanceOption } from '@kalka/vue'
+import { useI18n, type SlotInstanceOption } from '@kalka/vue'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
-import AppPicker, { type AppPickerItem } from '@/components/ui/select/AppPicker.vue'
+
+import SlotComponentPicker from './SlotComponentPicker.vue'
 
 /**
- * Slots that allow only preferred instances list just those; otherwise every component is
- * offered, preferred ones first.
+ * The + of a slot: adds an instance to its content. A slot that takes only its preferred
+ * components lists no others; any other slot lists them all under two headings.
  */
 const { options, preferredOnly = false } = defineProps<{
   options: SlotInstanceOption[]
@@ -17,44 +17,34 @@ const { options, preferredOnly = false } = defineProps<{
 }>()
 const emit = defineEmits<{ add: [id: string] }>()
 defineSlots<{ thumbnail?(props: { id: string }): unknown }>()
-const { panels, common } = useI18n()
+const { panels } = useI18n()
 
-const items = computed<AppPickerItem[]>(() => {
-  const toItem = (option: SlotInstanceOption, group?: string): AppPickerItem => ({
-    value: option.id,
-    label: option.name,
-    description: option.source,
-    group
-  })
+const groups = computed(() => {
   const preferred = options.filter((option) => option.preferred)
-  if (preferredOnly) return preferred.map((option) => toItem(option))
+  if (preferredOnly) return [{ options: preferred }]
   return [
-    ...preferred.map((option) => toItem(option, panels.value.preferredInstances)),
-    ...options
-      .filter((option) => !option.preferred)
-      .map((option) => toItem(option, panels.value.allInstances))
+    { heading: panels.value.preferredInstances, options: preferred },
+    {
+      heading: panels.value.allInstances,
+      options: options.filter((option) => !option.preferred)
+    }
   ]
 })
 </script>
 
 <template>
-  <AppPicker
+  <SlotComponentPicker
+    :groups="groups"
     :heading="panels.addInstances"
-    :items="items"
-    :search-placeholder="panels.searchInstances"
-    :empty-label="panels.noInstancesFound"
-    :close-label="common.close"
-    @select="emit('add', $event)"
+    @pick="(id) => emit('add', id)"
   >
     <template #trigger>
-      <IconButton :label="panels.addInstances" data-property="slot-add-instances">
+      <IconButton data-property="slot-add-instances" :label="panels.addInstances">
         <icon-hugeicons-plus class="size-3.5" />
       </IconButton>
     </template>
-    <template #leading="{ item }">
-      <slot name="thumbnail" :id="item.value">
-        <icon-hugeicons-component class="size-3.5" />
-      </slot>
+    <template v-if="$slots.thumbnail" #thumbnail="{ id }">
+      <slot name="thumbnail" :id="id" />
     </template>
-  </AppPicker>
+  </SlotComponentPicker>
 </template>

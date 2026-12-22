@@ -335,10 +335,16 @@ function assignedFieldValues(
 function childBindingProtection(
   graph: SceneGraph,
   child: SceneNode,
+  compChild: SceneNode,
   overrides: InstanceOverrideState
 ) {
   const fields = enclosingInstanceOverrideFields(graph, child)
   fields.push(new Set(overrides.descendants.get(child.id)?.keys()))
+  // A nested instance keeps the edits made to it, such as its color or whether it shows. The ones
+  // its component's instance has too came along with the copy, and keep following it.
+  const own = child.instanceOverrides.self
+  const inherited = compChild.instanceOverrides.self
+  fields.push(new Set([...own.keys()].filter((field) => !inherited.has(field))))
   return bindingProtection(fields)
 }
 
@@ -561,7 +567,7 @@ export function syncChildren(
     const instChild = instChildMap.get(compChildId)
     if (!compChild || !instChild) continue
 
-    const protectedField = childBindingProtection(graph, instChild, overrides)
+    const protectedField = childBindingProtection(graph, instChild, compChild, overrides)
     const driven = propertyDrivenFields(graph, instChild, compChild)
     const componentScale =
       (compChild.componentScale * instParent.componentScale) / compParent.componentScale

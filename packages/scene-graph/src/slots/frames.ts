@@ -3,7 +3,9 @@ import { instanceMainComponent } from '../instances/main-component'
 import type { SceneNode } from '../types'
 
 /** The slot property a frame holds the content of, if it is a slot. */
-export function slotPropertyId(node: SceneNode): string | undefined {
+export function slotPropertyId(
+  node: Pick<SceneNode, 'componentPropertyReferences'>
+): string | undefined {
   return node.componentPropertyReferences.find((reference) => reference.field === 'SLOT_CONTENT')
     ?.propertyId
 }

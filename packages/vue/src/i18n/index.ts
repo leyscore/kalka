@@ -1,6 +1,7 @@
 export {
   useI18n,
   useI18nNamespace,
+  useAgentsMessages,
   useAIMessages,
   useAutomationMessages,
   useBriefMessages,

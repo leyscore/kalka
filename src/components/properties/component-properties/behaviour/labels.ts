@@ -3,81 +3,94 @@ import { computed } from 'vue'
 import type { BehaviourKind, InteractionState } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
-/** Translated names of behaviour kinds, values, parts, and interaction states. */
+/** The message that names each control; its description is the same message plus `Description`. */
+const KIND = {
+  accordion: 'behaviourAccordion',
+  button: 'behaviourButton',
+  checkbox: 'behaviourCheckbox',
+  collapsible: 'behaviourCollapsible',
+  numberField: 'behaviourNumberField',
+  progress: 'behaviourProgress',
+  radio: 'behaviourRadio',
+  radioGroup: 'behaviourRadioGroup',
+  slider: 'behaviourSlider',
+  switch: 'behaviourSwitch',
+  tabs: 'behaviourTabs',
+  textarea: 'behaviourTextarea',
+  textField: 'behaviourTextField',
+  toggle: 'behaviourToggle',
+  toggleGroup: 'behaviourToggleGroup'
+} as const satisfies Record<BehaviourKind, string>
+
+const STATE = {
+  disabled: 'behaviourStateDisabled',
+  focus: 'behaviourStateFocus',
+  hover: 'behaviourStateHover',
+  pressed: 'behaviourStatePressed',
+  rest: 'behaviourStateRest'
+} as const satisfies Record<InteractionState, string>
+
+const PART = new Map([
+  ['content', 'behaviourContent'],
+  ['decrement', 'behaviourDecrement'],
+  ['increment', 'behaviourIncrement'],
+  ['indicator', 'behaviourIndicator'],
+  ['items', 'behaviourItems'],
+  ['list', 'behaviourList'],
+  ['panels', 'behaviourPanels'],
+  ['range', 'behaviourRange'],
+  ['thumb', 'behaviourThumb'],
+  ['track', 'behaviourTrack'],
+  ['trigger', 'behaviourTrigger']
+] as const)
+
+const VALUE = new Map([
+  ['disabled', 'behaviourDisabled'],
+  ['filled', 'behaviourFilled'],
+  ['open', 'behaviourOpen'],
+  ['text', 'behaviourText'],
+  ['value', 'behaviourValue']
+] as const)
+
+/** Controls whose main value people know by another name than Value. */
+const MAIN_VALUE = new Map<
+  BehaviourKind,
+  'behaviourChecked' | 'behaviourPressed' | 'behaviourText'
+>([
+  ['checkbox', 'behaviourChecked'],
+  ['radio', 'behaviourChecked'],
+  ['switch', 'behaviourChecked'],
+  ['toggle', 'behaviourPressed'],
+  ['textarea', 'behaviourText'],
+  ['textField', 'behaviourText']
+])
+
+/** The message of an id a file may hold, which need not be one this version knows. */
+function lookUp<Message>(messages: ReadonlyMap<string, Message>, id: string) {
+  return messages.get(id)
+}
+
+/** What the panel calls each control, its values and parts, and the interaction states. */
 export function useBehaviourLabels() {
   const { panels } = useI18n()
   return computed(() => {
-    const p = panels.value
-    const kinds: Record<BehaviourKind, { label: string; description: string }> = {
-      button: { label: p.behaviourButton, description: p.behaviourButtonDescription },
-      textField: { label: p.behaviourTextField, description: p.behaviourTextFieldDescription },
-      textarea: { label: p.behaviourTextarea, description: p.behaviourTextareaDescription },
-      numberField: {
-        label: p.behaviourNumberField,
-        description: p.behaviourNumberFieldDescription
-      },
-      toggle: { label: p.behaviourToggle, description: p.behaviourToggleDescription },
-      switch: { label: p.behaviourSwitch, description: p.behaviourSwitchDescription },
-      checkbox: { label: p.behaviourCheckbox, description: p.behaviourCheckboxDescription },
-      radio: { label: p.behaviourRadio, description: p.behaviourRadioDescription },
-      radioGroup: { label: p.behaviourRadioGroup, description: p.behaviourRadioGroupDescription },
-      toggleGroup: {
-        label: p.behaviourToggleGroup,
-        description: p.behaviourToggleGroupDescription
-      },
-      slider: { label: p.behaviourSlider, description: p.behaviourSliderDescription },
-      progress: { label: p.behaviourProgress, description: p.behaviourProgressDescription },
-      tabs: { label: p.behaviourTabs, description: p.behaviourTabsDescription },
-      collapsible: {
-        label: p.behaviourCollapsible,
-        description: p.behaviourCollapsibleDescription
-      },
-      accordion: { label: p.behaviourAccordion, description: p.behaviourAccordionDescription }
-    }
-    const values: Record<string, string> = {
-      value: p.behaviourValue,
-      open: p.behaviourOpen,
-      filled: p.behaviourFilled,
-      text: p.behaviourText,
-      disabled: p.behaviourDisabled
-    }
-    const parts: Record<string, string> = {
-      track: p.behaviourTrack,
-      thumb: p.behaviourThumb,
-      range: p.behaviourRange,
-      indicator: p.behaviourIndicator,
-      list: p.behaviourList,
-      trigger: p.behaviourTrigger,
-      content: p.behaviourContent,
-      panels: p.behaviourPanels,
-      items: p.behaviourItems,
-      increment: p.behaviourIncrement,
-      decrement: p.behaviourDecrement
-    }
-    const states: Record<InteractionState, string> = {
-      rest: p.behaviourStateRest,
-      hover: p.behaviourStateHover,
-      pressed: p.behaviourStatePressed,
-      focus: p.behaviourStateFocus,
-      disabled: p.behaviourStateDisabled
-    }
-    /** What a control's main value is called, which code calls its `value`. */
-    const mainValue: Partial<Record<BehaviourKind, string>> = {
-      switch: p.behaviourChecked,
-      checkbox: p.behaviourChecked,
-      radio: p.behaviourChecked,
-      toggle: p.behaviourPressed,
-      textField: p.behaviourText,
-      textarea: p.behaviourText
-    }
+    const messages = panels.value
     return {
-      state: (state: InteractionState) => states[state],
-      /** A value's name for this kind of control. */
-      valueOf: (kind: BehaviourKind, id: string) =>
-        (id === 'value' ? mainValue[kind] : undefined) ??
-        (Object.hasOwn(values, id) ? values[id] : id),
-      kind: (kind: BehaviourKind) => kinds[kind],
-      part: (id: string) => parts[id] ?? id
+      kind: (kind: BehaviourKind) => ({
+        label: messages[KIND[kind]],
+        description: messages[`${KIND[kind]}Description`]
+      }),
+      part(id: string) {
+        const message = lookUp(PART, id)
+        return message ? messages[message] : id
+      },
+      state: (state: InteractionState) => messages[STATE[state]],
+      valueOf(kind: BehaviourKind, id: string) {
+        const message = (id === 'value' && MAIN_VALUE.get(kind)) || lookUp(VALUE, id)
+        return message ? messages[message] : id
+      }
     }
   })
 }
+
+export type BehaviourLabels = ReturnType<typeof useBehaviourLabels>['value']

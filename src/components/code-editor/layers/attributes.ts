@@ -3,11 +3,10 @@ import type { EditorState } from '@codemirror/state'
 import {
   DESIGN_JSX_PROPERTY_ALIASES,
   DESIGN_JSX_STYLE_KEYS,
-  designJSXPropertyNames,
-  type DesignJSXElement
+  designJSXPropertyNames
 } from '@kalka/design-jsx'
 
-import type { PatchDraft } from './draft'
+import type { ElementChange, PatchDraft } from './draft'
 import { attributeName, isLiteralAttribute, textOf, type SyntaxNode } from './syntax'
 
 /** The name Design JSX writes for each alias, such as `w` for `width`. */
@@ -57,17 +56,16 @@ function valueIn(attribute: string): number | string | null {
 /** The entry of a literal `style={{ … }}` that the renderer reads a property from. */
 function styleEntry(state: EditorState, tag: SyntaxNode, name: string) {
   if (!Object.hasOwn(DESIGN_JSX_STYLE_KEYS, name)) return null
-  const style = tag
-    .getChildren('JSXAttribute')
-    .find((attribute) => attributeName(state, attribute) === 'style')
-  const object = style?.getChild('JSXEscape')?.getChild('ObjectExpression')
-  const entries = new Map<string, SyntaxNode>()
-  for (const entry of object?.getChildren('Property') ?? []) {
-    const key = entry.firstChild ? textOf(state, entry.firstChild).replace(/^["']|["']$/g, '') : ''
-    if (!entries.has(key)) entries.set(key, entry)
-  }
+  const style = writtenAttributes(state, tag).get('style')?.node
+  const entries = style
+    ?.getChild('JSXEscape')
+    ?.getChild('ObjectExpression')
+    ?.getChildren('Property')
+  if (!entries) return null
+  const keyOf = ({ firstChild: key }: SyntaxNode) =>
+    key && textOf(state, key).replace(/^["']|["']$/g, '')
   for (const { key, px = false } of DESIGN_JSX_STYLE_KEYS[name]) {
-    const entry = entries.get(key)
+    const entry = entries.find((candidate) => keyOf(candidate) === key)
     if (entry) return { entry, px }
   }
   return null
@@ -93,23 +91,16 @@ function restyle(
   return quote + next.replaceAll(quote, `\\${quote}`) + quote
 }
 
-/** Patches a property written inside `style` rather than as an attribute, if it is there. */
-function patchStyle(
-  draft: PatchDraft,
-  tag: SyntaxNode,
-  name: string,
-  attribute: string | undefined
-): boolean {
-  const found = styleEntry(draft.state, tag, name)
-  if (!found) return false
-  const { entry, px } = found
+type StyleEntry = NonNullable<ReturnType<typeof styleEntry>>
+
+/** Brings an attribute's new value into the `style` entry that holds the property instead. */
+function patchStyle(draft: PatchDraft, { entry, px }: StyleEntry, attribute: string | undefined) {
   const written = entry.lastChild
   const value = attribute === undefined ? null : valueIn(attribute)
   const next = written && value !== null ? restyle(draft.state, written, value, px) : null
   if (written && next !== null) draft.replace(written, next)
   else if (attribute)
     draft.leave({ kind: 'value', from: entry.from, to: entry.to, value: attribute })
-  return true
 }
 
 /** Removes an attribute with the space before it. */
@@ -118,13 +109,8 @@ function removeAttribute(draft: PatchDraft, tag: SyntaxNode, { from, to }: Synta
   draft.replace({ from: tag.from + before.trimEnd().length, to })
 }
 
-/** Writes the attributes that changed between two descriptions of a layer into its tag. */
-export function patchAttributes(
-  draft: PatchDraft,
-  tag: SyntaxNode,
-  base: DesignJSXElement,
-  next: DesignJSXElement
-) {
+/** Writes the attributes that changed on a layer into its element's tag. */
+export function patchAttributes(draft: PatchDraft, { tag, base, next }: ElementChange) {
   const names = new Set(Object.keys({ ...base.attributes, ...next.attributes }))
   const changed = [...names].filter((name) => base.attributes[name] !== next.attributes[name])
   if (changed.length === 0) return
@@ -135,7 +121,9 @@ export function patchAttributes(
     const attribute: string | undefined = next.attributes[name]
     const current = written.get(name)
     if (!current) {
-      if (!patchStyle(draft, tag, name, attribute) && attribute) added.push(attribute)
+      const inStyle = styleEntry(draft.state, tag, name)
+      if (inStyle) patchStyle(draft, inStyle, attribute)
+      else if (attribute) added.push(attribute)
     } else if (isLiteralAttribute(current.node)) {
       if (attribute) draft.replace(current.node, current.name + attribute.slice(name.length))
       else removeAttribute(draft, tag, current.node)
@@ -148,16 +136,19 @@ export function patchAttributes(
   if (last && added.length > 0) draft.replace({ from: last.to, to: last.to }, ` ${added.join(' ')}`)
 }
 
+/** All there is in an element that holds nothing but text. */
+const TEXT_ELEMENT_PARTS = new Set(['JSXOpenTag', 'JSXText', 'JSXCloseTag'])
+
 /** Replaces an element's plain text. Text around expressions or elements is the author's. */
-export function patchText(draft: PatchDraft, element: SyntaxNode, text: string | null) {
-  const open = element.getChild('JSXOpenTag')
-  const close = element.getChild('JSXCloseTag')
+export function patchText(draft: PatchDraft, { node, base, next }: ElementChange) {
+  if (base.text === next.text) return
+  for (let part = node.firstChild; part; part = part.nextSibling)
+    if (!TEXT_ELEMENT_PARTS.has(part.name)) return
+  const open = node.getChild('JSXOpenTag')
+  const close = node.getChild('JSXCloseTag')
   if (!open || !close) return
-  for (let child = open.nextSibling; child && child.from < close.from; child = child.nextSibling) {
-    if (child.name !== 'JSXText') return
-  }
   const content = textOf(draft.state, { from: open.to, to: close.from })
   const from = open.to + content.length - content.trimStart().length
   const to = Math.max(from, open.to + content.trimEnd().length)
-  draft.replace({ from, to }, text ?? '')
+  draft.replace({ from, to }, next.text ?? '')
 }
