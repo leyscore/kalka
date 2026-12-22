@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { LibraryAssetChange } from '@kalka/core/library'
 import {
@@ -36,7 +36,8 @@ const changeLabels = computed(() => ({
   renamed: panels.value.libraryChangeRenamed,
   removed: panels.value.libraryChangeRemoved
 }))
-const publication = computed(() => readSourceLibraryPublication(editor.graph))
+// Read again each time the dialog opens: publishing writes it to the document, unseen by Vue.
+const publication = shallowRef<ReturnType<typeof readSourceLibraryPublication>>(null)
 const visibleChanges = computed(() => {
   const normalized = query.value.trim().toLowerCase()
   return normalized
@@ -57,8 +58,9 @@ watch(
     error.value = ''
     query.value = ''
     loading.value = true
-    const existing = publication.value
-    libraryId.value = existing?.libraryId ?? libraryId.value
+    const existing = readSourceLibraryPublication(editor.graph)
+    publication.value = existing
+    libraryId.value = existing?.libraryId ?? ''
     libraryName.value = existing?.name ?? editor.graph.getNode(editor.graph.rootId)?.name ?? ''
     try {
       if (existing) {

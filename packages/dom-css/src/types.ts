@@ -74,6 +74,11 @@ export interface CSSComputeOptions {
    */
   viewportWidth?: number
   /**
+   * How wide the window is that content keeping its own root renders in, which `@media` rules and
+   * viewport units read. 1000px when left out; {@link viewportWidth} sets its own.
+   */
+  windowWidth?: number
+  /**
    * The layer the content is written into: its content box is what `inset: 0` on a root fills,
    * and `style` the text styles the content inherits from it, such as `color`.
    */

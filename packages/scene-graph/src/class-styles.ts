@@ -216,9 +216,10 @@ function restyleNode(
 
 /**
  * Adds a class, or replaces the one of that name, and restyles the layers that have it. A new
- * class is written after the others, so it wins over them.
+ * class is written after the others, so it wins over them. The layers in `drawn` already look as
+ * they should with the class, also where they undo it, and are left alone.
  */
-export function setCSSClass(graph: SceneGraph, next: CSSClass): void {
+export function setCSSClass(graph: SceneGraph, next: CSSClass, drawn?: ReadonlySet<string>): void {
   const before = documentCSSClasses(graph)
   const known = before.some((cssClass) => cssClass.name === next.name)
   const stored: CSSClass = { ...next, style: cssClassStyle(next.kind, next.style) }
@@ -227,6 +228,7 @@ export function setCSSClass(graph: SceneGraph, next: CSSClass): void {
     : [...before, stored]
   setDocumentClasses(graph, after)
   for (const node of nodesWithClass(graph, next.name)) {
+    if (drawn?.has(node.id)) continue
     const kind = cssClassKind(node)
     restyleNode(
       graph,

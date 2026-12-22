@@ -44,13 +44,14 @@ export function mapToFigmaType(type: SceneNode['type']): string {
 
 export function computeExportTransform(node: SceneNode): Matrix {
   const sx = node.flipX ? -1 : 1
+  const sy = node.flipY ? -1 : 1
   const cos = Math.cos((node.rotation * Math.PI) / 180)
   const sin = Math.sin((node.rotation * Math.PI) / 180)
 
   const m00 = cos * sx
   const m01 = -sin * sx
-  const m10 = sin
-  const m11 = cos
+  const m10 = sin * sy
+  const m11 = cos * sy
   const centerX = node.width / 2
   const centerY = node.height / 2
 

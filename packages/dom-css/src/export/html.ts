@@ -46,7 +46,9 @@ export function splitWhitespace(value: string): string[] {
 }
 
 export function escapeText(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  // HTML has no null character, so a text that holds one is written without it.
+  const written = value.includes('\0') ? value.replaceAll('\0', '') : value
+  return written.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
 /** Attributes that mean something by being there, such as an open `<details>`. */

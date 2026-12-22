@@ -254,10 +254,9 @@ export class ByteBuffer {
         codePoint = (a << 10) + b + (0x10000 - (0xd800 << 10) - 0xdc00)
       }
 
-      // Strings are null-terminated
-      if (codePoint === 0) {
-        throw new Error('Cannot encode a string containing the null character')
-      }
+      // Strings are null-terminated, so a null character inside one is left out: refusing it would
+      // make a whole document impossible to save for a character nobody sees.
+      if (codePoint === 0) continue
 
       // Encode UTF-8
       if (codePoint < 0x80) {
