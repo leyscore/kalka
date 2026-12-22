@@ -6,7 +6,6 @@
   "usageOutputTokens": "出力トークン",
   "usageByModel": "モデル別",
   "usageNoData": "使用状況データはありません。",
-  "usageNotReported": "未報告",
   "usageCacheNote": "キャッシュ値はプロバイダーから報告された場合のみ表示されます。",
   "localDiagnostics": "ローカル診断",
   "localDiagnosticsDescription": "最近の技術イベントをこの端末に保存します。",

@@ -6,7 +6,6 @@
   "recording": "Registrazione",
   "recordingHint": "Clicca su un livello per mostrarlo, poi parlane",
   "showing": "Mostra {names}",
-  "showingPage": "Mostra tutta la pagina",
   "moments": {
     "one": "{count} momento",
     "many": "{count} momenti"

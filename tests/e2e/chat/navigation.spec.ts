@@ -13,10 +13,10 @@ test('without a model the chat leads to Settings, and is ready on the way back',
   page
 }) => {
   await chat.chatTab.click()
-  await expect(page.getByText('Connect an AI provider to start chatting.')).toBeVisible()
+  await expect(page.getByText('To chat, connect an AI provider first.')).toBeVisible()
   await expect(page.getByTestId('provider-setup-open-settings')).toBeVisible()
   await expect(chat.apiKeyInput).toBeHidden()
 
   await chat.configureOpenRouter('sk-or-test-key-12345')
-  await expect(page.getByText('Describe what you want to create or change.')).toBeVisible()
+  await expect(page.getByText('Say what to design, or what to change.')).toBeVisible()
 })

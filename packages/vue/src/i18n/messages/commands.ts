@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const commandMessageDefaults = {
+export const commands = {
   undo: 'Undo',
   redo: 'Redo',
   selectAll: 'Select all',
@@ -47,10 +45,10 @@ export const commandMessageDefaults = {
   zoomTo200: 'Zoom to 200%',
   zoomToFit: 'Zoom to fit',
   zoomToSelection: 'Zoom to selection',
-  paletteSearchPlaceholder: 'Type a command or search…',
+  paletteSearchPlaceholder: 'Find or run a command…',
   paletteAriaLabel: 'Command palette',
   paletteSearchAriaLabel: 'Search commands',
-  paletteDescription: 'Search and run Kalka commands.',
+  paletteDescription: 'Everything Kalka can do, a search away.',
   paletteNoCommands: 'No commands found.',
   paletteBack: 'Back',
   createMultipleComponents: 'Create multiple components',
@@ -75,5 +73,3 @@ export const commandMessageDefaults = {
   removeStroke: 'Remove stroke',
   hideOtherLayers: 'Hide other layers'
 } as const
-
-export const commandMessages = i18n('commands', commandMessageDefaults)

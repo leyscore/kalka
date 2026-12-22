@@ -17,7 +17,7 @@ test('the list of models says where each runs and what it can see', async ({
   const model = page.getByRole('option', { name: /Claude Sonnet/ })
   await expect(model).toContainText('OpenRouter')
   await expect(model.getByLabel('Supports image input')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Manage models and roles…' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Set up models and roles…' })).toBeVisible()
 })
 
 test('a model the catalog does not know can be typed in', async ({

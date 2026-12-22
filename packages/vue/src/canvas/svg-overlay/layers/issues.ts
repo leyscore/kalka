@@ -4,21 +4,16 @@ import {
   type DesignIssueSeverity,
   type PlacedIssueMarker
 } from '@kalka/core/canvas'
-import {
-  ISSUE_EDGE_ARROW,
-  ISSUE_ERROR_COLOR,
-  ISSUE_HIGHLIGHT_FILL_ALPHA,
-  ISSUE_HIGHLIGHT_STROKE_WIDTH,
-  ISSUE_INFO_COLOR,
-  ISSUE_MARKER_RING_WIDTH,
-  ISSUE_WARNING_COLOR,
-  SIZE_FONT_SIZE
-} from '@kalka/core/constants'
+import { ISSUE_EDGE_ARROW, ISSUE_MARKER_RING_WIDTH } from '@kalka/core/constants'
 import type { Color, Rect } from '@kalka/scene-graph/primitives'
 
 import { box, nodeBox, nodesOf, onNodes, pointIn } from '#vue/canvas/svg-overlay/draw'
 import { nodeShape, type OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
+import { READOUT } from '#vue/canvas/svg-overlay/look'
 import { css, WHITE, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+
+/** The layer whose issue is under the pointer or open. */
+const HIGHLIGHT = { tint: 0.08, width: 1.5 }
 
 /** Half the base of an edge pin's chevron. */
 const EDGE_ARROW_HALF_WIDTH = 4
@@ -34,9 +29,9 @@ const MARKER_FONT_WEIGHT = 700
 const TARGET_DASH = 3
 
 const COLORS: Record<DesignIssueSeverity, Color> = {
-  error: ISSUE_ERROR_COLOR,
-  warning: ISSUE_WARNING_COLOR,
-  info: ISSUE_INFO_COLOR
+  error: { r: 0.949, g: 0.282, b: 0.133, a: 1 },
+  warning: { r: 1, g: 0.702, b: 0.078, a: 1 },
+  info: { r: 0.55, g: 0.55, b: 0.55, a: 1 }
 }
 const SHADOW = css({ r: 0, g: 0, b: 0, a: MARKER_SHADOW_ALPHA / 2 })
 /** Amber needs dark text; red and gray read best with white. */
@@ -54,8 +49,8 @@ export function issueHighlightLayer(context: OverlayContext): OverlayShape[] {
   const stroke = css(color)
   return onNodes(context, nodesOf(context.graph, [highlight.nodeId]), (node) => {
     const shapes = [
-      nodeBox(node, { fill: css(color, ISSUE_HIGHLIGHT_FILL_ALPHA) }),
-      nodeShape(node, { stroke, strokeWidth: ISSUE_HIGHLIGHT_STROKE_WIDTH })
+      nodeBox(node, { fill: css(color, HIGHLIGHT.tint) }),
+      nodeShape(node, { stroke, strokeWidth: HIGHLIGHT.width })
     ]
     // The size it should have at least, around its middle, where it falls short.
     const width = Math.max(node.width, highlight.minSize?.width ?? 0)
@@ -95,7 +90,7 @@ export function issueMarkersLayout(
     suppressedIds: new Set(edited.filter((id) => typeof id === 'string')),
     preview: overlays.rotationPreview,
     // Sized by the regular face, so the bold digits keep the room they had.
-    measureText: (text) => measureText(text, SIZE_FONT_SIZE),
+    measureText: (text) => measureText(text, READOUT.fontSize),
     obstacles
   })
 }
@@ -154,7 +149,7 @@ function markerShapes(marker: PlacedIssueMarker, isHovered: boolean): OverlaySha
       y: center.y + MARKER_TEXT_BASELINE,
       text: issueMarkerLabel(count),
       fill: severity === 'warning' ? ON_WARNING : WHITE,
-      fontSize: SIZE_FONT_SIZE,
+      fontSize: READOUT.fontSize,
       fontWeight: MARKER_FONT_WEIGHT,
       anchor: 'middle'
     }

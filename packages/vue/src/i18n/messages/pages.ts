@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const pageMessageDefaults = {
+export const pages = {
   newPage: 'New page',
   rename: 'Rename',
   delete: 'Delete',
@@ -14,5 +12,3 @@ export const pageMessageDefaults = {
   pageNameLabel: 'Page name',
   duplicate: 'Duplicate'
 } as const
-
-export const pageMessages = i18n('pages', pageMessageDefaults)

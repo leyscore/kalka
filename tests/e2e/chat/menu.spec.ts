@@ -31,11 +31,13 @@ test('a conversation is deleted for good, once that is confirmed', async ({
   await chat.ask('Conversation to keep')
   await chat.newChat()
   await chat.ask('Conversation to delete')
-  const dialog = page.getByRole('alertdialog', { name: 'Delete this conversation permanently?' })
+  const dialog = page.getByRole('alertdialog', { name: 'Delete this conversation for good?' })
   const askToDelete = async () => {
     await chat.actions.click()
     await page.getByRole('menuitem', { name: 'Delete' }).click()
-    await expect(dialog).toContainText('“Conversation to delete” and its messages are removed.')
+    await expect(dialog).toContainText(
+      'You will lose “Conversation to delete” and all its messages'
+    )
   }
 
   await askToDelete()

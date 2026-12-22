@@ -132,7 +132,7 @@ test.describe('dragging files over the chat', () => {
   }) => {
     await expect(chat.input).toBeVisible()
     expect(await drag(page, ['photo.png', 'icon.svg'], 'hold')).toBe(true)
-    await expect(offer(page)).toContainText('Drop images to attach')
+    await expect(offer(page)).toContainText('Drop your images here')
 
     await drag(page, ['photo.png', 'icon.svg'], 'drop')
     await expect(offer(page)).toBeHidden()
@@ -155,7 +155,7 @@ test.describe('dragging files over the chat', () => {
   }) => {
     await chat.attach(PILOT, PYTHON, PILOT, PYTHON)
     await expect(removeButtons(page)).toHaveCount(4)
-    const reason = 'Up to 4 images per message'
+    const reason = 'A message holds up to 4 images'
 
     await drag(page, ['photo.png'], 'hold')
     await expect(offer(page)).toContainText(reason)
