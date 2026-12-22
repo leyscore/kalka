@@ -13,6 +13,7 @@ export {
   pickEditorViewState
 } from './state/view'
 export { createDefaultEditorState, createEditor } from './create'
+export { keepCodeInStep } from './history/written/code'
 export { fitViewport } from './viewport'
 export { executeAtomicTool } from './history/atomic-tool'
 export type { MoveOriginal } from './history/gestures'
