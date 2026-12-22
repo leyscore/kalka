@@ -93,7 +93,7 @@ export interface SVGExportOptions {
   colorSpace?: RenderColorSpace
 }
 
-/** A file written next to an export's main file, at a path relative to it. */
+/** One more file of an export, to save in the same folder under `path`. */
 export interface ExportAsset {
   path: string
   content: IOData
@@ -105,7 +105,7 @@ export interface ExportResult {
   extension: string
   data: IOData
   encoding?: IOTextEncoding
-  /** Extra files the main file refers to, such as external images and fonts. */
+  /** What has to be saved with the main file for it to look right. */
   assets?: ExportAsset[]
   /** What the written file cannot carry, or its reader will not show, for the user to know. */
   warnings?: string[]

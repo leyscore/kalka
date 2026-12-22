@@ -17,9 +17,8 @@ const takesIn = (container: SceneNode, layer: SceneNode) =>
   layer !== container && !layer.locked && (layer.type !== 'SECTION' || container.type === 'SECTION')
 
 /**
- * Moves the unlocked siblings a frame or section fully covers into it, as Figma does when one is
- * drawn over layers or a section is moved or resized over them. Layers keep their places on the
- * canvas.
+ * Takes in the layers that a frame or section now covers whole, except locked ones. This follows a
+ * draw, and for sections a move or a resize as well. On screen, nothing moves.
  */
 export function adoptCoveredLayers(ctx: EditorContext, containerId: string) {
   const { graph } = ctx

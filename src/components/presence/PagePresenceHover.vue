@@ -6,11 +6,11 @@ import { useCollaborationMessages } from '@kalka/vue'
 
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { follow, presenceOf } from '@/app/presence/registry'
-import type { FollowTarget } from '@/app/presence/types'
 import { slotClasses } from '@/components/ui/styles'
 import { presenceCard } from '@/theme/collaboration/presence'
 
 import AvatarStack from './AvatarStack.vue'
+import { providePeopleActions } from './follow'
 import PresenceList from './PresenceList.vue'
 import { pagePresenceRows } from './rows'
 import { usePresenceSelf } from './self'
@@ -31,9 +31,12 @@ const people = computed(() =>
   presence.value ? pagePresenceRows(self.value, presence.value.peers.value, pageId) : []
 )
 
-function choose(target: FollowTarget | null): void {
-  if (store.value) follow(store.value, target)
-}
+providePeopleActions({
+  following: computed(() => presence.value?.following.value ?? null),
+  follow(target) {
+    if (store.value) follow(store.value, target)
+  }
+})
 </script>
 
 <template>
@@ -54,11 +57,7 @@ function choose(target: FollowTarget | null): void {
           <AvatarStack :people="people" size="md" />
           <span :class="classes.title">{{ messages.onThisPage }}</span>
         </div>
-        <PresenceList
-          :rows="people"
-          :following="presence?.following.value ?? null"
-          @follow="choose"
-        />
+        <PresenceList :rows="people" />
       </HoverCardContent>
     </HoverCardPortal>
   </HoverCardRoot>

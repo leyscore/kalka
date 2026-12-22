@@ -67,9 +67,9 @@ function joinRuns(runs: readonly Run[], scale: number) {
 }
 
 /**
- * A text layer sized to its characters and placed as Figma places SVG text: its top a font size
- * above the baseline, its left, centre or right edge on `x` by `text-anchor`. Its place depends
- * on its size, which only the layer itself can tell.
+ * The fields of a text layer for a piece of SVG text, and how to place it. SVG gives a point on the
+ * writing line, and `text-anchor` says which end of the text is there. The width is only known once
+ * the layer exists.
  */
 export function placedText(piece: VectorizedTextPiece, matrix: Mat3) {
   // The layer takes the drawing's scale as its font size, so its own transform has none.
@@ -106,7 +106,7 @@ export interface ImportFont {
   characters: string
 }
 
-/** The fonts an import's text is drawn in, to load before it is measured and placed. */
+/** The fonts to have before the import, or its texts would be measured with others. */
 export function svgImportFonts({ texts }: Pick<SVGVectorizeResult, 'texts'>): ImportFont[] {
   const fonts = new Map<string, ImportFont>()
   for (const { pieces } of texts) {

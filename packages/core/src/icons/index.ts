@@ -17,5 +17,5 @@ export {
 } from './render'
 export type { IconCollection, IconData, IconPath, IconSearchResult } from './types'
 
-/** The Iconify icons hosts use unless they pass a provider of their own. */
+/** Iconify, for whoever does not bring another source. */
 export const iconify: IconProvider = createIconifyProvider()

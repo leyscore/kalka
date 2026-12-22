@@ -7,8 +7,7 @@ import type { CharacterStyleOverride, SceneNode } from '@kalka/scene-graph'
 
 import { BLACK } from '#core/constants'
 
-import { nodeBox, pt } from './geometry'
-import type { SlideContext } from './slide'
+import type { PlacedLayer } from './placement'
 import {
   casedText,
   firstVisibleFill,
@@ -46,8 +45,7 @@ function styledPieces(node: SceneNode): StyledText[] {
 }
 
 function textRun(
-  ctx: SlideContext,
-  node: SceneNode,
+  { area, node }: PlacedLayer,
   opacity: number,
   { text, style }: StyledText
 ): PptxGenJS.TextProps {
@@ -62,35 +60,32 @@ function textRun(
     text,
     options: {
       fontFace: fontFamily,
-      fontSize: round2(pt(ctx, fontSize)),
+      fontSize: round2(area.points(fontSize)),
       bold: fontWeight >= BOLD,
       italic,
       ...paint,
-      charSpacing: letterSpacing ? round2(pt(ctx, letterSpacing)) : undefined,
+      charSpacing: letterSpacing ? round2(area.points(letterSpacing)) : undefined,
       underline: textDecoration === 'UNDERLINE' ? { style: 'sng' } : undefined,
       strike: textDecoration === 'STRIKETHROUGH' ? 'sngStrike' : undefined
     }
   }
 }
 
-/** Adds a text layer as a text box whose runs keep their own styles, so it stays editable. */
-export function addText(ctx: SlideContext, node: SceneNode, opacity: number): void {
-  if (!node.text) {
-    ctx.stats.skipped += 1
-    return
-  }
+/** A text box whose runs keep their own styles, so it stays editable; null for an empty text. */
+export function textBox(layer: PlacedLayer, opacity: number) {
+  const { area, node } = layer
+  if (!node.text) return null
   const isOneLine = node.maxLines === 1 || node.textAutoResize === 'WIDTH_AND_HEIGHT'
-  const runs = styledPieces(node).map((piece) => textRun(ctx, node, opacity, piece))
-  ctx.slide.addText(runs, {
-    ...nodeBox(ctx, node),
+  const options: PptxGenJS.TextPropsOptions = {
+    ...layer.box(),
     align: HORIZONTAL_ALIGN[node.textAlignHorizontal],
     valign: VERTICAL_ALIGN[node.textAlignVertical],
     margin: 0,
     wrap: !isOneLine,
     // Type drawn wider than it was here shrinks to its box rather than leaving it.
     fit: 'shrink',
-    lineSpacing: node.lineHeight === null ? undefined : pt(ctx, node.lineHeight),
+    lineSpacing: node.lineHeight === null ? undefined : area.points(node.lineHeight),
     shadow: mapShadow(node, opacity)
-  })
-  ctx.stats.editable += 1
+  }
+  return { runs: styledPieces(node).map((piece) => textRun(layer, opacity, piece)), options }
 }

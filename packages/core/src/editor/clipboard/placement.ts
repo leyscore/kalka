@@ -13,7 +13,7 @@ import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
 import type { EditorContext } from '#core/editor/types'
 
-/** Space Figma leaves between a duplicated top-level frame and the layers to its left. */
+/** The gap between a top-level frame and its duplicate. */
 const DUPLICATE_FRAME_GAP = 40
 
 const rightOf = ({ x, width }: Rect) => x + width
@@ -135,8 +135,8 @@ export function createClipboardPlacementActions(ctx: EditorContext) {
   }
 
   /**
-   * Places layers pasted from another app, whose copied position means nothing here: at the
-   * cursor for Paste here, otherwise in the middle of the view and inside the frame they go into.
+   * Positions layers that come from another app and have no place here yet: under the cursor for
+   * Paste here, else in the middle of the screen, kept within their frame.
    */
   function placeForeignPaste(ids: readonly string[], parentId: string, cursor?: Vector) {
     const view = visibleArea()
@@ -146,11 +146,11 @@ export function createClipboardPlacementActions(ctx: EditorContext) {
   }
 
   /**
-   * Places pasted layers as Figma does. Layers copied out of a frame keep their offset inside the
-   * frame they are pasted into; top-level layers keep their place on the canvas. An axis that
-   * does not fit inside the destination frame is centered in it, and layers that would land out
-   * of view are centered in the view. A paste that could not go into the selected layer
-   * (`requestedId`), such as an instance into its own main component, lands over that layer.
+   * Positions pasted layers by where they were copied. From inside a frame, they take the same
+   * offset in the new one; from the page, the same point of the canvas. Two corrections follow: an
+   * axis too long for the frame is centered there, and layers left off screen are brought to the
+   * middle of it. When the layer selected for the paste (`requestedId`) refused them, they go on
+   * top of it.
    */
   function placePasted(
     ids: readonly string[],

@@ -11,8 +11,8 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { useEditorCommands, useI18n, useSceneComputed } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import type { MenuActionGroup } from '@/components/menu-rows/rows'
 import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
-import type { MenuActionGroup } from '@/components/properties/panel/actions'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 

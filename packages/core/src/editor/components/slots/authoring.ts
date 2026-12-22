@@ -37,7 +37,7 @@ function recordSlotEdit(
 }
 
 export function createSlotAuthoringActions(ctx: EditorContext) {
-  /** Makes a frame of a main component a slot. */
+  /** Turns a frame into a slot of its component and gives the slot's id. */
   function convertToSlot(frameId: string): string | null {
     const frame = ctx.graph.getNode(frameId)
     const owner = frame && canCreateSlot(ctx.graph, frame) ? slotOwner(ctx.graph, frame) : undefined
@@ -50,8 +50,8 @@ export function createSlotAuthoringActions(ctx: EditorContext) {
   }
 
   /**
-   * Turns the selection into a slot, as Figma's Create slot does: a selected frame of a main
-   * component becomes one; other layers are first wrapped in a new auto layout frame.
+   * Makes one slot of the selected layers. A lone frame can be the slot itself; anything else goes
+   * into a new auto layout frame that is.
    */
   function createSlot(nodes: SceneNode[]): string | null {
     const [first, ...others] = nodes
@@ -66,7 +66,6 @@ export function createSlotAuthoringActions(ctx: EditorContext) {
     })
   }
 
-  /** Changes a slot property's name, description, preferred components, or limits. */
   function updateSlot(ownerId: string, propertyId: string, patch: SlotPropertyPatch): void {
     recordSlotEdit(ctx, 'Edit slot', [ownerId], () =>
       updateSlotProperty(ctx.graph, ownerId, propertyId, patch)

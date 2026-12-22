@@ -107,8 +107,7 @@ export function createEditor(options: EditorOptions = {}) {
 
   if (!options.skipInitialGraphSetup) {
     subscribeToGraph()
-    // A new document's first page takes Figma's background for the interface theme the app gives;
-    // a page that already has one keeps it.
+    // The page a document starts with gets its background here, unless its file gave one.
     const theme = options.state?.theme
     const [firstPage] = document.getPages()
     if (theme && !hasStoredBackground(firstPage)) {

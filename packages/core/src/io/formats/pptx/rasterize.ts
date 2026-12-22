@@ -19,8 +19,8 @@ export function makeIsolatedRasterize(
   graph: SceneGraph,
   { renderer }: NonNullable<PPTXExportOptions['context']> = {}
 ): PPTXRasterize {
-  return async (selection, scale, { paintOnly = false } = {}) => {
-    const copy = extractExportGraph(graph, { scope: 'selection', nodeIds: selection })
+  return async ({ nodeId, scale, paintOnly }) => {
+    const copy = extractExportGraph(graph, { scope: 'node', nodeId })
     const { pageId, nodeIds } = copy
     if (!pageId || nodeIds.length === 0) return null
     if (paintOnly) {

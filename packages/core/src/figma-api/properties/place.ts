@@ -56,13 +56,12 @@ function transformFromFile({ source }: SceneNode): Mat3 | null {
   return [given.m00, given.m01, given.m02, given.m10, given.m11, given.m12, 0, 0, 1]
 }
 
-/** Figma places a layer by its top-left corner in its container, wherever rotation takes it. */
+/** Where a script sees the layer. Rotated or not, `x` and `y` are its own top-left corner. */
 const placeOf = ({ laidOut, scene }: LayerHandle): Mat3 => containerTransform(laidOut, scene)
 
 /**
- * Moves or turns a layer as Figma's plugin API does: its transform into its container keeps
- * whatever `change` leaves of it, so the corner stays put unless moved, and the groups around it
- * refit.
+ * Applies `change` to a layer's place in its container, then fits the groups that hold it. What
+ * `change` does not touch, such as the corner in a rotation, stays.
  */
 function transform(layer: LayerHandle, change: (matrix: Mat3) => Mat3): void {
   layer.requireEditable()
@@ -85,7 +84,7 @@ function placed<Value>(
 
 export const placeProperties = {
   id: { get: ({ id }) => id },
-  /** A slot frame reads as `'SLOT'`, as Figma's `SlotNode` does. */
+  /** Slots are frames in Kalka and a type of their own for scripts. */
   type: {
     get: ({ node }): SceneNode['type'] | 'SLOT' => (slotPropertyId(node) ? 'SLOT' : node.type)
   },
@@ -119,7 +118,7 @@ export const placeProperties = {
     'relativeTransform',
     ({ laidOut: node, scene }) => {
       const parent = scene.getNode(node.parentId ?? '')
-      // Children of groups report a transform into the container, as Figma does.
+      // A group has no axes of its own, so what a file recorded inside one does not apply.
       const inGroup = !!parent && FITTED_CONTAINER_TYPES.has(parent.type)
       return toFigma((!inGroup && transformFromFile(node)) || containerTransform(node, scene))
     },

@@ -5,7 +5,7 @@ import { toUint8Array } from 'js-base64'
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import { renderNodesToPPTX } from '#core/io/formats/pptx'
-import type { PPTXExportStats } from '#core/io/formats/pptx'
+import type { PPTXExportStats, PPTXPicture } from '#core/io/formats/pptx'
 
 /** The smallest PNG, for the layers a slide shows as pictures. */
 const DOT = toUint8Array(
@@ -59,14 +59,13 @@ export function openDeck(bytes: Uint8Array) {
 
 /** Exports layers and opens the file, with the layers that were drawn as pictures on the way. */
 export async function exportDeck(graph: SceneGraph, ...layers: SceneNode[]) {
-  const drawn: Array<{ ids: string[]; paintOnly?: boolean }> = []
+  const drawn: Array<Omit<PPTXPicture, 'scale'>> = []
   const counted: PPTXExportStats[] = []
   const bytes = await renderNodesToPPTX(
-    graph,
-    layers.map(({ id }) => id),
+    { graph, nodeIds: layers.map(({ id }) => id) },
     {
-      rasterize: async (ids, _scale, options) => {
-        drawn.push({ ids, ...options })
+      rasterize: async ({ scale: _scale, ...picture }) => {
+        drawn.push(picture)
         return DOT
       },
       onStats: (stats) => counted.push(stats)

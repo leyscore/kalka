@@ -22,7 +22,7 @@ import type { FigmaNodeProxy } from './proxy'
 
 /** What a node needs of the `figma` it belongs to. */
 export interface NodeProxyHost {
-  /** How groups and booleans refit; booleans size to their result when a renderer is attached. */
+  /** What a group needs to fit its layers again; with a renderer, a boolean can be measured too. */
   readonly groupFitOptions: GroupFitOptions
   readonly currentPageId: string
   /** The one node of a layer, made on first use. */
@@ -79,7 +79,7 @@ export class LayerHandle {
     if (Object.keys(given).length === 0) return
 
     const before = this.scene.getNode(this.id)
-    // Auto-sizing text measures its new content, as the editor's updates do.
+    // New words or type can change the size of a text that fits them.
     const applied = { ...given, ...textAutoResizeChanges(before, given) }
     const fields = Object.keys(applied)
     // Figma overrides only what an edit changes, so setting a layer's own value claims nothing.

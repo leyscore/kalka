@@ -120,7 +120,7 @@ describe('importing design tokens', () => {
         valuesByMode: { [light]: 24 },
         expressions: { [light]: { css: 'clamp(1rem, 4vw, 1.5rem)', resolved: 24 } }
       },
-      // Written in seconds for Figma, read back into milliseconds.
+      // The file has seconds, and the variable milliseconds.
       'Motion/Fast': { unit: 'ms', valuesByMode: { [light]: 150 } },
       'Flags/Rounded': { type: 'BOOLEAN', valuesByMode: { [light]: true } }
     }

@@ -421,6 +421,7 @@ export {
 } from '#vue/controls/binding-provider'
 export type {
   BindingMutationSource,
+  BindingBatch,
   BindingProvider,
   BindingState,
   BindingTarget,
