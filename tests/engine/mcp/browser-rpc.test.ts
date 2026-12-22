@@ -74,11 +74,18 @@ async function setupWsPair(): Promise<{
   return { serverWs, clientWs, wss: srv.wss, httpServer: srv.httpServer }
 }
 
+/** Hands a socket to the bridge, as the server does for each it accepts. */
+function wire(bridge: ReturnType<typeof createBrowserRPCBridge>, ws: WebSocket): void {
+  const client = bridge.connect(ws)
+  ws.on('message', (raw: Buffer) => client.receive(raw.toString()))
+  ws.on('close', client.leave)
+}
+
 /**
  * Register a server-side WebSocket as the browser on the bridge.
  * Mirrors the wiring in server.ts -> wireConnectionHandling.
  *
- * Bridge handleConnection sends { type: 'register', token } through the
+ * Bridge connect sends { type: 'register', token } through the
  * server-side WS to the browser. We receive it on the client side and
  * echo it back through the same WS pair.
  */
@@ -87,15 +94,8 @@ async function registerBrowser(
   clientWs: WebSocket,
   bridge: ReturnType<typeof createBrowserRPCBridge>
 ): Promise<void> {
-  // Wire message + close handlers the same way server.ts does
-  serverWs.on('message', (raw: Buffer) => {
-    const data = Buffer.from(raw as Buffer).toString('utf-8')
-    bridge.handleMessage(data, serverWs)
-  })
-  serverWs.on('close', () => bridge.handleClose(serverWs))
-
-  // Bridge sends register prompt to the client (token is null for security)
-  bridge.handleConnection(serverWs)
+  // The bridge invites the client to register, without telling it the token
+  wire(bridge, serverWs)
 
   // Client receives the register prompt
   const raw: Buffer = await new Promise<Buffer>((resolve) => {
@@ -179,7 +179,7 @@ describe('BrowserRpcBridge reconnection', () => {
     await registerBrowser(pair.serverWs, pair.clientWs, bridge)
 
     // Close the client side — this should trigger serverWs 'close'
-    // which calls bridge.handleClose(). Connection waiters must remain
+    // which calls client.leave(). Connection waiters must remain
     // pending here.
     pair.clientWs.close()
     await new Promise<void>((resolve) => {
@@ -187,15 +187,15 @@ describe('BrowserRpcBridge reconnection', () => {
     })
 
     // sendRPC enters waitForConnection() because browserWs is null.
-    // The waiter should survive handleClose and stay pending.
+    // The waiter should survive the closing and stay pending.
     const rpcPromise = bridge.sendRPC(RPC_BODY)
     // Consume the eventual rejection (after APP_WAIT_TIMEOUT) to prevent
-    // an unhandled rejection after the test ends — handleClose intentionally
+    // an unhandled rejection after the test ends — closing intentionally
     // does NOT reject connectionWaiters, so the promise will reject on timeout.
     void rpcPromise.catch(() => undefined)
 
     try {
-      // Race the waiter against a short timeout — if handleClose wrongly
+      // Race the waiter against a short timeout — if leaving wrongly
       // rejects waiters, rpcPromise would settle quickly.
       const raceOutcome = await Promise.race([
         rpcPromise.then(
@@ -225,7 +225,7 @@ describe('BrowserRpcBridge reconnection', () => {
     // Register initial browser
     await registerBrowser(pairA.serverWs, pairA.clientWs, bridge)
 
-    // Close client — triggers serverWs 'close', bridge.handleClose,
+    // Close client — triggers serverWs 'close', client.leave,
     // browserWs set to null, browserRegistered = false
     pairA.clientWs.close()
     await new Promise<void>((resolve) => {
@@ -245,13 +245,6 @@ describe('BrowserRpcBridge reconnection', () => {
     const serverWsB = pairB.serverWs
     const clientWsB = pairB.clientWs
 
-    // Wire server-side message/close handlers
-    serverWsB.on('message', (raw: Buffer) => {
-      const data = Buffer.from(raw as Buffer).toString('utf-8')
-      bridge.handleMessage(data, serverWsB)
-    })
-    serverWsB.on('close', () => bridge.handleClose(serverWsB))
-
     // Set up client-side handler to respond to incoming RPC requests.
     // Must match the protocol: handleClientRequest sends
     //   { type: 'response', id, ok: true, ...responsePayload(result) }
@@ -266,7 +259,7 @@ describe('BrowserRpcBridge reconnection', () => {
     })
 
     // Bridge sends register prompt through serverWsB to clientWsB
-    bridge.handleConnection(serverWsB)
+    wire(bridge, serverWsB)
 
     // Client receives the register prompt and sends the known token
     const regRaw: Buffer = await new Promise<Buffer>((resolve) => {
@@ -310,13 +303,9 @@ describe('BrowserRpcBridge reconnection', () => {
     await registerBrowser(browserPair.serverWs, browserPair.clientWs, bridge)
 
     // Also wire the non-browser client into the bridge so it can send
-    // messages via handleMessage (simulating a stdio bridge WS).
-    // Authenticate it first so handleMessage doesn't reject at the auth gate.
-    clientPair.serverWs.on('message', (raw: Buffer) => {
-      const data = Buffer.from(raw as Buffer).toString('utf-8')
-      bridge.handleMessage(data, clientPair.serverWs)
-    })
-    bridge.handleConnection(clientPair.serverWs)
+    // messages via the bridge (simulating a stdio bridge WS).
+    // Authenticate it first so the bridge doesn't reject at the auth gate.
+    wire(bridge, clientPair.serverWs)
     await new Promise<void>((resolve) => {
       clientPair.clientWs.send(JSON.stringify({ type: 'auth', token: AUTH_TOKEN }))
       // Wait briefly for the auth message to be processed
@@ -384,13 +373,9 @@ describe('BrowserRpcBridge reconnection', () => {
     await registerBrowser(browserPair.serverWs, browserPair.clientWs, bridge)
 
     // Wire the attacker's WS into the bridge so it can send messages.
-    // Authenticate it first so handleMessage doesn't reject at the auth gate,
+    // Authenticate it first so the bridge doesn't reject at the auth gate,
     // ensuring the ws-guard logic is actually tested.
-    attackerPair.serverWs.on('message', (raw: Buffer) => {
-      const data = Buffer.from(raw as Buffer).toString('utf-8')
-      bridge.handleMessage(data, attackerPair.serverWs)
-    })
-    bridge.handleConnection(attackerPair.serverWs)
+    wire(bridge, attackerPair.serverWs)
     await new Promise<void>((resolve) => {
       attackerPair.clientWs.send(JSON.stringify({ type: 'auth', token: AUTH_TOKEN }))
       attackerPair.clientWs.once('message', () => resolve())
@@ -451,9 +436,7 @@ describe('BrowserRpcBridge reconnection', () => {
 
     const pair = await setupWsPair()
     track(pair)
-    pair.serverWs.on('message', (raw: Buffer) => {
-      bridge.handleMessage(raw.toString(), pair.serverWs)
-    })
+    wire(bridge, pair.serverWs)
     pair.clientWs.send('{not json')
     pair.clientWs.send(JSON.stringify({ type: 'register', token: AUTH_TOKEN }))
     for (let i = 0; i < 200 && !bridge.isConnected(); i++) {
@@ -468,9 +451,7 @@ describe('BrowserRpcBridge reconnection', () => {
 
     const mistyped = await setupWsPair()
     track(mistyped)
-    mistyped.serverWs.on('message', (raw: Buffer) => {
-      bridge.handleMessage(raw.toString(), mistyped.serverWs)
-    })
+    wire(bridge, mistyped.serverWs)
     const tokenClosed = closed(mistyped.clientWs)
     mistyped.clientWs.send(JSON.stringify({ type: 'auth', token: 42 }))
     await tokenClosed
