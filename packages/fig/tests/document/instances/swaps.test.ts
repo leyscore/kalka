@@ -58,14 +58,18 @@ describe('an instance swapped inside another', () => {
   })
 
   test('stays swapped in the instances made from it', () => {
-    const { internal, button, toMoon } = library()
+    const { moon, internal, button, toMoon } = library()
     const dark = instanceOf(button, { name: 'Dark button' }, [toMoon()])
     const copy = instanceOf(dark, { name: 'Copy' })
     const panel = layer('SYMBOL', { name: 'Panel' }, [copy])
     const shown = instanceOf(panel)
     const { at, namesIn } = openLayers([internal, dark, panel, shown])
 
-    expect(namesIn(at(shown, 'Copy', 'Moon'))).toEqual(['Crescent'])
+    const swapped = at(shown, 'Copy', 'Moon')
+    expect(namesIn(swapped)).toEqual(['Crescent'])
+    // Each layer is a copy of the component's, so that it follows its changes.
+    expect(swapped.componentId).toBe(at(moon).id)
+    expect(at(shown, 'Copy', 'Moon', 'Crescent').componentId).toBe(at(moon, 'Crescent').id)
   })
 
   test('takes the look of its new component, and changes made inside it since', () => {

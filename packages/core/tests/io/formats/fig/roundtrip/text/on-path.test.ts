@@ -7,6 +7,8 @@ import { initCodec } from '@kalka/core/kiwi'
 import { parseFigBuffer } from '@kalka/fig'
 import { SceneGraph, type DerivedTextGlyph, type SceneNode } from '@kalka/scene-graph'
 
+import { calibratePathTextLayout } from '#core/text/path/layout'
+import { reflowPathTextGlyphs } from '#core/text/path/layout'
 import { encodeVectorNetworkBlob } from '#core/vector'
 
 const still = { x: 0, y: 0 }
@@ -105,5 +107,41 @@ test('a real file: text around a circle is read as text and written as text on a
 
   const { record } = await savedRecord(graph)
   expect(record.name).toBe('ArnoCoenen.art')
+  expect(record.strokeGeometry).not.toBeEmpty()
   expect(record.derivedTextData?.glyphs?.some(({ rotation }) => rotation)).toBeTrue()
+})
+
+// The file still holds the outlines Figma drew around the old letters: they must not come back.
+test('a real file: text shrunk along its circle is written where its letters now are', async () => {
+  const graph = await parseFigFile(readFixtureArrayBuffer('circle-text.fig'))
+  const text = [...graph.getAllNodes()].find(({ name }) => name === 'ArnoCoenen.art')
+  const { textPathData: path, textPathBox: before, derivedTextGlyphs: letters } = text ?? {}
+  if (!text || !path || !before || !letters) throw new Error('No text on a path')
+  const [x, y, width, height] = [before.x, before.y, before.width, before.height].map(
+    (side) => side / 2
+  )
+  const layout = calibratePathTextLayout(letters, path, before)
+  const smaller = layout && reflowPathTextGlyphs(letters, path, layout, { x, y, width, height })
+  if (!smaller) throw new Error('The text does not follow its path')
+  expect(smaller.some((letter, index) => Math.abs(letter.x - letters[index].x) > 1)).toBeTrue()
+  graph.preserveSourceMetadataDuring(() => {
+    graph.updateNode(text.id, {
+      strokeGeometry: [],
+      textPathBox: { x, y, width, height },
+      derivedTextGlyphs: smaller
+    })
+  })
+  expect(graph.getNode(text.id)?.source.fig.rawNodeFields).toHaveProperty('strokeGeometry')
+
+  const { record } = await savedRecord(graph)
+
+  expect(record.strokeGeometry).toBeUndefined()
+  const places = record.derivedTextData?.glyphs?.map(({ position }) => position) ?? []
+  expect(places).toHaveLength(smaller.length)
+  const off = places.map((place, index) =>
+    Math.hypot((place?.x ?? NaN) - smaller[index].x, (place?.y ?? NaN) - smaller[index].y)
+  )
+  expect(Math.max(...off)).toBeLessThan(0.01)
+  // What it takes to follow the path again is still there.
+  expect(record).toMatchObject({ vectorData: expect.anything(), textPathStart: expect.anything() })
 })

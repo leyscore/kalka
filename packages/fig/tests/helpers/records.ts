@@ -1,8 +1,9 @@
 import { materializeDocument } from '#fig/document/materialize'
 import type { DocumentAssemblyOptions } from '#fig/document/materialize'
+import { sceneNodeToKiwi } from '#fig/node-change/index'
 
 import type { GUID, NodeChange, Paint } from '@kalka/kiwi/fig/codec'
-import type { SceneNode } from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import type { Color, Matrix } from '@kalka/scene-graph/primitives'
 
 /** A record and the records inside it, before it has a place in a document. */
@@ -90,3 +91,30 @@ export function matrix(x: number, y: number, [m00, m01, m10, m11] = [1, 0, 0, 1]
 
 export const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
 export const BLUE: Color = { r: 0, g: 0, b: 1, a: 1 }
+
+/** The record a layer is written as; `opened` is what Figma's file said when the layer comes from one. */
+export function recordFor(
+  type: SceneNode['type'],
+  fields: Partial<SceneNode>,
+  opened?: Partial<NodeChange>
+): NodeChange {
+  const graph = new SceneGraph()
+  const node = graph.createNode(type, graph.getPages()[0].id, fields)
+  if (opened) {
+    const { source } = node
+    const fig = { ...source.fig, rawNodeFields: { ...source.fig.rawNodeFields, ...opened } }
+    graph.setNodeFieldsRaw(node.id, {
+      source: { ...source, id: '1:2', fig } as SceneNode['source']
+    })
+  }
+  return recordsOf(graph, node.id)[0]
+}
+
+/** The records of a layer and of the layers in it. */
+export function recordsOf(graph: SceneGraph, id: string): NodeChange[] {
+  const node = graph.getNode(id)
+  if (!node) throw new Error(`No layer ${id}`)
+  return sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, { value: 100 }, graph, [], {
+    fontDigestMap: new Map()
+  })
+}
