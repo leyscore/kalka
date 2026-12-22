@@ -1,130 +1,100 @@
-import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
+/** JSX straight into design nodes, with no framework in between. */
+import { parseStyleDeclarations } from '#dom-css/import/declarations'
+import type {
+  DesignDocument,
+  DesignElement,
+  DesignNode,
+  DesignStyleDeclaration
+} from '#dom-css/types'
 
 export const Fragment = Symbol.for('kalka.dom-css.fragment')
 
-type JSXComponent = (props: JSXElementProps) => JSXChild
-export type JSXTag = string | JSXComponent | typeof Fragment
-export type JSXStyleValue = string | number | null | undefined
-export type JSXStyleObject = Record<string, JSXStyleValue>
-export type JSXStyleInput = string | JSXStyleObject
+/** Anything JSX lets stand between two tags. Nothing is drawn for `null`, `undefined` and booleans. */
 export type JSXChild = DesignNode | JSXChild[] | string | number | boolean | null | undefined
 
+export type JSXStyleValue = string | number | null | undefined
+export type JSXStyleObject = Record<string, JSXStyleValue>
+/** The way HTML writes a style, or the way React does. */
+export type JSXStyleInput = string | JSXStyleObject
+
 export interface JSXElementProps {
-  children?: JSXChild
+  [attribute: string]: unknown
   class?: string
   className?: string
   style?: JSXStyleInput
+  children?: JSXChild
   key?: string | number
-  [name: string]: unknown
 }
 
-function cssPropertyName(name: string) {
-  if (name.startsWith('--')) return name
-  return name.replace(/[A-Z]/g, (character) => `-${character.toLowerCase()}`)
-}
+/** A tag, a component, or a fragment. */
+export type JSXTag = string | typeof Fragment | ((props: JSXElementProps) => JSXChild)
 
-function styleObjectToDeclaration(style: JSXStyleObject): DesignStyleDeclaration | undefined {
-  const entries = Object.entries(style)
-    .filter(
-      (entry): entry is [string, string | number] => entry[1] !== null && entry[1] !== undefined
-    )
-    .map(([property, value]) => [cssPropertyName(property), String(value)] as const)
-    .filter(([, value]) => value.length > 0)
+const isNone = (value: unknown): value is null | undefined => value === null || value === undefined
 
-  if (entries.length === 0) return undefined
-  return Object.fromEntries(entries)
-}
-
-function styleStringToDeclaration(style: string): DesignStyleDeclaration | undefined {
-  const entries = style
-    .split(';')
-    .map((declaration) => declaration.split(':'))
-    .filter((parts): parts is [string, string, ...string[]] => parts.length >= 2)
-    .map(([property, ...value]) => [property.trim().toLowerCase(), value.join(':').trim()] as const)
-    .filter(([property, value]) => property.length > 0 && value.length > 0)
-
-  if (entries.length === 0) return undefined
-  return Object.fromEntries(entries)
-}
-
-function styleToDeclaration(style: JSXStyleInput | undefined): DesignStyleDeclaration | undefined {
-  if (typeof style === 'string') return styleStringToDeclaration(style)
-  if (style) return styleObjectToDeclaration(style)
-  return undefined
-}
-
-function attributeValue(value: unknown): string | undefined {
-  if (value === null || value === undefined || value === false) return undefined
-  if (value === true) return ''
-  if (typeof value === 'string') return value
-  if (typeof value === 'number' || typeof value === 'bigint') return String(value)
-  return undefined
-}
-
-function propsToAttrs(props: JSXElementProps): Record<string, string> {
-  const attrs: Record<string, string> = {}
-  const classValue = props.class ?? props.className
-  if (classValue) attrs.class = classValue
-
-  for (const [name, value] of Object.entries(props)) {
-    if (name === 'children' || name === 'class' || name === 'className' || name === 'style') {
-      continue
-    }
-    if (name === 'key' || name.startsWith('on')) continue
-    const attr = attributeValue(value)
-    if (attr !== undefined) attrs[name] = attr
+function readStyle(style: JSXStyleInput): DesignStyleDeclaration {
+  if (typeof style === 'string') return parseStyleDeclarations(style)
+  const declared: DesignStyleDeclaration = {}
+  for (const [name, value] of Object.entries(style)) {
+    if (isNone(value) || value === '') continue
+    // `backgroundColor`, but a custom property is already as CSS has it.
+    const property = name.startsWith('--')
+      ? name
+      : name.replaceAll(/[A-Z]/g, (capital) => `-${capital.toLowerCase()}`)
+    declared[property] = String(value)
   }
+  return declared
+}
 
+/** Props that are not attributes: those with a place of their own, and event handlers. */
+const NOT_ATTRIBUTE = /^(?:children|class|className|key|style|on.*)$/s
+
+function readAttributes(props: JSXElementProps): DesignElement['attrs'] {
+  const classes = props.class ?? props.className
+  const attrs: DesignElement['attrs'] = classes ? { class: classes } : {}
+  for (const [name, value] of Object.entries(props)) {
+    if (NOT_ATTRIBUTE.test(name)) continue
+    // As in HTML, `disabled` alone is on, and `disabled={false}` is not there.
+    if (value === true) attrs[name] = ''
+    else if (['string', 'number', 'bigint'].includes(typeof value)) attrs[name] = String(value)
+  }
   return attrs
 }
 
-function normalizeChild(child: JSXChild, nodes: DesignNode[]): void {
-  if (child === null || child === undefined || typeof child === 'boolean') return
-  if (Array.isArray(child)) {
-    for (const item of child) normalizeChild(item, nodes)
-    return
-  }
-  if (typeof child === 'string' || typeof child === 'number') {
-    nodes.push({ type: 'text', text: String(child) })
-    return
-  }
-  nodes.push(child)
+/** Flattens children into nodes, words and numbers into text. */
+export function normalizeJSXChildren(child: JSXChild): DesignNode[] {
+  if (Array.isArray(child)) return child.flatMap(normalizeJSXChildren)
+  if (isNone(child) || typeof child === 'boolean') return []
+  return [typeof child === 'object' ? child : { type: 'text', text: String(child) }]
 }
 
-export function normalizeJSXChildren(children: JSXChild): DesignNode[] {
-  const nodes: DesignNode[] = []
-  normalizeChild(children, nodes)
-  return nodes
-}
-
+/** What the compiler turns each tag into. A component or a fragment may give several nodes. */
 export function jsx(tag: JSXTag, props: JSXElementProps = {}): DesignNode | DesignNode[] {
-  if (tag === Fragment) return normalizeJSXChildren(props.children)
   if (typeof tag === 'function') return normalizeJSXChildren(tag(props))
-
+  const children = normalizeJSXChildren(props.children)
+  if (tag === Fragment) return children
+  const inlineStyle = props.style ? readStyle(props.style) : {}
   return {
     type: 'element',
     tagName: tag,
-    attrs: propsToAttrs(props),
-    inlineStyle: styleToDeclaration(props.style),
-    children: normalizeJSXChildren(props.children)
+    attrs: readAttributes(props),
+    inlineStyle: Object.keys(inlineStyle).length > 0 ? inlineStyle : undefined,
+    children
   }
 }
 
+/** The compiler calls this one for several children, which here makes no difference. */
 export const jsxs = jsx
 
-export function jsxToDesignDocumentCore(input: JSXChild): DesignDocument {
-  return {
-    type: 'document',
-    children: normalizeJSXChildren(input)
-  }
+export function jsxDocument(input: JSXChild): DesignDocument {
+  return { type: 'document', children: normalizeJSXChildren(input) }
 }
 
+/** The names TypeScript looks for to check JSX written for this runtime. */
 export namespace JSX {
-  export type Element = DesignNode | DesignNode[]
+  export type Element = ReturnType<typeof jsx>
   export interface ElementChildrenAttribute {
     children: unknown
   }
-  export interface IntrinsicElements {
-    [tagName: string]: JSXElementProps
-  }
+  /** Any tag, since custom elements and SVG are as good as the rest. */
+  export type IntrinsicElements = Record<string, JSXElementProps>
 }
