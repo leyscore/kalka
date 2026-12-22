@@ -1,81 +1,17 @@
-import { computed } from 'vue'
+import { range } from 'es-toolkit/math'
 import type { ComputedRef } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
-import { FONT_WEIGHT_NAMES, weightToStyle } from '@kalka/core/text'
-import {
-  paragraphCount,
-  sharedListType,
-  textListLines,
-  withListType,
-  type SceneNode,
-  type TextDecoration,
-  type TextListType
-} from '@kalka/scene-graph'
+import { weightToStyle } from '@kalka/core/text'
+import { paragraphCount, withListType, type SceneNode, type TextListType } from '@kalka/scene-graph'
 
-import { useHoverPreview } from '#vue/controls/node-preview/hover'
+import { createTextHover } from '#vue/controls/typography/hover'
+import { BOLD } from '#vue/controls/typography/state'
 import type { UseTypographyOptions } from '#vue/controls/typography/use'
-import { useSelectedNodeState } from '#vue/editor/selection-state/nodes'
-import { useNodeFontStatus } from '#vue/shared/font-status/use'
 
-type TextAlign = SceneNode['textAlignHorizontal']
-type TextDirection = SceneNode['textDirection']
-type TextVerticalAlign = SceneNode['textAlignVertical']
-type TextCase = SceneNode['textCase']
-type TextTruncation = SceneNode['textTruncation']
+type FieldValue = number | string | null
 
-export const TYPOGRAPHY_WEIGHTS = Object.entries(FONT_WEIGHT_NAMES).map(([value, label]) => ({
-  value: Number(value),
-  label
-}))
-
-export function createTypographyState(editor: Editor) {
-  // The shared copy of the selected layer, kept up to date field by field: a keystroke or a
-  // resize changes only the fields the panel does not read, so the panel does not re-render.
-  const { node } = useSelectedNodeState(editor)
-  const { missingFonts, hasMissingFonts } = useNodeFontStatus(() => node.value)
-  const fontFamily = computed(() => node.value?.fontFamily ?? '')
-  const fontWeight = computed(() => node.value?.fontWeight ?? 400)
-  const fontSize = computed(() => node.value?.fontSize ?? 16)
-  const currentWeightLabel = computed(
-    () => FONT_WEIGHT_NAMES[node.value?.fontWeight ?? 400] ?? 'Regular'
-  )
-  const activeFormatting = computed(() => {
-    const n = node.value
-    if (!n) return []
-    const result: string[] = []
-    if (n.fontWeight >= 700) result.push('bold')
-    if (n.italic) result.push('italic')
-    if (n.textDecoration === 'UNDERLINE') result.push('underline')
-    if (n.textDecoration === 'STRIKETHROUGH') result.push('strikethrough')
-    return result
-  })
-
-  /** The list every paragraph of the layer is in, or null when they differ. */
-  const listType = computed(() => {
-    const n = node.value
-    if (!n) return null
-    const lines = textListLines(n)
-    return sharedListType(
-      lines,
-      lines.map((_, index) => index)
-    )
-  })
-
-  return {
-    node,
-    listType,
-    fontFamily,
-    fontWeight,
-    fontSize,
-    currentWeightLabel,
-    activeFormatting,
-    missingFonts,
-    hasMissingFonts
-  }
-}
-
-type TypographyActionOptions = {
+interface TypographyActionOptions {
   editor: Editor
   node: ComputedRef<SceneNode | null>
   currentWeightLabel: ComputedRef<string>
@@ -83,123 +19,74 @@ type TypographyActionOptions = {
   options: UseTypographyOptions
 }
 
+/** Edits of the selected text layer. Each is one undo step. */
 export function createTypographyActions({
+  activeFormatting,
+  currentWeightLabel,
   editor,
   node,
-  currentWeightLabel,
-  activeFormatting,
   options
 }: TypographyActionOptions) {
-  let propBeforePreview:
-    | { key: keyof SceneNode; value: SceneNode[keyof SceneNode]; textStyleId: string | null }
-    | undefined
-
-  async function doLoadFont(family: string, style: string) {
+  async function loadFace(family: string, style: string) {
     await options.fontLoader?.load(family, style)
   }
 
-  const hoverText = useHoverPreview(editor, 'Preview text')
-  /** Counts hovers, so a font that loads after the pointer moved on is not shown. */
-  let hover = 0
+  const { endPreview, ...previews } = createTextHover({
+    editor,
+    node,
+    loadFace,
+    currentWeightLabel
+  })
 
-  /** Ends any hover preview, so a choice starts from the document's own value. */
-  function endPreview() {
-    hover++
-    hoverText([], null)
-  }
-
-  async function setFamily(family: string) {
-    endPreview()
-    if (!node.value) return
-    await doLoadFont(family, currentWeightLabel.value)
-    editor.updateNodeWithUndo(node.value.id, { fontFamily: family }, 'Change font')
+  function change(label: string, changes: (layer: SceneNode) => Partial<SceneNode>) {
+    if (node.value) editor.updateNodeWithUndo(node.value.id, changes(node.value), label)
   }
 
   /**
-   * Shows a family at once, in a fallback face while its own loads: a preview that waited for a
-   * web font to download would come seconds after the pointer moved on.
+   * Loads a face before the layer takes it: a layer naming a face still on its way would read as
+   * a missing font for that moment. The selection may move meanwhile; the layer stays the same.
    */
-  function previewFamily(family: string | null) {
-    hover++
-    if (family === null || !node.value) {
-      hoverText([], null)
-      return
-    }
-    hoverText([node.value.id], { fontFamily: family })
-    void doLoadFont(family, currentWeightLabel.value)
+  async function changeFace(
+    label: string,
+    changes: Partial<SceneNode>,
+    face: (layer: SceneNode) => [family: string, style: string]
+  ) {
+    const layer = node.value
+    if (!layer) return
+    await loadFace(...face(layer))
+    if (editor.graph.getNode(layer.id)) editor.updateNodeWithUndo(layer.id, changes, label)
   }
 
-  /** Shows text settings on the selection while they are hovered in a list; `null` takes them away. */
-  function previewText(changes: Partial<SceneNode> | null) {
-    hover++
-    const id = node.value?.id
-    hoverText(id ? [id] : [], changes)
-  }
-
-  /** Shows a weight once its font face has loaded, if it is still the one hovered. */
-  async function previewWeight(weight: number | null) {
-    const current = ++hover
-    if (weight === null || !node.value) {
-      hoverText([], null)
-      return
-    }
-    const { id, fontFamily } = node.value
-    await doLoadFont(fontFamily, weightToStyle(weight))
-    if (current === hover) hoverText([id], { fontWeight: weight })
-  }
-
-  /**
-   * Loads the weight's face before the layer takes it, as `setFamily` does: a layer naming a face
-   * still on its way would read as a missing font for that moment.
-   */
-  async function setWeight(weight: number) {
-    if (!node.value) return
-    const { id, fontFamily } = node.value
-    await doLoadFont(fontFamily, weightToStyle(weight))
-    if (!editor.graph.getNode(id)) return
-    editor.updateNodeWithUndo(id, { fontWeight: weight }, 'Change font weight')
-  }
-
-  function setAlign(align: TextAlign) {
+  function setFamily(fontFamily: string) {
     endPreview()
-    if (!node.value) return
-    editor.updateNodeWithUndo(
-      node.value.id,
-      { textAlignHorizontal: align },
-      'Change text alignment'
-    )
+    return changeFace('Change font', { fontFamily }, () => [fontFamily, currentWeightLabel.value])
   }
 
-  function setDirection(direction: TextDirection) {
-    if (!node.value) return
-    editor.updateNodeWithUndo(node.value.id, { textDirection: direction }, 'Change text direction')
+  const setWeight = (fontWeight: number) =>
+    changeFace('Change font weight', { fontWeight }, ({ fontFamily }) => [
+      fontFamily,
+      weightToStyle(fontWeight)
+    ])
+
+  function toggleBold() {
+    if (node.value) void setWeight(node.value.fontWeight >= BOLD ? 400 : BOLD)
   }
 
-  function setVerticalAlign(align: TextVerticalAlign) {
-    endPreview()
-    if (!node.value) return
-    editor.updateNodeWithUndo(
-      node.value.id,
-      { textAlignVertical: align },
-      'Change vertical text alignment'
-    )
-  }
+  const toggleItalic = () => change('Toggle italic', ({ italic }) => ({ italic: !italic }))
 
-  function setTextCase(textCase: TextCase) {
-    if (!node.value) return
-    editor.updateNodeWithUndo(node.value.id, { textCase }, 'Change text case')
-  }
+  const toggleDecoration = (decoration: 'UNDERLINE' | 'STRIKETHROUGH') =>
+    change(`Toggle ${decoration.toLowerCase()}`, ({ textDecoration }) => ({
+      textDecoration: textDecoration === decoration ? 'NONE' : decoration
+    }))
 
-  function setTruncation(textTruncation: TextTruncation) {
-    if (!node.value) return
-    editor.updateNodeWithUndo(node.value.id, { textTruncation }, 'Change text truncation')
-  }
-
-  function setFontFeature(tag: string, enabled: boolean) {
-    if (!node.value) return
-    const fontFeatures = node.value.fontFeatures.filter((feature) => feature.tag !== tag)
-    fontFeatures.push({ tag, enabled })
-    editor.updateNodeWithUndo(node.value.id, { fontFeatures }, `Change ${tag} feature`)
+  /** Switches the marks that a toggle group's new list adds or leaves out. */
+  function onFormattingChange(marks: string[]) {
+    const current = activeFormatting.value
+    const switched = (mark: string) => marks.includes(mark) !== current.includes(mark)
+    if (switched('bold')) toggleBold()
+    if (switched('italic')) toggleItalic()
+    if (switched('underline')) toggleDecoration('UNDERLINE')
+    if (switched('strikethrough')) toggleDecoration('STRIKETHROUGH')
   }
 
   /**
@@ -207,88 +94,53 @@ export function createTypographyActions({
    * of the layer, become a list of the type, or leave it when they all are one already.
    */
   function setListType(type: TextListType) {
-    const n = node.value
-    if (!n) return
-    if (editor.listTextSelection(n.id, type)) return
-    const paragraphs = Array.from({ length: paragraphCount(n.text) }, (_, index) => index)
-    editor.updateNodeWithUndo(n.id, { listLines: withListType(n, paragraphs, type) }, 'Set list')
+    if (!node.value || editor.listTextSelection(node.value.id, type)) return
+    change('Set list', (layer) => ({
+      listLines: withListType(layer, range(paragraphCount(layer.text)), type)
+    }))
   }
 
-  function toggleBold() {
-    if (!node.value) return
-    void setWeight(node.value.fontWeight >= 700 ? 400 : 700)
+  /** The field being dragged, with what the layer had before. A drag lets go of the text style. */
+  let dragged: { field: keyof SceneNode; before: Partial<SceneNode> } | undefined
+
+  /** Shows a field's value while it is dragged; `commitProp` records it. */
+  function updateProp(field: keyof SceneNode, value: FieldValue) {
+    const layer = node.value
+    if (!layer) return
+    if (dragged?.field !== field)
+      dragged = { field, before: { [field]: layer[field], textStyleId: layer.textStyleId } }
+    editor.updateNode(layer.id, { [field]: value })
   }
 
-  function toggleItalic() {
+  function commitProp(field: keyof SceneNode, _value: FieldValue, previous: FieldValue) {
     if (!node.value) return
-    editor.updateNodeWithUndo(node.value.id, { italic: !node.value.italic }, 'Toggle italic')
-  }
-
-  function toggleDecoration(deco: 'UNDERLINE' | 'STRIKETHROUGH') {
-    if (!node.value) return
-    const current = node.value.textDecoration
-    editor.updateNodeWithUndo(
-      node.value.id,
-      { textDecoration: (current === deco ? 'NONE' : deco) as TextDecoration },
-      `Toggle ${deco.toLowerCase()}`
-    )
-  }
-
-  function onFormattingChange(values: string[]) {
-    if (!node.value) return
-    const prev = activeFormatting.value
-    const added = values.filter((v) => !prev.includes(v))
-    const removed = prev.filter((v) => !values.includes(v))
-    for (const item of [...added, ...removed]) {
-      if (item === 'bold') toggleBold()
-      else if (item === 'italic') toggleItalic()
-      else if (item === 'underline') toggleDecoration('UNDERLINE')
-      else if (item === 'strikethrough') toggleDecoration('STRIKETHROUGH')
-    }
-  }
-
-  function updateProp(key: keyof SceneNode, value: number | string | null) {
-    if (!node.value) return
-    if (!propBeforePreview || propBeforePreview.key !== key) {
-      propBeforePreview = {
-        key,
-        value: node.value[key],
-        textStyleId: node.value.textStyleId
-      }
-    }
-    editor.updateNode(node.value.id, { [key]: value } as Partial<SceneNode>)
-  }
-
-  function commitProp(
-    key: keyof SceneNode,
-    _value: number | string | null,
-    previous: number | string | null
-  ) {
-    if (!node.value) return
-    const snapshot = propBeforePreview?.key === key ? propBeforePreview : undefined
-    editor.commitNodeUpdate(
-      node.value.id,
-      {
-        [key]: snapshot ? snapshot.value : previous,
-        ...(snapshot ? { textStyleId: snapshot.textStyleId } : {})
-      } as Partial<SceneNode>,
-      `Change ${String(key)}`
-    )
-    propBeforePreview = undefined
+    const before = dragged?.field === field ? dragged.before : { [field]: previous }
+    dragged = undefined
+    editor.commitNodeUpdate(node.value.id, before, `Change ${field}`)
   }
 
   return {
+    ...previews,
     setFamily,
-    previewFamily,
     setWeight,
-    previewWeight,
-    previewText,
-    setAlign,
-    setDirection,
-    setVerticalAlign,
-    setTextCase,
-    setTruncation,
-    setFontFeature,
+    setAlign(textAlignHorizontal: SceneNode['textAlignHorizontal']) {
+      endPreview()
+      change('Change text alignment', () => ({ textAlignHorizontal }))
+    },
+    setVerticalAlign(textAlignVertical: SceneNode['textAlignVertical']) {
+      endPreview()
+      change('Change vertical text alignment', () => ({ textAlignVertical }))
+    },
+    setDirection: (textDirection: SceneNode['textDirection']) =>
+      change('Change text direction', () => ({ textDirection })),
+    setTextCase: (textCase: SceneNode['textCase']) =>
+      change('Change text case', () => ({ textCase })),
+    setTruncation: (textTruncation: SceneNode['textTruncation']) =>
+      change('Change text truncation', () => ({ textTruncation })),
+    setFontFeature: (tag: string, enabled: boolean) =>
+      change(`Change ${tag} feature`, ({ fontFeatures }) => ({
+        fontFeatures: [...fontFeatures.filter((other) => other.tag !== tag), { tag, enabled }]
+      })),
     setListType,
     toggleBold,
     toggleItalic,

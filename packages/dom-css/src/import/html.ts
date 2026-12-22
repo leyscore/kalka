@@ -1,72 +1,30 @@
 import { parse, type DefaultTreeAdapterTypes } from 'parse5'
 
-import type { SceneGraph } from '@kalka/scene-graph'
-
 import { createCSSRuntime } from '../runtime'
-import type { CSSComputeOptions, CSSRuntime, DesignDocument } from '../types'
+import type { DesignDocument } from '../types'
 import { mergeCSSText } from './css-text'
-import { designDocumentToSceneGraph, type ToSceneGraphOptions } from './scene-graph'
-import { compileTailwindCSS, type CompileTailwindCSSOptions } from './tailwind'
+import { layersOf, tailwindCSSText, type StylingOptions, type WithTailwind } from './pipeline'
+import type { ToSceneGraphOptions } from './scene-graph'
 
-export interface HTMLToDesignDocumentOptions {
-  cssText?: string
-  runtime?: CSSRuntime
-  compute?: CSSComputeOptions
-}
+export type HTMLToDesignDocumentOptions = StylingOptions
+export type HTMLToSceneGraphOptions = HTMLToDesignDocumentOptions & ToSceneGraphOptions
+export type TailwindHTMLToDesignDocumentOptions = WithTailwind<HTMLToDesignDocumentOptions>
+export type TailwindHTMLToSceneGraphOptions = WithTailwind<HTMLToSceneGraphOptions>
 
-export interface HTMLToSceneGraphOptions extends HTMLToDesignDocumentOptions, ToSceneGraphOptions {}
-
-export interface TailwindHTMLToDesignDocumentOptions
-  extends Omit<HTMLToDesignDocumentOptions, 'cssText'>, CompileTailwindCSSOptions {}
-
-export interface TailwindHTMLToSceneGraphOptions
-  extends TailwindHTMLToDesignDocumentOptions, ToSceneGraphOptions {}
-
-function runtimeForOptions(runtime: CSSRuntime | undefined) {
-  return runtime ?? createCSSRuntime()
-}
-
-function getChildNodes(node: DefaultTreeAdapterTypes.Node): DefaultTreeAdapterTypes.ChildNode[] {
-  return 'childNodes' in node ? node.childNodes : []
-}
-
-function textContent(node: DefaultTreeAdapterTypes.Node): string {
-  if (node.nodeName === '#text' && 'value' in node) return node.value
-  return getChildNodes(node).map(textContent).join('')
-}
-
-function collectStyleText(node: DefaultTreeAdapterTypes.Node, styles: string[]): void {
-  if ('tagName' in node && node.tagName.toLowerCase() === 'style') {
-    const css = textContent(node).trim()
-    if (css) styles.push(css)
-    return
-  }
-
-  for (const child of getChildNodes(node)) collectStyleText(child, styles)
-}
-
-function extractEmbeddedCSSText(html: string): string | undefined {
-  const styles: string[] = []
-  collectStyleText(parse(html), styles)
-  return styles.length > 0 ? styles.join('\n') : undefined
+/** The text of the `<style>` elements at and below a node, in document order. */
+function* styleSheets(node: DefaultTreeAdapterTypes.Node): Generator<string> {
+  if (!('childNodes' in node)) return
+  if (node.nodeName === 'style')
+    yield node.childNodes.map((child) => ('value' in child ? child.value : '')).join('')
+  else for (const child of node.childNodes) yield* styleSheets(child)
 }
 
 export async function htmlToDesignDocument(
   html: string,
-  options: HTMLToDesignDocumentOptions = {}
+  { cssText, runtime = createCSSRuntime(), compute }: HTMLToDesignDocumentOptions = {}
 ): Promise<DesignDocument> {
-  const runtime = runtimeForOptions(options.runtime)
-  const document = runtime.parseHTML(html)
-  const cssText = mergeCSSText(extractEmbeddedCSSText(html), options.cssText)
-  return runtime.computeStyles(document, cssText, options.compute)
-}
-
-export async function htmlToSceneGraph(
-  html: string,
-  options: HTMLToSceneGraphOptions = {}
-): Promise<SceneGraph> {
-  const document = await htmlToDesignDocument(html, options)
-  return designDocumentToSceneGraph(document, options)
+  const styles = mergeCSSText(...styleSheets(parse(html)), cssText)
+  return runtime.computeStyles(runtime.parseHTML(html), styles, compute)
 }
 
 export async function tailwindHTMLToDesignDocument(
@@ -74,15 +32,15 @@ export async function tailwindHTMLToDesignDocument(
   candidates: string | Iterable<string>,
   options: TailwindHTMLToDesignDocumentOptions = {}
 ): Promise<DesignDocument> {
-  const cssText = await compileTailwindCSS(candidates, options)
+  const cssText = await tailwindCSSText(candidates, options)
   return htmlToDesignDocument(html, { ...options, cssText })
 }
 
-export async function tailwindHTMLToSceneGraph(
+export const htmlToSceneGraph = (html: string, options: HTMLToSceneGraphOptions = {}) =>
+  layersOf(htmlToDesignDocument(html, options), options)
+
+export const tailwindHTMLToSceneGraph = (
   html: string,
   candidates: string | Iterable<string>,
   options: TailwindHTMLToSceneGraphOptions = {}
-): Promise<SceneGraph> {
-  const document = await tailwindHTMLToDesignDocument(html, candidates, options)
-  return designDocumentToSceneGraph(document, options)
-}
+) => layersOf(tailwindHTMLToDesignDocument(html, candidates, options), options)

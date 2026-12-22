@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test } from 'bun:test'
 
-import { createConversationStore, createTraceStore } from '@/app/ai/chat/history/idb'
+import { createConversationStore } from '@/app/ai/chat/history/idb'
 import type { Conversation } from '@/app/ai/chat/history/types'
+import { createTraceStore } from '@/app/ai/chat/trace/store'
 import type { RunTrace } from '@/app/ai/chat/trace/types'
 
 function conversation(): Conversation {
