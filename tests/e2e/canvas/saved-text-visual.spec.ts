@@ -1,67 +1,55 @@
-import { readFile } from 'node:fs/promises'
+import { expect, test } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { OpenDocuments } from '#tests/helpers/editor/documents'
+import { answerSaveDialog } from '#tests/helpers/editor/files'
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { expectPicture } from '#tests/helpers/editor/picture'
+import { openEditor } from '#tests/helpers/editor/session'
+import { textLayer } from '#tests/helpers/editor/text'
 
-const MESSAGE = 'A sentence long enough that it has to wrap onto a second line.'
-
-test('wrapped text keeps its lines after a .fig is saved and reopened (#914)', async ({ page }) => {
-  await page.goto('/?test&no-chrome&no-rulers')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await page.evaluate((message) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    const card = store.graph.createNode('FRAME', store.state.currentPageId, {
-      name: 'Card',
-      width: 260,
-      height: 52,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, visible: true, opacity: 1 }]
-    })
-    store.graph.createNode('TEXT', card.id, {
-      name: 'Message',
-      text: message,
-      x: 10,
-      y: 10,
-      width: 230,
-      height: 32,
-      fontFamily: 'Inter',
-      fontSize: 13,
-      lineHeight: 16,
-      textAutoResize: 'HEIGHT',
-      fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
-    })
-  }, MESSAGE)
-
-  const picker = await page.evaluateHandle(() => {
-    const original = window.showSaveFilePicker
-    window.showSaveFilePicker = undefined
-    return {
-      restore: () => {
-        window.showSaveFilePicker = original
-      }
+test('a text on two lines still has two once saved and opened again (#914)', async ({ page }) => {
+  const editor = await openEditor(page, '/?test&no-chrome&no-rulers')
+  await editor.arrange([
+    {
+      ...box('Card', 260, 52),
+      type: 'FRAME',
+      fills: [solidPaint(1, 1, 1)],
+      holds: [
+        textLayer('A sentence long enough that it has to wrap onto a second line.', {
+          name: 'Message',
+          x: 10,
+          y: 10,
+          width: 230,
+          height: 32,
+          fontFamily: 'Inter',
+          fontSize: 13,
+          lineHeight: 16,
+          textAutoResize: 'HEIGHT',
+          fills: [solidPaint(0.1, 0.1, 0.1)]
+        })
+      ]
     }
-  })
-  let bytes: number[]
-  try {
-    page.once('dialog', (dialog) => dialog.accept('Card.fig'))
-    const download = page.waitForEvent('download')
-    await page.evaluate(() => window.kalka?.getStore?.().saveFigFileAs())
-    bytes = [...(await readFile(await (await download).path()))]
-  } finally {
-    await picker.evaluate((handle) => handle.restore())
-    await picker.dispose()
-  }
+  ])
 
-  const lines = await page.evaluate(async (saved) => {
+  await answerSaveDialog(page, 'Card.fig')
+  await page.evaluate(async () => {
     const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    await store.openFigFile(new File([new Uint8Array(saved)], 'Card.fig'))
-    const message = [...store.graph.nodes.values()].find((node) => node.name === 'Message')
-    store.requestRender()
-    return new Set(message?.derivedTextGlyphs?.map((glyph) => glyph.y)).size
-  }, bytes)
+    await store?.saveFigFileAs()
+    const folder = await navigator.storage.getDirectory()
+    const saved = await (await folder.getFileHandle('Card.fig')).getFile()
+    if (saved.size === 0) throw new Error('Nothing was saved')
+    await store?.openFigFile(saved)
+  })
+  await new OpenDocuments(page).untilReady()
+
+  const lines = await page.evaluate(() => {
+    const layers = window.kalka?.getStore?.()?.graph.getAllNodes() ?? []
+    const message = [...layers].find(({ name }) => name === 'Message')
+    return new Set(message?.derivedTextGlyphs?.map(({ y }) => y)).size
+  })
   expect(lines).toBe(2)
-  await canvas.waitForRender()
-  expect(await canvas.screenshotCanvasRegion()).toMatchSnapshot('reopened-wrapped-text.png')
+  await editor.canvas.waitForRender()
+  await expectPicture(editor, 'reopened-wrapped-text')
+  editor.expectNoCrash()
 })
