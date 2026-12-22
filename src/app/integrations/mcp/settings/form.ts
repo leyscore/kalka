@@ -6,8 +6,8 @@ import { computed, reactive, ref, watch, type Ref } from 'vue'
 
 import {
   createMCPConnectionDraft,
+  isMCPConnectionNameTaken,
   MCP_CONNECTION_NAME_MAX_LENGTH,
-  mcpConnectionSettings,
   validateMCPConnectionURL
 } from '@/app/integrations/mcp'
 import { isReservedMCPConnectionName } from '@/app/integrations/mcp/built-in'
@@ -30,17 +30,6 @@ function isServerURL(value: string): boolean {
   return refused === null
 }
 
-/** Agents call a server's tools by its name, so no two connections may share one. */
-function isFreeName(name: string, own: MCPConnectionDraft['id']): boolean {
-  const wanted = name.toLowerCase()
-  return (
-    !isReservedMCPConnectionName(name) &&
-    mcpConnectionSettings.value.connections.every(
-      (other) => other.id === own || other.name.toLowerCase() !== wanted
-    )
-  )
-}
-
 function connectionSchema(
   own: MCPConnectionDraft['id'],
   { requiredField }: SettingsValidationMessages,
@@ -56,7 +45,10 @@ function connectionSchema(
       name: v.pipe(
         requiredSetting(requiredField),
         v.maxLength(MCP_CONNECTION_NAME_MAX_LENGTH, connectionNameInvalid),
-        v.check((name) => isFreeName(name, own), connectionNameInvalid)
+        v.check(
+          (name) => !isReservedMCPConnectionName(name) && !isMCPConnectionNameTaken(name, own),
+          connectionNameInvalid
+        )
       ),
       transportType: v.picklist(['streamable-http', 'stdio']),
       url: v.string(),

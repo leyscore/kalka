@@ -2,11 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import {
-  FONT_POLICIES,
-  applyExportFontPolicy,
-  exportFontRoots
-} from '#cli/commands/export/font-policy'
+import { applyFontPolicy, drawnLayers, FONT_POLICIES } from '#cli/commands/export/font-policy'
 
 function graphWithMissingFont(): { graph: SceneGraph; pageId: string } {
   const graph = new SceneGraph()
@@ -20,9 +16,11 @@ function graphWithMissingFont(): { graph: SceneGraph; pageId: string } {
 }
 
 test('font policy roots match node, page, and document export scopes', () => {
-  expect(exportFontRoots('node', 'page', ['page', 'page-2'], true)).toEqual(['node'])
-  expect(exportFontRoots(undefined, 'page', ['page', 'page-2'], false)).toEqual(['page'])
-  expect(exportFontRoots(undefined, 'page', ['page', 'page-2'], true)).toEqual(['page', 'page-2'])
+  const graph = new SceneGraph()
+  const pages = [graph.getPages()[0].id, graph.addPage('Second').id]
+  expect(drawnLayers(graph, { scope: 'node', nodeId: 'layer' })).toEqual(['layer'])
+  expect(drawnLayers(graph, { scope: 'page', pageId: pages[1] })).toEqual([pages[1]])
+  expect(drawnLayers(graph, { scope: 'document' })).toEqual(pages)
 })
 
 test('font policy values stay bounded', () => {
@@ -31,5 +29,7 @@ test('font policy values stay bounded', () => {
 
 test('allow policy skips font preparation', async () => {
   const { graph, pageId } = graphWithMissingFont()
-  await expect(applyExportFontPolicy(graph, [pageId], 'PNG', 'allow')).resolves.toBeUndefined()
+  await expect(
+    applyFontPolicy('allow', { graph, target: { scope: 'page', pageId }, format: 'PNG' })
+  ).resolves.toBeUndefined()
 })

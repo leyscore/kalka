@@ -4,9 +4,10 @@ import { colorToHex } from '@kalka/scene-graph/color'
 
 import { documentCommand } from '#cli/document-command'
 import { details, node, typeLabel } from '#cli/format'
+import { neededOption } from '#cli/options'
 
 const options = {
-  id: { type: 'string', description: 'Node ID', required: true }
+  id: neededOption('Node ID')
 } as const
 
 /** The first solid fill that shows, such as `#ff0000 50%`. */

@@ -4,6 +4,7 @@ import { flattenObject } from 'es-toolkit'
 import { rpc } from '#cli/app/client'
 import { jsonOption } from '#cli/args'
 import { bold, dim, kv, ok } from '#cli/format'
+import { input, optionalInput } from '#cli/options'
 import { orStop, print, printJSON } from '#cli/output'
 
 type Settings = Record<string, unknown>
@@ -55,7 +56,7 @@ function acceptedValues({ type, min, max, values = [], labels = {} }: SettingEnt
 const get = defineCommand({
   meta: { description: 'Show editor settings, or one setting by dotted key' },
   args: {
-    key: { type: 'positional', description: 'Dotted key, e.g. appearance.theme', required: false },
+    key: optionalInput('Dotted key, e.g. appearance.theme'),
     ...jsonOption
   },
   run: ({ args }) =>
@@ -85,16 +86,8 @@ const list = defineCommand({
 const set = defineCommand({
   meta: { description: 'Change one editor setting by dotted key' },
   args: {
-    key: {
-      type: 'positional',
-      description: 'Dotted key, e.g. editing.snapping.pixelGrid',
-      required: true
-    },
-    value: {
-      type: 'positional',
-      description: 'New value, e.g. false, 100, or light',
-      required: true
-    },
+    key: input('Dotted key, e.g. editing.snapping.pixelGrid'),
+    value: input('New value, e.g. false, 100, or light'),
     ...jsonOption
   },
   run: ({ args: { key, value, json } }) =>
