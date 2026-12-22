@@ -4,6 +4,7 @@
 
 ### Added
 
+- Choose the model and the thinking level of Claude Code, Codex or Gemini CLI from the chat: one menu lists the models your agent offers, with a search, beside how hard the model thinks. Each conversation keeps its own choice, a new one starts on the latest, and Settings › Models shows it for the Design agent.
 - Select a screen and a bar under it offers what comes next: say what should change, make 3 versions, write its empty, loading, error or long text state, make its phone version, fill it with examples, have it reviewed or comment on it.
 - Screens an agent finds for you, in Mobbin for instance, show in large over the canvas: touch those that speak to you, then let the agent take inspiration from them or look for others.
 - An automatic agent can have its own model and its own Internet access. One that has a model reached with your key works on its own even when the chat uses Claude Code or Codex.
@@ -16,6 +17,7 @@
 ### Changed
 
 - Variables are easier to read: collections and their groups on the left, values drawn as what they are (a color, a bar, a corner, letters) in cards, and settings only when something is selected. Click the top of a column to rename a mode or say when it applies; CSS names and the stylesheet wait behind **Show the code**. An empty document offers to find variables in your screens, import a file, or start from scratch.
+- The editor sits in one rounded sheet, with a wider layers panel, the chosen layer in full blue and a magnifier beside Layers. The bar under a screen has a microphone. Settings › Models shows which coding agents are ready, and Settings › MCP shows each app with its logo.
 - Keyboard shortcuts, in Settings and from Help, open on a drawn keyboard: press a key or click it to see the shortcuts that take it. Families are tabs, and each shortcut has a row of its own with keys that are easy to read. The keyboard follows your layout, such as AZERTY.
 - Text is one size larger across the app: Home, Settings, the editor's panels, menus and the chat. The side panels and menus are a little wider so labels keep their room.
 - Home is a house at the start of the tabs instead of the word Dashboard, which leaves more room for the open designs. Fields across the app no longer light up in blue when you click in them; the border shows only when you reach them with the Tab key.
@@ -44,9 +46,15 @@
 
 ### Fixed
 
+- What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
+- With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it.
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
 - Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
 - An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
+- A reply the connection cut in the middle says Cut off under it, also once the conversation is reopened, and the message names the connection instead of the provider settings.
+- A model on your own server, such as Ollama, starts without a key on a computer that has no keyring. Start did nothing there.
+- The choice between Ollama, LM Studio and another server fits in the agent's panel.
+- Stop, New chat and opening another conversation work at once while a connected agent, such as Claude Code, is still starting. They waited for it, up to half a minute.
 - The welcome works with the keyboard alone: Tab goes round its controls instead of stopping at Continue, and no longer wanders into the illustration on the last screen. Long answers show whole.
 - HTML an agent writes looks on the canvas as it does in a browser in many more cases: colors, borders and sizes set with CSS variables, check marks, lines and dots drawn with `::before` and `::after`, the most specific rule winning over a later one, `width: 100%` inside a padded box, and boxes whose width leaves padding out.
 - The first text written in a font is measured in that font, so a title no longer wraps or sits off center the first time.
@@ -63,8 +71,14 @@
 - A layer that follows a property of its component pastes into another window. Nothing was pasted.
 - What an instance puts in a slot is kept in a `.fig` file when the slot is in a component drawn inside the instance's component, and a slot can no longer be made in an instance's copy of such a component, which stopped the file from saving.
 - The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
+- A `.fig` file saves again after you delete a component with a slot that only some instances filled. An instance pasted together with some layers of its component goes on following it, so the file opens again.
+- A copied component has properties of its own, as in Figma, so an instance of a component pasted into itself or next to a copy keeps what each slot holds in a `.fig` file.
+- Restore main component brings back the slots of the component, so what its instances put in them is saved in a `.fig` file. A copy of a slot that was made a component is no longer a second slot.
 - Layers placed in a cell of a grid keep their cell in a `.fig` file when the grid is in a component or an instance, and so does an instance placed in a grid.
 - What an instance changes inside its component is kept in a `.fig` file for every setting: smallest and largest sizes, layout direction, grid columns and rows, scrolling, prototype links, HTML tag and classes, paragraph spacing and underline details went back to the component's, at any scale.
+- What an instance puts in a slot that belongs to a component inside its component is there again when a `.fig` file is opened, files already saved included. An instance made from a component inside a deleted one keeps its layers in a `.fig` file.
+- A `.fig` file saves again after you move several layers out of a component, then delete it, and an instance keeps its layers when its component was deleted along with one inside it.
+- A frame turned into a group in a component becomes one in its instances too, and layers an instance takes from its component can no longer change type, be combined or be flattened there, which left `.fig` files that did not save or open. In a slot they still can.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Moving, duplicating or adding thousands of layers on one page is many times faster: each one had the editor look through the whole page for tablet and phone versions.
 - Publishing a library from a second document no longer starts with the ID of the first.
@@ -102,6 +116,7 @@
 - A rotated line opened from a `.fig` file sits where Figma has it, instead of half its length away.
 - A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
 - A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
+- A document with a text set to cut what does not fit can be saved as `.fig` again, and a wrapping row keeps its lines spread apart there.
 - Detaching an instance keeps the instances inside it linked to their own components, and detaching one inside another detaches both, as in Figma, instead of showing it twice.
 - Move to page leaves the layers of an instance in place instead of taking them out of it.
 - Dragging a component into another one it uses, in the layers panel, leaves it where it is instead of breaking the updates of instances. Sections stay out of frames there too.
@@ -172,9 +187,13 @@
 - In the desktop app, pasting after copying layers brings the layers even when they also read as SVG code, and still works while another app keeps the clipboard busy.
 - Closing one canvas of a split view leaves the sizes of the others around it as you dragged them.
 - A text's line height stays as set in a `.fig` file: Auto no longer becomes a fixed height, and a line of two sizes no longer grows when the file is opened.
+- A screen is marked as finished once the agent is really done. The mark came up after 20 seconds of silence, while an agent such as Codex was still writing the rest.
 
 ### Performance
 
+- Artboards fill in faster while a large page opens: the browser is asked once for each layer whether it is turned, no longer once for every layer inside it.
+- A `.fig` file full of instances opens faster: a file of 8,000 instances in about 3.5 seconds instead of 5, a large design kit in about a fifth less time.
+- A `.fig` file of hundreds of pages opens much faster: loading a page no longer copies every other page of the document, so 400 pages load in about 3 seconds instead of 14.
 - The variables page answers about four times faster in a large collection: with 1,000 variables, selecting one or changing a value takes about 0.1 s instead of 0.4 s.
 - Comparing versions, reviewing a branch and saving a Kalka folder look for changed layers about four times faster on a 20,000-layer document, and a page with thousands of top-level layers no longer slows the comparison down.
 - Opening or closing a layer in the layers panel answers about four times faster on a page of 20,000 layers.

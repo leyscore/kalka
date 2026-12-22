@@ -2,7 +2,7 @@
 import type { UIMessage } from 'ai'
 import { computed } from 'vue'
 
-import { undoOf, wasStopped } from '@/app/ai/chat/metadata'
+import { earlyEndOf, undoOf } from '@/app/ai/chat/metadata'
 import { isToolUIPart } from '@/app/ai/chat/parts'
 import { reasoningDisplay } from '@/app/ai/chat/preferences'
 import { runStatsOf } from '@/app/ai/chat/progress/stats'
@@ -84,7 +84,7 @@ const worked = computed(() => edits.value > 0 || message.parts.some(isToolUIPart
     :edits="edits"
     :undone="undone.size"
     :reverted="reverted"
-    :stopped="wasStopped(message)"
+    :ended="earlyEndOf(message)"
     :empty="empty"
     :can-regenerate="latest"
     :reviewable="latest && !empty && worked"

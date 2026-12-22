@@ -5,15 +5,15 @@ They are package implementation documentation, not a release-status log.
 
 ## Reading order
 
-| Document | Question |
-| --- | --- |
-| [Architecture](./architecture.md) | Which package owns each stage? |
-| [Source model](./source-model.md) | What are records, resources, and identities? |
-| [Instance evaluation](./instance-evaluation.md) | How do bindings and overrides resolve? |
-| [Materialization](./materialization.md) | How do occurrences become editable nodes? |
-| [Document sessions](./document-sessions.md) | How do incremental loads and recovery work? |
-| [Export](./export.md) | How are runtime identities and claims encoded? |
-| [Validation](./validation.md) | What constitutes compatibility evidence? |
+| Document                                        | Question                                       |
+| ----------------------------------------------- | ---------------------------------------------- |
+| [Architecture](./architecture.md)               | Which package owns each stage?                 |
+| [Source model](./source-model.md)               | What are records, resources, and identities?   |
+| [Instance evaluation](./instance-evaluation.md) | How do bindings and overrides resolve?         |
+| [Materialization](./materialization.md)         | How do occurrences become editable nodes?      |
+| [Document sessions](./document-sessions.md)     | How do incremental loads and recovery work?    |
+| [Export](./export.md)                           | How are runtime identities and claims encoded? |
+| [Validation](./validation.md)                   | What constitutes compatibility evidence?       |
 
 ```text
 archive -> source model -> instance evaluation -> materialization

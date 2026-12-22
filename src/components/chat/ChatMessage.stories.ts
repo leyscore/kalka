@@ -90,6 +90,16 @@ export const Stopped: Story = {
   }
 }
 
+/** What a failure left of a reply says so, for as long as the conversation is kept. */
+export const CutOff: Story = {
+  args: { message: reply('cut-off-message', cutShort, { cutOff: true }), canRegenerate: true },
+  async play({ canvasElement }) {
+    await expect(slot(canvasElement, 'chat-turn-cut-off')).toBeVisible()
+    await expect(slot(canvasElement, 'chat-turn-stopped')).toBeNull()
+    await expect(button(canvasElement, 'chat-regenerate')).toBeVisible()
+  }
+}
+
 /** The time limit is named, in place of a plain Stopped. */
 export const StoppedAtTimeLimit: Story = {
   args: {
