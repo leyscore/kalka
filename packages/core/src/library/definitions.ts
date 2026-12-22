@@ -42,11 +42,8 @@ export function variantsOf(graph: SceneGraph, root: SceneNode): SceneNode[] {
 }
 
 /** The variant a set shows first: the one nearest its top, then its left. */
-export function firstVariant(
-  variants: readonly SceneNode[],
-  tie: (a: SceneNode, b: SceneNode) => number = () => 0
-): SceneNode | undefined {
-  return variants.toSorted((a, b) => a.y - b.y || a.x - b.x || tie(a, b)).at(0)
+export function firstVariant(variants: readonly SceneNode[]): SceneNode | undefined {
+  return variants.toSorted((a, b) => a.y - b.y || a.x - b.x).at(0)
 }
 
 /** The variant with the same property values as `component`, whatever order they come in. */

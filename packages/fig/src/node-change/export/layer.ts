@@ -13,10 +13,11 @@ import {
   mergePluginData,
   serializePluginRelaunchData
 } from '../plugin-export'
-import { exportPrototypeFields, uniqueInteractionIds } from '../prototype'
+import { exportPrototypeFields, exportScrolling, uniqueInteractionIds } from '../prototype'
 import { exportStrokeWidthProfile } from '../stroke-width'
 import { exportVideoPlayback } from '../video'
 import { writeBindings, writeVariableModes } from './bindings'
+import type { OwnFieldWriters } from './claims'
 import { writeComponentFields } from './component'
 import { draftOf, type LayerDraft } from './draft'
 import { writeGridLayout } from './grid'
@@ -32,15 +33,6 @@ import { writeGlyphs, writeText } from './text'
 function writtenType(node: SceneNode): string {
   const isOnPath = node.type === 'TEXT' && node.textPathData !== null
   return isOnPath && node.derivedTextGlyphs?.length ? 'TEXT_PATH' : mapToFigmaType(node.type)
-}
-
-/** The fields an instance may change on a layer, as the layer's own record has them. */
-function writeStyle(session: ExportSession, layer: SceneNode): KiwiNodeChange {
-  const draft = draftOf(session, layer)
-  writeAppearance(draft)
-  if (layer.type === 'TEXT') writeText(draft)
-  writeLayout(draft)
-  return draft.record
 }
 
 /** What happens when a layer is used; an instance says so only where it differs from its component. */
@@ -70,6 +62,40 @@ function writePluginData({ node, record }: LayerDraft): void {
   if (node.pluginData.length > 0) record.pluginData = mergePluginData(node.pluginData)
   if (node.pluginRelaunchData.length > 0)
     record.pluginRelaunchData = serializePluginRelaunchData(node.pluginRelaunchData)
+}
+
+/** What a layer is drawn with beside its paints, which Figma has no field for. */
+function writeDrawnData(node: SceneNode): void {
+  keepPluginData(node, KALKA_PLUGIN_DATA.shader, node.shader)
+  keepPluginData(node, KALKA_PLUGIN_DATA.strokeBrush, node.strokeBrush)
+}
+
+/** The parts of a layer an instance may change, each written as in the layer's own record. */
+const OWN_FIELDS: OwnFieldWriters = {
+  style(session, layer) {
+    const draft = draftOf(session, layer)
+    writeAppearance(draft)
+    if (layer.type === 'TEXT') writeText(draft)
+    writeLayout(draft)
+    writeGridLayout(draft)
+    exportScrolling(draft.node, draft.record)
+    return draft.record
+  },
+  reactions(session, layer) {
+    const draft = draftOf(session, layer)
+    writeInteractions(draft)
+    return { prototypeInteractions: draft.record.prototypeInteractions ?? [] }
+  },
+  pluginData(session, layer) {
+    const draft = draftOf(session, layer)
+    const { node, record } = draft
+    if (node.type === 'TEXT')
+      keepPluginData(node, KALKA_PLUGIN_DATA.textDirection, node.textDirection)
+    else keepPluginData(node, KALKA_PLUGIN_DATA.layoutDirection, node.layoutDirection)
+    writeDrawnData(node)
+    writePluginData(draft)
+    return { pluginData: record.pluginData ?? [] }
+  }
 }
 
 /** The layers in one that have records after its own. */
@@ -118,10 +144,9 @@ export function writeLayer(
     writeGlyphs(draft)
   }
   writeComponentFields(draft, writeLayer)
-  writeInstance(draft, writeStyle, writeLayer)
+  writeInstance(draft, OWN_FIELDS, writeLayer)
   writeInteractions(draft)
-  keepPluginData(node, KALKA_PLUGIN_DATA.shader, node.shader)
-  keepPluginData(node, KALKA_PLUGIN_DATA.strokeBrush, node.strokeBrush)
+  writeDrawnData(node)
   writeLayout(draft)
   writeGridLayout(draft)
   writeOutlines(draft)

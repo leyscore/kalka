@@ -2,7 +2,7 @@ import type { LibraryAssetIdentity, SceneGraph, SceneNode } from '@kalka/scene-g
 
 import { firstVariant, LibraryDefinitions, sameVariant, variantsOf } from './definitions'
 import { diffLibraryManifests } from './diff'
-import type { ComponentLibraryRevision, LibraryAssetChange, LibraryAssetDescriptor } from './model'
+import type { ComponentLibraryRevision, LibraryAssetChange } from './model'
 
 /** The way from the revision a document uses to the latest one. */
 export type LibraryUpdateSummary = {
@@ -21,8 +21,6 @@ export type LibraryInstanceUpdate = {
   fallback: boolean
 }
 
-export type LibraryUpdateImpact = { affectedInstanceCount: number; fallbackInstanceCount: number }
-
 export function summarizeLibraryUpdate(
   { manifest: current }: ComponentLibraryRevision,
   { manifest: latest }: ComponentLibraryRevision
@@ -37,12 +35,6 @@ export function summarizeLibraryUpdate(
     latestRevisionId: latest.revisionId,
     changes: diffLibraryManifests(current, latest)
   }
-}
-
-export function libraryUpdateImpact(updates: LibraryInstanceUpdate[]): LibraryUpdateImpact {
-  let fallbackInstanceCount = 0
-  for (const { fallback } of updates) if (fallback) fallbackInstanceCount++
-  return { affectedInstanceCount: updates.length, fallbackInstanceCount }
 }
 
 /**
@@ -63,37 +55,6 @@ export function libraryAssetForComponent(
 /** The key of the library asset a component is, or is a variant of. */
 export function libraryAssetKeyForComponent(graph: SceneGraph, componentId: string): string | null {
   return libraryAssetForComponent(graph, componentId)?.assetKey ?? null
-}
-
-/**
- * Plans the move of every instance of the given assets from one revision to another, both of
- * which the document must hold.
- */
-export function planLibraryInstanceUpdates(
-  graph: SceneGraph,
-  libraryId: string,
-  previousRevisionId: string,
-  nextRevisionId: string,
-  descriptors: LibraryAssetDescriptor[]
-): LibraryInstanceUpdate[] {
-  const definitions = new LibraryDefinitions(graph)
-  const byName = (a: SceneNode, b: SceneNode) => a.name.localeCompare(b.name)
-  return descriptors.flatMap(({ key: assetKey }) => {
-    const before = definitions.find({ libraryId, assetKey, revisionId: previousRevisionId })
-    const after = definitions.find({ libraryId, assetKey, revisionId: nextRevisionId })
-    const variants = after ? variantsOf(graph, after) : []
-    const first = firstVariant(variants, byName)
-    if (!before || !first) return []
-    return variantsOf(graph, before).flatMap((component) => {
-      const match = sameVariant(component, variants)
-      return graph.getInstances(component.id).map((instance) => ({
-        instanceId: instance.id,
-        previousComponentId: component.id,
-        componentId: (match ?? first).id,
-        fallback: !match
-      }))
-    })
-  })
 }
 
 /**
