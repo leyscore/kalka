@@ -50,12 +50,11 @@ function detailLeaving(element: Element) {
         @mount-auto-focus="emit('openAutoFocus', $event)"
       >
         <div data-slot="header" :class="classes.header">
-          <AppButton variant="ghost" size="sm" data-slot="back" @click="emit('back')">
+          <AppButton class="me-auto" data-slot="back" @click="emit('back')">
             <template #leading><icon-hugeicons-chevron-left class="size-4" /></template>
             <span class="sr-only">{{ back }}:</span>
             {{ parent }}
           </AppButton>
-          <span class="flex-1" />
           <slot name="actions" />
         </div>
         <div data-slot="body" :class="classes.body"><slot name="detail" /></div>

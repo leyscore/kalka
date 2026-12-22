@@ -13,10 +13,10 @@ export const modelList = tv({
 })
 
 export const modelRow = {
-  root: 'py-3 max-sm:flex-wrap',
-  label: 'text-xs',
   description: 'text-[11px] leading-relaxed',
-  trailing: 'max-sm:w-full max-sm:justify-end'
+  label: 'text-xs',
+  trailing: 'max-sm:w-full max-sm:justify-end',
+  root: 'py-3 max-sm:flex-wrap'
 }
 
 /**
