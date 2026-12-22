@@ -50,6 +50,26 @@ describe('wrapping layers in auto layout', () => {
     editor.redoAction()
     expect(getNodeOrThrow(editor.graph, frame).childIds).toEqual(order)
   })
+
+  test('redo keeps the layers in place in a group that auto layout moved', () => {
+    const { editor, ids } = setup()
+    const grouped = [ids[1], ids[3]]
+    editor.select(grouped)
+    editor.groupSelected()
+    const [group] = editor.state.selectedIds
+    const places = () =>
+      grouped.map((id) => {
+        const { x, y } = getNodeOrThrow(editor.graph, id)
+        return { x, y }
+      })
+    const before = places()
+    // What the layout of a parent does once the group is in it.
+    editor.graph.updateNode(group, { x: 68 })
+    editor.undoAction()
+    editor.redoAction()
+    expect(getNodeOrThrow(editor.graph, group).x).toBe(68)
+    expect(places()).toEqual(before)
+  })
 })
 
 describe('reading the layout of the layers it wraps, as Figma does', () => {

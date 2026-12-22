@@ -1,288 +1,193 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import type * as Y from 'yjs'
+import { create, oneOf, real53, type PRNG } from 'lib0/prng'
+import { TestConnector } from 'yjs/testHelper'
 
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import { expectDefined, getNodeOrThrow } from '#tests/helpers/assert'
-import {
-  expectSameLayerTree,
-  settleGraphSync,
-  type SyncedStores,
-  withSyncedStores
-} from '#tests/helpers/collab/synced-stores'
-import { connectYDocs } from '#tests/helpers/yjs'
+import { openSharedDocument, readOrderKey } from '@/app/collab/shared-tree/fields'
 
-/** Edit both peers while their documents are disconnected, then reconnect them. */
-async function withConcurrentEdits(
-  seed: (graph: SceneGraph, pageId: string) => void,
-  edit: (stores: SyncedStores, pageId: string) => void,
-  check: (stores: SyncedStores, pageId: string) => void
-) {
-  await withSyncedStores(
-    async (stores) => {
-      const pageId = expectDefined(stores.hostStore.graph.getPages()[0], 'first page').id
-      seed(stores.hostStore.graph, pageId)
-      stores.hostSync.syncAllNodesToYjs()
-      await settleGraphSync()
-      expectDefined(stores.disconnectYDocs, 'connected peers to disconnect')()
-      edit(stores, pageId)
-      await settleGraphSync()
-      const disconnect = connectYDocs(stores.hostDoc, stores.peerDoc)
-      try {
-        check(stores, pageId)
-      } finally {
-        disconnect()
-      }
-    },
-    { bindGraphEvents: true }
-  )
+import { getNodeOrThrow } from '#tests/helpers/assert'
+import { closePairs, openPair } from '#tests/helpers/collab/pair'
+import { settleGraphSync } from '#tests/helpers/collab/synced-stores'
+
+afterEach(closePairs)
+
+type Edit = (graph: SceneGraph, page: string) => void
+interface Meeting {
+  /** The layers both begin with. */
+  from: string
+  ours: Edit
+  theirs: Edit
+  /** The layers both end with; one of these when the time they were drawn does not say. */
+  to: string[]
 }
 
-function secondPageOf(graph: SceneGraph): string {
-  return expectDefined(graph.getPages()[1], 'second page').id
+const into =
+  (...moves: [layer: string, parent: string][]): Edit =>
+  (graph) => {
+    for (const [layer, parent] of moves) graph.reparentNode(layer, parent)
+  }
+const addAt =
+  (id: string, index: number): Edit =>
+  (graph, page) => {
+    graph.createNode('FRAME', page, { id })
+    graph.reorderChild(id, page, index)
+  }
+const remove =
+  (id: string): Edit =>
+  (graph) =>
+    graph.deleteNode(id)
+
+const MEETINGS: Record<string, Meeting> = {
+  'layers added to one page are both there': {
+    from: 'a',
+    ours: addAt('ours', 1),
+    theirs: addAt('theirs', 1),
+    to: ['a ours theirs', 'a theirs ours']
+  },
+  'layers put in the same gap stay in it': {
+    from: 'a b',
+    ours: addAt('ours', 1),
+    theirs: addAt('theirs', 1),
+    to: ['a ours theirs b', 'a theirs ours b']
+  },
+  'a layer deleted is gone, though it was changed too': {
+    from: 'a b',
+    ours: remove('a'),
+    theirs: (graph) => graph.updateNode('a', { x: 20 }),
+    to: ['b']
+  },
+  // The moves are as old as each other, so the IDs decide, the same way on both sides.
+  'a layer moved to two places is in one of them': {
+    from: 'a b x',
+    ours: into(['x', 'a']),
+    theirs: into(['x', 'b']),
+    to: ['a b(x)']
+  },
+  'of two frames put in each other, one goes in the other': {
+    from: 'a b',
+    ours: into(['a', 'b']),
+    theirs: into(['b', 'a']),
+    to: ['b(a)']
+  },
+  'a longer loop is opened at the last move made': {
+    from: 'a b c',
+    ours: into(['a', 'b']),
+    theirs: into(['b', 'c'], ['c', 'a']),
+    to: ['c(b(a))']
+  },
+  'a layer put in a frame deleted meanwhile goes back where it was': {
+    from: 'a(x) b',
+    ours: into(['x', 'b']),
+    theirs: remove('b'),
+    to: ['a(x)']
+  },
+  'a layer drawn in a frame deleted meanwhile lands on its page': {
+    from: 'a',
+    ours: (graph) => void graph.createNode('FRAME', 'a', { id: 'x' }),
+    theirs: remove('a'),
+    to: ['x']
+  }
 }
 
-describe('collab concurrent edits', () => {
-  test('concurrent additions to one parent keep both nodes on both peers', async () => {
-    await withConcurrentEdits(
-      () => undefined,
-      ({ hostStore, peerStore }, pageId) => {
-        hostStore.graph.createNode('RECTANGLE', pageId, { id: 'host:1' })
-        peerStore.graph.createNode('RECTANGLE', pageId, { id: 'peer:1' })
-      },
-      ({ hostStore, peerStore }, pageId) => {
-        for (const graph of [hostStore.graph, peerStore.graph]) {
-          expect(getNodeOrThrow(graph, 'host:1').parentId).toBe(pageId)
-          expect(getNodeOrThrow(graph, 'peer:1').parentId).toBe(pageId)
-          expect(getNodeOrThrow(graph, pageId).childIds).toEqual(
-            expect.arrayContaining(['host:1', 'peer:1'])
-          )
-        }
-      }
+describe('drawn at the same time, once together', () => {
+  test.each(Object.entries(MEETINGS))('%s', async (_, { from, ours, theirs, to }) => {
+    const pair = await openPair(from)
+    await pair.apart(
+      ({ graph }) => ours(graph, pair.page),
+      ({ graph }) => theirs(graph, pair.page)
     )
+    const layers = await pair.layers()
+    expect(to).toContain(layers)
+    // Layers in one gap have a key each, so that another can still go between them.
+    const { nodes } = openSharedDocument(pair.hostDoc)
+    const { childIds } = getNodeOrThrow(pair.host.graph, pair.page)
+    const keys = childIds.map((id) => readOrderKey(nodes.get(id) ?? expect.unreachable()))
+    expect(new Set(keys).size).toBe(childIds.length)
   })
 
-  test('concurrent writes to one property converge to the same value', async () => {
-    await withConcurrentEdits(
-      (graph, pageId) => {
-        graph.createNode('RECTANGLE', pageId, { id: 'rect:1' })
-      },
-      ({ hostStore, peerStore }) => {
-        hostStore.graph.updateNode('rect:1', { x: 10 })
-        peerStore.graph.updateNode('rect:1', { x: 20 })
-      },
-      ({ hostStore, peerStore }) => {
-        const x = getNodeOrThrow(hostStore.graph, 'rect:1').x
-        expect([10, 20]).toContain(x)
-        expect(getNodeOrThrow(peerStore.graph, 'rect:1').x).toBe(x)
+  test('layers put in order twice have one order', async () => {
+    const pair = await openPair('a b c d')
+    await pair.apart(
+      ({ graph }) => graph.reorderChild('d', pair.page, 0),
+      ({ graph }) => {
+        graph.reorderChild('a', pair.page, 3)
+        graph.reorderChild('d', pair.page, 2)
       }
     )
+    const layers = await pair.layers()
+    expect(layers.split(' ').sort()).toEqual(['a', 'b', 'c', 'd'])
   })
 
-  test('a deletion wins over a concurrent edit of the deleted node', async () => {
-    await withConcurrentEdits(
-      (graph, pageId) => {
-        graph.createNode('RECTANGLE', pageId, { id: 'rect:1' })
-      },
-      ({ hostStore, peerStore }) => {
-        hostStore.graph.deleteNode('rect:1')
-        peerStore.graph.updateNode('rect:1', { x: 20 })
-      },
-      ({ hostStore, peerStore }, pageId) => {
-        for (const graph of [hostStore.graph, peerStore.graph]) {
-          expect(graph.getNode('rect:1')).toBeUndefined()
-          expect(getNodeOrThrow(graph, pageId).childIds).not.toContain('rect:1')
-        }
-      }
+  test('a layer dragged by both is in one place', async () => {
+    const pair = await openPair('a')
+    await pair.apart(
+      ({ graph }) => graph.updateNode('a', { x: 10 }),
+      ({ graph }) => graph.updateNode('a', { x: 20 })
     )
-  })
-  test('concurrent additions to one parent converge on the same layer order', async () => {
-    await withConcurrentEdits(
-      (graph, pageId) => {
-        graph.createNode('RECTANGLE', pageId, { id: 'seed:1' })
-      },
-      ({ hostStore, peerStore }, pageId) => {
-        hostStore.graph.createNode('RECTANGLE', pageId, { id: 'host:1' })
-        peerStore.graph.createNode('RECTANGLE', pageId, { id: 'peer:1' })
-      },
-      (stores, pageId) => {
-        const layers = expectSameLayerTree(stores, [pageId])
-        expect([...layers]).toEqual(expect.arrayContaining(['seed:1', 'host:1', 'peer:1']))
-      }
-    )
+    const [ours, theirs] = [pair.host, pair.guest].map(({ graph }) => getNodeOrThrow(graph, 'a').x)
+    expect([10, 20]).toContain(ours)
+    expect(theirs).toBe(ours)
   })
 
-  test('moving two layers into each other at once converges on one acyclic tree', async () => {
-    await withConcurrentEdits(
-      (graph, pageId) => {
-        graph.createNode('FRAME', pageId, { id: 'frame:a' })
-        graph.createNode('FRAME', pageId, { id: 'frame:b' })
-      },
-      ({ hostStore, peerStore }) => {
-        hostStore.graph.reparentNode('frame:a', 'frame:b')
-        peerStore.graph.reparentNode('frame:b', 'frame:a')
-      },
-      (stores, pageId) => {
-        const layers = expectSameLayerTree(stores, [pageId])
-        expect([...layers]).toEqual(expect.arrayContaining(['frame:a', 'frame:b']))
-        // Both moves share a counter, so the move of the higher layer id is the one undone.
-        const host = stores.hostStore.graph
-        expect(getNodeOrThrow(host, 'frame:a').parentId).toBe('frame:b')
-        expect(getNodeOrThrow(host, 'frame:b').parentId).toBe(pageId)
-      }
+  test('a frame kept out of a loop does not jump once the loop is gone', async () => {
+    const pair = await openPair('a b')
+    await pair.apart(
+      ({ graph }) => graph.reparentNode('a', 'b'),
+      ({ graph }) => graph.reparentNode('b', 'a')
     )
-  })
-
-  test('concurrent moves of one layer settle on one parent on both peers', async () => {
-    await withConcurrentEdits(
-      (graph, pageId) => {
-        for (const id of ['frame:a', 'frame:b', 'rect:1']) {
-          graph.createNode(id === 'rect:1' ? 'RECTANGLE' : 'FRAME', pageId, { id })
-        }
-      },
-      ({ hostStore, peerStore }) => {
-        hostStore.graph.reparentNode('rect:1', 'frame:a')
-        peerStore.graph.reparentNode('rect:1', 'frame:b')
-      },
-      (stores, pageId) => {
-        expectSameLayerTree(stores, [pageId])
-        // Equal counters: the higher parent id wins.
-        expect(getNodeOrThrow(stores.hostStore.graph, 'rect:1').parentId).toBe('frame:b')
-        expect(getNodeOrThrow(stores.hostStore.graph, 'frame:a').childIds).toEqual([])
-      }
-    )
-  })
-
-  test('three layers moved into a loop by two peers drop only the latest move', async () => {
-    await withConcurrentEdits(
-      (graph, pageId) => {
-        for (const id of ['frame:a', 'frame:b', 'frame:c'])
-          graph.createNode('FRAME', pageId, { id })
-      },
-      ({ hostStore, peerStore }) => {
-        hostStore.graph.reparentNode('frame:a', 'frame:b')
-        peerStore.graph.reparentNode('frame:b', 'frame:c')
-        peerStore.graph.reparentNode('frame:c', 'frame:a')
-      },
-      (stores, pageId) => {
-        const layers = expectSameLayerTree(stores, [pageId])
-        expect([...layers]).toEqual(expect.arrayContaining(['frame:a', 'frame:b', 'frame:c']))
-        const host = stores.hostStore.graph
-        expect(getNodeOrThrow(host, 'frame:a').parentId).toBe('frame:b')
-        expect(getNodeOrThrow(host, 'frame:b').parentId).toBe('frame:c')
-        expect(getNodeOrThrow(host, 'frame:c').parentId).toBe(pageId)
-      }
-    )
-  })
-
-  test('a layer moved into a parent deleted at the same time returns to its previous parent', async () => {
-    await withConcurrentEdits(
-      (graph, pageId) => {
-        graph.createNode('FRAME', pageId, { id: 'frame:1' })
-        graph.createNode('FRAME', pageId, { id: 'frame:2' })
-        graph.createNode('RECTANGLE', 'frame:1', { id: 'rect:1' })
-      },
-      ({ hostStore, peerStore }) => {
-        hostStore.graph.reparentNode('rect:1', 'frame:2')
-        peerStore.graph.deleteNode('frame:2')
-      },
-      (stores, pageId) => {
-        expectSameLayerTree(stores, [pageId])
-        for (const graph of [stores.hostStore.graph, stores.peerStore.graph]) {
-          expect(graph.getNode('frame:2')).toBeUndefined()
-          expect(getNodeOrThrow(graph, 'rect:1').parentId).toBe('frame:1')
-        }
-      }
-    )
-  })
-
-  test('a layer whose parents were all deleted goes back to its own page', async () => {
-    await withConcurrentEdits(
-      (graph) => {
-        graph.addPage('Second')
-        graph.createNode('FRAME', secondPageOf(graph), { id: 'frame:1' })
-      },
-      ({ hostStore, peerStore }) => {
-        hostStore.graph.createNode('RECTANGLE', 'frame:1', { id: 'rect:1' })
-        peerStore.graph.deleteNode('frame:1')
-      },
-      (stores, pageId) => {
-        const secondPageId = secondPageOf(stores.hostStore.graph)
-        expectSameLayerTree(stores, [pageId, secondPageId])
-        for (const graph of [stores.hostStore.graph, stores.peerStore.graph]) {
-          expect(getNodeOrThrow(graph, 'rect:1').parentId).toBe(secondPageId)
-        }
-      }
-    )
-  })
-
-  test('inserts at the same spot keep both layers in one order with distinct keys', async () => {
-    await withConcurrentEdits(
-      (graph, pageId) => {
-        graph.createNode('RECTANGLE', pageId, { id: 'rect:1' })
-        graph.createNode('RECTANGLE', pageId, { id: 'rect:2' })
-      },
-      ({ hostStore, peerStore }, pageId) => {
-        const host = hostStore.graph.createNode('RECTANGLE', pageId, { id: 'host:1' })
-        hostStore.graph.reorderChild(host.id, pageId, 1)
-        const peer = peerStore.graph.createNode('RECTANGLE', pageId, { id: 'peer:1' })
-        peerStore.graph.reorderChild(peer.id, pageId, 1)
-      },
-      (stores, pageId) => {
-        expectSameLayerTree(stores, [pageId])
-        const order = getNodeOrThrow(stores.hostStore.graph, pageId).childIds
-        expect(order[0]).toBe('rect:1')
-        expect(order[3]).toBe('rect:2')
-        expect(order.slice(1, 3)).toEqual(expect.arrayContaining(['host:1', 'peer:1']))
-        const ynodes = stores.hostDoc.getMap<Y.Map<unknown>>('nodes')
-        const keys = order.map((id) => ynodes.get(id)?.get('orderKey'))
-        expect(new Set(keys).size).toBe(4)
-      }
-    )
-  })
-
-  test('concurrent reorders of one parent converge on one order', async () => {
-    await withConcurrentEdits(
-      (graph, pageId) => {
-        for (const id of ['rect:1', 'rect:2', 'rect:3', 'rect:4']) {
-          graph.createNode('RECTANGLE', pageId, { id })
-        }
-      },
-      ({ hostStore, peerStore }, pageId) => {
-        hostStore.graph.reorderChild('rect:4', pageId, 0)
-        peerStore.graph.reorderChild('rect:1', pageId, 3)
-        peerStore.graph.reorderChild('rect:4', pageId, 2)
-      },
-      (stores, pageId) => {
-        const layers = expectSameLayerTree(stores, [pageId])
-        expect([...layers]).toEqual(
-          expect.arrayContaining(['rect:1', 'rect:2', 'rect:3', 'rect:4'])
-        )
-      }
-    )
-  })
-
-  test('a layer kept out of a loop stays put when the other layer moves away', async () => {
-    await withConcurrentEdits(
-      (graph, pageId) => {
-        graph.createNode('FRAME', pageId, { id: 'frame:a' })
-        graph.createNode('FRAME', pageId, { id: 'frame:b' })
-      },
-      ({ hostStore, peerStore }) => {
-        hostStore.graph.reparentNode('frame:a', 'frame:b')
-        peerStore.graph.reparentNode('frame:b', 'frame:a')
-      },
-      (stores, pageId) => {
-        const host = stores.hostStore.graph
-        expect(getNodeOrThrow(host, 'frame:b').parentId).toBe(pageId)
-        // frame:b's newest entry is frame:a; moving frame:a out of frame:b must not revive it.
-        host.reparentNode('frame:a', pageId)
-        stores.hostSync.syncNodeToYjs('frame:a')
-        expectSameLayerTree(stores, [pageId])
-        expect(getNodeOrThrow(host, 'frame:b').parentId).toBe(pageId)
-        expect(getNodeOrThrow(stores.peerStore.graph, 'frame:b').parentId).toBe(pageId)
-      }
-    )
+    expect(await pair.layers()).toBe('b(a)')
+    // Were it to take back its own last move, b would now follow a.
+    pair.host.graph.reparentNode('a', pair.page)
+    expect(await pair.layers()).toBe('b a')
   })
 })
+
+/** What a person does next to the layers of a page, at random. */
+function editAtRandom(random: PRNG, graph: SceneGraph, page: string, newId: () => string) {
+  const layers = graph.flattenTree(page).map(({ node }) => node.id)
+  const parents = [page, ...layers]
+  const chance = real53(random)
+  if (layers.length < 4 || chance < 0.25)
+    graph.createNode('FRAME', oneOf(random, parents), { id: newId() })
+  else if (chance < 0.3) graph.deleteNode(oneOf(random, layers))
+  else if (chance < 0.65) graph.reparentNode(oneOf(random, layers), oneOf(random, parents))
+  else {
+    const { id, parentId } = getNodeOrThrow(graph, oneOf(random, layers))
+    const { childIds } = getNodeOrThrow(graph, parentId ?? page)
+    graph.reorderChild(id, parentId ?? page, Math.floor(real53(random) * childIds.length))
+  }
+}
+
+test.each([11, 23, 37, 41, 59, 67, 73, 89])(
+  'two who draw at random, their messages in any order, have the same layers (%d)',
+  async (seed) => {
+    const random = create(seed)
+    const network = new TestConnector(create(seed))
+    const docs = [network.createY(1), network.createY(2)] as const
+    network.syncAll()
+    const [hostDoc, peerDoc] = docs
+    const pair = await openPair('', { hostDoc, peerDoc, connectImmediately: false })
+    network.flushAllMessages()
+
+    let drawn = 0
+    const nextId = () => `layer-${++drawn}`
+    for (let round = 0; round < 6; round++) {
+      for (const doc of docs) doc.disconnect()
+      for (let step = 0; step < 8; step++) {
+        for (const { graph } of [pair.host, pair.guest]) {
+          editAtRandom(random, graph, pair.page, nextId)
+          await settleGraphSync()
+        }
+      }
+      for (const doc of docs) doc.connect()
+      while (network.flushRandomMessage()) await settleGraphSync()
+      const layers = await pair.layers()
+      // None is left out of the page, as the layers of a loop would be.
+      const inOutline = layers.match(/[^\s()]+/g) ?? []
+      const all = [...pair.guest.graph.getAllNodes()].map(({ id }) => id)
+      expect(all.filter((id) => id.startsWith('layer-')).sort()).toEqual(inOutline.sort())
+    }
+  }
+)

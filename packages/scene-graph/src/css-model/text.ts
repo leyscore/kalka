@@ -3,6 +3,7 @@ import valueParser from 'postcss-value-parser'
 import { fontFamilyFromCSS, parseCSSNumber } from '../css'
 import { pixelsFromPercent, spacingPercent } from '../paragraphs'
 import type { SceneNode } from '../types'
+import { edgeFromCSS } from './edges'
 import { pickStyle } from './from-css'
 import { px, type PropertyFamily } from './types'
 
@@ -137,7 +138,7 @@ export const textAlignVertical: PropertyFamily = {
   read(style, node) {
     const value = pickStyle(style, 'align-content')
     if (value === 'center') node.textAlignVertical = 'CENTER'
-    if (value === 'end' || value === 'flex-end') node.textAlignVertical = 'BOTTOM'
+    if (edgeFromCSS(value) === 'MAX') node.textAlignVertical = 'BOTTOM'
   }
 }
 

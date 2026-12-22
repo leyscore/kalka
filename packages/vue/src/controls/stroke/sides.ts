@@ -3,19 +3,22 @@ import type { Ref } from 'vue'
 import type { Editor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
 
+import { optionsOf } from '#vue/shared/options'
+
 export const BORDER_SIDES = ['top', 'right', 'bottom', 'left'] as const
 
 export type BorderSide = (typeof BORDER_SIDES)[number]
-export type StrokeSides = 'ALL' | 'TOP' | 'BOTTOM' | 'LEFT' | 'RIGHT' | 'CUSTOM'
+/** One side, every side alike, or a weight of its own for each. */
+export type StrokeSides = Uppercase<BorderSide> | 'ALL' | 'CUSTOM'
 
-export const SIDE_OPTIONS: { value: StrokeSides; label: string }[] = [
-  { value: 'ALL', label: 'All' },
-  { value: 'TOP', label: 'Top' },
-  { value: 'BOTTOM', label: 'Bottom' },
-  { value: 'LEFT', label: 'Left' },
-  { value: 'RIGHT', label: 'Right' },
-  { value: 'CUSTOM', label: 'Custom' }
-]
+export const SIDE_OPTIONS = optionsOf<StrokeSides>({
+  ALL: 'All',
+  TOP: 'Top',
+  BOTTOM: 'Bottom',
+  LEFT: 'Left',
+  RIGHT: 'Right',
+  CUSTOM: 'Custom'
+})
 
 /** Where a layer keeps the weight of each side. */
 const WEIGHT_FIELD = {

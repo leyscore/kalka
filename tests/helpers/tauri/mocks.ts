@@ -1,26 +1,27 @@
-export function installTauriMockWindow() {
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+
+type Answer = (command: string, args: unknown, options?: unknown) => unknown
+
+/** Gives code that runs outside a browser the `window` that the desktop app has. */
+export function installTauriMockWindow(): void {
   Object.assign(globalThis, { window: globalThis })
 }
 
-export async function mockTauriIPC(
-  handler: (cmd: string, args: unknown, options?: unknown) => unknown
-) {
+/** Answers what the app asks of its desktop side, with the request's options too. */
+export async function mockTauriIPC(answer: Answer): Promise<void> {
   installTauriMockWindow()
-  const { mockIPC } = await import('@tauri-apps/api/mocks')
-  mockIPC(handler)
-  const windowLike = window as typeof window & {
-    __TAURI_INTERNALS__: {
-      invoke: (cmd: string, args: unknown, options?: unknown) => Promise<unknown>
-    }
-  }
-  windowLike.__TAURI_INTERNALS__.invoke = async (cmd, args, options) => handler(cmd, args, options)
+  mockIPC(answer)
+  // `mockIPC` drops the options, where a request's headers are.
+  Object.assign(Reflect.get(window, '__TAURI_INTERNALS__'), {
+    invoke: async (...call: Parameters<Answer>) => answer(...call)
+  })
 }
 
-export async function clearTauriMocks() {
+/** Takes the desktop side and the `window` away again. */
+export async function clearTauriMocks(): Promise<void> {
   if (!('window' in globalThis)) return
-  const { clearMocks } = await import('@tauri-apps/api/mocks')
   clearMocks()
-  Reflect.deleteProperty(window, '__TAURI_INTERNALS__')
-  Reflect.deleteProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__')
-  Reflect.deleteProperty(globalThis, 'window')
+  for (const name of ['__TAURI_INTERNALS__', '__TAURI_EVENT_PLUGIN_INTERNALS__', 'window']) {
+    Reflect.deleteProperty(globalThis, name)
+  }
 }

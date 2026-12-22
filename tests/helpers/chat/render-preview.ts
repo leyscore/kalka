@@ -1,69 +1,61 @@
 import type { Page } from '@playwright/test'
 
-/** Clears the page and fixes the view; rendering snapshots compare it, so agents are not followed. */
-export async function setupCanvas(page: Page) {
-  const followAgents = page.getByTestId('chat-follow-agents')
-  if ((await followAgents.getAttribute('aria-pressed')) === 'true') await followAgents.click()
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    const childIds = [...(store.graph.getNode(store.state.currentPageId)?.childIds ?? [])]
-    for (const id of childIds) store.graph.deleteNode(id)
-    store.clearSelection()
-    store.undo.clear()
-    store.state.panX = 0
-    store.state.panY = 0
-    store.state.zoom = 1
-    store.requestRender()
+import { editorStore } from '../editor/store'
+
+/** Empties the page and stops the view from following agents, so pictures of it can be compared. */
+export async function setupCanvas(page: Page): Promise<void> {
+  const following = page
+    .getByTestId('chat-follow-agents')
+    .and(page.locator('[aria-pressed="true"]'))
+  if ((await following.count()) > 0) await following.click()
+  const store = await editorStore(page)
+  await store.evaluate((editor) => {
+    const { graph, state } = editor
+    for (const { id } of graph.getChildren(state.currentPageId)) graph.deleteNode(id)
+    editor.clearSelection()
+    editor.undo.clear()
+    Object.assign(state, { panX: 0, panY: 0, zoom: 1 })
+    editor.requestRender()
   })
 }
 
-/**
- * Previews the canvas draws: those of the page on screen. The DOM scene draws each call's
- * preview in place, so its key changes with what the preview shows.
- */
-export async function previewKey(page: Page) {
-  return page.evaluate(() => {
-    const ghosts = [...document.querySelectorAll<HTMLIFrameElement>('iframe[data-kalka-ghost]')]
-    return ghosts
-      .map((frame) => `${frame.dataset.kalkaGhost}=${frame.contentDocument?.body?.innerHTML ?? ''}`)
-      .join(',')
+/** What the canvas shows of designs still being written, on this page; empty when nothing. */
+export function previewKey(page: Page): Promise<string> {
+  const previews = page.locator('iframe[data-kalka-ghost]')
+  return previews.evaluateAll((frames: HTMLIFrameElement[]) => {
+    const drawn = (frame: HTMLIFrameElement) => frame.contentDocument?.body?.innerHTML ?? ''
+    return frames.map((frame) => `${frame.dataset.kalkaGhost}=${drawn(frame)}`).join(',')
   })
 }
 
-export function documentSnapshot(page: Page) {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    return { nodes: [...store.snapshotPage()], undo: store.undo.canUndo }
-  })
+/** Everything on the page on screen, and whether there is something to undo. */
+export async function documentSnapshot(page: Page) {
+  const store = await editorStore(page)
+  return store.evaluate((editor) => ({
+    nodes: [...editor.snapshotPage()],
+    undo: editor.undo.canUndo
+  }))
 }
 
-/** Children of `pageId`, or of the page on screen, and whether undo is available. */
+/** What is directly on a page, the one on screen by default, and whether there is an undo. */
 export async function documentState(page: Page, pageId?: string) {
-  return page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    return {
-      children: store.graph.getNode(id ?? store.state.currentPageId)?.childIds ?? [],
-      undo: store.undo.canUndo
-    }
+  const store = await editorStore(page)
+  return store.evaluate(({ graph, state, undo }, id = state.currentPageId) => {
+    const children = graph.getNode(id)?.childIds ?? []
+    return { children, undo: undo.canUndo }
   }, pageId)
 }
 
-/** Add a page without switching to it; returns the page on screen and the new page. */
+/** Adds a page and stays on the one on screen; gives the ids of both. */
 export async function addPage(page: Page, name: string) {
-  return page.evaluate((pageName) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    return { current: store.state.currentPageId, added: store.graph.addPage(pageName).id }
+  const store = await editorStore(page)
+  return store.evaluate(({ graph, state }, pageName) => {
+    const { id: added } = graph.addPage(pageName)
+    return { added, current: state.currentPageId }
   }, name)
 }
 
-export async function switchPage(page: Page, pageId: string) {
-  await page.evaluate(async (id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    await store.switchPage(id)
-  }, pageId)
+export async function switchPage(page: Page, pageId: string): Promise<void> {
+  const store = await editorStore(page)
+  await store.evaluate((editor, id) => editor.switchPage(id), pageId)
 }
