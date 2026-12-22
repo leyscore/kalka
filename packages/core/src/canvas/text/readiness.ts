@@ -19,7 +19,7 @@ import {
 
 import { buildParagraph, wrapWidth, type ParagraphFonts } from './paragraph'
 import type { TextPreparationCache } from './preparation-cache'
-import { withPreparedText } from './prepared'
+import { fontSnapshot, withPreparedText } from './prepared'
 
 /** What text needs to know whether its fonts are there; without a provider only faces count. */
 export interface TextFonts extends Partial<ParagraphFonts> {
@@ -110,8 +110,7 @@ function awaitsWebFontPart(fonts: TextFonts, node: SceneNode, characters: string
 
 function glyphReadiness(fonts: LoadedFonts, node: SceneNode): NodeFontReadiness {
   const { fontProvider, textPreparationCache: cache } = fonts
-  const generation = fontManager.generation()
-  if (fontProvider && cache?.hasGlyphCoverage(node, generation, fontProvider)) return 'ready'
+  if (fontProvider && cache?.hasGlyphCoverage(node, fontSnapshot(fontProvider))) return 'ready'
   const missing = missingGlyphs(fonts, node)
   if (missing.length === 0) {
     cache?.recordGlyphCoverage(node)
@@ -165,7 +164,6 @@ export function measureTextNode(
     return size
   }
   const { fontProvider, textPreparationCache: cache } = fonts
-  // Layout asks for the same text at the same width many times per pass.
-  if (!cache) return measure()
-  return cache.measure(node, maxWidth, fontManager.generation(), fontProvider, measure)
+  // One layout pass measures a text again and again, mostly at widths it was measured at.
+  return cache ? cache.measure(node, maxWidth, fontSnapshot(fontProvider), measure) : measure()
 }
