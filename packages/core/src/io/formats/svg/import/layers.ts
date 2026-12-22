@@ -1,19 +1,12 @@
 import { groupBy } from 'es-toolkit/array'
+import { omit } from 'es-toolkit/object'
 
-import {
-  fitEnclosingGroups,
-  type Fill,
-  type SceneGraph,
-  type SceneNode,
-  type VectorNetwork
-} from '@kalka/scene-graph'
-import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
-import { transformVectorNetwork } from '@kalka/scene-graph/vector-network'
+import { fitEnclosingGroups, type Fill, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import type { Mat3 } from '@kalka/scene-graph/matrix'
 
 import { BLACK } from '#core/constants'
 import type { SVGElementLayer } from '#core/icons/types'
-import { computeAccurateBounds } from '#core/vector/segment'
-import { placedVector, vectorizedPathPaints } from '#core/vector/vectorize/placement'
+import { placedVector, turnedVector, vectorizedPathPaints } from '#core/vector/vectorize/placement'
 import type {
   SVGVectorizeResult,
   VectorizedClip,
@@ -21,6 +14,7 @@ import type {
   VectorizedText,
   VectorizedTextPiece
 } from '#core/vector/vectorize/svg/to-vectors'
+import { turnOf } from '#core/vector/vectorize/svg/transform'
 
 import { placedText } from './text'
 
@@ -28,24 +22,6 @@ import { placedText } from './text'
 interface OpenElement {
   key: number
   groupId: string
-}
-
-/** The degrees a matrix turns a shape by without skewing it; null when it does. */
-function turnOf([scaleX, skewX, , skewY, scaleY]: Mat3): number | null {
-  if (skewX === 0 && skewY === 0) return 0
-  const isTurned = Math.abs(scaleX - scaleY) < 1e-6 && Math.abs(skewX + skewY) < 1e-6
-  return isTurned ? (Math.atan2(skewY, scaleX) * 180) / Math.PI : null
-}
-
-/** The box of a shape before it is turned about its middle, which is how layers are turned. */
-function turnedBox(network: VectorNetwork, rotation: number): Partial<SceneNode> {
-  const back = Matrix.rotated((-rotation * Math.PI) / 180)
-  const { x, y, width, height } = computeAccurateBounds(
-    rotation === 0 ? network : transformVectorNetwork(back, network)
-  )
-  const undo = Matrix.rotated((rotation * Math.PI) / 180)
-  const middle = Matrix.mapPoint(undo, { x: x + width / 2, y: y + height / 2 })
-  return { x: middle.x - width / 2, y: middle.y - height / 2, width, height, rotation }
 }
 
 /**
@@ -56,13 +32,14 @@ function writtenShape(
   { element, tag, radius }: SVGElementLayer,
   matrix: Mat3
 ): { type: 'ELLIPSE' | 'RECTANGLE'; corners?: Partial<SceneNode> } | null {
-  const [scaleX, skewX, , , scaleY] = matrix
+  const [scaleX, skewX, , skewY, scaleY] = matrix
   if (element === undefined || turnOf(matrix) === null) return null
   if (tag === 'circle' || tag === 'ellipse') return { type: 'ELLIPSE' }
   if (tag !== 'rect' || radius === undefined) return null
   if (radius === 0) return { type: 'RECTANGLE' }
-  if (Math.abs(Math.abs(scaleX) - Math.abs(scaleY)) > 1e-6) return null
-  const corner = radius * Math.hypot(scaleX, skewX)
+  const across = Math.hypot(scaleX, skewY)
+  if (Math.abs(across - Math.hypot(skewX, scaleY)) > 1e-4 * across) return null
+  const corner = radius * across
   return {
     type: 'RECTANGLE',
     corners: {
@@ -99,13 +76,15 @@ class SVGLayerBuilder {
       const { name, opacity } = element
       const look = { opacity, ...vectorizedPathPaints(path), ...writtenAs(element) }
       const shape = writtenShape(element, path.matrix)
+      const drawn = turnedVector(path.vectorNetwork, path.turn)
       if (shape)
         this.graph.createNode(shape.type, parentId, {
-          ...turnedBox(path.vectorNetwork, turnOf(path.matrix) ?? 0),
+          ...omit(drawn, ['vectorNetwork']),
           ...look,
           ...shape.corners
         })
-      else if (!this.vector(parentId, name, path.vectorNetwork, look)) return
+      else if (path.vectorNetwork.vertices.length === 0) return
+      else this.graph.createNode('VECTOR', parentId, { name: name ?? 'Vector', ...drawn, ...look })
       this.filled.add(parentId)
     })
   }
@@ -167,19 +146,6 @@ class SVGLayerBuilder {
     return this.open.at(-1)?.groupId ?? this.rootId
   }
 
-  /** Adds a vector drawing `network`; false when there is nothing to draw. */
-  private vector(
-    parentId: string,
-    name: string | null,
-    network: VectorNetwork,
-    look: Partial<SceneNode>
-  ): boolean {
-    if (network.vertices.length === 0) return false
-    const props = { ...placedVector(network), name: name ?? 'Vector', ...look }
-    this.graph.createNode('VECTOR', parentId, props)
-    return true
-  }
-
   private group(parentId: string, props: Partial<SceneNode>): string {
     return this.graph.createNode('GROUP', parentId, { x: 0, y: 0, ...props }).id
   }
@@ -200,7 +166,8 @@ class SVGLayerBuilder {
     const maskId = this.group(wrapperId, mask)
     for (const shape of clip.shapes) {
       const fills: Fill[] = [{ type: 'SOLID', color: BLACK, opacity: 1, visible: true }]
-      this.vector(maskId, null, shape, { fills })
+      if (shape.vertices.length > 0)
+        this.graph.createNode('VECTOR', maskId, { name: 'Vector', ...placedVector(shape), fills })
     }
     this.filled.add(maskId)
     return wrapperId
