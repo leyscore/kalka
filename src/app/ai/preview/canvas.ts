@@ -63,14 +63,13 @@ function createDraftFonts() {
 }
 
 export interface CanvasPreviewOptions {
-  /** Told where each shown preview is being built, so the agent can point there. */
-  onFocus?: (focus: PreviewFocus) => void
   /**
-   * Show previews only while this document is the active tab, and drop them when another tab
-   * becomes active, as the chat's own preview does. A room shows its peers' previews whenever
-   * the document's canvas is drawn, which is also true of several documents on one page.
+   * For the chat's own previews: they go as soon as the person looks at another tab. Without it,
+   * as for the previews of peers in a room, they show wherever this document's canvas is drawn.
    */
   activeTabOnly?: boolean
+  /** Hears the place each preview is built at, for the agent's cursor to go there. */
+  onFocus?: (focus: PreviewFocus) => void
 }
 
 /**

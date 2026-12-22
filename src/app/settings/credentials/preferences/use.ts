@@ -16,17 +16,16 @@ import { createCredentialAccessCheck } from './access-check'
 export function useCredentialSettings() {
   const busy = ref(false)
   const failed = ref(false)
+  const noteFailure = () => {
+    failed.value = true
+  }
   const { paused, checkFailed, check } = createCredentialAccessCheck(() =>
     invoke<boolean>('credential_access_paused')
   )
 
   const remembered = computed({
     get: () => browserCredentialsRemembered.value,
-    set: (remember) => {
-      setRememberCredentials(remember).catch(() => {
-        failed.value = true
-      })
-    }
+    set: (remember) => void setRememberCredentials(remember).catch(noteFailure)
   })
 
   async function whileBusy(work: () => Promise<void>): Promise<void> {
@@ -45,20 +44,18 @@ export function useCredentialSettings() {
   const retry = () =>
     whileBusy(async () => {
       failed.value = false
-      try {
-        await invoke('credential_retry_access')
-        paused.value = false
-        invalidateNativeCredentialAccess()
-      } catch {
-        failed.value = true
-      }
+      const refused = await invoke('credential_retry_access').then(
+        () => false,
+        () => true
+      )
+      if (refused) return noteFailure()
+      paused.value = false
+      invalidateNativeCredentialAccess()
     })
 
   if (IS_TAURI) {
     watch(nativeCredentialAccessRevision, check, { immediate: true })
-    followAccess(() => {
-      failed.value = true
-    })
+    followAccess(noteFailure)
   }
 
   return { busy, paused, failed, checkFailed, remembered, retry, retryCheck }

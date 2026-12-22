@@ -28,7 +28,7 @@ async function prepareFirstPage(
   load?.update({ phase: 'populating-page', detail: page?.name ?? null })
   const offstage = createEditor({ graph, loadFont, skipInitialGraphSetup: true })
   try {
-    const reporting = load && { signal: load.signal, onProgress: load.update }
+    const reporting = load && { signal: load.signal, onProgress: load.update.bind(load) }
     const firstPageId = page?.id ?? graph.rootId
     const prepared = await offstage.preparePage(firstPageId, { ...options, ...reporting })
     load?.signal.throwIfAborted()

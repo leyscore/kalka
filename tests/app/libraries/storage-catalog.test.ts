@@ -75,7 +75,7 @@ describe('publishing to a shared storage', () => {
 
   test('needs a storage that can tell whether the latest file changed', async () => {
     const { manifest } = await publishKit(catalog, componentsOf({ Button: 80 }))
-    files.getObjectValue = undefined
+    files.getRevision = undefined
     await expect(
       publishKit(catalog, componentsOf({ Button: 90 }), manifest.revisionId)
     ).rejects.toThrow('does not support conditional library publication')

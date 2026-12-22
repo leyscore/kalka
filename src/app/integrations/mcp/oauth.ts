@@ -14,7 +14,7 @@ import { randomHex } from '@kalka/scene-graph/random'
 import { call } from '@/app/platform/tauri/bridge'
 import { appCredentialServices } from '@/app/settings/credentials/app'
 import { isTauri } from '@/app/tauri/env'
-import { tauriFetch } from '@/app/tauri/http'
+import { createTauriFetch } from '@/app/tauri/http'
 
 import type { MCPConnection, MCPHTTPTransport } from './types'
 
@@ -48,9 +48,11 @@ const OAuthCallback = v.object({
   error: v.optional(v.string())
 })
 
+const desktopFetch = createTauriFetch({ timeoutMs: 30_000 })
+
 /** OAuth discovery and token requests leave from the main process, which CORS does not limit. */
 const oauthFetch: FetchLike = (url, init) =>
-  isTauri() ? tauriFetch(url, init, undefined, 30_000) : fetch(url, init)
+  isTauri() ? desktopFetch(url, init) : fetch(url, init)
 
 type OAuthConnection = MCPConnection & {
   transport: MCPHTTPTransport
