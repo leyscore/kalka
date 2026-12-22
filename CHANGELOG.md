@@ -37,6 +37,9 @@
 
 ### Fixed
 
+- Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
+- Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
+- An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
 - The welcome works with the keyboard alone: Tab goes round its controls instead of stopping at Continue, and no longer wanders into the illustration on the last screen. Long answers show whole.
 - HTML an agent writes looks on the canvas as it does in a browser in many more cases: colors, borders and sizes set with CSS variables, check marks, lines and dots drawn with `::before` and `::after`, the most specific rule winning over a later one, `width: 100%` inside a padded box, and boxes whose width leaves padding out.
 - The first text written in a font is measured in that font, so a title no longer wraps or sits off center the first time.
@@ -53,8 +56,14 @@
 - A layer that follows a property of its component pastes into another window. Nothing was pasted.
 - What an instance puts in a slot is kept in a `.fig` file when the slot is in a component drawn inside the instance's component, and a slot can no longer be made in an instance's copy of such a component, which stopped the file from saving.
 - The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
+- A `.fig` file saves again after you delete a component with a slot that only some instances filled. An instance pasted together with some layers of its component goes on following it, so the file opens again.
+- A copied component has properties of its own, as in Figma, so an instance of a component pasted into itself or next to a copy keeps what each slot holds in a `.fig` file.
+- Restore main component brings back the slots of the component, so what its instances put in them is saved in a `.fig` file. A copy of a slot that was made a component is no longer a second slot.
 - Layers placed in a cell of a grid keep their cell in a `.fig` file when the grid is in a component or an instance, and so does an instance placed in a grid.
 - What an instance changes inside its component is kept in a `.fig` file for every setting: smallest and largest sizes, layout direction, grid columns and rows, scrolling, prototype links, HTML tag and classes, paragraph spacing and underline details went back to the component's, at any scale.
+- What an instance puts in a slot that belongs to a component inside its component is there again when a `.fig` file is opened, files already saved included. An instance made from a component inside a deleted one keeps its layers in a `.fig` file.
+- A `.fig` file saves again after you move several layers out of a component, then delete it, and an instance keeps its layers when its component was deleted along with one inside it.
+- A frame turned into a group in a component becomes one in its instances too, and layers an instance takes from its component can no longer change type, be combined or be flattened there, which left `.fig` files that did not save or open. In a slot they still can.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Moving, duplicating or adding thousands of layers on one page is many times faster: each one had the editor look through the whole page for tablet and phone versions.
 - Publishing a library from a second document no longer starts with the ID of the first.
@@ -166,6 +175,7 @@
 ### Performance
 
 - A `.fig` file full of instances opens faster: a file of 8,000 instances in about 3.5 seconds instead of 5, a large design kit in about a fifth less time.
+- A `.fig` file of hundreds of pages opens much faster: loading a page no longer copies every other page of the document, so 400 pages load in about 3 seconds instead of 14.
 - The variables page answers about four times faster in a large collection: with 1,000 variables, selecting one or changing a value takes about 0.1 s instead of 0.4 s.
 - Comparing versions, reviewing a branch and saving a Kalka folder look for changed layers about four times faster on a 20,000-layer document, and a page with thousands of top-level layers no longer slows the comparison down.
 - Opening or closing a layer in the layers panel answers about four times faster on a page of 20,000 layers.

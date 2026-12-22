@@ -280,14 +280,14 @@ class LayerReader {
 
 /**
  * The properties a component's layers can follow: its own, with the values instances of it
- * assigned, then those of the component it is drawn in.
+ * assigned, and those of the component it is drawn in, whose slots keep what they are given.
  */
 function ownScope(
   record: NodeChange,
   outer: readonly PropertyBinding[],
   groups: readonly AssignmentGroup[]
 ): readonly PropertyBinding[] {
-  let scope = [...componentBindings(record), ...outer]
+  let scope = [...outer, ...componentBindings(record)]
   for (const { from, assignments } of groups)
     scope = instanceBindings(scope, assignments, from.rank, from.id)
   return scope

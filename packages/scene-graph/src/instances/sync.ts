@@ -165,6 +165,7 @@ export class InstanceSync {
       componentScale,
       componentPropertyReferences: structuredClone(layer.componentPropertyReferences)
     })
+    if (hasSwitchedType(copy, layer)) updates.type = layer.type
     keepOwnContentSize(graph, updates, copy, source)
     updateChanged(graph, copy, updates)
   }
@@ -194,6 +195,12 @@ export class InstanceSync {
       if (parentCopy.childIds[index] !== id) this.graph.insertChildAt(id, parentCopy.id, index)
     })
   }
+}
+
+/** Whether the component's layer went from a frame to a group, or back, since it was copied. */
+function hasSwitchedType(copy: SceneNode, layer: SceneNode): boolean {
+  const isPlain = ({ type }: SceneNode) => type === 'FRAME' || type === 'GROUP'
+  return copy.type !== layer.type && isPlain(copy) && isPlain(layer)
 }
 
 /**

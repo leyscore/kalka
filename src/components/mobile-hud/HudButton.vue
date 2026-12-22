@@ -1,23 +1,15 @@
 <script setup lang="ts">
-import { computed, normalizeClass, type HTMLAttributes } from 'vue'
+import { computed } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { hudButton } from '@/theme/mobile/hud-button'
 
 /** A glass button floating over a phone's canvas; its label is its name, and its text by default. */
-const {
-  label,
-  iconOnly = false,
-  class: className
-} = defineProps<{
-  label: string
-  iconOnly?: boolean
-  class?: HTMLAttributes['class']
-}>()
+const { iconOnly } = defineProps<{ label: string; iconOnly?: boolean }>()
 
 const ui = computed(() => {
   const { base, icon } = hudButton({ iconOnly })
-  return { base: base({ class: normalizeClass(className) }), icon: icon() }
+  return { base: base(), icon: icon() }
 })
 </script>
 
