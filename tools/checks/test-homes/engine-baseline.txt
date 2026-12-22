@@ -250,8 +250,6 @@ tests/engine/io/fig/page-manifest.test.ts
 tests/engine/io/fig/plugin-data.test.ts
 tests/engine/io/fig/thumbnail-page.test.ts
 tests/engine/io/fig/thumbnail-range.test.ts
-tests/engine/io/pptx/export/fidelity.test.ts
-tests/engine/io/pptx/export/render.test.ts
 tests/engine/io/subgraph.test.ts
 tests/engine/kiwi/instance-overrides/sync-clones.test.ts
 tests/engine/kiwi/serialize-fixes/auto-layout/transforms.test.ts
