@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 
 import type { DocumentFontFaceStatus } from '@kalka/core/text'
 import { FONT_WEIGHT_NAMES } from '@kalka/scene-graph'
-import { useI18n } from '@kalka/vue'
+import { useI18n, vTestId } from '@kalka/vue'
 
 import { useMissingDocumentFonts } from '@/app/editor/fonts/missing'
 import { useDocumentFontStatus } from '@/app/editor/fonts/status'
