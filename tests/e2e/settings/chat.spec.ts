@@ -58,3 +58,16 @@ test('the number of agents at once and their model are kept', async ({ settings 
   await settings.comeBack('Agent')
   await expect(count).toHaveText('5')
 })
+
+test("the computer's own skills and helper agents stay off until they are turned on", async ({
+  settings
+}) => {
+  const extras = settings.editor.page.getByTestId('settings-agent-own-skills')
+  const toggle = extras.getByRole('switch').or(extras.and(settings.editor.page.getByRole('switch')))
+
+  await settings.open('Agent')
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await settings.comeBack('Agent')
+  await expect(toggle).toBeChecked()
+})
