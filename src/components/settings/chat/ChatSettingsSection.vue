@@ -9,15 +9,15 @@ import {
   AGENT_STEP_LIMIT_MAX as MOST,
   AGENT_STEP_LIMIT_MIN as FEWEST
 } from '@/app/ai/chat/step-limit'
-import { openToolAccessSettings } from '@/app/automation/tool-access/settings/use'
+import { appPreferences, updateReduceAgentAnimations } from '@/app/settings/preferences/store'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
-import AppButton from '@/components/ui/button/AppButton.vue'
+import SettingsSwitch from '@/components/settings/layout/SettingsSwitch.vue'
 import PresetNumberField from '@/components/ui/input/PresetNumberField.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
-/** How the chat shows an agent's work and when it stops it. The disclosure around it names it. */
+/** While the agent works: when it has to stop, and what the chat shows of it. */
 const { ai, settings } = useI18n()
 const menu = { trigger: 'w-full sm:w-52' }
 
@@ -42,24 +42,10 @@ const choices = computed(() => ({
 </script>
 
 <template>
-  <SettingsSection>
+  <SettingsSection data-test-id="settings-chat-options">
+    <template #title>{{ settings.agentAtWork }}</template>
+    <template #description>{{ settings.agentAtWorkDescription }}</template>
     <SettingsGroup>
-      <SettingsRow stacked :label="ai.reasoningDisplay">
-        <AppSelect
-          v-model="reasoningDisplay"
-          :label="ai.reasoningDisplay"
-          :options="choices.reasoning"
-          :ui="menu"
-        />
-      </SettingsRow>
-      <SettingsRow stacked :label="ai.changePreview" :description="ai.changePreviewHint">
-        <AppSelect
-          v-model="changePreviewSize"
-          :label="ai.changePreview"
-          :options="choices.previews"
-          :ui="menu"
-        />
-      </SettingsRow>
       <SettingsRow stacked :label="ai.runTimeLimit" :description="ai.runTimeLimitHint">
         <AppSelect
           v-model="runTimeLimit"
@@ -80,13 +66,29 @@ const choices = computed(() => ({
           :max="MOST"
         />
       </SettingsRow>
-    </SettingsGroup>
-    <SettingsGroup>
-      <SettingsRow :label="settings.toolAccess">
-        <AppButton size="xs" variant="outline" @click="openToolAccessSettings('ai')">
-          {{ settings.toolAccess }}
-        </AppButton>
+      <SettingsRow stacked :label="ai.reasoningDisplay">
+        <AppSelect
+          v-model="reasoningDisplay"
+          :label="ai.reasoningDisplay"
+          :options="choices.reasoning"
+          :ui="menu"
+        />
       </SettingsRow>
+      <SettingsRow stacked :label="ai.changePreview" :description="ai.changePreviewHint">
+        <AppSelect
+          v-model="changePreviewSize"
+          :label="ai.changePreview"
+          :options="choices.previews"
+          :ui="menu"
+        />
+      </SettingsRow>
+      <SettingsSwitch
+        :model-value="appPreferences.appearance.reduceAgentAnimations"
+        :label="settings.reduceAgentAnimations"
+        :description="settings.reduceAgentAnimationsDescription"
+        data-test-id="settings-reduce-agent-animations"
+        @update:model-value="updateReduceAgentAnimations"
+      />
     </SettingsGroup>
   </SettingsSection>
 </template>

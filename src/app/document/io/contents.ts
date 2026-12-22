@@ -11,6 +11,7 @@ import { loadCanvasKit } from '@kalka/vue'
 import { domRasterize } from '@/app/document/export/dom-raster'
 import { readKalkaFolderBeforeSave } from '@/app/document/io/kalka-folder'
 import type { SingleFileFormat } from '@/app/document/io/place'
+import { writeSnapshotFile } from '@/app/document/recovery/snapshot-file'
 import { isTauri } from '@/app/tauri/env'
 
 /** A document as what is stored of it: its bytes in each format Kalka saves. */
@@ -47,8 +48,11 @@ export function createDocumentContents(editor: Editor, state: { documentName: st
       return keepUnchangedKalkaFiles(editor.graph, written, kept)
     },
 
-    /** The `.fig` recovery keeps. Skia draws its thumbnail only when something loaded it already. */
-    snapshot: () => figBytes(editor.renderer)
+    /**
+     * What recovery keeps: a `.fig`, or a `.kalka` when that cannot be written. Skia draws its
+     * thumbnail only when something loaded it already.
+     */
+    snapshot: () => writeSnapshotFile(editor.graph, () => figBytes(editor.renderer))
   }
 }
 

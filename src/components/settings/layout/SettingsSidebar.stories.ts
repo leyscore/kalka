@@ -10,26 +10,26 @@ import type { SettingsSidebarGroup } from './sidebar'
 
 const groups: SettingsSidebarGroup[] = [
   {
-    id: 'account',
-    label: 'Account',
-    sections: [{ value: 'general', label: 'Preferences', icon: IconSettings }]
+    id: 'general',
+    label: 'General',
+    sections: [{ value: 'appearance', label: 'Appearance', icon: IconSettings }]
   },
   {
-    id: 'workspace',
-    label: 'Workspace',
-    sections: [{ value: 'storage', label: 'Cloud storage', icon: IconCloud }]
+    id: 'files',
+    label: 'Files',
+    sections: [{ value: 'storage', label: 'Shared storage', icon: IconCloud }]
   },
   {
     id: 'ai',
     label: 'AI',
     sections: [
-      { value: 'ai', label: 'AI & agents', icon: IconSparkles },
+      { value: 'ai', label: 'Models', icon: IconSparkles },
       { value: 'mcp', label: 'MCP', icon: IconPlug }
     ]
   }
 ]
 
-type Args = { canLeave: boolean; section: string }
+type Args = { canLeave: boolean; section: string; collapsed: boolean }
 
 /**
  * The sidebar of Settings: the way back, the person, then the sections, which are the tabs of the
@@ -37,7 +37,7 @@ type Args = { canLeave: boolean; section: string }
  */
 const meta = {
   title: 'App/Settings/Sidebar',
-  args: { canLeave: true, section: 'ai' },
+  args: { canLeave: true, section: 'ai', collapsed: false },
   render: (args) => ({
     components: { SettingsSidebar, TabsRoot },
     setup: () => ({
@@ -46,13 +46,14 @@ const meta = {
       profile: { name: 'Baurice Ley', detail: 'On this computer', initials: 'BL' }
     }),
     template: `
-      <TabsRoot :model-value="args.section" orientation="vertical" class="flex h-[560px] w-[236px]">
+      <TabsRoot :model-value="args.section" orientation="vertical" class="flex h-[560px] w-[236px] data-[folded=true]:w-[60px]" :data-folded="args.collapsed">
         <SettingsSidebar
           :groups="groups"
           :profile="profile"
           label="Settings"
           back-label="Back"
           :can-leave="args.canLeave"
+          :collapsed="args.collapsed"
         />
       </TabsRoot>`
   })
@@ -65,3 +66,6 @@ export const Default: Story = {}
 
 /** A model being edited: its own Back leads out of the editor first. */
 export const Editing: Story = { args: { canLeave: false } }
+
+/** Folded: icons only, the sections keep their names for assistive technology. */
+export const Folded: Story = { args: { collapsed: true } }

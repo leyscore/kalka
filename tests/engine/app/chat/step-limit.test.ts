@@ -9,7 +9,7 @@ import { FigmaAPI } from '@kalka/core/figma-api'
 
 import { maxAgentSteps, reasoningDisplay } from '@/app/ai/chat/preferences'
 import { DEFAULT_AGENT_STEPS, resolveAgentStepLimit } from '@/app/ai/chat/step-limit'
-import { createToolLoopTransport } from '@/app/ai/chat/transports'
+import { createToolLoopTransport } from '@/app/ai/chat/tool-loop'
 import { didHitStepLimit } from '@/app/ai/tools'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import * as figmaFactory from '@/app/automation/bridge/figma-factory'

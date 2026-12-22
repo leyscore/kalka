@@ -12,37 +12,15 @@ const bindingFieldTheme = {
   variants: {
     state: {
       unbound: {},
-      bound: {
-        trigger: 'text-component opacity-100'
-      },
-      unresolved: { trigger: 'text-error opacity-100', pill: 'text-error' },
-      mixed: {}
+      mixed: {},
+      bound: { trigger: 'text-component opacity-100' },
+      unresolved: { trigger: 'text-error opacity-100', pill: 'text-error' }
     },
-    open: {
-      true: {
-        trigger: 'bg-hover text-component opacity-100'
-      },
-      false: {}
-    },
+    open: { true: { trigger: 'bg-hover text-component opacity-100' } },
     disabled: {
-      true: {
-        pill: 'text-muted opacity-60',
-        trigger: 'pointer-events-none opacity-0'
-      },
-      false: {}
+      true: { trigger: 'pointer-events-none opacity-0', pill: 'text-muted opacity-60' }
     },
-    derived: {
-      true: {
-        pill: 'text-muted'
-      },
-      false: {}
-    }
-  },
-  defaultVariants: {
-    state: 'unbound' as const,
-    open: false,
-    disabled: false,
-    derived: false
+    derived: { true: { pill: 'text-muted' } }
   }
 }
 

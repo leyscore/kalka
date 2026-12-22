@@ -9,24 +9,24 @@ test('settings tabs associate panels and support vertical keyboard navigation', 
   await new CanvasHelper(page).waitForInit()
   await page.getByTestId('app-settings-trigger').click()
   const dialog = page.getByTestId('app-settings')
-  const general = dialog.getByRole('tab', { name: 'Preferences', exact: true })
+  const appearance = dialog.getByRole('tab', { name: 'Appearance', exact: true })
   for (const tab of await dialog.getByRole('tab').all()) {
     await expect(tab).toHaveCSS('cursor', 'pointer')
   }
-  await expect(general).toHaveAttribute('aria-selected', 'true')
-  await expect(dialog).toHaveScreenshot('settings-tabs-general.png')
-  await general.focus()
-  await general.press('ArrowDown')
-  const storage = page.getByTestId('settings-section-storage')
-  await expect(storage).toBeFocused()
-  await expect(storage).toHaveAttribute('aria-selected', 'true')
+  await expect(appearance).toHaveAttribute('aria-selected', 'true')
+  await expect(dialog).toHaveScreenshot('settings-tabs-appearance.png')
+  await appearance.focus()
+  await appearance.press('ArrowDown')
+  const editing = page.getByTestId('settings-section-editing')
+  await expect(editing).toBeFocused()
+  await expect(editing).toHaveAttribute('aria-selected', 'true')
   await expect(dialog.getByRole('tabpanel')).toHaveCount(1)
-  await expect(page.getByTestId('settings-storage-panel')).toBeVisible()
+  await expect(page.getByTestId('settings-editing-panel')).toBeVisible()
   await expect(dialog.getByRole('tabpanel')).toHaveAttribute(
     'aria-labelledby',
-    (await storage.getAttribute('id')) ?? ''
+    (await editing.getAttribute('id')) ?? ''
   )
-  await storage.press('Home')
+  await editing.press('Home')
   const account = page.getByTestId('settings-section-server')
   await expect(account).toBeFocused()
   await expect(page.getByTestId('settings-account-panel')).toBeVisible()
