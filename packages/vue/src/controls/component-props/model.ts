@@ -1,18 +1,12 @@
 import type { Editor } from '@kalka/core/editor'
 import { canCreateInstance } from '@kalka/scene-graph'
-import type {
-  ComponentPropertyDefinition,
-  ComponentPropertyType,
-  SceneGraph,
-  SceneNode
-} from '@kalka/scene-graph'
+import type { ComponentPropertyDefinition, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { MIXED, type MixedValue } from '#vue/controls/node-props/helpers'
+import type { Option } from '#vue/shared/options'
 
 /** A choice of a variant or instance swap property. */
-export interface ComponentPropertyOption {
-  value: string
-  label: string
+export interface ComponentPropertyOption extends Option<string> {
   /** The property holds a component the document no longer has. */
   missing?: boolean
   /** No variant combines this value with the instance's other values. */
@@ -22,10 +16,10 @@ export interface ComponentPropertyOption {
 }
 
 /** A component property as the panel edits it, for every selected instance at once. */
-export interface ComponentPropertyControl {
-  id: string
-  name: string
-  type: ComponentPropertyType
+export interface ComponentPropertyControl extends Pick<
+  ComponentPropertyDefinition,
+  'id' | 'name' | 'type'
+> {
   value: MixedValue<string>
   /** The choices; empty for properties that are typed or switched. */
   options: ComponentPropertyOption[]

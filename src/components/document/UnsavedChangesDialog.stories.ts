@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 
 import { i18n, localeSetting, type TranslatedLocale } from '@kalka/vue'
 
@@ -54,7 +54,8 @@ export const LongDocumentName: Story = {
 
 export const EscapeCancels: Story = {
   play: async ({ args }) => {
-    await expect(within(document.body).getByRole('alertdialog')).toBeVisible()
+    // It fades in, so it is there before it can be seen.
+    await waitFor(() => expect(within(document.body).getByRole('alertdialog')).toBeVisible())
     await userEvent.keyboard('{Escape}')
     await expect(args.onAnswer).toHaveBeenCalledWith('cancel')
   }

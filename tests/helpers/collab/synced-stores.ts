@@ -7,69 +7,73 @@ import { SceneGraph } from '@kalka/scene-graph'
 import { mirrorDocument } from '@/app/collab/graph-mirror'
 import { createLocalEdit } from '@/app/collab/shared-tree/edit'
 import { openSharedDocument } from '@/app/collab/shared-tree/fields'
-import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import { createEditorStore } from '@/app/editor/session'
 
 import { getNodeOrThrow } from '#tests/helpers/assert'
 import { connectYDocs } from '#tests/helpers/yjs'
 
-/** Host and peer editor stores whose Yjs documents sync through the app's collab code. */
-export type SyncedStores = ReturnType<typeof createSyncedStores>
-
-export type SyncedStoreOptions = {
+export interface SyncedStoreOptions {
+  /** The shared documents to start from; empty ones otherwise. */
   hostDoc?: Y.Doc
   peerDoc?: Y.Doc
+  /** False to leave the two apart, for the test to connect them. */
   connectImmediately?: boolean
-  /** Sync local graph edits to Yjs through graph events, as a collab session does. */
+  /** Whether edits are shared as they are made, as they are in a room. */
   bindGraphEvents?: boolean
 }
 
-/** A store's side of a room, without its connection: the mirror a collab session opens. */
-function syncStore(store: EditorStore, ydoc: Y.Doc) {
-  const mirror = mirrorDocument({ store, document: openSharedDocument(ydoc) })
-  return {
+/** One side of a room: an editor whose document is mirrored in a shared one, with no connection. */
+function openSide(doc: Y.Doc, followsEdits: boolean) {
+  const store = createEditorStore(new SceneGraph())
+  const mirror = mirrorDocument({ store, document: openSharedDocument(doc) })
+  const stopFollowing = followsEdits ? mirror.followEdits(mirror.send) : undefined
+  const sync = {
     ...mirror,
     syncAllNodesToYjs: mirror.share,
-    syncNodeToYjs: (nodeId: string) => mirror.send(createLocalEdit([nodeId]))
+    syncNodeToYjs: (id: string) => mirror.send(createLocalEdit([id]))
   }
+  const close = () => {
+    stopFollowing?.()
+    store.preparationController.dispose()
+    doc.destroy()
+  }
+  return { store, sync, close }
 }
 
-export function createSyncedStores(options: SyncedStoreOptions = {}) {
-  const hostStore = createEditorStore(new SceneGraph())
-  const peerStore = createEditorStore(new SceneGraph())
-  const hostDoc = options.hostDoc ?? new Y.Doc()
-  const peerDoc = options.peerDoc ?? new Y.Doc()
-  const hostSync = syncStore(hostStore, hostDoc)
-  const peerSync = syncStore(peerStore, peerDoc)
-  const stopFollowing = options.bindGraphEvents
-    ? [hostSync.followEdits(hostSync.send), peerSync.followEdits(peerSync.send)]
-    : []
-
-  const disconnectYDocs =
-    options.connectImmediately === false ? undefined : connectYDocs(hostDoc, peerDoc)
-
+/** Two editors on one shared document, the host's and a peer's. */
+export function createSyncedStores({
+  hostDoc = new Y.Doc(),
+  peerDoc = new Y.Doc(),
+  connectImmediately = true,
+  bindGraphEvents = false
+}: SyncedStoreOptions = {}) {
+  const host = openSide(hostDoc, bindGraphEvents)
+  const peer = openSide(peerDoc, bindGraphEvents)
+  const disconnectYDocs = connectImmediately ? connectYDocs(hostDoc, peerDoc) : undefined
+  const cleanup = () => {
+    disconnectYDocs?.()
+    host.close()
+    peer.close()
+  }
   return {
-    hostStore,
-    peerStore,
-    hostSync,
-    peerSync,
     hostDoc,
+    hostStore: host.store,
+    hostSync: host.sync,
     peerDoc,
+    peerStore: peer.store,
+    peerSync: peer.sync,
     disconnectYDocs,
-    cleanup: () => {
-      for (const stop of stopFollowing) stop()
-      hostStore.preparationController.dispose()
-      peerStore.preparationController.dispose()
-      disconnectYDocs?.()
-      hostDoc.destroy()
-      peerDoc.destroy()
-    }
+    cleanup
   }
 }
 
+export type SyncedStores = ReturnType<typeof createSyncedStores>
+
+/** Runs a test on two synced editors and closes them, whether it passes or not. */
 export async function withSyncedStores(
   run: (stores: SyncedStores) => void | Promise<void>,
-  options: SyncedStoreOptions = {}
-) {
+  options?: SyncedStoreOptions
+): Promise<void> {
   const stores = createSyncedStores(options)
   try {
     await run(stores)
@@ -78,34 +82,26 @@ export async function withSyncedStores(
   }
 }
 
-/** Lets the sync a local edit schedules after its graph events run. */
-export async function settleGraphSync() {
-  await Promise.resolve()
-}
+/** Waits for an edit to be shared, which happens just after the code that made it. */
+export const settleGraphSync = (): Promise<void> => Promise.resolve()
 
 /**
- * Both peers hold the same acyclic tree under `rootIds`, and every layer in it sits in its parent's
- * `childIds`. Returns the layers the tree reaches.
+ * Expects both sides to have the same layers under `rootIds`, each in one place only and in the
+ * parent that lists it. Gives the ids of those layers.
  */
 export function expectSameLayerTree(
   { hostStore, peerStore }: SyncedStores,
   rootIds: string[]
 ): Set<string> {
-  const host = hostStore.graph
-  const peer = peerStore.graph
-  const visited = new Set<string>()
-  const pending = [...rootIds]
-  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
-    expect(visited.has(id)).toBe(false)
-    visited.add(id)
-    const hostNode = getNodeOrThrow(host, id)
-    const peerNode = getNodeOrThrow(peer, id)
-    expect(peerNode.parentId).toBe(hostNode.parentId)
-    expect(peerNode.childIds).toEqual(hostNode.childIds)
-    for (const childId of hostNode.childIds) {
-      expect(getNodeOrThrow(host, childId).parentId).toBe(id)
-      pending.push(childId)
-    }
+  const seen = new Set<string>()
+  const compare = (id: string, parentId?: string) => {
+    expect(seen).not.toContain(id)
+    seen.add(id)
+    const [mine, theirs] = [hostStore, peerStore].map(({ graph }) => getNodeOrThrow(graph, id))
+    if (parentId !== undefined) expect(mine.parentId).toBe(parentId)
+    expect([theirs.parentId, theirs.childIds]).toEqual([mine.parentId, mine.childIds])
+    for (const childId of mine.childIds) compare(childId, id)
   }
-  return visited
+  for (const id of rootIds) compare(id)
+  return seen
 }

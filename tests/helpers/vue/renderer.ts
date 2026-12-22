@@ -1,56 +1,49 @@
 import { createRenderer } from 'vue'
 
-export type HostNode = {
-  children: HostNode[]
-  parent: HostNode | null
-  text: string
+/** What a component renders to when there is no page: elements, texts and comments all alike. */
+export type HostNode = { text: string; parent: HostNode | null; children: HostNode[] }
+
+export const hostNode = (text = ''): HostNode => ({ text, parent: null, children: [] })
+
+function detach(node: HostNode): void {
+  const siblings = node.parent?.children ?? []
+  if (siblings.includes(node)) siblings.splice(siblings.indexOf(node), 1)
+  node.parent = null
 }
 
-export function hostNode(text = ''): HostNode {
-  return { children: [], parent: null, text }
+/** Puts a node in `parent`, before `next` when that is there and last otherwise. */
+function attach(node: HostNode, parent: HostNode, next?: HostNode | null): void {
+  detach(node)
+  const { children } = parent
+  const place = next && children.includes(next) ? children.indexOf(next) : children.length
+  children.splice(place, 0, node)
+  node.parent = parent
 }
 
-function remove(child: HostNode): void {
-  const parent = child.parent
-  if (!parent) return
-  const index = parent.children.indexOf(child)
-  if (index !== -1) parent.children.splice(index, 1)
-  child.parent = null
+const write = (node: HostNode, text: string) => {
+  node.text = text
 }
+const nothing = () => undefined
 
-function insert(child: HostNode, parent: HostNode, anchor?: HostNode | null): void {
-  remove(child)
-  child.parent = parent
-  const index = anchor ? parent.children.indexOf(anchor) : -1
-  if (index < 0) parent.children.push(child)
-  else parent.children.splice(index, 0, child)
-}
-
-export function createTestRenderer() {
-  return createRenderer<HostNode, HostNode>({
-    patchProp: () => undefined,
-    insert,
-    remove,
+/** A Vue renderer that draws into plain objects. */
+export const createTestRenderer = () =>
+  createRenderer<HostNode, HostNode>({
     createElement: () => hostNode(),
     createText: hostNode,
     createComment: hostNode,
-    setText(node, text) {
-      node.text = text
-    },
-    setElementText(node, text) {
-      node.text = text
-    },
-    parentNode: (node) => node.parent,
-    nextSibling(node) {
-      const parent = node.parent
-      return parent?.children[parent.children.indexOf(node) + 1] ?? null
-    },
+    insert: attach,
+    remove: detach,
+    setText: write,
+    setElementText: write,
+    parentNode: ({ parent }) => parent,
+    nextSibling: (node) => node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
+    patchProp: nothing,
+    setScopeId: nothing,
     querySelector: () => null,
-    setScopeId: () => undefined,
-    insertStaticContent(content, parent, anchor) {
-      const node = hostNode(content)
-      insert(node, parent, anchor)
-      return [node, node]
+    // Compiled templates hand over what never changes as one piece of HTML.
+    insertStaticContent(html, parent, next) {
+      const piece = hostNode(html)
+      attach(piece, parent, next)
+      return [piece, piece]
     }
   })
-}

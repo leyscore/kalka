@@ -1,29 +1,26 @@
 import { expect, type Page } from '@playwright/test'
 
-/** Setup: add pages by name without visiting them. */
-export function addPages(page: Page, names: string[]): Promise<void> {
-  return page.evaluate((pageNames) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    for (const name of pageNames) store.graph.addPage(name)
-    store.requestRender()
+import { editorStore } from '../editor/store'
+
+/** Adds pages to the open document and stays on the one on screen. */
+export async function addPages(page: Page, names: string[]): Promise<void> {
+  const store = await editorStore(page)
+  await store.evaluate(({ graph, requestRender }, added) => {
+    for (const name of added) graph.addPage(name)
+    requestRender()
   }, names)
 }
 
-/** Probe: the name of the page on screen. */
-export function currentPageName(page: Page): Promise<string | undefined> {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    return store?.graph.getNode(store.state.currentPageId)?.name
-  })
+/** The name of the page on screen. */
+export async function currentPageName(page: Page): Promise<string | undefined> {
+  const store = await editorStore(page)
+  return store.evaluate(({ graph, state }) => graph.getNode(state.currentPageId)?.name)
 }
 
-/** Driver: open a page from the Pages panel, as a user would. */
+/** Opens a page from the Pages panel. */
 export async function visitPage(page: Page, name: string): Promise<void> {
-  // Exact text, so "Chapter 1" does not also match "Chapter 10".
-  await page
-    .getByTestId('pages-row')
-    .filter({ has: page.getByText(name, { exact: true }) })
-    .click()
+  // The whole name, because "Chapter 1" is also in "Chapter 10".
+  const label = page.getByText(name, { exact: true })
+  await page.getByTestId('pages-row').filter({ has: label }).click()
   await expect.poll(() => currentPageName(page)).toBe(name)
 }

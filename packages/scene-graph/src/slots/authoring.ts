@@ -11,16 +11,51 @@ export const DEFAULT_SLOT_SETTINGS: SlotSettings = {
 
 /**
  * The main component a layer belongs to, which defines the slots inside it. Layers of an
- * instance are not authored there, so a layer under an instance has none.
+ * instance are not authored there, so a layer under an instance has none, and neither has one in
+ * the instance's copy of a component drawn inside its own.
  */
 export function slotOwner(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   let current = node.parentId ? graph.getNode(node.parentId) : undefined
   while (current && current.type !== 'CANVAS') {
-    if (current.type === 'COMPONENT') return current
+    if (current.type === 'COMPONENT' && !isInstanceCopy(graph, current)) return current
     if (current.type === 'INSTANCE') return undefined
     current = current.parentId ? graph.getNode(current.parentId) : undefined
   }
   return undefined
+}
+
+/**
+ * Makes plain frames of the slots in a copied tree: a slot belongs to the frame it was made of.
+ * It stays with a copied component, which brings the property along, and with a frame cut and
+ * pasted back, which no other layer of the component has taken over.
+ */
+export function releaseCopiedSlots(graph: SceneGraph, copyId: string): void {
+  const visit = (node: SceneNode) => {
+    if (node.type === 'COMPONENT' || node.type === 'INSTANCE') return
+    const propertyId = slotPropertyId(node)
+    if (propertyId && !isOnlySlot(graph, node, propertyId)) {
+      const kept = node.componentPropertyReferences.filter(({ field }) => field !== 'SLOT_CONTENT')
+      graph.updateNode(node.id, { componentPropertyReferences: kept })
+    }
+    for (const child of graph.getChildren(node.id)) visit(child)
+  }
+  const copy = graph.getNode(copyId)
+  if (copy) visit(copy)
+}
+
+/** Whether a layer is the one its component has for a slot. */
+function isOnlySlot(graph: SceneGraph, node: SceneNode, propertyId: string): boolean {
+  const owner = slotOwner(graph, node)
+  if (!owner?.componentPropertyDefinitions.some(({ id }) => id === propertyId)) return false
+  const hasOther = (parent: SceneNode): boolean =>
+    graph
+      .getChildren(parent.id)
+      .some(
+        (child) =>
+          (child.id !== node.id && slotPropertyId(child) === propertyId) ||
+          (child.type !== 'INSTANCE' && child.type !== 'COMPONENT' && hasOther(child))
+      )
+  return !hasOther(owner)
 }
 
 /** Whether a frame inside a main component can become a slot. */
@@ -34,6 +69,11 @@ function uniqueSlotName(owner: SceneNode, base: string): string {
   let index = 2
   while (taken.has(`${base} ${index}`)) index++
   return `${base} ${index}`
+}
+
+/** Whether a component is what an instance around it shows of its own component. */
+function isInstanceCopy(graph: SceneGraph, { componentId, parentId }: SceneNode): boolean {
+  return !!componentId && !!parentId && !!graph.closest(parentId, ({ type }) => type === 'INSTANCE')
 }
 
 /**

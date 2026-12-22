@@ -373,7 +373,7 @@ pub extern "C" fn engine_graph_slots_equal(handle: u32, key: u32, len: usize) ->
             at = end;
         }
         with_store(handle, |store| {
-            Ok(slot_list(store.slots_equal(key, &values).into_iter()))
+            Ok(slot_list(store.slots_equal(key, &values)?.into_iter()))
         })
     }))
 }

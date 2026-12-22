@@ -1,5 +1,6 @@
 import type { SceneGraph } from '../index'
 import { getInstanceOverride, setInstanceOverride } from '../instance-overrides'
+import { followMainComponent } from '../instances/standalone'
 import { cloneChildrenWithMapping } from '../instances/sync'
 import type { SceneNode } from '../types'
 import { ownsSlotContent, slotPropertyId } from './frames'
@@ -82,6 +83,7 @@ export function claimSlotContent(
       overrides.descendants.delete(inner.id)
     }
     graph.updateNode(node.id, { instanceOverrides: node.instanceOverrides })
+    followMainComponent(graph, node)
   }
   graph.updateNode(instance.id, {
     instanceOverrides: overrides,

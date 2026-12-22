@@ -1,83 +1,81 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
-import { requestRestartApproval } from '@/app/shell/updater/restart'
+import {
+  requestRestartApproval,
+  RESTART_REPLY_EVENT,
+  RESTART_REQUEST_EVENT
+} from '@/app/shell/updater/restart'
 
 import { clearTauriMocks, installTauriMockWindow } from '#tests/helpers/tauri/mocks'
 
-async function mockWindows(labels: () => string[]) {
+afterEach(clearTauriMocks)
+
+/** What a window does when asked to close its documents; one that is `gone` closed just before. */
+type Answer = 'agrees' | 'refuses' | 'closes' | 'gone'
+type Invoke = (command: string, args?: unknown) => Promise<unknown>
+interface EventSentTo {
+  target: { label: string }
+  event: string
+  payload: { id: string }
+}
+
+/** The Software Update window beside editor windows, and the events it sends them. */
+async function besideEditors(editors: Record<string, Answer>) {
   installTauriMockWindow()
   const { mockIPC } = await import('@tauri-apps/api/mocks')
+  const { emit, TauriEvent } = await import('@tauri-apps/api/event')
+  let listed = false
   mockIPC(
-    (cmd) => {
-      if (cmd === 'plugin:window|get_all_windows') return labels()
-      return null
+    (command) => {
+      if (command !== 'plugin:window|get_all_windows') return null
+      // The first look lists them all; a window that is gone is missing from then on.
+      const open = Object.keys(editors).filter((label) => !listed || editors[label] !== 'gone')
+      listed = true
+      return [...open, 'updater']
     },
     { shouldMockEvents: true }
   )
+
+  const sent: string[] = []
+  const { __TAURI_INTERNALS__: bridge } = window as typeof window & {
+    __TAURI_INTERNALS__: { invoke: Invoke }
+  }
+  const { invoke } = bridge
+  // Tauri's own mock drops the events sent to one window, so the editors answer here.
+  bridge.invoke = async (command, args) => {
+    if (command !== 'plugin:event|emit_to') return invoke(command, args)
+    const { target, event, payload } = args as EventSentTo
+    sent.push(`${event} to ${target.label}`)
+    if (event !== RESTART_REQUEST_EVENT) return null
+    const answer = editors[target.label]
+    if (answer === 'closes') await emit(TauriEvent.WINDOW_DESTROYED)
+    else {
+      await emit(RESTART_REPLY_EVENT, { id: 'of another question', approved: answer !== 'agrees' })
+      await emit(RESTART_REPLY_EVENT, { id: payload.id, approved: answer === 'agrees' })
+    }
+    return null
+  }
+  return sent
 }
 
-afterEach(async () => {
-  await clearTauriMocks()
+const NO_EDITORS: Record<string, Answer> = {}
+
+test.each([
+  ['no editor is open', NO_EDITORS],
+  ['each editor agrees', { main: 'agrees', 'editor-2': 'agrees' }],
+  ['the editor closes instead of answering', { main: 'closes' }],
+  ['the editor closed before it could be asked', { main: 'gone' }]
+] satisfies [string, Record<string, Answer>][])('the app restarts when %s', async (_, editors) => {
+  await besideEditors(editors)
+  expect(await requestRestartApproval()).toBe(true)
 })
 
-describe('requestRestartApproval', () => {
-  test('approves when no editor window is open', async () => {
-    await mockWindows(() => ['updater'])
-
-    await expect(requestRestartApproval()).resolves.toBe(true)
-  })
-
-  test('approves once the editor window closes instead of waiting for a reply', async () => {
-    await mockWindows(() => ['main', 'updater'])
-    const { emit, TauriEvent } = await import('@tauri-apps/api/event')
-
-    const approval = requestRestartApproval()
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0)
-    })
-    await emit(TauriEvent.WINDOW_DESTROYED)
-
-    await expect(approval).resolves.toBe(true)
-  })
-
-  test('approves when the editor closes before its close event is watched', async () => {
-    let lookups = 0
-    await mockWindows(() => (++lookups === 1 ? ['main', 'updater'] : ['updater']))
-
-    await expect(requestRestartApproval()).resolves.toBe(true)
-  })
-
-  test('asks each editor window in turn and stops at the first that keeps its documents', async () => {
-    await mockWindows(() => ['main', 'editor-2', 'updater'])
-    const requests: string[] = []
-    const cancelled: string[] = []
-    // Tauri's mocks drop `emitTo`; this one answers for the editors: main agrees, editor-2 not.
-    const internals = (
-      window as typeof window & {
-        __TAURI_INTERNALS__: { invoke: (cmd: string, args?: unknown) => Promise<unknown> }
-      }
-    ).__TAURI_INTERNALS__
-    const invoke = internals.invoke.bind(internals)
-    internals.invoke = async (cmd, args) => {
-      if (cmd !== 'plugin:event|emit_to') return invoke(cmd, args)
-      const { target, event, payload } = args as {
-        target: { label: string }
-        event: string
-        payload: { id: string }
-      }
-      if (event === 'quit-cancelled') cancelled.push(target.label)
-      if (event !== 'updater:restart-request') return null
-      requests.push(target.label)
-      const reply = { id: payload.id, approved: target.label === 'main' }
-      setTimeout(
-        () => void invoke('plugin:event|emit', { event: 'updater:restart-reply', payload: reply }),
-        0
-      )
-      return null
-    }
-
-    await expect(requestRestartApproval()).resolves.toBe(false)
-    expect(requests).toEqual(['main', 'editor-2'])
-    expect(cancelled).toEqual(['main'])
-  })
+test('one editor that keeps its documents stops the restart, for those before it too', async () => {
+  const sent = await besideEditors({ main: 'agrees', 'editor-2': 'refuses', 'editor-3': 'agrees' })
+  expect(await requestRestartApproval()).toBe(false)
+  expect(sent).toEqual([
+    `${RESTART_REQUEST_EVENT} to main`,
+    `${RESTART_REQUEST_EVENT} to editor-2`,
+    'quit-cancelled to main'
+  ])
 })
