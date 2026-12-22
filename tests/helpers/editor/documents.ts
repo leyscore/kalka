@@ -28,7 +28,7 @@ export class OpenDocuments {
 
   /** The question asked before unsaved work is lost. */
   get question(): Locator {
-    return this.page.getByRole('alertdialog', { name: /Save changes to/ })
+    return this.page.getByRole('alertdialog', { name: /has unsaved changes/ })
   }
 
   named(name: string): Locator {
