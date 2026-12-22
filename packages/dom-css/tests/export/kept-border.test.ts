@@ -9,7 +9,7 @@ test('a side wider than the border its author wrote for all sides stays wider', 
   const page = graph.getPages()[0]
   const color = { r: 1, g: 0, b: 0, a: 1 }
   const layer = graph.createNode('FRAME', page.id, {
-    strokes: [{ color, weight: 3, opacity: 1, visible: true, align: 'INSIDE' }],
+    strokes: [{ type: 'SOLID', color, weight: 3, opacity: 1, visible: true, align: 'INSIDE' }],
     strokesIncludedInLayout: true,
     independentStrokeWeights: true,
     borderTopWeight: 3,

@@ -98,7 +98,7 @@ describe('a layer’s CSS', () => {
         counterAxisSizing: 'FIXED',
         strokesIncludedInLayout: true,
         strokeWeight: 4,
-        strokes: [{ color, weight: 4, opacity: 1, visible: true, align: 'INSIDE' }]
+        strokes: [{ type: 'SOLID', color, weight: 4, opacity: 1, visible: true, align: 'INSIDE' }]
       })
       const layer = graph.createNode('RECTANGLE', frame.id, {
         x: 44,
