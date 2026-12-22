@@ -1,4 +1,3 @@
-import { ROTATION_SNAP_DEGREES } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
@@ -8,6 +7,9 @@ import {
   liveGeometry
 } from '#vue/shared/input/geometry'
 import type { DragRotate } from '#vue/shared/input/types'
+
+/** Degrees between the angles Shift allows. */
+const SHIFT_STEP = 15
 
 function angleFrom(center: Vector, cx: number, cy: number): number {
   return (Math.atan2(cy - center.y, cx - center.x) * 180) / Math.PI
@@ -53,7 +55,7 @@ export function handleRotateMove(
 ) {
   const turned = shortestTurn(angleFrom(d.center, cx, cy) - d.pointerAngle)
   const angle = d.rotation + turned * d.direction
-  const step = ROTATION_SNAP_DEGREES
+  const step = SHIFT_STEP
   const landed = shiftKey ? Math.round(angle / step) * step : angle
   editor.setRotationPreview({ nodeId: d.nodeId, angle: shortestTurn(landed) })
 }

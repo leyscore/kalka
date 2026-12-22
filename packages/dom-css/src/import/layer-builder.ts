@@ -10,7 +10,7 @@ import { shaderSettings } from '../export/tidy/attributes'
 import type { DesignElement, DesignNode, DesignStyleDeclaration, DesignText } from '../types'
 import { lowerBackgrounds } from './backgrounds'
 import { hasBoxStyle, isTextLikeElement, textContent } from './element-kinds'
-import { applyHTMLElement } from './html-element'
+import { applyHTMLElement, authoredLayerName } from './html-element'
 import { readElementStyle, svgImageFill } from './image'
 import {
   alignsAwayFromStart,
@@ -26,7 +26,7 @@ import {
 } from './measured'
 import { isPhrasingBlock, paintsBox, phrasingContent } from './phrasing'
 import { tableGrid, type TableGrid } from './table'
-import { isOneLine, roomyWidth, sizeFlowText, textBounds } from './text-box'
+import { isOneLine, lineBoxes, roomyWidth, sizeFlowText, textBounds } from './text-box'
 
 /** An element on its way to being a layer, with its style merged and where its parent puts it. */
 interface Pending {
@@ -129,13 +129,14 @@ export class LayerBuilder {
   /** Words straight in a box, with no element of their own. */
   #looseText(
     parentId: string,
-    { text, layoutBox: box, firstLineIndent }: DesignText,
+    { text, layoutBox, firstLineIndent }: DesignText,
     around: DesignStyleDeclaration,
     placement: Placement | undefined
   ): Readonly<SceneNode> {
     const layer = this.#text(parentId, looseText(text, around), inheritedTextStyle(around))
     this.#graph.editNodeRaw(layer.id, (draft) => {
-      if (box) {
+      if (layoutBox) {
+        const box = lineBoxes(draft, layoutBox)
         sizeFlowText(draft, box)
         // Stacked with blocks it is a line as wide as they are. Centered there, it needs that
         // width, or it would hug its words and sit at the start.
@@ -216,7 +217,8 @@ export class LayerBuilder {
     if (!box) return
     const padding = (side: string) => firstCSSNumber(style, `padding-${side}`) ?? 0
     const [top, right, bottom, left] = ['top', 'right', 'bottom', 'left'].map(padding)
-    const words = textBounds(element)
+    const drawn = textBounds(element)
+    const words = drawn && lineBoxes(label, drawn)
     const width = Math.max(1, box.width - left - right)
     // The line of a badge or a button is as wide as its words, whatever the font's metrics here,
     // while a paragraph goes on wrapping where it did.
@@ -224,8 +226,16 @@ export class LayerBuilder {
     label.width = oneLine ? width : roomyWidth(width)
     label.textAutoResize = oneLine ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
     label.x = left
+    label.y = top
+    if (!words) return
+    label.height = words.height
+    if (frame.layoutMode !== 'NONE') return
     // A button taller than its line centers it, so its padding does not say where the words are.
-    label.y = words && frame.layoutMode === 'NONE' ? words.y - box.y : top
+    label.y = words.y - box.y
+    // Nor does it across: centered words need the width they are centered in, or their own place.
+    if (!oneLine || !alignsAwayFromStart(style)) return
+    if (width > words.width + 2) label.textAutoResize = 'HEIGHT'
+    else label.x = words.x - box.x
   }
 
   /** A frame with the look, size and place of an element, and nothing in it yet. */
@@ -264,7 +274,7 @@ export class LayerBuilder {
   #drawing(parentId: string, pending: Pending, markup: string): Readonly<SceneNode> {
     const layer = this.#frame(parentId, pending)
     this.#graph.setNodeFieldsRaw(layer.id, {
-      name: pending.element.attrs['aria-label'] || 'svg',
+      name: authoredLayerName(pending.element) ?? (pending.element.attrs['aria-label'] || 'svg'),
       fills: [svgImageFill(this.#graph, markup)]
     })
     return layer

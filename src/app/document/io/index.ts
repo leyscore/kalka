@@ -15,8 +15,10 @@ import { reloadDocument } from '@/app/document/io/reload'
 import { createDocumentSaving } from '@/app/document/io/saving'
 import { fitPageTop, nextFrame, type ViewportSize } from '@/app/document/io/viewport'
 import { createPlaceWatcher } from '@/app/document/io/watch'
-import type { EditorPreparationController } from '@/app/editor/preparation/controller'
-import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
+import type {
+  EditorPreparationController,
+  EditorPreparationHandle
+} from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 

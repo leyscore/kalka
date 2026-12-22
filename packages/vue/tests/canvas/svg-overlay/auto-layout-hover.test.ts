@@ -1,13 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { RenderOverlays } from '@kalka/core/canvas'
-import {
-  AUTO_LAYOUT_HOVER_BLUE,
-  AUTO_LAYOUT_HOVER_BLUE_FILL,
-  AUTO_LAYOUT_HOVER_GAP_PILL,
-  AUTO_LAYOUT_HOVER_MAGENTA,
-  AUTO_LAYOUT_HOVER_MAGENTA_FILL
-} from '@kalka/core/constants'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import {
@@ -15,6 +8,7 @@ import {
   stripeSegments
 } from '#vue/canvas/svg-overlay/layers/auto-layout-hover'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
+import { GAP_LOOK, PADDING_LOOK } from '#vue/canvas/svg-overlay/look'
 import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
 
 function context(
@@ -76,11 +70,11 @@ describe('auto layout hover overlay', () => {
     const { graph, frame } = setup()
     const shapes = autoLayoutHoverLayer(context(graph, { nodeId: frame.id, kind: 'frame' }))
     expect(shapes).toHaveLength(5)
-    const blue = lines(shapes, AUTO_LAYOUT_HOVER_BLUE, 1.5)
+    const blue = lines(shapes, PADDING_LOOK.line, 1.5)
     expect(blue).toHaveLength(4)
     // Top tick: centered on the frame, mid top padding, 12px either side.
     expect(blue[0]).toMatchObject({ x1: 398, y1: 130, x2: 422, y2: 130 })
-    const [gap] = lines(shapes, AUTO_LAYOUT_HOVER_MAGENTA, 1.5)
+    const [gap] = lines(shapes, GAP_LOOK.line, 1.5)
     // Gap from x 80 to 92 in the frame → screen x (100 + 86) × 2 + 10, vertical at the center.
     expect(gap).toMatchObject({ x1: 382, y1: 208, x2: 382, y2: 232 })
   })
@@ -95,9 +89,9 @@ describe('auto layout hover overlay', () => {
       y: 140,
       width: 24,
       height: 120,
-      fill: css(AUTO_LAYOUT_HOVER_MAGENTA_FILL)
+      fill: css(GAP_LOOK.tint)
     })
-    const stripes = lines(shapes, AUTO_LAYOUT_HOVER_MAGENTA, 1)
+    const stripes = lines(shapes, GAP_LOOK.line, 1)
     expect(stripes.length).toBeGreaterThan(0)
     for (const stripe of stripes) {
       if (stripe.type !== 'line') continue
@@ -121,7 +115,7 @@ describe('auto layout hover overlay', () => {
       y: 173.75,
       width: 21,
       height: 16.5,
-      fill: css(AUTO_LAYOUT_HOVER_GAP_PILL)
+      fill: css(GAP_LOOK.pill)
     })
   })
 
@@ -135,9 +129,9 @@ describe('auto layout hover overlay', () => {
       y: 120,
       width: 80,
       height: 200,
-      fill: css(AUTO_LAYOUT_HOVER_BLUE_FILL)
+      fill: css(PADDING_LOOK.tint)
     })
-    expect(lines(shapes, AUTO_LAYOUT_HOVER_BLUE, 1).length).toBeGreaterThan(0)
+    expect(lines(shapes, PADDING_LOOK.line, 1).length).toBeGreaterThan(0)
     expect(shapes.find((shape) => shape.type === 'text')).toMatchObject({ text: '40' })
   })
 

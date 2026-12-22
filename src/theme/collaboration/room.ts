@@ -1,17 +1,21 @@
 import { tv } from 'tailwind-variants'
 
+import { centered, column } from '@/theme/vocabulary'
+
 /** A room tab until its document arrives, centered like the app's other empty states. */
 export const roomScreen = tv({
   slots: {
-    root: 'absolute inset-0 z-20 flex overflow-y-auto bg-canvas',
-    title: 'text-sm font-semibold',
-    description: 'mt-1.5 text-balance',
-    icon: 'size-5',
-    hints:
-      'mx-auto flex w-fit list-disc flex-col gap-1 pl-4 text-left text-xs leading-relaxed text-muted',
+    buttons: [centered, 'gap-2'],
+    actions: [column, 'items-center gap-3'],
     others: 'mt-3 text-xs text-muted',
-    actions: 'flex flex-col items-center gap-3',
-    buttons: 'flex items-center justify-center gap-2'
+    hints: [
+      column,
+      'mx-auto w-fit list-disc gap-1 pl-4 text-left text-xs leading-relaxed text-muted'
+    ],
+    icon: 'size-5',
+    description: 'mt-1.5 text-balance',
+    title: 'text-sm font-semibold',
+    root: 'absolute inset-0 z-20 flex overflow-y-auto bg-canvas'
   },
   variants: {
     working: { true: { icon: 'animate-spin motion-reduce:animate-none' } }

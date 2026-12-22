@@ -1,50 +1,47 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { openEditor } from '#tests/helpers/open-editor'
 
-for (const animations of ['system', 'off'] as const) {
+/** The browser's storage with only this animation preference saved for the app at `baseURL`. */
+function savedPreference(baseURL: string, animations: string) {
+  const value = JSON.stringify({ version: 1, appearance: { animations } })
+  const { origin } = new URL(baseURL)
+  return {
+    cookies: [],
+    origins: [{ origin, localStorage: [{ name: 'kalka:preferences:v1', value }] }]
+  }
+}
+
+for (const animations of ['system', 'off']) {
   test.describe(`mobile toolbar with animations ${animations}`, () => {
     test.use({
       storageState: async ({ baseURL }, use) => {
         if (!baseURL) throw new Error('Browser test baseURL is required')
-        await use({
-          cookies: [],
-          origins: [
-            {
-              origin: new URL(baseURL).origin,
-              localStorage: [
-                {
-                  name: 'kalka:preferences:v1',
-                  value: JSON.stringify({ version: 1, appearance: { animations } })
-                }
-              ]
-            }
-          ]
-        })
+        await use(savedPreference(baseURL, animations))
       }
     })
+
     test('retains keyboard navigation', async ({ page }) => {
-      await page.setViewportSize({ width: 390, height: 844 })
-      await page.goto('/?test')
-      const canvas = new CanvasHelper(page)
-      await canvas.waitForInit()
-      const toolbar = page.getByTestId('mobile-toolbar-container')
-      await expect(toolbar).toHaveAttribute('role', 'toolbar')
-      const tools = page.getByTestId('mobile-toolbar-tools')
+      const canvas = await openEditor(page, 'phone')
+      const part = (name: string) => page.getByTestId(`mobile-toolbar-${name}`)
+      const [tools, edit] = [part('tools'), part('edit')]
+      await expect(part('container')).toHaveAttribute('role', 'toolbar')
       await expect(tools).toBeVisible()
-      await page.getByTestId('mobile-toolbar-next').click()
-      const edit = page.getByTestId('mobile-toolbar-edit')
-      await expect(edit).toBeVisible()
-      await expect(tools).toHaveCount(0)
-      const first = edit.getByRole('button').first()
-      await expect(first).toHaveAttribute('aria-label', /.+/)
-      await first.focus()
-      await first.press('ArrowRight')
-      await expect(edit.getByRole('button').nth(1)).toBeFocused()
-      await page.getByTestId('mobile-toolbar-prev').click()
-      await expect(tools).toBeVisible()
-      await expect(edit).toHaveCount(0)
-      await expect(tools.getByRole('button').first()).toHaveAttribute('aria-label', /.+/)
+
+      // Each arrow replaces one row of buttons with the other; the old one leaves the page.
+      for (const { arrow, shown, gone } of [
+        { arrow: 'next', shown: edit, gone: tools },
+        { arrow: 'prev', shown: tools, gone: edit }
+      ]) {
+        await part(arrow).click()
+        await expect(shown).toBeVisible()
+        await expect(gone).toHaveCount(0)
+        const buttons = shown.getByRole('button')
+        await expect(buttons.first()).toHaveAttribute('aria-label', /.+/)
+        await buttons.first().focus()
+        await buttons.first().press('ArrowRight')
+        await expect(buttons.nth(1)).toBeFocused()
+      }
       canvas.assertNoErrors()
     })
   })

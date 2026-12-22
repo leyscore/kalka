@@ -1,47 +1,22 @@
 <script setup lang="ts">
-import { AlertDialogContent, AlertDialogOverlay, AlertDialogPortal, AlertDialogRoot } from 'reka-ui'
-import { computed } from 'vue'
+import AppDialogRoot from './AppDialogRoot.vue'
+import type { DialogFrameProps } from './ui'
 
-import { useDialogUI, type DialogUI, type DialogVariants } from './ui'
+interface AlertListeners {
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
+  onOverlayClick?: (event: MouseEvent) => void
+}
 
 /**
- * The frame of a dialog that needs an answer: unlike `AppDialogRoot`, a click outside does not
- * close it, it only reports `overlayClick` for the owner to decide.
+ * The frame of a dialog that needs an answer: a click outside does not close it, it only reports
+ * `overlayClick` for the owner to decide. Small unless asked otherwise.
  */
-defineOptions({ inheritAttrs: false })
-const {
-  height = 'auto',
-  size = 'sm',
-  ui
-} = defineProps<{
-  size?: DialogVariants['size']
-  height?: DialogVariants['height']
-  ui?: DialogUI
-}>()
-const emit = defineEmits<{
-  escapeKeyDown: [event: KeyboardEvent]
-  overlayClick: [event: MouseEvent]
-}>()
+const { size = 'sm' } = defineProps<DialogFrameProps & /* @vue-ignore */ AlertListeners>()
 const open = defineModel<boolean>('open', { default: false })
-const classes = computed(() => useDialogUI(ui, { size: size, height: height }))
 </script>
 
 <template>
-  <AlertDialogRoot :open="open" @update:open="open = $event">
-    <AlertDialogPortal>
-      <AlertDialogOverlay
-        data-slot="alert-dialog-overlay"
-        :class="classes.overlay"
-        @click="emit('overlayClick', $event)"
-      />
-      <AlertDialogContent
-        v-bind="$attrs"
-        data-slot="alert-dialog-content"
-        :class="classes.content"
-        @escape-key-down="emit('escapeKeyDown', $event)"
-      >
-        <slot />
-      </AlertDialogContent>
-    </AlertDialogPortal>
-  </AlertDialogRoot>
+  <AppDialogRoot v-model:open="open" kind="alert-dialog" :size="size" :height="height" :ui="ui">
+    <slot />
+  </AppDialogRoot>
 </template>

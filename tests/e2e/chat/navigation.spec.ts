@@ -10,7 +10,7 @@ test('⌘J opens and closes the agent', async ({ chat }) => {
 
 test('AI tab directs provider setup to unified settings', async ({ chat }) => {
   await chat.chatTab.click()
-  await expect(chat.page.getByText('Connect an AI provider to start chatting.')).toBeVisible()
+  await expect(chat.page.getByText('To chat, connect an AI provider first.')).toBeVisible()
   await expect(chat.page.getByTestId('provider-setup-open-settings')).toBeVisible()
   await expect(chat.apiKeyInput).toBeHidden()
 })
@@ -28,5 +28,5 @@ test('saving an API key in Settings opens the chat interface', async ({ chat }) 
   await chat.page.getByTestId('app-settings-back').click()
 
   await expect(chat.input).toBeVisible()
-  await expect(chat.page.getByText('Describe what you want to create or change.')).toBeVisible()
+  await expect(chat.page.getByText('Say what to design, or what to change.')).toBeVisible()
 })
