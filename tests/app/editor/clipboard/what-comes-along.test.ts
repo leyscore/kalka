@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { SceneNode } from '@kalka/scene-graph'
+import { stylesPageId, type SceneNode } from '@kalka/scene-graph'
 
 import { createEditorStore } from '@/app/editor/session/create'
 
@@ -174,6 +174,13 @@ describe('a style', () => {
     return store
   }
 
+  /** A document with the hidden page for styles, which stays once a paste has made it. */
+  function withStylesPage() {
+    const store = createEditorStore()
+    stylesPageId(store.graph)
+    return store
+  }
+
   function expectStyled(store: Store, { fillStyleId }: SceneNode) {
     expect(fillStyleId).not.toBe('file:style')
     const styles = [...store.graph.getAllNodes()].filter(({ source }) => source.id === fillStyleId)
@@ -183,7 +190,7 @@ describe('a style', () => {
   test('follows its layer to another document', async () => {
     const source = withFileStyle()
     const card = add(source, 'RECTANGLE', { fillStyleId: 'file:style' })
-    const into = createEditorStore()
+    const into = withStylesPage()
     const [copy] = await pasteCopyOf(source, [card], { into })
     expectStyled(into, copy)
   })
@@ -192,7 +199,7 @@ describe('a style', () => {
     const source = withFileStyle()
     const component = add(source, 'COMPONENT', { fillStyleId: 'file:style' })
     const instance = instanceOf(source, component)
-    const into = createEditorStore()
+    const into = withStylesPage()
     const [copy] = await pasteCopyOf(source, [instance], { into })
     expectStyled(into, nodeOf(into, copy.componentId))
   })
