@@ -9,8 +9,8 @@ import {
   simplifyVectorPreview
 } from '@/app/editor/vector/simplify-dialog'
 import { useCommandDialog } from '@/app/editor/vector/use-command-dialog'
-import AppButton from '@/components/ui/button/AppButton.vue'
 import {
+  AppDialogActions,
   AppDialogBody,
   AppDialogFooter,
   AppDialogHeader,
@@ -51,10 +51,7 @@ const { canApply, apply } = useCommandDialog({
       </label>
     </AppDialogBody>
     <AppDialogFooter>
-      <AppButton size="md" @click="simplifyVectorOpen = false">{{ common.cancel }}</AppButton>
-      <AppButton size="md" color="primary" variant="solid" :disabled="!canApply" @click="apply">
-        {{ common.apply }}
-      </AppButton>
+      <AppDialogActions :action="common.apply" :disabled="!canApply" @confirm="apply" />
     </AppDialogFooter>
   </AppDialogRoot>
 </template>

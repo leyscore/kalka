@@ -51,9 +51,11 @@ const detail = computed(() => state.error || status.value.detail)
 </script>
 
 <template>
-  <SettingsSection data-slot="webmcp-settings">
-    <template #title>WebMCP</template>
-    <template #description>{{ automation.webmcpDescription }}</template>
+  <SettingsSection
+    data-slot="webmcp-settings"
+    heading="WebMCP"
+    :description="automation.webmcpDescription"
+  >
     <SettingsGroup>
       <SettingsRow :label="automation.browserAccess">
         <AppSelect v-model="mode" :options="levels" :label="automation.browserAccess" />

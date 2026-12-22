@@ -1,13 +1,5 @@
 <script setup lang="ts">
-import {
-  SelectContent,
-  SelectItem,
-  SelectItemText,
-  SelectPortal,
-  SelectRoot,
-  SelectTrigger,
-  SelectViewport
-} from 'reka-ui'
+import { SelectItem, SelectItemText, SelectRoot, SelectTrigger } from 'reka-ui'
 import { computed } from 'vue'
 
 import type { SceneNode } from '@kalka/scene-graph'
@@ -15,6 +7,7 @@ import { useI18n, useRetainedPopup } from '@kalka/vue'
 
 import VariableNumberField from '@/components/properties/VariableNumberField.vue'
 import { useSelectUI } from '@/components/ui/select/select'
+import SelectList from '@/components/ui/select/SelectList.vue'
 
 import {
   parseTypedSpacing,
@@ -112,20 +105,11 @@ function readTyped(expression: string) {
         >
           <icon-hugeicons-chevron-down class="size-3" />
         </SelectTrigger>
-        <SelectPortal v-if="portalActive">
-          <SelectContent position="popper" :side-offset="4" :class="classes.content">
-            <SelectViewport>
-              <SelectItem
-                v-for="{ label, value } in modes"
-                :key="value"
-                :value="value"
-                :class="classes.item"
-              >
-                <SelectItemText>{{ label }}</SelectItemText>
-              </SelectItem>
-            </SelectViewport>
-          </SelectContent>
-        </SelectPortal>
+        <SelectList :active="portalActive" :classes="classes" :gap="4">
+          <SelectItem v-for="{ label, value } in modes" :key="value" :class="classes.item" :value>
+            <SelectItemText>{{ label }}</SelectItemText>
+          </SelectItem>
+        </SelectList>
       </SelectRoot>
     </template>
   </VariableNumberField>

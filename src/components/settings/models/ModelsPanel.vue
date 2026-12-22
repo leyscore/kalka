@@ -107,8 +107,7 @@ watch(
   >
     <template #detail>
       <SettingsPage v-if="connecting">
-        <SettingsSection>
-          <template #title>{{ ai.connectAITitle }}</template>
+        <SettingsSection :heading="ai.connectAITitle">
           <ConnectAgent
             :key="connecting"
             placement="settings"
@@ -132,9 +131,7 @@ watch(
 
     <SettingsPage>
       <div :class="settingsParts()">
-        <SettingsSection>
-          <template #title>{{ ai.connectionsTitle }}</template>
-          <template #description>{{ ai.connectionsDescription }}</template>
+        <SettingsSection :heading="ai.connectionsTitle" :description="ai.connectionsDescription">
           <template #actions>
             <AppButton variant="outline" data-test-id="settings-add-model" @click="edit({})">
               <template #leading><icon-hugeicons-plus class="size-3" /></template>
@@ -154,15 +151,14 @@ watch(
           </SettingsGroup>
         </SettingsSection>
 
-        <SettingsSection>
-          <template #title>{{ ai.defaultModelsTitle }}</template>
-          <template #description>{{ ai.defaultModelsDescription }}</template>
+        <SettingsSection
+          :heading="ai.defaultModelsTitle"
+          :description="ai.defaultModelsDescription"
+        >
           <RoleAssignments :roles="AI_MODEL_ROLES" />
         </SettingsSection>
 
-        <SettingsSection>
-          <template #title>{{ ai.connectAITitle }}</template>
-          <template #description>{{ ai.connectAIDescription }}</template>
+        <SettingsSection :heading="ai.connectAITitle" :description="ai.connectAIDescription">
           <template #actions>
             <AppButton
               color="primary"

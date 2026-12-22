@@ -6,7 +6,6 @@ export const codePanel = tv({
     root: 'flex min-h-0 flex-1 flex-col',
     header: 'flex shrink-0 items-center gap-2 border-b border-border px-3 py-2',
     source: 'h-7 min-w-0 flex-1 text-2xs',
-    done: 'size-3 text-[var(--color-success)]',
     empty: 'pt-10',
     editor: 'flex min-h-0 flex-1 flex-col overflow-hidden',
     error: [

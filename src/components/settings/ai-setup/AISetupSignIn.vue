@@ -3,35 +3,31 @@ import { computed } from 'vue'
 
 import { useAIMessages, useCommonMessages } from '@kalka/vue'
 
-import type { OnboardingConnectionState } from '@/app/ai/models/settings/onboarding/connections'
-import type { OnboardingSignInStatus } from '@/app/ai/models/settings/onboarding/sign-in'
+import type { OnboardingSignIn } from '@/app/ai/models/settings/onboarding/way'
+import type { OpenRouterAccount } from '@/app/ai/providers/openrouter/api'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import { aiSetupSignIn } from '@/theme/settings/ai-setup'
 
 /** OpenRouter gives a key to whoever signs in there. Pasting one stays possible underneath. */
-const {
-  account,
-  status = 'idle',
-  disabled = false
-} = defineProps<{
+const { account, signIn } = defineProps<{
+  signIn: OnboardingSignIn
   /** Who signed in, once that is done. */
-  account: OnboardingConnectionState['account']
-  status?: OnboardingSignInStatus
-  disabled?: boolean
+  account: OpenRouterAccount | null
+  /** The setup is being saved. */
+  busy?: boolean
 }>()
-const emit = defineEmits<{ signIn: []; reopen: []; cancel: []; signOut: [] }>()
 const ai = useAIMessages()
 const common = useCommonMessages()
 const ui = aiSetupSignIn()
 
 const progress = computed(() => {
-  if (status === 'waiting') return ai.value.aiSetupOpenRouterWaiting
-  return status === 'verifying' ? ai.value.aiSetupOpenRouterVerifying : null
+  const { aiSetupOpenRouterWaiting: waiting, aiSetupOpenRouterVerifying: verifying } = ai.value
+  return { waiting, verifying }[signIn.status as 'waiting' | 'verifying']
 })
 const failure = computed(() => {
   const say = ai.value
-  switch (status) {
+  switch (signIn.status) {
     case 'failed':
       return say.aiSetupOpenRouterFailed
     case 'expired':
@@ -44,6 +40,8 @@ const failure = computed(() => {
       return null
   }
 })
+/** The account's own name for the key it gave. */
+const keyName = computed(() => account?.label && ai.value.aiSetupOpenRouterKeyLabel(account))
 </script>
 
 <template>
@@ -53,12 +51,10 @@ const failure = computed(() => {
         <icon-hugeicons-circle-check :class="ui.done()" aria-hidden="true" />
         <span>
           {{ ai.aiSetupOpenRouterSignedInTitle }}
-          <span v-if="account.label" :class="ui.account()">
-            {{ ai.aiSetupOpenRouterKeyLabel({ label: account.label }) }}
-          </span>
+          <span v-if="keyName" :class="ui.account()">{{ keyName }}</span>
         </span>
       </p>
-      <AppButton size="xs" @click="emit('signOut')">{{ ai.aiSetupOpenRouterChange }}</AppButton>
+      <AppButton size="xs" @click="signIn.leave()">{{ ai.aiSetupOpenRouterChange }}</AppButton>
     </div>
     <AppAlert v-if="account.freeTier" tone="warning" :heading="ai.aiSetupOpenRouterNoCredits" />
   </template>
@@ -69,19 +65,24 @@ const failure = computed(() => {
         {{ progress }}
       </p>
       <div :class="ui.buttons()">
-        <AppButton v-if="status === 'waiting'" variant="outline" size="xs" @click="emit('reopen')">
+        <AppButton
+          v-if="signIn.status === 'waiting'"
+          variant="outline"
+          size="xs"
+          @click="signIn.reopen()"
+        >
           {{ ai.aiSetupOpenRouterReopen }}
         </AppButton>
-        <AppButton size="xs" @click="emit('cancel')">{{ common.cancel }}</AppButton>
+        <AppButton size="xs" @click="signIn.cancel()">{{ common.cancel }}</AppButton>
       </div>
     </div>
     <AppButton
       v-else
-      variant="solid"
-      color="primary"
       class="self-start"
-      :disabled="disabled"
-      @click="emit('signIn')"
+      color="primary"
+      variant="solid"
+      :disabled="busy"
+      @click="signIn.start()"
     >
       {{ ai.aiSetupOpenRouterSignIn }}
     </AppButton>

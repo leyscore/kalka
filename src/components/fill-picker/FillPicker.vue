@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, type VNode } from 'vue'
 import IconGradient from '~icons/hugeicons/blend'
 import IconImage from '~icons/hugeicons/image-01'
@@ -18,6 +17,7 @@ import {
 import type { OkHCLControls } from '@kalka/vue'
 
 import ColorPickerPanel from '@/components/color-picker-panel/ColorPickerPanel.vue'
+import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
@@ -101,8 +101,18 @@ function closeFromEscape(event: KeyboardEvent) {
 
 <template>
   <FillRoot v-slot="{ fill: shown, category, actions }" :fill @update="emit('update', $event)">
-    <PopoverRoot v-model:open="open" @update:open="emit('openChange', $event)">
-      <PopoverTrigger as-child>
+    <AppPopover
+      v-model:open="open"
+      @update:open="emit('openChange', $event)"
+      data-picker-content
+      side="left"
+      :offset="20"
+      :present="portalActive"
+      :surface="popover.content"
+      @escape-key-down="closeFromEscape"
+      @interact-outside="keepOpen"
+    >
+      <template #trigger>
         <button
           type="button"
           data-test-id="fill-picker-swatch"
@@ -113,53 +123,42 @@ function closeFromEscape(event: KeyboardEvent) {
             <span :class="ui.swatchColor()" :style="{ background }" />
           </FillSwatch>
         </button>
-      </PopoverTrigger>
+      </template>
 
-      <PopoverPortal v-if="portalActive">
-        <PopoverContent
-          data-picker-content
-          side="left"
-          :side-offset="20"
-          :class="popover.content"
-          @escape-key-down="closeFromEscape"
-          @interact-outside="keepOpen"
-        >
-          <div :class="ui.kinds()">
-            <Tip v-for="kind in KINDS" :key="kind.id" :label="kindNames[kind.id]">
-              <button
-                v-test-id="`fill-picker-tab-${kind.id}`"
-                :data-active="kind.category === category || undefined"
-                :class="ui.kind()"
-                @click="actions[kind.action]"
-              >
-                <component :is="kind.icon" class="size-3.5" />
-              </button>
-            </Tip>
-            <div v-if="$slots.settings" :class="ui.settings()">
-              <slot name="settings" />
-            </div>
-          </div>
+      <div :class="ui.kinds()">
+        <Tip v-for="kind in KINDS" :key="kind.id" :label="kindNames[kind.id]">
+          <button
+            v-test-id="`fill-picker-tab-${kind.id}`"
+            :data-active="kind.category === category || undefined"
+            :class="ui.kind()"
+            @click="actions[kind.action]"
+          >
+            <component :is="kind.icon" class="size-3.5" />
+          </button>
+        </Tip>
+        <div v-if="$slots.settings" :class="ui.settings()">
+          <slot name="settings" />
+        </div>
+      </div>
 
-          <ColorPickerPanel
-            v-if="category === 'SOLID'"
-            :color="shown.color"
-            :okhcl
-            @update="emit('update', applySolidFillColor(shown, $event))"
-          />
-          <GradientEditor
-            v-else-if="category === 'GRADIENT'"
-            v-model:active-stop="activeStop"
-            :fill="shown"
-            @update="emit('update', $event)"
-          />
-          <ImageFillPicker
-            v-else-if="category === 'IMAGE'"
-            :fill="shown"
-            @update="emit('update', $event)"
-          />
-          <VideoFillPicker v-else :fill="shown" @update="emit('update', $event)" />
-        </PopoverContent>
-      </PopoverPortal>
-    </PopoverRoot>
+      <ColorPickerPanel
+        v-if="category === 'SOLID'"
+        :color="shown.color"
+        :okhcl
+        @update="emit('update', applySolidFillColor(shown, $event))"
+      />
+      <GradientEditor
+        v-else-if="category === 'GRADIENT'"
+        v-model:active-stop="activeStop"
+        :fill="shown"
+        @update="emit('update', $event)"
+      />
+      <ImageFillPicker
+        v-else-if="category === 'IMAGE'"
+        :fill="shown"
+        @update="emit('update', $event)"
+      />
+      <VideoFillPicker v-else :fill="shown" @update="emit('update', $event)" />
+    </AppPopover>
   </FillRoot>
 </template>

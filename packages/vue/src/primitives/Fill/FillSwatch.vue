@@ -9,7 +9,7 @@ import { useOptionalBindableValue } from '#vue/primitives/BindableValue/context'
 import type { FillSwatchProps, FillSwatchSlotProps, FillSwatchSlots } from './types'
 import { fillCategory, fillIsTransparent, fillSwatchBackground } from './useFill'
 
-const { fill, label, as = 'span', asChild = false } = defineProps<FillSwatchProps>()
+const { fill, label, as = 'span', asChild } = defineProps<FillSwatchProps>()
 defineSlots<FillSwatchSlots>()
 defineOptions({ inheritAttrs: false })
 

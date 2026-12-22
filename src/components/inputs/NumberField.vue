@@ -8,28 +8,49 @@ import type { NumberFieldTheme } from '@/theme/input/number-field'
 
 export type NumberFieldUI = ThemeUI<NumberFieldTheme>
 
-export interface NumberFieldProps {
-  modelValue: number | symbol
+/** What a value may be, and how far it moves with an arrow key or a pixel of a drag. */
+interface NumberFieldRange {
+  sensitivity?: number
+  step?: number
   min?: number
   max?: number
-  step?: number
+}
+
+/** What stands around the number. */
+interface NumberFieldWords {
+  /** A letter such as W, in place of the `icon` slot, and a name to read beside it. */
   icon?: string
   label?: string
+  /** The unit after the number. */
   suffix?: string
-  sensitivity?: number
+  /** Shown for layers that differ, `Mixed` when left out. */
   placeholder?: string
-  disabled?: boolean
-  inheritBinding?: boolean
+}
+
+/** How the field stands with the variable that may give its value. */
+interface NumberFieldBinding {
   bound?: boolean
+  /** Whether typing changes the variable or lets go of it. */
   editPolicy?: NumberFieldEditPolicy
+  /** Takes both from the bindable value around the field, which it does unless told not to. */
+  inheritBinding?: boolean
+}
+
+export interface NumberFieldProps extends NumberFieldRange, NumberFieldWords, NumberFieldBinding {
+  /** A symbol stands for layers that differ. */
+  modelValue: number | symbol
+  disabled?: boolean
   ui?: NumberFieldUI
 }
 
+/** Draws the value itself, in the state the field is in. */
+type Reading = (props: NumberFieldSlotProps & { value: string }) => VNode[]
+
 export interface NumberFieldSlots {
-  icon?(): VNode[]
-  suffix?(): VNode[]
-  display?(props: NumberFieldSlotProps & { value: string }): VNode[]
-  bound?(props: NumberFieldSlotProps & { value: string }): VNode[]
+  display?: Reading
+  bound?: Reading
+  icon?: () => VNode[]
+  suffix?: () => VNode[]
 }
 </script>
 
@@ -82,18 +103,17 @@ const editor = useEditorStore()
 const { panels } = useI18n()
 
 /** What the headless field takes as is; it reports back under this field's own event names. */
-const field = computed(() => ({
-  modelValue,
-  min,
-  max,
-  step,
-  sensitivity,
-  disabled,
-  bound,
-  editPolicy,
-  inheritBinding,
-  placeholder: placeholder ?? panels.value.mixed
-}))
+const field = computed(() => {
+  const range = { min, max, step, sensitivity }
+  const binding = { bound, editPolicy, inheritBinding }
+  return {
+    ...range,
+    ...binding,
+    modelValue,
+    disabled,
+    placeholder: placeholder ?? panels.value.mixed
+  }
+})
 const reports = useEmitAsProps(emit)
 
 const name = computed(() => {

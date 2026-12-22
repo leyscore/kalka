@@ -85,14 +85,12 @@ export function createTextEditInput(options: TextEditInputOptions) {
       ['component-label', hitFns.hitTestComponentLabel(cx, cy)],
       ['frame-title', hitFns.hitTestFrameTitle(cx, cy)]
     ]
-    for (const [kind, node] of labels) {
-      if (!node) continue
-      editor.select([node.id])
-      if (!node.locked && getNodeEditCapability(editor.graph, node.id).editable)
-        options.renameLabel(kind, node)
-      return true
-    }
-    return false
+    const [kind, layer] = labels.find(([, named]) => named) ?? []
+    if (!kind || !layer) return false
+    editor.select([layer.id])
+    const { editable } = getNodeEditCapability(editor.graph, layer.id)
+    if (editable && !layer.locked) options.renameLabel(kind, layer)
+    return true
   }
 
   /**

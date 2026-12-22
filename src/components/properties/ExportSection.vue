@@ -125,11 +125,11 @@ async function runExport() {
 
     <template v-if="settings.length > 0">
       <AppButton
-        color="primary"
-        variant="solid"
         data-test-id="export-button"
-        :class="ui.submit()"
+        variant="solid"
+        color="primary"
         :disabled="exporting"
+        :class="ui.submit()"
         @click="runExport"
       >
         <span :class="ui.submitLabel()">{{ panels.exportLayer({ name: activeName }) }}</span>

@@ -149,66 +149,44 @@ export function createLayerTreeIndex(graph: SceneGraph, pageId: string): LayerTr
   }
 }
 
-export interface LayerTreeModel {
-  items: LayerNode[]
-  byId: Map<string, LayerNode>
-}
-
-/** The rows under a page or a layer, for a tree that is listed once. */
-export function buildLayerTreeModel(graph: SceneGraph, parentId: string): LayerTreeModel {
-  const index = createLayerTreeIndex(graph, parentId)
-  const items = index.items()
-  return { items, byId: indexLayerNodes(items) }
-}
-
-export function indexLayerNodes(items: readonly LayerNode[]): Map<string, LayerNode> {
-  const byId = new Map<string, LayerNode>()
-  const add = (rows: readonly LayerNode[]) => {
-    for (const row of rows) {
-      byId.set(row.id, row)
-      add(row.children ?? [])
-    }
-  }
-  add(items)
-  return byId
-}
-
-/** The rows in the open part of the tree, top to bottom. */
-export function visibleLayerRows(
-  items: readonly LayerNode[],
-  expandedIds: ReadonlySet<string>
-): LayerRow[] {
+/** The rows in the open part of the tree, top to bottom; `open` holds the ids of those opened. */
+export function visibleLayerRows(items: LayerNode[], open: { has(id: string): boolean }) {
   const rows: LayerRow[] = []
-  const show = (nodes: readonly LayerNode[], level: number) => {
+  const show = (nodes: LayerNode[], level: number) => {
     for (const node of nodes) {
       const children = node.children ?? []
       const hasChildren = children.length > 0
       rows.push({ node, level, hasChildren })
-      if (hasChildren && expandedIds.has(node.id)) show(children, level + 1)
+      if (hasChildren && open.has(node.id)) show(children, level + 1)
     }
   }
   show(items, 1)
   return rows
 }
 
-/** What is selected after a click on `targetId`, `anchorId` being the row a range starts from. */
+/** The tree as a click finds it. */
+export interface LayerSelectionState {
+  /** The ids in the open part of the tree, top to bottom. */
+  rows: readonly string[]
+  selected: ReadonlySet<string>
+  /** The row a range starts from. */
+  anchor: string | null
+}
+
+/** What is selected after a click on `targetId`. */
 export function layerSelectionForTarget(
-  visibleIds: readonly string[],
-  currentIds: ReadonlySet<string>,
-  anchorId: string | null,
   targetId: string,
-  { additive, range }: LayerSelectionMode
+  { additive, range }: LayerSelectionMode,
+  { rows, selected, anchor }: LayerSelectionState
 ): Set<string> {
-  if (range && anchorId) {
-    const [from, to] = [visibleIds.indexOf(anchorId), visibleIds.indexOf(targetId)].sort(
-      (a, b) => a - b
-    )
+  if (range && anchor) {
+    const [from, to] = [rows.indexOf(anchor), rows.indexOf(targetId)].sort((a, b) => a - b)
     // -1: one of the two is folded away or gone.
     if (from < 0) return new Set([targetId])
-    return new Set([...(additive ? currentIds : []), ...visibleIds.slice(from, to + 1)])
+    return new Set([...(additive ? selected : []), ...rows.slice(from, to + 1)])
   }
   if (!additive) return new Set([targetId])
-  const toggled = new Set(currentIds)
+  const toggled = new Set(selected)
   if (!toggled.delete(targetId)) toggled.add(targetId)
   return toggled
 }

@@ -11,9 +11,8 @@ import { useI18n } from '@kalka/vue'
 import { useEditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
-import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
-import { AppDialog } from '@/components/ui/dialog'
+import { AppDialogActions, AppDialog } from '@/components/ui/dialog'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 import ImportTargetRow from '@/components/variables/import/ImportTargetRow.vue'
@@ -154,18 +153,13 @@ function importTokens() {
         {{ nothingRead ? '' : messages.importSummary(plan.counts) }}
       </span>
       <div class="flex gap-2">
-        <AppButton variant="ghost" color="neutral" @click="open = false">
-          {{ common.cancel }}
-        </AppButton>
-        <AppButton
-          variant="solid"
-          color="primary"
-          :disabled="changes(plan) === 0"
+        <AppDialogActions
+          size="sm"
           data-test-id="variables-import-confirm"
-          @click="importTokens"
-        >
-          {{ messages.importAction }}
-        </AppButton>
+          :action="messages.importAction"
+          :disabled="changes(plan) === 0"
+          @confirm="importTokens"
+        />
       </div>
     </template>
   </AppDialog>

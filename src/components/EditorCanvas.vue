@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ContextMenuPortal, ContextMenuRoot, ContextMenuTrigger } from 'reka-ui'
 import { computed, onUnmounted, useTemplateRef, watch } from 'vue'
 
 import { hitTestIssueMarkers } from '@kalka/core/canvas'
@@ -206,110 +205,105 @@ const cursor = computed(() =>
 </script>
 
 <template>
-  <ContextMenuRoot :modal="false">
-    <ContextMenuTrigger as-child @contextmenu.capture="selectAtContextPoint">
+  <CanvasMenu @contextmenu.capture="selectAtContextPoint">
+    <div
+      ref="area"
+      data-test-id="canvas-area"
+      class="canvas-area relative min-h-0 min-w-0 flex-1 overflow-hidden"
+      :data-pane-id="paneId"
+      :data-active-pane="isActive"
+      @pointerdown.capture="activate"
+      @focusin.capture="activate"
+      @wheel.capture="activate"
+      @dragenter.capture="activate"
+    >
       <div
-        ref="area"
-        data-test-id="canvas-area"
-        class="canvas-area relative min-h-0 min-w-0 flex-1 overflow-hidden"
+        ref="sceneHost"
+        data-test-id="dom-scene"
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 overflow-hidden"
         :data-pane-id="paneId"
-        :data-active-pane="isActive"
-        @pointerdown.capture="activate"
-        @focusin.capture="activate"
-        @wheel.capture="activate"
-        @dragenter.capture="activate"
-      >
-        <div
-          ref="sceneHost"
-          data-test-id="dom-scene"
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-0 overflow-hidden"
-          :data-pane-id="paneId"
-          :style="{ background }"
-        />
-        <StatePreview v-if="!view.play" :view="view" :background="background" />
-        <div
-          ref="overlayHost"
-          data-test-id="svg-overlay"
-          class="pointer-events-none absolute inset-0 overflow-hidden"
-          :data-pane-id="paneId"
-        />
-        <canvas
-          ref="canvas"
-          data-test-id="canvas-element"
-          tabindex="-1"
-          class="absolute inset-0 block size-full touch-none outline-none"
-          :data-pane-id="paneId"
-          :style="{ cursor }"
-        />
+        :style="{ background }"
+      />
+      <StatePreview v-if="!view.play" :view="view" :background="background" />
+      <div
+        ref="overlayHost"
+        data-test-id="svg-overlay"
+        class="pointer-events-none absolute inset-0 overflow-hidden"
+        :data-pane-id="paneId"
+      />
+      <canvas
+        ref="canvas"
+        data-test-id="canvas-element"
+        tabindex="-1"
+        class="absolute inset-0 block size-full touch-none outline-none"
+        :data-pane-id="paneId"
+        :style="{ cursor }"
+      />
 
-        <template v-if="presented">
-          <PrototypePresenter
-            ref="presenter"
-            class="z-10"
-            :page-id="view.currentPageId"
-            :start-id="presented.startId"
-            :revision="view.play?.revision ?? 0"
-            :persona="view.play?.persona"
-          />
-          <PresenterComments class="z-20" :presenter="presenterRef" :page-id="view.currentPageId" />
+      <template v-if="presented">
+        <PrototypePresenter
+          ref="presenter"
+          class="z-10"
+          :page-id="view.currentPageId"
+          :start-id="presented.startId"
+          :revision="view.play?.revision ?? 0"
+          :persona="view.play?.persona"
+        />
+        <PresenterComments class="z-20" :presenter="presenterRef" :page-id="view.currentPageId" />
+      </template>
+      <PlayIslands v-else :view="view" :canvas="canvasRef" />
+
+      <template v-if="!view.play">
+        <AgentGhostFrames :view="view" />
+        <FrameReviewBadges :view="view" />
+        <AgentDoneBadges :view="view" />
+        <VersionBar :view="view" />
+        <template v-if="isActive">
+          <SelectionPromptBar :view="view" />
+          <SelectionBar :view="view" />
+          <NewDocumentPrompt v-if="!lastSeen" />
         </template>
-        <PlayIslands v-else :view="view" :canvas="canvasRef" />
+        <AnnotationLayer :view="view" />
+        <ReviewLayer :view="view" />
+        <CompareView />
+        <CommentLayer :view="view" />
+      </template>
 
-        <template v-if="!view.play">
-          <AgentGhostFrames :view="view" />
-          <FrameReviewBadges :view="view" />
-          <AgentDoneBadges :view="view" />
-          <VersionBar :view="view" />
-          <template v-if="isActive">
-            <SelectionPromptBar :view="view" />
-            <SelectionBar :view="view" />
-            <NewDocumentPrompt v-if="!lastSeen" />
-          </template>
-          <AnnotationLayer :view="view" />
-          <ReviewLayer :view="view" />
-          <CompareView />
-          <CommentLayer :view="view" />
-        </template>
+      <AppDropOverlay :visible="isDraggingOver" />
+      <IssueMarkerTooltip :marker="detailMarker" :canvas="canvasRef" />
+      <CanvasLabelEditor
+        :edit="labelEdit"
+        :canvas="canvasRef"
+        @update="input.updateCanvasLabelEdit"
+        @commit="input.commitCanvasLabelEdit"
+        @cancel="input.cancelCanvasLabelEdit"
+      />
+      <AutoLayoutValueEditor
+        :edit="valueEdit"
+        :canvas="canvasRef"
+        @update="input.updateAutoLayoutValueEdit"
+        @commit="input.commitAutoLayoutValueEdit"
+        @cancel="input.cancelAutoLayoutValueEdit"
+      />
+      <FollowFrame
+        v-if="isActive && followView.label.value && !followView.label.value.auto"
+        :followed="followView.label.value"
+        @stop="followView.stop"
+      />
 
-        <AppDropOverlay :visible="isDraggingOver" />
-        <IssueMarkerTooltip :marker="detailMarker" :canvas="canvasRef" />
-        <CanvasLabelEditor
-          :edit="labelEdit"
-          :canvas="canvasRef"
-          @update="input.updateCanvasLabelEdit"
-          @commit="input.commitCanvasLabelEdit"
-          @cancel="input.cancelCanvasLabelEdit"
-        />
-        <AutoLayoutValueEditor
-          :edit="valueEdit"
-          :canvas="canvasRef"
-          @update="input.updateAutoLayoutValueEdit"
-          @commit="input.commitAutoLayoutValueEdit"
-          @cancel="input.cancelAutoLayoutValueEdit"
-        />
-        <FollowFrame
-          v-if="isActive && followView.label.value && !followView.label.value.auto"
-          :followed="followView.label.value"
-          @stop="followView.stop"
-        />
-
-        <DocumentPreview
-          v-if="lastSeen"
-          :preview="lastSeen"
-          :preparation="store.state.preparation"
-          :draw="(artboard, scale) => drawPreviewArtboard(lastSeen, artboard, scale)"
-          @move="movePreview(store, $event)"
-          @pick="pickInPreview(store, $event)"
-        />
-        <PreparationOverlay
-          v-else-if="store.state.preparation && store.state.preparation.kind !== 'font-retry'"
-          :preparation="store.state.preparation"
-        />
-      </div>
-    </ContextMenuTrigger>
-    <ContextMenuPortal>
-      <CanvasMenu />
-    </ContextMenuPortal>
-  </ContextMenuRoot>
+      <DocumentPreview
+        v-if="lastSeen"
+        :preview="lastSeen"
+        :preparation="store.state.preparation"
+        :draw="(artboard, scale) => drawPreviewArtboard(lastSeen, artboard, scale)"
+        @move="movePreview(store, $event)"
+        @pick="pickInPreview(store, $event)"
+      />
+      <PreparationOverlay
+        v-else-if="store.state.preparation && store.state.preparation.kind !== 'font-retry'"
+        :preparation="store.state.preparation"
+      />
+    </div>
+  </CanvasMenu>
 </template>
