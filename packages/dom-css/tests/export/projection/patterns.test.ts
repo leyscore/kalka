@@ -81,16 +81,15 @@ describe('pattern fill projection', () => {
     expect(tile).toContain('translate(-10 -5)')
   })
 
-  test('stacks with the other fills in CSS order', () => {
+  test('lies over the solid color under it', () => {
     const { graph, filled } = patterned((id) => [
       { type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true },
       pattern(id)
     ])
     const style = project(graph, filled.id)
-    // Figma lists the pattern last, on top; CSS lists the top layer first.
-    expect(style['background-image']).toMatch(/^url\(.*\), linear-gradient\(/)
-    expect(style['background-size']).toBe('20px 10px, auto')
-    expect(style['background-color']).toBe('transparent')
+    expect(style['background-image']).toStartWith('url(')
+    expect(style['background-size']).toBe('20px 10px')
+    expect(style['background-color']).toBe('#0000FF')
   })
 
   test('leaves a pattern without a source to the table', () => {

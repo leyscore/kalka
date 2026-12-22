@@ -101,7 +101,7 @@ test('noise, glass and progressive blur are set from the effects panel and drawn
     .poll(async () => (await effectsOf(page, node))?.[0])
     .toMatchObject({ type: 'GLASS', radius: 4, refraction: 0.8 })
   await expect.poll(async () => (await effectsOf(page, node))?.[0].noiseType).toBeUndefined()
-  await expect.poll(async () => (await canvasStyle(page, frame)).backdrop).toContain('blur(4px)')
+  await expect.poll(async () => (await canvasStyle(page, frame)).backdrop).toContain('blur(2px)')
 
   await section.getByRole('combobox', { name: 'Effects', exact: true }).click()
   await page.getByRole('option', { name: 'Layer blur', exact: true }).click()

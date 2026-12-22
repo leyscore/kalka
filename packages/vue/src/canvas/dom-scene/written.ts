@@ -1,5 +1,6 @@
 import {
   animationKeyframesCSS,
+  encodedImageDataURL,
   imageDataURL,
   LAYER_ID_ATTR,
   mediaURL,
@@ -45,7 +46,8 @@ const UNTRANSFORMED_CSS =
 
 const PAGE_STYLE_ATTR = 'data-kalka-page'
 
-const IMAGE_REFERENCE = /kalka-image:([0-9A-Za-z_-]+)/g
+/** An image the code names; inside the data URL of an SVG file its colon is encoded. */
+const IMAGE_REFERENCE = /kalka-image(:|%3A)([0-9A-Za-z_-]+)/g
 const IMAGE_ATTRIBUTES = ['src', 'srcset', 'poster', 'href', 'xlink:href', 'style']
 
 /** SVG elements whose content is only drawn where another refers to it. */
@@ -79,16 +81,17 @@ export function rewriteSheets(page: ParentNode, change: (css: string) => string)
 /** Puts the document's images where the code names them; one it cannot load is a placeholder. */
 function resolveImages(page: ParentNode, graph: SceneGraph): void {
   const resolve = (text: string) =>
-    text.replace(IMAGE_REFERENCE, (reference, hash: string) => {
+    text.replace(IMAGE_REFERENCE, (reference, colon: string, hash: string) => {
       const bytes = graph.images.get(hash)
-      return bytes ? mediaURL(bytes) : reference
+      if (!bytes) return reference
+      return colon === ':' ? mediaURL(bytes) : encodedImageDataURL(bytes)
     })
   for (const element of page.querySelectorAll('*'))
     for (const name of IMAGE_ATTRIBUTES) {
       const value = element.getAttribute(name)
-      if (value?.includes('kalka-image:')) element.setAttribute(name, resolve(value))
+      if (value?.includes('kalka-image')) element.setAttribute(name, resolve(value))
     }
-  rewriteSheets(page, (css) => (css.includes('kalka-image:') ? resolve(css) : css))
+  rewriteSheets(page, (css) => (css.includes('kalka-image') ? resolve(css) : css))
 }
 
 /**

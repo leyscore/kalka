@@ -1,6 +1,11 @@
 import { fromUint8Array } from 'js-base64'
 
-import { mediaURL, replaceHTMLDataImages, rewriteHTMLImageSources } from '@kalka/dom-css/export'
+import {
+  mediaURL,
+  replaceDataImages,
+  replaceHTMLDataImages,
+  rewriteHTMLImageSources
+} from '@kalka/dom-css/export'
 import type { SceneGraph } from '@kalka/scene-graph'
 import {
   computeImageHash,
@@ -15,7 +20,10 @@ import {
  */
 export const IMAGE_REFERENCE_SCHEME = 'kalka-image:'
 
-const IMAGE_REFERENCE = /kalka-image:([0-9A-Za-z_-]+)/g
+/** A reference; inside the data URL of an SVG file its colon is encoded. */
+const IMAGE_REFERENCE = /kalka-image(:|%3A)([0-9A-Za-z_-]+)/g
+/** An embedded image as the data URL of an SVG file around it spells it. */
+const NESTED_IMAGE = /data%3Aimage%2F(?:[\w.-]|%2B)+%3Bbase64%2C(?:[\w.-]|%2B|%2F|%3D)*/g
 const REFERENCE_HASH = /^[0-9A-Za-z_-]+$/
 
 const MIME_TYPES: Readonly<Partial<Record<string, string>>> = {
@@ -51,7 +59,7 @@ export function referenceHTMLImages(
 ): { html: string; images: HTMLImageReference[] } {
   const images = new Map<string, HTMLImageReference>()
   let hashes: Map<string, string> | undefined
-  const referenced = replaceHTMLDataImages(html, (bytes) => {
+  const reference = (bytes: Uint8Array) => {
     hashes ??= storedHashes(graph)
     const hash = hashes.get(computeImageHash(bytes))
     // A name a reference cannot spell, from an older document, keeps the image embedded.
@@ -68,8 +76,17 @@ export function referenceHTMLImages(
       })
     }
     return src
-  })
-  return { html: referenced, images: [...images.values()] }
+  }
+  const referenced = replaceHTMLDataImages(html, reference)
+  // A faded or adjusted picture is inside an SVG file, itself in the page's CSS.
+  const nested = referenced.includes('data%3Aimage')
+    ? rewriteHTMLImageSources(referenced, (text) =>
+        text.replace(NESTED_IMAGE, (url) =>
+          encodeURIComponent(replaceDataImages(decodeURIComponent(url), reference))
+        )
+      )
+    : referenced
+  return { html: nested, images: [...images.values()] }
 }
 
 /**
@@ -82,14 +99,16 @@ export function resolveHTMLImageReferences(
   html: string,
   { shown = false } = {}
 ): string {
-  if (!html.includes(IMAGE_REFERENCE_SCHEME)) return html
+  if (!html.includes('kalka-image')) return html
   return rewriteHTMLImageSources(html, (text) =>
-    text.replace(IMAGE_REFERENCE, (reference, hash: string) => {
+    text.replace(IMAGE_REFERENCE, (reference, colon: string, hash: string) => {
       const bytes = graph.images.get(hash)
       if (!bytes) return reference
-      if (shown && videoType(bytes)) return mediaURL(bytes)
+      const nested = colon !== ':'
+      if (shown && !nested && videoType(bytes)) return mediaURL(bytes)
       const mimeType = MIME_TYPES[imageExtension(bytes)] ?? videoType(bytes) ?? 'image/png'
-      return `data:${mimeType};base64,${fromUint8Array(bytes)}`
+      const url = `data:${mimeType};base64,${fromUint8Array(bytes)}`
+      return nested ? encodeURIComponent(url) : url
     })
   )
 }

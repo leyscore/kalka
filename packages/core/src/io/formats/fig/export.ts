@@ -1,6 +1,6 @@
 import { deflateSync, inflateSync } from 'fflate'
 
-import { renameFigArchive, type WriteFigArchiveInput } from '@kalka/fig'
+import { FIG_CANVAS_COMMENT, renameFigArchive, type WriteFigArchiveInput } from '@kalka/fig'
 import {
   nameImagesForFigma,
   placeSlotContent,
@@ -166,7 +166,8 @@ async function packWithTauri(contents: WriteFigArchiveInput): Promise<Uint8Array
     thumbnailPng: [...contents.thumbnailPNG],
     metaJson: contents.metaJSON,
     images: (contents.images ?? []).map(({ name, data }) => ({ name, data: [...data] })),
-    figKiwiVersion: contents.figKiwiVersion
+    figKiwiVersion: contents.figKiwiVersion,
+    canvasComment: FIG_CANVAS_COMMENT
   })
   return new Uint8Array(packed)
 }
