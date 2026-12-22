@@ -1,14 +1,15 @@
-export const MCP_CORS_METHODS = ['GET', 'POST', 'DELETE', 'OPTIONS']
+const SESSION_HEADERS = ['mcp-session-id', 'mcp-protocol-version']
 
-// x-mcp-token: Kalka extension for MCP clients that cannot set the
-// Authorization header (e.g. some IDE plugins). Not part of the MCP spec.
-export const MCP_CORS_HEADERS = [
-  'Content-Type',
-  'Authorization',
-  'x-mcp-token',
-  'mcp-session-id',
-  'Last-Event-ID',
-  'mcp-protocol-version'
-]
-
-export const MCP_EXPOSED_HEADERS = ['mcp-session-id', 'mcp-protocol-version']
+/** What a page of an allowed origin may send to the server, and read in its answers. */
+export const CORS_RULES = {
+  allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+  // `x-mcp-token` is Kalka's own, for clients that cannot set `Authorization`, as some IDE plugins.
+  allowHeaders: [
+    'Content-Type',
+    'Authorization',
+    'x-mcp-token',
+    'Last-Event-ID',
+    ...SESSION_HEADERS
+  ],
+  exposeHeaders: SESSION_HEADERS
+}

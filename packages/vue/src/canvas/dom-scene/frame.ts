@@ -131,7 +131,8 @@ export function placeArtboardFrame(
 ): ArtboardFrameBox {
   const box = artboardFrameBox(graph, node)
   if (frame) placeBox(frame, box)
-  const body = doc?.body
+  // A page drawn from its code keeps its `body` as it is, and the padding goes around it.
+  const body = node.written ? doc?.documentElement : doc?.body
   if (!body) return box
   const { ink } = box
   const padding = `${ink.top}px ${ink.right}px ${ink.bottom}px ${ink.left}px`

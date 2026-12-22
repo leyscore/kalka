@@ -11,19 +11,21 @@ export {
 export { figCheckpointRecords } from './document/checkpoint-records'
 export {
   compressFigDataSync,
-  figArchiveMetaJSON,
-  FigArchiveMetaSchema,
   KALKA_ARCHIVE_PREFIX,
   parseFigBuffer,
-  readFigArchiveMeta,
   renameFigArchive,
   writeFigArchive,
-  type FigArchiveMeta,
-  type FigArchiveMetaJSON,
   type FigImageEntry,
   type FigParseResult,
   type WriteFigArchiveInput
 } from './archive'
+export {
+  figArchiveMetaJSON,
+  FigArchiveMetaSchema,
+  readFigArchiveMeta,
+  type FigArchiveMeta,
+  type FigArchiveMetaJSON
+} from './archive-meta'
 export {
   figArchiveComponentUsePages,
   figArchiveRecordInfo,

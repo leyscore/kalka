@@ -1,129 +1,79 @@
 import type { Paragraph } from 'canvaskit-wasm'
-import { isEqual } from 'es-toolkit/predicate'
+import { isEqual, omitBy, pick } from 'es-toolkit'
 
-import { textLayerName, type SceneNode, type StyleRun, type TextListLine } from '@kalka/scene-graph'
-import { copyDerivedGlyphs, copyGeometryPaths, copyStyleRuns } from '@kalka/scene-graph/copy'
+import { textLayerName, type SceneNode, type StyleRun } from '@kalka/scene-graph'
 
-export type TextEditSizeSnapshot = Partial<Pick<SceneNode, 'width' | 'height'>>
+/** What typing changes on a text layer, and the size it gives it. */
+export type TypedText = Pick<SceneNode, 'text' | 'styleRuns' | 'listLines' | 'width' | 'height'>
 
-export type TextEditSnapshot = {
-  text: string
-  styleRuns: StyleRun[]
-  /** The paragraphs' lists, which the editor changes with the text. */
-  listLines?: TextListLine[]
-  size?: TextEditSizeSnapshot
-}
+/** The outlines of a text on a path and the curve they follow, which an edit sets anew. */
+type PathLettering = Pick<
+  SceneNode,
+  'derivedTextGlyphs' | 'strokeGeometry' | 'textPathData' | 'textPathBox'
+>
 
-export type TextEditSession = {
+/** A text edit in progress: the layer, and what it held before. */
+export interface TextEditSession {
   nodeId: string
-  before: TextEditSnapshot
-  beforePathText: Pick<
-    SceneNode,
-    'derivedTextGlyphs' | 'strokeGeometry' | 'textPathData' | 'textPathBox'
-  > | null
+  typed: TypedText
+  /** Null when the text is not on a path. */
+  lettering: PathLettering | null
 }
 
-export function createTextEditSession(node: SceneNode): TextEditSession {
+export const typedText = (layer: SceneNode): TypedText =>
+  structuredClone(pick(layer, ['text', 'styleRuns', 'listLines', 'width', 'height']))
+
+export const pathLettering = (layer: SceneNode): PathLettering =>
+  structuredClone(
+    pick(layer, ['derivedTextGlyphs', 'strokeGeometry', 'textPathData', 'textPathBox'])
+  )
+
+export function startSession(layer: SceneNode): TextEditSession {
   return {
-    nodeId: node.id,
-    before: {
-      text: node.text,
-      styleRuns: copyStyleRuns(node.styleRuns),
-      listLines: structuredClone(node.listLines),
-      size: { width: node.width, height: node.height }
-    },
-    beforePathText: node.textPathData
-      ? {
-          derivedTextGlyphs: copyDerivedGlyphs(node.derivedTextGlyphs),
-          strokeGeometry: copyGeometryPaths(node.strokeGeometry),
-          textPathData: structuredClone(node.textPathData),
-          textPathBox: node.textPathBox ? { ...node.textPathBox } : null
-        }
-      : null
+    nodeId: layer.id,
+    typed: typedText(layer),
+    lettering: layer.textPathData ? pathLettering(layer) : null
   }
 }
 
-export function snapshotTextNode(node: SceneNode | undefined, fallbackText = ''): TextEditSnapshot {
-  return {
-    text: node?.text ?? fallbackText,
-    styleRuns: node ? copyStyleRuns(node.styleRuns) : [],
-    listLines: node ? structuredClone(node.listLines) : [],
-    size: node ? { width: node.width, height: node.height } : undefined
-  }
-}
-
-export function resizeTextNodeForEdit(
-  node: SceneNode | undefined,
+/** The size a text that sizes itself takes from its paragraph, where that is another one. */
+export function sizeFromParagraph(
+  { textAutoResize, width, height }: SceneNode,
   paragraph: Paragraph | null
-): TextEditSizeSnapshot {
-  if (!node || !paragraph) return {}
-  const changes: TextEditSizeSnapshot = {}
-  if (node.textAutoResize === 'WIDTH_AND_HEIGHT') {
-    const width = Math.ceil(paragraph.getLongestLine())
-    if (width > 0 && width !== node.width) changes.width = width
+): Partial<Pick<SceneNode, 'width' | 'height'>> {
+  if (!paragraph || !['WIDTH_AND_HEIGHT', 'HEIGHT'].includes(textAutoResize)) return {}
+  const wanted = {
+    width: textAutoResize === 'HEIGHT' ? width : Math.ceil(paragraph.getLongestLine()),
+    height: Math.ceil(paragraph.getHeight())
   }
-  if (node.textAutoResize === 'HEIGHT' || node.textAutoResize === 'WIDTH_AND_HEIGHT') {
-    const height = Math.ceil(paragraph.getHeight())
-    if (height > 0 && height !== node.height) changes.height = height
+  return {
+    ...(wanted.width > 0 && wanted.width !== width && { width: wanted.width }),
+    ...(wanted.height > 0 && wanted.height !== height && { height: wanted.height })
   }
-  return changes
 }
 
-export function textSnapshotChanged(before: TextEditSnapshot, after: TextEditSnapshot): boolean {
-  return (
-    before.text !== after.text ||
-    !styleRunsEqual(before.styleRuns, after.styleRuns) ||
-    !isEqual(before.listLines ?? [], after.listLines ?? []) ||
-    (after.size !== undefined && !sizeEqual(before.size ?? {}, after.size))
+/** A run without the fields it leaves to its layer, however they are written. */
+const ownStyle = ({ style, ...range }: StyleRun) => ({
+  ...range,
+  style: omitBy(style, (value, field) =>
+    field === 'fills' ? isEqual(value, []) || value === undefined : value === undefined
   )
-}
+})
 
-function sizeEqual(a: TextEditSizeSnapshot, b: TextEditSizeSnapshot): boolean {
-  return a.width === b.width && a.height === b.height
-}
-
-function styleRunsEqual(a: StyleRun[], b: StyleRun[]): boolean {
-  if (a.length !== b.length) return false
-  return a.every((run, index) => styleRunEqual(run, b[index]))
-}
-
-function styleRunEqual(a: StyleRun, b: StyleRun): boolean {
-  return a.start === b.start && a.length === b.length && styleEqual(a.style, b.style)
-}
-
-function styleEqual(a: StyleRun['style'], b: StyleRun['style']): boolean {
-  return (
-    a.fontWeight === b.fontWeight &&
-    a.italic === b.italic &&
-    a.textDecoration === b.textDecoration &&
-    a.fontSize === b.fontSize &&
-    a.fontFamily === b.fontFamily &&
-    a.letterSpacing === b.letterSpacing &&
-    a.lineHeight === b.lineHeight &&
-    fillsEqual(a.fills ?? [], b.fills ?? [])
-  )
-}
-
-function fillsEqual(
-  a: NonNullable<StyleRun['style']['fills']>,
-  b: NonNullable<StyleRun['style']['fills']>
-) {
-  if (a.length !== b.length) return false
-  return a.every((fill, index) => isEqual(fill, b[index]))
+/** Whether an edit left a text as it was. */
+export function isSameText(before: TypedText, after: TypedText): boolean {
+  const comparable = (typed: TypedText) => ({ ...typed, styleRuns: typed.styleRuns.map(ownStyle) })
+  return isEqual(comparable(before), comparable(after))
 }
 
 /**
- * The name a text layer takes after an edit: a layer still named after its text, as Figma's
- * auto-renamed layers and a new text on a path are, follows it; one renamed by hand keeps its
- * name. Null when the name stays.
+ * The name a layer takes when its text changes from `before` to `after`. One named after its text,
+ * as Figma's auto-renamed layers and a new text on a path are, follows it; one renamed by hand
+ * keeps its name, and gets null here.
  */
-export function followedTextName(
-  node: SceneNode | undefined,
-  beforeText: string,
-  afterText: string
-): string | null {
-  if (node?.type !== 'TEXT' || !node.autoRename) return null
-  const next = textLayerName(afterText)
-  if (!next || next === node.name || node.name !== textLayerName(beforeText)) return null
-  return next
+export function followedTextName(layer: SceneNode, before: string, after: string): string | null {
+  const followsText =
+    layer.type === 'TEXT' && layer.autoRename && layer.name === textLayerName(before)
+  const name = followsText ? textLayerName(after) : null
+  return name && name !== layer.name ? name : null
 }

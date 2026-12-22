@@ -267,7 +267,8 @@ function faceChanged(face: LaidOutFace): boolean {
 /** An artboard as the canvas builds it, shown even when hidden. */
 function projectArtboard(graph: SceneGraph, id: string): PageArtboard | null {
   const node = graph.getNode(id)
-  if (!node) return null
+  // Drawn from its code, it is laid out by the canvas alone, and keeps its layers' boxes until then.
+  if (!node || node.written) return null
   const projected = sceneNodeToDesignDocument(graph, id, {
     includeSourceIds: false,
     tokens: false,

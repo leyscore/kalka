@@ -17,3 +17,26 @@ export function instanceMainComponent(
   }
   return current?.type === 'COMPONENT' ? current : undefined
 }
+
+/**
+ * The component a component layer stands for. An instance holds a copy of each component inside
+ * its own component; what is made from the copy shows the original, as the copy itself does.
+ */
+export function componentDefinition(graph: SceneGraph, id: string): SceneNode | undefined {
+  const seen = new Set<string>()
+  let current = graph.getNode(id)
+  while (current?.componentId && current.type === 'COMPONENT' && !seen.has(current.id)) {
+    seen.add(current.id)
+    const original = graph.getNode(current.componentId)
+    if (original?.type !== 'COMPONENT' || !isInsideInstance(graph, current)) break
+    current = original
+  }
+  return current?.type === 'COMPONENT' ? current : undefined
+}
+
+function isInsideInstance(graph: SceneGraph, node: SceneNode): boolean {
+  let parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  while (parent && parent.type !== 'INSTANCE')
+    parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
+  return parent !== undefined
+}
