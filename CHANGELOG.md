@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- A PNG or JPG exported at 2x or more in the desktop app always fills the image, instead of sometimes coming out small in the corner of an empty one.
 - A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
 - What an instance inside another one has in its slot is kept in `.fig` files, and a document whose component with a slot was deleted can be saved as `.fig` again.
 - A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
