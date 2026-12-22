@@ -74,21 +74,30 @@ const kind = computed(() =>
         <section v-if="asset.libraryKey" class="mb-4">
           <h3 :class="classes.heading">{{ panels.assetLibraryBadge }}</h3>
           <p data-test-id="asset-details-library" :class="classes.libraryKey">
-            {{ asset.libraryKey }}
+            {{ own ? asset.libraryKey : asset.shelf.name }}
           </p>
         </section>
-        <section v-if="own?.docsURL" class="mb-4">
-          <h3 :class="classes.heading">{{ panels.documentation }}</h3>
+        <!-- A named link is to the work a component was made from, which its author is owed. -->
+        <section v-if="asset.link" class="mb-4">
+          <h3 :class="classes.heading">
+            {{ asset.link.displayName ? panels.assetMadeFrom : panels.documentation }}
+          </h3>
           <AppButton
             color="primary"
             variant="link"
             size="xs"
             data-test-id="asset-details-docs"
             class="mt-1"
-            @click="openExternalLink(own.docsURL)"
+            @click="openExternalLink(asset.link.uri)"
           >
-            <icon-hugeicons-book-open-01 class="size-3" />
-            {{ panels.openDocs }}
+            <template v-if="asset.link.displayName">
+              {{ asset.link.displayName }}
+              <icon-hugeicons-arrow-up-right-01 class="size-3" />
+            </template>
+            <template v-else>
+              <icon-hugeicons-book-open-01 class="size-3" />
+              {{ panels.openDocs }}
+            </template>
           </AppButton>
         </section>
         <section v-if="own?.variants.properties.length">

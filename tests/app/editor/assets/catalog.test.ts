@@ -76,7 +76,8 @@ describe('the shelves', () => {
       libraryId: libraryName.toLowerCase(),
       libraryName,
       revisionId: '1',
-      asset: { key: name, name, type: 'COMPONENT', sourceNodeId: name, description: '' }
+      asset: { key: name, name, type: 'COMPONENT', sourceNodeId: name, description: '' },
+      link: null
     } as Parameters<typeof sharedAsset>[0])
   const assets = [entry('Web', 'Card'), entry('Icons', 'Arrow'), entry('Web', 'Avatar')]
 
@@ -89,5 +90,28 @@ describe('the shelves', () => {
   test('a search looks at names only, whatever their case, and drops empty shelves', () => {
     expect(shelveAssets(assets, ' CARD ').map(({ name }) => name)).toEqual(['Web'])
     expect(shelveAssets(assets, 'web')).toEqual([])
+  })
+})
+
+describe('the link of a library component', () => {
+  const linked = (uri: string) =>
+    sharedAsset({
+      libraryId: 'web',
+      libraryName: 'Web',
+      revisionId: '1',
+      asset: { key: 'card', name: 'Card', type: 'COMPONENT', sourceNodeId: '1', description: '' },
+      link: { uri, displayName: 'Cult UI' }
+    } as Parameters<typeof sharedAsset>[0]).link
+
+  test('names the work it was made from', () => {
+    expect(linked('https://example.com/card')).toEqual({
+      uri: 'https://example.com/card',
+      displayName: 'Cult UI'
+    })
+  })
+
+  test('is dropped when it is no address of the web', () => {
+    expect(linked('data:text/html,hello')).toBeNull()
+    expect(linked('file:///etc/hosts')).toBeNull()
   })
 })

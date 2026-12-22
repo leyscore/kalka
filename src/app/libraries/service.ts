@@ -23,7 +23,7 @@ import type {
   ComponentCatalogInsertInput,
   ComponentCatalogLibraryAsset
 } from '@kalka/core/tools'
-import type { SceneGraph, SourceLibraryPublication } from '@kalka/scene-graph'
+import type { SceneGraph, SourceLibraryPublication, SymbolLink } from '@kalka/scene-graph'
 
 import type { EditorStore } from '@/app/editor/session'
 
@@ -44,7 +44,10 @@ import {
 export { libraryAssetId }
 
 /** An asset of a library the document has enabled. */
-export type EnabledLibraryAsset = ComponentCatalogLibraryAsset
+export interface EnabledLibraryAsset extends ComponentCatalogLibraryAsset {
+  /** The page its author gave it: its documentation, or the work it was made from. */
+  link: SymbolLink | null
+}
 
 type ComponentFilter = Parameters<ComponentCatalog['listComponents']>[0]
 
@@ -58,13 +61,14 @@ interface PublicationRequest extends Pick<
 
 /** A revision's assets, as the assets panel and agents list them. */
 function listedAssets(
-  { manifest }: ComponentLibraryRevision,
+  { manifest, graph }: ComponentLibraryRevision,
   enabled: boolean
 ): EnabledLibraryAsset[] {
   const { libraryId, name: libraryName, revisionId } = manifest
   const priority = readLibraryPriority(libraryId)
   return manifest.assets.map((asset) => {
-    return { asset, libraryId, libraryName, revisionId, enabled, priority }
+    const link = graph.getNode(asset.sourceNodeId)?.symbolLinks.at(0) ?? null
+    return { asset, libraryId, libraryName, revisionId, enabled, priority, link }
   })
 }
 
