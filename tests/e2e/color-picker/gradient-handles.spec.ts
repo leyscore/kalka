@@ -1,7 +1,10 @@
+import type { Fill } from '@kalka/scene-graph'
 import { DEFAULT_GRADIENT_TRANSFORM, gradientPoint } from '@kalka/scene-graph/gradient'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { editorStore } from '#tests/helpers/editor/store'
+import { getSelectedNode } from '#tests/helpers/store'
 
 // Figma draws an open gradient picker's gradient on the layer: a handle at each end of the line
 // and one per stop, dragged on the canvas, each drag one undo step.
@@ -10,43 +13,38 @@ const editor = useEditorSetupWithClear()
 
 /** A 300 × 200 rectangle at (200, 200) with Figma's new linear gradient, top to bottom. */
 async function addGradientRect() {
-  await editor.page.evaluate((gradientTransform) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const node = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      name: 'Gradient',
-      x: 200,
-      y: 200,
-      width: 300,
-      height: 200,
-      fills: [
-        {
-          type: 'GRADIENT_LINEAR',
-          color: { r: 1, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          gradientTransform,
-          gradientStops: [
-            { color: { r: 1, g: 0, b: 0, a: 1 }, position: 0 },
-            { color: { r: 0, g: 0, b: 1, a: 1 }, position: 0.5 },
-            { color: { r: 0, g: 1, b: 0, a: 1 }, position: 1 }
-          ]
-        }
-      ]
-    })
-    store.select([node.id])
-  }, DEFAULT_GRADIENT_TRANSFORM)
+  const [red, blue, green] = [
+    { r: 1, g: 0, b: 0, a: 1 },
+    { r: 0, g: 0, b: 1, a: 1 },
+    { r: 0, g: 1, b: 0, a: 1 }
+  ]
+  const gradientStops = [red, blue, green].map((color, index) => ({ color, position: index / 2 }))
+  const gradient: Fill = {
+    type: 'GRADIENT_LINEAR',
+    gradientTransform: DEFAULT_GRADIENT_TRANSFORM,
+    gradientStops,
+    color: red,
+    opacity: 1,
+    visible: true
+  }
+  const store = await editorStore(editor.page)
+  await store.evaluate((document, fill) => {
+    const id = document.createShape('RECTANGLE', 200, 200, 300, 200)
+    document.graph.updateNode(id, { fills: [fill] })
+    document.select([id])
+  }, gradient)
   await editor.canvas.waitForRender()
 }
 
 /** Where a point of the page lands on the canvas element. */
-function onCanvas(point: Vector) {
-  return editor.page.evaluate((p) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const { zoom, panX, panY } = store.state
-    return { x: p.x * zoom + panX, y: p.y * zoom + panY }
-  }, point)
+async function onCanvas(point: Vector) {
+  const store = await editorStore(editor.page)
+  const { zoom, panX, panY } = await store.evaluate(({ state }) => ({
+    zoom: state.zoom,
+    panX: state.panX,
+    panY: state.panY
+  }))
+  return { x: point.x * zoom + panX, y: point.y * zoom + panY }
 }
 
 /** Hovers a point of the page, which lights the handle there, then drags it to another. */
@@ -59,14 +57,7 @@ async function dragHandle(from: Vector, to: Vector) {
   await editor.canvas.waitForRender()
 }
 
-function gradientFill() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    return (id ? store.graph.getNode(id)?.fills[0] : undefined) ?? null
-  })
-}
+const gradientFill = async () => (await getSelectedNode(editor.page))?.fills.at(0)
 
 test('dragging the handles of an open gradient moves its end and its stops', async () => {
   const { page, canvas } = editor

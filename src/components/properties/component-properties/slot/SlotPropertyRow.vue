@@ -1,102 +1,81 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
+import { DropdownMenuTrigger } from 'reka-ui'
+import { computed } from 'vue'
+import IconDelete from '~icons/hugeicons/delete-02'
+import IconReset from '~icons/hugeicons/rotate-ccw'
 
-import { useI18n } from '@kalka/vue'
-import type { SlotInstanceOption, SlotLimit } from '@kalka/vue'
+import { usePanelMessages, type SlotInstanceOption, type SlotPropertyControl } from '@kalka/vue'
 
+import ActionMenu, { type MenuAction } from '@/components/properties/panel/ActionMenu.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import { panelFieldBase } from '@/theme/panel/field'
 
 import AddInstancesPopover from './AddInstancesPopover.vue'
 import SlotLimitsPopover from './SlotLimitsPopover.vue'
 
-/** One slot property of a selected instance: its state, limits, and content actions. */
-const {
-  name,
-  modified,
-  itemCount,
-  limits = [],
-  options,
-  preferredOnly = false
-} = defineProps<{
-  name: string
-  /** Whether the instance owns this slot's content instead of following its component. */
-  modified: boolean
-  itemCount: number
-  limits?: SlotLimit[]
+/** A slot of the selected instance: how much is in it, whose content it is, and its limits. */
+const { options, slot } = defineProps<{
+  slot: Omit<SlotPropertyControl, 'id' | 'frameId' | 'offendingIds'>
+  /** Components the slot can take. */
   options: SlotInstanceOption[]
-  preferredOnly?: boolean
 }>()
-const emit = defineEmits<{
-  add: [id: string]
-  reset: []
-  deleteContents: []
-  selectLayers: []
-}>()
+const emit = defineEmits<{ add: [id: string]; clear: []; reset: []; selectLayers: [] }>()
 defineSlots<{ thumbnail?(props: { id: string }): unknown }>()
-const { panels } = useI18n()
-const menu = useMenuUI({ content: 'min-w-40' })
-const item = menuItem({ justify: 'start' })
+const panels = usePanelMessages()
+
+const actions = computed((): MenuAction[] => [
+  {
+    id: 'reset',
+    icon: IconReset,
+    label: panels.value.resetSlot,
+    disabled: !slot.modified,
+    run: () => emit('reset')
+  },
+  {
+    id: 'clear',
+    icon: IconDelete,
+    label: panels.value.deleteSlotContents,
+    disabled: slot.itemCount === 0,
+    run: () => emit('clear')
+  }
+])
 </script>
 
 <template>
-  <PanelFieldGroup :label="name">
-    <div class="flex items-center gap-1" :data-property="`slot-${name}`">
+  <PanelFieldGroup :label="slot.name">
+    <div :data-property="`slot-${slot.name}`" class="flex items-center gap-1">
       <div
-        :class="[panelFieldBase, 'flex flex-1 items-center gap-1.5 px-2 text-xs']"
-        :data-modified="modified || undefined"
+        :data-modified="slot.modified || undefined"
+        :class="[panelFieldBase, 'group/slot flex flex-1 items-center gap-1.5 px-2 text-xs']"
       >
         <icon-hugeicons-square-dashed class="size-3.5 shrink-0 text-slot" />
-        <span class="truncate" :class="modified ? 'text-surface' : 'text-muted'">
-          {{ modified ? panels.slotModified : panels.slotDefault }}
+        <span class="truncate text-muted group-data-[modified]/slot:text-surface">
+          {{ panels[slot.modified ? 'slotModified' : 'slotDefault'] }}
         </span>
         <span class="ml-auto shrink-0 text-[11px] text-muted">
-          {{ panels.slotItemCount(itemCount) }}
+          {{ panels.slotItemCount(slot.itemCount) }}
         </span>
       </div>
       <AddInstancesPopover
+        :preferred-only="slot.preferredOnly"
         :options="options"
-        :preferred-only="preferredOnly"
-        @add="emit('add', $event)"
+        @add="(id) => emit('add', id)"
       >
         <template v-if="$slots.thumbnail" #thumbnail="{ id }">
           <slot name="thumbnail" :id="id" />
         </template>
       </AddInstancesPopover>
-      <DropdownMenuRoot>
+      <ActionMenu :groups="[{ actions }]" width="min-w-40">
         <DropdownMenuTrigger as-child>
-          <IconButton :label="panels.slotActions({ name })">
+          <IconButton :label="panels.slotActions({ name: slot.name })">
             <icon-hugeicons-ellipsis class="size-3.5" />
           </IconButton>
         </DropdownMenuTrigger>
-        <DropdownMenuPortal>
-          <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menu.content">
-            <DropdownMenuItem :class="item" :disabled="!modified" @select="emit('reset')">
-              <icon-hugeicons-rotate-ccw :class="menu.icon" />
-              {{ panels.resetSlot }}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              :class="item"
-              :disabled="itemCount === 0"
-              @select="emit('deleteContents')"
-            >
-              <icon-hugeicons-delete-02 :class="menu.icon" />
-              {{ panels.deleteSlotContents }}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenuRoot>
+      </ActionMenu>
     </div>
-    <div v-if="limits.length" class="flex">
-      <SlotLimitsPopover :limits="limits" @select-layers="emit('selectLayers')" />
+    <div v-if="slot.limits.length" class="flex">
+      <SlotLimitsPopover :limits="slot.limits" @select-layers="emit('selectLayers')" />
     </div>
   </PanelFieldGroup>
 </template>

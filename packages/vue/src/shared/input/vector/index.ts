@@ -33,7 +33,7 @@ function pressHandle(
     state.selectedHandles = new Set([id])
   }
   const { x, y } = state.segments[hit.segmentIndex][hit.tangentField]
-  return { type: 'edit-handle', ...hit, startX: cx, startY: cy, initialTangent: { x, y } }
+  return { type: 'edit-handle', ...hit, tangent: { x, y } }
 }
 
 /** Picks up the point under the press with the other selected ones; Cmd or Ctrl bends it. */
@@ -55,10 +55,9 @@ function pressVertex(
     return {
       type: 'bend-handle',
       vertexIndex,
-      startX: x,
-      startY: y,
-      lockedMode: null,
-      dragSamples: [],
+      start: { x, y },
+      alone: null,
+      aim: [],
       target: null
     }
   }
@@ -66,12 +65,12 @@ function pressVertex(
   // Pressing one of several selected points keeps them all, to drag them together.
   if (press.shiftKey || !state.selectedVertexIndices.has(vertexIndex))
     nodeEditSelectVertex?.(vertexIndex, press.shiftKey)
-  const origPositions = new Map<number, Vector>()
+  const points = new Map<number, Vector>()
   for (const index of [...state.selectedVertexIndices, vertexIndex]) {
     const { x, y } = state.vertices[index]
-    origPositions.set(index, { x, y })
+    points.set(index, { x, y })
   }
-  return { type: 'edit-node', startX: cx, startY: cy, origPositions }
+  return { type: 'edit-node', start: { x: cx, y: cy }, points }
 }
 
 /** A press while a path is edited: on one of its handles or points, or outside, which ends it. */
@@ -131,10 +130,10 @@ function moveVertices(
   editor: Editor,
   snapping: boolean
 ) {
-  let delta = { x: cx - d.startX, y: cy - d.startY }
+  let delta = { x: cx - d.start.x, y: cy - d.start.y }
   if (snapping) delta = applyNodeEditSnap(d, delta.x, delta.y, editor, state)
   else editor.setSnapGuides([])
-  for (const [index, { x, y }] of d.origPositions) {
+  for (const [index, { x, y }] of d.points) {
     state.vertices[index] = { ...state.vertices[index], x: x + delta.x, y: y + delta.y }
   }
   editor.requestRepaint()
@@ -157,8 +156,7 @@ export function handleNodeEditMove(
   const { x, y, handleMirroring } = state.vertices[d.vertexIndex]
   const pulled = { x: cx - x, y: cy - y }
   const mirrored = handleMirroring === 'ANGLE' || handleMirroring === 'ANGLE_AND_LENGTH'
-  const tangent =
-    shiftKey && mirrored && d.initialTangent ? alongTangent(pulled, d.initialTangent) : pulled
+  const tangent = shiftKey && mirrored ? alongTangent(pulled, d.tangent) : pulled
   nodeEditMethods(editor).nodeEditSetHandle?.(d.segmentIndex, d.tangentField, tangent, {
     breakMirroring: altKey,
     continuous: metaKey || ctrlKey,
