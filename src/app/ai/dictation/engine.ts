@@ -27,7 +27,7 @@ export function speechRecognizer(): SpeechRecognizerConstructor | null {
   return window.SpeechRecognition ?? window.webkitSpeechRecognition ?? null
 }
 
-/** The first OpenAI connection in Settings › AI, which can transcribe audio. */
+/** The first OpenAI connection in Settings › Models, which can transcribe audio. */
 export function transcriptionConnection(
   connections: readonly AIModelConnection[] = aiModelSettings.value.connections
 ): AIModelConnection | null {

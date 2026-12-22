@@ -450,23 +450,6 @@
       }
     },
     {
-      "files": ["**/kiwi/schema-runtime/**", "**/kiwi/src/schema-runtime/**"],
-      "rules": {
-        "typescript/no-explicit-any": "off",
-        "typescript/no-non-null-assertion": "off",
-        "typescript/no-implied-eval": "off",
-        "typescript/prefer-for-of": "off",
-        "typescript/prefer-optional-chain": "off",
-        "typescript/consistent-type-imports": "off",
-        "typescript/no-unnecessary-condition": "off",
-        "import/no-mutable-exports": "off",
-        "complexity": "off",
-        "prefer-const": "off",
-        "eqeqeq": "off",
-        "radix": "off"
-      }
-    },
-    {
       "files": ["packages/cli/src/**", "packages/mcp/src/**"],
       "rules": {
         "no-console": "off"

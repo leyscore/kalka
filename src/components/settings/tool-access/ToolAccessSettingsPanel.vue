@@ -8,6 +8,7 @@ import { useMCPSettings } from '@/app/automation/mcp/settings/use'
 import { useToolAccess } from '@/app/automation/tool-access/settings/list'
 import { useToolAccessSettings } from '@/app/automation/tool-access/settings/use'
 import type { ToolAccessEntry } from '@/app/automation/tool-access/types'
+import SettingsHeading from '@/components/settings/layout/SettingsHeading.vue'
 import MCPRestartButton from '@/components/settings/mcp/MCPRestartButton.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogBody } from '@/components/ui/dialog'
@@ -58,6 +59,7 @@ function fold(effect: ToolAccessEntry['effect'], open: boolean): void {
 <template>
   <div :class="settingsFill" data-slot="tool-access">
     <div :class="ui.bar()">
+      <div :class="settingsColumn"><SettingsHeading /></div>
       <div :class="ui.toolbar()" data-slot="tool-access-toolbar">
         <SegmentedControl
           class="max-sm:w-full"
