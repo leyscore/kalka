@@ -1,147 +1,138 @@
+import { claimName } from '#dom-css/names'
 import { compact } from 'es-toolkit/array'
 import valueParser from 'postcss-value-parser'
 import { themeNamespaces, type ThemeNamespace } from 'twirlwind'
 
 import type { SceneGraph, Variable, VariableScope } from '@kalka/scene-graph'
 
-/** Every variable, collection by collection, in each collection's own order. */
+/**
+ * How documents say each Tailwind namespace: the scopes Figma restricts a variable to, and the
+ * group names people give their tokens besides the namespace's own.
+ */
+const NAMESPACE_SIGNS: Partial<
+  Record<ThemeNamespace, { scopes?: VariableScope[]; groups?: string[] }>
+> = {
+  color: { groups: ['colors', 'colour', 'colours'] },
+  spacing: { scopes: ['GAP', 'WIDTH_HEIGHT'], groups: ['space'] },
+  radius: { scopes: ['CORNER_RADIUS'], groups: ['radii', 'rounded', 'corner', 'corners'] },
+  text: { scopes: ['FONT_SIZE'], groups: ['font-size'] },
+  leading: { scopes: ['LINE_HEIGHT'], groups: ['line-height'] },
+  tracking: { scopes: ['LETTER_SPACING'], groups: ['letter-spacing'] },
+  font: { scopes: ['FONT_FAMILY'], groups: ['fonts', 'font-family'] },
+  'font-weight': { scopes: ['FONT_STYLE'], groups: ['weight'] },
+  shadow: { groups: ['shadows'] },
+  blur: { scopes: ['EFFECT_FLOAT'] }
+}
+
+const namespaceOfScope = new Map<VariableScope, ThemeNamespace>()
+const namespaceOfGroup = new Map<string, ThemeNamespace>()
+for (const namespace of themeNamespaces) {
+  const signs = NAMESPACE_SIGNS[namespace]
+  for (const scope of signs?.scopes ?? []) namespaceOfScope.set(scope, namespace)
+  for (const group of [namespace, ...(signs?.groups ?? [])]) namespaceOfGroup.set(group, namespace)
+}
+
+/** The document's variables in the order its collections list them. */
 export function collectionVariables(
   source: Pick<SceneGraph, 'variables' | 'variableCollections'>
 ): Variable[] {
-  return compact(
-    [...source.variableCollections.values()].flatMap((collection) =>
-      collection.variableIds.map((id) => source.variables.get(id))
-    )
-  )
-}
-
-const SCOPE_NAMESPACES: Partial<Record<VariableScope, ThemeNamespace>> = {
-  CORNER_RADIUS: 'radius',
-  GAP: 'spacing',
-  WIDTH_HEIGHT: 'spacing',
-  FONT_SIZE: 'text',
-  LINE_HEIGHT: 'leading',
-  LETTER_SPACING: 'tracking',
-  FONT_FAMILY: 'font',
-  FONT_STYLE: 'font-weight',
-  EFFECT_FLOAT: 'blur'
-}
-
-/** Leading name segments that already say the namespace, so `Color/primary` is not `--color-color-primary`. */
-const NAMESPACE_WORDS: Record<string, ThemeNamespace> = {
-  ...Object.fromEntries(themeNamespaces.map((namespace) => [namespace, namespace])),
-  colors: 'color',
-  colour: 'color',
-  colours: 'color',
-  space: 'spacing',
-  radii: 'radius',
-  rounded: 'radius',
-  corner: 'radius',
-  corners: 'radius',
-  'font-size': 'text',
-  'line-height': 'leading',
-  'letter-spacing': 'tracking',
-  fonts: 'font',
-  'font-family': 'font',
-  weight: 'font-weight',
-  shadows: 'shadow'
+  const ordered: Variable[] = []
+  for (const { variableIds } of source.variableCollections.values())
+    for (const id of variableIds) {
+      const variable = source.variables.get(id)
+      if (variable) ordered.push(variable)
+    }
+  return ordered
 }
 
 /**
- * Lowercase words joined by `-`, keeping digits on their word, as Tailwind keys do: `Text/2xl`
- * is `text-2xl`, `Heading/H1` is `heading-h1`, `brandPrimary` is `brand-primary`. es-toolkit's
- * `kebabCase` splits digits off (`text-2-xl`), which no design system writes.
+ * Text as a Tailwind theme key: lowercase words with dashes between, `brandPrimary` giving
+ * `brand-primary`. A digit stays with its word (`Heading/H1` is `heading-h1`, `Text/2xl` is
+ * `text-2xl`), which is why this is not es-toolkit's `kebabCase`: that one would cut them apart.
  */
 export function tokenSlug(text: string): string {
-  const words = text
-    .normalize('NFKC')
-    .replaceAll(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-  return compact(words).join('-')
-}
-
-/** The Tailwind namespace a token belongs to, from its type, its scopes, then its leading name segment. */
-export function variableNamespace(variable: Variable): ThemeNamespace | undefined {
-  if (variable.type === 'COLOR') return 'color'
-  const fromScopes = new Set((variable.scopes ?? []).map((scope) => SCOPE_NAMESPACES[scope]))
-  const [only] = fromScopes
-  if (fromScopes.size === 1 && only) return only
-  return NAMESPACE_WORDS[tokenSlug(variable.name.split('/')[0] ?? '')]
+  const spaced = text.normalize('NFKC').replaceAll(/(?<=\p{Ll})(?=\p{Lu})/gu, ' ')
+  return compact(spaced.toLowerCase().split(/[^\p{L}\p{N}]+/u)).join('-')
 }
 
 /**
- * The custom property a code snippet names, without `--`: `var(--brand)`, `var(--brand, red)`
- * and `--brand` all name `brand`. A snippet that is anything else, such as a Tailwind class,
- * names none.
+ * Which Tailwind namespace a token falls in. Colors say it by their type; the rest by scopes that
+ * all agree, or failing that by the group their name starts with.
  */
-export function parseCSSName(snippet: string | undefined): string | undefined {
-  const nodes = valueParser(snippet ?? '').nodes.filter((node) => node.type !== 'space')
-  const [node] = nodes
-  if (nodes.length !== 1) return undefined
-  const word =
-    node.type === 'function' && node.value === 'var' && 'nodes' in node
-      ? node.nodes.find((child) => child.type !== 'space')
-      : node
-  return word?.type === 'word' && word.value.startsWith('--') && word.value.length > 2
-    ? word.value.slice(2)
-    : undefined
+export function variableNamespace(variable: Variable): ThemeNamespace | undefined {
+  if (variable.type === 'COLOR') return 'color'
+  const [first, ...others] = (variable.scopes ?? []).map((scope) => namespaceOfScope.get(scope))
+  if (first && others.every((other) => other === first)) return first
+  const [group = ''] = variable.name.split('/', 1)
+  return namespaceOfGroup.get(tokenSlug(group))
 }
 
-/** The name `codeSyntax.WEB` gives the token, if it gives one. */
+/**
+ * Reads the custom property out of a token's code snippet, dashes removed: `brand` for `--brand`,
+ * `var(--brand)` and `var(--brand, red)`. Snippets of any other kind, a utility class for
+ * instance, hold no name.
+ */
+export function parseCSSName(snippet: string | undefined): string | undefined {
+  if (!snippet) return undefined
+  const written = valueParser(snippet).nodes.filter(({ type }) => type !== 'space')
+  if (written.length !== 1) return undefined
+  let [word] = written
+  if (word.type === 'function' && word.value === 'var') {
+    const argument = word.nodes.find(({ type }) => type !== 'space')
+    if (!argument) return undefined
+    word = argument
+  }
+  const property = word.type === 'word' ? /^--(.+)$/su.exec(word.value) : null
+  return property?.[1]
+}
+
+/** The name the document itself chose for the token, through its web code syntax. */
 export function explicitCSSName(variable: Variable): string | undefined {
   return parseCSSName(variable.codeSyntax?.WEB)
 }
 
+/** Whether `name` is `prefix` or carries on from it with a dash. */
+const extendsName = (name: string, prefix: string) =>
+  name === prefix || name.startsWith(`${prefix}-`)
+
 /**
- * `Gray/50` as COLOR is `color-gray-50`; `Space/small` is `spacing-small`. A group the next segment
- * repeats is said once, so `Gap/gap-1` is `gap-1`, as kits that mirror Tailwind classes name them. Two tokens can derive
- * the same name, so stylesheet output takes names from `variableCSSNames`, which makes them unique.
+ * A custom property name made from the token's own: `Gray/50` gives `color-gray-50` for a color,
+ * `Space/small` gives `spacing-small`. Groups that only repeat the namespace or the segment after
+ * them are dropped, as in `Gap/gap-1`. Tokens may share the result; `variableCSSNames` settles that.
  */
 export function deriveCSSName(variable: Variable): string {
   const namespace = variableNamespace(variable)
-  const segments = compact(variable.name.split('/').map(tokenSlug))
-  if (segments.length > 1 && namespace && NAMESPACE_WORDS[segments[0] ?? ''] === namespace) {
-    segments.shift()
-  }
-  const body =
-    segments
-      .filter((segment, index) => {
-        const next = segments.at(index + 1)
-        return next === undefined || (next !== segment && !next.startsWith(`${segment}-`))
-      })
+  const path = compact(variable.name.split('/').map(tokenSlug))
+  const saysNamespace = namespace !== undefined && namespaceOfGroup.get(path[0]) === namespace
+  const kept = saysNamespace && path.length > 1 ? path.slice(1) : path
+  const name =
+    kept
+      .filter((segment, at) => at === kept.length - 1 || !extendsName(kept[at + 1], segment))
       .join('-') || 'token'
-  if (!namespace || body === namespace || body.startsWith(`${namespace}-`)) return body
-  return `${namespace}-${body}`
+  return namespace === undefined || extendsName(name, namespace) ? name : `${namespace}-${name}`
 }
 
 /**
- * Document-wide custom property names, without `--`. The first token whose `WEB` snippet claims
- * a name keeps it; later claimants, which Figma files do contain, and derived names that collide
- * take a derived name with a numeric suffix, in iteration order.
+ * One custom property name per variable, dashes removed, unique across the document. Names given
+ * in code syntax are served first, each to the first token that asks for it. Every other token
+ * gets its derived name, numbered when that one is gone.
  */
 export function variableCSSNames(variables: Iterable<Variable>): Map<string, string> {
-  const list = [...variables]
   const names = new Map<string, string>()
   const taken = new Set<string>()
-  for (const variable of list) {
-    const name = explicitCSSName(variable)
-    if (!name || taken.has(name)) continue
-    names.set(variable.id, name)
-    taken.add(name)
+  const unnamed: Variable[] = []
+  for (const variable of variables) {
+    const wanted = explicitCSSName(variable)
+    if (wanted && !taken.has(wanted)) names.set(variable.id, claimName(wanted, taken))
+    else unnamed.push(variable)
   }
-  for (const variable of list) {
-    if (names.has(variable.id)) continue
-    const base = deriveCSSName(variable)
-    let name = base
-    for (let n = 2; taken.has(name); n++) name = `${base}-${n}`
-    names.set(variable.id, name)
-    taken.add(name)
-  }
+  for (const variable of unnamed)
+    if (!names.has(variable.id))
+      names.set(variable.id, claimName(deriveCSSName(variable), taken, { separator: '-' }))
   return names
 }
 
-/** The `WEB` snippet that names a token in Figma's Dev Mode and here. */
+/** The web code syntax that `parseCSSName` reads `name` back from. */
 export function cssNameCodeSyntax(name: string): string {
   return `var(--${name})`
 }

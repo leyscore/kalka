@@ -2,94 +2,21 @@ import { jsx, type SyntaxNode } from '@kalka/emit'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import type { DesignDocument, DesignElement, DesignNode } from '../types'
-import { mergeClassNames, serializeTailwindClasses } from './html'
+import { styleUtilities } from './html'
+import { joinClasses } from './markup-text'
 import { sceneNodeToDesignDocument, type SceneGraphToDesignOptions } from './projection'
 import { tidyDesignDocument } from './tidy'
 
-/**
- * Engine services the projection takes, such as drawing vector layers as SVG, and whether each
- * element names its layer in `data-name`: off by default, since the names are the designer's
- * and the developer's code does not need them.
- */
-type ProjectionServices = Pick<SceneGraphToDesignOptions, 'vectorElement'> & {
+export interface JSXNameOptions {
+  /**
+   * Names each element's layer in `data-name`: off by default, since the names are the
+   * designer's and the developer's code does not need them.
+   */
   layerNames?: boolean
 }
 
-/** HTML attribute names that JSX spells differently. */
-const JSX_ATTRIBUTE_NAMES: Record<string, string> = {
-  class: 'className',
-  for: 'htmlFor',
-  'xlink:href': 'xlinkHref'
-}
-
-/** React spells SVG's dashed attributes in camel case, such as `fillRule`; data and ARIA stay. */
-function jsxAttributeName(name: string): string {
-  const named = JSX_ATTRIBUTE_NAMES[name]
-  if (named) return named
-  if (name.startsWith('data-') || name.startsWith('aria-')) return name
-  return name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())
-}
-
-/**
- * Scene text layers become paragraphs unless they set a tag of their own; Tailwind's preflight
- * removes their margins.
- */
-function tagName(node: DesignElement): string {
-  const layer = node.sourceSceneNode
-  return layer?.type === 'TEXT' && !layer.htmlTag ? 'p' : node.tagName
-}
-
-interface PrintOptions {
-  themeVariables: readonly string[]
-  layerNames: boolean
-}
-
-function attributes(node: DesignElement, options: PrintOptions): SyntaxNode[] {
-  const { class: className, ...attrs } = node.attrs
-  const name = options.layerNames ? node.sourceSceneNode?.name : undefined
-  const entries: [string, string | undefined][] = [
-    ['data-name', name && name !== node.sourceSceneNode?.type ? name : undefined],
-    ...Object.entries(attrs),
-    [
-      'className',
-      mergeClassNames(className, serializeTailwindClasses(node, options.themeVariables))
-    ]
-  ]
-  return entries.flatMap(([key, value]) =>
-    value === undefined ? [] : [jsx.attribute(jsxAttributeName(key), jsx.stringValue(value))]
-  )
-}
-
-function element(node: DesignElement, depth: number, options: PrintOptions): SyntaxNode {
-  const children = node.children.map((child) => jsxNode(child, depth + 1, options))
-  // A lone text child stays on the element's line.
-  const inline = children.length === 1 && node.children[0]?.type === 'text'
-  return jsx.element(tagName(node), attributes(node, options), children, depth, inline)
-}
-
-function jsxNode(node: DesignNode, depth: number, options: PrintOptions): SyntaxNode {
-  return node.type === 'text' ? jsx.text(node.text) : element(node, depth, options)
-}
-
-/** Print a design document as Tailwind JSX, one top-level element per block. */
-export function designDocumentToTailwindJSX(
-  document: DesignDocument,
-  { layerNames = false }: { layerNames?: boolean } = {}
-): string {
-  const options = { themeVariables: document.tokens?.themeVariables() ?? [], layerNames }
-  return tidyDesignDocument(document, { shorthands: false })
-    .children.map((node) => jsx.printJSX(jsxNode(node, 0, options)))
-    .join('\n\n')
-}
-
-/** Tailwind JSX for scene nodes, separated by blank lines. */
-export function sceneNodesToTailwindJSX(
-  graph: SceneGraph,
-  nodeIds: string[],
-  options: ProjectionServices = {}
-): string {
-  return sceneNodesToTailwindJSXWithLayers(graph, nodeIds, options).code
-}
+/** The options of a print from layers: also the engine's part, such as drawing vectors as SVG. */
+type LayerJSXOptions = JSXNameOptions & Pick<SceneGraphToDesignOptions, 'vectorElement'>
 
 /** Tailwind JSX with the layer behind each element, in the order elements open. */
 export interface TailwindJSXWithLayers {
@@ -98,28 +25,90 @@ export interface TailwindJSXWithLayers {
   layerIds: Array<string | null>
 }
 
-function collectLayerIds(node: DesignNode, layerIds: Array<string | null>): void {
-  if (node.type === 'text') return
-  layerIds.push(node.sourceSceneNodeId ?? node.sourceSceneNode?.id ?? null)
-  for (const child of node.children) collectLayerIds(child, layerIds)
+/** The attributes React names after the DOM property rather than the attribute. */
+const REACT_NAMES = new Map([
+  ['class', 'className'],
+  ['for', 'htmlFor'],
+  ['xlink:href', 'xlinkHref']
+])
+
+/** An attribute as React spells it: `fill-rule` in camel case, but not data and ARIA ones. */
+const reactName = (name: string) =>
+  REACT_NAMES.get(name) ??
+  (/^(data|aria)-/.test(name)
+    ? name
+    : name.replaceAll(/-([a-z])/g, (_, letter: string) => letter.toUpperCase()))
+
+/** Prints one document's elements, noting the layer of each as it opens. */
+class JSXPrinter {
+  readonly layerIds: Array<string | null> = []
+  readonly #layerNames: boolean
+  readonly #themeVariables: readonly string[]
+
+  constructor({ tokens }: DesignDocument, { layerNames = false }: JSXNameOptions) {
+    this.#layerNames = layerNames
+    this.#themeVariables = tokens?.themeVariables() ?? []
+  }
+
+  #attributes(element: DesignElement): SyntaxNode[] {
+    const layer = this.#layerNames ? element.sourceSceneNode : undefined
+    const { class: classes, ...attrs } = element.attrs
+    const className = joinClasses(classes, styleUtilities(element, this.#themeVariables))
+    const written = Object.entries(attrs)
+    if (layer?.name && layer.name !== layer.type) written.unshift(['data-name', layer.name])
+    if (className) written.push(['class', className])
+    return written.map(([name, value]) => jsx.attribute(reactName(name), jsx.stringValue(value)))
+  }
+
+  print(node: DesignNode, depth = 0): SyntaxNode {
+    if (node.type === 'text') return jsx.text(node.text)
+    const { sourceSceneNode: layer, children } = node
+    this.layerIds.push(node.sourceSceneNodeId ?? layer?.id ?? null)
+    // Text without a tag of its own is a paragraph, whose margins Tailwind's preflight removes.
+    const tag = layer?.type === 'TEXT' && !layer.htmlTag ? 'p' : node.tagName
+    return jsx.element(
+      tag,
+      this.#attributes(node),
+      children.map((child) => this.print(child, depth + 1)),
+      depth,
+      // Words alone stay on the element's line.
+      children.length === 1 && children[0].type === 'text'
+    )
+  }
 }
 
+function printDocument(document: DesignDocument, options: JSXNameOptions): TailwindJSXWithLayers {
+  const printer = new JSXPrinter(document, options)
+  const tidy = tidyDesignDocument(document, { shorthands: false })
+  const blocks = tidy.children.map((node) => jsx.printJSX(printer.print(node)))
+  return { code: blocks.join('\n\n'), layerIds: printer.layerIds }
+}
+
+/** Print a design document as Tailwind JSX, one top-level element per block. */
+export const designDocumentToTailwindJSX = (
+  document: DesignDocument,
+  options: JSXNameOptions = {}
+): string => printDocument(document, options).code
+
+/** Tailwind JSX for scene nodes, separated by blank lines, with the layers its elements draw. */
 export function sceneNodesToTailwindJSXWithLayers(
   graph: SceneGraph,
   nodeIds: string[],
-  { vectorElement, layerNames }: ProjectionServices = {}
+  { vectorElement, ...options }: LayerJSXOptions = {}
 ): TailwindJSXWithLayers {
-  const layerIds: Array<string | null> = []
-  const blocks: string[] = []
-  for (const id of nodeIds) {
-    const document = sceneNodeToDesignDocument(graph, id, {
-      includeSourceIds: false,
-      vectorElement
-    })
-    const code = designDocumentToTailwindJSX(document, { layerNames })
-    if (!code) continue
-    blocks.push(code)
-    for (const node of document.children) collectLayerIds(node, layerIds)
+  const printed = nodeIds
+    .map((id) => sceneNodeToDesignDocument(graph, id, { includeSourceIds: false, vectorElement }))
+    .map((document) => printDocument(document, options))
+    .filter(({ code }) => code !== '')
+  return {
+    code: printed.map(({ code }) => code).join('\n\n'),
+    layerIds: printed.flatMap(({ layerIds }) => layerIds)
   }
-  return { code: blocks.join('\n\n'), layerIds }
 }
+
+/** Tailwind JSX for scene nodes, separated by blank lines. */
+export const sceneNodesToTailwindJSX = (
+  graph: SceneGraph,
+  nodeIds: string[],
+  options?: LayerJSXOptions
+): string => sceneNodesToTailwindJSXWithLayers(graph, nodeIds, options).code

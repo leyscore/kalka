@@ -102,6 +102,8 @@ The set (`versions/set.ts`) is app state, not document data: when every reply ha
 
 A reply's metadata (`chat/metadata.ts`) keeps whether you stopped it, and its edits with those undone and what the model was last told. Conversations save messages with `structuredClone`, so metadata is written from the plain message, never from the chat's reactive copy. Reopening a conversation settles any reply saved mid-way. The undo history does not survive closing a document, so a reopened reply keeps its marks but offers no Revert or Restore.
 
+Conversations live in one database (`chat/history/database.ts`), which `chat/history/idb.ts` reads and writes for the conversations and `chat/trace/store.ts` for their runs. While a reply streams, `chat/history/persistence.ts` saves one snapshot at a time; a newer snapshot of the same conversation replaces one still waiting for its turn. `chat/history/messages.ts` copies a message once it is over and reuses that copy, so change a message by replacing it, never in place.
+
 ## Traces
 
 Save trace… in the conversation menu writes a file to reproduce what the agent did (`chat/trace/export.ts`). It holds the conversation's messages, its runs, and its diagnostic events.

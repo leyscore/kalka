@@ -1,9 +1,9 @@
 import type { UIMessage } from 'ai'
 import { omit } from 'es-toolkit/object'
 
-import { createTraceStore } from '@/app/ai/chat/history/idb'
 import { snapshotMessages } from '@/app/ai/chat/history/messages'
 import type { Conversation } from '@/app/ai/chat/history/types'
+import { createTraceStore } from '@/app/ai/chat/trace/store'
 import { diagnostics } from '@/app/diagnostics'
 import { diagnosticsEnvironment } from '@/app/diagnostics/environment'
 import { getExportBytes, saveExportedFile } from '@/app/document/export/files'

@@ -2,6 +2,7 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration, LayoutBox } from '../types'
+import { isOneLine, roomyWidth } from './text-box'
 
 /**
  * Import from a measured render: where a browser laid each element out is known, so layers the
@@ -70,18 +71,16 @@ export function placeAtMeasure(node: SceneNode, box: LayoutBox, placement: Place
   node.x = box.x - placement.parentBox.x
   node.y = box.y - placement.parentBox.y
   if (node.type === 'TEXT') {
-    const lineHeight = node.lineHeight ?? node.fontSize * 1.3
-    if (node.textAutoResize === 'WIDTH_AND_HEIGHT' && box.height < lineHeight * 1.5) {
-      // Loose text on one line takes the width of its words, so a font's slightly wider
-      // metrics cannot push its last word onto a line of its own.
+    const oneLine = isOneLine(node, box.height)
+    // Loose text on one line takes the width of its words, so a font's slightly wider metrics
+    // cannot push its last word onto a line of its own.
+    if (oneLine && node.textAutoResize === 'WIDTH_AND_HEIGHT') {
       node.height = box.height
       return
     }
-    // A block's text wraps where the browser wrapped it: on one line with a little room, so a
-    // slightly wider font cannot wrap its last word; over several at its width, rounded up, so
-    // it wraps there and a fraction of a pixel cannot wrap its widest line.
-    node.width =
-      box.height < lineHeight * 1.5 ? Math.ceil(box.width * 1.01) + 1 : Math.ceil(box.width) + 1
+    // A block's text wraps where the browser wrapped it. One line gets a little more room, as
+    // that is all that keeps its last word from wrapping.
+    node.width = roomyWidth(oneLine ? box.width * 1.01 : box.width)
     node.height = box.height
     node.textAutoResize = 'HEIGHT'
     return
