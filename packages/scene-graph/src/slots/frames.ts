@@ -1,158 +1,155 @@
+import { omit } from 'es-toolkit/object'
+
 import type { SceneGraph } from '../index'
 import { instanceMainComponent } from '../instances/main-component'
+import { closestAround, isInstance, layersInside, parentOf } from '../tree'
 import type { SceneNode } from '../types'
 
-/** The slot property a frame holds the content of, if it is a slot. */
-export function slotPropertyId(node: SceneNode): string | undefined {
-  return node.componentPropertyReferences.find((reference) => reference.field === 'SLOT_CONTENT')
-    ?.propertyId
+/**
+ * A slot is a frame in a component that its instances can fill with layers of their own. The frame
+ * points at a property of the component, and an instance that assigns the property, to anything,
+ * owns what is in its copy of the frame.
+ */
+export function slotPropertyId({
+  componentPropertyReferences
+}: Pick<SceneNode, 'componentPropertyReferences'>): string | undefined {
+  return componentPropertyReferences.find(({ field }) => field === 'SLOT_CONTENT')?.propertyId
 }
 
-/**
- * Whether this slot frame's children belong to its instance rather than its component: the
- * nearest enclosing instance assigns the slot. Such content is never synced from the component.
- */
+function isSlot(node: SceneNode): boolean {
+  return Boolean(slotPropertyId(node))
+}
+
+function assigns({ componentPropertyAssignments }: SceneNode, propertyId: string): boolean {
+  return Object.hasOwn(componentPropertyAssignments, propertyId)
+}
+
+/** Whether the layers in a slot are the instance's own, which leaves them out of its syncs. */
 export function ownsSlotContent(
   graph: SceneGraph,
   node: SceneNode,
   propertyId = slotPropertyId(node)
 ): boolean {
   if (!propertyId) return false
-  let owner = node.parentId ? graph.getNode(node.parentId) : undefined
-  while (owner && owner.type !== 'INSTANCE')
-    owner = owner.parentId ? graph.getNode(owner.parentId) : undefined
-  return !!owner && Object.hasOwn(owner.componentPropertyAssignments, propertyId)
+  const instance = closestAround(graph, node, isInstance)
+  return instance !== undefined && assigns(instance, propertyId)
 }
 
-/** The name of a slot property as the instance's component (or the component's set) defines it. */
-function slotName(graph: SceneGraph, instance: SceneNode, propertyId: string) {
-  const component = instanceMainComponent(graph, instance)
-  const set = component?.parentId ? graph.getNode(component.parentId) : undefined
-  return [component, set]
-    .flatMap((node) => node?.componentPropertyDefinitions ?? [])
-    .find((definition) => definition.id === propertyId && definition.type === 'SLOT')?.name
+/** An instance's layers but for those in its slots and in the instances inside it. */
+function layersOfInstance(graph: SceneGraph, instance: SceneNode): SceneNode[] {
+  return layersInside(graph, instance, (layer) => !isSlot(layer) && !isInstance(layer))
 }
 
-/** An instance's slot frames, without entering nested instances, whose slots are their own. */
+/** The slots of an instance, but for those of the instances inside it. */
 export function instanceSlotFrames(graph: SceneGraph, instance: SceneNode): SceneNode[] {
-  const frames: SceneNode[] = []
-  const visit = (node: SceneNode): void => {
-    for (const childId of node.childIds) {
-      const child = graph.getNode(childId)
-      if (!child) continue
-      if (slotPropertyId(child)) frames.push(child)
-      else if (child.type !== 'INSTANCE') visit(child)
-    }
-  }
-  visit(instance)
-  return frames
+  return layersOfInstance(graph, instance).filter(isSlot)
 }
 
-/** One slot's owned content, parked while the instance it belongs to is rebuilt. */
+function nestedInstances(graph: SceneGraph, instance: SceneNode): SceneNode[] {
+  return layersOfInstance(graph, instance).filter((layer) => isInstance(layer) && !isSlot(layer))
+}
+
+/** What a slot is called in the component, or in the set that the component is a variant of. */
+function slotName(graph: SceneGraph, instance: SceneNode, propertyId: string): string | undefined {
+  const component = instanceMainComponent(graph, instance)
+  const set = component && parentOf(graph, component)
+  const definitions = [component, set].flatMap((owner) => owner?.componentPropertyDefinitions ?? [])
+  return definitions.find(({ id, type }) => id === propertyId && type === 'SLOT')?.name
+}
+
+/** The layers of a slot, put aside while the instance is made again from another component. */
 interface ParkedSlot {
-  /** Names of the nested instances leading to the slot's owner; empty for the instance itself. */
+  /** The names that lead to the slot's instance through those around it. */
   path: string[]
-  /** The slot property's name, which the replacement must share. */
   name: string
-  /** Content layer ids, in layer order. */
-  content: string[]
+  layerIds: string[]
 }
 
-/** Owned slot content parked under an instance while its component changes. */
 export interface ParkedSlotContent {
   slots: ParkedSlot[]
-  /** The instance's own slot assignments the content was parked from. */
+  /** The slots that the instance itself assigned, whose assignments go with its component. */
   propertyIds: string[]
 }
 
-/** Instances directly inside this one: not inside another nested instance or a slot. */
-function nestedInstances(graph: SceneGraph, owner: SceneNode): SceneNode[] {
-  const found: SceneNode[] = []
-  const visit = (node: SceneNode): void => {
-    for (const childId of node.childIds) {
-      const child = graph.getNode(childId)
-      if (!child || slotPropertyId(child)) continue
-      if (child.type === 'INSTANCE') found.push(child)
-      else visit(child)
-    }
-  }
-  visit(owner)
-  return found
+interface FoundSlot {
+  frame: SceneNode
+  propertyId: string
+  owner: SceneNode
+  path: string[]
 }
 
-/** The nested instance a name path leads to from `root`, matched by layer name as Figma does. */
-function instanceAtPath(
-  graph: SceneGraph,
-  root: SceneNode,
-  path: readonly string[]
-): SceneNode | undefined {
-  let current: SceneNode | undefined = root
-  for (const name of path) {
-    current = current && nestedInstances(graph, current).find((node) => node.name === name)
-  }
-  return current
+/** The slots that an instance and those inside it own the layers of, the innermost first. */
+function ownedSlots(graph: SceneGraph, owner: SceneNode, path: string[] = []): FoundSlot[] {
+  const inner = nestedInstances(graph, owner).flatMap((instance) =>
+    ownedSlots(graph, instance, [...path, instance.name])
+  )
+  const own = instanceSlotFrames(graph, owner).flatMap((frame) => {
+    const propertyId = slotPropertyId(frame)
+    return propertyId && assigns(owner, propertyId) ? [{ frame, propertyId, owner, path }] : []
+  })
+  return [...inner, ...own]
 }
 
 /**
- * Park the slot content an instance and the instances nested in it own, by slot name and the
- * nested instance's name path, directly under the instance, so its component can be replaced.
- * Figma keeps that content when a variant switch or swap leads to slots of the same names.
+ * Puts aside the layers that the instance holds in slots, its own and those of the instances in
+ * it. They wait right in the instance, for `restoreOwnedSlotContent` once it has another
+ * component. As in Figma, they come back in the slots that have the same names.
  */
 export function detachOwnedSlotContent(graph: SceneGraph, instance: SceneNode): ParkedSlotContent {
-  const parked: ParkedSlotContent = { slots: [], propertyIds: [] }
-  const visit = (owner: SceneNode, path: string[]): void => {
-    for (const nested of nestedInstances(graph, owner)) visit(nested, [...path, nested.name])
-    for (const frame of instanceSlotFrames(graph, owner)) {
-      const propertyId = slotPropertyId(frame)
-      if (!propertyId || !Object.hasOwn(owner.componentPropertyAssignments, propertyId)) continue
-      if (owner.id === instance.id) parked.propertyIds.push(propertyId)
-      const name = slotName(graph, owner, propertyId)
-      const key = [...path, name].join('\u0000')
-      if (!name || parked.slots.some((slot) => [...slot.path, slot.name].join('\u0000') === key))
-        continue
-      const content = [...frame.childIds]
-      for (const id of content) graph.reorderChild(id, instance.id, instance.childIds.length)
-      parked.slots.push({ path, name, content })
-    }
+  const parked = new Map<string, ParkedSlot>()
+  const propertyIds: string[] = []
+  for (const { frame, propertyId, owner, path } of ownedSlots(graph, instance)) {
+    if (owner.id === instance.id) propertyIds.push(propertyId)
+    const name = slotName(graph, owner, propertyId)
+    const key = JSON.stringify([path, name])
+    // Nothing tells two slots of the same name apart, so the first one keeps its layers.
+    if (!name || parked.has(key)) continue
+    const layerIds = Array.from(frame.childIds)
+    for (const id of layerIds) graph.reorderChild(id, instance.id, instance.childIds.length)
+    parked.set(key, { path, name, layerIds })
   }
-  visit(instance, [])
-  return parked
+  return { slots: Array.from(parked.values()), propertyIds }
 }
 
-/** Move parked content into the slots of the same names and paths, and reassign them. */
+/** The slot that takes parked layers, if it isn't filled yet. */
+function slotFor(
+  graph: SceneGraph,
+  instance: SceneNode,
+  { path, name }: ParkedSlot
+): Omit<FoundSlot, 'path'> | undefined {
+  const owner = path.reduce<SceneNode | undefined>(
+    (around, step) => around && nestedInstances(graph, around).find((inner) => inner.name === step),
+    instance
+  )
+  if (!owner) return undefined
+  for (const frame of instanceSlotFrames(graph, owner)) {
+    const propertyId = slotPropertyId(frame)
+    if (!propertyId || slotName(graph, owner, propertyId) !== name) continue
+    return assigns(owner, propertyId) ? undefined : { frame, propertyId, owner }
+  }
+  return undefined
+}
+
+/** Puts parked layers back in the slots they fit, and deletes those that fit none. */
 export function restoreOwnedSlotContent(
   graph: SceneGraph,
   instance: SceneNode,
-  parked: ParkedSlotContent
+  { slots, propertyIds }: ParkedSlotContent
 ): void {
-  if (parked.slots.length === 0 && parked.propertyIds.length === 0) return
-  graph.updateNode(instance.id, {
-    componentPropertyAssignments: Object.fromEntries(
-      Object.entries(instance.componentPropertyAssignments).filter(
-        ([id]) => !parked.propertyIds.includes(id)
-      )
-    )
-  })
-  for (const slot of parked.slots) {
-    const owner = instanceAtPath(graph, instance, slot.path)
-    const frame =
-      owner &&
-      instanceSlotFrames(graph, owner).find((candidate) => {
-        const propertyId = slotPropertyId(candidate)
-        return !!propertyId && slotName(graph, owner, propertyId) === slot.name
-      })
-    const propertyId = frame && slotPropertyId(frame)
-    if (
-      !owner ||
-      !frame ||
-      !propertyId ||
-      Object.hasOwn(owner.componentPropertyAssignments, propertyId)
-    ) {
-      for (const id of slot.content) graph.deleteNode(id)
+  if (propertyIds.length > 0) {
+    graph.updateNode(instance.id, {
+      componentPropertyAssignments: omit(instance.componentPropertyAssignments, propertyIds)
+    })
+  }
+  for (const parked of slots) {
+    const slot = slotFor(graph, instance, parked)
+    if (!slot) {
+      for (const id of parked.layerIds) graph.deleteNode(id)
       continue
     }
+    const { frame, propertyId, owner } = slot
     for (const id of Array.from(frame.childIds)) graph.deleteNode(id)
-    for (const [index, id] of slot.content.entries()) graph.reorderChild(id, frame.id, index)
+    parked.layerIds.forEach((id, index) => graph.reorderChild(id, frame.id, index))
     graph.updateNode(owner.id, {
       componentPropertyAssignments: { ...owner.componentPropertyAssignments, [propertyId]: '' }
     })
