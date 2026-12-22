@@ -26,7 +26,7 @@ function isImageReference(value: unknown): value is ImageReference {
  */
 function walk(value: unknown, visit: (image: ImageReference) => void): void {
   if (Array.isArray(value)) {
-    for (const item of value) walk(item, visit)
+    for (const item of value) if (typeof item === 'object') walk(item, visit)
     return
   }
   if (!isRecord(value)) return
@@ -34,7 +34,10 @@ function walk(value: unknown, visit: (image: ImageReference) => void): void {
     const image = value[field]
     if (isImageReference(image)) visit(image)
   }
-  for (const child of Object.values(value)) walk(child, visit)
+  for (const field of Object.keys(value)) {
+    const child = value[field]
+    if (typeof child === 'object') walk(child, visit)
+  }
 }
 
 /** Every image reference the records' paints hold. */
