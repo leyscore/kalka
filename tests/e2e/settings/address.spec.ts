@@ -6,7 +6,7 @@ test('Settings has an address that Back, Forward and a typed link follow', async
 }) => {
   const outside = async () => {
     await expect(settings.window).toBeHidden()
-    await expect(page).not.toHaveURL(/\/settings/)
+    await expect(page).toHaveURL(/\/\?test$/)
   }
   await settings.open()
   await expect(page).toHaveURL(/\/settings\/appearance\?test/)
