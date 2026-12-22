@@ -13,9 +13,10 @@ import { defineTool, RUN } from '#core/tools/schema'
 import { analysisLimitInput } from './input'
 
 export interface ColorUsageEntry {
-  hex: string
-  color: Color
+  /** How many paints use the color. */
   count: number
+  color: Color
+  hex: string
   /** The first variable found behind this color; null when every use writes the color out. */
   variableName: string | null
 }
@@ -91,12 +92,16 @@ export function similarColors(
 export const analyzeColors = defineTool({
   name: 'analyze_colors',
   description:
-    'Analyze color palette usage across the current page. Shows frequency, variable bindings, and optionally clusters similar colors.',
+    'List the colors the current page uses, most used first, with the variable behind each. Can also group colors so close that one would do.',
   execution: RUN.read,
   input: v.strictObject({
     limit: analysisLimitInput,
-    show_similar: v.optional(flag('Include similar-color clusters for potential merging')),
-    threshold: v.optional(number('Distance threshold for clustering (0-50, default: 15)'))
+    show_similar: v.optional(
+      flag('Also return groups of nearly equal colors, with the one to keep')
+    ),
+    threshold: v.optional(
+      number('How far apart colors of a group may be, from 0 to 50 (default: 15)')
+    )
   }),
   execute(figma, { limit, show_similar: showSimilar, threshold = 15 }) {
     const layers = pageLayers(figma)

@@ -7,17 +7,19 @@ import type { SceneGraph } from '@kalka/scene-graph'
 /** Ends a source with a line break, which keeps "No newline at end of file" out of a patch. */
 const terminated = (source: string) => source && `${source}\n`
 
-/** The unified diff `diff_jsx` answers with, or `null` for two equal sources. */
-export function jsxPatch(
-  fromName: string,
-  toName: string,
-  fromJSX: string,
-  toJSX: string
-): string | null {
-  if (fromJSX === toJSX) return null
-  const options = { context: 3, headerOptions: FILE_HEADERS_ONLY }
-  const sources = [terminated(fromJSX), terminated(toJSX)] as const
-  return createTwoFilesPatch(fromName, toName, ...sources, undefined, undefined, options)
+/** Some JSX to compare, and the name a patch gives it. */
+export interface NamedJSX {
+  name: string
+  jsx: string
+}
+
+const PATCH_OPTIONS = { context: 3, headerOptions: FILE_HEADERS_ONLY }
+
+/** The unified diff that turns one source into the other, or `null` for two equal sources. */
+export function jsxPatch(from: NamedJSX, to: NamedJSX): string | null {
+  if (from.jsx === to.jsx) return null
+  const [old, current] = [from, to].map(({ jsx }) => terminated(jsx))
+  return createTwoFilesPatch(from.name, to.name, old, current, undefined, undefined, PATCH_OPTIONS)
 }
 
 export interface LayerJSXChange {
@@ -29,21 +31,27 @@ export interface LayerJSXChange {
   patch: string
 }
 
+/** Two states of one document. */
+export interface GraphStates {
+  before: SceneGraph
+  after: SceneGraph
+}
+
 /**
- * The top-level layers of a page that two states of one document export differently: those the
- * later state has, in its order, then the deleted ones. Layers pair up by ID.
+ * The top-level layers of a page that the two states export differently: those the later state
+ * has, in its order, then the deleted ones. Layers pair up by ID.
  */
 export function diffPageLayersJSX(
-  before: SceneGraph,
-  after: SceneGraph,
+  { before, after }: GraphStates,
   pageId: string
 ): LayerJSXChange[] {
-  const [now, was] = [after, before].map((graph) => graph.getNode(pageId)?.childIds ?? [])
-  return union(now, was).flatMap((id) => {
+  const layersOf = (graph: SceneGraph) => graph.getNode(pageId)?.childIds ?? []
+  return union(layersOf(after), layersOf(before)).flatMap((id) => {
+    const layerName = (after.getNode(id) ?? before.getNode(id))?.name ?? id
+    const name = `${layerName} #${id}`
     // A layer a state does not have exports as an empty source.
     const [old, current] = [before, after].map((graph) => sceneNodeToJSX(id, graph))
-    const label = `${(after.getNode(id) ?? before.getNode(id))?.name ?? id} #${id}`
-    const patch = jsxPatch(label, label, old, current)
+    const patch = jsxPatch({ name, jsx: old }, { name, jsx: current })
     return patch === null ? [] : { id, before: old, after: current, patch }
   })
 }

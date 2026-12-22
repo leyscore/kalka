@@ -45,7 +45,7 @@ function editPath<Args extends { id: string }>(
 
 export const pathGet = defineTool({
   name: 'path_get',
-  description: 'Get vector path data of a node.',
+  description: 'Read the outline of a vector layer: its points and segments, as a VectorNetwork.',
   execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({ id: nodeIdInput }),
@@ -57,9 +57,12 @@ export const pathGet = defineTool({
 
 export const pathSet = defineTool({
   name: 'path_set',
-  description: 'Set vector path data on a node. Provide a VectorNetwork JSON.',
+  description: 'Give a vector layer a new outline, written as a VectorNetwork.',
   execution: RUN.edit,
-  input: v.strictObject({ id: nodeIdInput, path: text('VectorNetwork JSON') }),
+  input: v.strictObject({
+    id: nodeIdInput,
+    path: text('The VectorNetwork, as JSON in the shape path_get returns')
+  }),
   execute: (figma, { id, path }) =>
     withStoredLayer(figma, id, () => {
       const parsed = parseVectorNetworkJSON(path)
@@ -71,11 +74,12 @@ export const pathSet = defineTool({
 
 export const pathScale = defineTool({
   name: 'path_scale',
-  description: 'Scale vector path from center.',
+  description:
+    'Make the outline of a vector layer larger or smaller around its center. The layer keeps its size.',
   execution: RUN.edit,
   input: v.strictObject({
     id: nodeIdInput,
-    factor: number('Scale factor (e.g. 2 for double)')
+    factor: number('How many times as large, such as 0.5 for half')
   }),
   execute: (figma, args) =>
     editPath(figma, args, ({ width, height }) => {
@@ -90,11 +94,14 @@ export const pathScale = defineTool({
 
 export const pathFlip = defineTool({
   name: 'path_flip',
-  description: 'Flip vector path horizontally or vertically.',
+  description: 'Mirror the outline of a vector layer, left to right or top to bottom.',
   execution: RUN.edit,
   input: v.strictObject({
     id: nodeIdInput,
-    axis: oneOf(['horizontal', 'vertical'], 'Flip axis')
+    axis: oneOf(
+      ['horizontal', 'vertical'],
+      'horizontal swaps left and right, vertical top and bottom'
+    )
   }),
   execute: (figma, args) =>
     editPath(figma, args, ({ width, height }) =>
@@ -106,9 +113,13 @@ export const pathFlip = defineTool({
 
 export const pathMove = defineTool({
   name: 'path_move',
-  description: 'Move all path points by an offset.',
+  description: 'Shift the outline of a vector layer within the layer.',
   execution: RUN.edit,
-  input: v.strictObject({ id: nodeIdInput, dx: number('X offset'), dy: number('Y offset') }),
+  input: v.strictObject({
+    id: nodeIdInput,
+    dx: number('Distance to the right'),
+    dy: number('Distance down')
+  }),
   execute: (figma, args) =>
     editPath(figma, args, () => ({
       point: ({ x, y }) => ({ x: x + args.dx, y: y + args.dy })
