@@ -158,6 +158,7 @@ function handleKeydown(event: KeyboardEvent): void {
 }
 
 defineExpose({
+  dictate: startDictation,
   focus: () => textarea.value?.focus(),
   /** What has been typed so far, for a caller that takes the draft elsewhere. */
   draft: () => input.value

@@ -7,7 +7,6 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import ChatComposer from './ChatComposer.vue'
 import ChatHistory from './ChatHistory.vue'
-import ChatThinkingSelect from './ChatThinkingSelect.vue'
 import ChatTranscript from './ChatTranscript.vue'
 import { usePlayground } from './stories/usePlayground'
 
@@ -61,7 +60,6 @@ const CHAT = `
             v-model="profile" :options="profiles" label="Mock model profile"
             :ui="{ trigger: 'min-w-0 shrink' }"
           />
-          <ChatThinkingSelect />
         </div>
       </template>
     </ChatComposer>
@@ -77,7 +75,6 @@ const meta = {
       AppSelect,
       ChatComposer,
       ChatHistory,
-      ChatThinkingSelect,
       ChatTranscript,
       TooltipProvider
     },

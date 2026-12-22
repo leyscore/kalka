@@ -18,6 +18,8 @@ export const filePanel = tv({
   slots: {
     root: 'flex-1 overflow-hidden',
     part: 'flex flex-col overflow-hidden',
-    title: 'shrink-0 px-4 pt-3 pb-1.5 text-2xs font-semibold text-muted'
+    header: 'flex shrink-0 items-center justify-between pt-2 pr-2.5 pb-1 pl-4',
+    title: 'text-xs font-semibold text-surface',
+    find: 'size-3.5'
   }
 })
