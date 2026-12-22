@@ -6,6 +6,9 @@ import type { Editor } from '@kalka/core/editor'
 import { createFrameRequest } from '#vue/canvas/frame-request'
 import { PINCH_SCALE_EXPONENT } from '#vue/shared/input/wheel'
 
+/** What WebKit says of a pinch: how far the fingers spread since it began, and around where. */
+type Pinch = Pick<Touch, 'clientX' | 'clientY'> & { scale: number }
+
 /**
  * Zooms on WebKit pinch gestures, which WebKit reports as gesture events instead of Ctrl+wheel.
  * It listens on the canvas's container, so pinches over layers laid on the canvas, such as
@@ -15,7 +18,7 @@ import { PINCH_SCALE_EXPONENT } from '#vue/shared/input/wheel'
 export function useWebKitPinch(canvas: Ref<HTMLCanvasElement | null>, editor: Editor) {
   const container = computed(() => canvas.value?.parentElement)
   let startZoom = 1
-  let latest: Pick<GestureEvent, 'scale' | 'clientX' | 'clientY'> | null = null
+  let latest: Pinch | null = null
 
   const frames = createFrameRequest(() => {
     const box = latest && canvas.value?.getBoundingClientRect()
@@ -29,14 +32,14 @@ export function useWebKitPinch(canvas: Ref<HTMLCanvasElement | null>, editor: Ed
   })
   onScopeDispose(frames.cancel)
 
-  function listen(name: string, handle?: (gesture: GestureEvent) => void) {
+  function listen(name: string, handle?: (gesture: Pinch) => void) {
     // The DOM library types neither these events nor their names on elements.
     useEventListener(
       container,
       name as 'pointermove',
       (event: Event) => {
         event.preventDefault()
-        handle?.(event as GestureEvent)
+        handle?.(event as Event & Pinch)
       },
       { passive: false }
     )

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { getNodeOrThrow } from '#core-tests/helpers/assert'
+import { expectDefined, getNodeOrThrow } from '#core-tests/helpers/assert'
 import { component, frame, stage, words } from '#core-tests/helpers/stage'
 
 import { instanceSlotFrames, slotPropertyId } from '@kalka/scene-graph'
@@ -60,6 +60,45 @@ describe('making a slot', () => {
     expect(editor.createSlot()).toBeNull()
     const body = editor.graph.getChildren(placed().id).find(({ type }) => type === 'FRAME')
     expect(editor.convertToSlot(body?.id ?? 'the instance has no body')).toBeNull()
+  })
+
+  test('a copy of a slot frame is a plain frame, one cut and pasted back stays the slot', async () => {
+    const { editor, page, id, select, convert } = card()
+    const { graph } = editor
+    convert()
+    await settled()
+    const slotsIn = (of: string) => graph.getChildren(of).filter(slotPropertyId)
+    const slotIds = () => slotsIn(id('Card')).map((each) => each.id)
+    select('Body')
+    editor.duplicateSelected()
+    await settled()
+    expect(graph.getChildren(id('Card'))).toHaveLength(3)
+    expect(slotIds()).toEqual([id('Body')])
+    editor.undoAction()
+
+    select('Body')
+    const { snapshot } = await editor.prepareCopy()
+    editor.deleteSelected()
+    expect(slotIds()).toEqual([])
+    select('Card')
+    await editor.pasteSnapshot(expectDefined(snapshot, 'the copy'))
+    expect(slotsIn(id('Card')).map(({ name }) => name)).toEqual(['Body'])
+
+    const clone = expectDefined(graph.cloneTree(id('Card'), page), 'the clone')
+    expect(slotsIn(clone.id)).toHaveLength(1)
+  })
+
+  test('a slot frame belongs to its component: an instance keeps it', async () => {
+    const { editor, placed, convert, slots } = card()
+    convert()
+    await settled()
+    const [slot] = instanceSlotFrames(editor.graph, placed())
+    const before = [...placed().childIds]
+    editor.select([slot.id])
+    editor.removeFrameSelected()
+    editor.ungroupSelected()
+    expect(placed().childIds).toEqual(before)
+    expect(slots()).toEqual([['Body', ['Default']]])
   })
 })
 

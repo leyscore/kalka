@@ -1,12 +1,13 @@
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { addAgent } from '@/app/presence/registry'
 
-/** Test-only browser entrypoint: start an agent editing at a point on a named page. */
+/** Puts an agent at work at a point of a page. It runs in the browser: see `startAgent`. */
 export function startTestAgent(pageName: string, x: number, y: number) {
   const store = getActiveEditorStore()
-  const page = store.graph.getPages().find((candidate) => candidate.name === pageName)
-  if (!page) throw new Error(`Page not found: ${pageName}`)
+  const target = store.graph.getPages().find(({ name }) => name === pageName)
+  if (!target) throw new Error(`The document has no page named ${pageName}`)
+  const { id: pageId } = target
   const agent = addAgent(store, 'chat')
-  agent.update({ status: 'editing', cursor: { x, y, pageId: page.id } })
-  return { name: agent.name, pageId: page.id }
+  agent.update({ cursor: { x, y, pageId }, status: 'editing' })
+  return { pageId, name: agent.name }
 }

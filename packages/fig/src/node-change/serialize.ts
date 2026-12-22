@@ -15,11 +15,8 @@ import { EMPTY_EXPORT_RUNTIME, type FigNodeChangeExportRuntime } from './export/
 import { applyFontFeaturesToKiwi } from './font/features'
 import { weightToFigmaStyle } from './font/style'
 import { fillToKiwiPaint, safeColor } from './paint'
-import {
-  exportedVariableConsumptionEntries,
-  mergeVariableConsumptionMaps,
-  variableConsumptionEntries
-} from './variable/bindings'
+import { mergeVariableConsumptionMaps, variableConsumptionEntries } from './variable/bindings'
+import { exportedVariableConsumptionEntries } from './variable/export'
 import {
   buildStyleOverrideTable,
   encodeVectorNetworkBlob,
@@ -49,7 +46,6 @@ import {
   type KiwiNodeChange
 } from './export/node'
 import { exportTextData, fontVariationToKiwi } from './text/data-export'
-import { exportTextLines } from './text/lines'
 import { toKiwiWindingRule } from './vector/geometry'
 
 /**
@@ -129,7 +125,7 @@ function serializeTextProps(
     style: weightToFigmaStyle(node.fontWeight, node.italic),
     postscript: ''
   }
-  nc.textData = exportTextData(node, exportTextLines, fillToKiwiPaint)
+  nc.textData = exportTextData(node)
   if (node.fontVariations.length > 0) {
     nc.fontVariations = node.fontVariations.map(fontVariationToKiwi)
   }
