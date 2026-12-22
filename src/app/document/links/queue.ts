@@ -1,4 +1,4 @@
-import { openDesignFileBatch, openFileFromPath } from '@/app/shell/menu/files'
+import { openDocuments, openFileFromPath } from '@/app/shell/menu/files'
 import { pathName } from '@/app/shell/open-files/path'
 
 import { openDesktopLink, type DesktopLink, type DesktopLinkActions } from './desktop'
@@ -25,9 +25,10 @@ export function openQueuedFiles(
   actions: DesktopLinkActions,
   { openPath, openLink }: QueueOpeners = OPENERS
 ): Promise<void> {
-  return openDesignFileBatch(
-    files,
-    ({ path }) => pathName(path),
-    ({ deepLink, path, node }) => (deepLink ? openLink({ path, node }, actions) : openPath(path))
+  return openDocuments(
+    files.map(({ deepLink, path, node }) => ({
+      name: pathName(path),
+      open: () => (deepLink ? openLink({ path, node }, actions) : openPath(path))
+    }))
   )
 }

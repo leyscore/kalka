@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test'
 
 import { localeSetting } from '@kalka/vue'
 
-import { openDesignFileBatch } from '@/app/shell/menu/files'
+import { openDocuments } from '@/app/shell/menu/files'
 import { toast } from '@/app/shell/ui'
 
 afterEach(() => {
@@ -10,14 +10,19 @@ afterEach(() => {
   localeSetting.set(undefined)
 })
 
-describe('openDesignFileBatch', () => {
+/** Documents of these names, all opened by `openItem`. */
+function pending(names: string[], openItem: (name: string) => Promise<void>) {
+  return names.map((name) => ({ name, open: () => openItem(name) }))
+}
+
+describe('openDocuments', () => {
   test('opens selected files sequentially in selection order', async () => {
     const opened: string[] = []
     const openItem = mock(async (name: string) => {
       opened.push(name)
     })
 
-    await openDesignFileBatch(['first.fig', 'second.pen'], (name) => name, openItem)
+    await openDocuments(pending(['first.fig', 'second.pen'], openItem))
 
     expect(opened).toEqual(['first.fig', 'second.pen'])
     expect(openItem).toHaveBeenCalledTimes(2)
@@ -32,7 +37,7 @@ describe('openDesignFileBatch', () => {
     })
 
     await expect(
-      openDesignFileBatch(['first.fig', 'broken.fig', 'last.pen'], (name) => name, openItem)
+      openDocuments(pending(['first.fig', 'broken.fig', 'last.pen'], openItem))
     ).resolves.toBeUndefined()
 
     expect(opened).toEqual(['first.fig', 'broken.fig', 'last.pen'])

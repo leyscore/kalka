@@ -1,6 +1,8 @@
 import type { Color } from '@kalka/scene-graph/primitives'
 import type { BindingState } from '@kalka/vue'
 
+import type { PickerWording } from '@/components/ui/select/options'
+
 import type { BindingFieldState, BindingFieldUI } from './ui'
 
 /** A variable as the picker lists it. */
@@ -22,18 +24,15 @@ export interface NewVariableText {
 }
 
 export interface VariablePickerProps
-  extends NewVariableText, Pick<BindingFieldState, 'disabled' | 'derived'> {
+  extends NewVariableText, PickerWording, Pick<BindingFieldState, 'disabled' | 'derived'> {
   items: VariablePickerItem[]
   /** The variable the value is bound to now; it carries the check. */
   selected?: string
   state: BindingState
   /** Names the trigger and titles the open list. */
   triggerLabel: string
-  searchPlaceholder: string
-  emptyLabel: string
   /** Under the list once bound: keeps the value and drops the variable. */
   detachLabel: string
-  closeLabel?: string
   /** Under the list: creates a variable from the value. Left out, there is no such action. */
   createLabel?: string
   side?: 'left' | 'right' | 'top' | 'bottom'
