@@ -22,6 +22,7 @@
 
 ### Fixed
 
+- An instance in a slot whose content was edited keeps following its main component. It stayed as it was until the file was opened again.
 - A layer that follows a property of its component pastes into another window. Nothing was pasted.
 - What an instance puts in a slot is kept in a `.fig` file when the slot is in a component drawn inside the instance's component, and a slot can no longer be made in an instance's copy of such a component, which stopped the file from saving.
 - The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
