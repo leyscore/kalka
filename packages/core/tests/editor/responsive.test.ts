@@ -17,7 +17,11 @@ function setup() {
     height: 900,
     layoutMode: 'VERTICAL'
   })
-  const title = editor.graph.createNode('TEXT', desktop.id, { name: 'Title', text: 'Hi', fontSize: 76 })
+  const title = editor.graph.createNode('TEXT', desktop.id, {
+    name: 'Title',
+    text: 'Hi',
+    fontSize: 76
+  })
   const tablet = createBreakpoint(editor.graph, desktop.id, 810, 'Tablet')
   const phone = createBreakpoint(editor.graph, desktop.id, 390, 'Phone')
   if (!tablet || !phone) throw new Error('No breakpoints')

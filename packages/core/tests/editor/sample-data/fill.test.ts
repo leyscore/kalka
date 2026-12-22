@@ -14,8 +14,16 @@ function reviews() {
   const list = graph.createNode('FRAME', screen.id, { name: 'Reviews' })
   const cards = [0, 1, 2].map((index) => {
     const card = graph.createNode('FRAME', list.id, { name: `Card ${index}` })
-    const author = graph.createNode('TEXT', card.id, { name: 'Author', text: 'John Doe', fontSize: 14 })
-    const rating = graph.createNode('TEXT', card.id, { name: 'Rating', text: '4.5/5', fontSize: 14 })
+    const author = graph.createNode('TEXT', card.id, {
+      name: 'Author',
+      text: 'John Doe',
+      fontSize: 14
+    })
+    const rating = graph.createNode('TEXT', card.id, {
+      name: 'Rating',
+      text: '4.5/5',
+      fontSize: 14
+    })
     const date = graph.createNode('TEXT', card.id, { text: 'Mar 3, 2026', fontSize: 12 })
     const body = graph.createNode('TEXT', card.id, {
       text: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit sed do eiusmod.',
@@ -97,9 +105,16 @@ describe('filling with examples', () => {
     })
     const plan = planSampleFill(graph, [list.id], { seed: 1, locale: 'en', now: NOW })
     for (const status of items)
-      expect(['Actif', 'En attente', 'Payé', 'Expédié', 'En revue', 'Brouillon', 'Terminé', 'En retard']).toContain(
-        plan.texts.get(status.id) ?? ''
-      )
+      expect([
+        'Actif',
+        'En attente',
+        'Payé',
+        'Expédié',
+        'En revue',
+        'Brouillon',
+        'Terminé',
+        'En retard'
+      ]).toContain(plan.texts.get(status.id) ?? '')
   })
 
   test('hard cases put very long and very short text, zero and 999+', () => {

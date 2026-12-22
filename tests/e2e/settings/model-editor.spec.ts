@@ -1,72 +1,77 @@
-import { expect, test } from '@playwright/test'
+import { boxOf } from '#tests/helpers/editor/session'
+import { expect, test } from '#tests/helpers/editor/settings'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+test('writing a model takes the page over, in place, and is not lost to Escape', async ({
+  page,
+  settings
+}) => {
+  const form = page.getByTestId('settings-model-editor')
+  const back = page.getByTestId('app-settings-back')
+  await settings.open('Models')
+  await settings.window.evaluate((window) =>
+    Promise.all(window.getAnimations().map(({ finished }) => finished))
+  )
+  const place = await boxOf(settings.window)
 
-test('model editing keeps the Settings shell stable and isolates the form', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-ai').click()
-  const dialog = page.getByTestId('app-settings')
-  await expect(dialog).toBeVisible()
-  await dialog.evaluate(async (element) => {
-    await Promise.all(element.getAnimations().map((animation) => animation.finished))
-  })
-  const before = await dialog.boundingBox()
   await page.getByTestId('settings-add-model').click()
-  const editor = page.getByTestId('settings-model-editor')
-  await expect(editor).toBeVisible()
-  await expect(dialog.getByText('Chat', { exact: true })).not.toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0)
-  await expect(page.getByTestId('app-settings-back')).toHaveCount(0)
-  expect(await dialog.boundingBox()).toEqual(before)
+  await expect(form).toBeVisible()
+  await expect(settings.window.getByText('Chat', { exact: true })).toBeHidden()
+  await expect(settings.button('Back')).toHaveCount(0)
+  await expect(back).toHaveCount(0)
+  expect(await boxOf(settings.window)).toEqual(place)
 
-  // Accidental dismissal must not throw away an in-progress profile.
-  await editor.getByRole('textbox', { name: 'Name', exact: true }).fill('Draft profile')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('alertdialog')).toBeVisible()
-  await page.getByRole('button', { name: 'Keep editing', exact: true }).click()
-  await expect(editor).toBeVisible()
-  await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await expect(editor).toHaveCount(0)
-  await expect(page.getByTestId('app-settings-back')).toBeVisible()
-  expect(await dialog.boundingBox()).toEqual(before)
+  await settings.field('Name').fill('Draft profile')
+  await settings.editor.press('Escape')
+  await settings.question.getByRole('button', { name: 'Keep editing', exact: true }).click()
+  await expect(settings.field('Name')).toHaveValue('Draft profile')
+
+  await settings.button('Cancel').click()
+  await expect(form).toHaveCount(0)
+  await expect(back).toBeVisible()
+  expect(await boxOf(settings.window)).toEqual(place)
 })
 
 for (const reducedMotion of ['reduce', 'no-preference'] as const) {
-  test(`model editing restores focus across repeated transitions with ${reducedMotion} motion`, async ({
-    page
+  test(`the keyboard goes into the model form and back, with ${reducedMotion} motion`, async ({
+    page,
+    settings
   }) => {
+    const add = page.getByTestId('settings-add-model')
     await page.emulateMedia({ reducedMotion })
     await page.setViewportSize({ width: 900, height: 700 })
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
-    await page.getByTestId('app-settings-trigger').click()
-    await page.getByTestId('settings-section-ai').click()
-    const dialog = page.getByTestId('app-settings')
-    if (reducedMotion === 'reduce') await expect(dialog).toHaveCSS('animation-name', 'none')
-    const add = page.getByTestId('settings-add-model')
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await add.click()
-      const editor = page.getByTestId('settings-model-editor')
-      await expect(editor.locator('input').first()).toBeFocused()
-      await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
-      await expect(add).toBeFocused()
-      await expect(dialog.getByRole('tabpanel')).toHaveCount(1)
+    await settings.open('Models')
+    if (reducedMotion === 'reduce') {
+      await expect(settings.window).toHaveCSS('animation-name', 'none')
     }
-    await page.getByTestId('app-settings-back').click()
-    await expect(dialog).not.toBeVisible()
+
+    for (const round of [1, 2, 3]) {
+      await test.step(`round ${round}`, async () => {
+        await add.click()
+        await expect(
+          page.getByTestId('settings-model-editor').locator('input').first()
+        ).toBeFocused()
+        await settings.button('Cancel').click()
+        await expect(add).toBeFocused()
+        await expect(settings.window.getByRole('tabpanel')).toHaveCount(1)
+      })
+    }
+    await settings.leave()
   })
 }
 
-test('page rows keep the same compact height while renaming', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+test('a page of the document keeps its row height while it is renamed', async ({
+  page,
+  settings
+}) => {
   const row = page.getByTestId('pages-row').first()
+  const name = page.getByTestId('pages-item-input')
   await expect(row).toHaveCSS('height', '28px')
+
   await row.getByRole('button').dblclick()
-  await expect(page.getByTestId('pages-item-input')).toBeVisible()
+  await expect(name).toBeVisible()
   await expect(row).toHaveCSS('height', '28px')
-  await page.getByTestId('pages-item-input').press('Escape')
+
+  await settings.editor.press('Escape')
+  await expect(name).toHaveCount(0)
   await expect(row).toHaveCSS('height', '28px')
 })
