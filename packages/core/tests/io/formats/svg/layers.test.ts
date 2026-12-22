@@ -215,6 +215,24 @@ describe('gradient fills', () => {
     expect(paint('GRADIENT_LINEAR', down)).toContain('gradientTransform="matrix(0 1 -1 0 1 0)"')
   })
 
+  test('its opacity and that of its stops are each counted once', () => {
+    const gradientStops = [
+      { color: { ...RED, a: 0.5 }, position: 0 },
+      { color: BLUE, position: 1 }
+    ]
+    const fill = {
+      ...solid(RED),
+      type: 'GRADIENT_LINEAR' as const,
+      opacity: 0.4,
+      gradientStops,
+      gradientTransform: across
+    }
+    const drawing = drawn('RECTANGLE', { ...BOX, fills: [fill] }).join('')
+    expect(drawing).toContain('stop-color="#FF0000" stop-opacity="0.2"')
+    expect(drawing).toContain('stop-color="#0000FF" stop-opacity="0.4"')
+    expect(drawing).not.toContain('fill-opacity')
+  })
+
   test('a radial one is a gradient of its own kind', () => {
     const drawing = paint('GRADIENT_RADIAL', across)
     const id = /<radialGradient id="([^"]+)"/.exec(drawing)?.[1]
@@ -234,8 +252,64 @@ describe('effects', () => {
   test('a drop shadow is moved by its offset and blurred by half its radius', () => {
     const offset = { x: 3, y: 4 }
     const shadow = filter({ offset, radius: 8, color: { ...INK, a: 0.25 } }, 'DROP_SHADOW')
-    expect(shadow).toMatch(/<feDropShadow dx="3" dy="4" stdDeviation="4"/)
-    expect(shadow).toContain('flood-opacity="0.25"')
+    expect(shadow).toMatch(/<feOffset [^>]*dx="3" dy="4"/)
+    expect(shadow).toMatch(/<feGaussianBlur [^>]*stdDeviation="4"/)
+    expect(shadow).toContain('<feFlood flood-color="#000000" flood-opacity="0.25"')
+  })
+
+  test('a spread grows a drop shadow and narrows the opening of an inner one', () => {
+    expect(filter({ spread: 6 }, 'DROP_SHADOW')).toContain('operator="dilate" radius="6"')
+    expect(filter({ spread: 6 }, 'INNER_SHADOW')).toContain('operator="erode" radius="6"')
+    expect(filter({ spread: -6 }, 'DROP_SHADOW')).toContain('operator="erode" radius="6"')
+  })
+
+  test('several shadows are cast by the layer alone, the first on top', () => {
+    const shadows = [1, 2].map((x) => effect('DROP_SHADOW', { offset: { x, y: 0 } }))
+    const drawing = drawn('RECTANGLE', { ...RED_BOX, effects: shadows }).join('')
+    expect(drawing).toContain('<feOffset in="outline" dx="1"')
+    expect(drawing).toContain('<feOffset in="outline" dx="2"')
+    const order = [...drawing.matchAll(/<feMergeNode in="([^"]+)"/g)].map(([, step]) => step)
+    expect(order).toEqual(['shadow1', 'shadow0', 'SourceGraphic'])
+  })
+
+  test('a drop shadow does not show through a translucent box', () => {
+    const effects = [effect('DROP_SHADOW', { radius: 8 })]
+    const seen = (opacity: number) =>
+      drawn('RECTANGLE', { ...BOX, effects, fills: [{ ...solid(RED), opacity }] }).join('')
+    expect(seen(0.5)).toContain('in2="outline" operator="out"')
+    expect(seen(1)).not.toContain('operator="out"')
+  })
+
+  test('the room of a filter holds all its shadow, around a flat line too', () => {
+    const effects = [effect('DROP_SHADOW', { offset: { x: 0, y: 10 }, radius: 20, spread: 5 })]
+    for (const height of [50, 0]) {
+      const drawing = drawn('RECTANGLE', { ...RED_BOX, height, effects }).join('')
+      const room = /<filter [^>]*x="(\S+)" y="(\S+)" width="(\S+)" height="(\S+)"/.exec(drawing)
+      const [x, y, wide, high] = (room ?? []).slice(1).map(Number)
+      // Three standard deviations of 10 and the spread on each side, and the offset below.
+      expect(x).toBeLessThanOrEqual(-35)
+      expect(y).toBeLessThanOrEqual(-25)
+      expect(x + wide).toBeGreaterThanOrEqual(135)
+      expect(y + high).toBeGreaterThanOrEqual(height + 45)
+    }
+  })
+
+  test('a progressive blur goes from one strength to the other along its ramp', () => {
+    const blur = filter(
+      {
+        radius: 20,
+        blurType: 'PROGRESSIVE',
+        startRadius: 4,
+        startOffset: { x: 0, y: 0.5 },
+        endOffset: { x: 1, y: 0.5 }
+      },
+      'LAYER_BLUR'
+    )
+    expect(blur).toMatch(/stdDeviation="2" [^>]*\/><feGaussianBlur [^>]*stdDeviation="10"/)
+    const ramp = decodeURIComponent(
+      /<feImage href="data:image\/svg\+xml,([^"]+)"/.exec(blur)?.[1] ?? ''
+    )
+    expect(ramp).toContain('x1="0" y1="25" x2="100" y2="25"')
   })
 
   test('a layer blur blurs by half its radius', () => {
