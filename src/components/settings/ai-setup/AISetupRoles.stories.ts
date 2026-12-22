@@ -20,7 +20,7 @@ const meta = {
     components: { AISetupRoles },
     setup: () => {
       const plan = planOnboarding(
-        { access: ['openrouter'], goals: ['design', 'vision'], spending: 'existing' },
+        { access: ['openrouter'], goals: ['design', 'vision'] },
         { agentsAvailable: false }
       )
       return { args, plan, options: (role: AIModelRole) => roleOptions(role, plan, []) }

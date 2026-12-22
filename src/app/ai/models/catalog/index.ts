@@ -2,9 +2,11 @@ import type { AIProviderID, ModelOption } from '@kalka/core/constants'
 
 import { modelsDevCatalog, type ModelsDevModel } from '@/app/ai/models/catalog/source'
 import { providerDefinition } from '@/app/ai/models/provider'
-import { outputTokensInRange } from '@/app/ai/models/saved'
+import { outputTokensInRange } from '@/app/ai/models/shape'
 
 export { resetModelsDevCatalogForTests } from '@/app/ai/models/catalog/source'
+
+type Fetcher = typeof fetch | undefined
 
 /** The name models.dev knows each provider by; the others have no list of models there. */
 const CATALOG_NAMES: Partial<Record<AIProviderID, string>> = {
@@ -55,14 +57,20 @@ function recommend(curated: ModelOption, listed: ModelOption | undefined): Model
   }
 }
 
+/** What models.dev lists for a provider; nothing for one it does not have, or while offline. */
+async function vendorEntries(providerID: AIProviderID, fetcher: Fetcher) {
+  const vendor = CATALOG_NAMES[providerID] ?? ''
+  const catalog = vendor ? await modelsDevCatalog(fetcher) : null
+  return { vendor, entries: catalog?.[vendor]?.models }
+}
+
 /** A provider's models: those Kalka recommends, then what the catalog lists, newest first. */
 export async function listCatalogModels(
   providerID: AIProviderID,
-  fetcher?: typeof fetch
+  fetcher?: Fetcher
 ): Promise<ModelOption[]> {
   const curated = providerDefinition(providerID)?.models ?? []
-  const name = CATALOG_NAMES[providerID]
-  const entries = name && (await modelsDevCatalog(fetcher))?.[name]?.models
+  const { entries } = await vendorEntries(providerID, fetcher)
   if (!entries) return curated
 
   const listed = new Map<string, ModelOption>()
@@ -91,13 +99,12 @@ function* listedNames(provider: string, modelID: string): Generator<string> {
 export async function resolveModelsDevModel(
   providerID: AIProviderID,
   modelID: string,
-  fetcher?: typeof fetch
+  fetcher?: Fetcher
 ): Promise<ModelOption | null> {
-  const provider = CATALOG_NAMES[providerID]
-  if (!provider || !modelID) return null
-  const entries = (await modelsDevCatalog(fetcher))?.[provider]?.models
+  if (!modelID) return null
+  const { vendor, entries } = await vendorEntries(providerID, fetcher)
   if (!entries) return null
-  for (const name of listedNames(provider, modelID)) {
+  for (const name of listedNames(vendor, modelID)) {
     if (Object.hasOwn(entries, name)) return modelOption(modelID, entries[name])
   }
   return null

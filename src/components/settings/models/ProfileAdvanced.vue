@@ -4,13 +4,9 @@ import { computed } from 'vue'
 
 import { useAIMessages, useCommonMessages } from '@kalka/vue'
 
-import { thinkingLevelOptions } from '@/app/ai/models/thinking'
-import {
-  HARNESS_PERMISSION_MODES,
-  type AIModelCapability,
-  type HarnessPermissionMode,
-  type ThinkingLevel
-} from '@/app/ai/models/types'
+import { HARNESS_PERMISSION_MODES, THINKING_LEVELS } from '@/app/ai/models/shape'
+import { thinkingLevelNames } from '@/app/ai/models/thinking'
+import type { AIModelCapability, HarnessPermissionMode, ThinkingLevel } from '@/app/ai/models/types'
 import SettingsField from '@/components/settings/form/SettingsField.vue'
 import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
@@ -40,7 +36,10 @@ const abilities = computed(() => [
   { id: 'tools' as const, label: ai.value.modelCapabilityTools },
   { id: 'vision' as const, label: ai.value.modelCapabilityVision }
 ])
-const levels = computed(() => thinkingLevelOptions(ai.value))
+const levels = computed(() => {
+  const names = thinkingLevelNames(ai.value)
+  return THINKING_LEVELS.map((value) => ({ value, label: names[value] }))
+})
 const permissions = computed(() => {
   const labels = {
     'allow-reads': ai.value.harnessPermissionReads,

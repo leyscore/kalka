@@ -3,93 +3,96 @@ import { uniqBy } from 'es-toolkit/array'
 import { AI_PROVIDERS, type AIProviderID, type ModelOption } from '@kalka/core/constants'
 
 import { modelProviderName } from '@/app/ai/models/provider-name'
-import type { AIModelCapability, AIModelProfileId, AIModelRole } from '@/app/ai/models/types'
+import type { AIModelProfile, AIModelRole, OptionalAIModelRole } from '@/app/ai/models/types'
 
 /** What setup asks for. The two other roles are worked out from it, and changed in Settings. */
 export const ONBOARDING_GOALS = ['design', 'vision'] as const
 
-/** Agents installed on this computer: each brings its own subscription and picks its model. */
-export const ONBOARDING_AGENTS = [
-  'acp:claude-code',
-  'acp:codex',
-  'acp:gemini-cli',
-  'harness:pi'
-] as const
-/** Accounts with an API key, the first one a person has being the one used. */
-export const ONBOARDING_API_PROVIDERS = ['anthropic', 'openai', 'google', 'openrouter'] as const
-/** Accounts fewer people have, kept folded away. */
-export const ONBOARDING_MORE_API_PROVIDERS = ['deepseek', 'zai', 'minimax'] as const
-/** Any server with an OpenAI-style API: on this computer, or a company's own. */
+/**
+ * Every way in to a model, best first: what is paid for already, then what is billed by use.
+ * An `agent` is installed on this computer and brings its own subscription and model; an
+ * `account` has an API key, a `rarer` one being kept folded away; a `server` is any with an
+ * OpenAI-style API, on this computer or a company's own.
+ */
+const WAYS = {
+  'acp:claude-code': 'agent',
+  'acp:codex': 'agent',
+  'acp:gemini-cli': 'agent',
+  'harness:pi': 'agent',
+  anthropic: 'account',
+  openai: 'account',
+  google: 'account',
+  openrouter: 'account',
+  deepseek: 'rarer',
+  zai: 'rarer',
+  minimax: 'rarer',
+  'openai-compatible': 'server'
+} as const satisfies Partial<Record<AIProviderID, 'agent' | 'account' | 'rarer' | 'server'>>
+
+export type OnboardingAccess = keyof typeof WAYS
+export type OnboardingGoal = (typeof ONBOARDING_GOALS)[number]
+
+export function isOnboardingAccess(providerID: string): providerID is OnboardingAccess {
+  return Object.hasOwn(WAYS, providerID)
+}
+
+const FOR_DESIGN = Object.keys(WAYS).filter(isOnboardingAccess)
+const waysOfKind = (kind: (typeof WAYS)[OnboardingAccess]) =>
+  FOR_DESIGN.filter((way) => WAYS[way] === kind)
+
+export const ONBOARDING_AGENTS = waysOfKind('agent')
+export const ONBOARDING_API_PROVIDERS = waysOfKind('account')
+export const ONBOARDING_MORE_API_PROVIDERS = waysOfKind('rarer')
 export const ONBOARDING_SERVER_PROVIDER = 'openai-compatible'
 /** Where to send someone with no account yet: one place to pay for every vendor's models. */
 export const ONBOARDING_METERED_PROVIDER = 'openrouter'
 
-const ACCOUNTS = [...ONBOARDING_API_PROVIDERS, ...ONBOARDING_MORE_API_PROVIDERS]
-/** Every way in to a model, best first: what is paid for already, then what is billed by use. */
-const FOR_DESIGN = [...ONBOARDING_AGENTS, ...ACCOUNTS, ONBOARDING_SERVER_PROVIDER] as const
 /** Agents only design. A server that sees images costs nothing more, so it goes first. */
-const FOR_VISION = [ONBOARDING_SERVER_PROVIDER, ...ACCOUNTS] as const
-
-export type OnboardingGoal = (typeof ONBOARDING_GOALS)[number]
-export type OnboardingAccess = (typeof FOR_DESIGN)[number]
-export type OnboardingSpending = 'existing' | 'metered'
+const FOR_VISION = [
+  ONBOARDING_SERVER_PROVIDER,
+  ...ONBOARDING_API_PROVIDERS,
+  ...ONBOARDING_MORE_API_PROVIDERS
+] as const
 
 export interface OnboardingAnswers {
   goals: OnboardingGoal[]
+  /** What the person already has. */
   access: OnboardingAccess[]
-  /** With `metered`, OpenRouter fills in for what the chosen access cannot do. */
-  spending: OnboardingSpending
+  /** OpenRouter fills in, paid by use, for what that access cannot do. */
+  payByUse?: boolean
   /** Nobody can tell from outside whether a server's model sees images, so setup asks. */
   serverVision?: boolean
 }
 
-export interface PlannedModel {
+/**
+ * A model a role could run on. Its ID is empty for an agent or a server, which say themselves what
+ * runs; `profileId` is present on one the settings already hold.
+ */
+export type PlannedModel = Pick<AIModelProfile, 'name' | 'modelID' | 'capabilities'> & {
   providerID: AIProviderID
-  /** Its ID in the catalog. Empty for an agent or a server, which say themselves what runs. */
-  modelID: string
-  name: string
-  capabilities: AIModelCapability[]
-  /** Present on a model the settings already hold. */
-  profileId?: AIModelProfileId
+  profileId?: AIModelProfile['id']
 }
 
 /** What a role runs on: a model of its own, the design model, or nothing at all. */
 export type PlannedRole = PlannedModel | 'design' | null
 
-interface PlannedRoles {
-  /** With `null`, the design model set today stays. */
-  design: PlannedModel | null
-  vision: PlannedRole
-  review: PlannedRole
-  fast: PlannedRole
-}
+/** What each role runs on. Without a design model, the one set today stays. */
+export type PlannedRoles = { design: PlannedModel | null } & Record<
+  OptionalAIModelRole,
+  PlannedRole
+>
 
-export interface OnboardingPlan extends PlannedRoles {
+export type OnboardingPlan = PlannedRoles & {
   /** What has to be connected first, in the order the roles need it. */
   connections: OnboardingAccess[]
 }
 
-export interface CurrentOnboardingModels extends PlannedRoles {
-  /** A fresh install has empty roles too, but nobody chose them. */
-  configured: boolean
-}
-
-export interface PlanOptions {
+/** Where setup starts from. */
+export interface OnboardingSituation {
   /** Only the desktop app can start an agent. */
   agentsAvailable: boolean
-  current?: CurrentOnboardingModels
-}
-
-export const NOTHING_CONFIGURED: Readonly<CurrentOnboardingModels> = {
-  configured: false,
-  design: null,
-  vision: null,
-  review: null,
-  fast: null
-}
-
-export function isOnboardingAccess(providerID: string): providerID is OnboardingAccess {
-  return FOR_DESIGN.some((access) => access === providerID)
+  /** The models set today; none on a fresh install, whose empty roles nobody chose. */
+  current?: PlannedRoles | null
 }
 
 export function isOnboardingAgent(providerID: string): boolean {
@@ -154,8 +157,10 @@ export function canFollowDesign(role: AIModelRole, design: PlannedModel | null):
  * then OpenRouter if they agreed to pay for it. A role setup did not ask about changes only when
  * it has to.
  */
-export function planOnboarding(answers: OnboardingAnswers, options: PlanOptions): OnboardingPlan {
-  const { agentsAvailable, current = NOTHING_CONFIGURED } = options
+export function planOnboarding(
+  answers: OnboardingAnswers,
+  { agentsAvailable, current }: OnboardingSituation
+): OnboardingPlan {
   const usable = new Set<string>(
     answers.access.filter((access) => agentsAvailable || !isOnboardingAgent(access))
   )
@@ -168,19 +173,21 @@ export function planOnboarding(answers: OnboardingAnswers, options: PlanOptions)
 
   function obtain(ways: readonly OnboardingAccess[], suits: (model: PlannedModel) => boolean) {
     const open = ways.filter((way) => usable.has(way))
-    if (answers.spending === 'metered') open.push(ONBOARDING_METERED_PROVIDER)
+    if (answers.payByUse) open.push(ONBOARDING_METERED_PROVIDER)
     return open.map((way) => startingModel(way, answers.serverVision)).find(suits) ?? null
   }
 
   function planDesign(): PlannedModel | null {
-    if (!answers.goals.includes('design') || stays(current.design)) return current.design
+    const today = current?.design ?? null
+    if (!answers.goals.includes('design') || stays(today)) return today
     return obtain(FOR_DESIGN, () => true)
   }
   const design = planDesign()
 
   function planVision(): PlannedRole {
-    const today = ownModel(current.vision)
-    if (!answers.goals.includes('vision')) return current.vision
+    const set = current?.vision ?? null
+    const today = ownModel(set)
+    if (!answers.goals.includes('vision')) return set
     if (stays(today)) return today
     if (canFollowDesign('vision', design)) return 'design'
     // Rather than nothing, the model set today, even without the access it came from.
@@ -193,8 +200,8 @@ export function planOnboarding(answers: OnboardingAnswers, options: PlanOptions)
 
   /** Setup does not ask about this role: what it is set to stands, `null` too, if it still works. */
   function unasked(role: 'review' | 'fast', proposal: PlannedRole): PlannedRole {
+    if (!current) return proposal
     const today = current[role]
-    if (!current.configured) return proposal
     const works = today === 'design' ? follows : !today || !runsOnAgent(today)
     return works ? today : proposal
   }
@@ -219,8 +226,11 @@ export function planConnections(roles: PlannedRoles): OnboardingAccess[] {
 }
 
 /** The goals the chosen access leaves without a model, before OpenRouter fills in. */
-export function uncoveredGoals(answers: OnboardingAnswers, options: PlanOptions): OnboardingGoal[] {
-  const plan = planOnboarding({ ...answers, spending: 'existing' }, options)
+export function uncoveredGoals(
+  answers: OnboardingAnswers,
+  situation: OnboardingSituation
+): OnboardingGoal[] {
+  const plan = planOnboarding({ ...answers, payByUse: false }, situation)
   return answers.goals.filter((goal) => !plan[goal])
 }
 
@@ -238,7 +248,7 @@ export function roleChoiceKey(choice: PlannedRole): string {
 export function roleOptions(
   role: AIModelRole,
   plan: OnboardingPlan,
-  configured: PlannedModel[]
+  configured: PlannedModel[] = []
 ): PlannedRole[] {
   const catalog = plan.connections.flatMap((providerID) =>
     (catalogOf(providerID)?.models ?? [])

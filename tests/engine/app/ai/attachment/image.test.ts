@@ -66,7 +66,6 @@ describe('image attachment analysis', () => {
           kind: 'direct',
           model: {} as LanguageModel,
           role: {
-            requestedRole: 'vision',
             profile: { maxOutputTokens: 8000, thinkingLevel: 'low' },
             connection: { providerID: 'openrouter' }
           }

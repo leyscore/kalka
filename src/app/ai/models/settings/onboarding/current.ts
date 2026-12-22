@@ -1,11 +1,11 @@
 import type { AIModelSettings } from '@/app/ai/models/types'
 
 import { isUnconfiguredModelSettings } from './apply'
-import { NOTHING_CONFIGURED, type CurrentOnboardingModels, type PlannedModel } from './plan'
+import type { PlannedModel, PlannedRoles } from './plan'
 
-/** The models set today, by role, so that setup builds on them instead of starting over. */
-export function currentOnboardingModels(settings: AIModelSettings): CurrentOnboardingModels {
-  if (isUnconfiguredModelSettings(settings)) return NOTHING_CONFIGURED
+/** The models set today, by role, for setup to build on; null when nobody set any. */
+export function currentOnboardingModels(settings: AIModelSettings): PlannedRoles | null {
+  if (isUnconfiguredModelSettings(settings)) return null
 
   function modelOf(id: string | null): PlannedModel | null {
     const profile = settings.models.find((model) => model.id === id)
@@ -25,7 +25,6 @@ export function currentOnboardingModels(settings: AIModelSettings): CurrentOnboa
   const roleOf = (role: keyof typeof others) =>
     others[role] === 'design' ? 'design' : modelOf(others[role])
   return {
-    configured: true,
     design: modelOf(design),
     vision: roleOf('vision'),
     review: roleOf('review'),

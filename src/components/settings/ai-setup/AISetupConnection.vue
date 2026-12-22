@@ -7,7 +7,7 @@ import { useAIMessages, useCredentialMessages } from '@kalka/vue'
 import type { AgentSetupState, PiSetupState } from '@/app/ai/agents/setup'
 import { modelProviderName } from '@/app/ai/models/provider-name'
 import {
-  serverPresetFor,
+  localServerAt,
   type OnboardingConnectionPatch,
   type OnboardingConnectionState
 } from '@/app/ai/models/settings/onboarding/connections'
@@ -72,10 +72,7 @@ const isServer = computed(() => providerID === ONBOARDING_SERVER_PROVIDER)
 const agent = computed(() => ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID))
 const provider = computed(() => AI_PROVIDERS.find(({ id }) => id === providerID))
 /** A well-known server shows its own logo. */
-const logo = computed(() => {
-  const server = serverPresetFor(state.customBaseURL)
-  return server === 'custom' ? providerID : server
-})
+const logo = computed(() => localServerAt(state.customBaseURL)?.value ?? providerID)
 
 const keyWords = computed(() => {
   if (hasSavedKey) {

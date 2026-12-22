@@ -4,10 +4,10 @@ export { needsServerAddress } from '@/app/ai/models/provider'
 export * from '@/app/ai/models/runtime'
 export { parseAIModelSettings } from '@/app/ai/models/saved'
 export * from '@/app/ai/models/store'
+export { AI_MODEL_ROLES } from '@/app/ai/models/types'
 export type * from '@/app/ai/models/types'
 export {
   AI_MODEL_CAPABILITIES,
-  AI_MODEL_ROLES,
   HARNESS_PERMISSION_MODES,
   THINKING_LEVELS
-} from '@/app/ai/models/types'
+} from '@/app/ai/models/shape'

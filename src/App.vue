@@ -8,7 +8,7 @@ import { useRouter } from 'vue-router'
 
 import { provideEditor, useI18n } from '@kalka/vue'
 
-import { aiSetupDialogOpen } from '@/app/ai/models/settings/onboarding/dialog'
+import { aiSetupDialog } from '@/app/ai/models/settings/onboarding/dialog'
 import { answerClosePrompt, closePrompt } from '@/app/document/close/prompt'
 import { useDocumentCloseProtection } from '@/app/document/close/use'
 import { useFollowingEditorStore } from '@/app/editor/active-store'
@@ -59,7 +59,7 @@ const PreviewWindow = defineAsyncComponent(() => import('@/components/prototype/
 
 const used = reactive({
   settings: latch(() => settingsOpen.value),
-  aiSetup: latch(() => aiSetupDialogOpen.value),
+  aiSetup: latch(() => aiSetupDialog.open),
   publish: latch(() => publishLibraryDialogOpen.value),
   libraryReview: latch(() => libraryReviewRequest.value !== null),
   welcome: latch(() => welcomeOpen.value)

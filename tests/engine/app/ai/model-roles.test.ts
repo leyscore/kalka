@@ -86,12 +86,10 @@ afterEach(() => {
 describe('AI model profiles and role assignments', () => {
   test('resolves inherited and independent assignments', () => {
     expect(resolveAIModelRole('review')).toMatchObject({
-      requestedRole: 'review',
       profile: { id: 'model-design' },
       connection: { id: 'connection-anthropic' }
     })
     expect(resolveAIModelRole('fast')).toMatchObject({
-      requestedRole: 'fast',
       profile: { id: 'model-fast' },
       connection: { id: 'connection-google' }
     })

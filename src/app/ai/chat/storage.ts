@@ -9,12 +9,8 @@ import {
 } from '@kalka/core/constants'
 
 import {
-  designCustomAPIType,
-  designCustomBaseURL,
-  designCustomModelID,
-  designMaxOutputTokens,
   designModelConnection,
-  designModelID,
+  designModelProfile,
   designProviderID,
   modelConnectionCredentialRef,
   modelCredentialRevision,
@@ -51,7 +47,8 @@ export const isConfigured = computed(() => {
   if (providerID === KALKA_AI_PROVIDER_ID) return kalkaCloudAI.value !== null
   const status = apiKeyStatus.value
   const keyReady = status === 'configured' || (status === 'missing' && isAPIKeyOptional(providerID))
-  return keyReady && !needsServerAddress({ providerID, customBaseURL: designCustomBaseURL.value })
+  const connection = designModelConnection.value
+  return keyReady && !(connection && needsServerAddress(connection))
 })
 
 function designCredential(): CredentialRef | null {
@@ -90,15 +87,11 @@ export function registerAIChatEffects(markTransportDirty: () => void) {
   // A key saved in Settings, or moved between this session and the computer's store.
   const credentials = [connectionId, credentialPersistenceRevision, modelCredentialRevision]
   watch(credentials, () => void refreshAIProviderStatus())
-  watch(
-    [
-      ...credentials,
-      designModelID,
-      designCustomModelID,
-      designCustomAPIType,
-      designCustomBaseURL,
-      designMaxOutputTokens
-    ],
-    () => markTransportDirty()
+  const model = (['modelID', 'customModelID', 'maxOutputTokens'] as const).map(
+    (field) => () => designModelProfile.value?.[field]
   )
+  const server = (['customBaseURL', 'customAPIType'] as const).map(
+    (field) => () => designModelConnection.value?.[field]
+  )
+  watch([...credentials, ...model, ...server], () => markTransportDirty())
 }

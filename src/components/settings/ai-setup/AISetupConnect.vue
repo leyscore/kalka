@@ -18,7 +18,7 @@ const ai = useAIMessages()
 const gap = computed(() => {
   if (!gaps.value.length) return null
   const say = ai.value
-  const covered = answers.spending === 'metered'
+  const covered = answers.payByUse === true
   if (covered) {
     return { covered, heading: say.aiSetupGapCoveredByOpenRouter, tone: 'info' as const }
   }
@@ -40,10 +40,10 @@ const gap = computed(() => {
     :description="gap.description"
   >
     <template #actions>
-      <AppButton v-if="gap.covered" size="xs" @click="answers.spending = 'existing'">
+      <AppButton v-if="gap.covered" size="xs" @click="answers.payByUse = false">
         {{ ai.aiSetupGapRemoveOpenRouter }}
       </AppButton>
-      <AppButton v-else variant="outline" size="xs" @click="answers.spending = 'metered'">
+      <AppButton v-else variant="outline" size="xs" @click="answers.payByUse = true">
         {{ ai.aiSetupGapAddOpenRouter }}
       </AppButton>
     </template>

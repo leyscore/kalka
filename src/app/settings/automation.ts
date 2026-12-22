@@ -13,7 +13,8 @@ import {
   isACPModelProfile,
   setModelRoleAssignment
 } from '@/app/ai/models'
-import { THINKING_LEVELS, type AIModelProfile } from '@/app/ai/models/types'
+import { THINKING_LEVELS } from '@/app/ai/models/shape'
+import type { AIModelProfile } from '@/app/ai/models/types'
 import { APP_THEMES, getAppTheme, setAppTheme } from '@/app/shell/theme'
 
 import { applySnappingPreferences, setDesignIssuesOnCanvas } from './preferences/apply'

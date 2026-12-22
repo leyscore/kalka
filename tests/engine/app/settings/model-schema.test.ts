@@ -15,8 +15,7 @@ const messages = {
 const context: ModelProfileValidationContext = {
   customModel: false,
   providerKind: 'api',
-  supportsCustomBaseURL: false,
-  optionalAPIKey: false,
+  provider: {},
   design: true,
   intent: 'save'
 }
@@ -66,5 +65,5 @@ test('Pi may leave the model empty to use the default model set in Pi', () => {
 
 test('a test needs a key only when the provider requires one', () => {
   expect(errors({ intent: 'test' })).toEqual({ credential: ['Required'] })
-  expect(errors({ intent: 'test', optionalAPIKey: true })).toEqual({})
+  expect(errors({ intent: 'test', provider: { optionalAPIKey: true } })).toEqual({})
 })
