@@ -2,16 +2,19 @@
 import { computed } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
-import { useAIMessages } from '@kalka/vue'
+import { useAIMessages, useSelectionState, useVersionsMessages } from '@kalka/vue'
 
 import type { ReferencedNode } from '@/app/ai/chat/context'
+import { versionCount } from '@/app/ai/versions/requests'
 import ChatNodePreview from '@/components/chat/ChatNodePreview.vue'
-import ChatVersionsSelect from '@/components/chat/ChatVersionsSelect.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { slotClasses } from '@/components/ui/styles'
 import { chatComposerTheme } from '@/theme/chat/composer'
 
-/** What the message is about: the page, or the layers pointed at on the canvas. */
+/**
+ * What the message carries, as chips that come off with a click: the layers it is about, and the
+ * versions asked for. A selection it is not about yet waits as an outlined chip, one click from it.
+ */
 const {
   busy = false,
   canPoint = false,
@@ -33,51 +36,63 @@ const {
 const emit = defineEmits<{ point: []; remove: [layer: ReferencedNode] }>()
 
 const t = useAIMessages()
+const versionTexts = useVersionsMessages()
 const classes = slotClasses(chatComposerTheme())
-const page = computed(() => editor.graph.getNode(editor.state.currentPageId)?.name ?? '')
+const { selectedIds } = useSelectionState()
+
+const several = computed(() => versions && versionCount.value > 1)
+/** The selection the message is not about yet, by its name or by how many layers it is. */
+const offered = computed(() => {
+  if (!canPoint || pointed || busy) return ''
+  const [id] = selectedIds.value
+  if (selectedIds.value.size > 1) return t.value.selectedLayers(selectedIds.value.size)
+  const layer = id === undefined ? undefined : editor.graph.getNode(id)
+  return layer?.name || layer?.type || ''
+})
+const shown = computed(() => layers.length > 0 || several.value || offered.value !== '')
 </script>
 
 <template>
-  <div data-slot="chat-about" :class="classes.about">
-    <span :class="classes.aboutLabel">{{ t.aboutLabel }}</span>
-    <span :class="classes.aboutChips">
-      <span
-        v-for="layer in layers"
-        :key="layer.id"
-        data-slot="chat-context-chip"
-        :class="classes.aboutChip"
+  <div v-if="shown" data-slot="chat-about" :class="classes.about">
+    <span
+      v-for="layer in layers"
+      :key="layer.id"
+      data-slot="chat-context-chip"
+      :class="classes.aboutChip"
+    >
+      <ChatNodePreview :layer-id="layer.id" :editor="editor" />
+      <span :class="classes.aboutChipLabel">{{ layer.name || layer.type }}</span>
+      <button
+        type="button"
+        :class="classes.aboutRemove"
+        :aria-label="t.removeNodeContext"
+        @click="emit('remove', layer)"
       >
-        <ChatNodePreview :layer-id="layer.id" :editor="editor" />
-        <span :class="classes.aboutChipLabel">{{ layer.name || layer.type }}</span>
-        <button
-          type="button"
-          :class="classes.aboutRemove"
-          :aria-label="t.removeNodeContext"
-          @click="emit('remove', layer)"
-        >
-          <icon-hugeicons-x aria-hidden="true" :class="classes.aboutRemoveIcon" />
-        </button>
-      </span>
-      <span v-if="!layers.length" :class="classes.aboutChip">
-        <icon-hugeicons-file-02 aria-hidden="true" :class="classes.aboutChipIcon" />
-        <span :class="classes.aboutChipLabel">{{ t.aboutWholePage({ page }) }}</span>
-      </span>
+        <icon-hugeicons-x aria-hidden="true" :class="classes.aboutRemoveIcon" />
+      </button>
     </span>
-    <ChatVersionsSelect v-if="versions" :disabled="busy" />
-    <Tip :label="t.addSelectionContext" as-child>
+    <Tip v-if="offered" :label="t.addSelectionContext" as-child>
       <button
         type="button"
         data-slot="chat-add-selection-context"
-        :class="classes.point"
-        :aria-label="t.pointOnCanvas"
-        :aria-pressed="pointed"
-        :data-state="pointed ? 'on' : 'off'"
-        :disabled="busy || !canPoint"
+        :class="classes.aboutOffer"
         @click="emit('point')"
       >
-        <icon-hugeicons-cursor-02 aria-hidden="true" :class="classes.pointIcon" />
-        <span :class="classes.pointLabel">{{ t.pointOnCanvas }}</span>
+        <icon-hugeicons-plus aria-hidden="true" :class="classes.aboutChipIcon" />
+        <span :class="classes.aboutChipLabel">{{ offered }}</span>
       </button>
     </Tip>
+    <span v-if="several" data-slot="chat-versions-chip" :class="classes.aboutChip">
+      <icon-hugeicons-layers-01 aria-hidden="true" :class="classes.aboutChipIcon" />
+      <span :class="classes.aboutChipLabel">{{ versionTexts.count({ count: versionCount }) }}</span>
+      <button
+        type="button"
+        :class="classes.aboutRemove"
+        :aria-label="t.oneVersion"
+        @click="versionCount = 1"
+      >
+        <icon-hugeicons-x aria-hidden="true" :class="classes.aboutRemoveIcon" />
+      </button>
+    </span>
   </div>
 </template>
