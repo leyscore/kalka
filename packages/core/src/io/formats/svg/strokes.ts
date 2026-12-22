@@ -19,6 +19,9 @@ import { gradientServer } from './paint/gradient'
 import { round } from './paths'
 import { pointList } from './shapes'
 
+/** The limit SVG cuts pointed corners at when a stroke gives none. */
+const SVG_MITER_LIMIT = 4
+
 /** The stroke a layer draws: its first visible one, painted. */
 export interface LayerStroke {
   stroke: Stroke
@@ -51,8 +54,13 @@ function lineCap(stroke: Stroke, node: SceneNode): string | undefined {
   return cap === 'NONE' || isArrowCap(cap) ? undefined : cap.toLowerCase()
 }
 
-function lineJoin({ join }: Stroke): string | undefined {
-  return join && join !== 'MITER' ? join.toLowerCase() : undefined
+/** How corners are joined, the way the stroke or its layer says; SVG's defaults are left out. */
+function lineJoin({ join }: Stroke, { strokeJoin, strokeMiterLimit }: SceneNode): SVGAttrs {
+  const joined = join ?? strokeJoin
+  if (joined !== 'MITER') return { 'stroke-linejoin': joined.toLowerCase() }
+  if (strokeMiterLimit === SVG_MITER_LIMIT) return {}
+  // SVG takes no limit under 1, which cuts every corner already.
+  return { 'stroke-miterlimit': Math.max(1, round(strokeMiterLimit)) }
 }
 
 function dashes({ dashPattern }: Stroke): string | undefined {
@@ -75,7 +83,7 @@ export function layerStroke(
     'stroke-width': round(stroke.weight),
     'stroke-opacity': opacity,
     'stroke-linecap': lineCap(stroke, node),
-    'stroke-linejoin': lineJoin(stroke),
+    ...lineJoin(stroke, node),
     'stroke-dasharray': dashes(stroke)
   }
   return { stroke, paint, opacity, attrs }
