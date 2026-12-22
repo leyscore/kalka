@@ -13,11 +13,13 @@ function hasBooleanOperation(store: EditorStore): boolean {
  */
 export function useBooleanOperationsCanvasKit(store: EditorStore): void {
   const load = () => void store.loadCanvasKit()
-  if (hasBooleanOperation(store)) load()
+  const loadIfNeeded = () => {
+    if (hasBooleanOperation(store)) load()
+  }
+  loadIfNeeded()
   const stops = [
-    store.onEditorEvent('graph:replaced', () => {
-      if (hasBooleanOperation(store)) load()
-    }),
+    store.onEditorEvent('graph:replaced', loadIfNeeded),
+    store.onEditorEvent('nodes:loaded', loadIfNeeded),
     store.onEditorEvent('node:created', (node) => {
       if (node.type === 'BOOLEAN_OPERATION') load()
     })

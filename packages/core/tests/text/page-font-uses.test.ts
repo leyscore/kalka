@@ -40,3 +40,19 @@ test('a page’s font uses follow edits layer by layer and give the full status'
   expect(uses.update(added.id)).toBe(true)
   expect(sorted(uses.status(manager))).toEqual(sorted(full()))
 })
+
+test('layers loaded together count once they are on the page', () => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const other = graph.addPage('Other')
+  const uses = new PageFontUses(graph, pageId)
+  const frame = graph.createNode('FRAME', pageId)
+  const nested = graph.createNode('FRAME', frame.id)
+  const title = graph.createNode('TEXT', nested.id, { name: 'Title', fontFamily: 'Missing Sans' })
+  const elsewhere = graph.createNode('TEXT', other.id, { name: 'Else', fontFamily: 'Missing Sans' })
+  expect(uses.load([frame.id, nested.id, elsewhere.id])).toBe(false)
+  expect(uses.load([title.id])).toBe(true)
+  const manager = new FontManager()
+  expect(uses.status(manager)).toEqual(documentFontStatus(graph, pageId, manager))
+  expect(uses.status(manager).faces.flatMap((face) => face.nodeIds)).toEqual([title.id])
+})

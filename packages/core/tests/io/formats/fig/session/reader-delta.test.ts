@@ -48,6 +48,8 @@ test('new-reader page loads transfer through the worker delta contract', async (
   source.createInstance(component.id, library.id)
   const bytes = await exportFigFile(source)
   const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const packing = deserializeSceneGraph(serializeSceneGraph(session.graph))
+  packing.enableNodePacking()
   const receiver = deserializeSceneGraph(serializeSceneGraph(session.graph))
   const pageId = session.graphPageId(session.pages[0].id)
   if (!pageId) throw new Error('Missing graph page')
@@ -56,6 +58,11 @@ test('new-reader page loads transfer through the worker delta contract', async (
     session.loadPage(session.pages[0].id)
     const delta = buildFigPopulationDelta(session.graph, journal, [pageId])
     applyFigPopulationDelta(receiver, structuredClone(delta))
+    const packed = buildFigPopulationDelta(session.graph, journal, [pageId], true)
+    expect(packed.created).toEqual([])
+    applyFigPopulationDelta(packing, structuredClone(packed))
+    expect([...packing.getAllNodes()]).toEqual([...receiver.getAllNodes()])
+    expect(packing.instanceIndex).toEqual(receiver.instanceIndex)
     expect(
       receiver
         .getChildren(pageId)

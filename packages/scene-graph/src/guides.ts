@@ -15,13 +15,17 @@ function ownerSet(graph: SceneGraph): Set<string> {
   const existing = ownersByGraph.get(graph)
   if (existing) return existing
   const owners = new Set<string>()
-  for (const node of graph.nodesSetting('guides')) if (node.guides.length > 0) owners.add(node.id)
+  const findOwners = () => {
+    for (const node of graph.nodesSetting('guides')) if (node.guides.length > 0) owners.add(node.id)
+  }
+  findOwners()
   const track = (node: SceneNode | undefined, id: string) => {
     if (node && node.guides.length > 0) owners.add(id)
     else owners.delete(id)
   }
   graph.onNodeEvents({
     created: (node) => track(node, node.id),
+    loaded: findOwners,
     updated: (id, changes) => {
       if ('guides' in changes) track(graph.getNode(id), id)
     },

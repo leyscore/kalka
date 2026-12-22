@@ -7,6 +7,7 @@
 //! kept per layer in one buffer and left out while it equals the field's default, so a layer
 //! costs about what it says rather than what every field would.
 
+mod batch;
 pub mod value;
 
 use std::collections::HashMap;
@@ -242,6 +243,17 @@ impl Store {
             }
             None => Ok(false),
         }
+    }
+
+    /// The values of `keys` on a layer, one after the other in that order, with `UNSET` in place
+    /// of one that is neither set nor has a default.
+    pub fn read(&self, slot: u32, keys: &[u32], out: &mut Vec<u8>) -> Result<(), String> {
+        for &key in keys {
+            if !self.get(slot, key, out)? {
+                out.push(value::UNSET);
+            }
+        }
+        Ok(())
     }
 
     /// Whether the layer sets the field itself, rather than taking its default.
@@ -552,6 +564,11 @@ mod tests {
         assert_eq!(store.number(slot, 0).unwrap(), 10.0);
         assert!(store.set(slot, x, &string("10")).is_err());
         assert_eq!(store.number(slot, 5).unwrap(), 1.0);
+        let mut some = Vec::new();
+        store
+            .read(slot, &[x, keys.id("text"), name], &mut some)
+            .unwrap();
+        assert_eq!(some, [&[INT, 20, UNSET][..], &string("Layer")].concat());
         store.clear(slot, kind).unwrap();
         assert_eq!(read(&store, slot, kind), None);
     }

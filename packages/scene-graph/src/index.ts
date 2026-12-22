@@ -106,7 +106,7 @@ import { BufferedSceneEmitter } from './buffered-events'
 import { DEFAULT_INTER_VERSION } from './constants'
 import { cloneNodeProps } from './copy'
 import { styleAfterFieldChanges } from './css-model/sync'
-import { bindNodeEvents } from './events'
+import { bindNodeEvents, createdOneByOne } from './events'
 import type { ProjectFont } from './fonts'
 import * as HitTest from './hit-test'
 import { LayerIndex } from './spatial'
@@ -115,7 +115,8 @@ import * as Instances from './instances'
 import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
 import { editableCopy, isLockingNodeWrites, lockNode, relockNode, writingNodes } from './node-lock'
-import { type SearchField, setsField } from './packed/layer'
+import type { PackedLayers } from './packed/batch'
+import { type NodeFields, type ReadableField, type SearchField, setsField } from './packed/layer'
 import { PackedNodeMap } from './packed/map'
 import { fontRelativeChanges } from './paragraphs'
 import { updateNodePreview, type NodePreviewObserver } from './preview'
@@ -325,6 +326,17 @@ export class SceneGraph {
     if (this.nodes instanceof PackedNodeMap) return this.nodes.named(prefix)
     return [...this.nodes.values()].filter((node) => node.name.startsWith(prefix))
   }
+  /**
+   * `fields` of the nodes with `ids`, in that order, ids the graph lacks left out. For a few
+   * fields of many nodes: on a graph that packs its nodes it makes no object of any of them.
+   */
+  readNodeFields<Field extends ReadableField>(
+    ids: Iterable<string>,
+    fields: readonly Field[]
+  ): NodeFields<Field>[] {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.readFields(ids, fields)
+    return Array.from(ids).flatMap((id) => this.nodes.get(id) ?? [])
+  }
   /** Node ids in insertion order, without copying them into an array. */
   nodeIds(): IterableIterator<string> {
     return this.nodes.keys()
@@ -415,12 +427,30 @@ export class SceneGraph {
     if (!(this.nodes instanceof PackedNodeMap)) return false
     return this.nodes.settle(limit)
   }
+  /**
+   * Adds the layers `packLayers` packed on another thread, straight into the engine's memory of
+   * a graph that packs its nodes: `nodes:loaded` tells of them, not `node:created`. The layers
+   * they go in, and `instanceIndex`, are the caller's to update. Throws, and adds none, when the
+   * graph does not pack or has one of them already.
+   */
+  loadPackedNodes(layers: PackedLayers): void {
+    if (!(this.nodes instanceof PackedNodeMap)) throw new Error('The graph does not pack its nodes')
+    this.nodes.load(layers)
+    this.layerIndex.reset()
+    const { ids, parentIds } = layers
+    for (const observer of this.changeObservers) {
+      if (observer.loaded) observer.loaded(ids)
+      else createdOneByOne(this, (node) => observer.created(node))(ids)
+    }
+    this.emitter.emit('nodes:loaded', ids, parentIds)
+  }
+
   /** Tells a packing graph a node is about to be written, for writes no observer hears of. */
   private keepNodeObject(id: string): void {
     if (this.nodes instanceof PackedNodeMap) this.nodes.wake(id)
   }
   onNodeEvents(handlers: SceneGraphEventHandlers): () => void {
-    return bindNodeEvents(this.emitter, handlers)
+    return bindNodeEvents(this, this.emitter, handlers)
   }
 
   /**
@@ -1279,6 +1309,8 @@ export class SceneGraph {
 export * from './annotations'
 export * from './class-styles'
 export * from './comments'
+export { type PackedLayers, packLayers } from './packed/batch'
+export type { NodeFields } from './packed/layer'
 export * from './review'
 export * from './dev-resources'
 export * from './frame-reviews'

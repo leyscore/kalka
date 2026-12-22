@@ -1,6 +1,6 @@
 import { isEqual } from 'es-toolkit/predicate'
 
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { type PackedLayers, packLayers, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import {
   createNodeDeserializer,
@@ -15,6 +15,8 @@ export interface FigPopulationDelta {
    * posting the delta copies.
    */
   created: SerializedNode[]
+  /** The layers of `created` instead, when they go straight into the engine's memory. */
+  packed?: PackedLayers
   updated: Array<[string, Partial<SceneNode>]>
   deleted: string[]
   instanceIndex: Array<[string, string[]]>
@@ -106,7 +108,9 @@ export function installFigMutationJournal(graph: SceneGraph): FigMutationJournal
 export function buildFigPopulationDelta(
   graph: SceneGraph,
   journal: FigMutationJournal,
-  populatedRootIds: Iterable<string>
+  populatedRootIds: Iterable<string>,
+  /** Whether the graph the delta is for packs its nodes. */
+  packs = false
 ): FigPopulationDelta {
   const updated: Array<[string, Partial<SceneNode>]> = []
   for (const [id, previous] of journal.before) {
@@ -119,14 +123,10 @@ export function buildFigPopulationDelta(
     }
     if (Object.keys(changes).length > 0) updated.push([id, changes])
   }
-  const serialize = createNodeSerializer()
-  const created: SerializedNode[] = []
-  for (const id of journal.created) {
-    const node = graph.getNode(id)
-    if (node) created.push(serialize(node))
-  }
+  const created = [...journal.created].flatMap((id) => graph.getNode(id) ?? [])
   return {
-    created,
+    created: packs ? [] : created.map(createNodeSerializer()),
+    packed: packs ? packLayers(created) : undefined,
     updated,
     deleted: [...journal.deleted],
     instanceIndex: [...graph.instanceIndex].map(([id, ids]) => [id, [...ids]]),
@@ -136,7 +136,9 @@ export function buildFigPopulationDelta(
 
 export function applyFigPopulationDelta(graph: SceneGraph, delta: FigPopulationDelta): void {
   const read = createNodeDeserializer()
+  const { packed } = delta
   graph.applyImportedStateDuring(() => {
+    if (packed) graph.loadPackedNodes(packed)
     for (const entry of delta.created) {
       const node = read(entry)
       graph.createNodeWithId(node.id, node.type, node.parentId, node)
@@ -144,5 +146,13 @@ export function applyFigPopulationDelta(graph: SceneGraph, delta: FigPopulationD
     for (const [id, changes] of delta.updated) graph.updateNode(id, changes)
     for (const id of delta.deleted) graph.deleteNode(id)
   })
-  graph.indexInstances()
+  // Indexing reads every instance, which would make the objects packing just saved.
+  if (packed)
+    graph.instanceIndex = new Map(delta.instanceIndex.map(([id, ids]) => [id, new Set(ids)]))
+  else graph.indexInstances()
+}
+
+/** The buffers of a delta to transfer rather than copy. */
+export function figPopulationDeltaTransferList(delta: FigPopulationDelta): Transferable[] {
+  return delta.packed ? [delta.packed.batch.layers.buffer] : []
 }
