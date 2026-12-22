@@ -75,3 +75,20 @@ describe('reorderChildWithUndo', () => {
     expect(graph.getNode(section.id)?.parentId).toBe(outer.id)
   })
 })
+
+test('a layer dropped where it cannot go stays where it was', () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const component = graph.createNode('COMPONENT', page, { layoutMode: 'VERTICAL' }).id
+  const instance = graph.createInstance(component, page)?.id ?? ''
+  const section = graph.createNode('SECTION', page).id
+  const before = [...(graph.getNode(page)?.childIds ?? [])]
+
+  editor.reorderChildWithUndo(instance, component, 0)
+  editor.reorderInAutoLayout(instance, component, 0)
+  editor.reorderChildWithUndo(section, component, 0)
+  expect(graph.getNode(component)?.childIds).toEqual([])
+  expect(graph.getNode(page)?.childIds).toEqual(before)
+  expect(editor.undo.canUndo).toBe(false)
+})

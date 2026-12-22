@@ -5,7 +5,6 @@ import type {
   PlacedIssueMarker,
   RulerTheme
 } from '@kalka/core/canvas'
-import { RULER_SIZE } from '@kalka/core/constants'
 import type { Color, Rect } from '@kalka/scene-graph/primitives'
 
 import { agentWorkLayer, type AgentWorkMark } from '#vue/canvas/svg-overlay/layers/agent-work'
@@ -57,6 +56,7 @@ import {
   hiddenLayerOutlinesLayer,
   maskOutlinesLayer
 } from '#vue/canvas/svg-overlay/layers/view-outlines'
+import { RULER_THICKNESS } from '#vue/canvas/svg-overlay/look'
 import type { OverlayShape } from '#vue/canvas/svg-overlay/shapes'
 
 /**
@@ -146,7 +146,7 @@ export function composeOverlay(input: ComposeInput): ComposedOverlay {
     isMeasuring || input.overlays.hoveredNodeId === input.overlays.nodeEditState?.nodeId
       ? null
       : input.overlays.hoveredNodeId
-  const inset = input.showRulers ? RULER_SIZE : 0
+  const inset = input.showRulers ? RULER_THICKNESS : 0
   const issueMarkers = issueMarkersLayout(
     input,
     { pageId: input.pageId, ...input.viewportSize },

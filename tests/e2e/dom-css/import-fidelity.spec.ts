@@ -48,8 +48,9 @@ test.describe('HTML import draws as the page does', () => {
     const label = layers.find((layer) => layer.type === 'TEXT')
     expect(label?.text).toBe('Play 10 more')
     // The line is 48px tall and its words sit in its middle, not at the top of the box.
-    expect(label?.y).toBeGreaterThan(10)
-    expect(label?.y).toBeLessThan(20)
+    const middle = (label?.y ?? 0) + (label?.height ?? 0) / 2
+    expect(middle).toBeGreaterThan(22)
+    expect(middle).toBeLessThan(26)
   })
 
   test('keeps an open details element open, and leaves out what a closed one hides', async ({

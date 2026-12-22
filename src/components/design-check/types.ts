@@ -2,8 +2,9 @@ import type { Component } from 'vue'
 
 import type { LintFixRequest } from '@kalka/core/lint'
 
-import type { IssueAction, IssueSwatch } from '@/app/editor/design-check/format'
-import type { DesignIssue, DesignIssueGroup } from '@/app/editor/design-check/issues'
+import type { IssueAction } from '@/app/editor/design-check/fix'
+import type { DesignIssue, RuleIssues } from '@/app/editor/design-check/issue'
+import type { IssueSwatch } from '@/app/editor/design-check/rules'
 
 /** How one issue reads in the list. */
 export interface IssueLine {
@@ -23,7 +24,7 @@ export interface IssueLine {
 }
 
 /** A rule's issues under its name. */
-export interface RuleIssues extends DesignIssueGroup {
+export interface RuleGroup extends RuleIssues {
   title: string
   help: string | null
   /** Safe fixes, applied together from the rule's header. */

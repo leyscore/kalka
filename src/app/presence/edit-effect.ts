@@ -26,7 +26,7 @@ export function agentEditFromChange(change: DocumentChange): AgentEdit {
     // Parents first, which is also how a reveal chooses among many.
     created: change.created.map((node) => node.id),
     written: change.updated
-      .filter((update) => update.fields !== null && 'text' in update.fields.after)
+      .filter((update) => update.fields !== null && 'text' in update.fields.after.values)
       .map((update) => update.id)
   }
 }

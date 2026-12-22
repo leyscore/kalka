@@ -1,13 +1,9 @@
-export type ControlSize = 'xs' | 'sm' | 'md'
+/** The three heights of the kit's controls: a row's height, and the side of a square button. */
+const CONTROL_SIZES = {
+  xs: { row: 'h-6', square: 'size-6' },
+  sm: { row: 'h-7', square: 'size-7' },
+  md: { row: 'h-8', square: 'size-8' }
+} as const
 
-export const controlHeight = {
-  xs: 'h-6',
-  sm: 'h-7',
-  md: 'h-8'
-} satisfies Record<ControlSize, string>
-
-export const squareControlSize = {
-  xs: 'size-6',
-  sm: 'size-7',
-  md: 'size-8'
-} satisfies Record<ControlSize, string>
+export type ControlSize = keyof typeof CONTROL_SIZES
+export default CONTROL_SIZES
