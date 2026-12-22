@@ -7,7 +7,6 @@ import { computed, ref, useTemplateRef } from 'vue'
 import { useAIMessages } from '@kalka/vue'
 
 import type { InstructionCatalog } from '@/app/document/instructions/invoke'
-import ChatOptionsMenu from '@/components/chat/ChatOptionsMenu.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import InputGroup from '@/components/ui/input/InputGroup.vue'
 import { slotClasses } from '@/components/ui/styles'
@@ -108,6 +107,12 @@ defineExpose({
   focus: () => element.value?.focus(),
   /** What is typed and not sent. */
   draft: () => text.value,
+  /** Adds `words` after what is typed, with the caret behind them. */
+  insert(words: string) {
+    const typed = text.value.trimEnd()
+    const message = typed ? `${typed} ${words}` : words
+    writeField(field, message, message.length)
+  },
   /** Puts an unsent message back unless something was typed since; returns whether it did. */
   restoreDraft(message: string): boolean {
     if (text.value.trim()) return false
@@ -187,7 +192,6 @@ defineExpose({
               </span>
               <icon-hugeicons-mic-01 v-else :class="classes.toolIcon" />
             </IconButton>
-            <ChatOptionsMenu @settings="emit('settings')" />
             <IconButton
               v-if="busy"
               data-test-id="chat-stop-button"

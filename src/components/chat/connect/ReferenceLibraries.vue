@@ -2,10 +2,9 @@
 import { useAIMessages, useAutomationMessages, useCommonMessages } from '@kalka/vue'
 
 import type { ReferenceLibrary } from '@/app/integrations/mcp/libraries'
-import inspoLogo from '@/assets/libraries/inspo.svg'
-import mobbinLogo from '@/assets/libraries/mobbin.svg'
-import referoLogo from '@/assets/libraries/refero.png'
 import AgentCreature from '@/components/chat/AgentCreature.vue'
+import LibraryMark from '@/components/references/LibraryMark.vue'
+import { useLibraryWords } from '@/components/references/words'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { referenceLibrariesTheme } from '@/theme/chat/libraries'
@@ -27,19 +26,7 @@ const ai = useAIMessages()
 const automation = useAutomationMessages()
 const common = useCommonMessages()
 const ui = referenceLibrariesTheme()
-
-/** Each library's own mark, as its website publishes it. */
-const LOGOS: Record<ReferenceLibrary['key'], string> = {
-  inspo: inspoLogo,
-  mobbin: mobbinLogo,
-  refero: referoLogo
-}
-
-function about(library: ReferenceLibrary): string {
-  if (library.key === 'mobbin') return ai.value.libraryMobbin
-  if (library.key === 'refero') return ai.value.libraryRefero
-  return ai.value.libraryInspo
-}
+const about = useLibraryWords()
 </script>
 
 <template>
@@ -56,15 +43,7 @@ function about(library: ReferenceLibrary): string {
         </span>
         <span :class="ui.thread()" />
         <span :class="ui.badges()">
-          <span
-            v-for="library in libraries"
-            :key="library.key"
-            :class="ui.badge()"
-            :data-state="library.state"
-            :data-library="library.key"
-          >
-            <img :src="LOGOS[library.key]" alt="" :class="ui.logo()" />
-          </span>
+          <LibraryMark v-for="{ key } in libraries" :key="key" :library="key" :class="ui.badge()" />
         </span>
       </div>
       <Tip :label="common.close">
@@ -89,9 +68,7 @@ function about(library: ReferenceLibrary): string {
           :data-state="library.state"
           :data-library="library.key"
         >
-          <span :class="ui.rowLogo()" :data-library="library.key" aria-hidden="true">
-            <img :src="LOGOS[library.key]" alt="" :class="ui.logo()" />
-          </span>
+          <LibraryMark :library="library.key" :class="ui.rowMark()" />
           <div :class="ui.rowBody()">
             <span :class="ui.rowName()">{{ library.name }}</span>
             <span :class="ui.rowHint()">{{ about(library) }}</span>

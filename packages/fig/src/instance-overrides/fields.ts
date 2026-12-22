@@ -58,22 +58,66 @@ const FIELDS_BY_KIND = {
     locked: 'locked',
     frameMaskDisabled: 'clipsContent',
     layoutGrids: 'layoutGrids',
+    styleIdForGrid: 'gridStyleId',
     styleIdForFill: 'fillStyleId',
     styleIdForStrokeFill: 'strokeStyleId',
     styleIdForEffect: 'effectStyleId',
     stackPrimaryAlignItems: 'primaryAxisAlign',
     stackCounterAlignItems: 'counterAxisAlign',
     stackPositioning: 'layoutPositioning',
+    stackMode: 'layoutMode',
+    stackWrap: 'layoutWrap',
+    stackReverseZIndex: 'itemReverseZIndex',
+    bordersTakeSpace: 'strokesIncludedInLayout',
+    minSize: ['minWidth', 'minHeight'],
+    maxSize: ['maxWidth', 'maxHeight'],
+    gridColumns: 'gridTemplateColumns',
+    gridColumnsSizing: 'gridTemplateColumns',
+    gridRows: 'gridTemplateRows',
+    gridRowsSizing: 'gridTemplateRows',
+    gridColumnGap: 'gridColumnGap',
+    gridRowGap: 'gridRowGap',
+    gridColumnAnchor: 'gridPosition',
+    gridRowAnchor: 'gridPosition',
+    gridColumnSpan: 'gridPosition',
+    gridRowSpan: 'gridPosition',
+    gridChildHorizontalAlign: 'gridChildHorizontalAlign',
+    gridChildVerticalAlign: 'layoutAlignSelf',
+    scrollDirection: 'overflowDirection',
+    scrollBehavior: 'scrollBehavior',
     fontName: ['fontFamily', 'fontWeight', 'italic'],
     fontVariations: 'fontVariations',
-    lineHeight: 'lineHeight',
-    letterSpacing: 'letterSpacing',
+    lineHeight: ['lineHeight', 'lineHeightUnit'],
+    letterSpacing: ['letterSpacing', 'letterSpacingUnit'],
+    paragraphSpacing: 'paragraphSpacing',
+    paragraphIndent: 'paragraphIndent',
+    listSpacing: 'listSpacing',
+    leadingTrim: 'leadingTrim',
+    textDecorationStyle: 'textDecorationStyle',
+    textDecorationThickness: 'textDecorationThickness',
+    textUnderlineOffset: 'textUnderlineOffset',
+    textDecorationSkipInk: 'textDecorationSkipInk',
+    textDecorationFillPaints: 'textDecorationFills',
+    toggledOnOTFeatures: 'fontFeatures',
+    toggledOffOTFeatures: 'fontFeatures',
     textCase: 'textCase',
     textDecoration: 'textDecoration',
     textAlignHorizontal: 'textAlignHorizontal',
     textAlignVertical: 'textAlignVertical',
     textTruncation: 'textTruncation',
     maxLines: 'maxLines'
+  },
+  reactions: { prototypeInteractions: 'reactions' },
+  // What Figma has no field for: a claim carries all the plugin data of the layer.
+  'plugin-data': {
+    pluginData: [
+      'textDirection',
+      'layoutDirection',
+      'htmlTag',
+      'htmlClasses',
+      'shader',
+      'strokeBrush'
+    ]
   }
 } as const satisfies Record<string, Record<string, keyof SceneNode | readonly (keyof SceneNode)[]>>
 
@@ -92,6 +136,9 @@ export interface OverrideField {
   readonly absent?: unknown
 }
 
+/** A decoration's thickness or offset left to the font: no length of Figma's is without a unit. */
+const AUTOMATIC = { value: 0, units: 'RAW' }
+
 const ABSENT: Partial<Record<RawOverrideField, unknown>> = {
   cornerRadius: 0,
   rectangleTopLeftCornerRadius: 0,
@@ -100,24 +147,49 @@ const ABSENT: Partial<Record<RawOverrideField, unknown>> = {
   rectangleBottomLeftCornerRadius: 0,
   rectangleCornerRadiiIndependent: false,
   cornerSmoothing: 0,
+  strokeWeight: 1,
   strokeAlign: 'CENTER',
   borderStrokeWeightsIndependent: false,
   strokeCap: 'NONE',
   strokeJoin: 'MITER',
+  miterLimit: 4,
   dashPattern: [],
   blendMode: 'PASS_THROUGH',
   effects: [],
   locked: false,
   layoutGrids: [],
+  styleIdForGrid: CLEARED_STYLE,
   // Figma desktop 126 writes this for a style an instance took off its component's.
   styleIdForFill: CLEARED_STYLE,
   styleIdForStrokeFill: CLEARED_STYLE,
   styleIdForEffect: CLEARED_STYLE,
+  stackMode: 'NONE',
+  stackWrap: 'NO_WRAP',
+  stackReverseZIndex: false,
+  bordersTakeSpace: false,
+  minSize: { value: { x: 0, y: 0 } },
+  maxSize: { value: { x: Number.POSITIVE_INFINITY, y: Number.POSITIVE_INFINITY } },
+  // No track has the unset GUID, so the cell is placed automatically.
+  gridColumnAnchor: { ...UNSET_GUID },
+  gridRowAnchor: { ...UNSET_GUID },
+  scrollDirection: 'NONE',
+  scrollBehavior: 'SCROLLS',
   fontVariations: [],
   lineHeight: { value: 100, units: 'PERCENT' },
+  paragraphSpacing: 0,
+  paragraphIndent: 0,
+  listSpacing: 0,
+  leadingTrim: 'NONE',
+  textDecorationStyle: 'SOLID',
+  textDecorationThickness: AUTOMATIC,
+  textUnderlineOffset: AUTOMATIC,
+  textDecorationFillPaints: [],
+  toggledOnOTFeatures: [],
+  toggledOffOTFeatures: [],
   textCase: 'ORIGINAL',
   textDecoration: 'NONE',
-  textTruncation: 'DISABLED'
+  textTruncation: 'DISABLED',
+  maxLines: 0
 }
 
 export const OVERRIDE_FIELDS = Object.assign(

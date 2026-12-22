@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 
+import { pictureBoardHost } from '@/app/ai/questions/board'
 import { openFolderFile } from '@/app/document/folder/view'
 import { toast } from '@/app/shell/ui'
 import { toolbarEdge } from '@/app/shell/workspace/layout'
@@ -21,10 +22,14 @@ const { islands = false } = defineProps<{ islands?: boolean }>()
 // Notifications come up at the top centre of the canvas, where nothing else sits, in one column
 // over the font notices; once read they wait in the top bar's bell.
 const notifications = useTemplateRef<HTMLElement>('notifications')
+// The screens an agent found lie over the canvas and its tools.
+const board = useTemplateRef<HTMLElement>('found')
 onMounted(() => {
+  pictureBoardHost.value = board.value
   toast.host.value = notifications.value
 })
 onBeforeUnmount(() => {
+  if (pictureBoardHost.value === board.value) pictureBoardHost.value = null
   if (toast.host.value === notifications.value) toast.host.value = null
 })
 
@@ -46,6 +51,7 @@ const styles = computed(() => canvasStage({ islands }))
         <FontStatusBanner />
       </div>
     </div>
+    <div ref="found" class="contents" />
     <LibraryUpdatesNotice />
   </div>
 </template>

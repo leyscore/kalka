@@ -55,17 +55,26 @@ export const promptBarTheme = tv({
   }
 })
 
-/** What is done most with a screen selected on the full-screen canvas, just under it. */
+/** What is done most with the screen selected, just under it: the request on top, then actions. */
 export const selectionBarTheme = tv({
   slots: {
     layer: 'pointer-events-none absolute inset-0 z-10 overflow-hidden',
     bar: [
       floatingSurface,
-      'pointer-events-auto absolute flex -translate-x-1/2 items-center gap-0.5 rounded-xl p-1',
+      'pointer-events-auto absolute flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col rounded-2xl p-1',
       'motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0'
     ],
+    ask: 'group flex h-9 min-w-0 cursor-text items-center gap-2 rounded-xl pr-1 pl-2.5 text-left text-[13px] text-muted outline-none focus-visible:ring-1 focus-visible:ring-panel-focus',
+    askText: 'min-w-0 flex-1 truncate',
+    askIcon:
+      'flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent text-white group-hover:bg-accent/90',
+    actions:
+      'flex items-center gap-0.5 data-[under=true]:mt-1 data-[under=true]:border-t data-[under=true]:border-hairline data-[under=true]:pt-1',
+    choice: 'flex-col items-start justify-start gap-0 py-1.5',
+    choiceName: 'font-medium',
+    choiceHint: 'text-[11px] text-muted',
     action:
-      'flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus',
+      'flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus data-[state=open]:bg-hover',
     icon: 'size-3.5 shrink-0 text-label'
   }
 })

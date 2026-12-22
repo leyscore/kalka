@@ -38,6 +38,10 @@ de:common.ok
 de:diagnostics.categoryMCP
 de:diagnostics.categoryRenderer
 de:diagnostics.durationMs
+de:diagnostics.usageCacheShort
+de:diagnostics.usageTokens
+de:dictation.engine
+de:dictation.modelHint
 de:files.dashboard
 de:find.kindText
 de:menu.aboutVersion
@@ -185,6 +189,9 @@ es:common.tokens
 es:diagnostics.categoryMCP
 es:diagnostics.durationMs
 es:diagnostics.runtimeError
+es:diagnostics.usageDay
+es:diagnostics.usageTokens
+es:dictation.modelHint
 es:fonts.variable
 es:menu.variables
 es:menu.vector
@@ -248,6 +255,7 @@ es:welcome.sourceProducthunt
 es:welcome.sourceX
 es:welcome.sourceYoutube
 es:welcome.voiceSize
+fr:ai.accessAuto
 fr:ai.completions
 fr:ai.conversations
 fr:ai.modelAgentConnection
@@ -290,6 +298,10 @@ fr:diagnostics.categoryDocument
 fr:diagnostics.categoryMCP
 fr:diagnostics.durationMs
 fr:diagnostics.title
+fr:diagnostics.usageCacheShort
+fr:diagnostics.usageConversation
+fr:diagnostics.usageTokens
+fr:dictation.modelHint
 fr:drawing.brushRotation
 fr:effects.saturation
 fr:effects.texture
@@ -463,6 +475,8 @@ it:diagnostics.categoryMCP
 it:diagnostics.categoryRenderer
 it:diagnostics.categoryRuntime
 it:diagnostics.durationMs
+it:diagnostics.usageCacheShort
+it:dictation.modelHint
 it:files.dashboard
 it:menu.file
 it:menu.textLinkHeading
@@ -569,6 +583,7 @@ ja:welcome.sourceProducthunt
 ja:welcome.sourceX
 ja:welcome.sourceYoutube
 ja:welcome.voiceSize
+pl:agents.modelLabel
 pl:ai.completions
 pl:ai.modelAgentConnection
 pl:ai.modelConfiguration
@@ -594,6 +609,8 @@ pl:diagnostics.categoryAI
 pl:diagnostics.categoryMCP
 pl:diagnostics.categoryRenderer
 pl:diagnostics.durationMs
+pl:diagnostics.usageModel
+pl:dictation.modelHint
 pl:menu.textLinkHeading
 pl:panels.ai
 pl:panels.auto
@@ -667,6 +684,7 @@ ru:collaboration.planBusiness
 ru:collaboration.planPro
 ru:collaboration.serverAddressPlaceholder
 ru:diagnostics.categoryMCP
+ru:dictation.modelHint
 ru:panels.ai
 ru:panels.colorFormatHsb
 ru:panels.colorFormatHsl

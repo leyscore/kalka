@@ -231,5 +231,6 @@
   "flowMapNoLinks": "Ninguna pantalla lleva todavía a otra. Enlaza las pantallas para dibujar el mapa.",
   "flowMapPresent": "Presentar desde aquí",
   "flowMapShow": "Mostrar en el lienzo",
-  "flowMapOverlay": "Se abre sobre la pantalla"
+  "flowMapOverlay": "Se abre sobre la pantalla",
+  "examples": "Ejemplos"
 }

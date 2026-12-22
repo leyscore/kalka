@@ -1,3 +1,4 @@
+import { scaledTrackSizes } from '#fig/node-change/grid'
 import { mapValues, pickBy } from 'es-toolkit/object'
 
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
@@ -19,12 +20,22 @@ const LENGTHS = [
   'rectangleTopRightCornerRadius',
   'rectangleBottomLeftCornerRadius',
   'rectangleBottomRightCornerRadius',
-  'strokeWeight'
+  'strokeWeight',
+  'borderTopWeight',
+  'borderRightWeight',
+  'borderBottomWeight',
+  'borderLeftWeight',
+  'gridColumnGap',
+  'gridRowGap'
 ] as const
+const SIZE_LIMITS = ['minSize', 'maxSize'] as const
+const TRACK_SIZES = ['gridColumnsSizing', 'gridRowsSizing'] as const
 
 /** All that scaling changes. An instance saves its own already scaled, unlike what it shows. */
 const SCALED: ReadonlySet<string> = new Set([
   ...LENGTHS,
+  ...SIZE_LIMITS,
+  ...TRACK_SIZES,
   'size',
   'transform',
   'dashPattern',
@@ -32,6 +43,11 @@ const SCALED: ReadonlySet<string> = new Set([
   'fontSize',
   'lineHeight',
   'letterSpacing',
+  'paragraphSpacing',
+  'paragraphIndent',
+  'listSpacing',
+  'textDecorationThickness',
+  'textUnderlineOffset',
   'textData',
   'derivedTextData'
 ])
@@ -41,6 +57,12 @@ function scaleRecord(record: NodeChange, factor: number): void {
   scaleText(record, factor)
   Object.assign(record, scaledNumbers(record, LENGTHS, factor))
   if (size) record.size = scaleVector(size, factor)
+  for (const field of SIZE_LIMITS) {
+    const limit = record[field]?.value
+    if (limit) record[field] = { value: scaleVector(limit, factor) }
+  }
+  for (const field of TRACK_SIZES)
+    if (record[field]) record[field] = scaledTrackSizes(record[field], factor)
   if (transform)
     record.transform = { ...transform, ...scaledNumbers(transform, ['m02', 'm12'], factor) }
   if (dashPattern) record.dashPattern = dashPattern.map((length) => length * factor)

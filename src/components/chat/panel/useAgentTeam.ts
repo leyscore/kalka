@@ -13,8 +13,8 @@ import {
   joinTeam,
   leadingMention,
   leaveTeam,
-  MAX_AGENTS,
-  MAX_TEAM,
+  maxAgents,
+  maxTeam,
   namesLeadAgent,
   shownAgent,
   teamOf,
@@ -91,15 +91,15 @@ export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
   function assign(name: string): string | null {
     const store = getActiveEditorStore()
     if (findTeamAgent(store, name)) return name
-    const hasPlace = team.value.length < MAX_TEAM
+    const hasPlace = team.value.length < maxTeam()
     const free = hasPlace ? undefined : idleTeamAgent(store)
     if (free) {
       toast.info(t.value.agentTakesOver({ agent: free.name }))
       return free.name
     }
     const atWork = workingTeamAgents(store) + Number(mainWorking())
-    if (hasPlace && atWork < MAX_AGENTS) return name
-    toast.info(t.value.agentsBusy({ max: MAX_AGENTS }))
+    if (hasPlace && atWork < maxAgents()) return name
+    toast.info(t.value.agentsBusy({ max: maxAgents() }))
     return null
   }
 
@@ -108,12 +108,13 @@ export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
     if (!assignee) return 'refused'
     const store = getActiveEditorStore()
     const joined = await joinTeam(store, assignee, {
+      role: 'team',
       onError: () => toast.error(t.value.chatRequestFailed)
     })
     if ('error' in joined) {
       const full = joined.error === 'full'
       toast.error(
-        full ? t.value.agentsFull({ max: MAX_AGENTS, name }) : t.value.agentsNeedDirectModel
+        full ? t.value.agentsFull({ max: maxAgents(), name }) : t.value.agentsNeedDirectModel
       )
       return 'refused'
     }

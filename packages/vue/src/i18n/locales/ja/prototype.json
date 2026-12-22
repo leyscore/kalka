@@ -231,5 +231,6 @@
   "flowMapNoLinks": "まだほかの画面へつながる画面がありません。画面をつなぐとマップが描かれます。",
   "flowMapPresent": "ここからプレゼンテーション",
   "flowMapShow": "キャンバスで表示",
-  "flowMapOverlay": "画面の上に開きます"
+  "flowMapOverlay": "画面の上に開きます",
+  "examples": "サンプル"
 }

@@ -44,6 +44,6 @@ const fix = computed(() => {
     :disabled="disabled"
     @fix="emit('fix')"
   >
-    {{ name }} · {{ state }}
+    {{ name }}: {{ state }}
   </SetupCheck>
 </template>
