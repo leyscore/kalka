@@ -17,7 +17,7 @@ import { groupBy } from 'es-toolkit/array'
 
 import type { DesignJSXElement } from '@kalka/design-jsx'
 
-import type { CodeLayer, LayerLinkSource } from '@/app/code/layers/links'
+import type { CodeLayer, LayerLinkSource, LayerSync } from '@/app/code/layers/links'
 
 import { movedBlocks, moveOf } from './moves'
 import type { StaleCode } from './stale'
@@ -25,8 +25,6 @@ import { documentTree, openingTagOf, tagNameOf, textOf, type TextRange } from '.
 
 /** A JSX element in the document and the layers it produced. */
 export interface LinkedElement extends TextRange {
-  /** Where the opening tag ends: an issue with an attribute is underlined before it. */
-  openTo: number
   name: TextRange
   /** The closing tag's name; a self-closing element has none. */
   closingName: TextRange | null
@@ -39,14 +37,15 @@ export interface LinkedElement extends TextRange {
   base: DesignJSXElement | null
 }
 
+/** How an editor's code meets the canvas. */
 export interface LayerLinkConfig {
-  /** Runtime type of a tag name, to tell elements on the same line apart. */
-  typeOf?: (tagName: string) => string | undefined
-  /** The layers of the element around the cursor while the editor has focus, else `null`. */
+  /** Told the layers of the element the cursor is in; `null` for none, or without focus. */
   onActive: (layerIds: readonly string[] | null) => void
-  /** The layer as Design JSX writes it now, or `null` when it cannot be patched. */
-  describe?: (layerId: string) => DesignJSXElement | null
-  /** Explains code the canvas has changed since but could not patch. */
+  /** The layer type a tag makes, which tells apart the elements that share a line. */
+  typeOf?: (tagName: string) => string | undefined
+  /** Reads the layers to patch the code from; nothing when the code is not patched. */
+  sync?: () => LayerSync | undefined
+  /** What to say of code the canvas disagrees with and could not patch. */
   staleMessage?: (stale: StaleCode) => string
 }
 
@@ -74,14 +73,12 @@ function elementsWithin(state: EditorState, { from, to }: TextRange): WrittenEle
     to,
     enter({ name: kind, from: start, to: end, node }) {
       if (kind !== 'JSXElement' || start < from || end > to) return
-      const tag = openingTagOf(node)
-      const name = tagNameOf(tag)
-      if (!tag || !name) return
+      const name = tagNameOf(openingTagOf(node))
+      if (!name) return
       const closing = tagNameOf(node.getChild('JSXCloseTag'))
       elements.push({
         from: start,
         to: end,
-        openTo: tag.to,
         name: { from: name.from, to: name.to },
         closingName: closing && { from: closing.from, to: closing.to }
       })
@@ -96,11 +93,11 @@ function link(
   elements: WrittenElement[],
   layersOf: (element: WrittenElement, index: number) => readonly string[]
 ): LinkedElement[] {
-  const describe = state.facet(layerLinkConfig)?.describe
+  const sync = state.facet(layerLinkConfig)?.sync?.()
   return elements.flatMap((element, index) => {
     const layerIds = layersOf(element, index)
     if (layerIds.length === 0) return []
-    return { ...element, layerIds, base: describe?.(layerIds[0]) ?? null }
+    return { ...element, layerIds, base: sync?.describe(layerIds[0]) ?? null }
   })
 }
 
@@ -154,7 +151,6 @@ function mapElement(element: LinkedElement, changes: ChangeDesc): LinkedElement 
   return {
     ...element,
     ...range,
-    openTo: changes.mapPos(element.openTo, -1),
     name: mapRange(element.name, changes),
     closingName: element.closingName && mapRange(element.closingName, changes)
   }
@@ -166,7 +162,6 @@ function shiftElement(element: LinkedElement, by: number): LinkedElement {
   return {
     ...element,
     ...shift(element),
-    openTo: element.openTo + by,
     name: shift(element.name),
     closingName: element.closingName && shift(element.closingName)
   }

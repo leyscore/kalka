@@ -4,7 +4,11 @@ import * as v from 'valibot'
 import type { FigPageManifestEntry } from '@kalka/kiwi/fig'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { buildFigKiwi, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
-import { decodeFigKiwiCanvas, parseFigKiwiContainer } from '@kalka/kiwi/fig/parse'
+import {
+  decodeFigKiwiCanvas,
+  type FigRecordBytes,
+  parseFigKiwiContainer
+} from '@kalka/kiwi/fig/parse'
 import type { HeaderFields } from '@kalka/kiwi/schema-runtime'
 import type { Color, Rect, Size } from '@kalka/scene-graph/primitives'
 
@@ -38,6 +42,8 @@ export interface FigParseResult {
   figSchemaDeflated: Uint8Array
   thumbnailPNG: Uint8Array | null
   metaJSON: string | null
+  /** The records as bytes, when they were decoded as headers through the engine. */
+  records?: FigRecordBytes
 }
 
 function isLikelyAsset(name: string): boolean {

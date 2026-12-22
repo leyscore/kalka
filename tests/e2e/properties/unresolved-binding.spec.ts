@@ -1,105 +1,60 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { inBothThemes, outline, PanelBench } from '#tests/helpers/panel'
+import { propertyField, propertySection } from '#tests/helpers/properties'
 
-for (const theme of ['light', 'dark']) {
-  test.describe(`unresolved bindings in ${theme}`, () => {
-    test.use({
-      storageState: async ({ baseURL }, use) => {
-        if (!baseURL) throw new Error('Binding tests require a baseURL')
-        await use({
-          cookies: [],
-          origins: [
-            {
-              origin: new URL(baseURL).origin,
-              localStorage: [{ name: 'kalka:theme', value: theme }]
-            }
-          ]
-        })
-      }
-    })
-    test(`unresolved number binding remains recoverable in ${theme}`, async ({ page }) => {
-      await page.setViewportSize({ width: 1280, height: 1200 })
-      await page.goto('/?test')
-      await new CanvasHelper(page).waitForInit()
-      await page.evaluate(() => {
-        const editor = window.kalka?.getStore?.()
-        if (!editor) throw new Error('Editor unavailable')
-        const id = editor.createShape('TEXT', 100, 100, 240, 80)
-        editor.updateNode(id, { text: 'Unavailable variable', fontSize: 24, letterSpacing: 2 })
-        const collection = editor.graph.createCollection('Typography')
-        const variable = editor.graph.createVariable(
-          'Tracking/Missing alias',
-          'FLOAT',
-          collection.id,
-          2
-        )
-        editor.graph.createVariable('Tracking/Replacement', 'FLOAT', collection.id, 6)
-        editor.bindVariable(id, 'letterSpacing', variable.id)
-        editor.updateVariableValue(variable.id, collection.defaultModeId, { aliasId: 'missing' })
-        const color = editor.graph.createVariable('Paint/Unavailable', 'COLOR', collection.id, {
-          r: 1,
-          g: 0,
-          b: 0,
-          a: 1
-        })
-        editor.graph.createVariable('Paint/Replacement', 'COLOR', collection.id, {
-          r: 0,
-          g: 1,
-          b: 0,
-          a: 1
-        })
-        editor.updateNode(id, {
-          strokes: [
-            {
-              type: 'SOLID',
-              color: { r: 0, g: 0, b: 0, a: 1 },
-              weight: 1,
-              opacity: 1,
-              visible: true,
-              align: 'CENTER'
-            }
-          ]
-        })
-        editor.bindVariable(id, 'fills/0/color', color.id)
-        editor.bindVariable(id, 'strokes/0/color', color.id)
-        editor.updateVariableValue(color.id, collection.defaultModeId, { aliasId: 'missing-color' })
-        editor.select([id])
-      })
-      const section = page.getByRole('region', { name: 'Typography', exact: true })
-      const picker = page.getByRole('dialog', { name: 'Apply variable' })
-      const field = section.locator('[data-property="letterSpacing"]')
-      await expect(field.locator('[data-slot="pill"]')).toHaveAttribute('data-unresolved')
-      await expect(field).toContainText('Tracking/Missing alias')
-      for (const name of ['Fill', 'Stroke']) {
-        const paint = page.getByRole('region', { name, exact: true })
-        await expect(paint.locator('[data-slot="pill"][data-unresolved]')).toBeVisible()
-        await expect(paint.locator('[data-property="opacity"]')).toContainText('100')
-        if (theme === 'dark' && name === 'Fill')
-          await expect(paint).toHaveScreenshot('unresolved-fill-dark.png')
-        await paint.getByRole('button', { name: 'Apply variable' }).click()
-        await page.getByRole('button', { name: 'Detach variable', exact: true }).click()
-        await expect(paint.locator('[data-slot="pill"]')).toHaveCount(0)
-        await paint.getByRole('heading', { name, exact: true }).click()
-        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
-        await expect(paint.locator('[data-slot="pill"]')).toHaveAttribute('data-unresolved')
-        await paint.getByRole('button', { name: 'Apply variable' }).click()
-        await page.getByRole('option', { name: 'Paint/Replacement' }).click()
-        // A closed picker stays in the page while it animates out; the next field's must be the only one.
-        await expect(picker).toHaveCount(0)
-        await expect(paint).toContainText('Paint/Replacement')
-        await expect(paint.locator('[data-slot="pill"]')).not.toHaveAttribute('data-unresolved')
-      }
-      await field.getByRole('button', { name: 'Apply variable' }).click()
-      await page.getByRole('button', { name: 'Detach variable', exact: true }).click()
-      await expect(field.locator('[data-slot="pill"]')).toHaveCount(0)
-      await section.getByRole('heading', { name: 'Typography', exact: true }).click()
-      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
-      await expect(field.locator('[data-slot="pill"]')).toHaveAttribute('data-unresolved')
-      await field.getByRole('button', { name: 'Apply variable' }).click()
-      await page.getByRole('option', { name: 'Tracking/Replacement' }).click()
-      await expect(field).toContainText('Tracking/Replacement')
-      await expect(field.locator('[data-slot="pill"]')).not.toHaveAttribute('data-unresolved')
-    })
-  })
+test.use({ viewport: { width: 1280, height: 1200 } })
+
+/**
+ * Puts the text's letter spacing, fill and stroke on variables, then has each variable stand for
+ * one the document lacks. Another variable of each type is there to take its place.
+ */
+function breakBindings(bench: PanelBench, text: string) {
+  return bench.ask(({ editor, with: id }) => {
+    const { graph } = editor
+    const { defaultModeId, id: collection } = graph.createCollection('Typography')
+    const paint = (r: number, g: number) => ({ r, g, b: 0, a: 1 })
+    const tracking = graph.createVariable('Tracking/Missing alias', 'FLOAT', collection, 2)
+    const color = graph.createVariable('Paint/Unavailable', 'COLOR', collection, paint(1, 0))
+    graph.createVariable('Tracking/Replacement', 'FLOAT', collection, 6)
+    graph.createVariable('Paint/Replacement', 'COLOR', collection, paint(0, 1))
+    editor.bindVariable(id, 'letterSpacing', tracking.id)
+    for (const path of ['fills/0/color', 'strokes/0/color']) editor.bindVariable(id, path, color.id)
+    editor.updateVariableValue(tracking.id, defaultModeId, { aliasId: 'missing' })
+    editor.updateVariableValue(color.id, defaultModeId, { aliasId: 'missing-color' })
+  }, text)
 }
+
+inBothThemes((theme) => {
+  test('a field whose variable is gone says so, and takes another', async ({ page }) => {
+    const bench = await new PanelBench(page).open()
+    const look = { text: 'Unavailable variable', fontSize: 24, letterSpacing: 2 }
+    const text = await bench.shape('TEXT', [100, 100, 240, 80], { ...look, strokes: [outline()] })
+    await breakBindings(bench, text)
+
+    /** Detaches, undoes that, then follows `replacement` instead. */
+    const recover = async (field: Locator, section: string, replacement: string) => {
+      const pill = field.locator('[data-slot="pill"]')
+      await expect(pill).toHaveAttribute('data-unresolved')
+      await bench.detachVariable(field)
+      await expect(pill).toHaveCount(0)
+      await bench.undoAfter(section)
+      await expect(pill).toHaveAttribute('data-unresolved')
+      await bench.applyVariable(field, replacement)
+      await expect(field).toContainText(replacement)
+      await expect(pill).not.toHaveAttribute('data-unresolved')
+    }
+
+    const spacing = propertyField(page, 'letterSpacing')
+    await expect(spacing).toContainText('Tracking/Missing alias')
+    for (const name of ['Fill', 'Stroke']) {
+      const paint = propertySection(page, name)
+      await expect(paint.locator('[data-slot="pill"]')).toBeVisible()
+      await expect(paint.locator('[data-property="opacity"]')).toContainText('100')
+      if (theme === 'dark' && name === 'Fill')
+        await expect(paint).toHaveScreenshot('unresolved-fill-dark.png')
+      await recover(paint, name, 'Paint/Replacement')
+    }
+    await recover(spacing, 'Typography', 'Tracking/Replacement')
+  })
+})

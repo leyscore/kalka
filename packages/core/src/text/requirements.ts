@@ -84,13 +84,7 @@ function fontTexts(graph: SceneGraph, nodeIds: readonly string[]): FontText[] {
   return graph.readNodeFields(textIds(graph, nodeIds), FONT_FIELDS)
 }
 
-/** The family and style of every face the text under some layers names. */
-export function collectGraphFontKeys(
-  graph: SceneGraph,
-  nodeIds: readonly string[]
-): Array<[family: string, style: string]> {
-  const faces: Faces = new Map()
-  for (const text of fontTexts(graph, nodeIds)) addFaces(faces, text, graph.interVersion)
+function faceKeys(faces: Faces): Array<[family: string, style: string]> {
   return Array.from(faces.values(), ({ family, style }) => [family, style])
 }
 
@@ -99,6 +93,8 @@ export interface GraphFontRequirements {
   characters: string
   /** The texts they are in. */
   texts: FontText[]
+  /** The family and style of every face those texts name. */
+  faces: Array<[family: string, style: string]>
 }
 
 /** What the fonts of the text under some layers have to draw. */
@@ -108,9 +104,12 @@ export function collectGraphFontRequirements(
 ): GraphFontRequirements {
   const texts = fontTexts(graph, nodeIds)
   const drawn = new Set<string>()
-  for (const { text, textCase } of texts)
-    for (const character of transformTextCase(text, textCase)) drawn.add(character)
-  return { characters: [...drawn].join(''), texts }
+  const faces: Faces = new Map()
+  for (const node of texts) {
+    for (const character of transformTextCase(node.text, node.textCase)) drawn.add(character)
+    addFaces(faces, node, graph.interVersion)
+  }
+  return { characters: [...drawn].join(''), texts, faces: faceKeys(faces) }
 }
 
 /** Drops the pictures of the text under some layers, drawn before its fonts were there. */
