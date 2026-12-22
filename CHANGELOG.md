@@ -6,6 +6,7 @@
 
 - An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
 - Deleting the last layer of a component that another component shows no longer stops the document from being saved as `.fig`. A frame or a component emptied of its layers is empty in its instances too.
+- On a page with a tablet or phone version, grouping layers, wrapping them in auto layout, or moving one from a version to another no longer doubles them, and undo and redo bring every version back as it was. What you change in an instance stays on the narrower versions too: they went back to the component's when it changed, or once a `.fig` file was opened again.
 
 ## 0.2.4 — 2026-12-22
 
