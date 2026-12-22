@@ -33,7 +33,7 @@ export const welcomeScreen = tv({
     check: 'grid size-5 shrink-0 place-items-center rounded-full bg-accent text-white',
     tileCheck: 'size-[18px]',
     chips: 'grid max-w-[560px] grid-cols-2 gap-1.5 data-[columns="3"]:grid-cols-3',
-    chip: 'h-9 min-w-0 cursor-pointer truncate rounded-lg px-3 text-left text-[13px] text-surface shadow-[inset_0_0_0_1px_var(--color-separator)] transition-colors outline-none hover:bg-surface/[0.07] focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:bg-accent/15 data-[selected=true]:shadow-[inset_0_0_0_1px_var(--color-accent)]',
+    chip: 'min-h-9 min-w-0 cursor-pointer rounded-lg px-3 py-1.5 text-left leading-tight text-[13px] text-surface shadow-[inset_0_0_0_1px_var(--color-separator)] transition-colors outline-none hover:bg-surface/[0.07] focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:bg-accent/15 data-[selected=true]:shadow-[inset_0_0_0_1px_var(--color-accent)]',
     /** One rounded group of lines, as in Settings. */
     rows: 'flex max-w-[560px] flex-col divide-y divide-hairline rounded-xl border border-hairline bg-group',
     options:
