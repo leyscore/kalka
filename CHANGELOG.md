@@ -6,6 +6,7 @@
 
 ### Fixed
 
+- On a page with a tablet or phone version, a layer added to a component comes once in its instances, instead of twice with a `.fig` file that no longer saves. What you put in a slot there saves too, and swapping an instance on the phone leaves the wide page's as it is.
 - A document with a text an agent set to cut what does not fit (`TRUNCATE`) can be saved as `.fig`, instead of the whole save failing.
 - What an agent creates directly in a slot of an instance, with `create_instance`, `write_html`, `render`, `import_svg` or `insert_icon`, is kept in a `.fig` file: it was gone after reopening, or stopped the file from being saved. The rest of an instance refuses new layers, with a message that says where they can go.
 - Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
