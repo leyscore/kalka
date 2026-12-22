@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.3 — 2026-12-22
+
 ### Fixed
 
 - A `.fig` file saves again after you delete a component that holds an instance of a component with another inside it. After you delete a component and detach one of its instances, the other instances keep every layer.
