@@ -26,12 +26,11 @@ const store = useEditorStore()
 const { menu } = useI18n()
 
 const view = computed(() => {
-  const pane = store.panes.getPane(paneId)
-  const page = pane?.currentPageId ? store.graph.getNode(pane.currentPageId) : undefined
-  return { page: page?.name ?? menu.value.view, zoom: Math.round((pane?.zoom ?? 1) * 100) }
+  const { currentPageId, zoom } = store.getPaneRenderState(paneId)
+  const page = store.graph.getNode(currentPageId)
+  return { page: page?.name ?? menu.value.view, zoom: Math.round(zoom * 100) }
 })
 const isActive = computed(() => store.activePaneId.value === paneId)
-const isFull = computed(() => store.visiblePaneCount.value >= store.panes.maxVisiblePanes)
 const splits = computed(
   () =>
     [
@@ -75,7 +74,7 @@ const menuClasses = useMenuUI({ content: 'min-w-40' })
               v-for="{ direction, label, icon } in splits"
               :key="direction"
               :class="menuItem({ justify: 'start' })"
-              :disabled="isFull"
+              :disabled="!store.canSplitPane.value"
               @select="store.splitPane(paneId, direction)"
             >
               <component :is="icon" :class="menuClasses.icon" />

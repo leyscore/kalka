@@ -1,19 +1,14 @@
-const KALKA_START = '<!--(kalka)'
-const KALKA_END = '(/kalka)-->'
-const FIGMA_START = '<!--(figma)'
-const FIGMA_END = '(/figma)-->'
-const ESCAPED_FIGMA_START = '&lt;!--(figma)'
-const ESCAPED_FIGMA_END = '(/figma)--&gt;'
+/** How copied layers are set apart in HTML. A browser may escape the ones Figma writes. */
+const LAYERS = [
+  ['<!--(kalka)', '(/kalka)-->'],
+  ['<!--(figma)', '(/figma)-->'],
+  ['&lt;!--(figma)', '(/figma)--&gt;']
+] as const
 
-function hasCompleteMarker(html: string, start: string, end: string): boolean {
-  const startIndex = html.indexOf(start)
-  return startIndex !== -1 && html.includes(end, startIndex + start.length)
-}
-
+/** Whether HTML from the clipboard holds layers, copied here or in Figma. */
 export function isDesignClipboardHTML(html: string): boolean {
-  return (
-    hasCompleteMarker(html, KALKA_START, KALKA_END) ||
-    hasCompleteMarker(html, FIGMA_START, FIGMA_END) ||
-    hasCompleteMarker(html, ESCAPED_FIGMA_START, ESCAPED_FIGMA_END)
-  )
+  return LAYERS.some(([opening, closing]) => {
+    const start = html.indexOf(opening)
+    return start !== -1 && html.includes(closing, start + opening.length)
+  })
 }
