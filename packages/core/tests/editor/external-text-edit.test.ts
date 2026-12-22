@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
+import { expectDefined } from '#core-tests/helpers/assert'
+
 import { createEditor, type ExternalTextEditor } from '@kalka/core/editor'
+import type { StyleRun } from '@kalka/scene-graph'
+
+import { fontManager } from '#core/text/fonts'
 
 function recorder(): ExternalTextEditor & { calls: string[] } {
   const calls: string[] = []
@@ -51,6 +56,65 @@ describe('external text editing', () => {
     editor.startTextEditing(text.id)
     editor.commitTextEdit()
     expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test('an edit that only adds a link is a step too', () => {
+    const editor = createEditor()
+    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, { text: 'Bonjour' })
+    const linked: StyleRun[] = [
+      { start: 0, length: 3, style: { hyperlink: { type: 'URL', url: 'https://kalka.design' } } }
+    ]
+    editor.setExternalTextEditor(recorder())
+    editor.startTextEditing(text.id)
+    editor.updateTextEditNode(text.id, { styleRuns: linked })
+    editor.commitTextEdit()
+
+    expect(editor.undo.undoLabel).toBe('Edit text')
+    editor.undoAction()
+    expect(editor.graph.getNode(text.id)?.styleRuns).toEqual([])
+    editor.redoAction()
+    expect(editor.graph.getNode(text.id)?.styleRuns).toEqual(linked)
+  })
+
+  test('undo gives a text on a path the lettering it had', async () => {
+    const font = await fontManager.fetchBundledFont('/Inter-Regular.ttf')
+    fontManager.markLoaded('Inter', 'Regular', expectDefined(font, 'Inter'))
+    const editor = createEditor()
+    const lettering = [
+      { commandsBlob: new Uint8Array([0]), x: 20, y: 20, fontSize: 20, rotation: 0 }
+    ]
+    const flat = { x: 0, y: 0 }
+    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
+      text: 'A',
+      fontFamily: 'Inter',
+      fontSize: 20,
+      textPathData: {
+        network: {
+          vertices: [
+            { x: 0, y: 20 },
+            { x: 200, y: 20 }
+          ],
+          segments: [{ start: 0, end: 1, tangentStart: flat, tangentEnd: flat }],
+          regions: []
+        },
+        normalizedSize: { x: 200, y: 40 },
+        tValue: 0,
+        forward: true
+      },
+      textPathBox: { x: 0, y: 0, width: 200, height: 40 },
+      derivedTextGlyphs: lettering
+    })
+    const glyphs = () => editor.graph.getNode(text.id)?.derivedTextGlyphs
+    editor.setExternalTextEditor(recorder())
+    editor.startTextEditing(text.id)
+    editor.updateTextEditNode(text.id, { text: 'ABC' })
+    editor.commitTextEdit()
+    expect(glyphs()).toHaveLength(3)
+
+    editor.undoAction()
+    expect(glyphs()).toEqual(lettering)
+    editor.redoAction()
+    expect(glyphs()).toHaveLength(3)
   })
 
   test('typing into a text layer just created joins its creation, so one undo removes it', () => {
