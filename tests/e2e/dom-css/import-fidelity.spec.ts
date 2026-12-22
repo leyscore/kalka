@@ -96,7 +96,8 @@ test.describe('HTML import draws as the page does', () => {
       html: `<div class="card" style="position:relative;width:300px;height:200px;border:4px solid #000"><div class="badge" style="position:absolute;left:20px;top:30px;width:40px;height:20px;background:#f00"></div></div>`,
       screen: 800
     })
-    expect(imported.layer('badge')).toMatchObject({ x: 20, y: 30 })
+    // Its insets count from inside the border, and a layer's place from the frame's corner.
+    expect(imported.layer('badge')).toMatchObject({ x: 24, y: 34 })
   })
 
   test('places a translated layer where the layout put it, keeping its translation', async ({
