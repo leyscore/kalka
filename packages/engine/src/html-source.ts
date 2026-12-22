@@ -1,5 +1,12 @@
 import { engineExports, lend, takeResult, type EngineExports } from './runtime'
 
+/** A property that letters of an element take, `own` when it is what the element itself has. */
+export interface LetterStyle {
+  name: string
+  value: string
+  own: boolean
+}
+
 /**
  * A change to written HTML. `id` is the element's, or the text's, as {@link HTMLSource.shown}
  * marks it; a null `value` takes the attribute or the property away.
@@ -7,8 +14,40 @@ import { engineExports, lend, takeResult, type EngineExports } from './runtime'
 export type HTMLEdit =
   | { op: 'attribute' | 'style'; id: number; name: string; value: string | null }
   | { op: 'text'; id: number; value: string }
-  | { op: 'insert'; id: number; position: number; html: string }
+  /** Changes an element's words from `was`, as typing would, and keeps the markup among them. */
+  | { op: 'retype'; id: number; was: string; value: string }
+  /**
+   * Styles the letters of an element from `start` to `end` in its words, `was`, counted in whole
+   * characters.
+   */
+  | { op: 'dress'; id: number; was: string; start: number; end: number; styles: LetterStyle[] }
+  /** Puts a text in a `<span>` of its own, which can be styled. */
+  | { op: 'wrap'; id: number }
+  /** Writes an element's content again. */
+  | { op: 'content'; id: number; html: string }
+  /**
+   * Writes an element again, or the whole page for the document's id; what is still there keeps
+   * its id.
+   */
+  | { op: 'replace'; id: number; html: string }
+  /** Writes HTML in an element, before one of its children or, for null, after the last. */
+  | { op: 'insert'; id: number; before: number | null; html: string }
+  /**
+   * Writes an element, as it is written now, in `parent`: moved there with the ids of all in it,
+   * or once more with new ones.
+   */
+  | { op: 'move' | 'copy'; id: number; parent: number; before: number | null }
   | { op: 'remove'; id: number }
+
+const NODE_KINDS = ['other', 'element', 'body', 'text'] as const
+
+/** A node of a page: an element, the `<body>` among them, a text that shows, or `other`. */
+export interface HTMLNode {
+  id: number
+  /** The element it is in; null for the document. */
+  parent: number | null
+  kind: (typeof NODE_KINDS)[number]
+}
 
 const REFUSALS = ['not-found', 'not-written', 'misread'] as const
 
@@ -17,6 +56,15 @@ const REFUSALS = ['not-found', 'not-written', 'misread'] as const
  * text says it, or a browser would read the changed text as something else than was asked.
  */
 export type HTMLEditRefusal = (typeof REFUSALS)[number]
+
+/** The window a page is laid out for, in pixels. */
+export interface PageWindow {
+  height: number
+  /** Given when the page is shown in a window of another width, whose `100vw` is not its own. */
+  width?: number
+  /** Given when the page is shown in a document whose root has another font size. */
+  rem?: number
+}
 
 /** Frees a page's memory in the engine once the object that names it is collected. */
 const released = new FinalizationRegistry<{ engine: EngineExports; handle: number }>(
@@ -39,14 +87,19 @@ export class HTMLSource {
     released.register(this, { engine, handle }, this)
   }
 
-  /** Reads `html`, or undefined where the engine is off or cannot load. */
-  static create(html: string): HTMLSource | undefined {
+  /**
+   * Reads `html`, or undefined where the engine is off or cannot load. `ids` are those its
+   * elements had, as {@link ids} gave them for the same text.
+   */
+  static create(html: string, ids?: readonly number[]): HTMLSource | undefined {
     const engine = engineExports()
     if (!engine) return undefined
     const answer = lend(engine, encoder.encode(html), (ptr, length) =>
       engine.engine_source_new(ptr, length)
     )
-    return new HTMLSource(engine, new DataView(answer.buffer).getUint32(0, true))
+    const source = new HTMLSource(engine, new DataView(answer.buffer).getUint32(0, true))
+    if (ids) source.restoreIds(ids)
+    return source
   }
 
   /** The HTML as it is now. */
@@ -57,14 +110,61 @@ export class HTMLSource {
 
   /**
    * The HTML to show in a frame as tall as its content. Each element has its id in the attribute
-   * `mark`, and lengths such as `100vh` are those of a window `windowHeight` pixels tall.
+   * `mark`, and lengths such as `100vh` are those of `window`.
    */
-  shown(mark: string, windowHeight: number): string {
+  shown(mark: string, { height, width = 0, rem = 0 }: PageWindow): string {
     const { engine, handle } = this
     return decoder.decode(
       lend(engine, encoder.encode(mark), (ptr, length) =>
-        engine.engine_source_shown(handle, ptr, length, windowHeight)
+        engine.engine_source_shown(handle, ptr, length, height, width, rem)
       )
+    )
+  }
+
+  /**
+   * The HTML of an element as it is written, or the whole page for the document's id, each
+   * element with its id in the attribute `mark`. The browser adds elements no text says, such as
+   * a `<body>`: {@link outline} does not tell them apart, and asking for one throws.
+   */
+  marked(id: number, mark: string): string {
+    const { engine, handle } = this
+    return decoder.decode(
+      lend(engine, encoder.encode(mark), (ptr, length) =>
+        engine.engine_source_marked(handle, id, ptr, length)
+      )
+    )
+  }
+
+  /** The elements, texts and comments in document order, the document first. */
+  outline(): HTMLNode[] {
+    const { engine, handle } = this
+    const answer = new DataView(takeResult(engine, engine.engine_source_outline(handle)).buffer)
+    return Array.from({ length: answer.byteLength / 12 }, (_, at) => {
+      const id = answer.getUint32(at * 12, true)
+      const parent = answer.getUint32(at * 12 + 4, true)
+      return {
+        id,
+        parent: parent === id ? null : parent,
+        kind: NODE_KINDS[answer.getUint32(at * 12 + 8, true)] ?? 'other'
+      }
+    })
+  }
+
+  /**
+   * The ids of its nodes, in document order, to read the same text again with; undefined while
+   * they are the ones reading it gives, 0, 1, 2…
+   */
+  get ids(): readonly number[] | undefined {
+    const ids = this.outline().map((node) => node.id)
+    return ids.every((id, at) => id === at) ? undefined : ids
+  }
+
+  private restoreIds(ids: readonly number[]): void {
+    const { engine, handle } = this
+    const bytes = new DataView(new ArrayBuffer(ids.length * 4))
+    for (const [at, id] of ids.entries()) bytes.setUint32(at * 4, id, true)
+    lend(engine, new Uint8Array(bytes.buffer), (ptr, length) =>
+      engine.engine_source_restore_ids(handle, ptr, length)
     )
   }
 

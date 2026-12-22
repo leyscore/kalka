@@ -3,7 +3,6 @@ import * as v from 'valibot'
 
 import type { RenderResult } from '@kalka/design-jsx'
 import type { CSSComputeOptions } from '@kalka/dom-css'
-import type { PageRules } from '@kalka/dom-css/import'
 import {
   cssClassKind,
   findCSSClass,
@@ -18,49 +17,36 @@ import {
   finishRenderPlacement,
   HTML_PAGE_WIDTH,
   inheritedTextStyle,
-  resolveRenderPlacement
+  resolveRenderPlacement,
+  type RenderPlacement
 } from '#core/design-jsx/placement'
 import { declarationChanges } from '#core/editor/css-writes'
+import { computeAllLayouts } from '#core/layout'
 import {
   cssClassFromDeclarations,
   documentClassSheet,
   inferredClassKind,
   rememberClassCSS
 } from '#core/tools/html/class-css'
+import { codePlace, writeCode } from '#core/tools/html/code'
 import { recordDesignStyle, styleComment, type DesignStyle } from '#core/tools/html/design-style'
 import { ESCAPED_HTML_NOTE, unescapedHTML } from '#core/tools/html/escaped'
 import { instancePlaceholders, swapInstancePlaceholders } from '#core/tools/html/instances'
 import {
+  asOnePage,
   BARE_BOX_CSS,
   BARE_PAGE_CSS,
-  inlineCSS,
+  KEPT_CODE_FONT,
   pageBackground,
   rootRule,
   styleSheets,
   variablesInScope
 } from '#core/tools/html/page-css'
+import { copySubtree } from '#core/tools/html/subtree'
+import { nameTexts } from '#core/tools/html/texts'
 import { keptCode } from '#core/tools/html/written'
 import { insertIndexInput, number, text } from '#core/tools/input'
 import { RUN, defineTool } from '#core/tools/schema'
-
-/**
- * Recreates an imported subtree in the document, under `parentId`. The imported graph is dropped
- * once written, so its values move to the document as they are, without a copy.
- */
-function copySubtree(
-  from: SceneGraph,
-  node: SceneNode,
-  to: SceneGraph,
-  parentId: string
-): SceneNode {
-  const { id: _id, childIds, parentId: _parentId, ...props } = node
-  const created = to.createNode(node.type, parentId, { ...props, childIds: [] })
-  for (const childId of childIds) {
-    const child = from.getNode(childId)
-    if (child) copySubtree(from, child, to, created.id)
-  }
-  return created
-}
 
 /** Said once for every class, so the result names only the properties. */
 const CLASS_CSS_NOTE =
@@ -69,13 +55,22 @@ const CLASS_CSS_NOTE =
 /** How many children of each written layer the result lists. */
 const MAX_LISTED_CHILDREN = 24
 
-/**
- * Several elements written onto a page follow one another, as in a browser's body and in the
- * preview drawn while they stream, so they become one frame laid out like that body.
- */
-function asOnePage(html: string, { variables, body }: PageRules): string {
-  const style = inlineCSS({ width: `${HTML_PAGE_WIDTH}px`, ...variables, ...body })
-  return `<div style="${style}">${html}</div>`
+interface ListedLayer {
+  id: string
+  name: string
+  type: string
+  children?: { id: string; name: string }[]
+}
+
+/** The layers written, with a skeleton's placeholders, so later calls can fill each of them. */
+function listed(graph: SceneGraph, layers: readonly ListedLayer[]): ListedLayer[] {
+  return layers.map(({ id, name, type }) => {
+    const children = graph
+      .getChildren(id)
+      .slice(0, MAX_LISTED_CHILDREN)
+      .map((child) => ({ id: child.id, name: child.name }))
+    return children.length > 0 ? { id, name, type, children } : { id, name, type }
+  })
 }
 
 /** CSS the width of the window decides: `@media` rules and viewport units. */
@@ -157,6 +152,47 @@ async function registerClasses(
   return ignored
 }
 
+/**
+ * Writes HTML into the code of the page around its place, as it is, when that page's code is
+ * kept; null when it is not, or cannot take it.
+ */
+async function writeInCode(
+  graph: SceneGraph,
+  html: string,
+  { parentId, insertIndex, replaceId, x, y }: RenderPlacement
+): Promise<SceneNode[] | null> {
+  const place = replaceId ? { replace: replaceId } : { parent: parentId, index: insertIndex }
+  const layer = codePlace(graph, place)
+  if (!layer?.artboard.written || layer.artboard.id === replaceId) return null
+  // The page is drawn from its code alone, so the document's classes come along.
+  const classSheet = await documentClassSheet(graph)
+  const kept = layer.artboard.written.html.includes(classSheet) ? '' : classSheet
+  const code = await keptCode(graph, html, kept)
+  const layers = code && (await writeCode(graph, place, code.html))
+  if (layers?.length === 1 && !replaceId && (x !== undefined || y !== undefined))
+    graph.updateNode(layers[0].id, { x: x ?? layers[0].x, y: y ?? layers[0].y })
+  return layers
+}
+
+/** {@link writeInCode} and what the tool then answers; null when it wrote nothing. */
+async function inPageCode(
+  graph: SceneGraph,
+  html: string,
+  placement: RenderPlacement,
+  read: { html: string; variables: CSSDeclarations }
+) {
+  const layers = await writeInCode(graph, html, placement)
+  if (!layers) return null
+  const ignored = await registerClasses(graph, read.html, layers, read.variables)
+  computeAllLayouts(graph, placement.pageId)
+  return {
+    layers: listed(graph, layers),
+    ...(!isEmptyObject(ignored) && {
+      class_css_not_kept: { note: CLASS_CSS_NOTE, properties: ignored }
+    })
+  }
+}
+
 export const writeHTML = defineTool({
   name: 'write_html',
   description:
@@ -200,9 +236,15 @@ export const writeHTML = defineTool({
     let width = windowWidth(graph, placement.parentId)
     const onPage = placement.parentId === placement.pageId
     const placesInstances = placeholders.html !== written.html
+    const inCode = placesInstances
+      ? null
+      : await inPageCode(graph, written.html, placement, {
+          html,
+          variables: { ...inherited, ...page.variables }
+        })
+    if (inCode) return { ...inCode, ...(written.decoded && { note: ESCAPED_HTML_NOTE }) }
     const code = onPage && !placesInstances ? await keptCode(graph, written.html, classSheet) : null
-    // Kept code is drawn by the browser alone, whose own font its text falls back to.
-    const font = code ? 'html{font-family:initial}' : ''
+    const font = code ? KEPT_CODE_FONT : ''
     const sheet = `<style>${font}${rootRule(inherited)}${classSheet}</style>`
     // Kept code is read as it is shown, so each layer knows the element it stands for.
     const markup = () => {
@@ -223,12 +265,14 @@ export const writeHTML = defineTool({
     let { imported, roots } = await importHTML(markup())
     if (roots.length === 0) return { error: 'The HTML has no visible elements' }
     const wrapped = onPage && roots.length > 1
-    if (wrapped) ({ imported, roots } = await importHTML(asOnePage(markup(), page)))
+    if (wrapped)
+      ({ imported, roots } = await importHTML(asOnePage(markup(), page, HTML_PAGE_WIDTH)))
     else if (onPage && roots[0].width !== width && WINDOW_CSS.test(html)) {
       // A screen written at its own width, such as a phone's, is the window its CSS reads.
       width = Math.max(1, Math.round(roots[0].width))
       ;({ imported, roots } = await importHTML(markup()))
     }
+    nameTexts(imported, roots, code)
     for (const [hash, bytes] of imported.images) graph.images.set(hash, bytes)
     const results: RenderResult[] = roots.map((root, index) => {
       const created = copySubtree(imported, root, graph, placement.parentId)
@@ -254,26 +298,12 @@ export const writeHTML = defineTool({
       { ...inherited, ...page.variables }
     )
     const reply: {
-      layers: {
-        id: string
-        name: string
-        type: string
-        children?: { id: string; name: string }[]
-      }[]
+      layers: ListedLayer[]
       class_css_not_kept?: { note: string; properties: Record<string, string[]> }
       note?: string
       missing_components?: string[]
       style_recorded?: DesignStyle
-    } = {
-      layers: results.map(({ id, name, type }) => {
-        // A skeleton's placeholders, so the next calls can fill each with replace_id.
-        const children = graph
-          .getChildren(id)
-          .slice(0, MAX_LISTED_CHILDREN)
-          .map((child) => ({ id: child.id, name: child.name }))
-        return children.length > 0 ? { id, name, type, children } : { id, name, type }
-      })
-    }
+    } = { layers: listed(graph, results) }
     const style = styleComment(written.html)
     if (style) {
       recordDesignStyle(graph, placement.pageId, style)
