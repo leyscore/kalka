@@ -248,10 +248,7 @@ tests/engine/io/fig/page-manifest.test.ts
 tests/engine/io/fig/plugin-data.test.ts
 tests/engine/io/fig/thumbnail-page.test.ts
 tests/engine/io/fig/thumbnail-range.test.ts
-tests/engine/io/pptx/export/fidelity.test.ts
-tests/engine/io/pptx/export/render.test.ts
 tests/engine/kiwi/instance-overrides/sync-clones.test.ts
-tests/engine/kiwi/schema-runtime.test.ts
 tests/engine/kiwi/serialize-fixes/auto-layout/transforms.test.ts
 tests/engine/kiwi/serialize-fixes/borders/take-space.test.ts
 tests/engine/kiwi/serialize-fixes/component-metadata.test.ts
@@ -307,10 +304,6 @@ tests/engine/mcp/tools.test.ts
 tests/engine/mcp/transport/paths.test.ts
 tests/engine/mcp/webmcp-settings.test.ts
 tests/engine/mcp/webmcp.test.ts
-tests/engine/pen/file.test.ts
-tests/engine/pen/layout.test.ts
-tests/engine/pen/var-padding.test.ts
-tests/engine/pen/variables.test.ts
 tests/engine/render/canvas/boolean.test.ts
 tests/engine/render/canvas/derived-text.test.ts
 tests/engine/render/canvas/diamond-gradient.test.ts

@@ -75,3 +75,23 @@ describe('JSX with Tailwind classes', () => {
     expect(file.data).toMatch(/^<div className="flex flex-col/)
   })
 })
+
+describe('an empty page', () => {
+  const exportEmpty = (format: string) => {
+    const graph = new SceneGraph()
+    const target = { scope: 'page', pageId: graph.getPages()[0].id } as const
+    return io.exportContent(format, { graph, target })
+  }
+
+  test('is an empty HTML file', async () => {
+    expect(await exportEmpty('html')).toMatchObject({
+      data: '',
+      mimeType: 'text/html',
+      encoding: 'utf8'
+    })
+  })
+
+  test.each(['svg', 'png', 'pdf', 'tailwind-jsx'])('is refused as %s', async (format) => {
+    await expect(exportEmpty(format)).rejects.toThrow('Nothing to export')
+  })
+})
