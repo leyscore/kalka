@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- A document with a text an agent set to cut what does not fit (`TRUNCATE`) can be saved as `.fig`, instead of the whole save failing.
+
 ## 0.2.3 — 2026-12-22
 
 ### Fixed
