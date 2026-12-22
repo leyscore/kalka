@@ -15,7 +15,7 @@ function keptOver(
   kept: DesignStyleDeclaration
 ): DesignStyleDeclaration {
   const { border, ...rest } = kept
-  if (border === undefined || !('border-left-width' in written)) return { ...written, ...kept }
+  if (!('border' in kept && 'border-left-width' in written)) return { ...written, ...kept }
   return { border, ...written, ...rest }
 }
 
