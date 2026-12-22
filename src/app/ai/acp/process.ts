@@ -1,3 +1,4 @@
+import { AgentExitedError } from '@/app/ai/agents/exited'
 import { spawnRawProcess } from '@/app/tauri/process'
 
 interface ACPProcessOptions {
@@ -38,7 +39,7 @@ export async function spawnACPProcess(options: ACPProcessOptions) {
         source?.close()
         return
       }
-      failure = new Error('Agent process exited unexpectedly.')
+      failure = new AgentExitedError()
       if (source?.desiredSize) source.error(failure)
       options.onUnexpectedClose()
     }

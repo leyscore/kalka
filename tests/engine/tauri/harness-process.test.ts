@@ -30,8 +30,7 @@ describe('Harness sidecar process', () => {
     })
 
     const process = await spawnHarnessProcess({
-      environment: { KALKA_HARNESS_API_KEY: 'secret' },
-      onUnexpectedClose: () => undefined
+      environment: { KALKA_HARNESS_API_KEY: 'secret' }
     })
     await process.send({ id: 'one', method: 'service.shutdown' })
 
@@ -50,6 +49,9 @@ describe('Harness sidecar process', () => {
     expect(
       JSON.stringify(calls.find((call) => call.cmd === 'plugin:shell|stdin_write'))
     ).not.toContain('secret')
+
+    onEvent?.({ event: 'Terminated', payload: { code: 3, signal: null } })
+    expect((await reader.read()).done).toBe(true)
   })
 
   test('routes the npm launcher through its cmd scope entry on Windows', async () => {
@@ -70,10 +72,7 @@ describe('Harness sidecar process', () => {
         }
         return null
       })
-      const process = await spawnHarnessProcess({
-        environment: {},
-        onUnexpectedClose: () => undefined
-      })
+      const process = await spawnHarnessProcess({ environment: {} })
       await process.child.kill()
     } finally {
       if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator)

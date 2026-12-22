@@ -7,7 +7,7 @@ import { floatingSurface } from '@/theme/overlay'
 /** The top of the chat: the sky, the conversation's name and its menu, and its rename form. */
 export const chatHeaderTheme = tv({
   slots: {
-    root: 'chat-sky relative shrink-0 overflow-hidden border-b border-border',
+    root: 'relative shrink-0 overflow-hidden border-b border-border data-sky:chat-sky',
     bar: 'relative flex min-w-0 items-center gap-1 px-2 py-1.5',
     icon: 'size-3.5 shrink-0',
     menuTrigger: [iconButton.base, iconButton.variants.size.sm],

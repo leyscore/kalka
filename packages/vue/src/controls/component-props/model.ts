@@ -9,48 +9,68 @@ import type {
 
 import { MIXED, type MixedValue } from '#vue/controls/node-props/helpers'
 
+/** A choice of a variant or instance swap property. */
 export interface ComponentPropertyOption {
   value: string
   label: string
+  /** The property holds a component the document no longer has. */
   missing?: boolean
+  /** No variant combines this value with the instance's other values. */
   disabled?: boolean
-  /** A swap choice the property's definition recommends. */
+  /** The property recommends this component. */
   preferred?: boolean
 }
 
+/** A component property as the panel edits it, for every selected instance at once. */
 export interface ComponentPropertyControl {
   id: string
   name: string
   type: ComponentPropertyType
   value: MixedValue<string>
+  /** The choices; empty for properties that are typed or switched. */
   options: ComponentPropertyOption[]
 }
 
-export function compatibleComponentPropertyDefinitions(
-  definitions: ComponentPropertyDefinition[][]
-): ComponentPropertyDefinition[] {
-  if (definitions.length === 0) return []
-  const first = definitions[0]
-  const signature = (items: ComponentPropertyDefinition[]) =>
-    items.map((item) => `${item.id}:${item.type}`).join('\u0000')
-  const expected = signature(first)
-  return definitions.every((items) => signature(items) === expected) ? first : []
-}
-
-export function mergedComponentPropertyValue(values: string[]): MixedValue<string> {
-  const first = values[0] ?? ''
-  return values.every((value) => value === first) ? first : MIXED
-}
-
-/** A swap choice's name; a variant names its set too, since variant names repeat across sets. */
-export function swapOptionLabel(graph: SceneGraph, component: SceneNode): string {
-  const parent = component.parentId ? graph.getNode(component.parentId) : undefined
-  return parent?.type === 'COMPONENT_SET' ? `${parent.name} / ${component.name}` : component.name
+/** Orders choices: the recommended ones first, then by name. */
+export function byPreference<Choice extends { preferred?: boolean }>(
+  nameOf: (choice: Choice) => string
+) {
+  return (a: Choice, b: Choice): number =>
+    Number(b.preferred ?? false) - Number(a.preferred ?? false) ||
+    nameOf(a).localeCompare(nameOf(b))
 }
 
 /**
- * Components a swap property can show, preferred ones first. `parentIds` are the containers of
- * the layers it swaps; a component that holds one of them would contain itself and is left out.
+ * The properties that several instances can edit together: all of them when every instance has the
+ * same ones in the same order, otherwise none.
+ */
+export function compatibleComponentPropertyDefinitions(
+  definitions: ComponentPropertyDefinition[][]
+): ComponentPropertyDefinition[] {
+  const [shared = [], ...others] = definitions
+  const matches = (items: ComponentPropertyDefinition[]) =>
+    items.length === shared.length &&
+    items.every(({ id, type }, index) => id === shared[index].id && type === shared[index].type)
+  return others.every(matches) ? shared : []
+}
+
+/** The instances' shared value, or MIXED when they differ. */
+export function mergedComponentPropertyValue(values: string[]): MixedValue<string> {
+  const [shared = '', ...others] = new Set(values)
+  return others.length > 0 ? MIXED : shared
+}
+
+/** A component's name among swap choices, after its set's: variant names repeat across sets. */
+export function swapOptionLabel(graph: SceneGraph, component: SceneNode): string {
+  const { name, parentId } = component
+  const parent = parentId ? graph.getNode(parentId) : undefined
+  return parent?.type === 'COMPONENT_SET' ? `${parent.name} / ${name}` : name
+}
+
+/**
+ * The components a swap property can show, its preferred ones first, then the current one when it
+ * is not among them. `parentIds` hold the layers it swaps: a component around one of them would
+ * end up inside itself, so it is not offered.
  */
 export function instanceSwapOptions(
   graph: SceneGraph,
@@ -59,44 +79,34 @@ export function instanceSwapOptions(
   value: string,
   parentIds: readonly string[] = []
 ): ComponentPropertyOption[] {
-  const preferred = new Set(definition.preferredValues)
-  const options: ComponentPropertyOption[] = components
-    .filter(
-      (node) =>
-        node.type === 'COMPONENT' &&
-        parentIds.every((parentId) => canCreateInstance(graph, node.id, parentId))
-    )
-    .map((node) => ({
-      value: node.id,
-      label: swapOptionLabel(graph, node),
-      preferred:
-        preferred.has(node.componentKey ?? '') || preferred.has(node.sourceLibraryKey ?? '')
-    }))
-    .sort(
-      (left, right) =>
-        Number(right.preferred) - Number(left.preferred) || left.label.localeCompare(right.label)
-    )
-  if (value && !options.some((option) => option.value === value)) {
-    const current = graph.getNode(value)
+  const preferredKeys = new Set(definition.preferredValues)
+  const options: ComponentPropertyOption[] = []
+  for (const component of components) {
+    const { id, type, componentKey, sourceLibraryKey } = component
+    if (type !== 'COMPONENT') continue
+    if (!parentIds.every((parentId) => canCreateInstance(graph, id, parentId))) continue
     options.push({
-      value,
-      label: current ? swapOptionLabel(graph, current) : value,
-      missing: !current
+      value: id,
+      label: swapOptionLabel(graph, component),
+      preferred: [componentKey, sourceLibraryKey].some((key) => !!key && preferredKeys.has(key))
     })
+  }
+  options.sort(byPreference(({ label }) => label))
+
+  if (value && options.every((option) => option.value !== value)) {
+    const current = graph.getNode(value)
+    const label = current ? swapOptionLabel(graph, current) : value
+    options.push({ value, label, missing: !current })
   }
   return options
 }
 
+/** A variant property's values, disabled where no variant matches the instance's other values. */
 export function variantOptions(
   editor: Editor,
   instance: SceneNode,
   propertyName: string
 ): ComponentPropertyOption[] {
-  return editor
-    .getVariantOptionAvailability(instance.id, propertyName)
-    .map(({ value, available }) => ({
-      value,
-      label: value,
-      disabled: !available
-    }))
+  const values = editor.getVariantOptionAvailability(instance.id, propertyName)
+  return values.map(({ value, available }) => ({ value, label: value, disabled: !available }))
 }

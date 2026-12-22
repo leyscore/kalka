@@ -47,6 +47,28 @@ describe('layers agents are building', () => {
     expect(tag?.type === 'rect' && tag.y + tag.height).toBeLessThan(40)
   })
 
+  test("the agent's creature leads its name when it has one", () => {
+    const { hero, context } = setup()
+    const plain = agentWorkLayer(context, [mark(hero.id)])
+    const creature = [
+      [true, false],
+      [false, true]
+    ]
+    const shapes = agentWorkLayer(context, [{ ...mark(hero.id), creature }])
+    const drawn = shapes.find((shape) => shape.type === 'path')
+    expect(drawn?.type === 'path' && drawn.d.match(/M/g)).toHaveLength(2)
+    const nameAt = (list: typeof shapes) => {
+      const text = list.find((shape) => shape.type === 'text')
+      return text?.type === 'text' ? text.x : Number.NaN
+    }
+    const tagStart = (list: typeof shapes) => {
+      const tag = list.find((shape) => shape.type === 'rect')
+      return tag?.type === 'rect' ? tag.x : Number.NaN
+    }
+    expect(nameAt(shapes)).toBe(nameAt(plain))
+    expect(tagStart(shapes)).toBeLessThan(tagStart(plain))
+  })
+
   test('a small layer keeps its outline without a tag', () => {
     const { dot, context } = setup()
     const shapes = agentWorkLayer(context, [mark(dot.id)])
