@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- A Kalka folder that git or another app changes while it is open is read again, or, with unsaved edits, kept until you save over it or reload: the next autosave replaced those changes without a word.
 - The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Publishing a library from a second document no longer starts with the ID of the first.
