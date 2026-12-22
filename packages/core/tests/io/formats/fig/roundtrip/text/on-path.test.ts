@@ -7,8 +7,7 @@ import { initCodec } from '@kalka/core/kiwi'
 import { parseFigBuffer } from '@kalka/fig'
 import { SceneGraph, type DerivedTextGlyph, type SceneNode } from '@kalka/scene-graph'
 
-import { calibratePathTextLayout } from '#core/text/path/layout'
-import { reflowPathTextGlyphs } from '#core/text/path/layout'
+import { calibratePathTextLayout, reflowPathTextGlyphs } from '#core/text/path/layout'
 import { encodeVectorNetworkBlob } from '#core/vector'
 
 const still = { x: 0, y: 0 }
@@ -139,7 +138,10 @@ test('a real file: text shrunk along its circle is written where its letters now
   const places = record.derivedTextData?.glyphs?.map(({ position }) => position) ?? []
   expect(places).toHaveLength(smaller.length)
   const off = places.map((place, index) =>
-    Math.hypot((place?.x ?? NaN) - smaller[index].x, (place?.y ?? NaN) - smaller[index].y)
+    Math.hypot(
+      (place?.x ?? Number.NaN) - smaller[index].x,
+      (place?.y ?? Number.NaN) - smaller[index].y
+    )
   )
   expect(Math.max(...off)).toBeLessThan(0.01)
   // What it takes to follow the path again is still there.

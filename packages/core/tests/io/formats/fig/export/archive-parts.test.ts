@@ -28,12 +28,12 @@ describe('the parts of a file', () => {
       parts.figKiwiVersion
     )
   const inWorker = () => {
-    const url = new URL('../../../../../src/io/formats/fig/export-worker.ts', import.meta.url)
+    const url = import.meta.resolve('#core/io/formats/fig/export-worker')
     const worker = new Worker(url, { type: 'module' })
     const { promise, resolve, reject } = Promise.withResolvers<Uint8Array>()
     worker.onmessage = ({ data }: MessageEvent<Uint8Array>) => resolve(data)
     worker.onerror = ({ message }) => reject(new Error(message))
-    worker.postMessage(parts)
+    worker.postMessage(parts, [])
     return promise.finally(() => worker.terminate())
   }
 
