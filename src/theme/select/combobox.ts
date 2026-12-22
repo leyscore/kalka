@@ -26,13 +26,13 @@ const appComboboxTheme = {
     description: [noteText, 'truncate font-mono text-muted'],
     groupLabel: [labelText, 'px-2 pt-1.5 pb-1 text-muted'],
     empty: [labelText, 'px-2 py-4 text-center text-muted'],
-    viewport: 'max-h-64 overflow-y-auto p-0.5',
+    viewport: 'max-h-64 min-h-0 overflow-y-auto p-0.5',
     searchIcon: [searchGlyph, 'size-3'],
     input: [searchEntry, fills, labelText],
-    search: [row, 'relative m-1 h-7 rounded-md border border-transparent bg-panel-field'],
+    search: [row, 'relative m-1 h-7 shrink-0 rounded-md border border-transparent bg-panel-field'],
     content: [
       labelText,
-      'z-[110] max-h-72 min-w-[var(--reka-combobox-trigger-width)] overflow-hidden',
+      'z-[110] flex max-h-[min(18rem,var(--reka-popper-available-height))] flex-col min-w-[var(--reka-combobox-trigger-width)] overflow-hidden',
       floatingSurface,
       motionStyles.floating
     ],

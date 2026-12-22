@@ -27,7 +27,13 @@ function removeGuide() {
 <template>
   <!-- Closing hands focus back to the canvas; when that lands just after a quick reopen, it
        must not close the new menu. Clicks outside and Escape still close it. -->
-  <ContextMenuContent :class="ui.content" :side-offset="2" align="start" @close-auto-focus.prevent>
+  <ContextMenuContent
+    :collision-padding="8"
+    :class="ui.content"
+    :side-offset="2"
+    align="start"
+    @close-auto-focus.prevent
+  >
     <ContextMenuItem v-if="guide" data-property="guide" :class="ui.item" @select="removeGuide">
       <span>{{ messages.removeGuide }}</span>
     </ContextMenuItem>

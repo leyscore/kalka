@@ -30,7 +30,7 @@ const ui = useMenuUI({ content: 'min-w-44' })
         <icon-hugeicons-chevron-right class="size-3 text-muted" />
       </DropdownMenuSubTrigger>
       <DropdownMenuPortal>
-        <DropdownMenuSubContent :side-offset="4" :class="ui.content">
+        <DropdownMenuSubContent :side-offset="4" :collision-padding="8" :class="ui.content">
           <AppMenuItems :items="item.sub" />
         </DropdownMenuSubContent>
       </DropdownMenuPortal>
