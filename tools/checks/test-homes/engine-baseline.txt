@@ -168,8 +168,6 @@ tests/engine/figma/api/variable-binding-extended.test.ts
 tests/engine/figma/api/variables.test.ts
 tests/engine/figma/api/vector/paths.test.ts
 tests/engine/geometry/arrow-caps.test.ts
-tests/engine/geometry/matrix.test.ts
-tests/engine/geometry/scene.test.ts
 tests/engine/hit-test/basic.test.ts
 tests/engine/hit-test/scope.test.ts
 tests/engine/icons/api.test.ts
@@ -345,7 +343,6 @@ tests/engine/render/jsx/reference.test.ts
 tests/engine/render/jsx/render-tree.test.ts
 tests/engine/render/jsx/scalar-variables.test.ts
 tests/engine/render/jsx/text-props.test.ts
-tests/engine/snap/basic.test.ts
 tests/engine/tauri/acp-transport.test.ts
 tests/engine/tauri/automation-files.test.ts
 tests/engine/tauri/command.test.ts
