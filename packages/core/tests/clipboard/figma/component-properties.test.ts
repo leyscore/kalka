@@ -36,5 +36,5 @@ test('a copied instance sets the properties of the component copied with it', as
 
   expect(label.id).toBeDefined()
   expect(assigned.defID).toEqual(label.id)
-  expect(assigned.value?.textValue?.characters).toBe('Send')
+  expect(assigned.value?.textValue).toMatchObject({ characters: 'Send' })
 })
