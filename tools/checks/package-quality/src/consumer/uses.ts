@@ -55,7 +55,7 @@ const PROJECTS = [
    for (const name of [
      'browserHTMLToDesignDocument',
      'browserHTMLToSceneGraph',
-     'browserTailwindJSXToSceneGraph'
+     'browserJSXToSceneGraph'
    ]) assert.equal(typeof browser[name], 'function', name)`,
 
   `import { jsx, jsxToDesignDocument } from '@kalka/dom-css/jsx-runtime'

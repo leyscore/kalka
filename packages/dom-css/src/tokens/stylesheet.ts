@@ -1,3 +1,5 @@
+import { partition } from 'es-toolkit/array'
+
 import type {
   SceneGraph,
   Variable,
@@ -7,30 +9,22 @@ import type {
 } from '@kalka/scene-graph'
 
 import { aliasTarget, tokenText } from './literals'
-import { defaultModeCondition, modeSlug } from './modes'
+import { modeSlug, modeSwitch } from './modes'
 import { collectionVariables, tokenSlug, variableCSSNames, variableNamespace } from './names'
 import { createTokenValidator, parseWithBrowser, type TokenValidator } from './validate'
 
 /** Plain custom properties, or a Tailwind theme with a variant per mode. */
 export type TokenStylesheetFormat = 'css' | 'tailwind'
 
-/** Something the document asks for that the stylesheet leaves out, and where it comes from. */
-export type TokenStylesheetIssue = {
-  message: string
-  variableId?: string
-  collectionId?: string
-  modeId?: string
-}
+type IssuePlace = Partial<Record<'variableId' | 'collectionId' | 'modeId', string>>
 
-export type TokenStylesheetOptions = {
+/** Something the document asks for that the stylesheet leaves out, and where it comes from. */
+export type TokenStylesheetIssue = IssuePlace & { message: string }
+
+interface TokenStylesheetOptions {
   format: TokenStylesheetFormat
   /** Which tokens to declare. The others still count for naming, so aliases to them resolve. */
   include?: (variable: Variable) => boolean
-}
-
-export type TokenStylesheet = {
-  css: string
-  issues: TokenStylesheetIssue[]
 }
 
 type TokenSource = Pick<SceneGraph, 'variables' | 'variableCollections'>
@@ -118,7 +112,7 @@ class TokenReader {
   }
 
   #condition(collection: VariableCollection, mode: VariableCollectionMode): string | undefined {
-    const condition = mode.condition ?? defaultModeCondition(collection, mode)
+    const condition = mode.condition ?? modeSwitch(collection, mode).selector
     if (this.#validate.condition(condition)) return condition
     this.issues.push({
       message: `${collection.name}: ${mode.name} has a condition that is not a selector or a @media, @supports or @container query: ${condition}`,
@@ -199,40 +193,6 @@ function customVariants(overrides: Override[]): string {
 }
 
 /**
- * Writes variables as custom properties. Default modes come first, in `:root`; for Tailwind the
- * tokens of a theme namespace go in `@theme`, where they make utilities. A block per other mode
- * follows with what it changes, under its condition. Aliases are written as `var()`.
- */
-export function buildTokenStylesheet(
-  source: TokenSource,
-  { format, include = () => true }: TokenStylesheetOptions,
-  validate: TokenValidator
-): TokenStylesheet {
-  const reader = new TokenReader(source, validate, include)
-  const linesOf = (declarations: Declarations) =>
-    Array.from(reader.entries(declarations), ([, line]) => line)
-
-  const theme: string[] = []
-  const root: string[] = []
-  for (const [variable, line] of reader.entries(reader.defaults)) {
-    const themed = format === 'tailwind' && variableNamespace(variable) !== undefined
-    ;(themed ? theme : root).push(line)
-  }
-  const overrides = reader.overrides()
-
-  const sections = [
-    ...(theme.length > 0 ? [block('@theme', theme)] : []),
-    ...(root.length > 0 ? [block(':root', root)] : []),
-    ...overrides.map((override) => overrideBlock(override, linesOf(override.declarations))),
-    ...(format === 'tailwind' && overrides.length > 0 ? [customVariants(overrides)] : [])
-  ]
-  return {
-    css: sections.length > 0 ? `${sections.join('\n\n')}\n` : '',
-    issues: reader.issues
-  }
-}
-
-/**
  * The validator for where this runs. A page has the browser's own CSS parser; the CLI and the MCP
  * server load a headless one the first time they need it. That package is empty when bundled for
  * browsers, so a page must never get there.
@@ -242,11 +202,31 @@ export async function loadTokenValidator(): Promise<TokenValidator> {
   return createTokenValidator(parseWithBrowser)
 }
 
-/** `buildTokenStylesheet` with the validator of the current environment. */
+/**
+ * Writes variables as custom properties. Default modes come first, in `:root`; for Tailwind the
+ * tokens of a theme namespace go in `@theme`, where they make utilities. A block per other mode
+ * follows with what it changes, under its condition. Aliases are written as `var()`.
+ */
 export async function tokenStylesheet(
   source: TokenSource,
-  options: TokenStylesheetOptions
-): Promise<TokenStylesheet> {
-  const validate = await loadTokenValidator()
-  return buildTokenStylesheet(source, options, validate)
+  { format, include = () => true }: TokenStylesheetOptions
+) {
+  const forTailwind = format === 'tailwind'
+  const reader = new TokenReader(source, await loadTokenValidator(), include)
+  const isThemed = (variable: Variable) => forTailwind && variableNamespace(variable) !== undefined
+  const [theme, root] = partition([...reader.entries(reader.defaults)], ([it]) => isThemed(it)).map(
+    (entries) => entries.map(([, line]) => line)
+  )
+
+  const sections: string[] = []
+  if (theme.length > 0) sections.push(block('@theme', theme))
+  if (root.length > 0) sections.push(block(':root', root))
+  const overrides = reader.overrides()
+  for (const override of overrides) {
+    const lines = Array.from(reader.entries(override.declarations), ([, line]) => line)
+    sections.push(overrideBlock(override, lines))
+  }
+  if (forTailwind && overrides.length > 0) sections.push(customVariants(overrides))
+  // Each section ends its own line, with a blank one between two of them.
+  return { css: sections.map((section) => `${section}\n`).join('\n'), issues: reader.issues }
 }

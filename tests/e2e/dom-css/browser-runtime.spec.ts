@@ -347,8 +347,8 @@ test('JSX dressed with Tailwind becomes the same layers, whoever compiles the cl
       const importer: typeof Importer = await import(path)
       const graphs = [
         await importer.browserJSXToSceneGraph(drawn, { cssText: css }),
-        await importer.browserTailwindJSXToSceneGraph(drawn, classes, {
-          loadStylesheet: () => Promise.resolve(tailwind)
+        await importer.browserJSXToSceneGraph(drawn, {
+          tailwind: { classes, loadStylesheet: () => Promise.resolve(tailwind) }
         })
       ]
       return graphs.map((graph) => {

@@ -1,3 +1,4 @@
+import { perSide, SIDES } from '#dom-css/sides'
 import type { DesignStyleDeclaration } from '#dom-css/types'
 
 /** Browsers lay boxes out in sixty-fourths of a pixel. */
@@ -8,32 +9,10 @@ const UNIT_MARGIN = 1e-3
 
 /** Box lengths, which a browser lays out in sixty-fourths of a pixel. */
 const BOX_LENGTH_PROPERTIES: ReadonlySet<string> = new Set([
-  'width',
-  'height',
-  'min-width',
-  'min-height',
-  'max-width',
-  'max-height',
-  'left',
-  'top',
-  'right',
-  'bottom',
-  'gap',
-  'row-gap',
-  'column-gap',
-  'flex-basis',
-  'padding',
-  'padding-block',
-  'padding-inline',
-  'padding-top',
-  'padding-right',
-  'padding-bottom',
-  'padding-left',
-  'margin',
-  'margin-top',
-  'margin-right',
-  'margin-bottom',
-  'margin-left'
+  ...['', 'min-', 'max-'].flatMap((limit) => [`${limit}width`, `${limit}height`]),
+  ...['gap', 'row-gap', 'column-gap', 'flex-basis'],
+  ...['padding', 'padding-block', 'padding-inline', 'margin'],
+  ...[...SIDES, ...perSide('padding'), ...perSide('margin')]
 ])
 
 /** One or more plain pixel lengths, such as `12.5px` or `8px 16px`. */

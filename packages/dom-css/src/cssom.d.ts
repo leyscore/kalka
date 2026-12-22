@@ -1,38 +1,11 @@
+/**
+ * The CSS object model in plain JavaScript, for where there is no browser. Its objects are the
+ * browser's own for all this package asks of them, so they go by the same types.
+ */
 declare module '@acemir/cssom' {
-  export interface CSSStyleDeclarationLike {
-    readonly length: number
-    readonly [index: number]: string
-    getPropertyValue(property: string): string
-  }
-
-  export interface CSSStyleRuleLike {
-    selectorText: string
-    style: CSSStyleDeclarationLike
-  }
-
-  export class CSSFontFaceRule {
-    readonly cssText: string
-    readonly style: {
-      setProperty(property: string, value: string, priority?: string): void
-    }
-  }
-
-  export class CSSStyleSheet {
-    readonly cssRules: ArrayLike<{
-      readonly style: { setProperty(property: string, value: string): void }
-    }>
-    /** Parses `rule`, throwing on an invalid selector, and returns its index. */
-    insertRule(rule: string, index?: number): number
-    toString(): string
-  }
-
-  export interface CSSGroupingRuleLike {
-    cssRules: unknown[]
-  }
-
-  export interface CSSStyleSheetLike {
-    cssRules: unknown[]
-  }
-
-  export function parse(cssText: string): CSSStyleSheetLike
+  type Constructor<Class extends { prototype: unknown }> = new () => Class['prototype']
+  export const CSSStyleSheet: Constructor<typeof globalThis.CSSStyleSheet>
+  export const CSSFontFaceRule: Constructor<typeof globalThis.CSSFontFaceRule>
+  /** Only its lists differ: they are arrays. */
+  export function parse(css: string): { cssRules: CSSRule[] }
 }

@@ -60,12 +60,9 @@ The convenience helpers run the full pipeline:
 ```ts
 import { htmlToSceneGraph } from '@kalka/dom-css'
 
-const graph = await htmlToSceneGraph(
-  '<article class="card"><h1>Kalka</h1></article>',
-  {
-    cssText: '.card { display: flex; gap: 12px; width: 320px; padding: 24px; }'
-  }
-)
+const graph = await htmlToSceneGraph('<article class="card"><h1>Kalka</h1></article>', {
+  cssText: '.card { display: flex; gap: 12px; width: 320px; padding: 24px; }'
+})
 ```
 
 For DesignDOM output without creating a scene graph, use `htmlToDesignDocument()`.
@@ -108,7 +105,7 @@ const graph = await browserJSXToSceneGraph(
 )
 ```
 
-Use `browserJSXToDesignDocument()` / `browserJSXToSceneGraph()` for authored CSS. Use `browserTailwindJSXToDesignDocument()` / `browserTailwindJSXToSceneGraph()` only when Tailwind utilities should be compiled at runtime by the host app. Browser Tailwind compilation needs the host bundler to provide Tailwind source CSS or stylesheet loading; see the Tailwind recipes below.
+Every import takes authored CSS as `cssText`. Pass `tailwind` as well only when the host app wants utilities compiled at runtime: it holds the `classes` to compile and the options of `compileTailwindCSS()`. `cssText` comes after what Tailwind compiles. Browser Tailwind compilation needs the host bundler to provide Tailwind source CSS or stylesheet loading; see the Tailwind recipes below.
 
 ## Tailwind pipeline
 
@@ -154,14 +151,16 @@ const graph = await browserJSXToSceneGraph(
 If the app wants to compile utility candidates at runtime, provide Tailwind source CSS yourself. Do not rely on the default Node-oriented stylesheet loader in browser bundles:
 
 ```ts
-import { browserTailwindHTMLToSceneGraph } from '@kalka/dom-css/browser'
+import { browserHTMLToSceneGraph } from '@kalka/dom-css/browser'
 
 const classes = ['flex', 'w-80', 'rounded-xl', 'bg-white', 'p-6']
-const graph = await browserTailwindHTMLToSceneGraph(
+const graph = await browserHTMLToSceneGraph(
   `<article class="${classes.join(' ')}">Kalka</article>`,
-  classes,
   {
-    css: await fetch('/tailwind-source.css').then((response) => response.text()),
+    tailwind: {
+      classes,
+      css: await fetch('/tailwind-source.css').then((response) => response.text())
+    },
     sandbox: 'iframe'
   }
 )
@@ -170,17 +169,19 @@ const graph = await browserTailwindHTMLToSceneGraph(
 Use `loadStylesheet` when the supplied Tailwind CSS contains imports and the host app owns import resolution:
 
 ```ts
-import { browserTailwindHTMLToSceneGraph } from '@kalka/dom-css/browser'
+import { browserHTMLToSceneGraph } from '@kalka/dom-css/browser'
 
 const classes = ['flex', 'w-80', 'rounded-xl', 'bg-white', 'p-6']
-const graph = await browserTailwindHTMLToSceneGraph(
+const graph = await browserHTMLToSceneGraph(
   `<article class="${classes.join(' ')}">Kalka</article>`,
-  classes,
   {
-    css: '@import "tailwindcss";',
-    loadStylesheet: async (id) => {
-      const url = id === 'tailwindcss' ? '/tailwindcss/index.css' : `/tailwindcss/${id}`
-      return fetch(url).then((response) => response.text())
+    tailwind: {
+      classes,
+      css: '@import "tailwindcss";',
+      loadStylesheet: async (id) => {
+        const url = id === 'tailwindcss' ? '/tailwindcss/index.css' : `/tailwindcss/${id}`
+        return fetch(url).then((response) => response.text())
+      }
     },
     sandbox: 'iframe'
   }
@@ -192,13 +193,12 @@ const graph = await browserTailwindHTMLToSceneGraph(
 In Bun or Node, the package can load Tailwind's default stylesheet through filesystem-backed module resolution. Without a DOM, this uses the headless CSS runtime; pass a browser runtime only when the process has a real `document` available, such as Playwright or a browser extension page:
 
 ```ts
-import { tailwindHTMLToSceneGraph } from '@kalka/dom-css'
+import { htmlToSceneGraph } from '@kalka/dom-css'
 
 const classes = ['flex', 'w-80', 'p-6', 'rounded-xl', 'bg-white']
-const graph = await tailwindHTMLToSceneGraph(
-  `<article class="${classes.join(' ')}">Kalka</article>`,
-  classes
-)
+const graph = await htmlToSceneGraph(`<article class="${classes.join(' ')}">Kalka</article>`, {
+  tailwind: { classes }
+})
 ```
 
 `compileTailwindCSS()` remains available when callers want to manage CSS compilation and runtime selection themselves.

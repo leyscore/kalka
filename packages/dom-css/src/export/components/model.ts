@@ -19,7 +19,7 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-import type { SceneGraphToDesignOptions } from '../projection'
+import type { EngineDrawing } from '../projection'
 import { exportAttributes } from '../tidy/attributes'
 import { adaptStyles, drawInput } from './fields'
 import { groupItems } from './groups'
@@ -30,7 +30,7 @@ import { LayerRoles, VariantLayers } from './roles'
 import type { Choice, ComponentElement, ComponentModel, ComponentNode, ControlValue } from './types'
 import { useGenerated, type GeneratedComponents } from './uses'
 
-export interface ComponentModelOptions extends Pick<SceneGraphToDesignOptions, 'vectorElement'> {
+export interface ComponentModelOptions extends EngineDrawing {
   /** The other components being generated, for instances of them to use. */
   generated?: GeneratedComponents
   /** The component's identifier and file name; by default made of its name in the document. */

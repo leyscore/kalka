@@ -4,7 +4,7 @@ import type { SceneGraph } from '@kalka/scene-graph'
 import type { DesignDocument, DesignElement, DesignNode } from '../types'
 import { styleUtilities } from './html'
 import { joinClasses } from './markup-text'
-import { sceneNodeToDesignDocument, type SceneGraphToDesignOptions } from './projection'
+import { layerProjection, type EngineDrawing } from './projection'
 import { tidyDesignDocument } from './tidy'
 
 export interface JSXNameOptions {
@@ -15,14 +15,13 @@ export interface JSXNameOptions {
   layerNames?: boolean
 }
 
-/** The options of a print from layers: also the engine's part, such as drawing vectors as SVG. */
-type LayerJSXOptions = JSXNameOptions & Pick<SceneGraphToDesignOptions, 'vectorElement'>
+type LayerJSXOptions = JSXNameOptions & EngineDrawing
 
-/** Tailwind JSX with the layer behind each element, in the order elements open. */
-export interface TailwindJSXWithLayers {
+/** Printed JSX, and the layers behind its elements in the order those open. */
+interface PrintedJSX {
   code: string
-  /** One entry per JSX element in pre-order; `null` for an element no layer produced. */
-  layerIds: Array<string | null>
+  /** The id of each element's layer, or null where none is behind it. */
+  layerIds: (string | null)[]
 }
 
 /** The attributes React names after the DOM property rather than the attribute. */
@@ -76,11 +75,14 @@ class JSXPrinter {
   }
 }
 
-function printDocument(document: DesignDocument, options: JSXNameOptions): TailwindJSXWithLayers {
+/** Pieces of code one after the other, a blank line apart. */
+const asBlocks = (pieces: string[]) => pieces.filter(Boolean).join('\n\n')
+
+function printDocument(document: DesignDocument, options: JSXNameOptions): PrintedJSX {
   const printer = new JSXPrinter(document, options)
-  const tidy = tidyDesignDocument(document, { shorthands: false })
-  const blocks = tidy.children.map((node) => jsx.printJSX(printer.print(node)))
-  return { code: blocks.join('\n\n'), layerIds: printer.layerIds }
+  const { children } = tidyDesignDocument(document, { shorthands: false })
+  const code = asBlocks(children.map((node) => jsx.printJSX(printer.print(node))))
+  return { code, layerIds: printer.layerIds }
 }
 
 /** Print a design document as Tailwind JSX, one top-level element per block. */
@@ -93,21 +95,17 @@ export const designDocumentToTailwindJSX = (
 export function sceneNodesToTailwindJSXWithLayers(
   graph: SceneGraph,
   nodeIds: string[],
-  { vectorElement, ...options }: LayerJSXOptions = {}
-): TailwindJSXWithLayers {
-  const printed = nodeIds
-    .map((id) => sceneNodeToDesignDocument(graph, id, { includeSourceIds: false, vectorElement }))
-    .map((document) => printDocument(document, options))
-    .filter(({ code }) => code !== '')
+  { vectorElement, ...names }: LayerJSXOptions = {}
+): PrintedJSX {
+  const project = layerProjection(graph, { includeSourceIds: false, vectorElement })
+  const printed = nodeIds.map((id) => printDocument(project(id), names))
   return {
-    code: printed.map(({ code }) => code).join('\n\n'),
-    layerIds: printed.flatMap(({ layerIds }) => layerIds)
+    code: asBlocks(printed.map((it) => it.code)),
+    layerIds: printed.flatMap((it) => it.layerIds)
   }
 }
 
 /** Tailwind JSX for scene nodes, separated by blank lines. */
 export const sceneNodesToTailwindJSX = (
-  graph: SceneGraph,
-  nodeIds: string[],
-  options?: LayerJSXOptions
-): string => sceneNodesToTailwindJSXWithLayers(graph, nodeIds, options).code
+  ...printing: Parameters<typeof sceneNodesToTailwindJSXWithLayers>
+): string => sceneNodesToTailwindJSXWithLayers(...printing).code

@@ -105,21 +105,11 @@ export function placeAtMeasure(node: SceneNode, box: LayoutBox, placement: Place
   }
 }
 
-/** Properties text takes from the element around it, without the element's own box. */
+/** What text takes from the element around it: how its words look, nothing of the element's box. */
 const TEXT_PROPERTIES = [
-  'color',
-  'direction',
-  'font-family',
-  'font-size',
-  'font-style',
-  'font-weight',
-  'letter-spacing',
-  'line-height',
-  'text-align',
-  'text-decoration-line',
-  'text-shadow',
-  'text-transform',
-  'white-space'
+  ...['family', 'size', 'style', 'weight'].map((trait) => `font-${trait}`),
+  ...['align', 'decoration-line', 'shadow', 'transform'].map((trait) => `text-${trait}`),
+  ...['color', 'direction', 'letter-spacing', 'line-height', 'white-space']
 ]
 
 /**
