@@ -1,155 +1,99 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
-import { CapturedFigRecords, readFixture } from '#core-tests/helpers/fig/fixtures'
-import { inheritedNestedBindingRecords } from '#core-tests/helpers/fig/nested-binding'
+import { reopenLayer } from '#core-tests/helpers/fig/file'
+import {
+  COMPONENT_SPACE,
+  modeOf,
+  openNestedBinding,
+  PLACED_SPACE
+} from '#core-tests/helpers/fig/nested-binding'
 
 import { createEditor } from '@kalka/core/editor'
 import { FigmaAPI } from '@kalka/core/figma-api'
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { materializeDocument, parseFigBuffer } from '@kalka/fig'
+import type { SceneNode } from '@kalka/scene-graph'
 
-const fixture = readFixture('nested-binding-ownership-records.json', CapturedFigRecords)
-
-test('a placed binding does not freeze an unrelated inherited binding', async () => {
-  const { graph, sources } = materializeDocument(
-    inheritedNestedBindingRecords(),
-    fixture.blobs.map((value) => Uint8Array.fromBase64(value)),
-    { derivedBounds: true }
-  )
-  const root = expectDefined(sources.get('293733:8'))
-  const template = graph.getChildren(expectDefined(sources.get('1:4')))[0]
-  const nested = graph.getChildren(root)[0]
+function open() {
+  const document = openNestedBinding({ inherits: true })
+  const { graph, nested } = document
   const api = new FigmaAPI(graph)
   createEditor({ graph })
-  api.bindVariable(nested.id, 'paddingLeft', '293742:7')
-  api.bindVariable(template.id, 'paddingRight', '293733:7')
+  return {
+    ...document,
+    api,
+    async rescale({ id }: SceneNode, factor: number) {
+      api.getNodeById(id)?.rescale(factor)
+      // Instances follow their component once the edit is over.
+      await Promise.resolve()
+    },
+    set: (variable: string, value: number) =>
+      api.setVariableValue(variable, modeOf(graph, nested, variable), value)
+  }
+}
+
+const boxes = (outer: SceneNode, inner: SceneNode) => ({
+  outer: [outer.width, outer.height],
+  inner: [inner.width, inner.height],
+  padding: [inner.paddingLeft, inner.paddingRight]
+})
+
+test('a binding made in an instance leaves the others to follow the component', async () => {
+  const { api, nested, template } = open()
+  api.bindVariable(nested.id, 'paddingLeft', PLACED_SPACE)
+  api.bindVariable(template.id, 'paddingRight', COMPONENT_SPACE)
   await Promise.resolve()
-  expect(nested.boundVariables.paddingLeft).toBe('293742:7')
-  expect(nested.boundVariables.paddingRight).toBe('293733:7')
+
+  expect(nested.boundVariables).toMatchObject({
+    paddingLeft: PLACED_SPACE,
+    paddingRight: COMPONENT_SPACE
+  })
   expect(nested.variableBindingScales.paddingRight).toBe(0.25)
   expect(nested.paddingRight).toBe(5)
+
   api.unbindVariable(nested.id, 'paddingRight')
-  api.bindVariable(template.id, 'paddingTop', '293733:7')
+  api.bindVariable(template.id, 'paddingTop', COMPONENT_SPACE)
   await Promise.resolve()
-  expect(nested.boundVariables.paddingRight).toBeUndefined()
-  expect(nested.boundVariables.paddingTop).toBe('293733:7')
-  expect(nested.boundVariables.paddingLeft).toBe('293742:7')
+
+  expect(nested.boundVariables).toMatchObject({
+    paddingLeft: PLACED_SPACE,
+    paddingTop: COMPONENT_SPACE
+  })
+  expect(nested.boundVariables).not.toHaveProperty('paddingRight')
 })
 
-test('definition rescale preserves an explicit placed binding in its declaring units', async () => {
-  const { graph, sources } = materializeDocument(
-    inheritedNestedBindingRecords(),
-    fixture.blobs.map((value) => Uint8Array.fromBase64(value)),
-    { derivedBounds: true }
-  )
-  const root = expectDefined(graph.getNode(expectDefined(sources.get('293733:8'))))
-  const template = graph.getChildren(expectDefined(sources.get('1:4')))[0]
-  const nested = graph.getChildren(root.id)[0]
-  const api = new FigmaAPI(graph)
-  createEditor({ graph })
-  expectDefined(api.getNodeById(root.id)).rescale(0.5)
-  expectDefined(api.getNodeById(template.id)).rescale(2)
-  await Promise.resolve()
-  api.bindVariable(nested.id, 'paddingLeft', '293742:7')
-  expect([root.width, nested.width, nested.paddingLeft]).toEqual([20.5, 10.5, 3])
-  expectDefined(api.getNodeById(template.id)).rescale(2)
-  await Promise.resolve()
-  expect([
-    root.width,
-    root.height,
-    nested.width,
-    nested.height,
-    nested.paddingLeft,
-    nested.paddingRight
-  ]).toEqual([28, 14, 18, 14, 3, 5])
-  expect(nested.variableBindingScales.paddingLeft).toBe(0.25)
-  const variable = expectDefined(graph.variables.get('293742:7'))
-  const mode = graph.getNodeVariableModeId(nested.id, variable.collectionId)
-  api.setVariableValue(variable.id, mode, 16)
-  expect([root.width, nested.width, nested.paddingLeft]).toEqual([29, 19, 4])
-  api.setVariableValue(variable.id, mode, 12)
-  graph.updateNode(root.id, { name: 'Protected rescale acceptance' })
-  await initCodec()
-  const bytes = await exportFigFile(graph)
-  const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-  const reopened = materializeDocument(parsed.nodeChanges, parsed.blobs, {
-    derivedBounds: true
-  }).graph
-  const restored = expectDefined(
-    [...reopened.getAllNodes()].find((node) => node.name === 'Protected rescale acceptance')
-  )
-  const child = reopened.getChildren(restored.id)[0]
-  expect([
-    restored.width,
-    restored.height,
-    child.width,
-    child.height,
-    child.paddingLeft,
-    child.paddingRight
-  ]).toEqual([28, 14, 18, 14, 3, 5])
-})
+describe('scaling a layer of a component', () => {
+  test('scales what an instance inherits, here and in the saved file', async () => {
+    const { graph, placed, nested, template, rescale, set } = open()
+    await rescale(placed, 0.5)
+    await rescale(template, 2)
 
-test('definition rescale propagates occurrence units through editor sync and export', async () => {
-  const { graph, sources } = materializeDocument(
-    inheritedNestedBindingRecords(),
-    fixture.blobs.map((value) => Uint8Array.fromBase64(value)),
-    { derivedBounds: true }
-  )
-  const root = expectDefined(graph.getNode(expectDefined(sources.get('293733:8'))))
-  const outer = expectDefined(graph.getNode(expectDefined(sources.get('1:4'))))
-  const template = graph.getChildren(outer.id)[0]
-  const nested = graph.getChildren(root.id)[0]
-  const api = new FigmaAPI(graph)
-  createEditor({ graph })
-  expectDefined(api.getNodeById(root.id)).rescale(0.5)
-  await Promise.resolve()
-  expectDefined(api.getNodeById(template.id)).rescale(2)
-  await Promise.resolve()
-  expect([
-    root.width,
-    root.height,
-    nested.width,
-    nested.height,
-    nested.paddingLeft,
-    nested.paddingRight
-  ]).toEqual([22.5, 7, 12.5, 7, 5, 2.5])
-  expect(nested.variableBindingScales.paddingLeft).toBe(0.25)
-  api.setVariableValue(
-    '293733:7',
-    graph.getNodeVariableModeId(
-      nested.id,
-      expectDefined(graph.variables.get('293733:7')).collectionId
-    ),
-    40
-  )
-  expect([root.width, nested.width, nested.paddingLeft]).toEqual([27.5, 17.5, 10])
-  api.setVariableValue(
-    '293733:7',
-    graph.getNodeVariableModeId(
-      nested.id,
-      expectDefined(graph.variables.get('293733:7')).collectionId
-    ),
-    20
-  )
-  graph.updateNode(root.id, { name: 'Definition rescale acceptance' })
-  await initCodec()
-  const bytes = await exportFigFile(graph)
-  const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-  const reopened = materializeDocument(parsed.nodeChanges, parsed.blobs, {
-    derivedBounds: true
-  }).graph
-  const restored = expectDefined(
-    [...reopened.getAllNodes()].find((node) => node.name === 'Definition rescale acceptance')
-  )
-  const child = reopened.getChildren(restored.id)[0]
-  expect([
-    restored.width,
-    restored.height,
-    child.width,
-    child.height,
-    child.paddingLeft,
-    child.paddingRight
-  ]).toEqual([22.5, 7, 12.5, 7, 5, 2.5])
+    const scaled = { outer: [22.5, 7], inner: [12.5, 7], padding: [5, 2.5] }
+    expect(boxes(placed, nested)).toEqual(scaled)
+    expect(nested.variableBindingScales.paddingLeft).toBe(0.25)
+    set(COMPONENT_SPACE, 40)
+    expect([placed.width, nested.width, nested.paddingLeft]).toEqual([27.5, 17.5, 10])
+    set(COMPONENT_SPACE, 20)
+
+    const { layer, inner } = await reopenLayer(graph, placed)
+    expect(boxes(layer, inner)).toEqual(scaled)
+  })
+
+  test('leaves a binding of the instance in its own units', async () => {
+    const { graph, api, placed, nested, template, rescale, set } = open()
+    await rescale(placed, 0.5)
+    await rescale(template, 2)
+    api.bindVariable(nested.id, 'paddingLeft', PLACED_SPACE)
+    expect([placed.width, nested.width, nested.paddingLeft]).toEqual([20.5, 10.5, 3])
+
+    await rescale(template, 2)
+
+    const scaled = { outer: [28, 14], inner: [18, 14], padding: [3, 5] }
+    expect(boxes(placed, nested)).toEqual(scaled)
+    expect(nested.variableBindingScales.paddingLeft).toBe(0.25)
+    set(PLACED_SPACE, 16)
+    expect([placed.width, nested.width, nested.paddingLeft]).toEqual([29, 19, 4])
+    set(PLACED_SPACE, 12)
+
+    const { layer, inner } = await reopenLayer(graph, placed)
+    expect(boxes(layer, inner)).toEqual(scaled)
+  })
 })

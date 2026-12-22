@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { add, box, color, readFrom, shadow, solid } from '#core-tests/helpers/sketch'
 import { pick } from 'es-toolkit/object'
+import * as v from 'valibot'
 
 import { exportFigFile, parseFigFile } from '@kalka/core'
 import { effectiveFigmaRawNodeFields, parseFigBuffer } from '@kalka/fig'
@@ -138,9 +139,13 @@ describe('what Kalka does not draw stays in the file', () => {
       }
     )
     const { nodeChanges, blobs } = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
-    const saved = nodeChanges.find(({ name }) => name === 'Layer')?.vectorData
-    expect(saved?.normalizedSize).toEqual({ x: 0, y: 0 })
-    expect(blobs[saved?.vectorNetworkBlob ?? -1]).toEqual(bytes)
+    const saved = nodeChanges.find(({ name }) => name === 'Layer')
+    expect(saved?.vectorData).toMatchObject({ normalizedSize: { x: 0, y: 0 } })
+    const { vectorNetworkBlob } = v.parse(
+      v.object({ vectorNetworkBlob: v.number() }),
+      saved?.vectorData
+    )
+    expect(blobs[vectorNetworkBlob]).toEqual(bytes)
   })
 
   test('the strokes and backgrounds of the document and its pages, and the order of layers', async () => {
