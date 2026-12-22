@@ -139,3 +139,11 @@ test('the hand is chosen in the menu of the move tool, whose button then gives i
   await option('HAND').click()
   await expect(button('HAND')).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('the canvas shows its own arrow for the move tool, and a hand for the hand', async () => {
+  const canvas = editor.page.getByTestId('canvas-element')
+  await editor.canvas.pressKey('v')
+  await expect(canvas).toHaveCSS('cursor', /^url\("data:image\/svg\+xml.*4 4, default$/)
+  await editor.canvas.pressKey('h')
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+})
