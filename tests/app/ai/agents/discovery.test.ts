@@ -1,293 +1,206 @@
-import { describe, expect, test, mock } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import type { ACPAgentDef } from '@kalka/core/constants'
-
-import { createAgentDiscovery, detectedAgents } from '@/app/ai/agents/discovery'
-import type { AgentLookup } from '@/app/ai/agents/native'
+import { createAgentDiscovery } from '@/app/ai/agents/discovery'
 import { createDeferred } from '@/app/runtime/deferred'
 
-// Installed companions report the version of the app under test, as matching ones do.
-const COMPANION_PACKAGES: Record<string, string> = {
-  'kalka-mcp-http': '@kalka/mcp',
-  'kalka-harness': '@kalka/harness'
-}
+import { breaks, FakeComputer } from '#tests/helpers/ai/computer'
 
-function lookup(...commands: string[]): AgentLookup {
-  return {
-    searchPath: '/test/bin',
-    versions: Object.fromEntries(
-      commands.flatMap((command) => {
-        const name = COMPANION_PACKAGES[command]
-        return name ? [[name, '0.0.0']] : []
-      })
-    ),
-    executables: Object.fromEntries(commands.map((command) => [command, `/test/bin/${command}`])),
-    bundledMCP: false
-  }
-}
+type Discovery = ReturnType<typeof createAgentDiscovery>
 
-describe('local agent discovery', () => {
-  test('installs the canvas companion once, discovers it, and restarts the bridge', async () => {
-    let installed = false
-    const pending = createDeferred<undefined>()
-    const installBridge = mock(async () => {
-      await pending.promise
-      installed = true
+const statuses = ({ agents }: Discovery) =>
+  Object.fromEntries(agents.value.map(({ definition, status }) => [definition.id, status]))
+
+describe('looking for agents', () => {
+  test('tells agents that are ready from those without their adapter and those not there', async () => {
+    const computer = new FakeComputer('claude', 'codex-acp')
+    expect(statuses(await computer.discover())).toEqual({
+      'claude-code': 'needs-adapter',
+      codex: 'available',
+      'gemini-cli': 'not-installed'
     })
-    const restartBridge = mock(async () => undefined)
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => lookup('gemini', 'npm', ...(installed ? ['kalka-mcp-http'] : [])),
-      install: async () => undefined,
-      installBridge,
-      restartBridge
-    })
-    await discovery.refresh()
-    expect(installBridge).not.toHaveBeenCalled()
-    const setup = discovery.setupCanvasBridge()
-    await discovery.setupCanvasBridge()
-    expect(installBridge).toHaveBeenCalledTimes(1)
-    pending.resolve(undefined)
-    await setup
-    expect(discovery.canvasBridgeAvailable.value).toBe(true)
-    expect(restartBridge).toHaveBeenCalledTimes(1)
-    expect(discovery.error.value).toBeNull()
+    expect(computer.installs).toEqual([])
   })
 
-  test('retries bridge startup without reinstalling a successfully installed companion', async () => {
-    const installBridge = mock(async () => undefined)
-    const restartBridge = mock(async (): Promise<void> => {
-      throw new Error('Cannot start')
-    })
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => lookup('gemini', 'kalka-mcp-http'),
-      install: async () => undefined,
-      installBridge,
-      restartBridge
-    })
-    await discovery.refresh()
-    await discovery.setupCanvasBridge()
-    expect(discovery.error.value).toBe('canvas-start')
-    restartBridge.mockImplementation(async () => undefined)
-    await discovery.setupCanvasBridge()
-    expect(installBridge).not.toHaveBeenCalled()
-    expect(discovery.error.value).toBeNull()
-  })
-  test('distinguishes native CLIs, adapters, and absent agents without starting them', () => {
-    const agents = detectedAgents(lookup('claude', 'codex-acp'))
-    expect(agents.map((agent) => [agent.definition.id, agent.status])).toEqual([
-      ['claude-code', 'needs-adapter'],
-      ['codex', 'available'],
-      ['gemini-cli', 'not-installed']
-    ])
-  })
-
-  test('browser discovery performs no native operations', async () => {
-    const scan = mock(async () => lookup('gemini'))
-    const install = mock(async () => undefined)
-    const discovery = createAgentDiscovery({ enabled: false, lookup: scan, install })
+  test('does nothing in a browser', async () => {
+    const discovery = createAgentDiscovery(null)
     await discovery.refresh()
     await discovery.install('claude-code')
-    expect(scan).not.toHaveBeenCalled()
-    expect(install).not.toHaveBeenCalled()
+    expect(discovery.supported).toBe(false)
+    expect(discovery.checked.value).toBe(false)
     expect(discovery.agents.value).toEqual([])
+    expect(discovery.failure.value).toBeNull()
   })
 
-  test('deduplicates concurrent scans and notices removals on refresh', async () => {
-    const pending = createDeferred<AgentLookup>()
-    const scan = mock(() => pending.promise)
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: scan,
-      install: async () => undefined
-    })
-    const first = discovery.refresh()
-    const second = discovery.refresh()
-    expect(scan).toHaveBeenCalledTimes(1)
-    pending.resolve(lookup('gemini', 'codex-acp'))
-    await Promise.all([first, second])
-    expect(discovery.availableAgents.value).toHaveLength(2)
-    scan.mockImplementation(async () => lookup())
+  test('answers two requests with one look, and a later one with what changed', async () => {
+    const computer = new FakeComputer('gemini', 'codex-acp')
+    const answer = createDeferred<undefined>()
+    computer.beforeLook = () => answer.promise
+    const discovery = createAgentDiscovery(computer)
+    const both = Promise.all([discovery.refresh(), discovery.refresh()])
+    expect(discovery.scanning.value).toBe(true)
+    answer.resolve(undefined)
+    await both
+    expect(computer.looks).toBe(1)
+    expect(statuses(discovery)).toMatchObject({ 'gemini-cli': 'available', codex: 'available' })
+
+    computer.programs.clear()
     await discovery.refresh()
-    expect(discovery.availableAgents.value).toHaveLength(0)
+    expect(Object.values(statuses(discovery))).not.toContain('available')
   })
 
-  test('installs only on request, blocks duplicate installs, and rescans afterward', async () => {
-    let installed = false
-    const pending = createDeferred<undefined>()
-    const install = mock(async (_agent: ACPAgentDef, _searchPath: string) => {
-      await pending.promise
-      installed = true
-    })
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => lookup('claude', 'npm', ...(installed ? ['claude-agent-acp'] : [])),
-      install
-    })
+  test('keeps what it knew when a look fails, until one works again', async () => {
+    const computer = new FakeComputer('gemini')
+    const discovery = await computer.discover()
+    computer.beforeLook = breaks
     await discovery.refresh()
-    expect(install).not.toHaveBeenCalled()
-    const operation = discovery.install('claude-code')
-    await discovery.install('claude-code')
-    expect(install).toHaveBeenCalledTimes(1)
-    expect(install.mock.calls[0]).toEqual([
-      expect.objectContaining({ adapterPackage: '@agentclientprotocol/claude-agent-acp' }),
-      '/test/bin'
-    ])
-    pending.resolve(undefined)
-    await operation
-    expect(discovery.availableAgents.value[0]?.definition.id).toBe('claude-code')
-    expect(discovery.installing.value).toBeNull()
-    expect(discovery.error.value).toBeNull()
-  })
-
-  test('failed installation remains retryable and does not publish raw errors', async () => {
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => lookup('codex', 'npm'),
-      install: async () => {
-        throw new Error('private npm backend error')
-      }
-    })
-    await discovery.refresh()
-    await discovery.install('codex')
-    expect(discovery.error.value).toBe('install')
-    expect(discovery.installing.value).toBeNull()
-    expect(discovery.availableAgents.value).toEqual([])
-  })
-
-  test('requires npm for adapter setup but not for native ACP agents', async () => {
-    const install = mock(async () => undefined)
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => lookup('claude', 'gemini'),
-      install
-    })
-    await discovery.refresh()
-    await discovery.install('claude-code')
-    expect(discovery.error.value).toBe('npm')
-    expect(install).not.toHaveBeenCalled()
-    expect(discovery.availableAgents.value[0]?.definition.id).toBe('gemini-cli')
-  })
-
-  test('a failed scan preserves the last successful discovery and allows retry', async () => {
-    const scan = mock(async () => lookup('gemini'))
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: scan,
-      install: async () => undefined
-    })
-    await discovery.refresh()
-    scan.mockImplementation(async () => {
-      throw new Error('unavailable')
-    })
-    await discovery.refresh()
-    expect(discovery.error.value).toBe('lookup')
+    expect(discovery.failure.value).toEqual({ step: 'lookup' })
     expect(discovery.scanning.value).toBe(false)
-    expect(discovery.availableAgents.value[0]?.definition.id).toBe('gemini-cli')
-    scan.mockImplementation(async () => lookup('gemini', 'codex-acp'))
+    expect(statuses(discovery)['gemini-cli']).toBe('available')
+
+    computer.beforeLook = async () => undefined
+    computer.programs.add('codex-acp')
     await discovery.refresh()
-    expect(discovery.error.value).toBeNull()
-    expect(discovery.availableAgents.value).toHaveLength(2)
+    expect(discovery.failure.value).toBeNull()
+    expect(statuses(discovery)).toMatchObject({ 'gemini-cli': 'available', codex: 'available' })
   })
 })
 
-describe('Harness companion setup', () => {
-  test('installs the companion once and rescans', async () => {
-    let installed = false
-    const installHarness = mock(async () => {
-      installed = true
-    })
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => lookup('npm', ...(installed ? ['kalka-harness'] : [])),
-      install: async () => undefined,
-      installHarness
-    })
-    await discovery.refresh()
-    expect(discovery.harnessAvailable.value).toBe(false)
-    await discovery.setupHarness()
-    expect(installHarness).toHaveBeenCalledWith('/test/bin')
-    expect(discovery.harnessAvailable.value).toBe(true)
-    expect(discovery.error.value).toBeNull()
+describe('installing the adapter of an agent', () => {
+  test('waits to be asked, runs once however often it is, and looks again after', async () => {
+    const computer = new FakeComputer('claude', 'npm')
+    const discovery = await computer.discover()
+    expect(computer.installs).toEqual([])
+
+    const download = createDeferred<undefined>()
+    const { npm } = computer
+    computer.npm = (name) => download.promise.then(() => npm(name))
+    const installation = discovery.install('claude-code')
+    expect(discovery.installing.value).toBe('claude-code')
+    await discovery.install('claude-code')
+    download.resolve(undefined)
+    await installation
+
+    expect(computer.installs).toEqual([
+      { name: '@agentclientprotocol/claude-agent-acp', searchPath: '/test/bin' }
+    ])
+    expect(statuses(discovery)['claude-code']).toBe('available')
+    expect(discovery.installing.value).toBeNull()
+    expect(discovery.failure.value).toBeNull()
   })
 
-  test('updates a companion whose version does not match the app', async () => {
-    let version = '0.12.0'
-    const installHarness = mock(async () => {
-      version = '0.0.1'
-    })
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => ({
-        ...lookup('npm', 'kalka-harness'),
-        versions: { '@kalka/harness': version }
-      }),
-      install: async () => undefined,
-      installHarness
-    })
-    await discovery.refresh()
-    expect(discovery.harnessOutdated.value).toBe(true)
-    await discovery.setupHarness()
-    expect(installHarness).toHaveBeenCalledTimes(1)
-    expect(discovery.harnessOutdated.value).toBe(false)
-    expect(discovery.error.value).toBeNull()
+  test('says which installation failed, none of npm’s own words, and can be tried again', async () => {
+    const computer = new FakeComputer('codex', 'npm')
+    const { npm } = computer
+    computer.npm = breaks
+    const discovery = await computer.discover()
+    await discovery.install('codex')
+    expect(discovery.failure.value).toEqual({ step: 'install', target: 'codex' })
+    expect(discovery.installing.value).toBeNull()
+    expect(statuses(discovery).codex).toBe('needs-adapter')
+
+    computer.npm = npm
+    await discovery.install('codex')
+    expect(discovery.failure.value).toBeNull()
+    expect(statuses(discovery).codex).toBe('available')
   })
 
-  test('reports an update that left the old MCP server first on the path', async () => {
-    const installBridge = mock(async () => undefined)
-    const restartBridge = mock(async () => undefined)
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => ({
-        searchPath: '/test/bin',
-        executables: { npm: '/test/bin/npm', 'kalka-mcp-http': '/home/me/.bun/bin/mcp' },
-        versions: { '@kalka/mcp': '0.12.0' }
-      }),
-      install: async () => undefined,
-      installBridge,
-      restartBridge
-    })
-    await discovery.refresh()
-    expect(discovery.canvasBridgeCommand.value).toStartWith('bun add -g @kalka/mcp@')
-    await discovery.setupCanvasBridge()
-    expect(installBridge).toHaveBeenCalledTimes(1)
-    expect(restartBridge).not.toHaveBeenCalled()
-    expect(discovery.error.value).toBe('canvas-install')
+  test('needs npm, which an agent that is ready does without', async () => {
+    const computer = new FakeComputer('claude', 'gemini')
+    const discovery = await computer.discover()
+    expect(statuses(discovery)['gemini-cli']).toBe('available')
+    await discovery.install('gemini-cli')
+    expect(discovery.failure.value).toBeNull()
+    await discovery.install('claude-code')
+    expect(discovery.failure.value).toEqual({ step: 'npm' })
+    expect(computer.installs).toEqual([])
+  })
+})
+
+describe('installing the MCP server', () => {
+  test('installs it once, finds it, and starts it', async () => {
+    const computer = new FakeComputer('gemini', 'npm')
+    const discovery = await computer.discover()
+    const download = createDeferred<undefined>()
+    const { npm } = computer
+    computer.npm = (name) => download.promise.then(() => npm(name))
+    const setup = discovery.install('mcp')
+    await discovery.install('mcp')
+    expect(computer.starts).toBe(0)
+    download.resolve(undefined)
+    await setup
+    expect(computer.installs).toHaveLength(1)
+    expect(computer.starts).toBe(1)
+    expect(discovery.mcp.value).toMatchObject({ installed: true, outdated: false, bundled: false })
+    expect(discovery.failure.value).toBeNull()
   })
 
-  test('needs npm and reports a failed install without raw errors', async () => {
-    const withoutNpm = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => lookup(),
-      install: async () => undefined,
-      installHarness: async () => undefined
-    })
-    await withoutNpm.refresh()
-    await withoutNpm.setupHarness()
-    expect(withoutNpm.error.value).toBe('npm')
-    const failing = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => lookup('npm'),
-      install: async () => undefined,
-      installHarness: async () => {
-        throw new Error('private npm details')
-      }
-    })
-    await failing.refresh()
-    await failing.setupHarness()
-    expect(failing.error.value).toBe('harness-install')
+  test('starts one that is installed again, without npm', async () => {
+    const computer = new FakeComputer('gemini', 'kalka-mcp-http')
+    computer.beforeStart = breaks
+    const discovery = await computer.discover()
+    await discovery.install('mcp')
+    expect(discovery.failure.value).toEqual({ step: 'start', target: 'mcp' })
+    computer.beforeStart = async () => undefined
+    await discovery.install('mcp')
+    expect(discovery.failure.value).toBeNull()
+    expect(computer.starts).toBe(2)
+    expect(computer.installs).toEqual([])
   })
 
-  test('the MCP server built into the app counts as installed and current, with no npm package', async () => {
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => ({ ...lookup('gemini'), bundledMCP: true }),
-      install: async () => undefined
-    })
+  test('reports an update that leaves the old one first on the path', async () => {
+    const computer = new FakeComputer('npm', 'kalka-mcp-http')
+    computer.paths['kalka-mcp-http'] = '/home/me/.bun/bin/mcp'
+    computer.versions['@kalka/mcp'] = '0.12.0'
+    const discovery = await computer.discover()
+    expect(discovery.mcp.value.outdated).toBe(true)
+    expect(discovery.mcp.value.command).toStartWith('bun add -g @kalka/mcp@')
+    await discovery.install('mcp')
+    expect(computer.installs).toHaveLength(1)
+    expect(computer.starts).toBe(0)
+    expect(discovery.failure.value).toEqual({ step: 'install', target: 'mcp' })
+  })
+
+  test('counts the one built into the app as installed and current', async () => {
+    const computer = new FakeComputer('gemini')
+    computer.bundledMCP = true
+    const { mcp } = await computer.discover()
+    expect(mcp.value).toMatchObject({ bundled: true, installed: true, outdated: false })
+  })
+})
+
+describe('installing the program that runs Pi', () => {
+  test('puts it there, and replaces one of another release', async () => {
+    const computer = new FakeComputer('npm')
+    const discovery = await computer.discover()
+    expect(discovery.harness.value.installed).toBe(false)
+    await discovery.install('harness')
+    expect(discovery.harness.value).toMatchObject({ installed: true, outdated: false })
+
+    computer.versions['@kalka/harness'] = '0.12.0'
     await discovery.refresh()
-    expect(discovery.canvasBridgeAvailable.value).toBe(true)
-    expect(discovery.canvasBridgeBundled.value).toBe(true)
-    expect(discovery.canvasBridgeOutdated.value).toBe(false)
+    expect(discovery.harness.value.outdated).toBe(true)
+    computer.npm = async () => {
+      computer.versions['@kalka/harness'] = '0.0.1'
+    }
+    await discovery.install('harness')
+    expect(discovery.harness.value.outdated).toBe(false)
+    expect(discovery.failure.value).toBeNull()
+
+    // Now that it matches, there is nothing more to install.
+    await discovery.install('harness')
+    expect(computer.installs.map(({ name }) => name)).toEqual(['@kalka/harness', '@kalka/harness'])
+    expect(computer.starts).toBe(0)
+  })
+
+  test('needs npm, and says when npm failed', async () => {
+    const withoutNpm = await new FakeComputer().discover()
+    await withoutNpm.install('harness')
+    expect(withoutNpm.failure.value).toEqual({ step: 'npm' })
+
+    const computer = new FakeComputer('npm')
+    computer.npm = breaks
+    const discovery = await computer.discover()
+    await discovery.install('harness')
+    expect(discovery.failure.value).toEqual({ step: 'install', target: 'harness' })
   })
 })

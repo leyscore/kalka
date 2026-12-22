@@ -1,75 +1,68 @@
 import {
   assignedSlotContent,
-  forEachOverrideRecord,
+  propertyAssignmentsOf,
+  recordWithOverrides,
   symbolDataOf,
-  type ComponentPropAssignment
+  type ComponentPropAssignment,
+  type SymbolOverride
 } from '#fig/instance-overrides/types'
+import { compact } from 'es-toolkit/array'
 
 import type { GUID, NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 
-interface DependencyDefinition {
+type Resolve = (reference: NodeChange['variableSetID']) => string | undefined
+
+/** What a property says of the components it offers. */
+interface OfferingDefinition extends Pick<ComponentPropAssignment, 'varValue'> {
   type?: string
   initialValue?: ComponentPropAssignment['value']
-  varValue?: ComponentPropAssignment['varValue']
   preferredValues?: { instanceSwapValues?: Array<{ key?: string; version?: string }> }
 }
 
-/** Source dependencies, including inactive defaults needed for later edits. No value/name guessing. */
-export function componentDependencies(
-  node: NodeChange,
-  resolveReference?: (reference: NodeChange['variableSetID']) => string | undefined,
-  reportExternalPreferred?: (key: string) => void
-): ReadonlySet<string> {
-  const dependencies = new Set<string>()
-  const add = (guid: GUID | undefined): void => {
-    if (guid) dependencies.add(guidToString(guid))
-  }
-  const assignment = (value: ComponentPropAssignment): void => {
-    add(value.value?.guidValue)
-    add(value.varValue?.value?.symbolIdValue?.guid)
-  }
-  forEachOverrideRecord(node, (source, override) => {
-    add(symbolDataOf(source)?.symbolID)
-    add(override?.overriddenSymbolID)
-    for (const definition of (source.componentPropDefs as DependencyDefinition[] | undefined) ??
-      []) {
-      if (definition.type === 'INSTANCE_SWAP')
-        assignment({ value: definition.initialValue, varValue: definition.varValue })
-      if (definition.type === 'INSTANCE_SWAP' || definition.type === 'SLOT') {
-        for (const preferred of definition.preferredValues?.instanceSwapValues ?? []) {
-          if (!preferred.key) continue
-          const id = resolveReference?.({
-            assetRef: { key: preferred.key, version: preferred.version }
-          })
-          if (!id) {
-            if (!reportExternalPreferred)
-              throw new Error(`Unresolved preferred component ${preferred.key}`)
-            reportExternalPreferred(preferred.key)
-            continue
-          }
-          dependencies.add(id)
-        }
-      }
-    }
-    for (const value of (source.componentPropAssignments as
-      | ComponentPropAssignment[]
-      | undefined) ?? [])
-      assignment(value)
-  })
-  return dependencies
+function componentOf({ value, varValue }: ComponentPropAssignment): (GUID | undefined)[] {
+  return [value?.guidValue, varValue?.value?.symbolIdValue?.guid]
 }
 
-/** Content frames that instance slot assignments name; they live on the internal canvas. */
-export function slotContentDependencies(node: NodeChange): ReadonlySet<string> {
-  const dependencies = new Set<string>()
-  forEachOverrideRecord(node, (source) => {
-    for (const value of (source.componentPropAssignments as
-      | ComponentPropAssignment[]
-      | undefined) ?? []) {
-      const content = assignedSlotContent(value.varValue?.value)
-      if (content) dependencies.add(guidToString(content))
+/**
+ * The components a layer names: shown, swapped in, or on offer as the value of a property, which
+ * someone may choose later. One on offer from a library may not be in the file, and is told by
+ * its key.
+ */
+export function componentDependencies(
+  layer: NodeChange,
+  resolve?: Resolve,
+  onExternal?: (key: string) => void
+): ReadonlySet<string> {
+  const components = new Set<string>()
+  const add = (guids: readonly (GUID | undefined)[]): void => {
+    for (const guid of compact(guids)) components.add(guidToString(guid))
+  }
+  const addPreferred = ({ preferredValues }: OfferingDefinition): void => {
+    for (const { key, version } of preferredValues?.instanceSwapValues ?? []) {
+      if (!key) continue
+      const id = resolve?.({ assetRef: { key, version } })
+      if (id) components.add(id)
+      else if (onExternal) onExternal(key)
+      else throw new Error(`Unresolved preferred component ${key}`)
     }
-  })
-  return dependencies
+  }
+  for (const part of recordWithOverrides(layer)) {
+    add([symbolDataOf(part)?.symbolID, (part as SymbolOverride).overriddenSymbolID])
+    for (const definition of (part.componentPropDefs ?? []) as OfferingDefinition[]) {
+      const { type, initialValue: value, varValue } = definition
+      if (type === 'INSTANCE_SWAP') add(componentOf({ value, varValue }))
+      if (type === 'INSTANCE_SWAP' || type === 'SLOT') addPreferred(definition)
+    }
+    for (const assignment of propertyAssignmentsOf(part)) add(componentOf(assignment))
+  }
+  return components
+}
+
+/** The frames a layer fills slots with, which Figma keeps on a page of their own. */
+export function slotContentDependencies(layer: NodeChange): ReadonlySet<string> {
+  const frames = [...recordWithOverrides(layer)]
+    .flatMap(propertyAssignmentsOf)
+    .map(({ varValue }) => assignedSlotContent(varValue?.value))
+  return new Set(compact(frames).map(guidToString))
 }

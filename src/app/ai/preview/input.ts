@@ -1,14 +1,17 @@
 import { Allow, parseJSON } from 'partial-json'
 import * as v from 'valibot'
 
-const coordinate = v.optional(v.pipe(v.number(), v.finite()))
-const placement = {
-  parent_id: v.optional(v.string()),
-  replace_id: v.optional(v.string()),
-  insert_index: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
-  x: coordinate,
-  y: coordinate
-}
+const coordinate = v.pipe(v.number(), v.finite())
+/** Where the layers go, as far as the agent has said yet. */
+const { entries: placement } = v.partial(
+  v.object({
+    x: coordinate,
+    y: coordinate,
+    insert_index: v.pipe(v.number(), v.integer(), v.minValue(0)),
+    parent_id: v.string(),
+    replace_id: v.string()
+  })
+)
 const schema = v.object({ jsx: v.string(), ...placement })
 const htmlSchema = v.object({ html: v.string(), ...placement })
 export type HTMLPreviewInput = v.InferOutput<typeof htmlSchema>

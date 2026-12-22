@@ -1,82 +1,63 @@
-import { expect, it } from 'bun:test'
+import { afterEach, expect, it } from 'bun:test'
 
 import { convertReadableStreamToArray } from 'ai/test'
 
-import { createRenderStreamModel } from '#tests/helpers/chat/render-stream/model'
+import { heldModel } from '#tests/helpers/chat/held-model'
 
-const scenario = {
-  jsx: '<Text>Quotes " backslash \\ newline\n 😀 checkpoint</Text>',
-  placement: { x: 80, y: 100 },
-  pauseAfter: ['checkpoint', '</Text>']
+const JSX = '<Text>Quotes " backslash \\ newline\n 😀 checkpoint</Text>'
+
+let held: ReturnType<typeof heldModel> | undefined
+afterEach(() => held?.leave())
+
+/** A model held twice while it draws `JSX`, and what it streams for a first request. */
+async function drawing(abortSignal?: AbortSignal) {
+  const drawer = heldModel({
+    jsx: JSX,
+    placement: { x: 80, y: 100 },
+    holdAfter: ['checkpoint', '</Text>']
+  })
+  held = drawer
+  expect(drawer.requests()).toBe(0)
+  const { stream } = await drawer.model.doStream({ prompt: [], abortSignal })
+  expect(drawer.requests()).toBe(1)
+  return { ...drawer, stream }
 }
 
-it('uses SDK mocks and serializes complete arguments without JSON fragment construction', async () => {
-  const fixture = createRenderStreamModel(scenario)
-  try {
-    expect(fixture.ready()).toBe(false)
-    const response = await fixture.model.doStream({ prompt: [] })
-    expect(fixture.ready()).toBe(true)
-    const reader = response.stream.getReader()
-    expect((await reader.read()).value?.type).toBe('stream-start')
-    expect((await reader.read()).value?.type).toBe('tool-input-start')
-    const pending = reader.read()
-    fixture.advance()
-    const first = (await pending).value
-    expect(first?.type).toBe('tool-input-delta')
-    if (first?.type !== 'tool-input-delta') throw new Error('Expected argument delta')
-    expect(first.delta.endsWith('checkpoint')).toBe(true)
-    reader.releaseLock()
-    fixture.complete()
-    const remaining = await convertReadableStreamToArray(response.stream)
-    const serialized =
-      first.delta +
-      remaining
-        .filter((part) => part.type === 'tool-input-delta')
-        .map((part) => part.delta)
-        .join('')
-    expect(JSON.parse(serialized)).toEqual({ ...scenario.placement, jsx: scenario.jsx })
-    const call = remaining.find((part) => part.type === 'tool-call')
-    expect(call?.input).toBe(serialized)
-    const next = await fixture.model.doStream({ prompt: [] })
-    expect(await convertReadableStreamToArray(next.stream)).toContainEqual({
-      type: 'text-delta',
-      id: 'done',
-      delta: 'Rendered.'
-    })
-    expect(fixture.model.doStreamCalls).toHaveLength(2)
-  } finally {
-    fixture.dispose()
-  }
+it('streams the input up to where it is held, then the call it adds up to', async () => {
+  const { stream, next, finish, model } = await drawing()
+  const [first, whole] = stream.tee()
+  next()
+  const reader = first.getReader()
+  const started = [await reader.read(), await reader.read(), await reader.read()]
+  const heldAt = started.at(-1)?.value
+  expect(heldAt?.type === 'tool-input-delta' && heldAt.delta).toEndWith('checkpoint')
+
+  finish()
+  const parts = await convertReadableStreamToArray(whole)
+  const input = parts.map((part) => (part.type === 'tool-input-delta' ? part.delta : '')).join('')
+  expect(JSON.parse(input)).toEqual({ x: 80, y: 100, jsx: JSX })
+  expect(parts.find(({ type }) => type === 'tool-call')).toMatchObject({ input })
+
+  // Once the tool has run, the model says so and is done.
+  const answer = await model.doStream({ prompt: [] })
+  const said = await convertReadableStreamToArray(answer.stream)
+  expect(said.filter(({ type }) => type === 'text-delta')).toMatchObject([{ delta: 'Rendered.' }])
 })
 
-it('aborts a paused stream without releasing its tool call', async () => {
-  const fixture = createRenderStreamModel(scenario)
-  const abort = new AbortController()
-  try {
-    const response = await fixture.model.doStream({ prompt: [], abortSignal: abort.signal })
-    abort.abort()
-    const chunks = await convertReadableStreamToArray(response.stream)
-    expect(chunks.some((part) => part.type === 'tool-call')).toBe(false)
-  } finally {
-    fixture.dispose()
-  }
+it('never makes the call when it is stopped while held', async () => {
+  const request = new AbortController()
+  const { stream } = await drawing(request.signal)
+  request.abort()
+  const types = (await convertReadableStreamToArray(stream)).map(({ type }) => type)
+  expect(types).not.toContain('tool-call')
 })
 
-it('can fail a paused stream without depending on elapsed time', async () => {
-  const fixture = createRenderStreamModel(scenario)
-  try {
-    const response = await fixture.model.doStream({ prompt: [] })
-    fixture.fail()
-    await expect(convertReadableStreamToArray(response.stream)).rejects.toThrow(
-      'Provider disconnected'
-    )
-  } finally {
-    fixture.dispose()
-  }
+it('can lose its provider while held', async () => {
+  const { stream, disconnect } = await drawing()
+  disconnect()
+  await expect(convertReadableStreamToArray(stream)).rejects.toThrow('Provider disconnected')
 })
 
-it('rejects checkpoints that do not exist in the serialized scenario', () => {
-  expect(() => createRenderStreamModel({ ...scenario, pauseAfter: ['not present'] })).toThrow(
-    'checkpoint not found'
-  )
+it('cannot be held where the input never gets to', () => {
+  expect(() => heldModel({ jsx: JSX, holdAfter: ['not present'] })).toThrow('Cannot hold after')
 })

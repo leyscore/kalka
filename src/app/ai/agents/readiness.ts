@@ -1,51 +1,43 @@
 import { agentDiscovery } from './discovery'
 
-/** What an agent chat needs before it can start, each fixed by guided setup. */
-export type AgentSetupProblem =
-  | 'companion-missing'
-  | 'companion-outdated'
-  | 'mcp-outdated'
-  | 'pi-sign-in'
-  | 'pi-model'
+/** Everything that keeps an agent chat from starting, in the words the logs get. */
+const UNREADY = {
+  'companion-missing': 'the program that runs Pi is not installed',
+  'companion-outdated': 'the program that runs Pi is from another release',
+  'mcp-outdated': 'the MCP server is from another release',
+  'pi-sign-in': 'Pi is not signed in',
+  'pi-model': 'no model was chosen for Pi'
+} as const
 
-/** A chat that cannot start until setup is finished; the chat names the fix. */
+export type AgentSetupProblem = keyof typeof UNREADY
+
+/** A chat that waits for guided setup; what the person reads depends on `problem`. */
 export class AgentSetupError extends Error {
   override readonly name = 'AgentSetupError'
+  readonly problem: AgentSetupProblem
 
-  constructor(readonly problem: AgentSetupProblem) {
-    super(`Agent setup is incomplete: ${problem}`)
+  constructor(problem: AgentSetupProblem) {
+    super(`Agent setup is incomplete: ${UNREADY[problem]}`)
+    this.problem = problem
   }
 }
 
-type Discovery = Pick<
-  typeof agentDiscovery,
-  | 'supported'
-  | 'refresh'
-  | 'error'
-  | 'harnessAvailable'
-  | 'harnessOutdated'
-  | 'canvasBridgeOutdated'
->
+type Computer = Pick<typeof agentDiscovery, 'supported' | 'refresh' | 'failure' | 'mcp' | 'harness'>
 
-function setupProblem(agent: 'acp' | 'pi', found: Discovery): AgentSetupProblem | null {
-  if (agent === 'pi') {
-    if (!found.harnessAvailable.value) return 'companion-missing'
-    if (found.harnessOutdated.value) return 'companion-outdated'
-  }
-  return found.canvasBridgeOutdated.value ? 'mcp-outdated' : null
+/** A missing MCP server is no reason to stop: the agent can still talk, and says so itself. */
+function whatIsMissing(agent: 'acp' | 'pi', { mcp, harness }: Computer): AgentSetupProblem | null {
+  if (agent === 'pi' && !harness.value.installed) return 'companion-missing'
+  if (agent === 'pi' && harness.value.outdated) return 'companion-outdated'
+  return mcp.value.outdated ? 'mcp-outdated' : null
 }
 
 /**
- * Checks the companions an agent chat starts, so a missing or mismatched one fails with a fix
- * instead of an opaque process error. A failed lookup does not block the chat.
+ * Looks at the computer again before a chat starts, so a program that would not run fails here,
+ * with its fix. When the look itself fails, the chat is given its chance.
  */
-export async function assertAgentReady(
-  agent: 'acp' | 'pi',
-  discovery: Discovery = agentDiscovery
-): Promise<void> {
-  if (!discovery.supported) return
-  await discovery.refresh(true)
-  if (discovery.error.value === 'lookup') return
-  const problem = setupProblem(agent, discovery)
+export async function assertAgentReady(agent: 'acp' | 'pi', computer: Computer = agentDiscovery) {
+  await computer.refresh(true)
+  if (!computer.supported || computer.failure.value?.step === 'lookup') return
+  const problem = whatIsMissing(agent, computer)
   if (problem) throw new AgentSetupError(problem)
 }
