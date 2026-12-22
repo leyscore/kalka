@@ -1,75 +1,58 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { expectDefined } from '#tests/helpers/assert'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup()
+import { place } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
+import { TextDesk, textLayer } from '#tests/helpers/editor/text'
 
-// The DOM canvas edits text in the layer's own element, so the selection is the browser's,
-// drawn over the text where the layer's alignment put it.
-test('centered and bottom-aligned text selection follows the rendered text', async () => {
-  for (const [textAlignHorizontal, textAlignVertical] of [
-    ['CENTER', 'CENTER'],
-    ['RIGHT', 'CENTER'],
-    ['LEFT', 'BOTTOM']
-  ] as const) {
-    const id = await editor.page.evaluate(
-      ({ horizontal, vertical }) => {
-        const store = window.kalka?.getStore?.()
-        if (!store) throw new Error('Kalka store not initialized')
-        const id = store.createShape('TEXT', 300, 250, 220, 120)
-        store.graph.updateNode(id, {
-          text: 'Aligned text',
-          fontSize: 24,
-          textAlignHorizontal: horizontal,
-          textAlignVertical: vertical
-        })
-        store.select([id])
-        store.requestRender()
-        return id
-      },
-      { horizontal: textAlignHorizontal, vertical: textAlignVertical }
-    )
-    await editor.canvas.waitForRender()
-    // Editing starts with the whole text selected.
-    await editor.page.evaluate((id) => window.kalka?.getStore?.()?.startTextEditing(id), id)
-    await editor.canvas.waitForTextEditor()
+const editor = useEditor('/')
+const desk = new TextDesk(editor)
 
-    const rects = await editor.page.evaluate(() => {
-      for (const frame of document.querySelectorAll<HTMLIFrameElement>(
-        'iframe[data-kalka-artboard]'
-      )) {
-        const doc = frame.contentDocument
-        const layer = doc?.activeElement
-        const selection = doc?.getSelection()
-        if (!layer || layer.getAttribute('contenteditable') !== 'true' || !selection?.rangeCount)
-          continue
-        const box = layer.getBoundingClientRect()
-        return (
-          [...selection.getRangeAt(0).getClientRects()]
-            // The paragraph's own box spans the layer; the text's is where the highlight shows.
-            .filter((rect) => rect.width > 0 && rect.width < box.width)
-            .map((rect) => ({
-              x: rect.x - box.x,
-              y: rect.y - box.y,
-              width: rect.width,
-              height: rect.height
-            }))
-        )
+/** Where the marked letters are inside the text layer being edited. */
+function markInLayer() {
+  return editor.page.evaluate(() => {
+    const pages = [...document.querySelectorAll('iframe')].map((frame) => frame.contentDocument)
+    for (const page of pages) {
+      const layer = page?.activeElement
+      const marked = page?.getSelection()
+      if (layer?.getAttribute('contenteditable') !== 'true' || !marked?.rangeCount) continue
+      const outer = layer.getBoundingClientRect()
+      // The paragraph's own box is as wide as the layer; only the letters' box is narrower.
+      const letters = [...marked.getRangeAt(0).getClientRects()].find(
+        ({ width }) => width > 0 && width < outer.width
+      )
+      if (!letters) return null
+      return {
+        left: letters.left - outer.left,
+        top: letters.top - outer.top,
+        bottom: letters.bottom - outer.top
       }
-      return []
-    })
-    const selection = expectDefined(rects[0], `${textAlignVertical} selection rectangle`)
-    expect(selection.y).toBeGreaterThan(textAlignVertical === 'BOTTOM' ? 80 : 35)
-    expect(selection.y + selection.height).toBeLessThanOrEqual(120)
-    if (textAlignHorizontal === 'CENTER') expect(selection.x).toBeGreaterThan(20)
-    if (textAlignHorizontal === 'RIGHT') expect(selection.x).toBeGreaterThan(40)
+    }
+    return null
+  })
+}
 
-    await editor.page.keyboard.press('Escape')
-    await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      const selectedId = store?.state.selectedIds.values().next().value
-      if (selectedId) store?.graph.deleteNode(selectedId)
-      store?.clearSelection()
-    })
-    await editor.canvas.waitForRender()
-  }
-})
+// The layer is 220 by 120 and holds one 24 px line.
+const cases = [
+  { across: 'CENTER', down: 'CENTER', left: 20, top: 35 },
+  { across: 'RIGHT', down: 'CENTER', left: 40, top: 35 },
+  { across: 'LEFT', down: 'BOTTOM', left: -1, top: 80 }
+] as const
+
+for (const { across, down, left, top } of cases) {
+  test(`marked letters sit on the text aligned ${across} and ${down}`, async () => {
+    const { Aligned } = await editor.arrange([
+      textLayer('Aligned', {
+        ...place(300, 250, 220, 120),
+        fontSize: 24,
+        textAlignHorizontal: across,
+        textAlignVertical: down
+      })
+    ])
+    await desk.open(Aligned)
+    await expect.poll(markInLayer).not.toBeNull()
+    const mark = await markInLayer()
+    expect(mark?.left).toBeGreaterThan(left)
+    expect(mark?.top).toBeGreaterThan(top)
+    expect(mark?.bottom).toBeLessThanOrEqual(120)
+  })
+}

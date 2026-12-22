@@ -11,7 +11,11 @@ const row =
  */
 export default {
   slots: {
-    content: ['z-50 p-1.5', floatingSurface, motionStyles.floating],
+    content: [
+      'z-50 max-h-(--reka-popper-available-height) overflow-y-auto p-1.5',
+      floatingSurface,
+      motionStyles.floating
+    ],
     item: [row, 'data-[disabled]:cursor-default data-[disabled]:text-muted/50'],
     subTrigger: row,
     separator: 'mx-1.5 my-1 h-px bg-hairline',
