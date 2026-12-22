@@ -1,27 +1,39 @@
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 
-/** Exact versioned lookup; explicit unversioned records win, otherwise ambiguous keys reject. */
-export function createResourceResolver(resources: readonly NodeChange[]) {
-  const keys = new Map<string, Map<string, string>>()
-  for (const resource of resources) {
-    if (!resource.guid || typeof resource.key !== 'string') continue
-    const versions = keys.get(resource.key) ?? new Map<string, string>()
-    const version = typeof resource.version === 'string' ? resource.version : ''
-    const id = guidToString(resource.guid)
-    if (versions.has(version) && versions.get(version) !== id) {
-      throw new Error(`Ambiguous resource ${resource.key} version ${version}`)
-    }
-    versions.set(version, id)
-    keys.set(resource.key, versions)
+import { idOf } from '../instance-overrides/source-index'
+
+type Reference = NodeChange['variableSetID']
+
+const UNVERSIONED = ''
+
+/**
+ * Finds the variables, styles and components of a file by what other records call them: a GUID,
+ * or the key and version they have in a library. A key alone means the record without a version,
+ * or else the only one there is.
+ */
+export function createResourceResolver(
+  records: readonly NodeChange[]
+): (reference: Reference) => string | undefined {
+  /** The GUID of each version, by key. */
+  const byKey = new Map<string, Map<string, string>>()
+  for (const record of records) {
+    const { key } = record
+    const id = idOf(record)
+    if (id === undefined || typeof key !== 'string') continue
+    const version = typeof record.version === 'string' ? record.version : UNVERSIONED
+    const versions = byKey.get(key) ?? new Map<string, string>()
+    byKey.set(key, versions.set(version, versions.get(version) ?? id))
+    if (versions.get(version) !== id)
+      throw new Error(`Ambiguous resource ${key} version ${version}`)
   }
-  return (reference: NodeChange['variableSetID']): string | undefined => {
+  return (reference) => {
     if (reference?.guid) return guidToString(reference.guid)
     const asset = reference?.assetRef
-    if (!asset) return undefined
-    const versions = keys.get(asset.key)
-    if (asset.version) return versions?.get(asset.version)
-    if (versions?.has('')) return versions.get('')
-    return versions?.size === 1 ? versions.values().next().value : undefined
+    const versions = asset && byKey.get(asset.key)
+    if (!versions) return undefined
+    if (asset.version) return versions.get(asset.version)
+    const [only] = versions.values()
+    return versions.get(UNVERSIONED) ?? (versions.size === 1 ? only : undefined)
   }
 }
