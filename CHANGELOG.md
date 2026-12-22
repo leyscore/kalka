@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
 - Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
 - A component added to a file since its library was last published can be published too, instead of stopping the publication.
 - Publishing after duplicating a frame, a page or a component set gives the copied components their own library keys. They kept the originals', and a shared library with two components under one key could no longer be opened.
