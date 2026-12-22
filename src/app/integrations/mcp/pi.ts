@@ -1,4 +1,4 @@
-import { MCP_AGENT_HEADER } from '@kalka/core/constants'
+import { MCP_AGENT_HEADER, MCP_READ_ONLY_HEADER } from '@kalka/core/constants'
 
 import { getAutomationAuthToken, getMCPServerURL } from '@/app/automation/mcp/spawn'
 
@@ -36,16 +36,27 @@ async function startedAutomationAuthToken(): Promise<string | null> {
   return getAutomationAuthToken()
 }
 
+/** The Pi harness chat's tool calls show as its agent rather than an outside MCP client. */
+function builtInHeaders(token: string | null | undefined, readOnly = false) {
+  const headers: Record<string, string> = { [MCP_AGENT_HEADER]: 'harness' }
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (readOnly) headers[MCP_READ_ONLY_HEADER] = '1'
+  return headers
+}
+
 export async function buildPiMCPServers(options?: {
   authorizationToken?: string | null
+  /** Pi looks and changes nothing: no outside server, and only the tools that read. */
+  readOnly?: boolean
 }): Promise<Record<string, PiMCPServer>> {
   const authorizationToken =
     options && 'authorizationToken' in options
       ? options.authorizationToken
       : await startedAutomationAuthToken()
+  const connections = options?.readOnly ? [] : enabledMCPConnections.value
   const entries = await Promise.all(
     // The Pi harness reaches servers by URL; stdio servers stay with Kalka and ACP agents.
-    enabledMCPConnections.value
+    connections
       .filter((connection) => isHTTPConnection(connection))
       .map(async (connection) => [connection.name, await externalPiMCPServer(connection)] as const)
   )
@@ -53,11 +64,7 @@ export async function buildPiMCPServers(options?: {
     ...Object.fromEntries(entries),
     [BUILT_IN_MCP_SERVER_NAME]: {
       url: getMCPServerURL(),
-      // The Pi harness chat's tool calls show as its agent rather than an outside MCP client.
-      headers: {
-        [MCP_AGENT_HEADER]: 'harness',
-        ...(authorizationToken ? { Authorization: `Bearer ${authorizationToken}` } : {})
-      },
+      headers: builtInHeaders(authorizationToken, options?.readOnly),
       auth: false
     }
   }

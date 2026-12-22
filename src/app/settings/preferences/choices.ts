@@ -13,6 +13,20 @@ export type ChangePreviewSize = (typeof CHANGE_PREVIEW_SIZES)[number]
 export const RUN_TIME_LIMITS = ['off', '2m', '10m'] as const
 export type RunTimeLimit = (typeof RUN_TIME_LIMITS)[number]
 
+/**
+ * What the chat's agent does without asking. It always draws, except with `read`, which leaves
+ * the document and the person's files as they are.
+ */
+export const AGENT_ACCESS = ['read', 'ask', 'auto', 'full'] as const
+export type AgentAccess = (typeof AGENT_ACCESS)[number]
+
+/** Whether the chat's agent searches and reads the web. */
+export const WEB_ACCESS = ['off', 'ask', 'on'] as const
+export type WebAccess = (typeof WEB_ACCESS)[number]
+
+/** How many agents may work in one document at once, the main one included. */
+export const AGENTS_AT_ONCE = [2, 3, 4, 5, 6] as const
+
 /** What shows behind the artboards: Kalka's canvas color, or the page color the document saved. */
 export const CANVAS_BACKGROUNDS = ['kalka', 'document'] as const
 
@@ -29,6 +43,21 @@ export const CODE_SOURCES = ['design-jsx', 'tailwind-jsx', 'html-css'] as const
  */
 export const WORKFLOW_FOCUSES = ['design', 'balanced', 'ai'] as const
 export type WorkflowFocus = (typeof WORKFLOW_FOCUSES)[number]
+
+/** Services that transcribe with the person's own key. */
+export const SPEECH_SERVICES = ['openai', 'elevenlabs', 'groq'] as const
+export type SpeechService = (typeof SPEECH_SERVICES)[number]
+
+/**
+ * What turns dictation into text. `auto` takes what is on the computer first, `computer` never
+ * sends the voice anywhere, and a service is used only once the person picks it.
+ */
+export const DICTATION_ENGINES = ['auto', 'computer', ...SPEECH_SERVICES] as const
+export type DictationChoice = (typeof DICTATION_ENGINES)[number]
+
+/** The design-reference libraries Kalka offers to connect. */
+export const REFERENCE_LIBRARIES = ['inspo', 'mobbin', 'refero'] as const
+export type ReferenceLibraryKey = (typeof REFERENCE_LIBRARIES)[number]
 
 /** Whether a first-run step (the welcome, the AI setup, the editor tour) is still to show. */
 export const ONBOARDING_STEP_STATES = ['pending', 'done'] as const

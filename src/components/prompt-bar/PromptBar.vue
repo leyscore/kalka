@@ -72,6 +72,8 @@ const notice = computed<{ kind: 'problem' | 'status'; text: string } | null>(() 
   switch (problem.value) {
     case 'unavailable':
       return { kind: 'problem', text: ai.value.dictationUnavailable }
+    case 'key':
+      return { kind: 'problem', text: ai.value.dictationKeyRefused }
     case 'denied':
       return { kind: 'problem', text: ai.value.dictationDenied }
     case 'no-speech':

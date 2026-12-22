@@ -61,5 +61,7 @@ export interface MCPAgentSession {
   kind: MCPAgentKind
   /** The client reaches Kalka through a Kalka server's relay, from outside this computer. */
   remote?: boolean
+  /** The agent looks and changes nothing, as the person asked of the app's own chat. */
+  readOnly?: boolean
   id: string
 }

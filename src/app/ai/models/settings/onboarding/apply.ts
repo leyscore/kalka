@@ -84,7 +84,7 @@ function dropEmptyProfile(settings: AIModelSettings): void {
 /** Unsets the roles whose model cannot do them, which the settings would refuse to save. */
 function unsetImpossibleRoles(settings: AIModelSettings): void {
   const { assignments, models } = settings
-  for (const role of ['review', 'fast', 'vision'] as const) {
+  for (const role of ['team', 'review', 'fast', 'vision'] as const) {
     const assigned = assignments[role] === 'design' ? assignments.design : assignments[role]
     const profile = models.find(({ id }) => id === assigned)
     if (!profile) continue
@@ -160,6 +160,7 @@ export function applyOnboardingPlan(input: ApplyOnboardingInput): ApplyOnboardin
   const design = plan.design && addModel(plan.design)
   settings.assignments = {
     design: design ?? settings.assignments.design,
+    team: settings.assignments.team ?? 'design',
     vision: assign(plan.vision),
     review: assign(plan.review),
     fast: assign(plan.fast)

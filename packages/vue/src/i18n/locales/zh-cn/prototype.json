@@ -174,7 +174,7 @@
   "dataCapped": "只使用前 {max} 行。",
   "dataFill": "填充",
   "filledWithData": "已用你的数据填充 {count} 个图层",
-  "viewAs": "查看身份…",
+  "viewAs": "查看身份",
   "personaDefault": "按设计",
   "personaNew": "新用户",
   "personaLoaded": "重度用户",
@@ -231,5 +231,6 @@
   "flowMapNoLinks": "还没有画面通向其他画面。连接画面后即可绘制流程图。",
   "flowMapPresent": "从这里演示",
   "flowMapShow": "在画布上显示",
-  "flowMapOverlay": "在画面上方打开"
+  "flowMapOverlay": "在画面上方打开",
+  "examples": "示例"
 }

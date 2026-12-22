@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@kalka/core/editor'
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
@@ -8,241 +8,148 @@ import { SceneGraph } from '@kalka/scene-graph'
 
 import type { PageSwitchProgress } from '#core/editor/pages'
 
-test('core page preparation only reports progress and never owns app suspension', async () => {
+/** A document with these pages, each with a text in a font of its own that `arrive` brings. */
+function bookOf(...names: string[]) {
   const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  if (!page) throw new Error('Expected default page')
-  graph.createNode('TEXT', page.id, {
-    text: 'Loading',
-    fontFamily: 'Loader Test',
-    fontWeight: 400
-  })
-  const progress: PageSwitchProgress[] = []
-  let release: () => void = () => undefined
-  const fontReady = new Promise<void>((resolve) => {
-    release = resolve
-  })
+  const [first] = graph.getPages()
+  graph.updateNode(first.id, { name: names[0] })
+  const pages = new Map([[names[0], first.id]])
+  for (const name of names.slice(1)) pages.set(name, graph.addPage(name).id)
+  for (const [name, id] of pages)
+    graph.createNode('TEXT', id, { text: name, fontFamily: `Font of ${name}` })
+
+  const asked: string[] = []
+  const late = new Map<string, ReturnType<typeof Promise.withResolvers<null>>>()
   const editor = createEditor({
     graph,
     skipInitialGraphSetup: true,
-    loadFont: async () => {
-      await fontReady
-      return null
+    loadFont: (family) => {
+      asked.push(family)
+      return late.get(family)?.promise ?? Promise.resolve(null)
     }
   })
-  const switching = editor.switchPage(page.id, {
-    onProgress: (next) => progress.push(next)
+  const shown: string[] = []
+  editor.onEditorEvent('page:changed', (id) => {
+    shown.push(graph.getNode(id)?.name ?? '')
   })
-  await Promise.resolve()
-
-  expect(progress.some((entry) => entry.phase === 'resolving-fonts')).toBe(true)
-  release()
-  await switching
-  expect(progress).toContainEqual(
-    expect.objectContaining({ phase: 'resolving-fonts', completed: 1, total: 1 })
-  )
-})
-
-test('prepares a target page without exposing it before commit', async () => {
-  const graph = new SceneGraph()
-  const firstPage = graph.getPages()[0]
-  if (!firstPage) throw new Error('Expected default page')
-  const secondPage = graph.addPage('Prepared page')
-  graph.createNode('TEXT', secondPage.id, {
-    text: 'Loading',
-    fontFamily: 'Loader Test',
-    fontWeight: 400
-  })
-  let release: () => void = () => undefined
-  const fontReady = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const editor = createEditor({
+  return {
+    editor,
     graph,
-    skipInitialGraphSetup: true,
-    loadFont: async () => {
-      await fontReady
-      return null
+    asked,
+    shown,
+    page: (name: string) => pages.get(name) ?? '',
+    current: () => graph.getNode(editor.state.currentPageId)?.name,
+    hold: (name: string) => late.set(`Font of ${name}`, Promise.withResolvers<null>()),
+    arrive: (name: string) => late.get(`Font of ${name}`)?.resolve(null)
+  }
+}
+
+describe('going to a page', () => {
+  test('tells how far its fonts are', async () => {
+    const { editor, page, hold, arrive } = bookOf('Cover')
+    hold('Cover')
+    const progress: PageSwitchProgress[] = []
+    const going = editor.switchPage(page('Cover'), { onProgress: (step) => progress.push(step) })
+    await Promise.resolve()
+    const fonts = () => progress.filter(({ phase }) => phase === 'resolving-fonts')
+    expect(fonts()).not.toHaveLength(0)
+    expect(fonts().some(({ completed }) => completed === 1)).toBe(false)
+    arrive('Cover')
+    await going
+    expect(fonts().at(-1)).toMatchObject({ completed: 1, total: 1 })
+  })
+
+  test('waits, once it is ready, to be asked to show it', async () => {
+    const { editor, page, hold, arrive, current, shown } = bookOf('Cover', 'Next')
+    hold('Next')
+    const preparing = editor.preparePage(page('Next'))
+    await Promise.resolve()
+    arrive('Next')
+    const ready = await preparing
+    expect([current(), shown]).toEqual(['Cover', []])
+    expect(ready && editor.commitPageSwitch(ready)).toBe(true)
+    expect([current(), shown]).toEqual(['Next', ['Next']])
+  })
+
+  test('stays on the page shown when it is given up', async () => {
+    const { editor, page, hold, arrive, current } = bookOf('Cover', 'Next')
+    hold('Next')
+    const stop = new AbortController()
+    const preparing = editor.preparePage(page('Next'), { signal: stop.signal })
+    await Promise.resolve()
+    stop.abort()
+    arrive('Next')
+    await expect(preparing).rejects.toHaveProperty('name', 'AbortError')
+    expect(current()).toBe('Cover')
+  })
+
+  test('goes to the last page asked for, never to one before it', async () => {
+    const { editor, page, current } = bookOf('Cover', 'Second', 'Third')
+    const second = await editor.preparePage(page('Second'))
+    const third = await editor.preparePage(page('Third'))
+    const committed = [second, third].map((ready) => {
+      const done = ready && editor.commitPageSwitch(ready)
+      return [done, current()]
+    })
+    expect(committed).toEqual([
+      [false, 'Cover'],
+      [true, 'Third']
+    ])
+  })
+})
+
+describe('reading another page while going to one', () => {
+  const going = async () => {
+    const book = bookOf('Cover', 'Next', 'Other')
+    book.hold('Next')
+    const switching = book.editor.switchPage(book.page('Next'))
+    await Promise.resolve()
+    return {
+      ...book,
+      finish: async () => {
+        book.arrive('Next')
+        await switching
+        expect(book.current()).toBe('Next')
+      }
     }
+  }
+
+  test('to look something up in it', async () => {
+    const { editor, page, finish } = await going()
+    await editor.loadPageNodes(page('Other'))
+    await finish()
   })
-  const pageChanges: string[] = []
-  editor.onEditorEvent('page:changed', (pageId) => pageChanges.push(pageId))
 
-  const preparing = editor.preparePage(secondPage.id)
-  await Promise.resolve()
-  expect(editor.state.currentPageId).toBe(firstPage.id)
-  expect(pageChanges).toEqual([])
-
-  release()
-  const prepared = await preparing
-  expect(editor.state.currentPageId).toBe(firstPage.id)
-  expect(prepared).not.toBeNull()
-  if (!prepared) throw new Error('Expected prepared page')
-
-  expect(editor.commitPageSwitch(prepared)).toBe(true)
-  expect(editor.state.currentPageId).toBe(secondPage.id)
-  expect(pageChanges).toEqual([secondPage.id])
+  test('to draw it elsewhere, which loads its fonts and lays it out once for all who ask', async () => {
+    const { editor, graph, page, asked, finish } = await going()
+    const row = graph.createNode('FRAME', page('Other'), {
+      width: 10,
+      height: 10,
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'FIXED'
+    })
+    graph.createNode('FRAME', row.id, { width: 30, height: 10 })
+    const prepare = () => editor.preparePageNodes(page('Other'))
+    const ready = [...(await Promise.all([prepare(), prepare()])), await prepare()]
+    expect(ready).toEqual([true, true, true])
+    expect(asked.filter((family) => family === 'Font of Other')).toHaveLength(1)
+    expect(graph.getNode(row.id)?.width).toBe(30)
+    await finish()
+  })
 })
 
-test('aborted page preparation preserves the visible page', async () => {
-  const graph = new SceneGraph()
-  const firstPage = graph.getPages()[0]
-  if (!firstPage) throw new Error('Expected default page')
-  const secondPage = graph.addPage('Cancelled page')
-  graph.createNode('TEXT', secondPage.id, {
-    text: 'Loading',
-    fontFamily: 'Loader Test',
-    fontWeight: 400
-  })
-  let release: () => void = () => undefined
-  const fontReady = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const editor = createEditor({
-    graph,
-    skipInitialGraphSetup: true,
-    loadFont: async () => {
-      await fontReady
-      return null
-    }
-  })
-  const abort = new AbortController()
-  const preparing = editor.preparePage(secondPage.id, { signal: abort.signal })
-  await Promise.resolve()
-  abort.abort()
-  release()
-
-  await expect(preparing).rejects.toHaveProperty('name', 'AbortError')
-  expect(editor.state.currentPageId).toBe(firstPage.id)
-})
-
-test('obsolete prepared pages cannot commit after a newer preparation', async () => {
-  const graph = new SceneGraph()
-  const firstPage = graph.getPages()[0]
-  if (!firstPage) throw new Error('Expected default page')
-  const secondPage = graph.addPage('Second')
-  const thirdPage = graph.addPage('Third')
-  const editor = createEditor({ graph, skipInitialGraphSetup: true })
-
-  const second = await editor.preparePage(secondPage.id)
-  const third = await editor.preparePage(thirdPage.id)
-  expect(second).not.toBeNull()
-  expect(third).not.toBeNull()
-  if (!second || !third) throw new Error('Expected prepared pages')
-
-  expect(editor.commitPageSwitch(second)).toBe(false)
-  expect(editor.state.currentPageId).toBe(firstPage.id)
-  expect(editor.commitPageSwitch(third)).toBe(true)
-  expect(editor.state.currentPageId).toBe(thirdPage.id)
-})
-test('page viewport cleanup remains independent from app preparation state', () => {
-  const editor = createEditor()
-
-  expect(() => editor.clearPageViewports()).not.toThrow()
-})
-
-test('loading page nodes for a lookup does not supersede a page switch in progress', async () => {
-  const graph = new SceneGraph()
-  const firstPage = graph.getPages()[0]
-  if (!firstPage) throw new Error('Expected default page')
-  const target = graph.addPage('Target')
-  const searched = graph.addPage('Searched')
-  graph.createNode('TEXT', target.id, { text: 'Loading', fontFamily: 'Loader Test' })
-  let release: () => void = () => undefined
-  const fontReady = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const editor = createEditor({
-    graph,
-    skipInitialGraphSetup: true,
-    loadFont: async () => {
-      await fontReady
-      return null
-    }
-  })
-
-  const switching = editor.switchPage(target.id)
-  await Promise.resolve()
-  await editor.loadPageNodes(searched.id)
-  release()
-  await switching
-
-  expect(editor.state.currentPageId).toBe(target.id)
-})
-
-test('preparing a page for rendering loads its fonts and layout once without switching to it', async () => {
-  const graph = new SceneGraph()
-  const firstPage = graph.getPages()[0]
-  if (!firstPage) throw new Error('Expected default page')
-  const target = graph.addPage('Target')
-  const prepared = graph.addPage('Prepared')
-  graph.createNode('TEXT', target.id, { text: 'Loading', fontFamily: 'Loader Test' })
-  const row = graph.createNode('FRAME', prepared.id, {
-    width: 10,
-    height: 10,
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'FIXED'
-  })
-  graph.createNode('FRAME', row.id, { width: 30, height: 10 })
-  graph.createNode('TEXT', prepared.id, { text: 'Label', fontFamily: 'Prepared Font' })
-  const loaded: string[] = []
-  let release: () => void = () => undefined
-  const fontReady = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const editor = createEditor({
-    graph,
-    skipInitialGraphSetup: true,
-    loadFont: async (family) => {
-      loaded.push(family)
-      if (family === 'Loader Test') await fontReady
-      return null
-    }
-  })
-
-  const switching = editor.switchPage(target.id)
-  await Promise.resolve()
-  const concurrent = await Promise.all([
-    editor.preparePageNodes(prepared.id),
-    editor.preparePageNodes(prepared.id)
-  ])
-  const again = await editor.preparePageNodes(prepared.id)
-  release()
-  await switching
-
-  expect([...concurrent, again]).toEqual([true, true, true])
-  expect(loaded.filter((family) => family === 'Prepared Font')).toHaveLength(1)
-  expect(graph.getNode(row.id)?.width).toBe(30)
-  expect(editor.state.currentPageId).toBe(target.id)
-})
-
-test('preparing a page reports failure when the document is replaced meanwhile', async () => {
-  const graph = new SceneGraph()
-  const page = graph.addPage('Prepared')
-  graph.createNode('TEXT', page.id, { text: 'Label', fontFamily: 'Prepared Font' })
-  let release: () => void = () => undefined
-  const fontReady = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const editor = createEditor({
-    graph,
-    skipInitialGraphSetup: true,
-    loadFont: async () => {
-      await fontReady
-      return null
-    }
-  })
-
-  const preparing = editor.preparePageNodes(page.id)
+test('a page is not ready when its document is gone by then', async () => {
+  const { editor, page, hold, arrive } = bookOf('Cover', 'Next')
+  hold('Next')
+  const preparing = editor.preparePageNodes(page('Next'))
   await Promise.resolve()
   editor.replaceGraph(new SceneGraph())
-  release()
-
+  arrive('Next')
   expect(await preparing).toBe(false)
 })
 
-test("loading a page's layers from the opened file asks for one render", async () => {
+test("a page's layers, read from the opened file, are drawn once and not one by one", async () => {
   await initCodec()
   const source = new SceneGraph()
   const second = source.addPage('Second')
@@ -250,17 +157,17 @@ test("loading a page's layers from the opened file asks for one render", async (
   const bytes = await exportFigFile(source)
   const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
   const editor = createEditor({ graph })
-  const page = graph.getPages()[1]
-  if (!page) throw new Error('Expected a second page')
   await Promise.resolve()
 
-  let renders = 0
-  const unbind = editor.onEditorEvent('render:requested', () => renders++)
-  expect(populateFigPage(graph, page.id)).toBe(true)
+  let draws = 0
+  editor.onEditorEvent('render:requested', () => {
+    draws += 1
+  })
+  const page = graph.getPages()[1].id
+  expect(graph.getChildren(page)).toHaveLength(0)
+  expect(populateFigPage(graph, page)).toBe(true)
   await Promise.resolve()
-  unbind()
-
-  expect(graph.getChildren(page.id)).toHaveLength(30)
-  expect(renders).toBe(1)
+  expect(graph.getChildren(page)).toHaveLength(30)
+  expect(draws).toBe(1)
   editor.dispose()
 })

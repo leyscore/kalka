@@ -174,7 +174,7 @@
   "dataCapped": "最初の {max} 行だけを使います。",
   "dataFill": "埋める",
   "filledWithData": "{count} 個のレイヤーをデータで埋めました",
-  "viewAs": "表示モード…",
+  "viewAs": "表示モード",
   "personaDefault": "デザインどおり",
   "personaNew": "新規ユーザー",
   "personaLoaded": "よく使うユーザー",
@@ -231,5 +231,6 @@
   "flowMapNoLinks": "まだほかの画面へつながる画面がありません。画面をつなぐとマップが描かれます。",
   "flowMapPresent": "ここからプレゼンテーション",
   "flowMapShow": "キャンバスで表示",
-  "flowMapOverlay": "画面の上に開きます"
+  "flowMapOverlay": "画面の上に開きます",
+  "examples": "サンプル"
 }

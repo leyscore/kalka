@@ -128,6 +128,7 @@ export class PackedNodeMap extends Map<string, SceneNode> {
   holding(field: SearchField, text: string): string[] {
     const found = new Set(this.store.slotsHolding(field, text))
     const ids: string[] = []
+    if (found.size === 0 && !this.someObject((node) => holdsText(node[field], text))) return ids
     for (const [id, layer] of this.layers)
       if (layer instanceof PackedLayer ? found.has(layer.slot) : holdsText(layer[field], text))
         ids.push(id)
@@ -155,10 +156,33 @@ export class PackedNodeMap extends Map<string, SceneNode> {
     return found.flatMap((node) => node ?? packed.next().value ?? [])
   }
 
+  /**
+   * The ids of the layers of one of `types` among `ids`, in the order of `ids`; makes no objects.
+   */
+  idsOfType(types: readonly NodeType[], ids: readonly string[]): string[] {
+    const found = new Set(this.store.slotsEqual('type', types))
+    return ids.filter((id) => {
+      const layer = this.layers.get(id)
+      if (layer instanceof PackedLayer) return found.has(layer.slot)
+      return !!layer && types.includes(layer.type)
+    })
+  }
+
+  /** Whether a layer held as an object passes `matches`; a search that finds none ends there. */
+  private someObject(matches: (node: SceneNode) => boolean): boolean {
+    for (const ids of [this.recent, this.idle])
+      for (const id of ids) {
+        const layer = this.layers.get(id)
+        if (layer && !(layer instanceof PackedLayer) && matches(layer)) return true
+      }
+    return false
+  }
+
   /** The packed layers in `slots` and the others that pass `matches`, in the map's order. */
   private search(slots: readonly number[], matches: (node: SceneNode) => boolean): SceneNode[] {
     const found = new Set(slots)
     const nodes: SceneNode[] = []
+    if (found.size === 0 && !this.someObject(matches)) return nodes
     for (const [id, layer] of this.layers)
       if (layer instanceof PackedLayer ? found.has(layer.slot) : matches(layer))
         nodes.push(this.read(id, layer))

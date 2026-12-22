@@ -1,3 +1,5 @@
+import type { ReferenceLibraryKey } from '@/app/settings/preferences/choices'
+
 import { createMCPConnectionDraft } from './draft'
 import type { MCPAuthenticationType, MCPConnection, MCPConnectionDraft } from './types'
 
@@ -7,7 +9,7 @@ import type { MCPAuthenticationType, MCPConnection, MCPConnectionDraft } from '.
  * ordinary connection; the agent finds it among its tools.
  */
 export type SuggestedMCPConnection = {
-  key: 'inspo' | 'mobbin' | 'refero'
+  key: ReferenceLibraryKey
   name: string
   url: string
   authenticationType: Extract<MCPAuthenticationType, 'none' | 'oauth'>
@@ -54,12 +56,10 @@ export function suggestedMCPConnectionOf(
   )
 }
 
-/** The suggestions the person has not connected yet, matched by server URL. */
-export function availableSuggestedMCPConnections(
-  connections: readonly MCPConnection[]
-): SuggestedMCPConnection[] {
-  return SUGGESTED_MCP_CONNECTIONS.filter(
-    (suggestion) => !suggestedMCPConnectionOf(connections, suggestion)
+/** Whether a connection leads to one of the libraries. */
+export function isReferenceLibrary(connection: MCPConnection): boolean {
+  return SUGGESTED_MCP_CONNECTIONS.some((library) =>
+    suggestedMCPConnectionOf([connection], library)
   )
 }
 

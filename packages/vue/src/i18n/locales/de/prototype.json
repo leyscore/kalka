@@ -174,7 +174,7 @@
   "dataCapped": "Nur die ersten {max} Zeilen werden verwendet.",
   "dataFill": "Füllen",
   "filledWithData": "{count} Ebenen mit deinen Daten gefüllt",
-  "viewAs": "Ansehen als…",
+  "viewAs": "Ansehen als",
   "personaDefault": "Wie gestaltet",
   "personaNew": "Neuer Nutzer",
   "personaLoaded": "Viel genutztes Konto",
@@ -231,5 +231,6 @@
   "flowMapNoLinks": "Noch führt kein Screen zu einem anderen. Verknüpfe die Screens, um die Karte zu zeichnen.",
   "flowMapPresent": "Von hier präsentieren",
   "flowMapShow": "Auf der Arbeitsfläche zeigen",
-  "flowMapOverlay": "Öffnet sich über dem Screen"
+  "flowMapOverlay": "Öffnet sich über dem Screen",
+  "examples": "Beispiele"
 }

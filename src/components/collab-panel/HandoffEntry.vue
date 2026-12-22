@@ -1,24 +1,25 @@
 <script setup lang="ts">
 import { useCollaborationMessages } from '@kalka/vue'
 
+import AppButton from '@/components/ui/button/AppButton.vue'
+import { slotClasses } from '@/components/ui/styles'
+import { sharePanel } from '@/theme/collaboration/share'
+
 /** Prepare for developers, as the last way to share a file. */
 const emit = defineEmits<{ open: [] }>()
 
 const messages = useCollaborationMessages()
+const classes = slotClasses(sharePanel())
 </script>
 
 <template>
-  <button
-    type="button"
-    class="mt-2 flex w-full items-center gap-2.5 rounded-xl bg-panel-field p-2.5 text-left outline-none hover:bg-panel-field-hover focus-visible:ring-1 focus-visible:ring-panel-focus"
-    data-slot="handoff-entry"
-    @click="emit('open')"
-  >
-    <icon-hugeicons-source-code class="size-3.5 shrink-0 text-muted" />
-    <span class="flex min-w-0 flex-1 flex-col">
-      <span class="text-xs font-medium text-surface">{{ messages.handoffEntry }}</span>
-      <span class="text-[11px] text-muted">{{ messages.handoffEntryDescription }}</span>
+  <section :class="[classes.section, classes.row]" data-slot="handoff-entry">
+    <span :class="classes.words">
+      <span :class="classes.label">{{ messages.handoffEntry }}</span>
+      <span :class="classes.note">{{ messages.handoffEntryDescription }}</span>
     </span>
-    <icon-hugeicons-arrow-right-01 class="size-3.5 shrink-0 text-muted" />
-  </button>
+    <AppButton variant="soft" :aria-label="messages.handoffEntry" @click="emit('open')">
+      {{ messages.handoffPrepare }}
+    </AppButton>
+  </section>
 </template>

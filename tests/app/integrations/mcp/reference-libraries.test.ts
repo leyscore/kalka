@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { mcpConnectionSettings, SUGGESTED_MCP_CONNECTIONS } from '@/app/integrations/mcp'
-import { useReferenceLibraries } from '@/app/integrations/mcp/libraries'
+import { referenceLibrariesNote, useReferenceLibraries } from '@/app/integrations/mcp/libraries'
+import { appPreferences, editPreferences } from '@/app/settings/preferences/store'
 
 import { setMCPConnections } from '#tests/helpers/mcp/connections'
 
@@ -61,5 +62,53 @@ describe('reference libraries', () => {
     expect(libraries.connected.value).toBe(false)
     await libraries.connect(suggestion('mobbin'))
     expect(mcpConnectionSettings.value.connections).toHaveLength(1)
+  })
+
+  test('a library switched off keeps its connection and comes back in one step', async () => {
+    const libraries = useReferenceLibraries()
+    await libraries.connect(suggestion('inspo'))
+    const saved = stateOf(libraries, 'inspo')?.connection
+    await libraries.turn(suggestion('inspo'), false)
+    expect(stateOf(libraries, 'inspo')?.state).toBe('off')
+    expect(libraries.connected.value).toBe(false)
+    await libraries.turn(suggestion('inspo'), true)
+    expect(stateOf(libraries, 'inspo')?.state).toBe('connected')
+    expect(stateOf(libraries, 'inspo')?.connection).toBe(saved)
+  })
+
+  test('a sign-in shows wherever the libraries are', async () => {
+    const services = { signIn: async () => undefined, signedIn: async () => true }
+    const elsewhere = useReferenceLibraries(services)
+    await useReferenceLibraries(services).connect(suggestion('mobbin'))
+    expect(stateOf(elsewhere, 'mobbin')?.state).toBe('connected')
+  })
+})
+
+describe('what the agent hears about references', () => {
+  const before = { ...appPreferences.value.chat }
+  afterEach(() =>
+    editPreferences((draft) => {
+      draft.chat = { ...before }
+    })
+  )
+
+  test('nothing without a library, or with the Internet blocked', async () => {
+    expect(referenceLibrariesNote()).toBe('')
+    await useReferenceLibraries().connect(suggestion('inspo'))
+    editPreferences((draft) => {
+      draft.chat.web = 'off'
+    })
+    expect(referenceLibrariesNote()).toBe('')
+  })
+
+  test('the favourite comes first', async () => {
+    const services = { signIn: async () => undefined, signedIn: async () => true }
+    const libraries = useReferenceLibraries(services)
+    await libraries.connect(suggestion('inspo'))
+    await libraries.connect(suggestion('refero'))
+    editPreferences((draft) => {
+      draft.chat.firstLibrary = 'refero'
+    })
+    expect(referenceLibrariesNote()).toContain('look in Refero first, then in Inspo')
   })
 })

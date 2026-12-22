@@ -1,3 +1,5 @@
+import { scaledTrackSizes } from '#fig/node-change/grid'
+
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 
 import { LAYOUT_DISTANCE_FIELDS } from '../fields'
@@ -14,12 +16,25 @@ const VISUAL_LENGTHS = [
   'rectangleTopLeftCornerRadius',
   'rectangleTopRightCornerRadius',
   'rectangleBottomLeftCornerRadius',
-  'rectangleBottomRightCornerRadius'
+  'rectangleBottomRightCornerRadius',
+  'borderTopWeight',
+  'borderRightWeight',
+  'borderBottomWeight',
+  'borderLeftWeight',
+  'gridColumnGap',
+  'gridRowGap'
 ] as const
+const SIZE_LIMITS = ['minSize', 'maxSize'] as const
+const GRID_SIZES = ['gridColumnsSizing', 'gridRowsSizing'] as const
 const TEXT_LENGTHS = [
   'fontSize',
   'lineHeight',
   'letterSpacing',
+  'paragraphSpacing',
+  'paragraphIndent',
+  'listSpacing',
+  'textDecorationThickness',
+  'textUnderlineOffset',
   'textData',
   'derivedTextData'
 ] as const
@@ -31,6 +46,8 @@ const TEXT_LENGTHS = [
 const SCALED_FIELDS = [
   ...LAYOUT_DISTANCES,
   ...VISUAL_LENGTHS,
+  ...SIZE_LIMITS,
+  ...GRID_SIZES,
   ...TEXT_LENGTHS,
   'dashPattern',
   'effects',
@@ -55,6 +72,16 @@ function scaleRawVisualProps(props: NodeChange, factor: number): void {
     }))
 }
 
+function scaleSizes(props: NodeChange, factor: number): void {
+  for (const field of SIZE_LIMITS) {
+    const value = props[field]?.value
+    if (value) props[field] = { value: { x: value.x * factor, y: value.y * factor } }
+  }
+  for (const field of GRID_SIZES) {
+    if (props[field]) props[field] = scaledTrackSizes(props[field], factor)
+  }
+}
+
 /**
  * Expansion is in component space; an instance's own NodeChange distances are
  * already in placed space. Explicit path claims are applied before this stage,
@@ -73,6 +100,7 @@ export function applyInstanceLayoutScale(root: InstanceOccurrence, source: NodeC
     const props = node.properties
     scaleTextLayout(props, factor)
     scaleRawVisualProps(props, factor)
+    scaleSizes(props, factor)
     for (const field of LAYOUT_DISTANCES) {
       const value = props[field]
       if (typeof value === 'number') props[field] = value * factor

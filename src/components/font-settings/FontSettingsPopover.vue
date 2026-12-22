@@ -35,7 +35,7 @@ const facts = computed(() => {
   ]
   if (keepsFonts)
     lines.push(
-      [downloadedCache, `${settings.cacheCount} fonts · ${settings.cacheSize}`],
+      [downloadedCache, `${settings.cacheCount} fonts, ${settings.cacheSize}`],
       [lastUpdated, settings.cacheUpdatedLabel]
     )
   return lines

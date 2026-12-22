@@ -174,7 +174,7 @@
   "dataCapped": "Vengono usate solo le prime {max} righe.",
   "dataFill": "Riempi",
   "filledWithData": "{count} livelli riempiti con i tuoi dati",
-  "viewAs": "Visualizza come…",
+  "viewAs": "Visualizza come",
   "personaDefault": "Come progettato",
   "personaNew": "Nuovo utente",
   "personaLoaded": "Utente molto attivo",
@@ -231,5 +231,6 @@
   "flowMapNoLinks": "Nessuna schermata porta ancora a un’altra. Collega le schermate per disegnare la mappa.",
   "flowMapPresent": "Presenta da qui",
   "flowMapShow": "Mostra sulla tela",
-  "flowMapOverlay": "Si apre sopra la schermata"
+  "flowMapOverlay": "Si apre sopra la schermata",
+  "examples": "Esempi"
 }
