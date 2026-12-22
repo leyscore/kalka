@@ -3,7 +3,7 @@ import { devStatusTargetsOf, frameReview, setFrameReady } from '@kalka/scene-gra
 import { editHandoff } from '@/app/comments/handoff-undo'
 import { currentPersonName } from '@/app/comments/service'
 import type { EditorStore } from '@/app/editor/active-store'
-import { runFrameAutomations } from '@/app/frame-automations/run'
+import { frameBecameReady } from '@/app/frame-automations/run'
 
 export interface ReviewTarget {
   id: string
@@ -29,5 +29,5 @@ export function toggleReady(store: EditorStore, { id, ready }: ReviewTarget): vo
   editHandoff(store, 'Change dev status', () =>
     setFrameReady(store.graph, id, ready ? null : currentPersonName())
   )
-  if (!ready) runFrameAutomations(store, id)
+  if (!ready) frameBecameReady(store, id)
 }
