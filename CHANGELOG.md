@@ -28,6 +28,7 @@
 
 ### Fixed
 
+- Opening a vector's points no longer removes the colors given to parts of its shape.
 - Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
 - A layer dragged in the layers panel fades while it moves, and the selected row keeps the right tint after a layer is opened, closed or moved.
 - The desktop Software Update window opens on its own background instead of blank white.
