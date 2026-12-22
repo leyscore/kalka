@@ -93,21 +93,14 @@ function treeOf(graph: SceneGraph, node: SceneNode): LayerTree {
   }
 }
 
+type LayerChange = Pick<SceneNode, 'componentId' | 'instanceOverrides'>
+
 /** What linking an instance to its main component changes, by layer. */
-function mainComponentLinks(
-  graph: SceneGraph,
-  instance: SceneNode
-): Map<string, Partial<SceneNode>> {
+function mainComponentLinks(graph: SceneGraph, instance: SceneNode): [string, LayerChange][] {
   const tree = treeOf(graph, instance)
   linkToMainComponents(graph, tree)
-  const changed = layersOf(tree).filter(
-    ({ id, componentId }) => graph.getNode(id)?.componentId !== componentId
-  )
-  return new Map(
-    changed.map(({ id, componentId, instanceOverrides }) => [
-      id,
-      { componentId, instanceOverrides }
-    ])
+  return layersOf(tree).flatMap(({ id, componentId, instanceOverrides }) =>
+    graph.getNode(id)?.componentId === componentId ? [] : [[id, { componentId, instanceOverrides }]]
   )
 }
 
