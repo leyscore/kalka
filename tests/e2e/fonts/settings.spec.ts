@@ -26,7 +26,7 @@ test('font settings popover exposes web font access without desktop-only cache a
     typography.getByRole('img', { name: /Missing font: Missing Test Sans/ })
   ).toBeVisible()
   const fontBanner = page.getByTestId('font-status-banner')
-  await expect(fontBanner).toContainText('1 font face is unavailable or substituted')
+  await expect(fontBanner).toContainText('1 font face is missing or replaced')
   await page.getByTestId('font-status-toggle').click()
   await expect(page.getByTestId('font-status-issue')).toContainText(
     'Missing Test Sans Regular → Inter'
@@ -45,7 +45,7 @@ test('font settings popover exposes web font access without desktop-only cache a
   await fontSettings.click()
   await expect(page.locator('[role=tooltip]').filter({ hasText: 'Font settings' })).toHaveCount(0)
 
-  await expect(page.getByText('Allow browser access to local fonts')).toBeVisible()
+  await expect(page.getByText('Which fonts the browser may use from your computer')).toBeVisible()
   await expect(page.getByTestId('font-settings-request-access')).toBeVisible()
   await expect(page.getByTestId('font-settings-toggle-online-fonts')).toHaveText('Disable')
   await expect(page.getByTestId('font-settings-provider-google')).toBeChecked()
@@ -60,7 +60,7 @@ test('font settings popover exposes web font access without desktop-only cache a
   await expect(page.getByTestId('font-settings-download-fallbacks')).toHaveCount(0)
   await expect(page.getByTestId('font-settings-refresh-cache')).toHaveCount(0)
   await expect(page.getByTestId('font-settings-clear-cache')).toHaveCount(0)
-  await expect(page.getByText('Download CJK and Arabic fallbacks')).toHaveCount(0)
+  await expect(page.getByText('Get Arabic and CJK fallbacks now')).toHaveCount(0)
 
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('font-settings-panel')).toBeHidden()

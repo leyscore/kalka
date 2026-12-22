@@ -7,10 +7,9 @@ import {
   applyImportedDocument,
   type ApplyImportedDocumentOptions
 } from '@/app/document/io/imported-document'
-import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
+import type { EditorPreparationHandle } from '@/app/editor/preparation/controller'
 import type { EditorStore } from '@/app/editor/session'
 import { packLoadedNodes } from '@/app/editor/session/idle-nodes'
-import { errorFacts } from '@/app/runtime/error'
 
 import { closeTab } from '../close'
 import type { OpeningSession } from '../start'
@@ -71,16 +70,6 @@ export async function showDocument(
   store.streamPageLayers(pageId).catch((error: unknown) => {
     console.warn('[Document] Could not load the rest of the page', error)
   })
-}
-
-/** Reports a failed opening on its loader, unless closing the tab is what stopped it. */
-export function failLoad(
-  load: EditorPreparationHandle,
-  code: 'read-failed' | 'decode-failed',
-  error: unknown,
-  retryable = true
-): void {
-  if (!load.signal.aborted) load.fail({ code, message: errorFacts(error).message, retryable })
 }
 
 /** A tab added for a file that then failed to open goes; one that was there before stays. */

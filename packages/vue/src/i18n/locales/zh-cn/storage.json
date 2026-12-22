@@ -1,7 +1,5 @@
 {
-  "newStoredDocument": "新建文档",
   "emptyStorageWorkspace": "暂无已存储的文档。",
-  "loadingDocuments": "正在加载文档…",
   "workspace": "存储工作区",
   "tab": "云存储",
   "openWorkspace": "打开工作区",
@@ -11,7 +9,6 @@
   "providerR2": "Cloudflare R2",
   "providerAmazonS3": "Amazon S3",
   "providerBackblaze": "Backblaze B2",
-  "copyCors": "复制 CORS JSON",
   "endpoint": "端点",
   "bucket": "存储桶",
   "region": "区域",
