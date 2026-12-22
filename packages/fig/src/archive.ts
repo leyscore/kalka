@@ -11,6 +11,7 @@ import {
 } from '@kalka/kiwi/fig/parse'
 
 import { renamedMetaJSON } from './archive-meta'
+import { canvasWithFigmaBlurs, FIG_CANVAS_COMMENT } from './older-blurs'
 import { hasPNGSignature } from './thumbnail'
 
 /** Where an archive keeps files of Kalka's own, such as a document's fonts; Figma ignores them. */
@@ -126,7 +127,7 @@ function openFigFile(bytes: Uint8Array): {
     const canvas = fileNamed(named, name)
     if (!canvas) continue
     const resources = () => resourcesOf(unzipSync(bytes, { filter: (file) => !isCanvas(file) }))
-    return { canvas, resources }
+    return { canvas: canvasWithFigmaBlurs(bytes, canvas), resources }
   }
 
   const files = unzipSync(bytes)
@@ -154,7 +155,12 @@ export function readFigArchiveParts(buffer: ArrayBuffer): FigArchiveParts {
   return { schemaDeflated, dataRaw, figKiwiVersion, ...file.resources() }
 }
 
-/** Entries that are stored as they are: canvases and pictures are compressed already. */
+/** A canvas as an archive stores it, with the comment that tells how strong its blurs are. */
+function storedCanvas(data: Uint8Array): Zippable[string] {
+  return [data, { level: 0, comment: FIG_CANVAS_COMMENT }]
+}
+
+/** Entries that are stored as they are: pictures are compressed already. */
 function stored(data: Uint8Array): Zippable[string] {
   return [data, { level: 0 }]
 }
@@ -173,6 +179,8 @@ export function renameFigArchive(bytes: Uint8Array, fileName: string): Uint8Arra
 
   const entries: Zippable = {}
   for (const [name, data] of Object.entries(unzipSync(bytes))) entries[name] = stored(data)
+  for (const name of CANVAS_NAMES)
+    if (name in entries) entries[name] = storedCanvas(openFigFile(bytes).canvas)
   entries[META_NAME] = new TextEncoder().encode(renamed)
   return zipSync(entries)
 }
@@ -181,7 +189,7 @@ export function renameFigArchive(bytes: Uint8Array, fileName: string): Uint8Arra
 export function writeFigArchive(input: WriteFigArchiveInput): Uint8Array {
   const canvas = buildFigKiwi(input.schemaDeflated, input.kiwiData, input.figKiwiVersion)
   const entries: Zippable = {
-    [CANVAS_NAMES[0]]: stored(canvas),
+    [CANVAS_NAMES[0]]: storedCanvas(canvas),
     [THUMBNAIL_NAME]: stored(input.thumbnailPNG),
     [META_NAME]: new TextEncoder().encode(input.metaJSON)
   }

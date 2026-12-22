@@ -132,7 +132,7 @@ export function patchFigMessage(
     patch,
     (index) => decodeWhole(headers[index]) as NodeChange
   )
-  const lists = new Map([
+  const lists: WrittenLists = new Map([
     [
       records,
       merged.map((entry) =>
@@ -146,7 +146,13 @@ export function patchFigMessage(
     lists.set(blobs, [...blobs.items, ...patch.blobs.map((bytes) => encodeBlob({ bytes }))])
     if (!fields.includes(blobs)) fields.push(blobs)
   }
+  return joinedMessage(fields, lists)
+}
 
+/** The items to write in place of those a list was read with. */
+type WrittenLists = Map<EncodedList, Uint8Array[]>
+
+function joinedMessage(fields: OpenedMessage['fields'], lists: WrittenLists): Uint8Array {
   const chunks: Uint8Array[] = []
   for (const field of fields) {
     if (field instanceof Uint8Array) chunks.push(field)
@@ -158,6 +164,31 @@ export function patchFigMessage(
     }
   }
   return joined([...chunks, varUints(0)])
+}
+
+/**
+ * A message with some of its records changed and the rest as it was, or null when none change.
+ * `change` alters a record in place and tells whether it did. It is given every record with only
+ * the fields in `reads`, and those it changes once more whole.
+ */
+export function rewriteFigRecords(
+  schemaDeflated: Uint8Array,
+  dataRaw: Uint8Array,
+  reads: ReadonlyArray<keyof NodeChange & string>,
+  change: (record: NodeChange) => boolean
+): Uint8Array | null {
+  const { codec, headers, records, fields } = openMessage(schemaDeflated, dataRaw, reads)
+  const encodeRecord = encoderOf(codec, records.type)
+  const changed = new Map<number, Uint8Array>()
+  for (const [index, header] of headers.entries()) {
+    if (!change(header)) continue
+    const whole = decodeWhole(header) as NodeChange
+    change(whole)
+    changed.set(index, encodeRecord(whole))
+  }
+  if (changed.size === 0) return null
+  const items = records.items.map((item, index) => changed.get(index) ?? item)
+  return joinedMessage(fields, new Map([[records, items]]))
 }
 
 /** The identity, place and type of each record of an encoded message, and what instances show. */

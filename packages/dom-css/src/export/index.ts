@@ -11,7 +11,7 @@ export {
 export type { HairlineScale } from './hairlines'
 export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from './tags'
 export { exportHTMLBundle } from './bundle'
-export { imageDataURL, mediaURL } from './data-url'
+export { encodedImageDataURL, imageDataURL, mediaURL } from './data-url'
 export { offlineCSS, takeOffline } from '../runtime/offline'
 export { escapeAttribute } from './markup-text'
 export { hideOpened, isElementOpen, openElement } from '../runtime/open'
