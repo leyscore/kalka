@@ -17,6 +17,9 @@
 
 ### Fixed
 
+- Detaching an instance keeps the instances inside it linked to their own components, and detaching one inside another detaches both, as in Figma, instead of showing it twice.
+- Move to page leaves the layers of an instance in place instead of taking them out of it.
+- Dragging a component into another one it uses, in the layers panel, leaves it where it is instead of breaking the updates of instances. Sections stay out of frames there too.
 - Undo pressed while a menu is open no longer takes back, without a word, what was typed in a field left earlier, such as a variable's new name.
 - A menu taller than the window, such as Object on a laptop, scrolls to its last items instead of running off the screen.
 - Publishing a library again right after publishing it remembers which library it is and shows only what changed since, instead of offering everything as new under an ID you could change.
@@ -34,6 +37,7 @@
 - Publishing after duplicating a frame, a page or a component set gives the copied components their own library keys. They kept the originals', and a shared library with two components under one key could no longer be opened.
 - Instances of a component set's variants are offered their library updates again, and Update moves them to the same variant of the new version.
 - Deleting the last layer inside a component's frame removes it from every instance, instead of leaving it there for good.
+- Copying an instance that sits inside another instance, such as a button in a card, works instead of failing without a word, and the copy follows the button's own component.
 - Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
 - Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
 - Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
