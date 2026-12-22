@@ -12,7 +12,7 @@ export const chatHeaderTheme = tv({
     title: 'min-w-0 truncate text-sm font-semibold text-surface',
     openIcon: 'size-3 shrink-0 text-muted',
     status: 'flex max-w-full min-w-0 items-center gap-1.5 text-xs text-muted',
-    dot: 'size-1.5 shrink-0 rounded-full bg-success data-[state=offline]:bg-muted data-[state=waiting]:bg-link data-[state=working]:bg-warning-action',
+    dot: 'size-1.5 shrink-0 rounded-full bg-success data-[state=offline]:bg-muted data-[state=stopped]:bg-error data-[state=waiting]:bg-link data-[state=working]:bg-warning-action',
     statusText: 'truncate',
     icon: 'size-4 shrink-0',
     renameForm: 'space-y-2 border-t border-hairline p-2',

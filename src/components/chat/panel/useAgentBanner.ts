@@ -37,6 +37,7 @@ export function useAgentBanner(
   const state = computed<AgentBannerState>(() => {
     if (waits.value) return 'waiting'
     if (isChatWorking(status.value)) return 'working'
+    if (teammate.value?.failure.value) return 'stopped'
     return teammate.value === undefined && !isConfigured.value ? 'offline' : 'ready'
   })
 
@@ -49,6 +50,7 @@ export function useAgentBanner(
     const lines: Record<AgentBannerState, string> = {
       offline: t.value.agentNotConnected,
       ready: t.value.agentReady,
+      stopped: t.value.turnStopped,
       waiting: t.value.agentWaiting,
       working: doing || t.value.agentWorking
     }

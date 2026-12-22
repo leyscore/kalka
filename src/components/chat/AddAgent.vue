@@ -62,17 +62,13 @@ watch(open, (shown) => {
 async function start() {
   if (!ready.value) return
   joining.value = true
-  const joined = await recruitAgent(
-    getActiveEditorStore(),
-    {
-      name: name.value,
-      task: task.value.trim(),
-      modelId: model.value,
-      access: access.value,
-      web: web.value
-    },
-    () => toast.error(t.value.chatRequestFailed)
-  ).finally(() => (joining.value = false))
+  const joined = await recruitAgent(getActiveEditorStore(), {
+    name: name.value,
+    task: task.value.trim(),
+    modelId: model.value,
+    access: access.value,
+    web: web.value
+  }).finally(() => (joining.value = false))
   if ('error' in joined) {
     toast.error(t.value.agentsNeedDirectModel)
     return
