@@ -461,6 +461,14 @@ function exportColor(value: Color): Obj {
  * are edited (`rawNodeFields` leaves them out then), are written as the file held them, which keeps
  * what Kalka does not play (media, variable mode lookups) and the interactions' GUIDs.
  */
+/** How a frame scrolls its content, and whether a layer scrolls along with its frame. */
+export function exportScrolling(node: SceneNode, nc: Obj): void {
+  if (node.overflowDirection !== 'NONE') nc.scrollDirection = node.overflowDirection
+  if (node.scrollBehavior !== 'SCROLLS')
+    nc.scrollBehavior =
+      node.scrollBehavior === 'FIXED' ? 'FIXED_WHEN_CHILD_OF_SCROLLING_FRAME' : 'STICKY_SCROLLS'
+}
+
 export function exportPrototypeFields(
   node: SceneNode,
   nc: Obj,
@@ -476,10 +484,7 @@ export function exportPrototypeFields(
   } else if (node.reactions.length > 0) {
     nc.prototypeInteractions = exportReactions(node.reactions, refs)
   }
-  if (node.overflowDirection !== 'NONE') nc.scrollDirection = node.overflowDirection
-  if (node.scrollBehavior !== 'SCROLLS')
-    nc.scrollBehavior =
-      node.scrollBehavior === 'FIXED' ? 'FIXED_WHEN_CHILD_OF_SCROLLING_FRAME' : 'STICKY_SCROLLS'
+  exportScrolling(node, nc)
   if (node.overlayPositionType !== 'CENTER') nc.overlayPositionType = node.overlayPositionType
   if (node.overlayBackgroundInteraction !== 'NONE')
     nc.overlayBackgroundInteraction = node.overlayBackgroundInteraction
