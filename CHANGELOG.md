@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- Copying an instance that sits inside another instance, such as a button in a card, works instead of failing without a word, and the copy follows the button's own component.
 - Undoing the deletion of a variable or a collection links it again to every layer that used it, instead of bringing back the variable alone.
 - Instances follow the variables their component uses again after one of its variables is deleted, or after Create tweaks is undone.
 - A large document in S3 storage opens over a slow connection: its download is no longer cut off after 20 seconds.
