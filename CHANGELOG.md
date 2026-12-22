@@ -47,6 +47,7 @@
 
 ### Fixed
 
+- On macOS, a copy of Kalka kept outside the startup disk, such as on an external drive, offers the new version as a download instead of replacing itself: when macOS refused to write the new version there, the old one was already gone.
 - What is placed freely in a frame with a border stays where it is. In some frames it slid away by itself, and went on sliding in a `.fig` opened again.
 - An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
 - What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
