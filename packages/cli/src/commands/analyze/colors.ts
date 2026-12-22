@@ -4,16 +4,13 @@ import type { AnalyzeColorsResult } from '@kalka/core/rpc'
 
 import { documentCommand } from '#cli/document-command'
 import { histogram, list, summary } from '#cli/format'
+import { flag, option } from '#cli/options'
 import { heading } from '#cli/output'
 
 const options = {
-  limit: { type: 'string', description: 'Max colors to show', default: '30' },
-  threshold: {
-    type: 'string',
-    description: 'Distance threshold for clustering similar colors (0–50)',
-    default: '15'
-  },
-  similar: { type: 'boolean', description: 'Show similar color clusters' }
+  limit: option('Max colors to show', { default: '30' }),
+  threshold: option('Distance threshold for clustering similar colors (0–50)', { default: '15' }),
+  similar: flag('Show similar color clusters')
 } as const
 
 const CLUSTERS_SHOWN = 10

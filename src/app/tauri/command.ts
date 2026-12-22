@@ -1,34 +1,25 @@
-/**
- * Resolve a CLI invocation into the form the Tauri process spawner can launch
- * on the current platform.
- *
- * On Windows, npm-installed global CLIs (e.g. `claude-agent-acp`,
- * `kalka-mcp-http`) are `.cmd` shims. The Rust spawner behind
- * `@tauri-apps/plugin-shell` only resolves real executables, so launching a
- * `.cmd` directly fails with ENOENT. Routing through `cmd /c` lets the shell
- * resolve the shim via PATHEXT.
- *
- * `command` is the name of a shell scope entry in electron/capabilities/shell.json, and
- * each scope entry pins the whole command line. On Windows the entry for `name` is
- * `cmd-<name>`, which runs exactly `cmd /c <name> <args>`: a scope that let `cmd` take any
- * arguments would let the webview run any command.
- *
- * The `userAgent` argument is injectable for testing; it defaults to the live
- * navigator value at runtime, falling back to an empty string in non-browser
- * contexts (e.g. headless tests) where `navigator` is unavailable.
- */
-function detectUserAgent(): string {
-  const ua = typeof navigator === 'undefined' ? undefined : navigator.userAgent
-  return typeof ua === 'string' ? ua : ''
+interface PlatformCommand {
+  /** A scope in `electron/capabilities/shell.json`, which fixes the whole command line. */
+  command: string
+  args: string[]
 }
 
+/** The browser's name for itself; none where there is no browser, or only part of one. */
+function userAgentHere(): string {
+  const browser: Partial<Navigator> = 'navigator' in globalThis ? navigator : {}
+  return browser.userAgent ?? ''
+}
+
+/**
+ * How to start a command-line tool on this computer. npm installs its tools on Windows as `.cmd`
+ * files, which only a shell can start, so `cmd` starts them there. Each tool has a scope of its
+ * own for that, `cmd-<tool>`: one for `cmd` itself would let the page run anything.
+ */
 export function resolvePlatformCommand(
-  command: string,
+  tool: string,
   args: string[] = [],
-  userAgent: string = detectUserAgent()
-): { command: string; args: string[] } {
-  if (userAgent.includes('Windows')) {
-    return { command: `cmd-${command}`, args: ['/c', command, ...args] }
-  }
-  return { command, args }
+  userAgent = userAgentHere()
+): PlatformCommand {
+  if (!userAgent.includes('Windows')) return { command: tool, args }
+  return { command: `cmd-${tool}`, args: ['/c', tool, ...args] }
 }

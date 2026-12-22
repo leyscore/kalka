@@ -1,16 +1,19 @@
 import {
   CLEARED_STYLE,
+  OVERRIDE_FIELDS,
+  type RawOverrideField,
   type OverrideField,
   SCENE_OVERRIDE_FIELDS
 } from '#fig/instance-overrides/fields'
-import { compact } from 'es-toolkit'
+import { compact, isEqual } from 'es-toolkit'
 
 import {
   forEachInstanceOverride,
   ownsSlotContent,
   scaleNodeChanges,
   type SceneGraph,
-  type SceneNode
+  type SceneNode,
+  type Stroke
 } from '@kalka/scene-graph'
 import type { GUID, Vector } from '@kalka/scene-graph/primitives'
 
@@ -119,13 +122,44 @@ function unscaledNodeFields(
   return writeNodeFields(unscaled)
 }
 
+/** Where Figma keeps what a scene stroke holds besides its paint. */
+const STROKE_FIELDS = [
+  ['weight', 'strokeWeight'],
+  ['align', 'strokeAlign'],
+  ['dashPattern', 'dashPattern']
+] as const satisfies [keyof Stroke, RawOverrideField][]
+
+/**
+ * A scene stroke holds its weight, alignment and dashes; Figma keeps them on the layer. Those an
+ * instance changed with its strokes are claimed too, and the rest still follow the component.
+ */
+function strokeGeometryClaims({
+  context,
+  target,
+  nodeFields
+}: ClaimInput): Record<string, unknown> {
+  const source = target.componentId ? context.graph.getNode(target.componentId) : undefined
+  const stroke = target.strokes.at(0)
+  const original = source?.strokes.at(0)
+  const claims: Record<string, unknown> = {}
+  if (!stroke) return claims
+  for (const [field, raw] of STROKE_FIELDS) {
+    if (isEqual(stroke[field], original?.[field])) continue
+    const definition: OverrideField = OVERRIDE_FIELDS[raw]
+    const claimed = nodeFields()[raw] ?? definition.absent
+    if (claimed !== undefined) claims[raw] = claimed
+  }
+  return claims
+}
+
 /** One raw field of a claim, serialized by the kind of its scene field. */
 function rawClaim(
   raw: string,
   definition: OverrideField,
   field: keyof SceneNode,
-  { context, instance, target, value, nodeFields }: ClaimInput
+  input: ClaimInput
 ): Omit<KiwiSymbolOverridePayload, 'guidPath'> | undefined {
+  const { context, instance, target, value, nodeFields } = input
   switch (definition.kind) {
     case 'node': {
       const record = nodeFields()
@@ -150,7 +184,7 @@ function rawClaim(
     case 'paint':
       return raw === 'fillPaints'
         ? { fillPaints: createFillPaints(context, target) }
-        : { strokePaints: createStrokePaints(context, target) }
+        : { strokePaints: createStrokePaints(context, target), ...strokeGeometryClaims(input) }
     case 'size':
       return { size: unscaledRootSize(instance, target) }
     case 'layout-distance':

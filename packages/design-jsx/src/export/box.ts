@@ -58,7 +58,7 @@ function stackProps(layer: SceneNode): JSXProp[] {
   const height: JSXProp = ['h', (isRow ? across : along) ? layer.height : undefined]
   return [
     ['flex', isRow ? 'row' : 'col'],
-    ['dir', layer.layoutDirection === 'RTL' ? 'rtl' : undefined],
+    ['dir', layer.layoutDirection === 'AUTO' ? undefined : layer.layoutDirection.toLowerCase()],
     ...(isRow ? [width, height] : [height, width])
   ]
 }

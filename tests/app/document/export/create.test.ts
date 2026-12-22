@@ -7,8 +7,7 @@ import { createEditor } from '@kalka/core/editor'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@kalka/core/io'
 import { computeImageHash } from '@kalka/scene-graph/images'
 
-import { createDocumentExportActions } from '@/app/document/export/create'
-import type { ExportOptions } from '@/app/document/export/types'
+import { createDocumentExportActions, type ExportOptions } from '@/app/document/export/create'
 
 /** A 1 × 1 PNG. */
 const PIXEL = toUint8Array(
