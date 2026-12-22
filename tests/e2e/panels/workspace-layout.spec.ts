@@ -54,7 +54,10 @@ test('the full-screen canvas shows the properties only with a selection', async 
   await expect(editor.page.getByTestId('editor-islands')).toBeVisible()
   await expect(editor.page.getByTestId('island-properties')).toHaveCount(0)
 
+  // Pinned from the card itself, the properties stay once nothing is selected.
+  await editor.canvas.drawRect(200, 200, 100, 80)
   await editor.page.getByTestId('islands-keep-properties').click()
+  await editor.page.keyboard.press('Escape')
   await expect(editor.page.getByTestId('island-properties')).toBeVisible()
   await editor.page.getByTestId('islands-keep-properties').click()
   await expect(editor.page.getByTestId('island-properties')).toHaveCount(0)

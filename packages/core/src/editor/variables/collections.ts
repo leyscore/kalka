@@ -4,6 +4,7 @@ import type { Variable, VariableCollection } from '@kalka/scene-graph'
 
 import type { EditorContext } from '#core/editor/types'
 
+import { keepBindingsTo } from './bindings'
 import type { VariableEdits } from './edit'
 
 /** Adding, removing, naming and ordering collections and the variables in them. */
@@ -35,6 +36,7 @@ export function createVariableCollectionActions(
       collection,
       variables: collection.variableIds.flatMap((held) => ctx.graph.variables.get(held) ?? [])
     })
+    const restoreBindings = keepBindingsTo(ctx.graph, collection.variableIds)
     edit({
       label: 'Remove collection',
       reach: () => ({ variables: saved.collection.variableIds }),
@@ -45,6 +47,7 @@ export function createVariableCollectionActions(
         for (const variable of variables) ctx.graph.addVariable(variable)
         // The document shows the mode it was showing, not the default.
         if (shownMode) ctx.graph.setActiveMode(id, shownMode)
+        restoreBindings()
       }
     })
   }
@@ -72,6 +75,7 @@ export function createVariableCollectionActions(
     if (!variable) return
     const saved = structuredClone(variable)
     const order = [...(ctx.graph.variableCollections.get(saved.collectionId)?.variableIds ?? [])]
+    const restoreBindings = keepBindingsTo(ctx.graph, [id])
     edit({
       label: 'Remove variable',
       reach: () => ({ variables: [id] }),
@@ -80,6 +84,7 @@ export function createVariableCollectionActions(
       revert: () => {
         ctx.graph.addVariable(structuredClone(saved))
         arrange(saved.collectionId, order)
+        restoreBindings()
       }
     })
   }
