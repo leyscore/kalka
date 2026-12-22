@@ -4,8 +4,6 @@ export * from './convert'
 export * from './derived-text/build'
 export * from './derived-text/data'
 export * from './derived-text/glyphs'
-export { parseGuidOrNull } from './export/context'
-export * from './export/node'
 export * from './export/runtime'
 export { importHandoffRecord } from './handoff'
 export {
@@ -13,6 +11,12 @@ export {
   customAnnotationCategoriesOf,
   exportAnnotationCategories
 } from './handoff-categories'
+export {
+  buildComponentPropIndex,
+  parseGuidOrNull,
+  type KiwiNodeChange,
+  type SceneNodeToKiwiOptions
+} from './export/session'
 export { placeSlotContent } from './export/slots'
 export * from './font/features'
 export * from './font/style'
@@ -22,6 +26,7 @@ export * from './instance/linkage'
 export * from './paint'
 export * from './path/commands'
 export * from './plugin-data'
+export * from './plugin-export'
 export { exportPageSettings, exportReactions, importReactions } from './prototype'
 export * from './serialize'
 export * from './style/refs'
@@ -29,6 +34,7 @@ export * from './style/runs'
 export * from './text/data-export'
 export * from './text/values'
 export * from './variable/bindings'
+export * from './variable/export'
 export * from './variable/metadata'
 export * from './variable/token'
 export * from './variable/unsupported'
