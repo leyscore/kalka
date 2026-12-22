@@ -167,7 +167,6 @@ tests/engine/figma/api/tree/operations.test.ts
 tests/engine/figma/api/variable-binding-extended.test.ts
 tests/engine/figma/api/variables.test.ts
 tests/engine/figma/api/vector/paths.test.ts
-tests/engine/geometry/arrow-caps.test.ts
 tests/engine/geometry/matrix.test.ts
 tests/engine/geometry/scene.test.ts
 tests/engine/hit-test/basic.test.ts
@@ -388,9 +387,7 @@ tests/engine/vector/blob/roundtrip.test.ts
 tests/engine/vector/bounds.test.ts
 tests/engine/vector/centerline.test.ts
 tests/engine/vector/fill-geometry-regen.test.ts
-tests/engine/vector/normalize.test.ts
 tests/engine/vector/path-rendering.test.ts
-tests/engine/vector/validate.test.ts
 tests/engine/vector/vectorize.test.ts
 tests/engine/vue/controls/appearance.test.ts
 tests/engine/vue/controls/binding-mode-edit.test.ts
