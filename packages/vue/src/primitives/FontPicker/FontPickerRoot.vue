@@ -15,12 +15,12 @@ import {
 import { computed, nextTick, watch } from 'vue'
 
 import { useRetainedPopup } from '#vue/lifecycle/retention/popup'
+import FontPickerEmpty from '#vue/primitives/FontPicker/FontPickerEmpty.vue'
 import type { FontPickerUI } from '#vue/primitives/FontPicker/types'
 import { useFamilyHighlight } from '#vue/primitives/FontPicker/useFamilyHighlight'
 import {
   useFontPicker,
   type FontAccessController,
-  type FontAccessState,
   type FontFamilyOption
 } from '#vue/primitives/FontPicker/useFontPicker'
 
@@ -84,12 +84,6 @@ async function focusSearch() {
   await nextTick()
   const content = unrefElement(contentRef)
   if (content instanceof HTMLElement) content.querySelector('input')?.focus()
-}
-
-const ACCESS_HELP: Partial<Record<FontAccessState, string>> = {
-  prompt: 'Allow local font access to browse installed fonts.',
-  denied: 'Local font access is blocked for this site.',
-  unsupported: 'Local fonts are not available in this browser.'
 }
 </script>
 
@@ -157,24 +151,17 @@ const ACCESS_HELP: Partial<Record<FontAccessState, string>> = {
             </ComboboxItem>
           </ComboboxVirtualizer>
 
-          <template v-if="filtered.length === 0">
-            <div v-if="searchTerm" :class="ui?.empty">{{ emptySearchText }}</div>
-            <div v-else :class="ui?.empty">
-              <div>
-                <p>{{ ACCESS_HELP[accessState] ?? emptyFontsText }}</p>
-                <p v-if="emptyFontsHint" class="mt-1">{{ emptyFontsHint }}</p>
-                <button
-                  v-if="accessState === 'prompt'"
-                  type="button"
-                  :class="ui?.emptyAction"
-                  :disabled="loading"
-                  @click="requestAccess"
-                >
-                  {{ loading ? 'Loading…' : 'Allow local fonts' }}
-                </button>
-              </div>
-            </div>
-          </template>
+          <FontPickerEmpty
+            v-if="filtered.length === 0"
+            :access="accessState"
+            :is-searching="searchTerm !== ''"
+            :loading
+            :search-text="emptySearchText"
+            :fonts-text="emptyFontsText"
+            :hint="emptyFontsHint"
+            :ui
+            @allow="requestAccess"
+          />
         </ComboboxViewport>
         <slot name="footer" :search-term="searchTerm" :close="close" />
       </ComboboxContent>
