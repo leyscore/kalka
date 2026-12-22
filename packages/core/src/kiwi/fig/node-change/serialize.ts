@@ -11,4 +11,4 @@ export {
   type KiwiNodeChange,
   type SceneNodeToKiwiOptions
 } from '@kalka/fig/node-change'
-export { buildFontDigestMap, settleFontDigestMap } from './font/digests'
+export { settleFontDigestMap } from './font/digests'
