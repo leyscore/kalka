@@ -2,26 +2,14 @@ import type { createClipboardActions } from '#core/editor/clipboard'
 import type { CopyOptions } from '#core/editor/clipboard/copy'
 import type { createSelectionActions } from '#core/editor/selection'
 
-type ClipboardActions = ReturnType<typeof createClipboardActions>
-type SelectionActions = ReturnType<typeof createSelectionActions>
-
-export function createClipboardBridge(clipboard: ClipboardActions, selection: SelectionActions) {
+/** The clipboard's commands as an editor has them: those on layers take the selected ones. */
+export function createClipboardBridge(
+  { deleteNodes: _, ...clipboard }: ReturnType<typeof createClipboardActions>,
+  { getSelectedNodes }: ReturnType<typeof createSelectionActions>
+) {
   return {
-    duplicateSelected: () => clipboard.duplicateSelected(selection.getSelectedNodes()),
-    duplicateNode: clipboard.duplicateNode,
-    prepareCopy: (options?: CopyOptions) =>
-      clipboard.prepareCopy(selection.getSelectedNodes(), options),
-    pasteSnapshot: clipboard.pasteSnapshot,
-    pasteFromHTML: clipboard.pasteFromHTML,
-    deleteSelected: clipboard.deleteSelected,
-    storeImage: clipboard.storeImage,
-    placeFiles: clipboard.placeFiles,
-    placeImageFiles: clipboard.placeImageFiles,
-    placeVideos: clipboard.placeVideos,
-    pasteSVG: clipboard.pasteSVG,
-    loadFontsForNodes: clipboard.loadFontsForNodes,
-    copySelectionAsText: clipboard.copySelectionAsText,
-    copySelectionAsSVG: clipboard.copySelectionAsSVG,
-    copySelectionAsJSX: clipboard.copySelectionAsJSX
+    ...clipboard,
+    duplicateSelected: () => clipboard.duplicateSelected(getSelectedNodes()),
+    prepareCopy: (options?: CopyOptions) => clipboard.prepareCopy(getSelectedNodes(), options)
   }
 }

@@ -8,6 +8,7 @@ import { RUN, defineTool } from '#core/tools/schema'
 
 import { overlappingPairs, parentOverflow, type OverlapItem } from './findings'
 import {
+  VALID_OVERLAP_CATEGORIES,
   VALID_OVERLAP_SCOPES,
   VALID_OVERLAP_SEVERITIES,
   parseOverlapCategories,
@@ -15,7 +16,6 @@ import {
   parseOverlapSeverity,
   severityRank,
   type OverlapCategory,
-  type OverlapScope,
   type OverlapSeverity
 } from './params'
 import { placeLayers, type PlacedLayer } from './placement'
@@ -25,36 +25,52 @@ export type { OverlapCategory, OverlapScope, OverlapSeverity } from './params'
 
 const DEFAULT_LIMIT = 100
 
-export interface AnalyzeOverlapsArgs {
-  scope?: OverlapScope
-  /** Comma-separated categories. */
-  category?: string
-  /** The least serious severity to keep. */
-  severity?: OverlapSeverity
-  min_area?: number
-  min_ratio?: number
-  include_hidden?: boolean
-  include_locked?: boolean
-  include_absolute?: boolean
-  limit?: number
-  /** Page name, read only without a `page_id`. */
-  page?: string
-  page_id?: string
-  /** Comma-separated layer types. */
-  type?: string
-}
+/** What to look at, and which findings to keep of it. */
+const overlapInput = v.strictObject({
+  page_id: v.optional(
+    text('Page to check, by ID; the one to use when the ID is known, as it wins over page')
+  ),
+  page: v.optional(text('Page to check, by name (default: the current page)')),
+  scope: v.optional(
+    oneOf(
+      VALID_OVERLAP_SCOPES,
+      `Layers to compare with each other: ${VALID_OVERLAP_SCOPES.join(', ')} (default: all)`
+    ),
+    'all'
+  ),
+  type: v.optional(text('Layer types to check, separated by commas, such as TEXT,FRAME')),
+  include_absolute: v.optional(flag('Also check layers with absolute positioning')),
+  include_hidden: v.optional(flag('Also check hidden layers')),
+  include_locked: v.optional(flag('Also check locked layers')),
+  category: v.optional(
+    text(`Kinds of finding, separated by commas: ${VALID_OVERLAP_CATEGORIES.join(', ')}`)
+  ),
+  severity: v.optional(
+    oneOf(
+      VALID_OVERLAP_SEVERITIES,
+      `The least serious finding to report: ${VALID_OVERLAP_SEVERITIES.join(', ')} (default: info)`
+    ),
+    'info'
+  ),
+  min_area: v.optional(number('Leave out findings smaller than this, in px² (default: 0)')),
+  min_ratio: v.optional(
+    number('Leave out findings that cover less of the smaller layer, from 0 to 1 (default: 0)')
+  ),
+  limit: v.optional(
+    number(`How many findings to return, worst first (default: ${DEFAULT_LIMIT})`),
+    DEFAULT_LIMIT
+  )
+})
 
-export interface AnalyzeOverlapsSummary {
-  totalNodes: number
-  analyzedNodes: number
-  overlapCount: number
-  byCategory: Record<OverlapCategory, number>
-  bySeverity: Record<OverlapSeverity, number>
-}
+export type AnalyzeOverlapsArgs = Partial<v.InferOutput<typeof overlapInput>>
 
 export interface AnalyzeOverlapsResult {
   overlaps: OverlapItem[]
-  summary: AnalyzeOverlapsSummary
+  /** Counts of every finding, those past the limit too. */
+  summary: Record<'totalNodes' | 'analyzedNodes' | 'overlapCount', number> & {
+    byCategory: Record<OverlapCategory, number>
+    bySeverity: Record<OverlapSeverity, number>
+  }
 }
 
 /** The page that holds a layer, or the layer itself when it is a page. */
@@ -147,45 +163,13 @@ function atLeastZero(value: number | undefined, fallback: number): number {
 
 export const analyzeOverlaps = defineTool({
   name: 'analyze_overlaps',
-  description:
-    'Detect visual overlaps and layout overflows across the current page. Useful for finding content that covers footers, text that bleeds outside frames, and accidental sibling overlaps.',
   execution: RUN.read,
   exposure: { webmcp: false },
-  input: v.strictObject({
-    scope: v.optional(
-      oneOf(
-        VALID_OVERLAP_SCOPES,
-        `Which pairs to inspect: ${VALID_OVERLAP_SCOPES.join(', ')} (default: all)`
-      ),
-      'all'
-    ),
-    category: v.optional(
-      text('Comma-separated categories: sibling-overlap, parent-overflow, overlay (default: all)')
-    ),
-    severity: v.optional(
-      oneOf(
-        VALID_OVERLAP_SEVERITIES,
-        `Minimum severity to include: ${VALID_OVERLAP_SEVERITIES.join(', ')} (default: info)`
-      ),
-      'info'
-    ),
-    min_area: v.optional(number('Minimum overlap area in square pixels (default: 0)')),
-    min_ratio: v.optional(
-      number('Minimum overlap ratio relative to the smaller node, 0.0–1.0 (default: 0)')
-    ),
-    include_hidden: v.optional(flag('Include hidden nodes in the analysis')),
-    include_locked: v.optional(flag('Include locked nodes in the analysis')),
-    include_absolute: v.optional(flag('Include absolutely-positioned nodes in the analysis')),
-    page: v.optional(text('Limit analysis to nodes on the named page')),
-    page_id: v.optional(
-      text('Limit analysis to nodes on the page with this stable ID (takes precedence over page)')
-    ),
-    type: v.optional(text('Comma-separated node types to analyze, e.g. FRAME,TEXT')),
-    limit: v.optional(number('Maximum overlap findings to return (default: 100)'), DEFAULT_LIMIT)
-  }),
-  execute: (figma, args) =>
-    computeOverlaps(figma.graph, {
-      ...args,
-      page_id: args.page_id ?? (args.page ? undefined : figma.currentPageId)
-    })
+  description:
+    'Find layers of a page that cover each other or stick out of their frame, worst first: text spilling out of a card, content over a footer, siblings placed on top of one another. Backdrops and dialogs are reported apart, as overlay.',
+  input: overlapInput,
+  execute({ graph, currentPageId }, args) {
+    const here = args.page ? undefined : currentPageId
+    return computeOverlaps(graph, { ...args, page_id: args.page_id ?? here })
+  }
 })
