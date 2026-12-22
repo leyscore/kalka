@@ -103,6 +103,7 @@
 - A rotated line opened from a `.fig` file sits where Figma has it, instead of half its length away.
 - A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
 - A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
+- A document with a text set to cut what does not fit can be saved as `.fig` again, and a wrapping row keeps its lines spread apart there.
 - Detaching an instance keeps the instances inside it linked to their own components, and detaching one inside another detaches both, as in Figma, instead of showing it twice.
 - Move to page leaves the layers of an instance in place instead of taking them out of it.
 - Dragging a component into another one it uses, in the layers panel, leaves it where it is instead of breaking the updates of instances. Sections stay out of frames there too.
