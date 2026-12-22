@@ -1,5 +1,7 @@
 import * as v from 'valibot'
 
+import { layoutSizingError, type SceneGraph } from '@kalka/scene-graph'
+
 import { declarationChanges } from '#core/editor/css-writes'
 import type { FigmaNodeProxy } from '#core/figma-api'
 import { findPageId } from '#core/io/subgraph'
@@ -43,6 +45,20 @@ function parseOperations(operations: string): BatchOp[] | { error: string } {
   const result = v.safeParse(batchOpsSchema, operations)
   if (result.success) return result.output
   return { error: `Invalid operations:\n${v.summarize(result.issues)}` }
+}
+
+/**
+ * Why a layer refuses the sizing asked, before anything is written. A batch that also makes a
+ * layer auto layout can change the answer, so only the setter judges that one.
+ */
+function sizingProblem(graph: SceneGraph, id: string, props: BatchProps): string | undefined {
+  const node = graph.getNode(id)
+  if (!node) return undefined
+  for (const sizing of [props.sizing_horizontal, props.sizing_vertical]) {
+    const problem = sizing && layoutSizingError(graph, node, sizing)
+    if (problem) return `"${node.name}" (${id}) cannot be ${sizing}: ${problem}. Nothing changed.`
+  }
+  return undefined
 }
 
 function applyBatchProps(node: FigmaNodeProxy, props: BatchProps): void {
@@ -101,6 +117,12 @@ export const batchUpdate = defineTool({
       const node = figma.getNodeById(op.id)
       if (!node) return nodeNotFound(op.id)
       targets.push({ node, props: op.props })
+    }
+    if (!ops.some(({ props }) => props.direction !== undefined || props.styles?.display)) {
+      for (const { id, props } of ops) {
+        const error = sizingProblem(figma.graph, id, props)
+        if (error) return { error }
+      }
     }
 
     // The caller knows what it asked for: the layers it reached are enough, however many they are.
