@@ -119,7 +119,7 @@ function closeFromEscape(event: KeyboardEvent) {
         <PopoverContent
           data-picker-content
           side="left"
-          :side-offset="4"
+          :side-offset="20"
           :class="popover.content"
           @escape-key-down="closeFromEscape"
           @interact-outside="keepOpen"

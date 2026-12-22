@@ -1,23 +1,18 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { iconNames, SceneGraph, withIcon } from '@kalka/scene-graph'
+import { iconNames, withIcon } from '@kalka/scene-graph'
 
-function icon(graph: SceneGraph, parentId: string, name: string) {
-  const frame = graph.createNode('FRAME', parentId, { name: `Icon / ${name}` })
-  graph.updateNode(frame.id, { pluginData: withIcon(frame, { name }) })
-  return frame
-}
+import { box, frame, stage } from '../helpers/stage'
 
-describe('iconNames', () => {
-  test('lists each placed icon once, in the order met, across frames', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    const card = graph.createNode('FRAME', pageId, { name: 'Card' })
-    icon(graph, pageId, 'lucide:heart')
-    icon(graph, card.id, 'mdi:home')
-    icon(graph, card.id, 'lucide:heart')
-    graph.createNode('RECTANGLE', pageId, { name: 'Icon / lucide:star' })
-
-    expect(iconNames(graph.getAllNodes())).toEqual(['lucide:heart', 'mdi:home'])
-  })
+test('the icons of a document are listed once each, in the order they are met', () => {
+  const s = stage(
+    frame('Heart'),
+    frame('Card', {}, frame('Home'), frame('Heart again')),
+    // Only named like the frame of an icon.
+    box('Icon / lucide:star')
+  )
+  const icons = { Heart: 'lucide:heart', Home: 'mdi:home', 'Heart again': 'lucide:heart' }
+  for (const [layer, name] of Object.entries(icons))
+    s.graph.updateNode(s.id(layer), { pluginData: withIcon(s.layer(layer), { name }) })
+  expect(iconNames(s.graph.getAllNodes())).toEqual(['lucide:heart', 'mdi:home'])
 })

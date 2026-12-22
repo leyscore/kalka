@@ -2,8 +2,6 @@ import * as v from 'valibot'
 
 import type { SceneGraph, SceneNode, Variable, VariableCollection } from '@kalka/scene-graph'
 
-import type { PortableSceneGraphData } from '#core/kiwi/fig/parse/portable-data'
-
 /**
  * What a library is, as schemas first: a catalog hands revisions back from disk, IndexedDB or a
  * shared bucket, so the shape that is checked on the way in is the one the types come from.
@@ -109,7 +107,17 @@ export type LibraryAssetType = LibraryAssetDescriptor['type']
 export type ComponentLibraryManifest = v.InferOutput<typeof Manifest>
 export type LibrarySummary = v.InferOutput<typeof LibrarySummarySchema>
 export type StoredLibraryLatestManifest = v.InferOutput<typeof StoredLibraryLatestManifestSchema>
-export type SerializedLibraryGraph = PortableSceneGraphData
+
+type LibraryMap = 'images' | 'variables' | 'variableCollections' | 'activeMode'
+
+/** The layers of a library and what they use, in lists that JSON and IndexedDB can hold. */
+export type SerializedLibraryGraph = { nodes: Array<[string, SceneNode]> } & {
+  [Name in LibraryMap]: SceneGraph[Name] extends Map<string, infer Value>
+    ? Array<[string, Value]>
+    : never
+} & Pick<SceneGraph, 'rootId' | 'documentColorSpace'> &
+  // Absent from revisions published before there were such settings.
+  Partial<Pick<SceneGraph, 'interVersion' | 'thumbnailNodeId'>>
 
 /** A published state of a library: what it holds, and the layers it is made of. */
 export type ComponentLibraryRevision = { manifest: ComponentLibraryManifest; graph: SceneGraph }

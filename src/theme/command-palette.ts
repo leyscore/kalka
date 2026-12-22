@@ -2,10 +2,10 @@ import { tv } from 'tailwind-variants'
 
 export const commandPaletteTheme = tv({
   slots: {
-    root: 'flex h-[min(70vh,32rem)] flex-col overflow-hidden',
+    root: 'flex max-h-[min(70vh,32rem)] flex-col overflow-hidden',
     searchWrapper: 'flex h-14 shrink-0 items-center border-b border-hairline px-4',
     search:
-      'h-8 flex-1 rounded-none border-0 bg-transparent px-0 text-sm outline-none placeholder:text-muted',
+      'h-8 flex-1 rounded-none border-0 bg-transparent px-0 text-sm outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden',
     back: 'px-2 pt-2 text-xs text-muted',
     content:
       'min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-2 [scrollbar-color:theme(colors.muted)_transparent]',

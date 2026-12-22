@@ -139,7 +139,7 @@ import { markSourceFieldsEdited } from './source-metadata'
 import { GLYPH_AFFECTING_KEYS, invalidateTextCaches, TEXT_PICTURE_KEYS } from './text-picture'
 import { remapCopiedReferences } from './transfer/copied'
 import * as Variables from './variables'
-import type { VariableModeFallback } from './variables'
+import { VariableMethods } from './variables/methods'
 import { normalizeVectorNetwork } from './vector-network'
 
 export type { GUID, Color, Size, Vector } from './primitives'
@@ -154,7 +154,7 @@ import {
   isTranslationOnly,
   localTransformFromWorld
 } from './coordinate'
-import type { Color, Rect, Vector } from './primitives'
+import type { Rect, Vector } from './primitives'
 import type {
   DocumentColorSpace,
   EnabledLibraryBinding,
@@ -163,7 +163,6 @@ import type {
   NodeChangeObserver,
   SceneGraphEventHandlers,
   SceneNode,
-  SourceMetadata,
   Variable,
   VariableCollection,
   VariableType,
@@ -223,6 +222,11 @@ function stripUndefinedProps<T extends object>(obj: T): T {
   return result
 }
 
+/** A new list without `id`, since undo steps and views can hold the old one. */
+function without(ids: readonly string[], id: string): string[] {
+  return ids.filter((other) => other !== id)
+}
+
 export { captureGraphCheckpoint } from './checkpoint'
 
 /** CSS written as is gives way to the fields set after it, in the same change. */
@@ -232,7 +236,7 @@ function withStyleGivingWay(node: SceneNode, changes: Partial<SceneNode>): Parti
   return style ? { ...changes, style } : changes
 }
 
-export class SceneGraph {
+export class SceneGraph extends VariableMethods {
   nodes = new Map<string, SceneNode>()
   images = new Map<string, Uint8Array>()
   /** Fonts the document carries itself, by family; see `fonts.ts`. */
@@ -275,6 +279,7 @@ export class SceneGraph {
   private responsiveSources: Set<string> | undefined
 
   constructor(private readonly idGenerator: () => string = generateId) {
+    super()
     Object.defineProperty(this, 'layerIndex', { value: new LayerIndex(this) })
     const root = createDefaultNode(this.idGenerator, 'FRAME', {
       name: 'Document',
@@ -511,175 +516,55 @@ export class SceneGraph {
   }
 
   countDescendants(nodeId: string): number {
-    const node = this.nodes.get(nodeId)
-    if (!node) return 0
+    // Layers still to look into. A list, since a page can be deeper than calls can nest.
+    const parents = [this.nodes.get(nodeId)]
     let count = 0
-    const stack = [...node.childIds]
-    while (stack.length > 0) {
-      const id = stack.pop()
-      if (id === undefined) break
-      count++
-      const child = this.nodes.get(id)
-      if (child) {
-        for (const childId of child.childIds) {
-          stack.push(childId)
-        }
+    for (let parent = parents.pop(); parent; parent = parents.pop()) {
+      count += parent.childIds.length
+      for (const id of parent.childIds) {
+        const child = this.nodes.get(id)
+        if (child && child.childIds.length > 0) parents.push(child)
       }
     }
     return count
   }
-  addVariable(variable: Variable): void {
-    Variables.addVariable(this, variable)
-  }
-  removeVariable(id: string): void {
-    Variables.removeVariable(this, id)
-  }
-  addCollection(collection: VariableCollection): void {
-    Variables.addCollection(this, collection)
-  }
+
   createVariable(
-    name: string,
-    type: VariableType,
-    collectionId: string,
-    value?: VariableValue
+    ...[name, type, collectionId, value]: [
+      name: string,
+      type: VariableType,
+      collectionId: string,
+      value?: VariableValue
+    ]
   ): Variable {
-    return Variables.createVariable(
-      this,
-      () => this.generateEntityId(),
-      name,
-      type,
-      collectionId,
-      value
-    )
+    const newId = () => this.generateEntityId()
+    return Variables.createVariable(this, newId, name, type, collectionId, value)
   }
 
   createCollection(name: string): VariableCollection {
-    // The collection and its default mode are both created before either is registered.
-    const issued = new Set<string>()
-    return Variables.createCollection(this, () => this.generateEntityId(issued), name)
+    // The collection and its first mode get their ids before the graph holds either.
+    const given = new Set<string>()
+    return Variables.createCollection(this, () => this.generateEntityId(given), name)
   }
 
-  createMode(collectionId: string, name: string, sourceModeId?: string): string | undefined {
-    return Variables.createMode(
-      this,
-      () => this.generateEntityId(),
-      collectionId,
-      name,
-      sourceModeId
-    )
+  createMode(collectionId: string, name: string, copiedModeId?: string): string | undefined {
+    const newId = () => this.generateEntityId()
+    return Variables.createMode(this, newId, collectionId, name, copiedModeId)
   }
 
-  removeCollection(id: string): void {
-    Variables.removeCollection(this, id)
-  }
-
-  getActiveModeId(collectionId: string): string {
-    return Variables.getActiveModeId(this, collectionId)
-  }
-
-  getNodeVariableModeId(nodeId: string, collectionId: string): string {
-    return Variables.getNodeVariableModeId(this, nodeId, collectionId)
-  }
-
-  setActiveMode(collectionId: string, modeId: string): void {
-    Variables.setActiveMode(this, collectionId, modeId)
-  }
-
-  addMode(collectionId: string, modeId: string, name: string, sourceMode?: string): void {
-    Variables.addMode(this, collectionId, modeId, name, sourceMode)
-  }
-
-  removeMode(collectionId: string, modeId: string): void {
-    Variables.removeMode(this, collectionId, modeId)
-  }
-
-  renameMode(collectionId: string, modeId: string, name: string): void {
-    Variables.renameMode(this, collectionId, modeId, name)
-  }
-
-  setDefaultMode(collectionId: string, modeId: string): void {
-    Variables.setDefaultMode(this, collectionId, modeId)
-  }
-
-  resolveVariable(
-    variableId: string,
-    modeId?: string,
-    visited?: Set<string>
-  ): VariableValue | undefined {
-    return Variables.resolveVariable(this, variableId, modeId, visited)
-  }
-
-  resolveColorVariable(variableId: string): Color | undefined {
-    return Variables.resolveColorVariable(this, variableId)
-  }
-
-  resolveNumberVariable(variableId: string): number | undefined {
-    return Variables.resolveNumberVariable(this, variableId)
-  }
-
-  resolveColorVariableForNode(
-    nodeId: string,
-    variableId: string,
-    fallback?: VariableModeFallback
-  ): Color | undefined {
-    return Variables.resolveColorVariableForNode(this, nodeId, variableId, fallback)
-  }
-
-  resolveNumberVariableForNode(
-    nodeId: string,
-    variableId: string,
-    fallback?: VariableModeFallback
-  ): number | undefined {
-    return Variables.resolveNumberVariableForNode(this, nodeId, variableId, fallback)
-  }
-
-  resolveVariableForNode(
-    nodeId: string,
-    variableId: string,
-    fallback?: VariableModeFallback
-  ): VariableValue | undefined {
-    return Variables.resolveVariableForNode(this, nodeId, variableId, fallback)
-  }
-
-  resolveStringVariableForNode(
-    nodeId: string,
-    variableId: string,
-    fallback?: VariableModeFallback
-  ): string | undefined {
-    return Variables.resolveStringVariableForNode(this, nodeId, variableId, fallback)
-  }
-
-  getVariablesForCollection(collectionId: string): Variable[] {
-    return Variables.getVariablesForCollection(this, collectionId)
-  }
-
-  getVariablesByType(type: VariableType): Variable[] {
-    return Variables.getVariablesByType(this, type)
-  }
-
-  bindVariable(nodeId: string, field: string, variableId: string): void {
-    Variables.bindVariable(this, nodeId, field, variableId)
-  }
-
-  unbindVariable(nodeId: string, field: string): void {
-    Variables.unbindVariable(this, nodeId, field)
-  }
-
+  /** The layers right inside one, in order; an id without a layer is left out. */
   getChildren(id: string): Readonly<SceneNode>[] {
-    const node = this.nodes.get(id)
-    if (!node) return []
-    return node.childIds
-      .map((cid) => this.nodes.get(cid))
-      .filter((n): n is SceneNode => n !== undefined)
+    const childIds = this.nodes.get(id)?.childIds ?? []
+    return childIds.flatMap((childId) => this.nodes.get(childId) ?? [])
   }
 
   isContainer(id: string): boolean {
-    const node = this.nodes.get(id)
-    return node ? CONTAINER_TYPES.has(node.type) : false
+    const type = this.nodes.get(id)?.type
+    return type !== undefined && CONTAINER_TYPES.has(type)
   }
 
   isDescendant(childId: string, ancestorId: string): boolean {
-    return this.closest(childId, (node) => node.id === ancestorId) !== undefined
+    return this.closest(childId, ({ id }) => id === ancestorId) !== undefined
   }
 
   /**
@@ -699,27 +584,21 @@ export class SceneGraph {
     this.absPosCache.clear()
   }
 
+  /** Where a layer's own corner is on the page. Kept until a layer moves. */
   getAbsolutePosition(id: string): Vector {
-    const cached = this.absPosCache.get(id)
-    if (cached) return cached
-
+    const known = this.absPosCache.get(id)
+    if (known) return known
     const node = this.getNode(id)
     if (!node) return { x: 0, y: 0 }
-
-    const result = getAbsolutePosition(node, this)
-    this.absPosCache.set(id, result)
-    return result
+    const position = getAbsolutePosition(node, this)
+    this.absPosCache.set(id, position)
+    return position
   }
 
   getAbsoluteBounds(id: string): Rect {
-    const pos = this.getAbsolutePosition(id)
-    const node = this.nodes.get(id)
-    return {
-      x: pos.x,
-      y: pos.y,
-      width: node?.width ?? 0,
-      height: node?.height ?? 0
-    }
+    const { width = 0, height = 0 } = this.nodes.get(id) ?? {}
+    const { x, y } = this.getAbsolutePosition(id)
+    return { x, y, width, height }
   }
   /**
    * An ID no entity uses; `issued` also excludes IDs handed out earlier in the same creation.
@@ -1084,25 +963,20 @@ export class SceneGraph {
     this.absPosCache.clear()
     this.layerIndex.moved(nodeId)
 
-    const oldParentWorld = this.parentWorldMatrix(oldParent)
-    const newParentWorld = this.parentWorldMatrix(newParent)
-
+    // The layer stays where it is drawn, so its place in the new parent makes up for the move.
+    const from = this.parentWorldMatrix(oldParent)
+    const to = this.parentWorldMatrix(newParent)
     writingNodes(() => {
-      if (oldParent) {
-        oldParent.childIds = oldParent.childIds.filter((cid) => cid !== nodeId)
-      }
-
-      node.parentId = newParentId
+      if (oldParent) oldParent.childIds = without(oldParent.childIds, nodeId)
       this.appendChildId(newParent, nodeId)
-
-      if (isTranslationOnly(oldParentWorld) && isTranslationOnly(newParentWorld)) {
-        node.x += oldParentWorld[2] - newParentWorld[2]
-        node.y += oldParentWorld[5] - newParentWorld[5]
-      } else {
-        const world = Matrix.multiply(oldParentWorld, getNodeLocalMatrix(node))
-        const local = localTransformFromWorld(node, world, newParentWorld)
-        if (local) Object.assign(node, local)
+      node.parentId = newParentId
+      if (isTranslationOnly(from) && isTranslationOnly(to)) {
+        node.x += from[2] - to[2]
+        node.y += from[5] - to[5]
+        return
       }
+      const drawn = Matrix.multiply(from, getNodeLocalMatrix(node))
+      Object.assign(node, localTransformFromWorld(node, drawn, to))
     })
 
     this.emitter.emit('node:reparented', nodeId, oldParentId, newParentId)
@@ -1174,17 +1048,16 @@ export class SceneGraph {
     if (!node || id === this.rootId) return
     this.willChangeNode(node)
 
-    if (node.parentId) {
-      const parent = this.nodes.get(node.parentId)
+    const parent = node.parentId ? this.nodes.get(node.parentId) : undefined
+    if (parent) {
       this.willChangeNode(parent)
-      if (parent) {
-        writingNodes(() => {
-          parent.childIds = parent.childIds.filter((cid) => cid !== id)
-        })
-      }
+      writingNodes(() => {
+        parent.childIds = without(parent.childIds, id)
+      })
     }
 
-    for (const childId of Array.from(node.childIds)) {
+    // Each layer deleted leaves the list, so this goes through a copy of it.
+    for (const childId of node.childIds.slice()) {
       this.deleteNode(childId)
     }
 
@@ -1261,28 +1134,22 @@ export class SceneGraph {
     return clone
   }
 
+  /** Copies a layer and all in it, and notes the id each copy got in `ids`. */
   private cloneSubtree(
-    sourceId: string,
+    originalId: string,
     parentId: string,
     overrides: Partial<SceneNode>,
     ids: Map<string, string>
   ): SceneNode | null {
-    const src = this.nodes.get(sourceId)
-    if (!src) return null
-
-    const props = cloneNodeProps(src, null)
-    // Null out Figma source identifiers so the clone is treated as local.
-    // `as SourceMetadata` required: cloneNodeProps returns Partial<SceneNode>,
-    // so props.source is SourceMetadata | undefined, but we know it's always set.
-    props.source = { ...(props.source as SourceMetadata), id: null, orderKey: null }
-    const clone = this.createNode(src.type, parentId, { ...props, ...overrides })
-    ids.set(src.id, clone.id)
-
-    for (const childId of src.childIds) {
-      this.cloneSubtree(childId, clone.id, {}, ids)
-    }
-
-    return clone
+    const original = this.nodes.get(originalId)
+    if (!original) return null
+    const fields = cloneNodeProps(original, null)
+    // The copy is a layer of its own: the file it comes from has no record of it.
+    const source = { ...(fields.source ?? original.source), id: null, orderKey: null }
+    const copy = this.createNode(original.type, parentId, { ...fields, source, ...overrides })
+    ids.set(originalId, copy.id)
+    for (const childId of original.childIds) this.cloneSubtree(childId, copy.id, {}, ids)
+    return copy
   }
 
   createInstance(

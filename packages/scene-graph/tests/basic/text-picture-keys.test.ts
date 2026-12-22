@@ -1,61 +1,35 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-describe('text rendering invalidation keys', () => {
-  test('TEXT_PICTURE_KEYS contains rendered-picture properties', () => {
-    const keys = SceneGraph.TEXT_PICTURE_KEYS
-    for (const k of [
-      'text',
-      'fontSize',
-      'fontFamily',
-      'fontWeight',
-      'italic',
-      'textAlignHorizontal',
-      'textDirection',
-      'textAlignVertical',
-      'lineHeight',
-      'letterSpacing',
-      'textDecoration',
-      'textCase',
-      'styleRuns',
-      'fills',
-      'width',
-      'height'
-    ]) {
-      expect(keys.has(k)).toBe(true)
-    }
-  })
+/** Changes how letters are chosen or placed: their glyphs, and so the picture of the text. */
+const SHAPING = [
+  'text',
+  'styleRuns',
+  'fontFamily',
+  'fontSize',
+  'fontWeight',
+  'italic',
+  'lineHeight',
+  'letterSpacing',
+  'textCase',
+  'textDirection',
+  'textAlignHorizontal',
+  'textAlignVertical'
+]
+/** Changes the picture alone. The size counts as well, for texts that keep their glyphs. */
+const PAINTING = ['fills', 'textDecoration', 'width', 'height']
+const NEITHER = ['x', 'y', 'rotation', 'opacity', 'visible', 'name']
 
-  test('GLYPH_AFFECTING_KEYS contains only properties that change imported glyphs', () => {
-    const keys = SceneGraph.GLYPH_AFFECTING_KEYS
-    for (const k of [
-      'text',
-      'fontSize',
-      'fontFamily',
-      'fontWeight',
-      'italic',
-      'textDirection',
-      'lineHeight',
-      'letterSpacing',
-      'textCase',
-      'fontVariations',
-      'fontFeatures',
-      'textAlignHorizontal',
-      'textAlignVertical',
-      'styleRuns'
-    ]) {
-      expect(keys.has(k)).toBe(true)
-    }
-    for (const k of ['x', 'y', 'width', 'height', 'fills', 'textDecoration']) {
-      expect(keys.has(k)).toBe(false)
-    }
-  })
-
-  test('TEXT_PICTURE_KEYS does NOT contain non-text properties', () => {
-    const keys = SceneGraph.TEXT_PICTURE_KEYS
-    for (const k of ['x', 'y', 'rotation', 'opacity', 'visible', 'name']) {
-      expect(keys.has(k)).toBe(false)
-    }
-  })
+test.each([
+  ['the picture', SceneGraph.TEXT_PICTURE_KEYS, [...SHAPING, ...PAINTING], NEITHER],
+  [
+    'the glyphs',
+    SceneGraph.GLYPH_AFFECTING_KEYS,
+    [...SHAPING, 'fontVariations', 'fontFeatures'],
+    [...PAINTING, 'x', 'y']
+  ]
+])('%s of a text depends on some fields only', (_, keys, among, not) => {
+  expect(among.filter((field) => !keys.has(field))).toEqual([])
+  expect(not.filter((field) => keys.has(field))).toEqual([])
 })

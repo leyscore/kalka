@@ -14,7 +14,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { openSettings } from '@/app/settings/open'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
-import ChatRights from '@/components/chat/rights/ChatRights.vue'
+import ChatOptions from '@/components/chat/rights/ChatOptions.vue'
 import AttachMenu from '@/components/references/AttachMenu.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
 import { slotClasses } from '@/components/ui/styles'
@@ -76,6 +76,11 @@ function submit(displayText: string) {
   const nodes = references.take()
   const modelText = appendReferencedNodeContext(displayText, nodes)
   emit('submit', { displayText, modelText, nodes, images: drafts.take() })
+}
+
+function pointFromMenu(close: () => void) {
+  close()
+  references.togglePoint()
 }
 
 /** Why images dropped now would not be attached, or null when they would. */
@@ -155,14 +160,26 @@ const hint = computed(() => {
         :full="full"
         @image="drafts.choose"
         @site="composer?.insert($event)"
-      />
+      >
+        <template #canvas="{ choice, icon, close }">
+          <button
+            type="button"
+            :class="choice"
+            :disabled="!canPoint || pointed"
+            @click="pointFromMenu(close)"
+          >
+            <icon-hugeicons-cursor-02 :class="icon" aria-hidden="true" />
+            {{ t.pointOnCanvas }}
+          </button>
+        </template>
+      </AttachMenu>
     </template>
     <template #model>
       <div :class="classes.model">
         <ChatProfileSelect v-bind="agent" />
-        <ChatRights />
       </div>
     </template>
+    <template #options><ChatOptions :versions="versions" /></template>
     <template #overlay>
       <AppDropOverlay
         shape="field"

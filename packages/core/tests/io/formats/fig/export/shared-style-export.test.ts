@@ -1,5 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { uniqBy } from 'es-toolkit/array'
+
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
 import { initCodec } from '@kalka/core/kiwi'
 import { parseFigBuffer } from '@kalka/fig'
@@ -9,21 +11,14 @@ beforeAll(async () => {
   await initCodec()
 })
 
-test('exports shared styles once even when present in a normal page subtree', async () => {
-  await initCodec()
+test('a style drawn among the layers of a page is written once, under a GUID of its own', async () => {
   const graph = new SceneGraph()
-  const frame = graph.createNode('FRAME', graph.getPages()[0].id)
-  graph.createNode('TEXT', frame.id, {
-    name: 'Shared typography',
-    sharedStyleType: 'TEXT',
-    text: 'Ag'
-  })
-  const bytes = await exportFigFile(graph)
-  const { nodeChanges } = parseFigBuffer(bytes.buffer as ArrayBuffer)
-  const styles = nodeChanges.filter((node) => node.name === 'Shared typography')
-  expect(styles).toHaveLength(1)
-  const ids = nodeChanges.map((node) => JSON.stringify(node.guid))
-  expect(new Set(ids).size).toBe(ids.length)
+  const guide = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Style guide' })
+  graph.createNode('TEXT', guide.id, { name: 'Body', sharedStyleType: 'TEXT', text: 'Aa' })
+
+  const { nodeChanges } = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  expect(nodeChanges.filter(({ name }) => name === 'Body')).toHaveLength(1)
+  expect(uniqBy(nodeChanges, ({ guid }) => JSON.stringify(guid))).toEqual(nodeChanges)
 })
 
 test('names local styles by the records it writes for them, whatever their ids', async () => {

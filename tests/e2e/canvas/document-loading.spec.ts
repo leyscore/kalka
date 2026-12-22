@@ -1,47 +1,33 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup('/?test&no-chrome&no-rulers')
+import { openEditor } from '#tests/helpers/editor/session'
+import { editorStore } from '#tests/helpers/editor/store'
+import { wear } from '#tests/helpers/editor/theme'
 
-test('shows staged and determinate document loading progress in the existing canvas overlay', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const load = store.preparationController.begin({
-      kind: 'document-open',
-      phase: 'resolving-fonts',
-      subject: 'example.fig'
-    })
-    load.update({
-      phase: 'resolving-fonts',
-      detail: 'Geist SemiBold',
-      completed: 7,
-      total: 12,
-      unit: 'fonts'
-    })
+test('a document being opened says what it waits for and how far it is', async ({ page }) => {
+  await openEditor(page, '/?test&no-chrome&no-rulers')
+  const store = await editorStore(page)
+  await store.evaluate(({ preparationController }) => {
+    const phase = 'resolving-fonts'
+    const opening = { kind: 'document-open', phase, subject: 'example.fig' } as const
+    preparationController
+      .begin(opening)
+      .update({ phase, detail: 'Geist SemiBold', completed: 7, total: 12, unit: 'fonts' })
   })
 
-  const loader = editor.page.getByTestId('canvas-loading')
-  await expect(loader).toBeVisible()
-  await expect(loader).toHaveAttribute('role', 'status')
-  await expect(loader).toContainText('Geist SemiBold')
-  const progress = loader.getByRole('progressbar')
-  await expect(progress).toHaveAttribute('aria-valuenow', '58')
-  for (const appearance of ['light', 'dark'] as const) {
-    await editor.page.evaluate(async (appearance) => {
-      const path = '/src/app/shell/theme.ts'
-      const module = await import(path)
-      module.useAppTheme().setTheme(appearance)
-    }, appearance)
-    await expect(progress).toHaveScreenshot(`loading-brand-${appearance}.png`, {
+  const loading = page.getByRole('status').and(page.getByTestId('canvas-loading'))
+  await expect(loading).toContainText('Geist SemiBold')
+  const bar = loading.getByRole('progressbar')
+  // Seven fonts of twelve.
+  await expect(bar).toHaveAttribute('aria-valuenow', '58')
+  for (const theme of ['light', 'dark'] as const) {
+    await wear(page, theme)
+    await expect(bar).toHaveScreenshot(`loading-brand-${theme}.png`, {
       maxDiffPixels: 0,
       threshold: 0.1
     })
   }
 
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) return
-    store.preparationController.dispose()
-  })
-  await expect(loader).toBeHidden()
+  await store.evaluate(({ preparationController }) => preparationController.dispose())
+  await expect(loading).toBeHidden()
 })

@@ -1,109 +1,96 @@
 import { expect, spyOn, test } from 'bun:test'
 
+import type { AssemblyState } from '#fig/document/assembly'
 import { loadPageTransaction } from '#fig/document/load-transaction'
-import type { AssemblyState } from '#fig/document/materialize'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-const NOTHING_SELECTED = {
-  contentIds: new Set<string>(),
-  ancestorIds: new Set<string>(),
-  missingIds: new Set<string>(),
-  missingComponentIds: new Set<string>(),
-  missingSlotContentIds: new Set<string>(),
-  externalPreferredKeys: new Set<string>()
+const nothing = new Set<string>()
+const nothingNeeded = {
+  contentIds: nothing,
+  ancestorIds: nothing,
+  missingIds: nothing,
+  missingComponentIds: nothing,
+  missingSlotContentIds: nothing,
+  externalPreferredKeys: nothing
 }
 
-const assembling = (graph: SceneGraph): AssemblyState => ({
+/** A document some layers of a file are already in, by the ids of their records. */
+const opened = (graph: SceneGraph, sources = new Map<string, string>()): AssemblyState => ({
   graph,
   nextImportedId: 10,
   recordIds: new Set(),
-  sources: new Map(),
+  sources,
   components: new Map(),
   componentIds: new Map(),
   savedSizeNodes: new Set()
 })
 
-test('failed page mutation restores changed existing instance indexes and object identity', () => {
+test('a page that fails to load leaves the document as it was, and tells nobody', () => {
   const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const a = graph.createNode('COMPONENT', page.id)
-  const b = graph.createNode('COMPONENT', page.id)
-  const instance = graph.createInstance(a.id, page.id)
-  if (!instance) throw new Error('Missing instance')
-  const state: AssemblyState = {
-    graph,
+  const [{ id: pageId }] = graph.getPages()
+  const [button, link] = ['Button', 'Link'].map((name) =>
+    graph.createNode('COMPONENT', pageId, { name })
+  )
+  const placed = graph.createInstance(button.id, pageId)
+  if (!placed) throw new Error('The component has no instance')
+
+  const needed = { ...nothingNeeded, contentIds: new Set(['placed']) }
+  const state = opened(graph, new Map([['placed', placed.id]]))
+  const layersBefore = structuredClone([...graph.nodeEntries()])
+  const told: string[] = []
+  graph.onNodeEvents({ updated: (id) => void told.push(id) })
+
+  const load = () => {
+    graph.updateNode(placed.id, { name: 'Half loaded', componentId: link.id })
+    graph.createNode('INSTANCE', pageId, { componentId: link.id })
+    state.nextImportedId += 1
+    state.sources.set('half', placed.id)
+    state.componentIds.set('half', link.id)
+    state.savedSizeNodes.add(placed.id)
+    throw new Error('The rest of the page is broken')
+  }
+  expect(() => loadPageTransaction(state, needed, load)).toThrow('The rest of the page is broken')
+
+  expect([...graph.nodeEntries()]).toEqual(layersBefore)
+  // Whoever holds the layer still holds the one in the document.
+  expect(graph.getNode(placed.id)).toBe(placed)
+  expect(graph.getInstances(button.id)).toEqual([placed])
+  expect(graph.getInstances(link.id)).toEqual([])
+  expect(state).toMatchObject({
     nextImportedId: 10,
-    recordIds: new Set(),
-    sources: new Map([['instance', instance.id]]),
-    components: new Map(),
+    sources: new Map([['placed', placed.id]]),
     componentIds: new Map(),
     savedSizeNodes: new Set()
-  }
-  let events = 0
-  graph.onNodeEvents({
-    updated: () => {
-      events++
-    }
   })
-  expect(() =>
-    loadPageTransaction(
-      state,
-      {
-        contentIds: new Set(['instance']),
-        ancestorIds: new Set(),
-        missingIds: new Set(),
-        missingComponentIds: new Set(),
-        missingSlotContentIds: new Set(),
-        externalPreferredKeys: new Set()
-      },
-      () => {
-        state.nextImportedId++
-        state.sources.set('partial', instance.id)
-        state.componentIds.set('partial', b.id)
-        state.savedSizeNodes.add(instance.id)
-        graph.createNode('INSTANCE', page.id, { componentId: b.id })
-        graph.updateNode(instance.id, { componentId: b.id, name: 'Partial' })
-        throw new Error('Fail after update')
-      }
-    )
-  ).toThrow('Fail after update')
-  expect(graph.getNode(instance.id)).toBe(instance)
-  expect(instance.componentId).toBe(a.id)
-  expect(graph.instanceIndex.get(a.id)?.has(instance.id)).toBe(true)
-  expect(graph.instanceIndex.get(b.id)?.has(instance.id) ?? false).toBe(false)
-  expect(state.sources.has('partial')).toBe(false)
-  expect(state.componentIds.has('partial')).toBe(false)
-  expect(state.savedSizeNodes.has(instance.id)).toBe(false)
-  expect(graph.getChildren(page.id)).toHaveLength(3)
-  expect(events).toBe(0)
-  expect(state.nextImportedId).toBe(10)
+  expect(told).toEqual([])
 })
 
-test('a failed load takes its layers back out of a page it did not name', () => {
+test('a page that fails to load gives back the pages it was not known to touch', () => {
   const graph = new SceneGraph()
-  const page = graph.addPage('Other')
-  const kept = graph.createNode('FRAME', page.id)
-  expect(() =>
-    loadPageTransaction(assembling(graph), NOTHING_SELECTED, () => {
-      graph.createNode('FRAME', page.id)
-      graph.updateNode(page.id, { name: 'Partial' })
-      const added = graph.addPage('Added')
-      graph.createNode('FRAME', added.id)
-      throw new Error('Fail after update')
-    })
-  ).toThrow('Fail after update')
-  expect(graph.getNode(page.id)?.childIds).toEqual([kept.id])
-  expect(graph.getNode(page.id)?.name).toBe('Other')
-  expect(graph.getPages().map((each) => each.name)).not.toContain('Added')
+  const other = graph.addPage('Other')
+  const kept = graph.createNode('FRAME', other.id)
+  const load = () => {
+    graph.createNode('FRAME', other.id)
+    graph.updateNode(other.id, { name: 'Half loaded' })
+    graph.createNode('FRAME', graph.addPage('New').id)
+    throw new Error('Broken')
+  }
+
+  expect(() => loadPageTransaction(opened(graph), nothingNeeded, load)).toThrow('Broken')
+
+  expect(graph.getNode(other.id)).toMatchObject({ name: 'Other', childIds: [kept.id] })
+  expect(graph.getPages().some(({ name }) => name === 'New')).toBe(false)
 })
 
-test('loading a page copies none of the pages it leaves alone', () => {
+test('the other pages are not copied for a page that loads', () => {
   const graph = new SceneGraph()
-  for (let index = 0; index < 20; index++) graph.addPage(`Page ${index}`)
-  const copy = spyOn(globalThis, 'structuredClone')
-  loadPageTransaction(assembling(graph), NOTHING_SELECTED, () => undefined)
-  const copies = copy.mock.calls.length
-  copy.mockRestore()
-  expect(copies).toBeLessThan(3)
+  for (let number = 1; number <= 20; number++) graph.addPage(`Page ${number}`)
+  const clone = spyOn(globalThis, 'structuredClone')
+  try {
+    loadPageTransaction(opened(graph), nothingNeeded, () => undefined)
+    expect(clone.mock.calls.length).toBeLessThan(3)
+  } finally {
+    clone.mockRestore()
+  }
 })

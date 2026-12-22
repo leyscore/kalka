@@ -62,6 +62,17 @@ function unsetNewField(key: string, value: unknown): boolean {
   return key === 'keptHTML' && Array.isArray(value) && value.length === 0
 }
 
+/**
+ * An object with its keys in one order, since the order they were set in says nothing about what
+ * a file holds. The copy of a layer counts as one of `layers`.
+ */
+function sortedByKey(value: unknown, layers: Set<object>): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
+  const sorted = Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+  if (layers.has(value)) layers.add(sorted)
+  return sorted
+}
+
 function fieldsFingerprint(
   nodes: readonly SceneNode[],
   order: ReadonlyMap<string, string>
@@ -83,7 +94,7 @@ function fieldsFingerprint(
     }
     if (typeof value === 'string') return order.get(value) ?? value
     if (value instanceof Uint8Array) return sha(value)
-    return value
+    return sortedByKey(value, layers)
   })
   return sha(json)
 }
