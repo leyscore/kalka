@@ -1,205 +1,177 @@
+import type * as ThemeModule from '@/app/shell/theme'
+
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import {
-  getFirstSelectedNodeId,
-  getUndoLabel,
-  hasNode,
-  hasNodeNamed,
-  waitForNode,
-  waitForNodeNamed
-} from '#tests/helpers/code-panel'
+import { CodePanel, layerNamed } from '#tests/helpers/code-panel'
+import { editorStore } from '#tests/helpers/editor/store'
 
 const editor = useEditorSetup()
+let panel: CodePanel
 
 test.beforeEach(async () => {
   await editor.page.reload()
   await editor.canvas.waitForInit()
+  panel = new CodePanel(editor.page)
 })
 
-function codeTab() {
-  return editor.page.getByTestId('properties-tab-code')
-}
+const frame = (name: string) => `<Frame name="${name}" w={320} h={180} fill="#ffffff" />`
 
-function designTab() {
-  return editor.page.getByTestId('left-panel-layers-tab')
-}
+const expectLayer = (name: string) =>
+  expect.poll(() => layerNamed(editor.page, name)).not.toBeNull()
 
-function codePanel() {
-  return editor.page.getByTestId('code-panel-root')
-}
+const expectNoLayer = async (name: string) => expect(await layerNamed(editor.page, name)).toBeNull()
 
-function codeEditor() {
-  return editor.page.locator('[data-slot="code-editor"] .cm-content')
-}
+/** The name of what `drawRectangle` draws. */
+const DRAWN = 'Rectangle 1'
 
-/**
- * Opens the editor on Design JSX, which these specs exercise unless they pick another source;
- * the app starts on HTML/CSS. With nothing selected that means choosing to write new Design JSX.
- */
-async function openCodePanel() {
-  await codeTab().click()
-  await selectSource('Design JSX')
-  const writeJSX = codePanel().getByRole('button', { name: 'Write JSX' })
-  await expect(codeEditor().or(writeJSX)).toBeVisible()
-  if (await writeJSX.isVisible()) await writeJSX.click()
-  await expect(codeEditor()).toBeVisible()
-}
-
-async function selectSource(label: string) {
-  await editor.page.getByTestId('code-panel-source').click()
-  await editor.page.getByRole('option', { name: label }).click()
-}
+/** Draws a rectangle, the only layer there is, and selects it. */
+const drawRectangle = () => editor.canvas.drawRect(100, 100, 200, 150)
 
 test('inactive Code tab defers JSX generation for large selections', async () => {
-  const selectionDuration = await editor.page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const ids: string[] = []
-    for (let frameIndex = 0; frameIndex < 50; frameIndex++) {
-      const frame = store.graph.createNode('FRAME', store.state.currentPageId, {
-        name: `Frame ${frameIndex}`
-      })
-      ids.push(frame.id)
-      for (let childIndex = 0; childIndex < 100; childIndex++) {
-        store.graph.createNode('RECTANGLE', frame.id, { name: `Child ${childIndex}` })
-      }
-    }
-    const startedAt = performance.now()
-    store.select(ids)
-    await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  const store = await editorStore(editor.page)
+  const took = await store.evaluate(async (document) => {
+    const { graph, state } = document
+    const frames = Array.from({ length: 50 }, (_, index) => {
+      const { id } = graph.createNode('FRAME', state.currentPageId, { name: `Frame ${index}` })
+      for (let child = 0; child < 100; child++)
+        graph.createNode('RECTANGLE', id, { name: `Child ${child}` })
+      return id
     })
-    return performance.now() - startedAt
+    const start = performance.now()
+    document.select(frames)
+    for (let drawn = 0; drawn < 2; drawn++) await new Promise(requestAnimationFrame)
+    return performance.now() - start
   })
-  expect(selectionDuration).toBeLessThan(1000)
-  await expect(designTab()).toHaveAttribute('data-state', 'active')
-  await openCodePanel()
-  await expect(codeEditor()).toContainText('Frame')
-})
+  expect(took).toBeLessThan(1000)
 
-test('shows one editor with line numbers and no import form', async () => {
-  await openCodePanel()
-  await expect(codePanel().locator('[data-slot="code-editor"]')).toHaveCount(1)
-  await expect(codePanel().locator('.cm-lineNumbers')).toBeVisible()
-  await expect(codePanel().locator('textarea')).toHaveCount(0)
-  await expect(codePanel().getByRole('button', { name: /^Import$/ })).toHaveCount(0)
+  const layersTab = editor.page.getByTestId('left-panel-layers-tab')
+  await expect(layersTab).toHaveAttribute('data-state', 'active')
+  await panel.open()
+  await expect(panel.content).toContainText('Frame')
 })
 
 test('desktop exposes one Code panel and one editor', async () => {
-  await openCodePanel()
-  await expect(codePanel()).toHaveCount(1)
-  await expect(codePanel().locator('.cm-editor')).toHaveCount(1)
+  await panel.compose()
+  await expect(panel.root).toHaveCount(1)
+  await expect(panel.root.locator('.cm-editor')).toHaveCount(1)
+  await expect(panel.root.locator('.cm-lineNumbers')).toBeVisible()
+})
+
+test('there is no form to import code beside the editor', async () => {
+  await panel.compose()
+  await expect(panel.root.locator('textarea')).toHaveCount(0)
+  await expect(panel.root.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0)
 })
 
 test('live previews Design JSX and keeps one undo transaction', async () => {
-  await editor.canvas.drawRect(100, 100, 200, 150)
-  const originalId = await getFirstSelectedNodeId(editor.page)
-  await openCodePanel()
-  await codeEditor().fill('<Frame name="Live JSX" w={320} h={180} fill="#ffffff" />')
-  await waitForNodeNamed(editor.page, 'Live JSX')
-  await codeEditor().fill('<Frame name="Live JSX final" w={360} h={180} fill="#ffffff" />')
-  await waitForNodeNamed(editor.page, 'Live JSX final')
+  await drawRectangle()
+  await panel.open()
+  for (const name of ['First try', 'Second try']) {
+    await panel.content.fill(frame(name))
+    await expectLayer(name)
+  }
 
-  await designTab().click()
-  await editor.page.waitForTimeout(50)
-  await editor.page.keyboard.press('Meta+z')
-  await waitForNode(editor.page, originalId)
-  expect(await hasNode(editor.page, originalId)).toBe(true)
-  expect(await hasNodeNamed(editor.page, 'Live JSX final')).toBe(false)
+  // Away from the code, one undo takes back all that was typed.
+  await editor.page.getByTestId('left-panel-layers-tab').click()
+  await editor.canvas.undo()
+  await expectLayer(DRAWN)
+  await expectNoLayer('Second try')
 })
 
 test('Ctrl+Z edits the CodeMirror draft before touching the canvas transaction', async () => {
-  await openCodePanel()
-  const initial = await codeEditor().textContent()
-  await codeEditor().pressSequentially('\n// local draft')
-  await expect(codeEditor()).toContainText('local draft')
-  await codeEditor().press('Control+z')
-  await expect(codeEditor()).not.toContainText('local draft')
-  expect(await codeEditor().textContent()).toBe(initial)
+  await panel.compose()
+  const untouched = await panel.text()
+  await panel.content.pressSequentially('\n// a thought')
+  await expect(panel.content).toContainText('a thought')
+  await panel.content.press('Control+z')
+  await expect(panel.content).not.toContainText('a thought')
+  expect(await panel.text()).toBe(untouched)
 })
 
 test('keeps the last valid preview while showing invalid-code diagnostics', async () => {
-  await openCodePanel()
-  await codeEditor().fill('<Frame name="Last valid" />')
-  await waitForNodeNamed(editor.page, 'Last valid')
-  await codeEditor().fill('<Frame>')
-  const errorAlert = editor.page.getByTestId('code-panel-error')
-  await expect(errorAlert).toBeVisible()
-  await expect(errorAlert).toHaveCSS('color', 'rgb(250, 133, 133)')
+  await panel.compose()
+  await panel.content.fill(frame('Still here'))
+  await expectLayer('Still here')
+  await panel.content.fill('<Frame>')
 
-  await editor.page.evaluate(async () => {
-    const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
-    themeModule.useAppTheme().setTheme('light')
-  })
-  await editor.page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
-  await expect(errorAlert).toHaveCSS('color', 'rgb(185, 28, 28)')
-  expect(await hasNodeNamed(editor.page, 'Last valid')).toBe(true)
+  // The message reads on either theme's panel.
+  const problem = editor.page.getByTestId('code-panel-error')
+  await expect(problem).toBeVisible()
+  await expect(problem).toHaveCSS('color', 'rgb(250, 133, 133)')
+  await editor.page.evaluate(async (path) => {
+    const theme: typeof ThemeModule = await import(/* @vite-ignore */ path)
+    theme.useAppTheme().setTheme('light')
+  }, '/src/app/shell/theme.ts')
+  await expect(problem).toHaveCSS('color', 'rgb(185, 28, 28)')
+  await expectLayer('Still here')
 })
 
 test('Reset restores generated source and original canvas state', async () => {
-  await editor.canvas.drawRect(100, 100, 200, 150)
-  const originalId = await getFirstSelectedNodeId(editor.page)
-  await openCodePanel()
-  await codeEditor().fill('<Frame name="Reset preview" />')
-  await waitForNodeNamed(editor.page, 'Reset preview')
+  await drawRectangle()
+  const original = await layerNamed(editor.page, DRAWN)
+  await panel.open()
+  await panel.content.fill(frame('Trial'))
+  await expectLayer('Trial')
+
   await expect(editor.page.getByTestId('code-panel-reset').locator('svg')).toHaveCount(1)
-  await editor.page.getByTestId('code-panel-reset').click()
-  await waitForNode(editor.page, originalId)
-  expect(await hasNode(editor.page, originalId)).toBe(true)
-  await expect(codeEditor()).toContainText('Rectangle')
-})
-
-// HTML/CSS is generated read-only for the selection; with nothing selected the panel says so.
-test('HTML/CSS without a selection asks for one and never replaces the document', async () => {
-  await editor.canvas.drawRect(90, 90, 140, 100)
-  const rectId = await getFirstSelectedNodeId(editor.page)
-  await codeTab().click()
-  await selectSource('HTML/CSS')
-  await expect(codeEditor()).toHaveAttribute('aria-readonly', 'true')
-  await expect(editor.page.getByTestId('code-panel-status')).toContainText('Generated, read only')
-
-  const generated = await codeEditor().textContent()
-  await editor.page.evaluate(() => window.kalka?.getStore?.().clearSelection())
-  await expect(codeEditor()).not.toHaveText(generated ?? '')
-  await expect(codeEditor()).toHaveAttribute('aria-readonly', 'true')
-  expect(await hasNode(editor.page, rectId)).toBe(true)
-})
-
-test('switching source formats commits the current live session', async () => {
-  await editor.canvas.drawRect(90, 90, 140, 100)
-  const originalId = await getFirstSelectedNodeId(editor.page)
-  await openCodePanel()
-  await codeEditor().fill('<Frame name="Committed on switch" />')
-  await waitForNodeNamed(editor.page, 'Committed on switch')
-  await selectSource('HTML/CSS')
-  await expect(codeEditor()).toHaveAttribute('aria-label', 'HTML and CSS')
-  await expect.poll(() => getUndoLabel(editor.page)).toBe('Edit JSX')
-  await editor.page.keyboard.press('Meta+z')
-  await waitForNode(editor.page, originalId)
+  await panel.reset()
+  await expect.poll(() => layerNamed(editor.page, DRAWN)).toEqual(original)
+  await expect(panel.content).toContainText('Rectangle')
 })
 
 test('Reset before debounce cancels the pending preview', async () => {
-  await editor.canvas.drawRect(100, 100, 200, 150)
-  const originalId = await getFirstSelectedNodeId(editor.page)
-  await openCodePanel()
-  await codeEditor().fill('<Frame name="Stale reset preview" />')
-  await editor.page.getByTestId('code-panel-reset').click()
+  await drawRectangle()
+  const original = await layerNamed(editor.page, DRAWN)
+  await panel.open()
+  await panel.content.fill(frame('Too late'))
+  await panel.reset()
+
+  // Longer than the preview waits for the typing to stop.
   await editor.page.waitForTimeout(450)
-  expect(await hasNode(editor.page, originalId)).toBe(true)
-  expect(await hasNodeNamed(editor.page, 'Stale reset preview')).toBe(false)
+  expect(await layerNamed(editor.page, DRAWN)).toEqual(original)
+  await expectNoLayer('Too late')
 })
 
-test('Tailwind JSX is generated read-only in the same editor', async () => {
-  await editor.canvas.drawRect(100, 100, 200, 150)
-  await openCodePanel()
-  await selectSource('Tailwind JSX')
-  await expect(editor.page.getByTestId('code-panel-status')).toContainText('Generated, read only')
-  // It still takes a cursor, which marks the layer of the element around it.
-  await expect(codeEditor()).toHaveAttribute('aria-readonly', 'true')
+test('switching source formats commits the current live session', async () => {
+  await drawRectangle()
+  await panel.open()
+  await panel.content.fill(frame('Committed'))
+  await expectLayer('Committed')
+  await panel.show('HTML/CSS')
+  await expect(panel.content).toHaveAttribute('aria-label', 'HTML and CSS')
+
+  const store = await editorStore(editor.page)
+  await expect.poll(() => store.evaluate(({ undo }) => undo.undoLabel)).toBe('Edit JSX')
+  await editor.canvas.undo()
+  await expectLayer(DRAWN)
+})
+
+test('Tailwind JSX and HTML/CSS are generated read-only in the same editor', async () => {
+  await drawRectangle()
+  await panel.open()
+  for (const source of ['Tailwind JSX', 'HTML/CSS'] as const) {
+    await panel.show(source)
+    await expect(panel.editor).toHaveCount(1)
+    await expect(panel.status).toContainText('Generated, read only')
+    // It still takes a cursor, which marks the layer of the element around it.
+    await expect(panel.content).toHaveAttribute('aria-readonly', 'true')
+  }
+})
+
+test('HTML/CSS without a selection asks for one and never replaces the document', async () => {
+  await drawRectangle()
+  await panel.open('HTML/CSS')
+  await expect(panel.content).toContainText('200px')
+  const store = await editorStore(editor.page)
+  await store.evaluate((document) => document.clearSelection())
+
+  await expect(panel.content).not.toContainText('200px')
+  await expect(panel.content).toHaveAttribute('aria-readonly', 'true')
+  await expectLayer(DRAWN)
 })
 
 test('copy button works and shows confirmation', async () => {
-  await openCodePanel()
-  await editor.page.getByTestId('code-panel-copy').click()
-  await expect(editor.page.getByTestId('code-panel-copy')).toContainText('Copied')
+  await panel.compose()
+  const copy = editor.page.getByTestId('code-panel-copy')
+  await copy.click()
+  await expect(copy).toContainText('Copied')
 })
