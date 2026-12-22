@@ -83,7 +83,8 @@ function keyFromName(name: string): string {
 
 /**
  * Gives every component about to be published a key of its own. A key is written once: updates
- * find the component by it, however it is renamed later. Components the published ones use get
+ * find the component by it, however it is renamed later. Duplicating a frame or a page copies the
+ * keys inside, so the first component to hold a key keeps it and the copies get their own. Components the published ones use get
  * one too, so that publishing them later changes nothing in what already uses them.
  */
 export function ensureLibraryAssetKeys(
@@ -104,9 +105,14 @@ export function ensureLibraryAssetKeys(
   }
 
   const assignments: AssetKeyAssignment[] = []
-  const published = publishableLibraryRoots(graph).filter(({ id }) => !chosen || chosen.has(id))
+  const roots = publishableLibraryRoots(graph)
+  const firstHolders = new Map(roots.toReversed().map((root) => [root.componentKey, root.id]))
+  const published = roots.filter(({ id }) => !chosen || chosen.has(id))
   for (const { id, name, componentKey } of published) {
-    const existing = componentKey !== null && isValidLibraryAssetKey(componentKey)
+    const existing =
+      componentKey !== null &&
+      isValidLibraryAssetKey(componentKey) &&
+      firstHolders.get(componentKey) === id
     const assetKey = existing ? componentKey : freeKey(name)
     if (!existing) graph.updateNode(id, { componentKey: assetKey })
     assignments.push({ nodeId: id, assetKey, existing })

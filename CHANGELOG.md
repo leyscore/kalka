@@ -9,6 +9,8 @@
 ### Fixed
 
 - Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
+- A component added to a file since its library was last published can be published too, instead of stopping the publication.
+- Publishing after duplicating a frame, a page or a component set gives the copied components their own library keys. They kept the originals', and a shared library with two components under one key could no longer be opened.
 - Instances of a component set's variants are offered their library updates again, and Update moves them to the same variant of the new version.
 - Converting a document to another color space keeps the opacity of its fills and strokes, and converts gradients on part of a text too.
 - Arrow keys pressed right after selecting another layer move it in a step that Undo takes back.
