@@ -409,7 +409,10 @@ function interpretRoot(
     return { base, children: base.children }
   }
 
-  /** A component definition starts a binding scope; ordinary containers pass theirs through. */
+  /**
+   * A component definition adds its own properties to the scope; ordinary containers pass theirs
+   * through. A component drawn inside another still holds layers bound to the outer one's.
+   */
   const expandChildren = (
     id: string,
     source: NodeChange,
@@ -423,7 +426,7 @@ function interpretRoot(
         ? groups.reduce(
             (result, group) =>
               instanceBindings(result, group.assignments, group.rank, group.ownerId),
-            componentBindings(source)
+            [...componentBindings(source), ...bindings]
           )
         : bindings
     const routed = routeToChildren(id, descendant)

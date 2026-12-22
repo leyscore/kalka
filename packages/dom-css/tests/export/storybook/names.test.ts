@@ -1,44 +1,39 @@
-import { describe, expect, it } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { claimName, identifierName, storyId } from '#dom-css/export/storybook/names'
 import { sanitize } from 'storybook/internal/csf'
 
-describe('storyId', () => {
-  it('matches the installed Storybook', () => {
-    for (const title of [
-      'Library/Card',
-      'library/card',
-      'Library/Card 2',
-      'Lib `x` "q"/Button\'s "set"',
-      'Größe/Knopf',
-      'A§B',
-      'A-B',
-      'Emoji 🙂/Face',
-      '—/?'
-    ])
-      expect(storyId(title)).toBe(sanitize(title))
-  })
+// Storybook has no function for this that a browser can load, so Kalka has its own.
+test.each([
+  'Library/Card',
+  'library/card',
+  'Library/Card 2',
+  'A-B',
+  'A§B',
+  'Größe/Knopf',
+  'Emoji 🙂/Face',
+  'Lib `x` "q"/Button\'s "set"',
+  '—/?'
+])('the id of %j is the one that Storybook gives it', (title) => {
+  expect(storyId(title)).toBe(sanitize(title))
 })
 
-describe('identifierName', () => {
-  it('builds PascalCase identifiers from layer and variant names', () => {
-    expect(identifierName('Size=Small, Kind=a"b', 'Variant')).toBe('SizeSmallKindAB')
-    expect(identifierName('Größe', 'Variant')).toBe('Größe')
-    expect(identifierName('Kind=🙂 smile', 'Variant')).toBe('KindSmile')
-    expect(identifierName('2xl', 'Variant')).toBe('Variant2Xl')
-    expect(identifierName('🙂', 'Variant')).toBe('Variant')
-  })
+test.each([
+  ['Size=Small, Kind=a"b', 'SizeSmallKindAB'],
+  ['Größe', 'Größe'],
+  ['Kind=🙂 smile', 'KindSmile'],
+  // No identifier starts with a digit, or is empty.
+  ['2xl', 'Variant2Xl'],
+  ['🙂', 'Variant']
+])('%j is exported as %s', (name, identifier) => {
+  expect(identifierName(name, 'Variant')).toBe(identifier)
 })
 
-describe('claimName', () => {
-  it('numbers names that are already taken under the given key', () => {
-    const taken = new Set<string>()
-    const key = (name: string) => name.toLowerCase()
-    expect(['Card', 'card', 'CARD'].map((name) => claimName(name, taken, { key }))).toEqual([
-      'Card',
-      'card2',
-      'CARD3'
-    ])
-    expect(claimName('Chip', new Set(['Chip']), { separator: ' ' })).toBe('Chip 2')
-  })
+test('a name that is taken gets a number', () => {
+  const taken = new Set<string>()
+  const claim = (name: string) => claimName(name, taken, { key: (each) => each.toLowerCase() })
+  expect(claim('Card')).toBe('Card')
+  expect(claim('card')).toBe('card2')
+  expect(claim('CARD')).toBe('CARD3')
+  expect(claimName('Chip', new Set(['Chip']), { separator: ' ' })).toBe('Chip 2')
 })
