@@ -38,6 +38,12 @@ export const promptBarTheme = tv({
     // Under the selection: a fixed width, placed by the layer.
     anchored:
       'absolute w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2 animate-in fade-in-0 slide-in-from-top-1 duration-150',
+    // In the toolbar's place, over the full-screen canvas.
+    canvas: [
+      floatingSurface,
+      'absolute bottom-(--toolbar-inset-bottom,18px) left-1/2 z-20 w-150 max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl',
+      'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-150'
+    ],
     layer: 'pointer-events-none absolute inset-0 z-20 overflow-hidden',
     // On a new, empty document: centred on the canvas, a little larger.
     start:
@@ -46,5 +52,20 @@ export const promptBarTheme = tv({
     startBar: 'w-full max-w-xl animate-in fade-in-0 zoom-in-95 duration-200',
     startBlank:
       'pointer-events-auto rounded-md px-2 py-1 text-[11px] text-muted hover:bg-hover hover:text-surface'
+  }
+})
+
+/** What is done most with a screen selected on the full-screen canvas, just under it. */
+export const selectionBarTheme = tv({
+  slots: {
+    layer: 'pointer-events-none absolute inset-0 z-10 overflow-hidden',
+    bar: [
+      floatingSurface,
+      'pointer-events-auto absolute flex -translate-x-1/2 items-center gap-0.5 rounded-xl p-1',
+      'motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0'
+    ],
+    action:
+      'flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus',
+    icon: 'size-3.5 shrink-0 text-label'
   }
 })
