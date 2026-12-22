@@ -69,7 +69,7 @@ export function createDocumentSaving({ editor, state, watcher }: SavingOptions) 
     isKeptElsewhere: () =>
       isRecoveryKeptElsewhere(state) ||
       (state.autosaveEnabled && isWritablePlace(place) && !autosave.isFailing()),
-    sourcePath: () => restorableFilePath(placePath(place))
+    sourcePath: () => (place.kind === 'file' ? restorableFilePath(place.path) : null)
   })
 
   const autosave = createAutosave({
@@ -78,7 +78,7 @@ export function createDocumentSaving({ editor, state, watcher }: SavingOptions) 
       state.autosaveEnabled && hasOwnPlace(place) && changes.revision() > changes.savedRevision(),
     save: async () => {
       const revision = changes.capture()
-      if (await writeTo(place, revision)) await settle(revision)
+      if (await writeTo(place)) await settle(revision)
     },
     onFailure: (failure) => {
       const { message } = errorFacts(failure)
@@ -123,7 +123,7 @@ export function createDocumentSaving({ editor, state, watcher }: SavingOptions) 
     if (target.kind === 'none') return saveFigFileAs()
     if (target.kind === 'download') return download(target.name, target.format)
     const revision = changes.capture()
-    if (await writeTo(target, revision)) {
+    if (await writeTo(target)) {
       source = sourceOfPlace(target)
       await settle(revision)
       return true

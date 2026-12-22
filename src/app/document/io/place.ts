@@ -1,3 +1,4 @@
+import { isKalkaFolderPath } from '@/app/document/io/kalka-folder'
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
 import { isTauri } from '@/app/tauri/env'
 
@@ -85,7 +86,7 @@ export function placeOfOpened(opened: OpenedDocument): DocumentPlace {
   if (format !== 'fig' && format !== 'kalka')
     return { kind: 'download', format: 'fig', name: fileName.replace(/\.[^.]+$/, '.fig') }
   // A Kalka folder opens as the `.kalka` file it zips to, with the folder as its path.
-  if (format === 'kalka' && path && formatOf(path) !== 'kalka') return { kind: 'folder', path }
+  if (format === 'kalka' && path && isKalkaFolderPath(path)) return { kind: 'folder', path }
   if (!handle && !path) return { kind: 'download', format, name: fileName }
   return { kind: 'file', format, name: fileName, path, handle }
 }

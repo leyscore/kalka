@@ -33,37 +33,70 @@ const poster = fileAtPath('/work/poster.fig')
 describe('writing a document to its place', () => {
   test('puts its bytes in the file, and tells the watch before and after', async () => {
     const { writeTo, noted } = writerOf(() => 7)
-    expect(await writeTo(poster, 1)).toBe(true)
+    expect(await writeTo(poster)).toBe(true)
     expect(files.get('/work/poster.fig')).toEqual(new Uint8Array([7]))
     // No file yet as the write starts, one as it ends: a long write is ours to its end.
     expect(noted).toEqual([0, 1])
   })
 
-  test('never puts an older state over a newer one that was written first', async () => {
+  test('ends one save before it builds the next, so the newer state is what stays', async () => {
     const built = Promise.withResolvers<number>()
-    const bytes = [() => built.promise, () => 7]
-    const { writeTo } = writerOf(() => bytes.shift()?.() ?? 0)
-    const autosave = writeTo(poster, 5)
-    await writeTo(poster, 7)
+    const states = [() => built.promise, () => 7]
+    const { writeTo } = writerOf(() => states.shift()?.() ?? 0)
+    const autosave = writeTo(poster)
+    const manual = writeTo(poster)
+    await Bun.sleep(1)
+    expect(states).toHaveLength(1)
     built.resolve(5)
-    expect(await autosave).toBe(true)
+    expect(await Promise.all([autosave, manual])).toEqual([true, true])
     expect(files.get('/work/poster.fig')).toEqual(new Uint8Array([7]))
+  })
+
+  test('keeps the newer state when the disk takes long over the older one', async () => {
+    let content = 0
+    await mockTauriIPC(async (command, args) => {
+      if (command !== 'plugin:fs|write_file') return null
+      const [state] = new Uint8Array(args as ArrayBuffer)
+      await Bun.sleep(state === 5 ? 20 : 1)
+      content = state
+      return null
+    })
+    const states = [5, 7]
+    const { writeTo } = writerOf(() => states.shift() ?? 0)
+    await Promise.all([writeTo(poster), writeTo(poster)])
+    expect(content).toBe(7)
   })
 
   test('writes a new place whatever another one holds', async () => {
     const { writeTo } = writerOf(() => 8)
-    await writeTo(poster, 8)
-    await writeTo(fileAtPath('/work/copy.fig'), 7)
+    await writeTo(poster)
+    await writeTo(fileAtPath('/work/copy.fig'))
     expect([...files.keys()]).toEqual(['/work/poster.fig', '/work/copy.fig'])
   })
 
   test('fails as the disk does, and writes the same state when asked again', async () => {
     await mockTauriIPC(() => Promise.reject(new Error('The disk is full')))
     const { writeTo } = writerOf(() => 1)
-    await expect(writeTo(poster, 1)).rejects.toThrow('The disk is full')
+    await expect(writeTo(poster)).rejects.toThrow('The disk is full')
     files = await memoryFileSystem()
-    expect(await writeTo(poster, 1)).toBe(true)
+    expect(await writeTo(poster)).toBe(true)
     expect(files.has('/work/poster.fig')).toBe(true)
+  })
+
+  test('writes a save that waited for one that failed', async () => {
+    let full = true
+    await mockTauriIPC((command) => {
+      if (command === 'plugin:fs|write_file' && full) {
+        full = false
+        throw new Error('The disk is full')
+      }
+      return null
+    })
+    const { writeTo } = writerOf(() => 1)
+    const failing = writeTo(poster)
+    const waiting = writeTo(poster)
+    await expect(failing).rejects.toThrow('The disk is full')
+    expect(await waiting).toBe(true)
   })
 
   test("writes a browser's handle, and closes it", async () => {
@@ -76,13 +109,13 @@ describe('writing a document to its place', () => {
         close: async () => void steps.push('close')
       })
     })
-    expect(await writerOf(() => 3).writeTo(fileOfHandle(handle), 1)).toBe(true)
+    expect(await writerOf(() => 3).writeTo(fileOfHandle(handle))).toBe(true)
     expect(steps).toEqual(['write 3', 'close'])
   })
 
   test('writes nothing in a browser for a file known by its address only', async () => {
     await clearTauriMocks()
     const { writeTo } = writerOf(() => 1)
-    expect(await writeTo(fileAtPath('https://example.com/poster.fig'), 1)).toBe(false)
+    expect(await writeTo(fileAtPath('https://example.com/poster.fig'))).toBe(false)
   })
 })
