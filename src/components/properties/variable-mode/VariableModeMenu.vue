@@ -4,8 +4,8 @@ import { computed } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import type { MenuActionGroup } from '@/components/menu-rows/rows'
 import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
-import type { MenuActionGroup } from '@/components/properties/panel/actions'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
 import { useLayerVariableModes } from './use'

@@ -1,19 +1,16 @@
 <script setup lang="ts">
 import {
   ContextMenuCheckboxItem,
-  ContextMenuContent,
   ContextMenuItem,
   ContextMenuItemIndicator,
-  ContextMenuPortal,
-  ContextMenuRoot,
-  ContextMenuSeparator,
-  ContextMenuTrigger
+  ContextMenuSeparator
 } from 'reka-ui'
 import { nextTick, ref } from 'vue'
 
 import type { TweakPreset } from '@kalka/scene-graph'
 
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { menuItem } from '@/components/ui/menu/menu'
+import PointerMenu from '@/components/ui/menu/PointerMenu.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { tweakPresets } from '@/theme/tweaks'
 
@@ -38,7 +35,6 @@ const emit = defineEmits<{
 
 const { messages } = useTweakLabels()
 const ui = tweakPresets()
-const menuCls = useMenuUI({ content: 'min-w-44' })
 const itemCls = menuItem({ justify: 'start', class: 'relative pl-7' })
 
 /** The preset being named: `new` while saving, a preset's id while renaming. */
@@ -88,8 +84,8 @@ function commit() {
         @blur="commit"
       />
       <Tip v-else :label="preset.shared ? messages.tweaksShared : messages.tweaksPresetHint">
-        <ContextMenuRoot :modal="false">
-          <ContextMenuTrigger as-child>
+        <PointerMenu :modal="false" :ui="{ content: 'min-w-44' }">
+          <template #area>
             <button
               type="button"
               :class="ui.chip()"
@@ -99,29 +95,27 @@ function commit() {
               <icon-hugeicons-share-08 v-if="preset.shared" class="size-3 shrink-0" />
               <span class="truncate">{{ preset.name }}</span>
             </button>
-          </ContextMenuTrigger>
-          <ContextMenuPortal>
-            <ContextMenuContent :class="menuCls.content">
-              <ContextMenuItem :class="itemCls" @select="startRename(preset)">
-                {{ messages.tweaksRenamePreset }}
-              </ContextMenuItem>
-              <ContextMenuCheckboxItem
-                :model-value="!!preset.shared"
-                :class="itemCls"
-                @update:model-value="emit('share', preset.id, $event === true)"
-              >
-                <ContextMenuItemIndicator class="absolute left-2">
-                  <icon-hugeicons-check class="size-3.5" />
-                </ContextMenuItemIndicator>
-                {{ messages.tweaksShareWithClient }}
-              </ContextMenuCheckboxItem>
-              <ContextMenuSeparator :class="menuCls.separator" />
-              <ContextMenuItem :class="itemCls" @select="emit('remove', preset.id)">
-                {{ messages.tweaksDeletePreset }}
-              </ContextMenuItem>
-            </ContextMenuContent>
-          </ContextMenuPortal>
-        </ContextMenuRoot>
+          </template>
+          <template #default="{ classes }">
+            <ContextMenuItem :class="itemCls" @select="startRename(preset)">
+              {{ messages.tweaksRenamePreset }}
+            </ContextMenuItem>
+            <ContextMenuCheckboxItem
+              :model-value="!!preset.shared"
+              :class="itemCls"
+              @update:model-value="emit('share', preset.id, $event === true)"
+            >
+              <ContextMenuItemIndicator class="absolute left-2">
+                <icon-hugeicons-check class="size-3.5" />
+              </ContextMenuItemIndicator>
+              {{ messages.tweaksShareWithClient }}
+            </ContextMenuCheckboxItem>
+            <ContextMenuSeparator :class="classes.separator" />
+            <ContextMenuItem :class="itemCls" @select="emit('remove', preset.id)">
+              {{ messages.tweaksDeletePreset }}
+            </ContextMenuItem>
+          </template>
+        </PointerMenu>
       </Tip>
     </template>
     <input

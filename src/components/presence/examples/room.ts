@@ -1,7 +1,12 @@
+import { fn } from 'storybook/test'
+import { ref } from 'vue'
+
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import { roomPicture } from '@/app/collab/avatar'
+import type { FollowTarget } from '@/app/presence/types'
 
+import { providePeopleActions } from '../follow'
 import type { PresenceAgentRow, PresencePersonRow } from '../rows'
 
 /** The colors of the people in the presence stories. */
@@ -44,4 +49,15 @@ export const room = [
 /** The surface a story shows its component on. */
 export function on(surface: string) {
   return () => ({ template: `<div class="${surface}"><story /></div>` })
+}
+
+/** What the people in a story are asked. */
+export const asked = { follow: fn(), rename: fn() }
+
+/** Shows a story while the view follows someone, or no one. */
+export function whileFollowing(target: FollowTarget | null) {
+  return () => ({
+    setup: () => providePeopleActions({ following: ref(target), ...asked }),
+    template: '<story />'
+  })
 }
