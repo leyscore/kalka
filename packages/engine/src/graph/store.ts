@@ -1,4 +1,6 @@
 import { engineExports, type EngineExports, lengthPrefixed, run } from '../runtime'
+import type { LayerBatch } from './batch'
+import { BlobTable } from './blobs'
 import { type GraphKeys, type GraphValue, ValueReader, ValueWriter } from './value'
 
 /** The fields the store keeps in number columns, in column order, as the engine lists them. */
@@ -99,15 +101,12 @@ export class GraphStore {
   private readonly keys: EngineKeys
   private readonly writer: ValueWriter
   private handle: number
-  /** The blobs of the file the layers came from, which their values name by index. */
-  private blobs: Uint8Array[] = []
-  private readonly blobIndexes = new WeakMap<Uint8Array, number>()
-  /** Byte arrays written once so far: one written again is kept once and named from then on. */
-  private readonly writtenOnce = new WeakSet<Uint8Array>()
+  /** The byte arrays many values hold, which they name by index. */
+  private readonly blobs = new BlobTable()
 
   private constructor(private readonly engine: EngineExports) {
     this.keys = keysFor(engine)
-    this.writer = new ValueWriter(this.keys, (bytes) => this.blobIndex(bytes))
+    this.writer = new ValueWriter(this.keys, (bytes) => this.blobs.indexOf(bytes))
     this.handle = engine.engine_graph_new()
     forgotten.register(this, { engine, handle: this.handle }, this)
   }
@@ -122,24 +121,6 @@ export class GraphStore {
     forgotten.unregister(this)
     this.engine.engine_graph_drop(this.handle)
     this.handle = NONE
-  }
-
-  /**
-   * The number of a byte array many values hold, such as a letter's outline. The store keeps a
-   * copy, as the array may be a view that would keep a whole file in memory.
-   */
-  private blobIndex(bytes: Uint8Array): number | undefined {
-    const known = this.blobIndexes.get(bytes)
-    if (known !== undefined) return known
-    if (!this.writtenOnce.has(bytes)) {
-      this.writtenOnce.add(bytes)
-      return undefined
-    }
-    const kept = bytes.slice()
-    const index = this.blobs.push(kept) - 1
-    this.blobIndexes.set(bytes, index)
-    this.blobIndexes.set(kept, index)
-    return index
   }
 
   /** The key the store uses for a field name or an object key. */
@@ -195,7 +176,7 @@ export class GraphStore {
   get(slot: number, field: string): GraphValue {
     const status = this.engine.engine_graph_get(this.handle, slot, this.key(field))
     const bytes = takeResult(this.engine, status)
-    return status === 2 ? undefined : new ValueReader(bytes, this.keys, this.blobs).read()
+    return status === 2 ? undefined : new ValueReader(bytes, this.keys, this.blobs.list).read()
   }
 
   set(slot: number, field: string, value: GraphValue): void {
@@ -222,10 +203,63 @@ export class GraphStore {
   /** Every field the layer sets itself, number columns left out. */
   ownFields(slot: number): Record<string, GraphValue> {
     const bytes = takeResult(this.engine, this.engine.engine_graph_own_fields(this.handle, slot))
-    const reader = new ValueReader(bytes, this.keys, this.blobs)
+    const reader = new ValueReader(bytes, this.keys, this.blobs.list)
     const fields: Record<string, GraphValue> = {}
     while (reader.at < bytes.length) fields[this.keys.name(reader.varint())] = reader.read()
     return fields
+  }
+
+  /**
+   * `fields` of each of `slots`, number columns included, in one call into the engine: much
+   * cheaper than `ownFields` for a few fields of many layers. A field with no value is left out.
+   */
+  readFields(slots: readonly number[], fields: readonly string[]): Record<string, GraphValue>[] {
+    const keys = fields.map((field) => this.key(field))
+    this.writer.reset()
+    for (const number of keys) this.writer.writeCount(number)
+    for (const slot of slots) this.writer.writeCount(slot)
+    const length = writeBytes(this.engine, this.writer.view())
+    const bytes = takeResult(
+      this.engine,
+      this.engine.engine_graph_read(this.handle, keys.length, length)
+    )
+    const reader = new ValueReader(bytes, this.keys, this.blobs.list)
+    return slots.map(() => {
+      const values: Record<string, GraphValue> = {}
+      for (const field of fields) if (!reader.skipUnset()) values[field] = reader.read()
+      return values
+    })
+  }
+
+  /** The slots of the layers that set at least one of `fields` themselves. */
+  slotsSetting(fields: readonly string[]): number[] {
+    const keys = fields.map((field) => this.key(field))
+    this.writer.reset()
+    for (const key of keys) this.writer.writeKey(key)
+    const length = writeBytes(this.engine, this.writer.view())
+    return slotList(
+      takeResult(this.engine, this.engine.engine_graph_slots_setting(this.handle, length))
+    )
+  }
+
+  /** The slots of the layers that set `field` to one of `values`. */
+  slotsEqual(field: string, values: readonly GraphValue[]): number[] {
+    const key = this.key(field)
+    this.writer.reset()
+    for (const value of values) this.writer.write(value)
+    const length = writeBytes(this.engine, this.writer.view())
+    return slotList(
+      takeResult(this.engine, this.engine.engine_graph_slots_equal(this.handle, key, length))
+    )
+  }
+
+  /** The slots of the layers that set `field` to a text starting with `prefix`. */
+  slotsStarting(field: string, prefix: string): number[] {
+    const key = this.key(field)
+    const length = writeText(this.engine, prefix)
+    return slotList(
+      takeResult(this.engine, this.engine.engine_graph_slots_starting(this.handle, key, length))
+    )
   }
 
   parent(slot: number): number | undefined {
@@ -280,9 +314,24 @@ export class GraphStore {
       this.handle
     )
     if (!answer) throw new Error('The engine is not available')
-    this.blobs = [...blobs]
-    for (const [index, blob] of blobs.entries()) this.blobIndexes.set(blob, index)
+    this.blobs.replace(blobs)
     return slotList(answer).map((slot) => (slot === NONE ? undefined : slot))
+  }
+
+  /**
+   * Adds the layers of a batch another thread wrote, each without a parent, and gives their
+   * slots in batch order. Throws, and adds none, when the store has one of their ids.
+   */
+  loadBatch({ keys, blobs, layers }: LayerBatch): number[] {
+    const numbers = new DataView(new ArrayBuffer(keys.length * 4 + 8))
+    numbers.setUint32(0, keys.length, true)
+    for (const [index, key] of keys.entries()) numbers.setUint32(4 + index * 4, this.key(key), true)
+    numbers.setUint32(4 + keys.length * 4, this.blobs.list.length, true)
+    const header = new Uint8Array(numbers.buffer)
+    const answer = run('engine_graph_load_batch', [header, layers], this.handle)
+    if (!answer) throw new Error('The engine is not available')
+    this.blobs.append(blobs)
+    return slotList(answer)
   }
 
   /** Bytes the layers take in the engine's memory. */

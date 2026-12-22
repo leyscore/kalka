@@ -115,9 +115,7 @@ export function useComponentPropertyAuthoring() {
     return set ? run(set.id) : undefined
   }
 
-  const components = useSceneComputed(() =>
-    [...editor.graph.getAllNodes()].filter((node) => node.type === 'COMPONENT')
-  )
+  const components = useSceneComputed(() => editor.graph.nodesOfType('COMPONENT'))
   /** Nested instances a component, or every variant of a set, can expose. */
   const nestedInstances = useSceneComputed(() => {
     const selected = context.value?.node

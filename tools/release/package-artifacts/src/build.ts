@@ -1,73 +1,52 @@
-import { join } from 'node:path'
+import path from 'node:path'
 
-import type { WorkspacePackage } from './manifest/types'
-import { CommandError, runCommand } from './process'
-import {
-  discoverPublicPackages,
-  groupPackagesByDependencyLevel,
-  orderPackagesByDependencies
-} from './workspace/catalog'
-import { resolveWorkspaceRoot } from './workspace/root'
+import { CommandError, run, type Output } from './command.ts'
+import { settleAll } from './failures.ts'
+import { dependencyLevels } from './workspace/order.ts'
+import { publicPackages, type WorkspacePackage } from './workspace/packages.ts'
+import { resolveWorkspaceRoot } from './workspace/root.ts'
 
-export interface BuildPublicPackagesOptions {
-  log?: (message: string) => void
-  output?: 'capture' | 'inherit'
-  timeoutMs?: number
+const BUILD_TIMEOUT_MS = 180_000
+
+export interface BuildOptions {
+  /** Hides the progress and what the builds print. */
+  quiet?: boolean
 }
 
 /**
- * Builds public packages level by level: a level's packages depend only on earlier levels, so
- * they build at the same time. Each build's output is printed whole when it finishes, unless
- * the caller captures it, so parallel builds do not interleave.
+ * Builds the public packages and returns them in the order of their dependencies. Packages that
+ * do not depend on each other build at the same time; what one prints is shown whole once it is
+ * done, so that their outputs do not mix.
  */
 export async function buildPublicPackages(
   root: string,
-  options: BuildPublicPackagesOptions = {}
+  { quiet = false }: BuildOptions = {}
 ): Promise<WorkspacePackage[]> {
-  const packages = await discoverPublicPackages(root)
-  for (const level of groupPackagesByDependencyLevel(packages)) {
-    // Every build in the level settles before a failure is reported, so none keeps writing
-    // output after the caller sees the error.
-    const results = await Promise.allSettled(
-      level
-        .filter((pkg) => pkg.manifest.scripts?.build)
-        .map(async (pkg) => {
-          options.log?.(`Building ${pkg.manifest.name}`)
-          const print = (output: { stdout: string; stderr: string }) => {
-            if (options.output === 'capture') return
-            process.stdout.write(output.stdout)
-            process.stderr.write(output.stderr)
-          }
-          try {
-            print(
-              await runCommand({
-                command: 'bun',
-                args: ['run', 'build'],
-                cwd: join(root, pkg.directory),
-                output: 'capture',
-                timeoutMs: options.timeoutMs ?? 180_000
-              })
-            )
-          } catch (error) {
-            if (!(error instanceof CommandError)) throw error
-            print(error)
-            throw new Error(`Building ${pkg.manifest.name} failed: ${error.message}`, {
-              cause: error
-            })
-          }
+  const show = ({ stderr, stdout }: Output) => {
+    if (quiet) return
+    process.stdout.write(stdout)
+    process.stderr.write(stderr)
+  }
+  const build = async ({ directory, manifest }: WorkspacePackage) => {
+    if (!manifest.scripts?.build) return
+    if (!quiet) console.log(`Building ${manifest.name}`)
+    try {
+      show(
+        await run(['bun', 'run', 'build'], {
+          cwd: path.join(root, directory),
+          timeoutMs: BUILD_TIMEOUT_MS
         })
-    )
-    const failures = results.flatMap((result) =>
-      result.status === 'rejected' ? [result.reason] : []
-    )
-    if (failures.length === 1) throw failures[0]
-    if (failures.length > 1) {
-      throw new AggregateError(failures, `${failures.length} package builds failed`)
+      )
+    } catch (error) {
+      if (!(error instanceof CommandError)) throw error
+      show(error.output)
+      throw new Error(`Building ${manifest.name} failed: ${error.message}`, { cause: error })
     }
   }
-  return orderPackagesByDependencies(packages)
+
+  const levels = dependencyLevels(await publicPackages(root))
+  for (const level of levels) await settleAll(level, build)
+  return levels.flat()
 }
 
-if (import.meta.main) {
-  await buildPublicPackages(await resolveWorkspaceRoot(process.cwd()), { log: console.log })
-}
+if (import.meta.main) await buildPublicPackages(await resolveWorkspaceRoot(process.cwd()))

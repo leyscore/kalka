@@ -1,67 +1,67 @@
-import { parseArgs } from 'node:util'
-
+import { defineCommand } from 'citty'
 import * as v from 'valibot'
 
-/**
- * Bring a Figma desktop tab to the front by its title. `figma-use` and the oracle captures
- * target the active document, so a reopened export must be the visible tab first. The tab
- * strip lives in the desktop shell page, reachable over the same DevTools port figma-use uses.
- */
-const { values } = parseArgs({
-  options: { title: { type: 'string' }, port: { type: 'string', default: '9222' } }
-})
-if (!values.title) throw new Error('Required: --title <tab title> [--port 9222]')
-
-const TargetsJSON = v.pipe(
+const PagesSchema = v.pipe(
   v.string(),
   v.parseJson(),
   v.array(v.looseObject({ type: v.string(), url: v.string(), webSocketDebuggerUrl: v.string() }))
 )
-const targets = v.parse(
-  TargetsJSON,
-  await (await fetch(`http://localhost:${values.port}/json/list`)).text()
-)
-const shell = targets.find((t) => t.type === 'page' && t.url.endsWith('shell.html'))
-if (!shell)
-  throw new Error('Figma desktop shell page not found; is Figma running with remote debugging?')
 
-const EvaluateResponseJSON = v.pipe(
+/** Chromium leaves `value` out of what it cannot send. */
+const AnswerSchema = v.pipe(
   v.string(),
   v.parseJson(),
-  v.object({
-    // CDP omits `value` for results it cannot return by value.
-    result: v.optional(
-      v.object({ result: v.optional(v.object({ value: v.optional(v.unknown()) })) })
-    )
-  })
+  v.object({ result: v.object({ result: v.object({ value: v.optional(v.unknown()) }) }) })
 )
 
-const socket = new WebSocket(shell.webSocketDebuggerUrl)
-await new Promise<void>((resolve, reject) => {
-  socket.onopen = () => resolve()
-  socket.onerror = () => reject(new Error('Could not connect to the Figma shell'))
-})
-const expression = `(() => {
-  const tabs = [...document.querySelectorAll('[role="tab"]')]
-  const tab = tabs.find((t) => (t.getAttribute('aria-label') || '') === ${JSON.stringify(values.title)})
-  if (!tab) return tabs.map((t) => t.getAttribute('aria-label'))
-  tab.click()
-  return true
+/** Clicks the tab with this title, and answers the titles there are when none has it. */
+const clickTab = (title: string) => `(() => {
+  const tabs = new Map([...document.querySelectorAll('[role="tab"]')].map((tab) => [tab.getAttribute('aria-label') ?? '', tab]));
+  const tab = tabs.get(${JSON.stringify(title)});
+  tab?.click();
+  return tab ? null : [...tabs.keys()];
 })()`
-socket.send(
-  JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })
-)
-// A throw inside onmessage would leave this pending forever, so a bad frame rejects instead.
-const result = await new Promise<unknown>((resolve, reject) => {
-  socket.onmessage = (message) => {
-    const parsed = v.safeParse(EvaluateResponseJSON, String(message.data))
-    if (parsed.success) resolve(parsed.output.result?.result?.value)
-    else reject(new v.ValiError(parsed.issues))
+
+async function evaluateOnPage(address: string, expression: string): Promise<unknown> {
+  const { promise, resolve, reject } = Promise.withResolvers<string>()
+  const socket = new WebSocket(address)
+  socket.addEventListener('open', () => {
+    const params = { expression, returnByValue: true }
+    socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params }))
+  })
+  socket.addEventListener('message', ({ data }) => {
+    resolve(String(data))
+  })
+  socket.addEventListener('error', () => {
+    reject(new Error('Could not connect to the Figma shell'))
+  })
+  try {
+    return v.parse(AnswerSchema, await promise).result.result.value
+  } finally {
+    socket.close()
   }
-}).finally(() => socket.close())
-if (result !== true)
-  throw new Error(`No tab titled ${values.title}; open tabs: ${JSON.stringify(result)}`)
-await new Promise<void>((resolve) => {
-  setTimeout(resolve, 1500)
+}
+
+export default defineCommand({
+  meta: {
+    name: 'activate-tab',
+    description: 'Bring a Figma desktop tab to the front, since captures read the visible document'
+  },
+  args: {
+    title: { type: 'string', required: true, description: 'Title of the tab' },
+    port: { type: 'string', default: '9222', description: "Figma's remote debugging port" }
+  },
+  async run({ args }) {
+    // The tab strip is a page of its own, beside the documents'.
+    const response = await fetch(`http://localhost:${args.port}/json/list`)
+    const pages = v.parse(PagesSchema, await response.text())
+    const shell = pages.find((page) => page.type === 'page' && page.url.endsWith('shell.html'))
+    if (!shell) throw new Error('No Figma window found; is Figma running with remote debugging?')
+
+    const others = await evaluateOnPage(shell.webSocketDebuggerUrl, clickTab(args.title))
+    if (others !== null)
+      throw new Error(`No tab titled ${args.title}; open tabs: ${JSON.stringify(others)}`)
+    await Bun.sleep(1500)
+    console.log(`activated ${args.title}`)
+  }
 })
-console.log(`activated ${values.title}`)

@@ -31,6 +31,8 @@ export function watchFrameReviews(reached: SceneGraph): void {
   }
   graph.onNodeEvents({
     created: (node) => changed(node.id),
+    // Layers read from the file are the design that was approved.
+    loaded: () => undefined,
     updated: (id, changes) => {
       if (Object.keys(changes).every((key) => HANDOFF_FIELDS.has(key))) return
       changed(id)

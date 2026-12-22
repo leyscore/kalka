@@ -34,7 +34,7 @@ const {
   cornerSmoothingPercent,
   showIndependentCorners,
   toggleVisibility,
-  toggleIndependentCorners,
+  toggleIndependentCorners
 } = useAppearance()
 ```
 

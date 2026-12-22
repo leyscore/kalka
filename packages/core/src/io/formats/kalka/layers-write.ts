@@ -39,7 +39,7 @@ export interface PageWriteContext {
 
 export function pageWriteContext(graph: SceneGraph): PageWriteContext {
   const hidden = new Set<string>()
-  for (const node of graph.getAllNodes()) if (!node.visible) hidden.add(node.id)
+  for (const node of graph.nodesSetting('visible')) if (!node.visible) hidden.add(node.id)
   const classRules = documentCSSClasses(graph).map((cssClass) => ({
     name: cssClass.name,
     declarations: cssClassDeclarations(cssClass)

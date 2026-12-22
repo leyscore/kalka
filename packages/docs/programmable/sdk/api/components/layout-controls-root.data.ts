@@ -1,5 +1,3 @@
-import { defineComponentMetaLoader } from '#docs/sdk/component-meta'
+import { primitive } from '#docs/sdk/component-meta'
 
-export default defineComponentMetaLoader([
-  'packages/vue/src/primitives/LayoutControls/LayoutControlsRoot.vue'
-])
+export default primitive('LayoutControls', ['Root'])

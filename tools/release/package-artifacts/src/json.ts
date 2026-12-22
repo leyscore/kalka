@@ -1,20 +1,14 @@
 import * as v from 'valibot'
 
-const jsonObjectSchema = v.record(v.string(), v.unknown())
-
-export function parseJSON(text: string, context: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    throw new Error(`${context}: invalid JSON`)
-  }
-}
-
-export function parseJSONObject(
+/** Parses `text` as JSON of the given shape; errors start with where the text came from. */
+export function parseAs<Schema extends v.GenericSchema>(
+  schema: Schema,
   text: string,
-  context: string
-): v.InferOutput<typeof jsonObjectSchema> {
-  const parsed = v.safeParse(jsonObjectSchema, parseJSON(text, context))
-  if (!parsed.success) throw new Error(`${context}: expected an object`)
+  { from, expected }: { from: string; expected: string }
+): v.InferOutput<Schema> {
+  const json = v.safeParse(v.pipe(v.string(), v.parseJson()), text)
+  if (!json.success) throw new Error(`${from}: invalid JSON`)
+  const parsed = v.safeParse(schema, json.output)
+  if (!parsed.success) throw new Error(`${from}: ${expected}: ${v.summarize(parsed.issues)}`)
   return parsed.output
 }

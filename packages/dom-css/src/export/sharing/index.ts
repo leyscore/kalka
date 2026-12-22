@@ -6,7 +6,7 @@ import type {
   MediaStyle
 } from '#dom-css/types'
 
-import { mergeClassNames } from '../html'
+import { joinClasses } from '../markup-text'
 import { claimClassName, ownClassBase, sharedClassBase, takenClassNames } from './names'
 
 /**
@@ -165,7 +165,7 @@ class StyleSharing {
       classes.push(this.ownClass(element, ownStyle, !sharedClass))
       inlineStyle = undefined
     }
-    const className = mergeClassNames(...classes)
+    const className = joinClasses(...classes)
     return {
       ...element,
       attrs: className ? { ...element.attrs, class: className } : element.attrs,
