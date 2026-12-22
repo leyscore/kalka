@@ -142,11 +142,7 @@ impl Store {
             if let Some(column) = self.number_column(*key) {
                 self.numbers[column][index] = value::read_number(value)
                     .ok_or_else(|| format!("Field {key} takes a number"))?;
-            } else if self
-                .defaults
-                .get(key)
-                .is_none_or(|default| **default != *value)
-            {
+            } else if self.default_of(*key) != Some(value) {
                 write_entry(&mut buffer, *key, value);
                 Self::mark(&mut self.setters, *key, index, true);
             }
