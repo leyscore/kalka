@@ -1,6 +1,7 @@
 import type { VectorNetwork } from '@kalka/scene-graph'
 
-import type { CubicPoints } from '#core/vector/curve-math'
+import type { CubicPoints } from '#core/vector/curve'
+import { segmentToAbsolute } from '#core/vector/segment'
 
 /** A segment as a chain walks it: forward from its start to its end, or backwards. */
 export interface ChainStep {
@@ -78,14 +79,6 @@ export function findChains(network: VectorNetwork): PathChain[] {
 
 /** A chain step's curve in absolute points, oriented the way the chain walks it. */
 export function stepCurve(network: VectorNetwork, step: ChainStep): CubicPoints {
-  const segment = network.segments[step.segment]
-  const start = network.vertices[segment.start]
-  const end = network.vertices[segment.end]
-  const curve: CubicPoints = {
-    p0: { x: start.x, y: start.y },
-    cp1: { x: start.x + segment.tangentStart.x, y: start.y + segment.tangentStart.y },
-    cp2: { x: end.x + segment.tangentEnd.x, y: end.y + segment.tangentEnd.y },
-    p3: { x: end.x, y: end.y }
-  }
+  const curve = segmentToAbsolute(network, step.segment)
   return step.forward ? curve : { p0: curve.p3, cp1: curve.cp2, cp2: curve.cp1, p3: curve.p0 }
 }
