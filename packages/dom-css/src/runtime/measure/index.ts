@@ -1,8 +1,11 @@
 import { serializeHTML } from '#dom-css/export/html'
 import type { CSSComputeOptions, DesignDocument, DesignElement, DesignNode } from '#dom-css/types'
 
+import { WRITTEN_ELEMENT_ATTR } from '@kalka/scene-graph'
+
 import { designEmbedSheet } from '../embeds'
 import { readElementBoxes } from './boxes'
+import { closedContent, openEach } from './closed'
 import { addListMarkers } from './markers'
 import { readComputedStyle } from './properties'
 import { addPseudoElements } from './pseudo'
@@ -14,7 +17,7 @@ const MARK = 'data-kalka-measure'
 
 /** Lays a page out as if nothing were transformed, to read the boxes its layout gives. */
 const UNTRANSFORMED_CSS =
-  '*{transform:none!important;rotate:none!important;scale:none!important;translate:none!important}'
+  ':not(svg *){transform:none!important;rotate:none!important;scale:none!important;translate:none!important}'
 
 /**
  * Numbers the elements of a document in an attribute, in the order returned. The parser moves
@@ -93,23 +96,40 @@ function readPage(
   const inShadow = root instanceof view.ShadowRoot
   const rules = inShadow || root === page ? activeStyleRules(inShadow ? root : page, view) : []
 
-  const pairs = [...renderedElements(elements, content)]
-  if (inShadow || root === page) {
-    pairs.push(...addPseudoElements(pairs, rules, inShadow ? root : page))
-    pairs.push(...addListMarkers(pairs, rules))
+  const addDrawn = (pairs: Array<[DesignElement, Element]>) => {
+    if (inShadow || root === page) {
+      pairs.push(...addPseudoElements(pairs, rules, inShadow ? root : page))
+      pairs.push(...addListMarkers(pairs, rules))
+    }
+    for (const [element, rendered] of pairs) readStyles(element, rendered, { view, rules, options })
   }
-  for (const [element, rendered] of pairs) readStyles(element, rendered, { view, rules, options })
+  const all = [...renderedElements(elements, content)]
+  // Only layers tied to their code can show what is closed and hide it again.
+  const isWritten = elements.some(({ attrs }) => WRITTEN_ELEMENT_ATTR in attrs)
+  const { shown, hidden, owners } = isWritten
+    ? closedContent(all)
+    : { shown: all, hidden: [], owners: [] }
+  addDrawn(shown)
 
   // Boxes are those before any transform: a layer keeps its transform as CSS, and what is in a
   // scaled one would otherwise be scaled twice.
   const origin = content.getBoundingClientRect()
   const untransformed = page.createElement('style')
   untransformed.textContent = UNTRANSFORMED_CSS
-  ;(inShadow ? root : page.head).append(untransformed)
-  try {
-    for (const [element, rendered] of pairs) readElementBoxes(element, rendered, origin)
-  } finally {
-    untransformed.remove()
+  const readBoxes = (read: () => void) => {
+    ;(inShadow ? root : page.head).append(untransformed)
+    try {
+      read()
+    } finally {
+      untransformed.remove()
+    }
+  }
+  readBoxes(() => {
+    for (const [element, rendered] of shown) readElementBoxes(element, rendered, origin)
+  })
+  for (const opened of openEach({ shown, hidden, owners })) {
+    addDrawn(opened.content)
+    readBoxes(() => opened.read(origin))
   }
 }
 

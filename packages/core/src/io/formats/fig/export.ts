@@ -22,6 +22,7 @@ import {
 import { archiveImagesNamedForFigma, writePatchedFigFile } from '#core/io/formats/fig/patch/export'
 import { FigRecordWriter, type FigCanvas, type FigRecord } from '#core/io/formats/fig/record-writer'
 import { variableRecords } from '#core/io/formats/fig/variables'
+import { withPagesClosed } from '#core/io/pages-closed'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
 import {
   hasPendingReaderPages,
@@ -64,7 +65,7 @@ async function writeWholeFile(
   options: FigFileExtrasOptions
 ): Promise<Uint8Array> {
   await initCodec()
-  const graph = withDeletedComponents(withEveryPage(source))
+  const graph = withDeletedComponents(withPagesClosed(withEveryPage(source), source))
   const writer = await FigRecordWriter.create(graph, runtime)
   const nodeChanges = wholeFileRecords(writer)
   const imageNames = nameImagesForFigma(nodeChanges, graph.images)
