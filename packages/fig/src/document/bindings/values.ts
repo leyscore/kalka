@@ -1,9 +1,4 @@
-import {
-  resolvedValueBindings,
-  variableText,
-  type SceneGraph,
-  type SceneNode
-} from '@kalka/scene-graph'
+import { BoundValues, variableText, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 /**
  * Resolve values once occurrence hierarchy and modes exist; later variable and mode changes
@@ -18,7 +13,7 @@ export function applyDocumentValueBindings(
 ): void {
   for (const node of materialized) {
     if (node.boundVariables.visible) {
-      const { visible } = resolvedValueBindings(graph, node)
+      const { visible } = new BoundValues(graph, node).content()
       if (visible !== undefined) graph.updateNode(node.id, { visible })
     }
     if (node.type !== 'TEXT') continue

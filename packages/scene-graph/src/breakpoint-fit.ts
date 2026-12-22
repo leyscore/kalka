@@ -1,5 +1,5 @@
 import type { SceneGraph } from './index'
-import { layoutSizingUpdates } from './layout-sizing'
+import { LayerSizing } from './layout-sizing'
 import type { SceneNode } from './types'
 
 /**
@@ -111,7 +111,7 @@ function isLinkRow(graph: SceneGraph, node: SceneNode): boolean {
 }
 
 function fill(graph: SceneGraph, node: SceneNode): void {
-  const changes = layoutSizingUpdates(graph, node, 'HORIZONTAL', 'FILL')
+  const changes = LayerSizing.of(graph, node).changes('HORIZONTAL', 'FILL')
   if (Object.keys(changes).length > 0) graph.updateNode(node.id, changes)
 }
 

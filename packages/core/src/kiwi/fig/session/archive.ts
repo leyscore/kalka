@@ -1,6 +1,5 @@
 import {
-  figArchiveComponentUsePages,
-  patchFigArchive,
+  EncodedFigArchive,
   type FigArchiveRecordInfo,
   type FigPatchedArchiveInput,
   type FigRecordPatch
@@ -59,11 +58,12 @@ export function releaseFigArchive(graph: SceneGraph): void {
 
 /** The file in `bytes`. A reader takes `info` as it decodes the records, so it comes from there. */
 export function openFigArchive(bytes: ArrayBuffer, info: FigArchiveRecordInfo): FigArchive {
+  const file = new EncodedFigArchive(bytes)
   return {
     original: () => new Uint8Array(bytes.slice(0)),
     info: () => info,
-    componentPages: (componentIds) => figArchiveComponentUsePages(bytes, componentIds),
-    patch: (patch, input) => patchFigArchive(bytes, patch, input)
+    componentPages: (componentIds) => file.componentPages(componentIds),
+    patch: (patch, input) => file.patched(patch, input)
   }
 }
 

@@ -4,10 +4,7 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 import type { NodeChange, StyleReference } from '@kalka/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@kalka/kiwi/fig/guid'
 import {
-  resolvedEffectBindings,
-  resolvedNumericBindings,
-  resolvedPaintBindings,
-  resolvedValueBindings,
+  BoundValues,
   type ComponentPropertyDefinition,
   type PluginDataEntry,
   type SceneGraph,
@@ -98,7 +95,10 @@ function styleNames(graph: SceneGraph): StyleNames {
  */
 const interactionsWritten = new WeakMap<Map<string, GUID>, Set<string>>()
 
-/** The writing of a layer and those in it: where they go, and what each GUID, style and blob is. */
+/**
+ * The writing of a layer and those in it: where they go, and what each GUID, style and blob is.
+ * The options hold what the records of one file share, so pass the same ones for all its layers.
+ */
 export class ExportSession {
   readonly digests: Map<string, Uint8Array> | undefined
   readonly glyphBlobs: Map<string, number>
@@ -127,7 +127,7 @@ export class ExportSession {
     readonly graph: SceneGraph,
     readonly blobs: Uint8Array[],
     private readonly nextLocalId: { value: number },
-    options: SceneNodeToKiwiOptions
+    options: SceneNodeToKiwiOptions = {}
   ) {
     this.digests = options.fontDigestMap
     this.glyphBlobs = options.glyphBlobMap ?? new Map()
@@ -252,14 +252,13 @@ export class ExportSession {
   resolve(node: SceneNode): SceneNode {
     const known = this.resolved.get(node)
     if (known) return known
-    const values: Partial<SceneNode> = {}
-    for (const resolveBindings of [
-      resolvedNumericBindings,
-      resolvedPaintBindings,
-      resolvedEffectBindings,
-      resolvedValueBindings
-    ])
-      Object.assign(values, resolveBindings(this.graph, node, 'default'))
+    const bound = new BoundValues(this.graph, node, 'default')
+    const values: Partial<SceneNode> = {
+      ...bound.numbers(),
+      ...bound.paints(),
+      ...bound.effects(),
+      ...bound.content()
+    }
     const resolved = isEmptyObject(values) ? node : { ...node, ...values }
     this.resolved.set(node, resolved)
     return resolved

@@ -2,7 +2,7 @@
 const entries = {
   index: ['effectiveFigmaRawNodeFields', 'parseFigBuffer', 'writeFigArchive'],
   'instance-overrides': ['interpretInstance'],
-  'node-change': ['convertLineHeight', 'sceneNodeToKiwi']
+  'node-change': ['convertLineHeight', 'writeLayer']
 }
 
 for (const [entry, functions] of Object.entries(entries)) {
@@ -11,9 +11,7 @@ for (const [entry, functions] of Object.entries(entries)) {
   if (missing.length > 0) throw new Error(`@kalka/fig, ${entry}: no function ${missing.join(', ')}`)
 }
 
-const { FIG_PACKAGE_STATUS, readFigContainer, writeFigContainer } = await import('../dist/index.js')
-if (FIG_PACKAGE_STATUS !== 'document-reader')
-  throw new Error('@kalka/fig is not the document reader')
+const { readFigContainer, writeFigContainer } = await import('../dist/index.js')
 
 const written = { schemaDeflated: Uint8Array.of(1), dataRaw: Uint8Array.of(2) }
 if (readFigContainer(writeFigContainer(written)).dataRaw[0] !== 2)

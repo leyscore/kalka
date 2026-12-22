@@ -4,7 +4,7 @@ import * as Collections from './collections'
 import * as Resolve from './resolve'
 
 /** What a function on a graph takes after the graph. */
-type Asked<F> = F extends (graph: SceneGraph, ...asked: infer A) => unknown ? A : never
+export type Asked<F> = F extends (graph: SceneGraph, ...asked: infer A) => unknown ? A : never
 
 /**
  * The graph's methods on its variables and their collections, each the function of its name in

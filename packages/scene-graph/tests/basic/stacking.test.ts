@@ -41,7 +41,7 @@ test.each<Stacking>([
   const [row, first, second] = ['Row', 'First', 'Second'].map(layer)
   expect(childIdsTopFirst(row).map((id) => graph.getNode(id)?.name)[0]).toBe(top)
   expect(childIdsTopFirst(row)).toHaveLength(2)
-  expect(graph.hitTest(50, 25, page)?.name).toBe(top)
+  expect(graph.hitTest({ x: 50, y: 25 }, page)?.name).toBe(top)
   expect([first, second].map((card): string | undefined => layerCSS(card, row)['z-index'])).toEqual(
     zIndexes
   )

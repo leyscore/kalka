@@ -12,15 +12,16 @@ export {
   customAnnotationCategoriesOf,
   exportAnnotationCategories
 } from './handoff-categories'
+export { writeLayer } from './export/layer'
 export {
   buildComponentPropIndex,
+  ExportSession,
   parseGuidOrNull,
   type KiwiNodeChange,
   type SceneNodeToKiwiOptions
 } from './export/session'
 export { placeSlotContent } from './export/slots'
 export * from './font/features'
-export * from './font/style'
 export * from './font/variations'
 export * from './images'
 export * from './paint'

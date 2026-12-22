@@ -30,8 +30,6 @@ import {
 } from '#core/kiwi/fig/session/document-state'
 import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 
-export { compressFigDataSync } from '@kalka/fig'
-export { compressFigData } from '#core/io/formats/fig/compress'
 export type { FigFileExtrasOptions }
 
 /**
