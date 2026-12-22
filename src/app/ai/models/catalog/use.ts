@@ -1,26 +1,23 @@
-import { ref, watch, type Ref } from 'vue'
+import { shallowRef, watch, type Ref } from 'vue'
 
 import type { AIProviderID, ModelOption } from '@kalka/core/constants'
 
-import { listCatalogModels } from './index'
+import { listCatalogModels } from '@/app/ai/models/catalog'
 
+/** The models of the chosen provider: `fallback` at once, then the whole list when it loads. */
 export function useProviderModelCatalog(
   providerID: Readonly<Ref<AIProviderID>>,
   fallback: Readonly<Ref<ModelOption[]>>
 ) {
-  const models = ref<ModelOption[]>(fallback.value)
-
+  const models = shallowRef<ModelOption[]>(fallback.value)
   watch(
     providerID,
-    async (currentProvider) => {
-      const requestedProvider = currentProvider
+    async (requested) => {
       models.value = fallback.value
-      const loaded = await listCatalogModels(requestedProvider)
-      if (providerID.value !== requestedProvider) return
-      models.value = loaded
+      const listed = await listCatalogModels(requested)
+      if (providerID.value === requested) models.value = listed
     },
     { immediate: true }
   )
-
   return { models }
 }

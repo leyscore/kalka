@@ -12,7 +12,7 @@ import {
   designModelProfiles,
   isACPModelProfile,
   setModelRoleAssignment
-} from '@/app/ai/models/store'
+} from '@/app/ai/models'
 import { THINKING_LEVELS, type AIModelProfile } from '@/app/ai/models/types'
 import { APP_THEMES, getAppTheme, setAppTheme } from '@/app/shell/theme'
 

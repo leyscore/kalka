@@ -7,9 +7,9 @@ import { MockLanguageModelV4 } from 'ai/test'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 
+import { createToolLoopTransport } from '@/app/ai/chat/tool-loop'
 import { matchesRecordedStep, rebuildStepMessages } from '@/app/ai/chat/trace/rebuild'
 import { createRunRecorder } from '@/app/ai/chat/trace/recorder'
-import { createToolLoopTransport } from '@/app/ai/chat/transports'
 import { createAITools } from '@/app/ai/tools'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import * as figmaFactory from '@/app/automation/bridge/figma-factory'
