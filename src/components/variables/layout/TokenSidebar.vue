@@ -82,7 +82,7 @@ function openCollection(id: string) {
     </template>
     <div :class="classes.footer">
       <TokenSidebarItem
-        :label="messages.importDesignTokens"
+        :label="messages.startFromFile"
         :icon="ImportIcon"
         data-test-id="variables-import-tokens"
         @click="emit('import')"

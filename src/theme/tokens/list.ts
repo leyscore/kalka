@@ -30,7 +30,7 @@ export default {
     modeName: 'truncate text-sm font-semibold text-surface',
     /** When the mode applies: words in the interface's font, CSS in the code font. */
     modeCondition: [
-      'truncate text-xs font-normal text-muted',
+      'truncate text-xs font-normal text-muted not-data-[code]:first-letter:uppercase',
       'data-[code]:font-mono data-[code]:text-3xs'
     ],
     modeIcon: 'size-3.5 shrink-0 text-muted',
