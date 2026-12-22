@@ -35,6 +35,7 @@ const sidecarLine = v.pipe(
 
 export interface HarnessProcess {
   child: TauriChild
+  /** Ends with the process. */
   messages: ReadableStream<HarnessSidecarMessage>
   send: (request: object) => Promise<void>
 }
@@ -42,7 +43,6 @@ export interface HarnessProcess {
 /** Starts the companion that runs Pi; both sides write one JSON message per line. */
 export async function spawnHarnessProcess(options: {
   environment: Record<string, string>
-  onUnexpectedClose: () => void
 }): Promise<HarnessProcess> {
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
@@ -74,7 +74,6 @@ export async function spawnHarnessProcess(options: {
     onClose() {
       output?.close()
       output = undefined
-      options.onUnexpectedClose()
     }
   })
 

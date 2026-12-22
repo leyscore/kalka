@@ -376,6 +376,7 @@
   "reconnect": "Neu verbinden",
   "reconnecting": "Wird neu verbunden…",
   "chatAgentSignInExpired": "{agent} möchte, dass du dich erneut anmeldest. Verbinde neu, um fortzufahren.",
+  "chatAgentExited": "{agent} wurde unerwartet beendet. Das bereits Geschriebene bleibt erhalten. Versuche es erneut, um den Agenten neu zu starten.",
   "chatOpenRouterSignInExpired": "Deine OpenRouter-Anmeldung funktioniert nicht mehr. Verbinde neu, um dich erneut anzumelden.",
   "chatReconnectedHeading": "Neu verbunden",
   "chatReconnectedDescription": "Deine letzte Nachricht erneut senden?",

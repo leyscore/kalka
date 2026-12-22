@@ -376,6 +376,7 @@
   "reconnect": "Riconnetti",
   "reconnecting": "Riconnessione…",
   "chatAgentSignInExpired": "{agent} ti chiede di accedere di nuovo. Riconnetti per continuare.",
+  "chatAgentExited": "{agent} si è interrotto in modo imprevisto. Ciò che ha scritto è stato conservato. Riprova per riavviarlo.",
   "chatOpenRouterSignInExpired": "L’accesso a OpenRouter non funziona più. Riconnetti per accedere di nuovo.",
   "chatReconnectedHeading": "Riconnesso",
   "chatReconnectedDescription": "Inviare di nuovo l’ultimo messaggio?",
