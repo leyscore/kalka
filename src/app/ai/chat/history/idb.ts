@@ -1,205 +1,137 @@
-import type { DBSchema } from 'idb'
+import { fromStorableBlobs, toStorableBlobs } from '@/app/ai/chat/history/blobs'
+import { openChatDatabase } from '@/app/ai/chat/history/database'
+import type { Conversation, ConversationStore } from '@/app/ai/chat/history/types'
 
-import type { RunTrace, TraceAsset, TraceStore } from '@/app/ai/chat/trace/types'
-import { APP_DATABASE_NAMES, connectAppDatabase, defineAppDatabase } from '@/app/storage/idb'
+/** Tabs opening the same file at once take turns, so they agree on one identity for it. */
+const FILE_IDENTITY_LOCK = 'kalka-chat-file-identity'
 
-import { fromStorableBlobs, toStorableBlobs } from './blobs'
-import type { Conversation, ConversationMeta, ConversationStore } from './types'
-
-interface ChatDatabase extends DBSchema {
-  conversations: { key: string; value: ConversationMeta; indexes: { document: string } }
-  /** `Conversation['messages']` with each Blob stored as bytes (`./blobs`). */
-  messages: { key: string; value: unknown }
-  files: { key: string; value: FileSystemFileHandle }
-  deleted: { key: string; value: true }
-  selected: { key: string; value: string }
-  /** Each run a conversation sent, removed with the conversation (`@/app/ai/chat/trace`). */
-  runs: { key: [string, string]; value: RunTrace; indexes: { conversation: string } }
-  /** Instructions and tool sets runs share, under their fingerprints. */
-  traceAssets: { key: string; value: TraceAsset }
+async function sameFile(saved: FileSystemFileHandle, handle: FileSystemFileHandle) {
+  try {
+    return await saved.isSameEntry(handle)
+  } catch {
+    console.warn('[Chat history] Could not compare a saved file handle')
+    return false
+  }
 }
 
-const definition = defineAppDatabase<ChatDatabase>({
-  name: APP_DATABASE_NAMES.chats,
-  version: 4,
-  callbacks: {
-    upgrade(database, oldVersion) {
-      if (oldVersion < 1) {
-        database
-          .createObjectStore('conversations', { keyPath: 'id' })
-          .createIndex('document', 'documentId')
-        database.createObjectStore('messages')
-        database.createObjectStore('selected')
-      }
-      if (oldVersion < 2) database.createObjectStore('deleted')
-      if (oldVersion < 3) database.createObjectStore('files')
-      if (oldVersion < 4) {
-        database
-          .createObjectStore('runs', { keyPath: ['conversationId', 'runId'] })
-          .createIndex('conversation', 'conversationId')
-        database.createObjectStore('traceAssets')
-      }
-    }
-  }
-})
-
-/** Transcript snapshots and Blob previews are committed atomically with their list metadata. */
+/** Saved conversations: a list row and a transcript each, always written together. */
 export function createConversationStore(): ConversationStore {
-  const database = connectAppDatabase(definition)
-  const getDatabase = () => database.open()
+  const database = openChatDatabase()
+
   return {
     async list(documentId) {
-      const db = await getDatabase()
-      const rows =
-        documentId === undefined
-          ? await db.getAll('conversations')
-          : await db.getAllFromIndex('conversations', 'document', documentId)
+      const opened = await database.open()
+      const rows = await (documentId === undefined
+        ? opened.getAll('conversations')
+        : opened.getAllFromIndex('conversations', 'document', documentId))
       return rows.toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
     },
+
     async read(id) {
-      const transaction = (await getDatabase()).transaction(['conversations', 'messages'])
-      const meta = await transaction.objectStore('conversations').get(id)
-      const messages = await transaction.objectStore('messages').get(id)
-      await transaction.done
+      const [meta, stored] = await database.read(['conversations', 'messages'], (transaction) =>
+        Promise.all([
+          transaction.objectStore('conversations').get(id),
+          transaction.objectStore('messages').get(id)
+        ])
+      )
       if (!meta) return null
       // Written only by `write` below, from `Conversation['messages']`.
-      const restored = fromStorableBlobs(messages ?? []) as Conversation['messages']
-      return { ...meta, messages: restored }
+      const messages = fromStorableBlobs(stored ?? []) as Conversation['messages']
+      return { ...meta, messages }
     },
-    async write(conversation) {
-      const { messages, ...meta } = conversation
-      // Before the transaction opens: awaiting anything but its own requests would end it.
-      const stored = await toStorableBlobs(messages)
-      const transaction = (await getDatabase()).transaction(
-        ['conversations', 'messages', 'deleted'],
-        'readwrite'
-      )
-      if (await transaction.objectStore('deleted').get(meta.id)) {
-        await transaction.done
-        throw new Error('Conversation was deleted')
-      }
-      const existing = await transaction.objectStore('conversations').get(meta.id)
-      if (existing) {
-        meta.documentId = existing.documentId
-        meta.documentName = existing.documentName
-      }
-      // A delayed streaming snapshot must not undo a manual rename.
-      if (existing?.titleSource === 'manual') {
-        meta.title = existing.title
-        meta.titleSource = 'manual'
-      }
-      await transaction.objectStore('conversations').put(meta)
-      await transaction.objectStore('messages').put(stored, meta.id)
-      await transaction.done
+
+    async write({ messages, ...meta }) {
+      // Before the transaction opens: waiting on a Blob's bytes inside it would end it.
+      const transcript = await toStorableBlobs(messages)
+      await database.change(['conversations', 'messages', 'deleted'], async (transaction) => {
+        const { id } = meta
+        if (await transaction.objectStore('deleted').get(id)) {
+          throw new Error('Conversation was deleted')
+        }
+        const rows = transaction.objectStore('conversations')
+        const saved = await rows.get(id)
+        // A snapshot taken before the document moved or the person renamed the conversation
+        // must not undo either.
+        const kept = saved && { documentId: saved.documentId, documentName: saved.documentName }
+        const renamed = saved?.titleSource === 'manual' && {
+          title: saved.title,
+          titleSource: saved.titleSource
+        }
+        await rows.put({ ...meta, ...kept, ...renamed })
+        await transaction.objectStore('messages').put(transcript, id)
+      })
     },
+
     async rename(id, title) {
-      const trimmed = title.trim()
-      if (!trimmed) return
-      const transaction = (await getDatabase()).transaction('conversations', 'readwrite')
-      const meta = await transaction.store.get(id)
-      if (meta) await transaction.store.put({ ...meta, title: trimmed, titleSource: 'manual' })
-      await transaction.done
+      const name = title.trim()
+      if (!name) return
+      await database.change(['conversations'], async (transaction) => {
+        const rows = transaction.objectStore('conversations')
+        const saved = await rows.get(id)
+        if (saved) await rows.put({ ...saved, title: name, titleSource: 'manual' })
+      })
     },
+
     async remove(id) {
-      const transaction = (await getDatabase()).transaction(
+      await database.change(
         ['conversations', 'messages', 'selected', 'deleted', 'runs'],
-        'readwrite'
-      )
-      await transaction.objectStore('deleted').put(true, id)
-      await transaction.objectStore('conversations').delete(id)
-      await transaction.objectStore('messages').delete(id)
-      let run = await transaction.objectStore('runs').index('conversation').openCursor(id)
-      while (run) {
-        await run.delete()
-        run = await run.continue()
-      }
-      let cursor = await transaction.objectStore('selected').openCursor()
-      while (cursor) {
-        if (cursor.value === id) await cursor.delete()
-        cursor = await cursor.continue()
-      }
-      await transaction.done
-    },
-    async resolveFile(handle) {
-      return navigator.locks.request('kalka-chat-file-identity', async () => {
-        const db = await getDatabase()
-        // isSameEntry is asynchronous and must run outside an IDB transaction.
-        const transaction = db.transaction('files')
-        const keys = await transaction.store.getAllKeys()
-        const handles = await transaction.store.getAll()
-        await transaction.done
-        for (const [index, saved] of handles.entries()) {
-          try {
-            if (await saved.isSameEntry(handle)) return String(keys[index])
-          } catch {
-            console.warn('[Chat history] Could not compare a saved file handle')
+        async (transaction) => {
+          await transaction.objectStore('deleted').put(true, id)
+          await transaction.objectStore('conversations').delete(id)
+          await transaction.objectStore('messages').delete(id)
+          const runs = transaction.objectStore('runs')
+          for (const run of await runs.index('conversation').getAllKeys(id)) await runs.delete(run)
+          const selected = transaction.objectStore('selected')
+          const [documents, choices] = await Promise.all([selected.getAllKeys(), selected.getAll()])
+          for (const [index, document] of documents.entries()) {
+            if (choices[index] === id) await selected.delete(document)
           }
         }
+      )
+    },
+
+    resolveFile(handle) {
+      return navigator.locks.request(FILE_IDENTITY_LOCK, async () => {
+        const [ids, handles] = await database.read(['files'], (transaction) => {
+          const files = transaction.objectStore('files')
+          return Promise.all([files.getAllKeys(), files.getAll()])
+        })
+        // Comparing handles is asynchronous, so it waits until the transaction is over.
+        for (const [index, id] of ids.entries()) {
+          const saved = handles.at(index)
+          if (saved && (await sameFile(saved, handle))) return id
+        }
         const id = `browser-file:${crypto.randomUUID()}`
-        await db.put('files', handle, id)
+        await (await database.open()).put('files', handle, id)
         return id
       })
     },
-    async reassignDocument(from, to, name) {
-      const transaction = (await getDatabase()).transaction(
-        ['conversations', 'selected'],
-        'readwrite'
-      )
-      const rows = await transaction.objectStore('conversations').index('document').getAll(from)
-      for (const row of rows) {
-        await transaction
-          .objectStore('conversations')
-          .put({ ...row, documentId: to, documentName: name })
-      }
-      const selected = await transaction.objectStore('selected').get(from)
-      if (selected) await transaction.objectStore('selected').put(selected, to)
-      if (from !== to) await transaction.objectStore('selected').delete(from)
-      await transaction.done
-    },
-    async getSelected(documentId) {
-      return (await (await getDatabase()).get('selected', documentId)) ?? null
-    },
-    async select(documentId, id) {
-      const transaction = (await getDatabase()).transaction(
-        ['conversations', 'selected'],
-        'readwrite'
-      )
-      const meta = await transaction.objectStore('conversations').get(id)
-      if (!meta || meta.documentId !== documentId) {
-        transaction.abort()
-        await transaction.done.catch(() => undefined)
-        throw new Error('Conversation belongs to a different document')
-      }
-      await transaction.objectStore('selected').put(id, documentId)
-      await transaction.done
-    }
-  }
-}
 
-/** Run traces live in the chat database, beside the conversations they belong to. */
-export function createTraceStore(): TraceStore {
-  const database = connectAppDatabase(definition)
-  const getDatabase = () => database.open()
-  return {
-    async putRun(run) {
-      const transaction = (await getDatabase()).transaction(['deleted', 'runs'], 'readwrite')
-      // A run still streaming when its conversation is deleted must not outlive it.
-      if (!(await transaction.objectStore('deleted').get(run.conversationId))) {
-        await transaction.objectStore('runs').put(run)
-      }
-      await transaction.done
+    async reassignDocument(from, to, documentName) {
+      await database.change(['conversations', 'selected'], async (transaction) => {
+        const rows = transaction.objectStore('conversations')
+        for (const row of await rows.index('document').getAll(from)) {
+          await rows.put({ ...row, documentId: to, documentName })
+        }
+        const selected = transaction.objectStore('selected')
+        const choice = await selected.get(from)
+        if (choice) await selected.put(choice, to)
+        if (from !== to) await selected.delete(from)
+      })
     },
-    async listRuns(conversationId) {
-      const runs = await (
-        await getDatabase()
-      ).getAllFromIndex('runs', 'conversation', conversationId)
-      return runs.toSorted((left, right) => left.startedAt.localeCompare(right.startedAt))
+
+    async getSelected(documentId) {
+      return (await (await database.open()).get('selected', documentId)) ?? null
     },
-    async putAsset(hash, asset) {
-      await (await getDatabase()).put('traceAssets', asset, hash)
-    },
-    async getAsset(hash) {
-      return (await getDatabase()).get('traceAssets', hash)
+
+    async select(documentId, id) {
+      await database.change(['conversations', 'selected'], async (transaction) => {
+        const saved = await transaction.objectStore('conversations').get(id)
+        if (saved?.documentId !== documentId) {
+          throw new Error('Conversation belongs to a different document')
+        }
+        await transaction.objectStore('selected').put(id, documentId)
+      })
     }
   }
 }

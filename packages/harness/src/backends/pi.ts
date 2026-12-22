@@ -5,91 +5,87 @@ import type { HarnessAgentResumeSessionState, HarnessAgentSession } from '@ai-sd
 import { createJustBashSandbox } from '@ai-sdk/sandbox-just-bash'
 import type { TextStreamPart, ToolSet } from 'ai'
 
-import type { HarnessSessionConfiguration, JSONValue } from '../protocol'
-import type { BackendEvent, BackendSession, HarnessBackend, HarnessResumeState } from './types'
+import type { JSONValue } from '../protocol'
+import type {
+  BackendEvent,
+  BackendSession,
+  HarnessBackend,
+  HarnessResumeState,
+  SessionOptions
+} from './types'
 
-export type PiThinkingLevel = NonNullable<PiHarnessSettings['thinkingLevel']>
+type PiThinkingLevel = NonNullable<PiHarnessSettings['thinkingLevel']>
+type PermissionMode = 'allow-all' | 'allow-reads' | 'allow-edits'
 
+/** What sessions use where their own configuration says nothing. */
 export interface PiHarnessBackendOptions {
+  /** Used before `apiKey`. */
   auth?: PiAuthenticationMode
+  /** An AI Gateway key, given to the sessions without touching this process's environment. */
   apiKey?: string
+  agentDir?: string
   model?: string
   thinkingLevel?: PiThinkingLevel
-  agentDir?: string
-  mcpServers?: Record<string, unknown>
+  permissionMode?: PermissionMode
   instructions?: string
-  permissionMode?: 'allow-all' | 'allow-reads' | 'allow-edits'
+  mcpServers?: Record<string, unknown>
 }
 
-function asJSONValue(value: unknown): JSONValue {
-  if (value === undefined || typeof value === 'bigint' || typeof value === 'function') return null
+/** What a tool took or gave, or null when JSON has no way to say it. */
+function toJSON(value: unknown): JSONValue {
   try {
-    const clone = structuredClone(value)
-    JSON.stringify(clone)
-    return clone as JSONValue
+    const copy = structuredClone(value) as JSONValue | undefined
+    JSON.stringify(copy)
+    return copy ?? null
   } catch {
     return null
   }
 }
 
-function mapPart(part: TextStreamPart<ToolSet>): BackendEvent | undefined {
-  if (part.type === 'text-delta') return { type: 'text-delta', text: part.text }
-  if (part.type === 'reasoning-delta') return { type: 'reasoning-delta', text: part.text }
-  if (part.type === 'tool-call') {
-    return {
-      type: 'tool-call',
-      toolCallId: part.toolCallId,
-      toolName: part.toolName,
-      input: asJSONValue(part.input)
+/** The event a host hears for a part of the agent's stream; most parts are the agent's own. */
+function toEvent(part: TextStreamPart<ToolSet>): BackendEvent | null {
+  switch (part.type) {
+    case 'text-delta':
+    case 'reasoning-delta':
+      return { type: part.type, text: part.text }
+    case 'tool-call': {
+      const { type, toolCallId, toolName, input } = part
+      return { type, toolCallId, toolName, input: toJSON(input) }
     }
-  }
-  if (part.type === 'tool-result') {
-    return {
-      type: 'tool-result',
-      toolCallId: part.toolCallId,
-      toolName: part.toolName,
-      output: asJSONValue(part.output)
+    case 'tool-result': {
+      const { type, toolCallId, toolName, output } = part
+      return { type, toolCallId, toolName, output: toJSON(output) }
     }
-  }
-  if (part.type === 'finish') return { type: 'finish', finishReason: part.finishReason }
-  if (part.type === 'error') {
-    return {
-      type: 'error',
-      message: part.error instanceof Error ? part.error.message : String(part.error)
+    case 'finish':
+      return { type: part.type, finishReason: part.finishReason }
+    case 'error': {
+      const { type, error } = part
+      return { type, message: error instanceof Error ? error.message : String(error) }
     }
-  }
-  return undefined
-}
-
-class PiBackendSession implements BackendSession {
-  readonly sessionId: string
-  readonly isResume: boolean
-
-  constructor(
-    private readonly agent: HarnessAgent,
-    private readonly session: HarnessAgentSession
-  ) {
-    this.sessionId = session.sessionId
-    this.isResume = session.isResume
-  }
-
-  async *runTurn(prompt: string, signal?: AbortSignal): AsyncIterable<BackendEvent> {
-    const result = await this.agent.stream({ session: this.session, prompt, abortSignal: signal })
-    for await (const part of result.fullStream) {
-      const event = mapPart(part)
-      if (event) yield event
-    }
-  }
-
-  async stop(): Promise<HarnessResumeState> {
-    return (await this.session.stop()) as HarnessResumeState
-  }
-
-  async destroy(): Promise<void> {
-    await this.session.destroy()
+    default:
+      return null
   }
 }
 
+function openSession(agent: HarnessAgent, session: HarnessAgentSession): BackendSession {
+  return {
+    sessionId: session.sessionId,
+    isResume: session.isResume,
+    async *runTurn(prompt, abortSignal) {
+      const { fullStream } = await agent.stream({ session, prompt, abortSignal })
+      for await (const part of fullStream) {
+        const event = toEvent(part)
+        if (event) yield event
+      }
+    },
+    stop: async () => (await session.stop()) as HarnessResumeState,
+    destroy: async () => {
+      await session.destroy()
+    }
+  }
+}
+
+/** Pi, with its tools acting on a file system and a shell kept in this process's memory. */
 export class PiHarnessBackend implements HarnessBackend {
   readonly id = 'pi'
   readonly capabilities = {
@@ -100,53 +96,38 @@ export class PiHarnessBackend implements HarnessBackend {
     turnContinuation: true
   } as const
 
-  constructor(private readonly defaults: PiHarnessBackendOptions = {}) {}
+  readonly #defaults: PiHarnessBackendOptions
 
-  async createSession(options: {
-    sessionId: string
-    resumeState?: HarnessResumeState
-    configuration?: HarnessSessionConfiguration
-    signal?: AbortSignal
-  }): Promise<BackendSession> {
-    const configuration = options.configuration
+  constructor(defaults: PiHarnessBackendOptions = {}) {
+    this.#defaults = defaults
+  }
+
+  async createSession({ sessionId, configuration, resumeState, signal }: SessionOptions) {
     if (!configuration) throw new Error('Harness configuration is required')
-    const thinkingLevel =
-      typeof configuration.settings?.thinkingLevel === 'string'
-        ? (configuration.settings.thinkingLevel as PiThinkingLevel)
-        : undefined
-    const permissionMode =
-      typeof configuration.settings?.permissionMode === 'string'
-        ? (configuration.settings.permissionMode as PiHarnessBackendOptions['permissionMode'])
-        : undefined
-    // A supplied environment authenticates this session alone, without touching process.env.
-    const auth =
-      this.defaults.auth ??
-      (this.defaults.apiKey ? { AI_GATEWAY_API_KEY: this.defaults.apiKey } : undefined)
-    // Plain literals, so the compiler rejects a setting an adapter no longer accepts.
-    const harness = createPi({
-      auth,
-      thinkingLevel: thinkingLevel ?? this.defaults.thinkingLevel,
-      agentDir: this.defaults.agentDir,
-      mcpServers: configuration.mcpServers ?? this.defaults.mcpServers
-    })
-    const agent = new HarnessAgent({
-      harness,
-      model: configuration.model,
-      sandbox: createJustBashSandbox({ cwd: '/workspace' }),
-      sandboxConfig: { workDir: 'workspace' },
-      instructions: configuration.instructions ?? this.defaults.instructions,
-      permissionMode: permissionMode ?? this.defaults.permissionMode ?? 'allow-edits'
-    })
-    const sessionOptions: {
-      sessionId: string
-      resumeFrom?: HarnessAgentResumeSessionState
-      abortSignal?: AbortSignal
-    } = { sessionId: options.sessionId }
-    if (options.resumeState !== undefined) {
-      sessionOptions.resumeFrom = options.resumeState as HarnessAgentResumeSessionState
+    const defaults = this.#defaults
+    const setting = <Value extends string>(name: string, fallback: Value | undefined) => {
+      const value = configuration.settings?.[name]
+      return typeof value === 'string' ? (value as Value) : fallback
     }
-    if (options.signal !== undefined) sessionOptions.abortSignal = options.signal
-    const session = await agent.createSession(sessionOptions)
-    return new PiBackendSession(agent, session)
+    const gateway = defaults.apiKey ? { AI_GATEWAY_API_KEY: defaults.apiKey } : undefined
+    const agent = new HarnessAgent({
+      harness: createPi({
+        auth: defaults.auth ?? gateway,
+        agentDir: defaults.agentDir,
+        thinkingLevel: setting('thinkingLevel', defaults.thinkingLevel),
+        mcpServers: configuration.mcpServers ?? defaults.mcpServers
+      }),
+      model: configuration.model,
+      instructions: configuration.instructions ?? defaults.instructions,
+      permissionMode: setting('permissionMode', defaults.permissionMode) ?? 'allow-edits',
+      sandbox: createJustBashSandbox({ cwd: '/workspace' }),
+      sandboxConfig: { workDir: 'workspace' }
+    })
+    const session = await agent.createSession({
+      sessionId,
+      ...(resumeState && { resumeFrom: resumeState as HarnessAgentResumeSessionState }),
+      ...(signal && { abortSignal: signal })
+    })
+    return openSession(agent, session)
   }
 }

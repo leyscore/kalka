@@ -8,30 +8,21 @@ export interface ReferencedNode {
   type: SceneNode['type']
 }
 
-function singleLine(value: string): string {
-  return value
-    .replace(/[\r\n\t]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
+/** The layers a request names, as they are now; deleted ones and pages are left out. */
 export function resolveReferencedNodes(
   graph: SceneGraph,
   nodeIds: readonly string[]
 ): ReferencedNode[] {
-  const resolved: ReferencedNode[] = []
-  const seen = new Set<string>()
-
-  for (const id of nodeIds) {
-    if (seen.has(id)) continue
-    seen.add(id)
-    const node = graph.getNode(id)
+  const nodes: ReferencedNode[] = []
+  for (const nodeId of new Set(nodeIds)) {
+    if (nodes.length === MAX_REFERENCED_NODES) break
+    const node = graph.getNode(nodeId)
     if (!node || node.type === 'CANVAS') continue
-    resolved.push({ id: node.id, name: singleLine(node.name), type: node.type })
-    if (resolved.length === MAX_REFERENCED_NODES) break
+    // On one line, a layer's name cannot pass for text of the request.
+    const name = node.name.replace(/\s+/g, ' ').trim()
+    nodes.push({ id: node.id, name, type: node.type })
   }
-
-  return resolved
+  return nodes
 }
 
 export const REFERENCED_NODE_CONTEXT_MARKER =
@@ -42,9 +33,7 @@ export function appendReferencedNodeContext(
   nodes: readonly ReferencedNode[]
 ): string {
   if (nodes.length === 0) return text
-  const references = nodes.map(
-    (node) => `- ${JSON.stringify({ id: node.id, type: node.type, name: node.name })}`
-  )
+  const references = nodes.map(({ id, type, name }) => `- ${JSON.stringify({ id, type, name })}`)
   return `${text}${REFERENCED_NODE_CONTEXT_MARKER}${references.join('\n')}`
 }
 

@@ -1,11 +1,12 @@
-import { randomBytes } from 'node:crypto'
-import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 
 import type { HarnessResumeState } from './backends/types'
 
-const MAX_RESUME_STATE_BYTES = 1024 * 1024
-const SESSION_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/
+const MAX_STATE_BYTES = 2 ** 20
+/** A session id names a file, so it can neither hide nor leave the folder. */
+const SESSION_ID = /^[a-z\d][\w.-]{0,127}$/i
 
 export interface ResumeStateStore {
   load(sessionId: string): Promise<HarnessResumeState | undefined>
@@ -13,67 +14,60 @@ export interface ResumeStateStore {
   remove(sessionId: string): Promise<void>
 }
 
-function statePath(root: string, sessionId: string): string {
-  if (!SESSION_ID_PATTERN.test(sessionId)) throw new Error('Invalid harness session ID')
-  return join(root, `${sessionId}.json`)
-}
-
 function isResumeState(value: unknown): value is HarnessResumeState {
-  if (typeof value !== 'object' || value === null || !('type' in value)) return false
-  if (!('harnessId' in value) || !('specificationVersion' in value) || !('data' in value)) {
-    return false
-  }
+  if (typeof value !== 'object' || value === null || !('data' in value)) return false
+  const { type, specificationVersion, harnessId } = value as Partial<HarnessResumeState>
   return (
-    value.type === 'resume-session' &&
-    typeof value.harnessId === 'string' &&
-    value.specificationVersion === 'harness-v1'
+    type === 'resume-session' &&
+    specificationVersion === 'harness-v1' &&
+    typeof harnessId === 'string'
   )
 }
 
+/** Keeps each session's state in a file of its own that only this user can read. */
 export class FileResumeStateStore implements ResumeStateStore {
-  constructor(private readonly root: string) {}
+  readonly #folder: string
+
+  constructor(folder: string) {
+    this.#folder = folder
+  }
+
+  #fileOf(sessionId: string): string {
+    if (!SESSION_ID.test(sessionId)) throw new Error('Invalid harness session ID')
+    return path.join(this.#folder, `${sessionId}.json`)
+  }
 
   async load(sessionId: string): Promise<HarnessResumeState | undefined> {
-    const path = statePath(this.root, sessionId)
+    const content = await readFile(this.#fileOf(sessionId)).catch((error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
+      throw error
+    })
+    if (!content) return undefined
+    if (content.byteLength > MAX_STATE_BYTES)
+      throw new Error('Persisted harness state exceeds the size limit')
+    const state: unknown = JSON.parse(content.toString())
+    if (!isResumeState(state)) throw new Error('Persisted harness state is invalid')
+    return state
+  }
+
+  /** Writes beside the file and renames over it, so a reader never finds half a state. */
+  async save(sessionId: string, state: HarnessResumeState): Promise<void> {
+    const file = this.#fileOf(sessionId)
+    const content = JSON.stringify(state)
+    if (Buffer.byteLength(content) > MAX_STATE_BYTES)
+      throw new Error('Harness state exceeds the persistence size limit')
+    await mkdir(this.#folder, { recursive: true, mode: 0o700 })
+    const draft = `${file}.${randomUUID()}.tmp`
     try {
-      const content = await readFile(path, 'utf8')
-      if (Buffer.byteLength(content, 'utf8') > MAX_RESUME_STATE_BYTES) {
-        throw new Error('Persisted harness state exceeds the size limit')
-      }
-      const parsed: unknown = JSON.parse(content)
-      if (!isResumeState(parsed)) throw new Error('Persisted harness state is invalid')
-      return parsed
+      await writeFile(draft, content, { flag: 'wx', mode: 0o600 })
+      await rename(draft, file)
     } catch (error) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 'ENOENT'
-      ) {
-        return undefined
-      }
+      await rm(draft, { force: true })
       throw error
     }
   }
 
-  async save(sessionId: string, state: HarnessResumeState): Promise<void> {
-    const path = statePath(this.root, sessionId)
-    const content = JSON.stringify(state)
-    if (Buffer.byteLength(content, 'utf8') > MAX_RESUME_STATE_BYTES) {
-      throw new Error('Harness state exceeds the persistence size limit')
-    }
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-    const temporaryPath = `${path}.${process.pid}.${randomBytes(8).toString('hex')}.tmp`
-    const handle = await open(temporaryPath, 'wx', 0o600)
-    try {
-      await handle.writeFile(content, 'utf8')
-    } finally {
-      await handle.close()
-    }
-    await rename(temporaryPath, path)
-  }
-
   async remove(sessionId: string): Promise<void> {
-    await rm(statePath(this.root, sessionId), { force: true })
+    await rm(this.#fileOf(sessionId), { force: true })
   }
 }

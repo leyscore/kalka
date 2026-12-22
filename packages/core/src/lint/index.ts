@@ -1,21 +1,20 @@
-export { Linter, PageLint, createLinter } from './linter'
-export { defineRule } from './rule'
+export { createLinter, type Linter, type LinterOptions } from './linter'
+export type { PageLint } from './page'
 export { applyLintFixes, graphFixTarget, safeFixes } from './fixes'
 export type { LintFixRequest, LintFixTarget } from './fixes'
+export { accessibility, presets, recommended, strict } from './presets'
 export { allRules } from './rules'
 export { isDefaultName } from './utils'
-export { presets, recommended, strict, accessibility } from './presets'
 export type {
-  Rule,
-  RuleMeta,
-  RuleContext,
-  LintNode,
-  LintMessage,
-  LintMessageData,
+  Category,
+  Finding,
+  LintConfig,
   LintFix,
   LintFixProperty,
+  LintMessage,
+  LintMessageData,
   LintResult,
-  LintConfig,
-  Severity,
-  Category
+  Rule,
+  RuleOptions,
+  Severity
 } from './types'

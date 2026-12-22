@@ -1,68 +1,40 @@
-import { SceneGraph, type SceneNode, parseShaderLayer, textLayerName } from '@kalka/scene-graph'
-import {
-  colorToFillFromCSS,
-  firstCSSNumber,
-  mergedStyle,
-  pickStyle
-} from '@kalka/scene-graph/css-model'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import { colorToFillFromCSS, pickStyle } from '@kalka/scene-graph/css-model'
 
-import { shaderSettings } from '../export/tidy/attributes'
-import type {
-  DesignDocument,
-  DesignElement,
-  DesignNode,
-  DesignStyleDeclaration,
-  LayoutBox
-} from '../types'
+import type { DesignDocument, DesignStyleDeclaration } from '../types'
 import { authoredOverrides } from './authored'
-import { hasBoxStyle, isTextLikeElement, textContent } from './element-kinds'
-import { applyHTMLElement, authoredLayerName } from './html-element'
-import { readElementStyle, svgImageFill } from './image'
-import {
-  alignsAwayFromStart,
-  inheritedTextStyle,
-  isNotRendered,
-  looseText,
-  keepsAutoLayout,
-  paintOrder,
-  placeAtMeasure,
-  rotationFromTransform,
-  placementOf,
-  type Placement
-} from './measured'
-import { isPhrasingBlock, paintsBox, phrasingContent } from './phrasing'
-import { tableGrid, type TableGrid } from './table'
+import { readElementStyle } from './image'
+import { LayerBuilder } from './layer-builder'
 
-export interface DesignDocumentToSceneGraphOptions {
-  pageName?: string
-  /** The artboard a measured page becomes; `Desktop` when left out. */
-  artboardName?: string
-  /**
-   * Keep, as each layer's `style`, the inline CSS its author wrote that the layer's fields do not
-   * give back as written, such as `width: 50%`, `padding: 1rem` or `transition`. On by default.
-   */
-  keepAuthoredCSS?: boolean
-  /**
-   * Build the measured page's artboard into this graph's page instead of a new graph, at `x`, `y`
-   * there, `height` tall when given rather than as tall as its content.
-   */
-  into?: ArtboardTarget
-}
+export type { ImageSourceResolver } from './image'
 
-/** Where an imported page's artboard goes in a graph that already exists. */
+/** A place in an existing document for the artboard of an imported page. */
 export interface ArtboardTarget {
   graph: SceneGraph
   pageId: string
   x?: number
   y?: number
+  /** As tall as the page's content when left out. */
   height?: number
 }
 
-export type { ImageSourceResolver } from './image'
+export interface ToSceneGraphOptions {
+  /** Names the page of the new graph. */
+  pageName?: string
+  /** Names the artboard that a measured page becomes, instead of `Desktop`. */
+  artboardName?: string
+  /** Adds a measured page to this document. Without it, the import makes a graph of its own. */
+  into?: ArtboardTarget
+  /**
+   * Whether a layer's `style` holds the CSS written on its element that no field can say, such as
+   * `width: 50%`, `padding: 1rem` or `transition`. It does unless this is false.
+   */
+  keepAuthoredCSS?: boolean
+}
 
 /**
- * What CSS declarations change on a layer: the fields they set, and only those that differ, so
- * a partial update such as `{ "padding": "24px" }` leaves the rest of the layer as it was.
+ * The fields of a layer that some CSS would change, and their new values. CSS that says nothing
+ * about a field leaves it alone, so `padding: 24px` on its own only ever changes the padding.
  */
 export function cssToNodeChanges(
   graph: SceneGraph,
@@ -71,518 +43,99 @@ export function cssToNodeChanges(
 ): Partial<SceneNode> {
   const draft = structuredClone(node)
   readElementStyle(graph, draft, declarations)
-  // The text mapping reads a missing font-style as upright; here it means "leave it".
+  // Reading a whole style, no `font-style` means upright; reading one change, it means nothing.
   if (!('font-style' in declarations)) draft.italic = node.italic
-  const changes: Partial<SceneNode> = {}
-  for (const key of Object.keys(draft) as (keyof SceneNode)[]) {
-    if (JSON.stringify(draft[key]) !== JSON.stringify(node[key]))
-      Object.assign(changes, { [key]: draft[key] })
-  }
-  return changes
+  const fields = Object.keys(draft) as Array<keyof SceneNode>
+  const written = (layer: SceneNode, field: keyof SceneNode) => JSON.stringify(layer[field])
+  const changed = fields.filter((field) => written(draft, field) !== written(node, field))
+  return Object.fromEntries(changed.map((field) => [field, draft[field]]))
 }
 
-function createTextNode(
-  graph: SceneGraph,
-  parentId: string,
-  text: string,
-  style: DesignStyleDeclaration
-) {
-  const node = graph.createNode('TEXT', parentId, {
-    // Named as a text typed in Kalka is, so editing it renames it the same way.
-    name: textLayerName(text) || 'Text',
-    text,
-    width: Math.max(text.length * 8, 1),
-    height: 20
-  })
-  graph.editNodeRaw(node.id, (draft) => readElementStyle(graph, draft, style))
-  return node
-}
-
-/**
- * Text that auto layout places keeps the size it was measured at: one line takes the width of its
- * words, and several keep the width they wrapped at, rounded up so the widest line still fits.
- */
-function sizeFlowText(node: SceneNode, box: LayoutBox, words?: LayoutBox, aligned = false): void {
-  const lineHeight = node.lineHeight ?? node.fontSize * 1.3
-  node.height = box.height
-  // A centered line in a box wider than its words keeps that box, not hugging its words.
-  if (aligned && words && box.width > words.width + 2) {
-    node.width = box.width
-    node.textAutoResize = 'HEIGHT'
-    return
-  }
-  if (box.height < lineHeight * 1.5) {
-    node.width = Math.ceil(box.width) + 1
-    node.textAutoResize = 'WIDTH_AND_HEIGHT'
-    return
-  }
-  node.width = Math.ceil(box.width) + 1
-  node.textAutoResize = 'HEIGHT'
-}
-
-/** The box an element's words take, from their measured lines; none when they were not measured. */
-function textBounds(element: DesignElement): LayoutBox | undefined {
-  const boxes: LayoutBox[] = []
-  const visit = (nodes: readonly DesignNode[]) => {
-    for (const node of nodes) {
-      if (node.type === 'text') {
-        if (node.layoutBox && node.text.trim()) boxes.push(node.layoutBox)
-      } else visit(node.children)
-    }
-  }
-  visit(element.children)
-  if (boxes.length === 0) return undefined
-  const top = Math.min(...boxes.map((box) => box.y))
-  const left = Math.min(...boxes.map((box) => box.x))
-  return {
-    x: left,
-    y: top,
-    width: Math.max(...boxes.map((box) => box.x + box.width)) - left,
-    height: Math.max(...boxes.map((box) => box.y + box.height)) - top
-  }
-}
-
-/** A block of text and inline elements as one text layer, inside its box when it paints one. */
-function createPhrasingNode(
-  graph: SceneGraph,
-  parentId: string,
-  element: DesignElement,
-  style: DesignStyleDeclaration,
-  placement?: Placement
-): SceneNode {
-  const { text, styleRuns } = phrasingContent(element)
-  const box = element.layoutBox
-  if (!paintsBox(style)) {
-    const node = createTextNode(graph, parentId, text, style)
-    graph.editNodeRaw(node.id, (draft) => {
-      draft.style = { ...element.inlineStyle }
-      draft.styleRuns = styleRuns
-      draft.textAutoResize = 'HEIGHT'
-      applyHTMLElement(draft, element)
-      if (placement?.byMeasure && box) placeAtMeasure(draft, box, placement)
-      else if (box) sizeFlowText(draft, box, textBounds(element), alignsAwayFromStart(style))
-    })
-    return node
-  }
-  const frame = createFrameNode(graph, parentId, element, style, placement)
-  const label = createTextNode(graph, frame.id, text, inheritedTextStyle(style))
-  graph.setNodeFieldsRaw(label.id, { styleRuns })
-  if (box) {
-    const left = firstCSSNumber(style, 'padding-left') ?? 0
-    const right = firstCSSNumber(style, 'padding-right') ?? 0
-    const top = firstCSSNumber(style, 'padding-top') ?? 0
-    const bottom = firstCSSNumber(style, 'padding-bottom') ?? 0
-    const lineHeight = label.lineHeight ?? label.fontSize * 1.3
-    // Where the browser drew the words: a button taller than its line centers them.
-    const drawn = textBounds(element)
-    // One line (a badge, a button) keeps the width of its words, so slightly wider font metrics
-    // cannot wrap its last word; a paragraph wraps where the browser wrapped it.
-    const oneLine = (drawn?.height ?? box.height - top - bottom) < lineHeight * 1.5
-    const width = Math.max(1, box.width - left - right)
-    graph.setNodeFieldsRaw(label.id, {
-      width: oneLine ? width : Math.ceil(width) + 1,
-      // Words the browser wrapped keep the width they wrapped at, in auto layout too.
-      textAutoResize: oneLine ? 'WIDTH_AND_HEIGHT' : 'HEIGHT',
-      x: left,
-      y: drawn && frame.layoutMode === 'NONE' ? drawn.y - box.y : top
-    })
-  }
-  return frame
-}
-
-function createFrameNode(
-  graph: SceneGraph,
-  parentId: string,
-  element: DesignElement,
-  style: DesignStyleDeclaration,
-  placement?: Placement
-): SceneNode {
-  const shaderJSON = shaderSettings(element.attrs)
-  const node = graph.createNode('FRAME', parentId, {
-    name: element.attrs.id || element.attrs.class || element.tagName,
-    clipsContent: false,
-    // An exported shader layer comes back as one; its gradient was only the stand-in.
-    shader: shaderJSON ? parseShaderLayer(shaderJSON) : null
-  })
-  graph.editNodeRaw(node.id, (draft) => {
-    readElementStyle(graph, draft, style, { element })
-    draft.style = { ...element.inlineStyle }
-    applyHTMLElement(draft, element)
-    if (pickStyle(style, 'visibility') === 'hidden') draft.visible = false
-  })
-  if (node.shader) {
-    // The gradient written for the shader stands in for it; the shader is the layer's paint.
-    graph.updateNode(node.id, {
-      fills: node.fills.filter((fill) => !fill.type.startsWith('GRADIENT'))
-    })
-  }
-  if (!keepsAutoLayout(node, element)) graph.setNodeFieldsRaw(node.id, { layoutMode: 'NONE' })
-  if (element.layoutBox) {
-    // The computed width and height leave padding and borders out under content-box sizing,
-    // the browser default; the measured box is the size the layer draws at.
-    graph.setNodeFieldsRaw(node.id, {
-      width: Math.max(element.layoutBox.width, 0.01),
-      height: Math.max(element.layoutBox.height, 0.01)
-    })
-  }
-  const measured = element.layoutBox
-  if (placement?.byMeasure && measured)
-    graph.editNodeRaw(node.id, (draft) => placeAtMeasure(draft, measured, placement))
-  const rotation = element.layoutBox
-    ? rotationFromTransform(pickStyle(style, 'transform'), pickStyle(style, 'rotate'))
-    : null
-  if (rotation !== null) graph.setNodeFieldsRaw(node.id, { rotation })
-  return node
-}
-
-/** CSS that paints an element's background, which `lowerOverlappedBackgrounds` moves. */
-const BACKGROUND_PROPERTY = /^(background|border-radius|border-(top|bottom)-(left|right)-radius)/
-
-function isPositioned(node: DesignNode): boolean {
-  if (node.type === 'text') return false
-  const position = pickStyle(mergedStyle(node), 'position')
-  return position !== undefined && position !== 'static'
-}
-
-/** A positioned box that paints over blocks: one with a negative z-index paints under them. */
-function paintsOverBlocks(node: DesignNode): boolean {
-  if (node.type === 'text' || !isPositioned(node)) return false
-  const zIndex = Number.parseInt(pickStyle(mergedStyle(node), 'z-index') ?? '', 10)
-  return !(zIndex < 0)
-}
-
-function overlaps(a: LayoutBox, b: LayoutBox): boolean {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-}
-
-/**
- * CSS paints a block's background under every positioned box beside it, wherever the block
- * comes, and its positioned content over them. A layer is one depth, so a block whose
- * background a positioned sibling before it overlaps, such as a sheet pulled up over a hero by
- * a negative margin, gets its background as a layer of its own under that sibling.
- */
-function lowerOverlappedBackgrounds(
-  graph: SceneGraph,
-  parent: SceneNode,
-  placed: ReadonlyArray<[DesignNode, SceneNode]>
-): void {
-  for (const [index, [child, layer]] of placed.entries()) {
-    if (child.type !== 'element' || isPositioned(child) || !child.layoutBox) continue
-    const box = child.layoutBox
-    const below = placed
-      .slice(0, index)
-      .find(
-        ([sibling]) =>
-          sibling.type === 'element' &&
-          paintsOverBlocks(sibling) &&
-          !!sibling.layoutBox &&
-          overlaps(sibling.layoutBox, box)
-      )
-    const background = Object.entries(layer.style).filter(([property]) =>
-      BACKGROUND_PROPERTY.test(property)
-    )
-    if (!below || layer.type !== 'FRAME' || (layer.fills.length === 0 && background.length === 0))
-      continue
-    const backdrop = graph.createNode('FRAME', parent.id, {
-      name: `${layer.name} background`,
-      x: layer.x,
-      y: layer.y,
-      width: layer.width,
-      height: layer.height,
-      fills: layer.fills,
-      cornerRadius: layer.cornerRadius,
-      topLeftRadius: layer.topLeftRadius,
-      topRightRadius: layer.topRightRadius,
-      bottomRightRadius: layer.bottomRightRadius,
-      bottomLeftRadius: layer.bottomLeftRadius,
-      independentCorners: layer.independentCorners,
-      style: Object.fromEntries(background)
-    })
-    graph.reorderChild(backdrop.id, parent.id, parent.childIds.indexOf(below[1].id))
-    layer.fills = []
-    layer.style = Object.fromEntries(
-      Object.entries(layer.style).filter(([property]) => !BACKGROUND_PROPERTY.test(property))
-    )
-  }
-}
-
-/** A layer for an element, hidden when the element is: the frame, or the text it became. */
-function createElementNode(
-  graph: SceneGraph,
-  parentId: string,
-  element: DesignElement,
-  placement?: Placement
-): SceneNode {
-  const node = createElementLayer(graph, parentId, element, placement)
-  if (pickStyle(mergedStyle(element), 'visibility') === 'hidden')
-    graph.setNodeFieldsRaw(node.id, { visible: false })
-  return node
-}
-
-function createElementLayer(
-  graph: SceneGraph,
-  parentId: string,
-  element: DesignElement,
-  placement?: Placement
-): SceneNode {
-  const style = mergedStyle(element)
-  if (element.drawnSVG) {
-    // An inline SVG keeps its drawing as an image; its shapes are not boxes of their own.
-    const svg = createFrameNode(graph, parentId, element, style, placement)
-    svg.name = authoredLayerName(element) ?? (element.attrs['aria-label'] || 'svg')
-    svg.fills = [svgImageFill(graph, element.drawnSVG)]
-    return svg
-  }
-  // A measured paragraph, link or heading with inline markup is one text layer.
-  if (element.layoutBox && isPhrasingBlock(element))
-    return createPhrasingNode(graph, parentId, element, style, placement)
-  if (
-    isTextLikeElement(element) &&
-    !hasBoxStyle(style) &&
-    element.children.every((child) => child.type === 'text')
-  ) {
-    const text = createTextNode(graph, parentId, textContent(element), style)
-    const measured = element.layoutBox
-    graph.editNodeRaw(text.id, (draft) => {
-      draft.style = { ...element.inlineStyle }
-      applyHTMLElement(draft, element)
-      if (placement?.byMeasure && measured) placeAtMeasure(draft, measured, placement)
-      else if (measured) sizeFlowText(draft, measured)
-    })
-    return text
-  }
-
-  const table = tableGrid(element)
-  if (table) return createTableNode(graph, parentId, element, style, table, placement)
-
-  const node = createFrameNode(graph, parentId, element, style, placement)
-  // An element with `display: contents` has no box: the browser lays its children out against
-  // the box around it, so they are placed from there and not from the page's corner.
-  const childrenBox =
-    pickStyle(style, 'display') === 'contents' ? placement?.parentBox : element.layoutBox
-  const placed: Array<[DesignNode, SceneNode]> = []
-  for (const child of paintOrder(element.children, node.layoutMode !== 'NONE')) {
-    const layer = createDesignNode(
-      graph,
-      node.id,
-      child,
-      style,
-      placementOf(node, childrenBox, child)
-    )
-    if (layer) placed.push([child, layer])
-  }
-  if (node.layoutMode === 'NONE') lowerOverlappedBackgrounds(graph, node, placed)
-  return node
-}
-
-/** A table as a grid that hugs its cells, each cell a row that hugs its content (`./table`). */
-function createTableNode(
-  graph: SceneGraph,
-  parentId: string,
-  element: DesignElement,
-  style: DesignStyleDeclaration,
-  table: TableGrid,
-  placement?: Placement
-): SceneNode {
-  const node = createFrameNode(graph, parentId, element, style, placement)
-  const auto = () => ({ sizing: 'AUTO' as const, value: 0 })
-  graph.setNodeFieldsRaw(node.id, {
-    layoutMode: 'GRID',
-    gridTemplateColumns: Array.from({ length: table.columns }, auto),
-    gridTemplateRows: Array.from({ length: table.rows }, auto),
-    gridColumnGap: table.gap.column,
-    gridRowGap: table.gap.row,
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG'
-  } satisfies Partial<SceneNode>)
-  for (const cell of table.cells) {
-    const layer = createDesignNode(graph, node.id, cell.element, style, {
-      parentBox: element.layoutBox ?? { x: 0, y: 0, width: 0, height: 0 },
-      byMeasure: false
-    })
-    if (!layer) continue
-    graph.setNodeFieldsRaw(layer.id, {
-      gridPosition: {
-        column: cell.column,
-        row: cell.row,
-        columnSpan: cell.columnSpan,
-        rowSpan: cell.rowSpan
-      },
-      // A cell fills its track both ways, so a column is as wide as its widest cell.
-      layoutGrow: 1,
-      layoutAlignSelf: 'STRETCH',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'HUG'
-    } satisfies Partial<SceneNode>)
-  }
-  return node
-}
-
-/** The width of a line in a box that stacks its children; none where it places them in a row. */
-function lineBox(
-  graph: SceneGraph,
-  parentId: string,
-  style: DesignStyleDeclaration,
-  placement: Placement | undefined
-): number | undefined {
-  if (!placement || graph.getNode(parentId)?.layoutMode !== 'VERTICAL') return undefined
-  const padding =
-    (firstCSSNumber(style, 'padding-left') ?? 0) + (firstCSSNumber(style, 'padding-right') ?? 0)
-  return placement.parentBox.width - padding
-}
-
-function createDesignNode(
-  graph: SceneGraph,
-  parentId: string,
-  node: DesignNode,
-  inheritedStyle: DesignStyleDeclaration = {},
-  placement?: Placement
-): SceneNode | null {
-  if (isNotRendered(node)) return null
-  if (node.type === 'text') {
-    if (node.text.trim().length === 0) return null
-    // Loose text takes the type of the element around it, not that element's box.
-    const text = createTextNode(
-      graph,
-      parentId,
-      looseText(node.text, inheritedStyle),
-      inheritedTextStyle(inheritedStyle)
-    )
-    if (node.layoutBox) {
-      // Its measured size, not a guess from its length, also where auto layout places it.
-      // Text the browser wrapped keeps its width and wraps there; one line hugs its words.
-      const lineHeight = text.lineHeight ?? text.fontSize * 1.3
-      graph.setNodeFieldsRaw(text.id, {
-        textAutoResize: node.layoutBox.height < lineHeight * 1.5 ? 'WIDTH_AND_HEIGHT' : 'HEIGHT',
-        width: Math.ceil(node.layoutBox.width) + 1,
-        height: node.layoutBox.height
-      })
-      const line = placement?.byMeasure
-        ? undefined
-        : lineBox(graph, parentId, inheritedStyle, placement)
-      // Loose text among stacked blocks is a line as wide as they are: centered, it keeps that
-      // width, or it would hug its words and sit at the start.
-      if (line && line > node.layoutBox.width + 2 && alignsAwayFromStart(inheritedStyle)) {
-        graph.setNodeFieldsRaw(text.id, { width: line, textAutoResize: 'HEIGHT' })
-      }
-    }
-    const measured = node.layoutBox
-    if (placement?.byMeasure && measured)
-      graph.editNodeRaw(text.id, (draft) => placeAtMeasure(draft, measured, placement))
-    // Text that began mid-line, after an inline box, starts its first line there again.
-    if (node.firstLineIndent)
-      graph.setNodeFieldsRaw(text.id, {
-        style: {
-          ...text.style,
-          'text-indent': `${Math.round(node.firstLineIndent * 100) / 100}px`
-        }
-      })
-    return text
-  }
-
-  const layer = createElementNode(graph, parentId, node, placement)
-  if (isVisuallyHidden(node)) layer.visible = false
-  return layer
-}
-
-/**
- * Text for screen readers only: a box of a pixel or less with its content clipped away. It
- * stays in the design, hidden, as the page keeps it.
- */
-function isVisuallyHidden(element: DesignElement): boolean {
-  const box = element.layoutBox
-  if (!box || box.width > 1 || box.height > 1) return false
-  const style = mergedStyle(element)
-  const clip = pickStyle(style, 'clip')?.replace(/\s+/g, '')
-  const clipPath = pickStyle(style, 'clip-path')?.replace(/\s+/g, '')
-  return (
-    clip === 'rect(0000)' ||
-    clip === 'rect(0,0,0,0)' ||
-    clip === 'rect(0px,0px,0px,0px)' ||
-    clipPath === 'inset(50%)' ||
-    pickStyle(style, 'overflow') === 'hidden'
-  )
-}
-
-function fitPageToChildren(page: Readonly<SceneNode>, graph: SceneGraph): void {
-  const children = graph.getChildren(page.id)
-  if (children.length === 0) return
-  graph.setNodeFieldsRaw(page.id, {
-    width: Math.max(...children.map((child) => child.x + child.width)),
-    height: Math.max(...children.map((child) => child.y + child.height))
-  })
-}
-
-/** The page an import builds on: the target's, or the first page of a new graph. */
-function importPage(graph: SceneGraph, options: DesignDocumentToSceneGraphOptions): SceneNode {
-  const into = options.into
+/** The page of `graph` to import into: the one asked for, or in a new graph its only one. */
+function targetPage(graph: SceneGraph, { into, pageName }: ToSceneGraphOptions) {
   if (into) {
     const page = graph.getNode(into.pageId)
     if (!page) throw new Error(`Page "${into.pageId}" not found`)
     return page
   }
-  const page = graph.getPages().find((node) => node.type === 'CANVAS') ?? graph.addPage('DesignDOM')
-  graph.setNodeFieldsRaw(page.id, { name: options.pageName ?? 'DesignDOM' })
+  const name = pageName ?? 'DesignDOM'
+  const page = graph.getPages().find(({ type }) => type === 'CANVAS') ?? graph.addPage(name)
+  graph.setNodeFieldsRaw(page.id, { name })
   return page
 }
 
-function createDesignNodes(
+/** An artboard for a page measured in a window, with the background of its body. */
+function addArtboard(
   graph: SceneGraph,
-  page: SceneNode,
-  document: DesignDocument,
-  options: DesignDocumentToSceneGraphOptions
-): void {
-  const viewport = document.viewport
-  if (!viewport) {
-    for (const child of document.children) createDesignNode(graph, page.id, child)
-    return
-  }
-  const into = options.into
-  // A measured page becomes one artboard of the width it was rendered at.
-  const artboard = graph.createNode('FRAME', page.id, {
-    name: options.artboardName ?? 'Desktop',
+  pageId: string,
+  { width, height, bodyStyle }: NonNullable<DesignDocument['viewport']>,
+  { artboardName, into }: ToSceneGraphOptions
+) {
+  const body = colorToFillFromCSS(pickStyle(bodyStyle, 'background-color'))
+  return graph.createNode('FRAME', pageId, {
+    name: artboardName ?? 'Desktop',
     x: into?.x ?? 0,
     y: into?.y ?? 0,
-    width: viewport.width,
-    height: into?.height ?? Math.ceil(viewport.height),
-    clipsContent: true
+    width,
+    height: into?.height ?? Math.ceil(height),
+    clipsContent: true,
+    // A browser shows a page that paints nothing on white.
+    fills: body.length > 0 ? body : colorToFillFromCSS('#ffffff')
   })
-  const background = colorToFillFromCSS(pickStyle(viewport.bodyStyle, 'background-color'))
-  graph.setNodeFieldsRaw(artboard.id, {
-    fills: background.length > 0 ? background : colorToFillFromCSS('#ffffff')
-  })
-  const placement: Placement = {
-    parentBox: { x: 0, y: 0, width: viewport.width, height: viewport.height },
-    byMeasure: true
-  }
-  for (const child of document.children)
-    createDesignNode(graph, artboard.id, child, viewport.bodyStyle, placement)
 }
 
+function growToContent(graph: SceneGraph, pageId: string): void {
+  const layers = graph.getChildren(pageId)
+  if (layers.length === 0) return
+  graph.setNodeFieldsRaw(pageId, {
+    width: Math.max(...layers.map(({ x, width }) => x + width)),
+    height: Math.max(...layers.map(({ y, height }) => y + height))
+  })
+}
+
+/** Collects the ids of the layers that `add` creates. */
+function layersAdded(graph: SceneGraph, add: () => void): Set<string> {
+  const ids = new Set<string>()
+  const stop = graph.onNodeEvents({ created: ({ id }) => ids.add(id) })
+  try {
+    add()
+  } finally {
+    stop()
+  }
+  return ids
+}
+
+/**
+ * Turns a design document into layers. A page measured in a window becomes one artboard as wide as
+ * the window, where everything is put as the browser had it; anything else goes on the page as is.
+ */
 export function designDocumentToSceneGraph(
   document: DesignDocument,
-  options: DesignDocumentToSceneGraphOptions = {}
+  options: ToSceneGraphOptions = {}
 ): SceneGraph {
   const graph = options.into?.graph ?? new SceneGraph()
-  const page = importPage(graph, options)
+  const page = targetPage(graph, options)
+  const builder = new LayerBuilder(graph)
+  const { children, viewport } = document
 
-  const created = new Set<string>()
-  const stopTracking = graph.onNodeEvents({ created: (node) => created.add(node.id) })
-  try {
-    createDesignNodes(graph, page, document, options)
-  } finally {
-    stopTracking()
-  }
+  const added = layersAdded(graph, () => {
+    if (!viewport) {
+      for (const node of children) builder.add(page.id, node)
+      return
+    }
+    const { width, height, bodyStyle } = viewport
+    const artboard = addArtboard(graph, page.id, viewport, options)
+    const placement = { parentBox: { x: 0, y: 0, width, height }, byMeasure: true }
+    for (const node of children) builder.add(artboard.id, node, bodyStyle, placement)
+  })
 
-  if (!options.into) fitPageToChildren(page, graph)
-  for (const id of created) {
-    const node = graph.getNode(id)
-    if (node)
-      graph.setNodeFieldsRaw(id, {
-        style: options.keepAuthoredCSS === false ? {} : authoredOverrides(graph, node)
-      })
+  if (!options.into) growToContent(graph, page.id)
+  // What fields give back is only known once a layer has its final place and parent.
+  for (const id of added) {
+    const layer = graph.getNode(id)
+    if (!layer) continue
+    const style = options.keepAuthoredCSS === false ? {} : authoredOverrides(graph, layer)
+    graph.setNodeFieldsRaw(id, { style })
   }
   return graph
 }
-
-export type { DesignDocumentToSceneGraphOptions as ToSceneGraphOptions }

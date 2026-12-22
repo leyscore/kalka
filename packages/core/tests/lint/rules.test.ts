@@ -38,6 +38,16 @@ function addColorVariable(graph: SceneGraph, id: string, name: string, color: ty
   })
 }
 
+describe('createLinter', () => {
+  test('refuses rules and presets that do not exist, unless they are turned off', () => {
+    expect(() => createLinter({ preset: 'recommended', rules: ['no-such-rule'] })).toThrow(
+      'no-such-rule'
+    )
+    expect(() => createLinter({ preset: 'no-such-preset' })).toThrow('no-such-preset')
+    expect(() => createLinter({ config: { rules: { 'no-such-rule': 'off' } } })).not.toThrow()
+  })
+})
+
 describe('no-hardcoded-colors', () => {
   test('reports an unbound color only when a variable has the same value', () => {
     const graph = new SceneGraph()

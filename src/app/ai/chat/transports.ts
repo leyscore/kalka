@@ -47,13 +47,13 @@ import type { getActiveEditorStore } from '@/app/editor/active-store'
 import { EXTERNAL_MCP_TOOL_PREFIX, externalMCPTools } from '@/app/integrations/mcp/client'
 
 import { resumableTransport } from './history/continuation'
-import { createTraceStore } from './history/idb'
 import { updateMessage } from './metadata'
 import { maxAgentSteps } from './preferences'
 import { runMetadata, stampRunTimes, usageTokens } from './progress/stats'
 import { settleMessage } from './settle'
 import { createRunRecorder } from './trace/recorder'
 import type { RunRecorder, RunRecording } from './trace/recorder'
+import { createTraceStore } from './trace/store'
 
 type EditorStore = ReturnType<typeof getActiveEditorStore>
 
@@ -501,7 +501,7 @@ export function createChatSessionManager({
 
   async function ensureChat(
     initialMessages?: UIMessage[],
-    sessionId = crypto.randomUUID()
+    sessionId: string = crypto.randomUUID()
   ): Promise<Chat<UIMessage> | null> {
     await credentialsReady
     if (!isConfigured.value) return null

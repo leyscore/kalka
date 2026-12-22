@@ -1,0 +1,163 @@
+/** Somewhere out of sight, on a live page, to lay a design document out in. */
+
+import type { CSSComputeOptions } from '#dom-css/types'
+
+import { MEASURING_SHEET } from './rules'
+
+/** As wide as a desktop page, for content that does not say how wide its window is. */
+const DEFAULT_WIDTH = 1000
+
+/** Animations and transitions would be caught halfway; a design is read at rest. */
+const AT_REST_CSS = '*,*::before,*::after{animation:none!important;transition:none!important}'
+
+/**
+ * What a page has before its own styles, which come after and can still change it. The default 8px
+ * margin of a body would narrow the page. So would a scrollbar, whether the system or the page
+ * styles it: the frame is shorter than most pages, and 15px of it would go to the bar.
+ */
+const BLANK_PAGE_CSS =
+  'body{margin:0}html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}'
+
+/**
+ * A window that is hidden or covered draws no frame, so waiting for one could take forever while
+ * an agent works behind another app. Reading a measure lays the page out anyway.
+ */
+const FRAME_PATIENCE_MS = 100
+
+/** Then the page's web fonts are given up on, and it is measured with what it has. */
+const FONT_PATIENCE_MS = 4000
+
+/** Waits for `event`, for so long at most. */
+async function atMost(milliseconds: number, view: Window, event: Promise<unknown>): Promise<void> {
+  let timer = 0
+  const patience = new Promise((resolve) => {
+    timer = view.setTimeout(resolve, milliseconds)
+  })
+  await Promise.race([event, patience])
+  view.clearTimeout(timer)
+}
+
+async function nextFrame({ defaultView: view }: Document): Promise<void> {
+  if (!view?.requestAnimationFrame) return
+  const frame = new Promise((resolve) => {
+    view.requestAnimationFrame(resolve)
+  })
+  await atMost(FRAME_PATIENCE_MS, view, frame)
+}
+
+async function fontsReady(page: Document): Promise<void> {
+  const view = page.defaultView
+  if (view && 'fonts' in page) await atMost(FONT_PATIENCE_MS, view, page.fonts.ready)
+}
+
+/** Puts a host far to the left of the page: laid out, but not seen and not in the way. */
+function hideFromView(host: HTMLElement, width = DEFAULT_WIDTH): void {
+  const style = {
+    // The app's color, font and visibility must not get in; text that names no font is in Inter,
+    // as in a new artboard.
+    all: 'initial',
+    'font-family': 'Inter, system-ui, sans-serif',
+    position: 'fixed',
+    left: '-100000px',
+    top: '0',
+    width: `${width}px`,
+    height: 'auto',
+    // With `visibility: hidden`, which is inherited, every layer would come in hidden.
+    opacity: '0',
+    'pointer-events': 'none',
+    contain: 'layout style paint'
+  }
+  host.style.cssText = Object.entries(style)
+    .map((declaration) => declaration.join(': '))
+    .join(';')
+}
+
+function styleElement(page: Document, cssText: string): HTMLStyleElement {
+  const style = page.createElement('style')
+  style.textContent = cssText
+  return style
+}
+
+function contentElement(page: Document, html: string): HTMLElement {
+  const content = page.createElement('div')
+  content.innerHTML = html
+  return content
+}
+
+/**
+ * Puts content in a box the size of the layer it is written into, for absolute roots to be placed
+ * in, and gives it the text styles of that layer. Without a layer, it stays on its own.
+ */
+function contained(content: HTMLElement, container: Scene['container']): HTMLElement {
+  if (!container) return content
+  const { width, height, style } = container
+  for (const [property, value] of Object.entries(style)) content.style.setProperty(property, value)
+  // Roots in the flow have the room they have without a layer.
+  content.style.width = `${DEFAULT_WIDTH}px`
+  const box = content.ownerDocument.createElement('div')
+  box.style.cssText = `position:relative;width:${width}px;height:${height}px`
+  box.append(content)
+  return box
+}
+
+/** What to lay out: markup, its stylesheet, how wide its window is, and the layer it goes into. */
+export interface Scene {
+  html: string
+  cssText: string
+  width: number | undefined
+  container: CSSComputeOptions['container']
+}
+
+/** Lays a scene out, hands its content over to be read, and clears it all away. */
+export type Stage = <Result>(
+  page: Document,
+  scene: Scene,
+  read: (content: HTMLElement) => Result
+) => Promise<Result>
+
+/** In a shadow root of the page itself: cheap, though its viewport is the page's. */
+export const inShadowRoot: Stage = async (page, { html, cssText, width, container }, read) => {
+  const host = page.createElement('div')
+  hideFromView(host, width)
+  const content = contentElement(page, html)
+  const shadow = host.attachShadow({ mode: 'open' })
+  shadow.append(styleElement(page, cssText), contained(content, container))
+  page.body.append(host)
+  try {
+    await nextFrame(page)
+    return read(content)
+  } finally {
+    host.remove()
+  }
+}
+
+/** In a frame: a page of its own, with its own viewport, body and fonts. */
+export const inFrame: Stage = async (page, { html, cssText, width, container }, read) => {
+  const frame = page.createElement('iframe')
+  hideFromView(frame, width)
+  page.body.append(frame)
+  try {
+    const inside = frame.contentDocument
+    if (!inside) throw new TypeError('Browser CSS runtime could not create iframe document')
+    inside.open()
+    inside.write(
+      `<!doctype html><html><head><style>${BLANK_PAGE_CSS}</style></head><body></body></html>`
+    )
+    inside.close()
+
+    const atRest = styleElement(inside, AT_REST_CSS)
+    atRest.setAttribute(MEASURING_SHEET, '')
+    inside.head.append(styleElement(inside, cssText), atRest)
+    const content = contentElement(inside, html)
+    inside.body.append(contained(content, container))
+
+    // A fallback font sizes boxes and wraps lines as the page never does. Fonts only start to
+    // load once some text needs them, so this has it laid out before waiting.
+    void content.getBoundingClientRect()
+    await fontsReady(inside)
+    await nextFrame(inside)
+    return read(content)
+  } finally {
+    frame.remove()
+  }
+}

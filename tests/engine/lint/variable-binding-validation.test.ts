@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/core'
-import noHardcodedColors from '@kalka/core/lint/rules/no-hardcoded-colors'
+import { SceneGraph, createLinter } from '@kalka/core'
 
 import { getNodeOrThrow } from '#tests/helpers/assert'
 
@@ -58,123 +57,26 @@ describe('bindVariable emits node:updated event', () => {
 
 // ─── no-hardcoded-colors lint checks indexed bindings ──────────────────────
 
-/** Variables whose only color matches the tests' 50% gray paint. */
-const GRAY_VARIABLES = {
-  counts: { COLOR: 1, FLOAT: 0, STRING: 0, BOOLEAN: 0 },
-  colorsByHex: new Map([['#808080', { id: 'v1', name: 'Gray' }]])
-}
-
 describe('no-hardcoded-colors lint checks indexed bindings', () => {
-  test('node with fills/0/color binding passes lint (no false positive)', () => {
-    const node = {
-      id: 'n1',
+  function hardcodedColors(boundVariables: Record<string, string>) {
+    const graph = new SceneGraph()
+    setupColorVars(graph, 'v1')
+    const gray = { r: 0.5, g: 0.5, b: 0.5, a: 1 }
+    graph.createNode('RECTANGLE', pageId(graph), {
       name: 'Rect',
-      type: 'RECTANGLE',
-      width: 100,
-      height: 100,
-      x: 0,
-      y: 0,
-      rotation: 0,
-      visible: true,
-      locked: false,
-      layoutMode: 'NONE',
-      layoutPositioning: 'AUTO' as const,
-      layoutGrow: 0,
-      layoutAlignSelf: 'AUTO',
-      primaryAxisSizing: 'FIXED',
-      counterAxisSizing: 'FIXED',
-      textAutoResize: 'NONE',
-      itemSpacing: 0,
-      paddingTop: 0,
-      paddingRight: 0,
-      paddingBottom: 0,
-      paddingLeft: 0,
-      cornerRadius: 0,
-      childIds: [],
-      text: '',
-      fontSize: 14,
-      fontWeight: 400,
-      letterSpacing: 0,
-      lineHeight: null,
-      textCase: 'ORIGINAL' as const,
-      tag: 'div',
-      styleRunCount: 0,
-      boundVariables: { 'fills/0/color': 'v1' },
-      fills: [
-        { type: 'SOLID', visible: true, opacity: 1, color: { r: 0.5, g: 0.5, b: 0.5, a: 1 } }
-      ],
-      strokes: [],
-      effects: []
-    }
+      fills: [{ type: 'SOLID', color: gray, visible: true, opacity: 1 }],
+      boundVariables
+    })
+    return createLinter({ preset: 'recommended', rules: ['no-hardcoded-colors'] }).lintGraph(graph)
+      .messages
+  }
 
-    const messages: Array<{ message: string }> = []
-    const context = {
-      variables: GRAY_VARIABLES,
-      report: (issue: { message: string }) => messages.push(issue),
-      getConfig: () => ({}),
-      getParent: () => null,
-      getChildren: () => []
-    }
-
-    noHardcodedColors.check(node, context)
-    // Should NOT report a violation — the color is bound to a variable
-    expect(messages.length).toBe(0)
+  test('a fill whose color is bound passes', () => {
+    expect(hardcodedColors({ 'fills/0/color': 'v1' })).toEqual([])
   })
 
-  test('node with top-level fills binding still reports violation (no false negative)', () => {
-    const node = {
-      id: 'n2',
-      name: 'Rect',
-      type: 'RECTANGLE',
-      width: 100,
-      height: 100,
-      x: 0,
-      y: 0,
-      rotation: 0,
-      visible: true,
-      locked: false,
-      layoutMode: 'NONE',
-      layoutPositioning: 'AUTO' as const,
-      layoutGrow: 0,
-      layoutAlignSelf: 'AUTO',
-      primaryAxisSizing: 'FIXED',
-      counterAxisSizing: 'FIXED',
-      textAutoResize: 'NONE',
-      itemSpacing: 0,
-      paddingTop: 0,
-      paddingRight: 0,
-      paddingBottom: 0,
-      paddingLeft: 0,
-      cornerRadius: 0,
-      childIds: [],
-      text: '',
-      fontSize: 14,
-      fontWeight: 400,
-      letterSpacing: 0,
-      lineHeight: null,
-      textCase: 'ORIGINAL' as const,
-      tag: 'div',
-      styleRunCount: 0,
-      boundVariables: { fills: 'v1' }, // top-level — renderer-ignored
-      fills: [
-        { type: 'SOLID', visible: true, opacity: 1, color: { r: 0.5, g: 0.5, b: 0.5, a: 1 } }
-      ],
-      strokes: [],
-      effects: []
-    }
-
-    const messages: Array<{ message: string }> = []
-    const context = {
-      variables: GRAY_VARIABLES,
-      report: (issue: { message: string }) => messages.push(issue),
-      getConfig: () => ({}),
-      getParent: () => null,
-      getChildren: () => []
-    }
-
-    noHardcodedColors.check(node, context)
-    // SHOULD report a violation — top-level 'fills' binding is renderer-ignored
-    expect(messages.length).toBeGreaterThanOrEqual(1)
+  test('a binding of all fills, which nothing draws from, does not count', () => {
+    expect(hardcodedColors({ fills: 'v1' })).toHaveLength(1)
   })
 })
 

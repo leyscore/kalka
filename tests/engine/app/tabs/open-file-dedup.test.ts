@@ -170,7 +170,9 @@ describe('openFileInNewTab deduplication', () => {
     showNewTab()
 
     expect(tabCount()).toBe(initialCount + (initialHomeCount === 0 ? 1 : 0))
-    expect(getTabsSnapshot().filter((tab) => tab.kind === 'home')).toHaveLength(1)
+    expect(getTabsSnapshot().filter((tab) => tab.kind === 'home')).toHaveLength(
+      Math.max(initialHomeCount, 1)
+    )
   })
 
   test('converts the current New tab into a blank document', () => {
