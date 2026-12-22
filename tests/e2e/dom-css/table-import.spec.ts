@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { drawFromLayers } from '#tests/helpers/written-html'
 
 const TABLE = `<table style="border-collapse:collapse">
   <tr><th style="border:1px solid #ccc;padding:8px">Amount</th><th style="border:1px solid #ccc;padding:8px">Status</th></tr>
@@ -27,6 +28,7 @@ function cellBoxes(page: Page) {
 test('a longer cell of an imported table widens its column instead of running over the next', async ({
   page
 }) => {
+  await drawFromLayers(page)
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()

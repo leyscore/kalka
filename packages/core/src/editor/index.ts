@@ -139,3 +139,11 @@ export type {
   TextCaretControl,
   Tool
 } from './types'
+export type { SelectedField } from './page-elements/actions'
+export { TYPED_INPUTS } from './page-elements/fields'
+export type { PageField, PageFieldEdit, PageFieldOption } from './page-elements/fields'
+export { canMoveColumn } from './page-elements/table/columns'
+export { columnCells } from './page-elements/table/grid'
+export { canMoveRow } from './page-elements/table/rows'
+export type { PageTableEdit } from './page-elements/table/edit'
+export type { SelectedTable } from './page-elements/table/place'
