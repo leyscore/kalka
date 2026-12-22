@@ -39,7 +39,6 @@ tests/engine/app/diagnostics/recorder.test.ts
 tests/engine/app/diagnostics/settings.test.ts
 tests/engine/app/diagnostics/subscriptions.test.ts
 tests/engine/app/diagnostics/transport.test.ts
-tests/engine/app/document/io/changes.test.ts
 tests/engine/app/editor/fonts/browser-fetch.test.ts
 tests/engine/app/editor/panes.test.ts
 tests/engine/app/editor/preparation/controller.test.ts

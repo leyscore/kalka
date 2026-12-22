@@ -10,6 +10,8 @@
 
 ### Fixed
 
+- Save works on a document opened from a link in the browser: it downloads a copy, where it did nothing before, and recovery keeps your edits until then.
+- Cancelling the browser's Save dialog no longer opens a second box that asks for a name.
 - A large document in S3 storage opens over a slow connection: its download is no longer cut off after 20 seconds.
 - Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
 - A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".

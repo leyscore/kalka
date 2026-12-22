@@ -5,7 +5,7 @@ import { ref } from 'vue'
 import { createAutosave } from '@/app/document/autosave'
 
 /** A document whose place holds the revision last saved. */
-function documentWith(write: (revision: number) => Promise<void> = async () => undefined) {
+function documentWith(write: (revision: number) => Promise<unknown> = async () => undefined) {
   const revision = ref(0)
   const written = { revision: 0 }
   const failures: unknown[] = []
@@ -66,7 +66,7 @@ describe('autosave', () => {
   })
 
   test('saves the state reached meanwhile when a save fails halfway', async () => {
-    const { promise, reject } = Promise.withResolvers<void>()
+    const { promise, reject } = Promise.withResolvers<undefined>()
     const tried: number[] = []
     const { revision, written, autosave } = documentWith((at) => {
       tried.push(at)

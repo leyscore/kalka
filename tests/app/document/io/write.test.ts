@@ -72,7 +72,7 @@ describe('writing a document to its place', () => {
       kind: 'file',
       name: 'poster.fig',
       createWritable: async () => ({
-        write: async (bytes: Uint8Array) => void steps.push(`write ${bytes.join()}`),
+        write: async (bytes: Uint8Array) => void steps.push(`write ${bytes.join(' ')}`),
         close: async () => void steps.push('close')
       })
     })

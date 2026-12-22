@@ -3,7 +3,7 @@
  * files are downloaded. Nothing else in the app looks for the API itself.
  */
 function saveDialog() {
-  return typeof window === 'undefined' ? undefined : window.showSaveFilePicker?.bind(window)
+  return 'window' in globalThis ? window.showSaveFilePicker?.bind(window) : undefined
 }
 
 /** Whether the browser can save a file where the person chooses. */
