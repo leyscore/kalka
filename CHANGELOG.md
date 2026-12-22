@@ -99,6 +99,7 @@
 - On a page with a tablet or phone version, a layer added to a component comes once in its instances, instead of twice with a `.fig` file that no longer saves, and instances keep following a component whose slot changes. Grouping layers, wrapping them in auto layout, or moving one from a version to another no longer doubles them, and undo and redo bring every version back as it was.
 - What an agent changes on a layer inside an instance stays when the component changes and in a `.fig` file. Agents can no longer ungroup or move out the layers an instance has from its component, which stopped the file from saving, or ungroup a text, which deleted it.
 - A duplicated button from inside an instance follows its own component, and an instance can no longer go into another one of the same component once that component is deleted, which stopped the `.fig` file from saving.
+- Edit a component while a `.fig` file is still loading its other pages: those pages open and the document saves, even when a layer their instances changed was deleted or moved. Before, such a page stayed closed and saving failed. A small edit no longer shifts layers on the pages loaded after it.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Moving, duplicating or adding thousands of layers on one page is many times faster: each one had the editor look through the whole page for tablet and phone versions.
 - Publishing a library from a second document no longer starts with the ID of the first.
