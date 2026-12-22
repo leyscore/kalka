@@ -32,7 +32,11 @@ function isBuiltIn(server: McpServer): server is Extract<McpServer, { type: 'htt
  */
 const CODEX_WEB_SEARCH = { off: 'disabled', ask: 'cached', on: 'live' } as const
 
-/** Codex without its skills list and the agents it starts. */
+/**
+ * Codex without its skills list and, on the models that let these flags decide, the agents it
+ * starts. `agents.enabled` would settle it for every model, but Codex before 0.145 reads it as a
+ * role and refuses to start.
+ */
 const CODEX_WITHOUT_EXTRAS = {
   skills: { include_instructions: false },
   features: { multi_agent: false, multi_agent_v2: false }
