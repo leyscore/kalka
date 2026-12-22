@@ -1,12 +1,8 @@
 import {
-  COMPONENT_LABEL_FONT_SIZE,
-  COMPONENT_LABEL_GAP,
-  COMPONENT_LABEL_ICON_GAP,
-  COMPONENT_LABEL_ICON_SIZE,
+  COMPONENT_LABEL,
   LABEL_FONT_SIZE,
   LABEL_OFFSET_Y,
-  SECTION_TITLE_GAP,
-  SECTION_TITLE_HEIGHT
+  SECTION_TITLE
 } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
@@ -30,11 +26,11 @@ export function labelAnchor(editor: Editor, node: SceneNode, kind: CanvasLabelKi
   let shift: Vector = { x: 0, y: 0 }
   if (kind === 'component-label')
     // A component's name starts after its diamond.
-    shift = { x: COMPONENT_LABEL_ICON_SIZE + COMPONENT_LABEL_ICON_GAP, y: 0 }
+    shift = { x: COMPONENT_LABEL.icon.size + COMPONENT_LABEL.icon.gap, y: 0 }
   else if (kind === 'section-title' && node.parentId) {
     // A section inside another draws its title inside its top-left corner instead of above it.
     const outer = editor.graph.closest(node.parentId, ({ type }) => type === 'SECTION')
-    if (outer) shift = { x: SECTION_TITLE_GAP, y: SECTION_TITLE_GAP * 2 + SECTION_TITLE_HEIGHT }
+    if (outer) shift = { x: SECTION_TITLE.gap, y: SECTION_TITLE.gap * 2 + SECTION_TITLE.height }
   }
   return { x: onPixel(x, panX, shift.x), y: onPixel(y, panY, shift.y) }
 }
@@ -48,7 +44,7 @@ export function labelFieldOffset(kind: CanvasLabelKind): number {
   if (kind === 'section-title') return SECTION_FIELD_GAP
   const [size, gap] =
     kind === 'component-label'
-      ? [COMPONENT_LABEL_FONT_SIZE, COMPONENT_LABEL_GAP]
+      ? [COMPONENT_LABEL.fontSize, COMPONENT_LABEL.gap]
       : [LABEL_FONT_SIZE, LABEL_OFFSET_Y]
   return gap + size - (NAME_FIELD_HEIGHT + size * INTER_LINE_BOX) / 2
 }

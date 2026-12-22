@@ -1,7 +1,6 @@
-import type { Canvas } from 'canvaskit-wasm'
-
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import type { Drawing } from './drawing'
 import type { SkiaRenderer } from './renderer'
 
 /** Neighbouring masks and the layers above them, up to the next mask, which they show parts of. */
@@ -41,32 +40,29 @@ function runBounds(r: SkiaRenderer, { masks, layers }: MaskedRun): Float32Array 
  * to what the masks under them cover, or to how bright a luminance mask is.
  */
 export function drawMasked(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  graph: SceneGraph,
+  { r, canvas, graph }: Drawing,
   ids: readonly string[],
-  drawLayer: (node: SceneNode) => void,
-  drawMask: (node: SceneNode) => void
+  draw: Record<'layer' | 'mask', (node: SceneNode) => void>
 ): void {
   const { ck, brushes } = r
   for (const run of maskedRuns(graph, ids)) {
     if (run.masks.length === 0) {
-      run.layers.forEach(drawLayer)
+      run.layers.forEach(draw.layer)
       continue
     }
     if (run.layers.length === 0) continue
     const bounds = runBounds(r, run)
     canvas.saveLayer(brushes.layerWith(), bounds)
-    run.layers.forEach(drawLayer)
+    run.layers.forEach(draw.layer)
     canvas.saveLayer(brushes.layerWith({ blend: ck.BlendMode.DstIn }), bounds)
     for (const mask of run.masks) {
       if (mask.maskType !== 'LUMINANCE') {
-        drawMask(mask)
+        draw.mask(mask)
         continue
       }
       const brightness = ck.ColorFilter.MakeLuma()
       canvas.saveLayer(brushes.layerWith({ tint: brightness }), bounds)
-      drawMask(mask)
+      draw.mask(mask)
       canvas.restore()
       brightness.delete()
     }

@@ -23,39 +23,21 @@ describe('how faithfully a page is drawn', () => {
   test('is right with every face loaded', () => {
     const { manager, layer, status } = pageWith({ fontFamily: 'Inter', fontWeight: 400 })
     load(manager, 'Inter')
-    expect(status()).toEqual({
-      faithful: true,
-      issues: [],
-      faces: [
-        {
-          family: 'Inter',
-          style: 'Regular',
-          status: 'available',
-          source: 'bundled',
-          substituteFamily: null,
-          reason: null,
-          ...layer
-        }
-      ]
-    })
+    const { faces, ...page } = status()
+    expect(page).toEqual({ faithful: true, issues: [] })
+    const face = { family: 'Inter', style: 'Regular', substituteFamily: null, reason: null }
+    expect(faces).toEqual([{ ...face, ...layer, status: 'available', source: 'bundled' }])
   })
 
   test('names the font that stands in for a missing one', () => {
     const { manager, layer, status } = pageWith({ fontFamily: 'Missing Sans', fontWeight: 400 })
     load(manager, 'Inter')
-    expect(status()).toMatchObject({
-      faithful: false,
-      issues: [
-        {
-          family: 'Missing Sans',
-          status: 'substituted',
-          source: null,
-          substituteFamily: 'Inter',
-          reason: null,
-          ...layer
-        }
-      ]
-    })
+    const { faithful, issues } = status()
+    expect(faithful).toBe(false)
+    const missing = { family: 'Missing Sans', source: null, reason: null }
+    expect(issues).toMatchObject([
+      { ...missing, ...layer, status: 'substituted', substituteFamily: 'Inter' }
+    ])
   })
 
   test('tells a style made from another one from a font nothing stands in for', () => {

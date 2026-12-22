@@ -13,7 +13,7 @@ test('reads each installed CJK fallback face once however many texts need it', a
   })
 
   for (const characters of ['比較', '機能', 'よくある質問']) {
-    const families = await fonts.ensureFallbackPack(['cjk-jp'], characters)
+    const families = await fonts.ensureFallbackPack(['cjk-jp'], { characters })
     expect(families['cjk-jp']).toContain('Hiragino Sans')
   }
 
@@ -33,7 +33,7 @@ test('texts asking for a CJK fallback at once share one read of each face', asyn
 
   await Promise.all(
     ['比較', '機能', 'よくある質問'].map((characters) =>
-      fonts.ensureFallbackPack(['cjk-jp'], characters)
+      fonts.ensureFallbackPack(['cjk-jp'], { characters })
     )
   )
 

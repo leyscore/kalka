@@ -1,3 +1,5 @@
+import { stacked } from '#core-tests/helpers/sketch'
+
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import { computeLayout } from '#core/layout'
@@ -14,9 +16,7 @@ export function placeOf({ x, y, width, height }: SceneNode): number[] {
 export function layOut([width, height, set]: Box, boxes: Box[]) {
   const graph = new SceneGraph()
   const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'FIXED',
-    counterAxisSizing: 'FIXED',
+    ...stacked('HORIZONTAL', 'FIXED', 'FIXED'),
     width,
     height,
     ...set

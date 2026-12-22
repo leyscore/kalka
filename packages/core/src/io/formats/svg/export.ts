@@ -28,7 +28,6 @@ function rootElement(
 /** An SVG file of the given layers, cropped to them; null when they draw nothing. */
 export function renderNodesToSVG(
   graph: SceneGraph,
-  _pageId: string,
   nodeIds: string[],
   { xmlDeclaration = true, colorSpace = 'srgb' }: SVGExportOptions = {}
 ): string | null {

@@ -17,8 +17,12 @@ const { nodeChanges, blobs } = readFixture(
 test('a prepared paste places, takes back and places again what Figma copied', () => {
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
-  const bytes = blobs.map((blob) => Uint8Array.fromBase64(blob))
-  const paste = prepareClipboardImport(nodeChanges, graph, page, bytes, 20, 30)
+  const copied = {
+    nodes: nodeChanges,
+    blobs: blobs.map((blob) => Uint8Array.fromBase64(blob))
+  }
+  const offset = { x: 20, y: 30 }
+  const paste = prepareClipboardImport(copied, { graph, parentId: page, offset })
   const { nodeIds, rootIds } = paste.plan
   const card = nodeIds.get(paste.sourceIds.get(CARD) ?? '') ?? ''
 

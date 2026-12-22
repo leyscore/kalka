@@ -1,13 +1,11 @@
-import type { Fill } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import type { VisualBounds } from '@kalka/scene-graph/geometry'
 import Matrix from '@kalka/scene-graph/matrix'
 
-import { TRANSPARENT } from '#core/constants'
 import { getNodeEditCapability } from '#core/editor/capabilities'
 import { captureDocumentChange, pushDocumentChange } from '#core/editor/history/document-change'
+import { coveringFill, storeImage } from '#core/editor/images'
 import type { EditorContext } from '#core/editor/types'
-import { computeImageHash } from '#core/figma-api'
 
 import { editLayersIn, replaceableSiblings, selectedLayers } from './selection'
 
@@ -40,23 +38,12 @@ export function replaceSelectionWithImage(
     const origin = inverse
       ? Matrix.mapPoint(inverse, { x: bounds.minX, y: bounds.minY })
       : { x: bounds.minX, y: bounds.minY }
-    const hash = computeImageHash(bytes)
-    ctx.graph.images.set(hash, bytes)
-    const fill: Fill = {
-      type: 'IMAGE',
-      imageHash: hash,
-      imageScaleMode: 'FILL',
-      color: TRANSPARENT,
-      opacity: 1,
-      visible: true
-    }
     const image = ctx.graph.createNode('RECTANGLE', parentId, {
       name: 'Image',
-      x: origin.x,
-      y: origin.y,
+      ...origin,
       width,
       height,
-      fills: [fill]
+      fills: [coveringFill({ imageHash: storeImage(ctx.graph, bytes) })]
     })
     ctx.graph.insertChildAt(image.id, parentId, Math.max(0, index))
     for (const node of siblings) ctx.graph.deleteNode(node.id)

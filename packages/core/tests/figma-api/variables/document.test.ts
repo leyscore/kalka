@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { stacked } from '#core-tests/helpers/sketch'
+
 import { Script } from '../helpers/script'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
@@ -79,9 +81,7 @@ describe('the bindings of a layer', () => {
     const space = figma.createVariable('First', 'FLOAT', made.id, 10)
     const set = (value: number) => figma.setVariableValue(space.id, made.defaultModeId, value)
     const instance = graph.createNode('INSTANCE', figma.currentPageId, {
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'HUG',
+      ...stacked('HORIZONTAL'),
       paddingLeft: 2.5,
       boundVariables: { paddingLeft: space.id },
       variableBindingScales: { paddingLeft: 0.25 }

@@ -62,7 +62,7 @@ type DrawnState = Partial<
   >
 >
 
-type PenState = Omit<NonNullable<EditorState['penState']>, 'vertices' | 'oppositeDragTangent'>
+type PenState = Omit<NonNullable<EditorState['penState']>, 'vertices'>
 type InsertIndicator = NonNullable<EditorState['layoutInsertIndicator']>
 
 /** The vector being edited point by point: its network and what is selected or hovered in it. */
@@ -87,7 +87,6 @@ export interface RenderOverlays extends DrawnState {
   penState?:
     | (PenState & {
         vertices: Vector[]
-        oppositeDragTangent?: PenState['dragTangent']
         cursorX?: number
         cursorY?: number
       })

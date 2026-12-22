@@ -25,7 +25,7 @@ test('a page is framed on its first visit, then kept as the person left it', asy
   const [home, second] = pages
   fitDemoPagesOnFirstVisit(editor, [second])
   await editor.switchPage(second)
-  expect(areas()).toEqual([[500, 300, 820, 500]])
+  expect(areas()).toEqual([[{ x: 500, y: 300, width: 320, height: 200 }]])
   editor.pan(-30, 45)
   const left = view()
   await editor.switchPage(home)
@@ -64,5 +64,5 @@ test.each([
   const layer = { x: 40, y: 60, width: 1440, height }
   editor.graph.createNode('FRAME', editor.state.currentPageId, layer)
   fitDemoFirstScreen(editor)
-  expect(areas()).toEqual([[40, 60, 1480, 60 + seen]])
+  expect(areas()).toEqual([[{ ...layer, height: seen }]])
 })

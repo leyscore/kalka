@@ -94,7 +94,7 @@ export function createVectorPathActions(ctx: EditorContext) {
       for (const node of nodes) {
         const parent = node.parentId ? ctx.graph.getNode(node.parentId) : undefined
         if (!parent) continue
-        const props = offsetNodeToVectorProps(renderer, ctx.graph, node, options)
+        const props = offsetNodeToVectorProps({ r: renderer, graph: ctx.graph }, node, options)
         if (!props) continue
         const vector = ctx.graph.createNode('VECTOR', parent.id, props)
         ctx.graph.insertChildAt(vector.id, parent.id, parent.childIds.indexOf(node.id) + 1)

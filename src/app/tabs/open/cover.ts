@@ -20,7 +20,8 @@ async function drawFigCover(path: string, store: EditorStore): Promise<void> {
     console.warn('[Recent files] No cover: the renderer is unavailable')
     return
   }
-  const png = renderThumbnail(renderer.ck, renderer, store.graph, coverId, COVER_SIZE, COVER_SIZE)
+  const cover = { graph: store.graph, pageId: coverId }
+  const png = renderThumbnail(renderer, cover, { width: COVER_SIZE, height: COVER_SIZE })
   if (png) await cacheRecentFileThumbnail(path, png)
   else console.warn('[Recent files] No cover: the Cover page is empty')
 }

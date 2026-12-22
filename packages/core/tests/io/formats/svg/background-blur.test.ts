@@ -1,16 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { renderNodesToSVG } from '@kalka/core'
 import { SceneGraph, type Effect } from '@kalka/scene-graph'
 
-const WHITE = {
-  type: 'SOLID' as const,
-  color: { r: 1, g: 1, b: 1, a: 0.5 },
-  opacity: 1,
-  visible: true
-}
+const WHITE = paintOf({ r: 1, g: 1, b: 1, a: 0.5 })
 
 function blurEffect(type: Effect['type'], radius: number): Effect {
   return {
@@ -33,7 +29,7 @@ function exported(effects: Effect[]): string {
     fills: [WHITE],
     effects
   })
-  return expectDefined(renderNodesToSVG(graph, page, [card.id]), 'SVG output')
+  return expectDefined(renderNodesToSVG(graph, [card.id]), 'SVG output')
 }
 
 describe('SVG export of a background blur', () => {

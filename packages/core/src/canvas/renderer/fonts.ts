@@ -1,11 +1,7 @@
 import { clearTextPicture, type SceneNode } from '@kalka/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas/renderer'
-import {
-  DEFAULT_FONT_FAMILY,
-  SECTION_TITLE_FONT_FAMILY,
-  SECTION_TITLE_FONT_URL
-} from '#core/constants'
+import { DEFAULT_FONT_FAMILY, SECTION_TITLE } from '#core/constants'
 import { fontManager } from '#core/text/fonts'
 
 /** Follows the layers whose text waits for fonts, and the pictures that stand in for it. */
@@ -65,14 +61,14 @@ export async function loadRendererFonts(r: SkiaRenderer, onArrived?: () => void)
   r.syncFontGeneration()
 
   const [title] = await Promise.all([
-    fontManager.fetchBundledFont(SECTION_TITLE_FONT_URL).catch(() => null),
+    fontManager.fetchBundledFont(SECTION_TITLE.font.url).catch(() => null),
     fontManager.loadFont(DEFAULT_FONT_FAMILY, 'Regular')
   ])
   if (r.isDestroyed()) return
   if (title) {
-    r.fontProvider.registerFont(title, SECTION_TITLE_FONT_FAMILY)
+    r.fontProvider.registerFont(title, SECTION_TITLE.font.family)
     // The page's own field renames section titles in the same face.
-    fontManager.registerFontInBrowser(SECTION_TITLE_FONT_FAMILY, 'SemiBold', title)
+    fontManager.registerFontInBrowser(SECTION_TITLE.font.family, 'SemiBold', title)
   }
   r.fontsLoaded = true
   r.syncFontGeneration()

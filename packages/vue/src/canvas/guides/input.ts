@@ -48,10 +48,10 @@ export function createGuideInput(options: GuideInputOptions) {
   }
 
   function guideAt(sx: number, sy: number) {
-    const { panX, panY, zoom, currentPageId } = editor.state
+    const { panX, panY, zoom, currentPageId: pageId } = editor.state
     const { clientWidth: width = 0, clientHeight: height = 0 } = canvasRef.value ?? {}
-    const viewport = { panX, panY, zoom, width, height }
-    return hitTestGuides(editor.graph, currentPageId, viewport, sx, sy)
+    const view = { pageId, panX, panY, zoom, width, height }
+    return hitTestGuides(editor.graph, view, { x: sx, y: sy })
   }
 
   /** The frame or component under a point, which a guide dropped there belongs to, or the page. */
@@ -125,17 +125,11 @@ export function createGuideInput(options: GuideInputOptions) {
     drag.ownerId = redlines?.frameId ?? ownerAt(cx, cy)
     drag.position = positionIn(drag.ownerId, axis, cx, cy)
     const { ownerId, position, source, duplicate } = drag
-    editor.setGuidePreview({
-      ownerId,
-      axis,
-      position,
-      source: duplicate ? undefined : (source ?? undefined)
-    })
+    const placed = { ownerId, axis, position }
+    editor.setGuidePreview({ ...placed, source: duplicate ? undefined : (source ?? undefined) })
     const { graph, state } = editor
     editor.setGuideRedline(
-      redlines
-        ? computeGuideRedline(graph, state.currentPageId, ownerId, axis, position, redlines.deep)
-        : null
+      redlines ? computeGuideRedline(graph, state.currentPageId, placed, redlines.deep) : null
     )
   }
 
@@ -151,7 +145,7 @@ export function createGuideInput(options: GuideInputOptions) {
   function relocate({ ownerId, position }: DragGuide, source: NonNullable<DragGuide['source']>) {
     const { guideId } = source
     if (ownerId === source.ownerId) editor.moveGuide(ownerId, guideId, position)
-    else editor.transferGuide(source.ownerId, ownerId, guideId, position)
+    else editor.transferGuide(guideId, { from: source.ownerId, to: ownerId }, position)
     editor.setSelectedGuide({ ownerId, guideId })
   }
 

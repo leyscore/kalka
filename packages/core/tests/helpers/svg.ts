@@ -15,7 +15,7 @@ export class SVGPage {
   /** The file the layers make, or null when they draw nothing. */
   export(layers: readonly SceneNode[], options?: SVGExportOptions): string | null {
     const ids = layers.map(({ id }) => id)
-    return renderNodesToSVG(this.graph, this.id, ids, options)
+    return renderNodesToSVG(this.graph, ids, options)
   }
 
   /** The file's lines without indentation: the opening `<svg>`, what it draws, and its end. */

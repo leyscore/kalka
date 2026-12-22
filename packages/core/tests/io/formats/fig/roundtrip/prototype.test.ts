@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { exportFigFile, initCodec, parseFigFile, SceneGraph, type NodeChange } from '@kalka/core'
+import { fileRecord, pageRecords } from '#core-tests/helpers/fig/records'
+
+import { exportFigFile, initCodec, parseFigFile, SceneGraph } from '@kalka/core'
 import { materializeDocument, parseFigBuffer } from '@kalka/fig'
 import {
   createNodeAction,
@@ -8,18 +10,6 @@ import {
   type GUID,
   type SceneNode
 } from '@kalka/scene-graph'
-
-const IDENTITY = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-
-function record(overrides: Partial<NodeChange>): NodeChange {
-  return {
-    visible: true,
-    opacity: 1,
-    phase: 'CREATED',
-    transform: IDENTITY,
-    ...overrides
-  } as NodeChange
-}
 
 function byName(graph: SceneGraph, name: string): SceneNode {
   const node = [...graph.getAllNodes()].find((candidate) => candidate.name === name)
@@ -34,15 +24,10 @@ describe('.fig prototype round trip', () => {
 
   test('reads Figma interactions, scrolling, overlays and flows', () => {
     const { graph } = materializeDocument([
-      record({ guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Document' }),
-      record({
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page 1',
+      ...pageRecords({
         prototypeDevice: { type: 'PRESET', size: { x: 393, y: 852 }, presetIdentifier: 'IPHONE_16' }
       }),
-      record({
+      fileRecord({
         guid: { sessionID: 1, localID: 2 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
         type: 'FRAME',
@@ -74,7 +59,7 @@ describe('.fig prototype round trip', () => {
           }
         ]
       }),
-      record({
+      fileRecord({
         guid: { sessionID: 1, localID: 3 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '"' },
         type: 'FRAME',
@@ -178,14 +163,8 @@ describe('.fig prototype round trip', () => {
 
   test('keeps interactions Kalka does not play while the layer keeps its own', async () => {
     const records = [
-      record({ guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Document' }),
-      record({
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page 1'
-      }),
-      record({
+      ...pageRecords(),
+      fileRecord({
         guid: { sessionID: 1, localID: 2 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
         type: 'FRAME',
@@ -214,22 +193,15 @@ describe('.fig prototype round trip', () => {
 
   test("opens a page's legacy start frame as its one flow", () => {
     const page = (start: number, flow: boolean) => [
-      record({ guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Document' }),
-      record({
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page 1',
-        prototypeStartNodeID: { sessionID: 1, localID: start }
-      }),
-      record({
+      ...pageRecords({ prototypeStartNodeID: { sessionID: 1, localID: start } }),
+      fileRecord({
         guid: { sessionID: 1, localID: 2 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
         type: 'FRAME',
         name: 'Home',
         size: { x: 390, y: 844 }
       }),
-      record({
+      fileRecord({
         guid: { sessionID: 1, localID: 3 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '"' },
         type: 'FRAME',
@@ -526,15 +498,9 @@ describe('.fig prototype round trip', () => {
       actions: [{ connectionType: 'OBJECT_ANIMATION' }]
     }
     const { graph } = materializeDocument([
-      record({ guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Document' }),
-      record({
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page 1'
-      }),
+      ...pageRecords(),
       ...['A', 'B'].map((name, index) =>
-        record({
+        fileRecord({
           guid: { sessionID: 1, localID: 2 + index },
           parentIndex: { guid: { sessionID: 0, localID: 1 }, position: index ? '"' : '!' },
           type: 'FRAME',

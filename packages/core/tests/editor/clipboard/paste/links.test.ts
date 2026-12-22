@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
@@ -22,7 +23,7 @@ function documentWithStyles() {
     })
   styled('Red', {
     sharedStyleType: 'FILL',
-    fills: [{ type: 'SOLID', color: red, opacity: 1, visible: true }]
+    fills: [paintOf(red)]
   })
   styled('Glow', { sharedStyleType: 'EFFECT' })
   const card = graph.createNode('FRAME', page, { name: 'Card' })

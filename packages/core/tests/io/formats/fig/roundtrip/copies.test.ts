@@ -1,5 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { FigmaAPI } from '@kalka/core'
 import { initCodec } from '@kalka/core/kiwi'
 import { getInstanceOverride, SceneGraph } from '@kalka/scene-graph'
@@ -10,12 +12,7 @@ import { named, reopen } from './reopen'
 
 beforeAll(initCodec)
 
-const paint = (r: number, g: number, b: number) => ({
-  type: 'SOLID' as const,
-  color: { r, g, b, a: 1 },
-  opacity: 1,
-  visible: true
-})
+const paint = (r: number, g: number, b: number) => paintOf({ r, g, b, a: 1 })
 const [BLACK, BLUE, RED] = [paint(0, 0, 0), paint(0, 0, 1), paint(1, 0, 0)]
 
 /** A component with a label, and the API a script would edit its copies with. */

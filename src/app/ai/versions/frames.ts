@@ -151,5 +151,7 @@ export function framesBounds(
 /** Brings the artboards of a set into view. */
 export function showFrames(store: EditorStore, ids: readonly string[]): void {
   const box = framesBounds(store.graph, ids)
-  if (box) store.zoomToBounds(box.x, box.y, box.right, box.bottom, 1, { animate: true })
+  if (!box) return
+  const { x, y, right, bottom } = box
+  store.zoomToBounds({ x, y, width: right - x, height: bottom - y }, 1, { animate: true })
 }

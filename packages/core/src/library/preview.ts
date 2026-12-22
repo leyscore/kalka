@@ -16,8 +16,8 @@ import { libraryAssetKeyForComponent } from './update'
 /** An instance as it is and as an update would make it, side by side in a graph of their own. */
 export type LibraryUpdatePreview = {
   graph: SceneGraph
-  currentNodeId: string
-  updatedNodeId: string
+  /** The ids of the two instances. */
+  shown: Record<'current' | 'updated', string>
   /** The update has no such variant, so it shows the set's first one. */
   fallback: boolean
 }
@@ -29,9 +29,9 @@ function copyDefinitions(
   definitions: readonly SceneNode[],
   component: SceneNode
 ): string | undefined {
-  const page = preview.getPages()[0]
+  const page = { graph: preview, id: preview.getPages()[0].id }
   const copied: CopiedIds = new Map()
-  for (const { id } of definitions) copyLibraryTree(source, preview, id, page.id, copied)
+  for (const { id } of definitions) copyLibraryTree({ graph: source, id }, page, copied)
   relinkCopies(source, preview, copied)
   const copyId = copied.get(component.id)
   if (copyId === undefined) return undefined
@@ -86,9 +86,11 @@ export function createLibraryUpdatePreview(
   const updatedId = copyDefinitions(latest.graph, graph, library, updated)
   if (!updatedId) throw new Error('Updated preview definition could not be copied')
 
-  const currentNodeId = showInstance(graph, currentId, instance)
-  const updatedNodeId = showInstance(graph, updatedId, instance)
-  for (const id of [currentNodeId, updatedNodeId]) reapplyInstanceComponentProperties({ graph }, id)
+  const shown = {
+    current: showInstance(graph, currentId, instance),
+    updated: showInstance(graph, updatedId, instance)
+  }
+  for (const id of Object.values(shown)) reapplyInstanceComponentProperties({ graph }, id)
   for (const id of [currentId, updatedId]) graph.updateNode(id, { internalOnly: true })
-  return { graph, currentNodeId, updatedNodeId, fallback: !match }
+  return { graph, shown, fallback: !match }
 }

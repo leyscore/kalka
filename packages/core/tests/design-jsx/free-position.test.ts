@@ -52,7 +52,7 @@ describe('a design drawn with no position in the call', () => {
     const jsx = '<Frame name="New" w={300} h={200} />'
     const { tree } = createStreamingJSXParser().append(jsx)
     if (!tree) throw new Error('The JSX draws nothing')
-    const preview = await stageJSXPreview(graph, tree, {}, page)
+    const preview = await stageJSXPreview({ graph, pageId: page }, { tree, input: {} })
     const [shown] = preview?.renderedIds ?? []
     expect(preview?.graph.getNode(shown)).toMatchObject({ x: 200, y: 0 })
     await draw('render', { jsx })
