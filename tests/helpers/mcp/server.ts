@@ -1,5 +1,7 @@
+import { once } from 'node:events'
 import { type RequestOptions, request as httpRequest } from 'node:http'
 import { join } from 'node:path'
+import { text } from 'node:stream/consumers'
 
 import * as v from 'valibot'
 import { WebSocket } from 'ws'
@@ -15,68 +17,103 @@ import type { ToolDescriptor } from '@kalka/mcp/tools'
 import { tokensFingerprint } from '@kalka/scene-graph'
 import { randomHex } from '@kalka/scene-graph/random'
 
-import { MCP_TEST_RUNTIME_DIR } from '#tests/helpers/mcp/discovery-isolation'
+import { MCP_TEST_RUNTIME_DIR } from './discovery-isolation'
 
-let socketCounter = 0
+type Schema<T> = v.GenericSchema<unknown, T>
+
+const parseJSON = <T>(json: string, schema: Schema<T>): T =>
+  v.parse(v.pipe(v.string(), v.parseJson(), schema), json)
+
+let sockets = 0
 
 /**
- * A fresh Unix socket path for one test server, inside this process's
- * temporary MCP runtime directory, or null on Windows where the server
- * listens on TCP only. Never the real profile's `mcp.sock`, which a running
- * Kalka app holds.
+ * A socket for one server of a test, never the one a running Kalka holds; null on Windows, where
+ * the server listens on a port only.
  */
 export function testSocketPath(): string | null {
   if (process.platform === 'win32') return null
-  return join(MCP_TEST_RUNTIME_DIR, `s${++socketCounter}.sock`)
+  sockets += 1
+  return join(MCP_TEST_RUNTIME_DIR, `s${sockets}.sock`)
 }
 
-const ToolDescriptorShape = v.looseObject({ name: v.string(), enabled: v.boolean() })
+// The server's health
 
-export const HealthResponseSchema = v.object({
+const isTool = v.looseObject({ name: v.string(), enabled: v.boolean() })
+
+const Health = v.object({
   status: v.string(),
   version: v.string(),
   authRequired: v.boolean(),
-  tools: v.optional(v.array(v.custom<ToolDescriptor>((value) => v.is(ToolDescriptorShape, value)))),
-  discoveryPath: v.optional(v.string())
+  discoveryPath: v.optional(v.string()),
+  tools: v.optional(v.array(v.custom<ToolDescriptor>((tool) => v.is(isTool, tool))))
 })
 
-export type HealthResponse = v.InferOutput<typeof HealthResponseSchema>
+export type HealthResponse = v.InferOutput<typeof Health>
 
-/** Read a JSON response body or file, checked against `schema`. */
-export async function readJSON<T>(
-  source: { text(): Promise<string> },
-  schema: v.GenericSchema<unknown, T>
-): Promise<T> {
-  return v.parse(v.pipe(v.string(), v.parseJson(), schema), await source.text())
+export const readHealth = async (response: Response): Promise<HealthResponse> =>
+  parseJSON(await response.text(), Health)
+
+/** Waits until the server knows that an app is connected, which it tells in its health. */
+export async function waitForBrowserRegistration(port: number, timeoutMs = 5000): Promise<void> {
+  const deadline = performance.now() + timeoutMs
+  let latest = 'no answer'
+  while (performance.now() < deadline) {
+    // It may not be listening yet.
+    const response = await fetch(`http://127.0.0.1:${port}/health`).catch(() => undefined)
+    if (response) latest = (await readHealth(response)).status
+    if (latest === 'ok') return
+    await Bun.sleep(100)
+  }
+  throw new Error(`No app was registered in ${timeoutMs} ms; the server's status: ${latest}`)
 }
 
-export function readHealth(response: Response): Promise<HealthResponse> {
-  return readJSON(response, HealthResponseSchema)
+// Requests
+
+/**
+ * Asks over Node's `http`, which unlike `fetch` takes a socket and any header. The body of the
+ * answer is read as JSON when it is.
+ */
+async function ask(options: RequestOptions, body?: string) {
+  const signal = AbortSignal.timeout(5000)
+  const request = httpRequest({ ...options, signal })
+  request.end(body)
+  const [response] = await once(request, 'response')
+  const received = await text(response)
+  const status: number = response.statusCode
+  const json = v.safeParse(v.pipe(v.string(), v.parseJson()), received)
+  return { status, data: json.success ? json.output : received }
 }
 
-export interface MockBrowserRequest {
-  command: string
-  args?: unknown
+export async function tcpRequest(
+  port: number,
+  method: string,
+  path: string,
+  body?: Record<string, unknown>,
+  headers: Record<string, string> = {}
+): ReturnType<typeof ask> {
+  if (port === 0) throw new Error('The server of this test has no port yet')
+  const to = { hostname: '127.0.0.1', port, method, path }
+  if (!body) return ask({ ...to, headers })
+  const typed = { 'Content-Type': 'application/json', ...headers }
+  return ask({ ...to, headers: typed }, JSON.stringify(body))
 }
 
-export interface MockBrowser {
-  ws: WebSocket
-  graph: SceneGraph
-  requests: MockBrowserRequest[]
-  /** Results to answer a tool's calls with instead of running it, such as an image the mock cannot render. */
-  toolResults: Map<string, unknown>
-  /** Results to answer other app commands with, such as a document with unsaved changes. */
-  commandResults: Map<string, unknown>
-  close: () => void
-}
+export const socketRequest = (
+  socketPath: string,
+  method: string,
+  path: string,
+  headers: Record<string, string> = {}
+): ReturnType<typeof ask> => ask({ socketPath, method, path, headers })
 
-/** A `register` broadcast: the browser bridge announcing its token. */
+// Messages of the WebSocket between the server and the app
+
+/** The server telling of the app's token. */
 export const RegisterMessage = v.object({
   type: v.string(),
   token: v.optional(v.nullable(v.string()))
 })
 
-/** A tool response relayed through the browser bridge. */
+/** What a tool gave, or why it failed. */
 export const ResponseMessage = v.object({
   type: v.string(),
   id: v.string(),
@@ -85,322 +122,170 @@ export const ResponseMessage = v.object({
   error: v.optional(v.string())
 })
 
-/** Read the next WebSocket JSON message with a timeout, checked against `schema`. */
-export function readWsJSON<T>(
-  ws: WebSocket,
-  schema: v.GenericSchema<unknown, T>,
+/** Connects, and with a token signs in as the stdio bridge does, which is not as the app does. */
+export async function openWs(url: string, authToken?: string | null): Promise<WebSocket> {
+  const socket = new WebSocket(url)
+  await once(socket, 'open')
+  if (authToken) socket.send(JSON.stringify({ type: 'auth', token: authToken }))
+  return socket
+}
+
+/** The next message, of any type. */
+export async function readWsJSON<T>(
+  socket: WebSocket,
+  schema: Schema<T>,
   timeoutMs = 1000
 ): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      clearTimeout(timer)
-      ws.off('message', onMessage)
-      ws.off('error', onError)
-    }
-    const onMessage = (raw: WebSocket.RawData) => {
-      cleanup()
-      try {
-        resolve(v.parse(v.pipe(v.string(), v.parseJson(), schema), raw.toString()))
-      } catch (error) {
-        reject(error)
-      }
-    }
-    const onError = (error: Error) => {
-      cleanup()
-      reject(error)
-    }
-    const timer = setTimeout(() => {
-      cleanup()
-      reject(new Error('Timed out waiting for WebSocket message'))
-    }, timeoutMs)
-    ws.on('message', onMessage)
-    ws.on('error', onError)
-  })
+  const [message] = await once(socket, 'message', { signal: AbortSignal.timeout(timeoutMs) })
+  return parseJSON(String(message), schema)
 }
 
-/** Open a WebSocket connection, optionally authenticating as a stdio bridge client. */
-export function openWs(url: string, authToken?: string | null): Promise<WebSocket> {
-  const ws = new WebSocket(url)
-  return new Promise((resolve, reject) => {
-    ws.once('open', () => {
-      if (authToken) {
-        // Authenticate as a stdio bridge client (not the browser app).
-        // The "auth" message type validates the token and adds the client
-        // to authenticatedClients without replacing the registered browser.
-        ws.send(JSON.stringify({ type: 'auth', token: authToken }))
-      }
-      resolve(ws)
-    })
-    ws.once('error', reject)
-  })
-}
-
-/** Read the next WebSocket JSON message, skipping any 'register' broadcasts. */
+/** The next message that is not the server telling of the app's token. */
 export async function readNextResponse<T>(
-  ws: WebSocket,
-  schema: v.GenericSchema<unknown, T>,
+  socket: WebSocket,
+  schema: Schema<T>,
   timeoutMs = 5000
 ): Promise<T> {
-  const start = Date.now()
-  for (let i = 0; ; i++) {
-    const remaining = timeoutMs - (Date.now() - start)
-    if (remaining <= 0) throw new Error(`Timed out after reading ${i} register messages`)
-    const msg = await readWsJSON(ws, v.looseObject({ type: v.string() }), remaining)
-    if (msg.type !== 'register') return v.parse(schema, msg)
-  }
+  const deadline = performance.now() + timeoutMs
+  let message
+  do {
+    const left = Math.max(0, deadline - performance.now())
+    message = await readWsJSON(socket, v.looseObject({ type: v.string() }), left)
+  } while (message.type === 'register')
+  return v.parse(schema, message)
 }
 
-/** Low-level HTTP request via Node's http module, with timeout. */
-export function nodeHttpRequest(
-  opts: RequestOptions,
-  bodyJSON?: string,
-  timeoutMs = 5_000
-): Promise<{ status: number; data: unknown }> {
-  return new Promise((resolve, reject) => {
-    const req = httpRequest(opts, (res) => {
-      const chunks: Buffer[] = []
-      res.on('data', (chunk: Buffer) => chunks.push(chunk))
-      res.on('end', () => {
-        clearTimeout(timeout)
-        const raw = Buffer.concat(chunks).toString('utf-8')
-        let data: unknown
-        try {
-          data = JSON.parse(raw)
-        } catch {
-          data = raw
-        }
-        resolve({ status: res.statusCode ?? 200, data })
-      })
-      res.on('error', (err) => {
-        clearTimeout(timeout)
-        reject(err)
-      })
-    })
-    const timeout = setTimeout(() => {
-      req.destroy(new Error(`nodeHttpRequest timed out after ${timeoutMs / 1000}s`))
-    }, timeoutMs)
-    req.on('error', (err) => {
-      clearTimeout(timeout)
-      reject(err)
-    })
-    // Connection-level timeout: destroys the socket if the server stalls
-    // during connection or mid-request. The response-level timeout above
-    // handles slow responses; this handles hung connections (e.g., socket
-    // exists but no one is listening).
-    req.setTimeout(timeoutMs, () => {
-      req.destroy(new Error(`nodeHttpRequest connection timed out after ${timeoutMs / 1000}s`))
-    })
-    if (bodyJSON) req.write(bodyJSON)
-    req.end()
-  })
-}
+// An app without a window
 
-/** Make an HTTP request via TCP to a specific port. */
-export function tcpRequest(
-  port: number,
-  method: string,
-  path: string,
-  body?: Record<string, unknown>,
-  headers?: Record<string, string>
-): Promise<{ status: number; data: unknown }> {
-  if (!port) throw new Error('tcpRequest: port not initialized — beforeAll must run first')
-  const bodyJSON = body ? JSON.stringify(body) : undefined
-  return nodeHttpRequest(
-    {
-      hostname: '127.0.0.1',
-      port,
-      path,
-      method,
-      headers: { ...(bodyJSON ? { 'Content-Type': 'application/json' } : {}), ...headers }
-    },
-    bodyJSON
-  )
-}
-
-/** Make an HTTP request via Unix domain socket. */
-export function socketRequest(
-  socketPath: string,
-  method: string,
-  path: string,
-  headers?: Record<string, string>
-): Promise<{ status: number; data: unknown }> {
-  return nodeHttpRequest({ socketPath, path, method, headers: headers ?? {} })
-}
-
-// App commands whose mock result does not depend on the graph or arguments.
-const FIXED_MOCK_RESULTS: Partial<Record<string, object>> = {
-  save_file: {},
-  new_document: {},
-  open_file: {},
-  close_file: { closed: true },
-  activate_document: { activated: true },
-  undo: { applied: true, label: 'Agent: mock' },
-  redo: { applied: true, label: 'Agent: mock' }
-}
-
-async function handleMockCommand(
-  graph: SceneGraph,
-  command: string,
-  rawArgs: unknown
-): Promise<unknown> {
-  const args = rawArgs as { name?: string; args?: Record<string, unknown> } | undefined
-
-  if (command === 'tool' && args?.name) {
-    const def = ALL_TOOLS.find((t) => t.name === args.name)
-    if (!def) throw new Error(`Unknown tool: ${args.name}`)
-    const api = new FigmaAPI(graph)
-    const pages = graph.getPages()
-    if (pages.length === 0) throw new Error('No pages in graph')
-    api.currentPage = api.wrapNode(pages[0].id)
-    const result = await def.execute(api, args.args ?? {})
-    if (def.mutates) computeAllLayouts(graph)
-    return result
-  }
-
-  if (command === 'list_documents') {
-    const pages = graph.getPages()
-    const currentPage = pages[0]
-    return {
-      documents: [
-        {
-          id: 'doc-1',
-          name: 'Mock document',
-          active: true,
-          unsaved: false,
-          current_page_id: currentPage?.id ?? '',
-          current_page_name: currentPage?.name ?? '',
-          pages: pages.map((page) => ({ id: page.id, name: page.name }))
-        }
-      ]
-    }
-  }
-
-  const fixed = FIXED_MOCK_RESULTS[command]
-  if (fixed) return fixed
-
-  if (command === 'list_settings') {
-    return { settings: [{ key: 'appearance.theme', value: 'dark', type: 'choice' }] }
-  }
-  if (command === 'get_settings' || command === 'update_settings') {
-    const settings = (rawArgs as { settings?: unknown } | undefined)?.settings
-    return { settings: settings ?? { appearance: { theme: 'dark' } } }
-  }
-
-  return executeRPCCommand(graph, command, args ?? {})
-}
-
-/** The document the mock app runs every call on. */
+/** The document that every call to the mock app runs on. */
 export const MOCK_DOCUMENT = { documentId: 'doc-1', documentName: 'Mock document' } as const
 
-function mockTarget(graph: SceneGraph) {
-  const page = graph.getPages()[0]
-  return {
+/** A call that the server passed on. */
+export interface MockBrowserRequest {
+  command: string
+  args?: unknown
+}
+
+export interface MockBrowser {
+  ws: WebSocket
+  graph: SceneGraph
+  /** Every call so far. */
+  requests: MockBrowserRequest[]
+  /** What a tool gives without being run, by its name: a picture, which nothing draws here. */
+  toolResults: Map<string, unknown>
+  /** The same for the app's other commands: documents with unsaved changes, say. */
+  commandResults: Map<string, unknown>
+  close: () => void
+}
+
+/** What the app gives for commands that neither the document nor the arguments change. */
+const FIXED_RESULTS = new Map<string, unknown>([
+  ...['save_file', 'new_document', 'open_file'].map((command) => [command, {}] as const),
+  ['close_file', { closed: true }],
+  ['activate_document', { activated: true }],
+  ['undo', { applied: true, label: 'Agent: mock' }],
+  ['redo', { applied: true, label: 'Agent: mock' }],
+  ['list_settings', { settings: [{ key: 'appearance.theme', value: 'dark', type: 'choice' }] }]
+])
+
+const Arguments = v.optional(v.record(v.string(), v.unknown()), {})
+const ToolCall = v.object({ name: v.string(), args: Arguments })
+const Request = v.object({
+  type: v.literal('request'),
+  id: v.string(),
+  command: v.string(),
+  args: v.optional(v.unknown())
+})
+
+async function runTool(graph: SceneGraph, { name, args }: v.InferOutput<typeof ToolCall>) {
+  const tool = ALL_TOOLS.find((known) => known.name === name)
+  if (!tool) throw new Error(`Unknown tool: ${name}`)
+  const [page] = graph.getPages()
+  const figma = new FigmaAPI(graph)
+  figma.currentPage = figma.wrapNode(page.id)
+  const result = await tool.execute(figma, args)
+  if (tool.mutates) computeAllLayouts(graph)
+  return result
+}
+
+function listDocuments(graph: SceneGraph) {
+  const pages = graph.getPages().map(({ id, name }) => ({ id, name }))
+  const current = { current_page_id: pages[0]?.id ?? '', current_page_name: pages[0]?.name ?? '' }
+  const open = { id: MOCK_DOCUMENT.documentId, name: MOCK_DOCUMENT.documentName, active: true }
+  return { documents: [{ ...open, unsaved: false, ...current, pages }] }
+}
+
+async function runCommand(graph: SceneGraph, command: string, given: unknown): Promise<unknown> {
+  if (FIXED_RESULTS.has(command)) return FIXED_RESULTS.get(command)
+  const args = v.parse(Arguments, given)
+  switch (command) {
+    case 'tool':
+      return runTool(graph, v.parse(ToolCall, given))
+    case 'list_documents':
+      return listDocuments(graph)
+    case 'get_settings':
+    case 'update_settings':
+      return { settings: args.settings ?? { appearance: { theme: 'dark' } } }
+    default:
+      return executeRPCCommand(graph, command, args)
+  }
+}
+
+/** Where a tool ran, which the app tells with what the tool gave. */
+function whereItRan(graph: SceneGraph) {
+  const [page] = graph.getPages()
+  const place = {
     ...MOCK_DOCUMENT,
     path: '/designs/mock.fig',
-    pageId: page?.id ?? '',
-    pageName: page?.name ?? '',
     tokensHash: tokensFingerprint(graph)
   }
+  return { ...place, pageId: page?.id ?? '', pageName: page?.name ?? '' }
 }
 
-export function connectMockBrowser(
+/** Connects to a server as the app does, with `graph` as its open document. */
+export async function connectMockBrowser(
   port: number,
   graph: SceneGraph,
-  authToken?: string
+  authToken = `test-token-${randomHex(8)}`
 ): Promise<MockBrowser> {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}`)
-    const requests: MockBrowserRequest[] = []
-    const toolResults = new Map<string, unknown>()
-    const commandResults = new Map<string, unknown>()
-    const token = authToken ?? 'test-token-' + randomHex(8)
-
-    let settled = false
-
-    ws.on('open', () => {
-      ws.send(JSON.stringify({ type: 'register', token }))
-
-      ws.on('message', async (raw) => {
-        let parsed: unknown
-        try {
-          parsed = JSON.parse(raw.toString())
-        } catch {
-          return // Ignore malformed payloads
-        }
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return
-        const msg = parsed as { type: string; id: string; command: string; args?: unknown }
-        if (msg.type !== 'request') return
-
-        try {
-          requests.push({ command: msg.command, args: msg.args })
-          const name = (msg.args as { name?: unknown } | undefined)?.name
-          let result: unknown
-          if (msg.command === 'tool' && typeof name === 'string' && toolResults.has(name)) {
-            result = toolResults.get(name)
-          } else if (commandResults.has(msg.command)) {
-            result = commandResults.get(msg.command)
-          } else {
-            result = await handleMockCommand(graph, msg.command, msg.args)
-          }
-          // As the app does, a tool call reports the document and page it ran on.
-          const target = msg.command === 'tool' ? mockTarget(graph) : undefined
-          ws.send(JSON.stringify({ type: 'response', id: msg.id, ok: true, result, target }))
-        } catch (e) {
-          ws.send(
-            JSON.stringify({
-              type: 'response',
-              id: msg.id,
-              ok: false,
-              error: e instanceof Error ? e.message : String(e)
-            })
-          )
-        }
-      })
-
-      if (!settled) {
-        settled = true
-        // Wait for the server to confirm browser registration before resolving.
-        // Without this, follow-up test traffic can start before the server marks
-        // the browser as connected, causing race conditions.
-        void waitForBrowserRegistration(port).then(
-          () => {
-            resolve({ ws, graph, requests, toolResults, commandResults, close: () => ws.close() })
-            return undefined
-          },
-          (err) => {
-            ws.close()
-            reject(err)
-          }
-        )
-      }
-    })
-
-    ws.on('error', (err) => {
-      if (!settled) {
-        settled = true
-        reject(err)
-      }
-    })
-  })
-}
-
-export async function waitForBrowserRegistration(port: number, timeoutMs = 5000): Promise<void> {
-  const start = Date.now()
-  let lastStatus = 'unknown'
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const resp = await fetch(`http://127.0.0.1:${port}/health`)
-      const health = await readHealth(resp)
-      lastStatus = health.status
-      if (health.status === 'ok') return
-    } catch {
-      void 0
-    }
-    await new Promise<void>((r) => {
-      setTimeout(r, 100)
-    })
+  const ws = await openWs(`ws://127.0.0.1:${port}`)
+  const app: MockBrowser = {
+    ws,
+    graph,
+    requests: [],
+    toolResults: new Map(),
+    commandResults: new Map(),
+    close: () => ws.close()
   }
-  throw new Error(
-    `Browser registration not confirmed within ${timeoutMs}ms (last status: ${lastStatus})`
-  )
+
+  const run = async ({ command, args }: MockBrowserRequest) => {
+    app.requests.push({ command, args })
+    const tool = command === 'tool' && v.is(ToolCall, args) ? args.name : ''
+    if (app.toolResults.has(tool)) return app.toolResults.get(tool)
+    if (app.commandResults.has(command)) return app.commandResults.get(command)
+    return runCommand(graph, command, args)
+  }
+  ws.on('message', async (data) => {
+    const message = v.safeParse(v.pipe(v.string(), v.parseJson(), Request), String(data))
+    if (!message.success) return
+    const { id, ...request } = message.output
+    const reply = (outcome: object) => ws.send(JSON.stringify({ type: 'response', id, ...outcome }))
+    try {
+      const result = await run(request)
+      const target = request.command === 'tool' ? whereItRan(graph) : undefined
+      reply({ ok: true, result, target })
+    } catch (error) {
+      reply({ ok: false, error: error instanceof Error ? error.message : String(error) })
+    }
+  })
+
+  ws.send(JSON.stringify({ type: 'register', token: authToken }))
+  try {
+    // A call that came before the server knows this app would find none.
+    await waitForBrowserRegistration(port)
+  } catch (error) {
+    ws.close()
+    throw error
+  }
+  return app
 }

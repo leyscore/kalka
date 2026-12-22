@@ -1,51 +1,58 @@
-import { until, useEventListener } from '@vueuse/core'
-import { effectScope, ref, shallowRef } from 'vue'
-
-/** Explicit checkpoints for visual assertions; no timing assumptions or private SDK hooks. */
+/**
+ * Holds a stream at each chunk that `isCheckpoint` picks, until the test lets it on, so that what
+ * shows in between can be looked at for as long as needed.
+ */
 export function createStreamGate<Chunk>(isCheckpoint: (chunk: Chunk) => boolean) {
-  const permits = ref(0)
-  const opened = ref(false)
-  const closed = ref(false)
-  const failure = shallowRef<Error>()
-  // Owns the abort listeners of the requests this gate follows.
-  const listeners = effectScope(true)
+  let passes = 0
+  let state: 'held' | 'open' | 'closed' | 'failed' = 'held'
+  let wake: (() => void) | undefined
 
-  function close() {
-    closed.value = true
-    listeners.stop()
+  const isHeld = () => state === 'held' && passes === 0
+
+  const change = (next: typeof state) => () => {
+    // What ended stays ended.
+    if (state === 'closed' || state === 'failed') return
+    state = next
+    wake?.()
+  }
+  const close = change('closed')
+
+  const nextChange = () =>
+    new Promise<void>((resolve) => {
+      wake = resolve
+    })
+
+  /** Waits for a pass, unless the gate no longer holds anything. */
+  async function checkpoint(): Promise<void> {
+    while (isHeld()) await nextChange()
+    passes = Math.max(0, passes - 1)
   }
 
   const transform = new TransformStream<Chunk, Chunk>({
-    async transform(chunk, controller) {
-      if (isCheckpoint(chunk)) {
-        await until(
-          () => opened.value || permits.value > 0 || closed.value || failure.value !== undefined
-        ).toBe(true)
-        if (permits.value > 0) permits.value--
-      }
-      if (failure.value) throw failure.value
-      if (!closed.value) controller.enqueue(chunk)
-    },
-    flush: () => listeners.stop()
+    async transform(chunk, stream) {
+      if (isCheckpoint(chunk)) await checkpoint()
+      if (state === 'failed') throw new Error('Provider disconnected')
+      if (state !== 'closed') stream.enqueue(chunk)
+    }
   })
 
   return {
     transform,
-    follow(signal?: AbortSignal) {
-      if (!signal || closed.value) return
-      if (signal.aborted) close()
-      else listeners.run(() => useEventListener(signal, 'abort', close, { once: true }))
-    },
+    /** Lets one checkpoint pass, now or when it comes. */
     advance() {
-      permits.value++
+      passes += 1
+      wake?.()
     },
-    open() {
-      opened.value = true
-    },
-    fail() {
-      failure.value = new Error('Provider disconnected')
-      listeners.stop()
-    },
-    close
+    /** Lets everything pass from now on. */
+    open: change('open'),
+    /** Breaks the stream off, as when the provider goes away. */
+    fail: change('failed'),
+    /** Drops the rest of the stream. */
+    close,
+    /** Drops the rest of the stream when the request it answers is called off. */
+    follow(signal?: AbortSignal) {
+      if (signal?.aborted) close()
+      else signal?.addEventListener('abort', close, { once: true })
+    }
   }
 }
