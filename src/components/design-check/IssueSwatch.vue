@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IssueSwatch } from '@/app/editor/design-check/format'
+import type { IssueSwatch } from '@/app/editor/design-check/rules'
 import { designCheck } from '@/theme/design-check'
 
 /** The color an issue is about, or a sample of text in the two colors that lack contrast. */

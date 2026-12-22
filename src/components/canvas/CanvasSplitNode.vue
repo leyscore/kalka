@@ -3,7 +3,7 @@ import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import type { CanvasSplitNode } from '@/app/editor/panes/split-tree'
+import type { CanvasSplitNode } from '@/app/editor/panes'
 import CanvasPaneHeader from '@/components/canvas/CanvasPaneHeader.vue'
 import EditorCanvas from '@/components/EditorCanvas.vue'
 import { useSlotClasses } from '@/components/ui/styles'
