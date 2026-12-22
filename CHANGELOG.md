@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
 - An agent that copies, groups or makes a component of a layer inside an instance no longer leaves a document that cannot be saved as `.fig`.
 - A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
 - A file opened on the first launch loads behind the welcome, instead of its loading screen covering part of it.

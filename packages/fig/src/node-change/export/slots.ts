@@ -46,10 +46,11 @@ function ownedSlotFrame(
 ): SceneNode | undefined {
   const visit = (node: SceneNode): SceneNode | undefined => {
     for (const child of context.graph.getChildren(node.id)) {
-      if (slotPropertyId(child) === propertyId && ownsSlotContent(context.graph, child))
-        return child
-      // A nested instance's slots are assigned by that instance, not this one.
-      if (child.type === 'INSTANCE') continue
+      const owned = ownsSlotContent(context.graph, child)
+      if (owned && slotPropertyId(child) === propertyId) return child
+      // A nested instance's slots are assigned by that instance, not this one, and a slot inside
+      // another slot's content is written with that content.
+      if (owned || child.type === 'INSTANCE') continue
       const found = visit(child)
       if (found) return found
     }
