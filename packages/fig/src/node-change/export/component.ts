@@ -101,7 +101,7 @@ function writeReferences({ session, node, record }: LayerDraft) {
     .map(({ defID, componentPropNodeField }) => ({ defID, componentPropNodeField }))
 }
 
-/** What an instance sets its component's properties to. */
+/** The values an instance has for the properties of its component, as records. */
 function assignments(
   session: ExportSession,
   node: SceneNode,

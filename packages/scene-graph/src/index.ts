@@ -1,4 +1,4 @@
-/* eslint-disable max-lines -- SceneGraph exposes a stable facade over domain modules */
+/* eslint-disable max-lines -- every operation on the graph is a method of one class */
 export { clearTextPicture, lockNodeWrites, isLockingNodeWrites } from './node-lock'
 export * from './mutation-impact'
 export * from './variables/bindings'
@@ -237,7 +237,9 @@ export class SceneGraph extends LayerMethods {
   activeMode = new Map<string, string>()
   rootId: string
   figKiwiVersion: number | null = null
-  /** Deflated kiwi schema bytes from the original .fig file, preserved for roundtrip fidelity. */
+  /**
+   * The schema of the `.fig` it was opened from, still compressed, to save it under the same one.
+   */
   figSchemaDeflated: Uint8Array | null = null
   documentColorSpace: DocumentColorSpace = 'srgb'
   /** The layer the file's thumbnail shows, Figma's Set as thumbnail; null for the default. */
@@ -555,8 +557,8 @@ export class SceneGraph extends LayerMethods {
   }
 
   /**
-   * The node itself or its nearest ancestor that matches. The walk visits at most as many nodes
-   * as the graph holds, so a parent cycle in bad data cannot hang it.
+   * The first layer that matches, going up from this one, itself included. A damaged file can have
+   * parents in a circle, so the climb stops after as many steps as there are layers.
    */
   closest(id: string, match: (node: SceneNode) => boolean): SceneNode | undefined {
     let current = this.nodes.get(id)
@@ -615,8 +617,8 @@ export class SceneGraph extends LayerMethods {
   isEntityIdTaken(id: string): boolean {
     if (this.nodes.has(id) || this.variables.has(id) || this.variableCollections.has(id))
       return true
-    // Callers replace collection maps and edit `modes` in place (history snapshots, transfer,
-    // undo), so an index of mode IDs would go stale; walk them without allocating instead.
+    // No index by mode id: undo, transfers and others edit `modes` in place, and would leave it
+    // wrong.
     for (const collection of this.variableCollections.values()) {
       for (const mode of collection.modes) if (mode.modeId === id) return true
     }
@@ -667,7 +669,7 @@ export class SceneGraph extends LayerMethods {
     this.emitter.emit('node:created', node)
     return node
   }
-  /** Publish synchronous graph events only after the supplied mutation succeeds. */
+  /** Nobody hears of what `action` did until it is done, and never if it throws. */
   withBufferedEvents<T>(action: () => T): T {
     return this.emitter.batch(action)
   }
@@ -787,8 +789,8 @@ export class SceneGraph extends LayerMethods {
   }
 
   /**
-   * Lays out what the document already holds: a page as it loads, or again once its fonts
-   * arrive. What this writes derives from the document; an edit's own layout is not this.
+   * For a layout that is not an edit: of a page that was just opened, or whose fonts just came in.
+   * Its sizes and positions follow from what the document says already.
    */
   applyDerivedLayoutDuring(fn: () => void): void {
     this.work.during('derived-layout', fn)
@@ -848,7 +850,9 @@ export class SceneGraph extends LayerMethods {
     this.applyNodeChanges(node, fontRelativeChanges(node, changes))
   }
 
-  /** Replay captured properties without dropping explicit undefined values or absent keys. */
+  /**
+   * Puts fields back as they were: `undefined` where that was the value, and gone if in `absent`.
+   */
   restoreNodeProperties(
     id: string,
     changes: Partial<SceneNode>,

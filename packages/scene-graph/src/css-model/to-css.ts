@@ -19,7 +19,7 @@ import { diamondGradientToCSS } from './diamond'
 import { effectFilters } from './effects'
 import { type CSSDeclarations, px } from './types'
 
-/** Opaque colors as hex, which Tailwind matches to its palette; translucent ones as `rgba()`. */
+/** Written as hex when it can be, since that is what Tailwind recognizes its own colors by. */
 export function cssColor(color: Color): string {
   return color.a >= 1 ? colorToHex(color) : colorToCSS(color)
 }

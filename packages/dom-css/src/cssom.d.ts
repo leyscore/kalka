@@ -21,7 +21,7 @@ declare module '@acemir/cssom' {
     readonly cssRules: ArrayLike<{
       readonly style: { setProperty(property: string, value: string): void }
     }>
-    /** Parses `rule`, throwing on an invalid selector, and returns its index. */
+    /** Gives the index the rule ends up at; a selector that is not valid throws. */
     insertRule(rule: string, index?: number): number
     toString(): string
   }

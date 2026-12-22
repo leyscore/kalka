@@ -138,11 +138,10 @@ function readPinnedAxis(
 }
 
 /**
- * Place a layer at its coordinates when its parent does not lay it out: it is absolutely
- * positioned, or its parent frame has no auto layout. A frame without auto layout becomes the
- * containing block of the children it places. Projected CSS marks every child of such a frame
- * absolute, which is its free position there, not absolute positioning in auto layout. A layer
- * absolutely positioned in auto layout is pinned by its constraints instead (`writePinned`).
+ * Where a layer sits when no layout places it: its parent has no auto layout, or the layer ignores
+ * it. The parent then has to be positioned, for its children's `left` and `top` to start from it.
+ * In such a parent `absolute` is only how CSS says "placed by hand", and is not read back as a
+ * layer that ignores auto layout; one that does is handled by `writePinned`.
  */
 export const position: PropertyFamily = {
   name: 'position',

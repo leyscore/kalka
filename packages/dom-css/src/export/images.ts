@@ -25,7 +25,8 @@ export type DataImageReplacer = (bytes: Uint8Array) => string | undefined
 export function replaceDataImages(text: string, replace: DataImageReplacer): string {
   if (!text.includes('data:image/')) return text
   return text.replace(DATA_IMAGE, (url, base64: string) => {
-    // Documents can come from parsed HTML; an invalid payload stays rather than decode to other bytes.
+    // HTML from elsewhere can hold broken base64, which decoding would silently turn into another
+    // file.
     const bytes = isValid(base64) ? decoded(base64) : undefined
     return (bytes && replace(bytes)) ?? url
   })

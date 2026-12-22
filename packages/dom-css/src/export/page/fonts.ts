@@ -3,7 +3,6 @@ import { fromUint8Array } from 'js-base64'
 
 import { normalizeFontFamily } from '@kalka/scene-graph'
 
-/** A font face the exported text uses. */
 export interface WebFontFaceRequest {
   family: string
   weight: number
@@ -32,7 +31,7 @@ export interface WebFontFaceAsset {
   unicodeRange?: string[]
 }
 
-/** Finds font files for the requested faces; paths start with `assetBasePath`. */
+/** Looks up the files of these faces and names each under `assetBasePath`. */
 export type WebFontFaceResolver = (
   fonts: WebFontFaceRequest[],
   assetBasePath: string
@@ -113,7 +112,7 @@ export async function fontFaceStylesheet(
   place: StylesheetPlace
 ): Promise<string> {
   if (assets.length === 0) return ''
-  // Loaded only when fonts ship as files; the CSS object model is not bundled for browsers.
+  // Only a page that carries its fonts needs this, and the browser build does without it.
   const { CSSFontFaceRule } = await import('@acemir/cssom')
   const rules = assets.map((asset) => {
     const rule = new CSSFontFaceRule()
