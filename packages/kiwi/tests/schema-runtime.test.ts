@@ -88,6 +88,16 @@ describe('Kiwi schema runtime', () => {
     }
   })
 
+  test('leaves a null character out of a string rather than refusing the whole message', () => {
+    const codec = compileSchema(parseSchema(schemaText))
+    const encodeItem = codec.encodeItem as (value: RuntimeMessage) => Uint8Array
+    const decodeItem = codec.decodeItem as (value: Uint8Array) => RuntimeMessage
+
+    const encoded = encodeItem({ id: 7, name: 'pas\0ted\0', kind: 'BADGE', tags: ['kiwi'] })
+
+    expect(decodeItem(encoded)).toMatchObject({ name: 'pasted', tags: ['kiwi'] })
+  })
+
   test('uses the codec ByteBuffer override', () => {
     class CustomByteBuffer extends ByteBuffer {}
 

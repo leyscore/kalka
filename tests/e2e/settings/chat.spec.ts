@@ -4,9 +4,7 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 
 async function openChatSettings(page: Page) {
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
-  await page.getByTestId('settings-section-ai').click()
-  // Chat options wait folded under Kalka AI.
-  await page.getByTestId('settings-chat-options').getByRole('button').first().click()
+  await page.getByTestId('settings-section-agent').click()
 }
 
 async function reloadAndOpenChatSettings(page: Page) {
