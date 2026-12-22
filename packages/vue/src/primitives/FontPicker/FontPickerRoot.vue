@@ -28,6 +28,7 @@ const {
   listFamilies,
   localFontAccess,
   ui,
+  searchPlaceholder = 'Search fonts…',
   emptySearchText = 'No fonts found',
   emptyFontsText = 'No local fonts found.',
   emptyFontsHint,
@@ -36,6 +37,7 @@ const {
   listFamilies: () => Promise<string[] | FontFamilyOption[]>
   localFontAccess?: FontAccessController
   ui?: FontPickerUI
+  searchPlaceholder?: string
   emptySearchText?: string
   emptyFontsText?: string
   emptyFontsHint?: string
@@ -120,7 +122,7 @@ async function focusSearch() {
         <slot name="search" :search-term="searchTerm">
           <ComboboxInput
             v-model="searchTerm"
-            placeholder="Search fonts…"
+            :placeholder="searchPlaceholder"
             autocomplete="off"
             autocapitalize="off"
             autocorrect="off"
