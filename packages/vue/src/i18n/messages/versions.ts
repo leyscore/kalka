@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const versionsMessageDefaults = {
+export const versions = {
   count: params('{count} versions'),
   countOne: '1 version',
   countLabel: 'How many versions the agent writes',
@@ -45,5 +43,3 @@ export const versionsMessageDefaults = {
   decisionKeptAll: 'Kept every version, to work on them further.',
   handedBack: params('Next: {names}')
 } as const
-
-export const versionsMessages = i18n('versions', versionsMessageDefaults)

@@ -3,161 +3,117 @@ import { ToastProvider, ToastViewport } from 'reka-ui'
 import { computed, ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import { stage } from '@/components/ui/story'
 
 import AppToast from './AppToast.vue'
 import { progressPercent, type ProgressAmount } from './progress'
 import type { ToastProps } from './toast'
 
-/** Labels the warning and error toasts share for their copy and close buttons. */
-const DISMISSIBLE = {
-  copyable: true,
-  copyLabel: 'Copy message',
-  copiedLabel: 'Copied',
-  closeLabel: 'Close'
-}
+/** Toasts land in the viewport of the provider around them, at the top of the window. */
+const VIEWPORT =
+  '<ToastViewport class="fixed top-2 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-1.5" />'
 
-const mebibytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`
-
-const meta = {
+export default {
   title: 'Design System/Feedback/Toast',
-  component: AppToast,
-  // A toast renders only inside a provider, and lands in its viewport at the top of the window.
   decorators: [
-    () => ({
-      components: { ToastProvider, ToastViewport },
-      template: `
-        <ToastProvider swipe-direction="up">
-          <story />
-          <ToastViewport class="fixed top-2 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-1.5" />
-        </ToastProvider>
-      `
-    })
-  ],
-  // A duration of 0 keeps static stories on screen while someone reads them.
-  args: { message: 'Frame copied as HTML', duration: 0 },
-  render: (args) => ({
-    components: { AppToast },
-    setup: () => ({ args }),
-    template: '<AppToast v-bind="args" />'
-  })
-} satisfies Meta<ToastProps>
+    stage(
+      { ToastProvider, ToastViewport },
+      `<ToastProvider swipe-direction="up"><story />${VIEWPORT}</ToastProvider>`
+    )
+  ]
+} satisfies Meta
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Default: Story = {}
-
-export const Warning: Story = {
-  args: {
-    ...DISMISSIBLE,
-    variant: 'warning',
-    message: 'The sync server is unreachable. Edits wait on this device.'
+/** One toast that stays on screen while someone reads the story. */
+function still(toast: ToastProps): StoryObj {
+  return {
+    render: stage({ AppToast }, '<AppToast v-bind="toast" />', () => ({
+      toast: { duration: 0, closeLabel: 'Close', ...toast }
+    }))
   }
 }
 
-export const Error: Story = {
-  args: { ...DISMISSIBLE, variant: 'error', message: 'Could not open “Landing page (final).fig”.' }
+/** A warning or an error, whose text can be copied to ask someone about it. */
+function trouble(variant: 'warning' | 'error', message: string, more?: Partial<ToastProps>) {
+  const copying = { copyable: true, copyLabel: 'Copy message', copiedLabel: 'Copied' }
+  return still({ variant, message, ...copying, ...more })
 }
 
-export const WithAction: Story = {
-  args: {
-    message: 'Design file moved to Trash.',
-    actions: [{ label: 'Undo' }],
-    closeLabel: 'Close'
-  }
-}
+export const Default = still({ message: 'Frame copied as HTML' })
 
-export const ErrorWithAction: Story = {
-  args: {
-    ...DISMISSIBLE,
-    variant: 'error',
-    message: 'The model provider refused the key. Replace it in Settings.',
-    actions: [{ label: 'Open settings', primary: true }]
-  }
-}
+export const Warning = trouble(
+  'warning',
+  'The sync server is unreachable. Edits wait on this device.'
+)
+
+export const Error = trouble('error', 'Could not open “Landing page (final).fig”.')
+
+export const WithAction = still({
+  message: 'Design file moved to Trash.',
+  actions: [{ label: 'Undo' }]
+})
+
+export const ErrorWithAction = trouble(
+  'error',
+  'The model provider refused the key. Replace it in Settings.',
+  { actions: [{ label: 'Open settings', primary: true }] }
+)
 
 /** An offer: a title, a main action and a quiet second one. Only the main action stays in the bell. */
-export const OfferWithTitle: Story = {
-  args: {
-    heading: 'Design system ready',
-    message: '9 colors, 5 text styles and 4 components are on the System page.',
-    actions: [{ label: 'Use for new designs', primary: true }, { label: 'Undo' }],
-    closeLabel: 'Close'
-  }
-}
+export const OfferWithTitle = still({
+  heading: 'Design system ready',
+  message: '9 colors, 5 text styles and 4 components are on the System page.',
+  actions: [{ label: 'Use for new designs', primary: true }, { label: 'Undo' }]
+})
 
 /** The same message arriving again counts up instead of stacking. */
-export const RepeatedMessage: Story = {
-  args: { ...DISMISSIBLE, variant: 'warning', message: 'A collaborator went offline', count: 3 }
+export const RepeatedMessage = trouble('warning', 'A collaborator went offline', { count: 3 })
+
+const TOTAL = 24_000_000
+const mebibytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`
+
+/** A download as the updater reports it, with or without knowing how much is left. */
+function download(value: number, max?: number) {
+  const progress: ProgressAmount = { value, max }
+  const percent = progressPercent(progress)
+  const progressLabel =
+    percent === null || max === undefined
+      ? `${mebibytes(value)} downloaded`
+      : `${percent}% · ${mebibytes(value)} of ${mebibytes(max)}`
+  return { message: 'Downloading the update', progress, progressLabel }
 }
 
-export const DownloadProgress: Story = {
-  args: {
-    message: 'Downloading the update',
-    progress: { value: 10_100_000, max: 24_000_000 },
-    progressLabel: '42% · 9.6 MiB of 22.9 MiB'
-  }
-}
+export const DownloadProgress = still(download(10_100_000, TOTAL))
 
-export const DownloadProgressUnknownTotal: Story = {
-  args: {
-    message: 'Downloading the update',
-    progress: { value: 4_400_000 },
-    progressLabel: '4.2 MiB downloaded'
-  }
-}
+export const DownloadProgressUnknownTotal = still(download(4_400_000))
 
 /**
  * A download driven by buttons: progress keeps the toast open, a lost total turns the bar
  * indeterminate, and clearing progress hands the toast back to its 3 second timer.
  */
-export const ProgressLifecycle: Story = {
-  render: () => ({
-    components: { AppButton, AppToast },
-    setup() {
-      const total = 24_000_000
-      const done = ref(0)
-      const knownTotal = ref(true)
-      const reporting = ref(true)
-
-      const progress = computed<ProgressAmount | null>(() => {
-        if (!reporting.value) return null
-        return knownTotal.value ? { value: done.value, max: total } : { value: done.value }
-      })
-      const progressLabel = computed(() => {
-        const percent = progressPercent(progress.value)
-        return percent === null
-          ? `${mebibytes(done.value)} downloaded`
-          : `${percent}% · ${mebibytes(done.value)} of ${mebibytes(total)}`
-      })
-
+export const ProgressLifecycle: StoryObj = {
+  render: stage(
+    { AppButton, AppToast },
+    `<div class="mt-24 flex flex-wrap items-center gap-2">
+      <AppButton v-for="(run, name) in steps" :key="name" @click="run">{{ name }}</AppButton>
+    </div>
+    <AppToast v-bind="toast" />`,
+    () => {
+      const start = { value: 0, max: TOTAL as number | undefined, running: true }
+      const state = ref({ ...start })
       return {
-        progress,
-        progressLabel,
-        duration: computed(() => (progress.value ? 0 : 3000)),
-        advance: () => (done.value = Math.min(total, done.value + total / 8)),
-        reset: () => {
-          done.value = 0
-          knownTotal.value = true
-          reporting.value = true
-        },
-        loseTotal: () => (knownTotal.value = false),
-        stop: () => (reporting.value = false)
+        toast: computed(() => {
+          const { value, max, running } = state.value
+          const report = download(value, max)
+          return running ? { ...report, duration: 0 } : { message: report.message, duration: 3000 }
+        }),
+        steps: {
+          'Advance download': () =>
+            (state.value.value = Math.min(TOTAL, state.value.value + TOTAL / 8)),
+          Reset: () => (state.value = { ...start }),
+          'Unknown total': () => (state.value.max = undefined),
+          'Clear progress': () => (state.value.running = false)
+        }
       }
-    },
-    template: `
-      <div class="mt-24 flex flex-wrap items-center gap-2">
-        <AppButton @click="advance">Advance download</AppButton>
-        <AppButton @click="reset">Reset</AppButton>
-        <AppButton @click="loseTotal">Unknown total</AppButton>
-        <AppButton @click="stop">Clear progress</AppButton>
-      </div>
-      <AppToast
-        message="Downloading the update"
-        :progress="progress"
-        :progress-label="progressLabel"
-        :duration="duration"
-      />
-    `
-  })
+    }
+  )
 }

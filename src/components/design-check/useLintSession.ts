@@ -1,7 +1,7 @@
 import { nextTick, onScopeDispose, watch, type Ref } from 'vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import type { DesignIssue } from '@/app/editor/design-check/issues'
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 import type { LintScope } from '@/app/editor/design-check/listing'
 
 /** Keeps the design check running for the panel while it is seen, and its canvas pointer honest. */
