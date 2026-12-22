@@ -40,6 +40,28 @@ describeConventions({
       ['packages/scene-graph/src/walk.ts', 'this.graph.nodes.get(id)']
     ]
   },
+  'no-searching-every-node': {
+    flags: [
+      '[...graph.getAllNodes()].filter((layer) => layer.visible)',
+      "for (const layer of graph.getAllNodes()) if (layer.type === 'TEXT') run(layer)",
+      "for (const layer of graph.getAllNodes()) { if (layer.type !== 'TEXT' || !on) continue; run(layer) }"
+    ],
+    allows: [
+      "graph.nodesOfType('TEXT').filter((layer) => layer.visible)",
+      '[...graph.getAllNodes()].map(write)',
+      'for (const layer of graph.getAllNodes()) run(layer)',
+      "for (const layer of graph.getAllNodes()) { if (layer.type === 'CANVAS') continue; run(layer) }",
+      [TEST, '[...graph.getAllNodes()].filter((layer) => layer.visible)'],
+      "for (const layer of layers) if (layer.type === 'TEXT') run(layer)"
+    ]
+  },
+  'no-created-without-loaded': {
+    flags: ["editor.onEditorEvent('node:created', run)", "useEditorEvent('node:created', run)"],
+    allows: [
+      "useEditorEvent('node:created', run); useEditorEvent('nodes:loaded', runAll)",
+      "editor.onEditorEvent('node:deleted', run)"
+    ]
+  },
   'no-zoom-in-scene-drawing': {
     flags: [
       [SCENE, 'pen.setStrokeWidth(2 / view.zoom)'],

@@ -19,7 +19,8 @@ const {
   label,
   backLabel,
   canLeave = true,
-  parent
+  parent,
+  collapsed = false
 } = defineProps<{
   groups: SettingsSidebarGroup[]
   profile: ShellAccount
@@ -29,10 +30,12 @@ const {
   canLeave?: boolean
   /** The section shown as current while one of its own pages is open, such as Tool access. */
   parent?: string
+  /** Icons only; the sections keep their names for assistive technology. */
+  collapsed?: boolean
 }>()
 const emit = defineEmits<{ back: [] }>()
 
-const ui = shellSidebar()
+const ui = computed(() => shellSidebar({ joined: true, collapsed }))
 const list = useTemplateRef<ComponentPublicInstance>('list')
 const nav = computed(() => {
   const element: unknown = list.value?.$el
@@ -45,12 +48,26 @@ useGlide(nav, {
   pillClass: glidePills.shellActive
 })
 useGlide(nav, { items: SECTION, hover: true, pillClass: glidePills.shellHover })
+
+const back = useTemplateRef<HTMLButtonElement>('back')
+/**
+ * Puts the keyboard on the open section; false while the sidebar is out of sight. Focus opens a
+ * section, so a page kept under another one starts on the way back instead of on its parent.
+ */
+function focusActive(): boolean {
+  const section = nav.value?.querySelector<HTMLElement>('[data-state="active"]') ?? back.value
+  if (!section?.checkVisibility()) return false
+  section.focus()
+  return true
+}
+defineExpose({ focusActive })
 </script>
 
 <template>
   <div :class="ui.root()" data-test-id="settings-sidebar">
     <button
       v-if="canLeave"
+      ref="back"
       type="button"
       :class="[ui.item(), 'hover:bg-panel-field']"
       data-shell-place="back"
