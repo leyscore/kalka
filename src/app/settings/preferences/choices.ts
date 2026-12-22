@@ -41,6 +41,17 @@ export const CODE_SOURCES = ['design-jsx', 'tailwind-jsx', 'html-css'] as const
 export const WORKFLOW_FOCUSES = ['design', 'balanced', 'ai'] as const
 export type WorkflowFocus = (typeof WORKFLOW_FOCUSES)[number]
 
+/** Services that transcribe with the person's own key. */
+export const SPEECH_SERVICES = ['openai', 'elevenlabs', 'groq'] as const
+export type SpeechService = (typeof SPEECH_SERVICES)[number]
+
+/**
+ * What turns dictation into text. `auto` takes what is on the computer first, `computer` never
+ * sends the voice anywhere, and a service is used only once the person picks it.
+ */
+export const DICTATION_ENGINES = ['auto', 'computer', ...SPEECH_SERVICES] as const
+export type DictationChoice = (typeof DICTATION_ENGINES)[number]
+
 /** The design-reference libraries Kalka offers to connect. */
 export const REFERENCE_LIBRARIES = ['inspo', 'mobbin', 'refero'] as const
 export type ReferenceLibraryKey = (typeof REFERENCE_LIBRARIES)[number]

@@ -13,6 +13,7 @@ import { commonMessageDefaults, commonMessages } from '#vue/i18n/messages/common
 import { credentialsMessageDefaults, credentialsMessages } from '#vue/i18n/messages/credentials'
 import { designCheckMessageDefaults, designCheckMessages } from '#vue/i18n/messages/design-check'
 import { diagnosticsMessageDefaults, diagnosticsMessages } from '#vue/i18n/messages/diagnostics'
+import { dictationMessageDefaults, dictationMessages } from '#vue/i18n/messages/dictation'
 import { drawingMessageDefaults, drawingMessages } from '#vue/i18n/messages/drawing'
 import { editorMessageDefaults, editorMessages } from '#vue/i18n/messages/editor'
 import { effectMessageDefaults, effectMessages } from '#vue/i18n/messages/effects'
@@ -54,6 +55,7 @@ export {
   credentialsMessages,
   designCheckMessages,
   diagnosticsMessages,
+  dictationMessages,
   drawingMessages,
   editorMessages,
   effectMessages,
@@ -94,6 +96,7 @@ export const messageDefaults = {
   credentials: credentialsMessageDefaults,
   designCheck: designCheckMessageDefaults,
   diagnostics: diagnosticsMessageDefaults,
+  dictation: dictationMessageDefaults,
   drawing: drawingMessageDefaults,
   editor: editorMessageDefaults,
   effects: effectMessageDefaults,

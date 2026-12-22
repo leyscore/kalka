@@ -136,7 +136,7 @@ const hint = computed(() => {
     :placeholder="hint"
     :status="status"
     @paste="drafts.paste"
-    @settings="openSettings('agent')"
+    @settings="openSettings('dictation')"
     @stop="emit('stop')"
     @submit="submit"
     @suggest="instructions.refresh"

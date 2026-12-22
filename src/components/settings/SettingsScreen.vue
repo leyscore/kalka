@@ -34,6 +34,7 @@ import { settingsShell } from '@/theme/settings/shell'
 import AccountSettingsPage from './account/AccountSettingsPage.vue'
 import AgentSettingsPage from './agent/AgentSettingsPage.vue'
 import DiagnosticsSettingsPage from './diagnostics/DiagnosticsSettingsPage.vue'
+import DictationSettingsPage from './dictation/DictationSettingsPage.vue'
 import AppearancePage from './general/AppearancePage.vue'
 import EditingPage from './general/EditingPage.vue'
 import { useSettingsSections } from './layout/sections'
@@ -67,6 +68,7 @@ const PAGES: Record<SettingsSection, Component> = {
   mcp: MCPWorkspacePanel,
   tools: ToolAccessSettingsPanel,
   skills: SkillsPage,
+  dictation: DictationSettingsPage,
   usage: UsageSettingsPage,
   storage: StorageSettingsPanel,
   media: MediaSettingsPanel,

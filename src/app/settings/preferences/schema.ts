@@ -12,6 +12,7 @@ import {
   CHANGE_PREVIEW_SIZES,
   CODE_SOURCES,
   DESIGN_CHECK_PRESETS,
+  DICTATION_ENGINES,
   ONBOARDING_DESIGNS,
   ONBOARDING_JOBS,
   ONBOARDING_ROLES,
@@ -95,6 +96,8 @@ const appPreferencesSchema = group({
     /** The view goes where our AI agents work. */
     followAgents: flag(true)
   }),
+  /** Only the person changes it: it decides whether their voice leaves the computer. */
+  dictation: group({ engine: choice(DICTATION_ENGINES, 'auto') }),
   recovery: group({ enabled: flag(true) }),
   editing: group({
     snapping: group({

@@ -44,6 +44,8 @@ export const settingsMessageDefaults = {
   aiDescription: 'The AI Kalka can use, and which one does what.',
   mcpDescription: 'Everything that connects Kalka to other tools, both ways.',
   toolsDescription: 'Choose which tools the built-in AI and MCP agents may use.',
+  dictationDescription:
+    'Speak instead of typing, with the microphone button of the chat and of Home.',
   usageDescription: 'What the AI used on this device: requests, tokens and cost.',
   diagnosticsDescription: 'Technical events kept on this device to help fix problems.',
   languageDescription: 'Choose the language used by the app interface.',
@@ -58,6 +60,7 @@ export const settingsMessageDefaults = {
   snapToPixelGridDescription:
     'Align vector points, moved layers, and resized edges to whole pixels.',
   temporaryDisableSnappingHint: 'Hold Control while dragging to temporarily disable snapping.',
+  navDictation: 'Dictation',
   usage: 'Usage',
   diagnostics: 'Diagnostics',
   media: 'Media',

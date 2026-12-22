@@ -25,7 +25,6 @@ import { ACP_AGENTS } from '@kalka/core/constants'
 import { useI18n } from '@kalka/vue'
 
 import { agentDiscovery } from '@/app/ai/agents/discovery'
-import type { SpeechModelID } from '@/app/ai/dictation/system'
 import { aiModelSettings } from '@/app/ai/models/store'
 import { useCollabIdentity } from '@/app/collab/identity'
 import { useWelcomeVoice } from '@/app/onboarding/voice'
@@ -53,6 +52,7 @@ import {
   type OnboardingTeamSize
 } from '@/app/settings/preferences/store'
 import { animationsEnabled } from '@/app/shell/motion'
+import { SPEECH_MODEL_NAMES, useSpeechModelWords } from '@/components/dictation/models'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { welcomeScreen } from '@/theme/onboarding'
 
@@ -210,34 +210,13 @@ const voiceStep = useWelcomeVoice(language)
 const { voice, chosen } = voiceStep
 const download = voiceStep.progress
 
-const MODEL_NAMES: Record<SpeechModelID, string> = {
-  parakeet: 'Parakeet',
-  'whisper-turbo': 'Whisper Turbo',
-  'whisper-small': 'Whisper Small',
-  'whisper-base': 'Whisper Base'
-}
-/** About how much each model downloads, in megabytes, as the catalog states it. */
-const MODEL_SIZES: Record<SpeechModelID, number> = {
-  parakeet: 356,
-  'whisper-turbo': 574,
-  'whisper-small': 190,
-  'whisper-base': 60
-}
+const modelWords = useSpeechModelWords()
 const models = computed(() => {
   const current = voice.value
   if (current.kind !== 'choose') return []
-  const w = welcome.value
-  const hints: Record<SpeechModelID, string> = {
-    parakeet: w.modelParakeet,
-    'whisper-turbo': w.modelWhisperTurbo,
-    'whisper-small': w.modelWhisperSmall,
-    'whisper-base': w.modelWhisperBase
-  }
   return current.models.map((id, index) => ({
     id,
-    name: MODEL_NAMES[id],
-    hint: hints[id],
-    size: w.voiceSize({ size: MODEL_SIZES[id] }),
+    ...modelWords.value(id),
     recommended: index === 0
   }))
 })
@@ -646,7 +625,7 @@ watch(
                 data-test-id="welcome-download"
                 @click="downloadAndNext"
               >
-                {{ welcome.voiceDownload({ model: MODEL_NAMES[chosen ?? 'parakeet'] }) }}
+                {{ welcome.voiceDownload({ model: SPEECH_MODEL_NAMES[chosen ?? 'parakeet'] }) }}
               </button>
             </template>
             <template v-else>

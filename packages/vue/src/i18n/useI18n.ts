@@ -16,6 +16,7 @@ import {
   credentialsMessages,
   designCheckMessages,
   diagnosticsMessages,
+  dictationMessages,
   drawingMessages,
   editorMessages,
   effectMessages,
@@ -59,6 +60,7 @@ export const useCommonMessages = () => useI18nNamespace(commonMessages)
 export const useCredentialMessages = () => useI18nNamespace(credentialsMessages)
 export const useDesignCheckMessages = () => useI18nNamespace(designCheckMessages)
 export const useDiagnosticsMessages = () => useI18nNamespace(diagnosticsMessages)
+export const useDictationMessages = () => useI18nNamespace(dictationMessages)
 export const useDrawingMessages = () => useI18nNamespace(drawingMessages)
 export const useEditorMessages = () => useI18nNamespace(editorMessages)
 export const useEffectMessages = () => useI18nNamespace(effectMessages)
@@ -97,6 +99,7 @@ export function useI18n() {
     common: useCommonMessages(),
     credentials: useCredentialMessages(),
     diagnostics: useDiagnosticsMessages(),
+    dictation: useDictationMessages(),
     editor: useEditorMessages(),
     files: useFileMessages(),
     fonts: useFontMessages(),
