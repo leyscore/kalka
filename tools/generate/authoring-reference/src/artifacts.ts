@@ -1,5 +1,10 @@
 import path from 'node:path'
 
+import { cliReference } from '#authoring-reference/cli'
+import { cssReference } from '#authoring-reference/css'
+import { mcpToolReference } from '#authoring-reference/mcp'
+import { shortcutReference } from '#authoring-reference/shortcuts'
+
 import { ANTI_SLOP_GUIDE } from '@kalka/core/tools'
 import { JSX_REFERENCE } from '@kalka/design-jsx'
 
@@ -15,10 +20,17 @@ const antiSlop = generatedFrom(
   `${ANTI_SLOP_GUIDE}\n`
 )
 
+/** A page of the documentation. Its front matter has to come first, so it names no source. */
+const DOCS = 'packages/docs/reference'
+
 /** The committed references and their text, by path in the repository. */
 export const REFERENCES: ReadonlyMap<string, string> = new Map([
+  [`${DOCS}/cli.md`, await cliReference()],
+  [`${DOCS}/dom-css-mapping.md`, cssReference()],
+  [`${DOCS}/keyboard-shortcuts.md`, shortcutReference()],
+  [`${DOCS}/mcp-tools.md`, await mcpToolReference()],
   [`${SKILL_REFERENCES}/design-authoring.md`, authoring],
-  ['packages/docs/reference/design-authoring.md', authoring],
+  [`${DOCS}/design-authoring.md`, authoring],
   [`${SKILL_REFERENCES}/anti-slop.md`, antiSlop]
 ])
 

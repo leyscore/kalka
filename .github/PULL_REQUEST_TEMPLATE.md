@@ -1,28 +1,27 @@
 <!--
-Security vulnerability? Do not open a public PR. Report it privately through GitHub Security Advisories: https://github.com/leyscore/kalka/security/advisories/new
-
-Before opening a PR, read `CONTRIBUTING.md` and `AGENTS.md`. PRs should explain the intent, meaningful changes, and validation. Placeholder, non-English, unrelated, or otherwise unreviewable PRs may be closed by maintainers.
+A security problem? Stop here, and write to us in private: https://github.com/leyscore/kalka/security/advisories/new
+CONTRIBUTING.md explains each part below. Please take these comments out before you open the pull request.
 -->
 
 ### Summary
 
-<!-- One short paragraph: the problem, why it matters, and the outcome. Remove guidance comments before opening. -->
+<!-- What was wrong or missing, and what happens now. -->
 
 ### What changed
 
-<!-- One to three meaningful implementation details. Do not repeat the Summary or list every changed file. -->
+<!-- The decisions a reviewer should know, one to three. -->
 
-- Describe a meaningful implementation detail.
+-
 
 ### AI assistance
 
-<!-- If an LLM materially helped create or modify this PR, list the model names. Otherwise write “None”. This is disclosure, not co-authorship; omit tool promotional signatures and session links. No prompts or transcripts are required. -->
+<!-- The models that helped, or None. This is the only place for it: no signature, no co-author. -->
 
 Models: None
 
 ### Validation
 
-<!-- List commands actually run and their results, plus relevant checks not run and why. Note changelog status. Replace these examples; do not claim unperformed validation. -->
+<!-- What you ran and what came out, and what you did not run. -->
 
-- Checks/tests: commands and results, or not run and why.
-- Changelog: updated, or not needed and why.
+- Checks and tests:
+- Changelog: updated, or not needed because

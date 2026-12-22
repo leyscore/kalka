@@ -5,7 +5,8 @@ import { formatShortcut, useToolMessages } from '@kalka/vue'
 
 type ToolMessage = keyof ReturnType<typeof useToolMessages>['value']
 
-const TOOL_MESSAGES: Record<Tool, ToolMessage> = {
+/** The message that names each tool. */
+export const TOOL_MESSAGES: Record<Tool, ToolMessage> = {
   SELECT: 'move',
   SCALE: 'scale',
   HAND: 'hand',

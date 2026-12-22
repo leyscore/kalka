@@ -1,123 +1,97 @@
+---
+title: Testing
+description: Where a test goes, how to run it, and what a good one checks.
+---
+
 # Testing
 
-## Ownership and location
+## Where a test goes
 
-Place a test with the source that owns its contract. Choose the runtime separately: using a browser does not automatically make a test application E2E, and importing several packages does not automatically make it cross-package integration.
+With the code it tests. A test that opens a browser is not for that reason a test of the whole app, and one that imports two packages still belongs to one of them: the one whose promise it checks.
 
-| Contract                                | Canonical location                                             |
-| --------------------------------------- | -------------------------------------------------------------- |
-| Package unit and in-process integration | `packages/<owner>/tests/<source-relative-domain>/**/*.test.ts` |
-| App services and state                  | `tests/app/<path-relative-to-src/app>/**/*.test.ts`            |
-| Desktop main process and build scripts  | `electron/tests/*.test.ts`                                     |
-| Cross-package/system integration        | `tests/integration/<contract>/`                                |
-| Application workflows and visuals       | `tests/e2e/<workflow>/**/*.spec.ts`                            |
-| Native WebView and shell delivery       | `tests/e2e/native/**/*.spec.ts`                                |
-| Figma compatibility acceptance          | `tests/figma/**/*.spec.ts`                                     |
-| User stories played in the interface    | `tests/user/<domain>/*.md`                                      |
-| Private tool contracts                  | `tools/<owner>/tests/`                                         |
+| What it checks                                        | Where it goes                                         |
+| ----------------------------------------------------- | ----------------------------------------------------- |
+| A package                                             | `packages/<name>/tests`, in the same folders as `src` |
+| The app's services and state                          | `tests/app`, in the same folders as `src/app`         |
+| The desktop app's own process                         | `electron/tests`                                      |
+| The browser extension                                 | `extension/tests`                                     |
+| A tool of the repository                              | `tools/<group>/<name>/tests`                          |
+| Several packages that must agree, with none in charge | `tests/integration`                                   |
+| What a person does in the app                         | `tests/e2e`, by activity                              |
+| The components in Storybook                           | `tests/e2e/storybook`                                 |
+| The real Figma                                        | `tests/figma`                                         |
+| A story to play by hand, or by an agent with a mouse  | `tests/user`, in Markdown                             |
 
-For example, `packages/core/src/canvas/text/prepared.ts` maps to `packages/core/tests/canvas/text/prepared.test.ts`; `src/app/demo/viewport.ts` maps to `tests/app/demo/viewport.test.ts`. A substantial module may have a matching test directory rather than one large test file. Application E2E, external-system acceptance and large contract suites are intentional exceptions to file-for-file mirroring.
+So `packages/core/src/text/outlines.ts` is tested by `packages/core/tests/text/outlines.test.ts`. A large file can have a folder of tests instead of one.
 
-Core tests using SceneGraph still belong to Core. Central integration is for contracts without a single owning implementation, such as interoperability between published packages. Name that contract explicitly; do not use integration as a miscellaneous bucket.
+`tests/engine` is what remains of an older layout: the tests of the tools, of the MCP server and of raster drawing. It may only shrink. `bun run check:test-homes` refuses a new file there, and expects you to take a file you moved off its list.
 
-**Migration status:** much existing coverage remains under `tests/engine/**`, alongside package-local suites. The table is the agreed destination, not a claim that migration is complete. Until a domain migrates, extend its existing suite rather than create a second home. The repository-wide migration is separate from feature work.
+## Running tests
 
-`bun run check:test-homes` keeps the debt shrinking: every test under `tests/engine` must be listed in `tools/dev/unit-tests/engine-baseline.txt`, so a new test fails the check until it lives in its owner's canonical home, and a moved file must be removed from the baseline. Scene Graph tests have migrated to `packages/scene-graph/tests`, and the editor domain to `packages/core/tests/editor` with its helpers under `packages/core/tests/helpers`; Core's `typecheck` script type-checks those tests.
+| To run                                         | Command                                                                       |
+| ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| One file                                       | `bun test packages/core/tests/text/outlines.test.ts`                          |
+| Every unit test but the slowest                | `bun run test:unit:quick`                                                     |
+| Every unit test                                | `bun run test:unit`                                                           |
+| One group, such as `core` or `vue`             | `bun tools/dev/unit-tests/src/run.ts core`                                    |
+| One browser test                               | `KALKA_TEST_SERVER=app bunx playwright test tests/e2e/layers --project=kalka` |
+| Every browser test of the app                  | `bun run test`                                                                |
+| Storybook                                      | `bun run test:storybook`                                                      |
+| Against Figma, open with `bun run figma:debug` | `bun run test:figma`                                                          |
+| The desktop app, packaged                      | `bun run --cwd electron smoke`                                                |
 
-Discovery already covers the destinations: `tools/dev/unit-tests/src/shards.ts` groups tests by owner and lists each owner's canonical home (`packages/<owner>/tests`, `tests/app`, `tests/integration`) together with the `tests/engine` directories it still owns, so `bun run test:unit` and the CI shards run a file from either place. Moving a domain is therefore a `git mv` plus import fixes; only a new owner or a new top-level home needs a shard entry. Do not move files into a directory the shard map does not list.
+While you work, run the files you affect. Leave the whole suite for the end.
 
-`test:unit:quick` runs files in Bun worker processes (`--parallel`), which is the fastest local loop. CI shards still run each group in one process; `test:unit:isolated` (`--isolate`, also run nightly) gives every file a fresh global object and is the check to run when a suite passes alone but fails in a shard. Shards share one Bun process, so module-level state (a `fake-indexeddb/auto` import, an IndexedDB connection left open by `createEditorStore()`, a patched global) leaks into later files in the same shard. A package-local run (`bun test tests` inside the package) is a fresh process and will not reproduce that leak. Close what a test opens and restore what it patches.
+### Once per checkout
 
-Run `bun --filter @kalka/core build` before unit tests. Files under `tests/` and under `packages/core/tests` resolve `@kalka/core` and its subpaths to `packages/core/src` through the root and Core tsconfig path mappings, but other package sources (`packages/dom-css/src`, `packages/mcp/src`, …) use their own tsconfig, where `@kalka/core/<subpath>` falls back to the package `exports` and therefore to `dist`. One process can hold both copies; only `packages/vue` maps Core to `src`. Aligning the other package tsconfigs is a packaging change (it affects `tsdown` declaration output), not a test change.
+Packages find each other through what they built, so run `bun run build:packages` first, and again after changing a package that another one uses.
 
-## Test purpose
+Unit tests lay out designs in a real Chromium: a windowless Electron that starts with the first test that needs it. Get it ready with:
 
-- Unit tests cover isolated rules and state transitions.
-- Package integration tests exercise real collaborators owned by that package.
-- Browser integration tests cover browser CSS, WebGL, fonts and DOM behavior where that runtime matters. They need not launch the whole app if the contract can be exercised independently.
-- E2E tests exercise application workflows, accessibility and representative visual integration.
-- Native tests answer whether the real WebView or shell delivers an interaction. A CPU CanvasKit test is not native desktop acceptance; synthetic composition is not real IME acceptance.
-- Benchmarks belong to performance tooling and opt-in runs, not ordinary correctness E2E. Bounded assertions about redundant work may accompany a real interaction, but exhaustive cache policy belongs with the owning implementation.
+```sh
+node electron/node_modules/electron/install.js
+bun run --cwd electron build:render-host
+```
 
-Test observable behavior and contracts, not source text. A test claiming a UI update must observe the UI, not merely read a Set after calling an editor action.
+On Linux it needs a screen, even a false one: put `xvfb-run -a` before the command. A test about what happens before layout calls `keepStoredLayout()`, from `#core-tests/helpers/layout`, and needs none of this.
 
-## Fixtures, builders, drivers and probes
+Large `.fig` files come through Git LFS. If one fails to open as "invalid zip data", run `git lfs pull`.
 
-These responsibilities are distinct:
+### Two checkouts at once
 
-| Kind           | Responsibility                                                               |
-| -------------- | ---------------------------------------------------------------------------- |
-| Runner fixture | Acquire a context/editor/resource and guarantee teardown.                    |
-| Data builder   | Construct deterministic plain inputs; no browser, assertions or hidden I/O.  |
-| UI driver      | Perform named user interactions through roles, labels and semantic controls. |
-| Probe          | Read a bounded typed observation, or install scoped instrumentation.         |
-| Asset fixture  | Immutable document, font, image or reference data.                           |
-| Snapshot       | Expected visual output colocated with its spec.                              |
-
-Owner-specific builders and support belong under that owner's `tests/helpers/<domain>/`; owner-specific assets belong under `tests/fixtures/` within the owning package. Central `tests/helpers/<domain>/` and `tests/fixtures/<format-or-domain>/` are reserved for genuine shared consumers, runner adapters and large shared corpora. Keep existing LFS assets in place until all consumers are mapped; binary moves are not a prerequisite for clarity. Record font licenses and fixture provenance beside the assets.
-
-Do not import another package's test internals or import test support from production. Share production contracts through public exports. Promote test support only when multiple owners actually need it. Avoid catch-all `utils`, `store` and `test-utils` collections with mixed runtime dependencies. Keep temporary diagnostics and profiling specs in ignored scratch space; extract a small durable regression when an investigation finds a bug.
-
-Prefer test-runner-owned fixtures, such as Playwright `test.extend`, over implicit shared pages. Serial mode is for an intentionally dependent scenario, not a side effect of importing a helper. A failed screenshot must not silently prevent unrelated contracts from executing. A fixture's housekeeping should not be counted as separate native acceptance.
-
-## Browser and native boundaries
-
-Specs should read as fixture setup, user action, observation and assertion. Do not scatter `window.kalka`, store/renderer traversal, internal module URLs or resource-timing module discovery through specs.
-
-Keep unavoidable transport access in a small guarded adapter with named domain operations. Separate:
-
-1. Explicit fixture setup mutations.
-2. User interactions through the UI.
-3. Read-only serializable observations.
-4. Scoped instrumentation with restoration and disposal in `finally`.
-
-Do not replace global digging with a generic `evaluateEditor(callback)` escape hatch or a giant driver exposing the mutable store. Use public named types and precise result projections; do not maintain inconsistent handcrafted copies of node shapes. A UI test must not call the editor action instead of performing the interaction it claims to test. A renderer test may deliberately use a bounded renderer probe because rendering is its subject.
-
-Existing global-based helpers are migration debt, not the preferred API. Migrate a complete domain slice rather than adding forwarding-only wrappers. Test-only browser entrypoints must stay out of production artifacts. Do not enlarge production Window declarations for fixtures or counters. Native adapters retain guarded vendor-typed invocation and the test-only Cargo feature; browser and native drivers need not share an implementation or pretend they support the same capabilities.
-
-## Execution and iteration
-
-Current commands:
-
-| Suite                          | Command                      |
-| ------------------------------ | ---------------------------- |
-| Engine/unit                    | `bun run test:unit`          |
-| Quick unit, parallel           | `bun run test:unit:quick`    |
-| Quick unit, per-file isolation | `bun run test:unit:isolated` |
-| App browser E2E                | `bun run test`               |
-| Storybook browser              | `bun run test:storybook`     |
-| Figma acceptance               | `bun run test:figma`         |
-| Desktop app smoke              | `bun run --cwd electron smoke` |
-
-Unit tests lay layers out in Chromium, as the canvas does: the `bun test` preload `tests/helpers/layout/browser.ts` routes layout to the desktop app's render host, one per test process, started by the first layout and closed after the run (or after each file with `--isolate`). Build it once per checkout with `node electron/node_modules/electron/install.js` and `bun run --cwd electron build:render-host`; on Linux run the tests under `xvfb-run`. Without it every test that lays out fails and names those commands. Text lays out in the Inter the app bundles, so sizes match the canvas on every platform. A test of what happens before layout, such as text sizing itself from a measurer, installs `keepStoredLayout()` from `#core-tests/helpers/layout`; a test that only reads geometry a fixture saved needs no layout at all.
-
-During implementation, run the affected unit files or one representative browser scenario. Inspect discovery changes without executing the whole suite when reorganizing files. Use the final CI gate after integration; do not rerun full suites for each edit. Report commands actually run, and distinguish focused coverage from full acceptance.
-
-Visual changes require inspection and committed coverage. Update only a justified affected snapshot, then rerun that test without update mode. Never relax tolerances or regenerate unrelated baselines to turn a failed run green. Browser GPU parity and real glyph coverage complement CPU rendering tests; they are not redundant merely because both compare pixels.
-
-### When a run disagrees with the code
-
-Two environment faults look exactly like a code regression, and both have cost real debugging time.
-
-Browser suites resolve `@kalka/*` through each package's built `dist`, which Vite then pre-bundles. Rebuilding a package does not invalidate that cache, so a Playwright run can execute code from before your change — including throwing on a field you just added. If a browser run contradicts the source you are reading, delete `node_modules/.vite` and run again before believing it.
-
-Heavier `.fig` suites are sensitive to machine load. A full run alongside other work has reported failures that vanish on a quiet re-run, with the same suite taking three times as long. Re-run a failing heavy test alone before concluding anything, and compare against the same test on `master` under the same load rather than against a remembered baseline. Raising its timeout is still never the fix.
-
-## Server ownership and worktrees
-
-The canonical `playwright.config.ts` owns app, Figma and Storybook projects. The `test`, `test:update`, `test:real-llm` and `test:figma` scripts select only the app server; `test:storybook` selects Storybook on port `6017`. Direct Playwright commands start both servers by default. Set `KALKA_TEST_SERVER=app`, `storybook` or `all`; `--project` selects tests, not servers.
-
-App tests start Vite from the current checkout and wait for its HTTP URL. Vite owns its MCP companion. Reuse is off by default and always off in CI. Default ports are app `1420` and MCP `7600`; concurrent worktrees need distinct free pairs:
+Playwright starts the app itself, from the folder you are in. It uses port 1420, and 7600 for the MCP server. A second checkout needs its own:
 
 ```sh
 KALKA_TEST_SERVER=app KALKA_TEST_PORT=1482 KALKA_TEST_MCP_PORT=7682 \
-  bunx playwright test tests/e2e/properties/effect-panel.spec.ts --project=kalka
+  bunx playwright test tests/e2e/layers --project=kalka
 ```
 
-Use the configured base URL and same-origin paths, never hard-coded ports in specs or adapters. For intentional debugging against a verified matching server, set `KALKA_TEST_REUSE_SERVER=1`. HTTP readiness alone does not prove checkout identity, so do not reuse servers for baseline comparisons. Portless remains the preferred interactive preview workflow, separate from managed fixed-port tests.
+`KALKA_TEST_REUSE_SERVER=1` takes a server that already runs, which starts faster. Make sure it serves this checkout: Playwright cannot tell.
 
-## External-system acceptance
+## Writing a test
 
-Storybook uses its own viewport, device scale and reduced-motion context. Its specs are excluded from app projects. Figma acceptance requires the desktop app's configured CDP connection.
+**Check what someone would notice.** A test fails when the app is wrong, and passes through any rewrite that keeps it right. It does not compare the wording of a message, repeat a list from the code, or work out the expected value with the function under test. When you claim that the panel shows a change, look at the panel, not at the document behind it.
 
-Native tests use an explicit test-only binary, separate application identity and test-owned credentials/profile. Never run acceptance against production secrets or clear user recovery data. Skip unsupported platforms rather than claim coverage. Ordinary WebDriver text input, trusted clipboard events, real IME and persistence across restarts are separate contracts.
+**Use the app as a person does.** Find a button by its role and name, and click it. Setting up a document through the editor is fine; doing the very thing you test that way is not. Reach into the page only through the helpers in `tests/helpers`, each of which does one named thing. If you need another, add it there.
+
+**Leave nothing behind.** Files of one group share a process, so a global you replaced or a database you left open breaks someone else's test. If a file passes alone and fails with its group, that is why, and `bun run test:unit:isolated` confirms it. Playwright fixtures clean up by themselves, so prefer them to shared pages.
+
+**Build data with the real makers**, such as `createDefaultNode`, rather than an object forced to fit the type. Helpers and files that one package needs stay in its `tests`. Next to a font or a design from elsewhere, say where it came from and under which license.
+
+**Do not wait for time to pass.** Wait for the thing you expect. A longer timeout hides a flaky test without fixing it. Speed is measured by [benchmarks](./app-benchmark), not by tests with a stopwatch.
+
+## Pictures
+
+Some tests compare the canvas with a saved picture. They catch what no other test does, so a change that moves pixels needs one. Look at the difference before you accept it, and update only the pictures that should change:
+
+```sh
+KALKA_TEST_SERVER=app bunx playwright test tests/e2e/canvas/boolean-visual --project=kalka --update-snapshots
+```
+
+Never loosen the tolerance to make one pass. Text differs from one system to the next, so there is a set for macOS and one for Linux. The Linux set is made by the **E2E baselines** workflow on GitHub, not on your computer.
+
+## When a result makes no sense
+
+- **The browser runs old code.** Vite keeps its own copy of built packages, and a new build does not always replace it. Delete `node_modules/.vite` and run again.
+- **A large `.fig` test timed out.** It does that when the computer is busy. Run it alone before you believe it.
+- **Dozens of tests say that layout needs the render host.** The two commands above were not run, or `xvfb-run` is missing.
