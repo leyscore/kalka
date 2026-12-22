@@ -1,10 +1,7 @@
-import { strToU8 } from 'fflate'
-
 import { presentationStart, sameBreakpoint } from '@kalka/core/editor'
 import { responsiveArtboards, responsivePrimaryOf, type SceneGraph } from '@kalka/scene-graph'
 
-import { saveExportedFile } from '@/app/document/export/files'
-import { downloadBlob } from '@/app/document/io/browser'
+import { deliverFile } from '@/app/document/export/deliver'
 import type { EditorStore } from '@/app/editor/active-store'
 
 import {
@@ -160,12 +157,9 @@ export async function exportPrototypeHTML(store: EditorStore): Promise<boolean> 
   if (!built) return false
   const linked = atSameWidth(store.graph, built)
   const page = prototypePage({ ...linked, sizes: screenSizes(store.graph, linked) })
-  return saveExportedFile(
-    strToU8(page),
-    `${name} prototype.html`,
-    'HTML',
-    '.html',
-    'text/html',
-    downloadBlob
-  )
+  return deliverFile({
+    name: `${name} prototype.html`,
+    type: { label: 'HTML', extension: 'html', mime: 'text/html' },
+    content: page
+  })
 }

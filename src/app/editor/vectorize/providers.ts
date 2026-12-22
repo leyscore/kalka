@@ -2,7 +2,7 @@ import { fromUint8Array } from 'js-base64'
 
 import { IS_TAURI } from '@kalka/core/constants'
 
-import { readBoundedBody } from '@/app/document/io/browser'
+import { readBoundedBody } from '@/app/document/io/web/body'
 import { tauriFetch } from '@/app/tauri/http'
 
 import {
