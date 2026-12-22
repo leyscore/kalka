@@ -3,8 +3,8 @@ import { selectionToJSXWithLayers } from '@kalka/design-jsx'
 import { sceneNodesToTailwindJSXWithLayers } from '@kalka/dom-css/export'
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import { formatHTML } from '@/app/code/format-html'
-import { starterSourceFor, type CodeSource } from '@/app/code/templates'
+import { formatHTML } from './format-html'
+import type { JSXSource } from './source'
 
 /** Generated code and the layer behind each of its elements, in pre-order. */
 export interface GeneratedCode {
@@ -12,39 +12,46 @@ export interface GeneratedCode {
   layerIds: ReadonlyArray<string | null>
 }
 
-/** Code shown for the selection: editable Design JSX, or read-only Tailwind JSX. */
+/** Something to start from, for new layers written with nothing selected. */
+const NEW_LAYER: GeneratedCode = {
+  code: '<Frame name="New frame" w={320} h={240} fill="#ffffff" />',
+  layerIds: []
+}
+
+/** The selection as editable Design JSX, or as read-only Tailwind JSX. */
 export function generatedCodeFor(
-  source: Exclude<CodeSource, 'html-css'>,
+  source: JSXSource,
   graph: SceneGraph,
   nodeIds: string[]
 ): GeneratedCode {
-  if (nodeIds.length === 0) return { code: starterSourceFor(source), layerIds: [] }
-  return source === 'tailwind-jsx'
-    ? // Vector layers are drawn as SVG, as the HTML export draws them.
-      sceneNodesToTailwindJSXWithLayers(graph, nodeIds, { vectorElement })
-    : selectionToJSXWithLayers(nodeIds, graph)
+  if (nodeIds.length === 0) return NEW_LAYER
+  if (source === 'design-jsx') return selectionToJSXWithLayers(nodeIds, graph)
+  // Vector layers are drawn as SVG, as the HTML export draws them.
+  return sceneNodesToTailwindJSXWithLayers(graph, nodeIds, { vectorElement })
 }
 
 /**
- * The selection as the HTML and CSS Kalka exports, shown read-only. Images stay external so the
- * code is not buried under data URLs. Layer links follow JSX syntax only, so none are listed.
+ * HTML as the export writes it. Images stay external, or their data URLs would bury the code.
+ * Layer links follow JSX syntax only, so none are listed.
  */
-export async function selectionHTMLCode(
+async function exportedHTML(
   graph: SceneGraph,
-  nodeIds: string[]
+  nodeIds: string[],
+  html: 'fragment' | 'standalone'
 ): Promise<GeneratedCode> {
-  const { html } = await renderNodesToHTML(graph, nodeIds, { html: 'fragment', assets: 'external' })
-  return { code: formatHTML(html), layerIds: [] }
+  const exported = await renderNodesToHTML(graph, nodeIds, { html, assets: 'external' })
+  return { code: formatHTML(exported.html), layerIds: [] }
+}
+
+/** The selection as the HTML and CSS Kalka exports, shown read-only. */
+export function selectionHTMLCode(graph: SceneGraph, nodeIds: string[]) {
+  return exportedHTML(graph, nodeIds, 'fragment')
 }
 
 /**
  * Whole layers of a page as the standalone HTML page Kalka exports: classes for what layers
- * share, and none of the editor's attributes. Images stay external, as in the selection's code.
+ * share, and none of the editor's attributes.
  */
-export async function pageHTMLCode(graph: SceneGraph, nodeIds: string[]): Promise<GeneratedCode> {
-  const { html } = await renderNodesToHTML(graph, nodeIds, {
-    html: 'standalone',
-    assets: 'external'
-  })
-  return { code: formatHTML(html), layerIds: [] }
+export function pageHTMLCode(graph: SceneGraph, nodeIds: string[]) {
+  return exportedHTML(graph, nodeIds, 'standalone')
 }

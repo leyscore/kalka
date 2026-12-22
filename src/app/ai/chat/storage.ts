@@ -1,7 +1,12 @@
 import { isEqual } from 'es-toolkit'
 import { computed, ref, watch } from 'vue'
 
-import { IS_TAURI, isAPIKeyOptional, KALKA_AI_PROVIDER_ID } from '@kalka/core/constants'
+import {
+  HARNESS_PROVIDER_ID,
+  IS_TAURI,
+  isAPIKeyOptional,
+  KALKA_AI_PROVIDER_ID
+} from '@kalka/core/constants'
 
 import {
   designCustomAPIType,
@@ -15,6 +20,7 @@ import {
   modelCredentialRevision,
   needsServerAddress
 } from '@/app/ai/models'
+import { isACPProviderID } from '@/app/ai/models/provider'
 import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import { appCredentialServices } from '@/app/settings/credentials/app'
 import {
@@ -32,8 +38,8 @@ import type { CredentialRef, CredentialStatus } from '@/app/settings/credentials
 /** Whether the Design connection has its key. Only that is read here, never the key itself. */
 export const apiKeyStatus = ref<CredentialStatus>('missing')
 
-export const isACPProvider = computed(() => designProviderID.value.startsWith('acp:'))
-export const isHarnessProvider = computed(() => designProviderID.value === 'harness:pi')
+export const isACPProvider = computed(() => isACPProviderID(designProviderID.value))
+export const isHarnessProvider = computed(() => designProviderID.value === HARNESS_PROVIDER_ID)
 export const isAgentProvider = computed(() => isACPProvider.value || isHarnessProvider.value)
 
 /** Whether a message can be sent: an agent, an offered Kalka AI, or a model with what it needs. */
@@ -50,7 +56,7 @@ export const isConfigured = computed(() => {
 
 function designCredential(): CredentialRef | null {
   const connection = designModelConnection.value
-  if (!connection || connection.providerID.startsWith('acp:')) return null
+  if (!connection || isACPProviderID(connection.providerID)) return null
   return modelConnectionCredentialRef(connection)
 }
 

@@ -1,6 +1,8 @@
+import { isACPProviderID } from '@/app/ai/models/provider'
 import { THINKING_LEVELS, type ThinkingLevel } from '@/app/ai/models/types'
 
-const LABEL_KEYS = {
+/** The message that names each level. */
+const LEVEL_MESSAGES = {
   default: 'thinkingDefault',
   off: 'thinkingOff',
   minimal: 'thinkingMinimal',
@@ -10,10 +12,10 @@ const LABEL_KEYS = {
   xhigh: 'thinkingExtraHigh'
 } as const satisfies Record<ThinkingLevel, string>
 
-export type ThinkingLevelLabels = Record<(typeof LABEL_KEYS)[ThinkingLevel], string>
+export type ThinkingLevelLabels = Record<(typeof LEVEL_MESSAGES)[ThinkingLevel], string>
 
 export function thinkingLevelLabel(level: ThinkingLevel, labels: ThinkingLevelLabels): string {
-  return labels[LABEL_KEYS[level]]
+  return labels[LEVEL_MESSAGES[level]]
 }
 
 export function thinkingLevelOptions(labels: ThinkingLevelLabels) {
@@ -22,5 +24,5 @@ export function thinkingLevelOptions(labels: ThinkingLevelLabels) {
 
 /** ACP agents choose their own reasoning; API models and Pi accept a level. */
 export function supportsThinkingLevel(providerID: string): boolean {
-  return !providerID.startsWith('acp:')
+  return !isACPProviderID(providerID)
 }
