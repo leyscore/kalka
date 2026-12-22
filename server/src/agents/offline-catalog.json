@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "kalka",
-    "version": "0.2.1"
+    "version": "0.2.2"
   },
   "instructions": "Kalka is a design editor whose canvas is real HTML and CSS: every layer is an element the user can export without rewriting it.\n\nDesign with the real content the person gives you or points you to, such as product specs, docs, brand guidelines or real data, rather than placeholders.\n\nEvery turn is several seconds the person waits and reads the whole conversation again, so a new screen takes four. 1: get_design_guide, which also returns the state of the document, so read nothing else. 2: write_html for the frame, with the shared classes in a <style> block and an empty named placeholder per section, and one write_html per section whose replace_id is its placeholder’s name, all in the same turn. 3: one get_screenshot of the frame, which comes with the lint and the layers’ ids. 4: every fix in one batch_update (CSS styles for many layers), with finish_working_on_nodes beside it.\n\nName layers in the HTML with data-kalka-name, never in a later call. Do not select, zoom, plan, save or compute a layout in a script unless the person asks. Ask with ask_user only what the request leaves open. Make tablet and phone versions with add_breakpoint only when asked.\n\nTo change an existing design, read it with get_selection or get_page_tree, then use batch_update, update_styles, edit_html or update_css_class, several layers per call. Classes in a <style> block become document classes that layers share.",
   "capabilities": {
