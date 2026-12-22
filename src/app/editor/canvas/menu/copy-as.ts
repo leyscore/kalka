@@ -3,6 +3,7 @@ import { layerCSS } from '@kalka/scene-graph/css-model'
 import type { useMenuMessages, MenuEntry } from '@kalka/vue'
 
 import type { EditorStore } from '@/app/editor/active-store'
+import { pasteClipboardToReplace } from '@/app/editor/clipboard/paste-on-selection'
 import { copyLayersAsPNG } from '@/app/editor/clipboard/png'
 import {
   copySelectionProperties,
@@ -32,7 +33,7 @@ function selectionXPaths({ graph }: EditorStore, ids: readonly string[]): string
   return ids.map((id) => nodeToXPath(graph, id)).filter((path) => path !== null)
 }
 
-/** Figma's Copy/Paste as submenu: the selection in other formats, then its properties. */
+/** Figma's Copy/Paste as submenu: pasting over the selection, it in other formats, its properties. */
 export function useCopyAsMenu(store: EditorStore) {
   const copyText = createTextClipboard()
 
@@ -61,7 +62,16 @@ export function useCopyAsMenu(store: EditorStore) {
     label: t.copyPasteAs,
     testId: 'context-copy-paste-as',
     sub: [
-      { label: t.copyAsText, action: () => void copy(store.copySelectionAsText, 'text') },
+      {
+        label: t.pasteToReplace,
+        testId: 'context-paste-to-replace',
+        action: () => void pasteClipboardToReplace(store)
+      },
+      { separator: true },
+      {
+        label: t.copyAsText,
+        action: () => void copy(store.copySelectionAsText, 'text')
+      },
       {
         label: t.copyAsCSS,
         testId: 'context-copy-as-css',

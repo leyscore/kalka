@@ -119,7 +119,7 @@ test('an agent can be changed and deleted, and never takes a name already used',
 
 test('Home offers to make one, then shows its face', async ({ configuredChat: chat }) => {
   const page = chat.page
-  await page.getByTestId('tabbar-dashboard').click()
+  await page.getByTestId('tabbar-home').click()
   const home = page.getByTestId('home-agents')
   await home.getByRole('button', { name: 'New agent' }).click()
   await card(page).getByRole('button', { name: 'Reviewer' }).click()

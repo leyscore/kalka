@@ -41,7 +41,7 @@ export class OpenDocuments {
   }
 
   async goHome(): Promise<void> {
-    await this.page.getByTestId('tabbar-dashboard').click()
+    await this.page.getByTestId('tabbar-home').click()
     await expect(this.home).toBeVisible()
   }
 

@@ -17,7 +17,7 @@ export default {
   variants: {
     // The panel's own fields leave the placeholder at the text's strength.
     tone: { default: 'placeholder:text-muted', panel: '' },
-    size: { md: 'h-8 px-3 text-xs', sm: 'h-7 px-2.5 text-xs', xs: 'h-6 px-2 text-[11px]' },
+    size: { md: 'h-8 px-3 text-xs', sm: 'h-7 px-2.5 text-xs', xs: 'h-6 px-2 text-2xs' },
     density: { comfortable: 'h-12 px-3.5 text-base', compact: '' },
     state: panelFieldState
   },

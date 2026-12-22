@@ -9,7 +9,7 @@ const columns = [
   '@2xl/tokens-list:grid-cols-[minmax(8rem,1.1fr)_minmax(8rem,1fr)_repeat(var(--token-modes),minmax(7rem,1fr))]'
 ]
 
-const code = 'font-mono text-[11px]'
+const code = 'font-mono text-2xs'
 const mutedCode = ['truncate text-muted', code]
 
 /** The list of tokens: a header, then rows under the name of their group. */
@@ -18,7 +18,7 @@ export default {
     root: '@container/tokens-list flex min-w-0 flex-1 flex-col overflow-auto',
     header: [
       columns,
-      'sticky top-0 z-10 py-2 text-[11px] font-medium text-muted',
+      'sticky top-0 z-10 py-2 text-2xs font-medium text-muted',
       'border-b border-hairline bg-float backdrop-blur-xl'
     ],
     headerCSSName: 'hidden @2xl/tokens-list:block',
@@ -26,10 +26,10 @@ export default {
     modeName: 'text-surface',
     /** When the mode applies: words in the interface's font, CSS in the code font. */
     modeCondition: [
-      'truncate text-[11px] font-normal text-muted',
-      'data-[code]:font-mono data-[code]:text-[10px]'
+      'truncate text-2xs font-normal text-muted',
+      'data-[code]:font-mono data-[code]:text-3xs'
     ],
-    group: 'px-4 pt-3 pb-1 text-[11px] font-semibold text-muted',
+    group: 'px-4 pt-3 pb-1 text-2xs font-semibold text-muted',
     empty: 'px-4 py-8 text-center text-xs text-muted'
   }
 }

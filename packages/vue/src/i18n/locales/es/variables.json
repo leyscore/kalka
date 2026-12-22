@@ -2,6 +2,7 @@
   "createCollection": "Crear colección",
   "theme": "Tema",
   "themeAuto": "Auto",
+  "themeLikePage": "como la página",
   "themeOf": "Tema {collection}",
   "createTheme": "Crear tema",
   "createThemeDescription": "Elige un color para cada nombre. El tema se añade al archivo y se muestra al momento.",

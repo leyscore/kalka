@@ -26,11 +26,18 @@ function menu({ is = {}, selectedCount = 1, missingMain = false }: MenuSelection
   const selection = mapValues({ ...flags, ...others, ...allowed }, (on) => ref(on))
   const isOff = (id: EditorCommandId) => id === 'selection.restoreMainComponent' && !missingMain
   return buildCanvasContextMenu({
-    selection: { ...selection, selectedCount: ref(selectedCount) } as CanvasSelection,
-    commandMenuItem: (id: EditorCommandId) => ({ id, label: id, disabled: isOff(id) }),
+    selection: {
+      ...selection,
+      selectedCount: ref(selectedCount)
+    } as CanvasSelection,
+    commandMenuItem: (id: EditorCommandId) => ({
+      id,
+      label: id,
+      disabled: isOff(id)
+    }),
     otherPages: [],
     moveSelectionToPage: (pageId: string) => pageId,
-    t: { moveToPage: 'Move to page', arrange: 'Arrange', convert: 'Convert' }
+    t: { moveToPage: 'Move to page', arrangeAndMask: 'Arrange' }
   })
 }
 
@@ -63,7 +70,7 @@ describe('canvas menu for components and instances', () => {
 })
 
 describe('canvas menu layout', () => {
-  test('folds stacking order, flips and conversions into submenus', () => {
+  test('folds masks, stacking order, flips and conversions into one submenu', () => {
     const top = menuIds({})
     expect(top).toContain('selection.group')
     expect(top).not.toContain('selection.bringToFront')
@@ -76,14 +83,14 @@ describe('canvas menu layout', () => {
       )
     )
     expect(subs.Arrange).toEqual([
+      'selection.frameSelection',
+      'selection.toggleMask',
       'selection.bringToFront',
       'selection.bringForward',
       'selection.sendBackward',
       'selection.sendToBack',
       'selection.flipHorizontal',
-      'selection.flipVertical'
-    ])
-    expect(subs.Convert).toEqual([
+      'selection.flipVertical',
       'selection.flatten',
       'selection.outlineText',
       'selection.outlineStroke'

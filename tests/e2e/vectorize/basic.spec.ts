@@ -47,15 +47,15 @@ async function placePicture() {
   return Picture
 }
 
-/** Opens the Convert submenu of the layer at a point. */
-async function openConvert(x: number, y: number) {
+/** Opens Arrange and mask, where conversions sit, on the layer at a point. */
+async function openArrange(x: number, y: number) {
   await editor.click(x, y, 'right')
-  await editor.page.getByTestId('context-convert').click()
+  await editor.page.getByTestId('context-arrange').click()
 }
 
 test('Convert to vector is offered for a picture, and for nothing else', async () => {
   await placePicture()
-  await openConvert(240, 220)
+  await openArrange(240, 220)
   await expect(vectorize()).toBeVisible()
   await editor.press('Escape', 'Escape')
   await expect(editor.page.getByRole('menu')).toHaveCount(0)
@@ -68,7 +68,7 @@ test('Convert to vector is offered for a picture, and for nothing else', async (
 
 test('the first time, it asks for a key; then a picture becomes paths, and undo restores it', async () => {
   const picture = await placePicture()
-  await openConvert(240, 220)
+  await openArrange(240, 220)
   await vectorize().click()
 
   const settings = editor.page.getByTestId('app-settings')
@@ -82,7 +82,7 @@ test('the first time, it asks for a key; then a picture becomes paths, and undo 
   await expect(settings).toHaveCount(0)
   expect(await editor.layers()).toMatchObject([{ id: picture, type: 'RECTANGLE' }])
 
-  await openConvert(240, 220)
+  await openArrange(240, 220)
   await vectorize().click()
   await expect.poll(async () => (await editor.layers()).map(({ type }) => type)).toEqual(['FRAME'])
   const traced = await editor.selected()

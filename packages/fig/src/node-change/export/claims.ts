@@ -26,6 +26,7 @@ import { fillsOwnSizingAxis, HUG } from './layout'
 import { writtenPaints } from './paints'
 import type { ExportSession, KiwiNodeChange } from './session'
 import { nestedSlotAssignments, type LayerWriter } from './slots'
+import { writtenResizing } from './text'
 
 const BINDING = 'boundVariables/'
 const PAINT_BINDING = /^(fills|strokes)\/\d+\/color$/
@@ -110,6 +111,7 @@ function strokeClaim(layer: ClaimedLayer): SymbolOverride {
 
 /** What a layer's sizing is claimed as: an axis it fills stays fixed, as Figma lets hugging win. */
 function layoutClaim({ session, node }: ClaimedLayer, raw: RawOverrideField, value: unknown) {
+  if (raw === 'textAutoResize') return { [raw]: writtenResizing(node) }
   if (raw !== 'stackPrimarySizing' && raw !== 'stackCounterSizing') return { [raw]: value }
   const hugs = value === 'HUG' && !fillsOwnSizingAxis(session.graph, node, raw)
   return { [raw]: hugs ? HUG : 'FIXED' }

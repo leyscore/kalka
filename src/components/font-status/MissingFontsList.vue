@@ -20,7 +20,7 @@ const { fonts } = useI18n()
       <li
         v-for="family in families"
         :key="family"
-        class="max-w-full truncate rounded-md bg-input px-2 py-0.5 text-[13px] whitespace-nowrap"
+        class="max-w-full truncate rounded-md bg-input px-2 py-0.5 text-sm whitespace-nowrap"
         :style="{ fontFamily: `'${family}', var(--font-sans)` }"
       >
         {{ family }}

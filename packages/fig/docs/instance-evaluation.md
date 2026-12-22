@@ -10,11 +10,11 @@ flowchart TD
 ```
 
 The model has three parts. An instance expands its component's subtree. Every owner
-contributes *layers*: a partial record at a path relative to that owner. Where layers
+contributes _layers_: a partial record at a path relative to that owner. Where layers
 overlap, the outermost owner wins.
 
-A layer is *structural* when it carries a swap (`overriddenSymbolID`) or component-property
-assignments; it selects what a nested instance expands. Everything else is a *property* layer.
+A layer is _structural_ when it carries a swap (`overriddenSymbolID`) or component-property
+assignments; it selects what a nested instance expands. Everything else is a _property_ layer.
 Structural layers are routed down to the instance they address before it expands, so each
 occurrence expands exactly once with its effective component and complete assignment list.
 Property layers are applied by their declaring owner after its subtree is built, which keeps
@@ -40,13 +40,13 @@ A placed instance's explicit size remains separate from unscaled root-override s
 
 ## Provenance
 
-| Origin | Interpretation |
-| --- | --- |
-| Component default | Inherited unless superseded. |
-| Property assignment | Supplies a binding value; not equivalent to its default. |
-| Explicit path override | Declared by an owner against a complete path. |
-| Saved derived data | Effective geometry/typography; not automatically a user override. |
-| Editor mutation | Recorded through the shared editing domains after materialization. |
+| Origin                 | Interpretation                                                     |
+| ---------------------- | ------------------------------------------------------------------ |
+| Component default      | Inherited unless superseded.                                       |
+| Property assignment    | Supplies a binding value; not equivalent to its default.           |
+| Explicit path override | Declared by an owner against a complete path.                      |
+| Saved derived data     | Effective geometry/typography; not automatically a user override.  |
+| Editor mutation        | Recorded through the shared editing domains after materialization. |
 
 ```text
 default Label = "Badge"
