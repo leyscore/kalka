@@ -1,12 +1,11 @@
 import { test, expect } from '@playwright/test'
 
-// Playwright's bundled Chromium on macOS closes the page when a FileSystemFileHandle is read
-// back from IndexedDB, before any app code runs; installed Google Chrome on the same machine
-// reads and compares it correctly.
+// On a Mac, the Chromium that comes with Playwright crashes the page as soon as a kept file
+// handle is read again. Google Chrome on the same Mac does not, so the app is not at fault.
 test.skip(
   ({ browserName, channel }) =>
     browserName === 'chromium' && !channel && process.platform === 'darwin',
-  "Playwright's bundled Chromium closes the page when reading a file handle back from IndexedDB on macOS"
+  'Chromium from Playwright crashes on a Mac when it reads a kept file handle'
 )
 
 test('a file is known again when it is reopened, and from another of the same name', async ({

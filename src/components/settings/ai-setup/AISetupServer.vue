@@ -44,6 +44,7 @@ function pick(picked: string): void {
     :label="ai.aiSetupAccessServer"
     :options="servers"
     :model-value="server"
+    :ui="{ root: ui.servers() }"
     @update:model-value="pick"
   >
     <template #option="{ option: { value, label } }">

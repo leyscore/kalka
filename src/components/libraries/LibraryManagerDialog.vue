@@ -85,7 +85,7 @@ function review({ libraryId, assetKey, instanceIds }: LibraryAssetUpdateGroup) {
           {{ panels.libraryUpdates }}
           <template v-if="updates.length > 0" #trailing>
             <span
-              class="rounded-full bg-accent px-1.5 text-[10px] text-white"
+              class="rounded-full bg-accent px-1.5 text-3xs text-white"
               v-text="updates.length"
             />
           </template>
@@ -120,7 +120,7 @@ function review({ libraryId, assetKey, instanceIds }: LibraryAssetUpdateGroup) {
 
       <AppTabsContent value="updates" class="flex flex-col overflow-hidden">
         <Dialog.AppDialogBody>
-          <h3 class="mb-3 text-sm font-semibold text-surface">{{ panels.libraryUpdates }}</h3>
+          <h3 class="mb-3 text-md font-semibold text-surface">{{ panels.libraryUpdates }}</h3>
           <LibraryUpdateRow
             v-for="group in updates"
             :key="`${group.libraryId}:${group.assetKey}`"

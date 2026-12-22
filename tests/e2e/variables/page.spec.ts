@@ -15,20 +15,26 @@ const GAP: VariablePlan = { name: 'gap', type: 'FLOAT', value: 8 }
 /** Opens the page on a Brand collection with a red, a blue and a gap. */
 const openBrand = () => desk.openWith('Brand', [RED, BLUE, GAP])
 
-test('empty variables page offers to create a collection', async () => {
+test('an empty variables page offers three ways to begin', async () => {
   await desk.open()
-  await expect(desk.dialog.getByText('No variable collections')).toBeVisible()
-  await desk.dialog.getByRole('button', { name: 'Create collection' }).click()
-  await expect(desk.collection).toBeVisible()
-  await expect(desk.dialog.getByText('No variable collections')).toHaveCount(0)
+  const start = desk.dialog.getByTestId('variables-start')
+  await expect(start.getByRole('button')).toHaveCount(3)
+  // There is no screen yet to find variables in.
+  await expect(start.getByTestId('variables-from-screens')).toBeDisabled()
+  await start.getByTestId('variables-create-collection').click()
+  await expect(editor.page.getByTestId('variables-collection-tab')).toHaveCount(1)
+  await expect(start).toHaveCount(0)
 
   await editor.press('Escape')
   await expect(desk.dialog).toBeHidden()
 })
 
-test('variables page opens on the token list, collection, and stylesheet', async () => {
+test('the page opens on the list, and shows its CSS when asked', async () => {
   await openBrand()
-  await expect(desk.collection.getByText('Default')).toBeVisible()
+  await expect(desk.column('Mode 1')).toContainText('Default')
+  await expect(desk.stylesheet).toBeHidden()
+  await desk.showCode()
+  await expect(desk.rows('primary')).toContainText('--color-primary')
   for (const line of ['--color-primary: #FF0000', '--color-accent: #0000FF'])
     await expect(desk.stylesheet).toContainText(line)
 })
@@ -50,7 +56,6 @@ test('search finds variables by name, by CSS name and by value', async () => {
   await desk.search.fill('gap')
   await expect(desk.rows('gap')).toBeVisible()
   await expect(desk.inspector).toBeHidden()
-  await expect(desk.collection).toBeVisible()
   await desk.search.fill('')
   await expect(desk.rows()).toHaveCount(3)
 })
@@ -88,6 +93,7 @@ test('selecting a variable edits it in the inspector', async () => {
   await openBrand()
   await desk.rename('primary', 'brand')
   await expect(desk.rows('primary')).toHaveCount(0)
+  await desk.showCode()
   await expect(desk.stylesheet).toContainText('--color-brand: #FF0000')
 
   await desk.pick('gap')
@@ -97,12 +103,12 @@ test('selecting a variable edits it in the inspector', async () => {
   await expect(desk.rows('gap')).toContainText('16')
 })
 
-test('clicking the collection shows its modes while a variable is selected', async () => {
+test('clicking the collection lets go of the selected variable', async () => {
   await openBrand()
   await desk.pick('primary')
   await editor.page.getByTestId('variables-collection-tab').first().click()
-  await expect(desk.collection.getByTestId('variables-add-mode')).toBeVisible()
   await expect(desk.inspector).toBeHidden()
+  await expect(desk.rows()).toHaveCount(3)
 })
 
 test('deleting a variable removes its row', async () => {
@@ -111,48 +117,54 @@ test('deleting a variable removes its row', async () => {
   await desk.inspector.getByTestId('variables-delete-variable').click()
   await expect(desk.rows('accent')).toHaveCount(0)
   await expect(desk.rows()).toHaveCount(2)
-  await expect(desk.collection).toBeVisible()
+  await expect(desk.inspector).toBeHidden()
 })
 
 test('a new mode is switched manually until a condition is picked', async () => {
   await openBrand()
-  await desk.collection.getByTestId('variables-add-mode').click()
-  const modes = desk.collection.getByTestId('variables-mode')
-  await expect(modes).toHaveCount(2)
-  const added = modes.nth(1)
-  const css = added.getByTestId('variables-mode-css')
-  // The columns of the list say when each mode applies, too.
-  const list = editor.page.getByTestId('token-list')
+  await desk.addMode()
+  const css = desk.mode.getByTestId('variables-mode-css')
   await expect(css).toHaveText('[data-brand="mode-2"]')
-  await expect(list).toContainText('Mode 2[data-brand="mode-2"]')
+  // The columns of the list say when each mode applies, in words.
+  await expect(desk.column('Mode 2')).toContainText('Switched manually')
 
-  await added.getByRole('combobox', { name: 'Mode 2: Applies when' }).click()
+  await desk.mode.getByRole('combobox', { name: 'Mode 2: Applies when' }).click()
   await editor.page.getByRole('option', { name: 'Screen narrower than' }).click()
   await expect(css).toHaveText('@media (max-width: 640px)')
-  const width = added.getByRole('spinbutton', { name: 'Mode 2: Width' })
+  const width = desk.mode.getByRole('spinbutton', { name: 'Mode 2: Width' })
   await width.fill('480')
   await width.press('Enter')
   await expect(css).toHaveText('@media (max-width: 480px)')
-  await expect(list).toContainText('Mode 2Screen narrower than 480px')
+  await expect(desk.column('Mode 2')).toContainText('Screen narrower than 480px')
+
+  // Escape closes the settings alone, not the page under them.
+  await editor.press('Escape')
+  await expect(desk.mode).toBeHidden()
+  await expect(desk.dialog).toBeVisible()
+  await desk.showCode()
+  await expect(desk.column('Mode 2')).toContainText('@media (max-width: 480px)')
 })
 
 test('manual modes switch by the attribute the collection names', async () => {
   await openBrand()
-  await desk.collection.getByTestId('variables-add-mode').click()
-  const css = desk.collection.getByTestId('variables-mode').last().getByTestId('variables-mode-css')
-  await expect(css).toHaveText('[data-brand="mode-2"]')
+  await desk.addMode()
+  await editor.press('Escape')
+  await desk.showCode()
+  const column = desk.column('Mode 2')
+  await expect(column).toContainText('[data-brand="mode-2"]')
 
-  const attribute = desk.collection.getByTestId('variables-mode-attribute')
+  await editor.page.getByTestId('variables-collection-settings').click()
+  const attribute = editor.page.getByTestId('variables-mode-attribute')
   await attribute.fill('data scheme')
   await expect(attribute).toHaveAttribute('aria-invalid', 'true')
   // A refused attribute keeps the focus, so it can be corrected.
   await attribute.press('Enter')
   await expect(attribute).toBeFocused()
-  await expect(css).toHaveText('[data-brand="mode-2"]')
+  await expect(column).toContainText('[data-brand="mode-2"]')
 
   await attribute.fill('data-scheme')
   await attribute.press('Enter')
-  await expect(css).toHaveText('[data-scheme="mode-2"]')
+  await expect(column).toContainText('[data-scheme="mode-2"]')
   await expect(attribute).not.toHaveAttribute('aria-invalid', 'true')
 })
 
@@ -172,7 +184,7 @@ test('the View menu opens the variables page', async () => {
   const menu = await openAppMenu(editor.page, 'View')
   await menu.getByRole('menuitem', { name: 'Variables…' }).click()
   await expect(desk.dialog).toBeVisible()
-  await desk.dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await desk.dialog.getByRole('button', { name: 'Back to design' }).click()
   await expect(desk.dialog).toBeHidden()
 })
 
@@ -202,7 +214,10 @@ test('a name is edited in place and a CSS name CSS cannot use is refused', async
   await expect(desk.rows('Signal')).toHaveCount(1)
   await expect(desk.name).toHaveValue('Signal')
 
+  // The CSS of a variable is folded away until the code shows.
   const cssName = editor.page.getByTestId('variables-css-name')
+  await expect(cssName).toBeHidden()
+  await desk.showCode()
   await cssName.fill('not valid')
   await expect(cssName).toHaveAttribute('aria-invalid', 'true')
   // A refused name keeps the focus, so it can be corrected.
@@ -290,9 +305,8 @@ test('the add menu opens under its button after the page changes width', async (
   if (!usual) throw new Error('The window has no size')
   const add = page.getByTestId('variables-add-variable')
   try {
-    // A narrow page keeps the icon alone, a wide one says what it does.
     await page.setViewportSize({ ...usual, width: 800 })
-    await expect(add).toHaveText('')
+    await expect(add).toHaveText('Create variable')
     await page.setViewportSize({ ...usual, width: 1600 })
     await expect(add).toHaveText('Create variable')
 

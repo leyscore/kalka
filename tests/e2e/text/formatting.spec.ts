@@ -29,9 +29,8 @@ function markedLetters() {
 test('typography controls use compact labeled anatomy', async () => {
   const controls = {
     button: ['Font family'],
-    combobox: ['Font weight', 'Direction', 'Text case', 'Truncation'],
-    spinbutton: ['Font size', 'Line height', 'Letter spacing'],
-    switch: ['Standard ligatures']
+    combobox: ['Font weight', 'Text case'],
+    spinbutton: ['Font size', 'Line height', 'Letter spacing']
   } as const
   for (const [role, names] of Object.entries(controls)) {
     for (const name of names) {
@@ -55,9 +54,10 @@ test('advanced typography controls update case, alignment, truncation, and featu
   const upDown = desk.typography.getByRole('group', { name: 'Vertical text alignment' })
   await upDown.getByRole('button', { name: 'Align bottom' }).click()
   await desk.choose('Text case', 'Uppercase')
-  await desk.choose('Truncation', 'Ending ellipsis')
-  await desk.setNumber('Maximum lines', '2')
-  await desk.typography.getByRole('switch', { name: 'Standard ligatures' }).click()
+  const details = await desk.details()
+  await desk.choose('Truncation', 'Ending ellipsis', details)
+  await desk.setNumber('Maximum lines', '2', details)
+  await details.getByRole('switch', { name: 'Standard ligatures' }).click()
 
   await expect
     .poll(() => editor.layer(textId))

@@ -66,9 +66,7 @@ test('some fields of many layers read the same, packed or not', () => {
   const ids = ['missing', ...nodes.map((node) => node.id)]
   const fields = ['type', 'name', 'text', 'x', 'visible', 'fills', 'childIds'] as const
   const read = (from: SceneGraph) =>
-    from
-      .readNodeFields(ids, fields)
-      .map((node) => [node.id, ...fields.map((field) => node[field])])
+    from.readNodeFields(ids, fields).map((node) => [node.id, ...fields.map((field) => node[field])])
   expect(read(graph)).toEqual(read(source))
   expect(read(graph)).toHaveLength(nodes.length)
   // An object in use is what is read, not what was packed.

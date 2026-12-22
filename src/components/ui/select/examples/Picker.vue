@@ -122,7 +122,7 @@ const previewing = ref<string | null>(null)
           <IconComponent v-else class="size-3.5" />
         </template>
         <template v-if="name !== 'Components'" #footer="{ close, highlighted }">
-          <p v-if="name === 'Shapes'" class="h-5 truncate px-1 text-[11px]">
+          <p v-if="name === 'Shapes'" class="h-5 truncate px-1 text-2xs">
             {{ highlighted?.label }}
           </p>
           <AppButton v-else class="w-full justify-start" @click="close()">
@@ -132,7 +132,7 @@ const previewing = ref<string | null>(null)
         </template>
       </AppPicker>
     </div>
-    <p class="text-[11px] text-muted">Chosen: {{ chosen ?? 'none' }}</p>
-    <p class="text-[11px] text-muted">Previewing: {{ previewing ?? 'none' }}</p>
+    <p class="text-2xs text-muted">Chosen: {{ chosen ?? 'none' }}</p>
+    <p class="text-2xs text-muted">Previewing: {{ previewing ?? 'none' }}</p>
   </div>
 </template>

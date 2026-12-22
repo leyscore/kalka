@@ -16,7 +16,9 @@ export class AgentCanvas {
   /** An empty page seen at 100 % from its corner, which stays put whatever the agent does. */
   async clear(): Promise<void> {
     const follow = this.page.getByTestId('chat-follow-agents')
-    if ((await follow.getAttribute('aria-pressed')) === 'true') await follow.click()
+    await this.page.getByRole('button', { name: 'Conversation actions' }).click()
+    if ((await follow.getAttribute('aria-checked')) === 'true') await follow.click()
+    else await this.page.keyboard.press('Escape')
     const store = await this.store()
     await store.evaluate((editor) => {
       const layers = editor.graph.getChildren(editor.state.currentPageId).map(({ id }) => id)

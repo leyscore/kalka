@@ -68,7 +68,7 @@ test('editing the style updates every text that uses it, in one undo step', asyn
 
 test('lists the style in Local styles when nothing is selected, and deletes it', async () => {
   await nameStyle('Quote/Short')
-  await editor.click(700, 600)
+  await editor.click(640, 600)
   await expect.poll(() => editor.selection()).toEqual([])
 
   const local = editor.page.getByTestId('local-styles')

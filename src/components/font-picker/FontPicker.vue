@@ -36,7 +36,7 @@ const own = useDocumentFamilies()
 
 const select = useSelectUI({
   trigger: 'w-full rounded px-2 py-1 text-xs',
-  item: 'w-full gap-2 px-3 py-2.5 text-sm leading-tight'
+  item: 'w-full gap-2 px-3 py-2.5 text-md leading-tight'
 })
 const ui: FontPickerUI = {
   trigger: select.trigger,
@@ -45,7 +45,7 @@ const ui: FontPickerUI = {
     content: 'w-[var(--reka-combobox-trigger-width)] min-w-56 overflow-hidden p-0'
   }).content,
   search:
-    'w-full border-b border-border bg-transparent px-3 py-2 text-sm text-surface outline-none placeholder:text-muted',
+    'w-full border-b border-border bg-transparent px-3 py-2 text-md text-surface outline-none placeholder:text-muted',
   empty: 'px-2 py-3 text-center text-xs text-muted',
   emptyAction: 'mt-2 rounded bg-accent px-2 py-1 text-xs font-medium text-white disabled:opacity-50'
 }
@@ -142,7 +142,7 @@ async function addFiles(files: File[], options: { install: boolean }) {
           {{ option.family }}
         </span>
         <small
-          class="ml-auto shrink-0 rounded bg-input px-1.5 py-0.5 font-sans text-[10px] text-muted uppercase"
+          class="ml-auto shrink-0 rounded bg-input px-1.5 py-0.5 font-sans text-3xs text-muted uppercase"
         >
           {{ option.source === 'project' ? fonts.documentSource : option.source }}
         </small>

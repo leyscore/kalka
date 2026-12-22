@@ -23,7 +23,7 @@ const shown = computed(() => lists.filter((list) => list.styles.styles.value.len
 
 <template>
   <PanelSection :label="panels.localStyles" data-test-id="local-styles">
-    <p v-if="shown.length === 0" class="text-[11px] text-muted">
+    <p v-if="shown.length === 0" class="text-2xs text-muted">
       {{ panels.noLocalStylesHint }}
     </p>
     <LocalStyleList

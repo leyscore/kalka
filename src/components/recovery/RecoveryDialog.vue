@@ -35,7 +35,7 @@ function choicesFor({ discarded }: KeptDocument): Choice[] {
 <template>
   <AppAlertDialogRoot v-model:open="open" size="md" data-test-id="recovery-dialog">
     <header class="border-b border-border px-4 py-3">
-      <AlertDialogTitle class="text-sm font-semibold text-surface">
+      <AlertDialogTitle class="text-md font-semibold text-surface">
         {{ recovery.dialogTitle }}
       </AlertDialogTitle>
     </header>
@@ -53,14 +53,14 @@ function choicesFor({ discarded }: KeptDocument): Choice[] {
           <icon-hugeicons-file-clock class="size-4 shrink-0 text-muted" />
           <div class="min-w-0 flex-1">
             <p class="truncate text-xs font-medium text-surface">{{ document.documentName }}</p>
-            <p class="flex flex-wrap gap-x-3 text-[11px] text-muted">
+            <p class="flex flex-wrap gap-x-3 text-2xs text-muted">
               <time :datetime="document.updatedAt">
                 {{ editedAt.format(new Date(document.updatedAt)) }}
               </time>
               <span>{{ fileSizeText(document.byteLength) }}</span>
             </p>
           </div>
-          <span v-if="document.discarded" class="text-[11px] text-muted">
+          <span v-if="document.discarded" class="text-2xs text-muted">
             {{ recovery.discarded }}
           </span>
           <AppButton

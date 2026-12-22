@@ -14,6 +14,7 @@ import {
   recordLayerActivity
 } from '@/app/presence/activity'
 import { showAgentEdit, stopAgentReveals } from '@/app/presence/edit-effect'
+import { agentWorkEnded, agentWorkResumed } from '@/app/presence/finished'
 import { addAgent, agentPlacement, presenceOf, type AgentHandle } from '@/app/presence/registry'
 import { MAX_NAME_LENGTH } from '@/app/presence/schema'
 import type { AgentPlanSection } from '@/app/presence/types'
@@ -25,6 +26,12 @@ export const MCP_AGENT_IDLE_MS = 20_000
  * longer than reading does: it stays at work this long, so its loading never blinks out mid-page.
  */
 export const MCP_AGENT_BUILDING_MS = 3 * 60_000
+/**
+ * An MCP client does not say when its reply ends, and its agent can think or write for minutes
+ * between two calls. Its work counts as finished after this long, or as soon as it rests when it
+ * let go of all it built.
+ */
+export const MCP_AGENT_DONE_MS = 3 * 60_000
 /** A session that never says goodbye, such as one whose client crashed, is dropped after this. */
 export const MCP_AGENT_GONE_MS = 10 * 60_000
 
@@ -53,7 +60,10 @@ class SessionAgent {
   readonly handle: AgentHandle
   /** How many of its chat's replies ended; a call of an earlier one no longer shows. */
   replies = 0
+  /** It said it is done with all it built, and edited nothing since. */
+  private saidDone = false
   private resting?: Timer
+  private ending?: Timer
   private leaving?: Timer
 
   constructor(
@@ -67,11 +77,35 @@ class SessionAgent {
   /** Something it did: it stays for a while from now on. */
   stay(): void {
     this.dropTimers()
-    const { agents } = presenceOf(this.store)
-    const isBuilding = !!agents.value.find(({ id }) => id === this.handle.id)?.note
-    const patience = isBuilding ? MCP_AGENT_BUILDING_MS : MCP_AGENT_IDLE_MS
-    this.resting = setTimeout(() => this.rest(), patience)
     this.leaving = setTimeout(() => leave(this.session.session, this.store), MCP_AGENT_GONE_MS)
+    // The app's own chats say when a reply ends, so their agents never rest in the middle of one.
+    if (this.kind !== 'mcp') return
+    const { agents } = presenceOf(this.store)
+    const isBuilding =
+      !this.saidDone && !!agents.value.find(({ id }) => id === this.handle.id)?.note
+    const patience = isBuilding ? MCP_AGENT_BUILDING_MS : MCP_AGENT_IDLE_MS
+    this.resting = setTimeout(() => {
+      this.rest()
+      if (this.saidDone) this.end()
+    }, patience)
+    this.ending = setTimeout(() => this.end(), MCP_AGENT_DONE_MS)
+  }
+
+  /** It edits: whatever it seemed to have finished, it is still at work. */
+  edits(): void {
+    this.saidDone = false
+    if (this.kind === 'mcp') agentWorkResumed(this.store, this.handle)
+  }
+
+  /** It let go of what it built. */
+  letGo(): void {
+    const { agents } = presenceOf(this.store)
+    this.saidDone = !agents.value.find(({ id }) => id === this.handle.id)?.working?.length
+  }
+
+  /** Its work is over. */
+  end(): void {
+    agentWorkEnded(this.store, this.handle)
   }
 
   /** Off the canvas, still among the document's agents. */
@@ -84,12 +118,14 @@ class SessionAgent {
 
   remove(): void {
     this.dropTimers()
+    this.end()
     stopAgentReveals(this.handle)
     this.handle.remove()
   }
 
   private dropTimers(): void {
     clearTimeout(this.resting)
+    clearTimeout(this.ending)
     clearTimeout(this.leaving)
   }
 }
@@ -190,6 +226,7 @@ export function agentFinished(store: EditorStore, session: AgentSession, call: F
   const { handle } = agent
   const { pageId, activity } = call
   const status = call.edited ? 'editing' : 'thinking'
+  if (call.edited) agent.edits()
   handle.update({ status, pageId, ...agentPlacement(store, call.nodeIds, pageId) })
   if (activity) {
     recordLayerActivity(store, handle, 'read', activity.read)
@@ -231,7 +268,10 @@ export function finishSessionWork(
   nodeIds: readonly string[] | null
 ): string[] {
   const agent = existingAgent(store, session)
-  return agent ? finishWorking(store, agent.handle, nodeIds) : []
+  if (!agent) return []
+  const released = finishWorking(store, agent.handle, nodeIds)
+  agent.letGo()
+  return released
 }
 
 /**
@@ -246,6 +286,7 @@ export function restAgents(kind: Exclude<AgentSession['kind'], 'mcp'>): void {
     agent.replies++
     agent.rest()
     finishWorking(store, agent.handle)
+    agent.end()
   }
 }
 

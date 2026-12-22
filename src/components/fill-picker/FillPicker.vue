@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { computed } from 'vue'
+import { computed, type VNode } from 'vue'
 import IconGradient from '~icons/hugeicons/blend'
 import IconImage from '~icons/hugeicons/image-01'
 import IconSolid from '~icons/hugeicons/square'
@@ -30,7 +30,12 @@ import VideoFillPicker from './VideoFillPicker.vue'
 
 const KINDS = [
   { id: 'solid', category: 'SOLID', action: 'toSolid', icon: IconSolid },
-  { id: 'gradient', category: 'GRADIENT', action: 'toGradient', icon: IconGradient },
+  {
+    id: 'gradient',
+    category: 'GRADIENT',
+    action: 'toGradient',
+    icon: IconGradient
+  },
   { id: 'image', category: 'IMAGE', action: 'toImage', icon: IconImage },
   { id: 'video', category: 'VIDEO', action: 'toVideo', icon: IconVideo }
 ] as const
@@ -56,6 +61,11 @@ const emit = defineEmits<{
   cancel: []
   /** A gradient handle is dragged on the canvas: the picker's edits so far end their undo step. */
   settle: []
+}>()
+
+defineSlots<{
+  /** Settings of the paint as a whole, at the end of the row of kinds. */
+  settings?(): VNode[]
 }>()
 
 const { panels } = useI18n()
@@ -109,7 +119,7 @@ function closeFromEscape(event: KeyboardEvent) {
         <PopoverContent
           data-picker-content
           side="left"
-          :side-offset="4"
+          :side-offset="20"
           :class="popover.content"
           @escape-key-down="closeFromEscape"
           @interact-outside="keepOpen"
@@ -125,6 +135,9 @@ function closeFromEscape(event: KeyboardEvent) {
                 <component :is="kind.icon" class="size-3.5" />
               </button>
             </Tip>
+            <div v-if="$slots.settings" :class="ui.settings()">
+              <slot name="settings" />
+            </div>
           </div>
 
           <ColorPickerPanel

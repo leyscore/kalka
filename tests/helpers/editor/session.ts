@@ -209,7 +209,9 @@ export class EditorSession {
   async spot(x: number, y: number): Promise<Point> {
     const box = await boxOf(this.canvas.canvas)
     const { zoom, panX, panY } = await this.view()
-    return { x: box.x + x * zoom + panX, y: box.y + y * zoom + panY }
+    // The panels may leave the canvas between two pixels, where the pointer cannot start from.
+    const [left, top] = [Math.round(box.x), Math.round(box.y)]
+    return { x: left + x * zoom + panX, y: top + y * zoom + panY }
   }
 
   /** Clicks a point of the current page. */

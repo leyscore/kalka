@@ -10,7 +10,7 @@ import AgentCreature from '@/components/chat/AgentCreature.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { slotClasses } from '@/components/ui/styles'
 import { conversationListTheme } from '@/theme/chat/conversations'
-import { chatHeaderField } from '@/theme/chat/history'
+import { chatHeaderField } from '@/theme/chat/header'
 import type { AgentBannerState } from '@/theme/chat/sky'
 
 import { useConversationSearch, type ConversationRow } from './search'

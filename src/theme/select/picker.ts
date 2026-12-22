@@ -92,7 +92,7 @@ const appPickerTheme = parts(
       ],
       // The grid's height is set, so the picker holds still as results come in and a menu in its
       // search field has room to open.
-      on: { layout: { grid: 'h-96 w-72' } }
+      on: { layout: { grid: 'h-96 w-80' } }
     }
   },
   { density: 'comfortable', layout: 'list' }

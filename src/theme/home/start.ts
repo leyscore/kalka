@@ -34,7 +34,7 @@ export const homePrompt = tv({
 export const homeLink = tv({
   slots: {
     root: 'absolute inset-x-0 top-full z-10 mt-2 flex flex-col gap-2.5 rounded-2xl border border-border bg-panel p-3 shadow-(--shell-shadow) motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1',
-    ask: 'flex min-w-0 items-center gap-2 px-0.5 text-[13px]',
+    ask: 'flex min-w-0 items-center gap-2 px-0.5 text-sm',
     askIcon: 'size-3.5 shrink-0 text-muted',
     host: 'min-w-0 truncate font-semibold text-surface',
     question: 'shrink-0 text-muted',
@@ -43,7 +43,7 @@ export const homeLink = tv({
       'flex cursor-pointer flex-col items-start gap-1 rounded-xl border border-border p-3 text-left transition-colors outline-none hover:border-separator hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-panel-focus disabled:cursor-default disabled:opacity-60 aria-busy:opacity-100',
     icon: 'mb-1 size-4 text-muted',
     busy: 'mb-1 size-4 animate-spin text-link',
-    name: 'text-[13px] font-semibold text-surface',
+    name: 'text-sm font-semibold text-surface',
     hint: 'text-xs text-muted'
   }
 })
@@ -55,8 +55,8 @@ export const sizeChip = tv({
     device: 'flex size-[26px] shrink-0 items-center justify-center',
     outline: 'rounded-[2px] border-[1.5px] border-current',
     body: 'flex min-w-0 flex-col items-start gap-px text-left',
-    name: 'max-w-full truncate text-[13px] font-semibold text-surface',
-    detail: 'text-[11px] text-muted tabular-nums'
+    name: 'max-w-full truncate text-sm font-semibold text-surface',
+    detail: 'text-2xs text-muted tabular-nums'
   },
   variants: {
     custom: {
@@ -69,17 +69,17 @@ export const sizeChip = tv({
 })
 
 /** The sizes in columns, narrower than the request over them. */
-export const homeSizes = 'grid w-full max-w-[540px] grid-cols-2 gap-2 sm:grid-cols-3'
+export const homeSizes = 'grid w-full max-w-[600px] grid-cols-2 gap-2 sm:grid-cols-3'
 
 /** The ways to bring something in, as quiet text buttons on two centered lines. */
 export const homeActions = 'flex max-w-[660px] flex-wrap items-center justify-center gap-x-1'
 export const homeAction =
-  'inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium text-label transition-colors outline-none hover:bg-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus'
+  'inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-label transition-colors outline-none hover:bg-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus'
 
 /** The title over the files: a quiet Recent on Home, or the place a list shows. */
 export const filesHeading = tv({
   base: 'm-0 truncate font-semibold text-surface',
-  variants: { place: { home: 'text-sm', files: 'font-display text-2xl tracking-[-0.03em]' } }
+  variants: { place: { home: 'text-md', files: 'font-display text-2xl tracking-[-0.03em]' } }
 })
 
 /** The files under the title: cards in columns, or rows on one quiet panel. */
@@ -98,9 +98,9 @@ export const filesNote = tv({
   variants: {
     kind: {
       nothing: 'py-8 text-center text-xs',
-      place: 'py-3 text-[13px]',
+      place: 'py-3 text-sm',
       /** A place to set up first, with the button that does it at the end of the line. */
-      setup: 'flex flex-wrap items-center justify-between gap-3 py-3 text-[13px]'
+      setup: 'flex flex-wrap items-center justify-between gap-3 py-3 text-sm'
     }
   }
 })
@@ -112,7 +112,7 @@ export const storageChip =
 /** The file search: a quiet field, as soft as the files around it. */
 export const homeSearch = {
   input:
-    'h-[36px] rounded-xl border-border bg-transparent pl-[34px] text-[13px] placeholder:text-muted hover:border-separator',
+    'h-[36px] rounded-xl border-border bg-transparent pl-[34px] text-sm placeholder:text-muted hover:border-separator',
   leading: 'left-3'
 }
 
@@ -121,9 +121,9 @@ export const sampleTile = {
   root: 'flex min-w-0 flex-col gap-2',
   label:
     'flex cursor-pointer flex-col gap-0.5 rounded-sm px-px text-left outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
-  name: 'max-w-full truncate text-[13px] font-medium text-surface',
-  metadata: 'text-[11px] text-muted',
+  name: 'max-w-full truncate text-sm font-medium text-surface',
+  metadata: 'text-2xs text-muted',
   panel:
     'flex aspect-[16/10] flex-col justify-end gap-px overflow-hidden rounded-xl bg-accent p-1.5',
-  step: 'flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 whitespace-nowrap text-left text-xs font-medium text-white transition-colors outline-none hover:bg-white/16 focus-visible:ring-2 focus-visible:ring-white/70'
+  step: 'flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 whitespace-nowrap text-left text-2xs font-medium text-white [&>svg]:shrink-0 transition-colors outline-none hover:bg-white/16 focus-visible:ring-2 focus-visible:ring-white/70'
 } as const

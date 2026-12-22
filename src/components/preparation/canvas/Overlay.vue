@@ -33,14 +33,11 @@ const progressValue = computed(() => preparationPercent(preparation.progress))
           <BrandLoader :progress="progressValue" />
         </ProgressRoot>
         <div class="space-y-1">
-          <p class="text-[13px] font-medium text-surface/85">{{ label }}</p>
+          <p class="text-sm font-medium text-surface/85">{{ label }}</p>
           <p v-if="preparation.detail" class="truncate text-xs text-surface/45">
             {{ preparation.detail }}
           </p>
-          <p
-            v-if="progressValue !== null"
-            class="font-mono text-[11px] tabular-nums text-surface/45"
-          >
+          <p v-if="progressValue !== null" class="font-mono text-2xs tabular-nums text-surface/45">
             {{ preparation.progress?.completed }} / {{ preparation.progress?.total }}
           </p>
         </div>

@@ -20,7 +20,7 @@ const layout = {
   // The panel's glass shows through, as behind the properties panel's fields.
   '&': {
     height: '100%',
-    fontSize: '12px',
+    fontSize: 'var(--text-xs)',
     color: token('surface'),
     backgroundColor: 'transparent'
   },
@@ -104,7 +104,7 @@ export const codeEditorTheme = (dark: boolean) => looks[dark ? 'dark' : 'light']
 /** Compact read-only code, as in chat tool calls, layered over `codeEditorTheme`. */
 export const codeViewerTheme = EditorView.theme({
   '&, .cm-gutters': { backgroundColor: token('input') },
-  '&': { fontSize: '10.5px', maxHeight: '16rem' },
+  '&': { fontSize: 'var(--text-2xs)', maxHeight: '16rem' },
   '.cm-content': { padding: '6px 0' },
   '.cm-scroller': { lineHeight: '1.55' },
   '.cm-line': { padding: '0 6px' }

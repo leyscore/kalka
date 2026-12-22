@@ -46,7 +46,7 @@ function giveUpEdits() {
   <PanelSection v-if="name" :label="panels.icon">
     <template #actions>
       <template v-if="modified">
-        <span data-property="icon-modified" class="mr-1 text-[11px] text-muted">
+        <span data-property="icon-modified" class="mr-1 text-2xs text-muted">
           {{ panels.iconModified }}
         </span>
         <IconButton :label="panels.resetIcon" @click="icon.reset">

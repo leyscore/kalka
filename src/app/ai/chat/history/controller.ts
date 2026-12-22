@@ -10,6 +10,7 @@ import { restoreMessages } from '@/app/ai/chat/history/messages'
 import { createHistoryPersistence, type OpenConversation } from '@/app/ai/chat/history/persistence'
 import { createHistorySession } from '@/app/ai/chat/history/session'
 import type {
+  AgentChoices,
   Conversation,
   ConversationMeta,
   ConversationStore,
@@ -203,6 +204,13 @@ export function createConversationHistory<TChat extends HistoryChat>(
     await refresh()
   }
 
+  /** Keeps what this conversation's agents run on, with it and not with the others. */
+  async function setAgentChoices(agentChoices: AgentChoices): Promise<void> {
+    if (!current.value || readOnly.value) return
+    current.value = { ...current.value, agentChoices }
+    await flush()
+  }
+
   async function remove(id: string): Promise<void> {
     if (current.value?.id === id) {
       await session.detach()
@@ -221,6 +229,7 @@ export function createConversationHistory<TChat extends HistoryChat>(
     busy,
     storageError,
     flush,
+    setAgentChoices,
     initialize: () => inTurn(showDocument),
     ensureChat: () => inTurn(connect),
     newChat: () =>

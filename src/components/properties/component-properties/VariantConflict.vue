@@ -10,7 +10,7 @@ const panels = usePanelMessages()
 <template>
   <div
     role="alert"
-    class="flex items-start gap-1.5 rounded bg-issue-warning/10 px-2 py-1.5 text-[11px] leading-4 text-issue-warning"
+    class="flex items-start gap-1.5 rounded bg-issue-warning/10 px-2 py-1.5 text-2xs leading-4 text-issue-warning"
   >
     <icon-hugeicons-triangle-alert aria-hidden="true" class="mt-0.5 size-3 shrink-0" />
     <span class="min-w-0 flex-1">{{ panels.variantsShareValues({ count, values }) }}</span>

@@ -48,7 +48,7 @@ const input = 'min-w-0 flex-1 border-0 bg-transparent outline-none'
     class="w-full max-w-[520px] rounded-lg border border-[var(--vp-c-divider)] bg-[var(--vp-c-bg-soft)] p-5 text-[var(--vp-c-text-1)]"
   >
     <p class="mb-1 text-xs font-semibold">Interactive anatomy</p>
-    <p class="mb-2 text-[11px] text-[var(--vp-c-text-2)]">Try +10, *2, 50%, or 12*8+4</p>
+    <p class="mb-2 text-2xs text-[var(--vp-c-text-2)]">Try +10, *2, 50%, or 12*8+4</p>
     <NumberFieldRoot
       v-slot="{ actions, attrs, editing }"
       v-model="width"
@@ -73,7 +73,7 @@ const input = 'min-w-0 flex-1 border-0 bg-transparent outline-none'
 
     <div class="mt-5 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
       <div v-for="state in states" :key="state.name">
-        <p class="mb-1 text-[11px] text-[var(--vp-c-text-2)]">{{ state.name }}</p>
+        <p class="mb-1 text-2xs text-[var(--vp-c-text-2)]">{{ state.name }}</p>
         <NumberFieldRoot
           v-slot="{ actions, attrs, editing }"
           v-model="state.value"
