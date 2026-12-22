@@ -1,4 +1,4 @@
-import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
+import { recordFailure } from '@/app/diagnostics'
 import { appCredentialServices } from '@/app/settings/credentials/app'
 
 import { isOAuthConnection, oauthAccessToken } from './oauth'
@@ -15,7 +15,7 @@ export async function mcpConnectionHeaders(
     try {
       return { Authorization: `Bearer ${await oauthAccessToken(connection)}` }
     } catch (error) {
-      recordMCPConnectionFailure({ operation: 'connect', ...describeDiagnosticError(error) })
+      recordFailure('mcp.connection.failed', { operation: 'connect' }, error)
       throw error
     }
   }
@@ -27,7 +27,7 @@ export async function mcpConnectionHeaders(
     if (!token) throw new Error('MCP connection needs a bearer token')
     return { Authorization: `Bearer ${token}` }
   } catch (error) {
-    recordMCPConnectionFailure({ operation: 'connect', ...describeDiagnosticError(error) })
+    recordFailure('mcp.connection.failed', { operation: 'connect' }, error)
     throw error
   }
 }

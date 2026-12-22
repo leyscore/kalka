@@ -1,124 +1,60 @@
 import { pick } from 'es-toolkit'
-import * as v from 'valibot'
 
+import type { AttributesOf } from '../catalog'
 import { describeDiagnosticError, diagnosticErrorDetails, isInternalError } from '../error'
-import { recordDiagnostic } from '../recorder'
+import { recordDiagnostic } from '../record'
 import { isUsageEnabled } from '../settings'
-import type {
-  DiagnosticEvent,
-  DiagnosticEventInput,
-  DiagnosticLevel,
-  DiagnosticValue
-} from '../types'
+import type { AIDiagnosticContext } from '../types'
 
-const modelStepSchema = v.object({
-  provider: v.string(),
-  model: v.string(),
-  inputTokens: v.nullable(v.number()),
-  outputTokens: v.nullable(v.number()),
-  cacheReadTokens: v.nullable(v.number()),
-  cacheWriteTokens: v.nullable(v.number())
-})
+export type { AIDiagnosticContext }
 
-const chatCompletedSchema = v.object({ finishReason: v.nullable(v.string()) })
-const chatStoppedSchema = v.object({})
-const chatFailedSchema = v.object({
-  errorName: v.string(),
-  errorCode: v.optional(v.nullable(v.string())),
-  message: v.optional(v.nullable(v.string())),
-  stack: v.optional(v.nullable(v.string()))
-})
-const toolCompletedSchema = v.object({
-  tool: v.string(),
-  durationMs: v.number(),
-  mutates: v.boolean(),
-  failed: v.boolean(),
-  errorName: v.optional(v.string()),
-  message: v.optional(v.nullable(v.string())),
-  stack: v.optional(v.nullable(v.string()))
-})
-
-export type AIDiagnosticContext = Pick<DiagnosticEvent, 'sessionId' | 'runId'>
-
-function recordAIEvent(
-  name:
-    | 'model.step.completed'
-    | 'chat.completed'
-    | 'chat.stopped'
-    | 'chat.failed'
-    | 'tool.completed',
-  attributes: Record<string, DiagnosticValue>,
-  schema: v.GenericSchema,
-  context: AIDiagnosticContext = {},
-  level: DiagnosticLevel = name === 'chat.failed' ? 'error' : 'info'
-): void {
-  const parsed = v.safeParse(schema, attributes)
-  if (!parsed.success) {
-    console.warn(`[Diagnostics] Invalid AI event: ${name}`)
-    return
-  }
-  if (name === 'model.step.completed' && !isUsageEnabled()) return
-  const output = parsed.output as Record<string, DiagnosticValue>
-  recordDiagnostic({
-    ...context,
-    category: 'ai',
-    level,
-    name,
-    attributes: output
-  } satisfies DiagnosticEventInput)
-}
-
+/** One request to a model and the tokens it took, which Settings › Usage adds up. */
 export function recordModelStepCompleted(
-  input: v.InferOutput<typeof modelStepSchema>,
+  step: AttributesOf<'model.step.completed'>,
   context?: AIDiagnosticContext
 ): void {
-  recordAIEvent('model.step.completed', input, modelStepSchema, context)
+  if (isUsageEnabled()) recordDiagnostic('model.step.completed', step, context)
 }
 
 export function recordChatCompleted(
-  input: v.InferOutput<typeof chatCompletedSchema>,
+  reply: AttributesOf<'chat.completed'>,
   context?: AIDiagnosticContext
 ): void {
-  recordAIEvent('chat.completed', input, chatCompletedSchema, context)
+  recordDiagnostic('chat.completed', reply, context)
 }
 
 /** The person stopped the reply before it finished. */
 export function recordChatStopped(context?: AIDiagnosticContext): void {
-  recordAIEvent('chat.stopped', {}, chatStoppedSchema, context)
+  recordDiagnostic('chat.stopped', {}, context)
 }
 
 export function recordChatFailed(
-  input: v.InferOutput<typeof chatFailedSchema>,
+  failure: AttributesOf<'chat.failed'>,
   context?: AIDiagnosticContext
 ): void {
-  recordAIEvent('chat.failed', input, chatFailedSchema, context)
+  recordDiagnostic('chat.failed', failure, context)
 }
 
-type ToolOutcome = { level: DiagnosticLevel; details: Record<string, DiagnosticValue> }
+type ToolCall = Pick<AttributesOf<'tool.completed'>, 'tool' | 'durationMs' | 'mutates' | 'failed'>
 
 /**
- * A failed call is a warning, since models often call a tool wrongly, and keeps only the
- * error's name: its message quotes the call's input. A bug in Kalka is an error and
- * keeps its message and stack, which name code rather than content.
+ * One call of a tool, with what it threw, if anything. Models often call a tool wrongly: that is
+ * a warning that keeps the error's name only, as its message quotes the call. A bug in Kalka is
+ * an error, whose message and stack name code.
  */
-function toolOutcome(failed: boolean, cause: unknown): ToolOutcome {
-  if (!failed) return { level: 'info', details: {} }
-  if (isInternalError(cause)) {
-    return {
-      level: 'error',
-      details: pick(diagnosticErrorDetails(cause), ['errorName', 'message', 'stack'])
-    }
-  }
-  // A tool that returned `{ error }` threw nothing.
-  const details = cause === undefined ? {} : pick(describeDiagnosticError(cause), ['errorName'])
-  return { level: 'warning', details }
-}
-
 export function recordToolCompleted(
-  input: Omit<v.InferOutput<typeof toolCompletedSchema>, 'errorName' | 'message' | 'stack'>,
+  call: ToolCall,
   context?: AIDiagnosticContext,
-  cause?: unknown
+  thrown?: unknown
 ): void {
-  const { level, details } = toolOutcome(input.failed, cause)
-  recordAIEvent('tool.completed', { ...input, ...details }, toolCompletedSchema, context, level)
+  if (!call.failed) {
+    recordDiagnostic('tool.completed', call, context)
+  } else if (isInternalError(thrown)) {
+    const words = pick(diagnosticErrorDetails(thrown), ['errorName', 'message', 'stack'])
+    recordDiagnostic('tool.completed', { ...call, ...words }, { ...context, level: 'error' })
+  } else {
+    // A tool that answered `{ error }` threw nothing.
+    const kind = thrown === undefined ? {} : pick(describeDiagnosticError(thrown), ['errorName'])
+    recordDiagnostic('tool.completed', { ...call, ...kind }, { ...context, level: 'warning' })
+  }
 }
