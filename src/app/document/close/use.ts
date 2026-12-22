@@ -1,89 +1,82 @@
 import { useStore } from '@nanostores/vue'
 import { useEventListener } from '@vueuse/core'
-import { onMounted, onScopeDispose, watch } from 'vue'
+import { onMounted, watch } from 'vue'
 
 import { commonMessages, filesMessages } from '@kalka/vue'
 
-import { confirmAppExit, isExitApproved, resetAppExitApproval } from '@/app/document/close/exit'
+import { exitApproval } from '@/app/document/close/exit'
 import { notificationMessages } from '@/app/i18n/notifications'
+import { useSubscriptions } from '@/app/runtime/listen'
 import { QUIT_CANCELLED_EVENT } from '@/app/shell/editor-windows'
 import { toast } from '@/app/shell/ui'
 import { allTabs } from '@/app/tabs'
-import { IS_TAURI } from '@/constants'
+import { isTauri } from '@/app/tauri/env'
 
-/** The main process shows these words natively when the page cannot answer a close request. */
-async function sendCloseFallbackText(): Promise<void> {
-  const files = filesMessages.get()
+/** The words the main process asks with, natively, when the page does not answer it. */
+async function sendNativeQuestion(): Promise<void> {
+  const { notRespondingTitle, notRespondingDescription, closeAnyway } = filesMessages.get()
   const { call } = await import('@/app/platform/tauri/bridge')
-  await call('window.setCloseFallback', {
-    title: files.notRespondingTitle,
-    description: files.notRespondingDescription,
-    closeAnyway: files.closeAnyway,
-    cancel: commonMessages.get().cancel
-  }).catch((error: unknown) => console.warn('[Close] Could not set the fallback text', error))
+  try {
+    await call('window.setCloseFallback', {
+      title: notRespondingTitle,
+      description: notRespondingDescription,
+      closeAnyway,
+      cancel: commonMessages.get().cancel
+    })
+  } catch (error) {
+    console.warn('[Close] Could not set the fallback text', error)
+  }
 }
 
-export function useDocumentCloseProtection() {
-  const files = useStore(filesMessages)
-  let closing = false
-  let disposed = false
-  const cleanup: Array<() => void> = []
+/** Asks the open documents, then closes this window. A request while one is asked changes nothing. */
+function windowCloser(destroy: () => Promise<void>): () => Promise<void> {
+  let asking = false
+  return async () => {
+    if (asking || exitApproval.isApproved()) return
+    asking = true
+    try {
+      if (await exitApproval.confirm()) await destroy()
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      toast.error(notificationMessages.get().operationFailed({ error: reason }))
+    } finally {
+      asking = false
+    }
+  }
+}
 
+/** Follows the desktop window's close button. */
+async function guardWindow(): Promise<() => void> {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  const window = getCurrentWindow()
+  const close = windowCloser(() => window.destroy())
+  return window.onCloseRequested((event) => {
+    // Always stopped here: a window whose handler returns without it is destroyed at once.
+    event.preventDefault()
+    void close()
+  })
+}
+
+/** A quit this window agreed to stopped at another window, which kept its documents. */
+async function followCancelledQuits(): Promise<() => void> {
+  const { listen } = await import('@tauri-apps/api/event')
+  return listen(QUIT_CANCELLED_EVENT, exitApproval.reset)
+}
+
+/** Keeps the page, and on the desktop its window, from going with unsaved changes unasked. */
+export function useDocumentCloseProtection(): void {
   useEventListener(window, 'beforeunload', (event) => {
-    if (isExitApproved() || !allTabs.value.some((tab) => tab.isDirty)) return
+    if (exitApproval.isApproved() || !allTabs.value.some(({ isDirty }) => isDirty)) return
     event.preventDefault()
     event.returnValue = ''
   })
+  if (!isTauri()) return
 
-  async function requestClose(close: () => Promise<void>) {
-    if (closing) return
-    closing = true
-    try {
-      if (!(await confirmAppExit())) return
-      await close()
-    } catch (error) {
-      toast.error(
-        notificationMessages.get().operationFailed({
-          error: error instanceof Error ? error.message : String(error)
-        })
-      )
-    } finally {
-      closing = false
-    }
-  }
-
-  function registerCleanup(unsubscribe: () => void) {
-    if (disposed) unsubscribe()
-    else cleanup.push(unsubscribe)
-  }
-
+  const keep = useSubscriptions()
   onMounted(async () => {
-    if (!IS_TAURI) return
-    const { getCurrentWindow } = await import('@tauri-apps/api/window')
-    if (disposed) return
-    const window = getCurrentWindow()
-    void sendCloseFallbackText()
-    await window
-      .onCloseRequested((event) => {
-        // Always intercept: Tauri destroys the window implicitly when a handler returns
-        // without preventing, which would bypass the prompt after approval.
-        event.preventDefault()
-        if (isExitApproved()) return
-        void requestClose(() => window.destroy())
-      })
-      .then(registerCleanup)
-    // A quit this window agreed to stopped at another window, which kept its documents.
-    const { listen } = await import('@tauri-apps/api/event')
-    await listen(QUIT_CANCELLED_EVENT, () => resetAppExitApproval()).then(registerCleanup)
+    await keep(guardWindow)
+    await keep(followCancelledQuits)
   })
-
-  // Follows the interface language, so the native box speaks it too.
-  watch(files, () => {
-    if (IS_TAURI) void sendCloseFallbackText()
-  })
-
-  onScopeDispose(() => {
-    disposed = true
-    for (const unsubscribe of cleanup) unsubscribe()
-  })
+  // Follows the interface language, so the native question speaks it too.
+  watch(useStore(filesMessages), sendNativeQuestion, { immediate: true })
 }

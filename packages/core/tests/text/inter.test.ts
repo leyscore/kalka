@@ -11,7 +11,7 @@ import {
   inter3FontURL,
   withFontFamilyKeys
 } from '#core/text/inter'
-import { collectGraphFontKeys } from '#core/text/requirements'
+import { collectGraphFontRequirements } from '#core/text/requirements'
 import { exportWebFontFaceAssets } from '#core/text/web-font/assets'
 
 /** Inter 3.x draws on a 2816-unit em, Inter 4 on 2048: the version a file holds. */
@@ -39,12 +39,12 @@ describe('Inter version', () => {
 
   test("collects a document's faces under the family its Inter loads as", () => {
     const figma = textGraph('3.19')
-    expect(collectGraphFontKeys(figma.graph, [figma.page.id])).toEqual([
+    expect(collectGraphFontRequirements(figma.graph, [figma.page.id]).faces).toEqual([
       [INTER_3_FAMILY, 'SemiBold'],
       ['Roboto', 'Regular']
     ])
     const kalka = textGraph('4')
-    expect(collectGraphFontKeys(kalka.graph, [kalka.page.id])).toEqual([
+    expect(collectGraphFontRequirements(kalka.graph, [kalka.page.id]).faces).toEqual([
       ['Inter', 'SemiBold'],
       ['Roboto', 'Regular']
     ])

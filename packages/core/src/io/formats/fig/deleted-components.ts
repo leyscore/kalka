@@ -5,6 +5,7 @@ import {
   createInstanceOverrideState,
   getInstanceOverride,
   INSTANCE_OVERRIDE_FIELDS,
+  INTERNAL_PAGE_NAME,
   ownsSlotContent,
   recordInstanceOverride,
   setInstanceOverride,
@@ -31,8 +32,6 @@ const COMPONENT_FIELDS = {
 } satisfies Partial<SceneNode>
 
 type OverrideField = (typeof INSTANCE_OVERRIDE_FIELDS)[number]
-
-const INTERNAL_PAGE = 'Internal Only Canvas'
 
 function isOrphan(graph: SceneGraph, node: Node): boolean {
   return !!node.componentId && node.childIds.length > 0 && !graph.hasNode(node.componentId)
@@ -291,7 +290,7 @@ export function withDeletedComponents(graph: SceneGraph): SceneGraph {
   const copy = cloneSceneGraphForFigExport(graph)
   let page = copy.getPages(true).find(({ internalOnly }) => internalOnly)
   if (!page) {
-    page = copy.addPage(INTERNAL_PAGE)
+    page = copy.addPage(INTERNAL_PAGE_NAME)
     copy.updateNode(page.id, { internalOnly: true })
   }
   // A component made again may hold instances of another deleted one, which the next round makes.

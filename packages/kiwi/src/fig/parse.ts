@@ -1,11 +1,12 @@
 import { compileSchema, decodeBinarySchema, type HeaderFields } from '../schema-runtime'
-import { decodeCompactedHeaders } from './compact-headers'
+import { decodeCompactedHeaders, type FigRecordBytes } from './compact-headers'
 import { decompressFigKiwiData, openFigKiwi } from './container'
 import { inflateFigData } from './inflate'
 import { extractFigPageManifest, type FigPageManifestEntry } from './page-manifest'
 import type { FigmaMessage, NodeChange, PluginData, PluginRelaunchData } from './records'
 
 export type { NodeChange } from './records'
+export type { FigRecordBytes } from './compact-headers'
 
 /** The entries without repeats, the same array when it has none. */
 function withoutRepeats<Entry>(entries: Entry[], identity: (entry: Entry) => string): Entry[] {
@@ -57,6 +58,8 @@ export interface FigKiwiDecodeResult {
   figSchemaDeflated: Uint8Array
   nodeChanges: NodeChange[]
   blobs: Uint8Array[]
+  /** The records as bytes, when they were decoded as headers through the engine. */
+  records?: FigRecordBytes
 }
 
 /**
@@ -85,8 +88,9 @@ export function decodeFigKiwiCanvas(
   }
 
   const codec = compileSchema(schema, headers)
+  const compacted = headers && decodeCompactedHeaders(schema, schemaBytes, dataRaw, headers, codec)
   const { nodeChanges, blobs = [] } =
-    (headers && decodeCompactedHeaders(schema, schemaBytes, dataRaw, headers, codec)) ??
+    compacted?.message ??
     (codec.decodeMessage?.(dataRaw) as Partial<FigmaMessage> | undefined) ??
     {}
   if (!nodeChanges?.length) throw new Error('No nodes found in .fig file')
@@ -96,6 +100,7 @@ export function decodeFigKiwiCanvas(
     figKiwiVersion: version,
     figSchemaDeflated: schemaDeflated,
     nodeChanges,
-    blobs: blobs.map((blob) => blob.bytes)
+    blobs: blobs.map((blob) => blob.bytes),
+    records: compacted?.records
   }
 }

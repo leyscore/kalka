@@ -1,147 +1,136 @@
 import { defineConfig, type PlaywrightTestConfig } from '@playwright/test'
 
-const appPort = process.env.KALKA_TEST_PORT ?? '1420'
-const mcpPort = process.env.KALKA_TEST_MCP_PORT ?? '7600'
-for (const port of [appPort, mcpPort]) {
-  if (!/^\d+$/.test(port) || Number(port) < 1024 || Number(port) > 65535) {
-    throw new Error('Browser test ports must be integers between 1024 and 65535')
-  }
+type Project = NonNullable<PlaywrightTestConfig['projects']>[number]
+
+const STORYBOOK_PORT = 6017
+
+/** A port from the environment; checkouts tested at the same time each set their own. */
+function portFrom(name: string, usual: number): number {
+  const given = process.env[name] ?? String(usual)
+  const port = /^\d+$/.test(given) ? Number(given) : NaN
+  if (port >= 1024 && port <= 65535) return port
+  throw new Error(`${name} must be a port between 1024 and 65535, not "${given}"`)
 }
-if (Number(appPort) === Number(mcpPort)) throw new Error('App and MCP test ports must differ')
+
+/** A setting with a few answers; the first is the usual one. */
+function choiceFrom<Choice extends string>(name: string, ...choices: [Choice, ...Choice[]]) {
+  const given = process.env[name] ?? choices[0]
+  const choice = choices.find((known) => known === given)
+  if (choice !== undefined) return choice
+  throw new Error(`${name} must be one of ${choices.join(', ')}, not "${given}"`)
+}
+
+const appPort = portFrom('KALKA_TEST_PORT', 1420)
+const mcpPort = portFrom('KALKA_TEST_MCP_PORT', 7600)
+const servers = choiceFrom('KALKA_TEST_SERVER', 'all', 'app', 'storybook')
+const reusesServer = choiceFrom('KALKA_TEST_REUSE_SERVER', '0', '1') === '1' && !process.env.CI
+
+const ports = servers === 'all' ? [appPort, mcpPort, STORYBOOK_PORT] : [appPort, mcpPort]
+if (new Set(ports).size < ports.length) {
+  throw new Error(`The test servers need a port each, not ${ports.join(', ')}`)
+}
+
 const origin = `http://localhost:${appPort}`
-const reuse = process.env.KALKA_TEST_REUSE_SERVER
-if (reuse !== undefined && reuse !== '0' && reuse !== '1') {
-  throw new Error('KALKA_TEST_REUSE_SERVER must be 0 or 1')
+const storybookOrigin = `http://localhost:${STORYBOOK_PORT}`
+
+/**
+ * Tests start past the first-run welcome, tour and AI setup offer; their specs clear this.
+ * Canvas snapshots draw each page's own background, which `CanvasHelper` sets.
+ */
+const settledPreferences = {
+  version: 1,
+  onboarding: { aiSetup: 'done', welcome: 'done', tour: 'done' },
+  rendering: { canvasMode: 'retained', canvasBackground: 'document' },
+  // Markers are off for a new install; the specs that read them need them shown.
+  designCheck: { showOnCanvas: true }
 }
 
-const server = process.env.KALKA_TEST_SERVER ?? 'all'
-if (!['app', 'storybook', 'all'].includes(server)) {
-  throw new Error('KALKA_TEST_SERVER must be app, storybook, or all')
-}
-const storybookPort = 6017
-if (server === 'all' && [appPort, mcpPort].some((port) => Number(port) === storybookPort)) {
-  throw new Error('App, MCP, and Storybook test ports must differ')
+/** Text is drawn a little differently from one computer to the next. */
+const alikeEnough = { threshold: 0.3, maxDiffPixelRatio: 0.01 }
+
+/** A project whose tests drive the app. */
+function appProject(name: string, project: Project): Project {
+  const { use, ...rest } = project
+  return {
+    name,
+    expect: { toHaveScreenshot: alikeEnough, toMatchSnapshot: alikeEnough },
+    use: {
+      baseURL: origin,
+      viewport: { width: 1280, height: 800 },
+      deviceScaleFactor: 2,
+      colorScheme: 'dark',
+      testIdAttribute: 'data-test-id',
+      launchOptions: { args: ['--enable-unsafe-swiftshader'] },
+      storageState: {
+        cookies: [],
+        origins: [
+          {
+            origin,
+            localStorage: [
+              { name: 'kalka:preferences:v1', value: JSON.stringify(settledPreferences) }
+            ]
+          }
+        ]
+      },
+      ...use
+    },
+    ...rest
+  }
 }
 
-const appDefaults = {
-  expect: {
-    toHaveScreenshot: {
-      maxDiffPixelRatio: 0.01,
-      threshold: 0.3
-    },
-    toMatchSnapshot: {
-      maxDiffPixelRatio: 0.01,
-      threshold: 0.3
-    }
-  },
-  use: {
-    baseURL: origin,
-    // Tests start past the first-run welcome, tour and AI setup offer; their specs clear this.
-    // Canvas snapshots draw each page's own background, which `CanvasHelper` sets.
-    storageState: {
-      cookies: [],
-      origins: [
-        {
-          origin,
-          localStorage: [
-            {
-              name: 'kalka:preferences:v1',
-              value: JSON.stringify({
-                version: 1,
-                onboarding: { aiSetup: 'done', welcome: 'done', tour: 'done' },
-                rendering: { canvasMode: 'retained', canvasBackground: 'document' },
-                // Markers are off for a new install; the specs that read them need them shown.
-                designCheck: { showOnCanvas: true }
-              })
-            }
-          ]
-        }
-      ]
-    },
-    testIdAttribute: 'data-test-id',
-    viewport: { width: 1280, height: 800 },
-    deviceScaleFactor: 2,
-    colorScheme: 'dark',
-    launchOptions: {
-      args: ['--enable-unsafe-swiftshader']
+const e2e = { testDir: './tests/e2e', testIgnore: ['**/native/**', '**/storybook/**'] }
+
+const projects: Project[] = [
+  appProject('kalka', e2e),
+  appProject('kalka-webkit', {
+    ...e2e,
+    testMatch: [
+      '*.webkit',
+      'design/panel',
+      'design/retained-panel',
+      'export/basic',
+      'fonts/settings'
+    ].map((spec) => `**/${spec}.spec.ts`),
+    // SwiftShader is a Chromium switch; WebKit on Linux exits on an option it does not know.
+    use: { browserName: 'webkit', launchOptions: {} }
+  }),
+  appProject('figma', { testDir: './tests/figma' }),
+  {
+    name: 'storybook-chromium',
+    testDir: './tests/e2e/storybook',
+    timeout: 30_000,
+    use: {
+      baseURL: storybookOrigin,
+      viewport: { width: 800, height: 600 },
+      deviceScaleFactor: 1,
+      contextOptions: { reducedMotion: 'reduce' }
     }
   }
-} satisfies Pick<PlaywrightTestConfig, 'expect' | 'use'>
+]
+
+const appServer = {
+  command: `bun run dev --port ${appPort} --strictPort`,
+  cwd: import.meta.dirname,
+  url: origin,
+  env: { KALKA_DEV_ORIGIN: origin, KALKA_DEV_MCP_PORT: String(mcpPort), PORTLESS_URL: '' },
+  reuseExistingServer: reusesServer
+}
+const storybookServer = {
+  command: `bun run storybook -- --port ${STORYBOOK_PORT} --ci --no-open`,
+  cwd: import.meta.dirname,
+  url: storybookOrigin,
+  timeout: 120_000
+}
 
 export default defineConfig({
   testDir: './tests',
   timeout: 15_000,
+  // One at a time: the tests share the app's server and its MCP port.
   workers: 1,
-  projects: [
-    {
-      ...appDefaults,
-      name: 'kalka',
-      testDir: './tests/e2e',
-      testIgnore: ['**/native/**', '**/storybook/**'],
-      fullyParallel: false
-    },
-    {
-      ...appDefaults,
-      name: 'kalka-webkit',
-      testDir: './tests/e2e',
-      testIgnore: ['**/native/**', '**/storybook/**'],
-      testMatch: [
-        '**/*.webkit.spec.ts',
-        '**/design/panel.spec.ts',
-        '**/design/retained-panel.spec.ts',
-        '**/export/basic.spec.ts',
-        '**/fonts/settings.spec.ts'
-      ],
-      use: {
-        ...appDefaults.use,
-        browserName: 'webkit',
-        // SwiftShader is a Chromium switch; WebKit on Linux exits on an option it does not know.
-        launchOptions: {}
-      }
-    },
-    {
-      ...appDefaults,
-      name: 'figma',
-      testDir: './tests/figma'
-    },
-    {
-      name: 'storybook-chromium',
-      testDir: './tests/e2e/storybook',
-      timeout: 30_000,
-      use: {
-        baseURL: `http://localhost:${storybookPort}`,
-        viewport: { width: 800, height: 600 },
-        deviceScaleFactor: 1,
-        contextOptions: { reducedMotion: 'reduce' }
-      }
-    }
-  ],
-  webServer: [
-    ...(server === 'storybook'
-      ? []
-      : [
-          {
-            command: `bun run dev --port ${appPort} --strictPort`,
-            cwd: import.meta.dirname,
-            url: origin,
-            env: {
-              KALKA_DEV_ORIGIN: origin,
-              KALKA_DEV_MCP_PORT: mcpPort,
-              PORTLESS_URL: ''
-            },
-            reuseExistingServer: !process.env.CI && reuse === '1'
-          }
-        ]),
-    ...(server === 'app'
-      ? []
-      : [
-          {
-            command: `bun run storybook -- --port ${storybookPort} --ci --no-open`,
-            cwd: import.meta.dirname,
-            url: `http://localhost:${storybookPort}`,
-            reuseExistingServer: false,
-            timeout: 120_000
-          }
-        ])
-  ]
+  projects,
+  webServer: {
+    all: [appServer, storybookServer],
+    app: [appServer],
+    storybook: [storybookServer]
+  }[servers]
 })

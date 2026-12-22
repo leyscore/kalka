@@ -1,114 +1,92 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
 import { computed, ref } from 'vue'
 
 import { useDesignCheckMessages } from '@kalka/vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
-import IconButton from '@/components/ui/button/IconButton.vue'
 import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { designCheck } from '@/theme/design-check'
 
 import IssueRow from './IssueRow.vue'
-import type { IssueGroupView, IssueRowView } from './types'
+import RuleMenu from './RuleMenu.vue'
+import type { IssueListHost, RuleIssues } from './types'
 
-/** Rows rendered before a group asks to show the rest. */
-const ROW_PAGE_SIZE = 50
+/** A rule can find thousands of issues: the list starts short and grows in larger steps. */
+const FIRST_ROWS = 50
+const MORE_ROWS = 200
 
-const { group } = defineProps<{ group: IssueGroupView }>()
+/** One rule of the Lint panel: its name, what fixes or silences it, and its issues. */
+const { rule, host } = defineProps<{ rule: RuleIssues; host: IssueListHost }>()
 const open = defineModel<boolean>('open', { default: true })
-const emit = defineEmits<{
-  openRow: [row: IssueRowView]
-  hoverRow: [row: IssueRowView | null]
-  fix: [row: IssueRowView]
-  fixAll: []
-  turnOff: []
-}>()
 
 const messages = useDesignCheckMessages()
 const styles = designCheck()
-const menuCls = useMenuUI({ content: 'min-w-40' })
-const itemCls = menuItem({ justify: 'start' })
-const menuOpen = ref(false)
-const limit = ref(ROW_PAGE_SIZE)
+const parts = {
+  root: styles.group(),
+  header: styles.groupHeader(),
+  trigger: styles.groupTrigger(),
+  icon: styles.chevron(),
+  label: styles.groupLabel(),
+  actions: styles.groupActions()
+}
 
-const visibleRows = computed(() => group.rows.slice(0, limit.value))
-const hiddenCount = computed(() => group.rows.length - visibleRows.value.length)
+// The header's buttons show on hover; an open menu keeps them there.
+const menuOpen = ref(false)
+const shown = ref(FIRST_ROWS)
+const left = computed(() => rule.issues.length - shown.value)
+
+/** Fixes that only bind variables say so, as nothing moves on the canvas. */
+const fixLabel = computed(() => {
+  const { bindAll, fixAll } = messages.value
+  const label = rule.fixes.every(({ fix }) => fix.kind === 'bind-variable') ? bindAll : fixAll
+  return label({ count: rule.fixes.length })
+})
 </script>
 
 <template>
   <AppCollapsible
     v-model:open="open"
-    :data-rule-id="group.ruleId"
+    :data-rule-id="rule.ruleId"
     :data-menu-open="menuOpen ? '' : undefined"
-    :ui="{
-      root: styles.group(),
-      header: styles.groupHeader(),
-      trigger: styles.groupTrigger(),
-      icon: styles.chevron(),
-      label: styles.groupLabel(),
-      actions: styles.groupActions()
-    }"
+    :ui="parts"
   >
     <template #label>
-      <SeverityIcon :severity="group.severity" />
-      <Tip :label="group.help ?? undefined" side="left">
-        <span :class="styles.groupTitle()">{{ group.title }}</span>
+      <SeverityIcon :severity="rule.severity" />
+      <Tip side="left" :label="rule.help ?? undefined">
+        <span :class="styles.groupTitle()">{{ rule.title }}</span>
       </Tip>
-      <span :class="styles.groupCount()">{{ group.rows.length }}</span>
+      <span :class="styles.groupCount()">{{ rule.issues.length }}</span>
     </template>
     <template #actions>
-      <AppButton v-if="group.fixes.length > 1" color="primary" size="xs" @click="emit('fixAll')">
-        {{
-          group.bindsOnly
-            ? messages.bindAll({ count: group.fixes.length })
-            : messages.fixAll({ count: group.fixes.length })
-        }}
+      <AppButton
+        v-if="rule.fixes.length > 1"
+        color="primary"
+        size="xs"
+        @click="host.fix(rule.fixes)"
+      >
+        {{ fixLabel }}
       </AppButton>
-      <DropdownMenuRoot v-model:open="menuOpen" :modal="false">
-        <DropdownMenuTrigger as-child>
-          <IconButton size="xs" :label="messages.ruleActions">
-            <icon-hugeicons-ellipsis class="size-3.5" />
-          </IconButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuPortal>
-          <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menuCls.content">
-            <DropdownMenuItem :class="itemCls" @select="emit('turnOff')">
-              <icon-hugeicons-eye-off class="size-3.5 text-muted" aria-hidden="true" />
-              {{ messages.turnOffRule }}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenuRoot>
+      <RuleMenu v-model:open="menuOpen" @turn-off="host.turnOff(rule.ruleId)" />
     </template>
 
     <ul :class="styles.rows()">
       <IssueRow
-        v-for="row in visibleRows"
-        :key="row.issue.id"
-        :row="row"
-        @open="emit('openRow', row)"
-        @hover="(hovered) => emit('hoverRow', hovered ? row : null)"
-        @fix="emit('fix', row)"
+        v-for="issue in rule.issues.slice(0, shown)"
+        :key="issue.id"
+        :issue="issue"
+        :host="host"
       />
     </ul>
     <AppButton
-      v-if="hiddenCount > 0"
+      v-if="left > 0"
       color="primary"
       size="xs"
       :class="styles.more()"
-      @click="limit += ROW_PAGE_SIZE * 4"
+      @click="shown += MORE_ROWS"
     >
-      {{ messages.showMore({ count: hiddenCount }) }}
+      {{ messages.showMore({ count: left }) }}
     </AppButton>
   </AppCollapsible>
 </template>
