@@ -1,7 +1,6 @@
-import { createsComponentCycle, findInstanceAncestor, type SceneNode } from '@kalka/scene-graph'
+import { createsComponentCycle, isInCounterpart, type SceneNode } from '@kalka/scene-graph'
 import type { VisualBounds } from '@kalka/scene-graph/geometry'
 
-import { recordOverrideSteps } from '#core/editor/components/override-steps'
 import { acceptingParent, acceptsChildren, prepareSlotEdits } from '#core/editor/components/slots'
 import { fitEnclosingGroupsWithUndo } from '#core/editor/structure/group-bounds'
 
@@ -43,7 +42,7 @@ export function createStructureActions(ctx: EditorContext) {
 
   /**
    * Moves layers under a new parent; refuses the locked part of an instance, and a layer that
-   * would make a component contain itself, as Figma does.
+   * would make a component contain itself, as Figma does, or go into its own phone version.
    */
   function reparentNodes(nodeIds: string[], newParentId: string): boolean {
     const parent = ctx.graph.getNode(newParentId)
@@ -54,7 +53,8 @@ export function createStructureActions(ctx: EditorContext) {
           !parent ||
           parent.type === 'CANVAS' ||
           parent.type === 'SECTION') &&
-        !createsComponentCycle(ctx.graph, id, newParentId)
+        !createsComponentCycle(ctx.graph, id, newParentId) &&
+        !isInCounterpart(ctx.graph, id, newParentId)
     )
     if (movable.length === 0) return true
     const parents = new Set([newParentId])
@@ -114,13 +114,8 @@ export function createStructureActions(ctx: EditorContext) {
     const targetPage = ctx.graph.getNode(pageId)
     if (targetPage?.type !== 'CANVAS') return
     const prevSelection = new Set(ctx.state.selectedIds)
-    // Layers in the locked part of an instance stay where they are.
-    const movable = [...ctx.state.selectedIds].filter((id) => {
-      const parentId = ctx.graph.getNode(id)?.parentId
-      return parentId && prepareSlotEdits(ctx, [parentId])
-    })
     // Lowest in their parent's stack first, so undo puts each back while those below are there.
-    const moved = movable
+    const moved = [...ctx.state.selectedIds]
       .flatMap((id) => {
         const node = ctx.graph.getNode(id)
         const parent = node?.parentId ? ctx.graph.getNode(node.parentId) : undefined
@@ -163,36 +158,32 @@ export function createStructureActions(ctx: EditorContext) {
   function renameSelected(options: RenameSelectionOptions) {
     const nodes = selectedNodes()
     if (nodes.length === 0) return
+    const before = new Map(nodes.map((node) => [node.id, node.name]))
     const preview = previewRenamedNodes(nodes, options)
     if (preview.error) return
-    ctx.undo.runBatch('Rename selection', () => {
-      for (const [id, name] of preview.names) setNodeName(id, name)
+    const applyNames = (names: ReadonlyMap<string, string>) => {
+      for (const [id, nextName] of names) ctx.graph.updateNode(id, { name: nextName })
+    }
+
+    applyNames(preview.names)
+    ctx.undo.push({
+      label: 'Rename selection',
+      forward: () => applyNames(preview.names),
+      inverse: () => applyNames(before)
     })
   }
 
   function renameNode(id: string, name: string) {
     const node = ctx.graph.getNode(id)
-    if (node) setNodeName(id, name.trim() || defaultNodeName(node.type))
-  }
-
-  function setNodeName(id: string, name: string) {
-    const node = ctx.graph.getNode(id)
-    if (!node || node.name === name) return
+    if (!node) return
     const previous = node.name
-    // The component gives an instance its layers' names, but not its own.
-    const inside = node.parentId && findInstanceAncestor(ctx.graph, node.parentId)
-    const override = inside ? recordOverrideSteps(ctx.graph, id, 'name') : null
-    ctx.graph.updateNode(id, { name })
+    const next = name.trim() || defaultNodeName(node.type)
+    if (next === previous) return
+    ctx.graph.updateNode(id, { name: next })
     ctx.undo.push({
       label: 'Rename',
-      forward: () => {
-        override?.forward()
-        ctx.graph.updateNode(id, { name })
-      },
-      inverse: () => {
-        override?.inverse()
-        ctx.graph.updateNode(id, { name: previous })
-      }
+      forward: () => ctx.graph.updateNode(id, { name: next }),
+      inverse: () => ctx.graph.updateNode(id, { name: previous })
     })
   }
 
@@ -221,7 +212,7 @@ export function createStructureActions(ctx: EditorContext) {
     ...createScaleActions(ctx),
     ...createShapeBuilderActions(ctx),
     ...createTextOnPathActions(ctx),
-    moveToPage: (pageId: string) => ctx.undo.runBatch('Move to page', () => moveToPage(pageId)),
+    moveToPage,
     previewRenameSelected,
     renameSelected,
     renameNode

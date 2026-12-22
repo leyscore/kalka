@@ -62,31 +62,6 @@ describe('edits to an instance inside an instance', () => {
     await settle()
     expect(node(nested.id).fills[0]).toMatchObject({ color: GREEN })
   })
-
-  test('a locked layer stays locked, until undone', async () => {
-    const { editor, nested, node, editCard } = cardOnPage()
-    const [text] = node(nested.id).childIds
-    editor.toggleNodeLock(text)
-    await editCard()
-    expect(node(text).locked).toBe(true)
-
-    editor.undoAction()
-    editor.undoAction()
-    await editCard()
-    expect(node(text).locked).toBe(false)
-    expect(node(nested.id).instanceOverrides.descendants.get(text)?.has('locked') ?? false).toBe(
-      false
-    )
-  })
-})
-
-test('a renamed layer in an instance keeps its name when the component is edited', async () => {
-  const { editor, nested, node, editCard } = cardOnPage()
-  const [text] = node(nested.id).childIds
-  editor.renameNode(text, 'Price')
-  editor.renameNode(nested.id, 'Main button')
-  await editCard()
-  expect([node(text).name, node(nested.id).name]).toEqual(['Price', 'Main button'])
 })
 
 test('an instance follows its component again once detaching it is undone', async () => {

@@ -10,10 +10,14 @@ import {
 import { compareOrderKeys } from '@kalka/scene-graph/order-keys'
 
 import {
+  createEditedInstanceFinder,
   reconcileLiveComponentEdits,
   syncSourceLayers
 } from '../instance-overrides/live-component-edits'
-import { materializeInstance } from '../instance-overrides/materialize-instance'
+import {
+  materializeInstance,
+  type MaterializedInstance
+} from '../instance-overrides/materialize-instance'
 import type {
   InstanceOccurrence,
   InterpretInstanceOptions
@@ -547,6 +551,18 @@ function materializeReaderInto(
     addEmbeddedImages(graph, occurrence, blobs)
   const deleted = forgetDeletedComponents(state, plan)
   for (const page of pages) createShells(page, graph.rootId)
+  /**
+   * Instances a load into an edited graph must sync with their components, which may have changed
+   * live since the file loaded. Only new instances: syncing a whole component would copy its
+   * sizes over the sizes Figma derived for instances earlier pages already placed.
+   */
+  const resync = new Set<string>()
+  const findEditedInstances = createEditedInstanceFinder(graph, components)
+  const takeLiveEdits = (root: InstanceOccurrence, built: MaterializedInstance): void => {
+    if (!edited) return
+    reconcileLiveComponentEdits(graph, built)
+    for (const id of findEditedInstances(root, built)) resync.add(id)
+  }
   for (const item of plan) {
     if (components.has(item.sourceId)) continue
     // A slot's content has no layers of its own: only the instances that show it do. A component
@@ -555,6 +571,7 @@ function materializeReaderInto(
     if (!savedParentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
     const parentId = graph.getNode(savedParentId) ? savedParentId : graph.rootId
     if (!sources.has(item.parentSourceId)) adoptBuilt(item.occurrence, parentId)
+    if (edited) reconcileOccurrenceStructure(item.occurrence, graph, components)
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
     /** Definitions an earlier step built inside this one: they keep the layers they have. */
     const nested: Array<[InstanceOccurrence, MaterializedComponentOccurrence]> = []
@@ -584,16 +601,11 @@ function materializeReaderInto(
     }
     const materialized = { root: built.root, nodes }
     linkInstanceSourceChildren(item.occurrence, materialized, components)
+    takeLiveEdits(item.occurrence, built)
     components.set(item.sourceId, { occurrence: item.occurrence, materialized })
     componentIds.set(item.sourceId, materialized.root.id)
     sources.set(item.sourceId, materialized.root.id)
   }
-  /**
-   * Instances a load into an edited graph must sync with their components, which may have changed live since
-   * the file loaded. Only this page's new instances: syncing a whole component would copy its
-   * sizes over the sizes Figma derived for instances earlier pages already placed.
-   */
-  const resync = new Set<string>()
   const populateInstances = (occurrence: InstanceOccurrence): void => {
     if (occurrence.properties.type === 'SYMBOL') return
     const parentId = sources.get(occurrence.sourceId)
@@ -609,10 +621,7 @@ function materializeReaderInto(
         })
         rememberDerivedSizes(materialized.nodes)
         linkInstanceSourceChildren(child, materialized, components)
-        if (edited) {
-          reconcileLiveComponentEdits(graph, materialized)
-          if (materialized.root.componentId) resync.add(materialized.root.id)
-        }
+        takeLiveEdits(child, materialized)
         sources.set(child.sourceId, materialized.root.id)
       } else if (child.mainComponentId === null && child.properties.type !== 'SYMBOL')
         populateInstances(child)

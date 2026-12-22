@@ -144,7 +144,7 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
       reordered: (nodeId, parentId, index, previousParentId) => {
         options.emitEditorEvent('node:reordered', nodeId, parentId, index, previousParentId)
         onNodeStructureChanged(nodeId)
-        options.responsive?.onReordered(nodeId, parentId, index)
+        options.responsive?.onReordered(nodeId, parentId, index, previousParentId)
         if (previousParentId && previousParentId !== parentId) {
           options.scheduleComponentSync(previousParentId)
         }

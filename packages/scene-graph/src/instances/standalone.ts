@@ -3,7 +3,7 @@ import { createInstanceOverrideState, setInstanceOverride } from '../instance-ov
 import type { SceneNode } from '../types'
 
 /** A copy of a layer with its layers in it, free to change. */
-export type LayerTree = SceneNode & { children?: LayerTree[] }
+type LayerTree = SceneNode & { children?: LayerTree[] }
 
 /** Where a swapped instance keeps the component layer it stands for. */
 const SOURCE_FIELD = 'sourceComponentId'
@@ -80,7 +80,7 @@ function linkToMainComponent(graph: SceneGraph, instance: LayerTree): void {
 }
 
 /** Links the outermost instances of a tree to their main components. */
-export function linkToMainComponents(graph: SceneGraph, tree: LayerTree): void {
+function linkToMainComponents(graph: SceneGraph, tree: LayerTree): void {
   if (tree.type === 'INSTANCE') linkToMainComponent(graph, tree)
   else for (const child of tree.children ?? []) linkToMainComponents(graph, child)
 }

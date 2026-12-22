@@ -1,11 +1,14 @@
-import { findInstanceAncestor } from '@kalka/scene-graph'
+import {
+  cloneInstanceOverrideState,
+  findInstanceAncestor,
+  setInstanceOverride
+} from '@kalka/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import {
   applyBoundVisibilityEdit,
   bindsVisibility
 } from '#core/editor/components/authoring/visibility-edit'
-import { recordOverrideSteps } from '#core/editor/components/override-steps'
 import type { EditorContext } from '#core/editor/types'
 
 export function createStructureStateActions(ctx: EditorContext) {
@@ -17,20 +20,28 @@ export function createStructureStateActions(ctx: EditorContext) {
     // The property takes the value even where the layer already shows it, so the two agree.
     if (owner && bindsVisibility(node) && applyBoundVisibilityEdit(ctx, id, visible)) return
     if (node.visible === visible) return
+    const overrides = owner ? cloneInstanceOverrideState(owner.instanceOverrides) : null
     const show = (value: boolean) => {
       ctx.graph.updateNode(id, { visible: value })
       if (node.parentId) ctx.runLayoutForNode(node.parentId)
     }
-    const keepOverride = recordOverrideSteps(ctx.graph, id, 'visible')
+    if (owner) setInstanceOverride(owner.instanceOverrides, owner.id, id, 'visible', true)
     show(visible)
+    const changedOverrides = owner ? cloneInstanceOverrideState(owner.instanceOverrides) : null
     ctx.undo.push({
       label: visible ? 'Show layer' : 'Hide layer',
       forward: () => {
-        keepOverride.forward()
+        if (owner && changedOverrides)
+          ctx.graph.updateNode(owner.id, {
+            instanceOverrides: cloneInstanceOverrideState(changedOverrides)
+          })
         show(visible)
       },
       inverse: () => {
-        keepOverride.inverse()
+        if (owner && overrides)
+          ctx.graph.updateNode(owner.id, {
+            instanceOverrides: cloneInstanceOverrideState(overrides)
+          })
         show(!visible)
       }
     })
@@ -47,18 +58,11 @@ export function createStructureStateActions(ctx: EditorContext) {
     const node = ctx.graph.getNode(id)
     if (!node) return
     const locked = !node.locked
-    const keepOverride = recordOverrideSteps(ctx.graph, id, 'locked')
     ctx.graph.updateNode(id, { locked })
     ctx.undo.push({
       label: locked ? 'Lock layer' : 'Unlock layer',
-      forward: () => {
-        keepOverride.forward()
-        ctx.graph.updateNode(id, { locked })
-      },
-      inverse: () => {
-        keepOverride.inverse()
-        ctx.graph.updateNode(id, { locked: !locked })
-      }
+      forward: () => ctx.graph.updateNode(id, { locked }),
+      inverse: () => ctx.graph.updateNode(id, { locked: !locked })
     })
   }
 

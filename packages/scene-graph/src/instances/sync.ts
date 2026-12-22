@@ -19,6 +19,7 @@ import {
   hasUnplacedCopiesBelow,
   restoreRemovedCopy,
   unplacedCopy,
+  wasEmptied,
   type InstanceSyncContext
 } from './copies'
 import { INSTANCE_SYNC_FIELD_OWNERS, INSTANCE_SYNC_FIELDS } from './fields'
@@ -588,8 +589,13 @@ export function syncChildren(
     keepOwnContentSize(graph, updates, instChild, source)
     updateSyncedProps(graph, instChild, updates)
 
+    // A layer whose last child was deleted has none left to match, but its copy still holds one.
+    // An instance follows its own component, which may not have loaded its layers yet.
+    const emptied =
+      instChild.childIds.length > 0 &&
+      (compChild.type !== 'INSTANCE' || wasEmptied(graph, compChild))
     if (
-      compChild.childIds.length > 0 &&
+      (compChild.childIds.length > 0 || emptied) &&
       !hasNodeInstanceOverride(overrides, instParentId, instChild.id, 'componentId') &&
       // The component's frame is the authority on which slot this is; instance copies of
       // its bindings are not synced.
