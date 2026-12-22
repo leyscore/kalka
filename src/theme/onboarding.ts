@@ -92,22 +92,26 @@ export const welcomeScene = tv({
 /** The furniture workshop's home page, in the welcome's illustration. Its inks are its own. */
 export const welcomeSite = tv({
   slots: {
-    root: 'bg-[#FFFDF8] text-[#22271F]',
+    root: 'bg-[#FBF8F1] text-[#23241F]',
     section:
       'transition-[opacity,translate] duration-500 ease-out data-[on=false]:-translate-y-1.5 data-[on=false]:opacity-0 motion-reduce:transition-none',
-    nav: 'flex items-center gap-5 px-7 py-[18px] text-[13px]',
-    name: 'flex-1 text-[15px] font-bold',
-    hero: 'px-7 pt-10 pb-8',
+    nav: 'flex items-center gap-5 px-7 py-5 text-xs text-[#4B4A42]',
+    name: 'flex-1 [font-family:Cormorant_Garamond,Georgia,serif] text-[22px] leading-none font-medium tracking-[-0.01em] text-[#23241F]',
+    hero: 'px-7 pt-5 pb-7',
     title:
-      'max-w-[480px] font-display text-[44px] leading-[1.04] font-semibold tracking-[-0.03em] text-balance transition-colors duration-700 data-[green=true]:text-[#2E7D4A] motion-reduce:transition-none',
+      'max-w-[440px] [font-family:Cormorant_Garamond,Georgia,serif] text-[64px] leading-[0.92] font-medium tracking-[-0.025em] text-balance transition-colors duration-700 data-[green=true]:text-[#3C6B49] motion-reduce:transition-none',
     button:
-      'mt-[22px] inline-block rounded-md bg-[#2F4A35] px-[18px] py-[11px] text-[13px] leading-tight text-white',
-    photos: 'group/photos flex gap-3 px-7 pb-7',
+      'mt-5 inline-block bg-[#23241F] px-5 py-3 text-xs leading-tight text-[#FBF8F1] transition-colors duration-700 data-[green=true]:bg-[#3C6B49] motion-reduce:transition-none',
     photo:
-      'flex h-[190px] min-w-0 flex-1 items-end justify-center overflow-hidden transition-[flex-grow,height] duration-[900ms] ease-[cubic-bezier(0.65,0,0.35,1)] group-data-[enlarged=true]/photos:h-[250px] data-[photo=chair]:bg-[#E4D3B8] data-[photo=chair]:text-[#A87B45] data-[photo=shelf]:bg-[#8B9B7E] data-[photo=shelf]:text-[#4C5B42] data-[photo=table]:grow-[2] data-[photo=table]:bg-[#C79A62] data-[photo=table]:text-[#6E4A22] group-data-[enlarged=true]/photos:data-[photo=table]:grow-[5] motion-reduce:transition-none',
-    piece: 'h-4/5 w-full bg-current mask-(--piece) mask-contain mask-bottom mask-no-repeat',
-    band: 'min-h-[620px] bg-[#EFE9DC] px-7 py-9',
-    note: 'max-w-[420px] font-display text-[22px] leading-snug font-medium tracking-[-0.015em]'
+      'block h-[250px] w-full object-cover object-[50%_42%] transition-[height] duration-[900ms] ease-[cubic-bezier(0.65,0,0.35,1)] data-[enlarged=true]:h-[350px] motion-reduce:transition-none',
+    pieces: 'grid grid-cols-3 gap-4 px-7 pt-7 pb-9',
+    piece: 'flex min-w-0 flex-col gap-2.5',
+    picture: 'block aspect-4/5 w-full object-cover',
+    label: 'flex items-baseline justify-between gap-2 text-xs',
+    price: 'text-[#6F6D62] tabular-nums',
+    band: 'bg-[#EFEADF]',
+    note: 'max-w-[460px] px-7 py-9 [font-family:Cormorant_Garamond,Georgia,serif] text-[28px] leading-[1.1] font-medium tracking-[-0.015em]',
+    workshop: 'block h-[430px] w-full object-cover'
   }
 })
 
@@ -135,10 +139,10 @@ export const welcomeFound = tv({
     days: 'grid grid-cols-7 gap-[3px]',
     day: 'aspect-square rounded-full bg-[#E6E9F2] data-[picked=true]:bg-[#2F5BEA]',
     photo: 'bg-[#15191D] text-white',
-    picture: '-mx-2.5 min-h-0 flex-1 bg-[#C79A62]',
+    picture: '-mx-2.5 min-h-0 w-[calc(100%+1.25rem)] max-w-none flex-1 object-cover',
     list: 'bg-[#F3EFE6]',
     row: 'flex items-center gap-1.5 rounded-lg bg-white p-1.5',
-    thumb: 'size-6 shrink-0 rounded-md data-[ink=oak]:bg-[#C79A62] data-[ink=sage]:bg-[#8B9B7E]',
+    thumb: 'size-6 shrink-0 rounded-md object-cover',
     lines: 'flex min-w-0 flex-1 flex-col gap-1',
     done: 'bg-[#D5E3CF]',
     booked:

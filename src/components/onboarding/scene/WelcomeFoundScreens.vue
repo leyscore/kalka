@@ -3,6 +3,9 @@ import { computed } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import chair from '@/assets/onboarding/chair.webp'
+import shelf from '@/assets/onboarding/shelf.webp'
+import workshop from '@/assets/onboarding/workshop.webp'
 import { welcomeFound } from '@/theme/onboarding'
 
 /** Four screens an agent found, as small drawings: a calendar, a photo, a list, a confirmation. */
@@ -14,7 +17,7 @@ const { locale } = useI18n()
 const ui = welcomeFound()
 const DAYS = 28
 const PICKED_DAY = 18
-const SLOTS = ['oak', 'sage'] as const
+const THUMBS = [chair, shelf]
 
 /** The booked slot, as the person's language writes a day and an hour. */
 const booked = computed(() => {
@@ -36,13 +39,13 @@ const booked = computed(() => {
     </span>
     <span :class="ui.screen({ class: ui.photo() })" :data-chosen="chosen">
       <span :class="ui.clock()">9:41</span>
-      <span :class="ui.picture()" />
+      <img :src="workshop" alt="" :class="ui.picture()" />
       <span :class="ui.bar({ class: ui.light() })" />
     </span>
     <span :class="ui.screen({ class: ui.list() })">
       <span :class="ui.clock()">9:41</span>
-      <span v-for="slot in SLOTS" :key="slot" :class="ui.row()">
-        <span :class="ui.thumb()" :data-ink="slot" />
+      <span v-for="thumb in THUMBS" :key="thumb" :class="ui.row()">
+        <img :src="thumb" alt="" :class="ui.thumb()" />
         <span :class="ui.lines()">
           <span :class="ui.bar()" /><span :class="ui.bar({ class: ui.short() })" />
         </span>

@@ -112,15 +112,15 @@ function pebble(at: Point): SceneCursor {
 
 /** Where Kalka's agent writes each section, and where the others of a crew or a team stand. */
 const WRITING: readonly Point[] = [
-  [150, 34],
-  [300, 150],
-  [230, 330],
-  [250, 520]
+  [150, 40],
+  [330, 150],
+  [300, 330],
+  [240, 590]
 ]
 const PLACES: readonly [Point, Point][] = [
   [
-    [236, 212],
-    [262, 196]
+    [214, 268],
+    [238, 256]
   ],
   [
     [330, 300],
@@ -168,7 +168,7 @@ const cursors = computed<SceneCursor[]>(() => {
       return [you, ...mates]
     }
     case 'edit':
-      return reached('edit', 1000) ? [you, pebble([240, 204])] : [you]
+      return reached('edit', 1000) ? [you, pebble([214, 262])] : [you]
     case 'agents':
       return agents.slice(0, AGENT_COLORS.length).map((agent, index) => ({
         id: agent,

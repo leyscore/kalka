@@ -19,7 +19,7 @@ test('in the browser Pebble asks one thing at a time, up to the first design', a
   const said = welcome.getByTestId('welcome-said')
 
   // What comes of the conversation is drawn beside it, on a site like any other.
-  await expect(welcome.getByText('Atelier Nord')).toBeVisible()
+  await expect(welcome.getByText('Vaelund')).toBeVisible()
   await expect(asked).toHaveText('Hi, I’m Pebble. And you?')
   await expect(said).toHaveCount(0)
   await welcome.getByTestId('welcome-name').fill('Ada')
