@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
 - Opening a Kalka folder while it is being saved waits for the save, and a folder whose name ends in `.kalka` saves.
 - An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and two saves of a Kalka folder no longer mix.
 - A menu taller than the window, such as Object on a laptop, scrolls to its last items instead of running off the screen.
