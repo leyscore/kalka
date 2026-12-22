@@ -1,168 +1,148 @@
 /**
- * Fractional order keys: printable-ASCII strings (`!` to `~`) that order siblings by plain string
- * comparison, as Figma writes `parentIndex.position`. A new key fits between two neighbours
- * without renumbering the others.
+ * The keys that order siblings. They are strings compared character by character, as in Figma's
+ * `parentIndex.position`, made of the characters from `!` to `~`. A layer can be moved between two
+ * others by giving it a key between theirs, and no other layer changes.
  */
 
-const ORDER_KEY_MIN = 33 // '!'
-const ORDER_KEY_MAX = 126 // '~'
-const ORDER_KEY_MID = 'O'
-const INDEX_KEY_BASE = ORDER_KEY_MAX - ORDER_KEY_MIN + 1
+const FIRST = '!'.charCodeAt(0)
+const LAST = '~'.charCodeAt(0)
 
-/** Sorts order keys as Figma does: by plain string comparison. */
+/** Orders two keys for a sort. Not `localeCompare`, which puts them in a language's order. */
 export function compareOrderKeys(a: string, b: string): number {
-  if (a === b) return 0
-  return a < b ? -1 : 1
+  return Number(a > b) - Number(a < b)
 }
 
-/** The order key for position `index` of a freshly numbered sibling list. */
+/** The key of the sibling at `index` in a list numbered from scratch: `!` to `~`, then `~!`… */
 export function fractionalPosition(index: number): string {
-  const numTildes = Math.floor(index / INDEX_KEY_BASE)
-  const lastChar = String.fromCharCode(ORDER_KEY_MIN + (index % INDEX_KEY_BASE))
-  return String.fromCharCode(ORDER_KEY_MAX).repeat(numTildes) + lastChar
+  const count = LAST - FIRST + 1
+  return '~'.repeat(Math.floor(index / count)) + String.fromCharCode(FIRST + (index % count))
 }
 
 /**
- * The shortest key strictly between `lo` and `hi` (either may be open), or null when the
- * printable alphabet has none. Splits at the first character where they differ when a character
- * fits between; otherwise keeps that character and recurses into the remainder.
+ * A short key above `lo` and below `hi`, where null leaves that side open. Null when there is
+ * none: the bounds are out of order, or `hi` is `lo` and a `!`.
  */
 function keyBetween(lo: string | null, hi: string | null): string | null {
-  if (lo !== null && hi !== null && lo >= hi) return null
-  const low = lo ?? ''
-  // An open upper bound shares no prefix, so the empty string ends the scan immediately.
-  const high = hi ?? ''
-  let i = 0
-  while (i < low.length && i < high.length && low[i] === high[i]) i++
-  const a = i < low.length ? low.charCodeAt(i) : ORDER_KEY_MIN - 1
-  const b = hi !== null && i < hi.length ? hi.charCodeAt(i) : ORDER_KEY_MAX + 1
-  if (b - a > 1) return low.slice(0, i) + String.fromCharCode(Math.floor((a + b) / 2))
-  // Keep lo's character: anything above the rest of lo then sorts below hi.
-  if (i < low.length) {
-    return low.slice(0, i + 1) + (keyBetween(low.slice(i + 1), null) ?? ORDER_KEY_MID)
+  const floor = lo ?? ''
+  if (hi !== null && floor >= hi) return null
+  // Copies the bounds until a character fits between theirs. Once the key holds a character lower
+  // than the one `hi` has there, `hi` no longer limits it.
+  let ceiling = hi
+  let key = ''
+  for (let at = 0; at !== ceiling?.length; at++) {
+    const isAboveFloor = at >= floor.length
+    const low = isAboveFloor ? FIRST - 1 : floor.charCodeAt(at)
+    const high = ceiling?.charCodeAt(at) ?? LAST + 1
+    if (high - low > 1) return key + String.fromCharCode((low + high) >> 1)
+    key += String.fromCharCode(isAboveFloor ? high : low)
+    if (!isAboveFloor && low !== high) ceiling = null
   }
-  // lo is a prefix of hi whose next character can't be lowered: keep it and go below the rest.
-  const rest = hi?.slice(i + 1) ?? ''
-  if (!hi || rest === '') return null
-  return hi.slice(0, i + 1) + (keyBetween(null, rest) ?? '')
+  // `hi` is `lo` and only `!`s: one fewer of them is all that sorts between.
+  const shorter = key.slice(0, -1)
+  return shorter > floor ? shorter : null
 }
 
-/** A key above `lo` that has room for `suffix` while staying below `hi`, or null. */
-function keyWithSuffix(lo: string | null, hi: string, suffix: string): string | null {
-  // A key that is a prefix of hi leaves no room after it; go one level deeper until it is not.
-  for (let key = keyBetween(lo, hi); key !== null; key = keyBetween(key, hi)) {
-    if (key + suffix < hi) return key + suffix
-    if (!hi.startsWith(key)) return null
-  }
-  return null
+/** A key between the bounds that ends with `suffix`, or null if none was found. */
+function suffixedKeyBetween(lo: string | null, hi: string | null, suffix: string): string | null {
+  const key = keyBetween(lo, hi)
+  if (key === null) return null
+  if (hi === null || key + suffix < hi) return key + suffix
+  // Anything can follow a key without going past `hi`, unless `hi` starts with it.
+  return hi.startsWith(key) ? suffixedKeyBetween(key, hi, suffix) : null
 }
 
 /**
- * A key above `lo` and below `hi`; either bound may be open.
+ * A key for a layer that goes after `lo` and before `hi`, each null at an end of the list.
  *
- * `suffix`, a few random printable characters, is appended where it fits, so two peers that
- * insert at the same spot at once get distinct keys with room between them. The key stays short:
- * it grows by about one character for every five keys inserted into the same gap.
+ * People who insert at the same place at the same time would make the same key. A `suffix` of a
+ * few random characters tells theirs apart, and is left out where it doesn't fit.
  *
- * Every pair of bounds gets a key. When no printable key sorts between them, because `lo` is not
- * below `hi` or `hi` is `lo` followed only by `!`, the result is the key `orderKeyBetween(lo, null)`
- * gives, which is above `lo` but not below `hi`, and the caller must re-key `hi`.
+ * There is always an answer. When no key sorts between the two (see `hasOrderKeyBetween`), it is
+ * one above `lo` alone, and `hi` needs a new key.
  */
 export function orderKeyBetween(lo: string | null, hi: string | null, suffix = ''): string {
-  const key = keyBetween(lo, hi)
-  if (key === null) return (keyBetween(lo, null) ?? ORDER_KEY_MID) + suffix
-  if (!suffix) return key
-  if (hi === null) return key + suffix
-  return keyWithSuffix(lo, hi, suffix) ?? key
+  const key = suffixedKeyBetween(lo, hi, suffix) ?? keyBetween(lo, hi)
+  return key ?? (keyBetween(lo, null) ?? '') + suffix
 }
 
-/** Whether some printable key sorts strictly between `lo` and `hi`. */
+/** Whether a layer can go between these two without a new key for `hi`. */
 export function hasOrderKeyBetween(lo: string | null, hi: string | null): boolean {
   return keyBetween(lo, hi) !== null
 }
 
-/** Indices of the longest strictly increasing run of keys, so a moved layer re-keys alone. */
-function increasingKeyIndices(sourceKeys: ReadonlyArray<string | null | undefined>): Set<number> {
-  const tails: number[] = []
-  const previous = new Map<number, number>()
-  for (let index = 0; index < sourceKeys.length; index++) {
-    const key = sourceKeys[index]
-    if (!key) continue
-    let low = 0
-    let high = tails.length
-    while (low < high) {
-      const mid = (low + high) >> 1
-      if ((sourceKeys[tails[mid]] ?? '') < key) low = mid + 1
-      else high = mid
-    }
-    // A key with nothing below it cannot start the run once a sibling has to precede it.
-    if (low === 0 && index > 0 && !hasOrderKeyBetween(null, key)) continue
-    if (low > 0) previous.set(index, tails[low - 1])
-    tails[low] = index
-  }
-  const kept = new Set<number>()
-  for (let index = tails.at(-1); index !== undefined; index = previous.get(index)) kept.add(index)
-  return kept
+/** A sibling whose key can stay, linked to the one that stays before it. */
+interface KeptSibling {
+  index: number
+  key: string
+  before: KeptSibling | undefined
+}
+
+/** The most siblings whose keys are already in order, so that a moved layer alone gets a new one. */
+function siblingsInOrder(sourceKeys: ReadonlyArray<string | null | undefined>): KeptSibling[] {
+  // For each length, the run of that length that ends on the lowest key, and so is easiest to
+  // extend. The search starts from the longest, which is right away the one in an ordered list.
+  const runs: KeptSibling[] = []
+  sourceKeys.forEach((key, index) => {
+    if (!key) return
+    const longest = runs.findLastIndex((run) => run.key < key)
+    // The siblings before the first one that stays need keys below its own.
+    if (longest === -1 && index > 0 && !hasOrderKeyBetween(null, key)) return
+    runs[longest + 1] = { index, key, before: runs[longest] }
+  })
+  const kept: KeptSibling[] = []
+  for (let sibling = runs.at(-1); sibling; sibling = sibling.before) kept.push(sibling)
+  return kept.reverse()
 }
 
 export interface SiblingOrderKeyOptions {
   /**
-   * Returns a suffix for each key the function makes up, as `orderKeyBetween` takes. Without it,
-   * a sibling that needs a key gets its index key when that fits between its neighbours.
+   * Makes the suffix of a new key, for `orderKeyBetween`. Without it, a sibling gets the key of
+   * its index wherever that key is in order.
    */
   suffix?: () => string
 }
 
+/** Keys for the siblings `from` to `to` (excluded) that lie between two keys, or null. */
+function keysInGap(
+  [from, to]: readonly [number, number],
+  lo: string | null,
+  hi: string | null,
+  { suffix }: SiblingOrderKeyOptions
+): string[] | null {
+  const fits = (key: string, after: string | null) =>
+    (after === null || key > after) && (hi === null || key < hi)
+  const keys: string[] = []
+  let last = lo
+  for (let index = from; index < to; index++) {
+    let key: string | null = suffix
+      ? orderKeyBetween(last, hi, suffix())
+      : fractionalPosition(index)
+    if (!fits(key, last)) key = suffix ? null : keyBetween(last, hi)
+    if (key === null) return null
+    keys.push(key)
+    last = key
+  }
+  return keys
+}
+
 /**
- * Order keys for siblings in their current order. The longest increasing run of existing keys
- * is kept; other siblings get the index key when it fits between their neighbours (or a key with
- * a suffix, when `options.suffix` is given), and otherwise a key between them, so no two siblings
- * share a key.
+ * Keys for all the siblings, in the order they are listed. As many as possible keep the key they
+ * have, and the others get one that fits, so that no two are the same.
  */
 export function siblingOrderKeys(
   sourceKeys: ReadonlyArray<string | null | undefined>,
   options: SiblingOrderKeyOptions = {}
 ): string[] {
   const keys: string[] = []
-  let prev: string | null = null
-  let pending: number[] = []
-
-  const nextKey = (index: number, lo: string | null, upper: string | null): string | null => {
-    if (options.suffix) {
-      const key = orderKeyBetween(lo, upper, options.suffix())
-      return upper === null || key < upper ? key : null
-    }
-    const candidate = fractionalPosition(index)
-    if ((lo === null || candidate > lo) && (upper === null || candidate < upper)) return candidate
-    return keyBetween(lo, upper)
+  const fillTo = (index: number, hi: string | null): boolean => {
+    const missing = keysInGap([keys.length, index], keys.at(-1) ?? null, hi, options)
+    for (const key of missing ?? []) keys.push(key)
+    return missing !== null
   }
-
-  const fill = (upper: string | null): string[] | null => {
-    const filled: string[] = []
-    let lo = prev
-    for (const index of pending) {
-      const key = nextKey(index, lo, upper)
-      if (key === null) return null
-      filled.push(key)
-      lo = key
-    }
-    return filled
+  // A key that leaves no room for the siblings before it is given up, and replaced with them.
+  for (const { index, key } of siblingsInOrder(sourceKeys)) {
+    if (fillTo(index, key)) keys.push(key)
   }
-
-  const kept = increasingKeyIndices(sourceKeys)
-  for (let index = 0; index < sourceKeys.length; index++) {
-    const key = sourceKeys[index]
-    const filled = key && kept.has(index) ? fill(key) : null
-    if (key && filled) {
-      pending.forEach((pendingIndex, i) => (keys[pendingIndex] = filled[i]))
-      keys[index] = key
-      prev = key
-      pending = []
-    } else {
-      pending.push(index)
-    }
-  }
-  const rest = fill(null) ?? []
-  pending.forEach((pendingIndex, i) => (keys[pendingIndex] = rest[i]))
+  fillTo(sourceKeys.length, null)
   return keys
 }

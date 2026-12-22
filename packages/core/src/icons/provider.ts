@@ -1,14 +1,20 @@
 import { iconToHTML, iconToSVG } from '@iconify/utils'
-import { chunk } from 'es-toolkit'
+import { chunk, groupBy, uniq } from 'es-toolkit'
 
 import { createIconifyAPIClient } from './api'
 import { buildIconData } from './svg'
-import type { IconCollection, IconData, IconifyIconEntry, IconSearchResult } from './types'
+import type {
+  IconCollection,
+  IconData,
+  IconifyIconEntry,
+  IconifyResponse,
+  IconSearchResult
+} from './types'
 
 export interface IconSearchOptions {
-  limit?: number
   /** Only icons from this set, such as `lucide`. */
   prefix?: string
+  limit?: number
 }
 
 /**
@@ -17,6 +23,10 @@ export interface IconSearchOptions {
  * stand in for Iconify. A provider owns its cache.
  */
 export interface IconProvider {
+  /** The icon sets to choose from, for filtering a search or browsing one set. */
+  collections(): Promise<IconCollection[]>
+  /** Every icon in the set `prefix`, as `prefix:name`, for browsing without a query. */
+  browse(prefix: string): Promise<string[]>
   search(query: string, options?: IconSearchOptions): Promise<IconSearchResult>
   /** Each named icon at `size`, by name; names the source lacks are left out. */
   icons(names: readonly string[], size: number): Promise<Map<string, IconData>>
@@ -25,142 +35,115 @@ export interface IconProvider {
    * takes its color; names the source lacks are left out.
    */
   previews(names: readonly string[]): Promise<Map<string, string>>
-  /** The icon sets to choose from, for filtering a search or browsing one set. */
-  collections(): Promise<IconCollection[]>
-  /** Every icon in the set `prefix`, as `prefix:name`, for browsing without a query. */
-  browse(prefix: string): Promise<string[]>
 }
 
 /** `prefix:name` split, or null when the name has no set. */
 export function parseIconName(name: string): { prefix: string; iconName: string } | null {
-  const colon = name.indexOf(':')
-  if (colon <= 0 || colon === name.length - 1) return null
-  return { prefix: name.slice(0, colon), iconName: name.slice(colon + 1) }
+  const [, prefix, iconName] = /^([^:]+):(.+)$/s.exec(name) ?? []
+  return prefix ? { prefix, iconName } : null
+}
+
+function parsed(name: string) {
+  const parts = parseIconName(name)
+  if (parts) return { name, ...parts }
+  throw new Error(
+    `Invalid icon name "${name}". Use prefix:name format (e.g. lucide:heart, mdi:home)`
+  )
+}
+
+/** An icon's body with the box it is drawn in. */
+type BoxedIcon = Required<IconifyIconEntry>
+
+/** An icon in a set's answer, under its own name or one it is also known by. */
+function iconIn(set: IconifyResponse, name: string): BoxedIcon | null {
+  const icon = set.icons[name] ?? set.icons[set.aliases?.[name]?.parent ?? '']
+  if (!icon) return null
+  const { width = set.width ?? 24, height = set.height ?? 24 } = icon
+  return { body: icon.body, width, height }
+}
+
+/** Answers that are asked for once and then shared, but asked for again after a failure. */
+class Answers<T> {
+  readonly #byKey = new Map<string, Promise<T>>()
+
+  has(key: string): boolean {
+    return this.#byKey.has(key)
+  }
+
+  get(key: string): Promise<T> | undefined {
+    return this.#byKey.get(key)
+  }
+
+  keep(key: string, answer: Promise<T>): Promise<T> {
+    this.#byKey.set(key, answer)
+    void answer.catch(() => this.#byKey.delete(key))
+    return answer
+  }
 }
 
 /** Names per request, so the query string of a long list stays well within URL limits. */
 const NAMES_PER_REQUEST = 100
-
-/** An icon's body and box, with the set's default box filled in. */
-type IconEntry = Required<IconifyIconEntry>
 
 /**
  * Icons from the Iconify API, fetched one request per set and cached by name, so search
  * previews and placed icons share what was loaded.
  */
 export function createIconifyProvider(client = createIconifyAPIClient()): IconProvider {
-  const entries = new Map<string, IconEntry>()
+  /** Each icon asked for so far, or null for one that its set lacks. */
+  const icons = new Answers<BoxedIcon | null>()
+  const sets = new Answers<string[]>()
+  const catalogue = new Answers<IconCollection[]>()
   const built = new Map<string, IconData>()
-  // Shared answers; a failed one is dropped so the next call asks again.
-  let catalogue: Promise<IconCollection[]> | null = null
-  const sets = new Map<string, Promise<string[]>>()
 
-  function remember<T>(promise: Promise<T>, forget: () => void): Promise<T> {
-    void promise.catch(forget)
-    return promise
-  }
-
-  /** Names the source answered without, so they are not asked for again. */
-  const absent = new Set<string>()
-  /** Requests on their way, by the names they ask for, so overlapping calls share them. */
-  const loading = new Map<string, Promise<void>>()
-
-  async function request(prefix: string, iconNames: string[]): Promise<void> {
-    const collection = await client.fetchCollection(prefix, iconNames)
-    for (const iconName of iconNames) {
-      const parent = collection.aliases?.[iconName]?.parent
-      const entry = collection.icons[iconName] ?? (parent ? collection.icons[parent] : undefined)
-      const name = `${prefix}:${iconName}`
-      if (!entry) {
-        absent.add(name)
-        continue
-      }
-      entries.set(name, {
-        body: entry.body,
-        width: entry.width ?? collection.width ?? 24,
-        height: entry.height ?? collection.height ?? 24
-      })
-    }
-  }
-
-  async function load(names: readonly string[]): Promise<void> {
-    const waiting = new Set<Promise<void>>()
-    const needed = new Map<string, string[]>()
-    for (const name of names) {
-      if (entries.has(name) || absent.has(name)) continue
-      const pending = loading.get(name)
-      if (pending) {
-        waiting.add(pending)
-        continue
-      }
-      const parsed = parseIconName(name)
-      if (!parsed)
-        throw new Error(
-          `Invalid icon name "${name}". Use prefix:name format (e.g. lucide:heart, mdi:home)`
+  /** The named icons that there are, asking for those that were not asked for yet. */
+  async function load(names: readonly string[]): Promise<Map<string, BoxedIcon>> {
+    const unknown = uniq(names.filter((name) => !icons.has(name))).map(parsed)
+    for (const [prefix, wanted] of Object.entries(groupBy(unknown, (icon) => icon.prefix)))
+      for (const part of chunk(wanted, NAMES_PER_REQUEST)) {
+        const answer = client.fetchCollection(
+          prefix,
+          part.map(({ iconName }) => iconName)
         )
-      needed.set(parsed.prefix, [...(needed.get(parsed.prefix) ?? []), parsed.iconName])
-    }
-    for (const [prefix, iconNames] of needed) {
-      for (const part of chunk(iconNames, NAMES_PER_REQUEST)) {
-        const pending = request(prefix, part)
-        const keys = part.map((iconName) => `${prefix}:${iconName}`)
-        for (const key of keys) loading.set(key, pending)
-        // Settled either way, the names leave the queue; a failure can be asked for again.
-        const settle = () => {
-          for (const key of keys) if (loading.get(key) === pending) loading.delete(key)
-        }
-        void pending.then(settle, settle)
-        waiting.add(pending)
+        for (const { name, iconName } of part)
+          void icons.keep(
+            name,
+            answer.then((set) => iconIn(set, iconName))
+          )
       }
-    }
-    await Promise.all(waiting)
+
+    const loaded = await Promise.all(
+      names.map(async (name) => [name, await icons.get(name)] as const)
+    )
+    return new Map(loaded.flatMap(([name, icon]) => (icon ? [[name, icon]] : [])))
+  }
+
+  function build(name: string, icon: BoxedIcon, size: number): IconData {
+    const key = `${name}@${size}`
+    const { prefix, iconName } = parsed(name)
+    const data =
+      built.get(key) ?? buildIconData(icon, prefix, iconName, icon.width, icon.height, size)
+    built.set(key, data)
+    return data
   }
 
   return {
     search: (query, options) => client.search(query, options),
+    collections: () => catalogue.get('') ?? catalogue.keep('', client.collections()),
+    browse: (prefix) => sets.get(prefix) ?? sets.keep(prefix, client.collectionIcons(prefix)),
 
     async icons(names, size) {
-      await load(names)
-      const found = new Map<string, IconData>()
-      for (const name of names) {
-        const entry = entries.get(name)
-        const parsed = parseIconName(name)
-        if (!entry || !parsed) continue
-        const key = `${name}@${size}`
-        const icon =
-          built.get(key) ??
-          buildIconData(entry, parsed.prefix, parsed.iconName, entry.width, entry.height, size)
-        built.set(key, icon)
-        found.set(name, icon)
-      }
-      return found
-    },
-
-    collections() {
-      catalogue ??= remember(client.collections(), () => {
-        catalogue = null
-      })
-      return catalogue
-    },
-
-    browse(prefix) {
-      const cached = sets.get(prefix)
-      if (cached) return cached
-      const listed = remember(client.collectionIcons(prefix), () => sets.delete(prefix))
-      sets.set(prefix, listed)
-      return listed
+      const loaded = await load(names)
+      return new Map([...loaded].map(([name, icon]) => [name, build(name, icon, size)]))
     },
 
     async previews(names) {
-      await load(names)
-      const found = new Map<string, string>()
-      for (const name of names) {
-        const entry = entries.get(name)
-        if (!entry) continue
-        const { attributes, body } = iconToSVG(entry)
-        found.set(name, iconToHTML(body, attributes))
-      }
-      return found
+      const loaded = await load(names)
+      return new Map(
+        [...loaded].map(([name, icon]) => {
+          const { body, attributes } = iconToSVG(icon)
+          return [name, iconToHTML(body, attributes)]
+        })
+      )
     }
   }
 }

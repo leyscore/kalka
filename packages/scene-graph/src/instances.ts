@@ -1,32 +1,20 @@
 import type { SceneGraph, SceneNode } from './'
 import type { NodeCloneMode } from './copy'
 import {
-  getInstanceOverride,
   hasInstanceOverride as hasNodeInstanceOverride,
-  setInstanceOverride
+  setInstanceOverride,
+  sourceLayerId
 } from './instance-overrides'
-import { keepOwnContentSize } from './instances/content-size'
-import {
-  createInstanceSyncContext,
-  groupCopyRemovals,
-  removeLeftoverCopies
-} from './instances/copies'
+import { groupCopyRemovals } from './instances/copies'
 import { canCreateInstance } from './instances/cycles'
 import { INSTANCE_OVERRIDE_FIELDS, INSTANCE_SYNC_PROPS } from './instances/fields'
+import { copyLayersInto, layerAtScale } from './instances/layer-copies'
 import { componentDefinition } from './instances/main-component'
 import { instanceDetachment } from './instances/standalone'
-import {
-  bindingProtection,
-  cloneChildrenWithMapping,
-  copyProp,
-  enclosingInstanceOverrideFields,
-  isProtectedSyncField,
-  sourceInTargetCoordinates,
-  syncBindingFields,
-  syncChildren,
-  updateSyncedProps
-} from './instances/sync'
+import { InstanceSync } from './instances/sync'
+import { copiedFields } from './instances/synced-fields'
 import { detachOwnedSlotContent, restoreOwnedSlotContent } from './slots/frames'
+import { closestAround, isInstance } from './tree'
 
 export type { NodeCloneMode } from './copy'
 export {
@@ -37,10 +25,35 @@ export {
   INSTANCE_SYNC_TEXT_PROPS
 } from './instances/fields'
 
+function findOfType(
+  graph: SceneGraph,
+  id: string | null,
+  type: 'COMPONENT' | 'INSTANCE'
+): SceneNode | undefined {
+  const node = id ? graph.getNode(id) : undefined
+  return node?.type === type ? node : undefined
+}
+
+/** The layer that an instance points at, which may be an instance in turn. */
+export function getMainComponent(graph: SceneGraph, instanceId: string): SceneNode | undefined {
+  const componentId = graph.getNode(instanceId)?.componentId
+  return componentId ? graph.getNode(componentId) : undefined
+}
+
+export function getInstances(graph: SceneGraph, componentId: string): SceneNode[] {
+  return Array.from(graph.instanceIndex.get(componentId) ?? []).flatMap(
+    (id) => graph.getNode(id) ?? []
+  )
+}
+
+/** The nearest instance that a layer is in, or the layer itself if it is one. */
+export function findInstanceAncestor(graph: SceneGraph, nodeId: string): SceneNode | undefined {
+  return graph.closest(nodeId, isInstance)
+}
+
+/** What a component's instances have of it when they are made. */
 export function copyInstanceComponentProps(component: SceneNode): Partial<SceneNode> {
-  const props: Partial<SceneNode> = {}
-  for (const key of INSTANCE_SYNC_PROPS) copyProp(props, component, key)
-  return props
+  return copiedFields(component, INSTANCE_SYNC_PROPS)
 }
 
 export function createInstance(
@@ -51,170 +64,126 @@ export function createInstance(
 ): SceneNode | null {
   const component = componentDefinition(graph, componentId)
   if (!component || !canCreateInstance(graph, component.id, parentId)) return null
-
-  const props: Partial<SceneNode> = {
-    ...copyInstanceComponentProps(component),
-    name: component.name
-  }
-
-  // The component checked above is the one the instance shows, whatever `overrides` holds.
   const instance = graph.createNode('INSTANCE', parentId, {
-    ...props,
+    name: component.name,
+    ...copyInstanceComponentProps(component),
     ...overrides,
+    // It was checked that this one can be in the parent, and `overrides` could name another.
     componentId: component.id
   })
-
-  cloneChildrenWithMapping(graph, component.id, instance.id)
-
+  copyLayersInto(graph, component.id, instance.id)
   return instance
 }
 
+/** Gives an instance made without its layers copies of those of a component. */
 export function populateInstanceChildren(
   graph: SceneGraph,
   instanceId: string,
   componentId: string,
-  mode: NodeCloneMode = 'deep'
+  mode?: NodeCloneMode
 ): void {
-  const instance = graph.getNode(instanceId)
-  const component = graph.getNode(componentId)
-  if (!instance || !component || instance.type !== 'INSTANCE') return
-  cloneChildrenWithMapping(graph, componentId, instanceId, mode)
+  if (findOfType(graph, instanceId, 'INSTANCE'))
+    copyLayersInto(graph, componentId, instanceId, mode)
 }
 
 /**
- * A nested instance's link to the enclosing component's record is its `componentId` when it
- * was populated by cloning. A swap replaces that field, so keep the correspondence as the
- * owner's `sourceComponentId` override and record the swap itself; materialized documents
- * already carry the correspondence and only gain the swap.
+ * Notes a swap in the instance around, for its syncs to leave it. The `componentId` of a nested
+ * instance said which layer it copies, so that is noted too, now that it says something else.
  */
 export function recordNestedSwap(
   graph: SceneGraph,
   instance: SceneNode,
   componentId: string
 ): void {
-  const owner = instance.parentId ? findInstanceAncestor(graph, instance.parentId) : undefined
-  if (!owner) return
-  const existing = getInstanceOverride(
-    owner.instanceOverrides,
-    owner.id,
-    instance.id,
-    'sourceComponentId'
-  )
-  if (typeof existing !== 'string' && instance.componentId)
-    setInstanceOverride(
-      owner.instanceOverrides,
-      owner.id,
-      instance.id,
-      'sourceComponentId',
-      instance.componentId
-    )
-  setInstanceOverride(owner.instanceOverrides, owner.id, instance.id, 'componentId', componentId)
-  graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
+  const outer = closestAround(graph, instance, isInstance)
+  if (!outer) return
+  const { instanceOverrides } = outer
+  const note = (field: string, value: string) =>
+    setInstanceOverride(instanceOverrides, outer.id, instance.id, field, value)
+  const sourceId = sourceLayerId(outer, instance)
+  if (sourceId) note('sourceComponentId', sourceId)
+  note('componentId', componentId)
+  graph.updateNode(outer.id, { instanceOverrides })
 }
 
 export interface SwapInstanceOptions {
   /**
-   * Keep the instance's name even when it is its old component's. A swap otherwise renames such
-   * an instance after the new component, as Figma does; a view that only shows another variant,
-   * such as preview, keeps names so layer paths stay the same.
+   * Keeps the name of an instance that is called like its component. As in Figma, it otherwise
+   * takes the new one's. To show another variant for a while, as a preview does, the name stays,
+   * since layers are found by the names on the way to them.
    */
   keepName?: boolean
 }
 
+/** Has an instance show another component. It keeps what it changed on itself and its slots. */
 export function swapInstanceComponent(
   graph: SceneGraph,
   instanceId: string,
   targetId: string,
   { keepName = false }: SwapInstanceOptions = {}
 ): void {
-  const instance = graph.getNode(instanceId)
+  const instance = findOfType(graph, instanceId, 'INSTANCE')
   const component = componentDefinition(graph, targetId)
-  if (!instance || !component || instance.type !== 'INSTANCE') return
+  if (!instance || !component) return
   const componentId = component.id
   if (instance.parentId && !canCreateInstance(graph, componentId, instance.parentId)) return
 
-  const previousComponent = instance.componentId ? graph.getNode(instance.componentId) : undefined
+  const formerName = getMainComponent(graph, instanceId)?.name ?? instance.name
+  const followed = INSTANCE_SYNC_PROPS.filter(
+    (field) => !hasNodeInstanceOverride(instance.instanceOverrides, instanceId, instanceId, field)
+  )
+  const updates = copiedFields(layerAtScale(component, instance.componentScale), followed)
+  updates.componentId = componentId
+  if (instance.name === formerName && !keepName) updates.name = component.name
+
   recordNestedSwap(graph, instance, componentId)
-  const updates: Partial<SceneNode> = { componentId }
-  const source = sourceInTargetCoordinates(component, instance.componentScale)
-  for (const key of INSTANCE_SYNC_PROPS) {
-    if (hasNodeInstanceOverride(instance.instanceOverrides, instance.id, instance.id, key)) continue
-    copyProp(updates, source, key)
-  }
-
-  if (!keepName && (!previousComponent || instance.name === previousComponent.name))
-    updates.name = component.name
-
-  const childIds = Array.from(instance.childIds)
+  const formerLayers = Array.from(instance.childIds)
   const slotContent = detachOwnedSlotContent(graph, instance)
-  for (const childId of childIds) graph.deleteNode(childId)
+  for (const id of formerLayers) graph.deleteNode(id)
   graph.updateNode(instanceId, updates)
-  cloneChildrenWithMapping(graph, componentId, instanceId)
+  copyLayersInto(graph, componentId, instanceId)
   restoreOwnedSlotContent(graph, instance, slotContent)
 }
 
-const syncingComponentsByGraph = new WeakMap<SceneGraph, Set<string>>()
+/** The components whose instances are being synced, by graph. */
+const syncing = new WeakMap<SceneGraph, Set<string>>()
 
+function syncFrom(graph: SceneGraph, componentId: string, instances: Iterable<SceneNode>): void {
+  const component = findOfType(graph, componentId, 'COMPONENT')
+  if (!component) return
+  const busy = syncing.get(graph) ?? new Set()
+  syncing.set(graph, busy)
+  // What a sync changes can ask for another one of the same component.
+  if (busy.has(componentId)) return
+  busy.add(componentId)
+  try {
+    groupCopyRemovals(graph, (removals) => {
+      for (const instance of instances) new InstanceSync(graph, instance).run(component, removals)
+    })
+  } finally {
+    busy.delete(componentId)
+  }
+}
+
+/** Has the instances of a component follow what changed in it. */
 export function syncInstances(graph: SceneGraph, componentId: string): void {
-  syncInstancesOf(graph, componentId, getInstances(graph, componentId))
+  syncFrom(graph, componentId, getInstances(graph, componentId))
+}
+
+/** The same for one instance only. */
+export function syncInstance(graph: SceneGraph, instanceId: string): void {
+  const instance = findOfType(graph, instanceId, 'INSTANCE')
+  if (instance?.componentId) syncFrom(graph, instance.componentId, [instance])
 }
 
 /**
- * Syncs each component's instances, in order, as one edit: the copies they remove stay
- * restorable together for as long as undo keeps that edit.
+ * Syncs the instances of several components, in this order, for one edit: undoing it brings back
+ * all the copies that go with it.
  */
 export function syncInstancesTogether(graph: SceneGraph, componentIds: Iterable<string>): void {
   groupCopyRemovals(graph, () => {
-    for (const id of componentIds) syncInstances(graph, id)
+    for (const componentId of componentIds) syncInstances(graph, componentId)
   })
-}
-
-/** Syncs one instance from its component, as `syncInstances` does for every instance. */
-export function syncInstance(graph: SceneGraph, instanceId: string): void {
-  const instance = graph.getNode(instanceId)
-  if (instance?.type !== 'INSTANCE' || !instance.componentId) return
-  syncInstancesOf(graph, instance.componentId, [instance])
-}
-
-function syncInstancesOf(
-  graph: SceneGraph,
-  componentId: string,
-  instances: Iterable<SceneNode>
-): void {
-  const component = graph.getNode(componentId)
-  if (component?.type !== 'COMPONENT') return
-  let syncing = syncingComponentsByGraph.get(graph)
-  if (!syncing) {
-    syncing = new Set()
-    syncingComponentsByGraph.set(graph, syncing)
-  }
-  if (syncing.has(componentId)) return
-  syncing.add(componentId)
-  try {
-    groupCopyRemovals(graph, (removals) => {
-      for (const instance of instances) {
-        const enclosing = enclosingInstanceOverrideFields(graph, instance)
-        enclosing.push(new Set(instance.instanceOverrides.self.keys()))
-        const protectedField = bindingProtection(enclosing)
-        const source = sourceInTargetCoordinates(component, instance.componentScale)
-        const updates: Partial<SceneNode> = {}
-        syncBindingFields(instance, source, updates, protectedField)
-        for (const key of INSTANCE_SYNC_PROPS) {
-          if (key === 'boundVariables') continue
-          if (isProtectedSyncField(instance, key, protectedField)) continue
-          copyProp(updates, source, key)
-        }
-        // An instance that hugs its layers sizes to what it shows, not to the component.
-        keepOwnContentSize(graph, updates, instance, source)
-        updateSyncedProps(graph, instance, updates)
-        const context = createInstanceSyncContext(instance.id, instance.instanceOverrides)
-        syncChildren(graph, component.id, instance.id, instance.instanceOverrides, context)
-        removeLeftoverCopies(graph, context, removals)
-      }
-    })
-  } finally {
-    syncing.delete(componentId)
-  }
 }
 
 /** Turns an instance, and those it sits in, into frames that keep what they show. */
@@ -222,57 +191,27 @@ export function detachInstance(graph: SceneGraph, instanceId: string): void {
   for (const [id, changes] of instanceDetachment(graph, instanceId)) graph.updateNode(id, changes)
 }
 
-export function getMainComponent(graph: SceneGraph, instanceId: string): SceneNode | undefined {
-  const node = graph.getNode(instanceId)
-  if (!node?.componentId) return undefined
-  return graph.getNode(node.componentId)
-}
-
-export function getInstances(graph: SceneGraph, componentId: string): SceneNode[] {
-  const ids = graph.instanceIndex.get(componentId)
-  if (!ids) return []
-  const instances: SceneNode[] = []
-  for (const id of ids) {
-    const node = graph.getNode(id)
-    if (node) instances.push(node)
-  }
-  return instances
-}
-
-/** Nearest INSTANCE at or above `nodeId` — self, parent, grandparent, etc. */
-export function findInstanceAncestor(graph: SceneGraph, nodeId: string): SceneNode | undefined {
-  let current = graph.getNode(nodeId)
-  while (current) {
-    if (current.type === 'INSTANCE') return current
-    current = current.parentId ? graph.getNode(current.parentId) : undefined
-  }
-  return undefined
-}
-
-/**
- * True when a node field is protected from instance synchronization.
- */
+/** Whether the instance that a layer is in changed this field of it. */
 export function hasInstanceOverride(graph: SceneGraph, nodeId: string, field: string): boolean {
   const instance = findInstanceAncestor(graph, nodeId)
-  if (!instance) return false
-  return hasNodeInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
+  return (
+    instance !== undefined &&
+    hasNodeInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
+  )
 }
 
+const OVERRIDE_FIELDS: ReadonlySet<string> = new Set(INSTANCE_OVERRIDE_FIELDS)
+
+/** Notes, in the instance that a layer is in, that these fields of it were changed. */
 export function recordInstanceOverride(
   graph: SceneGraph,
   nodeId: string,
   fields: Iterable<string>
 ): void {
   const instance = findInstanceAncestor(graph, nodeId)
-  if (!instance) return
-
-  const relevant = [...fields].filter((field) =>
-    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field)
-  )
-
-  if (relevant.length === 0) return
-
-  for (const field of relevant)
-    setInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
-  graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
+  const changed = Array.from(fields).filter((field) => OVERRIDE_FIELDS.has(field))
+  if (!instance || changed.length === 0) return
+  const { id, instanceOverrides } = instance
+  for (const field of changed) setInstanceOverride(instanceOverrides, id, nodeId, field)
+  graph.updateNode(id, { instanceOverrides })
 }

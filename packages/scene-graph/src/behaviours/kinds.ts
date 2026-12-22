@@ -1,65 +1,35 @@
-/** The controls a main component can behave as, in the order the picker lists them. */
-export const BEHAVIOUR_KINDS = [
-  'button',
-  'textField',
-  'textarea',
-  'numberField',
-  'toggle',
-  'switch',
-  'checkbox',
-  'radio',
-  'radioGroup',
-  'toggleGroup',
-  'slider',
-  'progress',
-  'tabs',
-  'collapsible',
-  'accordion'
-] as const
-
-export type BehaviourKind = (typeof BEHAVIOUR_KINDS)[number]
-
-/**
- * The interaction states a control can show, each drawn as a value of one variant property:
- * at rest, under the pointer, while pressed, focused from the keyboard, and disabled.
- */
+/** The interaction states a control can show: each is one value of the same variant property. */
 export const INTERACTION_STATES = ['rest', 'hover', 'pressed', 'focus', 'disabled'] as const
 
 export type InteractionState = (typeof INTERACTION_STATES)[number]
 
 /**
- * How a behaviour value is held. A boolean is a variant or boolean property of the component,
- * and text is a text property. Figma has no number property, so a number is the behaviour's
- * own (min, max, step, default); a choice is which item of a slot is active, the first by
- * default.
+ * What a control's value holds. A boolean follows a variant or boolean property of the component
+ * and a text its text property. Figma has no property for a number, so the behaviour keeps one
+ * itself, with its range. A choice is the active item of a slot, at first the first one.
  */
 export type BehaviourValueType = 'boolean' | 'text' | 'number' | 'choice'
 
-/** A value of the control: its state, which preview reads and changes. */
+/** A piece of the control's state, which preview reads and changes. */
 export interface BehaviourValueContract {
   id: string
   type: BehaviourValueType
-  /** Whether a boolean or text value must be bound before the behaviour is complete. */
+  /** Whether the behaviour is incomplete until a property is bound to this value. */
   required: boolean
 }
 
-/**
- * A Reka UI subcomponent of the control, which is a slot of the component: the behaviour binds
- * it to one of the component's slot properties, never to a layer found by name.
- */
-export interface BehaviourPartContract {
+/** What a part's slot can hold beyond a single layer. */
+interface PartContents {
+  /** Each layer in the slot is an instance with a behaviour of its own, that the control drives. */
+  items?: boolean
+  /** The Reka UI part that each layer in the slot plays, such as the trigger of a tab. */
+  children?: string
+}
+
+/** A Reka UI part of the control. It is bound to a slot property, never to a layer by its name. */
+export interface BehaviourPartContract extends PartContents {
   id: string
   required: boolean
-  /**
-   * Whether the slot holds the control's items, each an instance with its own behaviour (a
-   * radio, a toggle, a collapsible), which the control turns on and off.
-   */
-  items?: boolean
-  /**
-   * The Reka UI part each child of the slot is, when the slot holds repeated parts: a tab list's
-   * triggers, the tabs' content panels, or a group's items.
-   */
-  children?: string
 }
 
 export interface BehaviourContract {
@@ -67,118 +37,70 @@ export interface BehaviourContract {
   parts: BehaviourPartContract[]
 }
 
-/**
- * A text field or textarea: its text is a text property, and `filled`, when bound, draws the
- * empty field with its placeholder.
- */
-const TEXT_INPUT: BehaviourContract = {
-  values: [
-    { id: 'value', type: 'text', required: true },
-    { id: 'filled', type: 'boolean', required: false },
-    { id: 'disabled', type: 'boolean', required: false }
-  ],
+const needs = (id: string, type: BehaviourValueType) => ({ id, type, required: true })
+const takes = (id: string, type: BehaviourValueType) => ({ id, type, required: false })
+const needsPart = (id: string, contents?: PartContents) => ({ id, required: true, ...contents })
+const takesPart = (id: string, contents?: PartContents) => ({ id, required: false, ...contents })
+
+const DISABLED = takes('disabled', 'boolean')
+/** On or off, with one part that shows which. */
+const checkable = (part: string) => ({
+  values: [needs('value', 'boolean'), DISABLED],
+  parts: [takesPart(part)]
+})
+/** Text to type over. `filled` tells the empty field, drawn with its placeholder, from the rest. */
+const TYPED_TEXT = {
+  values: [needs('value', 'text'), takes('filled', 'boolean'), DISABLED],
   parts: []
 }
+/** A slot full of controls, such as radios, that work as one. */
+const GROUP = {
+  values: [DISABLED],
+  parts: [needsPart('items', { items: true, children: 'item' })]
+}
 
-/**
- * The behaviours Kalka knows, after Reka UI's primitives. Their states are drawn as the
- * component's variants and properties; their subcomponents (thumb, range, trigger, …) are the
- * component's slots, and the component itself is the control's root.
- */
-export const BEHAVIOUR_CONTRACTS: Readonly<Record<BehaviourKind, BehaviourContract>> = {
-  button: {
-    values: [{ id: 'disabled', type: 'boolean', required: false }],
-    parts: []
-  },
-  textField: TEXT_INPUT,
-  textarea: TEXT_INPUT,
+/** The controls a main component can behave as, after Reka UI, in the order of the picker. */
+const CONTROLS = {
+  button: { values: [DISABLED], parts: [] },
+  textField: TYPED_TEXT,
+  textarea: TYPED_TEXT,
   numberField: {
-    values: [
-      { id: 'value', type: 'number', required: false },
-      { id: 'text', type: 'text', required: true },
-      { id: 'disabled', type: 'boolean', required: false }
-    ],
-    parts: [
-      { id: 'increment', required: false },
-      { id: 'decrement', required: false }
-    ]
+    values: [takes('value', 'number'), needs('text', 'text'), DISABLED],
+    parts: [takesPart('increment'), takesPart('decrement')]
   },
-  toggle: {
-    values: [
-      { id: 'value', type: 'boolean', required: true },
-      { id: 'disabled', type: 'boolean', required: false }
-    ],
-    parts: []
-  },
-  switch: {
-    values: [
-      { id: 'value', type: 'boolean', required: true },
-      { id: 'disabled', type: 'boolean', required: false }
-    ],
-    parts: [{ id: 'thumb', required: false }]
-  },
-  checkbox: {
-    values: [
-      { id: 'value', type: 'boolean', required: true },
-      { id: 'disabled', type: 'boolean', required: false }
-    ],
-    parts: [{ id: 'indicator', required: false }]
-  },
-  radio: {
-    values: [
-      { id: 'value', type: 'boolean', required: true },
-      { id: 'disabled', type: 'boolean', required: false }
-    ],
-    parts: [{ id: 'indicator', required: false }]
-  },
-  radioGroup: {
-    values: [{ id: 'disabled', type: 'boolean', required: false }],
-    parts: [{ id: 'items', required: true, items: true, children: 'item' }]
-  },
-  toggleGroup: {
-    values: [{ id: 'disabled', type: 'boolean', required: false }],
-    parts: [{ id: 'items', required: true, items: true, children: 'item' }]
-  },
+  toggle: { values: [needs('value', 'boolean'), DISABLED], parts: [] },
+  switch: checkable('thumb'),
+  checkbox: checkable('indicator'),
+  radio: checkable('indicator'),
+  radioGroup: GROUP,
+  toggleGroup: GROUP,
   slider: {
-    values: [
-      { id: 'value', type: 'number', required: false },
-      { id: 'disabled', type: 'boolean', required: false }
-    ],
-    parts: [
-      { id: 'track', required: true },
-      { id: 'range', required: false },
-      { id: 'thumb', required: true }
-    ]
-  },
-  tabs: {
-    values: [{ id: 'value', type: 'choice', required: false }],
-    parts: [
-      { id: 'list', required: true, children: 'trigger' },
-      { id: 'panels', required: false, children: 'content' }
-    ]
+    values: [takes('value', 'number'), DISABLED],
+    parts: [needsPart('track'), takesPart('range'), needsPart('thumb')]
   },
   progress: {
-    values: [{ id: 'value', type: 'number', required: false }],
+    values: [takes('value', 'number')],
+    parts: [needsPart('track'), needsPart('indicator')]
+  },
+  tabs: {
+    values: [takes('value', 'choice')],
     parts: [
-      { id: 'track', required: true },
-      { id: 'indicator', required: true }
+      needsPart('list', { children: 'trigger' }),
+      takesPart('panels', { children: 'content' })
     ]
   },
   collapsible: {
-    values: [
-      { id: 'open', type: 'boolean', required: false },
-      { id: 'disabled', type: 'boolean', required: false }
-    ],
-    parts: [
-      { id: 'trigger', required: true },
-      { id: 'content', required: true }
-    ]
+    values: [takes('open', 'boolean'), DISABLED],
+    parts: [needsPart('trigger'), needsPart('content')]
   },
-  accordion: {
-    values: [{ id: 'disabled', type: 'boolean', required: false }],
-    parts: [{ id: 'items', required: true, items: true, children: 'item' }]
-  }
-}
+  accordion: GROUP
+} satisfies Record<string, BehaviourContract>
+
+export type BehaviourKind = keyof typeof CONTROLS
+
+export const BEHAVIOUR_KINDS = Object.keys(CONTROLS) as BehaviourKind[]
+
+export const BEHAVIOUR_CONTRACTS: Readonly<Record<BehaviourKind, BehaviourContract>> = CONTROLS
 
 export function behaviourContract(kind: BehaviourKind): BehaviourContract {
   return BEHAVIOUR_CONTRACTS[kind]

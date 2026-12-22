@@ -1,96 +1,19 @@
-import { converter, toGamut } from 'culori'
-
 import { copyFill, copyStroke } from '../copy'
 import { readAllPluginData, withAllPluginData } from '../plugin-data/field'
 import { KALKA_PLUGIN_DATA } from '../plugin-data/fields'
-import type { Color } from '../primitives'
-import type { PluginDataEntry, SceneNode } from '../types'
-import { normalizeColor } from './normalize'
+import type { Fill, PluginDataEntry, SceneNode } from '../types'
+import { normalizeOkHCL, okhclToRGBA, type OkHCLColor, type RenderColorSpace } from './profile'
 
-export interface OkHCLColor {
-  h: number
-  c: number
-  l: number
-  a?: number
-}
+export { okhclToRGBA, rgbaToOkHCL, type OkHCLColor } from './profile'
 
+type PaintKind = 'fill' | 'stroke'
+
+/** The color picked for one paint of a layer. The paint itself holds what a document can show. */
 export interface OkHCLPayload {
   version: 1
-  kind: 'fill' | 'stroke'
+  kind: PaintKind
   index: number
   color: OkHCLColor
-}
-
-const toRGB = converter('rgb')
-const toP3 = converter('p3')
-const toOkHCL = converter('oklch')
-const toDisplayableRGB = toGamut('rgb', 'oklch')
-const toDisplayableP3 = toGamut('p3', 'oklch')
-
-/** Colour spaces a document's stored numbers can be in. */
-export type OkHCLColorSpace = 'srgb' | 'display-p3'
-
-function clampUnit(value: number): number {
-  if (value < 0) return 0
-  if (value > 1) return 1
-  return value
-}
-
-function normalizeHue(value: number): number {
-  const hue = value % 360
-  return hue < 0 ? hue + 360 : hue
-}
-
-function normalizeOkHCLColor(color: OkHCLColor): OkHCLColor {
-  return {
-    h: normalizeHue(color.h),
-    c: Math.max(0, color.c),
-    l: clampUnit(color.l),
-    a: clampUnit(color.a ?? 1)
-  }
-}
-
-/** Coordinates in `colorSpace`, so callers can store colours in the document's profile. */
-export function okhclToRGBA(color: OkHCLColor, colorSpace: OkHCLColorSpace = 'srgb'): Color {
-  const normalized = normalizeOkHCLColor(color)
-  const oklch = {
-    mode: 'oklch' as const,
-    l: normalized.l,
-    c: normalized.c,
-    h: normalized.h,
-    alpha: normalized.a
-  }
-  if (colorSpace === 'display-p3') {
-    const p3 = toP3(toDisplayableP3(oklch))
-    return normalizeColor({
-      r: p3.r,
-      g: p3.g,
-      b: p3.b,
-      a: p3.alpha ?? normalized.a
-    })
-  }
-  const rgb = toRGB(toDisplayableRGB(oklch))
-  return normalizeColor({
-    r: rgb.r,
-    g: rgb.g,
-    b: rgb.b,
-    a: rgb.alpha ?? normalized.a
-  })
-}
-
-/** Reads `color` as coordinates in `colorSpace`, the inverse of {@link okhclToRGBA}. */
-export function rgbaToOkHCL(color: Color, colorSpace: OkHCLColorSpace = 'srgb'): OkHCLColor {
-  const oklch = toOkHCL(
-    colorSpace === 'display-p3'
-      ? { mode: 'p3', r: color.r, g: color.g, b: color.b, alpha: color.a }
-      : { mode: 'rgb', r: color.r, g: color.g, b: color.b, alpha: color.a }
-  )
-  return normalizeOkHCLColor({
-    h: oklch.h ?? 0,
-    c: oklch.c,
-    l: oklch.l,
-    a: oklch.alpha ?? color.a
-  })
 }
 
 export function serializeOkHCLPayload(payload: OkHCLPayload): string {
@@ -101,101 +24,85 @@ export function parseOkHCLPayload(value: string): OkHCLPayload | null {
   return KALKA_PLUGIN_DATA.okhcl.decode(value) ?? null
 }
 
-function createOkHCLPayload(
-  kind: 'fill' | 'stroke',
-  index: number,
-  color: OkHCLColor
-): OkHCLPayload {
-  return {
-    version: 1,
-    kind,
-    index,
-    color: normalizeOkHCLColor(color)
-  }
+export function getNodeOkHCLPayloads({ pluginData }: SceneNode): OkHCLPayload[] {
+  return readAllPluginData(pluginData, KALKA_PLUGIN_DATA.okhcl)
 }
 
-/** The node's plugin data with the payload for one paint replaced, or removed without `color`. */
-function withOkHCLPayload(
-  node: SceneNode,
-  kind: 'fill' | 'stroke',
-  index: number,
-  color?: OkHCLColor
-): PluginDataEntry[] {
-  const payloads = getNodeOkHCLPayloads(node).filter(
-    (payload) => payload.kind !== kind || payload.index !== index
-  )
-  if (color) payloads.push(createOkHCLPayload(kind, index, color))
-  return withAllPluginData(node.pluginData, KALKA_PLUGIN_DATA.okhcl, payloads)
+/** What can be done with the OkHCL color of a layer's fills, or of its strokes. */
+interface OkHCLPaints {
+  get: (node: SceneNode, index: number) => OkHCLPayload | null
+  /** The changes that paint with an OkHCL color, in a document stored in `colorSpace`. */
+  set: (
+    node: SceneNode,
+    index: number,
+    color: OkHCLColor,
+    colorSpace?: RenderColorSpace
+  ) => Partial<SceneNode>
+  /** The changes that forget the OkHCL color. The paint keeps the color it shows. */
+  clear: (node: SceneNode, index: number) => Partial<SceneNode>
 }
 
-export function setNodeFillOkHCL(
-  node: SceneNode,
-  index: number,
-  color: OkHCLColor,
-  colorSpace: OkHCLColorSpace = 'srgb'
-): Partial<SceneNode> {
-  const fills = node.fills.map(copyFill)
-  if (index < 0 || index >= fills.length) throw new Error(`Fill ${index} not found`)
-  const fill = fills[index]
-  const rgba = okhclToRGBA(color, colorSpace)
-  fills[index] = {
-    ...fill,
-    color: rgba,
-    opacity: rgba.a
+function okhclPaints(
+  kind: PaintKind,
+  repaint: (
+    node: SceneNode,
+    index: number,
+    paint: Pick<Fill, 'color' | 'opacity'>
+  ) => Partial<SceneNode>
+): OkHCLPaints {
+  const isFor = (payload: OkHCLPayload, index: number) =>
+    payload.kind === kind && payload.index === index
+
+  const replaced = (
+    node: SceneNode,
+    index: number,
+    ...added: OkHCLPayload[]
+  ): PluginDataEntry[] => {
+    const others = getNodeOkHCLPayloads(node).filter((payload) => !isFor(payload, index))
+    return withAllPluginData(node.pluginData, KALKA_PLUGIN_DATA.okhcl, [...others, ...added])
   }
 
   return {
-    fills,
-    pluginData: withOkHCLPayload(node, 'fill', index, color)
+    get: (node, index) =>
+      getNodeOkHCLPayloads(node).find((payload) => isFor(payload, index)) ?? null,
+    set: (node, index, picked, colorSpace) => {
+      const color = okhclToRGBA(picked, colorSpace)
+      const payload: OkHCLPayload = { version: 1, kind, index, color: normalizeOkHCL(picked) }
+      return {
+        ...repaint(node, index, { color, opacity: color.a }),
+        pluginData: replaced(node, index, payload)
+      }
+    },
+    clear: (node, index) => ({ pluginData: replaced(node, index) })
   }
 }
 
-export function setNodeStrokeOkHCL(
-  node: SceneNode,
+/** The list with one paint in another color, every paint being a copy. */
+function withPaint<T extends Fill>(
+  paints: T[],
   index: number,
-  color: OkHCLColor,
-  colorSpace: OkHCLColorSpace = 'srgb'
-): Partial<SceneNode> {
-  const strokes = node.strokes.map(copyStroke)
-  if (index < 0 || index >= strokes.length) throw new Error(`Stroke ${index} not found`)
-  const stroke = strokes[index]
-  const rgba = okhclToRGBA(color, colorSpace)
-  strokes[index] = {
-    ...stroke,
-    color: rgba,
-    opacity: rgba.a
-  }
-
-  return {
-    strokes,
-    pluginData: withOkHCLPayload(node, 'stroke', index, color)
-  }
-}
-
-export function clearNodeFillOkHCL(node: SceneNode, index: number): Partial<SceneNode> {
-  return { pluginData: withOkHCLPayload(node, 'fill', index) }
-}
-
-export function clearNodeStrokeOkHCL(node: SceneNode, index: number): Partial<SceneNode> {
-  return { pluginData: withOkHCLPayload(node, 'stroke', index) }
-}
-
-export function getNodeOkHCLPayloads(node: SceneNode): OkHCLPayload[] {
-  return readAllPluginData(node.pluginData, KALKA_PLUGIN_DATA.okhcl)
-}
-
-export function getFillOkHCL(node: SceneNode, index: number): OkHCLPayload | null {
-  return (
-    getNodeOkHCLPayloads(node).find(
-      (payload) => payload.kind === 'fill' && payload.index === index
-    ) ?? null
+  { color, opacity }: Pick<Fill, 'color' | 'opacity'>,
+  copy: (paint: T) => T,
+  what: string
+): T[] {
+  if (!(index in paints)) throw new Error(`${what} ${index} not found`)
+  return paints.map((paint, at) =>
+    at === index ? { ...copy(paint), color, opacity } : copy(paint)
   )
 }
 
-export function getStrokeOkHCL(node: SceneNode, index: number): OkHCLPayload | null {
-  return (
-    getNodeOkHCLPayloads(node).find(
-      (payload) => payload.kind === 'stroke' && payload.index === index
-    ) ?? null
-  )
-}
+export const {
+  get: getFillOkHCL,
+  set: setNodeFillOkHCL,
+  clear: clearNodeFillOkHCL
+} = okhclPaints('fill', ({ fills }, index, paint) => ({
+  fills: withPaint(fills, index, paint, copyFill, 'Fill')
+}))
+
+export const {
+  get: getStrokeOkHCL,
+  set: setNodeStrokeOkHCL,
+  clear: clearNodeStrokeOkHCL
+} = okhclPaints('stroke', ({ strokes }, index, paint) => ({
+  strokes: withPaint(strokes, index, paint, copyStroke, 'Stroke')
+}))

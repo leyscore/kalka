@@ -1,20 +1,27 @@
+import { omitBy } from 'es-toolkit/object'
+import { isUndefined } from 'es-toolkit/predicate'
+
 import { styleAfterFieldChanges } from './css-model/sync'
 import { relockNode, writingNodes } from './node-lock'
 import { textCacheInvalidationChanges } from './text-picture'
 import type { SceneNode } from './types'
 import { normalizeVectorNetwork } from './vector-network'
 
+/** Called with a layer and what is about to change in it. */
 export type NodePreviewObserver = (node: SceneNode, changes: Partial<SceneNode>) => void
 
-type PreviewGraph = {
-  getNode: (id: string) => SceneNode | undefined
+/** What a preview needs of a graph. */
+interface PreviewGraph {
+  getNode(id: string): SceneNode | undefined
+  clearAbsPosCache(): void
+  /** Counts the previews, for what draws them to see that there is a new one. */
   positionPreviewVersion: number
-  clearAbsPosCache: () => void
   readonly isApplyingLayout: boolean
   readonly isApplyingDerivedLayout: boolean
 }
 
-const LAYOUT_AFFECTING_KEYS = new Set<string>([
+/** The fields that decide where a layer, or those inside it, are on the canvas. */
+const PLACING_FIELDS: ReadonlySet<string> = new Set<keyof SceneNode>([
   'x',
   'y',
   'width',
@@ -22,68 +29,40 @@ const LAYOUT_AFFECTING_KEYS = new Set<string>([
   'rotation',
   'flipX',
   'flipY',
-  'parentId',
-  'childIds',
-  'layoutMode',
-  'layoutDirection',
-  'layoutWrap',
-  'primaryAxisSizing',
-  'counterAxisSizing',
-  'itemSpacing',
-  'counterAxisSpacing',
-  'paddingTop',
-  'paddingRight',
-  'paddingBottom',
-  'paddingLeft',
-  'layoutGrow',
-  'layoutAlignSelf',
-  'layoutPositioning',
-  'minWidth',
-  'maxWidth',
-  'minHeight',
-  'maxHeight',
-  'visible',
-  'text',
-  'fontSize',
-  'lineHeight',
-  'letterSpacing',
-  'styleRuns',
-  'textAutoResize'
+  'parentId'
 ])
 
+/**
+ * Changes a layer as a gesture goes on, without the events of a real change, which comes once the
+ * gesture ends. Returns all that changed in it, or null when nothing did.
+ */
 export function updateNodePreview(
   graph: PreviewGraph,
   id: string,
-  changes: Partial<SceneNode>,
+  requested: Partial<SceneNode>,
   beforeUpdate?: NodePreviewObserver
 ): Partial<SceneNode> | null {
   const node = graph.getNode(id)
   if (!node) return null
-  changes = Object.fromEntries(
-    (Object.entries(changes) as Array<[string, unknown]>).filter(([, value]) => value !== undefined)
-  ) as Partial<SceneNode>
-  if ((Object.keys(changes) as (keyof SceneNode)[]).every((key) => node[key] === changes[key])) {
-    return null
+  const changes: Partial<SceneNode> = omitBy(requested, isUndefined)
+  const fields = Object.keys(changes) as (keyof SceneNode)[]
+  if (fields.every((field) => changes[field] === node[field])) return null
+  if (fields.some((field) => PLACING_FIELDS.has(field))) graph.clearAbsPosCache()
+
+  const applied = { ...changes }
+  if (node.type === 'TEXT')
+    Object.assign(applied, textCacheInvalidationChanges(node, changes), changes)
+  if (changes.vectorNetwork) applied.vectorNetwork = normalizeVectorNetwork(changes.vectorNetwork)
+  // CSS that a person wrote for these fields would hide the gesture. Layout doesn't touch it.
+  const isLayout = graph.isApplyingLayout || graph.isApplyingDerivedLayout
+  if (!isLayout && !('style' in changes)) {
+    const style = styleAfterFieldChanges(node, fields)
+    if (style) applied.style = style
   }
-  const affectsLayout = Object.keys(changes).some((key) => LAYOUT_AFFECTING_KEYS.has(key))
-  if (affectsLayout) graph.clearAbsPosCache()
-  let normalizedChanges = changes
-  // CSS written as is for the families a gesture moves gives way, so the canvas follows it.
-  const writes = !graph.isApplyingLayout && !graph.isApplyingDerivedLayout && !('style' in changes)
-  const style = writes ? styleAfterFieldChanges(node, Object.keys(changes)) : null
-  if (style) normalizedChanges = { ...normalizedChanges, style }
-  if (node.type === 'TEXT') {
-    normalizedChanges = { ...textCacheInvalidationChanges(node, changes), ...changes }
-  }
-  if (changes.vectorNetwork) {
-    normalizedChanges = {
-      ...normalizedChanges,
-      vectorNetwork: normalizeVectorNetwork(changes.vectorNetwork)
-    }
-  }
-  beforeUpdate?.(node, normalizedChanges)
+
+  beforeUpdate?.(node, applied)
   graph.positionPreviewVersion++
-  writingNodes(() => Object.assign(node, normalizedChanges))
+  writingNodes(() => Object.assign(node, applied))
   relockNode(node)
-  return normalizedChanges
+  return applied
 }
