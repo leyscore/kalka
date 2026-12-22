@@ -25,7 +25,7 @@ import {
   mapInstanceSourceChildren,
   type MaterializedComponentOccurrence
 } from '../instance-overrides/source-children'
-import { nodeChangeToProps } from '../node-change'
+import { convertNodeChange } from '../node-change'
 import { applyGridAnchors } from '../node-change/grid'
 import { importHandoffRecords } from '../node-change/handoff'
 import { annotationCategoriesOf } from '../node-change/handoff-categories'
@@ -555,7 +555,7 @@ function materializePass(
       for (const child of occurrence.children) createShells(child, existingId)
       return
     }
-    const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
+    const { nodeType, props } = convertNodeChange(occurrence.properties, blobs)
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')
       throw new Error(`Unsupported scene type ${nodeType}`)
     const id = recordId(occurrence)

@@ -379,6 +379,7 @@
   "reconnect": "Połącz ponownie",
   "reconnecting": "Ponowne łączenie…",
   "chatAgentSignInExpired": "{agent} wymaga ponownego zalogowania. Połącz ponownie, aby kontynuować.",
+  "chatAgentExited": "{agent} nieoczekiwanie przestał działać. To, co już napisał, zostało zachowane. Spróbuj ponownie, aby go uruchomić.",
   "chatOpenRouterSignInExpired": "Logowanie do OpenRouter przestało działać. Połącz ponownie, aby zalogować się jeszcze raz.",
   "chatReconnectedHeading": "Połączono ponownie",
   "chatReconnectedDescription": "Wysłać ponownie ostatnią wiadomość?",
