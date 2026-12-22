@@ -10,6 +10,7 @@ import {
   packLayer,
   type ReadableField,
   type SearchField,
+  holdsText,
   setsField,
   unpackFields,
   unpackLayer
@@ -118,6 +119,19 @@ export class PackedNodeMap extends Map<string, SceneNode> {
     return this.search(this.store.slotsStarting('name', prefix), (node) =>
       node.name.startsWith(prefix)
     )
+  }
+
+  /**
+   * The ids of the layers with the text `text` somewhere in `field`, at any depth, in order. A
+   * few more may be among them.
+   */
+  holding(field: SearchField, text: string): string[] {
+    const found = new Set(this.store.slotsHolding(field, text))
+    const ids: string[] = []
+    for (const [id, layer] of this.layers)
+      if (layer instanceof PackedLayer ? found.has(layer.slot) : holdsText(layer[field], text))
+        ids.push(id)
+    return ids
   }
 
   /** `fields` of the layers in `ids`, in order, leaving out ids not here; makes no objects. */

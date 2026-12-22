@@ -9,6 +9,56 @@ import {
 } from '../schema-runtime'
 import type { FigmaMessage } from './records'
 
+/**
+ * Fields that tie a record to more than itself: to a component, a shared style, a variable, its
+ * grid, an image in the message's blobs, or the document's comments. A record holding none of
+ * them anywhere is a layer as its own fields say.
+ */
+const LINKED_FIELDS = [
+  'annotations',
+  'assetRef',
+  'colorVar',
+  'componentPropAssignments',
+  'componentPropDefs',
+  'componentPropRefs',
+  'dataBlob',
+  'derivedSymbolData',
+  'gridColumnAnchor',
+  'gridColumns',
+  'gridRowAnchor',
+  'gridRows',
+  'isSlotContent',
+  'isStateGroup',
+  'measurements',
+  'parameterConsumptionMap',
+  'prototypeStartNodeID',
+  'sectionStatusInfo',
+  'stateGroupPropertyValueOrders',
+  'styleIdForEffect',
+  'styleIdForFill',
+  'styleIdForGrid',
+  'styleIdForStrokeFill',
+  'styleIdForText',
+  'styleType',
+  'symbolData',
+  'variableConsumptionMap',
+  'variantPropSpecs'
+] as const
+
+const HOLDS_ASSET_REFERENCE = 1
+const HOLDS_LINK = 2
+
+/** A message's records as bytes, for the engine to convert without decoding them. */
+export interface FigRecordBytes {
+  /** The binary schema the message is written in. */
+  schema: Uint8Array
+  message: Uint8Array
+  /** Where the record starts in the message, by its index in `nodeChanges`. */
+  start(index: number): number
+  /** Whether the record at an index is a layer as its own fields say, tied to nothing else. */
+  standsAlone(index: number): boolean
+}
+
 /** Set on a record header the engine read whole and found no library asset reference in. */
 const NO_ASSET_REFERENCES = Symbol('no asset references')
 
@@ -35,7 +85,7 @@ export function decodeCompactedHeaders(
   message: Uint8Array,
   headers: HeaderFields,
   headerCodec: RuntimeCodec
-): Partial<FigmaMessage> | undefined {
+): { message: Partial<FigmaMessage>; records: FigRecordBytes } | undefined {
   if (Object.keys(headers).length !== 1 || !Object.hasOwn(headers, 'NodeChange')) return undefined
   const keep = headers.NodeChange
   let compacted: ReturnType<typeof compactKiwiMessage>
@@ -46,7 +96,7 @@ export function decodeCompactedHeaders(
       root: 'Message',
       records: 'nodeChanges',
       keep,
-      watch: 'assetRef'
+      watch: [['assetRef'], LINKED_FIELDS]
     })
   } catch {
     // A message the engine cannot read goes to the JavaScript decoder, which says why.
@@ -58,9 +108,20 @@ export function decodeCompactedHeaders(
     | undefined
   const records = result?.nodeChanges ?? []
   if (records.length !== compacted.starts.length) return undefined
-  adoptHeaders(headerCodec, 'NodeChange', records, message, compacted.starts)
+  // Copies: the answer they are views of also holds the compacted message.
+  const starts = compacted.starts.slice()
+  const watched = compacted.watched.slice()
+  adoptHeaders(headerCodec, 'NodeChange', records, message, starts)
   for (const [index, record] of records.entries())
-    if (compacted.watched[index] === 0)
+    if ((watched[index] & HOLDS_ASSET_REFERENCE) === 0)
       Object.defineProperty(record, NO_ASSET_REFERENCES, { value: true })
-  return result
+  return {
+    message: result ?? {},
+    records: {
+      schema: schemaBytes,
+      message,
+      start: (index) => starts[index],
+      standsAlone: (index) => (watched[index] & HOLDS_LINK) === 0
+    }
+  }
 }

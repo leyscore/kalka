@@ -39,6 +39,14 @@ impl<'a> Value<'a> {
         }
     }
 
+    /// The value of definition `definition` that starts at `pos` in `data`.
+    pub fn at(schema: &'a Schema, definition: usize, data: &'a [u8], pos: usize) -> Self {
+        Value {
+            pos,
+            ..Value::root(schema, definition, data)
+        }
+    }
+
     fn reader(&self) -> Reader<'a> {
         Reader {
             data: self.data,
@@ -157,13 +165,13 @@ impl<'a> Value<'a> {
     }
 
     /// A field of a struct or message.
-    pub fn get(&self, name: &str) -> Option<Value<'a>> {
+    pub fn get(&self, name: &'static str) -> Option<Value<'a>> {
         self.object()?.get(name)
     }
 
     /// A field of a message, read up to it and no further: for a large root whose fields
     /// after it are not needed. A message that repeats the field answers with the first.
-    pub fn find(&self, name: &str) -> Option<Value<'a>> {
+    pub fn find(&self, name: &'static str) -> Option<Value<'a>> {
         let Type::Definition(index) = self.ty else {
             return None;
         };
@@ -363,10 +371,31 @@ impl<'a> Object<'a> {
         })
     }
 
+    /// An object with every field unset.
+    pub fn empty(schema: &'a Schema, definition: usize) -> Self {
+        Object {
+            schema,
+            definition,
+            slots: slots_of(schema.definitions[definition].fields.len(), &[]),
+            fields: Vec::new(),
+            data: &[],
+        }
+    }
+
+    /// The place in the schema of the field with this name.
+    pub fn place(&self, name: &'static str) -> Option<usize> {
+        self.schema.field(self.definition, name)
+    }
+
+    /// The places in the schema of the present fields.
+    pub fn present(&self) -> impl Iterator<Item = usize> + '_ {
+        self.fields.iter().map(|&(index, _)| usize::from(index))
+    }
+
     /// A present field by name.
-    pub fn get(&self, name: &str) -> Option<Value<'a>> {
+    pub fn get(&self, name: &'static str) -> Option<Value<'a>> {
         let definition = &self.schema.definitions[self.definition];
-        let index = *definition.by_name.get(name)?;
+        let index = self.schema.field(self.definition, name)?;
         let pos = self.slots[index];
         if pos == ABSENT {
             return None;
