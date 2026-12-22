@@ -1,44 +1,27 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test } from '@playwright/test'
 
-// Figma desktop 126: layers inside a component or an instance outline in the component purple.
+import { placeInstance } from '#tests/helpers/editor/components'
+import { lightUp } from '#tests/helpers/editor/gesture'
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { expectPicture, TO_THE_PIXEL } from '#tests/helpers/editor/picture'
+import { useEditor } from '#tests/helpers/editor/session'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-test('layers inside a component and an instance outline in component purple', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const graph = store.graph
-    const pageId = store.state.currentPageId
-    const fill = (r: number, g: number, b: number) => [
-      { type: 'SOLID' as const, color: { r, g, b, a: 1 }, visible: true, opacity: 1 }
-    ]
-    const card = graph.createNode('COMPONENT', pageId, {
-      name: 'Card',
-      x: 120,
-      y: 120,
-      width: 160,
-      height: 100,
-      fills: fill(1, 1, 1)
-    })
-    const rect = graph.createNode('RECTANGLE', card.id, {
-      name: 'Card Rect',
-      x: 20,
-      y: 20,
-      width: 60,
-      height: 40,
-      fills: fill(0.6, 0.6, 0.6)
-    })
-    const instance = graph.createInstance(card.id, pageId, { x: 340, y: 120 })
-    store.select([rect.id])
-    store.state.hoveredNodeId = instance ? (graph.getChildren(instance.id)[0]?.id ?? null) : null
-    store.requestRender()
-  })
-  await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion(600, 320)
-  expect(buffer).toMatchSnapshot('component-descendant-outlines.png', {
-    maxDiffPixelRatio: 0,
-    threshold: 0
-  })
+test('what is inside a component or an instance is outlined in purple, as in Figma', async () => {
+  const { Card, Badge } = await editor.arrange([
+    {
+      ...box('Card', 160, 100, 120, 120),
+      type: 'COMPONENT',
+      fills: [solidPaint(1, 1, 1)],
+      holds: [{ ...box('Badge', 60, 40, 20, 20), fills: [solidPaint(0.6, 0.6, 0.6)] }]
+    }
+  ])
+  const instance = await placeInstance(editor, Card, { x: 340, y: 120 })
+  const [copy] = (await editor.layer(instance)).childIds
+
+  await editor.select(Badge)
+  await lightUp(editor, copy)
+  await expectPicture(editor, 'component-descendant-outlines', TO_THE_PIXEL, [600, 320])
 })

@@ -1,13 +1,16 @@
 import { expect, test } from '@playwright/test'
 
-import type { GeometryPath } from '@kalka/scene-graph'
-
 import { stateOf, whileDragging } from '#tests/helpers/editor/gesture'
 import { box } from '#tests/helpers/editor/layout'
 import { solidPaint } from '#tests/helpers/editor/paint'
 import { useEditor } from '#tests/helpers/editor/session'
 import { editorStore } from '#tests/helpers/editor/store'
-import { vectorNetwork, vectorSegment, vectorVertex } from '#tests/helpers/vector-network'
+import {
+  savedOutline,
+  vectorNetwork,
+  vectorSegment,
+  vectorVertex
+} from '#tests/helpers/vector-network'
 
 const editor = useEditor('/?test&no-chrome&no-rulers')
 
@@ -30,15 +33,6 @@ const square = (left: number) =>
     [left, 100]
   ] as const
 
-/** The outline of such a square as files keep it: a command byte, then where it goes. */
-function squareOutline(left: number): GeometryPath {
-  const bytes = square(left).flatMap(([x, y], corner) => [
-    corner === 0 ? 1 : 2,
-    ...new Uint8Array(new Float32Array([x, y]).buffer)
-  ])
-  return { windingRule: 'NONZERO', commandsBlob: Uint8Array.from([...bytes, 0]) }
-}
-
 test('a path being edited is drawn over its turned layer, with the fill it has by then', async () => {
   const edges = [0, 4].flatMap((first) =>
     [0, 1, 2, 3].map((step) => vectorSegment(first + step, first + ((step + 1) % 4)))
@@ -57,8 +51,8 @@ test('a path being edited is drawn over its turned layer, with the fill it has b
           rotation: 20,
           fills: [solidPaint(0.23, 0.51, 0.96)],
           fillGeometry: [
-            squareOutline(0),
-            { ...squareOutline(100), fills: [solidPaint(1, 0.4, 0)] }
+            savedOutline('NONZERO', square(0)),
+            { ...savedOutline('NONZERO', square(100)), fills: [solidPaint(1, 0.4, 0)] }
           ],
           vectorNetwork: vectorNetwork(
             [...square(0), ...square(100)].map(([x, y]) => vectorVertex(x, y)),
