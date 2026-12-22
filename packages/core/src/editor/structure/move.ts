@@ -1,28 +1,18 @@
 import { pick } from 'es-toolkit'
 
-import { createsComponentCycle, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { prepareSlotEdits } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
 import { computeLayout } from '#core/layout'
 
+import { canMoveInto } from './moves'
 import { placesOf, returnToPlaces } from './places'
 import { selectedLayers } from './selection'
 
 /** What a change of parent sets on a layer that keeps its place on the canvas. */
 const TRANSFORM = ['x', 'y', 'rotation', 'flipX', 'flipY'] as const
-
-/**
- * Whether Figma lets a layer go in this parent: a section goes only on a page or in a section, and
- * a component never holds itself, not even through an instance.
- */
-function fitsIn(graph: SceneGraph, id: string, parentId: string): boolean {
-  const parent = graph.getNode(parentId)?.type
-  const holdsSections = parent === undefined || parent === 'CANVAS' || parent === 'SECTION'
-  if (!holdsSections && graph.getNode(id)?.type === 'SECTION') return false
-  return !createsComponentCycle(graph, id, parentId)
-}
 
 /** Moving layers between parents and to a place among a parent's children. */
 export function createMoveActions(ctx: EditorContext) {
@@ -40,7 +30,7 @@ export function createMoveActions(ctx: EditorContext) {
   ) {
     const { id } = layer
     const from = layer.parentId ?? ctx.state.currentPageId
-    if (from !== parentId && !fitsIn(ctx.graph, id, parentId)) return
+    if (!canMoveInto(ctx.graph, id, parentId)) return
     if (!prepareSlotEdits(ctx, [from, parentId])) return
     const index = Math.max(0, ctx.graph.getNode(from)?.childIds.indexOf(id) ?? 0)
     const before = pick(layer, fields)
@@ -101,7 +91,7 @@ export function createMoveActions(ctx: EditorContext) {
    * False when a parent is the locked part of an instance.
    */
   function reparentNodes(ids: string[], parentId: string): boolean {
-    const moved = ids.filter((id) => fitsIn(ctx.graph, id, parentId))
+    const moved = ids.filter((id) => canMoveInto(ctx.graph, id, parentId))
     if (moved.length === 0) return true
     const left = moved.flatMap((id) => ctx.graph.getNode(id)?.parentId ?? [])
     if (!prepareSlotEdits(ctx, new Set([parentId, ...left]))) return false
@@ -109,11 +99,16 @@ export function createMoveActions(ctx: EditorContext) {
     return true
   }
 
-  /** Moves the selection to another page, where it is no longer selected. */
+  /**
+   * Moves the selection to another page, where it is no longer selected. Layers in the locked part
+   * of an instance stay where they are.
+   */
   function moveToPage(pageId: string) {
     if (ctx.graph.getNode(pageId)?.type !== 'CANVAS') return
-    const elsewhere = selectedLayers(ctx).filter((layer) => layer.parentId !== pageId)
-    const places = placesOf(ctx.graph, elsewhere)
+    const leaving = selectedLayers(ctx).filter(
+      ({ parentId }) => parentId && parentId !== pageId && prepareSlotEdits(ctx, [parentId])
+    )
+    const places = placesOf(ctx.graph, leaving)
     if (places.length === 0) return
     const selection = new Set(ctx.state.selectedIds)
     const move = () => {
@@ -131,5 +126,10 @@ export function createMoveActions(ctx: EditorContext) {
     })
   }
 
-  return { reorderInAutoLayout, reorderChildWithUndo, reparentNodes, moveToPage }
+  return {
+    reorderInAutoLayout,
+    reorderChildWithUndo,
+    reparentNodes,
+    moveToPage: (pageId: string) => ctx.undo.runBatch('Move to page', () => moveToPage(pageId))
+  }
 }

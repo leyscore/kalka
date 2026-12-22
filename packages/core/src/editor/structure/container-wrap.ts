@@ -2,6 +2,7 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@kalka/scene-graph/coordinate'
 
 import { prepareSlotEdits } from '#core/editor/components/slots'
+import type { TreePlace } from '#core/editor/history/place'
 import type { EditorContext } from '#core/editor/types'
 
 import { placesOf, returnToPlaces } from './places'
@@ -19,12 +20,6 @@ const CONTAINERS = {
 
 export type ContainerType = keyof typeof CONTAINERS
 
-/** Where a container goes: its parent, and its index among the layers left there (default: top). */
-export interface ContainerSpot {
-  parentId: string
-  index?: number
-}
-
 /** Sibling layers bottom to top, whatever order they were selected in. */
 export function inStackOrder(graph: SceneGraph, layers: readonly SceneNode[], parentId: string) {
   const stack = new Map(graph.getNode(parentId)?.childIds.map((id, index) => [id, index]))
@@ -40,7 +35,7 @@ export function enclose(
   graph: SceneGraph,
   type: ContainerType,
   layers: readonly SceneNode[],
-  { parentId, index }: ContainerSpot,
+  { parentId, index }: TreePlace,
   look: Partial<SceneNode> = {}
 ): SceneNode {
   const box = getAxisAlignedBoundsInParent(layers, parentId, graph)
@@ -59,7 +54,7 @@ export function wrapNodes(
   graph: SceneGraph,
   type: ContainerType,
   layers: readonly SceneNode[],
-  spot: ContainerSpot,
+  spot: TreePlace,
   look?: Partial<SceneNode>
 ): SceneNode {
   return enclose(graph, type, inStackOrder(graph, layers, spot.parentId), spot, look)

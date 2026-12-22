@@ -9,16 +9,11 @@ import {
 import { copyFills } from '@kalka/scene-graph/copy'
 
 import { canMakeBooleanSourceNode, groupFitOptions } from '#core/canvas/boolean'
+import type { TreePlace } from '#core/editor/history/place'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
-import {
-  inStackOrder,
-  recordWrap,
-  spotOfTopmost,
-  wrapNodes,
-  type ContainerSpot
-} from './container-wrap'
+import { inStackOrder, recordWrap, spotOfTopmost, wrapNodes } from './container-wrap'
 import { replaceableSiblings } from './selection'
 
 /** The operations, with the name Figma gives a layer made with each. */
@@ -40,7 +35,7 @@ export function combineLayers(
   graph: SceneGraph,
   operation: BooleanOperation,
   layers: readonly SceneNode[],
-  spot: ContainerSpot,
+  spot: TreePlace,
   look: Partial<SceneNode>,
   fitOptions: GroupFitOptions
 ): { node: SceneNode; fit: GroupFit | null } {
