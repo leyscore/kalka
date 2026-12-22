@@ -21,12 +21,5 @@ const under =
 const ROOT = workspaceRoot()
 
 export const repoPath = under()
-export const cliSourcePath = under('packages', 'cli', 'src')
 export const testPath = under('tests')
 export const publicPath = under('public')
-
-/** Stops a test of the CLI, which imports the packages as they are published, before it fails oddly. */
-export function requireBuiltWorkspacePackages(): void {
-  if (existsSync(repoPath('packages/core/dist/index.js'))) return
-  throw new Error('Build the packages the CLI uses first: bun run build:packages')
-}
