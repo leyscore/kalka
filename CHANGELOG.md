@@ -245,6 +245,7 @@
 - Closing one canvas of a split view leaves the sizes of the others around it as you dragged them.
 - A text's line height stays as set in a `.fig` file: Auto no longer becomes a fixed height, and a line of two sizes no longer grows when the file is opened.
 - A screen is marked as finished once the agent is really done. The mark came up after 20 seconds of silence, while an agent such as Codex was still writing the rest.
+- Opus 5.6 and Sonnet 5.6, used with your own key, answer when thinking is off: they always think, so they now think as little as they can instead of refusing the message.
 
 ### Performance
 
