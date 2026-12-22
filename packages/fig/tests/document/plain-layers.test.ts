@@ -61,10 +61,20 @@ async function plainLayers(records: NodeChange[] = RECORDS) {
   return reader
 }
 
+type Reader = Awaited<ReturnType<typeof plainLayers>>
+
+function read(reader: Reader, limit: number, isTaken: (id: string) => boolean = () => false) {
+  const { groups, left } = reader.find(PAGE, TOP, limit, isTaken)
+  expect(groups.length).toBeLessThan(2)
+  if (groups.length === 0) return { taken: [], left }
+  const converted = reader.convert('page', groups[0])
+  return { ...converted, left: [...left, ...converted.left] }
+}
+
 describe('top-level layers that need only their own records', () => {
   test('are read packed, and the others left', async () => {
     const reader = await plainLayers()
-    const { packed, taken, left } = reader.read(PAGE, 'page', TOP, Infinity, () => false)
+    const { packed, taken, left } = read(reader, Infinity)
     expect(taken).toEqual(['1:2', '1:8'])
     expect(left).toEqual(['1:5', '1:6'])
     if (!packed) throw new Error('Expected layers')
@@ -82,13 +92,21 @@ describe('top-level layers that need only their own records', () => {
 
   test('stop at the limit, without saying the rest were left out', async () => {
     const reader = await plainLayers()
-    const { taken, left } = reader.read(PAGE, 'page', TOP, 3, () => false)
+    const { taken, left } = read(reader, 3)
     expect([taken, left]).toEqual([['1:2'], []])
+  })
+
+  test('come in groups of about a size', async () => {
+    const reader = await plainLayers()
+    const { groups } = reader.find(PAGE, TOP, Infinity, () => false, 2)
+    expect(groups.map(({ ids }) => ids)).toEqual([['1:2', '1:4', '1:3'], ['1:8']])
+    expect(groups.map(({ roots }) => [...roots.values()])).toEqual([['1:2'], ['1:8']])
+    expect(reader.convert('page', groups[1]).packed?.ids).toEqual(['1:8'])
   })
 
   test('are left where one of their ids is taken', async () => {
     const reader = await plainLayers()
-    const { packed, taken } = reader.read(PAGE, 'page', TOP, Infinity, (id) => id === '1:3')
+    const { packed, taken } = read(reader, Infinity, (id) => id === '1:3')
     expect(taken).toEqual(['1:8'])
     expect(packed?.ids).toEqual(['1:8'])
   })
@@ -98,7 +116,7 @@ describe('top-level layers that need only their own records', () => {
       record.type === 'CANVAS' ? { ...record, prototypeStartNodeID: guid(2) } : record
     )
     const reader = await plainLayers(records)
-    const { packed, left } = reader.read(PAGE, 'page', TOP, Infinity, () => false)
+    const { packed, left } = read(reader, Infinity)
     expect(packed).toBeUndefined()
     expect(left).toEqual(TOP)
   })

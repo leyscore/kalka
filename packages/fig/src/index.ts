@@ -9,6 +9,11 @@ export {
   type DocumentAssemblyOptions
 } from './document/materialize'
 export type { DocumentPage } from './document/read'
+export {
+  openPlainLayers,
+  type PlainLayerGroup,
+  type PlainLayerSource
+} from './document/plain-layers'
 export { figCheckpointRecords } from './document/checkpoint-records'
 export {
   compressFigDataSync,
