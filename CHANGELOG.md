@@ -29,6 +29,7 @@
 - Undoing a path drawn with the pen, then redoing it, brings back the path with its points, fill and stroke, instead of an empty layer.
 - SVG exports keep all of a text styled in places: the characters outside its styled parts are no longer lost, and no space appears where two styles meet.
 - Importing design tokens reads Tokens Studio themes kept in their own `$themes.json`, with the token sets in files beside it.
+- Undoing a move out of a frame, or a section taking in the layers under it, puts each layer back at its place among the others, instead of in front of them all.
 
 ### Performance
 
