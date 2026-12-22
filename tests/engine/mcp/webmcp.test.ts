@@ -1,143 +1,88 @@
-import { describe, expect, test } from 'bun:test'
-
-import type { WebMCP } from 'webmcp-types'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import { registerWebMCPTools } from '@/app/automation/webmcp/registration'
 
-function host() {
-  const tools = new Map<string, WebMCP.ModelContextTool>()
-  return {
-    tools,
-    async registerTool(
-      tool: WebMCP.ModelContextTool,
-      options?: WebMCP.ModelContextRegisterToolOptions
-    ) {
-      tools.set(tool.name, tool)
-      options?.signal?.addEventListener('abort', () => tools.delete(tool.name), { once: true })
-    }
+import { FakeModelContext } from '#tests/helpers/webmcp'
+
+type ResolveTarget = Parameters<typeof registerWebMCPTools>[1]
+type Execute = ReturnType<ResolveTarget>['execute']
+
+describe('editing tools registered with the browser', () => {
+  let dispose: () => void = () => undefined
+  afterEach(() => dispose())
+
+  async function register(resolve: ResolveTarget, browser = new FakeModelContext()) {
+    const registration = registerWebMCPTools(browser, resolve, 'edit')
+    dispose = registration.dispose
+    await registration.ready
+    return browser
   }
-}
 
-function requiredTool(tools: Map<string, WebMCP.ModelContextTool>, name: string) {
-  const tool = tools.get(name)
-  if (!tool) throw new Error(`Missing tool ${name}`)
-  return tool
-}
+  /** Registers the tools for a document that runs every call with `execute`. */
+  const registerFor = (execute: Execute) => register(() => ({ execute }))
 
-const options = () => ({ signal: new AbortController().signal })
+  test('are those a page may offer, and leave with the registration', async () => {
+    const { tools } = await registerFor(async () => ({}))
+    expect(tools.has('get_node')).toBe(true)
+    const kept = ['eval', 'render', 'save_file', 'delete_node', 'create_variable', 'set_image_fill']
+    expect(kept.filter((name) => tools.has(name))).toEqual([])
 
-describe('WebMCP registration', () => {
-  test('unsupported browsers do nothing', async () => {
-    const registration = registerWebMCPTools(
-      undefined,
-      () => {
-        throw new Error('Must not resolve an editor')
-      },
-      'edit'
-    )
-    await registration.ready
-    registration.dispose()
+    dispose()
+    expect(tools.size).toBe(0)
   })
 
-  test('registers only reviewed tools and unregisters on disposal', async () => {
-    const context = host()
-    const registration = registerWebMCPTools(context, () => ({ execute: async () => ({}) }), 'edit')
-    await registration.ready
-    expect(context.tools.has('get_node')).toBe(true)
-    for (const name of [
-      'eval',
-      'render',
-      'save_file',
-      'delete_node',
-      'create_variable',
-      'set_image_fill'
-    ]) {
-      expect(context.tools.has(name)).toBe(false)
-    }
-    expect(context.tools.get('get_node')?.annotations?.readOnlyHint).toBe(true)
-    expect(context.tools.get('set_fill')?.annotations?.readOnlyHint).toBe(false)
-    for (const tool of context.tools.values()) {
-      expect(tool.annotations?.untrustedContentHint).toBe(true)
-      expect(tool.inputSchema).toMatchObject({ type: 'object' })
-    }
-    registration.dispose()
-    expect(context.tools.size).toBe(0)
-  })
-
-  test('validates before execution and captures the target for each call', async () => {
-    const context = host()
-    let active = 'first'
-    let calls = 0
-    const registration = registerWebMCPTools(
-      context,
-      () => {
-        const captured = active
-        return {
-          execute: async () => {
-            calls++
-            await Promise.resolve()
-            return { document: captured }
-          }
-        }
-      },
-      'edit'
-    )
-    await registration.ready
-    try {
-      const tool = requiredTool(context.tools, 'get_node')
-      await expect(tool.execute({}, options())).rejects.toThrow()
-      expect(calls).toBe(0)
-      const pending = tool.execute({ id: 'node' }, options())
-      active = 'second'
-      expect(await pending).toBe('{"document":"first"}')
-      expect(await tool.execute({ id: 'node' }, options())).toBe('{"document":"second"}')
-    } finally {
-      registration.dispose()
+  test('say whether they only read, and that what they return is not to be trusted', async () => {
+    const { tools } = await registerFor(async () => ({}))
+    expect(tools.get('get_node')?.annotations?.readOnlyHint).toBe(true)
+    expect(tools.get('set_fill')?.annotations?.readOnlyHint).toBe(false)
+    for (const { annotations, inputSchema } of tools.values()) {
+      expect(annotations?.untrustedContentHint).toBe(true)
+      expect(inputSchema).toMatchObject({ type: 'object' })
     }
   })
 
-  test('rejects cancelled calls and excessive results', async () => {
-    const context = host()
-    const registration = registerWebMCPTools(
-      context,
-      () => ({
-        execute: async () => 'x'.repeat(300_000)
-      }),
-      'edit'
-    )
-    await registration.ready
-    try {
-      const tool = requiredTool(context.tools, 'get_node')
-      const cancelled = new AbortController()
-      cancelled.abort()
-      await expect(tool.execute({ id: 'node' }, { signal: cancelled.signal })).rejects.toThrow()
-      await expect(tool.execute({ id: 'node' }, options())).rejects.toThrow('Result too large')
-    } finally {
-      registration.dispose()
-    }
+  test('check their arguments before they run', async () => {
+    let ran = false
+    const browser = await registerFor(async () => (ran = true))
+    await expect(browser.caller('get_node')({})).rejects.toThrow()
+    expect(ran).toBe(false)
   })
 
-  test('reports committed edits even when their result exceeds the size limit', async () => {
-    const context = host()
-    let content = ''
-    const registration = registerWebMCPTools(
-      context,
-      () => ({
-        execute: async (_def, args) => {
-          content = String(args.text)
-          return { id: args.id, text: content }
-        }
-      }),
-      'edit'
-    )
-    await registration.ready
-    try {
-      const text = 'x'.repeat(300_000)
-      const result = await requiredTool(context.tools, 'set_text').execute(
-        { id: 'node', text },
-        options()
-      )
-      expect(content).toBe(text)
+  test('run on the document that was open at the call, though another is opened since', async () => {
+    let open = 'first'
+    const browser = await register(() => {
+      const document = open
+      return { execute: () => Promise.resolve().then(() => ({ document })) }
+    })
+    const read = browser.caller('get_node')
+    const early = read({ id: 'node' })
+    open = 'second'
+    expect(await early).toBe('{"document":"first"}')
+    expect(await read({ id: 'node' })).toBe('{"document":"second"}')
+  })
+
+  test('refuse a cancelled call', async () => {
+    const browser = await registerFor(async () => ({}))
+    await expect(browser.caller('get_node')({ id: 'node' }, AbortSignal.abort())).rejects.toThrow()
+  })
+
+  describe('whose result is too large for the browser', () => {
+    const LARGE = 'x'.repeat(300_000)
+
+    test('fail when they read', async () => {
+      const browser = await registerFor(async () => LARGE)
+      const reading = browser.caller('get_node')({ id: 'node' })
+      await expect(reading).rejects.toThrow('Result too large')
+    })
+
+    test('say that the edit was made when they write, so that it is not made twice', async () => {
+      let written: unknown
+      const browser = await registerFor(async (_tool, args) => {
+        written = args.text
+        return args
+      })
+      const result = await browser.caller('set_text')({ id: 'node', text: LARGE })
+      expect(written).toBe(LARGE)
       expect(result).toBe(
         JSON.stringify({
           ok: true,
@@ -145,27 +90,25 @@ describe('WebMCP registration', () => {
           message: 'Edit committed. Result exceeds the size limit; inspect a smaller selection.'
         })
       )
-    } finally {
-      registration.dispose()
-    }
+    })
   })
 
-  test('cleans partial registration after browser rejection', async () => {
-    const context = host()
-    const registration = registerWebMCPTools(
-      {
-        async registerTool(
-          tool: WebMCP.ModelContextTool,
-          options?: WebMCP.ModelContextRegisterToolOptions
-        ) {
-          if (context.tools.size === 2) throw new Error('Registration denied')
-          await context.registerTool(tool, options)
-        }
-      },
-      () => ({ execute: async () => ({}) }),
-      'edit'
-    )
-    await expect(registration.ready).rejects.toThrow('Registration denied')
-    expect(context.tools.size).toBe(0)
+  test('are all withdrawn when the browser refuses one', async () => {
+    const browser = new FakeModelContext(2)
+    const registering = register(() => ({ execute: async () => ({}) }), browser)
+    await expect(registering).rejects.toThrow('Permission denied')
+    expect(browser.tools.size).toBe(0)
   })
+})
+
+test('a browser without WebMCP is left alone', async () => {
+  const registration = registerWebMCPTools(
+    undefined,
+    () => {
+      throw new Error('No document should be asked for')
+    },
+    'edit'
+  )
+  await registration.ready
+  registration.dispose()
 })

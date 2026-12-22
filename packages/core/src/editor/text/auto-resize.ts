@@ -2,50 +2,43 @@ import { TEXT_METRIC_FIELDS, type SceneNode } from '@kalka/scene-graph'
 
 import { estimateTextSize, getTextMeasurer } from '#core/layout/text-measurement'
 
-export const TEXT_AUTO_RESIZE_KEYS = new Set<keyof SceneNode>([
-  ...TEXT_METRIC_FIELDS,
-  'lineHeight',
-  'textAutoResize',
+/** What gives a text that sizes itself another width. */
+const WIDTH_FIELDS: ReadonlySet<string> = new Set([...TEXT_METRIC_FIELDS, 'textAutoResize'])
+
+/** What gives it another height: all that, and what changes its lines. */
+const HEIGHT_FIELDS: ReadonlySet<string> = new Set([
+  ...WIDTH_FIELDS,
   'width',
+  'lineHeight',
   'maxLines'
 ])
 
-const TEXT_AUTO_WIDTH_KEYS = new Set<keyof SceneNode>([...TEXT_METRIC_FIELDS, 'textAutoResize'])
+type SizeChanges = Partial<
+  Pick<SceneNode, 'width' | 'height' | 'derivedLayout' | 'derivedTextGlyphs'>
+>
 
-export function hasTextAutoResizeChange(changes: Partial<SceneNode>): boolean {
-  return Object.keys(changes).some((key) => TEXT_AUTO_RESIZE_KEYS.has(key as keyof SceneNode))
-}
-
-function hasTextAutoWidthChange(changes: Partial<SceneNode>): boolean {
-  return Object.keys(changes).some((key) => TEXT_AUTO_WIDTH_KEYS.has(key as keyof SceneNode))
-}
-
+/**
+ * The size a text layer that sizes itself takes with these changes. A text on a path is left
+ * alone: its glyphs are laid out along the curve, by `pathTextEditChanges`, and measuring it as a
+ * paragraph would drop them.
+ */
 export function textAutoResizeChanges(
-  node: SceneNode | undefined,
+  layer: SceneNode | undefined,
   changes: Partial<SceneNode>
-): Partial<Pick<SceneNode, 'width' | 'height' | 'derivedLayout' | 'derivedTextGlyphs'>> {
-  if (node?.type !== 'TEXT' || !hasTextAutoResizeChange(changes)) return {}
-  // Path text is laid out along its path (derivedTextGlyphs on textPathBox),
-  // not by paragraph auto-resize. Running the measurement here would null the
-  // derived glyphs — destroying the on-path lettering — whenever an imported
-  // TEXT_PATH carries textAutoResize HEIGHT/WIDTH_AND_HEIGHT and a keystroke
-  // can't reflow (font outlines or the layout path unavailable). pathTextEditChanges
-  // owns path-text reflow; leave its glyphs alone.
-  if (node.textPathData) return {}
+): SizeChanges {
+  if (layer?.type !== 'TEXT' || layer.textPathData) return {}
+  const changed = Object.keys(changes)
+  if (!changed.some((field) => HEIGHT_FIELDS.has(field))) return {}
 
-  const next = { ...node, ...changes }
-  const mode = next.textAutoResize
-  if (mode !== 'HEIGHT' && mode !== 'WIDTH_AND_HEIGHT') return {}
+  const text = { ...layer, ...changes }
+  const growsWide = text.textAutoResize === 'WIDTH_AND_HEIGHT'
+  if (!growsWide && text.textAutoResize !== 'HEIGHT') return {}
+  const room = growsWide ? undefined : text.width
+  const size = getTextMeasurer()?.(text, room) ?? estimateTextSize(text, room)
 
-  const maxWidth = mode === 'HEIGHT' ? next.width : undefined
-  const measured = getTextMeasurer()?.(next, maxWidth) ?? estimateTextSize(next, maxWidth)
-  const resized: Partial<
-    Pick<SceneNode, 'width' | 'height' | 'derivedLayout' | 'derivedTextGlyphs'>
-  > = { derivedLayout: null, derivedTextGlyphs: null }
-
-  if (mode === 'WIDTH_AND_HEIGHT' && hasTextAutoWidthChange(changes) && measured.width > 0)
-    resized.width = measured.width
-  if (measured.height > 0) resized.height = measured.height
-
+  const resized: SizeChanges = { derivedLayout: null, derivedTextGlyphs: null }
+  if (growsWide && size.width > 0 && changed.some((field) => WIDTH_FIELDS.has(field)))
+    resized.width = size.width
+  if (size.height > 0) resized.height = size.height
   return resized
 }

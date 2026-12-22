@@ -19,6 +19,7 @@ import {
 } from '#core/io/formats/svg'
 import { computeAllLayouts } from '#core/layout'
 
+import { recordPaste } from './history'
 import { placedImageSize } from './image-size'
 
 /** Space left between files placed at once, in a row. */
@@ -44,15 +45,13 @@ interface Placeable extends Size {
   create: (parentId: string, at: Vector) => string | undefined
 }
 
-type RecordCreated = (created: string[], previousSelection: Set<string>, label: string) => void
-
 const isPicture = ({ type }: File) => PICTURE_TYPES.has(type)
 
 /** Some drag sources leave the type out, so the name tells. */
 const isSVG = ({ name, type }: File) =>
   type === 'image/svg+xml' || (!type && name.toLowerCase().endsWith('.svg'))
 
-export function createClipboardAssetActions(ctx: EditorContext, recordCreated: RecordCreated) {
+export function createClipboardAssetActions(ctx: EditorContext) {
   function storeImage(bytes: Uint8Array): string {
     const hash = computeImageHash(bytes)
     ctx.graph.images.set(hash, bytes)
@@ -148,7 +147,7 @@ export function createClipboardAssetActions(ctx: EditorContext, recordCreated: R
   /** Places things in a row centered on a canvas point, as one undo step, and selects them. */
   function place(items: readonly Placeable[], point: Vector, label: string): boolean {
     if (items.length === 0) return false
-    const previousSelection = new Set(ctx.state.selectedIds)
+    const selectedBefore = new Set(ctx.state.selectedIds)
     const parentId = resolvePasteTarget(ctx)
     const parent = ctx.graph.getNode(parentId)
     const toParent = parent && Matrix.invert(getWorldMatrix(parent, ctx.graph))
@@ -161,7 +160,7 @@ export function createClipboardAssetActions(ctx: EditorContext, recordCreated: R
     if (created.length === 0) return false
     computeAllLayouts(ctx.graph, ctx.state.currentPageId)
     ctx.setSelectedIds(new Set(created))
-    recordCreated(created, previousSelection, label)
+    recordPaste(ctx, { label, created, selectedBefore })
     ctx.requestRender()
     return true
   }
