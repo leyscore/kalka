@@ -45,6 +45,11 @@ export function takeStep(choice: Choice): Choice {
   return { ...choice, taken: choice.taken + 1 }
 }
 
+/** What a choice says to the layers below the steps behind it, wherever it was made. */
+export function leftToDecide({ owner, path, taken, component, assignments }: Choice) {
+  return { owner: owner.id, path: path.slice(taken), component, assignments }
+}
+
 /** What a record's overrides decide for the instances in it, apart from the values they claim. */
 export function readOverrides(
   record: NodeChange,

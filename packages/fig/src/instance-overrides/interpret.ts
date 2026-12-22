@@ -117,7 +117,7 @@ class LayerReader {
     const bound = this.withSlotContent(id, bindRecord(saved, place.bindings))
     const { rank, chosenBy = { id, rank } } = place
     const isComponent = saved.type === 'SYMBOL' || place.chosenBy !== undefined
-    if (isComponent) this.trail.enter(id, rank, chosenBy)
+    if (isComponent) this.trail.enter({ componentId: id, rank, chosenBy, choices: place.choices })
     const layer = this.shown(id, bound, place)
     if (isComponent) this.trail.leave()
     if (!(layer instanceof ComponentLoop) || layer.instanceId !== id) return layer
@@ -196,7 +196,6 @@ class LayerReader {
     id: string,
     { replaced, chosenBy, groups, below }: ComponentChoice
   ): Contents | ComponentLoop {
-    if (this.trail.isLoop(id, chosenBy)) return new ComponentLoop(chosenBy.id)
     if (!this.index.sources.has(id)) {
       if (!this.options.onMissingComponent) throw new Error(`Missing source node ${id}`)
       this.options.onMissingComponent({ ownerId: owner.id, componentId: id })
@@ -214,12 +213,10 @@ class LayerReader {
       replaced.length > 0
         ? below.map((choice) => ({ ...choice, passed: { replaced, taken: choice.taken } }))
         : below
-    const component = this.layer(id, {
-      rank: owner.rank + 1,
-      bindings: [],
-      choices: [...assigned, ...crossing],
-      chosenBy
-    })
+    const choices = [...assigned, ...crossing]
+    if (this.trail.isLoop({ componentId: id, chosenBy, choices }))
+      return new ComponentLoop(chosenBy.id)
+    const component = this.layer(id, { rank: owner.rank + 1, bindings: [], choices, chosenBy })
     if (component instanceof ComponentLoop) return component
     // Left out, the component leaves nothing to show.
     if (!component) return { component: null, children: [], isEmptyInstance: true }
