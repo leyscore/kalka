@@ -225,7 +225,6 @@ tests/engine/io/fig/instance/text-marker-roundtrip.test.ts
 tests/engine/io/fig/page-manifest.test.ts
 tests/engine/io/fig/plugin-data.test.ts
 tests/engine/io/fig/thumbnail-page.test.ts
-tests/engine/io/fig/thumbnail-range.test.ts
 tests/engine/kiwi/instance-overrides/sync-clones.test.ts
 tests/engine/kiwi/serialize-fixes/auto-layout/transforms.test.ts
 tests/engine/kiwi/serialize-fixes/borders/take-space.test.ts

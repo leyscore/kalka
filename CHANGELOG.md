@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
 - Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
 - Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
