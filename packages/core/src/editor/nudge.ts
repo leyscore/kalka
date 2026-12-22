@@ -4,65 +4,49 @@ import { collectNodePositions, pushPositionUndo } from './history/position'
 import { fitEnclosingGroupsWithUndo } from './structure/group-bounds'
 import type { EditorContext } from './types'
 
-const NUDGE_COMMIT_DELAY = 300
+/** Arrow presses closer together than this are one undo step. */
+const PAUSE_MS = 300
 
+/** The arrow keys: a run of presses moves layers as it goes and is undone as a whole. */
 export function createNudgeActions(ctx: EditorContext) {
-  let nudgeOriginals: Map<string, Vector> | null = null
-  let nudgeCommitTimer: ReturnType<typeof setTimeout> | null = null
+  /** Where each layer of the run was before it. */
+  const origins = new Map<string, Vector>()
+  let pause: ReturnType<typeof setTimeout> | undefined
 
-  function commitNudge() {
-    if (!nudgeOriginals) return
-    const originals = nudgeOriginals
-    nudgeOriginals = null
-    nudgeCommitTimer = null
-
-    const finals = collectNodePositions(ctx, originals.keys())
-    const parentIds = [...originals.keys()].flatMap((id) => ctx.graph.getNode(id)?.parentId ?? [])
+  /** Ends the run now, recording it. */
+  function flushNudge() {
+    clearTimeout(pause)
+    if (origins.size === 0) return
+    const before = new Map(origins)
+    origins.clear()
+    const after = collectNodePositions(ctx, before.keys())
+    const parentIds = [...after.keys()].flatMap((id) => ctx.graph.getNode(id)?.parentId ?? [])
     // Groups and booleans fit their nudged children, in the same undo step.
     ctx.undo.runBatch('Nudge', () => {
-      pushPositionUndo(ctx, 'Nudge', originals, finals)
+      pushPositionUndo(ctx, 'Nudge', before, after)
       fitEnclosingGroupsWithUndo(ctx, parentIds)
     })
     ctx.requestRender()
   }
 
   function nudgeSelected(dx: number, dy: number) {
-    const ids = [...ctx.state.selectedIds]
-    if (ids.length === 0) return
-
-    const movable: string[] = []
-    for (const id of ids) {
+    const ids = [...ctx.state.selectedIds].filter((id) => {
       const node = ctx.graph.getNode(id)
-      if (node && !node.locked) movable.push(id)
-    }
-    if (movable.length === 0) return
-
-    if (!nudgeOriginals) {
-      nudgeOriginals = new Map()
-      for (const id of movable) {
-        const node = ctx.graph.getNode(id)
-        if (node) nudgeOriginals.set(id, { x: node.x, y: node.y })
-      }
-    }
-
-    for (const id of movable) {
+      return node && !node.locked
+    })
+    if (ids.length === 0) return
+    for (const [id, position] of collectNodePositions(ctx, ids))
+      if (!origins.has(id)) origins.set(id, position)
+    for (const id of ids) {
+      // Read here, as laying out one layer can move the next.
       const node = ctx.graph.getNode(id)
       if (!node) continue
       ctx.graph.updateNode(id, { x: node.x + dx, y: node.y + dy })
       ctx.runLayoutForNode(id)
     }
-
-    if (nudgeCommitTimer) clearTimeout(nudgeCommitTimer)
-    nudgeCommitTimer = setTimeout(commitNudge, NUDGE_COMMIT_DELAY)
-
+    clearTimeout(pause)
+    pause = setTimeout(flushNudge, PAUSE_MS)
     ctx.requestRender()
-  }
-
-  function flushNudge() {
-    if (nudgeCommitTimer) {
-      clearTimeout(nudgeCommitTimer)
-      commitNudge()
-    }
   }
 
   return { nudgeSelected, flushNudge }

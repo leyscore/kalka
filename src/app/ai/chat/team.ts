@@ -2,7 +2,7 @@ import type { Chat } from '@ai-sdk/vue'
 import type { UIMessage } from 'ai'
 import { shallowRef, type ShallowRef } from 'vue'
 
-import type { AgentToolset } from '@/app/ai/chat/transports'
+import type { AgentToolset } from '@/app/ai/chat/tool-loop'
 import type { AIModelRole } from '@/app/ai/models/types'
 import { BUILT_IN_AGENT_MENTION } from '@/app/comments/service'
 import type { EditorStore } from '@/app/editor/active-store'
@@ -124,12 +124,12 @@ export async function joinTeam(
   const team = teamOf(store)
   if (team.value.length >= MAX_TEAM) return { error: 'full' }
 
-  const [{ Chat }, { createAIModelRuntime }, transports, comments, { default: systemPrompt }] =
+  const [{ Chat }, { createAIModelRuntime }, toolLoop, { settleReply }, { default: systemPrompt }] =
     await Promise.all([
       import('@ai-sdk/vue'),
       import('@/app/ai/models'),
-      import('@/app/ai/chat/transports'),
-      import('@/app/comments/agent-run'),
+      import('@/app/ai/chat/tool-loop'),
+      import('@/app/ai/chat/ended'),
       import('@/app/ai/chat/system-prompt')
     ])
   const preferred = role === 'design' ? null : await createAIModelRuntime(role).catch(() => null)
@@ -143,9 +143,9 @@ export async function joinTeam(
   if (raced) return { agent: raced }
   if (team.value.length >= MAX_TEAM) return { error: 'full' }
 
-  const transport = transports.createToolLoopTransport({
+  const transport = toolLoop.createToolLoopTransport({
     store,
-    ...transports.directModelOptions(runtime),
+    ...toolLoop.directModelOptions(runtime),
     onError,
     lane: name,
     instructions: [teamInstructions(systemPrompt, name), instructions]
@@ -156,19 +156,7 @@ export async function joinTeam(
   const chat: Chat<UIMessage> = new Chat<UIMessage>({
     transport,
     onError,
-    onFinish: (event) => {
-      if (
-        comments.settleAgentComments(store.graph, {
-          failed: event.isAbort || event.isDisconnect || event.isError,
-          message: event.message,
-          agentName: name
-        }).length > 0
-      )
-        store.requestRender()
-      if (event.isAbort || event.isDisconnect || event.isError) {
-        void transports.settleEndedReply(chat, store, event.message.id, event.isAbort, name)
-      }
-    }
+    onFinish: (end) => void settleReply(chat, store, end, { name, lane: name })
   })
   const agent: TeamAgent = { name, chat }
   team.value = [...team.value, agent]
