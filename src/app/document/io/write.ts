@@ -2,21 +2,8 @@ import { recordFailure } from '@/app/diagnostics'
 import type { DocumentContents } from '@/app/document/io/contents'
 import { writeKalkaFolderFiles } from '@/app/document/io/kalka-folder'
 import { isWritablePlace, type DocumentPlace } from '@/app/document/io/place'
+import { createTaskQueue } from '@/app/runtime/mutex'
 import { saveForUpload } from '@/app/storage/sync'
-
-/** One name per place, so two saves to the same one know of each other. */
-function placeKey(place: DocumentPlace): unknown {
-  switch (place.kind) {
-    case 'storage':
-      return `${place.binding.providerId}:${place.binding.documentId}`
-    case 'folder':
-      return place.path
-    case 'file':
-      return place.path ?? place.handle
-    default:
-      return null
-  }
-}
 
 /** Builds what the place holds, and returns the step that puts it there. */
 async function prepareWrite(
@@ -60,28 +47,26 @@ export interface PlaceWriterOptions {
 
 /**
  * Writes the document where it is saved. False when this app cannot write there, such as a file
- * opened from a link.
+ * opened from a link. A save asked for during another, such as an autosave during a manual one,
+ * starts when that one has ended: each then holds a newer state than the save before it, and two
+ * never write one place at once.
  */
 export function createPlaceWriter({ contents, documentName, onOwnWrite }: PlaceWriterOptions) {
-  /** The newest revision each place was given, by its key. */
-  const newest = new Map<unknown, number>()
+  const inTurn = createTaskQueue()
 
-  return async function writeTo(place: DocumentPlace, revision: number): Promise<boolean> {
+  return async function writeTo(place: DocumentPlace): Promise<boolean> {
     if (!isWritablePlace(place)) return false
-    const key = placeKey(place)
-    const write = await prepareWrite(place, contents, documentName() || 'Untitled')
-    // Another save there, such as a manual one overlapping an autosave, may have written a newer
-    // state while this one was built; the older state must not go over it.
-    if (revision < (newest.get(key) ?? 0)) return true
-    onOwnWrite()
-    try {
-      await write()
-    } catch (error) {
-      recordFailure('document.operation.failed', { operation: 'save', format: 'fig' }, error)
-      throw error
-    }
-    newest.set(key, Math.max(newest.get(key) ?? 0, revision))
-    onOwnWrite()
+    await inTurn(async () => {
+      const write = await prepareWrite(place, contents, documentName() || 'Untitled')
+      onOwnWrite()
+      try {
+        await write()
+      } catch (error) {
+        recordFailure('document.operation.failed', { operation: 'save', format: 'fig' }, error)
+        throw error
+      }
+      onOwnWrite()
+    })
     return true
   }
 }

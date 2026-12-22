@@ -13,6 +13,8 @@
 - Save works on a document opened from a link in the browser: it downloads a copy, where it did nothing before, and recovery keeps your edits until then.
 - Cancelling the browser's Save dialog no longer opens a second box that asks for a name.
 - A large document in S3 storage opens over a slow connection: its download is no longer cut off after 20 seconds.
+- Opening a Kalka folder while it is being saved waits for the save, and a folder whose name ends in `.kalka` saves.
+- An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and two saves of a Kalka folder no longer mix.
 - Deleting the last layer inside a component's frame removes it from every instance, instead of leaving it there for good.
 - Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
 - Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
