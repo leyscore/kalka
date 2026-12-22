@@ -6,6 +6,7 @@ import {
 } from '@kalka/dom-css/export'
 import {
   WRITTEN_ELEMENT_ATTR,
+  WRITTEN_PAGE_CSS,
   writtenMarkup,
   type SceneGraph,
   type SceneNode
@@ -25,9 +26,6 @@ const STILL_CSS = [
   'html{overflow:hidden!important;color-scheme:light}',
   '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}'
 ].join('')
-
-/** The canvas draws no margin around a page whose own rules set none. */
-const PAGE_CSS = ':where(body){margin:0}'
 
 /** An artboard that is one element of its page leaves out the box of the `body` around it. */
 const BARE_BODY_CSS =
@@ -156,7 +154,7 @@ export function writtenPage(
 
   const style = page.createElement('style')
   style.setAttribute(PAGE_STYLE_ATTR, '')
-  style.textContent = rem === undefined ? STILL_CSS + PAGE_CSS : PAGE_CSS
+  style.textContent = rem === undefined ? STILL_CSS + WRITTEN_PAGE_CSS : WRITTEN_PAGE_CSS
   page.head.prepend(style)
   if (root !== page.body) {
     const bare = page.createElement('style')

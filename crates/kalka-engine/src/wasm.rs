@@ -782,3 +782,21 @@ pub unsafe extern "C" fn engine_source_edit(handle: u32, ptr: *const u8, len: us
         })
     }))
 }
+
+/// `Source::rules`, as JSON.
+#[no_mangle]
+pub extern "C" fn engine_source_states(handle: u32, id: u32) -> u32 {
+    finish(with_source(handle, |source| {
+        source
+            .states(id)
+            .map(String::into_bytes)
+            .ok_or_else(|| format!("The page has no element {id}"))
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_source_rules(handle: u32) -> u32 {
+    finish(with_source(handle, |source| {
+        Ok(source.rules().into_bytes())
+    }))
+}

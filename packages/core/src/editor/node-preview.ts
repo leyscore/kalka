@@ -51,7 +51,7 @@ export function createNodePreviewActions(
     /** Remembers the fields about to change, the first time each one does. */
     function remember(node: SceneNode, changes: NodeFields) {
       const entry = touched.get(node.id) ?? { before: {}, byLayout: true }
-      entry.byLayout &&= graph.isApplyingLayout
+      entry.byLayout &&= graph.isApplyingLayout || graph.isApplyingDerivedLayout
       for (const field of Object.keys(changes) as (keyof SceneNode)[])
         if (!Object.hasOwn(entry.before, field))
           Reflect.set(entry.before, field, structuredClone(node[field]))

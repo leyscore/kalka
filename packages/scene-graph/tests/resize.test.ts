@@ -127,6 +127,14 @@ describe('layers inside a resized one', () => {
     expect(resize().size).toBe(2)
   })
 
+  test('are left to the page they were written in, unless a constraint holds them', () => {
+    const { root, add, resize } = setup('FRAME')
+    const card = add(root, { writtenElement: 4 })
+    const pinned = add(root, { writtenElement: 5, horizontalConstraint: 'MAX' })
+    expect(resize().has(card.id)).toBe(false)
+    expect(resize().get(pinned.id)).toMatchObject({ x: 110 })
+  })
+
   test('are none for a layer that holds nothing, or that never resizes what it holds', () => {
     const empty = setup('FRAME')
     expect(collectResizeDescendants(empty.graph, empty.root.id)).toBeNull()

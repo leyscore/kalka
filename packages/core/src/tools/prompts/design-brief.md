@@ -36,9 +36,11 @@ wins over everything here. Deliver the frames asked for and no others: tablet an
 ## Write the HTML
 
 - **Frame.** One top-level element per screen at the size asked (1440 px wide by default), with
-  `data-kalka-name="Pricing"` and the shared classes in its `<style>`. A page is a vertical flex
-  column whose sections span the width and hold a container of 1200 to 1280 px; an app screen is
-  regions at real sizes.
+  `data-kalka-name="Pricing"` and the shared classes in its `<style>`, which starts with
+  `*{box-sizing:border-box;margin:0;padding:0}`: without it padding and borders widen every box
+  you size, and headings and paragraphs bring margins. A page is a vertical flex column whose
+  sections span the width and hold a container of 1200 to 1280 px; an app screen is regions at
+  real sizes.
 - **Placeholders.** Give the frame one empty, named `div` per section or region at its size, then
   write each with its own `write_html` whose `replace_id` is the placeholder's name. All these
   calls go in the same turn, without waiting for the frame's result: the person sees the screen
