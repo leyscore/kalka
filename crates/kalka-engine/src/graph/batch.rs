@@ -1,25 +1,53 @@
 //! Many layers added to a store in one call, as another thread wrote them.
 //!
-//! The writer has a key table and a list of blobs of its own, so the numbers its values use are
-//! not this engine's: each value is copied with its keys and blobs renumbered.
+//! The writer has a key table, a list of blobs and shared values of its own, so the numbers its
+//! values use are not this store's: each value is copied with its keys, blobs and shared values
+//! renumbered.
 //!
 //! A batch is a u32 length and, for each of the writer's keys, its number here as a u32; the
-//! u32 number the writer's first blob has here; then per layer its id as a string value, a
-//! varint count of fields, and that many `[varint key][value]`. Every u32 is little-endian.
+//! u32 number the writer's first blob has here; a varint count and that many values, which the
+//! ones after them name by index with `shared::SHARED`; then per layer its id as a string value,
+//! a varint count of fields, and that many `[varint key][value]`. Every u32 is little-endian.
 
 use std::ops::Range;
 
+use super::shared::Numbers;
 use super::{value, write_entry, Store};
 
 /// What the numbers inside a batch's values stand for here.
 struct Renumbering {
     keys: Vec<u32>,
     first_blob: u64,
+    /// The batch's shared values as this store writes them, and where each ends.
+    shared: Vec<u8>,
+    shared_ends: Vec<usize>,
 }
 
 impl Renumbering {
-    fn key(&self, key: u64) -> Option<u32> {
+    fn field(&self, key: u64) -> Option<u32> {
         self.keys.get(usize::try_from(key).ok()?).copied()
+    }
+
+    fn shared_at(&self, index: usize) -> Option<&[u8]> {
+        let end = *self.shared_ends.get(index)?;
+        let start = index
+            .checked_sub(1)
+            .map_or(0, |last| self.shared_ends[last]);
+        Some(&self.shared[start..end])
+    }
+}
+
+impl Numbers for Renumbering {
+    fn key(&self, key: u64) -> Option<u64> {
+        self.field(key).map(u64::from)
+    }
+
+    fn blob(&self, blob: u64) -> Option<u64> {
+        blob.checked_add(self.first_blob)
+    }
+
+    fn shared(&self, number: u64) -> Option<&[u8]> {
+        self.shared_at(usize::try_from(number).ok()?)
     }
 }
 
@@ -29,53 +57,22 @@ fn read_u32(bytes: &[u8], at: usize) -> Option<(u32, usize)> {
     Some((number, end))
 }
 
-/// Copies the value at `at` to `out`, renumbered; where it ends, or `None` when it is not one.
-fn copy_value(
-    bytes: &[u8],
-    at: usize,
-    numbers: &Renumbering,
-    out: &mut Vec<u8>,
-    depth: usize,
-) -> Option<usize> {
-    if depth > value::MAX_DEPTH {
-        return None;
-    }
-    let tag = *bytes.get(at)?;
-    match tag {
-        value::ARRAY | value::OBJECT => {
-            let (count, mut next) = value::read_varint(bytes, at + 1)?;
-            out.push(tag);
-            value::write_varint(out, count);
-            for _ in 0..count {
-                if tag == value::OBJECT {
-                    let (key, start) = value::read_varint(bytes, next)?;
-                    value::write_varint(out, u64::from(numbers.key(key)?));
-                    next = start;
-                }
-                next = copy_value(bytes, next, numbers, out, depth + 1)?;
-            }
-            Some(next)
-        }
-        value::BLOB => {
-            let (index, end) = value::read_varint(bytes, at + 1)?;
-            out.push(tag);
-            value::write_varint(out, index.checked_add(numbers.first_blob)?);
-            Some(end)
-        }
-        _ => {
-            let end = value::skip(bytes, at)?;
-            out.extend_from_slice(&bytes[at..end]);
-            Some(end)
-        }
-    }
-}
+const CUT: &str = "A batch of layers ends early";
 
 impl Store {
     /// Adds a batch's layers, each without a parent, and gives their slots in batch order. A
     /// batch that is not whole, or that names a layer the store has, adds none.
     pub fn load_batch(&mut self, batch: &[u8]) -> Result<Vec<u32>, String> {
         let mut slots = Vec::new();
-        let loaded = self.load_layers(batch, &mut slots);
+        let (mut numbers, at) = Self::batch_numbers(batch)?;
+        let loaded = self
+            .load_shared(batch, at, &mut numbers)
+            .and_then(|at| self.load_layers(batch, at, &numbers, &mut slots));
+        // The layers hold the ones they use by now.
+        for index in 0..numbers.shared_ends.len() {
+            self.shared
+                .release(numbers.shared_at(index).unwrap_or_default());
+        }
         if let Err(message) = loaded {
             for slot in slots {
                 self.delete(slot)?;
@@ -85,8 +82,7 @@ impl Store {
         Ok(slots)
     }
 
-    fn load_layers(&mut self, batch: &[u8], slots: &mut Vec<u32>) -> Result<(), String> {
-        const CUT: &str = "A batch of layers ends early";
+    fn batch_numbers(batch: &[u8]) -> Result<(Renumbering, usize), String> {
         let (count, mut at) = read_u32(batch, 0).ok_or(CUT)?;
         let mut keys = Vec::new();
         for _ in 0..count {
@@ -94,11 +90,41 @@ impl Store {
             keys.push(key);
             at = next;
         }
-        let (first_blob, mut at) = read_u32(batch, at).ok_or(CUT)?;
+        let (first_blob, at) = read_u32(batch, at).ok_or(CUT)?;
         let numbers = Renumbering {
             keys,
             first_blob: u64::from(first_blob),
+            shared: Vec::new(),
+            shared_ends: Vec::new(),
         };
+        Ok((numbers, at))
+    }
+
+    /// Takes the values the batch's layers share into the store, and gives where they end.
+    fn load_shared(
+        &mut self,
+        batch: &[u8],
+        at: usize,
+        numbers: &mut Renumbering,
+    ) -> Result<usize, String> {
+        let (count, mut at) = value::read_varint(batch, at).ok_or(CUT)?;
+        let mut kept = Vec::new();
+        for _ in 0..count {
+            kept.clear();
+            at = self.shared.keep(batch, at, numbers, &mut kept).ok_or(CUT)?;
+            numbers.shared.extend_from_slice(&kept);
+            numbers.shared_ends.push(numbers.shared.len());
+        }
+        Ok(at)
+    }
+
+    fn load_layers(
+        &mut self,
+        batch: &[u8],
+        mut at: usize,
+        numbers: &Renumbering,
+        slots: &mut Vec<u32>,
+    ) -> Result<(), String> {
         let (mut copied, mut entries) = (Vec::new(), Vec::new());
         while at < batch.len() {
             let end = value::skip(batch, at).ok_or(CUT)?;
@@ -112,9 +138,12 @@ impl Store {
             entries.clear();
             for _ in 0..count {
                 let (key, start) = value::read_varint(batch, next).ok_or(CUT)?;
-                let key = numbers.key(key).ok_or("A field's key has no name")?;
+                let key = numbers.field(key).ok_or("A field's key has no name")?;
                 let from = copied.len();
-                next = copy_value(batch, start, &numbers, &mut copied, 0).ok_or(CUT)?;
+                next = self
+                    .shared
+                    .keep(batch, start, numbers, &mut copied)
+                    .ok_or(CUT)?;
                 entries.push((key, from..copied.len()));
             }
             self.fill(slot, &mut entries, &copied)?;
@@ -142,7 +171,9 @@ impl Store {
             if let Some(column) = self.number_column(*key) {
                 self.numbers[column][index] = value::read_number(value)
                     .ok_or_else(|| format!("Field {key} takes a number"))?;
-            } else if self.default_of(*key) != Some(value) {
+            } else if self.default_of(*key) == Some(value) {
+                self.shared.release(value);
+            } else {
                 write_entry(&mut buffer, *key, value);
                 Self::mark(&mut self.setters, *key, index, true);
             }
@@ -169,6 +200,7 @@ mod tests {
         for key in keys.iter().chain([&first_blob]) {
             out.extend(key.to_le_bytes());
         }
+        out.push(0);
         for (id, fields) in layers {
             write_string(&mut out, id);
             write_varint(&mut out, fields.len() as u64);
