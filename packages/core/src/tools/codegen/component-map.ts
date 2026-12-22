@@ -59,10 +59,10 @@ function describeScreen(graph: SceneGraph, screen: SceneNode, components: SceneN
 export const designToComponentMap = defineTool({
   name: 'design_to_component_map',
   description:
-    'Analyze the document and return a structured component decomposition: components (with variants, props, instance counts), screens, and a dependency overview.',
+    'Map a page for someone about to code it: its components, with their variants, likely props and how often each is used, the screens, and which components every screen needs.',
   execution: RUN.read,
   input: v.strictObject({
-    page: v.optional(text('Page name to analyze (default: current page)'))
+    page: v.optional(text('Name of the page to map (default: the current one)'))
   }),
   execute: (figma, args) => {
     if (args.page) {

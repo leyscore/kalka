@@ -25,33 +25,45 @@ export const MCP_VERSION: string = packageJSON.version
 
 const DEFAULT_PORT = 7600
 
-export interface ServerOptions {
-  /** Port for HTTP and WebSocket with `withTcp`; 0 takes any free one. Defaults to 7600. */
-  httpPort?: number
+/** Where the server listens. */
+interface ListenOptions {
   /** Where to put the Unix domain socket instead of the usual place. */
   socketPath?: string | null
   /** Whether to listen on TCP too, for clients that cannot open a socket. Off by default. */
   withTcp?: boolean
-  enableEval?: boolean
-  /** Tools that no client is offered. */
-  disabledTools?: Iterable<string>
-  /** What clients can reach: the whole document (default) or only the user's selection. */
-  scope?: MCPToolScope
-  /** The folder that tools may read and write files in; without one they touch no file. */
-  mcpRoot?: string | null
+  /** Port for HTTP and WebSocket with `withTcp`; 0 takes any free one. Defaults to 7600. */
+  httpPort?: number
+}
+
+/** Who may call the server, and what they can do there. */
+interface AccessOptions {
   /** What clients must show. Left out, the server makes one up; `null` turns authentication off. */
   authToken?: string | null
   /** The origins whose pages may call the server. None by default. */
   corsOrigin?: string | readonly string[] | null
+  /** What clients can reach: the whole document (default) or only the user's selection. */
+  scope?: MCPToolScope
+  /** The folder that tools may read and write files in; without one they touch no file. */
+  mcpRoot?: string | null
+  /** Tools that no client is offered. */
+  disabledTools?: Iterable<string>
+  /** Whether clients may run scripts. Off by default. */
+  enableEval?: boolean
+}
+
+/** How long the server waits for the app, in milliseconds. */
+interface WaitOptions {
+  /** How long a call waits for an app to attach before it fails. Defaults to 10 seconds. */
+  appWaitTimeoutMs?: number
   /**
    * Stops the server when no app is attached for this long, at the start or after one has left. The
    * app sets it on the servers it starts, so that a crash leaves none behind. Off (0) by default: a
    * server started by hand may wait for an app as long as it takes.
    */
   appAttachTimeoutMs?: number
-  /** How long a call waits for an app to attach before it fails. Defaults to 10 seconds. */
-  appWaitTimeoutMs?: number
 }
+
+export interface ServerOptions extends ListenOptions, AccessOptions, WaitOptions {}
 
 export interface ServerHandle {
   app: Hono

@@ -8,7 +8,7 @@ import { defineTool, RUN } from '#core/tools/schema'
 
 export const viewportGet = defineTool({
   name: 'viewport_get',
-  description: 'Get current viewport position and zoom level.',
+  description: 'See which part of the canvas is in view: its center and the zoom.',
   execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({}),
@@ -17,12 +17,12 @@ export const viewportGet = defineTool({
 
 export const viewportSet = defineTool({
   name: 'viewport_set',
-  description: 'Set viewport position and zoom.',
+  description: 'Move the view of the canvas to a point, at a given zoom.',
   execution: RUN.view,
   input: v.strictObject({
-    x: number('Center X'),
-    y: number('Center Y'),
-    zoom: number('Zoom level', { min: 0.01 })
+    x: number('X of the point to center on'),
+    y: number('Y of the point to center on'),
+    zoom: number('Zoom, 1 being actual size', { min: 0.01 })
   }),
   execute(figma, view) {
     const { x, y, zoom } = view
@@ -33,15 +33,16 @@ export const viewportSet = defineTool({
 
 export const viewportZoomToFit = defineTool({
   name: 'viewport_zoom_to_fit',
-  description: 'Zoom viewport to fit specified nodes.',
+  description: 'Bring layers into view, centered on the canvas.',
   execution: RUN.view,
-  input: v.strictObject({ ids: textList('Node IDs to fit in view') }),
+  input: v.strictObject({ ids: textList('IDs of the layers to show') }),
   execute(figma, { ids }) {
     const boxes = existingLayers(figma, ids).map((layer) => layer.absoluteBoundingBox)
     if (boxes.length === 0) return { error: 'No valid nodes found' }
-    const bounds = computeBounds(boxes)
-    const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
-    figma.viewport = { center, zoom: 1 }
-    return { center, bounds }
+    const around = computeBounds(boxes)
+    const middle = (start: number, length: number) => start + length / 2
+    const center = { x: middle(around.x, around.width), y: middle(around.y, around.height) }
+    figma.viewport = { zoom: 1, center }
+    return { bounds: around, center }
   }
 })
