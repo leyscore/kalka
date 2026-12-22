@@ -3,19 +3,29 @@ import * as v from 'valibot'
 
 import type { SceneNode } from '@kalka/scene-graph'
 
-import type { TypographyStyle } from '#core/rpc'
 import { oneOf } from '#core/tools/input'
 import { pageLayers } from '#core/tools/layers'
 import { defineTool, RUN } from '#core/tools/schema'
 
 import { analysisLimitInput } from './input'
 
-/** The styles in use, the most frequent first. */
-function usedStyles(texts: readonly SceneNode[]): TypographyStyle[] {
+export interface TypographyStyle {
+  family: string
+  size: number
+  weight: number
+  lineHeight: string
+  count: number
+}
+
+/** The styles in use, the most frequent first, with line heights as `writeLineHeight` puts them. */
+export function usedStyles(
+  texts: readonly SceneNode[],
+  writeLineHeight: (text: SceneNode) => string
+): TypographyStyle[] {
   const styles = new Map<string, TypographyStyle>()
   for (const text of texts) {
     const { fontFamily: family, fontSize: size, fontWeight: weight } = text
-    const lineHeight = String(text.lineHeight ?? 'auto')
+    const lineHeight = writeLineHeight(text)
     const key = JSON.stringify([family, size, weight, lineHeight])
     const count = (styles.get(key)?.count ?? 0) + 1
     styles.set(key, { family, size, weight, lineHeight, count })
@@ -44,7 +54,7 @@ export const analyzeTypography = defineTool({
   }),
   execute(figma, { limit, group_by: property }) {
     const texts = pageLayers(figma).filter((layer) => layer.type === 'TEXT')
-    const styles = usedStyles(texts)
+    const styles = usedStyles(texts, ({ lineHeight }) => String(lineHeight ?? 'auto'))
     const totalTextNodes = texts.length
     return property
       ? { totalTextNodes, groups: groupStyles(styles, property) }

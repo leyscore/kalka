@@ -9,88 +9,66 @@ import { colorToHex } from '@kalka/scene-graph/color'
 
 import { exportTokenStylesheet, type TokenExport } from '#core/tools/codegen/tokens'
 
-import type { RPCCommand } from './types'
-
-// ── variables ──
+import type { RPCCommand } from './command'
 
 export interface VariablesArgs {
+  /** Part of the collection's name, in any case. */
   collection?: string
   type?: string
 }
 
-function formatVariableValue(variable: Variable, graph: SceneGraph): string {
-  const modeId = graph.getActiveModeId(variable.collectionId)
-  const raw = variable.valuesByMode[modeId]
-
-  if (typeof raw === 'object' && 'aliasId' in raw) {
-    const alias = graph.variables.get(raw.aliasId)
-    return alias ? `→ ${alias.name}` : `→ ${raw.aliasId}`
-  }
-
-  if (isUnsupportedVariableValue(raw)) return `${raw.function}(…)`
-
-  if (typeof raw === 'object' && 'r' in raw) {
-    return colorToHex(raw).toLowerCase()
-  }
-
-  return String(raw)
+export interface VariableItem {
+  id: string
+  name: string
+  type: string
+  /** The value in the active mode, written for a person to read. */
+  value: string
 }
 
 export interface VariablesResult {
-  collections: Array<{
-    id: string
-    name: string
-    modes: string[]
-    variables: Array<{
-      id: string
-      name: string
-      type: string
-      value: string
-    }>
-  }>
+  /** The collections with at least one variable that passed the filters. */
+  collections: Array<{ id: string; name: string; modes: string[]; variables: VariableItem[] }>
+  /** Counted over the whole document, whatever the filters. */
   totalVariables: number
   totalCollections: number
 }
 
+function readableValue(graph: SceneGraph, { collectionId, valuesByMode }: Variable): string {
+  const value = valuesByMode[graph.getActiveModeId(collectionId)]
+  if (typeof value !== 'object') return String(value)
+  if ('aliasId' in value) return `→ ${graph.variables.get(value.aliasId)?.name ?? value.aliasId}`
+  if (isUnsupportedVariableValue(value)) return `${value.function}(…)`
+  return colorToHex(value).toLowerCase()
+}
+
 export const variablesCommand: RPCCommand<VariablesArgs, VariablesResult> = {
   name: 'variables',
-  execute: (graph, args) => {
-    const typeFilter = args.type?.toUpperCase()
-    const collFilter = args.collection?.toLowerCase()
-
-    const result: VariablesResult = {
-      collections: [],
+  execute(graph, { collection = '', type }) {
+    const named = collection.toLowerCase()
+    const kind = type?.toUpperCase()
+    const collections = [...graph.variableCollections.values()]
+      .filter(({ name }) => name.toLowerCase().includes(named))
+      .map(({ id, name, modes }) => ({
+        id,
+        name,
+        modes: modes.map((mode) => mode.name),
+        variables: graph
+          .getVariablesForCollection(id)
+          .filter((variable) => !kind || variable.type === kind)
+          .map((variable) => ({
+            id: variable.id,
+            name: variable.name,
+            type: variable.type,
+            value: readableValue(graph, variable)
+          }))
+      }))
+    return {
+      collections: collections.filter(({ variables }) => variables.length > 0),
       totalVariables: graph.variables.size,
       totalCollections: graph.variableCollections.size
     }
-
-    for (const coll of graph.variableCollections.values()) {
-      if (collFilter && !coll.name.toLowerCase().includes(collFilter)) continue
-
-      const collVars = graph
-        .getVariablesForCollection(coll.id)
-        .filter((v) => !typeFilter || v.type === typeFilter)
-
-      if (collVars.length === 0) continue
-
-      result.collections.push({
-        id: coll.id,
-        name: coll.name,
-        modes: coll.modes.map((m) => m.name),
-        variables: collVars.map((v) => ({
-          id: v.id,
-          name: v.name,
-          type: v.type,
-          value: formatVariableValue(v, graph)
-        }))
-      })
-    }
-
-    return result
   }
 }
-
-// ── tokens ──
 
 export interface TokensArgs {
   format?: string
@@ -135,8 +113,6 @@ export const tokensCommand: RPCCommand<TokensArgs, TokensResult> = {
     })
   }
 }
-
-// ── collection_usage ──
 
 export interface CollectionUsageArgs {
   id: string
