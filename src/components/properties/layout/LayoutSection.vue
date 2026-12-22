@@ -54,7 +54,6 @@ function toggleAutoLayout(layer: SceneNode) {
 
       <LayoutFlowControl v-if="isContainer(node)" />
       <TextResizingControl v-if="node.type === 'TEXT'" />
-      <div v-else class="mt-2 mb-1 text-2xs text-muted">{{ panels.dimensions }}</div>
       <SizeControls />
       <GridCellAlignControl v-if="inGrid(node)" />
 

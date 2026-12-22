@@ -1,6 +1,13 @@
 const bindingFieldTheme = {
   slots: {
-    root: 'min-w-0',
+    /**
+     * An unbound field keeps its diamond out of sight until the pointer or the keyboard is there.
+     * Beside the menu of a width or height it takes no room either, which long numbers need.
+     */
+    root: [
+      'min-w-0 [&:not(:hover):not(:focus-within)_[data-slot=trigger][data-state=unbound]:not([data-open])]:pointer-fine:opacity-0',
+      '[&:not(:hover):not(:focus-within):has([data-slot=sizing-trigger])_[data-slot=trigger][data-state=unbound]:not([data-open])]:pointer-fine:w-0'
+    ],
     pill: 'flex min-w-0 flex-1 items-center overflow-hidden rounded-sm px-1 text-component outline-none',
     pillLabel: 'min-w-0 flex-1 truncate text-2xs font-medium',
     trigger:
@@ -18,7 +25,10 @@ const bindingFieldTheme = {
     },
     open: { true: { trigger: 'bg-hover text-component opacity-100' } },
     disabled: {
-      true: { trigger: 'pointer-events-none opacity-0', pill: 'text-muted opacity-60' }
+      true: {
+        trigger: 'pointer-events-none opacity-0',
+        pill: 'text-muted opacity-60'
+      }
     },
     derived: { true: { pill: 'text-muted' } }
   }

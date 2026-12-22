@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { useVariableMessages } from '@kalka/vue'
 
@@ -9,25 +9,50 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
 import CreateThemeDialog from './CreateThemeDialog.vue'
-import { useThemes } from './use'
+import { AUTO_THEME, useThemes } from './use'
 
 /** Past this many choices a switch no longer fits the panel and becomes a list. */
 const SEGMENTS_MAX = 4
 
 const variables = useVariableMessages()
-const { rows, available, fileScope, setTheme } = useThemes(() => variables.value.themeAuto)
+const { rows, available, fileScope, frame, setTheme } = useThemes(() => variables.value.themeAuto)
 const creating = ref(false)
+
+/** A layer that takes the theme around it says so in one line, which opens its choices. */
+const opened = ref(false)
+watch(
+  () => frame.value?.id,
+  () => (opened.value = false)
+)
+const automatic = computed(
+  () => rows.value.length > 0 && rows.value.every(({ value }) => value === AUTO_THEME)
+)
+const resting = computed(() => !fileScope.value && !opened.value && automatic.value)
+/** Choices that were on screen stay there when an undo gives the layer back its surroundings. */
+watch([() => frame.value?.id, automatic], ([id], [before, wasAutomatic]) => {
+  if (id === before && !wasAutomatic) opened.value = true
+})
 </script>
 
 <template>
   <PanelSection
     v-if="available"
     :label="variables.theme"
-    :empty="rows.length === 0"
+    :empty="rows.length === 0 || resting"
     data-test-id="theme-section"
   >
     <template #actions>
+      <button
+        v-if="resting"
+        type="button"
+        data-test-id="theme-open"
+        class="shrink-0 cursor-pointer rounded-sm border-0 bg-transparent p-0 text-xs text-muted outline-none hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus"
+        @click="opened = true"
+      >
+        {{ variables.themeLikePage }}
+      </button>
       <IconButton
+        v-else
         :label="variables.createTheme"
         data-test-id="theme-create"
         @click="creating = true"
@@ -36,7 +61,7 @@ const creating = ref(false)
       </IconButton>
     </template>
 
-    <div v-if="rows.length > 0" class="flex flex-col gap-1.5">
+    <div v-if="rows.length > 0 && !resting" class="flex flex-col gap-1.5">
       <div
         v-for="row in rows"
         :key="row.collection.id"

@@ -7,6 +7,7 @@ export const fillPicker = tv({
     swatch: 'size-full',
     swatchColor: 'pointer-events-none absolute inset-0',
     kinds: 'mb-2 flex items-center gap-0.5',
+    settings: 'ml-auto flex items-center',
     kind: [
       'flex size-6 cursor-pointer items-center justify-center rounded border-none p-0 text-muted',
       'transition-colors outline-none hover:bg-hover hover:text-surface',

@@ -21,7 +21,9 @@ export default {
     separator: 'mx-1.5 my-1 h-px bg-hairline',
     label: 'px-2.5 pt-1.5 pb-1 text-2xs text-muted select-none',
     shortcut: 'text-2xs text-muted',
-    icon: 'size-3 text-muted'
+    icon: 'size-3 text-muted',
+    /** The column of icons before the labels, kept on rows that have none. */
+    iconPlace: 'flex size-3.5 shrink-0 items-center text-muted'
   },
   variants: {
     tone: {
@@ -29,7 +31,8 @@ export default {
       component: {
         item: 'text-component data-[disabled]:text-component/40 data-[highlighted]:bg-component/12',
         subTrigger: 'text-component',
-        shortcut: 'text-component/60'
+        shortcut: 'text-component/60',
+        iconPlace: 'text-component'
       }
     },
     justify: {

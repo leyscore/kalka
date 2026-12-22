@@ -10,12 +10,15 @@ const panelHeaderTheme = parts(
       base: [clipped, 'text-sm font-semibold text-surface'],
       on: componentTint
     },
-    icon: { base: [centered, 'min-h-3.5 min-w-3.5 text-surface'], on: componentTint },
+    icon: {
+      base: [centered, 'min-h-3.5 min-w-3.5 text-surface'],
+      on: componentTint
+    },
     actions: [
       row,
       'min-w-0 justify-end gap-0.5 [&_[data-slot=icon-button]]:size-6 [&_[data-slot=icon-button]]:rounded'
     ],
-    root: 'grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3.5 pt-3.5 pb-1.5 text-surface'
+    root: 'grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2.5 text-surface'
   },
   { component: false }
 )

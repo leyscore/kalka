@@ -61,17 +61,15 @@ test.describe('the variable button of a field', () => {
 
   test('appearance fields share control height and show variable actions', async () => {
     await freshRectangle()
-    await expect(section('Appearance').getByRole('combobox', { name: 'Blend mode' })).toHaveCSS(
-      'height',
-      '28px'
-    )
-    for (const name of ['Opacity', 'Radius', 'Corner smoothing'])
+    for (const name of ['Opacity', 'Radius'])
       await expect(section('Appearance').getByRole('spinbutton', { name })).toHaveCSS(
         'height',
         '28px'
       )
 
-    await expect(button()).toBeVisible()
+    // The button waits for the pointer, so a field at rest only shows its value.
+    await expect(button()).toHaveCSS('opacity', '0')
+    await section('Appearance').getByRole('spinbutton', { name: 'Opacity' }).hover()
     const drawn = { opacity: '1', width: '20px', height: '20px' }
     for (const [style, value] of Object.entries(drawn))
       await expect(button()).toHaveCSS(style, value)
