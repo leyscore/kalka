@@ -33,7 +33,11 @@ export interface SceneGraphEvents {
   'nodes:loaded': (ids: readonly string[], parentIds: readonly string[]) => void
   /** `previous` holds what the changed fields were before, for listeners that compare. */
   'node:updated': (id: string, changes: Partial<SceneNode>, previous: Partial<SceneNode>) => void
-  'node:previewUpdated': (id: string, changes: Partial<SceneNode>) => void
+  'node:previewUpdated': (
+    id: string,
+    changes: Partial<SceneNode>,
+    previous: Partial<SceneNode>
+  ) => void
   /**
    * CSS kept as written gave way to fields set after it, as part of the change being made. An
    * edit that records only its own fields can restore the CSS from this.
@@ -56,7 +60,7 @@ export type SceneGraphEventHandlers = Partial<{
   /** Without it, `created` is called for each layer loaded, which makes all of their objects. */
   loaded: (ids: readonly string[], parentIds: readonly string[]) => void
   updated: (id: string, changes: Partial<SceneNode>, previous: Partial<SceneNode>) => void
-  previewUpdated: (id: string, changes: Partial<SceneNode>) => void
+  previewUpdated: (id: string, changes: Partial<SceneNode>, previous: Partial<SceneNode>) => void
   styleGaveWay: (id: string, previous: CSSDeclarations) => void
   deleted: (id: string, parentId: string | null) => void
   reparented: (nodeId: string, oldParentId: string | null, newParentId: string) => void

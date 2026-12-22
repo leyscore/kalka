@@ -62,9 +62,19 @@ export interface EngineExports {
     maxY: number
   ): number
   engine_source_new(ptr: number, len: number): number
+  engine_source_outline(handle: number): number
+  engine_source_restore_ids(handle: number, ptr: number, len: number): number
   engine_source_drop(handle: number): void
   engine_source_text(handle: number): number
-  engine_source_shown(handle: number, ptr: number, len: number, height: number): number
+  engine_source_shown(
+    handle: number,
+    ptr: number,
+    len: number,
+    height: number,
+    width: number,
+    rem: number
+  ): number
+  engine_source_marked(handle: number, id: number, ptr: number, len: number): number
   engine_source_edit(handle: number, ptr: number, len: number): number
 }
 

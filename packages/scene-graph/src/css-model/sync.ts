@@ -164,3 +164,27 @@ export function cssWrite(
     if (written[property] !== value) style[property] = value
   return { ...fields, style }
 }
+
+/** Sizes that a page without a reset counts without padding and borders, as layers never do. */
+const BOX_SIZE = /^(?:(?:min|max)-)?(?:width|height)$/
+
+/**
+ * The declarations that turn the CSS of `before` into that of `after`, for a layer whose element
+ * other rules may style too: a property that is gone is set back to its initial value, not only
+ * left out.
+ */
+export function styleEdits(
+  before: SceneNode,
+  after: SceneNode,
+  parent: SceneNode | undefined
+): CSSDeclarations {
+  const from = layerCSS(before, parent)
+  const to = layerCSS(after, parent)
+  const edits: CSSDeclarations = {}
+  for (const property of Object.keys(from)) if (!(property in to)) edits[property] = 'initial'
+  for (const [property, value] of Object.entries(to))
+    if (from[property] !== value) edits[property] = value
+  if (Object.keys(edits).some((property) => BOX_SIZE.test(property)))
+    edits['box-sizing'] = 'border-box'
+  return edits
+}
