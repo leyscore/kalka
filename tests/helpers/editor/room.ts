@@ -43,7 +43,7 @@ export class Visitor {
   async pasteLink(link: string): Promise<void> {
     await this.page.getByTestId('collab-share-button').click()
     await this.page.getByTestId('collab-join-input').fill(link)
-    await this.page.getByTestId('collab-join-room-button').click()
+    await this.page.getByRole('button', { name: 'Join', exact: true }).click()
   }
 
   /** Loads the app again, and waits until it shows a document. */

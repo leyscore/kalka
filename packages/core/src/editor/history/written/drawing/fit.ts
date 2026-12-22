@@ -66,6 +66,6 @@ function stretch(graph: SceneGraph, layer: SceneNode, scaleX: number, scaleY: nu
     y: layer.y * scaleY,
     width,
     height,
-    ...scaledGeometryChanges(layer, layer.width, layer.height, width, height)
+    ...scaledGeometryChanges(layer, layer, { width, height })
   })
 }

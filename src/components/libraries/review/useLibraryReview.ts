@@ -38,7 +38,7 @@ export function useLibraryReview(editor: EditorStore, service: LibraryService) {
   const total = computed(() => request.value?.instanceIds.length ?? 0)
   const instanceId = computed(() => request.value?.instanceIds[position.value])
   const assetName = computed(() => {
-    const updated = preview.value?.graph.getNode(preview.value.updatedNodeId)
+    const updated = preview.value?.graph.getNode(preview.value.shown.updated)
     return updated?.name ?? null
   })
 

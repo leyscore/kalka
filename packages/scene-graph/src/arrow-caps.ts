@@ -4,10 +4,11 @@ import type { Stroke, StrokeCap, VectorNetwork, VectorVertex } from './types'
 export type ArrowCapKind = 'ARROW_LINES' | 'ARROW_EQUILATERAL'
 
 /** The tip of an arrow head and where it points, in radians, away from its path. */
-export interface ArrowEndpoint {
-  x: number
-  y: number
+export interface ArrowTip extends Vector {
   angle: number
+}
+
+export interface ArrowEndpoint extends ArrowTip {
   cap: ArrowCapKind
 }
 
@@ -96,9 +97,7 @@ export function collectArrowEndpoints(
 
 /** The corners of a filled head: its tip on the end of the path, then the two behind it. */
 export function equilateralArrowPoints(
-  x: number,
-  y: number,
-  angle: number,
+  { x, y, angle }: ArrowTip,
   weight: number
 ): [Vector, Vector, Vector] {
   const halfSide = (HEAD_SIDE / 2) * weight
@@ -115,9 +114,7 @@ export function equilateralArrowPoints(
 
 /** The two strokes of an open head, both from its tip. */
 export function arrowLinesSegments(
-  x: number,
-  y: number,
-  angle: number,
+  { x, y, angle }: ArrowTip,
   weight: number
 ): [ArrowWing, ArrowWing] {
   const side = HEAD_SIDE * weight

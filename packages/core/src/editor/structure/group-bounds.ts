@@ -3,22 +3,16 @@ import { fitEnclosingGroups, redoGroupFit, undoGroupFit } from '@kalka/scene-gra
 import { groupFitOptions } from '#core/canvas/boolean'
 import type { EditorContext } from '#core/editor/types'
 
-/**
- * Refits the groups and booleans around these parents after a move, as one undo step. The fit
- * itself is shared with the plugin API; see `fitEnclosingGroups` in Scene Graph.
- */
+/** Makes the groups and booleans around moved layers as large as their layers, as one undo step. */
 export function fitEnclosingGroupsWithUndo(ctx: EditorContext, parentIds: Iterable<string>) {
-  const fit = fitEnclosingGroups(
-    ctx.graph,
-    parentIds,
-    groupFitOptions(ctx.getRenderer(), ctx.graph)
-  )
-  if (!fit) return
-  ctx.undo.push({
-    label: 'Fit groups',
-    forward: () => redoGroupFit(ctx.graph, fit),
-    inverse: () => undoGroupFit(ctx.graph, fit)
-  })
+  const { graph } = ctx
+  const fit = fitEnclosingGroups(graph, parentIds, groupFitOptions(ctx.getRenderer(), graph))
+  if (fit)
+    ctx.undo.push({
+      label: 'Fit groups',
+      forward: () => redoGroupFit(ctx.graph, fit),
+      inverse: () => undoGroupFit(ctx.graph, fit)
+    })
 }
 
 /** Layer fields whose change can move a layer's edges, and with them its group's. */

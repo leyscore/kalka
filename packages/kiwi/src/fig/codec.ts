@@ -70,13 +70,13 @@ export function peekMessageType(data: Uint8Array): number | null {
   }
 }
 
-export function createNodeChangesMessage(
-  sessionID: number,
-  reconnectSequenceNumber: number,
+/** The message that carries records, as a file or a clipboard holds it. */
+export function nodeChangesMessage(
   nodeChanges: NodeChange[],
-  ackID = 1
+  sender: Partial<Pick<FigmaMessage, 'sessionID' | 'ackID' | 'reconnectSequenceNumber'>> = {}
 ): FigmaMessage {
-  return { type: 'NODE_CHANGES', sessionID, ackID, reconnectSequenceNumber, nodeChanges }
+  const first = { sessionID: 0, ackID: 1, reconnectSequenceNumber: 0 }
+  return { type: 'NODE_CHANGES', ...first, ...sender, nodeChanges }
 }
 
 /** A new layer: who it is, where it goes, its box, and the look it does not leave to defaults. */

@@ -81,18 +81,22 @@ async function runSearch() {
   }
 }
 
-watch(open, (isOpen) => {
-  if (!isOpen) {
-    controller?.abort()
-    return
-  }
-  query.value = initialQuery
-  preview.value = initialPreview
-  addError.value = null
-  rejected.value = []
-  addedOwnFiles.value = false
-  void runSearch()
-})
+watch(
+  open,
+  (isOpen) => {
+    if (!isOpen) {
+      controller?.abort()
+      return
+    }
+    query.value = initialQuery
+    preview.value = initialPreview
+    addError.value = null
+    rejected.value = []
+    addedOwnFiles.value = false
+    void runSearch()
+  },
+  { immediate: true }
+)
 
 watchDebounced(query, () => open.value && void runSearch(), { debounce: 200 })
 

@@ -44,7 +44,11 @@ function changesTo(fields: Partial<SceneNode>, { width, height } = LARGE) {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   const layer = graph.createNode('VECTOR', page.id, { ...SMALL, ...fields })
-  return scaledGeometryChanges(createResizeSnapshot(layer), 100, 100, width, height)
+  return scaledGeometryChanges(
+    createResizeSnapshot(layer),
+    { width: 100, height: 100 },
+    { width, height }
+  )
 }
 
 describe('what a resized layer draws', () => {

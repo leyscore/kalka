@@ -1,4 +1,5 @@
-import { layoutSizingInParent } from '../layout-sizing'
+import { SIZE_FIELDS } from '../fields/geometry'
+import { LayerSizing } from '../layout-sizing'
 import type { SceneNode } from '../types'
 import { pickStyle } from './from-css'
 import { constrainedSize } from './position'
@@ -20,7 +21,7 @@ export function hugs(node: SceneNode, axis: Axis): boolean {
     return grows === 'WIDTH_AND_HEIGHT' || (grows === 'HEIGHT' && axis === 'height')
   }
   if (node.layoutMode === 'NONE') return false
-  // A grid sizes like a row: its columns along the primary axis (`layoutSizing`).
+  // A grid sizes like a row: its columns along the primary axis (see `LayerSizing`).
   const mainAxis = node.layoutMode === 'VERTICAL' ? 'height' : 'width'
   return node[axis === mainAxis ? 'primaryAxisSizing' : 'counterAxisSizing'] === 'HUG'
 }
@@ -30,7 +31,7 @@ export function hugs(node: SceneNode, axis: Axis): boolean {
  * stretching, along it by growing from a zero basis, or either axis of a grid cell.
  */
 function stretches(node: SceneNode, parent: SceneNode | undefined, axis: Axis): boolean {
-  const sizing = layoutSizingInParent(parent, node, axis === 'width' ? 'HORIZONTAL' : 'VERTICAL')
+  const sizing = new LayerSizing(node, parent).on(axis === 'width' ? 'HORIZONTAL' : 'VERTICAL')
   if (sizing !== 'FILL' || parent === undefined) return false
   const along = (parent.layoutMode === 'HORIZONTAL') === (axis === 'width')
   return !(along && hugsAlongItsAxis(parent))
@@ -74,6 +75,18 @@ function readContentSizing(
   if (unsized(row ? 'height' : 'width')) node.counterAxisSizing = 'HUG'
 }
 
+/** What tells whether a layer hugs its content, stretches in its parent or keeps its size. */
+const CONTENT_SIZING_FIELDS = [
+  'type',
+  'layoutMode',
+  'layoutGrow',
+  'layoutAlignSelf',
+  'primaryAxisSizing',
+  'counterAxisSizing',
+  'textAutoResize',
+  ...SIZE_FIELDS
+] as const
+
 /**
  * A layer's size: fixed on the axes the design fixes, and left to the content where the layer
  * hugs it (an auto layout frame set to Hug, or auto-sizing text), so the page grows with it.
@@ -83,16 +96,8 @@ export const size: PropertyFamily = {
   name: 'size',
   dependsOnParent: true,
   fields: [
-    'width',
-    'height',
-    'type',
-    'textAutoResize',
-    'layoutMode',
-    'primaryAxisSizing',
-    'counterAxisSizing',
+    ...CONTENT_SIZING_FIELDS,
     'layoutPositioning',
-    'layoutGrow',
-    'layoutAlignSelf',
     'horizontalConstraint',
     'verticalConstraint'
   ],
@@ -124,17 +129,7 @@ export const size: PropertyFamily = {
 export const contentSizing: PropertyFamily = {
   name: 'content sizing',
   dependsOnParent: true,
-  fields: [
-    'width',
-    'height',
-    'type',
-    'textAutoResize',
-    'layoutMode',
-    'primaryAxisSizing',
-    'counterAxisSizing',
-    'layoutGrow',
-    'layoutAlignSelf'
-  ],
+  fields: CONTENT_SIZING_FIELDS,
   properties: [],
   read(style, node, { projected }) {
     if (projected) readContentSizing(node, style, projected.parent)

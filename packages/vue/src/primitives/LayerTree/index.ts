@@ -10,9 +10,7 @@ export type {
   LayerTreeVirtualizer
 } from '#vue/primitives/LayerTree/types'
 export {
-  buildLayerTreeModel,
   createLayerTreeIndex,
-  indexLayerNodes,
   layerSelectionForTarget,
   patchLayerNode,
   visibleLayerRows

@@ -1,6 +1,11 @@
 import { watch } from 'vue'
 
-import { fontManager, type FontFamilyOption, type LocalFontAccessState } from '@kalka/core/text'
+import {
+  fontManager,
+  type FontFamilyOption,
+  type FontLoadOptions,
+  type LocalFontAccessState
+} from '@kalka/core/text'
 
 import { isTauri } from '@/app/tauri/env'
 import { tauriFetch } from '@/app/tauri/http'
@@ -50,11 +55,10 @@ export function preloadFonts(): void {
 export async function loadFont(
   family: string,
   style = 'Regular',
-  characters = '',
-  signal?: AbortSignal
+  options?: FontLoadOptions
 ): Promise<ArrayBuffer | null> {
   onDesktop()
-  return fontManager.loadFont(family, style, characters, signal)
+  return fontManager.loadFont(family, style, options)
 }
 
 /** Every family there is to choose from. One installed on the computer counts as such. */

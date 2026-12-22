@@ -61,10 +61,7 @@ describe('icons drawn from a set', () => {
     expect(heart?.paths).toEqual([
       expect.objectContaining({
         fill: null,
-        stroke: 'currentColor',
-        strokeWidth: 2,
-        strokeCap: 'round',
-        strokeJoin: 'round'
+        stroke: { paint: 'currentColor', width: 2, linecap: 'round', linejoin: 'round' }
       })
     ])
   })
@@ -72,7 +69,7 @@ describe('icons drawn from a set', () => {
   test('each path of a group takes the stroke of the group', async () => {
     const eye = (await provider().icons.icons(['drawn:eye'], 24)).get('drawn:eye')
 
-    expect(eye?.paths.map(({ stroke, strokeWidth }) => [stroke, strokeWidth])).toEqual([
+    expect(eye?.paths.map(({ stroke }) => [stroke?.paint, stroke?.width])).toEqual([
       ['currentColor', 1.5],
       ['currentColor', 1.5]
     ])
@@ -84,7 +81,7 @@ describe('icons drawn from a set', () => {
     const house = icons.get('filled:house')
     expect([house?.width, house?.height]).toEqual([48, 48])
     expect(house?.paths[0].vectorNetwork.vertices[1]).toMatchObject({ x: 44, y: 24 })
-    expect(icons.get('drawn:heart')?.paths[0].strokeWidth).toBe(4)
+    expect(icons.get('drawn:heart')?.paths[0].stroke?.width).toBe(4)
   })
 
   test('icons of several sets come together, without the ones no set has', async () => {

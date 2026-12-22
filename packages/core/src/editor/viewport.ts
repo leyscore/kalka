@@ -116,16 +116,8 @@ export function createViewportActions(ctx: EditorContext) {
   }
 
   /** Fits the bounds in view, zooming in no further than `maxZoom` (100% by default). */
-  function zoomToBounds(
-    minX: number,
-    minY: number,
-    maxX: number,
-    maxY: number,
-    maxZoom = 1,
-    motion: ViewportMotion = {}
-  ) {
-    fit({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }, maxZoom, motion)
-  }
+  const zoomToBounds = (bounds: Rect, maxZoom = 1, motion: ViewportMotion = {}) =>
+    fit(bounds, maxZoom, motion)
 
   /** Put the world point (x, y) at the center of the viewport, at `zoom` (the current one by default). */
   function centerOn(x: number, y: number, zoom = ctx.state.zoom) {

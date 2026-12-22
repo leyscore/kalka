@@ -7,8 +7,12 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { publishLibraryDialogOpen as open, useLibraryService } from '@/app/libraries'
 import LibraryChangeList from '@/components/libraries/publish/LibraryChangeList.vue'
 import { usePublishLibrary } from '@/components/libraries/publish/usePublishLibrary'
-import AppButton from '@/components/ui/button/AppButton.vue'
-import { AppDialogFooter, AppDialogHeader, AppDialogRoot } from '@/components/ui/dialog'
+import {
+  AppDialogActions,
+  AppDialogFooter,
+  AppDialogHeader,
+  AppDialogRoot
+} from '@/components/ui/dialog'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
 
@@ -61,16 +65,11 @@ const destination = () =>
       <p v-if="error" class="text-xs text-error" role="alert">{{ error }}</p>
     </form>
     <AppDialogFooter>
-      <AppButton size="md" @click="open = false">{{ panels.cancel }}</AppButton>
-      <AppButton
+      <AppDialogActions
+        :action="publishing ? panels.publishingLibrary : panels.publishLibrary"
         :disabled="cannotPublish"
-        color="primary"
-        variant="solid"
-        size="md"
-        @click="form.publish"
-      >
-        {{ publishing ? panels.publishingLibrary : panels.publishLibrary }}
-      </AppButton>
+        @confirm="form.publish"
+      />
     </AppDialogFooter>
   </AppDialogRoot>
 </template>

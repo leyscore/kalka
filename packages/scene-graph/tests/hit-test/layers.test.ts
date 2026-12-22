@@ -13,11 +13,11 @@ import {
 
 /** The name of the layer that a click finds, in the page or in the layer named. */
 const click = (s: Stage, [x, y]: [number, number], inside?: string) =>
-  s.graph.hitTest(x, y, inside && s.id(inside))?.name
+  s.graph.hitTest({ x, y }, inside && s.id(inside))?.name
 
 /** The same for a click with Command, which goes as deep as it can. */
 const deepClick = (s: Stage, [x, y]: [number, number], inside?: string) =>
-  s.graph.hitTestDeep(x, y, inside && s.id(inside))?.name
+  s.graph.hitTestDeep({ x, y }, { scopeId: inside && s.id(inside) })?.name
 
 describe('a click', () => {
   test('finds the layer in front, and nothing where there is none', () => {

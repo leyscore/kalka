@@ -87,7 +87,7 @@ export const exportSVG = defineTool({
   input: v.strictObject(exportInputs),
   async execute(figma, { ids }) {
     const { renderNodesToSVG } = await import('#core/io/formats/svg')
-    const svg = renderNodesToSVG(figma.graph, figma.currentPageId, exportedIds(figma, ids))
+    const svg = renderNodesToSVG(figma.graph, exportedIds(figma, ids))
     return svg ? { svg } : NOTHING_VISIBLE
   }
 })
@@ -102,7 +102,7 @@ export const exportPDF = defineTool({
   input: v.strictObject(exportInputs),
   async execute(figma, { ids }) {
     const { renderNodesToPDF } = await import('#core/io/formats/pdf')
-    const pdf = await renderNodesToPDF(figma.graph, figma.currentPageId, exportedIds(figma, ids))
+    const pdf = await renderNodesToPDF(figma.graph, exportedIds(figma, ids))
     return pdf?.length ? fileOf('application/pdf', pdf) : NOTHING_VISIBLE
   }
 })

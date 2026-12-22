@@ -2,12 +2,20 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
-import { ISSUE_MARKER_MIN_TARGET } from '#core/constants'
+import { ISSUE_MARKER } from '#core/constants'
 import type { SceneGeometry, ViewportTransform } from '#core/geometry'
 
 import { sharedBox } from './boxes'
 
-function boxOnScreen(node: SceneNode, geometry: SceneGeometry, view: ViewportTransform): Rect {
+/** The page whose layers are marked, as it is on screen now. */
+export interface MarkedPage {
+  graph: SceneGraph
+  pageId: string
+  geometry: SceneGeometry
+  view: ViewportTransform
+}
+
+function boxOnScreen(node: SceneNode, { geometry, view }: MarkedPage): Rect {
   const { width, height } = node
   const corners = [
     { x: 0, y: 0 },
@@ -21,7 +29,7 @@ function boxOnScreen(node: SceneNode, geometry: SceneGeometry, view: ViewportTra
 }
 
 /** A layer and what holds it, outermost first, or null when one is hidden or off the page. */
-function shownPath(graph: SceneGraph, pageId: string, node: SceneNode): SceneNode[] | null {
+function shownPath({ graph, pageId }: MarkedPage, node: SceneNode): SceneNode[] | null {
   const path: SceneNode[] = []
   for (let layer: SceneNode | undefined = node; layer?.visible;) {
     path.unshift(layer)
@@ -31,7 +39,7 @@ function shownPath(graph: SceneGraph, pageId: string, node: SceneNode): SceneNod
   return null
 }
 
-const isBigEnough = ({ width, height }: Rect) => Math.max(width, height) >= ISSUE_MARKER_MIN_TARGET
+const isBigEnough = ({ width, height }: Rect) => Math.max(width, height) >= ISSUE_MARKER.minTarget
 
 /**
  * The box on screen a layer's marker goes on: what shows of the layer, or of the nearest layer
@@ -39,20 +47,14 @@ const isBigEnough = ({ width, height }: Rect) => Math.max(width, height) >= ISSU
  * scattering over detail too small to see. Null when nothing of the layer shows, since a marker
  * must not point at empty canvas.
  */
-export function markerTarget(
-  graph: SceneGraph,
-  node: SceneNode,
-  pageId: string,
-  geometry: SceneGeometry,
-  view: ViewportTransform
-): Rect | null {
-  const path = shownPath(graph, pageId, node)
+export function markerTarget(node: SceneNode, page: MarkedPage): Rect | null {
+  const path = shownPath(page, node)
   if (!path) return null
   let clip: Rect | null = null
   let target: Rect | null = null
   let shown: Rect | null = null
   for (const [depth, layer] of path.entries()) {
-    const box = boxOnScreen(layer, geometry, view)
+    const box = boxOnScreen(layer, page)
     shown = clip ? sharedBox(box, clip) : box
     if (shown && (depth === 0 || isBigEnough(shown))) target = shown
     if (!layer.clipsContent) continue

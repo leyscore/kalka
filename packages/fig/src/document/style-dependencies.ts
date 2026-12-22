@@ -4,13 +4,9 @@ import { guidToString } from '@kalka/kiwi/fig/guid'
 import { recordWithOverrides } from '../instance-overrides/types'
 
 /** The fields that name a style, on a layer, on what an instance changes, and on a text's ranges. */
-export const STYLE_REFERENCE_FIELDS = [
-  'styleIdForFill',
-  'styleIdForStrokeFill',
-  'styleIdForText',
-  'styleIdForEffect',
-  'styleIdForGrid'
-] as const
+export const STYLE_REFERENCE_FIELDS = (
+  ['Fill', 'StrokeFill', 'Text', 'Effect', 'Grid'] as const
+).map((use) => `styleIdFor${use}` as const)
 
 /** The styles a layer needs, of those the file has. */
 export function styleDependencies(

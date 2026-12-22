@@ -30,10 +30,10 @@ export function createCanvasContextSelection(
     if (!area) return
     const [sx, sy] = [clientX - area.left, clientY - area.top]
     const { graph, state } = store
-    const { panX, panY, zoom, currentPageId } = state
+    const { panX, panY, zoom, currentPageId: pageId } = state
     const { width, height } = area
-    const view = { panX, panY, zoom, width, height }
-    const guide = hitTestGuides(graph, currentPageId, view, sx, sy)
+    const view = { pageId, panX, panY, zoom, width, height }
+    const guide = hitTestGuides(graph, view, { x: sx, y: sy })
     store.setSelectedGuide(guide && { ownerId: guide.ownerId, guideId: guide.guideId })
     if (guide) return
 

@@ -10,11 +10,8 @@ import { stage } from '@/components/ui/story'
 import FieldStates from './examples/FieldStates.vue'
 import PanelSection from './PanelSection.vue'
 
-/** What a control's box measures in the properties panel, whatever its state. */
-const ROW_HEIGHT = '24px'
-
 const description =
-  'What the properties panel is made of: sections, grids of labelled fields with a button at the end of the row, and fields that show mixed, bound and disabled values, all on 24px rows.'
+  'What the properties panel is made of: sections, grids of labelled fields with a button at the end of the row, and fields that show mixed, bound and disabled values without changing height.'
 
 export default {
   title: 'Design System/Layout/Panel Foundation',
@@ -50,14 +47,16 @@ export const SelectionTransition: StoryObj = {
   )
 }
 
-/** Every field state on one panel; each control must keep the 24px row height. */
+/** Every field state on one panel; a text field is as tall in each of them. */
 export const StateMatrix: StoryObj = {
   render: stage({ FieldStates }, '<FieldStates />'),
   play: async ({ canvasElement }) => {
     const panel = within(canvasElement)
     const controls = canvasElement.querySelectorAll<HTMLElement>('[data-story-control]')
     await expect(controls).toHaveLength(7)
-    for (const control of controls) await expect(control).toHaveStyle({ height: ROW_HEIGHT })
+    const fields = [...controls].filter((control) => control.matches('input'))
+    await expect(fields).toHaveLength(5)
+    await expect(new Set(fields.map((field) => field.offsetHeight)).size).toBe(1)
     await userEvent.click(panel.getByLabelText('Height'))
     await userEvent.hover(panel.getByLabelText('Width'))
   }

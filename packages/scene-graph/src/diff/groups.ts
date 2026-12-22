@@ -1,7 +1,7 @@
 import type { SceneNode } from '../'
 import { CORNER_FIELDS, STROKE_FIELDS } from '../fields/appearance'
-import { SIZE_FIELDS, TRANSFORM_FIELDS } from '../fields/geometry'
-import { AUTO_LAYOUT_FIELDS, SIZE_CONSTRAINT_FIELDS } from '../fields/layout'
+import { SIZE_CONSTRAINT_FIELDS, SIZE_FIELDS, TRANSFORM_FIELDS } from '../fields/geometry'
+import { AUTO_LAYOUT_FIELDS } from '../fields/layout'
 import { TEXT_STYLE_FIELDS } from '../fields/text'
 
 /** The fields behind each family of properties; `order` is a move and `other` is the rest. */

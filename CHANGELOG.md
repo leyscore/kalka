@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- `@kalka/vue` no longer exports `buildLayerTreeModel` and `indexLayerNodes`; `visibleLayerRows(items, open)` lists the rows of the open layers from the tree itself, and `layerSelectionForTarget(target, mode, { rows, selected, anchor })` takes the state of the selection as one object.
+
 ### Added
 
 - A layer of a page written as HTML shows its hover, focus and pressed looks, its changes on a tablet or a phone, and what is drawn before and after its content in a “States and screens” section of the Design panel. Opening one shows the page that way on the canvas, and adding, changing or removing a property edits the page's own CSS. A layer painted anew keeps its hover.
@@ -60,6 +64,7 @@
 
 ### Fixed
 
+- Text that was too pale is easier to read: hidden layers and slots in the light theme, the file counts of Home, deleted layers in the design check, the name of a code block's language, and the message shown while you drag a file over a field.
 - A table with a width of its own keeps the widths of its columns once saved as a .fig and opened again.
 - Dragging an edge of the selected layer resizes it anywhere along the edge, not only in the middle, where a page in auto layout changed its padding instead. The padding is still dragged from further inside.
 - Making a page written as HTML taller no longer makes it narrower when its code counts padding outside its width.
@@ -70,6 +75,9 @@
 - When an agent changes the zoom, brings layers into view or selects layers, the canvas shows it; before, the agent was told it had worked and nothing moved.
 - A web font chosen just after Kalka opens no longer waits for the lists of every font service, and a font still on its way no longer replaces one chosen after it.
 - An agent you added that cannot answer says why under its conversation, such as an account out of credit, with a button to try again. The list shows it as stopped instead of ready, and an OpenAI account with nothing left is no longer reported as a rate limit.
+- Escape closes the value editor of an auto layout padding or gap right after you double-click it on the canvas; it used to stay open until you clicked in its field.
+- Screen readers name the close button of every dialog, tell which line a checkbox belongs to in the assistant's replies, and read the sections of Settings in order.
+- Opening a design with no icons no longer asks the Internet for the list of icon sets.
 - On macOS, a copy of Kalka kept outside the startup disk, such as on an external drive, offers the new version as a download instead of replacing itself: when macOS refused to write the new version there, the old one was already gone.
 - What is placed freely in a frame with a border stays where it is. In some frames it slid away by itself, and went on sliding in a `.fig` opened again.
 - Draw diamond gradients as diamonds on the canvas and in exported HTML, instead of as radial ones.

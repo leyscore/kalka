@@ -23,6 +23,13 @@ const selection = useLayerSelection(editor, { rows: () => visibleRows.value, rev
 const selectedIds = computed(() => editor.state.selectedIds)
 const focused = ref(false)
 
+/** An edit of a layer that is made in the document, and that the owner hears of first. */
+const reported =
+  (event: 'toggleVisibility' | 'toggleLock', edit: (id: string) => void) => (id: string) => {
+    emit(event, id)
+    edit(id)
+  }
+
 const actions: LayerTreeActions = {
   select(id, keys) {
     const mode = typeof keys === 'boolean' ? { additive: keys, range: false } : keys
@@ -51,14 +58,8 @@ provideLayerTree({
   indentPerLevel,
   setupDrag: setupItem,
   setRowRef: selection.setRowRef,
-  toggleVisibility(id) {
-    emit('toggleVisibility', id)
-    editor.toggleNodeVisibility(id)
-  },
-  toggleLock(id) {
-    emit('toggleLock', id)
-    editor.toggleNodeLock(id)
-  },
+  toggleVisibility: reported('toggleVisibility', (id) => editor.toggleNodeVisibility(id)),
+  toggleLock: reported('toggleLock', (id) => editor.toggleNodeLock(id)),
   rename(id, name) {
     emit('rename', id, name)
     editor.renameNode(id, name)

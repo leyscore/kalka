@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { componentPropDefsOf, componentPropRefsOf } from '#fig-tests/helpers/component-props'
+import { propertiesOf } from '#fig-tests/helpers/component-props'
 import {
   buildComponentPropIndex,
   mapToFigmaType,
-  sceneNodeToKiwi,
+  ExportSession,
+  writeLayer,
   type SceneNodeToKiwiOptions
 } from '#fig/node-change/index'
 
@@ -20,7 +21,7 @@ function draw(options: SceneNodeToKiwiOptions = {}) {
   const nextId = { value: 2 }
   const component = (fields: Partial<SceneNode>) => graph.createNode('COMPONENT', pageId, fields)
   const write = (node: SceneNode): NodeChange[] =>
-    sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, nextId, graph, [], options)
+    writeLayer(new ExportSession(graph, [], nextId, options), node, { sessionID: 1, localID: 1 }, 0)
   return { graph, pageId, component, write }
 }
 
@@ -51,7 +52,7 @@ describe('a property made in Kalka', () => {
         variantOptions
       })
     })
-    const definitions = componentPropDefsOf(write(set)[0]) ?? []
+    const definitions = propertiesOf(write(set)[0]).defined
     expect(definitions.map(({ name }) => name)).toEqual(['Style'])
     expect(definitions[0].id).toEqual({
       sessionID: expect.any(Number) as number,
@@ -67,8 +68,8 @@ describe('a property made in Kalka', () => {
       componentPropertyReferences: [{ propertyId: label.id, field: 'TEXT' }]
     })
     const [defined, tied] = write(button)
-    expect(componentPropRefsOf(tied)?.map(({ defID }) => defID)).toEqual([
-      componentPropDefsOf(defined)?.[0].id
+    expect(propertiesOf(tied).followed.map(({ defID }) => defID)).toEqual([
+      propertiesOf(defined).defined[0].id
     ])
   })
 
@@ -78,19 +79,18 @@ describe('a property made in Kalka', () => {
       propertyIdToGuid: new Map()
     })
     const button = component(define(swapFrom('')))
-    const [{ componentPropDefs }] = write(button)
+    const [{ defined }] = write(button).map(propertiesOf)
     const icon = graph.createNode('INSTANCE', button.id, {
       componentPropertyReferences: [{ propertyId: 'prop:swap', field: 'INSTANCE_SWAP' }]
     })
     const [tied] = write(icon)
-    const [definition] = componentPropDefsOf({ componentPropDefs }) ?? []
-    expect(definition.id).toBeDefined()
-    expect(componentPropRefsOf(tied)?.[0].defID).toEqual(definition.id)
+    expect(defined[0].id).toBeDefined()
+    expect(propertiesOf(tied).followed[0].defID).toEqual(defined[0].id)
   })
 })
 
 describe('a property that swaps a component', () => {
-  const writtenSwap = (record: NodeChange) => componentPropDefsOf(record)?.[0]
+  const writtenSwap = (record: NodeChange) => propertiesOf(record).defined.at(0)
 
   test('starts from the record that this component is written as', () => {
     const { component, write } = draw({ nodeIdToGuid: new Map(), propertyIdToGuid: new Map() })

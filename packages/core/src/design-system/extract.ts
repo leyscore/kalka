@@ -3,6 +3,7 @@ import { groupBy, orderBy } from 'es-toolkit/array'
 import type { Color, Effect, SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { colorDistance, colorToHex } from '@kalka/scene-graph/color'
 
+import { PADDINGS } from '#core/constants/box-fields'
 import type { TweakBinding } from '#core/editor/tweaks/plan'
 
 import { componentKind, componentSignature, type ComponentKind } from './components'
@@ -71,13 +72,7 @@ const MAX_COMPONENTS: Record<ComponentKind, number> = { button: 4, input: 3, car
 const MIN_OCCURRENCES: Record<ComponentKind, number> = { button: 1, input: 1, card: 2 }
 /** Radius written for a pill: larger than any layer it rounds. */
 export const FULL_RADIUS = 9999
-const SPACING_FIELDS = [
-  'itemSpacing',
-  'paddingTop',
-  'paddingRight',
-  'paddingBottom',
-  'paddingLeft'
-] as const
+const SPACING_FIELDS = ['itemSpacing', ...PADDINGS] as const
 const RADIUS_TYPES = new Set(['FRAME', 'RECTANGLE', 'COMPONENT'])
 
 interface Found {

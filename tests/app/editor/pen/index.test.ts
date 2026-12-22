@@ -40,7 +40,7 @@ describe('going on with a path', () => {
     const { editor, state, line, pen } = setup({ x: 100, y: 50 })
     pen.penResumeFromEndpoint(line.id, 2)
     expect(state.penState).toMatchObject({
-      resumingNodeId: line.id,
+      resumed: { id: line.id },
       vertices: [
         { x: 100, y: 50 },
         { x: 110, y: 50 },

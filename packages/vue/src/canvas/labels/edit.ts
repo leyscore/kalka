@@ -4,11 +4,13 @@ import type { Editor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
 
 /** The names drawn above layers that a double-click renames in place. */
-export type CanvasLabelKind = 'section-title' | 'frame-title' | 'component-label'
+export type CanvasLabelKind = `${'section' | 'frame'}-title` | 'component-label'
 
 export interface CanvasLabelEdit {
-  nodeId: string
   kind: CanvasLabelKind
+  /** The layer named. */
+  nodeId: string
+  /** What is typed so far. */
   value: string
 }
 

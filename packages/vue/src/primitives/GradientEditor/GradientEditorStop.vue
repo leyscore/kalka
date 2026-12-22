@@ -8,30 +8,25 @@ import { colorToCSS, colorToHexRaw } from '@kalka/scene-graph/color'
 import { presenceAttrs } from '#vue/internal/part-attrs'
 import type {
   GradientEditorStopActions,
+  GradientEditorStopEvents,
   GradientEditorStopProps,
   GradientEditorStopSlotProps,
   GradientEditorStopSlots
 } from '#vue/primitives/GradientEditor/types'
 
 const {
-  stop,
   index,
+  stop,
   active,
-  dragging = false,
-  interactive = true,
-  removable = true,
-  positionStep = 1,
   label,
+  dragging,
+  interactive = true,
+  positionStep = 1,
+  removable = true,
   as = 'div',
-  asChild = false
+  asChild
 } = defineProps<GradientEditorStopProps>()
-const emit = defineEmits<{
-  select: [index: number]
-  updatePosition: [index: number, position: number]
-  updateColor: [index: number, hex: string]
-  updateOpacity: [index: number, opacity: number]
-  remove: [index: number]
-}>()
+const emit = defineEmits<GradientEditorStopEvents>()
 defineSlots<GradientEditorStopSlots>()
 defineOptions({ inheritAttrs: false })
 

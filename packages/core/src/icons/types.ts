@@ -1,20 +1,21 @@
 import type { VectorNetwork, WindingRule } from '@kalka/scene-graph'
 import type { Size } from '@kalka/scene-graph/primitives'
 
-/** How an SVG paints a path, with colors as it writes them and null for `none`. */
-interface PathPaint {
-  fill: string | null
-  stroke: string | null
-  strokeWidth: number
-  strokeCap: string
-  strokeJoin: string
+/** A stroke as an SVG writes it: its paint, its width, and the names of its ends and corners. */
+export interface PathStroke {
+  paint: string
+  width: number
+  linecap: string
+  linejoin: string
   /** The lengths of its dashes and gaps, for a stroke with some. */
   dashes?: number[]
 }
 
-/** A path of an icon, at the icon's size. */
-export interface IconPath extends PathPaint {
+/** A path of an icon at the icon's size, with paints as its SVG writes them, null for none. */
+export interface IconPath {
   vectorNetwork: VectorNetwork
+  fill: string | null
+  stroke: PathStroke | null
 }
 
 export interface IconData {
@@ -90,11 +91,13 @@ interface SVGPlace {
 }
 
 /** A shape as a path, before its transform. */
-export interface IconPathInfo extends PathPaint, SVGPlace {
+export interface IconPathInfo extends SVGPlace {
   d: string
-  fillRule: WindingRule
+  fill: string | null
   fillOpacity: number
-  strokeOpacity: number
+  /** Which side of the path is inside, for its fill and where it clips. */
+  fillRule: WindingRule
+  stroke: (PathStroke & { opacity: number }) | null
 }
 
 export type SVGClipPathInfo = Pick<IconPathInfo, 'd' | 'fillRule' | 'transform'>

@@ -55,7 +55,11 @@ export function useLayerSelection(editor: Editor, { rows, reveal }: LayerSelecti
 
   function select(id: string, mode: LayerSelectionMode) {
     const { additive, range } = mode
-    const next = layerSelectionForTarget(rowIds(), editor.state.selectedIds, rangeStart(), id, mode)
+    const next = layerSelectionForTarget(id, mode, {
+      rows: rowIds(),
+      selected: editor.state.selectedIds,
+      anchor: rangeStart()
+    })
     if (!range) anchorId = id
     selecting = true
     try {

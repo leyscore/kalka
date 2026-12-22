@@ -17,8 +17,7 @@ describe('cubic curves', () => {
   })
 
   test('split in two parts that draw the same line', () => {
-    const { p0, cp1, cp2, p3 } = ARCH
-    const { left, right } = splitCubicAt(p0, cp1, cp2, p3, 0.25)
+    const { left, right } = splitCubicAt(ARCH, 0.25)
     expect(left.p3).toEqual(right.p0)
     for (const t of [0, 0.3, 0.8, 1]) {
       const onLeft = pointOnCubic(left, t)
@@ -31,9 +30,10 @@ describe('cubic curves', () => {
   })
 
   test('turn back where their slope is zero, never at their ends', () => {
-    expect(cubicExtrema(0, 40, 40, 0)).toEqual([0.5])
-    expect(cubicExtrema(0, 0, 100, 100)).toEqual([])
-    const turns = cubicExtrema(0, 50, -50, 0)
+    expect(cubicExtrema(ARCH, 'y')).toEqual([0.5])
+    expect(cubicExtrema(ARCH, 'x')).toEqual([])
+    const wave = { ...ARCH, cp1: { x: 0, y: 50 }, cp2: { x: 100, y: -50 } }
+    const turns = cubicExtrema(wave, 'y')
     expect(turns).toHaveLength(2)
     expect(turns[0] + turns[1]).toBeCloseTo(1, 12)
   })

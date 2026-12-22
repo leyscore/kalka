@@ -1,37 +1,30 @@
 import type { SceneNode } from '../types'
+import { BORDER_WEIGHTS, CORNER_RADII } from './families'
+
+type Fields = readonly (keyof SceneNode)[]
 
 /** What a layer is painted with, and how it blends. */
 export const PAINT_FIELDS = [
-  'fills',
-  'strokes',
-  'effects',
   'opacity',
-  'blendMode'
-] as const satisfies readonly (keyof SceneNode)[]
+  'blendMode',
+  'effects',
+  'fills',
+  'strokes'
+] as const satisfies Fields
 
 /** How strokes are drawn, beside their paints. */
 export const STROKE_FIELDS = [
-  'strokeWeight',
-  'strokeAlign',
-  'strokeCap',
-  'strokeJoin',
-  'strokeMiterLimit',
-  'strokeWidthProfile',
-  'strokeBrush',
+  ...(['Weight', 'Align', 'Cap', 'Join', 'MiterLimit', 'WidthProfile', 'Brush'] as const).map(
+    (part) => `stroke${part}` as const
+  ),
   'dashPattern',
   'independentStrokeWeights',
-  'borderTopWeight',
-  'borderRightWeight',
-  'borderBottomWeight',
-  'borderLeftWeight'
-] as const satisfies readonly (keyof SceneNode)[]
+  ...BORDER_WEIGHTS
+] as const satisfies Fields
 
 export const CORNER_FIELDS = [
   'cornerRadius',
-  'topLeftRadius',
-  'topRightRadius',
-  'bottomRightRadius',
-  'bottomLeftRadius',
   'independentCorners',
+  ...CORNER_RADII,
   'cornerSmoothing'
-] as const satisfies readonly (keyof SceneNode)[]
+] as const satisfies Fields

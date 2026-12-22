@@ -66,7 +66,7 @@ export const shellSidebar = tv({
     item: 'flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-sm text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent',
     itemIcon: 'size-4 shrink-0',
     itemLabel: 'min-w-0 flex-1 truncate transition-opacity',
-    itemCount: 'font-mono text-xs opacity-70 tabular-nums transition-opacity',
+    itemCount: 'font-mono text-xs opacity-90 tabular-nums transition-opacity',
     footer: 'mt-auto flex flex-col gap-0.5',
     account:
       'flex w-full cursor-pointer items-center gap-2.5 rounded-xl border-0 bg-transparent p-2 text-left text-surface transition-colors outline-none hover:bg-panel-field focus-visible:ring-2 focus-visible:ring-accent',

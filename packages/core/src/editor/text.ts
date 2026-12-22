@@ -40,7 +40,8 @@ const TOOLS_KEEPING_TEXT_EDIT = new Set(['SELECT', 'HAND'])
  * its font new ones cannot be made, and typing would spoil the lettering it came with.
  */
 const canType = ({ textPathData, fontFamily, fontWeight, italic }: SceneNode) =>
-  !textPathData || hasGlyphOutlines(fontFamily, weightToStyle(fontWeight, italic))
+  !textPathData ||
+  hasGlyphOutlines({ family: fontFamily, style: weightToStyle(fontWeight, italic) })
 
 /**
  * Typing in a text layer, in an editor of the page's own when one is installed and otherwise in

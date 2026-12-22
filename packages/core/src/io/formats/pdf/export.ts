@@ -14,9 +14,9 @@ interface PrintedPage extends Size {
 }
 
 /** The page that shows the given layers, as large as they are; null when there is none to show. */
-function pageOf(graph: SceneGraph, pageId: string, nodeIds: string[]): PrintedPage | null {
+function pageOf(graph: SceneGraph, nodeIds: string[]): PrintedPage | null {
   const area = drawnArea(graph, nodeIds)
-  const markup = area && renderNodesToSVG(graph, pageId, nodeIds, { xmlDeclaration: false })
+  const markup = area && renderNodesToSVG(graph, nodeIds, { xmlDeclaration: false })
   if (!markup) return null
   const parsed = new DOMParser().parseFromString(markup, 'image/svg+xml')
   if (parsed.querySelector('parsererror')) return null
@@ -45,14 +45,8 @@ async function print(
 }
 
 /** A PDF of one page that shows the given layers. */
-export async function renderNodesToPDF(
-  graph: SceneGraph,
-  pageId: string,
-  nodeIds: string[],
-  options: PDFExportOptions = {}
-): Promise<Uint8Array | null> {
-  return print([pageOf(graph, pageId, nodeIds)], options)
-}
+export const renderNodesToPDF = (graph: SceneGraph, nodeIds: string[], title?: string) =>
+  print([pageOf(graph, nodeIds)], { title })
 
 /** Top-level layers Figma's Export frames to PDF prints, one to a page. */
 const PRINTED_FRAME_TYPES: ReadonlySet<SceneNode['type']> = new Set([
@@ -81,7 +75,7 @@ export function documentFrames(graph: SceneGraph): DocumentFrame[] {
 }
 
 function* framePages(graph: SceneGraph, frames: readonly DocumentFrame[]) {
-  for (const { pageId, nodeId } of frames) yield pageOf(graph, pageId, [nodeId])
+  for (const { nodeId } of frames) yield pageOf(graph, [nodeId])
 }
 
 /**

@@ -5,20 +5,18 @@ import type { Rect, Size } from '@kalka/scene-graph/primitives'
 import { renderSVGNode, svg } from '#core/io/formats/svg/node'
 import { round } from '#core/io/formats/svg/paths'
 import {
+  fittedViewport,
   nestedViewport,
-  resolveSVGViewportMapping,
   svgMatrix,
   viewBoxOf,
-  type SVGViewportMapping
+  type SVGViewport
 } from '#core/vector/vectorize/svg/transform'
 
 /** A place in an SVG whose own coordinates are its parent's. */
-const UNPLACED: SVGViewportMapping = {
-  space: { x: 0, y: 0, width: 1, height: 1 },
-  scaleX: 1,
-  scaleY: 1,
-  offsetX: 0,
-  offsetY: 0
+const UNPLACED: SVGViewport = {
+  shown: { x: 0, y: 0, width: 1, height: 1 },
+  scale: { x: 1, y: 1 },
+  margin: { x: 0, y: 0 }
 }
 
 /** The attributes that say what a shape other than a `<path>` is. */
@@ -82,9 +80,9 @@ export class DrawingCode {
     const { width, height } = size
     this.space = viewBoxOf((name) => this.attribute(svg, name)) ?? { x: 0, y: 0, width, height }
     const ratio = this.attribute(svg, 'preserveAspectRatio')
-    const mapping = resolveSVGViewportMapping(ratio, this.space, size)
+    const mapping = fittedViewport(ratio, this.space, size)
     this.viewport = svgMatrix(null, mapping)
-    this.scale = Math.min(mapping.scaleX, mapping.scaleY)
+    this.scale = Math.min(mapping.scale.x, mapping.scale.y)
   }
 
   /** Adds what the SVG draws out of others of the page, such as the icons of a sprite. */

@@ -98,13 +98,13 @@ function answers(graph: SceneGraph, random: Random, pageId: string, x: number, y
   return (index: boolean) => {
     graph.layerIndex.minLayers = index ? 0 : Number.POSITIVE_INFINITY
     return [
-      graph.hitTest(x, y, pageId),
-      graph.hitTestDeep(x, y, pageId),
-      graph.hitTestDeep(x, y, pageId, 3, { skipLocked: true }),
-      graph.hitTestSelectable(x, y, pageId, new Set(), 2),
-      graph.hitTestSelectable(x, y, pageId, selected, 0),
-      graph.hitTestOpenContainer(x, y, pageId),
-      graph.hitTestDropTarget(x, y, new Set(), pageId)
+      graph.hitTest({ x, y }, pageId),
+      graph.hitTestDeep({ x, y }, { scopeId: pageId }),
+      graph.hitTestDeep({ x, y }, { scopeId: pageId, pad: 3, skipLocked: true }),
+      graph.hitTestSelectable({ x, y }, new Set(), { scopeId: pageId, pad: 2 }),
+      graph.hitTestSelectable({ x, y }, selected, { scopeId: pageId }),
+      graph.hitTestOpenContainer({ x, y }, pageId),
+      graph.hitTestDropTarget({ x, y }, { scopeId: pageId })
     ].map((hit) => hit?.id ?? null)
   }
 }
@@ -203,26 +203,26 @@ describe('layer index', () => {
     ]
     const frame = graph.createNode('FRAME', page.id, { x: 0, y: 0, width: 100, height: 100, fills })
     const child = graph.createNode('RECTANGLE', frame.id, { x: 0, y: 0, width: 10, height: 10 })
-    expect(graph.hitTestDeep(95, 95, page.id)?.id).toBe(frame.id)
+    expect(graph.hitTestDeep({ x: 95, y: 95 }, { scopeId: page.id })?.id).toBe(frame.id)
 
     // Not rotated: the frame's box grows, the child stays at its corner.
     graph.updateNode(frame.id, { width: 400, height: 400 })
-    expect(graph.hitTestDeep(350, 350, page.id)?.id).toBe(frame.id)
-    expect(graph.hitTestDeep(5, 5, page.id)?.id).toBe(child.id)
+    expect(graph.hitTestDeep({ x: 350, y: 350 }, { scopeId: page.id })?.id).toBe(frame.id)
+    expect(graph.hitTestDeep({ x: 5, y: 5 }, { scopeId: page.id })?.id).toBe(child.id)
 
     // Rotated half a turn around its center: a new size moves the center, and the child with it.
     graph.updateNode(frame.id, { rotation: 180 })
-    expect(graph.hitTestDeep(395, 395, page.id)?.id).toBe(child.id)
+    expect(graph.hitTestDeep({ x: 395, y: 395 }, { scopeId: page.id })?.id).toBe(child.id)
     graph.updateNode(frame.id, { width: 200, height: 200 })
-    expect(graph.hitTestDeep(195, 195, page.id)?.id).toBe(child.id)
+    expect(graph.hitTestDeep({ x: 195, y: 195 }, { scopeId: page.id })?.id).toBe(child.id)
     graph.updateNodePreview(frame.id, { width: 300, height: 300 })
-    expect(graph.hitTestDeep(295, 295, page.id)?.id).toBe(child.id)
+    expect(graph.hitTestDeep({ x: 295, y: 295 }, { scopeId: page.id })?.id).toBe(child.id)
 
     // Flipped: the same around the flip's center.
     graph.updateNode(frame.id, { rotation: 0, flipX: true })
-    graph.hitTestDeep(0, 0, page.id)
+    graph.hitTestDeep({ x: 0, y: 0 }, { scopeId: page.id })
     graph.updateNode(frame.id, { width: 500 })
-    expect(graph.hitTestDeep(495, 5, page.id)?.id).toBe(child.id)
+    expect(graph.hitTestDeep({ x: 495, y: 5 }, { scopeId: page.id })?.id).toBe(child.id)
   })
 
   test('starts over after nodes are written without events', () => {
@@ -236,22 +236,22 @@ describe('layer index', () => {
       graph.createNode('RECTANGLE', page.id, { x, y: 0, width: 10, height: 10, fills: fill })
     const first = shape(0)
     const second = shape(100)
-    expect(graph.hitTest(5, 5, page.id)?.id).toBe(first.id)
+    expect(graph.hitTest({ x: 5, y: 5 }, page.id)?.id).toBe(first.id)
 
     graph.setNodeRaw({ ...first, x: 300 })
     graph.clearAbsPosCache()
-    expect(graph.hitTest(305, 5, page.id)?.id).toBe(first.id)
+    expect(graph.hitTest({ x: 305, y: 5 }, page.id)?.id).toBe(first.id)
 
     const lowered = [...graph.nodeEntries()].map(([id, node]): [string, SceneNode] => [
       id,
       node.type === 'RECTANGLE' ? { ...node, y: 50 } : node
     ])
     graph.replaceNodes(new Map(lowered))
-    expect(graph.hitTest(105, 55, page.id)?.id).toBe(second.id)
+    expect(graph.hitTest({ x: 105, y: 55 }, page.id)?.id).toBe(second.id)
 
     graph.updateNode(page.id, { childIds: [second.id] })
     graph.deleteNodeRaw(first.id)
-    expect(graph.hitTest(105, 55, page.id)?.id).toBe(second.id)
+    expect(graph.hitTest({ x: 105, y: 55 }, page.id)?.id).toBe(second.id)
   })
 
   test('narrows a lookup to the layers around the point and their ancestors', () => {
@@ -280,7 +280,7 @@ describe('layer index', () => {
 
     // A container that moves is looked into whole until a lookup finds it still.
     graph.updateNode(frame.id, { x: 500 })
-    expect(graph.hitTestDeep(515, 15, page.id)?.id).toBe(inside.id)
+    expect(graph.hitTestDeep({ x: 515, y: 15 }, { scopeId: page.id })?.id).toBe(inside.id)
     graph.updateNode(frame.id, { x: 600 })
     expect(looksAt(615, 15, inside.id)).toBe(true)
     graph.updateNode(frame.id, { x: 500 })

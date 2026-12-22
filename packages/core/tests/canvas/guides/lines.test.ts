@@ -42,7 +42,7 @@ describe('a guide on screen', () => {
   test('is found within a few pixels, the nearest first', () => {
     const { graph, pageId, frame } = page()
     const at = (x: number, y: number) => {
-      const hit = hitTestGuides(graph, pageId, view, x, y)
+      const hit = hitTestGuides(graph, { ...view, pageId }, { x, y })
       return hit && [hit.guideId, hit.ownerId, hit.position, hit.distance]
     }
     expect(at(73, 300)).toEqual(['left', pageId, 30, 3])
@@ -67,7 +67,7 @@ describe('the distance shown while a guide is placed', () => {
     const box = graph.createNode('RECTANGLE', frame.id, { x: 50, y: 20, width: 40, height: 60 })
     const far = graph.createNode('FRAME', frame.id, { x: 150, y: 20, width: 40, height: 60 })
     const place = (axis: 'x' | 'y', position: number, frameId = frame.id) => {
-      const shown = computeGuideRedline(graph, pageId, frameId, axis, position)
+      const shown = computeGuideRedline(graph, pageId, { ownerId: frameId, axis, position })
       return shown && { on: shown.targetId, ...shown.segment }
     }
     return { graph, frame, box, far, place }

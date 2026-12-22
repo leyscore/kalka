@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { nodeChangeToProps, sceneNodeToKiwi } from '#fig/node-change/index'
+import { nodeChangeToProps, ExportSession, writeLayer } from '#fig/node-change/index'
 
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { SceneGraph } from '@kalka/scene-graph'
@@ -74,7 +74,12 @@ test('export writes them back as Figma saves them', () => {
       { type: 'UNORDERED', level: 0 }
     ]
   })
-  const [change] = sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])
+  const [change] = writeLayer(
+    new ExportSession(graph, [], { value: 2 }),
+    node,
+    { sessionID: 1, localID: 1 },
+    0
+  )
   expect(change?.lineHeight).toEqual({ value: 1.5, units: 'RAW' })
   expect(change?.letterSpacing).toEqual({ value: -2, units: 'PERCENT' })
   expect(change?.paragraphSpacing).toBe(12)

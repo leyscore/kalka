@@ -47,8 +47,8 @@ describe('moving a library from one revision to the next', () => {
       materializeLibraryAsset(consumer.graph, latest, 'button')
       const moves = planOutdatedLibraryInstances(consumer.graph, latest)
       const fallback = to !== 'Large'
-      expect(moves).toMatchObject([{ instanceId, previousComponentId: large.id, fallback }])
-      expect(consumer.graph.getNode(moves[0].componentId)).toMatchObject({
+      expect(moves).toMatchObject([{ instanceId, from: large.id, fallback }])
+      expect(consumer.graph.getNode(moves[0].to)).toMatchObject({
         componentPropertyValues: { Size: to }
       })
     })
@@ -79,19 +79,17 @@ describe('moving outdated instances', () => {
 
   test('only the instances asked for move, and they can move back', async () => {
     const { graph, latest, shown, card, componentOf, ...ids } = await setup()
-    const moves = planOutdatedLibraryInstances(
-      graph,
-      latest,
-      new Set(['button']),
-      new Set([ids.here])
-    )
+    const moves = planOutdatedLibraryInstances(graph, latest, {
+      assetKeys: new Set(['button']),
+      instanceIds: new Set([ids.here])
+    })
     expect(moves.map((move) => move.instanceId)).toEqual([ids.here])
-    const [{ instanceId, componentId, previousComponentId }] = moves
-    graph.swapInstanceComponent(instanceId, componentId)
+    const [{ instanceId, to, from }] = moves
+    graph.swapInstanceComponent(instanceId, to)
     expect(componentOf(ids.here)).not.toBe(shown)
     expect([ids.alsoHere, ids.onNextPage].map(componentOf)).toEqual([shown, shown])
     expect(componentOf(ids.cardHere)).toBe(card)
-    graph.swapInstanceComponent(instanceId, previousComponentId)
+    graph.swapInstanceComponent(instanceId, from)
     expect(componentOf(ids.here)).toBe(shown)
   })
 
@@ -101,7 +99,7 @@ describe('moving outdated instances', () => {
     const [move] = planned()
     // The document has no new version of the card yet, so its instance is not planned.
     expect(planned().map((item) => item.instanceId)).toEqual([here, alsoHere, onNextPage])
-    graph.swapInstanceComponent(move.instanceId, move.componentId)
+    graph.swapInstanceComponent(move.instanceId, move.to)
     expect(planned().map((item) => item.instanceId)).toEqual([alsoHere, onNextPage])
   })
 })

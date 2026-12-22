@@ -192,6 +192,19 @@ function placed({ transform, clipPaths, elements }: Surroundings) {
   return { transform, elements, clipPaths: clipPaths.length > 0 ? clipPaths : undefined }
 }
 
+function strokeIn(style: Surroundings['style']): IconPathInfo['stroke'] {
+  const paint = paintIn(style.stroke)
+  if (paint === null) return null
+  return {
+    paint,
+    opacity: opacityIn(style['stroke-opacity']),
+    width: numberIn(style['stroke-width'], 1),
+    linecap: style['stroke-linecap'],
+    linejoin: style['stroke-linejoin'],
+    dashes: dashesIn(style['stroke-dasharray'])
+  }
+}
+
 function pathOf(d: string, around: Surroundings): IconPathInfo {
   const { style } = around
   return {
@@ -200,12 +213,7 @@ function pathOf(d: string, around: Surroundings): IconPathInfo {
     fill: paintIn(style.fill),
     fillOpacity: opacityIn(style['fill-opacity']),
     fillRule: style['fill-rule'] === 'evenodd' ? 'EVENODD' : 'NONZERO',
-    stroke: paintIn(style.stroke),
-    strokeOpacity: opacityIn(style['stroke-opacity']),
-    strokeWidth: numberIn(style['stroke-width'], 1),
-    strokeCap: style['stroke-linecap'],
-    strokeJoin: style['stroke-linejoin'],
-    dashes: dashesIn(style['stroke-dasharray'])
+    stroke: strokeIn(style)
   }
 }
 

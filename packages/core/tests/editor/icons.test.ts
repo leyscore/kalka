@@ -38,7 +38,16 @@ const icons: IconProvider = {
       names.flatMap((name) => {
         const [parsed, body] = [parseIconName(name), SHAPES[name]]
         if (!parsed || !body) return []
-        return [[name, buildIconData({ body }, parsed.prefix, parsed.iconName, 24, 24, size)]]
+        return [
+          [
+            name,
+            buildIconData(
+              { body, width: 24, height: 24 },
+              { prefix: parsed.prefix, name: parsed.iconName },
+              size
+            )
+          ]
+        ]
       })
     )
 }

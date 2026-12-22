@@ -4,8 +4,7 @@ import { computed } from 'vue'
 import type { Stroke } from '@kalka/scene-graph'
 import { useI18n, useStrokeControls } from '@kalka/vue'
 
-import NumberField from '@/components/inputs/NumberField.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
+import LabelledNumber from '@/components/inputs/LabelledNumber.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 /** Turns a stroke's dashes on, with how long they are and how far apart. */
@@ -35,24 +34,20 @@ const lengths = computed(() => {
       />
     </div>
     <div v-if="dashed" class="grid grid-cols-2 gap-2">
-      <PanelFieldGroup :label="panels.strokeDashLength">
-        <NumberField
-          data-property="stroke-dash-length"
-          :aria-label="panels.strokeDashLength"
-          :model-value="lengths.dash"
-          :min="1"
-          @update:model-value="emit('patch', setDash(stroke, $event))"
-        />
-      </PanelFieldGroup>
-      <PanelFieldGroup :label="panels.strokeDashGap">
-        <NumberField
-          data-property="stroke-dash-gap"
-          :aria-label="panels.strokeDashGap"
-          :model-value="lengths.gap"
-          :min="1"
-          @update:model-value="emit('patch', setGap(stroke, $event))"
-        />
-      </PanelFieldGroup>
+      <LabelledNumber
+        property="stroke-dash-length"
+        :label="panels.strokeDashLength"
+        :model-value="lengths.dash"
+        :min="1"
+        @update:model-value="emit('patch', setDash(stroke, $event))"
+      />
+      <LabelledNumber
+        property="stroke-dash-gap"
+        :label="panels.strokeDashGap"
+        :model-value="lengths.gap"
+        :min="1"
+        @update:model-value="emit('patch', setGap(stroke, $event))"
+      />
     </div>
   </div>
 </template>

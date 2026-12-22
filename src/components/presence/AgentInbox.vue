@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { compact, sumBy } from 'es-toolkit'
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, ref } from 'vue'
 
 import { colorToCSS } from '@kalka/scene-graph/color'
@@ -12,6 +11,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { focusNodesOnTheirPage } from '@/app/editor/selection/focus'
 import { clearFinishedWork, finishedWork, type FinishedWork } from '@/app/presence/finished'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import { agentInboxTheme } from '@/theme/presence/inbox'
 
@@ -75,8 +75,15 @@ function reviewedAll(): void {
 </script>
 
 <template>
-  <PopoverRoot v-if="toAnswer > 0 || toReview > 0" v-model:open="open">
-    <PopoverTrigger as-child>
+  <AppPopover
+    v-if="toAnswer > 0 || toReview > 0"
+    v-model:open="open"
+    align="end"
+    :offset="6"
+    :surface="popover.content"
+    data-test-id="agent-inbox-list"
+  >
+    <template #trigger>
       <button
         type="button"
         :class="ui.trigger()"
@@ -93,71 +100,62 @@ function reviewedAll(): void {
         <span v-if="toAnswer > 0 && toReview > 0" :class="ui.divider()" aria-hidden="true" />
         <span v-if="toReview > 0">{{ ai.inboxToReviewCount({ count: toReview }) }}</span>
       </button>
-    </PopoverTrigger>
-    <PopoverPortal>
-      <PopoverContent
-        :class="popover.content"
-        :side-offset="6"
-        align="end"
-        data-test-id="agent-inbox-list"
-      >
-        <section v-if="questions.length > 0" data-slot="agent-inbox-answer">
-          <div :class="ui.sectionHeader()">
-            <span :class="ui.sectionTitle()">{{ ai.inboxToAnswer }}</span>
-          </div>
-          <ul :class="ui.list()">
-            <li v-for="(entry, index) in questions" :key="index">
-              <button type="button" :class="ui.item()" @click="answer">
-                <span :class="ui.dot({ class: 'bg-accent' })" aria-hidden="true" />
-                <span :class="ui.itemBody()">
-                  <span :class="ui.itemTitle()">{{ asker(entry) }}</span>
-                  <span :class="ui.itemDetail()">{{ entry.questions[0]?.question }}</span>
-                </span>
-                <span v-if="entry.questions.length > 1" :class="ui.time()">
-                  {{ ai.questionStepShort({ current: 1, total: entry.questions.length }) }}
-                </span>
-              </button>
-            </li>
-          </ul>
-        </section>
-        <section v-if="finished.length > 0" data-slot="agent-inbox-review">
-          <div :class="ui.sectionHeader()">
-            <span :class="ui.sectionTitle()">{{ ai.inboxToReview }}</span>
-            <AppButton
-              size="sm"
-              variant="ghost"
-              color="neutral"
-              data-test-id="agent-inbox-reviewed"
-              @click="reviewedAll"
-            >
-              {{ ai.inboxMarkAllReviewed }}
-            </AppButton>
-          </div>
-          <ul :class="ui.list()">
-            <li v-for="entry in finished" :key="entry.id">
-              <button
-                type="button"
-                :class="ui.item()"
-                data-slot="agent-inbox-finished"
-                @click="review(entry)"
-              >
-                <span
-                  :class="ui.dot()"
-                  :style="{ background: colorToCSS(entry.color) }"
-                  aria-hidden="true"
-                />
-                <span :class="ui.itemBody()">
-                  <span :class="ui.itemTitle()">
-                    {{ ai.inboxFinished({ agent: entry.agentName }) }}
-                  </span>
-                  <span :class="ui.itemDetail()">{{ screens(entry) }}</span>
-                </span>
-                <time :class="ui.time()">{{ time(entry) }}</time>
-              </button>
-            </li>
-          </ul>
-        </section>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+    </template>
+    <section v-if="questions.length > 0" data-slot="agent-inbox-answer">
+      <div :class="ui.sectionHeader()">
+        <span :class="ui.sectionTitle()">{{ ai.inboxToAnswer }}</span>
+      </div>
+      <ul :class="ui.list()">
+        <li v-for="(entry, index) in questions" :key="index">
+          <button type="button" :class="ui.item()" @click="answer">
+            <span :class="ui.dot({ class: 'bg-accent' })" aria-hidden="true" />
+            <span :class="ui.itemBody()">
+              <span :class="ui.itemTitle()">{{ asker(entry) }}</span>
+              <span :class="ui.itemDetail()">{{ entry.questions[0]?.question }}</span>
+            </span>
+            <span v-if="entry.questions.length > 1" :class="ui.time()">
+              {{ ai.questionStepShort({ current: 1, total: entry.questions.length }) }}
+            </span>
+          </button>
+        </li>
+      </ul>
+    </section>
+    <section v-if="finished.length > 0" data-slot="agent-inbox-review">
+      <div :class="ui.sectionHeader()">
+        <span :class="ui.sectionTitle()">{{ ai.inboxToReview }}</span>
+        <AppButton
+          size="sm"
+          variant="ghost"
+          color="neutral"
+          data-test-id="agent-inbox-reviewed"
+          @click="reviewedAll"
+        >
+          {{ ai.inboxMarkAllReviewed }}
+        </AppButton>
+      </div>
+      <ul :class="ui.list()">
+        <li v-for="entry in finished" :key="entry.id">
+          <button
+            type="button"
+            :class="ui.item()"
+            data-slot="agent-inbox-finished"
+            @click="review(entry)"
+          >
+            <span
+              :class="ui.dot()"
+              :style="{ background: colorToCSS(entry.color) }"
+              aria-hidden="true"
+            />
+            <span :class="ui.itemBody()">
+              <span :class="ui.itemTitle()">
+                {{ ai.inboxFinished({ agent: entry.agentName }) }}
+              </span>
+              <span :class="ui.itemDetail()">{{ screens(entry) }}</span>
+            </span>
+            <time :class="ui.time()">{{ time(entry) }}</time>
+          </button>
+        </li>
+      </ul>
+    </section>
+  </AppPopover>
 </template>

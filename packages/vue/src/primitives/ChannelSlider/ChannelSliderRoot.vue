@@ -4,6 +4,7 @@ import { computed, mergeProps } from 'vue'
 
 import { provideChannelSlider } from '#vue/primitives/ChannelSlider/context'
 import type {
+  ChannelSliderRootEmits,
   ChannelSliderRootProps,
   ChannelSliderRootSlotProps
 } from '#vue/primitives/ChannelSlider/types'
@@ -17,20 +18,17 @@ import type {
 const {
   modelValue,
   label,
-  as = 'span',
-  asChild = false,
   min = 0,
   max = 100,
   step = 1,
   orientation = 'horizontal',
-  disabled = false,
-  inverted = false,
-  formatValueText = String
+  inverted,
+  disabled,
+  formatValueText = String,
+  as = 'span',
+  asChild
 } = defineProps<ChannelSliderRootProps>()
-const emit = defineEmits<{
-  'update:modelValue': [value: number]
-  valueCommit: [value: number]
-}>()
+const emit = defineEmits<ChannelSliderRootEmits>()
 defineSlots<{ default?: (slider: ChannelSliderRootSlotProps) => unknown }>()
 defineOptions({ inheritAttrs: false })
 

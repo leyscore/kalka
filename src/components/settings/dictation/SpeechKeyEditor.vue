@@ -34,9 +34,7 @@ async function save(): Promise<void> {
 
 <template>
   <SettingsForm :busy="busy" @save="save" @cancel="emit('done')">
-    <SettingsSection>
-      <template #title>{{ name }}</template>
-      <template #description>{{ t.serviceHint({ service: name }) }}</template>
+    <SettingsSection :heading="name" :description="t.serviceHint({ service: name })">
       <SettingsKeyField
         v-model="key"
         :label="credentials.apiKey"

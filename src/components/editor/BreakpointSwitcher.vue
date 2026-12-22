@@ -1,11 +1,5 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
+import { DropdownMenuItem } from 'reka-ui'
 import { computed, useTemplateRef } from 'vue'
 import IconDesktop from '~icons/hugeicons/monitor'
 import IconPhone from '~icons/hugeicons/smartphone'
@@ -20,7 +14,7 @@ import {
   type BreakpointPreset
 } from '@/app/editor/breakpoints/actions'
 import { useResponsiveScreens } from '@/components/editor/responsive-screens'
-import { useMenuUI } from '@/components/ui/menu/menu'
+import ButtonMenu from '@/components/ui/menu/ButtonMenu.vue'
 import { useGlide } from '@/components/ui/motion/useGlide'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { canvasBreakpoints } from '@/theme/canvas-breakpoints'
@@ -77,7 +71,6 @@ useGlide(root, {
   pillClass: glidePills.segment
 })
 const styles = canvasBreakpoints()
-const menuStyles = useMenuUI()
 </script>
 
 <template>
@@ -109,30 +102,31 @@ const menuStyles = useMenuUI()
     </Tip>
     <template v-if="presets.length > 0">
       <div aria-hidden="true" :class="styles.divider()" />
-      <DropdownMenuRoot>
-        <DropdownMenuTrigger
-          data-test-id="canvas-breakpoints-add"
-          :aria-label="panels.breakpoints"
-          :class="styles.item()"
-        >
-          <icon-hugeicons-plus :class="styles.icon()" />
-        </DropdownMenuTrigger>
-        <DropdownMenuPortal>
-          <DropdownMenuContent align="center" :side-offset="6" :class="menuStyles.content">
-            <DropdownMenuItem
-              v-for="preset in presets"
-              :key="preset.key"
-              :data-preset="preset.key"
-              :class="menuStyles.item"
-              @select="add(preset)"
-            >
-              <component :is="preset.icon" class="size-3.5" />
-              <span class="flex-1">{{ preset.name }}</span>
-              <span class="text-muted tabular-nums">{{ preset.width }}px</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenuRoot>
+      <ButtonMenu align="center" :offset="6">
+        <template #trigger>
+          <button
+            type="button"
+            data-test-id="canvas-breakpoints-add"
+            :aria-label="panels.breakpoints"
+            :class="styles.item()"
+          >
+            <icon-hugeicons-plus :class="styles.icon()" />
+          </button>
+        </template>
+        <template #default="{ classes }">
+          <DropdownMenuItem
+            v-for="preset in presets"
+            :key="preset.key"
+            :data-preset="preset.key"
+            :class="classes.item"
+            @select="add(preset)"
+          >
+            <component :is="preset.icon" class="size-3.5" />
+            <span class="flex-1">{{ preset.name }}</span>
+            <span class="text-muted tabular-nums">{{ preset.width }}px</span>
+          </DropdownMenuItem>
+        </template>
+      </ButtonMenu>
     </template>
   </div>
 </template>

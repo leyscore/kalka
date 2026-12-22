@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { deflateSync } from 'fflate'
 
-import { compressFigDataSync, parseFigBuffer } from '@kalka/fig'
+import { writeFigArchive, parseFigBuffer } from '@kalka/fig'
 import { getCompiledSchema, getSchemaBytes } from '@kalka/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@kalka/kiwi/fig/guid'
 import { SceneGraph } from '@kalka/scene-graph'
@@ -61,13 +61,12 @@ async function figWithLookup() {
   // Figma saves the size a binding gave; drawing keeps it while the expression has no value.
   for (const node of decoded.nodeChanges)
     if (node.type === 'RECTANGLE') node.size = { x: 91, y: 70 }
-  const bytes = compressFigDataSync(
-    deflateSync(getSchemaBytes()),
-    getCompiledSchema().encodeMessage(decoded),
-    new Uint8Array(),
-    '{}',
-    []
-  )
+  const bytes = writeFigArchive({
+    schemaDeflated: deflateSync(getSchemaBytes()),
+    kiwiData: getCompiledSchema().encodeMessage(decoded),
+    thumbnailPNG: new Uint8Array(),
+    metaJSON: '{}'
+  })
   return {
     bytes,
     data: entry.variableData,

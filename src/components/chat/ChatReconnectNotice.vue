@@ -54,11 +54,7 @@ const alert = computed(() => {
   <div data-test-id="chat-reconnect-notice" :class="classes.reconnect">
     <AppAlert v-bind="alert">
       <template v-if="signIn?.command" #details>
-        <AppCopyField
-          :value="signIn.command"
-          :copied-label="common.copied"
-          :copy-label="common.copy"
-        />
+        <AppCopyField :value="signIn.command" />
       </template>
       <template #actions>
         <AppButton

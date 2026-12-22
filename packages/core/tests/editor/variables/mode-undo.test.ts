@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { getNodeOrThrow } from '#core-tests/helpers/assert'
+import { solid } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
 
@@ -15,15 +16,7 @@ describe('undoing the removal of a mode', () => {
       a: 1
     })
     const card = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL'
-        }
-      ]
+      fills: [solid(0, 0, 0)]
     })
     editor.bindVariable(card.id, 'fills/0/color', surface.id)
     const dark = editor.addMode(collection.id, 'Dark')

@@ -36,10 +36,10 @@ function runFont(
   const end = offsets.reduce((most, offset) => Math.max(most, offset))
   const own = node.styleRuns.find((run) => start >= run.start && start < run.start + run.length)
   const { fontFamily, fontWeight, italic } = own?.style ?? node
-  const font = glyphOutlineSourceSync(
-    fontFamilyKey(fontFamily ?? node.fontFamily, interVersion),
-    weightToStyle(fontWeight ?? node.fontWeight, italic ?? node.italic)
-  )
+  const font = glyphOutlineSourceSync({
+    family: fontFamilyKey(fontFamily ?? node.fontFamily, interVersion),
+    style: weightToStyle(fontWeight ?? node.fontWeight, italic ?? node.italic)
+  })
   return font?.covers(text.slice(start, end).replace(/\s/g, '')) ? font : null
 }
 

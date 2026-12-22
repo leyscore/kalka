@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { stacked, paddedBy } from '#core-tests/helpers/sketch'
 import { at, component, doAndUndo, stage, words, type Drawing } from '#core-tests/helpers/stage'
 
 import type { SceneNode } from '@kalka/scene-graph'
@@ -317,14 +318,9 @@ describe('adding a variant', () => {
       { State: ['Info', 'Warning'] },
       [['Info'], ['Warning']],
       {
-        layoutMode: 'HORIZONTAL',
-        primaryAxisSizing: 'HUG',
-        counterAxisSizing: 'HUG',
+        ...stacked('HORIZONTAL'),
         itemSpacing: 16,
-        paddingTop: 16,
-        paddingRight: 16,
-        paddingBottom: 16,
-        paddingLeft: 16
+        ...paddedBy(16)
       },
       at(0, 0, 71, 25)
     )

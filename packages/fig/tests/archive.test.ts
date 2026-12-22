@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { documentOf } from '#fig-tests/helpers/records'
 import {
-  FIG_PACKAGE_STATUS,
   figArchiveMetaJSON,
   parseFigBuffer,
   readFigArchiveMeta,
@@ -13,12 +12,7 @@ import {
 } from '#fig/index'
 import { deflateSync } from 'fflate'
 
-import {
-  createNodeChangesMessage,
-  encodeMessage,
-  getSchemaBytes,
-  initCodec
-} from '@kalka/kiwi/fig/codec'
+import { nodeChangesMessage, encodeMessage, getSchemaBytes, initCodec } from '@kalka/kiwi/fig/codec'
 
 const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3)
 const PICTURE = Uint8Array.of(9, 8, 7)
@@ -27,14 +21,10 @@ const FOREIGN_META = '{"version":1,"app":"Kalka"}'
 
 beforeAll(() => initCodec())
 
-test('the package says what it can do', () => {
-  expect(FIG_PACKAGE_STATUS).toBe('document-reader')
-})
-
 /** The two parts of the message of an empty document. */
 const emptyDocument = () => ({
   schemaDeflated: deflateSync(getSchemaBytes()),
-  data: encodeMessage(createNodeChangesMessage(0, 0, documentOf([])))
+  data: encodeMessage(nodeChangesMessage(documentOf([])))
 })
 
 function archiveWith(metaJSON: string) {

@@ -6,12 +6,12 @@ import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 type SVGPath = ReturnType<typeof svgpath>
 
 /** How an SVG's own coordinates land in the box it is drawn in. */
-export interface SVGViewportMapping {
-  space: Rect
-  scaleX: number
-  scaleY: number
-  offsetX: number
-  offsetY: number
+export interface SVGViewport {
+  /** The part of the drawing's own coordinates that is shown. */
+  shown: Rect
+  scale: Vector
+  /** The room left before it in the box. */
+  margin: Vector
 }
 
 /** How much of the room left over goes before the drawing, from half an alignment: `xMid`, `YMax`. */
@@ -20,37 +20,40 @@ function shareBefore(alignment: string): number {
   return alignment.endsWith('Max') ? 1 : 0
 }
 
-/**
- * Fits `space` in `bounds` as a `preserveAspectRatio` attribute asks, or stretches it over them
- * for `none`.
- */
-export function resolveSVGViewportMapping(
-  preserveAspectRatio: string | null | undefined,
-  space: Rect,
-  bounds: Size
-): SVGViewportMapping {
-  const scaleX = bounds.width / space.width
-  const scaleY = bounds.height / space.height
-  const stretched = { space, scaleX, scaleY, offsetX: 0, offsetY: 0 }
-  const words = (preserveAspectRatio ?? '').trim().split(/\s+/)
+/** What is shown of an SVG, drawn over the whole box whatever that does to its proportions. */
+export function stretchedViewport(shown: Rect, box: Size): SVGViewport {
+  const scale = { x: box.width / shown.width, y: box.height / shown.height }
+  return { shown, scale, margin: { x: 0, y: 0 } }
+}
+
+/** What is shown of an SVG, fitted in the box as a `preserveAspectRatio` attribute asks. */
+export function fittedViewport(
+  ratio: string | null | undefined,
+  shown: Rect,
+  box: Size
+): SVGViewport {
+  const stretched = stretchedViewport(shown, box)
+  const { x: scaleX, y: scaleY } = stretched.scale
+  const words = (ratio ?? '').trim().split(/\s+/)
   if (words.includes('none')) return stretched
 
   const scale = words.includes('slice') ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY)
   const alignment = words.find((word) => word.startsWith('x')) ?? 'xMidYMid'
-  return {
-    space,
-    scaleX: scale,
-    scaleY: scale,
-    offsetX: (bounds.width - space.width * scale) * shareBefore(alignment.slice(0, 4)),
-    offsetY: (bounds.height - space.height * scale) * shareBefore(alignment.slice(4))
+  const margin = {
+    x: (box.width - shown.width * scale) * shareBefore(alignment.slice(0, 4)),
+    y: (box.height - shown.height * scale) * shareBefore(alignment.slice(4))
   }
+  return { shown, scale: { x: scale, y: scale }, margin }
 }
 
 type ReadAttribute = (name: string) => string | null | undefined
 
 /** The numbers of a `viewBox` that has a size; null for any other. */
 export function viewBoxOf(read: ReadAttribute): Rect | null {
-  const [x, y, width, height] = (read('viewBox') ?? '').trim().split(/[\s,]+/).map(Number)
+  const [x, y, width, height] = (read('viewBox') ?? '')
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number)
   return width > 0 && height > 0 ? { x, y, width, height } : null
 }
 
@@ -76,21 +79,16 @@ export function nestedViewport(
   const space = viewBoxOf(own)
   const move = x === 0 && y === 0 ? null : `translate(${x} ${y})`
   if (!space) return { transform: move, size: { width, height } }
-  const fit = resolveSVGViewportMapping(own('preserveAspectRatio'), space, { width, height })
-  const { scaleX, scaleY, offsetX, offsetY } = fit
-  const transform = `translate(${x + offsetX} ${y + offsetY}) scale(${scaleX} ${scaleY}) translate(${-space.x} ${-space.y})`
+  const { scale, margin } = fittedViewport(own('preserveAspectRatio'), space, { width, height })
+  const transform = `translate(${x + margin.x} ${y + margin.y}) scale(${scale.x} ${scale.y}) translate(${-space.x} ${-space.y})`
   return { transform, size: space }
 }
 
-function intoViewport(path: SVGPath, mapping: SVGViewportMapping): SVGPath {
-  return path
-    .translate(-mapping.space.x, -mapping.space.y)
-    .scale(mapping.scaleX, mapping.scaleY)
-    .translate(mapping.offsetX, mapping.offsetY)
-}
+const intoViewport = (path: SVGPath, { shown, scale, margin }: SVGViewport): SVGPath =>
+  path.translate(-shown.x, -shown.y).scale(scale.x, scale.y).translate(margin.x, margin.y)
 
-export function mapSVGPathToViewport(d: string, mapping: SVGViewportMapping): string {
-  return intoViewport(svgpath(d), mapping).toString()
+export function mapSVGPathToViewport(d: string, viewport: SVGViewport): string {
+  return intoViewport(svgpath(d), viewport).toString()
 }
 
 /** Where each subpath starts. */
@@ -112,28 +110,28 @@ export function transformSVGPoint(point: Vector, transform: string | null): Vect
 export function mapSVGPointToViewport(
   point: Vector,
   transforms: Array<string | null>,
-  mapping: SVGViewportMapping
+  viewport: SVGViewport
 ): Vector {
   const path = svgpath(`M${point.x} ${point.y}`)
   for (const transform of transforms) if (transform) path.transform(transform)
-  return subpathStarts(intoViewport(path, mapping))[0] ?? point
+  return subpathStarts(intoViewport(path, viewport))[0] ?? point
 }
 
 /** Path data through a transform attribute, or as it was when the attribute makes no sense. */
-export function applySVGTransformToPath(d: string, transform: string | null): string {
-  if (!transform || transform === 'none') return d
+export function transformSVGPath(data: string, transform: string | null = null): string {
+  const applies = transform !== null && transform !== '' && transform !== 'none'
   try {
-    return svgpath(d).transform(transform).toString()
-  } catch (error) {
-    console.warn('Ignoring unsupported SVG transform:', transform, error)
-    return d
+    return applies ? svgpath(data).transform(transform).toString() : data
+  } catch (reason) {
+    console.warn('Ignoring unsupported SVG transform:', transform, reason)
+    return data
   }
 }
 
 /** The matrix from an element's own coordinates, under `transform`, to the box drawn in. */
-export function svgMatrix(transform: string | null, viewport: SVGViewportMapping): Mat3 {
+export function svgMatrix(transform: string | null, viewport: SVGViewport): Mat3 {
   // The origin and the ends of both axes, each as a subpath of its own.
-  const data = applySVGTransformToPath('M0 0M1 0M0 1', transform)
+  const data = transformSVGPath('M0 0M1 0M0 1', transform)
   const starts = subpathStarts(svgpath(mapSVGPathToViewport(data, viewport)))
   const [origin = { x: 0, y: 0 }, right = { x: 1, y: 0 }, down = { x: 0, y: 1 }] = starts
   const x = { x: right.x - origin.x, y: right.y - origin.y }

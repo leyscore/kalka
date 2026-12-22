@@ -258,24 +258,9 @@ onMounted(() => {
 
     <template v-else-if="chosen">
       <AISetupConnection
-        :provider-i-d="chosen"
-        :state="onboarding.connection(chosen)"
-        :has-saved-key="onboarding.hasSavedKey(chosen)"
-        :sign-in-status="onboarding.signInStatus(chosen)"
-        :server-vision="answers.serverVision ?? false"
-        :agent-setup="onboarding.agentSetup(chosen)"
-        :pi-setup="onboarding.piSetup(chosen)"
-        :disabled="busy"
-        @update="onboarding.updateConnection(chosen, $event)"
-        @test="onboarding.testConnection(chosen)"
-        @sign-in="onboarding.signIn(chosen)"
-        @reopen-sign-in="onboarding.reopenSignIn(chosen)"
-        @cancel-sign-in="onboarding.cancelSignIn(chosen)"
-        @sign-out="onboarding.signOut(chosen)"
-        @server-vision="answers.serverVision = $event"
-        @check-agent="onboarding.refreshAgents()"
-        @install-agent="onboarding.installAgent(chosen)"
-        @install-mcp="onboarding.installMCP()"
+        v-model:server-vision="answers.serverVision"
+        :way="onboarding.way(chosen)"
+        :busy="busy"
       />
       <AppAlert
         v-if="saveResult === 'failed' || saveResult === 'partial'"

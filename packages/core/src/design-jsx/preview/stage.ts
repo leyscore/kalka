@@ -9,15 +9,20 @@ import {
   type RenderPlacementInput
 } from '#core/design-jsx/placement'
 import { renderTree } from '#core/design-jsx/renderer'
+import type { PageRef } from '#core/document-refs'
 import { extractPageContext, findPageChildId } from '#core/io/subgraph'
 
 /** How many layers around a preview are worth copying to draw it. */
 const MAX_COPIED_LAYERS = 1000
 
+/** What an agent asks to have drawn, and where. */
+interface PreviewedCall {
+  tree: TreeNode
+  input: RenderPlacementInput
+}
+
 /** A preview laid out in a document of its own, and where the canvas is to show it. */
-export interface StagedJSXPreview {
-  graph: SceneGraph
-  pageId: string
+export interface StagedJSXPreview extends PageRef {
   /** What to draw: the page's child the preview is in, or the roots when they are on the page. */
   nodeIds: string[]
   /** The roots, in the order they are written. */
@@ -64,10 +69,8 @@ function copyContext(source: SceneGraph, pageId: string, childId: string | undef
  * that is on another page or too large to copy, or when the tree has nothing to draw.
  */
 export async function stageJSXPreview(
-  source: SceneGraph,
-  tree: TreeNode,
-  input: RenderPlacementInput,
-  pageId: string,
+  { graph: source, pageId }: PageRef,
+  { tree, input }: PreviewedCall,
   signal?: AbortSignal
 ): Promise<StagedJSXPreview | null> {
   signal?.throwIfAborted()

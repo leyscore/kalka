@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 
 import { prepareSlotInsert } from '#core/figma-api/slots'
-import { createSVGNodesFromImport, prepareSVGImport, svgImportFonts } from '#core/io/formats/svg'
+import { SVGDrawing } from '#core/io/formats/svg'
 import { number, text } from '#core/tools/input'
 import { nodeSummary } from '#core/tools/layers'
 import { defineTool, RUN } from '#core/tools/schema'
@@ -31,15 +31,15 @@ export const importSVG = defineTool({
   }),
   async execute(figma, { svg, color, parent_id: parentId, ...root }) {
     if (!svg) return { error: 'svg parameter is required' }
-    const drawing = prepareSVGImport(svg, { defaultColor: color })
+    const drawing = SVGDrawing.read(svg, color)
     if (!drawing) return NOTHING_TO_IMPORT
     // A text layer is measured as it is made, so its font has to be there first.
     await Promise.all(
-      svgImportFonts(drawing).map(({ family, style }) => figma.loadFontAsync({ family, style }))
+      drawing.fonts.map(({ family, style }) => figma.loadFontAsync({ family, style }))
     )
-    const parent = parentId ?? figma.currentPage.id
-    prepareSlotInsert(figma.graph, parent)
-    const layer = createSVGNodesFromImport(figma.graph, parent, drawing, root)
+    const place = { ...root, parentId: parentId ?? figma.currentPage.id }
+    prepareSlotInsert(figma.graph, place.parentId)
+    const layer = drawing.addTo(figma.graph, place)
     return layer ? nodeSummary(layer) : NOTHING_TO_IMPORT
   }
 })

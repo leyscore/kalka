@@ -1,5 +1,7 @@
 import { cloneNodeProps, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
+import type { LayerRef } from '#core/document-refs'
+
 import type { ComponentLibraryRevision, LibraryAssetDescriptor } from './model'
 
 /** Copied layers' ids, by the ids of the layers they were copied from. */
@@ -60,23 +62,21 @@ export function libraryDependencyRoots(
  * `relinkCopies`, as those may be copied later.
  */
 export function copyLibraryTree(
-  source: SceneGraph,
-  target: SceneGraph,
-  rootId: string,
-  parentId: string,
+  layer: LayerRef,
+  parent: LayerRef,
   copied: CopiedIds,
   change?: (node: SceneNode) => Partial<SceneNode>
 ): void {
   const copy = (id: string, under: string) => {
-    const node = copied.has(id) ? undefined : source.getNode(id)
+    const node = copied.has(id) ? undefined : layer.graph.getNode(id)
     if (!node) return
     const props = cloneNodeProps(node, node.componentId)
     if (change) Object.assign(props, change(node))
-    const made = target.createNode(node.type, under, props)
+    const made = parent.graph.createNode(node.type, under, props)
     copied.set(id, made.id)
     for (const childId of node.childIds) copy(childId, made.id)
   }
-  copy(rootId, parentId)
+  copy(layer.id, parent.id)
 }
 
 /** Points copied instances at the copies of their components. */

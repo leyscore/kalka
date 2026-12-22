@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 
 import { useCollaborationMessages, useCommonMessages } from '@kalka/vue'
 
-import AppButton from '@/components/ui/button/AppButton.vue'
-import AppInput from '@/components/ui/input/AppInput.vue'
+import SubmitField from '@/components/ui/input/SubmitField.vue'
 import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import { slotClasses } from '@/components/ui/styles'
@@ -21,7 +20,6 @@ const form = usePopoverUI({ content: 'z-50 flex w-64 flex-col gap-2 p-3' })
 
 const open = ref(false)
 const draft = ref('')
-const typed = computed(() => draft.value.trim())
 
 /** The form starts from the current name, and keeps what was typed while it fades out. */
 function toggle(show: boolean): void {
@@ -30,7 +28,8 @@ function toggle(show: boolean): void {
 }
 
 function save(): void {
-  if (typed.value && typed.value !== name) emit('rename', typed.value)
+  const typed = draft.value.trim()
+  if (typed && typed !== name) emit('rename', typed)
   toggle(false)
 }
 </script>
@@ -45,19 +44,14 @@ function save(): void {
         </button>
       </template>
       <label for="room-name-input" class="text-xs text-muted">{{ messages.yourName }}</label>
-      <div class="flex items-center gap-1.5">
-        <AppInput
-          id="room-name-input"
-          v-model="draft"
-          autofocus
-          data-test-id="room-name-input"
-          class="min-w-0 flex-1"
-          @enter="save"
-        />
-        <AppButton variant="solid" color="primary" :disabled="!typed" @click="save">
-          {{ common.save }}
-        </AppButton>
-      </div>
+      <SubmitField
+        id="room-name-input"
+        v-model="draft"
+        autofocus
+        data-test-id="room-name-input"
+        :action="common.save"
+        @submit="save"
+      />
     </AppPopover>
   </p>
 </template>

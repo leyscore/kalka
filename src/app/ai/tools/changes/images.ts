@@ -64,7 +64,7 @@ export async function renderToolChangeImages(
   const { minX, minY, maxX, maxY } = bounds
   const scale = shrinkingScale({ width: maxX - minX, height: maxY - minY }, MAX_EDGE[size])
   const render = (graph: SceneGraph) =>
-    renderRegionToImage(ck, graph, pageId, bounds, scale, { pageColor })
+    renderRegionToImage(ck, { graph, pageId, bounds, scale }, pageColor)
   const [before, after] = await Promise.all([render(graphs.before), render(graphs.after)])
   const difference =
     before && after ? comparePNGs(createCanvasKitRasterCodec(ck), before, after) : null
@@ -74,6 +74,6 @@ export async function renderToolChangeImages(
     highlight: png(difference?.mask),
     width: difference?.width ?? 0,
     height: difference?.height ?? 0,
-    changedRatio: difference ? difference.changedPixels / difference.totalPixels : 0
+    changedRatio: difference ? difference.changedPixels / (difference.width * difference.height) : 0
   }
 }

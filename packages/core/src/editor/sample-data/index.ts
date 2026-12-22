@@ -4,7 +4,7 @@ import { getNodeEditCapability } from '#core/editor/capabilities'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { createNodeActions } from '#core/editor/nodes'
 import type { EditorContext } from '#core/editor/types'
-import { replaceRangeInRuns } from '#core/text/style-runs'
+import { replacedCharacters } from '#core/text/style-runs'
 
 import { planSampleFill, type SampleFillOptions, type SampleFillPlan } from './fill'
 import {
@@ -43,14 +43,8 @@ export function applySampleFill(graph: SceneGraph, plan: SampleFillPlan): void {
   for (const [id, text] of plan.texts) {
     const node = graph.getNode(id)
     if (node?.type !== 'TEXT') continue
-    const styleRuns = replaceRangeInRuns(
-      node.styleRuns,
-      0,
-      node.text.length,
-      text.length,
-      node.text.length
-    )
-    graph.updateNode(id, { text, styleRuns })
+    const changes = replacedCharacters(node, text)
+    graph.updateNode(id, changes)
   }
   for (const id of plan.hidden) graph.updateNode(id, { visible: false })
 }
@@ -68,14 +62,8 @@ export function createSampleDataActions(ctx: EditorContext, nodes: NodeActions) 
       for (const [id, text] of plan.texts) {
         const node = ctx.graph.getNode(id)
         if (node?.type !== 'TEXT' || !getNodeEditCapability(ctx.graph, id).editable) continue
-        const styleRuns = replaceRangeInRuns(
-          node.styleRuns,
-          0,
-          node.text.length,
-          text.length,
-          node.text.length
-        )
-        nodes.updateNodeWithUndo(id, { text, styleRuns }, 'Fill with examples')
+        const changes = replacedCharacters(node, text)
+        nodes.updateNodeWithUndo(id, changes, 'Fill with examples')
         changed++
       }
       for (const id of plan.hidden) {
@@ -134,14 +122,8 @@ export function createSampleDataActions(ctx: EditorContext, nodes: NodeActions) 
     const node = ctx.graph.getNode(id)
     if (node?.type !== 'TEXT' || node.text === text) return false
     if (!getNodeEditCapability(ctx.graph, id).editable) return false
-    const styleRuns = replaceRangeInRuns(
-      node.styleRuns,
-      0,
-      node.text.length,
-      text.length,
-      node.text.length
-    )
-    nodes.updateNodeWithUndo(id, { text, styleRuns }, label)
+    const changes = replacedCharacters(node, text)
+    nodes.updateNodeWithUndo(id, changes, label)
     return true
   }
 

@@ -1,13 +1,18 @@
 import { expect, test } from 'bun:test'
 
-import { nodeChangeToProps, sceneNodeToKiwi } from '#fig/node-change/index'
+import { nodeChangeToProps, ExportSession, writeLayer } from '#fig/node-change/index'
 
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 function recordOf(props: Partial<SceneNode>) {
   const graph = new SceneGraph()
   const node = graph.createNode('TEXT', graph.getPages()[0].id, { text: 'Axis', ...props })
-  return sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])[0]
+  return writeLayer(
+    new ExportSession(graph, [], { value: 2 }),
+    node,
+    { sessionID: 1, localID: 1 },
+    0
+  )[0]
 }
 
 // Figma's plugins call a mask by its shape VECTOR; its files call it OUTLINE.

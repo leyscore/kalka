@@ -1,20 +1,16 @@
-import { slotPropertyId, type SceneNode } from '@kalka/scene-graph'
+import { slotPropertyId, type NodeType, type SceneNode } from '@kalka/scene-graph'
 
 import { newLayerDefaults } from '#core/editor/shapes/defaults'
 
-/**
- * Whether making a component from this layer turns the layer itself into the component. Figma
- * converts a frame or a group in place, from the canvas and from the plugin API, and wraps any
- * other layer. So does a slot, which stays the frame that instances of its component fill.
- */
-export function becomesComponent(node: SceneNode): boolean {
-  return (node.type === 'FRAME' || node.type === 'GROUP') && !slotPropertyId(node)
-}
+/** Containers Figma makes a component of as they are; it puts one around any other layer. */
+const CONTAINERS: ReadonlySet<NodeType> = new Set(['FRAME', 'GROUP'])
 
-/** Look of a component wrapped around layers: white like a new component, named after one layer. */
-export function componentWrapProps(nodes: readonly SceneNode[]): Partial<SceneNode> {
-  return {
-    ...newLayerDefaults('COMPONENT'),
-    ...(nodes.length === 1 ? { name: nodes[0].name } : {})
-  }
+/** A slot is wrapped too: it stays the frame that instances of its component fill. */
+export const becomesComponent = (layer: SceneNode) =>
+  CONTAINERS.has(layer.type) && !slotPropertyId(layer)
+
+/** What a component put around layers looks like, and its name when it holds a single one. */
+export function componentWrapProps([first, ...others]: readonly SceneNode[]): Partial<SceneNode> {
+  const look = newLayerDefaults('COMPONENT')
+  return others.length > 0 ? look : { ...look, name: first.name }
 }

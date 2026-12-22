@@ -10,8 +10,8 @@ const {
   propKey,
   item,
   as = 'button',
-  asChild = false,
-  disabled = false
+  asChild,
+  disabled
 } = defineProps<PropertyListPartProps<K> & { item: PropertyListItemFor<K> }>()
 const emit = defineEmits<{ add: [item: PropertyListItemFor<K>] }>()
 defineOptions({ inheritAttrs: false })

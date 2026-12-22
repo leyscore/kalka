@@ -3,10 +3,9 @@ import { computed } from 'vue'
 
 import { useI18n, useNodeProps, useSharedStyleBinding } from '@kalka/vue'
 
-import NumberField from '@/components/inputs/NumberField.vue'
+import LabelledNumber from '@/components/inputs/LabelledNumber.vue'
 import AppliedStyle from '@/components/properties/styles/AppliedStyle.vue'
 import StylePicker from '@/components/properties/styles/StylePicker.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
@@ -35,16 +34,14 @@ const size = computed(() => merged('fontSize'))
     </template>
     <AppliedStyle :binding="style" />
     <PanelGrid v-if="styleId === null" :columns="2">
-      <PanelFieldGroup :label="panels.fontSize">
-        <NumberField
-          data-property="fontSize"
-          :aria-label="panels.fontSize"
-          :model-value="size"
-          :min="1"
-          @update:model-value="updateProp('fontSize', $event)"
-          @commit="(value, before) => commitProp('fontSize', value, before)"
-        />
-      </PanelFieldGroup>
+      <LabelledNumber
+        property="fontSize"
+        :label="panels.fontSize"
+        :model-value="size"
+        :min="1"
+        @update:model-value="updateProp('fontSize', $event)"
+        @commit="(value, before) => commitProp('fontSize', value, before)"
+      />
     </PanelGrid>
   </PanelSection>
 </template>

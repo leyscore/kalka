@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { drawn } from '#core-tests/helpers/drawn'
 
 import { sceneNodeToJSX } from '@kalka/design-jsx'
-import { layoutSizing } from '@kalka/scene-graph'
+import { LayerSizing } from '@kalka/scene-graph'
 
 import { computeAllLayouts } from '#core/layout'
 
@@ -22,7 +22,7 @@ async function measured(jsx: string) {
   const child = graph.getNode(id)
   if (!child) throw new Error('The frame is empty')
   const sizing = (['HORIZONTAL', 'VERTICAL'] as const).map((axis) =>
-    layoutSizing(graph, child, axis)
+    LayerSizing.of(graph, child).on(axis)
   )
   return { jsx: sceneNodeToJSX(layer.id, graph), size: [child.width, child.height], sizing }
 }

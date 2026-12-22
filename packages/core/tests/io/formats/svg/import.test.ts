@@ -9,7 +9,7 @@ import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import { FigmaAPI } from '#core/figma-api'
 import { renderNodesToSVG } from '#core/io/formats/svg/export'
-import { createSVGNodes } from '#core/io/formats/svg/import'
+import { SVGDrawing } from '#core/io/formats/svg/import'
 
 const BLOCK = '<rect width="10" height="10"/>'
 
@@ -50,7 +50,7 @@ describe('the layers a drawing becomes', () => {
   test('a drawing from an image tracer keeps every path it has', async () => {
     const file = await readFile(`${FIXTURES}/vectorize/euro_shield.recraft.svg`, 'utf8')
     const graph = new SceneGraph()
-    const root = createSVGNodes(graph, graph.getPages()[0].id, file)
+    const root = SVGDrawing.read(file)?.addTo(graph, { parentId: graph.getPages()[0].id })
     const types = graph.getChildren(root?.id ?? '').map(({ type }) => type)
     expect(types).toEqual(Array.from(file.matchAll(/<path\b/g), () => 'VECTOR'))
     expect(types).not.toBeEmpty()
@@ -122,7 +122,7 @@ describe('the layer that holds a drawing', () => {
   ])('is found after %s', (_, prolog) => {
     const graph = new SceneGraph()
     const file = `${prolog}<svg viewBox="0 0 40 20">${BLOCK}</svg>`
-    const root = createSVGNodes(graph, graph.getPages()[0].id, file)
+    const root = SVGDrawing.read(file)?.addTo(graph, { parentId: graph.getPages()[0].id })
     expect(root).toMatchObject({ width: 40, height: 20 })
     expect(graph.getChildren(root?.id ?? '')).toHaveLength(1)
   })
@@ -263,7 +263,7 @@ describe('paints', () => {
       }
     }
     const { graph, root } = drawing
-    const file = renderNodesToSVG(graph, graph.getPages()[0].id, [root.id]) ?? ''
+    const file = renderNodesToSVG(graph, [root.id]) ?? ''
     expect(file.match(/<linearGradient /g)).toHaveLength(2)
     expect(file.match(/ fill="url\(#/g)).toHaveLength(2)
   })
@@ -279,8 +279,8 @@ describe('paints', () => {
       height: 120,
       fills: [{ ...solid(RED), type: 'GRADIENT_LINEAR', gradientStops, gradientTransform }]
     })
-    const file = renderNodesToSVG(graph, page, [banner.id]) ?? ''
-    const root = createSVGNodes(graph, page, file)
+    const file = renderNodesToSVG(graph, [banner.id]) ?? ''
+    const root = SVGDrawing.read(file)?.addTo(graph, { parentId: page })
     const [back] = graph.getChildren(root?.id ?? '')
     for (const [key, value] of Object.entries(gradientTransform)) {
       expect(back.fills[0].gradientTransform).toHaveProperty(key, expect.closeTo(value, 4))

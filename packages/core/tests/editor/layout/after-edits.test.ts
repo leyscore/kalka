@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { stacked } from '#core-tests/helpers/sketch'
 import { box, frame, stage, type Drawing } from '#core-tests/helpers/stage'
 
 import { computeLayout } from '@kalka/core/layout'
@@ -8,11 +9,7 @@ import { createLayoutRunner } from '#core/layout/mutations'
 
 /** A frame as large as the row of layers in it. */
 const row = (name: string, ...inside: Drawing[]) =>
-  frame(
-    name,
-    { layoutMode: 'HORIZONTAL', primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' },
-    ...inside
-  )
+  frame(name, { ...stacked('HORIZONTAL') }, ...inside)
 const block = (name: string, width: number) => box(name, { width, height: 20 })
 
 describe('an edit run with layout', () => {

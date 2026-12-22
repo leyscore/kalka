@@ -30,7 +30,7 @@ function board(...sketches: Sketch[]) {
     id,
     /** The layer that a click selects while these are selected. */
     click: ([x, y]: Click, ...selected: string[]) =>
-      graph.hitTestSelectable(x, y, page, new Set(selected.map(id)))?.name ?? null,
+      graph.hitTestSelectable({ x, y }, new Set(selected.map(id)), { scopeId: page })?.name ?? null,
     lock: (name: string) => graph.updateNode(id(name), { locked: true })
   }
 }
@@ -173,7 +173,7 @@ describe('a click', () => {
 
 test('a marquee starts between the layers of a frame, unless auto layout has it move instead', () => {
   const { graph, page, id } = board(...BOARD)
-  const startsIn = ([x, y]: Click) => graph.hitTestOpenContainer(x, y, page)?.name ?? null
+  const startsIn = ([x, y]: Click) => graph.hitTestOpenContainer({ x, y }, page)?.name ?? null
   expect([ON.topOnly, ON.inSectionOnly].map(startsIn)).toEqual(['Top', 'In section'])
   expect([ON.leaf, ON.cardOnly, ON.rowOnly].map(startsIn)).toEqual([null, null, null])
 
@@ -188,9 +188,9 @@ test('a click goes through locked layers, with all in them, to what is under', (
   expect(click(ON.deepLeaf, 'Nested')).toBeNull()
 
   const [x, y] = ON.leaf
-  expect(graph.hitTestOpenContainer(x, y, page)?.name).toBe('Top')
-  expect(graph.hitTestDeep(x, y, page)?.name).toBe('Nested')
-  expect(graph.hitTestDeep(x, y, page, 0, { skipLocked: true })?.name).toBe('Top')
+  expect(graph.hitTestOpenContainer({ x, y }, page)?.name).toBe('Top')
+  expect(graph.hitTestDeep({ x, y }, { scopeId: page })?.name).toBe('Nested')
+  expect(graph.hitTestDeep({ x, y }, { scopeId: page, skipLocked: true })?.name).toBe('Top')
 })
 
 describe('frames without a fill', () => {
@@ -220,7 +220,7 @@ describe('frames without a fill', () => {
     expect(click([x, 74])).toBe(`${name} row`)
     expect(click([x, 198])).toBe(`${name} box`)
     // A click that goes deep sees only what is drawn there.
-    for (const y of [74, 198]) expect(graph.hitTestDeep(x, y)?.name).toBe(name)
+    for (const y of [74, 198]) expect(graph.hitTestDeep({ x, y })?.name).toBe(name)
   })
 
   test('are selected on the page or in a section only when they are empty', () => {
@@ -233,7 +233,7 @@ describe('frames without a fill', () => {
 // Figma takes a click up to 3.5 pixels of the screen outside a shape, whatever its size.
 describe('a click just outside', () => {
   const near = (s: ReturnType<typeof board>, x: number, y: number, pad = 3.5) =>
-    s.graph.hitTestSelectable(x, y, s.page, new Set(), pad)?.name ?? null
+    s.graph.hitTestSelectable({ x, y }, new Set(), { scopeId: s.page, pad })?.name ?? null
 
   test.each([0.5, 1, 4])('a small or thin shape selects it, at a zoom of %d', (zoom) => {
     const s = board(box('Dot', at(100, 100, 6)), box('Line', at(100, 200, 100, 1)))
@@ -246,7 +246,7 @@ describe('a click just outside', () => {
     const s = board(group('Group', { ...at(100, 100, 50), fills: [] }, box('Box', at(0, 0, 50))))
     expect(near(s, 152, 120)).toBe('Group')
     expect(near(s, 155, 120)).toBeNull()
-    expect(s.graph.hitTestDeep(152, 120, s.page, 3.5)?.name).toBe('Box')
+    expect(s.graph.hitTestDeep({ x: 152, y: 120 }, { scopeId: s.page, pad: 3.5 })?.name).toBe('Box')
   })
 
   test('a frame selects nothing, for a marquee to start there', () => {

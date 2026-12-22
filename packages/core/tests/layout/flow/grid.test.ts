@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { layOut, placeOf, type Box } from '#core-tests/helpers/laid-out'
+import { stacked } from '#core-tests/helpers/sketch'
 
 import { SceneGraph, type GridTrack, type SceneNode } from '@kalka/scene-graph'
 
@@ -113,9 +114,7 @@ describe('a layer in a grid', () => {
     const set = grid(columns, [share()], { width: 300, height: 80 })
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, set)
     const card = graph.createNode('FRAME', frame.id, {
-      layoutMode: 'VERTICAL',
-      primaryAxisSizing: 'FIXED',
-      counterAxisSizing: 'FIXED',
+      ...stacked('VERTICAL', 'FIXED', 'FIXED'),
       width: 45,
       height: 35
     })
@@ -139,9 +138,7 @@ describe('a layer in a grid', () => {
 test('a hugging column turned into a grid puts its layers in cells', () => {
   const graph = new SceneGraph()
   const column = graph.createNode('FRAME', graph.getPages()[0].id, {
-    layoutMode: 'VERTICAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG',
+    ...stacked('VERTICAL'),
     width: 5,
     height: 5
   })

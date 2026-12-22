@@ -11,7 +11,7 @@ import {
   type MixedValue
 } from '@kalka/vue'
 
-import NumberField from '@/components/inputs/NumberField.vue'
+import LabelledNumber from '@/components/inputs/LabelledNumber.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
@@ -83,17 +83,15 @@ function setCap(value: StrokeCap) {
         @choose="controls.setJoin"
       />
     </PanelFieldGroup>
-    <PanelFieldGroup :label="panels.strokeMiterLimit">
-      <NumberField
-        data-property="stroke-miter-limit"
-        :aria-label="panels.strokeMiterLimit"
-        :model-value="miterLimit"
-        :min="1"
-        @update:model-value="controls.updateMiterLimit"
-        @commit="controls.commitMiterLimit"
-      >
-        <template #icon><icon-hugeicons-triangle-right class="size-3" /></template>
-      </NumberField>
-    </PanelFieldGroup>
+    <LabelledNumber
+      property="stroke-miter-limit"
+      :label="panels.strokeMiterLimit"
+      :model-value="miterLimit"
+      :min="1"
+      @update:model-value="controls.updateMiterLimit"
+      @commit="controls.commitMiterLimit"
+    >
+      <template #icon><icon-hugeicons-triangle-right class="size-3" /></template>
+    </LabelledNumber>
   </div>
 </template>
