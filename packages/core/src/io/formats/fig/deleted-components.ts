@@ -183,10 +183,13 @@ function rebuildComponent(
   })
   const moved = new Map<string, string>()
 
-  /** `shown` is the component layer the copies of a nested instance's layers link to. */
-  const addLayers = (parent: Node, targetId: string, shown?: Node) => {
+  /**
+   * `shown` is the component layer the copies of a nested instance's layers link to; `from` is
+   * the instance the layers are in.
+   */
+  const addLayers = (parent: Node, targetId: string, shown?: Node, from = model) => {
     for (const child of graph.getChildren(parent.id)) {
-      const source = sourceIdOf(model, child)
+      const source = sourceIdOf(from, child)
       if (!source) continue
       const shownId = shown?.childIds.at(parent.childIds.indexOf(child.id))
       const main = child.componentId === source ? undefined : mainOf(child)
@@ -200,10 +203,20 @@ function rebuildComponent(
       })
       if (layer.id !== source) moved.set(source, layer.id)
       if (!shown) defineSlot(graph, component, layer)
-      // What the slot held in the component went with it; what it holds now is the instance's.
-      if (ownsSlotContent(graph, child)) continue
-      if (nested && nested === main) followMain(child, layer, main)
-      else addLayers(child, layer.id, nested ?? (shownId ? graph.getNode(shownId) : undefined))
+      if (ownsSlotContent(graph, child)) addSlotLayers(source, layer.id)
+      else if (nested && nested === main) followMain(child, layer, main)
+      else addLayers(child, layer.id, nested ?? graph.getNode(shownId ?? ''), from)
+    }
+  }
+
+  /** The layers a slot had in the component, which an instance that did not fill it shows. */
+  const addSlotLayers = (source: string, targetId: string) => {
+    for (const { instance, layers } of others) {
+      const slot = layers.get(source)
+      if (slot && !ownsSlotContent(graph, slot)) {
+        addLayers(slot, targetId, undefined, instance)
+        return
+      }
     }
   }
 
