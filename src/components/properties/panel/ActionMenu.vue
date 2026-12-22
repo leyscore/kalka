@@ -1,24 +1,3 @@
-<script lang="ts">
-import type { Component, VNode } from 'vue'
-
-/** One row of an `ActionMenu`: what it says and what choosing it does. */
-export interface MenuAction {
-  /** Unique in the menu; tests find the row by it. */
-  id: string
-  label: string
-  icon?: Component
-  shortcut?: string
-  disabled?: boolean
-  run: () => void
-}
-
-/** Rows that belong together; a line separates each group from the one before it. */
-export interface MenuActionGroup {
-  heading?: string
-  actions: readonly MenuAction[]
-}
-</script>
-
 <script setup lang="ts">
 import {
   DropdownMenuContent,
@@ -28,11 +7,13 @@ import {
   DropdownMenuRoot,
   DropdownMenuSeparator
 } from 'reka-ui'
-import { computed } from 'vue'
+import { computed, type VNode } from 'vue'
 
 import { useRetainedPopup, vTestId } from '@kalka/vue'
 
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+
+import type { MenuAction, MenuActionGroup } from './actions'
 
 /**
  * A menu described as data: the owner lists the actions and puts the `DropdownMenuTrigger` that
@@ -93,6 +74,9 @@ const shortcutClass = `ml-auto pl-10 ${classes.shortcut}`
             <span>{{ action.label }}</span>
             <span v-if="action.shortcut !== undefined" :class="shortcutClass">
               {{ action.shortcut }}
+            </span>
+            <span v-if="action.checked" class="ml-auto pl-8">
+              <icon-hugeicons-check class="size-3.5" />
             </span>
           </DropdownMenuItem>
         </template>
