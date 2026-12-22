@@ -94,24 +94,30 @@ describe('the shelves', () => {
 })
 
 describe('the link of a library component', () => {
-  const linked = (uri: string) =>
+  const linked = (uri: string, libraryId = 'web') =>
     sharedAsset({
-      libraryId: 'web',
+      libraryId,
       libraryName: 'Web',
       revisionId: '1',
       asset: { key: 'card', name: 'Card', type: 'COMPONENT', sourceNodeId: '1', description: '' },
       link: { uri, displayName: 'Cult UI' }
-    } as Parameters<typeof sharedAsset>[0]).link
+    } as Parameters<typeof sharedAsset>[0])
 
-  test('names the work it was made from', () => {
-    expect(linked('https://example.com/card')).toEqual({
-      uri: 'https://example.com/card',
-      displayName: 'Cult UI'
+  test("names the work it was made from in Kalka's own library", () => {
+    const { link, madeFrom } = linked('https://example.com/card', 'kalka-fresh')
+    expect(link?.uri).toBe('https://example.com/card')
+    expect(madeFrom).toBe('Cult UI')
+  })
+
+  test('is its documentation in any other, whatever its name', () => {
+    expect(linked('https://example.com/card')).toMatchObject({
+      link: { uri: 'https://example.com/card' },
+      madeFrom: null
     })
   })
 
   test('is dropped when it is no address of the web', () => {
-    expect(linked('data:text/html,hello')).toBeNull()
-    expect(linked('file:///etc/hosts')).toBeNull()
+    expect(linked('data:text/html,hello').link).toBeNull()
+    expect(linked('file:///etc/hosts').link).toBeNull()
   })
 })

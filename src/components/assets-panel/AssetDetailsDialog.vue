@@ -76,10 +76,10 @@ const kind = computed(() =>
             {{ own ? asset.libraryKey : asset.shelf.name }}
           </p>
         </AssetFact>
-        <!-- A named link is to the work a component was made from, which its author is owed. -->
+        <!-- Kalka's own library links to the work a component was made from, which its author is owed. -->
         <AssetFact
           v-if="asset.link"
-          :heading="asset.link.displayName ? panels.assetMadeFrom : panels.documentation"
+          :heading="asset.madeFrom ? panels.assetMadeFrom : panels.documentation"
           class="mb-4"
         >
           <AppButton
@@ -90,8 +90,8 @@ const kind = computed(() =>
             class="mt-1"
             @click="openExternalLink(asset.link.uri)"
           >
-            <template v-if="asset.link.displayName">
-              {{ asset.link.displayName }}
+            <template v-if="asset.madeFrom">
+              {{ asset.madeFrom }}
               <icon-hugeicons-arrow-up-right-01 class="size-3" />
             </template>
             <template v-else>

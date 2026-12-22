@@ -1,4 +1,4 @@
-import { isHiddenFromPublishing } from '@kalka/core/library'
+import { FRESH_LIBRARY_ID, isHiddenFromPublishing } from '@kalka/core/library'
 import type { SceneNode, SymbolLink } from '@kalka/scene-graph'
 
 import { pageOf } from '@/app/editor/design-check/pages'
@@ -16,8 +16,10 @@ interface AssetFacts {
   description: string
   /** What names the component in the library it came from or belongs to. */
   libraryKey: string | null
-  /** The page about it: its documentation or, once named, the work it was made from. */
+  /** The page about it: its documentation or, with `madeFrom`, the work it was made from. */
   link: SymbolLink | null
+  /** Whose work it was made from. Only Kalka's own library says so by its links. */
+  madeFrom: string | null
 }
 
 interface VariantProperty {
@@ -83,6 +85,7 @@ function describeComponent(
     description: node.symbolDescription,
     libraryKey: node.sourceLibraryKey,
     link: webLink(node.symbolLinks.at(0)),
+    madeFrom: null,
     componentId: isSet ? (editor.getDefaultVariantForComponentSet(node.id)?.id ?? null) : node.id,
     variants: isSet ? variantsOf(editor, node) : { count: 0, properties: [], conflicting: false },
     hidden: isHiddenFromPublishing(node)
@@ -112,6 +115,7 @@ export function sharedAsset(entry: EnabledLibraryAsset): SharedAsset {
     description: asset.description,
     libraryKey: asset.key,
     link: webLink(link),
+    madeFrom: libraryId === FRESH_LIBRARY_ID ? (link?.displayName ?? null) : null,
     libraryId,
     revisionId,
     key: asset.key

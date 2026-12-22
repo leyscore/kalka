@@ -99,7 +99,7 @@ function onKeydown(event: KeyboardEvent) {
       </template>
     </span>
     <div v-if="view === 'list'" :class="classes.actions">
-      <Tip v-if="asset.link && !asset.link.displayName" :label="panels.openDocumentation">
+      <Tip v-if="asset.link && !asset.madeFrom" :label="panels.openDocumentation">
         <AppButton
           shape="square"
           data-test-id="asset-docs"
