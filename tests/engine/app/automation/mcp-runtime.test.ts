@@ -20,6 +20,7 @@ function setup(overrides: Partial<MCPRuntimeDependencies> = {}) {
   const catalogs: ToolDescriptor[][] = []
   const dependencies: MCPRuntimeDependencies = {
     canConnect: () => true,
+    repeat: () => () => undefined,
     connect: () => {
       calls.push('connect')
       return () => calls.push('disconnect-bridge')
@@ -278,6 +279,77 @@ describe('MCP runtime service', () => {
     expect(spawns).toBe(2)
     expect(calls).toEqual(['connect'])
     expect(service.state.status).toBe('running')
+  })
+
+  /** A server another app runs, and how this one looks after it, `look` being one look at it. */
+  function setupBesideAnotherApp() {
+    const other = { runs: true, looks: 0 }
+    const isThere = async () => {
+      other.looks++
+      return other.runs
+    }
+    const watch: { look?: () => void } = {}
+    const setting = setup({
+      readHealth: async () => (other.runs ? { status: 'ok' } : null),
+      spawn: async () => {
+        const joined = other.runs && { isThere }
+        other.runs = true
+        return { authToken: 'token', managed: !joined, disconnect: () => undefined, ...joined }
+      },
+      repeat: (task) => {
+        watch.look = task
+        return () => delete watch.look
+      }
+    })
+    return { ...setting, other, watch }
+  }
+
+  test('starts its own server once the one of another app is gone', async () => {
+    const { calls, service, other, watch } = setupBesideAnotherApp()
+    await service.start(getStore)
+    expect(service.state).toMatchObject({ status: 'running', externallyManaged: true })
+
+    watch.look?.()
+    await service.setBridgeTarget(true)
+    expect(service.state.externallyManaged).toBe(true)
+
+    other.runs = false
+    watch.look?.()
+    await service.ensure()
+    await Bun.sleep(0)
+    expect(service.state).toMatchObject({ status: 'running', externallyManaged: false })
+    expect(calls.at(-1)).toBe('connect')
+    // Its own server ends with it, so there is nothing left to watch.
+    expect(watch.look).toBeUndefined()
+  })
+
+  test('a window at the back leaves a lost server to the one in front', async () => {
+    const { service, other, watch } = setupBesideAnotherApp()
+    await service.start(getStore)
+    await service.setBridgeTarget(false)
+    other.runs = false
+    const { looks } = other
+
+    watch.look?.()
+    await Bun.sleep(0)
+    expect(other.looks).toBe(looks)
+
+    await service.setBridgeTarget(true)
+    expect(service.state).toMatchObject({ status: 'running', externallyManaged: false })
+  })
+
+  test('people may start a server where the one of another app was', async () => {
+    const { service, other, watch } = setupBesideAnotherApp()
+    await service.start(getStore)
+    other.runs = false
+
+    await service.refresh()
+    expect(service.state).toMatchObject({ status: 'stopped', externallyManaged: false })
+
+    await service.restart()
+    expect(service.state.status).toBe('running')
+    await service.stop()
+    expect(watch.look).toBeUndefined()
   })
 
   test('starts the server again when the one it started is gone', async () => {

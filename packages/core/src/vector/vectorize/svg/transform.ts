@@ -1,10 +1,12 @@
-import { compact } from 'es-toolkit/array'
 import svgpath from 'svgpath'
 
 import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 
+type SVGPath = ReturnType<typeof svgpath>
+
+/** How an SVG's own coordinates land in the box it is drawn in. */
 export interface SVGViewportMapping {
   space: Rect
   scaleX: number
@@ -13,13 +15,13 @@ export interface SVGViewportMapping {
   offsetY: number
 }
 
-function alignmentOffset(align: string, remaining: number, axis: 'x' | 'y'): number {
-  const token = axis === 'x' ? align.slice(0, 4) : align.slice(4)
-  if (token.endsWith('Mid')) return remaining / 2
-  if (token.endsWith('Max')) return remaining
-  return 0
+/** How much of the room left over goes before the drawing, from half an alignment: `xMid`, `YMax`. */
+function shareBefore(alignment: string): number {
+  if (alignment.endsWith('Mid')) return 1 / 2
+  return alignment.endsWith('Max') ? 1 : 0
 }
 
+/** Stretches `space` over `bounds`, or fits it as the SVG's `preserveAspectRatio` asks. */
 export function resolveSVGViewportMapping(
   svg: string,
   space: Rect,
@@ -28,73 +30,62 @@ export function resolveSVGViewportMapping(
 ): SVGViewportMapping {
   const scaleX = bounds.width / space.width
   const scaleY = bounds.height / space.height
-  if (!preserveAspectRatio) return { space, scaleX, scaleY, offsetX: 0, offsetY: 0 }
+  const stretched = { space, scaleX, scaleY, offsetX: 0, offsetY: 0 }
+  if (!preserveAspectRatio) return stretched
 
-  const value =
-    parseSVGDocument(svg)?.documentElement?.getAttribute('preserveAspectRatio')?.trim() ?? ''
-  const tokens = compact(value.split(/\s+/))
-  if (tokens.includes('none')) return { space, scaleX, scaleY, offsetX: 0, offsetY: 0 }
-  const align = tokens.find((token) => token.startsWith('x')) ?? 'xMidYMid'
+  const root = parseSVGDocument(svg)?.documentElement
+  const words = (root?.getAttribute('preserveAspectRatio') ?? '').trim().split(/\s+/)
+  if (words.includes('none')) return stretched
 
-  const uniformScale = tokens.includes('slice')
-    ? Math.max(scaleX, scaleY)
-    : Math.min(scaleX, scaleY)
-  const remainingX = bounds.width - space.width * uniformScale
-  const remainingY = bounds.height - space.height * uniformScale
+  const scale = words.includes('slice') ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY)
+  const alignment = words.find((word) => word.startsWith('x')) ?? 'xMidYMid'
   return {
     space,
-    scaleX: uniformScale,
-    scaleY: uniformScale,
-    offsetX: alignmentOffset(align, remainingX, 'x'),
-    offsetY: alignmentOffset(align, remainingY, 'y')
+    scaleX: scale,
+    scaleY: scale,
+    offsetX: (bounds.width - space.width * scale) * shareBefore(alignment.slice(0, 4)),
+    offsetY: (bounds.height - space.height * scale) * shareBefore(alignment.slice(4))
   }
 }
 
-export function mapSVGPathToViewport(d: string, mapping: SVGViewportMapping): string {
-  return svgpath(d)
+function intoViewport(path: SVGPath, mapping: SVGViewportMapping): SVGPath {
+  return path
     .translate(-mapping.space.x, -mapping.space.y)
     .scale(mapping.scaleX, mapping.scaleY)
     .translate(mapping.offsetX, mapping.offsetY)
-    .toString()
+}
+
+export function mapSVGPathToViewport(d: string, mapping: SVGViewportMapping): string {
+  return intoViewport(svgpath(d), mapping).toString()
+}
+
+/** Where each subpath starts. */
+export function subpathStarts(path: SVGPath): Vector[] {
+  const starts: Vector[] = []
+  path.abs().iterate((segment) => {
+    if (segment[0] === 'M') starts.push({ x: segment[1], y: segment[2] })
+  })
+  return starts
 }
 
 /** A point through an SVG transform attribute, such as a gradient's own transform. */
-export function transformSVGPoint(x: number, y: number, transform: string | null): Vector {
-  if (!transform) return { x, y }
-  let point: Vector = { x, y }
-  svgpath(`M${x} ${y}`)
-    .transform(transform)
-    .abs()
-    .iterate((segment) => {
-      if (segment[0] === 'M') point = { x: segment[1], y: segment[2] }
-    })
-  return point
+export function transformSVGPoint(point: Vector, transform: string | null): Vector {
+  if (!transform) return point
+  return subpathStarts(svgpath(`M${point.x} ${point.y}`).transform(transform))[0] ?? point
 }
 
+/** A point through each transform attribute in turn, then into the box the SVG is drawn in. */
 export function mapSVGPointToViewport(
-  x: number,
-  y: number,
-  elementTransform: string | null,
-  gradientTransform: string | null,
+  point: Vector,
+  transforms: Array<string | null>,
   mapping: SVGViewportMapping
 ): Vector {
-  let path = svgpath(`M${x} ${y}`)
-  if (gradientTransform) path = path.transform(gradientTransform)
-  if (elementTransform) path = path.transform(elementTransform)
-  path = path
-    .translate(-mapping.space.x, -mapping.space.y)
-    .scale(mapping.scaleX, mapping.scaleY)
-    .translate(mapping.offsetX, mapping.offsetY)
-  const points: Vector[] = []
-  path.abs().iterate((segment) => {
-    if (points.length === 0 && segment[0] === 'M') {
-      points.push({ x: segment[1], y: segment[2] })
-    }
-  })
-  return points[0] ?? { x, y }
+  const path = svgpath(`M${point.x} ${point.y}`)
+  for (const transform of transforms) if (transform) path.transform(transform)
+  return subpathStarts(intoViewport(path, mapping))[0] ?? point
 }
 
-/** Apply the complete SVG transform grammar through svgpath. */
+/** Path data through a transform attribute, or as it was when the attribute makes no sense. */
 export function applySVGTransformToPath(d: string, transform: string | null): string {
   if (!transform || transform === 'none') return d
   try {

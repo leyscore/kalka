@@ -723,11 +723,18 @@ export class SceneGraph {
     this.instanceIndex.clear()
     for (const node of this.nodesOfType('INSTANCE')) this.indexInstance(node)
   }
-  private indexInstance(node: Readonly<SceneNode>): void {
+  private indexInstance(node: Readonly<Pick<SceneNode, 'id' | 'type' | 'componentId'>>): void {
     if (node.type !== 'INSTANCE' || !node.componentId) return
     const instances = this.instanceIndex.get(node.componentId)
     if (instances) instances.add(node.id)
     else this.instanceIndex.set(node.componentId, new Set([node.id]))
+  }
+  /** Moves a layer in `instanceIndex` for a change to its component, or to or from an instance. */
+  private reindexInstance(node: SceneNode, changes: Partial<SceneNode>): void {
+    if (node.type === 'INSTANCE' && node.componentId)
+      this.instanceIndex.get(node.componentId)?.delete(node.id)
+    const { id, type, componentId } = { ...node, ...changes }
+    this.indexInstance({ id, type, componentId })
   }
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
@@ -961,21 +968,7 @@ export class SceneGraph {
     const affectsLayout = Object.keys(changes).some((k) => SceneGraph.LAYOUT_AFFECTING_KEYS.has(k))
     if (affectsLayout) this.absPosCache.clear()
     this.placementChanged(node, Object.keys(changes))
-    if (
-      node.type === 'INSTANCE' &&
-      'componentId' in changes &&
-      changes.componentId !== node.componentId
-    ) {
-      if (node.componentId) this.instanceIndex.get(node.componentId)?.delete(id)
-      if (changes.componentId) {
-        let set = this.instanceIndex.get(changes.componentId)
-        if (!set) {
-          set = new Set()
-          this.instanceIndex.set(changes.componentId, set)
-        }
-        set.add(id)
-      }
-    }
+    if ('componentId' in changes || 'type' in changes) this.reindexInstance(node, changes)
     const keys = Object.keys(changes)
     writingNodes(() => {
       if (node.type === 'TEXT') invalidateTextCaches(node, changes)

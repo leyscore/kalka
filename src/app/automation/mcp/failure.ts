@@ -1,88 +1,66 @@
 import { APP_VERSION } from '@/app/runtime/version'
 
-/**
- * Name of the entry point installed by `@kalka/mcp`.
- *
- * Kept here rather than in the spawner so Settings can render the install
- * instruction without importing the spawning code.
- */
+/** The package people install to run Kalka's MCP server. */
 export const MCP_PACKAGE_NAME = '@kalka/mcp'
 
-/** Exact package spec a user should install to match this app. */
+/** The package in the version this app works with, as a package manager takes it. */
 export const MCP_INSTALL_TARGET = `${MCP_PACKAGE_NAME}@${APP_VERSION}`
 
-/**
- * Why the local MCP server is unavailable.
- *
- * Codes stay in the domain so Settings can render translated, actionable copy.
- * Messages and stderr are diagnostic detail, never the user-facing heading.
- */
+/** Why the local MCP server is not there; Settings has a translated text and advice for each. */
 export type MCPFailureCode =
-  | 'not-installed'
-  | 'permission-denied'
-  | 'exited'
-  | 'timeout'
-  | 'rejected'
-  | 'malformed'
-  | 'unreachable'
-  | 'port-in-use'
+  // It could not start.
+  | ('not-installed' | 'permission-denied' | 'port-in-use')
+  // It started and did not stay, or never got ready.
+  | ('exited' | 'timeout')
+  // Something is there that does not answer as our server does.
+  | ('unreachable' | 'rejected' | 'malformed')
   | 'unknown'
 
 export interface MCPFailure {
   code: MCPFailureCode
-  /** Technical detail such as captured stderr or an HTTP status. Never translated. */
+  /** What it is known from, such as an HTTP status or what the server printed; not translated. */
   detail?: string
 }
 
-/** Maximum diagnostic detail length retained for display. */
-export const MCP_FAILURE_DETAIL_LIMIT = 400
+const DETAIL_LIMIT = 400
 
-export function mcpFailure(code: MCPFailureCode, detail?: string): MCPFailure {
-  const trimmed = detail?.trim()
-  return trimmed ? { code, detail: trimmed.slice(0, MCP_FAILURE_DETAIL_LIMIT) } : { code }
+export function mcpFailure(code: MCPFailureCode, detail = ''): MCPFailure {
+  const shown = detail.trim().slice(0, DETAIL_LIMIT)
+  return { code, ...(shown && { detail: shown }) }
 }
 
-/** A startup error that already knows its reason code. */
+/** An error in starting the server that knows which failure it is. */
 export class MCPStartupError extends Error {
-  constructor(
-    message: string,
-    readonly failure: MCPFailure
-  ) {
+  override readonly name = 'MCPStartupError'
+
+  readonly failure: MCPFailure
+
+  constructor(message: string, failure: MCPFailure) {
     super(message)
-    this.name = 'MCPStartupError'
+    this.failure = failure
   }
 }
 
-const PERMISSION_PATTERN = /not allowed|permission denied|forbidden|acl/i
-
-/** Spawn failures only expose text, so the reason is derived once, in one place. */
+/** The failure an error stands for. One of the system's has only its words to go by. */
 export function classifySpawnFailure(error: unknown): MCPFailure {
-  const message = error instanceof Error ? error.message : String(error)
   if (error instanceof MCPStartupError) return error.failure
-  if (PERMISSION_PATTERN.test(message)) return mcpFailure('permission-denied', message)
-  return mcpFailure('unknown', message)
-}
-
-export function failureFromError(error: unknown): MCPFailure {
-  if (error instanceof MCPStartupError) return error.failure
-  return classifySpawnFailure(error)
+  const words = error instanceof Error ? error.message : String(error)
+  const isRefusal = /permission denied|not allowed|forbidden|acl/i.test(words)
+  return mcpFailure(isRefusal ? 'permission-denied' : 'unknown', words)
 }
 
 /**
- * Another program already listens on the server's port, such as a Kalka development server left
- * running or another copy of Kalka; the detail is the port, which the guidance names.
+ * Another program holds the server's port, such as a development server left running or another
+ * copy of Kalka. The detail is the port, which the advice names.
  */
-export function portInUseFailure(port: number): MCPFailure {
-  return mcpFailure('port-in-use', String(port))
-}
+export const portInUseFailure = (port: number): MCPFailure => mcpFailure('port-in-use', `${port}`)
 
-const PORT_IN_USE_PATTERN = /EADDRINUSE|address already in use/i
-
-/** A startup failure from what the server printed: a taken port says so, whatever else failed. */
-export function failureFromStartupOutput(
+/** The failure `code` with what the server printed; a taken port is told apart by that. */
+export const failureFromStartupOutput = (
   code: MCPFailureCode,
   output: string,
   port: number
-): MCPFailure {
-  return PORT_IN_USE_PATTERN.test(output) ? portInUseFailure(port) : mcpFailure(code, output)
-}
+): MCPFailure =>
+  /address already in use|EADDRINUSE/i.test(output)
+    ? portInUseFailure(port)
+    : mcpFailure(code, output)
