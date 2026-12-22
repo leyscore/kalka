@@ -1,146 +1,120 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
-import { CapturedFigRecords, readFixture } from '#core-tests/helpers/fig/fixtures'
-import { inheritedNestedBindingRecords } from '#core-tests/helpers/fig/nested-binding'
+import { reopenLayer } from '#core-tests/helpers/fig/file'
+import { readFixture } from '#core-tests/helpers/fig/fixtures'
+import {
+  COMPONENT_SPACE,
+  modeOf,
+  openNestedBinding,
+  PLACED_SPACE
+} from '#core-tests/helpers/fig/nested-binding'
 import * as v from 'valibot'
 
 import { createEditor } from '@kalka/core/editor'
 import { FigmaAPI } from '@kalka/core/figma-api'
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { materializeDocument, parseFigBuffer } from '@kalka/fig'
-import { cloneInstanceOverrideState } from '@kalka/scene-graph'
+import { cloneInstanceOverrideState, type SceneGraph } from '@kalka/scene-graph'
 
-/** Only the component-edit measurements this file asserts against are read from the oracle. */
-const AuthoringOracle = v.looseObject({
-  componentEdit: v.looseObject({
-    sourcePaddingTop: v.number(),
-    paddingTop: v.number(),
-    height: v.number()
+/** What Figma measured in the instance after the padding of its component was edited. */
+const { componentEdit: figma } = readFixture(
+  'nested-binding-authoring.json',
+  v.looseObject({
+    componentEdit: v.looseObject({
+      sourcePaddingTop: v.number(),
+      paddingTop: v.number(),
+      height: v.number()
+    })
+  })
+)
+
+describe('a variable bound inside an instance', () => {
+  test.each<[string, (graph: SceneGraph) => Pick<FigmaAPI, 'bindVariable'>]>([
+    ['the editor', (graph) => createEditor({ graph })],
+    ['the Figma API', (graph) => new FigmaAPI(graph)]
+  ])('by %s counts in the units of the placed instance, once reopened too', async (_by, writer) => {
+    const { graph, placed, nested } = openNestedBinding()
+    const { bindVariable } = writer(graph)
+
+    for (const { id } of [nested, placed]) bindVariable(id, 'paddingRight', PLACED_SPACE)
+
+    expect([nested.paddingRight, placed.paddingRight]).toEqual([6, 6])
+    expect([nested.width, placed.width]).toEqual([17, 33])
+    const { layer, inner } = await reopenLayer(graph, placed)
+    expect([inner.paddingRight, layer.paddingRight]).toEqual([6, 6])
+    expect(inner.boundVariables).toHaveProperty('paddingRight')
+    expect(inner.variableBindingScales.paddingRight).toBe(0.5)
+  })
+
+  test('stays as it is when the component is edited, which can be undone', async () => {
+    const { graph, placed, nested, innerComponent } = openNestedBinding()
+    const editor = createEditor({ graph })
+    editor.bindVariable(nested.id, 'paddingRight', PLACED_SPACE)
+
+    editor.updateNodeWithUndo(innerComponent.id, { paddingTop: figma.sourcePaddingTop })
+    await Promise.resolve()
+
+    expect(nested).toMatchObject({
+      paddingTop: figma.paddingTop,
+      height: figma.height,
+      componentScale: 0.25,
+      paddingRight: 6
+    })
+    expect(nested.boundVariables.paddingRight).toBe(PLACED_SPACE)
+    expect(placed.variableAssignmentScales.paddingRight).toBe(0.5)
+    editor.bindVariable(nested.id, 'itemSpacing', PLACED_SPACE)
+    expect(nested.itemSpacing).toBe(6)
+
+    // Back over the second binding, then over the edit of the component.
+    editor.undo.undo()
+    editor.undo.undo()
+    await Promise.resolve()
+    expect([nested.paddingTop, nested.paddingRight]).toEqual([1, 6])
+    editor.undo.redo()
+    await Promise.resolve()
+    expect(nested.paddingTop).toBe(2)
   })
 })
 
-const oracle = readFixture('nested-binding-authoring.json', AuthoringOracle)
+describe('a variable bound in the component', () => {
+  test('reaches the instance through both scales as it changes, once reopened too', async () => {
+    const { graph, placed, nested } = openNestedBinding({ inherits: true })
+    const editor = createEditor({ graph })
+    const paddings = [nested.paddingLeft]
+    const step = (take: () => void) => {
+      take()
+      paddings.push(nested.paddingLeft)
+    }
 
-const fixture = readFixture('nested-binding-ownership-records.json', CapturedFigRecords)
-
-function document(inherited = false) {
-  const changes = inherited ? inheritedNestedBindingRecords() : structuredClone(fixture.nodeChanges)
-  const result = materializeDocument(
-    changes,
-    fixture.blobs.map((value) => Uint8Array.fromBase64(value)),
-    { derivedBounds: true }
-  )
-  const root = expectDefined(
-    result.graph.getNode(expectDefined(result.sources.get('293733:8'), 'source')),
-    'root'
-  )
-  const nested = expectDefined(result.graph.getChildren(root.id)[0], 'nested')
-  return { ...result, root, nested }
-}
-
-for (const caller of ['editor', 'api'] as const) {
-  test(`${caller} authors new root and nested aliases in occurrence-owner units`, async () => {
-    const { graph, root, nested } = document()
-    const writer = caller === 'editor' ? createEditor({ graph }) : new FigmaAPI(graph)
-    writer.bindVariable(nested.id, 'paddingRight', '293742:7')
-    writer.bindVariable(root.id, 'paddingRight', '293742:7')
-    expect(nested.paddingRight).toBe(6)
-    expect(root.paddingRight).toBe(6)
-    expect(nested.width).toBe(17)
-    expect(root.width).toBe(33)
-    graph.updateNode(root.id, { name: 'Authored binding' })
-    await initCodec()
-    const bytes = await exportFigFile(graph)
-    const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-    const reopened = materializeDocument(parsed.nodeChanges, parsed.blobs, {
-      derivedBounds: true
-    }).graph
-    const restored = expectDefined(
-      [...reopened.getAllNodes()].find((node) => node.name === 'Authored binding'),
-      'reopened root'
+    step(() =>
+      editor.updateVariableValue(COMPONENT_SPACE, modeOf(graph, nested, COMPONENT_SPACE), 40)
     )
-    const child = expectDefined(reopened.getChildren(restored.id)[0], 'reopened child')
-    expect(restored.paddingRight).toBe(6)
-    expect(child.paddingRight).toBe(6)
-    expect(child.boundVariables.paddingRight).toBeDefined()
-    expect(child.variableBindingScales.paddingRight).toBe(0.5)
+    step(() => editor.undo.undo())
+    step(() => editor.undo.redo())
+
+    expect(paddings).toEqual([5, 10, 5, 10])
+    const { inner } = await reopenLayer(graph, placed)
+    expect(inner.paddingLeft).toBe(10)
+    expect(inner.variableBindingScales.paddingLeft).toBe(0.25)
+    expect(inner.boundVariables).toHaveProperty('paddingLeft')
   })
-}
 
-test('component edits preserve authored aliases and subsequent declaration units', async () => {
-  const { graph, sources, root, nested } = document()
-  const editor = createEditor({ graph })
-  editor.bindVariable(nested.id, 'paddingRight', '293742:7')
-  const component = expectDefined(sources.get('1:2'), 'component')
-  editor.updateNodeWithUndo(component, { paddingTop: oracle.componentEdit.sourcePaddingTop })
-  await Promise.resolve()
-  expect(nested.paddingTop).toBe(oracle.componentEdit.paddingTop)
-  expect(nested.height).toBe(oracle.componentEdit.height)
-  expect(nested.componentScale).toBe(0.25)
-  expect(nested.boundVariables.paddingRight).toBe('293742:7')
-  expect(nested.paddingRight).toBe(6)
-  expect(root.variableAssignmentScales.paddingRight).toBe(0.5)
-  editor.bindVariable(nested.id, 'itemSpacing', '293742:7')
-  expect(nested.itemSpacing).toBe(6)
-  editor.undo.undo()
-  editor.undo.undo()
-  await Promise.resolve()
-  expect(nested.paddingTop).toBe(1)
-  expect(nested.paddingRight).toBe(6)
-  editor.undo.redo()
-  await Promise.resolve()
-  expect(nested.paddingTop).toBe(2)
-})
+  test('counts in the units of the instance once bound there too, until undone', () => {
+    const { graph, placed, nested } = openNestedBinding({ inherits: true })
+    const editor = createEditor({ graph })
+    const own = cloneInstanceOverrideState(placed.instanceOverrides)
+    const now = () => [nested.paddingLeft, nested.variableBindingScales.paddingLeft]
+    expect(now()).toEqual([5, 0.25])
 
-test('saved inherited multiplication stays live through token edits and edited export', async () => {
-  const { graph, root, nested } = document(true)
-  const editor = createEditor({ graph })
-  const variable = expectDefined(graph.variables.get('293733:7'), 'inherited variable')
-  const mode = graph.getNodeVariableModeId(nested.id, variable.collectionId)
-  expect(nested.paddingLeft).toBe(5)
-  editor.updateVariableValue(variable.id, mode, 40)
-  expect(nested.paddingLeft).toBe(10)
-  editor.undo.undo()
-  expect(nested.paddingLeft).toBe(5)
-  editor.undo.redo()
-  expect(nested.paddingLeft).toBe(10)
-  graph.updateNode(root.id, { name: 'Expression round-trip' })
-  await initCodec()
-  const bytes = await exportFigFile(graph)
-  const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-  const reopened = materializeDocument(parsed.nodeChanges, parsed.blobs, {
-    derivedBounds: true
-  }).graph
-  const restored = expectDefined(
-    [...reopened.getAllNodes()].find((node) => node.name === 'Expression round-trip'),
-    'root'
-  )
-  const child = expectDefined(reopened.getChildren(restored.id)[0], 'nested')
-  expect(child.paddingLeft).toBe(10)
-  expect(child.variableBindingScales.paddingLeft).toBe(0.25)
-  expect(child.boundVariables.paddingLeft).toBeDefined()
-})
+    editor.bindVariable(nested.id, 'paddingLeft', COMPONENT_SPACE)
+    expect(now()).toEqual([10, 0.5])
 
-test('rebinding the same inherited alias declares new units; undo restores inherited units and claims', () => {
-  const { graph, root, nested } = document(true)
-  const editor = createEditor({ graph })
-  const previous = cloneInstanceOverrideState(root.instanceOverrides)
-  expect(nested.paddingLeft).toBe(5)
-  expect(nested.variableBindingScales.paddingLeft).toBe(0.25)
-  editor.bindVariable(nested.id, 'paddingLeft', '293733:7')
-  expect(nested.paddingLeft).toBe(10)
-  expect(nested.variableBindingScales.paddingLeft).toBe(0.5)
-  editor.undo.undo()
-  expect(nested.variableBindingScales.paddingLeft).toBe(0.25)
-  expect(nested.paddingLeft).toBe(5)
-  expect(nested.variableBindingScales.paddingLeft).toBe(0.25)
-  expect(root.instanceOverrides).toEqual(previous)
-  editor.undo.redo()
-  expect(nested.paddingLeft).toBe(10)
-  editor.unbindVariable(nested.id, 'paddingLeft')
-  editor.undo.undo()
-  expect(nested.variableBindingScales.paddingLeft).toBe(0.5)
-  expect(nested.paddingLeft).toBe(10)
+    editor.undo.undo()
+    expect(now()).toEqual([5, 0.25])
+    expect(placed.instanceOverrides).toEqual(own)
+
+    editor.undo.redo()
+    expect(now()).toEqual([10, 0.5])
+    editor.unbindVariable(nested.id, 'paddingLeft')
+    editor.undo.undo()
+    expect(now()).toEqual([10, 0.5])
+  })
 })

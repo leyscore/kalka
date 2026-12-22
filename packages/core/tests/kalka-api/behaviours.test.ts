@@ -1,71 +1,60 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { compileScript } from '@kalka/core/tools'
-import { readBehaviour, SceneGraph } from '@kalka/scene-graph'
+import { readBehaviour, SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-/** Run a script against a fresh document with a two-variant Switch set and a thumb frame. */
-async function run(code: string) {
+/** Two variants of a switch, one of which has a frame for its thumb, in the names of a script. */
+const SWITCH = `
+  const [off, on] = ['Off', 'On'].map((state) => {
+    const variant = figma.createComponent()
+    variant.name = 'State=' + state
+    return variant
+  })
+  const thumb = figma.createFrame()
+  thumb.name = 'Thumb'
+  off.appendChild(thumb)
+  const set = figma.combineAsVariants([off, on], figma.currentPage)
+`
+
+/** Runs a script after the one above: what it returns, and the set as it is then. */
+async function run(script: string): Promise<{ answer: unknown; set: SceneNode }> {
   const graph = new SceneGraph()
-  const figma = new FigmaAPI(graph)
-  await compileScript(`
-    const off = figma.createComponent()
-    off.name = 'State=Off'
-    const on = figma.createComponent()
-    on.name = 'State=On'
-    const set = figma.combineAsVariants([off, on], figma.currentPage)
-    set.name = 'Switch'
-    const thumb = figma.createFrame()
-    thumb.name = 'Thumb'
-    off.appendChild(thumb)
-  `)(figma)
-  const set = [...graph.getAllNodes()].find((node) => node.name === 'Switch')
-  if (!set) throw new Error('No switch set')
-  const result = await compileScript(code)(figma)
-  return { graph, set, result }
+  const answer = await compileScript(SWITCH + script)(new FigmaAPI(graph))
+  const set = [...graph.getAllNodes()].find(({ type }) => type === 'COMPONENT_SET')
+  if (!set) throw new Error('The script made no set')
+  return { answer, set }
 }
 
-describe('kalka scripting API', () => {
-  test('a script gives a component set a behaviour by property and slot names', async () => {
-    const { graph, set, result } = await run(`
-      const set = figma.currentPage.findOne((node) => node.name === 'Switch')
-      const thumb = set.findOne((node) => node.name === 'Thumb')
-      const behaviour = kalka.setBehaviour(set, 'switch')
-      behaviour.bindValue('value', 'State').bindPart('thumb', thumb)
-      return { spec: behaviour.spec, missing: behaviour.missing }
-    `)
-    expect(result).toEqual({
-      spec: {
-        kind: 'switch',
-        values: { value: { property: 'State', on: 'On', off: 'Off' } },
-        parts: { thumb: 'Thumb' }
-      },
-      missing: []
-    })
-    expect(readBehaviour(graph.getNode(set.id) ?? set)?.kind).toBe('switch')
+test('a script says what a component does with the names of its properties and slots', async () => {
+  const { answer, set } = await run(`
+    const { spec, missing } = kalka
+      .setBehaviour(set, 'switch')
+      .bindValue('value', 'State')
+      .bindPart('thumb', thumb)
+    return { spec, missing }
+  `)
+  const value = { property: 'State', on: 'On', off: 'Off' }
+  expect(answer).toEqual({
+    spec: { kind: 'switch', values: { value }, parts: { thumb: 'Thumb' } },
+    missing: []
   })
+  expect(readBehaviour(set)?.kind).toBe('switch')
+})
 
-  test('a variant reads its set’s behaviour, and removing it leaves the component alone', async () => {
-    const { graph, set, result } = await run(`
-      const set = figma.currentPage.findOne((node) => node.name === 'Switch')
-      kalka.setBehaviour(set, { kind: 'switch', values: { value: 'State' } })
-      const variant = set.children[0]
-      const kind = kalka.getBehaviour(variant).kind
-      kalka.getBehaviour(set).remove()
-      return [kind, kalka.getBehaviour(set), kalka.behaviourKinds.length]
-    `)
-    expect(result).toEqual(['switch', null, 15])
-    expect(graph.getNode(set.id)?.componentPropertyDefinitions.map((item) => item.name)).toContain(
-      'State'
-    )
-  })
+test('a variant does what its set does, until a script takes that away and nothing else', async () => {
+  const { answer, set } = await run(`
+    kalka.setBehaviour(set, { kind: 'switch', values: { value: 'State' } })
+    const { kind } = kalka.getBehaviour(on)
+    kalka.getBehaviour(set).remove()
+    return { kind, after: kalka.getBehaviour(set), kinds: kalka.behaviourKinds.length }
+  `)
+  expect(answer).toEqual({ kind: 'switch', after: null, kinds: 15 })
+  expect(readBehaviour(set)).toBeNull()
+  expect(set.componentPropertyDefinitions).toMatchObject([{ name: 'State', type: 'VARIANT' }])
+})
 
-  test('names the component lacks fail with what it has', async () => {
-    await expect(
-      run(`
-        const set = figma.currentPage.findOne((node) => node.name === 'Switch')
-        kalka.setBehaviour(set, { kind: 'switch', values: { value: 'Checked' } })
-      `)
-    ).rejects.toThrow('named "Checked"; the component has "State"')
-  })
+test('a script that names a property wrong is told those there are', async () => {
+  const wrong = run(`kalka.setBehaviour(set, { kind: 'switch', values: { value: 'Power' } })`)
+  await expect(wrong).rejects.toThrow('named "Power"; the component has "State"')
 })

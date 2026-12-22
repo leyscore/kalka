@@ -57,7 +57,7 @@ export function restoreMessages(messages: ConversationMessage[]): UIMessage[] {
     messageAttachments.set(message.id, attachments)
     for (const change of toolChanges) setToolChange(change)
     // Nothing runs in a reopened conversation; a reply saved mid-way no longer reads as running.
-    return settleMessage(structuredClone(message), { stopped: false })
+    return settleMessage(structuredClone(message))
   })
 }
 

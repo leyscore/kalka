@@ -1,262 +1,121 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup('/demo?fixture')
+import { LayersPanel } from '#tests/helpers/editor/layers-panel'
+import { box } from '#tests/helpers/editor/layout'
+import { openEditor, useEditor, type LayerPlan } from '#tests/helpers/editor/session'
 
-function layerRows() {
-  return editor.page.locator('[data-node-id]')
+const editor = useEditor()
+const panel = () => new LayersPanel(editor)
+
+const card: LayerPlan = {
+  ...box('Card', 200, 120, 40, 40),
+  type: 'FRAME',
+  holds: [box('Photo', 60, 60, 20, 20)]
 }
 
-async function getLayerNames(): Promise<string[]> {
-  const rows = layerRows()
-  const count = await rows.count()
-  const names: string[] = []
-  for (let i = 0; i < count; i++) {
-    const text = await rows.nth(i).innerText()
-    names.push(text.trim())
-  }
-  return names
-}
+test('the demo lists its sections, and a click on a nested layer leaves it in place', async ({
+  page
+}) => {
+  const demo = await openEditor(page, '/demo?fixture')
+  const { rows } = new LayersPanel(demo)
+  await expect(rows.filter({ hasText: 'Announcement system' }).first()).toBeVisible()
+  await expect(rows.filter({ hasText: 'Components' }).first()).toBeVisible()
 
-interface SceneTreeNode {
-  name: string
-  type: string
-  children: SceneTreeNode[]
-}
+  const readFamily = () =>
+    page.evaluate(() => {
+      const graph = window.kalka?.getStore?.()?.graph
+      const parentOf: Record<string, string | null> = {}
+      for (const { id, parentId } of graph?.nodes.values() ?? []) parentOf[id] = parentId
+      return parentOf
+    })
+  const middle = await page.evaluate(() => {
+    const graph = window.kalka?.getStore?.()?.graph
+    const nested = [...(graph?.nodes.values() ?? [])].find(
+      ({ name }) => name === 'Source components'
+    )
+    if (!graph || !nested) throw new Error('The demo has no Source components')
+    const { x, y } = graph.getAbsolutePosition(nested.id)
+    return { x: x + nested.width / 2, y: y + nested.height / 2 }
+  })
+  const before = await readFamily()
+  await demo.click(middle.x, middle.y)
+  await expect.poll(() => demo.selection()).toHaveLength(1)
+  expect(await readFamily()).toEqual(before)
+  demo.expectNoCrash()
+})
 
-async function getSceneTree(): Promise<SceneTreeNode> {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
+test('a drawn shape gets a row, which undo takes away', async () => {
+  await editor.arrange([box('Already there', 40, 40)])
+  await editor.draw('r', 150, 300, 50, 50)
+  await expect(panel().rows).toHaveText(['Rectangle 1', 'Already there'])
 
-    const nodeTree = (id: string): SceneTreeNode | null => {
-      const node = store.graph.getNode(id)
-      if (!node) return null
-      return {
-        name: node.name,
-        type: node.type,
-        children: node.childIds
-          .map((cid: string) => nodeTree(cid))
-          .filter((child): child is SceneTreeNode => child !== null)
-      }
-    }
-    const tree = nodeTree(store.state.currentPageId)
-    if (!tree) throw new Error('Missing current page tree')
-    return tree
+  await editor.press('Mod+z')
+  await expect(panel().rows).toHaveText(['Already there'])
+})
+
+test('Shift+A puts the selected layers in an auto layout frame, shown in their place', async () => {
+  const { Left, Right } = await editor.arrange([
+    box('Left', 60, 60, 100, 100),
+    box('Right', 60, 60, 200, 100)
+  ])
+  await editor.press('Mod+a', 'Shift+A')
+
+  await expect(panel().rows.first()).toHaveText('Frame')
+  const [frame, ...others] = await editor.layers()
+  expect(others).toEqual([])
+  expect(frame).toMatchObject({ type: 'FRAME', layoutMode: 'HORIZONTAL', childIds: [Left, Right] })
+})
+
+test('grouped layers show under a numbered group, until they are ungrouped', async () => {
+  await editor.arrange([box('Left', 60, 60, 100, 100), box('Right', 60, 60, 200, 100)])
+  await editor.press('Mod+a', 'Mod+g')
+  await expect(panel().rows.first()).toHaveText('Group 1')
+  expect(await editor.layers()).toMatchObject([{ type: 'GROUP', name: 'Group 1' }])
+
+  await editor.press('Shift+Mod+g')
+  await expect(panel().rows).toHaveText(['Right', 'Left'])
+})
+
+for (const [how, leave] of [
+  ['Enter', () => editor.press('Enter')],
+  ['a click elsewhere', () => editor.click(500, 400)]
+] as const) {
+  test(`a name typed over a row is kept with ${how}`, async () => {
+    await editor.arrange([box('Draft', 40, 40)])
+    await panel().startRenaming('Draft')
+    await panel().nameField.fill('Final')
+    await leave()
+    await expect(panel().nameField).toBeHidden()
+    await expect(panel().rows).toHaveText(['Final'])
+    expect(await editor.layers()).toMatchObject([{ name: 'Final' }])
   })
 }
 
-async function getSelectedCount(): Promise<number> {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.selectedIds.size
-  })
-}
-
-const NUMBERED_GROUP = /^Group \d+$/
-
-test('demo layers visible in panel', async () => {
-  const names = await getLayerNames()
-  expect(names).toContain('Announcement system')
-  expect(names).toContain('Components')
+test('a layer whose name is cleared keeps the one it had', async () => {
+  await editor.arrange([box('Below', 40, 40), box('Named', 40, 40)])
+  await panel().startRenaming('Named')
+  await panel().nameField.clear()
+  await editor.press('Enter')
+  await expect(panel().rows).toHaveText(['Named', 'Below'])
 })
 
-test('clicking a node inside a frame does not reparent it', async () => {
-  const target = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const nodes = [...store.graph.nodes.values()]
-    const root = nodes.find((node) => node.name === 'Announcement system')
-    const nested = nodes.find((node) => node.name === 'Source components')
-    if (!root || !nested?.parentId) throw new Error('Demo announcement structure not found')
-    const origin = store.graph.getAbsolutePosition(nested.id)
-    return {
-      id: nested.id,
-      parentId: nested.parentId,
-      rootId: root.id,
-      x: (origin.x + nested.width / 2) * store.state.zoom + store.state.panX,
-      y: (origin.y + nested.height / 2) * store.state.zoom + store.state.panY
-    }
-  })
+test('one click on an open frame selects it and two open its name, but neither folds it', async () => {
+  const { Photo } = await editor.arrange([card])
+  // Selecting what a frame holds unfolds it.
+  await editor.select(Photo)
+  await expect(panel().rows).toHaveText(['Card', 'Photo'])
 
-  // Click inside the nested frame hierarchy.
-  await editor.canvas.click(target.x, target.y)
-  await editor.canvas.waitForRender()
+  await panel().named('Card').click()
+  await expect(panel().chosen).toHaveText(['Card'])
+  await expect(panel().rows).toHaveText(['Card', 'Photo'])
 
-  const after = await editor.page.evaluate(
-    ({ id, rootId }) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      return {
-        parentId: store.graph.getNode(id)?.parentId ?? null,
-        rootParentId: store.graph.getNode(rootId)?.parentId ?? null,
-        pageId: store.state.currentPageId
-      }
-    },
-    { id: target.id, rootId: target.rootId }
-  )
-
-  // The clicked node and its section must keep their place in the hierarchy.
-  expect(after.parentId).toBe(target.parentId)
-  expect(after.rootParentId).toBe(after.pageId)
-
-  editor.canvas.assertNoErrors()
+  await panel().startRenaming('Card')
+  await editor.press('Escape')
+  await expect(panel().rows).toHaveText(['Card', 'Photo'])
 })
 
-test('creating a shape updates layers', async () => {
-  const before = await getLayerNames()
-  await editor.canvas.drawRect(150, 500, 50, 50)
-  const names = await getLayerNames()
-  expect(names).toContain('Rectangle 1')
-  expect(names.length).toBe(before.length + 1)
-
-  await editor.canvas.undo()
-  const after = await getLayerNames()
-  expect(after.length).toBe(before.length)
-  expect(after).not.toContain('Rectangle 1')
-})
-
-test('Shift+A wraps selection in auto-layout frame', async () => {
-  // Draw two loose rectangles for this test
-  await editor.canvas.drawRect(700, 600, 60, 60)
-  await editor.canvas.drawRect(800, 600, 60, 60)
-  await editor.canvas.selectAll()
-  const count = await getSelectedCount()
-  expect(count).toBeGreaterThanOrEqual(2)
-
-  const before = await getLayerNames()
-
-  await editor.page.keyboard.press('Shift+A')
-  await editor.canvas.waitForRender()
-
-  const tree = await getSceneTree()
-  const autoFrame = tree.children.find((c) => c.name === 'Frame' && c.type === 'FRAME')
-  expect(autoFrame).toBeTruthy()
-
-  const after = await getLayerNames()
-  expect(after).not.toEqual(before)
-  expect(after).toContain('Frame')
-
-  editor.canvas.assertNoErrors()
-})
-
-test('grouping updates layers', async () => {
-  // Undo the auto-layout to restore flat structure
-  await editor.canvas.undo()
-  await editor.canvas.undo()
-  await editor.canvas.waitForRender()
-
-  // Draw two rects and group them
-  await editor.canvas.drawRect(700, 600, 60, 60)
-  await editor.canvas.drawRect(800, 600, 60, 60)
-  await editor.canvas.selectAll()
-
-  await editor.page.keyboard.press('Meta+g')
-  await editor.canvas.waitForRender()
-
-  // The canvas numbers a group past the highest "Group" number on the page, as Figma does.
-  const tree = await getSceneTree()
-  const group = tree.children.find((c) => NUMBERED_GROUP.test(c.name) && c.type === 'GROUP')
-  expect(group).toBeTruthy()
-
-  const names = await getLayerNames()
-  expect(names.some((name) => NUMBERED_GROUP.test(name))).toBe(true)
-
-  editor.canvas.assertNoErrors()
-})
-
-test('ungrouping updates layers', async () => {
-  await editor.page.keyboard.press('Shift+Meta+g')
-  await editor.canvas.waitForRender()
-
-  const names = await getLayerNames()
-  expect(names.some((name) => NUMBERED_GROUP.test(name))).toBe(false)
-  expect(names.some((name) => /^Rectangle \d+$/.test(name))).toBe(true)
-
-  editor.canvas.assertNoErrors()
-})
-
-test('double-click layer to rename', async () => {
-  await editor.canvas.drawRect(900, 600, 50, 50)
-  await editor.canvas.waitForRender()
-
-  const row = layerRows().filter({ hasText: 'Rectangle' }).first()
-  await row.dblclick()
-
-  const input = editor.page.getByTestId('layers-item-input')
-  await expect(input).toBeVisible()
-  await input.fill('Renamed Layer')
-  await input.press('Enter')
-
-  await editor.canvas.waitForRender()
-  const names = await getLayerNames()
-  expect(names).toContain('Renamed Layer')
-
-  editor.canvas.assertNoErrors()
-})
-
-test('clicking outside rename input commits', async () => {
-  const row = layerRows().filter({ hasText: 'Renamed Layer' }).first()
-  await row.dblclick()
-
-  const input = editor.page.getByTestId('layers-item-input')
-  await expect(input).toBeVisible()
-  await input.fill('After Outside Click')
-
-  await editor.page.mouse.click(500, 400)
-  await editor.canvas.waitForRender()
-
-  await expect(input).not.toBeVisible()
-  const names = await getLayerNames()
-  expect(names).toContain('After Outside Click')
-
-  editor.canvas.assertNoErrors()
-})
-
-test('clearing a layer name keeps the name it had', async () => {
-  await editor.canvas.drawRect(980, 600, 50, 50)
-  await editor.canvas.waitForRender()
-
-  const drawn = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    const id = store ? [...store.state.selectedIds][0] : undefined
-    return id ? (store?.graph.getNode(id)?.name ?? '') : ''
-  })
-  const row = layerRows().filter({ hasText: drawn }).last()
-  const countBefore = await layerRows().count()
-
-  await row.dblclick()
-
-  const input = editor.page.getByTestId('layers-item-input')
-  await expect(input).toBeVisible()
-  await input.clear()
-  await input.press('Enter')
-
-  await editor.canvas.waitForRender()
-
-  const countAfter = await layerRows().count()
-  expect(countAfter).toBe(countBefore)
-
-  const names = await getLayerNames()
-  expect(drawn).toMatch(/^Rectangle \d+$/)
-  expect(names).toContain(drawn)
-
-  editor.canvas.assertNoErrors()
-})
-
-test('double-click does not toggle tree expand', async () => {
-  const rowCountBefore = await layerRows().count()
-
-  const containerRow = layerRows().filter({ hasText: 'Components' }).first()
-  await containerRow.dblclick()
-  await editor.canvas.waitForRender()
-
-  const input = editor.page.getByTestId('layers-item-input')
-  await expect(input).toBeVisible()
-  await input.press('Escape')
-
-  const rowCountAfter = await layerRows().count()
-  expect(rowCountAfter).toBe(rowCountBefore)
-
-  editor.canvas.assertNoErrors()
+test('the magnifier beside Layers opens the search', async () => {
+  await editor.page.getByTestId('layers-find').click()
+  await expect(editor.page.getByTestId('find-panel')).toBeVisible()
+  await editor.page.keyboard.press('Escape')
 })

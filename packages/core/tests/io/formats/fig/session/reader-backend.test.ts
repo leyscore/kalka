@@ -1,24 +1,25 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { SceneGraph } from '@kalka/scene-graph'
+import { bufferOf, draw } from '#core-tests/helpers/fig/file'
+import { add } from '#core-tests/helpers/sketch'
 
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
-test('replacement worker backend opens first page and populates by graph page ID', async () => {
-  await initCodec()
-  const graph = new SceneGraph()
-  graph.createNode('TEXT', graph.getPages()[0].id, { text: 'First' })
-  graph.createNode('TEXT', graph.addPage('Second').id, { text: 'Second' })
-  const bytes = await exportFigFile(graph)
-  const session = openReaderSession(bytes.buffer as ArrayBuffer, 'first-page')
-  const pages = session.graph.getPages()
-  expect(session.graph.getChildren(pages[0].id)).toHaveLength(1)
-  expect(session.graph.getChildren(pages[1].id)).toHaveLength(0)
-  expect(session.graph.figSchemaDeflated).not.toBeNull()
-  expect(session.populate(pages[1].id).populated).toBe(true)
-  expect(session.graph.getChildren(pages[1].id)[0].text).toBe('Second')
-  expect(session.populate(pages[1].id).populated).toBe(false)
-  expect(() => session.populate('missing')).toThrow('Unknown graph page')
+test('a reader opens a file at its first page, and reads another once', async () => {
+  const file = await draw((graph) => {
+    add(graph, 'TEXT', 'Title', { text: 'Hello' })
+    add(graph, 'TEXT', 'Appendix', { text: 'More' }, graph.addPage('Annex'))
+  })
+  const { graph, populate } = openReaderSession(bufferOf(file), 'first-page')
+  const texts = () =>
+    graph.getPages().map(({ id }) => graph.getChildren(id).map(({ text }) => text))
+  const annex = graph.getPages()[1].id
+  expect(graph.figSchemaDeflated).not.toBeNull()
+  expect(texts()).toEqual([['Hello'], []])
+
+  expect(populate(annex).populated).toBe(true)
+  expect(texts()).toEqual([['Hello'], ['More']])
+
+  expect(populate(annex).populated).toBe(false)
+  expect(() => populate('nowhere')).toThrow('Unknown graph page')
 })

@@ -4,6 +4,7 @@ import { createDeferred } from '@/app/runtime/deferred'
 import {
   createTauriFetch,
   tauriFetch,
+  withAbortSignal,
   type ProxyHttpRequest,
   type ProxyHttpStreamRead,
   type ProxyHttpStreamRequest
@@ -212,5 +213,25 @@ describe('an answer read while the server writes it', () => {
     expect(desktop.calls.filter(({ command }) => command.endsWith('cancel'))).toEqual([
       { command: 'proxy_http_stream_cancel', args: { id: opened[0].id } }
     ])
+  })
+})
+
+describe('work that cannot be cancelled', () => {
+  test('is waited for as long as nobody cancels', async () => {
+    const { signal } = new AbortController()
+    expect(await withAbortSignal(Promise.resolve('done'), signal)).toBe('done')
+  })
+
+  test.each(['before', 'while'])('is left alone if cancelled %s it runs', async (when) => {
+    const cancel = new AbortController()
+    const reason = new Error('Enough')
+    const work = createDeferred<string>()
+    if (when === 'before') cancel.abort(reason)
+    const waiting = withAbortSignal(work.promise, cancel.signal)
+    cancel.abort(reason)
+    await expect(waiting).rejects.toBe(reason)
+    // It may still fail later, which is nobody's concern by then.
+    work.reject(new Error('Too late'))
+    await Bun.sleep(0)
   })
 })

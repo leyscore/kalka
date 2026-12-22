@@ -1,78 +1,73 @@
 import { expect, test } from 'bun:test'
 
-import { guid } from '#core-tests/helpers/fig/guid'
+import { instanceRecord, record } from '#core-tests/helpers/fig/records'
 
 import { FigmaAPI } from '@kalka/core'
-import { exportFigFile, parseFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
 import {
   interpretComponent,
   interpretInstance,
   linkInstanceSourceChildren,
   mapInstanceSourceChildren,
-  materializeInstance
+  materializeInstance,
+  type InstanceOccurrence
 } from '@kalka/fig/instance-overrides'
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { SceneGraph } from '@kalka/scene-graph'
 
-test('derives repeated nested child correspondence from materialized component occurrences', async () => {
-  const changes: NodeChange[] = [
-    { guid: guid(1), type: 'SYMBOL' },
-    {
-      guid: guid(2),
-      type: 'TEXT',
-      parentIndex: { guid: guid(1), position: '!' },
-      textData: { characters: 'Label' }
-    },
-    { guid: guid(3), type: 'SYMBOL' },
-    ...[4, 5].map((id) => ({
-      guid: guid(id),
-      type: 'INSTANCE' as const,
-      parentIndex: { guid: guid(3), position: String(id) },
-      symbolData: { symbolID: guid(1) }
-    })),
-    { guid: guid(6), type: 'INSTANCE', symbolData: { symbolID: guid(3) } }
-  ]
+import { named, reopen } from '../roundtrip/reopen'
+
+type Placed = ReturnType<typeof materializeInstance>
+
+// The outer component has the inner one twice, so the same label is in it at two places.
+const RECORDS = [
+  record(1, 'SYMBOL'),
+  record(2, 'TEXT', { textData: { characters: 'Label' } }, 1),
+  record(3, 'SYMBOL'),
+  instanceRecord(4, 1, {}, 3),
+  instanceRecord(5, 1, {}, 3),
+  instanceRecord(6, 3)
+]
+
+test('two instances of one component inside another are told apart, and their labels not', async () => {
   const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const inner = interpretComponent(changes, '1:1')
-  const innerGraph = materializeInstance(graph, page.id, inner, new Map())
-  const components = new Map([['1:1', { occurrence: inner, materialized: innerGraph }]])
-  const ids = new Map([['1:1', innerGraph.root.id]])
-  const outer = interpretComponent(changes, '1:3')
-  const outerGraph = materializeInstance(graph, page.id, outer, ids, {
-    sourceChildren: mapInstanceSourceChildren(outer, components)
-  })
-  components.set('1:3', { occurrence: outer, materialized: outerGraph })
-  ids.set('1:3', outerGraph.root.id)
-  const occurrence = interpretInstance(changes, '1:6')
-  const mapping = mapInstanceSourceChildren(occurrence, components)
-  const result = materializeInstance(graph, page.id, occurrence, ids, { sourceChildren: mapping })
-  const [first, second] = occurrence.children
-  expect(mapping.get(first)).not.toBe(mapping.get(second))
-  expect(mapping.get(first.children[0])).toBe(mapping.get(second.children[0]))
-  const before = graph.getChildren(result.root.id).map((node) => node.id)
-  linkInstanceSourceChildren(occurrence, result, components)
-  graph.syncInstances(outerGraph.root.id)
-  expect(graph.getChildren(result.root.id).map((node) => node.id)).toEqual(before)
-  expect(
-    graph.getChildren(result.root.id).map((node) => graph.getChildren(node.id).length)
-  ).toEqual([1, 1])
+  const components = new Map<string, { occurrence: InstanceOccurrence; materialized: Placed }>()
+  const place = (occurrence: InstanceOccurrence) => {
+    const sourceChildren = mapInstanceSourceChildren(occurrence, components)
+    const ids = [...components].map(([id, { materialized }]): [string, string] => [
+      id,
+      materialized.root.id
+    ])
+    const placed = materializeInstance(graph, graph.getPages()[0].id, occurrence, new Map(ids), {
+      sourceChildren
+    })
+    return { placed, sourceChildren }
+  }
+  for (const id of ['1:1', '1:3']) {
+    const occurrence = interpretComponent(RECORDS, id)
+    components.set(id, { occurrence, materialized: place(occurrence).placed })
+  }
+
+  const occurrence = interpretInstance(RECORDS, '1:6')
+  const { placed, sourceChildren } = place(occurrence)
+  const [left, right] = occurrence.children
+  expect(sourceChildren.get(left)).not.toBe(sourceChildren.get(right))
+  expect(sourceChildren.get(left.children[0])).toBe(sourceChildren.get(right.children[0]))
+
+  const { root, nodes } = placed
+  const layers = () =>
+    graph.getChildren(root.id).map(({ id, childIds }) => ({ id, childIds: [...childIds] }))
+  const before = layers()
+  expect(before.map(({ childIds }) => childIds.length)).toEqual([1, 1])
+  linkInstanceSourceChildren(occurrence, placed, components)
+  graph.syncInstances(components.get('1:3')?.materialized.root.id ?? '')
+  expect(layers()).toEqual(before)
+
   const api = new FigmaAPI(graph)
-  const firstLabel = result.nodes.get(first.children[0])
-  const secondLabel = result.nodes.get(second.children[0])
-  if (!firstLabel || !secondLabel) throw new Error('Missing labels')
-  api.wrapNode(firstLabel.id).characters = 'First occurrence'
-  api.wrapNode(secondLabel.id).characters = 'Second occurrence'
-  graph.updateNode(result.root.id, { name: 'Repeated instances acceptance' })
-  await initCodec()
-  const bytes = await exportFigFile(graph)
-  const restored = await parseFigFile(bytes.buffer as ArrayBuffer)
-  const root = [...restored.getAllNodes()].find(
-    (node) => node.name === 'Repeated instances acceptance'
-  )
-  if (!root) throw new Error('Missing restored root')
-  expect(
-    restored.getChildren(root.id).map((child) => restored.getChildren(child.id)[0]?.text)
-  ).toEqual(['First occurrence', 'Second occurrence'])
+  for (const [text, { children }] of Object.entries({ Left: left, Right: right }))
+    api.wrapNode(nodes.get(children[0])?.id ?? '').characters = text
+  graph.updateNode(root.id, { name: 'Pair' })
+  const reopened = await reopen(graph)
+  const labels = reopened
+    .getChildren(named(reopened, 'Pair').id)
+    .flatMap(({ id }) => reopened.getChildren(id).map(({ text }) => text))
+  expect(labels).toEqual(['Left', 'Right'])
 })

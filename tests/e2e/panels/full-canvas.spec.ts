@@ -56,11 +56,13 @@ test('a face opens its conversation over the canvas and closes it again', async 
   await expect(card).toBeVisible()
 })
 
-test('an agent added waits for its task under its own name', async ({ page }) => {
+test('an agent is added from the corner of the canvas', async ({ page }) => {
   await page.getByTestId('agent-faces-add').click()
-  const field = page.getByTestId('island-chat').getByTestId('chat-input')
-  await expect(field).toHaveValue(/^@\S+ $/)
-  await expect(field).not.toHaveValue(/^@Pebble/)
+  const task = page.getByTestId('add-agent').getByTestId('add-agent-task')
+  await expect(task).toBeFocused()
+  await task.fill('The pricing page')
+  await task.press('Enter')
+  await expect(page.getByTestId('island-chat')).toContainText('The pricing page')
 })
 
 test('asking takes the place of the tools, sends without opening the chat, and gives them back', async ({

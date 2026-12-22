@@ -38,6 +38,7 @@ test('design token files import as a collection with a mode per file', async () 
   await expect(review).toBeHidden()
   await expect(desk.rows()).toHaveCount(3)
 
+  await desk.showCode()
   await expect(desk.stylesheet).toContainText('--spacing-md: 1rem')
   await expect(desk.stylesheet).toContainText(/--color-background: #ffffff/i)
   // Each file is a mode: the second one's value goes under its condition.

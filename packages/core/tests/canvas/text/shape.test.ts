@@ -1,110 +1,99 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
+import { loadInter } from '#core-tests/helpers/text'
 
-import type { ShapedText } from '@kalka/fig/node-change'
-import { SceneGraph } from '@kalka/scene-graph'
-import type { SceneNode } from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import { withFigExportRuntime } from '#core/canvas/text/shape'
 import { getCanvasKit } from '#core/canvaskit'
-import { fontManager } from '#core/text/fonts'
 import { getGlyphOutlineMetricsSync } from '#core/text/opentype'
 
-const SENTENCE = 'A sentence long enough that it has to wrap onto a second line.'
+const FAMILY = 'Lettering'
+const WIDTH = 200
+const LINE = 18
+const LONG = 'These words are too many to stay together on one line.'
 
-async function shape(props: Partial<SceneNode>): Promise<ShapedText | null> {
+beforeAll(() => loadInter(FAMILY))
+
+/** The glyphs and lines that a `.fig` file saves for a text. */
+async function saved(text: string, props: Partial<SceneNode> = {}) {
   const graph = new SceneGraph()
-  const node = graph.createNode('TEXT', graph.getPages()[0].id, {
-    fontFamily: 'Inter',
-    fontSize: 13,
-    lineHeight: 16,
-    width: 230,
-    height: 32,
+  const layer = graph.createNode('TEXT', graph.getPages()[0].id, {
+    text,
+    fontFamily: FAMILY,
+    fontSize: 14,
+    lineHeight: LINE,
+    width: WIDTH,
+    height: 2 * LINE,
     textAutoResize: 'HEIGHT',
     ...props
   })
   return withFigExportRuntime(graph, await getCanvasKit(), async (runtime) =>
-    runtime.shapeText(node)
+    runtime.shapeText(layer)
   )
 }
 
-describe('text shaping for saved glyphs', () => {
-  beforeAll(async () => {
-    const inter = expectDefined(
-      await fontManager.fetchBundledFont('/Inter-Regular.ttf'),
-      'bundled Inter font'
+async function shaped(...text: Parameters<typeof saved>) {
+  const result = await saved(...text)
+  if (!result) throw new Error('Nothing is saved for this text')
+  return result
+}
+
+describe('what a file saves of a text', () => {
+  test('is in lines no wider than its box, one under the other', async () => {
+    const { baselines, glyphs, logicalIndexToCharacterOffsetMap: offsets } = await shaped(LONG)
+    const [upper, lower, ...others] = baselines
+
+    expect(others).toEqual([])
+    expect(lower.position.y).toBe(upper.position.y + LINE)
+    expect(lower.firstCharacter).toBe(upper.endCharacter)
+    // A line that ends on a space may go a little past the edge.
+    expect(Math.max(...glyphs.map(({ x, advance }) => x + advance))).toBeLessThanOrEqual(
+      WIDTH + 0.5
     )
-    fontManager.markLoaded('Inter', 'Regular', inter)
+    expect(new Set(glyphs.map(({ y }) => y))).toEqual(new Set([upper.position.y, lower.position.y]))
+    // Each letter has a place along its line, which starts over with the second one.
+    expect(offsets).toHaveLength(LONG.length)
+    expect(offsets[lower.firstCharacter]).toBe(0)
   })
 
-  test('breaks lines at the layer width (#914)', async () => {
-    const shaped = expectDefined(await shape({ text: SENTENCE }), 'shaped text')
-    const [first, second] = shaped.baselines
+  test('is in the middle of its box when the text is', async () => {
+    const height = 5 * LINE
+    const middle = { textAlignHorizontal: 'CENTER', textAlignVertical: 'CENTER' } as const
+    const atTop = (await shaped('Halfway', { height })).baselines[0]
+    const { baselines, glyphs } = await shaped('Halfway', { height, ...middle })
+    const [{ position, width }] = baselines
 
-    expect(shaped.baselines).toHaveLength(2)
-    expect(second.firstCharacter).toBe(first.endCharacter)
-    expect(second.position.y - first.position.y).toBe(16)
-    for (const glyph of shaped.glyphs) {
-      expect(glyph.x + glyph.advance).toBeLessThanOrEqual(230.5)
-      expect([first.position.y, second.position.y]).toContain(glyph.y)
-    }
-    expect(shaped.logicalIndexToCharacterOffsetMap).toHaveLength(SENTENCE.length)
-    expect(shaped.logicalIndexToCharacterOffsetMap[second.firstCharacter]).toBe(0)
+    expect(position.x + width / 2).toBeCloseTo(WIDTH / 2, 1)
+    expect(glyphs[0].x).toBeCloseTo(position.x, 3)
+    expect(position.y).toBe(atTop.position.y + 2 * LINE)
   })
 
-  test('places lines by horizontal and vertical alignment', async () => {
-    const top = expectDefined(await shape({ text: 'Centered', height: 64 }), 'top')
-    const centered = expectDefined(
-      await shape({
-        text: 'Centered',
-        height: 64,
-        textAlignHorizontal: 'CENTER',
-        textAlignVertical: 'CENTER'
-      }),
-      'centered'
-    )
-    const line = centered.baselines[0]
+  test('is the glyph that the font has for letters together, such as an arrow', async () => {
+    const { glyphs, logicalIndexToCharacterOffsetMap: offsets } = await shaped('x->y')
+    const [, arrow, ...others] = glyphs
+    const [dash] = getGlyphOutlineMetricsSync(FAMILY, 'Regular', '-', 14) ?? []
 
-    expect(line.position.x).toBeCloseTo((230 - line.width) / 2, 1)
-    expect(centered.glyphs[0].x).toBeCloseTo(line.position.x, 3)
-    expect(line.position.y - top.baselines[0].position.y).toBe(24)
+    expect(others).toHaveLength(1)
+    expect(arrow.firstCharacter).toBe(1)
+    expect(arrow.commands).toBeArray()
+    expect(dash.commands).toBeArray()
+    expect(arrow.commands).not.toEqual(dash.commands)
+    // The second letter it stands for is where it is.
+    expect(offsets[2]).toBe(arrow.x)
   })
 
-  test('draws each glyph the shaper chose, such as a contextual arrow', async () => {
-    const shaped = expectDefined(await shape({ text: 'a->b' }), 'shaped text')
-    const arrow = expectDefined(
-      shaped.glyphs.find((glyph) => glyph.firstCharacter === 1),
-      'arrow glyph'
-    )
-    const hyphen = expectDefined(getGlyphOutlineMetricsSync('Inter', 'Regular', '-', 13)?.[0])
-
-    expect(shaped.glyphs).toHaveLength(3)
-    expect(arrow.commands).not.toEqual(hyphen.commands)
-    expect(shaped.logicalIndexToCharacterOffsetMap[2]).toBe(arrow.x)
+  test.each<[string, Partial<SceneNode>]>([
+    ['a font that is not there', { fontFamily: 'Nowhere Sans' }],
+    ['an underline from line to line', { textDecoration: 'UNDERLINE' }]
+  ])('is only where its letters are with %s', async (_, props) => {
+    const { baselines, glyphs } = await shaped(LONG, props)
+    expect(baselines.length).toBeGreaterThan(1)
+    expect(glyphs).not.toBeEmpty()
+    expect(glyphs.filter(({ commands }) => commands !== null)).toEqual([])
   })
 
-  test('keeps the layout but no outlines when the font is not loaded', async () => {
-    const shaped = expectDefined(
-      await shape({ text: SENTENCE, fontFamily: 'Missing Font' }),
-      'shaped text'
-    )
-
-    expect(shaped.baselines.length).toBeGreaterThan(1)
-    expect(shaped.glyphs.every((glyph) => glyph.commands === null)).toBe(true)
-  })
-
-  test('keeps the layout but no outlines for decorations across lines', async () => {
-    const shaped = expectDefined(
-      await shape({ text: SENTENCE, textDecoration: 'UNDERLINE' }),
-      'shaped text'
-    )
-
-    expect(shaped.baselines).toHaveLength(2)
-    expect(shaped.glyphs.every((glyph) => glyph.commands === null)).toBe(true)
-  })
-
-  test('does not shape truncated text', async () => {
-    expect(await shape({ text: SENTENCE, textTruncation: 'ENDING' })).toBeNull()
+  test('is nothing when the text is cut short', async () => {
+    expect(await saved(LONG, { textTruncation: 'ENDING' })).toBeNull()
   })
 })

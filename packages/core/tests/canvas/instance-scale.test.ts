@@ -1,165 +1,124 @@
-import { expect, test } from 'bun:test'
-import { resolve } from 'node:path'
+import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@kalka/core'
-import { createEditor } from '@kalka/core/editor'
-import { initCanvasKit, renderNodesToImage } from '@kalka/core/io'
-import { materializeDocument } from '@kalka/fig'
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
-import { rescaleNodeTree } from '@kalka/scene-graph'
-
-import { expectDefined } from '../helpers/assert'
+import { expectDrawnAsInFigma } from '#core-tests/helpers/canvas/exported'
+import { NestedLayoutScaleFixture, readFixture } from '#core-tests/helpers/fig/fixtures'
 import {
-  CapturedFigRecords,
-  FIXTURES,
-  NestedLayoutScaleFixture,
-  readFixture
-} from '../helpers/fig/fixtures'
-import { inheritedNestedBindingRecords } from '../helpers/fig/nested-binding'
+  COMPONENT_SPACE,
+  modeOf,
+  openNestedBinding,
+  PLACED_SPACE
+} from '#core-tests/helpers/fig/nested-binding'
+import { record } from '#core-tests/helpers/fig/records'
 
-const fixture = readFixture('nested-layout-scale.json', NestedLayoutScaleFixture)
+import { createEditor } from '@kalka/core/editor'
+import { materializeDocument } from '@kalka/fig'
+import { rescaleNodeTree, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-const declared = readFixture('nested-binding-ownership-records.json', CapturedFigRecords)
+// Each picture is what Figma exported, at 8 times the size, after the same edits of the same
+// file. In all of them an instance is scaled down inside another instance.
 
-for (const edit of [
-  'direct',
-  'variable',
-  'declared',
-  'authored',
-  'component',
-  'expression',
-  'rescale',
-  'definition'
-] as const) {
-  test(`${edit} nested scale edit matches the independent Figma raster`, async () => {
-    const captured = edit !== 'direct' && edit !== 'variable'
-    const records = captured
-      ? declared.nodeChanges
-      : [{ guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT' }, ...fixture.before]
+const drawnAsInFigma = (graph: SceneGraph, layer: SceneNode, picture: string) =>
+  expectDrawnAsInFigma(graph, layer, `${picture}-figma.png`, 8)
+
+describe('a padding in a scaled instance', () => {
+  function open() {
+    const { before, blobs, ids } = readFixture('nested-layout-scale.json', NestedLayoutScaleFixture)
+    const documentId = { sessionID: 0, localID: 0 }
     const { graph, sources } = materializeDocument(
-      ['expression', 'definition'].includes(edit)
-        ? inheritedNestedBindingRecords()
-        : (records as NodeChange[]),
-      (captured ? declared : fixture).blobs.map((value) => Uint8Array.fromBase64(value)),
+      [{ ...record(0, 'DOCUMENT'), guid: documentId }, ...before],
+      blobs.map((blob) => Uint8Array.fromBase64(blob)),
       { derivedBounds: true }
     )
-    const rootId = expectDefined(
-      sources.get(captured ? '293733:8' : fixture.ids.instance),
-      'instance'
-    )
-    const width = {
-      direct: 300,
-      variable: 300,
-      declared: 268,
-      authored: 264,
-      component: 264,
-      expression: 300,
-      rescale: 132,
-      definition: 180
-    }[edit]
-    const height = {
-      direct: 56,
-      variable: 56,
-      declared: 56,
-      authored: 56,
-      component: 64,
-      expression: 56,
-      rescale: 28,
-      definition: 56
-    }[edit]
-    const nested = expectDefined(graph.getChildren(rootId)[0], 'nested instance')
+    const placed = graph.getNode(sources.get(ids.instance) ?? '')
+    if (!placed) throw new Error('The file has no instance')
     const editor = createEditor({ graph })
-    if (!captured) editor.updateNodeWithUndo(rootId, { paddingLeft: 13 })
-    if (edit === 'definition') {
-      rescaleNodeTree(graph, rootId, 0.5)
-      const outer = expectDefined(sources.get('1:4'), 'outer component')
-      rescaleNodeTree(graph, graph.getChildren(outer)[0].id, 2)
-      await Promise.resolve()
-      expect(nested.paddingLeft).toBe(5)
-    } else if (['authored', 'component', 'rescale'].includes(edit)) {
-      editor.bindVariable(rootId, 'paddingRight', '293742:7')
-      editor.bindVariable(nested.id, 'paddingRight', '293742:7')
-      expect(nested.paddingRight).toBe(6)
-      if (edit === 'rescale') rescaleNodeTree(graph, rootId, 0.5)
-      if (edit === 'component') {
-        editor.updateNodeWithUndo(expectDefined(sources.get('1:2'), 'component'), { paddingTop: 8 })
-        await Promise.resolve()
-        expect(nested.paddingTop).toBe(2)
-      }
-    } else if (edit === 'declared' || edit === 'expression') {
-      const values =
-        edit === 'expression'
-          ? { first: 60, second: 40, afterFirst: 15, afterSecond: 10 }
-          : { first: 16, second: 12, afterFirst: 8, afterSecond: 6 }
-      const variable = expectDefined(
-        graph.variables.get(nested.boundVariables.paddingLeft),
-        'declared variable'
-      )
-      const mode = graph.getNodeVariableModeId(nested.id, variable.collectionId)
-      editor.updateVariableValue(variable.id, mode, values.first)
-      expect(nested.paddingLeft).toBe(values.afterFirst)
-      editor.updateVariableValue(variable.id, mode, values.second)
-      expect(nested.paddingLeft).toBe(values.afterSecond)
-    } else if (edit === 'direct') editor.updateNodeWithUndo(nested.id, { paddingLeft: 7 })
-    else {
-      const collection = graph.createCollection('Spacing')
-      const variable = graph.createVariable('Padding', 'FLOAT', collection.id, 10)
-      graph.updateNode(nested.id, {
-        boundVariables: { paddingLeft: variable.id },
-        variableBindingScales: { paddingLeft: 0.25 }
-      })
-      editor.updateVariableValue(variable.id, collection.defaultModeId, 28)
-    }
+    editor.updateNodeWithUndo(placed.id, { paddingLeft: 13 })
+    return { graph, editor, placed, nested: graph.getChildren(placed.id)[0] }
+  }
 
-    const ck = await initCanvasKit()
-    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-    try {
-      const png = expectDefined(
-        renderNodesToImage(ck, renderer, graph, graph.getPages()[0].id, [rootId], {
-          scale: 8,
-          format: 'PNG',
-          trimTransparent: false
-        }),
-        'rendered PNG'
-      )
-      const expectedBytes = new Uint8Array(
-        await Bun.file(
-          resolve(
-            FIXTURES,
-            {
-              direct: 'nested-layout-scale-figma.png',
-              variable: 'nested-layout-scale-figma.png',
-              declared: 'nested-binding-ownership-figma.png',
-              authored: 'nested-binding-authoring-figma.png',
-              component: 'nested-component-scale-figma.png',
-              expression: 'nested-binding-expression-figma.png',
-              rescale: 'nested-owner-rescale-figma.png',
-              definition: 'nested-definition-rescale-figma.png'
-            }[edit]
-          )
-        ).arrayBuffer()
-      )
-      const pixels = (bytes: Uint8Array) => {
-        const image = expectDefined(ck.MakeImageFromEncoded(bytes), 'decoded PNG')
-        try {
-          expect([image.width(), image.height()]).toEqual([width, height])
-          return expectDefined(
-            image.readPixels(0, 0, {
-              width,
-              height,
-              alphaType: ck.AlphaType.Unpremul,
-              colorType: ck.ColorType.RGBA_8888,
-              colorSpace: ck.ColorSpace.SRGB
-            }),
-            'decoded pixels'
-          )
-        } finally {
-          image.delete()
-        }
-      }
-      expect(pixels(png)).toEqual(pixels(expectedBytes))
-    } finally {
-      renderer.destroy()
-    }
+  test('is drawn as Figma does when it is typed', async () => {
+    const { graph, editor, placed, nested } = open()
+    editor.updateNodeWithUndo(nested.id, { paddingLeft: 7 })
+    expect(await drawnAsInFigma(graph, placed, 'nested-layout-scale')).toEqual([300, 56])
   })
-}
+
+  test('is drawn the same when a variable gives it, scaled', async () => {
+    const { graph, editor, placed, nested } = open()
+    const spacing = graph.createCollection('Spacing')
+    const gap = graph.createVariable('Gap', 'FLOAT', spacing.id, 10)
+    graph.updateNode(nested.id, {
+      boundVariables: { paddingLeft: gap.id },
+      variableBindingScales: { paddingLeft: 0.25 }
+    })
+    editor.updateVariableValue(gap.id, spacing.defaultModeId, 28)
+    expect(await drawnAsInFigma(graph, placed, 'nested-layout-scale')).toEqual([300, 56])
+  })
+})
+
+describe('a variable in a scaled instance', () => {
+  function open(options?: Parameters<typeof openNestedBinding>[0]) {
+    const file = openNestedBinding(options)
+    const editor = createEditor({ graph: file.graph })
+    /** Gives the variable a value, and tells the left padding that follows from it. */
+    const paddingFrom = (variableId: string, value: number) => {
+      const mode = modeOf(file.graph, file.nested, variableId)
+      editor.updateVariableValue(variableId, mode, value)
+      return file.nested.paddingLeft
+    }
+    return { ...file, editor, paddingFrom }
+  }
+
+  /** The same, where both instances also take their right padding from a variable of 12. */
+  function openBoundOnTheRight() {
+    const file = open()
+    for (const { id } of [file.placed, file.nested])
+      file.editor.bindVariable(id, 'paddingRight', PLACED_SPACE)
+    expect(file.nested.paddingRight).toBe(6)
+    return file
+  }
+
+  test('counts in the scale of the instance that binds it', async () => {
+    const { graph, placed, nested, paddingFrom } = open()
+    expect(nested.boundVariables.paddingLeft).toBe(PLACED_SPACE)
+    expect(paddingFrom(PLACED_SPACE, 16)).toBe(8)
+    expect(paddingFrom(PLACED_SPACE, 12)).toBe(6)
+    expect(await drawnAsInFigma(graph, placed, 'nested-binding-ownership')).toEqual([268, 56])
+  })
+
+  test('counts in the scale of the component when that is what binds it', async () => {
+    const { graph, placed, nested, paddingFrom } = open({ inherits: true })
+    expect(nested.boundVariables.paddingLeft).toBe(COMPONENT_SPACE)
+    expect(paddingFrom(COMPONENT_SPACE, 60)).toBe(15)
+    expect(paddingFrom(COMPONENT_SPACE, 40)).toBe(10)
+    expect(await drawnAsInFigma(graph, placed, 'nested-binding-expression')).toEqual([300, 56])
+  })
+
+  test('is drawn as Figma does when it is bound here', async () => {
+    const { graph, placed } = openBoundOnTheRight()
+    expect(await drawnAsInFigma(graph, placed, 'nested-binding-authoring')).toEqual([264, 56])
+  })
+
+  test('is drawn as Figma does next to a padding that the component changes', async () => {
+    const { graph, editor, placed, nested, innerComponent } = openBoundOnTheRight()
+    editor.updateNodeWithUndo(innerComponent.id, { paddingTop: 8 })
+    // Instances follow their component a moment later.
+    await Promise.resolve()
+    expect(nested.paddingTop).toBe(2)
+    expect(await drawnAsInFigma(graph, placed, 'nested-component-scale')).toEqual([264, 64])
+  })
+
+  test('is scaled with the instance that binds it', async () => {
+    const { graph, placed } = openBoundOnTheRight()
+    rescaleNodeTree(graph, placed.id, 0.5)
+    expect(await drawnAsInFigma(graph, placed, 'nested-owner-rescale')).toEqual([132, 28])
+  })
+
+  test('is scaled with the instance in the component that binds it', async () => {
+    const { graph, placed, nested, template } = open({ inherits: true })
+    rescaleNodeTree(graph, placed.id, 0.5)
+    rescaleNodeTree(graph, template.id, 2)
+    await Promise.resolve()
+    expect(nested.paddingLeft).toBe(5)
+    expect(await drawnAsInFigma(graph, placed, 'nested-definition-rescale')).toEqual([180, 56])
+  })
+})

@@ -173,6 +173,7 @@ defineExpose({
           <template #leading><slot name="leading" /></template>
           <template #model><slot name="model" /></template>
           <template #actions>
+            <slot name="options" />
             <IconButton
               data-test-id="chat-dictate"
               size="sm"
@@ -202,14 +203,14 @@ defineExpose({
             >
               <span :class="classes.stopMark" />
             </IconButton>
+            <!-- An empty field has nothing to send: the microphone is alone until something is written. -->
             <IconButton
-              v-else
+              v-else-if="text.trim()"
               data-test-id="chat-send-button"
               type="submit"
               size="sm"
               :class="classes.send"
               :label="t.sendMessage"
-              :disabled="!text.trim()"
             >
               <icon-hugeicons-arrow-up-02 :class="classes.toolIcon" />
             </IconButton>

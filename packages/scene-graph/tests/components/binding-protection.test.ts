@@ -1,50 +1,37 @@
 import { expect, test } from 'bun:test'
 
-import { SceneGraph, setInstanceOverride } from '@kalka/scene-graph'
+import { type SceneNode, setInstanceOverride } from '@kalka/scene-graph'
 
-import { expectDefined } from '../helpers/assert'
+import { component, stage } from '../helpers/stage'
 
-for (const legacyOwner of ['outer', 'self'] as const) {
-  test(`per-field claims do not weaken another owner's ${legacyOwner} whole-map protection`, () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0].id
-    const component = graph.createNode('COMPONENT', page, {
-      boundVariables: { paddingLeft: 'source-left', paddingRight: 'source-right' },
-      variableBindingScales: { paddingLeft: 1, paddingRight: 1 },
-      paddingLeft: 20,
-      paddingRight: 30
-    })
-    const outer = graph.createNode('INSTANCE', page)
-    const instance = expectDefined(graph.createInstance(component.id, outer.id))
-    graph.updateNode(instance.id, {
-      boundVariables: { paddingLeft: 'local-left', paddingRight: 'local-right' },
-      variableBindingScales: { paddingLeft: 0.5, paddingRight: 0.25 },
-      paddingLeft: 10,
-      paddingRight: 7.5
-    })
-    const whole = legacyOwner === 'outer' ? outer : instance
-    const granular = legacyOwner === 'outer' ? instance : outer
-    setInstanceOverride(whole.instanceOverrides, whole.id, instance.id, 'boundVariables', true)
-    setInstanceOverride(
-      granular.instanceOverrides,
-      granular.id,
-      instance.id,
-      'boundVariables',
-      true
+const sides = (left: number, right: number) => ({ paddingLeft: left, paddingRight: right })
+
+// Older files only say that the bindings of a layer were changed, and newer ones say which.
+test.each(['outer', 'inner'])(
+  'all bindings are kept if the %s instance claims them all, whatever the other claims',
+  (claimsAll) => {
+    const s = stage(
+      component('Card', {
+        ...sides(20, 30),
+        boundVariables: { paddingLeft: 'left', paddingRight: 'right' },
+        variableBindingScales: sides(1, 1)
+      })
     )
-    setInstanceOverride(
-      granular.instanceOverrides,
-      granular.id,
-      instance.id,
-      'boundVariables/paddingLeft',
-      true
-    )
-    graph.syncInstances(component.id)
-    expect(instance.boundVariables).toEqual({
-      paddingLeft: 'local-left',
-      paddingRight: 'local-right'
-    })
-    expect(instance.variableBindingScales).toEqual({ paddingLeft: 0.5, paddingRight: 0.25 })
-    expect([instance.paddingLeft, instance.paddingRight]).toEqual([10, 7.5])
-  })
-}
+    const outer = s.graph.createNode('INSTANCE', s.page)
+    const inner = s.instance('Card', {}, outer.id)
+    const own: Partial<SceneNode> = {
+      ...sides(10, 7.5),
+      boundVariables: { paddingLeft: 'own left', paddingRight: 'own right' },
+      variableBindingScales: sides(0.5, 0.25)
+    }
+    s.graph.updateNode(inner.id, own)
+
+    const claim = ({ instanceOverrides, id }: SceneNode, field: string) =>
+      setInstanceOverride(instanceOverrides, id, inner.id, field, true)
+    for (const each of [outer, inner]) claim(each, 'boundVariables')
+    claim(claimsAll === 'outer' ? inner : outer, 'boundVariables/paddingLeft')
+
+    s.graph.syncInstances(s.id('Card'))
+    expect(inner).toMatchObject(own)
+  }
+)

@@ -9,7 +9,7 @@ import { editorStore } from './editor/store'
 import { propertyItems, propertySection } from './properties'
 import { getSelectedNode } from './store'
 
-export type ColorFormat = 'RGB' | 'HSL' | 'HSB' | 'OkHCL'
+export type ColorFormat = 'Hex' | 'RGB' | 'HSL' | 'HSB' | 'OkHCL'
 /** The sliders, by the end of their test ids. */
 export type ColorChannel =
   | 'hue'

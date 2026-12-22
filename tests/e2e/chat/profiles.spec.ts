@@ -20,6 +20,28 @@ test('the list of models says where each runs and what it can see', async ({
   await expect(page.getByRole('button', { name: 'Set up models and roles…' })).toBeVisible()
 })
 
+test('the menu narrows as you type, and sets how hard the model thinks', async ({
+  configuredChat: chat,
+  page
+}) => {
+  await chat.profileTrigger.click()
+  const search = page.getByRole('textbox', { name: 'Search models…' })
+  await expect(search).toBeFocused()
+  await search.fill('no such model')
+  await expect(page.getByText('No model has this name')).toBeVisible()
+  await search.fill('sonnet')
+  await expect(page.getByRole('option', { name: /Claude Sonnet/ })).toBeVisible()
+
+  const high = page
+    .getByTestId('chat-effort-list')
+    .getByRole('option', { name: 'High', exact: true })
+  await high.click()
+  await expect(high).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('chat-model-menu')).toHaveCount(0)
+  await expect(chat.profileTrigger).toContainText('Claude Sonnet')
+})
+
 test('a model the catalog does not know can be typed in', async ({
   configuredChat: chat,
   page

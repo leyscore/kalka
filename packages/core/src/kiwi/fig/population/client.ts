@@ -2,341 +2,218 @@ import type { SceneGraph } from '@kalka/scene-graph'
 import { randomHex } from '@kalka/scene-graph/random'
 
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive'
-import { archiveChanges, trackArchiveChanges } from '#core/kiwi/fig/session/archive-changes'
-import { updateReaderRecovery, releaseReaderRecovery } from '#core/kiwi/fig/session/document-state'
-import type { FigSessionResponse } from '#core/kiwi/fig/session/protocol'
+import { releaseReaderRecovery, updateReaderRecovery } from '#core/kiwi/fig/session/document-state'
+import { onLayerChange } from '#core/kiwi/fig/session/layer-events'
+import { forgetOriginalFigArchive } from '#core/kiwi/fig/session/original-archive'
+import type { FigPopulationAnswer, FigSessionResponse } from '#core/kiwi/fig/session/protocol'
 
 import { applyFigPopulationDelta } from './delta'
 
-/** The two responses this client acts on, taken from the session protocol itself. */
-type WorkerResult = Extract<
-  FigSessionResponse,
-  { type: 'population-result' | 'population-error' | 'population-progress' }
->
+/** Beyond this, taking what a worker loads costs the app more than loading pages itself. */
+const MOST_LAYERS = 200_000
 
-const MAX_FIG_POPULATION_WORKER_NODES = 200_000
 /**
- * How long a page load may go without reporting progress before the worker counts as stuck. A
- * large page legitimately takes longer than this; it reports progress as it goes.
+ * How long a load may stay silent before the worker is taken for stuck. A large page takes longer
+ * than this, but the worker says every second that it is still at it.
  */
-const FIG_POPULATION_WORKER_STALL_MS = 30_000
-const populationWorkers = new WeakMap<SceneGraph, FigPopulationWorker>()
-interface OriginalArchiveRequest {
-  request: () => Promise<Uint8Array>
-  valid: boolean
-  unbind: () => void
-}
-const originalArchiveRequests = new WeakMap<SceneGraph, OriginalArchiveRequest>()
+const LONGEST_SILENCE_MS = 30_000
 
-export interface FigPopulationWorkerTelemetry {
-  event: 'registered' | 'populate' | 'fallback' | 'stale' | 'terminated'
-  reason?: 'oversized' | 'graph-mutation' | 'worker-error'
-  durationMs?: number
-  applyMs?: number
-  created?: number
-  updated?: number
-  deleted?: number
+/** What asking for the next few artboards of a page did. */
+export interface FigPopulationStep {
+  /** Whether it added layers. */
+  populated: boolean
+  /** Whether the page now has them all. */
+  complete: boolean
 }
 
-function emitTelemetry(detail: FigPopulationWorkerTelemetry): void {
+/** Loads pages through a worker. Once that is over it answers null, and pages load without it. */
+export interface FigPopulationWorker {
+  /** Loads all that is left of a page, and tells whether that was anything. */
+  populate(pageId: string, signal?: AbortSignal): Promise<boolean | null>
+  /** Loads the next few artboards of a page. */
+  populateStep(pageId: string, signal?: AbortSignal): Promise<FigPopulationStep | null>
+  /** Loads no more pages this way. The worker lives on for the file it holds. */
+  terminate(): void
+}
+
+/** What tests and diagnosis can hear of, as `kalka:fig-population-worker` events. */
+type FigPopulationWorkerTelemetry =
+  | { event: 'registered' | 'terminated' }
+  | { event: 'fallback'; reason: 'oversized' | 'worker-error' }
+  | { event: 'stale'; reason: 'graph-mutation' }
+  | {
+      event: 'populate'
+      durationMs: number
+      applyMs: number
+      created: number
+      updated: number
+      deleted: number
+    }
+
+function tell(detail: FigPopulationWorkerTelemetry): void {
   if (typeof globalThis.dispatchEvent !== 'function') return
   globalThis.dispatchEvent(new CustomEvent('kalka:fig-population-worker', { detail }))
 }
 
-export function registerFigPopulationWorker(
-  graph: SceneGraph,
-  worker: Worker,
-  port?: MessagePort,
-  stopWorker?: () => void
-): void {
-  if (graph.nodeCount > MAX_FIG_POPULATION_WORKER_NODES) {
-    emitTelemetry({ event: 'fallback', reason: 'oversized' })
-    if (!port) {
-      worker.terminate()
-      return
+/** The worker that read a document, and how to do without it. */
+export interface FigPageReader {
+  worker: Pick<Worker, 'onerror'>
+  port: Pick<MessagePort, 'postMessage' | 'start' | 'onmessage'>
+  /** Stops the worker, once whoever else needs it has what it takes to go on. */
+  stop: () => void
+}
+
+/** Why no more pages are loaded through the worker. */
+type Ending = 'closed' | 'edited' | 'refused' | 'broken' | 'given up'
+
+/** A page that was asked for. */
+interface PageLoad {
+  askedAt: number
+  /** The worker is still at it. */
+  isAlive(): void
+  end(step: FigPopulationStep | null): void
+}
+
+const workers = new WeakMap<SceneGraph, FigPopulationWorker>()
+
+class PageWorker implements FigPopulationWorker {
+  readonly #loads = new Map<string, PageLoad>()
+  readonly #unwatch: () => void
+  #hasEnded = false
+  #isClosed = false
+  /** Whether the layers that change now are the worker's own. */
+  #isApplying = false
+
+  constructor(
+    readonly graph: SceneGraph,
+    readonly reader: FigPageReader
+  ) {
+    // The worker's copy of the document is out of date with the first edit, and so is what it
+    // would send. Layout is no edit: it follows from the layers, which are the same in both.
+    this.#unwatch = onLayerChange(graph, () => {
+      if (!this.#isApplying && !graph.isApplyingLayout) this.#end('edited')
+    })
+    reader.worker.onerror = () => this.#end('broken')
+    reader.port.onmessage = ({ data }: MessageEvent<FigSessionResponse>) => {
+      if ('requestId' in data && data.type !== 'archive-answer') this.#receive(data)
     }
-    populationWorkers.set(graph, createRetiredWorker(worker, port, !!stopWorker))
+    reader.port.start()
+  }
+
+  async populate(pageId: string, signal?: AbortSignal): Promise<boolean | null> {
+    const step = await this.#ask(pageId, false, signal)
+    return step?.populated ?? null
+  }
+
+  populateStep(pageId: string, signal?: AbortSignal): Promise<FigPopulationStep | null> {
+    return this.#ask(pageId, true, signal)
+  }
+
+  terminate(): void {
+    if (this.#isClosed) return
+    this.#isClosed = true
+    tell({ event: 'terminated' })
+    this.#end('closed')
+    if (workers.get(this.graph) === this) workers.delete(this.graph)
+  }
+
+  /** Lets go of the worker. The pages it still owes then load without it. */
+  #end(why: Ending): void {
+    if (this.#hasEnded) return
+    this.#hasEnded = true
+    this.#unwatch()
+    if (why === 'edited') tell({ event: 'stale', reason: 'graph-mutation' })
+    if (why === 'refused' || why === 'broken') tell({ event: 'fallback', reason: 'worker-error' })
+    for (const load of this.#loads.values()) load.end(null)
+    // Without pages to load it can drop the records it decoded, which are most of its memory. One
+    // that is stuck, or busy for nothing, would not even hear of it.
+    const { port, stop } = this.reader
+    if (why === 'broken' || why === 'given up') stop()
+    else port.postMessage({ type: 'retire' })
+  }
+
+  async #ask(
+    pageId: string,
+    step: boolean,
+    signal?: AbortSignal
+  ): Promise<FigPopulationStep | null> {
+    signal?.throwIfAborted()
+    if (this.#hasEnded) return null
+    const requestId = randomHex()
+    return new Promise((resolve, reject) => {
+      let silence: ReturnType<typeof setTimeout> | undefined
+      const isAlive = () => {
+        clearTimeout(silence)
+        silence = setTimeout(() => this.#end('broken'), LONGEST_SILENCE_MS)
+      }
+      const giveUp = () => {
+        reject(new DOMException('Aborted', 'AbortError'))
+        this.#end('given up')
+      }
+      const end: PageLoad['end'] = (result) => {
+        clearTimeout(silence)
+        signal?.removeEventListener('abort', giveUp)
+        this.#loads.delete(requestId)
+        resolve(result)
+      }
+      this.#loads.set(requestId, { askedAt: performance.now(), isAlive, end })
+      signal?.addEventListener('abort', giveUp, { once: true })
+      isAlive()
+      const { port } = this.reader
+      const packs = this.graph.packsIdleNodes
+      port.postMessage({ type: 'populate', requestId, pageId, step, packs })
+    })
+  }
+
+  #receive(answer: FigPopulationAnswer): void {
+    const load = this.#loads.get(answer.requestId)
+    if (!load) return
+    if (answer.type === 'population-progress') return load.isAlive()
+    if (answer.type === 'population-error') return this.#end('refused')
+    const { delta, checkpoint, populated, pageComplete } = answer
+    const receivedAt = performance.now()
+    this.#isApplying = true
+    try {
+      applyFigPopulationDelta(this.graph, delta)
+      updateReaderRecovery(this.graph, checkpoint)
+    } catch {
+      return this.#end('broken')
+    } finally {
+      this.#isApplying = false
+    }
+    load.end({ populated, complete: pageComplete })
+    const now = performance.now()
+    const packed = delta.packed?.reduce((count, { ids }) => count + ids.length, 0)
+    tell({
+      event: 'populate',
+      durationMs: now - load.askedAt,
+      applyMs: now - receivedAt,
+      created: packed ?? delta.created.length,
+      updated: delta.updated.length,
+      deleted: delta.deleted.length
+    })
+  }
+}
+
+/** Has the worker that read a document load its other pages too, unless it is too large. */
+export function registerFigPopulationWorker(graph: SceneGraph, reader: FigPageReader): void {
+  const { port } = reader
+  if (graph.nodeCount > MOST_LAYERS) {
+    tell({ event: 'fallback', reason: 'oversized' })
+    port.postMessage({ type: 'retire' })
     return
   }
-  const client = createPopulationWorkerClient(graph, worker, port, stopWorker)
-  populationWorkers.set(graph, client)
-  emitTelemetry({ event: 'registered' })
+  workers.set(graph, new PageWorker(graph, reader))
+  tell({ event: 'registered' })
 }
 
-export function canUseFigPopulationWorker(graph: SceneGraph): boolean {
-  return populationWorkers.has(graph)
-}
+export const figPopulationWorker = (graph: SceneGraph): FigPopulationWorker | undefined =>
+  workers.get(graph)
 
-export function registerOriginalArchiveRequest(
-  graph: SceneGraph,
-  request: () => Promise<Uint8Array>
-): void {
-  const entry: OriginalArchiveRequest = { request, valid: true, unbind: () => undefined }
-  // Layout and the layers a page loads from this archive leave it describing the document.
-  const invalidate = () => {
-    if (!graph.isApplyingLayout && !graph.isApplyingImportedState) entry.valid = false
-  }
-  entry.unbind = graph.onNodeEvents({
-    created: invalidate,
-    loaded: invalidate,
-    updated: invalidate,
-    deleted: invalidate,
-    reparented: invalidate,
-    reordered: invalidate
-  })
-  originalArchiveRequests.set(graph, entry)
-  trackArchiveChanges(graph)
-}
-
-/** Variables and document settings change without layer events. */
-function divergedOutsideLayers(graph: SceneGraph): boolean {
-  const changes = archiveChanges(graph)
-  return (
-    !!changes &&
-    (changes.changedVariables.size > 0 || changes.collectionsChanged || changes.documentChanged)
-  )
-}
-
-export async function requestOriginalArchive(graph: SceneGraph): Promise<Uint8Array | null> {
-  const entry = originalArchiveRequests.get(graph)
-  if (!entry?.valid || divergedOutsideLayers(graph)) return null
-  const archive = await entry.request()
-  return originalArchiveRequests.get(graph)?.valid === true &&
-    originalArchiveRequests.get(graph) === entry
-    ? archive
-    : null
-}
-
+/** Lets go of all that a document keeps of its file, as the document closes. */
 export function releaseFigPopulationWorker(graph: SceneGraph): void {
+  workers.get(graph)?.terminate()
   releaseReaderRecovery(graph)
-  populationWorkers.get(graph)?.terminate()
-  populationWorkers.delete(graph)
-  originalArchiveRequests.get(graph)?.unbind()
-  originalArchiveRequests.delete(graph)
+  forgetOriginalFigArchive(graph)
   releaseFigArchive(graph)
-}
-
-/** What a step of a page loaded a few artboards at a time did: whether it added layers, and whether the page is now whole. */
-export interface FigPopulationStep {
-  populated: boolean
-  complete: boolean
-}
-
-export interface FigPopulationWorker {
-  populate: (pageId: string, signal?: AbortSignal) => Promise<boolean | null>
-  /**
-   * Loads a page's next few artboards. Null when the worker can no longer load pages: the rest
-   * of the page then loads on the main thread.
-   */
-  populateStep: (pageId: string, signal?: AbortSignal) => Promise<FigPopulationStep | null>
-  /**
-   * Stop loading pages through the worker. The worker itself keeps serving the document's
-   * archive until the document closes, which releases it with the archive.
-   */
-  terminate: () => void
-}
-
-/** A worker too large to load pages through; one nothing else holds is disposed with it. */
-function createRetiredWorker(
-  worker: Worker,
-  port: MessagePort,
-  sharedWorker: boolean
-): FigPopulationWorker {
-  if (sharedWorker) port.postMessage({ type: 'retire' })
-  let disposed = false
-  return {
-    populate: () => Promise.resolve(null),
-    populateStep: () => Promise.resolve(null),
-    terminate() {
-      if (disposed || sharedWorker) return
-      disposed = true
-      emitTelemetry({ event: 'terminated' })
-      port.postMessage({ type: 'dispose' })
-      port.close()
-      worker.terminate()
-    }
-  }
-}
-
-export function createFigPopulationWorker(graph: SceneGraph): FigPopulationWorker | null {
-  if (!canUseFigPopulationWorker(graph)) return null
-  return populationWorkers.get(graph) ?? null
-}
-
-/**
- * The client owns the worker unless `stopWorker` is given: a document whose archive the worker
- * also holds passes the archive's, so that retiring page loading leaves the worker serving it
- * and stopping the worker lets the archive carry on without it.
- */
-export function createPopulationWorkerClient(
-  graph: SceneGraph,
-  worker: Pick<Worker, 'postMessage' | 'terminate' | 'onerror' | 'onmessage'>,
-  port?: Pick<MessagePort, 'postMessage' | 'start' | 'close' | 'onmessage'>,
-  stopWorker?: () => void
-): FigPopulationWorker {
-  const sharedWorker = !!stopWorker
-  const stopWorkerNow = stopWorker ?? (() => worker.terminate())
-  const pending = new Map<
-    string,
-    {
-      resolve: (value: FigPopulationStep | null) => void
-      abort?: () => void
-      revision: number
-      startedAt: number
-      timeout: ReturnType<typeof setTimeout>
-    }
-  >()
-  let revision = 0
-  let stale = false
-  let disposed = false
-  let applyingDelta = false
-  /** Answer every load in flight with null, so its page loads on the main thread instead. */
-  const settlePending = () => {
-    for (const request of pending.values()) {
-      clearTimeout(request.timeout)
-      request.abort?.()
-      request.resolve(null)
-    }
-    pending.clear()
-  }
-  const invalidate = () => {
-    // Layout recomputation (import-time or after a switch) is derived from the
-    // same scene graph the worker deltas were built from; it must not count as
-    // user divergence. Only real user edits invalidate the worker.
-    if (applyingDelta || stale || graph.isApplyingLayout) return
-    revision++
-    stale = true
-    emitTelemetry({ event: 'stale', reason: 'graph-mutation' })
-    // A load in flight can no longer apply, however long the worker keeps reporting progress.
-    settlePending()
-    // Pages now load on the main thread, so the worker lets go of the reader it held for them,
-    // the largest part of its memory; a worker that also writes the archive keeps doing so.
-    releaseSubscription()
-    if (sharedWorker) port?.postMessage({ type: 'retire' })
-    else stopWorkerNow()
-  }
-  let unbind: (() => void) | undefined
-  const releaseSubscription = () => {
-    unbind?.()
-    unbind = undefined
-  }
-  /**
-   * Stop loading pages here. A graph that diverged only retires the worker's session, so the
-   * worker keeps serving the archive; an abandoned or failed load stops the worker itself.
-   */
-  const fail = (emit = true, stop = true) => {
-    stale = true
-    if (emit) emitTelemetry({ event: 'fallback', reason: 'worker-error' })
-    settlePending()
-    releaseSubscription()
-    if (stop || !sharedWorker) stopWorkerNow()
-    else port?.postMessage({ type: 'retire' })
-    populationWorkers.delete(graph)
-  }
-  unbind = graph.onNodeEvents({
-    created: invalidate,
-    loaded: invalidate,
-    updated: invalidate,
-    deleted: invalidate,
-    reparented: invalidate,
-    reordered: invalidate
-  })
-  const watchForStall = () => setTimeout(() => fail(), FIG_POPULATION_WORKER_STALL_MS)
-  const receive = (result: WorkerResult) => {
-    if (result.type === 'population-error') return fail(true, false)
-    if (result.type === 'population-progress') {
-      const request = pending.get(result.requestId)
-      if (!request) return
-      clearTimeout(request.timeout)
-      request.timeout = watchForStall()
-      return
-    }
-    const request = pending.get(result.requestId)
-    if (!request) return
-    clearTimeout(request.timeout)
-    request.abort?.()
-    pending.delete(result.requestId)
-    if (stale || revision !== request.revision || result.baseRevision !== request.revision) {
-      emitTelemetry({ event: 'stale', reason: 'graph-mutation' })
-      return request.resolve(null)
-    }
-    applyingDelta = true
-    const applyStartedAt = performance.now()
-    try {
-      applyFigPopulationDelta(graph, result.delta)
-      if (result.checkpoint) updateReaderRecovery(graph, result.checkpoint)
-    } catch {
-      applyingDelta = false
-      fail()
-      return request.resolve(null)
-    } finally {
-      applyingDelta = false
-    }
-    request.resolve({ populated: result.populated, complete: result.pageComplete !== false })
-    emitTelemetry({
-      event: 'populate',
-      durationMs: performance.now() - request.startedAt,
-      applyMs: performance.now() - applyStartedAt,
-      created:
-        result.delta.packed?.reduce((count, { ids }) => count + ids.length, 0) ??
-        result.delta.created.length,
-      updated: result.delta.updated.length,
-      deleted: result.delta.deleted.length
-    })
-  }
-  if (port) {
-    port.onmessage = (event: MessageEvent<WorkerResult>) => receive(event.data)
-    port.start()
-  } else {
-    worker.onmessage = (event: MessageEvent<WorkerResult>) => receive(event.data)
-  }
-  worker.onerror = () => fail()
-  const send = (
-    pageId: string,
-    signal: AbortSignal | undefined,
-    step: boolean
-  ): Promise<FigPopulationStep | null> => {
-    signal?.throwIfAborted()
-    if (stale) return Promise.resolve(null)
-    const requestId = randomHex()
-    const baseRevision = revision
-    return new Promise((resolve, reject) => {
-      const abort = () => {
-        const entry = pending.get(requestId)
-        if (!entry) return
-        clearTimeout(entry.timeout)
-        pending.delete(requestId)
-        fail(false)
-        reject(new DOMException('Aborted', 'AbortError'))
-      }
-      signal?.addEventListener('abort', abort, { once: true })
-      pending.set(requestId, {
-        resolve,
-        abort: () => signal?.removeEventListener('abort', abort),
-        revision: baseRevision,
-        startedAt: performance.now(),
-        timeout: watchForStall()
-      })
-      const packs = graph.packsIdleNodes
-      const message = { type: 'populate', requestId, baseRevision, pageId, step, packs } as const
-      if (port) port.postMessage(message)
-      else worker.postMessage(message, [])
-    })
-  }
-  return {
-    async populate(pageId, signal) {
-      return (await send(pageId, signal, false))?.populated ?? null
-    },
-    populateStep: (pageId, signal) => send(pageId, signal, true),
-    terminate() {
-      if (disposed) return
-      disposed = true
-      emitTelemetry({ event: 'terminated' })
-      if (!sharedWorker) {
-        port?.postMessage({ type: 'dispose' })
-        port?.close()
-      }
-      fail(false, false)
-    }
-  }
 }

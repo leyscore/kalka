@@ -25,7 +25,7 @@ import AgentTeamSection from './AgentTeamSection.vue'
 const settings = useSettingsMessages()
 const ai = useAIMessages()
 const { access, web } = useRightChoices()
-const menu = { trigger: 'w-full sm:w-52' }
+const menu = { trigger: 'w-full sm:w-auto sm:max-w-64' }
 const { agentWork } = usePreferenceToggles()
 const line = settingsLine({ kind: 'switch' })
 

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import { agentDiscovery } from '@/app/ai/agents/discovery'
 import type { ModelConnectionView } from '@/app/ai/models/settings/use'
 import SetupTag from '@/components/settings/layout/SetupTag.vue'
 import ProviderLogo from '@/components/settings/provider/ProviderLogo.vue'
@@ -37,8 +38,15 @@ const models = computed(() => {
   return only.value.name === connection.name ? null : only.value.name
 })
 const missing = computed(() => connection.readiness.startsWith('needs-'))
-/** An agent signs in by itself, and Kalka cannot tell whether it has. */
+/** An agent signs in by itself, so it is ready once this computer can start it. */
+const agentFound = computed(() =>
+  agentDiscovery.agents.value.some(
+    ({ definition, status }) =>
+      status === 'available' && connection.provider === `acp:${definition.id}`
+  )
+)
 const state = computed(() => {
+  if (agentFound.value) return ai.value.agentReady
   if (connection.readiness === 'connected') return collaboration.value.connected
   return connection.readiness === 'unavailable' ? common.value.unavailable : null
 })
@@ -62,7 +70,11 @@ const state = computed(() => {
       </span>
     </template>
     <template #trailing>
-      <span v-if="state" :class="ui.state()" :data-state="connection.readiness">
+      <span
+        v-if="state"
+        :class="ui.state()"
+        :data-state="agentFound ? 'connected' : connection.readiness"
+      >
         <span :class="ui.dot()" />{{ state }}
       </span>
       <SetupTag v-else-if="missing" />
@@ -77,7 +89,11 @@ const state = computed(() => {
         <span :class="ui.name()">{{ connection.name }}</span>
         <span :class="ui.kind()">{{ models }}</span>
       </span>
-      <span v-if="state" :class="ui.state()" :data-state="connection.readiness">
+      <span
+        v-if="state"
+        :class="ui.state()"
+        :data-state="agentFound ? 'connected' : connection.readiness"
+      >
         <span :class="ui.dot()" />{{ state }}
       </span>
       <SetupTag v-else-if="missing" />
