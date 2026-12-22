@@ -21,17 +21,18 @@ export function usePropertyBinding(field: BindableField) {
     useComponentPropertyAuthoring()
 
   const { type, name } = FIELDS[field]
-  const layer = computed(() => context.value?.node)
+  /** Read from the context each time: a layer changes in place, so a computed would not tell. */
+  const layer = () => context.value?.node
   const fieldLabel = computed(() => messages.value[name])
   /** The property the field follows now. */
   const definition = computed(() => {
-    const link = layer.value?.componentPropertyReferences.find((item) => item.field === field)
+    const link = layer()?.componentPropertyReferences.find((item) => item.field === field)
     return link && definitions.value.find((item) => item.id === link.propertyId)
   })
 
   /** What a property made for this layer is called: a visibility one says it shows the layer. */
   function stem() {
-    const layerName = layer.value?.name.trim()
+    const layerName = layer()?.name.trim()
     if (!layerName) return fieldLabel.value
     return field === 'VISIBLE' ? messages.value.showLayer({ name: layerName }) : layerName
   }
@@ -44,10 +45,12 @@ export function usePropertyBinding(field: BindableField) {
     fieldLabel,
     goToProperty: selectOwner,
     bind(propertyId: string | null) {
-      if (layer.value) bind(layer.value.id, field, propertyId)
+      const node = layer()
+      if (node) bind(node.id, field, propertyId)
     },
     create() {
-      if (layer.value) expose(layer.value.id, field, freeName(stem(), definitions.value))
+      const node = layer()
+      if (node) expose(node.id, field, freeName(stem(), definitions.value))
     }
   }
 }
