@@ -27,7 +27,7 @@ describe('detaching instances inside instances', () => {
     editor.updateNodeWithUndo(inCard.id, { opacity: 0.5 })
     await settle()
     editor.select([card.id])
-    editor.detachInstance(node(card.id))
+    editor.detachInstance()
     expect(node(card.id).type).toBe('FRAME')
     expect(node(nestedId)).toMatchObject({ type: 'INSTANCE', componentId: button.id })
 
@@ -41,7 +41,7 @@ describe('detaching instances inside instances', () => {
   test('undo links the button to the card component again', async () => {
     const { editor, component, inCard, card, nestedId, node } = cardOnPage()
     editor.select([card.id])
-    editor.detachInstance(node(card.id))
+    editor.detachInstance()
     editor.undoAction()
     expect(node(card.id)).toMatchObject({ type: 'INSTANCE', componentId: component.id })
     expect(node(nestedId).componentId).toBe(inCard.id)
@@ -57,7 +57,7 @@ describe('detaching instances inside instances', () => {
   test('detaching the button detaches the card and shows it once', async () => {
     const { editor, component, card, nestedId, node } = cardOnPage()
     editor.select([nestedId])
-    editor.detachInstance(node(nestedId))
+    editor.detachInstance()
     await settle()
     editor.updateNodeWithUndo(component.id, { opacity: 0.5 })
     await settle()
