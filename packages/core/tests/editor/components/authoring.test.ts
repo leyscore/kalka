@@ -165,6 +165,7 @@ describe('a property', () => {
     const look = () => defined().map(([name]) => name)
     const rename = () => editor.renameComponentProperty(id('Button'), badge, ' Has a badge ')
     expect(doAndUndo(editor, look, rename)).toEqual(['Label', 'Has a badge'])
+    expect(rename()).toBe(true)
     expect(layer('Button').componentPropertyDefinitions.map((each) => each.id)).toEqual([
       label,
       badge
@@ -183,9 +184,11 @@ describe('a property', () => {
     const look = () => [defined(), links('Badge'), given('First')]
     const gone = doAndUndo(editor, look, () => editor.deleteComponentProperty(id('Button'), badge))
     expect(gone).toEqual([[], [], {}])
+    expect(editor.deleteComponentProperty(id('Button'), badge)).toBe(false)
     editor.undoAction()
     await settled()
     expect(part('First', 'Badge').visible).toBe(false)
+    expect(editor.deleteComponentProperty(id('Button'), badge)).toBe(true)
   })
 
   test('has one default, for the layers it drives and the instances with no value', async () => {
@@ -216,6 +219,7 @@ describe('a property', () => {
     expect(doAndUndo(editor, look, () => move(0))).toEqual(['Badge', 'Label'])
     expect([move(5), move(-1)]).toEqual([false, false])
     expect(look()).toEqual(['Badge', 'Label'])
+    expect(move(1)).toBe(true)
   })
 
   test('of a library is only for instances to set', async () => {
