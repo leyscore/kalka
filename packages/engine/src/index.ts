@@ -36,15 +36,26 @@ export interface KiwiCompactRequest {
   keep: readonly string[]
   /** A field to look for anywhere inside each record, such as `assetRef`. */
   watch?: string
+  /**
+   * Picks the records whose enum `field` holds one of the members `values`, and leaves out
+   * everything else, the root's other fields included.
+   */
+  only?: { field: string; values: readonly string[] }
 }
 
 export interface KiwiCompacted {
-  /** The message with every record cut to its kept fields, in the same schema. */
+  /** The message with each record cut to its kept fields, in the same schema. */
   message: Uint8Array<ArrayBuffer>
-  /** Where each record starts in the original message. */
+  /** Where each record of the answer starts in the original message. */
   starts: Uint32Array<ArrayBuffer>
-  /** 1 where a record holds the watched field somewhere, 0 elsewhere. */
+  /** 1 where a record of the answer holds the watched field somewhere, 0 elsewhere. */
   watched: Uint8Array<ArrayBuffer>
+}
+
+/** Names as the engine reads a list of them, with a NUL byte between each. */
+function nameList(names: readonly string[]): Uint8Array {
+  if (names.some((name) => name.includes('\0'))) throw new Error('A name holds a NUL byte')
+  return new TextEncoder().encode(names.join('\0'))
 }
 
 /**
@@ -54,10 +65,10 @@ export interface KiwiCompacted {
  */
 export function compactKiwiMessage(request: KiwiCompactRequest): KiwiCompacted | undefined {
   const names = [request.root, request.records, request.watch ?? '', ...request.keep]
-  if (names.some((name) => name.includes('\0'))) throw new Error('A name holds a NUL byte')
-  const config = new TextEncoder().encode(names.join('\0'))
+  const only = request.only ? [request.only.field, ...request.only.values] : []
   const answer = run('engine_kiwi_compact', [
-    ...lengthPrefixed(config),
+    ...lengthPrefixed(nameList(names)),
+    ...lengthPrefixed(nameList(only)),
     ...lengthPrefixed(request.schema),
     request.message
   ])
@@ -176,11 +187,7 @@ export interface KalkaPageNames {
  */
 export function parseKalkaPage(html: Uint8Array, names: KalkaPageNames): unknown {
   const list = [names.type, names.id, names.childrenOf, names.props, ...names.layerTypes]
-  if (list.some((name) => name.includes('\0'))) throw new Error('A name holds a NUL byte')
-  const answer = run('engine_page_parse', [
-    ...lengthPrefixed(new TextEncoder().encode(list.join('\0'))),
-    html
-  ])
+  const answer = run('engine_page_parse', [...lengthPrefixed(nameList(list)), html])
   if (!answer) return undefined
   return JSON.parse(new TextDecoder().decode(answer))
 }

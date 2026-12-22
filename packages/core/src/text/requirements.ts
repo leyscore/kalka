@@ -3,6 +3,7 @@ import {
   type CharacterStyleOverride,
   type FontFamilyStyle,
   type InterVersion,
+  type NodeFields,
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -46,13 +47,41 @@ export function collectNodeFontFaces(
   return [...faces.values()]
 }
 
-/** The text layers among some layers and everything in them. */
-function* textLayers(graph: SceneGraph, ids: readonly string[]): Generator<SceneNode> {
-  for (const id of ids) {
-    const node = graph.getNode(id)
-    if (node?.type === 'TEXT') yield node
-    if (node) yield* textLayers(graph, node.childIds)
+/** The fields that say what a text has its fonts draw. */
+const FONT_FIELDS = [
+  'type',
+  'text',
+  'textCase',
+  'textLanguage',
+  'fontFamily',
+  'fontWeight',
+  'italic',
+  'styleRuns'
+] as const
+
+/** What a text has its fonts draw. */
+export type FontText = NodeFields<(typeof FONT_FIELDS)[number]>
+
+/** The ids of the text layers among some layers and everything in them, in document order. */
+function textIds(graph: SceneGraph, ids: readonly string[]): string[] {
+  const layers = new Map<string, NodeFields<'type' | 'childIds'>>()
+  for (let level = ids; level.length > 0;) {
+    const nodes = graph.readNodeFields(level, ['type', 'childIds'])
+    for (const node of nodes) layers.set(node.id, node)
+    level = nodes.flatMap(({ childIds }) => childIds)
   }
+  const texts: string[] = []
+  const visit = (id: string) => {
+    const layer = layers.get(id)
+    if (layer?.type === 'TEXT') texts.push(id)
+    layer?.childIds.forEach(visit)
+  }
+  ids.forEach(visit)
+  return texts
+}
+
+function fontTexts(graph: SceneGraph, nodeIds: readonly string[]): FontText[] {
+  return graph.readNodeFields(textIds(graph, nodeIds), FONT_FIELDS)
 }
 
 /** The family and style of every face the text under some layers names. */
@@ -61,15 +90,15 @@ export function collectGraphFontKeys(
   nodeIds: readonly string[]
 ): Array<[family: string, style: string]> {
   const faces: Faces = new Map()
-  for (const node of textLayers(graph, nodeIds)) addFaces(faces, node, graph.interVersion)
+  for (const text of fontTexts(graph, nodeIds)) addFaces(faces, text, graph.interVersion)
   return Array.from(faces.values(), ({ family, style }) => [family, style])
 }
 
 export interface GraphFontRequirements {
   /** Every character drawn, once, as the text's case draws it. */
   characters: string
-  /** The text layers they are in. */
-  nodes: SceneNode[]
+  /** The texts they are in. */
+  texts: FontText[]
 }
 
 /** What the fonts of the text under some layers have to draw. */
@@ -77,7 +106,15 @@ export function collectGraphFontRequirements(
   graph: SceneGraph,
   nodeIds: readonly string[]
 ): GraphFontRequirements {
-  const nodes = [...textLayers(graph, nodeIds)]
-  const drawn = nodes.map(({ text, textCase }) => transformTextCase(text, textCase))
-  return { characters: [...new Set(drawn.join(''))].join(''), nodes }
+  const texts = fontTexts(graph, nodeIds)
+  const drawn = new Set<string>()
+  for (const { text, textCase } of texts)
+    for (const character of transformTextCase(text, textCase)) drawn.add(character)
+  return { characters: [...drawn].join(''), texts }
+}
+
+/** Drops the pictures of the text under some layers, drawn before its fonts were there. */
+export function clearTextPictures(graph: SceneGraph, nodeIds: readonly string[]): void {
+  for (const { id, textPicture } of graph.readNodeFields(textIds(graph, nodeIds), ['textPicture']))
+    if (textPicture) graph.setNodeFieldsRaw(id, { textPicture: null })
 }
