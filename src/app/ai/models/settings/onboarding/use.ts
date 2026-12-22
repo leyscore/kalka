@@ -1,4 +1,4 @@
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 
 import { IS_TAURI } from '@kalka/core/constants'
 
@@ -12,7 +12,7 @@ import {
 } from '@/app/ai/models'
 import type { SettingsSaveResult } from '@/app/settings/save-result'
 
-import { applyOnboardingPlan, type ApplyOnboardingInput } from './apply'
+import { applyOnboardingPlan } from './apply'
 import { existingOnboardingConnection, useOnboardingConnections } from './connections'
 import { currentOnboardingModels } from './current'
 import {
@@ -40,8 +40,7 @@ function answersFromSettings(): OnboardingAnswers {
     goals: assignments.vision ? [...ONBOARDING_GOALS] : ['design'],
     access: [...reached]
       .filter(isOnboardingAccess)
-      .filter((providerID) => existingOnboardingConnection(providerID) !== null),
-    spending: 'existing'
+      .filter((providerID) => existingOnboardingConnection(providerID) !== null)
   }
 }
 
@@ -57,8 +56,8 @@ export function useAIOnboarding({ agentsAvailable = IS_TAURI }: AIOnboardingOpti
   const known = { agentsAvailable, current }
   const recommended = computed(() => planOnboarding(answers, known))
   const gaps = computed(() => uncoveredGoals(answers, known))
-  const hasDesign = computed(() => Boolean(recommended.value.design ?? current.design))
-  const roles = useOnboardingRoles(recommended, namedModels(current))
+  const hasDesign = computed(() => Boolean(recommended.value.design ?? current?.design))
+  const roles = useOnboardingRoles(recommended, current ? namedModels(current) : [])
   const { plan } = roles
 
   function plannedModel(providerID: OnboardingAccess): PlannedModel | null {
@@ -100,35 +99,32 @@ export function useAIOnboarding({ agentsAvailable = IS_TAURI }: AIOnboardingOpti
     answers.goals = ONBOARDING_GOALS.filter((candidate) => goals.has(candidate))
   }
 
-  const busy = ref(false)
+  const saving = shallowRef<Promise<SettingsSaveResult> | null>(null)
   const saveResult = ref<SettingsSaveResult | null>(null)
 
   /** Saves the models, then their keys. Without its key a model is there, but does not work yet. */
   async function save(keepRoles: boolean): Promise<SettingsSaveResult> {
     // Closing setup forgets the keys, so they are taken down before anything has to be waited for.
-    const entries = plan.value.connections.map((providerID) => {
-      const { apiKey, customBaseURL, customModelID } = connections.connection(providerID)
-      return { providerID, key: apiKey.trim(), server: { customBaseURL, customModelID } }
+    const typed = plan.value.connections.map((way) => {
+      const { apiKey, customBaseURL, customModelID } = connections.connection(way)
+      return { way, key: apiKey.trim(), server: { customBaseURL, customModelID } }
     })
-    const details: ApplyOnboardingInput['details'] = {}
-    for (const { providerID, server } of entries) details[providerID] = server
+    const servers = Object.fromEntries(typed.map(({ way, server }) => [way, server]))
 
     let modelsSaved = false
     try {
-      const { settings, connectionIds } = applyOnboardingPlan({
-        settings: modelSettingsSnapshot(),
-        plan: plan.value,
-        details,
-        createId: () => crypto.randomUUID()
-      })
-      if (keepRoles) settings.assignments = modelSettingsSnapshot().assignments
-      replaceAIModelSettings(settings)
+      const current = modelSettingsSnapshot()
+      const planned = applyOnboardingPlan(current, plan.value, servers)
+      const { settings } = planned
+      replaceAIModelSettings(
+        keepRoles ? { ...settings, assignments: current.assignments } : settings
+      )
       modelsSaved = true
-      for (const { providerID, key } of entries) {
-        const id = connectionIds[providerID]
+      for (const { way, key } of typed) {
+        const id = planned.connectionIds[way]
         if (!id || !key) continue
         await setModelConnectionAPIKey(id, key)
-        connections.connection(providerID).apiKey = ''
+        connections.connection(way).apiKey = ''
         connections.markKeySaved(id)
       }
       await refreshAIProviderStatus()
@@ -140,13 +136,12 @@ export function useAIOnboarding({ agentsAvailable = IS_TAURI }: AIOnboardingOpti
 
   /** `keepRoles` adds the models and leaves who does what as it is. */
   async function apply({ keepRoles = false } = {}): Promise<SettingsSaveResult> {
-    if (busy.value) return 'failed'
-    busy.value = true
+    if (saving.value) return 'failed'
     saveResult.value = null
-    const result = await save(keepRoles)
-    saveResult.value = result
-    busy.value = false
-    return result
+    saving.value = save(keepRoles)
+    saveResult.value = await saving.value
+    saving.value = null
+    return saveResult.value
   }
 
   return {
@@ -166,7 +161,7 @@ export function useAIOnboarding({ agentsAvailable = IS_TAURI }: AIOnboardingOpti
     next: () => canContinue.value && move(1),
     /** False on the first step, from which going back leaves setup. */
     back: () => move(-1),
-    busy,
+    busy: computed(() => saving.value !== null),
     saveResult,
     apply
   }

@@ -4,7 +4,6 @@ import { computed } from 'vue'
 import { useAIMessages } from '@kalka/vue'
 
 import type { useAIOnboarding } from '@/app/ai/models/settings/onboarding/use'
-import { OPENROUTER_KEY_LABEL } from '@/app/ai/providers/openrouter/sign-in'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 
@@ -19,7 +18,7 @@ const ai = useAIMessages()
 const gap = computed(() => {
   if (!gaps.value.length) return null
   const say = ai.value
-  const covered = answers.spending === 'metered'
+  const covered = answers.payByUse === true
   if (covered) {
     return { covered, heading: say.aiSetupGapCoveredByOpenRouter, tone: 'info' as const }
   }
@@ -41,10 +40,10 @@ const gap = computed(() => {
     :description="gap.description"
   >
     <template #actions>
-      <AppButton v-if="gap.covered" size="xs" @click="answers.spending = 'existing'">
+      <AppButton v-if="gap.covered" size="xs" @click="answers.payByUse = false">
         {{ ai.aiSetupGapRemoveOpenRouter }}
       </AppButton>
-      <AppButton v-else variant="outline" size="xs" @click="answers.spending = 'metered'">
+      <AppButton v-else variant="outline" size="xs" @click="answers.payByUse = true">
         {{ ai.aiSetupGapAddOpenRouter }}
       </AppButton>
     </template>
@@ -69,12 +68,12 @@ const gap = computed(() => {
     @update="setup.updateConnection(way, $event)"
     @server-vision="answers.serverVision = $event"
     @test="setup.testConnection(way)"
-    @sign-in="setup.signIn(way, { keyLabel: OPENROUTER_KEY_LABEL })"
+    @sign-in="setup.signIn(way)"
     @reopen-sign-in="setup.reopenSignIn(way)"
     @cancel-sign-in="setup.cancelSignIn(way)"
     @sign-out="setup.signOut(way)"
     @check-agent="setup.refreshAgents()"
     @install-agent="setup.installAgent(way)"
-    @install-bridge="setup.setupCanvasBridge()"
+    @install-mcp="setup.installMCP()"
   />
 </template>

@@ -3,9 +3,12 @@ import { ALL_TOOLS, CORE_TOOLS, isToolExposed, toolChangesDocument } from '@kalk
 import { runtimeSupportsTool } from '@/app/automation/tool-access/runtime'
 import type { ToolAccessEntry } from '@/app/automation/tool-access/types'
 
-/** Preserve the compact shipped tool set as defaults, not as an availability restriction. */
-const defaultNames = new Set([
-  ...CORE_TOOLS.map((tool) => tool.name),
+/**
+ * What an agent has until Settings says otherwise: enough for most requests, in a list short
+ * enough to be read with each of them.
+ */
+const usualTools = new Set([
+  ...CORE_TOOLS.map(({ name }) => name),
   'get_components',
   'list_libraries',
   'search_library_components',
@@ -28,16 +31,16 @@ export const aiToolDefinitions = ALL_TOOLS.filter((tool) => isToolExposed(tool, 
 
 export const configurableAITools: ToolAccessEntry[] = aiToolDefinitions
   .filter((tool) => runtimeSupportsTool(tool.name))
-  .map((tool) => ({
-    name: tool.name,
-    description: tool.description,
-    effect: toolChangesDocument(tool) ? 'write' : 'read'
-  }))
+  .map((tool) => {
+    const { name, description } = tool
+    return { name, description, effect: toolChangesDocument(tool) ? 'write' : 'read' }
+  })
 
-export function isAIToolEnabled(name: string, overrides: Readonly<Record<string, boolean>>) {
-  return runtimeSupportsTool(name) && (overrides[name] ?? defaultNames.has(name))
-}
+/** The tools turned on or off by hand, by name. */
+type ToolOverrides = Readonly<Record<string, boolean>>
 
-export function enabledAIToolDefinitions(overrides: Readonly<Record<string, boolean>>) {
-  return aiToolDefinitions.filter((tool) => isAIToolEnabled(tool.name, overrides))
-}
+export const isAIToolEnabled = (name: string, overrides: ToolOverrides): boolean =>
+  runtimeSupportsTool(name) && (overrides[name] ?? usualTools.has(name))
+
+export const enabledAIToolDefinitions = (overrides: ToolOverrides) =>
+  aiToolDefinitions.filter(({ name }) => isAIToolEnabled(name, overrides))
