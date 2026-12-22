@@ -2,6 +2,7 @@ import {
   CommittedGraphEventError,
   cycleSafeParent,
   handoffThreadsOn,
+  releaseCopiedSlots,
   responsiveCounterparts
 } from '@kalka/scene-graph'
 import type { CommentThread, SceneGraph, SceneNode } from '@kalka/scene-graph'
@@ -321,6 +322,7 @@ export function createClipboardActions(ctx: EditorContext) {
     for (const dependency of dependencies)
       dependencyRootIds.push(createNodeTree(dependency, ctx.state.currentPageId))
     for (const node of nodes) created.push(createNodeTree(node, pasteTarget))
+    for (const id of created) releaseCopiedSlots(ctx.graph, id)
     for (const id of copiedIds.values()) {
       const node = ctx.graph.getNode(id)
       if (!node) continue
