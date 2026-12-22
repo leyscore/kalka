@@ -85,6 +85,40 @@ describe('a layer’s CSS', () => {
     }
   })
 
+  test.each(['MIN', 'MAX', 'CENTER', 'SCALE', 'STRETCH'] as const)(
+    'a layer pinned %s in a frame with a border is placed from inside it',
+    (constraint) => {
+      const { graph, page } = graphWithPage()
+      const color = { r: 0, g: 0, b: 0, a: 1 }
+      const frame = graph.createNode('FRAME', page.id, {
+        width: 300,
+        height: 200,
+        layoutMode: 'VERTICAL',
+        primaryAxisSizing: 'FIXED',
+        counterAxisSizing: 'FIXED',
+        strokesIncludedInLayout: true,
+        strokeWeight: 4,
+        strokes: [{ type: 'SOLID', color, weight: 4, opacity: 1, visible: true, align: 'INSIDE' }]
+      })
+      const layer = graph.createNode('RECTANGLE', frame.id, {
+        x: 44,
+        y: 24,
+        width: 60,
+        height: 40,
+        layoutPositioning: 'ABSOLUTE',
+        horizontalConstraint: constraint,
+        verticalConstraint: 'MIN'
+      })
+      const css = layerCSS(layer, frame)
+      expect(css.top).toBe('20px')
+      if (constraint === 'MIN') expect(css.left).toBe('40px')
+      if (constraint === 'MAX') expect(css.right).toBe('192px')
+      const read = { ...layer, ...cssWrite({ ...layer, x: 0, y: 0 }, frame, css) }
+      expect(read.x).toBeCloseTo(44, 1)
+      expect(read.y).toBe(24)
+    }
+  )
+
   test('CSS the fields cannot write back stays as written, and wins', () => {
     const { graph, page } = graphWithPage()
     const card = graph.createNode('FRAME', page.id, { width: 120, height: 40 })

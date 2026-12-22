@@ -221,4 +221,36 @@ describe('edits of a page written as HTML', () => {
     expect(code()).toContain(element)
     expect(code()).toBe(PAGE)
   })
+
+  test('of a size leave the background and the color as they are written', async () => {
+    const { editor, code, card } = await setup()
+    const colors = 'background: #fed7aa; color: #7c2d12'
+    editor.graph.updateNode(card.id, { style: { background: '#fed7aa', color: '#7c2d12' } })
+    expect(code()).toContain(colors)
+    editor.graph.updateNode(card.id, { width: 321 })
+    expect(code()).toContain(colors)
+    expect(code()).toContain('width: 321px')
+  })
+
+  test('of a fill replace the background and leave the color', async () => {
+    const { editor, code, card } = await setup()
+    editor.graph.updateNode(card.id, { style: { background: '#fed7aa', color: '#7c2d12' } })
+    const color = { r: 0, g: 0, b: 1, a: 1 }
+    const fill = { type: 'SOLID', color, opacity: 1, visible: true, blendMode: 'NORMAL' } as const
+    editor.graph.updateNode(card.id, { fills: [fill] })
+    expect(code()).toContain('background-color: #0000FF')
+    expect(code()).toContain('color: #7c2d12')
+    expect(code()).not.toContain('background: #fed7aa')
+  })
+
+  test('that group layers place the group from the element it is in', async () => {
+    const { editor, code, card } = await setup()
+    editor.graph.updateNode(card.id, { width: 200, height: 80 })
+    editor.select([card.id])
+    editor.groupSelected()
+    expect(code()).toMatch(/<main style="[^"]*position: relative/)
+    expect(code()).toMatch(/<div class="card" style="[^"]*width: 200px[^"]*position: absolute/)
+    editor.groupSelected()
+    expect(code()?.match(/position: relative/g)).toHaveLength(1)
+  })
 })
