@@ -65,13 +65,13 @@ function describeCluster(signature: string, layers: SceneNode[]) {
 export const analyzeClusters = defineTool({
   name: 'analyze_clusters',
   description:
-    'Find repeated design patterns (potential components). Groups nodes by structural signature — type, size, and child structure.',
+    'Find layers built alike that could become one component: same type, near the same size, same children. Returns each group with a few of its layers.',
   execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({
-    min_count: v.optional(number('Min instances to form a cluster (default: 2)')),
-    min_size: v.optional(number('Min node size in px (default: 30)')),
-    limit: v.optional(number('Max clusters to return (default: 20)'))
+    min_count: v.optional(number('How many layers alike make a group (default: 2)')),
+    min_size: v.optional(number('Skip layers narrower or lower than this, in px (default: 30)')),
+    limit: v.optional(number('How many groups to return, largest first (default: 20)'))
   }),
   execute(figma, { min_count: least = 2, min_size: smallest = 30, limit = 20 }) {
     const layers = pageLayers(figma)

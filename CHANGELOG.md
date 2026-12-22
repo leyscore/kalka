@@ -22,8 +22,10 @@
 
 ### Fixed
 
+- A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
 - A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
 - Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.
+- An instance made from the copy of a component inside another instance shows the component itself, making a component of a layer that belongs to an instance no longer breaks the instance, and Restore main component links every layer again. Each of these left layers that a `.fig` file lost.
 - A round button or picture that takes its size from its content or its parent stays round when an agent writes it with `border-radius: 50%`, instead of becoming a rounded square.
 - A section an agent writes after its CSS classes keeps what they said: circles stay round, a border on one side stays on that side, and a corner radius set on the layer itself wins over its class.
 - A section an agent writes into a frame takes the frame's text color and font, and a layer set to fill the frame fills it, as if it were nested in the frame's own HTML

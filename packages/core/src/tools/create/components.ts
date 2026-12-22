@@ -51,11 +51,11 @@ const isComponent = (layer: FigmaNodeProxy): layer is FigmaComponentNode =>
 export const combineAsVariants = defineTool({
   name: 'combine_as_variants',
   description:
-    'Combine components sharing a parent into a component set (variant set). Components named ' +
-    'as Figma names variants, "State=On, Size=Large", get those variant properties; names like ' +
-    '"Button/Primary" derive a Variant property from the segments after the first slash.',
+    'Make one component set out of components that have the same parent. Their names become the ' +
+    'variant properties: "State=On, Size=Large" gives State and Size, and "Button/Primary" ' +
+    'gives a property called Variant with the value Primary.',
   execution: RUN.edit,
-  input: v.strictObject({ ids: textList('Component node IDs to combine') }),
+  input: v.strictObject({ ids: textList('IDs of the components, two or more') }),
   execute(figma, { ids }) {
     const layers = layersNamed(figma, ids)
     if (!layers) return { error: 'One or more node IDs were not found' }
@@ -72,12 +72,13 @@ export const combineAsVariants = defineTool({
 
 export const exposeInstanceSwap = defineTool({
   name: 'expose_instance_swap',
-  description: 'Expose nested instances as an instance-swap slot on their component.',
+  description:
+    'Let instances of a component choose what goes in place of nested instances: makes them one instance-swap property.',
   execution: RUN.edit,
   input: v.strictObject({
-    instance_ids: textList('Instance node IDs'),
-    candidate_ids: textList('Candidate component node IDs'),
-    property_name: v.optional(text('Property name'))
+    instance_ids: textList('IDs of the nested instances'),
+    candidate_ids: textList('IDs of the components to choose from'),
+    property_name: v.optional(text('Name of the new property'))
   }),
   execute(figma, args) {
     const instances = layersNamed(figma, args.instance_ids)
