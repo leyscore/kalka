@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- What an instance puts in a slot is kept in a `.fig` file when the slot is in a component drawn inside the instance's component, and a slot can no longer be made in an instance's copy of such a component, which stopped the file from saving.
 - The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Publishing a library from a second document no longer starts with the ID of the first.
@@ -45,6 +46,7 @@
 - Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
 - A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
 - A frame set left to right inside a right-to-left one is laid out left to right.
+- An instance pasted into another file keeps what its component properties were set to, such as its text, for components made in Kalka.
 - Importing HTML without a browser, as the CLI and the MCP server do, reads a `gap` written for rows and columns at once.
 - Saving a page with thousands of layers directly on it takes under a second instead of eight.
 - A stroke's weight, alignment and dashes, and Clip content, changed inside an instance are kept in .fig files instead of going back to the component's.
