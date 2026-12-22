@@ -33,5 +33,5 @@ export interface DesignJSXHelperCall {
 }
 
 export type DesignJSXSandboxResult =
-  | { ok: true; roots: unknown[]; lineOffsets: DesignJSXProgram['lineOffsets'] }
+  | ({ ok: true; roots: unknown[] } & Pick<DesignJSXProgram, 'lineOffsets'>)
   | { ok: false; error: string }

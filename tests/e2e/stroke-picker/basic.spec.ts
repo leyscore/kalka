@@ -1,234 +1,95 @@
-import { expect, test, type Page } from '@playwright/test'
-
-import type { SceneNode, Stroke } from '@kalka/scene-graph'
-
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { waitForDemo } from '#tests/helpers/demo'
-import { propertyItems, propertySection } from '#tests/helpers/properties'
+import { editorStore } from '#tests/helpers/editor-store'
+import { drawPainted, PaintPicker, selectDemoCard } from '#tests/helpers/paint-picker'
 
-async function dragSlider(page: Page, canvas: CanvasHelper, testId: string, ratio: number) {
-  const slider = page.getByTestId(testId).locator(':scope > [data-orientation="horizontal"]')
-  const box = await slider.boundingBox()
-  if (!box) throw new Error(`Missing slider: ${testId}`)
-  await slider.click({
-    position: {
-      x: Math.max(2, Math.min(box.width - 2, box.width * ratio)),
-      y: box.height / 2
-    }
-  })
-  await canvas.waitForRender()
+const editor = useEditorSetup()
+
+/** Opens the picker of a new rectangle's stroke. */
+async function strokePicker() {
+  await drawPainted(editor.canvas, { stroke: true })
+  return new PaintPicker(editor.canvas, 'strokes')
 }
 
-async function openStrokePicker(page: Page) {
-  await propertyItems(page, 'strokes')
-    .first()
-    .getByRole('button', { name: 'Stroke', exact: true })
-    .click()
-  await expect(page.locator('[data-picker-content]')).toBeVisible()
-}
-
-async function chooseFormat(page: Page, label: 'RGB' | 'HSL' | 'HSB' | 'OkHCL') {
-  await page.getByTestId('color-format-select').click()
-  await page.getByRole('option', { name: label, exact: true }).click()
-}
-
-async function getSelectedStroke(page: Page) {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    const node = store.graph.getNode(id)
-    return node?.strokes?.[0] ?? null
-  })
-}
-
-test('stroke picker updates stroke color on a rectangle', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/')
-  await canvas.waitForInit()
-
-  await canvas.drawRect(120, 120, 180, 120)
-  await propertySection(page, 'Stroke').getByRole('button', { name: 'Add stroke' }).click()
-  await canvas.waitForRender()
-
-  const before = await getSelectedStroke(page)
-  await openStrokePicker(page)
-  await dragSlider(page, canvas, 'color-slider-hue', 0.7)
-  const after = await getSelectedStroke(page)
-
-  expect(after).not.toBeNull()
-  expect(
-    before?.color.r !== after?.color.r ||
-      before?.color.g !== after?.color.g ||
-      before?.color.b !== after?.color.b
-  ).toBe(true)
+test('stroke picker updates stroke color on a rectangle', async () => {
+  const picker = await strokePicker()
+  await picker.open()
+  await picker.expectNewColor(() => picker.pick('hue', 0.7))
 })
 
-test('stroke picker alpha slider updates stroke opacity and alpha', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/')
-  await canvas.waitForInit()
-
-  await canvas.drawRect(120, 120, 180, 120)
-  await propertySection(page, 'Stroke').getByRole('button', { name: 'Add stroke' }).click()
-  await canvas.waitForRender()
-
-  await openStrokePicker(page)
-  await dragSlider(page, canvas, 'color-slider-alpha', 0.25)
-  const after = await getSelectedStroke(page)
-
-  expect(after).not.toBeNull()
-  expect(after?.opacity).toBeLessThan(1)
-  expect(after?.color.a).toBeCloseTo(after?.opacity ?? 0, 3)
+test('stroke picker alpha slider updates stroke opacity and alpha', async () => {
+  const picker = await strokePicker()
+  await picker.open()
+  await picker.pick('alpha', 0.25)
+  const { opacity, color } = await picker.paint()
+  expect(opacity).toBeCloseTo(0.25, 1)
+  expect(color.a).toBeCloseTo(opacity, 3)
 })
 
-test('stroke picker hsb saturation and brightness sliders update stroke color on demo card', async ({
-  page
-}) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/demo?fixture')
-  await canvas.waitForInit()
-  await waitForDemo(page)
+test('bound stroke picker is non-destructive, keeps an edit on Escape, and detaches in one undo step', async () => {
+  const picker = await strokePicker()
+  const store = await editorStore(editor.page)
+  const red = { r: 0.9, g: 0.1, b: 0.2, a: 1 }
+  const variable = await store.evaluate((document, value) => {
+    const { graph, state } = document
+    const { id: collection } = graph.createCollection('Colors')
+    const { id } = graph.createVariable('stroke-brand', 'COLOR', collection, value)
+    const [layer] = state.selectedIds
+    document.bindVariable(layer, 'strokes/0/color', id)
+    state.sceneVersion++
+    return id
+  }, red)
+  await editor.canvas.waitForRender()
 
-  await page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const nodes = Array.from(store.graph.nodes.values())
-    const card =
-      nodes.find((node) => node.name === 'Card' && node.type === 'COMPONENT') ??
-      nodes.find((node) => node.name === 'Card')
-    if (!card) throw new Error('Card not found')
-    let owner: SceneNode | undefined = card
-    while (owner && owner.type !== 'CANVAS') {
-      owner = owner.parentId ? store.graph.getNode(owner.parentId) : undefined
-    }
-    if (owner && owner.id !== store.state.currentPageId) await store.switchPage(owner.id)
-    const stroke: Stroke = {
-      type: 'SOLID',
-      color: { r: 0.9, g: 0.9, b: 0.92, a: 1 },
-      weight: 1,
-      opacity: 1,
-      visible: true,
-      align: 'INSIDE'
-    }
-    store.updateNodeWithUndo(card.id, { strokes: [stroke] }, 'Add demo card stroke')
-    store.select([card.id])
-  })
-  await canvas.waitForRender()
-
-  await expect(propertyItems(page, 'strokes')).toBeVisible()
-  await openStrokePicker(page)
-  await chooseFormat(page, 'HSB')
-
-  const beforeS = await getSelectedStroke(page)
-  await dragSlider(page, canvas, 'color-slider-hsb-s', 0.6)
-  const afterS = await getSelectedStroke(page)
-  expect(afterS).not.toBeNull()
-  expect(
-    beforeS?.color.r !== afterS?.color.r ||
-      beforeS?.color.g !== afterS?.color.g ||
-      beforeS?.color.b !== afterS?.color.b
-  ).toBe(true)
-
-  const beforeB = await getSelectedStroke(page)
-  await dragSlider(page, canvas, 'color-slider-hsb-b', 0.2)
-  const afterB = await getSelectedStroke(page)
-  expect(afterB).not.toBeNull()
-  expect(
-    beforeB?.color.r !== afterB?.color.r ||
-      beforeB?.color.g !== afterB?.color.g ||
-      beforeB?.color.b !== afterB?.color.b
-  ).toBe(true)
-})
-
-test('bound stroke picker is non-destructive, keeps an edit on Escape, and detaches in one undo step', async ({
-  page
-}) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/')
-  await canvas.waitForInit()
-  await canvas.drawRect(120, 120, 180, 120)
-  await propertySection(page, 'Stroke').getByRole('button', { name: 'Add stroke' }).click()
-  await canvas.waitForRender()
-
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const collection = store.graph.createCollection('Colors')
-    const variable = store.graph.createVariable('stroke-brand', 'COLOR', collection.id, {
-      r: 0.9,
-      g: 0.1,
-      b: 0.2,
-      a: 1
+  const binding = () =>
+    store.evaluate(({ graph, state }) => {
+      const [layer] = state.selectedIds
+      return graph.getNode(layer)?.boundVariables['strokes/0/color']
     })
-    const id = [...store.state.selectedIds][0]
-    if (!id) throw new Error('Expected selected node')
-    store.bindVariable(id, 'strokes/0/color', variable.id)
-    store.state.sceneVersion++
-  })
-  await canvas.waitForRender()
-  // Bound as the panel binds it, the stroke takes its variable's color.
-  const before = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    const node = id ? store.getNode(id) : null
-    return { color: node?.strokes[0]?.color, binding: node?.boundVariables['strokes/0/color'] }
-  })
-  expect(before.color).toMatchObject({ r: 0.9, g: 0.1, b: 0.2 })
+  const expectBound = async () => {
+    expect({ ...(await picker.rgb()), a: 1 }).toEqual(red)
+    expect(await binding()).toBe(variable)
+  }
+  const expectDetached = async () => {
+    expect({ ...(await picker.rgb()), a: 1 }).not.toEqual(red)
+    expect(await binding()).toBeUndefined()
+    await expect(picker.popover).toHaveCount(0)
+  }
 
-  await openStrokePicker(page)
-  expect(
-    await page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const id = [...store.state.selectedIds][0]
-      return id ? store.getNode(id)?.boundVariables['strokes/0/color'] : undefined
-    })
-  ).toBe(before.binding)
+  await expectBound()
+  await picker.open()
+  await expectBound()
 
-  await dragSlider(page, canvas, 'color-slider-hue', 0.55)
-  await page.keyboard.press('Escape')
-  await canvas.waitForRender()
-  const afterEscape = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    const node = id ? store.getNode(id) : null
-    return { color: node?.strokes[0]?.color, binding: node?.boundVariables['strokes/0/color'] }
-  })
-  // Escape closes the picker and keeps the edit, as in Figma; undo brings the variable back.
-  expect(afterEscape.color).not.toEqual(before.color)
-  expect(afterEscape.binding).toBeUndefined()
-  await expect(page.locator('[data-picker-content]')).toHaveCount(0)
-  await canvas.undo()
-  await canvas.waitForRender()
-  const afterUndo = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    const node = id ? store.getNode(id) : null
-    return { color: node?.strokes[0]?.color, binding: node?.boundVariables['strokes/0/color'] }
-  })
-  expect(afterUndo).toEqual(before)
+  // Escape closes the picker and keeps the edit, as in Figma.
+  await picker.pick('hue', 0.55)
+  await editor.page.keyboard.press('Escape')
+  await editor.canvas.waitForRender()
+  await expectDetached()
+  await editor.canvas.undo()
+  await expectBound()
 
-  await openStrokePicker(page)
-  await dragSlider(page, canvas, 'color-slider-hue', 0.75)
-  await propertyItems(page, 'strokes')
-    .first()
-    .getByRole('button', { name: 'Stroke', exact: true })
-    .click()
-  await canvas.waitForRender()
-  expect((await getSelectedStroke(page))?.color).not.toEqual(before.color)
+  // So does a click on the swatch.
+  await picker.open()
+  await picker.pick('hue', 0.75)
+  await picker.swatch.click()
+  await editor.canvas.waitForRender()
+  await expectDetached()
+  await editor.canvas.undo()
+  await expectBound()
+})
 
-  await canvas.undo()
-  await canvas.waitForRender()
-  const restored = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    const node = id ? store.getNode(id) : null
-    return { color: node?.strokes[0]?.color, binding: node?.boundVariables['strokes/0/color'] }
-  })
-  expect(restored).toEqual(before)
+test('stroke picker hsb saturation and brightness sliders update stroke color on demo card', async () => {
+  await editor.page.goto('/demo?fixture')
+  await editor.canvas.waitForInit()
+  await waitForDemo(editor.page)
+  const color = { r: 0.9, g: 0.9, b: 0.92, a: 1 }
+  await selectDemoCard(editor.canvas, [
+    { type: 'SOLID', color, opacity: 1, visible: true, weight: 1, align: 'INSIDE' }
+  ])
+
+  const picker = new PaintPicker(editor.canvas, 'strokes')
+  await picker.open()
+  await picker.chooseFormat('HSB')
+  await picker.expectNewColor(() => picker.pick('hsb-s', 0.6))
+  await picker.expectNewColor(() => picker.pick('hsb-b', 0.2))
 })

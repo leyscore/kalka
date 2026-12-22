@@ -1,26 +1,26 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { getMobileDrawerSnap } from '#tests/helpers/code-panel'
-
-const editor = useEditorSetup()
+import { CodePanel } from '#tests/helpers/code-panel'
+import { editorStore } from '#tests/helpers/editor-store'
 
 test.use({ viewport: { width: 390, height: 844 } })
 
+const editor = useEditorSetup()
+
 test('mobile Code drawer mounts one live editor only while open', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const frameId = store.createShape('FRAME', 0, 0, 100, 100)
-    store.select([frameId])
-  })
+  const store = await editorStore(editor.page)
+  await store.evaluate((document) =>
+    document.select([document.createShape('FRAME', 0, 0, 100, 100)])
+  )
+  const toggle = editor.page.getByTestId('mobile-ribbon-code')
+  const { root, editor: code, content } = new CodePanel(editor.page)
 
-  await editor.page.getByTestId('mobile-ribbon-code').click()
-  const panel = editor.page.getByTestId('code-panel-root')
-  await expect(panel).toBeVisible()
-  await expect(panel.locator('[data-slot="code-editor"]')).toHaveCount(1)
-  // The selected frame's code, in whichever source the drawer opens on.
-  await expect(panel.locator('.cm-content')).toContainText('100px')
-  await expect(panel.locator('.cm-lineNumbers')).toBeVisible()
+  await toggle.click()
+  await expect(root).toBeVisible()
+  await expect(root.locator(code)).toHaveCount(1)
+  await expect(code.locator('.cm-lineNumbers')).toBeVisible()
+  // Whichever language the drawer opens on, it gives the frame's size.
+  await expect(content).toContainText('100px')
 
-  await editor.page.getByTestId('mobile-ribbon-code').click()
-  await expect.poll(() => getMobileDrawerSnap(editor.page)).toBe('closed')
+  await toggle.click()
+  await expect.poll(() => store.evaluate(({ state }) => state.mobileDrawerSnap)).toBe('closed')
 })
