@@ -114,11 +114,23 @@ test('refuses values their type cannot hold, and writes nothing for them', () =>
   expect(() => target.writeVarInt(2 ** 31)).toThrow('Outside int range')
   expect(() => target.writeVarUint64(-1n)).toThrow('Outside uint64 range')
   expect(() => target.writeVarInt64(2n ** 63n)).toThrow('Outside int64 range')
-  expect(() => target.writeString('nul\0')).toThrow('null character')
   expect(() => Reflect.apply(target.writeByteArray, target, [{ 0: 42 }])).toThrow(
     'Expected byte array'
   )
   expect(target.length).toBe(0)
+})
+
+test('leaves the null characters of a string out, so that what follows still reads', () => {
+  const target = new ByteBuffer()
+  for (const text of ['pas\0ted\0', '\0é\0à', '\0']) target.writeString(text)
+  const source = new ByteBuffer(target.toUint8Array())
+
+  expect([source.readString(), source.readString(), source.readString()]).toEqual([
+    'pasted',
+    'éà',
+    ''
+  ])
+  expect(source.offset).toBe(target.length)
 })
 
 test('says when a string or a 64-bit integer is cut short', () => {

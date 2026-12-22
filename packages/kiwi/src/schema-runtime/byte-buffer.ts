@@ -254,9 +254,10 @@ export class ByteBuffer {
     }
     let end = from + index
     if (index < units) {
-      if (value.includes('\0', index))
-        throw new Error('Cannot encode a string containing the null character')
-      end += encoder.encodeInto(value.slice(index), data.subarray(end)).written
+      // A null ends a string, so one inside is left out: refusing it would make a whole document
+      // impossible to save for a character nobody sees.
+      const rest = value.slice(index).replaceAll('\0', '')
+      end += encoder.encodeInto(rest, data.subarray(end)).written
     }
     data[end] = 0
     this.length = end + 1
