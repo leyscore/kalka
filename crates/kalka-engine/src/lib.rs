@@ -12,6 +12,7 @@ pub mod json;
 pub mod json_parse;
 pub mod kiwi;
 pub mod page;
+pub mod source;
 pub mod spatial;
 
 #[cfg(target_arch = "wasm32")]

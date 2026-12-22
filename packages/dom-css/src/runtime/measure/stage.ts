@@ -48,6 +48,18 @@ async function fontsReady(page: Document): Promise<void> {
   if (view && 'fonts' in page) await atMost(FONT_PATIENCE_MS, view, page.fonts.ready)
 }
 
+/** Gives a frame the faces the app loaded, for the text set in them. */
+function shareFonts(from: Document, to: Document): void {
+  if (!('fonts' in from) || !('fonts' in to)) return
+  for (const face of from.fonts) {
+    if (face.status !== 'loaded') continue
+    try {
+      to.fonts.add(face)
+      // oxlint-disable-next-line kalka/no-silent-catch -- A face a stylesheet declares belongs to its own document.
+    } catch {}
+  }
+}
+
 /** Puts a host far to the left of the page: laid out, but not seen and not in the way. */
 function hideFromView(host: HTMLElement, width = DEFAULT_WIDTH): void {
   const style = {
@@ -128,6 +140,7 @@ export const inFrame: Stage = async (page, { html, cssText, width }, read) => {
     const atRest = styleElement(inside, AT_REST_CSS)
     atRest.setAttribute(MEASURING_SHEET, '')
     inside.head.append(styleElement(inside, cssText), atRest)
+    shareFonts(page, inside)
     const content = contentElement(inside, html)
     inside.body.append(content)
 

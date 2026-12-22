@@ -1,41 +1,19 @@
-import { isButtonActivation } from './focus'
-import { shortcutCode } from './layout'
+import { shortcutCode } from '@/app/shell/keyboard/layout'
 
-const RESERVED_MOD_CODES = new Set([
+/**
+ * Keys the editor uses with ⌘ or Ctrl. The browser has its own use for most, such as bookmarking
+ * the page, which must not happen even when the shortcut has nothing to do.
+ */
+const WITH_MOD: ReadonlySet<string> = new Set([
+  ...'ABDEGHJKLNOSTWYZ'.split('').map((letter) => `Key${letter}`),
+  ...['0', '1', '2'].map((digit) => `Digit${digit}`),
   'Backslash',
   'BracketLeft',
-  'BracketRight',
-  'Digit0',
-  'Digit1',
-  'Digit2',
-  'KeyA',
-  'KeyB',
-  'KeyD',
-  'KeyE',
-  'KeyG',
-  'KeyH',
-  'KeyJ',
-  'KeyK',
-  'KeyL',
-  'KeyN',
-  'KeyO',
-  'KeyS',
-  'KeyT',
-  'KeyW',
-  'KeyY',
-  'KeyZ'
+  'BracketRight'
 ])
+const WITH_MOD_AND_ALT: ReadonlySet<string> = new Set(['KeyB', 'KeyK'])
 
-export function isReservedModShortcut(e: KeyboardEvent): boolean {
-  if (!(e.metaKey || e.ctrlKey)) return false
-  const code = shortcutCode(e)
-  if (e.altKey) return code === 'KeyB' || code === 'KeyK'
-  return RESERVED_MOD_CODES.has(code)
-}
-
-export function preventReservedKeyboardDefaults(e: KeyboardEvent) {
-  if (isReservedModShortcut(e)) e.preventDefault()
-  if (e.code === 'Backspace' || e.code === 'Delete') e.preventDefault()
-  if (e.code === 'BracketLeft' || e.code === 'BracketRight') e.preventDefault()
-  if (e.code === 'Space' && !isButtonActivation(e)) e.preventDefault()
+export function isReservedShortcut(event: KeyboardEvent): boolean {
+  if (!event.metaKey && !event.ctrlKey) return false
+  return (event.altKey ? WITH_MOD_AND_ALT : WITH_MOD).has(shortcutCode(event))
 }
