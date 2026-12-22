@@ -21,7 +21,7 @@ export interface CodeEdit {
   preview: (code: string) => Promise<CodeLayer[]>
   /** Makes canvas edits again that a preview, written before them, drew over. */
   reapply: (edits: CanvasEdits) => void
-  /** Brings back the page from before the edit, as one undo step. */
+  /** Undoes everything this edit did to the page, in a single step. */
   reset: () => void
 }
 
@@ -95,7 +95,7 @@ export function startCodeEdit(store: EditorStore): CodeEdit {
       const place = places.at(index) ?? { x: x + index * CASCADE, y: y + index * CASCADE }
       const { id } = await renderTree(store.graph, root, {
         parentId,
-        // Code that places a root keeps it there; code that does not lands where the layer was.
+        // A position written in the code wins; without one, the replaced layer's position is kept.
         x: 'x' in root.props ? undefined : place.x,
         y: 'y' in root.props ? undefined : place.y,
         onNode: ({ source, type }, node) => {

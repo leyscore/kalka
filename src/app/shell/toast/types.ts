@@ -53,7 +53,7 @@ export type ToastPatch = Partial<Pick<Notice, 'message'>> & {
   [Part in keyof WorkReport]?: WorkReport[Part] | null
 }
 
-/** Handle for a toast that a long-running operation updates until it finishes. */
+/** Returned for a toast that stays on screen, such as an upload's. */
 export interface ToastHandle {
   update: (patch: ToastPatch) => void
   dismiss: () => void

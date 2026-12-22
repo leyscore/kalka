@@ -35,7 +35,7 @@ export function createConversationStore(): ConversationStore {
         ])
       )
       if (!meta) return null
-      // Written only by `write` below, from `Conversation['messages']`.
+      // The cast is safe: nothing else writes to this store.
       const messages = fromStorableBlobs(stored ?? []) as Conversation['messages']
       return { ...meta, messages }
     },

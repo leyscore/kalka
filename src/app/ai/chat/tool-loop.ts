@@ -57,7 +57,7 @@ interface DirectModel extends Pick<AIModelProfile, 'maxOutputTokens'> {
   providerID: AIProviderID
   /** The ID it is asked by, once a typed one has replaced the picked one. */
   effectiveModelID: string
-  /** Read per request, so the composer's level applies to the next message. */
+  /** A function, because the person can change the level between two messages. */
   thinkingLevel: () => ThinkingLevel
 }
 
@@ -182,8 +182,8 @@ export function createToolLoopTransport({
   // The reply in progress; a transport sends one message at a time.
   let reply: Reply = { run: currentRun(store, lane) }
 
-  // While a design streams, the chat's agent moves through the elements as they appear, here
-  // and on the screens of everyone else in the room.
+  // `write_html` and `render` are drawn before they finish. The preview also moves the agent's
+  // cursor, which others in the room can see.
   const preview = createRunPreview(store, lane)
   const tools = createAITools(store, diagnosticContext, lane, preview.html)
   tools.write_html.onInputStart = ({ toolCallId, abortSignal }) =>
@@ -309,7 +309,8 @@ export function createToolLoopTransport({
       // Outside servers join the catalog before the request, so the agent can read from them.
       await externalMCPTools.sync(tools as Record<string, Tool>)
       return stampRunTimes(
-        // DirectChatTransport handles error chunks, but not a rejected underlying stream.
+        // `DirectChatTransport` lets a rejected stream escape; here it becomes an error part of the
+        // reply.
         createUIMessageStream<UIMessage>({
           async execute({ writer }) {
             let tokens = 0

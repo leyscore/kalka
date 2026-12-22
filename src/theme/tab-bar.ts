@@ -11,7 +11,8 @@ const tabBarTheme = parts(
       base: 'relative z-10 flex h-[40px] shrink-0 items-center px-2 data-title-bar:order-first data-title-bar:h-11 data-title-bar:title-bar',
       on: { embedded: { true: 'z-auto h-[30px] min-w-0 shrink px-0' } }
     },
-    // Sized by its tabs until the bar runs out of room; then it scrolls and fades the clipped side.
+    // As wide as its tabs until there is no room left. Then it scrolls, with a fade at the hidden
+    // end.
     scroller:
       'scrollbar-none h-full min-w-0 scroll-px-8 overflow-x-auto data-overflow-end:mask-r-from-[calc(100%-2rem)] data-overflow-start:mask-l-from-[calc(100%-2rem)]',
     // Home stays first, in the same pill as the designs while it is the open tab.

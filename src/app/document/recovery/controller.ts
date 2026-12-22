@@ -8,7 +8,7 @@ import { randomUUID } from '@/app/runtime/uuid'
 
 export interface DocumentRecoveryOptions {
   documentName: () => string
-  /** The document's content revision; rendering and layout do not advance it. */
+  /** A counter that grows with each edit, but not when layout or fonts move things. */
   revision: () => number
   /** The document as it is, as a file. */
   build: () => Promise<Uint8Array>

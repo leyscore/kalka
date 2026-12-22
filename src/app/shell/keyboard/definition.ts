@@ -25,7 +25,7 @@ export interface ShortcutDefinition {
   takesKey?: (event: KeyboardEvent) => boolean
   /** Whether it also works in fields, menus and dialogs. */
   global?: boolean
-  /** Whether it also works while a canvas previews. */
+  /** Still active in preview, where other shortcuts are off. */
   preview?: boolean
   /** Whether it works in a document open to view only: it looks, selects or copies, never edits. */
   viewing?: boolean

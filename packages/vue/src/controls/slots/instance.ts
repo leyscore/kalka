@@ -39,7 +39,9 @@ export interface SlotPropertyControl {
   modified: boolean
   preferredOnly: boolean
   limits: SlotLimit[]
-  /** The layers a preferred-only slot does not allow. */
+  /**
+   * Children that are not instances of a preferred component, when the slot accepts nothing else.
+   */
   offendingIds: string[]
 }
 
