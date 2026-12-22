@@ -177,9 +177,9 @@ describe('bindVariable on INSTANCE node itself sets override', () => {
   })
 })
 
-// ─── removeVariable emits events and sets overrides ────────────────────
+// ─── removeVariable emits events ────────────────────
 
-describe('removeVariable emits events and sets overrides', () => {
+describe('removeVariable emits events and leaves overrides alone', () => {
   test('removeVariable emits node:updated for affected nodes', () => {
     const graph = new SceneGraph()
     setupColorVars(graph, 'v1')
@@ -204,7 +204,7 @@ describe('removeVariable emits events and sets overrides', () => {
     }
   })
 
-  test('removeVariable sets instance override on affected instance child', () => {
+  test('an instance still follows what its component binds after a variable is removed', () => {
     const graph = new SceneGraph()
     setupColorVars(graph, 'v1')
     const page = pageId(graph)
@@ -230,7 +230,6 @@ describe('removeVariable emits events and sets overrides', () => {
     const instanceChild = graph.getChildren(instance.id)[0]
 
     graph.removeVariable('v1')
-
     expect(
       getInstanceOverride(
         instance.instanceOverrides,
@@ -238,7 +237,12 @@ describe('removeVariable emits events and sets overrides', () => {
         instanceChild.id,
         'boundVariables'
       )
-    ).toBe(true)
+    ).toBeUndefined()
+
+    setupColorVars(graph, 'v2')
+    graph.bindVariable(compChild.id, 'fills/0/color', 'v2')
+    graph.syncInstances(component.id)
+    expect(graph.getNode(instanceChild.id)?.boundVariables).toEqual({ 'fills/0/color': 'v2' })
   })
 
   test('removeVariable does not emit for unaffected nodes', () => {
