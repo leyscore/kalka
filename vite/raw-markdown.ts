@@ -1,12 +1,12 @@
 import type { Plugin } from 'vite'
 
+/** Imports prompts, documents and Kiwi schemas as text. */
 export function rawMarkdownPlugin(): Plugin {
   return {
     name: 'raw-text-assets',
-    transform(code: string, id: string) {
-      if (id.endsWith('.md') || id.endsWith('.kiwi')) {
-        return { code: `export default ${JSON.stringify(code)}`, map: null }
-      }
+    transform: {
+      filter: { id: /\.(?:md|kiwi)$/ },
+      handler: (text) => ({ code: `export default ${JSON.stringify(text)}`, map: null })
     }
   }
 }

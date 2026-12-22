@@ -163,6 +163,14 @@ fn imported_line_height(
     height: Option<&Measure>,
     layout: Option<&SavedLayout>,
 ) -> Option<f64> {
+    let units = height.map_or("PERCENT", |height| height.units.unwrap_or("PERCENT"));
+    let is_auto = height.is_none_or(|height| units == "PERCENT" && value_or_nan(height) == 100.0);
+    let declared = height
+        .filter(|_| !is_auto)
+        .and_then(|height| declared_line_height(height, record.number("fontSize")));
+    if kalka_text(record, "lineHeight", &["AS_SET"]).is_some() {
+        return declared;
+    }
     let baselines: Vec<Value> = layout
         .and_then(|layout| layout.get("baselines")?.items())
         .into_iter()
@@ -172,13 +180,10 @@ fn imported_line_height(
     let derived = line_field(baselines.first(), "lineHeight").filter(|value| value.is_finite());
     // A percentage, Figma's Auto included, is of the font's own height, which the saved lines
     // report already applied; seen on text in a box, where text on a path keeps its line's.
-    let font_relative = record.text("type") == Some("TEXT")
-        && height.map_or("PERCENT", |height| height.units.unwrap_or("PERCENT")) == "PERCENT";
+    let font_relative = record.text("type") == Some("TEXT") && units == "PERCENT";
     if let (true, Some(derived)) = (font_relative, derived) {
         return Some(js_round(derived));
     }
-    let declared =
-        height.and_then(|height| declared_line_height(height, record.number("fontSize")));
     if let Some(declared) = declared {
         // `laidOutWithLineHeight`: lines that far apart, or one line that tall.
         let close = |value: Option<f64>| value.is_some_and(|value| (value - declared).abs() < 0.5);

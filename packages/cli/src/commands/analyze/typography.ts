@@ -4,14 +4,12 @@ import type { AnalyzeTypographyResult, TypographyStyle } from '@kalka/core/rpc'
 
 import { documentCommand } from '#cli/document-command'
 import { histogram, summary } from '#cli/format'
+import { option } from '#cli/options'
 import { heading } from '#cli/output'
 
 const options = {
-  'group-by': {
-    type: 'string',
-    description: 'Group by: family, size, weight (default: show all styles)'
-  },
-  limit: { type: 'string', description: 'Max styles to show', default: '30' }
+  'group-by': option('Group by: family, size, weight (default: show all styles)'),
+  limit: option('Max styles to show', { default: '30' })
 } as const
 
 const WEIGHT_NAMES = [
