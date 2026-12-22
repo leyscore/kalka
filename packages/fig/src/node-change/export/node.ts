@@ -36,10 +36,10 @@ import {
   applyTextPathBoxPluginData,
   mergePluginData,
   serializePluginRelaunchData
-} from '../plugin-data'
+} from '../plugin-export'
 import { exportPrototypeFields, uniqueInteractionIds } from '../prototype'
 import { exportStrokeWidthProfile } from '../stroke-width'
-import { effectWithVariableBindings, variableAlias } from '../variable/bindings'
+import { effectWithVariableBindings, variableAlias } from '../variable/export'
 import { exportVideoPlayback } from '../video'
 import {
   applyColorVariableBinding,
