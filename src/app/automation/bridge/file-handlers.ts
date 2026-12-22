@@ -3,7 +3,7 @@ import * as v from 'valibot'
 import { parseToolArgs } from '@kalka/core/tools'
 
 import { resolveAutomationTarget, type AutomationTarget } from '@/app/automation/bridge/target'
-import { resolveBrowserFileURL } from '@/app/document/io/browser'
+import { resolveBrowserFileURL } from '@/app/document/io/web/body'
 import { openBrowserFileFromURL } from '@/app/shell/menu/files'
 import { openFileFromPath } from '@/app/shell/menu/use'
 import { closeTab, createTab, getActiveStore, getTabById } from '@/app/tabs'

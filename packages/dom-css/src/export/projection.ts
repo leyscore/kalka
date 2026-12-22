@@ -75,8 +75,29 @@ export function sceneNodeToDesignDocument(
   nodeId: string,
   options: Omit<SceneGraphToDesignOptions, 'rootId'> = {}
 ): DesignDocument {
-  const layer = graph.getNode(nodeId)
-  return projectionOf(graph, layer ? [layer] : [], options)
+  return layerProjection(graph, options)(nodeId)
+}
+
+/**
+ * `sceneNodeToDesignDocument` for many layers of a graph that does not change meanwhile. What is
+ * found out about a parent serves all of its layers, where asking layer by layer reads them all
+ * again each time.
+ */
+export function layerProjection(
+  graph: SceneGraph,
+  options: Omit<SceneGraphToDesignOptions, 'rootId'> = {}
+): (nodeId: string) => DesignDocument {
+  const projector = new LayerProjector(graph, options)
+  return (nodeId) => {
+    const layer = graph.getNode(nodeId)
+    const root = layer && projector.root(layer)
+    return {
+      type: 'document',
+      sourceGraph: graph,
+      tokens: projector.tokens,
+      children: root ? [root] : []
+    }
+  }
 }
 
 export type { SceneGraphToDesignOptions as ToDesignDocumentOptions }

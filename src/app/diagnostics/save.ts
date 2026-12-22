@@ -1,17 +1,13 @@
-import { getExportBytes, saveExportedFile } from '@/app/document/export/files'
-import { downloadBlob } from '@/app/document/io/browser'
+import { deliverFile } from '@/app/document/export/deliver'
 
 import { diagnosticsEnvironment } from './environment'
-import { diagnostics } from './recorder'
+import { diagnostics } from './journal'
 
 /** Saves the diagnostics report Copy diagnostics copies; `false` means the person cancelled. */
 export async function saveDiagnosticsReport(): Promise<boolean> {
-  return saveExportedFile(
-    getExportBytes(await diagnostics.export(diagnosticsEnvironment())),
-    'Kalka diagnostics.json',
-    'JSON',
-    '.json',
-    'application/json',
-    downloadBlob
-  )
+  return deliverFile({
+    name: 'Kalka diagnostics.json',
+    type: { label: 'JSON', extension: 'json', mime: 'application/json' },
+    content: await diagnostics.export(diagnosticsEnvironment())
+  })
 }

@@ -6,7 +6,7 @@ import { createSelectedNodeState } from '@kalka/vue'
 
 import { createDocumentExportActions } from '@/app/document/export'
 import { createDocumentIOActions } from '@/app/document/io'
-import type { ViewportSize } from '@/app/document/io/types'
+import type { ViewportSize } from '@/app/document/io/viewport'
 import { createDesignCheck } from '@/app/editor/design-check/session'
 import { createFlashActions } from '@/app/editor/flash'
 import { createMobileClipboardActions } from '@/app/editor/mobile-clipboard'
@@ -67,8 +67,13 @@ export function createEditorStoreModules(
   const flash = createFlashActions(editor, state)
   const pen = createPenActions(editor, state)
   const vectorEdit = createVectorEditActions(editor, state)
-  const documentIO = createDocumentIOActions(editor, state, viewportSize, preparationController)
-  const documentExport = createDocumentExportActions(editor, state, io, documentIO.downloadBlob)
+  const { disposeDocumentIO, ...documentActions } = createDocumentIOActions(
+    editor,
+    state,
+    viewportSize,
+    preparationController
+  )
+  const documentExport = createDocumentExportActions(editor, state, io)
   const mobileClipboard = createMobileClipboardActions(editor)
   const profiler = createProfilerActions()
   const designCheck = createDesignCheck(editor, state)
@@ -78,34 +83,7 @@ export function createEditorStoreModules(
     ...flash,
     ...pen,
     ...vectorEdit,
-    openFigFile: documentIO.openFigFile,
-    openKalkaFile: documentIO.openKalkaFile,
-    openDOMFile: documentIO.openDOMFile,
-    importDOMText: documentIO.importDOMText,
-    openClaudeDesign: documentIO.openClaudeDesign,
-    setViewportSize: documentIO.setViewportSize,
-    fitCurrentPageToViewport: documentIO.fitCurrentPageToViewport,
-    hasUnsavedChanges: documentIO.hasUnsavedChanges,
-    /** Takes the document as it is now as its saved state, so closing it asks nothing. */
-    markDocumentSaved: documentIO.markDocumentSaved,
-    saveFigFile: documentIO.saveFigFile,
-    saveFigFileAs: documentIO.saveFigFileAs,
-    reloadFromDisk: documentIO.reloadFromDisk,
-    getDocumentFilePath: documentIO.getDocumentFilePath,
-    hasWritableSource: documentIO.hasWritableSource,
-    getSourceIdentity: documentIO.getSourceIdentity,
-    getStorageBinding: documentIO.getStorageBinding,
-    getRecoveryId: documentIO.getRecoveryId,
-    adoptRecoverySnapshot: documentIO.adoptRecoverySnapshot,
-    persistRecoveryNow: documentIO.persistRecoveryNow,
-    discardRecovery: documentIO.discardRecovery,
-    setDocumentSource: documentIO.setDocumentSource,
-    setStorageDocumentSource: documentIO.setStorageDocumentSource,
-    setPlannedFilePath: documentIO.setPlannedFilePath,
-    saveFigFileToPath: documentIO.saveFigFileToPath,
-    saveKalkaFolderToPath: documentIO.saveKalkaFolderToPath,
-    saveFigFileToStorage: documentIO.saveFigFileToStorage,
-    startWatchingCurrentFile: documentIO.startWatchingCurrentFile,
+    ...documentActions,
     designCheck,
     dispose: () => {
       designCheck.dispose()
@@ -113,7 +91,7 @@ export function createEditorStoreModules(
       editor.releaseGraphResources()
       editor.dispose()
       editor.clearPageViewports()
-      documentIO.disposeDocumentIO()
+      disposeDocumentIO()
       preparationController.dispose()
     },
     ...documentExport,
