@@ -13,7 +13,7 @@ async function startCompanion(environment: Record<string, string>) {
     'plugin:shell|stdin_write': null,
     'plugin:shell|kill': null
   })
-  const companion = await spawnHarnessProcess({ environment, onUnexpectedClose: () => undefined })
+  const companion = await spawnHarnessProcess({ environment })
   return { desktop, companion }
 }
 
@@ -43,6 +43,16 @@ test('an answer of the companion is read whole, however it is cut up', async () 
   desktop.send({ event: 'Stdout', payload: bytes.slice(12) })
 
   expect((await companion.messages.getReader().read()).value).toEqual<unknown>(answer)
+})
+
+test('what the companion says ends when it stops, after its last answer', async () => {
+  const { desktop, companion } = await startCompanion({})
+  const last = JSON.stringify({ type: 'response', id: 'last' })
+  desktop.send({ event: 'Stdout', payload: [...new TextEncoder().encode(`${last}\n`)] })
+  desktop.send({ event: 'Terminated', payload: { code: 1, signal: null } })
+
+  const said = await Array.fromAsync(companion.messages)
+  expect(said.map(({ id }) => id)).toEqual(['last'])
 })
 
 test('the companion is started through cmd on Windows, where it is a script', async () => {

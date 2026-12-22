@@ -18,13 +18,22 @@ afterEach(() => {
 
 /** An agent asking to run a tool, offering answers named after their kind. */
 function ask(toolCallId: string, ...kinds: PermissionOptionKind[]) {
+  return askDuring(undefined, toolCallId, ...kinds)
+}
+
+/** The same, while `reply` is being written. */
+function askDuring(
+  reply: AbortSignal | undefined,
+  toolCallId: string,
+  ...kinds: PermissionOptionKind[]
+) {
   const request: RequestPermissionRequest = {
     sessionId: 'session',
     options: kinds.map((kind) => ({ optionId: `${toolCallId}/${kind}`, kind, name: kind })),
     toolCall: { toolCallId, status: 'pending' }
   }
-  return requestPermissionFromUser(request).then(({ outcome }) =>
-    outcome.outcome === 'selected' ? outcome.optionId : null
+  return requestPermissionFromUser(request, reply).then(({ outcome }) =>
+    outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome
   )
 }
 
@@ -71,6 +80,19 @@ describe('what an agent asks to be allowed', () => {
     jest.advanceTimersByTime(1)
     expect(shown()).toBeNull()
     expect(await Promise.all([answered, ignored])).toEqual(['draw/allow_once', 'erase/reject_once'])
+  })
+
+  test('goes away with the reply it was asked in, and is not asked once that is over', async () => {
+    const reply = new AbortController()
+    const asked = askDuring(reply.signal, 'draw', 'allow_once')
+    const other = ask('erase', 'allow_once')
+    reply.abort()
+    expect(await asked).toBe('cancelled')
+    expect(shown()).toBe('erase')
+
+    expect(await askDuring(reply.signal, 'draw', 'allow_once')).toBe('cancelled')
+    respondToPermission('erase/allow_once')
+    expect(await other).toBe('erase/allow_once')
   })
 
   test('answering nothing does nothing', () => {
