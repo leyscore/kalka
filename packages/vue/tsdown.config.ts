@@ -1,18 +1,19 @@
-import { relative } from 'node:path'
+import { basename, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { defineConfig } from 'tsdown'
 import raw from 'unplugin-raw/rolldown'
 import vue from 'unplugin-vue/rolldown'
 
-const SOURCES = new URL('./src', import.meta.url).pathname
+const SOURCES = fileURLToPath(new URL('./src', import.meta.url))
 
 /** One output file per module: at its place in `src`, or under its own name from a dependency. */
 function outputName(id: string) {
   const [file] = id.split('?')
   const inSources = relative(SOURCES, file)
   return inSources.startsWith('..')
-    ? file.slice(file.lastIndexOf('/') + 1)
-    : inSources.replace(/\.(vue|ts)$/, '')
+    ? basename(file)
+    : inSources.replaceAll('\\', '/').replace(/\.(vue|ts)$/, '')
 }
 
 // What package.json lists as a dependency stays an import, except the drag and drop library:

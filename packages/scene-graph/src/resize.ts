@@ -252,7 +252,11 @@ export function computeConstrainedResizeChanges(
         continue
       }
       const { horizontalConstraint, verticalConstraint } = layer
-      const box = SCALING_TYPES.has(parent.type)
+      const scales = SCALING_TYPES.has(parent.type)
+      const keepsPlace = horizontalConstraint === 'MIN' && verticalConstraint === 'MIN'
+      // The browser lays it out again from its page's code, which its old box must not overwrite.
+      if (layer.writtenElement !== null && keepsPlace && !scales) continue
+      const box = scales
         ? scaledChildRect(original, before, after)
         : constrainedChildRect(original, before, after, horizontalConstraint, verticalConstraint)
       const { width, height } = original

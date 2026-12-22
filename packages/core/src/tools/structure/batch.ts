@@ -1,5 +1,7 @@
 import * as v from 'valibot'
 
+import { layoutSizingError } from '@kalka/scene-graph'
+
 import { declarationChanges } from '#core/editor/css-writes'
 import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api'
 import { findPageId } from '#core/io/subgraph'
@@ -52,6 +54,27 @@ interface Edit {
   changes: v.InferOutput<typeof LayerChanges>
 }
 
+/**
+ * Why a layer refuses the sizing asked, before anything is written. A batch that also makes a
+ * layer auto layout can change the answer, so then only the setter judges.
+ */
+function refusedSizing({ graph }: FigmaAPI, edits: readonly Edit[]): ToolFailure | undefined {
+  if (edits.some(({ changes }) => changes.direction !== undefined || changes.styles?.display))
+    return undefined
+  for (const { layer, changes } of edits) {
+    const node = graph.getNode(layer.id)
+    if (!node) continue
+    for (const sizing of [changes.sizing_horizontal, changes.sizing_vertical]) {
+      const reason = sizing && layoutSizingError(graph, node, sizing)
+      if (reason)
+        return {
+          error: `"${node.name}" (${node.id}) cannot be ${sizing}: ${reason}. Nothing changed.`
+        }
+    }
+  }
+  return undefined
+}
+
 /** The edits a call asks for, or why the batch cannot run: found before anything is written. */
 function readEdits(figma: FigmaAPI, operations: string): Edit[] | ToolFailure {
   const parsed = v.safeParse(Operations, operations)
@@ -62,7 +85,7 @@ function readEdits(figma: FigmaAPI, operations: string): Edit[] | ToolFailure {
     if (!layer) return notFound(id)
     edits.push({ layer, changes: props })
   }
-  return edits
+  return refusedSizing(figma, edits) ?? edits
 }
 
 /** Writes CSS declarations onto a layer, and says whether they changed it. */

@@ -35,6 +35,16 @@ function batch(rectangleId: string, id: string, props: Record<string, unknown>):
 }
 
 describe('batch_update', () => {
+  test('names the layer that refuses a sizing, and changes nothing', () => {
+    const { figma, editor, rectangle } = setup()
+    const operations = batch(rectangle.id, rectangle.id, { sizing_vertical: 'HUG' })
+
+    expect(() => executeAtomicTool(editor, figma, batchUpdate, { operations })).toThrow(
+      `"Rectangle" (${rectangle.id}) cannot be HUG: node must be an auto-layout frame or a child of an auto-layout frame. Nothing changed.`
+    )
+    expect([rectangle.name, rectangle.opacity]).toEqual(['Rectangle', 1])
+  })
+
   test('applies every operation as one undo step', () => {
     const { figma, editor, undo, rectangle } = setup()
     const other = figma.createRectangle()
