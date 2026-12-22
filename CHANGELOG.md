@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
+
 ## 0.2.3 — 2026-12-22
 
 ### Fixed
