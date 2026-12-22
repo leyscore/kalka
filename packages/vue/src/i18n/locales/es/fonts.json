@@ -63,6 +63,8 @@
   "missingFontTitle": "1 fuente no está guardada con este documento",
   "missingFontsTitle": "{count} fuentes no están guardadas con este documento",
   "missingFontsDescription": "Añádelas para que el diseño se vea exactamente como se pensó, sin conexión y para tu equipo.",
+  "showMissingFonts": "Mostrar las fuentes",
+  "hideMissingFonts": "Ocultar las fuentes",
   "addMissingFont": "Añadir fuente",
   "addMissingFonts": "Añadir fuentes",
   "addingFonts": "Añadiendo fuentes…",
