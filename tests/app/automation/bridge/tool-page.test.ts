@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { BUILTIN_IO_FORMATS, IORegistry, parseFigFile } from '@kalka/core/io'
 import { SceneGraph } from '@kalka/scene-graph'
 
+import { clearReplyHTML, createReplyHTMLReader } from '@/app/ai/acp/reply-html'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import { createAutomationCommandHandlers } from '@/app/automation/bridge/handlers'
 import type { AutomationTarget } from '@/app/automation/bridge/target'
@@ -106,5 +107,40 @@ describe('automation tools on a page that has not been shown', () => {
     })) as { result: { width: number } }
 
     expect(response.result.width).toBe(80)
+  })
+})
+
+describe('write_html naming HTML of the reply', () => {
+  const write = (store: EditorStore, html: string) =>
+    handleTargetCommand(target(store, store.state.currentPageId), 'tool', {
+      name: 'write_html',
+      args: { html }
+    })
+
+  test('writes the block as layers and ends its drawing', async () => {
+    const store = createEditorStore()
+    stores.push(store)
+    spyOn(store, 'loadCanvasKit').mockResolvedValue(undefined as never)
+    const finished: string[] = []
+    const reader = createReplyHTMLReader({
+      start: () => undefined,
+      delta: () => undefined,
+      finish: (id) => void finished.push(id)
+    })
+    reader.read('```kalka-html name=hero\n<section><h1>Signal</h1></section>\n```\n')
+
+    await write(store, '@reply:hero')
+
+    const texts = [...store.graph.getAllNodes()].filter(({ type }) => type === 'TEXT')
+    expect(texts.map(({ text }) => text)).toEqual(['Signal'])
+    expect(finished).toHaveLength(1)
+    clearReplyHTML()
+  })
+
+  test('says so when the reply has no such block', async () => {
+    const store = createEditorStore()
+    stores.push(store)
+    const response = (await write(store, '@reply:hero')) as { result: { error: string } }
+    expect(response.result.error).toContain('"hero"')
   })
 })

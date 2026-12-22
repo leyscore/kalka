@@ -4,45 +4,33 @@ import { onBeforeUnmount, onMounted, shallowRef, watch, type ShallowRef } from '
 
 import { resolvedAppTheme } from '@/app/shell/theme'
 
-interface CodeMirrorSetup {
-  /** The document the editor opens with; later changes are the caller's to dispatch. */
-  doc: () => string
-  /** The editor's accessible name. */
-  label: () => string
-  /** The look for a light or dark app. */
-  theme: (dark: boolean) => Extension
-  /** Extensions that last as long as the editor. */
-  extensions: Extension
-  /** Extensions built again whenever the reactive state they read changes. */
-  live?: Array<() => Extension>
-}
+/** Whether the app is dark, for an extension that depends on it. */
+export const isDark = () => resolvedAppTheme.value === 'dark'
+
+/** What assistive technology calls the editor. */
+export const named = (label: string) => EditorView.contentAttributes.of({ 'aria-label': label })
 
 /**
- * A CodeMirror view in `host` for the component's lifetime. What changes with the app or the
- * component (the label, the theme, each `live` extension) is swapped in place, so the document,
- * the folds and the scroll stay.
+ * A CodeMirror view in `host`, from mount to unmount. It opens on `text`, and its owner dispatches
+ * what comes after. Each `live` extension is built again when the reactive state it read changes,
+ * and swapped in place, which leaves the document, the folds and the scroll as they are.
  */
 export function useCodeMirror(
   host: Readonly<ShallowRef<HTMLElement | null>>,
-  { doc, label, theme, extensions, live = [] }: CodeMirrorSetup
-): Readonly<ShallowRef<EditorView | undefined>> {
+  options: { text: () => string; extensions: Extension; live: ReadonlyArray<() => Extension> }
+) {
   const view = shallowRef<EditorView>()
-  const swappable = [
-    () => EditorView.contentAttributes.of({ 'aria-label': label() }),
-    () => theme(resolvedAppTheme.value === 'dark'),
-    ...live
-  ].map((build) => {
-    const slot = new Compartment()
+  const slots = options.live.map((build) => ({ build, slot: new Compartment() }))
+  for (const { build, slot } of slots)
     watch(build, (extension) => view.value?.dispatch({ effects: slot.reconfigure(extension) }))
-    return () => slot.of(build())
-  })
 
   onMounted(() => {
     if (!host.value) return
+    const live = slots.map(({ build, slot }) => slot.of(build()))
     view.value = new EditorView({
       parent: host.value,
-      doc: doc(),
-      extensions: [extensions, swappable.map((extension) => extension())]
+      doc: options.text(),
+      extensions: [options.extensions, live]
     })
   })
   onBeforeUnmount(() => view.value?.destroy())
