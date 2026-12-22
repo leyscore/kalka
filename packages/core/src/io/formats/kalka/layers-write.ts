@@ -2,7 +2,7 @@ import { isValid, toUint8Array } from 'js-base64'
 
 import {
   cssClassDeclarations,
-  sceneNodeToDesignDocument,
+  layerProjection,
   serializeHTML,
   withClassRules,
   type DesignElement,
@@ -96,25 +96,28 @@ class PageProjector {
   /** The markup each element writes back among its children, as the layer kept it. */
   readonly kept = new Map<DesignElement, readonly KeptHTML[]>()
 
+  private readonly projection: (nodeId: string) => DesignDocument
+
   constructor(
     private readonly graph: SceneGraph,
     private readonly context: PageWriteContext
-  ) {}
-
-  /** A layer and its subtree, followed by a template of the children its SVG drawing hides. */
-  project(nodeId: string): DesignNode[] {
-    const projectedDocument = sceneNodeToDesignDocument(this.graph, nodeId, {
+  ) {
+    this.projection = layerProjection(graph, {
       includeSourceIds: false,
       vectorElement,
-      shown: this.context.hidden,
+      shown: context.hidden,
       internal: true,
       // Props keep which layers are masks; CSS drawn from them would read back as the layers' own.
       masks: false,
       // Props keep the fills; a tile's CSS read back would stay on the layer as its own.
       tiles: false
     })
+  }
+
+  /** A layer and its subtree, followed by a template of the children its SVG drawing hides. */
+  project(nodeId: string): DesignNode[] {
     // `styles.css` holds the class rules; a layer's style keeps what is its own.
-    const projected = withClassRules(this.graph, projectedDocument).children
+    const projected = withClassRules(this.graph, this.projection(nodeId)).children
     return projected.flatMap((node) => this.decorate(node))
   }
 
