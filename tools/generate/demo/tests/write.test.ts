@@ -1,42 +1,39 @@
-import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 
 import { readFigFile } from '@kalka/core/io'
 import { populateAllFigPages } from '@kalka/core/io/formats/fig'
-import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools/workspace'
+import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools'
+import { inScratchFolder } from '@kalka/package-artifacts-tools/scratch'
 
-// The fixture is laid out in the desktop app's render host, built with it; Linux needs a display.
-const host = join(
-  await resolveWorkspaceRoot(fileURLToPath(import.meta.url)),
-  'electron',
-  'dist',
-  'render-host.js'
+// Chromium lays the fixture out in the render host of the desktop app, once it is built. It
+// needs a display on Linux.
+const root = await resolveWorkspaceRoot(import.meta.dir)
+const hasHost =
+  existsSync(path.join(root, 'electron/dist/render-host.js')) &&
+  (process.platform !== 'linux' || Boolean(process.env.DISPLAY))
+
+test.skipIf(!hasHost)(
+  'the fixture has the layout of the browser',
+  () =>
+    inScratchFolder({}, async (folder) => {
+      const file = path.join(folder, 'fixture.fig')
+      const script = path.join(import.meta.dir, '../src/write.ts')
+      const { exitCode } = Bun.spawnSync([process.execPath, script, file])
+      expect(exitCode).toBe(0)
+      const graph = await readFigFile(new File([await Bun.file(file).bytes()], 'fixture.fig'))
+      populateAllFigPages(graph)
+
+      const stack = [...graph.getAllNodes()].find((layer) => layer.name === 'Announcement system')
+      const children = stack ? graph.getChildren(stack.id) : []
+      expect(children.length).toBeGreaterThan(1)
+      let bottom = 0
+      for (const child of children) {
+        expect(child.y).toBeGreaterThan(bottom)
+        bottom = child.y + child.height
+      }
+      expect(stack?.height).toBeGreaterThanOrEqual(bottom)
+    }),
+  60_000
 )
-const canRender = existsSync(host) && (process.platform !== 'linux' || !!process.env.DISPLAY)
-
-const directory = mkdtempSync(join(tmpdir(), 'kalka-demo-write-'))
-afterAll(() => rmSync(directory, { recursive: true, force: true }))
-
-describe.skipIf(!canRender)('demo fixture', () => {
-  test('is written laid out by the browser', async () => {
-    const output = join(directory, 'fixture.fig')
-    const run = Bun.spawnSync(['bun', fileURLToPath(import.meta.resolve('#demo/write')), output], {
-      stderr: 'pipe'
-    })
-    expect(run.exitCode).toBe(0)
-    const graph = await readFigFile(new File([readFileSync(output)], 'Demo.fig'))
-    populateAllFigPages(graph)
-    const root = [...graph.getAllNodes()].find((node) => node.name === 'Announcement system')
-    if (!root) throw new Error('The demo has no announcement section')
-    // A vertical auto layout that was laid out stacks its children and hugs them.
-    const children = graph.getChildren(root.id)
-    const tops = children.map((child) => child.y)
-    expect(tops).toEqual([...tops].sort((a, b) => a - b))
-    expect(new Set(tops).size).toBe(children.length)
-    const last = children[children.length - 1]
-    expect(root.height).toBeGreaterThanOrEqual(last.y + last.height)
-  }, 60_000)
-})

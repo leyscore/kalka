@@ -1,108 +1,76 @@
-import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { expect, test } from 'bun:test'
+import path from 'node:path'
 
+import { inScratchFolder } from '#package-artifacts/scratch'
 import {
-  inspectTarball,
-  packageBinTargets,
-  packageExportTargetPaths
+  readSoundTarballs,
+  readTarball,
+  tarballProblems,
+  tarballsIn
 } from '#package-artifacts/tarball'
 import { createTarGzip } from 'nanotar'
 
-describe('tarball metadata', () => {
-  test('normalizes string and named binaries', () => {
-    expect(packageBinTargets({ name: 'example', version: '1', bin: './cli.js' })).toEqual({
-      example: './cli.js'
-    })
-    expect(
-      packageBinTargets({ name: 'example', version: '1', bin: { other: './other.js' } })
-    ).toEqual({ other: './other.js' })
-  })
+const manifest = {
+  name: '@fixture/library',
+  version: '1.0.0',
+  bin: './cli.js',
+  exports: { '.': { bun: './src/index.ts', import: './dist/index.js' }, './*': './dist/*.js' }
+}
 
-  test('collects targets across multiple subpaths', () => {
-    expect(
-      packageExportTargetPaths({
-        exports: {
-          '.': { types: './dist/index.d.ts', import: './dist/index.js' },
-          './feature': { import: './dist/feature.js' }
-        }
-      })
-    ).toEqual(['./dist/index.d.ts', './dist/index.js', './dist/feature.js'])
-  })
+async function archive(files: Record<string, string>): Promise<Uint8Array> {
+  return createTarGzip(Object.entries(files).map(([name, data]) => ({ name, data })))
+}
 
-  test('collects nested and wildcard export targets', () => {
-    expect(
-      packageExportTargetPaths({
-        exports: {
-          './feature/*': { types: './dist/*.d.ts', import: ['./dist/*.js', null] }
-        }
-      })
-    ).toEqual(['./dist/*.d.ts', './dist/*.js'])
+test('an archive must hold every file that its manifest promises', async () => {
+  const partial = { 'package/package.json': JSON.stringify(manifest), 'package/dist/index.js': '' }
+  const files = {
+    'b-partial.tgz': await archive(partial),
+    'a-whole.tgz': await archive({ ...partial, 'package/src/index.ts': '', 'package/cli.js': '' }),
+    'notes.txt': ''
+  }
+  await inScratchFolder(files, async (folder) => {
+    const [whole = '', missing = ''] = await tarballsIn(folder)
+    expect([whole, missing].map((file) => path.basename(file))).toEqual([
+      'a-whole.tgz',
+      'b-partial.tgz'
+    ])
+
+    const [sound] = await readSoundTarballs([whole])
+    expect(sound?.manifest).toEqual(manifest)
+    expect([...(sound?.contents ?? [])].sort().join(' ')).toBe(
+      'cli.js dist/index.js package.json src/index.ts'
+    )
+
+    const packageName = '@fixture/library'
+    expect(tarballProblems(await readTarball(missing))).toEqual([
+      { packageName, field: 'bin', message: 'target is missing (./cli.js)' },
+      { packageName, field: 'exports["."].bun', message: 'target is missing (./src/index.ts)' }
+    ])
+    await expect(readSoundTarballs([whole, missing])).rejects.toThrow(
+      '@fixture/library: exports["."].bun target is missing (./src/index.ts)'
+    )
   })
 })
 
-describe('inspectTarball', () => {
-  const temporaryDirectories: string[] = []
-
-  afterEach(async () => {
-    await Promise.all(
-      temporaryDirectories.splice(0).map((path) => rm(path, { recursive: true, force: true }))
-    )
-  })
-
-  /** Build the archive in-process, so the test never depends on a tar executable. */
-  async function createTarball(files: Record<string, string>): Promise<string> {
-    const root = await mkdtemp(join(tmpdir(), 'kalka-tarball-'))
-    temporaryDirectories.push(root)
-    const tarball = join(root, 'package.tgz')
-    await writeFile(
-      tarball,
-      await createTarGzip(
-        Object.entries(files).map(([file, data]) => ({ name: `package/${file}`, data }))
-      )
-    )
-    return tarball
+test('patterns and climbing paths only match packed files', async () => {
+  const exports = { './*': './dist/*.css', './up': '../outside.js' }
+  const files = {
+    'odd.tgz': await archive({
+      'package/package.json': JSON.stringify({ ...manifest, bin: undefined, exports }),
+      'package/dist/indexXcss': '',
+      'outside.js': ''
+    })
   }
-
-  const manifest = (bunTarget: string) =>
-    JSON.stringify({
-      name: '@fixture/resolution',
-      version: '1.0.0',
-      exports: { '.': { bun: bunTarget, import: './dist/index.js' } }
-    })
-
-  test('reads entries and the manifest without a tar executable', async () => {
-    const tarball = await createTarball({
-      'package.json': manifest('./dist/index.js'),
-      'dist/index.js': 'export const ready = true\n'
-    })
-    const inspection = await inspectTarball(tarball)
-    expect(inspection.manifest.name).toBe('@fixture/resolution')
-    expect([...inspection.entries].sort()).toEqual([
-      'package/dist/index.js',
-      'package/package.json'
-    ])
-    expect(inspection.diagnostics).toEqual([])
+  await inScratchFolder(files, async (folder) => {
+    const problems = tarballProblems(await readTarball(path.join(folder, 'odd.tgz')))
+    expect(problems.map(({ field }) => field)).toEqual(['exports["./*"]', 'exports["./up"]'])
   })
+})
 
-  test('reports export conditions whose targets were not packed', async () => {
-    const tarball = await createTarball({
-      'package.json': manifest('./src/index.ts'),
-      'dist/index.js': 'export const ready = true\n'
-    })
-    expect((await inspectTarball(tarball)).diagnostics).toEqual([
-      {
-        field: 'exports["."].bun',
-        message: 'target is missing (./src/index.ts)',
-        packageName: '@fixture/resolution',
-        tarballPath: tarball
-      }
-    ])
-  })
-
-  test('rejects archives without a package manifest', async () => {
-    const tarball = await createTarball({ 'dist/index.js': 'export {}\n' })
-    await expect(inspectTarball(tarball)).rejects.toThrow('package/package.json is missing')
+test('an archive without a manifest is not a package', async () => {
+  await inScratchFolder({ 'x.tgz': await archive({ 'package/a.js': '' }) }, async (folder) => {
+    await expect(readTarball(path.join(folder, 'x.tgz'))).rejects.toThrow(
+      'package/package.json is missing'
+    )
   })
 })

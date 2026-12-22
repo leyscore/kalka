@@ -17,8 +17,9 @@ import {
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { computeAllLayouts } from '#core/layout'
 import { cssClassFromDeclarations, rememberClassCSS } from '#core/tools/html/class-css'
-import { nodeIdInput } from '#core/tools/input'
-import { defineTool, nodeNotFound } from '#core/tools/schema'
+import { nodeIdInput, oneOf } from '#core/tools/input'
+import { notFound } from '#core/tools/layers'
+import { RUN, defineTool } from '#core/tools/schema'
 
 const className = v.pipe(
   v.string(),
@@ -31,12 +32,12 @@ export const getCSSClasses = defineTool({
   name: 'get_css_classes',
   description:
     "List the document's CSS classes in stylesheet order: each one's CSS, whether it styles boxes or text, and how many layers use it. Layers name classes with set_html_element.",
-  execution: { kind: 'async', mutation: 'none' },
+  execution: RUN.readAsync,
   input: v.strictObject({}),
   execute: async (figma) => {
     const { cssClassDeclarations } = await import('@kalka/dom-css/export')
     const users = new Map<string, number>()
-    for (const node of figma.graph.getAllNodes())
+    for (const node of figma.graph.nodesSetting('htmlClasses'))
       for (const name of node.htmlClasses) users.set(name, (users.get(name) ?? 0) + 1)
     return {
       classes: documentCSSClasses(figma.graph).map((cssClass) => ({
@@ -53,14 +54,14 @@ export const updateCSSClass = defineTool({
   name: 'update_css_class',
   description:
     'Create a CSS class or change its CSS, such as { "background-color": "#2F5BEA", "border-radius": "999px", "padding": "14px 26px" }, or on a text class { "font-size": "18px", "color": "#121214" }. Only the given properties change, and every layer with the class follows unless it set that value itself. kind says whether a new class styles boxes or text.',
-  execution: { kind: 'async', mutation: 'document' },
+  execution: RUN.editAsync,
   input: v.strictObject({
     name: className,
     styles: v.pipe(
       v.record(v.string(), v.string()),
       v.description('CSS properties in kebab-case and their values')
     ),
-    kind: v.optional(v.pipe(v.picklist(CSS_CLASS_KINDS), v.description('For a new class')), 'box')
+    kind: v.optional(oneOf(CSS_CLASS_KINDS, 'For a new class'), 'box')
   }),
   execute: async (figma, { name, styles, kind }) => {
     const { cssClassDeclarations } = await import('@kalka/dom-css/export')
@@ -92,7 +93,7 @@ export const editCSSClass = defineTool({
   name: 'edit_css_class',
   description:
     "Manage a CSS class: update_from_layer makes the layer's own values (id) part of the class, so all its layers take them; reset_layer drops the layer's own values for its classes'; rename gives the class and its layers new_name; delete removes the class and leaves its layers as they look.",
-  execution: { kind: 'sync', mutation: 'properties' },
+  execution: RUN.properties,
   input: v.strictObject({
     action: v.picklist(['update_from_layer', 'reset_layer', 'rename', 'delete']),
     name: v.optional(className),
@@ -104,7 +105,7 @@ export const editCSSClass = defineTool({
     if (action === 'update_from_layer' || action === 'reset_layer') {
       if (!id) return { error: `${action} needs the layer id` }
       const node = graph.getNode(id)
-      if (!node) return nodeNotFound(id)
+      if (!node) return notFound(id)
       assertNodeEditable(graph, id)
       if (action === 'reset_layer') resetClassOverrides(graph, id)
       else if (!updateClassFromNode(graph, id, name))

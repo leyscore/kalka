@@ -2,65 +2,45 @@ import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 
 import { serializeHTML } from '../export/html'
 import { parseStyleAttribute } from '../import/style-attribute'
-import type { CSSRuntime, DesignDocument, DesignElement, DesignNode } from '../types'
+import type { CSSRuntime, DesignElement, DesignNode } from '../types'
 import { computeHeadlessStyles } from './headless-css'
 import { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from './sanitize'
 
-function attrsToRecord(attrs: DefaultTreeAdapterTypes.Element['attrs']): Record<string, string> {
-  const result: Record<string, string> = {}
-  for (const attr of attrs) result[attr.name] = attr.value
-  return result
-}
-
-function isTextNode(
-  node: DefaultTreeAdapterTypes.ChildNode
-): node is DefaultTreeAdapterTypes.TextNode {
-  return node.nodeName === '#text'
-}
-
-function childToDesignNode(node: DefaultTreeAdapterTypes.ChildNode): DesignNode | null {
-  if (isTextNode(node)) {
-    return node.value.trim().length > 0 ? { type: 'text', text: node.value } : null
+/** parse5's nodes as design nodes, without scripts, comments, and the blanks between tags. */
+function readNodes(nodes: readonly DefaultTreeAdapterTypes.ChildNode[]): DesignNode[] {
+  const read: DesignNode[] = []
+  for (const node of nodes) {
+    if (node.nodeName === '#text' && 'value' in node) {
+      if (node.value.trim() !== '') read.push({ type: 'text', text: node.value })
+      continue
+    }
+    if (!('tagName' in node)) continue
+    const tagName = node.tagName.toLowerCase()
+    if (UNSAFE_OR_HIDDEN_TAGS.has(tagName)) continue
+    const attrs: DesignElement['attrs'] = {}
+    for (const { name, value } of node.attrs) if (isSafeAttribute(name, value)) attrs[name] = value
+    const element: DesignElement = {
+      type: 'element',
+      tagName,
+      attrs,
+      children: readNodes(node.childNodes)
+    }
+    const inlineStyle = parseStyleAttribute(attrs.style)
+    if (inlineStyle) element.inlineStyle = inlineStyle
+    read.push(element)
   }
-
-  if (!('tagName' in node)) return null
-  if (UNSAFE_OR_HIDDEN_TAGS.has(node.tagName.toLowerCase())) return null
-
-  const attrs = attrsToRecord(node.attrs.filter((attr) => isSafeAttribute(attr.name, attr.value)))
-  const element: DesignElement = {
-    type: 'element',
-    tagName: node.tagName.toLowerCase(),
-    attrs,
-    children: node.childNodes
-      .map(childToDesignNode)
-      .filter((child): child is DesignNode => child !== null)
-  }
-
-  const inlineStyle = parseStyleAttribute(attrs.style)
-  if (inlineStyle) element.inlineStyle = inlineStyle
-
-  return element
+  return read
 }
 
-function parseHTML(html: string): DesignDocument {
-  const fragment = parseFragment(html)
-  return {
-    type: 'document',
-    children: fragment.childNodes
-      .map(childToDesignNode)
-      .filter((node): node is DesignNode => node !== null)
-  }
-}
-
+/** The runtime for the CLI, the MCP server and tests, where no browser lays anything out. */
 export function createHeadlessCSSRuntime(): CSSRuntime {
   return {
     kind: 'headless',
-    parseHTML,
-    serializeHTML(document: DesignDocument) {
-      return serializeHTML(document)
-    },
-    async computeStyles(document: DesignDocument, cssText = '') {
-      return computeHeadlessStyles(document, cssText)
-    }
+    parseHTML: (html) => ({
+      type: 'document',
+      children: readNodes(parseFragment(html).childNodes)
+    }),
+    serializeHTML: (document) => serializeHTML(document),
+    computeStyles: async (document, cssText) => computeHeadlessStyles(document, cssText)
   }
 }

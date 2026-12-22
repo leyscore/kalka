@@ -21,53 +21,15 @@ export type AIChatFailure = {
   retryable?: boolean
 }
 
-export type ProviderErrorShape = {
-  statusCode?: unknown
-  status?: unknown
-  responseStatusCode?: unknown
-  responseStatus?: unknown
-  code?: unknown
-  response?: { status?: unknown }
-}
-
-/** HTTP statuses only: a JSON-RPC code such as -32000 is not one. */
-function statusNumber(value: unknown): number | null {
-  let status: number | null = null
-  if (typeof value === 'number') status = value
-  else if (typeof value === 'string' && /^\d+$/.test(value)) status = Number(value)
-  return status !== null && status >= 100 && status < 600 ? status : null
-}
-
-const MAX_CAUSE_DEPTH = 4
-
-function ownStatus(error: unknown): number | null {
-  if (APICallError.isInstance(error)) return error.statusCode ?? null
-  if (typeof error !== 'object' || error === null) return null
-  const value = error as ProviderErrorShape
-  return (
-    statusNumber(value.statusCode) ??
-    statusNumber(value.status) ??
-    statusNumber(value.responseStatusCode) ??
-    statusNumber(value.responseStatus) ??
-    statusNumber(value.code) ??
-    statusNumber(value.response?.status)
-  )
-}
-
-/** The HTTP status of the error or of the first cause that has one. */
-export function providerErrorStatus(error: unknown): number | null {
-  let current = error
-  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current != null; depth++) {
-    const status = ownStatus(current)
-    if (status !== null) return status
-    current = typeof current === 'object' && 'cause' in current ? current.cause : null
-  }
-  return null
-}
-
-function normalizedErrorText(error: unknown): string {
-  return errorFacts(error).messages.join('\n').toLowerCase()
-}
+/** What each HTTP status means, whatever the provider writes with it. */
+const STATUS_REASONS = new Map<number, AIChatFailureReason>([
+  [401, 'authentication'],
+  [402, 'insufficient-credit'],
+  [403, 'forbidden'],
+  [404, 'model-not-found'],
+  [408, 'network'],
+  [429, 'rate-limit']
+])
 
 /** What providers and coding agents say when a key, token, or sign-in no longer works. */
 const AUTHENTICATION_PHRASES = [
@@ -93,66 +55,101 @@ const AUTHENTICATION_PHRASES = [
   'please log in'
 ]
 
-function mentionsAuthentication(text: string): boolean {
-  if (AUTHENTICATION_PHRASES.some((phrase) => text.includes(phrase))) return true
+const CREDIT_PHRASES = [
+  'insufficient credit',
+  'insufficient balance',
+  'insufficient quota',
+  'credit balance',
+  'payment required',
+  'quota exceeded',
+  'billing quota',
+  'top up',
+  'top-up'
+]
+
+/** What an error without a telling status says, the most specific reason first. */
+const REASON_PHRASES: readonly (readonly [AIChatFailureReason, readonly string[]])[] = [
+  ['insufficient-credit', CREDIT_PHRASES],
+  ['rate-limit', ['rate limit', 'too many requests']],
+  ['model-not-found', ['model not found', 'unknown model']],
+  ['network', ['failed to fetch', 'network', 'cors', 'connection']]
+]
+
+/** Where the SDKs and agents put an error's HTTP status, the most explicit field first. */
+const STATUS_FIELDS = ['statusCode', 'status', 'responseStatusCode', 'responseStatus', 'code']
+
+const MAX_CAUSE_DEPTH = 4
+
+/** Whether `text` holds one of `phrases`. */
+export function mentions(text: string, phrases: readonly string[]): boolean {
+  return phrases.some((phrase) => text.includes(phrase))
+}
+
+function field(value: unknown, name: string): unknown {
+  return typeof value === 'object' && value !== null ? Reflect.get(value, name) : undefined
+}
+
+/** HTTP statuses only: a JSON-RPC code such as -32000 is not one. */
+function httpStatus(value: unknown): number | null {
+  const numeric = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value
+  return typeof numeric === 'number' && numeric >= 100 && numeric < 600 ? numeric : null
+}
+
+function ownStatus(error: unknown): number | null {
+  if (APICallError.isInstance(error)) return error.statusCode ?? null
+  for (const name of STATUS_FIELDS) {
+    const status = httpStatus(field(error, name))
+    if (status !== null) return status
+  }
+  return httpStatus(field(field(error, 'response'), 'status'))
+}
+
+/** The HTTP status of the error or of the first cause that has one. */
+export function providerErrorStatus(error: unknown): number | null {
+  let current = error
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current != null; depth++) {
+    const status = ownStatus(current)
+    if (status !== null) return status
+    current = field(current, 'cause')
+  }
+  return null
+}
+
+/** An error's status, code and words, read once for every question asked about it. */
+function describe(error: unknown) {
+  const { code, summary, messages } = errorFacts(error)
+  const text = messages.join('\n').toLowerCase()
+  return { status: providerErrorStatus(error), code, summary, text }
+}
+
+type ErrorDescription = ReturnType<typeof describe>
+
+function needsSignIn({ status, code, text }: ErrorDescription): boolean {
+  if (status === 401 || code === JSONRPC_AUTH_REQUIRED_CODE) return true
+  if (mentions(text, AUTHENTICATION_PHRASES)) return true
   return (
-    (text.includes('expired') || text.includes('invalid') || text.includes('authentication')) &&
-    (text.includes('key') || text.includes('token') || text.includes('credential'))
+    mentions(text, ['expired', 'invalid', 'authentication']) &&
+    mentions(text, ['key', 'token', 'credential'])
   )
+}
+
+function reasonOf(description: ErrorDescription): AIChatFailureReason {
+  // A 403 that says the sign-in expired is a sign-in to renew, not a model the key cannot use.
+  if (needsSignIn(description)) return 'authentication'
+  const { status, text } = description
+  const told = status === null ? undefined : STATUS_REASONS.get(status)
+  if (told) return told
+  return REASON_PHRASES.find(([, phrases]) => mentions(text, phrases))?.[0] ?? 'request-failed'
 }
 
 /** A key, token, or agent sign-in that must be renewed before asking again can work. */
 export function isAuthenticationError(error: unknown): boolean {
-  const status = providerErrorStatus(error)
-  if (status === 401) return true
-  if (errorFacts(error).code === JSONRPC_AUTH_REQUIRED_CODE) return true
-  return mentionsAuthentication(normalizedErrorText(error))
+  return needsSignIn(describe(error))
 }
 
 export function isInsufficientCreditError(error: unknown): boolean {
-  if (providerErrorStatus(error) === 402) return true
-  const text = normalizedErrorText(error)
-  return [
-    'insufficient credit',
-    'insufficient balance',
-    'insufficient quota',
-    'credit balance',
-    'payment required',
-    'quota exceeded',
-    'billing quota',
-    'top up',
-    'top-up'
-  ].some((phrase) => text.includes(phrase))
-}
-
-function statusFailureReason(status: number | null): AIChatFailureReason | null {
-  if (status === 401) return 'authentication'
-  if (status === 402) return 'insufficient-credit'
-  if (status === 403) return 'forbidden'
-  if (status === 404) return 'model-not-found'
-  if (status === 408) return 'network'
-  if (status === 429) return 'rate-limit'
-  return null
-}
-
-function failureReason(error: unknown): AIChatFailureReason {
-  // A 403 that says the sign-in expired is a sign-in to renew, not a model the key cannot use.
-  if (isAuthenticationError(error)) return 'authentication'
-  const statusReason = statusFailureReason(providerErrorStatus(error))
-  if (statusReason) return statusReason
-  if (isInsufficientCreditError(error)) return 'insufficient-credit'
-  const text = normalizedErrorText(error)
-  if (text.includes('rate limit') || text.includes('too many requests')) return 'rate-limit'
-  if (text.includes('model not found') || text.includes('unknown model')) return 'model-not-found'
-  if (
-    text.includes('failed to fetch') ||
-    text.includes('network') ||
-    text.includes('cors') ||
-    text.includes('connection')
-  ) {
-    return 'network'
-  }
-  return 'request-failed'
+  const { status, text } = describe(error)
+  return status === 402 || mentions(text, CREDIT_PHRASES)
 }
 
 export function classifyAIChatFinish(finishReason?: string): AIChatFailure | null {
@@ -162,19 +159,18 @@ export function classifyAIChatFinish(finishReason?: string): AIChatFailure | nul
 function retryable(error: unknown, reason: AIChatFailureReason): boolean | undefined {
   if (reason === 'authentication') return false
   // A provider error after the stream starts arrives as StreamProviderError, not APICallError.
-  return APICallError.isInstance(error) || StreamProviderError.isInstance(error)
-    ? error.isRetryable
-    : undefined
+  const fromProvider = APICallError.isInstance(error) || StreamProviderError.isInstance(error)
+  return fromProvider ? error.isRetryable : undefined
 }
 
 export function classifyAIChatError(error: unknown): AIChatFailure {
-  const facts = errorFacts(error)
-  const reason = failureReason(error)
+  const description = describe(error)
+  const reason = reasonOf(description)
   return {
     reason,
-    detail: facts.summary,
-    statusCode: providerErrorStatus(error) ?? undefined,
-    code: facts.code ?? undefined,
+    detail: description.summary,
+    statusCode: description.status ?? undefined,
+    code: description.code ?? undefined,
     retryable: retryable(error, reason)
   }
 }

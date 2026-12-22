@@ -19,9 +19,7 @@ function findComponent(graph: SceneGraph, reference: string): SceneNode | undefi
   const byId = graph.getNode(reference)
   if (byId?.type === 'COMPONENT') return byId
   const wanted = reference.trim().toLowerCase()
-  return [...graph.getAllNodes()].find(
-    (node) => node.type === 'COMPONENT' && node.name.trim().toLowerCase() === wanted
-  )
+  return graph.nodesOfType('COMPONENT').find((node) => node.name.trim().toLowerCase() === wanted)
 }
 
 export interface InstancePlaceholders {

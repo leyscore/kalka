@@ -8,7 +8,7 @@ import {
 } from '@kalka/scene-graph'
 
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '../types'
-import { standaloneLayerStyle } from './projection'
+import { standaloneLayerStyle } from './layer-style'
 
 /** The value that undoes a class declaration a layer does not have. */
 const UNSET = 'initial'

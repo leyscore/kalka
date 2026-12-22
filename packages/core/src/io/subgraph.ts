@@ -33,8 +33,8 @@ function includeReferencedStyles(source: SceneGraph, ids: Set<string>): void {
       if (styleId) referencedStyleIds.add(styleId)
     }
   }
-  for (const node of source.getAllNodes()) {
-    if (node.sharedStyleType && node.source.id && referencedStyleIds.has(node.source.id)) {
+  for (const node of source.nodesSetting('sharedStyleType')) {
+    if (node.source.id && referencedStyleIds.has(node.source.id)) {
       ids.add(node.id)
     }
   }
@@ -292,14 +292,6 @@ function pageNodeIds(source: SceneGraph, pageId: string): Set<string> {
   return ids
 }
 
-function rootNodeIds(source: SceneGraph): Set<string> {
-  const ids = new Set<string>()
-  for (const node of source.getAllNodes()) {
-    ids.add(node.id)
-  }
-  return ids
-}
-
 /** Clone `pageId` with only the subtrees of `nodeIds` (none keeps an empty page) and their dependencies. */
 export function extractPageContext(
   source: SceneGraph,
@@ -315,7 +307,7 @@ export function extractPageContext(
 export function extractExportGraph(source: SceneGraph, target: ExportTarget): ExtractedGraph {
   switch (target.scope) {
     case 'document': {
-      const graph = cloneIntoGraph(source, rootNodeIds(source))
+      const graph = cloneIntoGraph(source, new Set(source.nodeIds()))
       return {
         graph,
         pageId: graph.getPages()[0]?.id ?? null,

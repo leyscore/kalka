@@ -1,41 +1,31 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { GITLEAKS_ARGS, GITLEAKS_MODULE, runSecretScan, scanCommands } from '../src/scan'
+import { SCANNERS, scanForSecrets } from '../src/scan.ts'
 
-describe('scanCommands', () => {
-  test('prefers the installed binary and falls back to the pinned module', () => {
-    expect(scanCommands()).toEqual([
-      { command: 'gitleaks', args: GITLEAKS_ARGS },
-      { command: 'go', args: ['run', GITLEAKS_MODULE, ...GITLEAKS_ARGS] }
-    ])
-    expect(GITLEAKS_ARGS).toContain('--redact')
+/** Scans on a machine that has these programs, with the exit code each one ends with. */
+function scanWith(installed: Record<string, number>) {
+  const tried: string[] = []
+  const exitCode = scanForSecrets(([program = '']) => {
+    tried.push(program)
+    return installed[program]
   })
+  return { tried, exitCode }
+}
+
+test('the installed scanner has the last word', () => {
+  expect(scanWith({ gitleaks: 0, go: 1 })).toEqual({ tried: ['gitleaks'], exitCode: 0 })
+  expect(scanWith({ gitleaks: 3, go: 0 })).toEqual({ tried: ['gitleaks'], exitCode: 3 })
 })
 
-describe('runSecretScan', () => {
-  test('stops at the first installed command and returns its outcome', () => {
-    const tried: string[] = []
-    const outcome = runSecretScan((candidate) => {
-      tried.push(candidate.command)
-      return { exitCode: 1, success: false }
-    })
+test('go runs a pinned scanner when there is none', () => {
+  expect(scanWith({ go: 0 })).toEqual({ tried: ['gitleaks', 'go'], exitCode: 0 })
+  expect(SCANNERS[1]?.[2]).toMatch(/@v\d+\.\d+\.\d+$/)
+})
 
-    expect(tried).toEqual(['gitleaks'])
-    expect(outcome).toEqual({ exitCode: 1, success: false })
-  })
+test('a repository that nothing scanned does not pass', () => {
+  expect(scanWith({}).exitCode).toBe(1)
+})
 
-  test('falls through a missing binary to the next candidate', () => {
-    const tried: string[] = []
-    const outcome = runSecretScan((candidate) => {
-      tried.push(candidate.command)
-      return candidate.command === 'gitleaks' ? null : { exitCode: 0, success: true }
-    })
-
-    expect(tried).toEqual(['gitleaks', 'go'])
-    expect(outcome).toEqual({ exitCode: 0, success: true })
-  })
-
-  test('fails when no candidate is installed', () => {
-    expect(runSecretScan(() => null)).toEqual({ exitCode: 1, success: false })
-  })
+test('secrets are never printed', () => {
+  for (const scanner of SCANNERS) expect(scanner).toContain('--redact')
 })

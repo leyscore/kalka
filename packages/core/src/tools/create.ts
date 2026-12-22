@@ -1,12 +1,7 @@
-export { createPage, createShape, createSlice } from './create/basic'
-export { createSlot, getBehaviour, setBehaviour } from './create/behaviours'
-export {
-  combineAsVariants,
-  createComponent,
-  createInstance,
-  exposeInstanceSwap
-} from './create/components'
-export { fetchIconsTool, insertIcon, searchIconsTool } from './create/icons'
-export { render } from './create/render'
-export { importSVG } from './create/svg'
-export { createVector } from './create/vector'
+export * from './create/basic'
+export * from './create/behaviours'
+export * from './create/components'
+export * from './create/icons'
+export * from './create/render'
+export * from './create/svg'
+export * from './create/vector'

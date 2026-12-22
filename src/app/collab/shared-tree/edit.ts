@@ -76,6 +76,13 @@ export function collectLocalEdits(
       edit?.changed.add(id)
       edit?.placed.add(id)
     }),
+    store.onEditorEvent('nodes:loaded', (ids) => {
+      const edit = current()
+      for (const id of ids) {
+        edit?.changed.add(id)
+        edit?.placed.add(id)
+      }
+    }),
     store.onEditorEvent('node:reparented', (id, previousParentId) => {
       const edit = current()
       edit?.changed.add(id)

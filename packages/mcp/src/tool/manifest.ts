@@ -1,163 +1,39 @@
-import type { ToolDef } from '@kalka/core/tools'
-import { ALL_TOOLS, toolChangesDocument, isToolExposed } from '@kalka/core/tools'
+import { ALL_TOOLS, isToolExposed, toolChangesDocument, type ToolDef } from '@kalka/core/tools'
 
-import type {
-  ToolAvailability,
-  ToolCapability,
-  ToolDescriptor,
-  ToolEffect
-} from '#mcp/tool/metadata'
-import { NAME_LAYERS_DESCRIPTION, NAME_LAYERS_TOOL } from '#mcp/tool/naming'
+import type { ToolDescriptor } from '#mcp/tool/metadata'
+import { SERVER_TOOLS, type ServerTool } from '#mcp/tool/server-tools'
 
-export function coreToolEffect(def: ToolDef): ToolEffect {
-  return toolChangesDocument(def) ? 'write' : 'read'
+/** Core's tools that MCP clients are offered. */
+export function getMCPToolDefinitions(): ToolDef[] {
+  return ALL_TOOLS.filter((def) => isToolExposed(def, 'mcp'))
 }
 
-export function coreToolCapabilities(def: ToolDef): ToolCapability[] {
-  return [...def.capabilities]
+/** The server's own tools; some need a root for files. */
+export function getServerTools(hasRoot: boolean): ServerTool[] {
+  return SERVER_TOOLS.filter(({ availability }) => hasRoot || availability !== 'filesystem')
 }
 
-export function coreToolAvailability(def: ToolDef): ToolAvailability {
-  return def.availability
-}
-
-function coreToolDescriptor(def: ToolDef): ToolDescriptor {
+export function describeCoreTool(def: ToolDef): ToolDescriptor {
+  const { name, description, availability, capabilities } = def
   return {
-    name: def.name,
-    description: def.description,
-    effect: coreToolEffect(def),
-    availability: coreToolAvailability(def),
-    capabilities: coreToolCapabilities(def),
+    name,
+    description,
+    effect: toolChangesDocument(def) ? 'write' : 'read',
+    availability,
+    capabilities: [...capabilities],
     enabled: true
   }
 }
 
-export function getMCPToolDefinitions() {
-  return ALL_TOOLS.filter((def) => isToolExposed(def, 'mcp'))
+export function describeServerTool(tool: ServerTool): ToolDescriptor {
+  const { name, description, effect, availability, capabilities } = tool
+  return { name, description, effect, availability, capabilities, enabled: true }
 }
 
+/** What the app shows of each tool, so that the user can turn it off. */
 export function createToolDescriptors(filesystemEnabled: boolean): ToolDescriptor[] {
-  const descriptors = getMCPToolDefinitions().map(coreToolDescriptor)
-  descriptors.push(
-    {
-      name: 'list_documents',
-      description:
-        'List open Kalka documents/tabs with their IDs, file paths, current pages, and pages.',
-      effect: 'read',
-      availability: 'default',
-      capabilities: ['document:read'],
-      enabled: true
-    },
-    {
-      name: 'save_file',
-      description:
-        'Save the current document to disk as a .fig file, or a .kalka file for a path ending in .kalka. An optional path must stay inside the configured MCP root.',
-      effect: 'write',
-      availability: 'default',
-      capabilities: ['document:read', 'filesystem:write'],
-      enabled: true
-    },
-    ...(filesystemEnabled
-      ? [
-          {
-            name: 'open_file',
-            description: 'Open a .fig or .pen file from inside the configured MCP root.',
-            effect: 'read',
-            availability: 'filesystem',
-            capabilities: ['filesystem:read', 'document:read'],
-            enabled: true
-          } satisfies ToolDescriptor,
-          {
-            name: 'new_document',
-            description:
-              'Create a new empty document with an optional save path inside the configured MCP root.',
-            effect: 'write',
-            availability: 'filesystem',
-            capabilities: ['document:write', 'filesystem:write'],
-            enabled: true
-          } satisfies ToolDescriptor
-        ]
-      : []),
-    {
-      name: 'close_file',
-      description:
-        'Close an open document tab. With unsaved changes it fails unless unsaved is "save" or "discard"; it never prompts in the app.',
-      effect: 'write',
-      availability: 'default',
-      capabilities: ['document:write', 'filesystem:write'],
-      enabled: true
-    },
-    {
-      name: 'activate_document',
-      description:
-        'Bring an open document tab to the front in the app, optionally switching it to a page.',
-      effect: 'read',
-      availability: 'default',
-      capabilities: ['document:read'],
-      enabled: true
-    },
-    {
-      name: 'undo',
-      description:
-        "Undo the newest change made through MCP or the CLI in a document. Fails if the newest change was made in the editor, so the user's work is never reverted.",
-      effect: 'write',
-      availability: 'default',
-      capabilities: ['document:write'],
-      enabled: true
-    },
-    {
-      name: 'redo',
-      description:
-        'Redo the newest change undone through MCP or the CLI. Fails if the newest undone change was made in the editor.',
-      effect: 'write',
-      availability: 'default',
-      capabilities: ['document:write'],
-      enabled: true
-    },
-    {
-      name: 'get_settings',
-      description:
-        'Read app settings: appearance (theme, language, animations), snapping, canvas rendering, recovery, AI chat (follow agents, reasoning display, step limit), AI model and thinking level, Code panel, and design check preferences.',
-      effect: 'read',
-      availability: 'default',
-      capabilities: ['settings:read'],
-      enabled: true
-    },
-    {
-      name: 'list_settings',
-      description:
-        'List every setting update_settings accepts, by dotted key, with its current value and accepted values (model profiles by ID with their names).',
-      effect: 'read',
-      availability: 'default',
-      capabilities: ['settings:read'],
-      enabled: true
-    },
-    {
-      name: 'update_settings',
-      description:
-        'Change app settings live with a partial object shaped like get_settings output. Returns the applied patch. ai.designModel picks one of the configured model profiles; credentials, model connections, MCP connections, storage, and tool access are not exposed.',
-      effect: 'write',
-      availability: 'default',
-      capabilities: ['settings:write'],
-      enabled: true
-    },
-    {
-      name: NAME_LAYERS_TOOL,
-      description: NAME_LAYERS_DESCRIPTION,
-      effect: 'write',
-      availability: 'default',
-      capabilities: ['document:read', 'document:write'],
-      enabled: true
-    },
-    {
-      name: 'get_codegen_prompt',
-      description:
-        'Get design-to-code generation guidelines. Call before generating frontend code.',
-      effect: 'read',
-      availability: 'default',
-      capabilities: [],
-      enabled: true
-    }
-  )
-  return descriptors
+  return [
+    ...getMCPToolDefinitions().map(describeCoreTool),
+    ...getServerTools(filesystemEnabled).map(describeServerTool)
+  ]
 }

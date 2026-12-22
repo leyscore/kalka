@@ -732,6 +732,10 @@ export class DomSceneProjector {
       this.artboards.delete(id)
     }
 
+    // An artboard's box only moves with its layers, and those that changed are in `dirty`.
+    const changed = new Set<string | null>()
+    for (const id of this.dirty) changed.add(this.artboardIdOf(id))
+
     // Later layers draw above earlier ones, as on the canvas. The stacking order says so too,
     // so a preview can draw between two artboards without moving their frames, and an artboard
     // already on the canvas keeps its place when it moves in the layers.
@@ -741,7 +745,7 @@ export class DomSceneProjector {
       if (!slot) {
         slot = this.createArtboard(node)
         touched.add(node.id)
-      } else {
+      } else if (changed.has(node.id)) {
         this.placeArtboard(node, slot)
       }
       for (const element of slot.elements) {

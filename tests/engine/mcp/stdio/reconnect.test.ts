@@ -51,7 +51,7 @@ function createMockMCPServer(
 
   return new Promise((resolve, reject) => {
     const server = createServer((req, res) => {
-      if (req.url === '/health' && req.method === 'GET') {
+      if (req.url?.startsWith('/health') && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ status: 'ok' }))
         return
@@ -130,7 +130,7 @@ async function createMockTcpMCPServer(
   authToken: string
 ): Promise<{ server: Server; port: number }> {
   const server = createServer((request, response) => {
-    if (request.url === '/health') {
+    if (request.url?.startsWith('/health')) {
       response.writeHead(200, { 'Content-Type': 'application/json' })
       response.end(JSON.stringify({ status: 'ok' }))
       return

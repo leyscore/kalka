@@ -154,12 +154,9 @@ function shapeText(
 
 /** Whether a text has no saved glyphs yet, which a file written now would lack. */
 function hasUnshapedText(graph: SceneGraph): boolean {
-  let found = false
-  graph.forEachNode(({ type, text, derivedTextGlyphs }) => {
-    found = type === 'TEXT' && text !== '' && !derivedTextGlyphs?.length
-    return !found
-  })
-  return found
+  for (const { text, derivedTextGlyphs } of graph.nodesOfType('TEXT'))
+    if (text !== '' && !derivedTextGlyphs?.length) return true
+  return false
 }
 
 /** Lends `use` the loaded fonts as `ck` takes them: a renderer's, or a set made for this once. */

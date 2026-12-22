@@ -109,7 +109,7 @@ pub unsafe extern "C" fn engine_page_parse(ptr: *const u8, len: usize) -> u32 {
 // handle. Strings and values come in through the scratch buffer, so the many small calls a
 // graph makes allocate nothing.
 
-use crate::graph::{Keys, Store, NONE};
+use crate::graph::{value, Keys, Store, NONE};
 
 thread_local! {
     static SCRATCH: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -318,6 +318,79 @@ fn slot_list(slots: impl Iterator<Item = u32>) -> Vec<u8> {
     slots.flat_map(u32::to_le_bytes).collect()
 }
 
+/// A list of u32s written as varints, one after the other.
+fn varints(bytes: &[u8]) -> Result<Vec<u32>, String> {
+    let mut numbers = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let (number, next) =
+            value::read_varint(bytes, at).ok_or("The numbers end in the middle of one")?;
+        numbers.push(u32::try_from(number).map_err(|_| "A key or slot is too large")?);
+        at = next;
+    }
+    Ok(numbers)
+}
+
+/// The values of some fields on some layers, in the result: the scratch buffer's `len` bytes
+/// hold varints, `count` keys and then the slots. Layer by layer as `Store::read` gives them.
+#[no_mangle]
+pub extern "C" fn engine_graph_read(handle: u32, count: usize, len: usize) -> u32 {
+    finish(scratch(len, |bytes| {
+        let numbers = varints(bytes)?;
+        let (keys, slots) = numbers
+            .split_at_checked(count)
+            .ok_or("There are fewer keys than said")?;
+        let mut out = Vec::new();
+        with_store(handle, |store| {
+            slots
+                .iter()
+                .try_for_each(|&slot| store.read(slot, keys, &mut out))
+        })?;
+        Ok(out)
+    }))
+}
+
+/// The slots of the layers that set one of the fields whose keys the scratch buffer's `len` bytes
+/// hold as varints, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_setting(handle: u32, len: usize) -> u32 {
+    finish(scratch(len, |bytes| {
+        let keys = varints(bytes)?;
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_setting(&keys).into_iter()))
+        })
+    }))
+}
+
+/// The slots of the layers whose field `key` is one of the values the scratch buffer's `len`
+/// bytes hold one after the other, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_equal(handle: u32, key: u32, len: usize) -> u32 {
+    finish(scratch(len, |bytes| {
+        let mut values = Vec::new();
+        let mut at = 0;
+        while at < bytes.len() {
+            let end = value::skip(bytes, at).ok_or("A value to look for is not one")?;
+            values.push(&bytes[at..end]);
+            at = end;
+        }
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_equal(key, &values).into_iter()))
+        })
+    }))
+}
+
+/// The slots of the layers whose field `key` is a text starting with the scratch buffer's `len`
+/// bytes, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_starting(handle: u32, key: u32, len: usize) -> u32 {
+    finish(scratch_text(len, |prefix| {
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_starting(key, prefix).into_iter()))
+        })
+    }))
+}
+
 /// The layer's children's slots, in order, as little-endian u32s in the result.
 #[no_mangle]
 pub extern "C" fn engine_graph_children(handle: u32, slot: u32) -> u32 {
@@ -372,6 +445,17 @@ pub unsafe extern "C" fn engine_graph_load_fig(handle: u32, ptr: *const u8, len:
         with_store(handle, |store| {
             crate::fig::convert_into_store(request, store, &mut keys)
         })
+    }))
+}
+
+/// # Safety
+/// See `input`. Adds the layers of a batch laid out as `graph::batch` describes to store
+/// `handle`; the result holds their slots, in batch order.
+#[no_mangle]
+pub unsafe extern "C" fn engine_graph_load_batch(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    let batch = input(ptr, len);
+    finish(with_store(handle, |store| {
+        Ok(slot_list(store.load_batch(batch)?.into_iter()))
     }))
 }
 

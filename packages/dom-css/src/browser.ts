@@ -1,92 +1,60 @@
-import type { SceneGraph } from '@kalka/scene-graph'
-
+/** Imports for pages: the browser itself parses, styles and lays out what comes in. */
 import { mergeCSSText } from './import/css-text'
-import { jsxToDesignDocumentCore, type JSXChild } from './import/jsx/core'
-import { designDocumentToSceneGraph, type ToSceneGraphOptions } from './import/scene-graph'
-import type { CompileTailwindCSSOptions } from './import/tailwind'
-import { createBrowserCSSRuntime, type BrowserCSSRuntimeOptions } from './runtime/browser'
+import { jsxDocument, type JSXChild } from './import/jsx/core'
+import { layersOf, tailwindCSSText, type WithTailwind } from './import/pipeline'
+import type { ToSceneGraphOptions } from './import/scene-graph'
+import {
+  createBrowserCSSRuntime,
+  parseInert,
+  requirePage,
+  type BrowserCSSRuntimeOptions
+} from './runtime/browser'
 import type { CSSComputeOptions, DesignDocument } from './types'
 
 export { Fragment, jsx, jsxs } from './import/jsx/core'
 export type { JSXChild, JSXElementProps, JSXStyleInput, JSXTag } from './import/jsx/core'
 
 export interface BrowserToDesignDocumentOptions extends BrowserCSSRuntimeOptions {
+  /** A stylesheet for the source, coming after any it brings. */
   cssText?: string
   compute?: CSSComputeOptions
+  /** Calls the import off, which then throws the signal's reason. */
   signal?: AbortSignal
 }
 
+export type BrowserToSceneGraphOptions = BrowserToDesignDocumentOptions & ToSceneGraphOptions
+export type BrowserTailwindToDesignDocumentOptions = WithTailwind<BrowserToDesignDocumentOptions>
+export type BrowserTailwindToSceneGraphOptions = WithTailwind<BrowserToSceneGraphOptions>
+
 export type BrowserHTMLToDesignDocumentOptions = BrowserToDesignDocumentOptions
+export type BrowserHTMLToSceneGraphOptions = BrowserToSceneGraphOptions
+export type BrowserTailwindHTMLToDesignDocumentOptions = BrowserTailwindToDesignDocumentOptions
+export type BrowserTailwindHTMLToSceneGraphOptions = BrowserTailwindToSceneGraphOptions
 
-export interface BrowserHTMLToSceneGraphOptions
-  extends BrowserToDesignDocumentOptions, ToSceneGraphOptions {}
+const HELPERS = 'Browser DOM/CSS helpers require'
 
-export interface BrowserTailwindHTMLToDesignDocumentOptions
-  extends Omit<BrowserHTMLToDesignDocumentOptions, 'cssText'>, CompileTailwindCSSOptions {}
-
-export interface BrowserTailwindHTMLToSceneGraphOptions
-  extends BrowserTailwindHTMLToDesignDocumentOptions, ToSceneGraphOptions {}
-
-export interface BrowserToSceneGraphOptions
-  extends BrowserToDesignDocumentOptions, ToSceneGraphOptions {}
-
-export interface BrowserTailwindToDesignDocumentOptions
-  extends Omit<BrowserToDesignDocumentOptions, 'cssText'>, CompileTailwindCSSOptions {}
-
-export interface BrowserTailwindToSceneGraphOptions
-  extends BrowserTailwindToDesignDocumentOptions, ToSceneGraphOptions {}
-
-function createRuntime(options: BrowserCSSRuntimeOptions) {
-  return createBrowserCSSRuntime({ sandbox: 'iframe', ...options })
-}
-
-async function compileBrowserTailwindCSS(
-  candidates: string | Iterable<string>,
-  options: CompileTailwindCSSOptions
-): Promise<string> {
-  const { compileTailwindCSS } = await import('./import/tailwind')
-  return compileTailwindCSS(candidates, options)
-}
-
-function resolveBrowserDocument(documentOverride: Document | undefined): Document {
-  if (documentOverride) return documentOverride
-  if (typeof document === 'undefined') {
-    throw new TypeError('Browser DOM/CSS helpers require a DOM document')
-  }
-  return document
-}
-
-function extractEmbeddedCSSText(html: string, browserDocument: Document): string | undefined {
-  const Parser = browserDocument.defaultView?.DOMParser
-  if (!Parser) throw new TypeError('Browser DOM/CSS helpers require DOMParser')
-  const parsed = new Parser().parseFromString(html, 'text/html')
-  const styles = Array.from(parsed.querySelectorAll('style'))
-    .map((style) => (style.textContent ? style.textContent.trim() : ''))
-    .filter((css): css is string => !!css)
-  return styles.length > 0 ? styles.join('\n') : undefined
-}
+/** An import gets a frame to itself unless asked otherwise, so the app's styles stay out of it. */
+const isolated = ({ sandbox = 'iframe', document }: BrowserCSSRuntimeOptions) =>
+  createBrowserCSSRuntime({ sandbox, document })
 
 export async function browserHTMLToDesignDocument(
   html: string,
   options: BrowserHTMLToDesignDocumentOptions = {}
 ): Promise<DesignDocument> {
   options.signal?.throwIfAborted()
-  const browserDocument = resolveBrowserDocument(options.document)
-  const runtime = createRuntime({ ...options, document: browserDocument })
-  const document = runtime.parseHTML(html)
-  const cssText = mergeCSSText(extractEmbeddedCSSText(html, browserDocument), options.cssText)
-  return runtime.computeStyles(document, cssText, options.compute)
+  const page = requirePage(options.document, HELPERS)
+  const styles = parseInert(page, html, HELPERS).querySelectorAll('style')
+  const embedded = Array.from(styles, (style) => style.textContent)
+  const runtime = isolated({ ...options, document: page })
+  const cssText = mergeCSSText(...embedded, options.cssText)
+  return runtime.computeStyles(runtime.parseHTML(html), cssText, options.compute)
 }
 
-export async function browserHTMLToSceneGraph(
-  html: string,
-  options: BrowserHTMLToSceneGraphOptions = {}
-): Promise<SceneGraph> {
-  const document = await browserHTMLToDesignDocument(html, options)
-  options.signal?.throwIfAborted()
-  const graph = designDocumentToSceneGraph(document, options)
-  options.signal?.throwIfAborted()
-  return graph
+export async function browserJSXToDesignDocument(
+  input: JSXChild,
+  options: BrowserToDesignDocumentOptions = {}
+): Promise<DesignDocument> {
+  return isolated(options).computeStyles(jsxDocument(input), options.cssText, options.compute)
 }
 
 export async function browserTailwindHTMLToDesignDocument(
@@ -94,37 +62,8 @@ export async function browserTailwindHTMLToDesignDocument(
   candidates: string | Iterable<string>,
   options: BrowserTailwindHTMLToDesignDocumentOptions = {}
 ): Promise<DesignDocument> {
-  const cssText = await compileBrowserTailwindCSS(candidates, options)
+  const cssText = await tailwindCSSText(candidates, options)
   return browserHTMLToDesignDocument(html, { ...options, cssText })
-}
-
-export async function browserTailwindHTMLToSceneGraph(
-  html: string,
-  candidates: string | Iterable<string>,
-  options: BrowserTailwindHTMLToSceneGraphOptions = {}
-): Promise<SceneGraph> {
-  const document = await browserTailwindHTMLToDesignDocument(html, candidates, options)
-  options.signal?.throwIfAborted()
-  const graph = designDocumentToSceneGraph(document, options)
-  options.signal?.throwIfAborted()
-  return graph
-}
-
-export async function browserJSXToDesignDocument(
-  input: JSXChild,
-  options: BrowserToDesignDocumentOptions = {}
-): Promise<DesignDocument> {
-  const document = jsxToDesignDocumentCore(input)
-  const runtime = createRuntime(options)
-  return runtime.computeStyles(document, options.cssText, options.compute)
-}
-
-export async function browserJSXToSceneGraph(
-  input: JSXChild,
-  options: BrowserToSceneGraphOptions = {}
-): Promise<SceneGraph> {
-  const document = await browserJSXToDesignDocument(input, options)
-  return designDocumentToSceneGraph(document, options)
 }
 
 export async function browserTailwindJSXToDesignDocument(
@@ -132,15 +71,26 @@ export async function browserTailwindJSXToDesignDocument(
   candidates: string | Iterable<string>,
   options: BrowserTailwindToDesignDocumentOptions = {}
 ): Promise<DesignDocument> {
-  const cssText = await compileBrowserTailwindCSS(candidates, options)
+  const cssText = await tailwindCSSText(candidates, options)
   return browserJSXToDesignDocument(input, { ...options, cssText })
 }
 
-export async function browserTailwindJSXToSceneGraph(
+export const browserHTMLToSceneGraph = (
+  html: string,
+  options: BrowserHTMLToSceneGraphOptions = {}
+) => layersOf(browserHTMLToDesignDocument(html, options), options)
+
+export const browserJSXToSceneGraph = (input: JSXChild, options: BrowserToSceneGraphOptions = {}) =>
+  layersOf(browserJSXToDesignDocument(input, options), options)
+
+export const browserTailwindHTMLToSceneGraph = (
+  html: string,
+  candidates: string | Iterable<string>,
+  options: BrowserTailwindHTMLToSceneGraphOptions = {}
+) => layersOf(browserTailwindHTMLToDesignDocument(html, candidates, options), options)
+
+export const browserTailwindJSXToSceneGraph = (
   input: JSXChild,
   candidates: string | Iterable<string>,
   options: BrowserTailwindToSceneGraphOptions = {}
-): Promise<SceneGraph> {
-  const document = await browserTailwindJSXToDesignDocument(input, candidates, options)
-  return designDocumentToSceneGraph(document, options)
-}
+) => layersOf(browserTailwindJSXToDesignDocument(input, candidates, options), options)
