@@ -9,7 +9,7 @@ import {
 import type { SceneGraph } from '@kalka/scene-graph'
 import type { VisualBounds } from '@kalka/scene-graph/geometry'
 
-import { boundedImageScale } from '@/app/ai/attachment/image/scale'
+import { shrinkingScale } from '@/app/ai/attachment/image/scale'
 import type { EditorStore } from '@/app/editor/active-store'
 import type { ChangePreviewSize } from '@/app/settings/preferences/store'
 
@@ -65,7 +65,7 @@ export async function renderToolChangeImages(
   if (!renderer) return null
   const { ck, pageColor } = renderer
   const { minX, minY, maxX, maxY } = bounds
-  const scale = boundedImageScale(maxX - minX, maxY - minY, MAX_EDGE[size])
+  const scale = shrinkingScale({ width: maxX - minX, height: maxY - minY }, MAX_EDGE[size])
   const render = (graph: SceneGraph) =>
     renderRegionToImage(ck, graph, pageId, bounds, scale, { pageColor })
   const [before, after] = await Promise.all([render(beforeGraph), render(afterGraph)])

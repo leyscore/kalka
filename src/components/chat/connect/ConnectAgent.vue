@@ -20,7 +20,6 @@ import { useAIOnboarding } from '@/app/ai/models/settings/onboarding/use'
 import { openModelProfileSettings } from '@/app/ai/models/settings/request'
 import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import { useKalkaAIForDesign } from '@/app/ai/providers/kalka/connect'
-import { OPENROUTER_KEY_LABEL } from '@/app/ai/providers/openrouter/sign-in'
 import { openSettings } from '@/app/settings/open'
 import AISetupConnection from '@/components/settings/ai-setup/AISetupConnection.vue'
 import ProviderLogo from '@/components/settings/provider/ProviderLogo.vue'
@@ -258,7 +257,7 @@ onMounted(() => {
         :disabled="busy"
         @update="onboarding.updateConnection(chosen, $event)"
         @test="onboarding.testConnection(chosen)"
-        @sign-in="onboarding.signIn(chosen, { keyLabel: OPENROUTER_KEY_LABEL })"
+        @sign-in="onboarding.signIn(chosen)"
         @reopen-sign-in="onboarding.reopenSignIn(chosen)"
         @cancel-sign-in="onboarding.cancelSignIn(chosen)"
         @sign-out="onboarding.signOut(chosen)"

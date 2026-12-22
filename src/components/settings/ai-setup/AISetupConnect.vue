@@ -4,7 +4,6 @@ import { computed } from 'vue'
 import { useAIMessages } from '@kalka/vue'
 
 import type { useAIOnboarding } from '@/app/ai/models/settings/onboarding/use'
-import { OPENROUTER_KEY_LABEL } from '@/app/ai/providers/openrouter/sign-in'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 
@@ -69,7 +68,7 @@ const gap = computed(() => {
     @update="setup.updateConnection(way, $event)"
     @server-vision="answers.serverVision = $event"
     @test="setup.testConnection(way)"
-    @sign-in="setup.signIn(way, { keyLabel: OPENROUTER_KEY_LABEL })"
+    @sign-in="setup.signIn(way)"
     @reopen-sign-in="setup.reopenSignIn(way)"
     @cancel-sign-in="setup.cancelSignIn(way)"
     @sign-out="setup.signOut(way)"

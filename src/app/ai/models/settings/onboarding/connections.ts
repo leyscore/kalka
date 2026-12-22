@@ -12,7 +12,7 @@ import {
   resolveModelConnectionAPIKey,
   type AIModelConnection
 } from '@/app/ai/models'
-import type { OpenRouterKeyInfo } from '@/app/ai/providers/openrouter/key'
+import type { OpenRouterAccount } from '@/app/ai/providers/openrouter/api'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 
 import {
@@ -37,7 +37,7 @@ export interface OnboardingConnectionState extends ConnectionEntry {
   test: ConnectionTestStatus
   reason: ProviderConnectionTestFailureReason | null
   /** Whose key it is, when it came from signing in rather than from pasting. */
-  account: OpenRouterKeyInfo | null
+  account: OpenRouterAccount | null
 }
 
 /** The servers people run on their own computer, at the address each one uses. */

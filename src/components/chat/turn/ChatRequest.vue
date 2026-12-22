@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 
 import { useAIMessages } from '@kalka/vue'
 
-import { attachmentsForMessage } from '@/app/ai/attachment/presentation/store'
+import { messageAttachments } from '@/app/ai/attachment/presentation/store'
 import { projectInstructionsOf } from '@/app/ai/chat/context'
 import { countInstructionSections } from '@/app/ai/chat/instructions'
 import { visibleUserMessageText } from '@/app/ai/chat/presentation'
@@ -32,8 +32,9 @@ const t = useAIMessages()
 const classes = slotClasses(chatRequestTheme())
 const editing = ref(false)
 
-const kept = attachmentsForMessage(message.id)
-const attachments = computed(() => presentation?.attachments ?? kept.value)
+const attachments = computed(
+  () => presentation?.attachments ?? messageAttachments.get(message.id) ?? []
+)
 /** What the agent received, notes for the model included; `words` is what you wrote. */
 const sent = computed(() => messageText(message))
 const words = computed(() => presentation?.text ?? visibleUserMessageText(message.id, sent.value))

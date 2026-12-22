@@ -22,10 +22,7 @@ const image: PreparedImageAttachment = {
   data: new Uint8Array([4, 5, 6]),
   blob: new Blob(),
   mediaType: 'image/png',
-  originalWidth: 1600,
-  originalHeight: 900,
-  width: 1280,
-  height: 720
+  originalSize: { x: 1600, y: 900 }
 }
 
 const secondImage: PreparedImageAttachment = {
