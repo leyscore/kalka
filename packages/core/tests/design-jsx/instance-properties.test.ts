@@ -1,122 +1,108 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { renderJSX, renderTree } from '@kalka/core/design-jsx'
+import { Canvas } from '#core-tests/helpers/design-jsx'
+import { bufferOf } from '#core-tests/helpers/fig/file'
+
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
 import { initCodec } from '@kalka/core/kiwi'
-import { Component, Instance, Text } from '@kalka/design-jsx'
-import { SceneGraph } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 
-const CARD = `
-<ComponentSet name="Card" properties={[
-  { id: "title", name: "Title", type: "TEXT", defaultValue: "Default title" },
-  { id: "badge", name: "Badge", type: "BOOLEAN", defaultValue: "true" }
-]}>
-  <Component name="state=default">
-    <Text propertyRefs={[{ propertyId: "title", field: "TEXT" }]}>Default title</Text>
-    <Text propertyRefs={[{ propertyId: "badge", field: "VISIBLE" }]}>New</Text>
-  </Component>
-  <Component name="state=selected">
-    <Text propertyRefs={[{ propertyId: "title", field: "TEXT" }]}>Default title</Text>
-    <Text propertyRefs={[{ propertyId: "badge", field: "VISIBLE" }]}>New</Text>
-  </Component>
-</ComponentSet>`
+const variant = (name: string) => `
+  <Component name="${name}">
+    <Text propertyRefs={[{ propertyId: "words", field: "TEXT" }]}>Nothing yet</Text>
+    <Text propertyRefs={[{ propertyId: "mark", field: "VISIBLE" }]}>Unread</Text>
+  </Component>`
+const MESSAGE = `
+  <ComponentSet name="Message" properties={[
+    { id: "words", name: "Words", type: "TEXT", defaultValue: "Nothing yet" },
+    { id: "mark", name: "Mark", type: "BOOLEAN", defaultValue: "true" }
+  ]}>${variant('from=them')}${variant('from=me')}</ComponentSet>`
 
-async function reopenedCard(): Promise<SceneGraph> {
+/** A document that was saved with the component and opened again, which gives it other ids. */
+async function reopened(): Promise<Canvas> {
+  const canvas = new Canvas()
+  await canvas.render(MESSAGE)
   await initCodec()
-  const graph = new SceneGraph()
-  await renderJSX(graph, CARD)
-  return parseFigFile((await exportFigFile(graph)).slice().buffer, { populate: 'first-page' })
+  const file = await exportFigFile(canvas.graph)
+  return new Canvas(await parseFigFile(bufferOf(file), { populate: 'first-page' }))
 }
 
-function layers(graph: SceneGraph, instance: { id: string }) {
-  return graph.getChildren(instance.id).map((child) => [child.text, child.visible])
-}
+/** The words of an instance that show. */
+const shown = (canvas: Canvas, instance: SceneNode) =>
+  canvas.inside(instance).flatMap(({ visible, text }) => (visible ? text : []))
 
-test('sets component properties by name, like variants, after a .fig reload', async () => {
-  const graph = await reopenedCard()
-  const [instance] = await renderJSX(
-    graph,
-    `<Instance of="Card" state="selected" Title="Hello" Badge={false} />`
-  )
-  expect(instance.warnings).toBeUndefined()
-  expect(graph.getNode(instance.id)?.name).toBe('state=selected')
-  expect(layers(graph, instance)).toEqual([
-    ['Hello', true],
-    ['New', false]
-  ])
-})
-
-test('assigns properties by ID or by name', async () => {
-  const graph = await reopenedCard()
-  const set = [...graph.getAllNodes()].find((node) => node.type === 'COMPONENT_SET')
-  const title = set?.componentPropertyDefinitions.find((item) => item.name === 'Title')
-  if (!title) throw new Error('Missing Title property')
-  expect(title.id).not.toBe('title')
-
-  for (const key of [title.id, 'Title']) {
-    const [instance] = await renderJSX(
-      graph,
-      `<Instance of="Card" properties={{ ${JSON.stringify(key)}: "By ${key}" }} />`
+describe('an instance of a saved component', () => {
+  test('takes its variant and its properties by their names', async () => {
+    const canvas = await reopened()
+    const { layer, warnings } = await canvas.render(
+      '<Instance of="Message" from="me" Words="On my way" Mark={false} />'
     )
-    expect(layers(graph, instance)[0]).toEqual([`By ${key}`, true])
+    expect(warnings).toBeUndefined()
+    expect(layer.name).toBe('from=me')
+    expect(shown(canvas, layer)).toEqual(['On my way'])
+  })
+
+  test('takes a list of properties by their ids or names, but only those it has', async () => {
+    const canvas = await reopened()
+    const definitions = canvas.named('Message').componentPropertyDefinitions
+    const id = definitions.find(({ name }) => name === 'Words')?.id ?? ''
+    // The id the JSX gave to the property is not the one it has in the file.
+    expect(id).not.toBeOneOf(['', 'words'])
+
+    const set = (key: string) =>
+      canvas.render(`<Instance of="Message" properties={{ "${key}": "On my way" }} />`)
+    for (const key of [id, 'Words'])
+      expect(shown(canvas, (await set(key)).layer)).toEqual(['On my way', 'Unread'])
+    await expect(set('words')).rejects.toThrow('Unknown component property: words')
+  })
+})
+
+describe('a word that is the id of a property and the name of another', () => {
+  async function note() {
+    const canvas = new Canvas()
+    await canvas.render(`
+      <Component name="Note" properties={[
+        { id: "body", name: "Title", type: "TEXT", defaultValue: "Body" },
+        { id: "Title", name: "Heading", type: "TEXT", defaultValue: "Heading" }
+      ]}>
+        <Text propertyRefs={[{ propertyId: "body", field: "TEXT" }]}>Body</Text>
+      </Component>`)
+    return canvas
   }
-  await expect(
-    renderJSX(graph, `<Instance of="Card" properties={{ title: "Hello" }} />`)
-  ).rejects.toThrow('Unknown component property: title')
+
+  test('is the id in a list of properties', async () => {
+    const canvas = await note()
+    const { layer } = await canvas.render('<Instance of="Note" properties={{ Title: "New" }} />')
+    expect(layer.componentPropertyAssignments).toEqual({ Title: 'New' })
+    expect(shown(canvas, layer)).toEqual(['Body'])
+  })
+
+  test('is the name as an attribute', async () => {
+    const canvas = await note()
+    const { layer } = await canvas.render('<Instance of="Note" Title="New" />')
+    expect(layer.componentPropertyAssignments).toEqual({ body: 'New' })
+    expect(shown(canvas, layer)).toEqual(['New'])
+  })
 })
 
-test('properties prefers an ID; a prop always names the property', async () => {
-  const graph = new SceneGraph()
-  const component = await renderTree(
-    graph,
-    Component({
-      name: 'Note',
-      properties: [
-        { id: 'label', name: 'Title', type: 'TEXT', defaultValue: 'Label' },
-        { id: 'Title', name: 'Heading', type: 'TEXT', defaultValue: 'Heading' }
-      ],
-      children: Text({
-        children: 'Label',
-        propertyRefs: [{ propertyId: 'label', field: 'TEXT' }]
-      })
-    })
-  )
-  const instance = await renderTree(
-    graph,
-    Instance({ of: component.id, properties: { Title: 'Changed' } })
-  )
-  expect(graph.getChildren(instance.id)[0]?.text).toBe('Label')
-  expect(graph.getNode(instance.id)?.componentPropertyAssignments).toEqual({ Title: 'Changed' })
-
-  const named = await renderTree(graph, Instance({ of: component.id, Title: 'By name' }))
-  expect(graph.getChildren(named.id)[0]?.text).toBe('By name')
-  expect(graph.getNode(named.id)?.componentPropertyAssignments).toEqual({ label: 'By name' })
-})
-
-test('rejects a property name that more than one property has', async () => {
-  const graph = new SceneGraph()
-  const component = await renderTree(
-    graph,
-    Component({
-      name: 'Note',
-      properties: [
-        { id: 'a', name: 'Title', type: 'TEXT', defaultValue: 'A' },
-        { id: 'b', name: 'Title', type: 'TEXT', defaultValue: 'B' }
-      ]
-    })
-  )
-  await expect(renderTree(graph, Instance({ of: component.id, Title: 'Changed' }))).rejects.toThrow(
+test('a name that two properties have does not say which', async () => {
+  const canvas = new Canvas()
+  await canvas.render(`
+    <Component name="Note" properties={[
+      { id: "a", name: "Title", type: "TEXT", defaultValue: "A" },
+      { id: "b", name: "Title", type: "TEXT", defaultValue: "B" }
+    ]} />`)
+  await expect(canvas.render('<Instance of="Note" Title="New" />')).rejects.toThrow(
     'Component property name Title is ambiguous; use one of the IDs: a, b'
   )
 })
 
-test('an instance reads the way its component does unless it says otherwise', async () => {
-  const graph = new SceneGraph()
-  await renderJSX(graph, `<Component name="Row" flex="row" dir="rtl" />`)
-  const [inherited, own] = await renderJSX(
-    graph,
-    `<><Instance of="Row" /><Instance of="Row" dir="ltr" /></>`
-  )
-  expect(graph.getNode(inherited.id)?.layoutDirection).toBe('RTL')
-  expect(graph.getNode(own.id)?.layoutDirection).toBe('LTR')
+test('an instance is read in the direction of its component, unless it has its own', async () => {
+  const canvas = new Canvas()
+  await canvas.render('<Component name="Row" flex="row" dir="rtl" />')
+  const as = async (own: string) =>
+    (await canvas.render(`<Instance of="Row"${own} />`)).layer.layoutDirection
+
+  expect(await as('')).toBe('RTL')
+  expect(await as(' dir="ltr"')).toBe('LTR')
 })

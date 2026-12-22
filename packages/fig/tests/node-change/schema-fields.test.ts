@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { workspaceRoot } from '#fig-tests/helpers/paths'
-import { FIGMA_RAW_NODE_FIELD_KEYS } from '#fig/node-change/convert'
+import { FIGMA_RAW_NODE_FIELD_KEYS } from '#fig/node-change/layer/source'
 import ts from 'typescript'
 
 import { parseSchema } from '@kalka/kiwi/schema-runtime'

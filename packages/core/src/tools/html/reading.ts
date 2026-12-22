@@ -2,13 +2,14 @@ import { isEqual, omit } from 'es-toolkit'
 
 import {
   readingWritten,
+  WRITTEN_PAGE_CSS,
   writtenMarkup,
   type SceneGraph,
   type SceneNode,
   type WrittenHTML
 } from '@kalka/scene-graph'
 
-import { asOnePage, BARE_BOX_CSS, KEPT_CODE_FONT, styleSheets } from '#core/tools/html/page-css'
+import { asOnePage, BARE_BOX_CSS, styleSheets } from '#core/tools/html/page-css'
 import { copySubtree } from '#core/tools/html/subtree'
 import { nameTexts } from '#core/tools/html/texts'
 
@@ -36,7 +37,7 @@ async function read(
   const width = Math.max(1, Math.round(artboard.width))
   const markup = resolveHTMLImageReferences(graph, writtenMarkup(code, width) ?? code.html)
   const importHTML = async (html: string) => {
-    const page = `<style>${KEPT_CODE_FONT}</style>${html}<style>${BARE_BOX_CSS}</style>`
+    const page = `<style>${WRITTEN_PAGE_CSS}</style>${html}<style>${BARE_BOX_CSS}</style>`
     const read = await htmlToSceneGraph(page, { pageName: 'HTML', compute: { windowWidth: width } })
     return { read, roots: read.getPages().flatMap((page) => read.getChildren(page.id)) }
   }

@@ -45,7 +45,7 @@ export const agentTabsTheme = tv({
     name: 'truncate text-sm font-medium text-surface',
     note: 'truncate text-2xs text-muted',
     state:
-      'shrink-0 text-2xs text-muted group-focus-within:data-[closes]:opacity-0 group-hover:data-[closes]:opacity-0 data-[state=review]:text-link data-[state=waiting]:text-link',
+      'shrink-0 text-2xs text-muted group-focus-within:data-[closes]:opacity-0 group-hover:data-[closes]:opacity-0 data-[state=review]:text-link data-[state=stopped]:text-error data-[state=waiting]:text-link',
     close:
       'absolute top-1/2 right-1.5 -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'
   }

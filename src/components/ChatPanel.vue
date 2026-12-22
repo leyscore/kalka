@@ -49,6 +49,7 @@ import { useLibrariesOffer } from '@/components/chat/panel/useLibrariesOffer'
 import { useMessageInbox, type MessageComposer } from '@/components/chat/panel/useMessageInbox'
 import { useOpenConversation } from '@/components/chat/panel/useOpenConversation'
 import PermissionCard from '@/components/chat/PermissionCard.vue'
+import TeammateFailure from '@/components/chat/TeammateFailure.vue'
 import ProjectKnowledgeLine from '@/components/project/ProjectKnowledgeLine.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { slotClasses } from '@/components/ui/styles'
@@ -287,6 +288,7 @@ useRunTimeLimit(() => {
           @reconnect="failure.reconnect"
           @resend="failure.resend"
         />
+        <TeammateFailure v-if="teammate" :key="teammate.name" :agent="teammate" />
         <AgentQuestions />
         <ChatRunLocation
           v-if="runLocation"

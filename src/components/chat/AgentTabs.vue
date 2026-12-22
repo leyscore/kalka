@@ -25,7 +25,8 @@ const states = computed<Record<AgentTab['state'], string>>(() => ({
   ready: t.value.agentReady,
   working: t.value.agentWorking,
   waiting: t.value.agentWaiting,
-  review: t.value.inboxToReview
+  review: t.value.inboxToReview,
+  stopped: t.value.turnStopped
 }))
 </script>
 

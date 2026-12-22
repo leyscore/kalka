@@ -2,6 +2,7 @@ import { isEqual, pick } from 'es-toolkit'
 
 import { HTMLSource } from '@kalka/engine'
 
+import { DEFAULT_FONT_FAMILY } from './constants'
 import type { SceneGraph } from './index'
 import type { SceneNode } from './types'
 
@@ -138,6 +139,13 @@ export class PreviewedLayers {
     this.fields.clear()
   }
 }
+
+/**
+ * What a page kept as it was written starts from besides the browser's own styles, wherever it is
+ * drawn: text that names no font is in the canvas's, and no margin goes around the page. Any rule
+ * of the page wins over these.
+ */
+export const WRITTEN_PAGE_CSS = `:where(html){font-family:${DEFAULT_FONT_FAMILY},system-ui,sans-serif}:where(body){margin:0}`
 
 let keeps = false
 

@@ -1,5 +1,5 @@
+import type { DocumentAssemblyOptions } from '#fig/document/assembly'
 import { materializeDocument } from '#fig/document/materialize'
-import type { DocumentAssemblyOptions } from '#fig/document/materialize'
 import { sceneNodeToKiwi } from '#fig/node-change/index'
 
 import type { GUID, NodeChange, Paint } from '@kalka/kiwi/fig/codec'
@@ -56,15 +56,19 @@ function* placed({ record, children }: Layer, parent?: GUID, index = 0): Generat
   for (const [at, child] of children.entries()) yield* placed(child, record.guid, at)
 }
 
-/** Opens a document whose only page holds `layers`, unless some of them are pages. */
+/** The records of a document whose first page holds `layers`, apart from those that are pages. */
+export function documentOf(layers: Layer[]): NodeChange[] {
+  const pages = layers.filter(({ record }) => record.type === 'CANVAS')
+  const rest = layers.filter((each) => !pages.includes(each))
+  return [...placed(layer('DOCUMENT', {}, [layer('CANVAS', {}, rest), ...pages]))]
+}
+
+/** Opens a document made as `documentOf` does. */
 export function openLayers(
   layers: Layer[],
   { blobs = [], ...options }: DocumentAssemblyOptions & { blobs?: Uint8Array[] } = {}
 ) {
-  const pages = layers.filter(({ record }) => record.type === 'CANVAS')
-  const rest = layers.filter((each) => !pages.includes(each))
-  const document = layer('DOCUMENT', {}, [layer('CANVAS', {}, rest), ...pages])
-  const { graph, sources } = materializeDocument([...placed(document)], blobs, options)
+  const { graph, sources } = materializeDocument(documentOf(layers), blobs, options)
   /** What a record became, then the layer inside it found by taking each name in turn. */
   const at = (from: Layer, ...names: string[]): SceneNode => {
     let node = graph.getNode(sources.get(idOf(from)) ?? '')
