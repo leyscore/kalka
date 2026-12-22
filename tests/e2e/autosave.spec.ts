@@ -14,7 +14,9 @@ const unsaved = () =>
 
 async function turnAutosaveOn(page: Page) {
   const file = await openAppMenu(page, 'File')
-  await file.getByRole('menuitemcheckbox', { name: /save to the local file automatically/i }).click()
+  await file
+    .getByRole('menuitemcheckbox', { name: /save to the local file automatically/i })
+    .click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
