@@ -284,6 +284,8 @@ fn any_text_keeps_its_places() {
         "'",
         "\\",
         "url(",
+        "9vh",
+        "<i style='top:9vh;a:",
     ];
     let mut seed = 7u32;
     let mut next = |count: usize| {
@@ -315,6 +317,14 @@ fn any_text_keeps_its_places() {
                 assert!(tag.starts_with(&name.to_ascii_lowercase()), "{text}");
             }
         }
+        let shown = Source::new(source.shown("k", 900.0));
+        let kinds = |source: &Source| -> Vec<_> {
+            let nodes = source.nodes().iter();
+            nodes
+                .map(|node| (std::mem::discriminant(&node.kind), node.parent))
+                .collect()
+        };
+        assert_eq!(kinds(&shown), kinds(&source), "{text}");
         let target = next(source.nodes().len());
         let id = source.nodes()[target].id;
         if source.set_attribute(id, "data-x", Some("1")).is_ok() {
@@ -324,4 +334,45 @@ fn any_text_keeps_its_places() {
         }
     }
     assert!(edited > 1000, "{edited}");
+}
+
+#[test]
+fn the_shown_text_marks_elements_and_fixes_window_heights() {
+    let source = Source::new(
+        "<style>.a{min-height:100vh;height:calc(100dvh - 60px);margin:-10vh 0;width:50vw;--h:1.5VH;\
+         background:url(100vh.png);content:'9vh'}@media(x){.vh{top:.5svh}}.b{inset:2vmin var(--9vh)}</style>\
+         <p style=\"height:50vh\">100vh<br/><table><tr><td>é</table>",
+    );
+    assert_eq!(
+        source.shown("k", 900.0),
+        "<style k=\"3\">.a{min-height:900px;height:calc(900px - 60px);margin:-90px 0;width:50vw;--h:13.5px;\
+         background:url(100vh.png);content:'9vh'}@media(x){.vh{top:4.5px}}.b{inset:calc(2*min(1vw,9px)) var(--9vh)}</style>\
+         <p k=\"6\" style=\"height:450px\">100vh<br k=\"8\"/><table k=\"9\"><tr k=\"11\"><td k=\"12\">é</table>"
+    );
+    for page in [PAGE, "<p", "<a b='", "<svg><style>a{b:1vh", "<b><p></b>x"] {
+        let source = Source::new(page);
+        let shown = Source::new(source.shown("k", 900.0));
+        assert_eq!(shown.nodes().len(), source.nodes().len(), "{page}");
+    }
+}
+
+#[test]
+fn edits_come_as_json() {
+    let mut source = Source::new("<p class=a>One</p>");
+    let id = id_of(&source, "p", 0);
+    let mut edit = |request: String| source.edit(&request);
+    let style = format!(r#"{{"op":"style","id":{id},"name":"color","value":"red"}}"#);
+    assert_eq!(edit(style), Ok(Ok(())));
+    let class = format!(r#"{{"op":"attribute","id":{id},"name":"class","value":null}}"#);
+    assert_eq!(edit(class), Ok(Ok(())));
+    let insert = format!(r#"{{"op":"insert","id":{id},"position":9,"html":"<b>2</b>"}}"#);
+    assert_eq!(edit(insert), Ok(Ok(())));
+    assert_eq!(
+        edit(r#"{"op":"remove","id":999}"#.into()),
+        Ok(Err(Refusal::NotFound))
+    );
+    assert!(edit(r#"{"op":"remove"}"#.into()).is_err());
+    assert!(edit(r#"{"op":"fly","id":1}"#.into()).is_err());
+    assert!(edit("no".into()).is_err());
+    assert_eq!(source.text(), "<p style=\"color: red;\">One<b>2</b></p>");
 }
