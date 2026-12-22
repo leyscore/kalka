@@ -23,8 +23,24 @@ export type HTMLEdit =
   | { op: 'dress'; id: number; was: string; start: number; end: number; styles: LetterStyle[] }
   /** Writes an element's content again. */
   | { op: 'content'; id: number; html: string }
-  | { op: 'insert'; id: number; position: number; html: string }
+  /** Writes HTML in an element, before one of its children or, for null, after the last. */
+  | { op: 'insert'; id: number; before: number | null; html: string }
+  /**
+   * Writes an element, as it is written now, in `parent`: moved there with the ids of all in it,
+   * or once more with new ones.
+   */
+  | { op: 'move' | 'copy'; id: number; parent: number; before: number | null }
   | { op: 'remove'; id: number }
+
+const NODE_KINDS = ['other', 'element', 'body'] as const
+
+/** A node of a page: an element, the `<body>` among them, or `other` for a text or comment. */
+export interface HTMLNode {
+  id: number
+  /** The element it is in; null for the document. */
+  parent: number | null
+  kind: (typeof NODE_KINDS)[number]
+}
 
 const REFUSALS = ['not-found', 'not-written', 'misread'] as const
 
@@ -89,16 +105,27 @@ export class HTMLSource {
     )
   }
 
+  /** The elements, texts and comments in document order, the document first. */
+  outline(): HTMLNode[] {
+    const { engine, handle } = this
+    const answer = new DataView(takeResult(engine, engine.engine_source_outline(handle)).buffer)
+    return Array.from({ length: answer.byteLength / 12 }, (_, at) => {
+      const id = answer.getUint32(at * 12, true)
+      const parent = answer.getUint32(at * 12 + 4, true)
+      return {
+        id,
+        parent: parent === id ? null : parent,
+        kind: NODE_KINDS[answer.getUint32(at * 12 + 8, true)] ?? 'other'
+      }
+    })
+  }
+
   /**
-   * The ids of the elements and texts, in document order, to read the same text again with;
-   * undefined while they are the ones reading it gives, 0, 1, 2…
+   * The ids of its nodes, in document order, to read the same text again with; undefined while
+   * they are the ones reading it gives, 0, 1, 2…
    */
   get ids(): readonly number[] | undefined {
-    const { engine, handle } = this
-    const answer = new DataView(takeResult(engine, engine.engine_source_ids(handle)).buffer)
-    const ids = Array.from({ length: answer.byteLength / 4 }, (_, at) =>
-      answer.getUint32(at * 4, true)
-    )
+    const ids = this.outline().map((node) => node.id)
     return ids.every((id, at) => id === at) ? undefined : ids
   }
 

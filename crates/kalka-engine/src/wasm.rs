@@ -605,15 +605,19 @@ pub unsafe extern "C" fn engine_source_new(ptr: *const u8, len: usize) -> u32 {
     }))
 }
 
-/// `Source::ids`, each a little-endian `u32`.
+/// `Source::outline`: for each node its id, its parent's and its kind, little-endian `u32`s.
 #[no_mangle]
-pub extern "C" fn engine_source_ids(handle: u32) -> u32 {
+pub extern "C" fn engine_source_outline(handle: u32) -> u32 {
     finish(with_source(handle, |source| {
-        Ok(source.ids().flat_map(u32::to_le_bytes).collect())
+        Ok(source
+            .outline()
+            .flatten()
+            .flat_map(u32::to_le_bytes)
+            .collect())
     }))
 }
 
-/// `Source::restore_ids`, from what `engine_source_ids` gave; fails on those of another text.
+/// `Source::restore_ids`, given each as a little-endian `u32`; fails on those of another text.
 ///
 /// # Safety
 /// See `input`.

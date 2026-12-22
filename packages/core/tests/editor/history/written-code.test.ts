@@ -31,11 +31,13 @@ async function setup() {
     )
   // A browser reads the paragraph as one text, which reading without one does not.
   const paragraph = layer((name) => name === 'p')
+  setKeepsWrittenHTML(false)
   const daily = graph.createNode('TEXT', artboard.id, {
     text: 'Open daily',
     styleRuns: [{ start: 5, length: 5, style: { fontWeight: 700 } }],
     writtenElement: paragraph.writtenElement
   })
+  setKeepsWrittenHTML(true)
   return {
     editor,
     artboard: artboard.id,
@@ -151,5 +153,72 @@ describe('edits of a page written as HTML', () => {
     expect(code()).toBe(
       PAGE.replace('Bread', 'Rye').replace('Open <b>daily</b>', 'Open <b>late</b>')
     )
+  })
+
+  test('take a deleted layer out, and undo puts it back', async () => {
+    const { editor, code, card } = await setup()
+    editor.select([card.id])
+    editor.deleteSelected()
+    expect(code()).toBe(
+      PAGE.replace('  <div class="card" style="border-radius: 4px"><h1>Bread</h1></div>\n', '')
+    )
+    editor.undo.undo()
+    expect(code()).toBe(PAGE)
+    editor.undo.redo()
+    expect(code()).not.toContain('Bread')
+  })
+
+  test('write a duplicated layer as the one it copies', async () => {
+    const { editor, code, card } = await setup()
+    editor.select([card.id])
+    editor.duplicateSelected()
+    const element = '<div class="card" style="border-radius: 4px"><h1>Bread</h1></div>'
+    expect(code()?.split('<h1>Bread</h1>')).toHaveLength(3)
+    expect(code()).toContain('<!-- The home page -->')
+    const copy = expectDefined(editor.graph.getNode([...editor.state.selectedIds][0]))
+    expect(copy.writtenElement).not.toBe(card.writtenElement)
+    const [title] = editor.graph.getChildren(copy.id)
+    editor.graph.updateNode(title.id, { text: 'Rye' })
+    expect(code()).toContain(element)
+    expect(code()).toContain('<h1>Rye</h1>')
+    editor.undo.undo()
+    expect(code()).toContain(element)
+    expect(code()).not.toContain('Rye')
+  })
+
+  test('write a new layer where it stands among the others', async () => {
+    const { editor, code, card, artboard } = await setup()
+    const added = editor.graph.createNode('TEXT', artboard, { text: 'New' })
+    editor.graph.insertChildAt(added.id, artboard, 1)
+    await Promise.resolve()
+    const html = code() ?? ''
+    expect(html).toMatch(/<\/div>\n {2}<span style="[^"]+">New<\/span>\n {2}<p>/)
+    editor.graph.updateNode(added.id, { text: 'Newer' })
+    expect(code()).toContain('>Newer</span>')
+    expect(card.writtenElement).not.toBeNull()
+  })
+
+  test('move an element with its layer', async () => {
+    const { editor, code, card, artboard } = await setup()
+    editor.graph.reorderChild(card.id, artboard, 9)
+    await Promise.resolve()
+    const element = '<div class="card" style="border-radius: 4px"><h1>Bread</h1></div>'
+    expect(code()).toContain(`<p>Open <b>daily</b></p>\n  ${element}`)
+    expect(code()?.split(element)).toHaveLength(2)
+  })
+
+  test('wrap elements when their layers are framed, and unwrap them', async () => {
+    const { editor, code, card } = await setup()
+    editor.select([card.id])
+    editor.groupSelected()
+    const element = '<div class="card" style="border-radius: 4px"><h1>Bread</h1></div>'
+    expect(code()).toMatch(/<div style="[^"]+">\s*<div class="card"/)
+    editor.ungroupSelected()
+    expect(code()?.split('<h1>')).toHaveLength(2)
+    expect(code()?.match(/<div/g)).toHaveLength(1)
+    editor.undo.undo()
+    editor.undo.undo()
+    expect(code()).toContain(element)
+    expect(code()).toBe(PAGE)
   })
 })

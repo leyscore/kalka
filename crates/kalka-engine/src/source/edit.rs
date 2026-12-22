@@ -157,12 +157,9 @@ impl Source {
     /// of its own when the other children are.
     pub fn insert(&mut self, parent: u32, position: usize, html: &str) -> Result<(), Refusal> {
         let index = self.index_of(parent).ok_or(Refusal::NotFound)?;
-        let children: Vec<Range<usize>> = self.nodes[index]
-            .children
-            .iter()
-            .map(|&child| &self.nodes[child])
-            .filter(|child| !matches!(&child.kind, NodeKind::Text(text) if text.trim().is_empty()))
-            .filter_map(|child| child.range.clone())
+        let children: Vec<Range<usize>> = self
+            .shown_children(index)
+            .filter_map(|child| self.nodes[child].range.clone())
             .collect();
         let splice = if let Some(next) = children.get(position) {
             let line = line_start(&self.text, next.start);
@@ -184,6 +181,15 @@ impl Source {
         self.change(splice, &[], |next| {
             next.index_of(parent)
                 .is_some_and(|index| next.nodes[index].children.len() > count)
+        })
+    }
+
+    /// The children of a node that are written and not blank, which `insert` counts.
+    pub(super) fn shown_children(&self, index: usize) -> impl Iterator<Item = usize> + '_ {
+        self.nodes[index].children.iter().copied().filter(|&child| {
+            let child = &self.nodes[child];
+            let blank = matches!(&child.kind, NodeKind::Text(text) if text.trim().is_empty());
+            child.range.is_some() && !blank
         })
     }
 

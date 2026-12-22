@@ -244,3 +244,55 @@ test('words typed in a layer go into its element, around the markup in it', asyn
   expect(await code(page)).toBe(written)
   canvas.assertNoErrors()
 })
+
+test('layers deleted, duplicated, added and grouped change the code that draws them', async ({
+  page
+}) => {
+  const canvas = await write(
+    page,
+    `<style>.row { display: flex; gap: 12px } .card { width: 200px; padding: 20px; background: #eee }</style>
+     <main style="width:800px"><div class="row">
+       <a class="card" href="/rye"><p>Rye</p></a>
+       <a class="card" href="/oat"><p>Oat</p></a>
+     </div><p>After</p></main>`
+  )
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const written = await code(page)
+  /** Selects the card that says `text`, then does something with the editor. */
+  const onCard = (text: string, action: 'duplicate' | 'delete' | 'group' | 'add') =>
+    page.evaluate(
+      ([text, action]) => {
+        const store = window.kalka?.getStore?.()
+        const word = store && [...store.graph.getAllNodes()].find((node) => node.text === text)
+        const card = word?.parentId ? store?.graph.getNode(word.parentId) : undefined
+        if (!store || !card?.parentId) throw new Error(`No card says ${text}`)
+        store.select([card.id])
+        if (action === 'duplicate') store.duplicateSelected()
+        if (action === 'delete') store.deleteSelected()
+        if (action === 'group') store.groupSelected()
+        if (action === 'add') store.createShape('RECTANGLE', 10, 10, 40, 30, card.id)
+      },
+      [text, action] as const
+    )
+  const cards = () =>
+    page.frameLocator('iframe[data-kalka-artboard]').locator('.row a.card').allInnerTexts()
+
+  await onCard('Rye', 'duplicate')
+  await expect.poll(cards).toEqual(['Rye', 'Oat', 'Rye'])
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  await onCard('Oat', 'delete')
+  await expect.poll(cards).toEqual(['Rye', 'Rye'])
+  expect(await code(page)).not.toContain('/oat')
+  await onCard('Rye', 'add')
+  await expect.poll(() => drawn(page, '.card > div', 'width')).toBe('40px')
+  await onCard('Rye', 'group')
+  await expect.poll(() => drawn(page, '.row > div > .card', 'display')).not.toBeNull()
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+
+  for (let step = 0; step < 4; step++)
+    await page.evaluate(() => window.kalka?.getStore?.().undo.undo())
+  expect(await code(page)).toBe(written)
+  await expect.poll(cards).toEqual(['Rye', 'Oat'])
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  canvas.assertNoErrors()
+})

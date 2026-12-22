@@ -10,6 +10,7 @@ import type { UndoEntry } from '@kalka/scene-graph/undo'
 
 import type { EditorContext } from '#core/editor/types'
 
+import { writeStructure, type StructureChanges } from './written-structure'
 import { writeWords } from './written-words'
 
 /**
@@ -20,6 +21,15 @@ export function createWrittenCodeJournal() {
   /** The code of each artboard from before the edit being made. */
   const before = new Map<string, WrittenHTML>()
   const previewed = new PreviewedLayers()
+  /** What came, went and moved in each artboard and is not in its code yet. */
+  const restructured = new Map<string, StructureChanges>()
+  /** The element and artboard of each layer about to change, which one deleted no longer tells. */
+  const leaving = new Map<string, { element: number; artboardId: string }>()
+  /** Artboards made just now with their code, which has their layers already. */
+  const copied = new Set<string>()
+  /** The elements layers had before the edit being made. */
+  const elements = new Map<string, number | null>()
+  let stopObserving: (() => void) | null = null
   let context: EditorContext | null = null
 
   function writtenArtboard(node: SceneNode): SceneNode | null {
@@ -53,7 +63,8 @@ export function createWrittenCodeJournal() {
     const node = graph.getNode(id)
     if (!node || node.writtenElement === null) return
     const artboard = writtenArtboard(node)
-    if (!artboard?.written) return
+    // A layer that has just come in is written whole, as it then is.
+    if (!artboard?.written || restructured.get(artboard.id)?.arrived.has(id)) return
     const parent = node.parentId ? graph.getNode(node.parentId) : undefined
     // A gesture that ends publishes fields its previews already set.
     const from = { ...node, ...previous, ...previewed.before(id) }
@@ -64,12 +75,112 @@ export function createWrittenCodeJournal() {
       for (const [name, value] of styles) source.edit({ op: 'style', id: element, name, value })
       if (node.type === 'TEXT') writeWords(source, element, from, node)
     })
-    if (written === artboard.written) return
+    setCode(artboard, written)
+  }
+
+  function setCode(artboard: SceneNode, written: WrittenHTML): void {
+    if (!artboard.written || written === artboard.written) return
     if (!before.has(artboard.id)) before.set(artboard.id, artboard.written)
-    graph.updateNode(artboard.id, { written })
+    context?.graph.updateNode(artboard.id, { written })
+  }
+
+  function changesOf(artboardId: string): StructureChanges {
+    let changes = restructured.get(artboardId)
+    if (!changes) {
+      changes = { gone: new Set(), arrived: new Set(), moved: new Set() }
+      restructured.set(artboardId, changes)
+      // Most edits record a step, which writes the changes; those of a script may not.
+      queueMicrotask(writeRestructured)
+    }
+    return changes
+  }
+
+  function onWillChange(node: SceneNode): void {
+    if (!context || node.writtenElement === null || !keepsWrittenHTML() || !isEdit(context)) return
+    const artboard = writtenArtboard(node)
+    if (artboard) leaving.set(node.id, { element: node.writtenElement, artboardId: artboard.id })
+  }
+
+  function onCreated(node: SceneNode): void {
+    if (!context || !keepsWrittenHTML() || !isEdit(context)) return
+    if (node.written) {
+      copied.add(node.id)
+      queueMicrotask(() => copied.clear())
+      return
+    }
+    const artboard = writtenArtboard(node)
+    if (artboard && !copied.has(artboard.id)) changesOf(artboard.id).arrived.add(node.id)
+  }
+
+  function onDeleted(id: string): void {
+    if (!context || !keepsWrittenHTML() || !isEdit(context)) return
+    const left = leaving.get(id)
+    if (left && context.graph.getNode(left.artboardId))
+      changesOf(left.artboardId).gone.add(left.element)
+  }
+
+  function onMoved(id: string, from: string | null): void {
+    if (!context || !keepsWrittenHTML() || !isEdit(context)) return
+    const { graph } = context
+    const node = graph.getNode(id)
+    const parent = node?.parentId ? graph.getNode(node.parentId) : undefined
+    if (!node || !parent || node.written) return
+    const oldParent = from ? graph.getNode(from) : undefined
+    const previous = oldParent && writtenArtboard(oldParent)
+    const artboardId = writtenArtboard(parent)?.id
+    if (artboardId !== undefined && previous?.id === artboardId) {
+      changesOf(artboardId).moved.add(id)
+      return
+    }
+    if (previous && node.writtenElement !== null)
+      changesOf(previous.id).gone.add(node.writtenElement)
+    if (artboardId === undefined || copied.has(artboardId)) return
+    const { arrived } = changesOf(artboardId)
+    arrived.add(id)
+    for (const entry of graph.flattenTree(id)) arrived.add(entry.node.id)
+  }
+
+  /** Writes what came, went and moved into the code of its artboards. */
+  function writeRestructured(): void {
+    if (!context || restructured.size === 0) return
+    const { graph } = context
+    const pending = [...restructured]
+    restructured.clear()
+    leaving.clear()
+    for (const [id, changes] of pending) {
+      const artboard = graph.getNode(id)
+      if (!artboard?.written) continue
+      let given: ReadonlyMap<string, number | null> = new Map()
+      const written = editWritten(artboard.written, (source) => {
+        given = writeStructure(graph, source, artboard, changes)
+      })
+      for (const [layerId, element] of given) {
+        if (!elements.has(layerId))
+          elements.set(layerId, graph.getNode(layerId)?.writtenElement ?? null)
+        graph.updateNode(layerId, { writtenElement: element })
+      }
+      setCode(artboard, written)
+    }
+  }
+
+  function forgetEdit(): void {
+    before.clear()
+    elements.clear()
+    leaving.clear()
+  }
+
+  function observe(): void {
+    stopObserving?.()
+    stopObserving =
+      context?.graph.observeNodeChanges({
+        before: onWillChange,
+        created: onCreated,
+        loaded: () => undefined
+      }) ?? null
   }
 
   function onRecord(entry: UndoEntry): UndoEntry {
+    writeRestructured()
     if (before.size === 0 || !context) return entry
     const { graph } = context
     const codes = [...before].map(([id, code]) => ({
@@ -77,31 +188,47 @@ export function createWrittenCodeJournal() {
       code,
       edited: graph.getNode(id)?.written ?? null
     }))
-    before.clear()
-    const restore = (id: string, written: WrittenHTML | null) =>
-      context?.graph.updateNode(id, { written })
+    const layers = [...elements].map(([id, element]) => ({
+      id,
+      element,
+      edited: graph.getNode(id)?.writtenElement ?? null
+    }))
+    forgetEdit()
+    const restore = (side: 'code' | 'edited') => {
+      for (const layer of layers)
+        context?.graph.updateNode(layer.id, {
+          writtenElement: side === 'code' ? layer.element : layer.edited
+        })
+      for (const code of codes) context?.graph.updateNode(code.id, { written: code[side] })
+    }
     return {
       ...entry,
       forward: () => {
         entry.forward()
-        for (const { id, edited } of codes) restore(id, edited)
+        restore('edited')
       },
       inverse: () => {
         entry.inverse()
-        for (const { id, code } of codes) restore(id, code)
+        restore('code')
       }
     }
   }
 
   function bind(ctx: EditorContext): void {
     context = ctx
+    observe()
     ctx.onEditorEvent('node:previewUpdated', onPreviewed)
     ctx.onEditorEvent('node:updated', onUpdated)
+    ctx.onEditorEvent('node:deleted', onDeleted)
+    ctx.onEditorEvent('node:reparented', onMoved)
+    ctx.onEditorEvent('node:reordered', (id, _parentId, _index, from) => onMoved(id, from))
     // What changed outside a recorded edit belongs to no entry.
-    ctx.onEditorEvent('history:changed', () => before.clear())
+    ctx.onEditorEvent('history:changed', forgetEdit)
     ctx.onEditorEvent('graph:replaced', () => {
-      before.clear()
+      forgetEdit()
+      restructured.clear()
       previewed.clear()
+      observe()
     })
   }
 

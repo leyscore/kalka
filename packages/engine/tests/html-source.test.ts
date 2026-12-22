@@ -48,7 +48,7 @@ describe('HTMLSource', () => {
     const source = read(PAGE)
     expect(source.edit({ op: 'remove', id: 999 })).toBe('not-found')
     expect(
-      source.edit({ op: 'insert', id: idOf(source, 'b'), position: 0, html: '</b></div>' })
+      source.edit({ op: 'insert', id: idOf(source, 'b'), before: null, html: '</b></div>' })
     ).toBe('misread')
     expect(source.text).toBe(PAGE)
   })

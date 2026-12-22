@@ -9,6 +9,7 @@ mod content;
 pub mod css;
 mod edit;
 mod lexer;
+mod moved;
 mod read;
 mod request;
 mod shown;
@@ -86,9 +87,18 @@ impl Source {
         true
     }
 
-    /// The id of each node, in document order.
-    pub fn ids(&self) -> impl Iterator<Item = u32> + '_ {
-        self.nodes.iter().map(|node| node.id)
+    /// The id of each node in document order, the id of its parent (its own for the document)
+    /// and what it is: 0 for text and the rest, 1 for an element, 2 for the `<body>`.
+    pub fn outline(&self) -> impl Iterator<Item = [u32; 3]> + '_ {
+        self.nodes.iter().map(|node| {
+            let kind = match &node.kind {
+                NodeKind::Element { name, .. } if name == "body" => 2,
+                NodeKind::Element { .. } => 1,
+                _ => 0,
+            };
+            let parent = node.parent.map_or(node.id, |parent| self.nodes[parent].id);
+            [node.id, parent, kind]
+        })
     }
 
     pub fn text(&self) -> &str {

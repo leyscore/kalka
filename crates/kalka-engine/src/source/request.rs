@@ -37,6 +37,14 @@ fn index(request: &JsonValue, key: &str) -> Result<u32, String> {
         .ok_or_else(|| format!("An edit of a page has no number for `{key}`"))
 }
 
+/// The element to write before, or none to write after the last one.
+fn next(request: &JsonValue) -> Result<Option<u32>, String> {
+    match request.get("before") {
+        Some(JsonValue::Null) => Ok(None),
+        _ => index(request, "before").map(Some),
+    }
+}
+
 /// The styles to give letters, `[{ name, value, own }]`.
 fn styles(request: &JsonValue) -> Result<Vec<LetterStyle<'_>>, String> {
     let Some(JsonValue::Array(styles)) = request.get("styles") else {
@@ -73,11 +81,9 @@ impl Source {
                 &styles(request)?,
             ),
             "content" => self.set_content(id, text(request, "html")?),
-            "insert" => self.insert(
-                id,
-                index(request, "position")? as usize,
-                text(request, "html")?,
-            ),
+            "insert" => self.insert_before(id, next(request)?, text(request, "html")?),
+            "move" => self.relocate(id, index(request, "parent")?, next(request)?),
+            "copy" => self.copy(id, index(request, "parent")?, next(request)?),
             "remove" => self.remove(id),
             other => return Err(format!("A page has no edit `{other}`")),
         })

@@ -372,7 +372,7 @@ fn edits_come_as_json() {
     assert_eq!(edit(style), Ok(Ok(())));
     let class = format!(r#"{{"op":"attribute","id":{id},"name":"class","value":null}}"#);
     assert_eq!(edit(class), Ok(Ok(())));
-    let insert = format!(r#"{{"op":"insert","id":{id},"position":9,"html":"<b>2</b>"}}"#);
+    let insert = format!(r#"{{"op":"insert","id":{id},"before":null,"html":"<b>2</b>"}}"#);
     assert_eq!(edit(insert), Ok(Ok(())));
     assert_eq!(
         edit(r#"{"op":"remove","id":999}"#.into()),
@@ -448,7 +448,7 @@ fn an_element_emptied_can_be_typed_in_again() {
     source.retype(first, "One", "").unwrap();
     assert_eq!(source.text(), "<p></p><p>Two</p>");
     // Read again, each element is still told apart by the id it had.
-    let ids: Vec<u32> = source.ids().collect();
+    let ids: Vec<u32> = source.outline().map(|[id, ..]| id).collect();
     let mut again = Source::new(source.text());
     assert!(again.restore_ids(&ids));
     again.retype(first, "", "1 < 2").unwrap();
@@ -516,4 +516,39 @@ fn styled_letters_get_a_span_and_the_markup_around_them_stays() {
         .dress(p, "One two", 4..7, &weight("400", true))
         .unwrap();
     assert_eq!(plain.text(), "<p>One two</p>");
+}
+
+#[test]
+fn an_element_moves_and_is_copied_as_it_is_written() {
+    let page =
+        "<main>\n  <!-- a -->\n  <p class=x>One &copy;</p>\n  <ul>\n    <li>Two\n  </ul>\n</main>";
+    let mut source = Source::new(page);
+    let (p, li, ul) = (
+        id_of(&source, "p", 0),
+        id_of(&source, "li", 0),
+        id_of(&source, "ul", 0),
+    );
+    source.copy(p, id_of(&source, "main", 0), Some(li)).unwrap();
+    assert_eq!(
+        source.text().matches("<p class=x>One &copy;</p>").count(),
+        2
+    );
+    assert!(source.text().find("<ul>") > source.text().rfind("<p class"));
+    assert_ne!(id_of(&source, "p", 1), p);
+
+    source.relocate(p, ul, Some(li)).unwrap();
+    assert_eq!(
+        source.text(),
+        "<main>\n  <!-- a -->\n  <p class=x>One &copy;</p>\n  <ul>\n    <p class=x>One &copy;</p>\n    <li>Two\n  </ul>\n</main>"
+    );
+    assert_eq!(id_of(&source, "p", 1), p);
+    assert_eq!(id_of(&source, "li", 0), li);
+    let main = id_of(&source, "main", 0);
+    source.relocate(p, main, None).unwrap();
+    assert!(source
+        .text()
+        .ends_with("</ul>\n  <p class=x>One &copy;</p>\n</main>"));
+    assert_eq!(id_of(&source, "p", 1), p);
+    // Into itself is nowhere.
+    assert_eq!(source.relocate(ul, li, None), Err(Refusal::NotFound));
 }
