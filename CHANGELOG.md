@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
 - A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
 - A frame set left to right inside a right-to-left one is laid out left to right.
 - Importing HTML without a browser, as the CLI and the MCP server do, reads a `gap` written for rows and columns at once.

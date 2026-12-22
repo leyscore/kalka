@@ -8,6 +8,7 @@ import {
   sharedStyleTypeForKind,
   sharedStyleValues,
   sharedStyleValuesFromLayer,
+  stylesPageId,
   supportsSharedStyle,
   type NodeType,
   type SceneNode,
@@ -51,14 +52,12 @@ const EDIT_LABELS: Record<SharedStyleType, string> = {
  * the layer list, that layers point at by its style id. Every action is one undo step.
  */
 export function createSharedStyleActions(ctx: EditorContext, nodes: NodeActions) {
-  /** Styles go on the document's internal page, as `.fig` files keep them, or the current page. */
-  function styleHostId(): string {
-    return ctx.graph.getPages(true).find((page) => page.internalOnly)?.id ?? ctx.state.currentPageId
-  }
-
   /** A new style definition, which redo makes again with the same ids so layers stay attached. */
   function addStyleNode(type: NodeType, props: Partial<SceneNode>): SceneNode {
-    const node = ctx.graph.createNode(type, styleHostId(), { ...props, internalOnly: true })
+    const node = ctx.graph.createNode(type, stylesPageId(ctx.graph), {
+      ...props,
+      internalOnly: true
+    })
     ctx.graph.setNodeFieldsRaw(node.id, { source: { ...node.source, id: crypto.randomUUID() } })
     const snapshot = structuredClone(node)
     const parentId = node.parentId
