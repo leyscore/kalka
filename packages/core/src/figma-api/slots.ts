@@ -74,7 +74,8 @@ export function prepareSlotMove(
   const reason = 'New parent is an instance or is inside of an instance'
   claimChildren(scene, move.into, `in ${move.by}: Cannot move node. ${reason}`)
   const left = scene.getNode(move.child)?.parentId
-  if (left) claimChildren(scene, left, null)
+  if (left)
+    claimChildren(scene, left, `in ${move.by}: Cannot move node. Node is inside of an instance`)
 }
 
 /**

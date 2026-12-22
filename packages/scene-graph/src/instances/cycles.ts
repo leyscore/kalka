@@ -10,7 +10,9 @@ function componentsAround(graph: SceneGraph, parentId: string): Set<string> {
     const component = isInstance
       ? instanceMainComponent(graph, layer)
       : componentDefinition(graph, layer.id)
-    if (component) components.add(component.id)
+    // A deleted component is still what its instances show, and comes back with them.
+    const id = component?.id ?? (isInstance ? layer.componentId : null)
+    if (id) components.add(id)
     return false
   })
   return components

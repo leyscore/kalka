@@ -6,7 +6,7 @@ import { findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 import { text, toolNumber } from '#core/tools/input'
 import { setLayerProperties } from '#core/tools/layer-tool'
-import { notFound, type ToolFailure } from '#core/tools/layers'
+import { notFound, writeLayer, type ToolFailure } from '#core/tools/layers'
 import {
   CROSS_AXIS_ALIGNMENTS,
   DIRECTIONS,
@@ -74,7 +74,7 @@ function applyStyles(
   const node = graph.getNode(id)
   const changes = node ? declarationChanges(graph, node, styles) : {}
   if (Object.keys(changes).length === 0) return false
-  graph.updateNode(id, changes)
+  writeLayer(graph, id, changes)
   return true
 }
 

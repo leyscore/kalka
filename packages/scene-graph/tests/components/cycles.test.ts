@@ -72,6 +72,14 @@ describe('instance cycles', () => {
     expect(instance?.componentId).toBe(icon.id)
   })
 
+  test('an instance cannot go into another one of its component once that is deleted', () => {
+    const { graph, page, card } = setup()
+    const outer = graph.createInstance(card.id, page)
+    const other = graph.createInstance(card.id, page)
+    graph.deleteNode(card.id)
+    expect(createsComponentCycle(graph, other?.id ?? '', outer?.childIds[0] ?? '')).toBe(true)
+  })
+
   test('climbing out of a variant passes its set, which holds only variants', () => {
     const { graph, page } = setup()
     const set = graph.createNode('COMPONENT_SET', page, { name: 'States' })
