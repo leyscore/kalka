@@ -1,3 +1,5 @@
+import { mean, pick } from 'es-toolkit'
+
 import { encodePathCommandsBlob } from '@kalka/fig/node-change'
 import type { SceneNode } from '@kalka/scene-graph'
 
@@ -5,63 +7,44 @@ import { weightToStyle } from '#core/text/fonts'
 import { getGlyphOutlineMetricsSync } from '#core/text/opentype'
 import { calibratePathTextLayout, layoutPathTextFromAdvances } from '#core/text/path'
 
+type Lettering = Pick<SceneNode, 'derivedTextGlyphs' | 'strokeGeometry'>
+
 /**
- * Re-flow imported path text when its characters change: rebuild glyph
- * outlines from the local font and pen-walk them along the preserved path,
- * keeping the calibrated anchor and mean normal offset. Returns {} whenever
- * the node is not reflowable path text or the font is unavailable — the
- * scene graph then falls back to clearing the baked glyphs (today's
- * plain-text editing behavior).
+ * The outlines of a text on a path once its characters change: those of its font, set along the
+ * same curve from where the text started and as far off it. Nothing when the layer is not such a
+ * text or its font is not loaded; the graph then drops the old outlines.
  */
 export function pathTextEditChanges(
-  node: SceneNode | undefined,
+  layer: SceneNode | undefined,
   changes: Partial<SceneNode>
-): Partial<Pick<SceneNode, 'derivedTextGlyphs' | 'strokeGeometry'>> {
-  if (node?.type !== 'TEXT') return {}
-  if (typeof changes.text !== 'string') return {}
-  if (changes.text.trim().length === 0) {
-    return node.textPathBox ? { derivedTextGlyphs: null, strokeGeometry: [] } : {}
+): Partial<Lettering> {
+  const { text } = changes
+  if (layer?.type !== 'TEXT' || !layer.textPathBox || typeof text !== 'string') return {}
+  // The stroke's shapes are those of the old text: the renderer makes them again from the glyphs.
+  const lettered = (derivedTextGlyphs: Lettering['derivedTextGlyphs']) => ({
+    derivedTextGlyphs,
+    strokeGeometry: []
+  })
+  if (text.trim() === '') return lettered(null)
+
+  const { textPathData: curve, textPathBox: box, derivedTextGlyphs: old } = layer
+  if (!curve || !old?.length) return {}
+  // Changed together with the text, the typography is the new one.
+  const { fontFamily, fontWeight, italic, fontSize, letterSpacing } = {
+    ...layer,
+    ...pick(changes, ['fontFamily', 'fontWeight', 'italic', 'fontSize', 'letterSpacing'])
   }
-  if (!node.textPathBox || !node.derivedTextGlyphs?.length) return {}
-  const data = node.textPathData
-  if (!data) return {}
+  const style = weightToStyle(fontWeight, italic)
+  const outlines = getGlyphOutlineMetricsSync(fontFamily, style, text, fontSize)
+  const place = outlines && calibratePathTextLayout(old, curve, box)
+  if (!place) return {}
 
-  // Prefer pending typography from the same update batch over the pre-update
-  // node so { text, fontSize/fontFamily/... } stays consistent for reflow.
-  const fontFamily = changes.fontFamily ?? node.fontFamily
-  const fontWeight = changes.fontWeight ?? node.fontWeight
-  const italic = changes.italic ?? node.italic
-  const fontSize = changes.fontSize ?? node.fontSize
-  const letterSpacing = changes.letterSpacing ?? node.letterSpacing
-
-  const metrics = getGlyphOutlineMetricsSync(
-    fontFamily,
-    weightToStyle(fontWeight, italic),
-    changes.text,
-    fontSize
-  )
-  if (!metrics) return {}
-
-  const layout = calibratePathTextLayout(node.derivedTextGlyphs, data, node.textPathBox)
-  if (!layout) return {}
-  const offset = layout.offsets.reduce((sum, o) => sum + o, 0) / layout.offsets.length
-
-  const glyphs = layoutPathTextFromAdvances(
-    data,
-    node.textPathBox,
-    layout.anchor,
-    offset,
-    metrics.map((m) => ({
-      commandsBlob: encodePathCommandsBlob(m.commands, fontSize),
-      fontSize,
-      // Pen walk expects em advances (it multiplies by fontSize); metrics and
-      // letterSpacing are px. Folding letterSpacing in here (rather than
-      // threading it through layoutPathTextFromAdvances) keeps that function's
-      // em-advance contract unchanged for its one caller.
-      advance: (m.advance + letterSpacing) / fontSize
-    }))
-  )
-  // Baked silhouettes belong to the OLD string — clear them so the renderer
-  // rebuilds per-glyph silhouettes for the new lettering.
-  return glyphs ? { derivedTextGlyphs: glyphs, strokeGeometry: [] } : {}
+  const glyphs = outlines.map(({ commands, advance }) => ({
+    commandsBlob: encodePathCommandsBlob(commands, fontSize),
+    fontSize,
+    // In ems, letter spacing included.
+    advance: (advance + letterSpacing) / fontSize
+  }))
+  const set = layoutPathTextFromAdvances(curve, box, place.anchor, mean(place.offsets), glyphs)
+  return set ? lettered(set) : {}
 }
