@@ -7,6 +7,7 @@ import {
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
+import { isGenericFontFamily } from '@kalka/scene-graph/css'
 
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
 
@@ -26,6 +27,8 @@ function addFaces(faces: Faces, node: FaceFields, interVersion: InterVersion): v
   for (const run of [own, ...node.styleRuns.map(({ style }) => style)]) {
     const weight = run.fontWeight ?? (node.fontWeight || 400)
     const family = run.fontFamily ?? (node.fontFamily || DEFAULT_FONT_FAMILY)
+    // The browser draws a keyword family such as system-ui itself; there is no face to load.
+    if (isGenericFontFamily(family)) continue
     const face = {
       family: fontFamilyKey(family, interVersion),
       style: weightToStyle(weight, run.italic ?? node.italic)
