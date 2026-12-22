@@ -23,7 +23,7 @@ const isColor = (value: unknown): value is Color =>
   value !== null &&
   CHANNELS.every((channel) => typeof Reflect.get(value, channel) === 'number')
 
-/** Whether a page stores a background of its own, as one opened from a file does. */
+/** False for a page that only shows the usual background, because nothing has set one. */
 export function hasStoredBackground(page: SceneNode): boolean {
   const { backgroundPaints, backgroundColor } = storedOn(page)
   return backgroundPaints !== undefined || backgroundColor !== undefined
@@ -63,7 +63,7 @@ export function setPageBackgrounds(
   scene.updateNode(page.id, { source })
 }
 
-/** Gives a new page Figma's background for the interface theme it is made in. */
+/** Sets the background that new pages have in `theme`. */
 export function setDefaultPageBackground(
   scene: SceneGraph,
   page: SceneNode,

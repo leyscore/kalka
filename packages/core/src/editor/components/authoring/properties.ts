@@ -56,7 +56,10 @@ export class EditedProperties {
     return true
   }
 
-  /** Changes the one default, shown by every linked layer and every instance without a value. */
+  /**
+   * Changes what the property is worth until an instance says otherwise, and the layers that show
+   * it.
+   */
   setDefault(id: string, defaultValue: string): boolean {
     const { graph, undo } = this.#ctx
     const property = this.#find(id)
@@ -99,8 +102,8 @@ export class EditedProperties {
   }
 
   /**
-   * Moves a property to `index` among the others; slots keep their place. `.fig` keeps the order,
-   * and a set's variant names follow its variant properties' order.
+   * Gives a property the place `index` in the list, counted without slots, which do not move. In a
+   * set, this also reorders the values in every variant's name.
    */
   move(id: string, index: number): boolean {
     const { componentPropertyDefinitions: definitions, type, id: ownerId } = this.#owner

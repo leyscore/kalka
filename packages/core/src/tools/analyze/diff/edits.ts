@@ -38,8 +38,8 @@ interface LayerAddition extends Located {
 
 export interface TreeComparison {
   /**
-   * How layers find their counterparts: by ID between two states of one document, or by name
-   * path between copies and files, whose IDs differ.
+   * What makes two layers the same one. Within a document that is the id; copies and other files
+   * have new ids, so there it is the path of names.
    */
   match: 'id' | 'path'
   /** Levels below the roots to compare; every level when left out. */
@@ -48,7 +48,7 @@ export interface TreeComparison {
   ignoreRootName?: boolean
 }
 
-/** Paths are for reading; IDs locate layers, so a name's line breaks can become spaces. */
+/** A path is shown on one line, even when a name has several. */
 function pathTo(parentPath: string, { name }: SceneNode): string {
   return `${parentPath}/${name.replace(/[\r\n]+/g, ' ')}`
 }

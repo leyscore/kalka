@@ -72,11 +72,11 @@ const fills: Writable<readonly Fill[]> = {
 const strokes: Writable<readonly Stroke[]> = {
   get: ({ node }) =>
     Object.freeze(paintsWithBindings(copyStrokes(node.strokes), node.boundVariables, 'strokes')),
-  // Figma paints carry no geometry; a stroke takes the layer's weight and alignment, which outlast
-  // its strokes.
+  // Scripts write paints alone. Width and alignment come from the layer, which remembers them even
+  // while it has no stroke.
   set(layer, paints: ReadonlyArray<Omit<Stroke, 'align' | 'weight'> & Partial<Stroke>>) {
     const { weight, align } = newStrokeGeometry(layer.node)
-    // The script keeps its paint objects; the layer gets its own copies of every nested value.
+    // Copied, or a script that later changes its objects would change the layer.
     const own = copyStrokes(
       givenPaints(paints as readonly Stroke[]).map((paint) => {
         const given: Partial<Stroke> = paint

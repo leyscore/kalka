@@ -144,7 +144,7 @@ export class FigmaNodeProxy extends NodeMembers {
     return component ? host.wrapNode(component.id) : null
   }
 
-  /** The async form Figma requires in dynamic-page mode; same result as mainComponent. */
+  /** `mainComponent` as a promise, since some scripts can only read it that way. */
   async getMainComponentAsync(): Promise<FigmaNodeProxy | null> {
     return this.mainComponent
   }
@@ -158,21 +158,19 @@ export class FigmaNodeProxy extends NodeMembers {
     )
     const instance = scene.createInstance(component.id, host.currentPageId)
     if (!instance) throw new Error('Failed to create instance')
-    // `wrapNode` cannot know the node's type; this one just built an instance.
     return host.wrapNode(instance.id) as FigmaInstanceNode
   }
 
-  /** Turns this instance into a frame that keeps its current content, like Figma's. */
+  /** Cuts the link with the component; the layers stay, in a frame. */
   detachInstance(): FigmaFrameNode {
     const { [LAYER]: layer } = this
     requireType(this[LAYER], 'INSTANCE', 'detachInstance() can only be called on instances')
     layer.requireEditable()
     layer.scene.detachInstance(layer.id)
-    // The node is a frame once detached, which `wrapNode` has no way to tell.
     return layer.host.wrapNode(layer.id) as FigmaFrameNode
   }
 
-  /** Points this instance at another component, as Figma's swapComponent does. */
+  /** Makes this an instance of another component. */
   swapComponent(component: FigmaNodeProxy): void {
     const { [LAYER]: layer } = this
     requireType(this[LAYER], 'INSTANCE', 'swapComponent() can only be called on instances')

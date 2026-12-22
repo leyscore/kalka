@@ -24,7 +24,7 @@ export function createNudgeActions(ctx: EditorContext) {
     origins.clear()
     const after = positionsOf(ctx.graph, before.keys())
     const parentIds = [...after.keys()].flatMap((id) => ctx.graph.getNode(id)?.parentId ?? [])
-    // Groups and booleans fit their nudged children, in the same undo step.
+    // A group is as large as its layers, so it follows them, and undo takes both back.
     ctx.undo.runBatch('Nudge', () => {
       recordStates(ctx, 'Nudge', before, after)
       fitEnclosingGroupsWithUndo(ctx, parentIds)

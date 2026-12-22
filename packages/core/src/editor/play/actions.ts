@@ -39,7 +39,7 @@ export function createPlayActions(ctx: EditorContext) {
     show({ revision: 0, present: first ? { startId: first } : null })
   }
 
-  /** Go back to editing; the canvas draws every layer again. */
+  /** Leaves the preview, and the islands with it. */
   const stopPlay = () => {
     if (ctx.state.play) show(null)
   }
@@ -77,7 +77,7 @@ export function createPlayActions(ctx: EditorContext) {
     restart(play, { persona, present: startId ? { startId } : null })
   }
 
-  // Another document's layers start from their designed state, not from the old islands'.
+  // What people did in the previous document's controls does not concern this one.
   ctx.onEditorEvent('graph:replaced', resetPlay)
 
   return { startPlay, stopPlay, togglePlay, resetPlay, presentFrom, setPlayPersona }

@@ -49,7 +49,7 @@ export class LinkableField {
     const label = 'Link component property'
     this.#ctx.undo.runBatch(label, () => {
       this.#writeLinks(label, links)
-      // A linked layer shows the property's default, as every instance without a value does.
+      // From here on the layer has the property's value, not its own.
       showValue(this.#ctx, this.#layer, this.#name, property.defaultValue)
     })
     return true
@@ -104,7 +104,7 @@ export const getComponentPropertyBindings = (
       .map(({ field }) => ({ nodeId, name, field }))
   )
 
-/** Shows a nested instance's properties on instances of its component, as Figma does. */
+/** Chooses whether instances of the component also offer the settings of one nested in it. */
 export function setInstanceExposed(ctx: EditorContext, nodeId: string, exposed: boolean): boolean {
   const node = ctx.graph.getNode(nodeId)
   if (node?.type !== 'INSTANCE') return false

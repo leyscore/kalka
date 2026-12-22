@@ -13,8 +13,8 @@ export const LABEL_OFFSET_Y = 8
 /** A section's title, a tag over its corner. */
 export const SECTION_TITLE = {
   /**
-   * The bundled Inter SemiBold under a name of its own, on the canvas and in the page, so renaming
-   * a title shows the same glyphs and document fonts named Inter cannot replace them.
+   * A family only Kalka uses, holding the bundled Inter SemiBold. Titles look alike on the canvas
+   * and in their rename field, even in a document with an Inter of its own.
    */
   font: { family: 'Kalka Section Title', url: '/Inter-SemiBold.ttf', size: 11 },
   gap: 6,

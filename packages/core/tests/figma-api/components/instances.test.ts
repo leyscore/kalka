@@ -91,8 +91,8 @@ describe('component properties', () => {
     expect(component.componentPropertyDefinitions[shown]).toBeUndefined()
   })
 
-  // Live Figma 126: only an instance in a component's own layers, whose component has
-  // properties, can be exposed; its copies report it but cannot change it.
+  // Tried in Figma 126. The instance must be in the component itself and have properties to show.
+  // The copies of it in other instances only repeat the answer.
   test('are exposed by an instance inside another component', () => {
     const { figma, component } = badge()
     const card = figma.draw('COMPONENT')

@@ -62,7 +62,7 @@ export function createIconifyAPIClient(
       return { icons: icons.slice(0, limit ?? DEFAULT_SEARCH_LIMIT), total, collections }
     },
 
-    /** Every icon set the API serves, retired ones left out. */
+    /** Lists the icon sets, without those that Iconify has retired. */
     async collections(): Promise<IconCollection[]> {
       const sets = await askFor(CollectionsJSON, '/collections', {}, 'set list')
       return Object.entries(sets).flatMap(([prefix, { hidden, palette, ...set }]) => {
@@ -73,7 +73,7 @@ export function createIconifyAPIClient(
       })
     },
 
-    /** Every icon in the set `prefix`, as `prefix:name`, in the set's own order. */
+    /** Lists the icons of a set by full name, sorted as the set is. */
     async collectionIcons(prefix: string): Promise<string[]> {
       const set = await askFor(
         CollectionListJSON,

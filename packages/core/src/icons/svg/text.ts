@@ -5,7 +5,7 @@ import type { SVGTextPiece, SVGTextRun } from '#core/icons/types'
 import { isElement, tagOf } from './dom'
 import { numberIn, numberOf, opacityIn, paintIn, styleOf, type SVGStyle } from './style'
 
-/** Figma draws SVG text without a size at 12px. */
+/** In pixels, for text that sets no size. Browsers would take 16. */
 const DEFAULT_FONT_SIZE = 12
 /** Names that stand for whichever font a system has, such as `serif` or `ui-monospace`. */
 const GENERIC_FAMILY = /^(?:(?:ui-)?(?:sans-)?serif|(?:ui-)?monospace|cursive|fantasy|system-ui)$/i
