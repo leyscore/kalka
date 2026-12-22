@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+
 import { compact } from 'es-toolkit'
 
 import { createEditor, type Editor } from '@kalka/core/editor'

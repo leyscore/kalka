@@ -19,6 +19,12 @@ const BLANK_PAGE_CSS =
   'body{margin:0}html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}'
 
 /**
+ * Text that names no font is in Inter, as on the canvas, when HTML is written into a design. A
+ * page brought in at its own width keeps the browser's font, as it has where it comes from.
+ */
+const FRAGMENT_CSS = 'html{font-family:Inter,system-ui,sans-serif}'
+
+/**
  * A window that is hidden or covered draws no frame, so waiting for one could take forever while
  * an agent works behind another app. Reading a measure lays the page out anyway.
  */
@@ -120,6 +126,8 @@ export interface Scene {
   html: string
   cssText: string
   width: number | undefined
+  /** HTML for a design, rather than a page brought in whole. */
+  fragment?: boolean
   container: CSSComputeOptions['container']
 }
 
@@ -147,7 +155,8 @@ export const inShadowRoot: Stage = async (page, { html, cssText, width, containe
 }
 
 /** In a frame: a page of its own, with its own viewport, body and fonts. */
-export const inFrame: Stage = async (page, { html, cssText, width, container }, read) => {
+export const inFrame: Stage = async (page, scene, read) => {
+  const { html, cssText, width, container, fragment } = scene
   const frame = page.createElement('iframe')
   hideFromView(frame, width)
   page.body.append(frame)
@@ -156,7 +165,7 @@ export const inFrame: Stage = async (page, { html, cssText, width, container }, 
     if (!inside) throw new TypeError('Browser CSS runtime could not create iframe document')
     inside.open()
     inside.write(
-      `<!doctype html><html><head><style>${BLANK_PAGE_CSS}</style></head><body></body></html>`
+      `<!doctype html><html><head><style>${BLANK_PAGE_CSS}${fragment ? FRAGMENT_CSS : ''}</style></head><body></body></html>`
     )
     inside.close()
 
