@@ -1,5 +1,6 @@
 import type { MeasuredGeometry } from '@kalka/dom-css/export'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { keepsWrittenHTML, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import { borderInset, laysOutChildren } from '@kalka/scene-graph/css-model'
 
 /**
  * Below this, a measured value is the value the layer already has. A browser places boxes on
@@ -95,6 +96,28 @@ export async function drawLayerWithEngines(graph: SceneGraph, nodeId: string): P
 }
 
 /**
+ * A measured place as the layer has to say it. A freely placed layer writes its place back as an
+ * inset from inside the border the model gives its parent. Where the browser draws another one,
+ * thinner on this screen or set by CSS the model doesn't read, that has to be the inset it was
+ * measured at: the layer would move by the difference at every layout.
+ */
+function writtenBack(
+  graph: SceneGraph,
+  node: SceneNode,
+  geometry: MeasuredGeometry
+): MeasuredGeometry {
+  const { border, x, y } = geometry
+  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  if (!parent || (laysOutChildren(parent) && node.layoutPositioning !== 'ABSOLUTE')) return geometry
+  if (keepsWrittenHTML() && node.writtenElement !== null) return geometry
+  return {
+    ...geometry,
+    ...(x !== undefined && { x: x - (border?.left ?? 0) + borderInset(parent, 'left') }),
+    ...(y !== undefined && { y: y - (border?.top ?? 0) + borderInset(parent, 'top') })
+  }
+}
+
+/**
  * Writes the boxes a browser laid out back into the layers' `x`, `y`, `width` and `height`, as
  * layout's own result: they become a cache of what the browser computed, not an edit.
  */
@@ -104,9 +127,10 @@ export function applyMeasuredLayout(
 ): void {
   if (measured.size === 0) return
   graph.withLayoutMutations(() => {
-    for (const [id, geometry] of measured) {
+    for (const [id, box] of measured) {
       const node = graph.getNode(id)
       if (!node) continue
+      const geometry = writtenBack(graph, node, box)
       const changes: Partial<Pick<SceneNode, 'x' | 'y' | 'width' | 'height'>> = {}
       for (const key of ['x', 'y', 'width', 'height'] as const) {
         const value = geometry[key]
