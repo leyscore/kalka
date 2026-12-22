@@ -17,7 +17,13 @@ module.exports = {
   ...base,
   appId: 'design.kalka.experimental',
   productName: 'Kalka Experimental',
-  extraMetadata: { productName: 'Kalka Experimental', kalkaEdition: 'experimental' },
+  // Windows names the folder it installs into after the package, so sharing Kalka's name would
+  // install over Kalka.
+  extraMetadata: {
+    name: 'kalka-experimental',
+    productName: 'Kalka Experimental',
+    kalkaEdition: 'experimental'
+  },
   directories: { ...base.directories, output: 'release-experimental' },
   protocols: [],
   fileAssociations: [],
