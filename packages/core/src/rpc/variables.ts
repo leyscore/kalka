@@ -7,7 +7,11 @@ import {
 } from '@kalka/scene-graph'
 import { colorToHex } from '@kalka/scene-graph/color'
 
-import { exportTokenStylesheet, type TokenExport } from '#core/tools/codegen/tokens'
+import {
+  exportTokenFiles,
+  exportTokenStylesheet,
+  type TokenExport
+} from '#core/tools/codegen/tokens'
 
 import type { RPCCommand } from './command'
 
@@ -70,73 +74,67 @@ export const variablesCommand: RPCCommand<VariablesArgs, VariablesResult> = {
   }
 }
 
-export interface TokensArgs {
-  format?: string
-  collection?: string
-  type?: string
-}
-
 export type TokensResult = TokenExport
 
-const VARIABLE_TYPES: readonly VariableType[] = ['COLOR', 'FLOAT', 'STRING', 'BOOLEAN']
-
-function variableType(value: string | undefined): VariableType | undefined {
-  if (!value) return undefined
-  const type = VARIABLE_TYPES.find((candidate) => candidate === value.toUpperCase())
-  if (!type) throw new Error(`Unknown variable type: ${value}. Use ${VARIABLE_TYPES.join(', ')}.`)
-  return type
+export interface TokensArgs extends VariablesArgs {
+  /** `css` when left out. */
+  format?: string
 }
 
-/** W3C design token files instead of a stylesheet, for `--format dtcg`. */
-async function designTokenFiles(graph: SceneGraph): Promise<TokensResult> {
-  const { designTokenIssueMessage, exportDesignTokens } =
-    await import('#core/io/formats/design-tokens')
-  const { files, issues } = exportDesignTokens(graph)
-  return {
-    css: '',
-    tokenCount: graph.variables.size,
-    issues: issues.map(designTokenIssueMessage),
-    files
-  }
+const KINDS = ['COLOR', 'FLOAT', 'STRING', 'BOOLEAN'] as const satisfies readonly VariableType[]
+const STYLESHEETS = ['css', 'tailwind'] as const
+
+/** The entry of `known` a person wrote as `given`, or an error that lists `choices`. */
+function choose<Known extends string>(
+  given: string,
+  known: readonly Known[],
+  what: string,
+  choices: string
+): Known {
+  const found = known.find((candidate) => candidate === given)
+  if (found) return found
+  throw new Error(`Unknown ${what}: ${choices}`)
 }
 
 export const tokensCommand: RPCCommand<TokensArgs, TokensResult> = {
   name: 'tokens',
-  execute: (graph, args) => {
-    if (args.format === 'dtcg') return designTokenFiles(graph)
-    if (args.format && args.format !== 'css' && args.format !== 'tailwind')
-      throw new Error(`Unknown token format: ${args.format}. Use css, tailwind, or dtcg.`)
+  execute(graph, { collection, format = '', type = '' }) {
+    if (format === 'dtcg') {
+      return exportTokenFiles(graph).then((written) => ({
+        css: '',
+        tokenCount: graph.variables.size,
+        ...written
+      }))
+    }
     return exportTokenStylesheet(graph, {
-      format: args.format === 'tailwind' ? 'tailwind' : 'css',
-      collection: args.collection,
-      type: variableType(args.type)
+      format: choose(
+        format || 'css',
+        STYLESHEETS,
+        'token format',
+        `${format}. Use css, tailwind, or dtcg.`
+      ),
+      collection,
+      type: type
+        ? choose(type.toUpperCase(), KINDS, 'variable type', `${type}. Use ${KINDS.join(', ')}.`)
+        : undefined
     })
   }
 }
 
-export interface CollectionUsageArgs {
-  id: string
+/** How much deleting a collection reaches: its variables, and the layers bound to them. */
+function reachOf(graph: SceneGraph, { id }: Pick<VariableItem, 'id'>) {
+  const collection = graph.variableCollections.get(id)
+  if (!collection) throw new Error(`Collection "${id}" not found`)
+  const { name, variableIds } = collection
+  /** Layers bound to one of the variables, directly or through an alias. */
+  const layers = layersUsingVariables(graph, variableIds).length
+  return { id, name, variables: variableIds.length, layers }
 }
 
-export interface CollectionUsageResult {
-  id: string
-  name: string
-  variables: number
-  /** Layers bound to one of its variables, directly or through an alias. */
-  layers: number
-}
+export type CollectionUsageArgs = Pick<VariableItem, 'id'>
+export type CollectionUsageResult = ReturnType<typeof reachOf>
 
-/** How much a collection's deletion reaches: its variables and the layers bound to them. */
 export const collectionUsageCommand: RPCCommand<CollectionUsageArgs, CollectionUsageResult> = {
   name: 'collection_usage',
-  execute: (graph, args) => {
-    const collection = graph.variableCollections.get(args.id)
-    if (!collection) throw new Error(`Collection "${args.id}" not found`)
-    return {
-      id: collection.id,
-      name: collection.name,
-      variables: collection.variableIds.length,
-      layers: layersUsingVariables(graph, collection.variableIds).length
-    }
-  }
+  execute: reachOf
 }

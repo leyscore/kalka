@@ -2,8 +2,10 @@ import { mapValues, pick } from 'es-toolkit/object'
 
 import type { SceneNode } from '@kalka/scene-graph'
 
+import { nodeSummary, type LayerSummary } from '#core/tools/layers'
+
 import type { RPCCommand, RPCFailure } from './command'
-import { boxOf, identify, type LayerIdentity, type PlacedLayer } from './layers'
+import { boxOf, type PlacedLayer } from './layers'
 
 const TEXT_SHOWN = 200
 
@@ -33,7 +35,7 @@ export interface NodeArgs {
 export interface NodeResult extends PlacedLayer, Pick<SceneNode, (typeof STORED)[number]> {
   /** The start of what a text layer says; null when it says nothing. */
   text: string | null
-  parent: LayerIdentity | null
+  parent: LayerSummary | null
   /** How many layers sit directly inside. */
   children: number
   /** The variable behind each bound property, by name, or by id when it is gone. */
@@ -50,11 +52,11 @@ export const nodeCommand: RPCCommand<NodeArgs, NodeResult | RPCFailure> = {
     if (!layer) return { error: `Node "${id}" not found` }
     const parent = graph.getNode(layer.parentId ?? '')
     return {
-      ...identify(layer),
+      ...nodeSummary(layer),
       ...boxOf(layer),
       ...pick(layer, [...STORED]),
       text: shorten(layer.text) || null,
-      parent: parent ? identify(parent) : null,
+      parent: parent ? nodeSummary(parent) : null,
       children: layer.childIds.length,
       boundVariables: mapValues(
         layer.boundVariables,

@@ -13,9 +13,10 @@ import {
 } from '#core/tools/analyze/overlaps'
 import { tally } from '#core/tools/analyze/tally'
 import { usedStyles, type TypographyStyle } from '#core/tools/analyze/typography'
+import { nodeSummary } from '#core/tools/layers'
 
 import type { RPCCommand } from './command'
-import { documentLayers, identify, sizeOf, type SizedLayer } from './layers'
+import { documentLayers, sizeOf, type SizedLayer } from './layers'
 
 export type { AnalyzeOverlapsArgs, AnalyzeOverlapsResult } from '#core/tools/analyze/overlaps'
 export type { TypographyStyle } from '#core/tools/analyze/typography'
@@ -75,59 +76,48 @@ export const analyzeColorsCommand: RPCCommand<AnalyzeColorsArgs, AnalyzeColorsRe
   }
 }
 
-export type AnalyzeTypographyArgs = Record<string, never>
-
-export interface AnalyzeTypographyResult {
-  /** The most used first. */
-  styles: TypographyStyle[]
-  totalTextNodes: number
+/** Text styles in use, the most frequent first. */
+function typography(graph: SceneGraph) {
+  const texts = graph.nodesOfType('TEXT')
+  const styles = usedStyles(texts, ({ lineHeight }) =>
+    lineHeight === null ? 'auto' : `${lineHeight}px`
+  )
+  return { styles, totalTextNodes: texts.length }
 }
+
+export type AnalyzeTypographyArgs = Record<string, never>
+export type AnalyzeTypographyResult = ReturnType<typeof typography>
 
 export const analyzeTypographyCommand: RPCCommand<AnalyzeTypographyArgs, AnalyzeTypographyResult> =
-  {
-    name: 'analyze_typography',
-    execute(graph) {
-      const texts = graph.nodesOfType('TEXT')
-      const styles = usedStyles(texts, ({ lineHeight }) =>
-        lineHeight === null ? 'auto' : `${lineHeight}px`
-      )
-      return { styles, totalTextNodes: texts.length }
-    }
-  }
+  { name: 'analyze_typography', execute: typography }
 
-export interface SpacingValue {
-  value: number
-  count: number
-}
-
-export interface AnalyzeSpacingResult {
-  /** Distances between children, between their lines too, the most used first. */
-  gaps: SpacingValue[]
-  paddings: SpacingValue[]
-  /** How many layers place their children. */
-  totalNodes: number
-}
+export type SpacingValue = { value: number; count: number }
 
 const usesOf = (distances: number[]): SpacingValue[] =>
   tally(distances.filter((distance) => distance > 0)).map(([value, count]) => ({ value, count }))
 
+/** The distances that layers put between and around their children, the most used first. */
+function spacing(graph: SceneGraph) {
+  const layouts = [...documentLayers(graph)].filter(({ layoutMode }) => layoutMode !== 'NONE')
+  return {
+    gaps: usesOf(layouts.flatMap((layer) => [layer.itemSpacing, layer.counterAxisSpacing])),
+    paddings: usesOf(
+      layouts.flatMap((layer) => [
+        layer.paddingTop,
+        layer.paddingRight,
+        layer.paddingBottom,
+        layer.paddingLeft
+      ])
+    ),
+    totalNodes: layouts.length
+  }
+}
+
+export type AnalyzeSpacingResult = ReturnType<typeof spacing>
+
 export const analyzeSpacingCommand: RPCCommand<void, AnalyzeSpacingResult> = {
   name: 'analyze_spacing',
-  execute(graph) {
-    const layouts = [...documentLayers(graph)].filter(({ layoutMode }) => layoutMode !== 'NONE')
-    return {
-      gaps: usesOf(layouts.flatMap((layer) => [layer.itemSpacing, layer.counterAxisSpacing])),
-      paddings: usesOf(
-        layouts.flatMap((layer) => [
-          layer.paddingTop,
-          layer.paddingRight,
-          layer.paddingBottom,
-          layer.paddingLeft
-        ])
-      ),
-      totalNodes: layouts.length
-    }
-  }
+  execute: spacing
 }
 
 export interface AnalyzeClustersArgs {
@@ -157,7 +147,7 @@ export const analyzeClustersCommand: RPCCommand<AnalyzeClustersArgs, AnalyzeClus
       .map(([signature, alike]) => ({
         signature,
         nodes: alike.map((layer) => ({
-          ...identify(layer),
+          ...nodeSummary(layer),
           ...sizeOf(layer),
           childCount: layer.childIds.length
         }))

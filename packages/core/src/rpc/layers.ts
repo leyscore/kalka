@@ -1,16 +1,10 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import type { Rect, Size } from '@kalka/scene-graph/primitives'
 
-export interface LayerIdentity {
-  id: string
-  name: string
-  type: string
-}
+import type { LayerSummary } from '#core/tools/layers'
 
-export type SizedLayer = LayerIdentity & Size
-export type PlacedLayer = LayerIdentity & Rect
-
-export const identify = ({ id, name, type }: SceneNode): LayerIdentity => ({ id, name, type })
+export type SizedLayer = LayerSummary & Size
+export type PlacedLayer = LayerSummary & Rect
 
 /** A layer's size in whole pixels. */
 export const sizeOf = ({ width, height }: SceneNode): Size => ({
