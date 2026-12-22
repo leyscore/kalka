@@ -11,12 +11,12 @@ import {
 } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { openPageState } from '@/app/editor/page-states/preview'
+import { openPageState, playingPage } from '@/app/editor/page-states/preview'
 import { statePreview } from '@/theme/panel/page-states'
 
 /**
  * The page of the state open in the panel, over its artboard: under the pointer, or in a window of
- * another width. The artboard itself stays as it is.
+ * another width; or the page with what moves in it playing. The artboard itself stays as it is.
  */
 const { background, view } = defineProps<{
   view: { panX: number; panY: number; zoom: number; currentPageId: string }
@@ -26,6 +26,7 @@ const { background, view } = defineProps<{
 
 const store = useEditorStore()
 const open = openPageState(store)
+const playing = playingPage(store)
 const texts = useStateMessages()
 const theme = statePreview()
 const host = useTemplateRef<HTMLElement>('page')
@@ -36,7 +37,7 @@ const EDGE = 32
 
 /** A window the state's `@media` applies in, as near the artboard's own as it can be. */
 function widthFor(own: number): number {
-  const media = open.value?.when.media ?? []
+  const media = playing.value ? [] : (open.value?.when.media ?? [])
   return media.reduce(
     (width, { min, max }) => Math.min(Math.max(width, min ?? 0), max ?? Infinity),
     own
@@ -44,34 +45,42 @@ function widthFor(own: number): number {
 }
 
 const artboard = useSceneComputed(() => {
-  const node = open.value && store.graph.getNode(open.value.artboardId)
+  const id = playing.value ?? open.value?.artboardId
+  const node = id ? store.graph.getNode(id) : undefined
   if (!node?.written || node.parentId !== view.currentPageId) return null
   const { x, y } = store.graph.getAbsolutePosition(node.id)
   return { node, written: node.written, x, y, width: node.width, height: node.height }
 })
 
+const IN_NO_STATE: PreviewedState['when'] = { states: [] }
+
 const previewed = computed<PreviewedState | null>((before) => {
   const shown = artboard.value
-  const state = open.value
-  if (!shown || !state || mayShowAtRest(state.when, shown.width)) return null
+  const plays = playing.value !== null
+  const state = plays ? null : open.value
+  if (!shown || (!plays && (!state || mayShowAtRest(state.when, shown.width)))) return null
   const next = {
     graph: store.graph,
     artboard: shown.node,
-    written: state.draft ?? shown.written,
-    when: state.when,
+    written: state?.draft ?? shown.written,
+    when: state?.when ?? IN_NO_STATE,
+    plays,
     width: widthFor(shown.width)
   }
   const isSame =
     before?.written === next.written &&
     before.when === next.when &&
+    before.plays === plays &&
     before.artboard === next.artboard &&
     before.width === next.width
   return isSame ? before : next
 })
-useStatePreview(
-  host,
-  () => previewed.value,
-  (tall) => (height.value = tall)
+useStatePreview(host, () => previewed.value, {
+  onHeight: (tall) => (height.value = tall),
+  onEnd: () => (playing.value = null)
+})
+const label = computed(() =>
+  playing.value ? texts.value.playing : texts.value.preview({ state: open.value?.label ?? '' })
 )
 
 const px = (value: number) => `${value}px`
@@ -106,7 +115,7 @@ const styles = computed(() => {
     <div :class="theme.cover()" :style="styles.cover" />
     <div ref="page" :class="theme.page()" :style="styles.page" />
     <span :class="theme.label()" :style="styles.label">
-      {{ texts.preview({ state: open?.label ?? '' }) }}
+      {{ label }}
     </span>
   </div>
 </template>

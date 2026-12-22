@@ -7,24 +7,7 @@ import {
   type EditorCommandId
 } from '@kalka/vue'
 
-/** One row of an `ActionMenu`: what it says and what choosing it does. */
-export interface MenuAction {
-  /** Unique in the menu; tests find the row by it. */
-  id: string
-  label: string
-  icon?: Component
-  shortcut?: string
-  disabled?: boolean
-  /** The choice in force, marked at the end of its row. */
-  checked?: boolean
-  run: () => void
-}
-
-/** Rows that belong together; a line separates each group from the one before it. */
-export interface MenuActionGroup {
-  heading?: string
-  actions: readonly MenuAction[]
-}
+import type { MenuAction } from '@/components/menu-rows/rows'
 
 /** Rows for an `ActionMenu` that run editor commands, by row id, and follow what each allows. */
 export function useCommandActions<Id extends string>(
