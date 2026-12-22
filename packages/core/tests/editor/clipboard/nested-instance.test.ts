@@ -4,7 +4,7 @@ import { getNodeOrThrow } from '#core-tests/helpers/assert'
 
 import { createEditor, type Editor } from '@kalka/core/editor'
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+const settle = () => Bun.sleep(0)
 const solid = (r: number) => ({
   type: 'SOLID' as const,
   color: { r, g: 0, b: 0, a: 1 },
