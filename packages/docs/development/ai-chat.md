@@ -90,7 +90,7 @@ Edit → Undo and the chat's **Revert changes** therefore end in the same state:
 
 ## Versions and states
 
-A message sent while the composer's versions pill asks for 2 or 3 (`src/app/ai/versions/requests.ts`) does not reach the chat as is. `useVersionRequests` (`versions/use.ts`) hands it to `startVersions` (`versions/start.ts`):
+A message sent while the composer's options ask for 2 or 3 versions (`src/app/ai/versions/requests.ts`) does not reach the chat as is. `useVersionRequests` (`versions/use.ts`) hands it to `startVersions` (`versions/start.ts`):
 
 - `createVersionFrames` (`versions/frames.ts`) puts one artboard per version to the right of the page's content, as one undo step: empty ones that hug their content, or copies of the screen when the message is about layers, each pointing at the copy of the layer the person selected.
 - `freeHelpers` (`versions/helpers.ts`) finds the named agents free to help, within the number of agents set in Settings; none when the model of added agents (the `team` role, Design unless changed) is an ACP or Pi agent, which cannot be a named agent.

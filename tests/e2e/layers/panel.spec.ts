@@ -113,3 +113,9 @@ test('one click on an open frame selects it and two open its name, but neither f
   await editor.press('Escape')
   await expect(panel().rows).toHaveText(['Card', 'Photo'])
 })
+
+test('the magnifier beside Layers opens the search', async () => {
+  await editor.page.getByTestId('layers-find').click()
+  await expect(editor.page.getByTestId('find-panel')).toBeVisible()
+  await editor.page.keyboard.press('Escape')
+})

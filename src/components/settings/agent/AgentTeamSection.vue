@@ -16,7 +16,7 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 const { ai, settings } = useI18n()
 const words = useModelRoleLabels()
 const { assignmentValue, optionsForRole, updateAssignment } = useModelRoleAssignments(ai)
-const menu = { trigger: 'w-full sm:w-52' }
+const menu = { trigger: 'w-full sm:w-auto sm:max-w-64' }
 const counts = AGENTS_AT_ONCE.map((value) => ({ value, label: String(value) }))
 const models = computed(() => optionsForRole('team'))
 </script>

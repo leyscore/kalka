@@ -6,15 +6,14 @@ import { IS_BROWSER, IS_TAURI } from '@/constants'
 import { dictationChoice } from './choice'
 import { localSpeechSupported } from './local/state'
 import { speechKeySaved, type KeyedSpeechService } from './services/keys'
-import { computerSpeech, type ComputerSpeech } from './system'
+import { computerSpeech, type ComputerSpeech, type SpeechModelID } from './system'
 
 /**
  * How dictation turns speech into text, in the order it is preferred: a model already on this
  * computer (the browser's on-device one, the one macOS ships, or a Whisper model another
- * dictation app downloaded), then Kalka's own Whisper on
- * this device (downloaded once), then the OpenAI connection the person set up, then the
- * browser's own service. Nothing needs an account: the local model works in the desktop app and
- * every browser that runs WebAssembly.
+ * dictation app downloaded), then Kalka's own Whisper on this device (downloaded once), then the
+ * OpenAI connection the person set up, then the browser's own service. Nothing needs an account:
+ * the local model works in the desktop app and every browser that runs WebAssembly.
  *
  * In Settings › Dictation the person can keep to this computer, or put a service first.
  */
@@ -22,7 +21,8 @@ export type DictationEngine =
   | { kind: 'on-device'; recognizer: SpeechRecognizerConstructor }
   | { kind: 'system'; installed: boolean }
   | { kind: 'installed'; app: string; model: string }
-  | { kind: 'local' }
+  /** `model`: the one the desktop app downloads and runs, where the page does not run its own. */
+  | { kind: 'local'; model?: SpeechModelID }
   | { kind: 'browser'; recognizer: SpeechRecognizerConstructor }
   | { kind: 'provider'; connection: AIModelConnection }
   | { kind: 'service'; service: KeyedSpeechService }
@@ -78,9 +78,10 @@ export async function chooseDictationEngine(
   if (recognizer && (await recognizesOnDevice(recognizer, lang))) {
     return { kind: 'on-device', recognizer }
   }
-  const { system, installed } = await computer(lang)
+  const { system, installed, firstModel } = await computer(lang)
   if (system.available) return { kind: 'system', installed: system.installed }
   if (installed) return { kind: 'installed', ...installed }
+  if (firstModel) return { kind: 'local', model: firstModel }
   if (local) return { kind: 'local' }
   // The rest sends the voice away.
   if (choice === 'computer') return null
