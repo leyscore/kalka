@@ -27,17 +27,19 @@ beforeAll(async () => {
   fontManager.markLoaded('Outline Broken', 'Regular', new ArrayBuffer(64))
 })
 
+const face = (family: string, style = 'Regular') => ({ family, style })
+
 describe('the outlines of a font', () => {
   test('are known once a file that can be read is loaded', () => {
-    expect(hasGlyphOutlines(FAMILY, 'Regular')).toBe(true)
-    expect(hasGlyphOutlines(FAMILY, 'Italic')).toBe(false)
-    expect(hasGlyphOutlines('Outline Broken', 'Regular')).toBe(false)
-    expect(getGlyphOutlineMetricsSync('Outline Broken', 'Regular', 'A', 16)).toBeNull()
+    expect(hasGlyphOutlines(face(FAMILY))).toBe(true)
+    expect(hasGlyphOutlines(face(FAMILY, 'Italic'))).toBe(false)
+    expect(hasGlyphOutlines(face('Outline Broken'))).toBe(false)
+    expect(getGlyphOutlineMetricsSync('A', { ...face('Outline Broken'), size: 16 })).toBeNull()
   })
 
   test('come with the place of each glyph', () => {
-    const [a, v] = expectDefined(getGlyphOutlineMetricsSync(FAMILY, 'Regular', 'AV', 100))
-    const [half] = expectDefined(getGlyphOutlineMetricsSync(FAMILY, 'Regular', 'A', 50))
+    const [a, v] = expectDefined(getGlyphOutlineMetricsSync('AV', { ...face(FAMILY), size: 100 }))
+    const [half] = expectDefined(getGlyphOutlineMetricsSync('A', { ...face(FAMILY), size: 50 }))
     expect(a.commands.length).toBeGreaterThan(3)
     expect(a.x).toBe(0)
     expect(v.x).toBe(a.advance)
@@ -45,30 +47,34 @@ describe('the outlines of a font', () => {
   })
 
   test('tell which characters the font draws', () => {
-    expect(fontGlyphCoverageSync(FAMILY, 'Regular', 'é')).toBe('has')
-    expect(fontGlyphCoverageSync(FAMILY, 'Regular', '你')).toBe('missing')
-    expect(fontGlyphCoverageSync('Outline Broken', 'Regular', 'a')).toBe('unknown')
-    expect(fontGlyphCoverageSync('Not Loaded', 'Regular', 'a')).toBe('unknown')
+    expect(fontGlyphCoverageSync(face(FAMILY), 'é')).toBe('has')
+    expect(fontGlyphCoverageSync(face(FAMILY), '你')).toBe('missing')
+    expect(fontGlyphCoverageSync(face('Outline Broken'), 'a')).toBe('unknown')
+    expect(fontGlyphCoverageSync(face('Not Loaded'), 'a')).toBe('unknown')
   })
 
   test('are read by glyph ID, except from a variable font', () => {
-    const font = expectDefined(glyphOutlineSourceSync(FAMILY, 'Regular'))
+    const font = expectDefined(glyphOutlineSourceSync(face(FAMILY)))
     expect(font.covers('Hello')).toBe(true)
     expect(font.covers('Hello 你')).toBe(false)
     expect(font.outline(5, 16)?.length).toBeGreaterThan(0)
     expect(font.outline(65_535, 16)).toBeNull()
-    expect(glyphOutlineSourceSync('Outline Variable', 'Regular')).toBeNull()
+    expect(glyphOutlineSourceSync(face('Outline Variable'))).toBeNull()
   })
 
   test('measure text without a renderer', () => {
     const measure = (maxWidth?: number, lineHeight?: number) =>
-      measureTextWithOpenType('Hello world', 20, FAMILY, 'Regular', maxWidth, lineHeight)
+      measureTextWithOpenType(
+        'Hello world',
+        { ...face(FAMILY), size: 20 },
+        { maxWidth, lineHeight }
+      )
     const line = expectDefined(measure())
     expect(line.width).toBeGreaterThan(80)
     expect(line.height).toBeGreaterThanOrEqual(20)
     expect(measure(line.width + 1)).toEqual(line)
     expect(measure(line.width / 2 - 1, 30)).toEqual({ width: line.width / 2 - 1, height: 90 })
-    expect(measureTextWithOpenType('Hello', 20, 'Not Loaded', 'Regular')).toBeNull()
+    expect(measureTextWithOpenType('Hello', { ...face('Not Loaded'), size: 20 })).toBeNull()
   })
 })
 
@@ -162,7 +168,7 @@ describe('text as outlines', () => {
       expect(textNodeToOutlineLayout(layer('a你'))).toBeNull()
       fallbacks.push(HAN)
       const [, han] = layoutOf('a你').glyphs
-      const [own] = expectDefined(getGlyphOutlineMetricsSync(HAN, 'Regular', '你', 20))
+      const [own] = expectDefined(getGlyphOutlineMetricsSync('你', { ...face(HAN), size: 20 }))
       expect(han.commands).toEqual(own.commands)
     } finally {
       fallbacks.splice(0, fallbacks.length, ...others)

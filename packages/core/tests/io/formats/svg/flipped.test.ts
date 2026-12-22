@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { SceneGraph } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
@@ -49,7 +50,7 @@ function redRectMatrix(svg: string): Mat3 {
   return elementMatrix(svg, (name, attrs) => name === 'rect' && attrs.includes('fill="#FF0000"'))
 }
 
-const RED = { type: 'SOLID' as const, color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
+const RED = paintOf({ r: 1, g: 0, b: 0, a: 1 })
 
 const CASES: Array<
   [string, (graph: SceneGraph, page: string) => { nodeId: string; inkId: string }]
@@ -108,7 +109,7 @@ describe('SVG export of flipped and rotated layers', () => {
       const page = graph.getPages()[0].id
       const { nodeId, inkId } = build(graph, page)
       const bounds = expectDefined(computeContentBounds(graph, [nodeId]))
-      const svg = expectDefined(renderNodesToSVG(graph, page, [nodeId]))
+      const svg = expectDefined(renderNodesToSVG(graph, [nodeId]))
       const expected = Matrix.multiply(
         Matrix.translated(-bounds.minX, -bounds.minY),
         getWorldMatrix(expectDefined(graph.getNode(inkId)), graph)

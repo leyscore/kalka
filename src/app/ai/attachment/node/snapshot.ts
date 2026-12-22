@@ -16,10 +16,9 @@ export function snapshotNode(
   const layer = graph.getNode(nodeId)
   if (!renderer || !layer) return null
   const { width, height } = layer
-  const png = renderNodesToImage(renderer.ck, renderer, graph, state.currentPageId, [nodeId], {
-    scale: SNAPSHOT_EDGE / Math.max(width, height, 1),
-    format: 'PNG'
-  })
+  const drawn = { graph, pageId: state.currentPageId, nodeIds: [nodeId] }
+  const scale = SNAPSHOT_EDGE / Math.max(width, height, 1)
+  const png = renderNodesToImage(renderer, drawn, { scale, format: 'PNG' })
   if (!png) return null
   return {
     id: crypto.randomUUID(),

@@ -13,6 +13,7 @@ export const preferAutoLayout: Rule = {
     category: 'layout',
     description: 'Frames with multiple children should use auto layout'
   },
+  severity: 'info',
   types: ['COMPONENT', 'FRAME'],
   check({ layoutMode, childIds }, _place, _system, options) {
     const children = childIds.length
@@ -66,6 +67,7 @@ export const consistentSpacing: Rule = {
     category: 'layout',
     description: 'Spacing should follow the spacing scale or the design system'
   },
+  severity: 'info',
   types: ['COMPONENT', 'FRAME'],
   check(layer, _place, system, options) {
     if (layer.layoutMode === 'NONE') return null
@@ -96,6 +98,7 @@ export const consistentRadius: Rule = {
     category: 'layout',
     description: 'Corner radius should follow the radius scale or the design system'
   },
+  severity: 'info',
   types: ['COMPONENT', 'FRAME', 'INSTANCE', 'RECTANGLE'],
   check({ cornerRadius: radius, width, height, boundVariables }, _place, system) {
     if (radius <= 0) return null
@@ -157,6 +160,9 @@ export const touchTargetSize: Rule = {
     description:
       'Interactive elements should be large enough to tap (44×44px, or 24×24px for WCAG AA)'
   },
+  severity: 'warning',
+  // The WCAG 2.2 AA size; Strict and Accessibility hold controls to the rule's own, AAA.
+  presetOptions: { recommended: { minSize: 24 } },
   types: ['COMPONENT', 'ELLIPSE', 'FRAME', 'INSTANCE', 'RECTANGLE'],
   check(layer, place, _system, options) {
     const { width, height } = layer
@@ -207,6 +213,7 @@ export const pixelPerfect: Rule = {
     category: 'layout',
     description: 'Elements should align to whole pixels'
   },
+  severity: 'info',
   check(layer, place) {
     const off = MEASURES.filter(
       (measure) => Math.abs(layer[measure] - Math.round(layer[measure])) >= 0.01

@@ -6,7 +6,12 @@ import type { SceneGraph } from '@kalka/scene-graph'
 import { defineFormat, nothingToExport } from './define'
 import { exportFigFile, parseFigFile } from './formats/fig'
 import type { PPTXExportOptions } from './formats/pptx'
-import { headlessRenderNodes, renderNodesToImage, type RasterExportFormat } from './formats/raster'
+import {
+  headlessRenderNodes,
+  renderNodesToImage,
+  type LayersOfPage,
+  type RasterExportFormat
+} from './formats/raster'
 import { renderNodesToSVG } from './formats/svg'
 import { extractExportGraph, findPageId } from './subgraph'
 import type {
@@ -15,25 +20,22 @@ import type {
   HTMLExportOptions,
   IOContext,
   IOFormatAdapter,
-  NodeRasterRequest,
   RasterExportOptions,
   SVGExportOptions
 } from './types'
 
-type PageLayers = Pick<NodeRasterRequest, 'pageId' | 'nodeIds'>
-
 /** The layers that a request asks for, all on one page: the first page's for a document. */
-function layersOf({ graph, target }: ExportRequest): PageLayers {
+function layersOf({ graph, target }: ExportRequest): LayersOfPage {
   if (target.scope === 'document' || target.scope === 'page') {
     const page = target.scope === 'page' ? graph.getNode(target.pageId) : graph.getPages().at(0)
     if (!page) throw nothingToExport()
-    return { pageId: page.id, nodeIds: page.childIds }
+    return { graph, pageId: page.id, nodeIds: page.childIds }
   }
   const nodeIds = target.scope === 'node' ? [target.nodeId] : target.nodeIds
   const [pageId, ...otherPages] = new Set(nodeIds.map((id) => findPageId(graph, id)))
   if (!pageId) throw nothingToExport()
   if (otherPages.length > 0) throw new Error('Export selection must stay on a single page')
-  return { pageId, nodeIds }
+  return { graph, pageId, nodeIds }
 }
 
 /** What Figma will not show of a document, which its file keeps for Kalka as plugin data. */
@@ -109,17 +111,17 @@ function imageFormat<Id extends Lowercase<RasterExportFormat>>(
     file: [id, mimeType],
     settings: { scale: true, quality: format !== 'PNG', colorSpace: false },
     async export(request, { scale = 1, quality }, { rasterize, canvasKit, renderer }) {
-      const { graph, target } = request
-      const { pageId, nodeIds } = layersOf(request)
+      const { scope } = request.target
+      const layers = layersOf(request)
       const drawing = { scale, format, quality }
-      const drawn = await rasterize?.({ graph, pageId, nodeIds, ...drawing })
+      const drawn = await rasterize?.({ ...layers, ...drawing })
       if (drawn) return drawn
 
-      const trimTransparent = target.scope === 'page' || target.scope === 'document'
+      const trimTransparent = scope === 'page' || scope === 'document'
       const options = { ...drawing, trimTransparent }
       return canvasKit && renderer
-        ? renderNodesToImage(canvasKit, renderer, graph, pageId, nodeIds, options)
-        : headlessRenderNodes(graph, pageId, nodeIds, options)
+        ? renderNodesToImage(renderer, layers, options)
+        : headlessRenderNodes(layers, options)
     }
   })
 }
@@ -136,8 +138,8 @@ export const svgFormat = defineFormat<'svg', SVGExportOptions>({
   file: ['svg', 'image/svg+xml'],
   settings: { colorSpace: true },
   export(request, options) {
-    const { pageId, nodeIds } = layersOf(request)
-    return renderNodesToSVG(request.graph, pageId, nodeIds, options)
+    const { graph, nodeIds } = layersOf(request)
+    return renderNodesToSVG(graph, nodeIds, options)
   }
 })
 
@@ -148,17 +150,16 @@ export const pdfFormat = defineFormat({
   category: 'vector',
   file: ['pdf', 'application/pdf'],
   async export(request, _options, { printPDF }) {
-    const { graph } = request
-    const { pageId, nodeIds } = layersOf(request)
-    const printed = await printPDF?.({ graph, pageId, nodeIds })
+    const layers = layersOf(request)
+    const printed = await printPDF?.(layers)
     if (printed) return printed
     const { renderNodesToPDF } = await import('./formats/pdf')
-    return renderNodesToPDF(graph, pageId, nodeIds)
+    return renderNodesToPDF(layers.graph, layers.nodeIds)
   }
 })
 
 /** The frames that become slides: a whole presentation has those of every page. */
-function slidesOf(request: ExportRequest): PageLayers {
+function slidesOf(request: ExportRequest): LayersOfPage {
   if (request.target.scope !== 'document') return layersOf(request)
   const nodeIds = request.graph.getPages().flatMap(({ childIds }) => childIds)
   return { ...layersOf(request), nodeIds }
@@ -171,10 +172,10 @@ export const pptxFormat = defineFormat<'pptx', PPTXExportOptions>({
   category: 'print',
   file: ['pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
   async export(request, options, context) {
-    const { pageId, nodeIds } = slidesOf(request)
+    const { graph, nodeIds } = slidesOf(request)
     const { renderNodesToPPTX } = await import('./formats/pptx')
     const drawnWith = { ...options, context: options.context ?? context }
-    return renderNodesToPPTX(request.graph, pageId, nodeIds, drawnWith)
+    return renderNodesToPPTX(graph, nodeIds, drawnWith)
   }
 })
 

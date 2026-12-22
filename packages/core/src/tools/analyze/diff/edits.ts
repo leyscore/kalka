@@ -1,6 +1,8 @@
 import { sceneNodeAttributes, sceneNodeToJSX } from '@kalka/design-jsx'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import type { LayerRef } from '#core/document-refs'
+
 import { stayingPlaces } from './alignment'
 
 /** One edit to a layer tree; a list of them turns the old tree into the new one. */
@@ -32,12 +34,6 @@ interface LayerAddition extends Located {
   jsx: string
   parentId: string
   index: number
-}
-
-/** A tree to compare: a layer and those below it, in the document that holds them. */
-export interface TreeRoot {
-  graph: SceneGraph
-  id: string
 }
 
 export interface TreeComparison {
@@ -150,7 +146,7 @@ class TreeWalk {
  * The edits that turn the tree `from` into the tree `to`. Each names a layer of `from`, and
  * moves and additions give the place it ends up at. No edits when either root is missing.
  */
-export function treeEdits(from: TreeRoot, to: TreeRoot, options: TreeComparison): TreeEdit[] {
+export function treeEdits(from: LayerRef, to: LayerRef, options: TreeComparison): TreeEdit[] {
   const was = from.graph.getNode(from.id)
   const now = to.graph.getNode(to.id)
   if (!was || !now) return []

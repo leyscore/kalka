@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { pathTextElement } from '#core/io/formats/html/path-text'
@@ -38,7 +40,7 @@ describe('text on a path', () => {
       text: 'A',
       width: 200,
       height: 120,
-      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+      fills: [paintOf({ r: 0, g: 0, b: 0, a: 1 })],
       textPathData: {
         network: { vertices: [], segments: [], regions: [] },
         normalizedSize: { x: 1, y: 1 },

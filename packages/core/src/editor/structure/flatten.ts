@@ -41,7 +41,7 @@ function replaceWithVector(
   const found = replaceableSiblings(ctx, selection)
   if (!found?.siblings.every((layer) => takes(layer, ctx.graph))) return null
   const { parent, siblings } = found
-  const drawing = draw(renderer, ctx.graph, siblings)
+  const drawing = draw({ r: renderer, graph: ctx.graph }, siblings)
   if (!drawing) return null
 
   const parentId = parent.id

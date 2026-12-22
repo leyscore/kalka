@@ -33,7 +33,12 @@ const CIRCLE = {
 function lettersOnCircle(): DerivedTextGlyph[] {
   const { commandsBlob } = square(1)
   const letters = Array.from({ length: 3 }, () => ({ commandsBlob, fontSize: 40, advance: 0.6 }))
-  const placed = layoutPathTextFromAdvances(CIRCLE, BOX, CIRCLE.tValue, 0, letters)
+  const placed = layoutPathTextFromAdvances(
+    CIRCLE,
+    BOX,
+    { anchor: CIRCLE.tValue, offset: 0 },
+    letters
+  )
   if (!placed) throw new Error('The circle took no letters')
   return placed
 }

@@ -65,9 +65,10 @@ export function estimateTextSize(node: SceneNode, maxWidth?: number): Size {
   const { text } = node
   const size = node.fontSize || 14
   const lineHeight = node.lineHeight && node.lineHeight > 0 ? node.lineHeight : undefined
-  const face = weightToStyle(node.fontWeight || 400, node.italic)
+  const style = weightToStyle(node.fontWeight || 400, node.italic)
+  const face = { family: node.fontFamily || 'Inter', style, size }
   return (
-    measureTextWithOpenType(text, size, node.fontFamily || 'Inter', face, maxWidth, lineHeight) ??
+    measureTextWithOpenType(text, face, { maxWidth, lineHeight }) ??
     wrapped(
       Math.ceil(text.length * size * USUAL.glyph),
       lineHeight ?? Math.ceil(size * USUAL.line),

@@ -5,7 +5,7 @@ import type { ComponentPropertyDefinition, SceneNode } from '@kalka/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { editLayer, recordLayerFields } from '#core/editor/components/layer-fields'
-import { reorderPropertyDefinitions } from '#core/editor/components/variants/definitions'
+import { EditedVariantSet } from '#core/editor/components/variants/set'
 import type { EditorContext } from '#core/editor/types'
 
 import { componentPropertySources, definesProperties, isPropertyNameTaken } from './context'
@@ -151,11 +151,7 @@ export function moveComponentProperty(
   )
   if (isEqual(reordered, definitions)) return true
   if (owner.type === 'COMPONENT_SET')
-    return reorderPropertyDefinitions(
-      ctx,
-      ownerId,
-      reordered.map(({ id }) => id)
-    )
+    return !!EditedVariantSet.open(ctx, ownerId)?.orderProperties(reordered.map(({ id }) => id))
   editDefinitions(ctx, 'Reorder component properties', owner, () => reordered)
   return true
 }

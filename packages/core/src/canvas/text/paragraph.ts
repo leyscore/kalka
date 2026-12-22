@@ -211,11 +211,13 @@ function layOut(paragraph: Paragraph, node: ParagraphNode): void {
 }
 
 /** A layer's text shaped and laid out in `color`. The caller deletes the paragraph. */
+/** The color text is set in, black unless given, and how. */
+export type TextLook = [color?: Float32Array, options?: ParagraphBuildOptions]
+
 export function buildParagraph(
   { ck, fontProvider, interVersion }: ParagraphFonts,
   node: ParagraphNode,
-  color: Float32Array = skiaColor(ck, BLACK),
-  { halfLeading = false, foregroundPaint }: ParagraphBuildOptions = {}
+  ...[color = skiaColor(ck, BLACK), { halfLeading = false, foregroundPaint } = {}]: TextLook
 ): Paragraph {
   if (!fontProvider) throw new Error('A paragraph needs a font provider')
   const styles = new CharacterStyles(ck, node, color, halfLeading, interVersion)

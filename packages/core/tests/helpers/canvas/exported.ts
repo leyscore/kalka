@@ -33,12 +33,8 @@ export function exported(
   layers: SceneNode[],
   options: { scale?: number; trimTransparent?: boolean } = {}
 ) {
-  const ids = layers.map(({ id }) => id)
-  const png = renderNodesToImage(ck, renderer, graph, pageId, ids, {
-    scale: 1,
-    format: 'PNG',
-    ...options
-  })
+  const drawn = { graph, pageId, nodeIds: layers.map(({ id }) => id) }
+  const png = renderNodesToImage(renderer, drawn, { scale: 1, format: 'PNG', ...options })
   if (!png) throw new Error('Nothing was exported')
   return readPicture(ck, png)
 }

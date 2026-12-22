@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 import type { Fill } from '@kalka/scene-graph'
 
-const BLUE: Fill = { type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }
+const BLUE: Fill = paintOf({ r: 0, g: 0, b: 1, a: 1 })
 
 describe('Set default properties', () => {
   test('gives new shapes the selected shape’s paints, and leaves texts and frames alone', () => {

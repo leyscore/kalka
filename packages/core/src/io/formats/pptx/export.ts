@@ -162,7 +162,6 @@ function placement(graph: SceneGraph, root: SceneNode, slide: Size) {
  */
 export async function renderNodesToPPTX(
   graph: SceneGraph,
-  _pageId: string,
   nodeIds: string[],
   options: PPTXExportOptions = {}
 ): Promise<Uint8Array | null> {

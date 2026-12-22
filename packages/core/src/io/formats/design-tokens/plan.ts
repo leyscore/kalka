@@ -23,16 +23,17 @@ import type { DesignTokenBundle, ReadCollection, ReadMode } from './read'
 
 // --- What to import where ---
 
-export type CollectionTarget =
+/** Somewhere new, or what the document has under the id that `Id` names. */
+type Destination<Id extends string> =
   | { kind: 'new'; name: string }
-  | { kind: 'existing'; collectionId: string }
-  | { kind: 'skip' }
+  | ({ kind: 'existing' } & Record<Id, string>)
+interface Skip {
+  kind: 'skip'
+}
 
+export type CollectionTarget = Destination<'collectionId'> | Skip
 /** Where a mode's values go, in the collection its own goes to. */
-export type ModeTarget =
-  | { kind: 'new'; name: string }
-  | { kind: 'existing'; modeId: string }
-  | { kind: 'skip' }
+export type ModeTarget = Destination<'modeId'> | Skip
 
 export interface CollectionImportChoice {
   target: CollectionTarget
@@ -74,10 +75,13 @@ export type PlannedValue =
   | Extract<DecodedValue, { kind: 'literal' }>
   | { kind: 'alias'; target: AliasTarget }
 
-export interface PlannedVariable extends Pick<
+/** What a variable has beside its name, type, and values. */
+export type VariableTraits = Pick<
   DecodedVariable,
   'unit' | 'scopes' | 'codeSyntax' | 'hiddenFromPublishing' | 'description'
-> {
+>
+
+export interface PlannedVariable extends VariableTraits {
   name: string
   type: VariableType
   /** The variable to update; null to add one. */
@@ -87,18 +91,12 @@ export interface PlannedVariable extends Pick<
   expressions: Array<string | undefined>
 }
 
-export interface PlannedMode {
-  name: string
-  target: Exclude<ModeTarget, { kind: 'skip' }>
-  isDefault: boolean
-  condition: string | undefined
-}
+/** A mode that was read, on its way to one in the document. */
+export type PlannedMode = Omit<ReadMode, 'tokens'> & { target: Destination<'modeId'> }
 
-export interface PlannedCollection {
-  name: string
-  target: Exclude<CollectionTarget, { kind: 'skip' }>
+export interface PlannedCollection extends Omit<ReadCollection, 'modes'> {
+  target: Destination<'collectionId'>
   modes: PlannedMode[]
-  modeAttribute: string | undefined
   variables: PlannedVariable[]
 }
 
@@ -375,15 +373,12 @@ class TokenImportPlanner {
  * The fields a token gives its variable. Kalka's tokens say all there is to one; others leave
  * what they do not mention as `existing` has it.
  */
-function plannedFields(token: DecodedVariable, existing: Variable | undefined) {
+function plannedTraits(token: DecodedVariable, existing: Variable | undefined): VariableTraits {
   const kept = token.own ? undefined : existing
-  return {
-    unit: token.unit ?? kept?.unit,
-    scopes: token.scopes ?? kept?.scopes,
-    codeSyntax: token.codeSyntax ?? kept?.codeSyntax,
-    hiddenFromPublishing: token.hiddenFromPublishing ?? kept?.hiddenFromPublishing,
-    description: token.description
-  }
+  // Every trait is named, as one that is undefined clears the variable's.
+  const traits = ['unit', 'scopes', 'codeSyntax', 'hiddenFromPublishing'] as const
+  const said = traits.map((trait) => [trait, token[trait] ?? kept?.[trait]])
+  return { ...Object.fromEntries(said), description: token.description }
 }
 
 /**
@@ -409,7 +404,7 @@ function plannedRow(
     existingId: existing?.id ?? null,
     values: [],
     expressions: decoded.map((entry) => entry?.expression),
-    ...plannedFields(source, existing)
+    ...plannedTraits(source, existing)
   }
   return { variable, decoded }
 }

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { variantProperty } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 
 import {
@@ -30,13 +32,7 @@ function setup() {
   variant('Large', 200)
   editor.graph.updateNode(set.id, {
     componentPropertyDefinitions: [
-      {
-        id: 'size',
-        name: 'Size',
-        type: 'VARIANT',
-        defaultValue: 'Small',
-        variantOptions: ['Small', 'Large']
-      },
+      variantProperty('Size', ['Small', 'Large'], 'size'),
       { id: 'label', name: 'Label', type: 'TEXT', defaultValue: 'OK' }
     ]
   })

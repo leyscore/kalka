@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { stacked } from '#core-tests/helpers/sketch'
 import { at, box, component, doAndUndo, frame, stage, words } from '#core-tests/helpers/stage'
 
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
@@ -28,9 +29,7 @@ describe('a value being dragged', () => {
         'Row',
         {
           ...at(0, 0, 200, 100),
-          layoutMode: 'HORIZONTAL',
-          primaryAxisSizing: 'FIXED',
-          counterAxisSizing: 'FIXED'
+          ...stacked('HORIZONTAL', 'FIXED', 'FIXED')
         },
         box('Filling', { layoutGrow: 1, height: 20 })
       )

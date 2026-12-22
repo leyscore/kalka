@@ -1,3 +1,5 @@
+import { box, stacked } from '#core-tests/helpers/sketch'
+
 import { installLayoutEngine } from '@kalka/core/layout'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
@@ -10,20 +12,15 @@ export function keepStoredLayout(): () => void {
   return installLayoutEngine({ layout: () => true })
 }
 
-export function autoFrame(
-  graph: SceneGraph,
-  parentId: string,
-  overrides: Partial<SceneNode> = {}
-): SceneNode {
-  return graph.createNode('FRAME', parentId, {
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'FIXED',
-    counterAxisSizing: 'FIXED',
-    width: 400,
-    height: 200,
-    ...overrides
+type Fields = Partial<SceneNode>
+
+/** Adds a row of a fixed size. */
+export const autoFrame = (graph: SceneGraph, parentId: string, fields: Fields = {}): SceneNode =>
+  graph.createNode('FRAME', parentId, {
+    ...stacked('HORIZONTAL', 'FIXED', 'FIXED'),
+    ...box(0, 0, 400, 200),
+    ...fields
   })
-}
 
 export function rect(
   graph: SceneGraph,

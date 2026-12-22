@@ -1,17 +1,15 @@
 import { toUint8Array } from 'js-base64'
 
 import { IS_BROWSER } from '#core/constants'
+import type { RGBAImage } from '#core/io/formats/raster/pixels'
 
 /**
  * Encodes RGBA pixels with the browser's own encoder, for the formats this build of CanvasKit
  * has none for. Null outside a browser, or when it cannot write the format either.
  */
 export function encodeInBrowser(
-  pixels: Uint8Array,
-  width: number,
-  height: number,
-  format: 'JPG' | 'WEBP',
-  quality: number
+  { data: pixels, width, height }: RGBAImage,
+  { format, quality }: { format: 'JPG' | 'WEBP'; quality: number }
 ): Uint8Array | null {
   if (!IS_BROWSER) return null
   const type = { JPG: 'image/jpeg', WEBP: 'image/webp' }[format]

@@ -31,7 +31,7 @@ async function drawClipboard(scale: number): Promise<Uint8Array> {
 
   const graph = new SceneGraph()
   const [page] = graph.getPages()
-  const ids = importClipboardNodes(copied.nodes, graph, page.id, 0, 0, copied.blobs)
+  const ids = importClipboardNodes(copied, { graph, parentId: page.id })
   if (ids.length === 0) throw new Error('No layer came out of the clipboard')
   computeAllLayouts(graph)
   const families = new Set([...graph.getAllNodes()].map((node) => node.fontFamily))
@@ -43,7 +43,11 @@ async function drawClipboard(scale: number): Promise<Uint8Array> {
   try {
     const renderer = new SkiaRenderer(kit, surface)
     renderer.dpr = 1
-    const image = renderNodesToImage(kit, renderer, graph, page.id, ids, { scale, format: 'PNG' })
+    const image = renderNodesToImage(
+      renderer,
+      { graph, pageId: page.id, nodeIds: ids },
+      { scale, format: 'PNG' }
+    )
     if (!image) throw new Error('Kalka drew nothing')
     return image
   } finally {

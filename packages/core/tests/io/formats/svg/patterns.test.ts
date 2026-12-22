@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf, pictureOf } from '#core-tests/helpers/sketch'
+
 import { SceneGraph, type Fill } from '@kalka/scene-graph'
 
 import { renderNodesToSVG } from '#core/io/formats/svg/export'
@@ -23,11 +25,11 @@ function patterned(fill: (sourceId: string) => Fill) {
     width: 20,
     height: 10,
     visible: false,
-    fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+    fills: [paintOf({ r: 1, g: 0, b: 0, a: 1 })]
   })
   const filled = graph.createNode('VECTOR', page, { width: 200, height: 100 })
   graph.updateNode(filled.id, { fills: [fill(dot.id)] })
-  return { svg: renderNodesToSVG(graph, page, [filled.id]) ?? '', dot, filled, graph, page }
+  return { svg: renderNodesToSVG(graph, [filled.id]) ?? '', dot, filled, graph, page }
 }
 
 describe('SVG export of pattern fills', () => {
@@ -45,9 +47,9 @@ describe('SVG export of pattern fills', () => {
   })
 
   test('draws nothing for a pattern that repeats its own layer', () => {
-    const { graph, page, filled } = patterned((id) => pattern(id))
+    const { graph, filled } = patterned((id) => pattern(id))
     graph.updateNode(filled.id, { fills: [pattern(filled.id)] })
-    expect(renderNodesToSVG(graph, page, [filled.id]) ?? '').not.toContain('<pattern')
+    expect(renderNodesToSVG(graph, [filled.id]) ?? '').not.toContain('<pattern')
   })
 })
 
@@ -59,19 +61,9 @@ describe('SVG export of tiled images', () => {
     const filled = graph.createNode('RECTANGLE', page, {
       width: 200,
       height: 100,
-      fills: [
-        {
-          type: 'IMAGE',
-          imageHash: 'gif',
-          imageScaleMode: 'TILE',
-          scale: 2,
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true
-        }
-      ]
+      fills: [pictureOf('gif', { imageScaleMode: 'TILE', scale: 2 })]
     })
-    const svg = renderNodesToSVG(graph, page, [filled.id]) ?? ''
+    const svg = renderNodesToSVG(graph, [filled.id]) ?? ''
     expect(svg).toContain('patternUnits="userSpaceOnUse" width="40" height="20"')
   })
 })

@@ -68,20 +68,16 @@ export function createGuideActions(ctx: EditorContext) {
   }
 
   /** Moves a guide dragged from the page over a frame, or the other way, to its new owner. */
-  function transferGuide(
-    fromOwnerId: string,
-    toOwnerId: string,
-    guideId: string,
-    position: number
-  ): boolean {
-    const left = guidesOf(fromOwnerId)
-    const joined = guidesOf(toOwnerId)
+  function transferGuide(guideId: string, owners: { from: string; to: string }, position: number) {
+    const left = guidesOf(owners.from)
+    const joined = guidesOf(owners.to)
     const guide = left?.find(({ id }) => id === guideId)
     if (!left || !joined || !guide || !Number.isFinite(position)) return false
+    const rest = left.filter((other) => other !== guide)
     edit(
       'Move guide to frame',
-      { ownerId: fromOwnerId, before: left, after: left.filter(({ id }) => id !== guideId) },
-      { ownerId: toOwnerId, before: joined, after: [...joined, { ...guide, position }] }
+      { ownerId: owners.from, before: left, after: rest },
+      { ownerId: owners.to, before: joined, after: [...joined, { ...guide, position }] }
     )
     return true
   }

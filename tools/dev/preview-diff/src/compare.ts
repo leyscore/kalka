@@ -172,7 +172,7 @@ export async function compareArtboard(
   const chromium = rendered === 'written' ? new Uint8Array(await readFile(chromiumFile)) : null
   const diff =
     chromium && replay ? comparePNGs(createCanvasKitRasterCodec(ck), chromium, replay) : null
-  const diffPercent = diff ? (100 * diff.changedPixels) / diff.totalPixels : null
+  const diffPercent = diff ? (100 * diff.changedPixels) / (diff.width * diff.height) : null
   if (diff && diffPercent !== null && diffPercent > options.sideBySideAbove) {
     const side = sideBySide(ck, [chromium, replay, diff.mask])
     if (side) await writeFile(join(page.dir, `side@${scale}.jpg`), side)

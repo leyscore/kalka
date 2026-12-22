@@ -1,4 +1,4 @@
-import { preprocessForVectorize, svgToVectorPaths } from '@kalka/core/vector'
+import { traceableImage, svgToVectorPaths } from '@kalka/core/vector'
 import type { SceneNode } from '@kalka/scene-graph'
 
 import type { EditorStore } from '@/app/editor/active-store'
@@ -49,9 +49,9 @@ async function redraw(store: EditorStore, id: string, picture: string): Promise<
   toast.info(say.vectorizingImage)
   // The image is scaled and encoded with Skia, loaded the first time it is needed.
   await store.loadCanvasKit()
-  const prepared = preprocessForVectorize(bytes, () => store.renderer?.ck ?? null)
+  const prepared = traceableImage(bytes, () => store.renderer?.ck ?? null)
   if (!prepared) throw new Error('Could not prepare this image for vectorization')
-  const svg = await requestDrawing(vectorizer, prepared.pngBytes, key)
+  const svg = await requestDrawing(vectorizer, prepared.png, key)
 
   // The document stayed open to edits all that time.
   const node = store.graph.getNode(id)

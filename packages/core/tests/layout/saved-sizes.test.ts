@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { INK, solid } from '#core-tests/helpers/canvas/stage'
 import { placeOf } from '#core-tests/helpers/laid-out'
+import { stacked, paddedBy } from '#core-tests/helpers/sketch'
 
 import { getAbsolutePositionFull, SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
@@ -64,7 +65,7 @@ describe('the size a file saved', () => {
   test('is kept by a field whose only shown layer is flat', () => {
     const { graph, add } = document()
     const stroke = { ...solid(INK), weight: 1, align: 'OUTSIDE' as const }
-    const ring = { paddingTop: 3, paddingRight: 3, paddingBottom: 3, paddingLeft: 3 }
+    const ring = { ...paddedBy(3) }
     const paint = { fills: [solid(INK)], strokes: [stroke] }
     const frame = add(
       null,
@@ -124,9 +125,7 @@ describe('the size a file saved', () => {
     const { graph, add } = document()
     const column = add(null, 'FRAME', [300, 50], { ...FIXED, layoutMode: 'VERTICAL' })
     const label = add(column, 'INSTANCE', [250, 17], {
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: 'FIXED',
-      counterAxisSizing: 'HUG',
+      ...stacked('HORIZONTAL', 'FIXED'),
       visible: false
     })
     const words = { text: 'Optional', textAutoResize: 'WIDTH_AND_HEIGHT' } as const

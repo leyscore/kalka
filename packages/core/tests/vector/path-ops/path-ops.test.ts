@@ -43,7 +43,7 @@ function densePolygon(count: number, radius: number): VectorNetwork {
 
 function maxDistanceFrom(network: VectorNetwork, points: Vector[]): number {
   return Math.max(
-    ...points.map((p) => nearestPointOnNetwork(p.x, p.y, network, 1000)?.distance ?? Infinity)
+    ...points.map((p) => nearestPointOnNetwork(p, network, 1000)?.distance ?? Infinity)
   )
 }
 

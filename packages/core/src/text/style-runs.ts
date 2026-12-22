@@ -1,18 +1,26 @@
-import type { CharacterStyleOverride, StyleRun } from '@kalka/scene-graph'
+import type { CharacterStyleOverride, SceneNode, StyleRun } from '@kalka/scene-graph'
 
-/** A stretch of text whose characters all have the same style, empty where no run covers it. */
-interface Stretch {
+/** Characters and the styles of parts of them, as a text layer has them. */
+export type StyledText = Pick<SceneNode, 'text' | 'styleRuns'>
+
+/** The characters from `start` up to `end`. */
+export interface CharacterRange {
   start: number
   end: number
+}
+
+/** A stretch of text whose characters all have the same style, empty where no run covers it. */
+interface Stretch extends CharacterRange {
   style: CharacterStyleOverride
 }
 
 /**
- * The text cut wherever a run begins or ends, and at `cuts`. Where runs overlap, a later one
+ * The text cut wherever a run begins or ends, and at the ends of `cuts`. Where runs overlap, a later one
  * wins for the fields it sets.
  */
-function stretches(runs: StyleRun[], textLength: number, ...cuts: number[]): Stretch[] {
-  const edges = new Set([0, textLength, ...cuts])
+function stretches({ text, styleRuns: runs }: StyledText, cuts: CharacterRange): Stretch[] {
+  const textLength = text.length
+  const edges = new Set([0, textLength, cuts.start, cuts.end])
   for (const { start, length } of runs) edges.add(start).add(start + length)
   const inside = [...edges]
     .filter((edge) => edge >= 0 && edge <= textLength)
@@ -47,45 +55,41 @@ function toRuns(pieces: Stretch[]): StyleRun[] {
   return runs
 }
 
-/** The runs after `patch` is set on the characters from `start` to `end`. */
-export function applyStyleToRange(
-  runs: StyleRun[],
-  start: number,
-  end: number,
-  patch: CharacterStyleOverride,
-  textLength: number
+/** The runs of a text once `look` is set on some of its characters. */
+export function styledRange(
+  styled: StyledText,
+  range: CharacterRange,
+  look: CharacterStyleOverride
 ): StyleRun[] {
-  const pieces = stretches(runs, textLength, start, end)
-  return toRuns(
-    pieces.map((piece) =>
-      piece.start >= start && piece.end <= end
-        ? { ...piece, style: { ...piece.style, ...patch } }
-        : piece
-    )
+  const isInside = ({ start, end }: Stretch) => start >= range.start && end <= range.end
+  const pieces = stretches(styled, range).map((piece) =>
+    isInside(piece) ? { ...piece, style: { ...piece.style, ...look } } : piece
   )
+  return toRuns(pieces)
 }
 
 /**
- * The runs after the characters from `start` to `end` are replaced by `insertLength` others.
- * Those take the style of the first one they replace, as a word typed over a selection does, or
- * of the one before them at the end of the text.
+ * A text with some of its characters, or all of them, replaced by others. Those take the style of
+ * the first one they replace, as a word typed over a selection does, or of the one before them at
+ * the end of the text.
  */
-export function replaceRangeInRuns(
-  runs: StyleRun[],
-  start: number,
-  end: number,
-  insertLength: number,
-  textLength: number
-): StyleRun[] {
-  const pieces = stretches(runs, textLength, start, end)
-  const followed = Math.min(start, textLength - 1)
-  const style = pieces.find((piece) => followed >= piece.start && followed < piece.end)?.style ?? {}
-  const shift = insertLength - (end - start)
-  return toRuns([
+export function replacedCharacters(
+  styled: StyledText,
+  inserted: string,
+  range: CharacterRange = { start: 0, end: styled.text.length }
+): StyledText {
+  const { text } = styled
+  const { start, end } = range
+  const pieces = stretches(styled, range)
+  const followed = Math.min(start, text.length - 1)
+  const model = pieces.find((piece) => followed >= piece.start && followed < piece.end)
+  const shift = inserted.length - (end - start)
+  const styleRuns = toRuns([
     ...pieces.filter((piece) => piece.end <= start),
-    { start, end: start + insertLength, style: { ...style } },
+    { start, end: start + inserted.length, style: { ...model?.style } },
     ...pieces
       .filter((piece) => piece.start >= end)
       .map((piece) => ({ ...piece, start: piece.start + shift, end: piece.end + shift }))
   ])
+  return { text: text.slice(0, start) + inserted + text.slice(end), styleRuns }
 }

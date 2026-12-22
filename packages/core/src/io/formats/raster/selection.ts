@@ -1,5 +1,7 @@
 import { getWorldMatrix, type Mat3, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
+import type { PageRef } from '#core/document-refs'
+
 const DEGREES = 180 / Math.PI
 
 /** The fields that place a layer where `matrix` puts it when nothing encloses it. */
@@ -24,13 +26,12 @@ function placedBy(matrix: Mat3, { width, height }: Readonly<SceneNode>): Partial
 }
 
 /**
- * Leaves only the selected layers on the page of `renderGraph`, a copy made to be drawn: each
+ * Leaves only the selected layers on the page of a copy: each
  * directly on the page, where it stands in the document, without the layers around it.
  */
 export function prepareSelectionRenderGraph(
   source: SceneGraph,
-  renderGraph: SceneGraph,
-  pageId: string,
+  { graph: renderGraph, pageId }: PageRef,
   nodeIds: string[]
 ): void {
   if (!renderGraph.getNode(pageId)) return

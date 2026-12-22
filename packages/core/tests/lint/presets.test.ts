@@ -1,16 +1,12 @@
 import { expect, test } from 'bun:test'
 
 import { firstPageId } from '#core-tests/helpers/scene'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { createLinter } from '@kalka/core/lint'
 import { SceneGraph, type Fill, type SceneNode } from '@kalka/scene-graph'
 
-const gray = (level: number): Fill => ({
-  type: 'SOLID',
-  color: { r: level, g: level, b: level, a: 1 },
-  opacity: 1,
-  visible: true
-})
+const gray = (level: number): Fill => paintOf({ r: level, g: level, b: level, a: 1 })
 
 /** What the Recommended preset finds in a white frame, and in a label inside it if any. */
 function findings(frame: Partial<SceneNode>, label?: Partial<SceneNode>) {

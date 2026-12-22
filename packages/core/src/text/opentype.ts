@@ -2,6 +2,8 @@ import * as openType from 'opentype.js'
 import type { Font, Glyph } from 'opentype.js'
 
 import type { OutlineCommand } from '@kalka/fig/node-change'
+import type { FontFamilyStyle } from '@kalka/scene-graph'
+import type { Size } from '@kalka/scene-graph/primitives'
 
 import { fontManager } from './fonts'
 
@@ -22,7 +24,12 @@ function readFont(file: ArrayBuffer): Font | null {
   }
 }
 
-function loadedFont(family: string, style: string): Font | null {
+/** A face at the size of the text set in it. */
+export interface SizedFace extends FontFamilyStyle {
+  size: number
+}
+
+function loadedFont({ family, style }: FontFamilyStyle): Font | null {
   const file = fontManager.loadedData(family, style)
   if (!file) return null
   let font = fonts.get(file)
@@ -37,19 +44,15 @@ function loadedFont(family: string, style: string): Font | null {
  * Whether a font can give the outlines of its glyphs. Text on a path is laid out from them, so
  * without them it is a drawing that cannot be typed in.
  */
-export function hasGlyphOutlines(family: string, style: string): boolean {
-  return loadedFont(family, style) !== null
+export function hasGlyphOutlines(face: FontFamilyStyle): boolean {
+  return loadedFont(face) !== null
 }
 
 export type FontGlyphCoverage = 'has' | 'missing' | 'unknown'
 
 /** Whether a font draws a character; unknown for one that is not loaded or cannot be read. */
-export function fontGlyphCoverageSync(
-  family: string,
-  style: string,
-  character: string
-): FontGlyphCoverage {
-  const font = loadedFont(family, style)
+export function fontGlyphCoverageSync(face: FontFamilyStyle, character: string): FontGlyphCoverage {
+  const font = loadedFont(face)
   if (!font) return 'unknown'
   return font.charToGlyphIndex(character) === 0 ? 'missing' : 'has'
 }
@@ -74,19 +77,16 @@ function lineGapOf({ os2 }: { os2?: { sTypoLineGap?: number } }): number {
  */
 export function measureTextWithOpenType(
   text: string,
-  fontSize: number,
-  family: string,
-  style: string,
-  maxWidth = 0,
-  lineHeight?: number
-): { width: number; height: number } | null {
-  const font = loadedFont(family, style)
+  face: SizedFace,
+  { maxWidth = 0, lineHeight }: { maxWidth?: number; lineHeight?: number } = {}
+): Size | null {
+  const font = loadedFont(face)
   if (!font) return null
   let width = 0
-  for (const glyph of plainGlyphs(font, text)) width += glyphAdvance(font, glyph, fontSize)
+  for (const glyph of plainGlyphs(font, text)) width += glyphAdvance(font, glyph, face.size)
 
   const fontHeight = font.ascender - font.descender + lineGapOf(font.tables)
-  const height = lineHeight ?? Math.ceil(fontHeight * (fontSize / font.unitsPerEm))
+  const height = lineHeight ?? Math.ceil(fontHeight * (face.size / font.unitsPerEm))
   return maxWidth > 0 && width > maxWidth
     ? { width: maxWidth, height: Math.ceil(Math.ceil(width / maxWidth) * height) }
     : { width: Math.ceil(width), height }
@@ -122,16 +122,14 @@ function shapeLine(font: Font, text: string, fontSize: number) {
 
 /** The outlines of a line of text, or null when its font cannot give them. */
 export function getGlyphOutlineMetricsSync(
-  family: string,
-  style: string,
   text: string,
-  fontSize: number
+  face: SizedFace
 ): GlyphOutlineMetrics[] | null {
-  const font = loadedFont(family, style)
+  const font = loadedFont(face)
   if (!font) return null
-  const { placed, end } = shapeLine(font, text, fontSize)
+  const { placed, end } = shapeLine(font, text, face.size)
   return placed.map(({ glyph, x }, index) => ({
-    commands: glyph.getPath(0, 0, fontSize).commands,
+    commands: glyph.getPath(0, 0, face.size).commands,
     x,
     advance: (placed.at(index + 1)?.x ?? end) - x
   }))
@@ -148,8 +146,8 @@ export interface GlyphOutlineSource {
  * The outlines of a loaded font by glyph ID. Null for a variable one, since opentype.js draws
  * its default instance rather than the one a shaper used.
  */
-export function glyphOutlineSourceSync(family: string, style: string): GlyphOutlineSource | null {
-  const font = loadedFont(family, style)
+export function glyphOutlineSourceSync(face: FontFamilyStyle): GlyphOutlineSource | null {
+  const font = loadedFont(face)
   if (!font || 'fvar' in font.tables) return null
   return {
     covers: (text) => Array.from(text).every((character) => font.charToGlyphIndex(character) !== 0),

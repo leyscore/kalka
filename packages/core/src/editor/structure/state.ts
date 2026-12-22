@@ -1,4 +1,4 @@
-import { findInstanceAncestor } from '@kalka/scene-graph'
+import { findInstanceAncestor, type SceneNode } from '@kalka/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import {
@@ -8,79 +8,72 @@ import {
 import { recordOverrideSteps } from '#core/editor/components/override-steps'
 import type { EditorContext } from '#core/editor/types'
 
+/** What each switch of a layer is called in the history, by what it is turned to. */
+const LABELS = {
+  visible: { true: 'Show layer', false: 'Hide layer' },
+  locked: { true: 'Lock layer', false: 'Unlock layer' }
+}
+
+/** Showing, hiding, locking and unlocking layers. */
 export function createStructureStateActions(ctx: EditorContext) {
-  /** Shows or hides a layer; one a boolean property drives sets the property, as in Figma. */
-  function setNodeVisibility(id: string, visible: boolean) {
-    const node = ctx.graph.getNode(id)
-    if (!node) return
-    const owner = findInstanceAncestor(ctx.graph, id)
-    // The property takes the value even where the layer already shows it, so the two agree.
-    if (owner && bindsVisibility(node) && applyBoundVisibilityEdit(ctx, id, visible)) return
-    if (node.visible === visible) return
-    const show = (value: boolean) => {
-      ctx.graph.updateNode(id, { visible: value })
-      if (node.parentId) ctx.runLayoutForNode(node.parentId)
+  /** Turns a layer's switch on or off as one step, which an instance remembers as its own. */
+  function turn(layer: SceneNode, field: keyof typeof LABELS, on: boolean) {
+    const { id, parentId } = layer
+    const override = recordOverrideSteps(ctx.graph, id, field)
+    const write = (value: boolean) => {
+      ctx.graph.updateNode(id, { [field]: value })
+      // Auto layout closes the gap a hidden layer leaves; a lock moves nothing.
+      if (field === 'visible' && parentId) ctx.runLayoutForNode(parentId)
     }
-    const keepOverride = recordOverrideSteps(ctx.graph, id, 'visible')
-    show(visible)
+    write(on)
+    const step = (remember: () => void, value: boolean) => () => {
+      remember()
+      write(value)
+    }
     ctx.undo.push({
-      label: visible ? 'Show layer' : 'Hide layer',
-      forward: () => {
-        keepOverride.forward()
-        show(visible)
-      },
-      inverse: () => {
-        keepOverride.inverse()
-        show(!visible)
-      }
+      label: LABELS[field][`${on}`],
+      forward: step(override.forward, on),
+      inverse: step(override.inverse, !on)
     })
   }
 
-  function toggleNodeVisibility(id: string) {
-    assertNodeEditable(ctx.graph, id)
-    const node = ctx.graph.getNode(id)
-    if (node) setNodeVisibility(id, !node.visible)
+  /** Shows or hides a layer; one a boolean property drives sets the property, as in Figma. */
+  function show(layer: SceneNode, visible: boolean) {
+    // The property takes the value even where the layer already shows it, so the two agree.
+    const property = bindsVisibility(layer) && findInstanceAncestor(ctx.graph, layer.id)
+    if (property && applyBoundVisibilityEdit(ctx, layer.id, visible)) return
+    if (layer.visible !== visible) turn(layer, 'visible', visible)
   }
 
-  function toggleNodeLock(id: string) {
-    assertNodeEditable(ctx.graph, id)
-    const node = ctx.graph.getNode(id)
-    if (!node) return
-    const locked = !node.locked
-    const keepOverride = recordOverrideSteps(ctx.graph, id, 'locked')
-    ctx.graph.updateNode(id, { locked })
-    ctx.undo.push({
-      label: locked ? 'Lock layer' : 'Unlock layer',
-      forward: () => {
-        keepOverride.forward()
-        ctx.graph.updateNode(id, { locked })
-      },
-      inverse: () => {
-        keepOverride.inverse()
-        ctx.graph.updateNode(id, { locked: !locked })
-      }
-    })
+  /** The layers with these ids; throws, before anything changes, if one cannot be edited. */
+  function editable(ids: Iterable<string>): SceneNode[] {
+    const all = [...ids]
+    for (const id of all) assertNodeEditable(ctx.graph, id)
+    return all.flatMap((id) => ctx.graph.getNode(id) ?? [])
   }
 
-  function toggleVisibility() {
-    for (const id of ctx.state.selectedIds) assertNodeEditable(ctx.graph, id)
+  function flipVisibility(ids: Iterable<string>) {
     // Each layer takes the opposite of what it showed before any of them changed: layers a
     // property drives together would otherwise toggle it back and forth.
-    const targets = [...ctx.state.selectedIds].flatMap((id) => {
-      const node = ctx.graph.getNode(id)
-      return node ? [[id, !node.visible] as const] : []
-    })
-    ctx.undo.runBatch('Show/hide', () => {
-      for (const [id, visible] of targets) setNodeVisibility(id, visible)
-    })
+    const wanted = editable(ids).map((layer) => ({ id: layer.id, visible: !layer.visible }))
+    for (const { id, visible } of wanted) {
+      const layer = ctx.graph.getNode(id)
+      if (layer) show(layer, visible)
+    }
   }
 
-  function toggleLock() {
-    for (const id of ctx.state.selectedIds) assertNodeEditable(ctx.graph, id)
-    ctx.undo.runBatch('Lock/unlock', () => {
-      for (const id of ctx.state.selectedIds) toggleNodeLock(id)
-    })
+  function flipLock(ids: Iterable<string>) {
+    for (const layer of editable(ids)) turn(layer, 'locked', !layer.locked)
   }
 
-  return { toggleNodeVisibility, toggleNodeLock, toggleVisibility, toggleLock }
+  const onSelection = (label: string, flip: (ids: Iterable<string>) => void) => () => {
+    ctx.undo.runBatch(label, () => flip(ctx.state.selectedIds))
+  }
+
+  return {
+    toggleNodeVisibility: (id: string) => flipVisibility([id]),
+    toggleNodeLock: (id: string) => flipLock([id]),
+    toggleVisibility: onSelection('Show/hide', flipVisibility),
+    toggleLock: onSelection('Lock/unlock', flipLock)
+  }
 }
