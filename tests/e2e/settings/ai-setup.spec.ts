@@ -174,8 +174,9 @@ test('guided setup signs in with OpenRouter without pasting a key', async ({ pag
   await setup.getByRole('button', { name: 'Done' }).click()
 
   const models = page.getByTestId('settings-model-list')
-  for (const name of [designModel, fastModel]) {
-    const model = models.locator('[data-model-id]', { hasText: name })
-    await expect(model.getByText('Connected', { exact: true })).toBeVisible()
-  }
+  const connection = models.getByRole('button', { name: /^OpenRouter/ })
+  await expect(connection.getByText('Connected', { exact: true })).toBeVisible()
+  await connection.click()
+  for (const name of [designModel, fastModel])
+    await expect(models.locator('[data-model-id]', { hasText: name })).toBeVisible()
 })

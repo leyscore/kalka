@@ -4,42 +4,65 @@ import { computed, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { useAIMessages, useCommonMessages } from '@kalka/vue'
 
 import { openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
+import type { OnboardingAccess } from '@/app/ai/models/settings/onboarding/plan'
 import {
   modelSettingsRequest,
   takeModelSettingsRequest,
   type ModelSettingsRequest
 } from '@/app/ai/models/settings/request'
-import { useModelSettings } from '@/app/ai/models/settings/use'
+import { isUsable, useModelSettings } from '@/app/ai/models/settings/use'
+import { AI_MODEL_ROLES } from '@/app/ai/models/types'
+import { addKalkaAI, useKalkaAIForDesign } from '@/app/ai/providers/kalka/connect'
 import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
-import SettingsDisclosure from '@/components/settings/layout/SettingsDisclosure.vue'
+import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsPage from '@/components/settings/layout/SettingsPage.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
 import { settingsParts } from '@/theme/settings/layout'
-import { modelDrillIn, modelList } from '@/theme/settings/models'
+import { modelConnection, modelDrillIn } from '@/theme/settings/models'
 
-import ModelRow from './ModelRow.vue'
+import ConnectProviders from './ConnectProviders.vue'
+import ModelConnection from './ModelConnection.vue'
 import ProfileEditor from './ProfileEditor.vue'
 import RoleAssignments from './RoleAssignments.vue'
 
-/** The AI Kalka works with: connect one, list them all, and say which does what. */
+/** The AI Kalka works with: the ways to one, which model does what, and those still to connect. */
 const ai = useAIMessages()
 const common = useCommonMessages()
-const { models, refreshStatuses } = useModelSettings()
-const ui = modelList()
+const { connections, designReady, refreshStatuses } = useModelSettings()
+const ui = modelConnection()
+const usable = computed(() =>
+  connections.value
+    .filter(({ readiness }) => isUsable(readiness))
+    .map(({ provider }) => provider as string)
+)
 const noneReady = computed(() =>
-  models.value.every(({ readiness }) => readiness === 'needs-key' || readiness === 'needs-address')
+  connections.value.every(({ readiness }) => readiness.startsWith('needs-'))
 )
 
+/** The provider being connected, in place of the editor. It outlives the closing slide. */
+const connecting = shallowRef<OnboardingAccess | null>(null)
 /** The model in the editor; one without an id is being added. It outlives the closing slide. */
 const edited = shallowRef<Partial<ModelSettingsRequest>>({})
 const editing = defineModel<boolean>('editing', { default: false })
 const editor = useTemplateRef('editor')
 
 function edit(model: Partial<ModelSettingsRequest>): void {
+  connecting.value = null
   edited.value = model
   editing.value = true
+}
+
+function connect(provider: OnboardingAccess): void {
+  connecting.value = provider
+  editing.value = true
+}
+
+/** The workspace's own AI has nothing to paste; it designs only when no other model can. */
+function connectKalkaAI(): void {
+  if (designReady.value) addKalkaAI()
+  else useKalkaAIForDesign()
 }
 
 function close(): void {
@@ -78,7 +101,21 @@ watch(
     @open-auto-focus="focusName"
   >
     <template #detail>
+      <SettingsPage v-if="connecting">
+        <SettingsSection>
+          <template #title>{{ ai.connectAITitle }}</template>
+          <ConnectAgent
+            :key="connecting"
+            placement="settings"
+            data-test-id="settings-connect"
+            :provider="connecting"
+            :keep-roles="designReady"
+            @connected="close"
+          />
+        </SettingsSection>
+      </SettingsPage>
       <ProfileEditor
+        v-else
         :key="edited.profileId ?? 'new'"
         ref="editor"
         :profile-id="edited.profileId"
@@ -91,25 +128,8 @@ watch(
     <SettingsPage>
       <div :class="settingsParts()">
         <SettingsSection>
-          <template #title>{{ ai.connectAITitle }}</template>
-          <template #description>{{ ai.connectAIDescription }}</template>
-          <ConnectAgent placement="settings" data-test-id="settings-connect" />
-          <AppButton
-            class="self-start"
-            color="primary"
-            variant="link"
-            size="xs"
-            data-test-id="settings-run-ai-setup"
-            @click="openAISetup()"
-          >
-            <template #leading><icon-hugeicons-sparkles class="size-3" /></template>
-            {{ ai.aiSetupRun }}
-          </AppButton>
-        </SettingsSection>
-
-        <SettingsSection>
-          <template #title>{{ ai.yourModels }}</template>
-          <template #description>{{ ai.yourModelsDescription }}</template>
+          <template #title>{{ ai.connectionsTitle }}</template>
+          <template #description>{{ ai.connectionsDescription }}</template>
           <template #actions>
             <AppButton variant="outline" data-test-id="settings-add-model" @click="edit({})">
               <template #leading><icon-hugeicons-plus class="size-3" /></template>
@@ -119,24 +139,42 @@ watch(
           <p v-if="noneReady" :class="ui.empty()" data-test-id="settings-models-empty">
             {{ ai.modelsEmpty }}
           </p>
-          <div :class="ui.root()" data-test-id="settings-model-list">
-            <ModelRow
-              v-for="model in models"
-              :key="model.id"
-              :model="model"
-              @click="edit({ profileId: model.id })"
+          <SettingsGroup data-test-id="settings-model-list">
+            <ModelConnection
+              v-for="connection in connections"
+              :key="connection.id"
+              :connection="connection"
+              @edit="edit({ profileId: $event })"
             />
-          </div>
+          </SettingsGroup>
         </SettingsSection>
 
         <SettingsSection>
-          <template #title>{{ ai.mainModelTitle }}</template>
-          <template #description>{{ ai.mainModelDescription }}</template>
-          <RoleAssignments :roles="['design']" />
-          <SettingsDisclosure data-test-id="settings-model-per-task">
-            <template #label>{{ ai.perTaskModels }}</template>
-            <RoleAssignments :roles="['review', 'fast', 'vision']" />
-          </SettingsDisclosure>
+          <template #title>{{ ai.defaultModelsTitle }}</template>
+          <template #description>{{ ai.defaultModelsDescription }}</template>
+          <RoleAssignments :roles="AI_MODEL_ROLES" />
+        </SettingsSection>
+
+        <SettingsSection>
+          <template #title>{{ ai.connectAITitle }}</template>
+          <template #description>{{ ai.connectAIDescription }}</template>
+          <template #actions>
+            <AppButton
+              color="primary"
+              variant="link"
+              size="xs"
+              data-test-id="settings-run-ai-setup"
+              @click="openAISetup()"
+            >
+              <template #leading><icon-hugeicons-sparkles class="size-3" /></template>
+              {{ ai.aiSetupRun }}
+            </AppButton>
+          </template>
+          <ConnectProviders
+            :connected="usable"
+            @connect="connect"
+            @connect-kalka="connectKalkaAI"
+          />
         </SettingsSection>
         <slot />
       </div>

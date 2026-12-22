@@ -177,8 +177,6 @@ test('model library keeps reusable profiles and role assignments', async ({ page
   await page.getByRole('option').first().click()
   await page.getByRole('button', { name: 'Save model' }).click()
 
-  // Models for other tasks wait behind their disclosure, the design model comes first.
-  await page.getByTestId('settings-model-per-task').getByRole('button').first().click()
   await page.getByTestId('settings-model-assignment-fast').click()
   await page.getByRole('option', { name: 'Fast model' }).click()
   await page.getByTestId('settings-model-assignment-vision').click()
@@ -189,7 +187,6 @@ test('model library keeps reusable profiles and role assignments', async ({ page
   await canvas.waitForInit()
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-ai').click()
-  await page.getByTestId('settings-model-per-task').getByRole('button').first().click()
   await expect(page.getByTestId('settings-model-list')).toContainText('Fast model')
   await expect(page.getByTestId('settings-model-list')).toContainText('Vision model')
   await expect(page.getByTestId('settings-model-assignment-fast')).toContainText('Fast model')
