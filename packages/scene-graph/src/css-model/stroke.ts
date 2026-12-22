@@ -1,22 +1,25 @@
+import { isString } from 'es-toolkit/predicate'
+
+import { parseCSSColor } from '../css'
 import type { SceneNode, Stroke } from '../types'
-import { colorToStrokeFromCSS, pickStyle } from './from-css'
-import { outlineStroke } from './paint-from-css'
+import { pickStyle } from './from-css'
+import { outlineStroke, paintColor } from './paint-from-css'
 import { strokeColorToCSS } from './to-css'
 import {
   type CSSDeclarations,
+  declare,
   type FieldCSS,
   type PropertyFamily,
   firstCSSNumber,
   px
 } from './types'
 
-const SIDES = ['top', 'right', 'bottom', 'left'] as const
-const SIDE_WEIGHTS = {
-  top: 'borderTopWeight',
-  right: 'borderRightWeight',
-  bottom: 'borderBottomWeight',
-  left: 'borderLeftWeight'
-} as const
+const SIDES = [
+  ['top', 'borderTopWeight'],
+  ['right', 'borderRightWeight'],
+  ['bottom', 'borderBottomWeight'],
+  ['left', 'borderLeftWeight']
+] as const
 
 /** Where an outline sits so it draws a stroke inside, centered on, or outside the edge. */
 function outlineOffset(align: Stroke['align'], weight: number): number {
@@ -44,92 +47,79 @@ function writeLineStroke(
 }
 
 function writeStroke(style: CSSDeclarations, node: SceneNode, css: FieldCSS): void {
-  const stroke = node.strokes.at(0)
-  const literalColor = strokeColorToCSS(stroke)
-  if (!literalColor || !stroke) return
-  const color = css('strokes/0/color', literalColor)
-  const borderStyle = node.dashPattern.length > 0 ? 'dashed' : 'solid'
+  const [stroke] = node.strokes
+  const drawn = strokeColorToCSS(stroke)
+  if (!drawn) return
+  const color = css('strokes/0/color', drawn)
+  const line = node.dashPattern.length > 0 ? 'dashed' : 'solid'
   if (node.type === 'LINE') {
-    writeLineStroke(style, stroke.weight, borderStyle, color, css)
-    return
-  }
-  // A stroke takes no room in auto layout unless the design says so: an outline draws it
-  // without moving the content, inside, centered on, or outside the edge.
-  if (!node.independentStrokeWeights && !node.strokesIncludedInLayout) {
-    const weight = stroke.weight
-    style.outline = `${css('strokeWeight', px(weight))} ${borderStyle} ${color}`
-    // The stroke's own alignment draws it, as on the canvas; the layer's is for new strokes.
-    const offset = outlineOffset(stroke.align, weight)
-    if (offset !== 0) style['outline-offset'] = px(offset)
-    return
-  }
-  if (!node.independentStrokeWeights) {
+    writeLineStroke(style, stroke.weight, line, color, css)
+  } else if (node.independentStrokeWeights) {
+    declare(style, { 'border-style': line, 'border-color': color })
+    for (const [side, field] of SIDES) style[`border-${side}-width`] = css(field, px(node[field]))
+  } else if (node.strokesIncludedInLayout) {
     style.border = `${css('strokeWeight', px(stroke.weight))} solid ${color}`
-    if (borderStyle !== 'solid') style['border-style'] = borderStyle
-    return
-  }
-
-  style['border-style'] = borderStyle
-  style['border-color'] = color
-  for (const side of SIDES) {
-    const field = SIDE_WEIGHTS[side]
-    style[`border-${side}-width`] = css(field, px(node[field]))
+    if (line === 'dashed') style['border-style'] = line
+  } else {
+    // An outline takes no room, so it leaves the content where it is.
+    style.outline = `${css('strokeWeight', px(stroke.weight))} ${line} ${color}`
+    // The stroke's own alignment draws it, as on the canvas; the layer's is for new strokes.
+    const offset = outlineOffset(stroke.align, stroke.weight)
+    if (offset !== 0) style['outline-offset'] = px(offset)
   }
 }
 
-function firstSideValue(style: CSSDeclarations, part: 'color' | 'style') {
-  return (
-    pickStyle(style, `border-${part}`) ??
-    SIDES.map((side) => pickStyle(style, `border-${side}-${part}`)).find(
-      (value) => value !== undefined
-    )
-  )
+function sideWidth(style: CSSDeclarations, side: string): number | null {
+  return firstCSSNumber(style, `border-${side}-width`)
 }
 
-function strokeWeightFromStyle(style: CSSDeclarations) {
-  const borderWidth = firstCSSNumber(style, 'border-width')
-  if (borderWidth !== null) return borderWidth
-  const sideWeights = SIDES.map((side) => firstCSSNumber(style, `border-${side}-width`)).filter(
-    (weight): weight is number => weight !== null
-  )
-  if (sideWeights.length === 0) return null
-  return Math.max(...sideWeights)
+/** What `border-<part>` says, or a side that says it for itself: first one that draws a line. */
+function borderPart(style: CSSDeclarations, part: 'color' | 'style'): string | undefined {
+  const drawn = SIDES.filter(([side]) => (sideWidth(style, side) ?? 0) > 0)
+  const sides = [...drawn, ...SIDES].map(([side]) => `border-${side}-${part}`)
+  return [`border-${part}`, ...sides].map((property) => pickStyle(style, property)).find(isString)
 }
 
-function dashPatternFromCSS(style: CSSDeclarations, strokeWeight: number): number[] {
-  const borderStyle = firstSideValue(style, 'style')
-  if (borderStyle === 'dashed') return [strokeWeight * 3, strokeWeight * 2]
-  if (borderStyle === 'dotted') return [strokeWeight, strokeWeight]
-  return []
+/** The width that a border has all around, or else that of its thickest side. */
+function borderWidth(style: CSSDeclarations): number {
+  const widths = SIDES.map(([side]) => sideWidth(style, side) ?? -Infinity)
+  return firstCSSNumber(style, 'border-width') ?? Math.max(...widths)
 }
 
-function readBorderWeights(node: SceneNode, style: CSSDeclarations, stroke: Stroke): void {
-  for (const side of SIDES)
-    node[SIDE_WEIGHTS[side]] = firstCSSNumber(style, `border-${side}-width`) ?? stroke.weight
-  node.independentStrokeWeights = SIDES.some((side) => node[SIDE_WEIGHTS[side]] !== stroke.weight)
+/** The dashes and gaps that browsers draw a line style with, for this width. */
+function dashes(line: string | undefined, width: number): number[] {
+  if (line === 'dashed') return [width * 3, width * 2]
+  return line === 'dotted' ? [width, width] : []
+}
+
+/** A CSS border as a stroke. It takes room in the layout, and still does as a stroke. */
+function readBorder(style: CSSDeclarations, node: SceneNode): boolean {
+  const color = parseCSSColor(borderPart(style, 'color'))
+  const weight = borderWidth(style)
+  if (!color || weight <= 0) return false
+  const border: Stroke = {
+    type: 'SOLID',
+    ...paintColor(color),
+    weight,
+    visible: true,
+    align: 'INSIDE'
+  }
+  const dashPattern = dashes(borderPart(style, 'style'), weight)
+  if (dashPattern.length > 0) {
+    border.dashPattern = dashPattern
+    node.dashPattern = dashPattern
+  }
+  node.strokes = [border]
+  node.strokeWeight = weight
+  node.strokeAlign = 'INSIDE'
+  node.strokesIncludedInLayout = true
+  for (const [side, field] of SIDES) node[field] = sideWidth(style, side) ?? weight
+  node.independentStrokeWeights = SIDES.some(([, field]) => node[field] !== weight)
+  return true
 }
 
 function readStroke(style: CSSDeclarations, node: SceneNode): void {
-  const strokes = colorToStrokeFromCSS(
-    firstSideValue(style, 'color'),
-    strokeWeightFromStyle(style)?.toString()
-  )
-  if (strokes.length > 0) {
-    const dashPattern = dashPatternFromCSS(style, strokes[0].weight)
-    if (dashPattern.length > 0) {
-      strokes[0].dashPattern = dashPattern
-      node.dashPattern = dashPattern
-    }
-    node.strokes = strokes
-    node.strokeWeight = strokes[0].weight
-    // A CSS border takes room in the layout; the stroke keeps doing so, and exports as a border.
-    node.strokesIncludedInLayout = true
-    strokes[0].align = 'INSIDE'
-    node.strokeAlign = 'INSIDE'
-    readBorderWeights(node, style, strokes[0])
-    return
-  }
-
+  if (readBorder(style, node)) return
   // An outline draws a stroke that takes no room, as auto layout strokes do by default.
   const outline = outlineStroke(style)
   if (!outline) return
@@ -137,7 +127,22 @@ function readStroke(style: CSSDeclarations, node: SceneNode): void {
   node.strokeWeight = outline.stroke.weight
   node.strokeAlign = outline.stroke.align
   node.strokesIncludedInLayout = false
-  if (outline.dashed) node.dashPattern = [outline.stroke.weight * 3, outline.stroke.weight * 2]
+  if (outline.dashed) node.dashPattern = dashes('dashed', outline.stroke.weight)
+}
+
+/** How far a layer's border holds its content in on a side: not at all when it takes no room. */
+export function borderInset(node: SceneNode, side: (typeof SIDES)[number][0]): number {
+  if (!node.strokesIncludedInLayout || node.strokes.length === 0) return 0
+  if (!node.independentStrokeWeights) return node.strokeWeight
+  const field = SIDES.find(([name]) => name === side)?.[1]
+  return field ? node[field] : 0
+}
+
+/** A layer's size inside its border, which CSS places and sizes what is in it from. */
+export function sizeInsideBorder(node: SceneNode, size: 'width' | 'height'): number {
+  return size === 'width'
+    ? node.width - borderInset(node, 'left') - borderInset(node, 'right')
+    : node.height - borderInset(node, 'top') - borderInset(node, 'bottom')
 }
 
 /** Strokes are borders when they take room in the layout, outlines when they do not. */
@@ -162,7 +167,7 @@ export const stroke: PropertyFamily = {
     'border-style',
     'border-color',
     'border-width',
-    ...SIDES.flatMap((side) => [
+    ...SIDES.flatMap(([side]) => [
       `border-${side}-width`,
       `border-${side}-color`,
       `border-${side}-style`

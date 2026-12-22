@@ -1,61 +1,48 @@
 import type { SceneGraph } from '../index'
 import { instanceMainComponent } from '../instances/main-component'
 import { walkInstanceSources } from '../instances/source-walk'
+import { closestAround, isInstance, layersInside } from '../tree'
 import type { SceneNode } from '../types'
 import { componentPropertyDefinitions } from './properties'
 
 /**
- * Instances a component can expose: those in its own layers, not inside another instance,
- * whose content belongs to that instance's component.
+ * Exposing an instance that sits in a component shows its properties on the component's own
+ * instances. Only a component's own instances can be: what is inside them is not the component's.
  */
 export function exposableInstances(graph: SceneGraph, componentId: string): SceneNode[] {
-  const found: SceneNode[] = []
-  const visit = (parentId: string): void => {
-    for (const child of graph.getChildren(parentId)) {
-      if (child.type === 'INSTANCE') found.push(child)
-      else visit(child.id)
-    }
-  }
-  visit(componentId)
-  return found
+  const component = graph.getNode(componentId)
+  if (!component) return []
+  return layersInside(graph, component, (layer) => !isInstance(layer)).filter(isInstance)
 }
 
-/**
- * The layers of an instance that stand for exposed nested instances of its component, in
- * layer order. Each is matched to its source the way instance sync matches children.
- */
+/** In an instance, the copies of the instances that its component exposes. */
 export function exposedInstances(graph: SceneGraph, instance: SceneNode): SceneNode[] {
-  const found: SceneNode[] = []
-  walkInstanceSources(graph, instance, (source, target) => {
-    if (source.type !== 'INSTANCE') return true
-    if (source.isExposedInstance) found.push(target)
-    return false
+  const exposed: SceneNode[] = []
+  walkInstanceSources(graph, instance, (source, copy) => {
+    if (source.isExposedInstance && isInstance(source)) exposed.push(copy)
+    return !isInstance(source)
   })
-  return found
+  return exposed
 }
 
-const OWNER_TYPES = new Set<SceneNode['type']>(['INSTANCE', 'COMPONENT', 'COMPONENT_SET'])
-
-/** Why Figma refuses to expose an instance, or null when it may be exposed. */
+/** What keeps an instance from being exposed, as Figma has it. */
 export type InstanceExposureIssue = 'not-in-component' | 'not-primary' | 'nothing-to-expose'
 
-/**
- * Whether an instance may be exposed, under Figma's rules: it sits in a component's own layers
- * (an instance's copy follows its source) and its component has properties or exposes nested
- * instances itself.
- */
+/** What keeps this instance from being exposed, or null when nothing does. */
 export function instanceExposureIssue(
   graph: SceneGraph,
   instance: SceneNode
 ): InstanceExposureIssue | null {
-  const owner = instance.parentId
-    ? graph.closest(instance.parentId, (node) => OWNER_TYPES.has(node.type))
-    : undefined
-  if (!owner) return 'not-in-component'
-  if (owner.type === 'INSTANCE') return 'not-primary'
+  const holder = closestAround(
+    graph,
+    instance,
+    ({ type }) => type === 'INSTANCE' || type === 'COMPONENT' || type === 'COMPONENT_SET'
+  )
+  if (!holder) return 'not-in-component'
+  // Inside another instance it is a copy, and follows what the instance it copies does.
+  if (isInstance(holder)) return 'not-primary'
+  if (componentPropertyDefinitions(graph, instance).length > 0) return null
   const component = instanceMainComponent(graph, instance)
-  const exposes =
-    componentPropertyDefinitions(graph, instance).length > 0 ||
-    (!!component && exposableInstances(graph, component.id).some((node) => node.isExposedInstance))
-  return exposes ? null : 'nothing-to-expose'
+  const inner = component ? exposableInstances(graph, component.id) : []
+  return inner.some(({ isExposedInstance }) => isExposedInstance) ? null : 'nothing-to-expose'
 }

@@ -1,4 +1,4 @@
-import { noop, useDebounceFn, useEventListener } from '@vueuse/core'
+import { useDebounceFn } from '@vueuse/core'
 
 import { createStreamingJSXParser, type JSXPreviewNode } from '@kalka/design-jsx'
 
@@ -49,8 +49,8 @@ interface PreviewCall<Target> {
   drawing: boolean
   draw: (input: string) => Promise<PreviewArtifact | null>
   schedule: () => unknown
+  /** Stops the drawing under way, and following the request the call belongs to. */
   abort: AbortController
-  forgetSignal: () => void
   artifact?: PreviewArtifact
 }
 
@@ -103,12 +103,10 @@ export function createPreviewController<Target>(deps: PreviewDependencies<Target
   }
 
   function finish(id: string): void {
-    const call = calls.get(id)
-    if (!call) return
-    calls.delete(id)
-    call.abort.abort()
-    call.forgetSignal()
-    replaceArtifact(call)
+    const ended = calls.get(id)
+    if (!ended || !calls.delete(id)) return
+    ended.abort.abort()
+    replaceArtifact(ended)
     if (calls.size === 0) deps.onIdle?.()
   }
 
@@ -128,11 +126,9 @@ export function createPreviewController<Target>(deps: PreviewDependencies<Target
       draw: drawer(id, tool, target, abort.signal),
       // Trailing with a cap: a lone delta still draws, and a burst draws once per interval.
       schedule: useDebounceFn(() => flush(id), wait, { maxWait: wait }),
-      abort,
-      forgetSignal: signal
-        ? useEventListener(signal, 'abort', () => finish(id), { once: true })
-        : noop
+      abort
     })
+    signal?.addEventListener('abort', () => finish(id), { signal: abort.signal })
   }
 
   function delta(id: string, chunk: string): void {

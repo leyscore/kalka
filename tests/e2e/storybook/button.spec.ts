@@ -1,10 +1,15 @@
 import { expect, test } from '@playwright/test'
 
-test('action buttons keep CJK labels single-line and allow explicit wrapping', async ({ page }) => {
-  await page.goto('/iframe.html?id=design-system-actions-button--constrained-labels&viewMode=story')
-  const single = page.getByRole('button', { name: '保存设置' })
-  await expect(single).toHaveCSS('white-space', 'nowrap')
-  const wrapping = page.getByRole('button', { name: 'A deliberately wrapping action label' })
-  await expect(wrapping).toHaveCSS('white-space', 'normal')
-  await expect(wrapping).toBeVisible()
+import { openStory } from '#tests/helpers/storybook'
+
+test('a label stays on one line, Chinese too, unless it is allowed to wrap', async ({ page }) => {
+  const root = await openStory(page, 'design-system-actions-button--constrained-labels')
+  for (const [label, whiteSpace] of [
+    ['保存设置', 'nowrap'],
+    ['A deliberately wrapping action label', 'normal']
+  ]) {
+    const button = root.getByRole('button', { name: label })
+    await expect(button).toBeVisible()
+    await expect(button).toHaveCSS('white-space', whiteSpace)
+  }
 })

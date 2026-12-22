@@ -1,62 +1,42 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { createAgentDiscovery } from '@/app/ai/agents/discovery'
-import type { AgentLookup } from '@/app/ai/agents/native'
-import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/readiness'
+import { assertAgentReady } from '@/app/ai/agents/readiness'
 
-function discovery(lookup: () => Promise<AgentLookup>, enabled = true) {
-  return createAgentDiscovery({ enabled, lookup, install: async () => undefined })
-}
+import { breaks, FakeComputer } from '#tests/helpers/ai/computer'
 
-function installed(versions: AgentLookup['versions'] = {}, ...commands: string[]) {
-  return async (): Promise<AgentLookup> => ({
-    searchPath: '/test/bin',
-    versions,
-    executables: Object.fromEntries(commands.map((command) => [command, `/test/bin/${command}`]))
+const check = (agent: 'acp' | 'pi', computer: FakeComputer | null) =>
+  assertAgentReady(agent, createAgentDiscovery(computer))
+
+test('a chat starts when Kalka’s own programs match the app', async () => {
+  const computer = new FakeComputer('kalka-harness', 'kalka-mcp-http')
+  await check('pi', computer)
+  await check('acp', computer)
+  expect(computer.looks).toBe(2)
+})
+
+test('a program of another release stops the chats that go through it', async () => {
+  const computer = new FakeComputer('kalka-harness', 'kalka-mcp-http')
+  computer.versions['@kalka/harness'] = '0.12.0'
+  await check('acp', computer)
+  await expect(check('pi', computer)).rejects.toMatchObject({ problem: 'companion-outdated' })
+  computer.versions['@kalka/mcp'] = '0.12.0'
+  await expect(check('acp', computer)).rejects.toMatchObject({ problem: 'mcp-outdated' })
+})
+
+test('only Pi needs a program to run it', async () => {
+  const computer = new FakeComputer('kalka-mcp-http')
+  await expect(check('pi', computer)).rejects.toMatchObject({
+    name: 'AgentSetupError',
+    problem: 'companion-missing'
   })
-}
+  await check('acp', computer)
+  await check('acp', new FakeComputer())
+})
 
-async function problem(agent: 'acp' | 'pi', lookup: () => Promise<AgentLookup>) {
-  try {
-    await assertAgentReady(agent, discovery(lookup))
-    return null
-  } catch (error) {
-    if (error instanceof AgentSetupError) return error.problem
-    throw error
-  }
-}
-
-describe('assertAgentReady', () => {
-  test('lets a chat start when its companions match the app', async () => {
-    const lookup = installed(
-      { '@kalka/harness': '0.0.2', '@kalka/mcp': '0.0.2' },
-      'kalka-harness',
-      'kalka-mcp-http'
-    )
-    expect(await problem('pi', lookup)).toBeNull()
-    expect(await problem('acp', lookup)).toBeNull()
-  })
-
-  test('names the missing or mismatched companion', async () => {
-    expect(await problem('pi', installed({}, 'kalka-mcp-http'))).toBe('companion-missing')
-    expect(await problem('pi', installed({ '@kalka/harness': '0.12.0' }, 'kalka-harness'))).toBe(
-      'companion-outdated'
-    )
-    expect(await problem('acp', installed({ '@kalka/mcp': '0.12.0' }, 'kalka-mcp-http'))).toBe(
-      'mcp-outdated'
-    )
-  })
-
-  test('only Pi needs the Harness companion', async () => {
-    expect(await problem('acp', installed())).toBeNull()
-  })
-
-  test('does not block a chat when the computer cannot be checked', async () => {
-    expect(
-      await problem('pi', async () => {
-        throw new Error('lookup failed')
-      })
-    ).toBeNull()
-    await assertAgentReady('pi', discovery(installed(), false))
-  })
+test('a computer that cannot be looked at stops nothing', async () => {
+  const computer = new FakeComputer()
+  computer.beforeLook = breaks
+  await check('pi', computer)
+  await check('pi', null)
 })

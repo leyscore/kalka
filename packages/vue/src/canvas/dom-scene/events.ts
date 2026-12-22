@@ -32,11 +32,17 @@ export function bindSceneEvents(
   return [
     editor.onEditorEvent(
       'node:updated',
-      redrawAfter((id, changes) => p.nodeUpdated(id, changes), redraw)
+      redrawAfter((id, changes, previous) => {
+        p.nodeCommitted(id, previous)
+        p.nodeUpdated(id, changes)
+      }, redraw)
     ),
     editor.onEditorEvent(
       'node:previewUpdated',
-      redrawAfter((id, changes) => p.nodeUpdated(id, changes), redraw)
+      redrawAfter((id, changes, previous) => {
+        p.nodePreviewed(id, previous)
+        p.nodeUpdated(id, changes)
+      }, redraw)
     ),
     editor.onEditorEvent(
       'node:created',
