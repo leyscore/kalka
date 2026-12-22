@@ -1,11 +1,11 @@
 import { createHead } from '@unhead/vue/client'
-import { createApp, nextTick, type App as VueApp } from 'vue'
+import { createApp, nextTick } from 'vue'
 
 import { createHeldScopePlugin, createRetainedScopePlugin } from '@kalka/vue'
 
 import './app.css'
 import { installDesignJSXSandbox } from '@/app/code/sandbox/install'
-import { recordRuntimeError } from '@/app/diagnostics'
+import { followComponentErrors } from '@/app/diagnostics/component-errors'
 import { preloadFonts } from '@/app/editor/fonts'
 import { installOffscreenLayout } from '@/app/editor/layout/offscreen'
 import { appRuntimeConfig } from '@/app/runtime/config'
@@ -17,14 +17,6 @@ import { IS_TAURI } from '@/constants'
 
 import App from './App.vue'
 import router from './router'
-
-/** Component errors after the start reach only Vue's handler, not the window: keep them traceable. */
-function recordComponentErrors({ config }: VueApp): void {
-  config.errorHandler = (error, _instance, info) => {
-    recordRuntimeError(error, 'vue', info)
-    console.error(error)
-  }
-}
 
 /** The installed web app works offline, and updates itself in the background. */
 async function registerServiceWorker(): Promise<void> {
@@ -52,7 +44,8 @@ export async function boot(): Promise<void> {
 
   const failure = firstRender.stop()
   if (failure) return reportBootFailure(failure.error)
-  recordComponentErrors(app)
+  // Until now they were the start's, which has its own way to show them.
+  followComponentErrors(app)
   void releaseBootSplash({ immediate: appRuntimeConfig.test })
   if (!IS_TAURI) void registerServiceWorker()
 }
