@@ -76,14 +76,15 @@ class PenImport {
   }
 
   private showDefaultColors(): void {
-    for (const { id, boundVariables, fills, strokes } of this.graph.getAllNodes()) {
+    for (const { id, boundVariables, fills, strokes } of this.graph.nodesSetting(
+      'boundVariables'
+    )) {
       const recolored = <Paint extends object>(field: string, paints: Paint[]) =>
         paints.map((paint, index) => {
           const variableId = boundVariables[`${field}[${index}]`]
           const color = variableId && this.variables.defaultColor(variableId)
           return color ? { ...paint, color } : paint
         })
-      if (Object.keys(boundVariables).length === 0) continue
       this.graph.setNodeFieldsRaw(id, {
         fills: recolored('fills', fills),
         strokes: recolored('strokes', strokes)

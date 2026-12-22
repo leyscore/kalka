@@ -131,8 +131,8 @@ const DEFAULT_SIDE = 100
 
 /** Gives instances the size of their components, and the place in a layout those fill. */
 export function matchComponentSizes(graph: SceneGraph): void {
-  for (const { id, type, componentId, width, height } of graph.getAllNodes()) {
-    const component = type === 'INSTANCE' && componentId && graph.getNode(componentId)
+  for (const { id, componentId, width, height } of graph.nodesOfType('INSTANCE')) {
+    const component = componentId && graph.getNode(componentId)
     if (!component) continue
     const fields: LayerFields = {}
     if (width <= DEFAULT_SIDE && component.width > DEFAULT_SIDE) fields.width = component.width

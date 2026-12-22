@@ -7,9 +7,9 @@ import {
   type FigmaNodeProxy,
   type FigmaTextNode
 } from '#core/figma-api'
-import { copyLibraryTree } from '#core/library/materialize'
+import { copyLibraryTree } from '#core/library/graph-copy'
+import type { ComponentLibraryRevision } from '#core/library/model'
 import { createLibraryRevision } from '#core/library/revision'
-import type { ComponentLibraryRevision } from '#core/library/types'
 
 import {
   FRESH_COMPONENTS,

@@ -1,82 +1,95 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
-import type { ChangeSpec, EditorState } from '@codemirror/state'
+import type { EditorState } from '@codemirror/state'
 
-import type { LinkedElement } from './links'
+export interface TextRange {
+  from: number
+  to: number
+}
 
 export type SyntaxNode = ReturnType<typeof syntaxTree>['topNode']
 
-/**
- * Expression nodes that make a value a literal: numbers, strings, booleans, negative numbers,
- * and objects or arrays of those. Anything else is the author's expression and is never
- * overwritten.
- */
-const LITERAL_NODES = new Set([
-  'Number',
-  'String',
-  'BooleanLiteral',
-  'null',
-  'UnaryExpression',
-  'ArithOp',
-  'ObjectExpression',
-  'ArrayExpression',
-  'Property',
-  'PropertyDefinition',
-  'PropertyName',
-  '{',
-  '}',
-  '[',
-  ']',
-  ',',
-  ':'
-])
+/** How long one edit may wait for the parser, in ms; past it the tree covers part of the code. */
+const PARSE_BUDGET = 250
 
-export function isLiteralAttribute(attribute: SyntaxNode): boolean {
-  const value = attribute.getChild('JSXEscape')
-  if (!value) return true
-  let literal = true
-  value.cursor().iterate((node) => {
-    if (node.from === value.from && node.name === 'JSXEscape') return true
-    if (!LITERAL_NODES.has(node.name)) literal = false
-    return literal
-  })
-  return literal
+/** The tree of the whole document, as far as the parser gets in time. */
+export function documentTree(state: EditorState) {
+  return ensureSyntaxTree(state, state.doc.length, PARSE_BUDGET) ?? syntaxTree(state)
+}
+
+export function textOf(state: EditorState, { from, to }: TextRange): string {
+  return state.doc.sliceString(from, to)
 }
 
 export function openingTagOf(element: SyntaxNode): SyntaxNode | null {
   return element.getChild('JSXOpenTag') ?? element.getChild('JSXSelfClosingTag')
 }
 
+/** The kinds of name a tag can have: `Frame`, `div`, `Button.Root`, `svg:path`. */
+const TAG_NAMES = new Set([
+  'JSXIdentifier',
+  'JSXBuiltin',
+  'JSXMemberExpression',
+  'JSXNamespacedName'
+])
+
+export function tagNameOf(tag: SyntaxNode | null): SyntaxNode | null {
+  let part = tag?.firstChild ?? null
+  while (part && !TAG_NAMES.has(part.name)) part = part.nextSibling
+  return part
+}
+
 export function attributeName(state: EditorState, attribute: SyntaxNode): string {
-  const name = attribute.firstChild
-  return name ? state.doc.sliceString(name.from, name.to) : ''
+  return attribute.firstChild ? textOf(state, attribute.firstChild) : ''
 }
 
-/** The syntax node of a linked element, if the code there is still that element. */
-export function elementNode(state: EditorState, element: LinkedElement): SyntaxNode | null {
-  const tree = ensureSyntaxTree(state, state.doc.length, 250) ?? syntaxTree(state)
-  let node: SyntaxNode | null = tree.resolveInner(element.nameFrom, 1)
+/** The JSX element written exactly over a range, unless the code there became something else. */
+export function elementOver(state: EditorState, { from, to }: TextRange): SyntaxNode | null {
+  let node: SyntaxNode | null = documentTree(state).resolveInner(from, 1)
   while (node && node.name !== 'JSXElement') node = node.parent
-  return node && node.from === element.from && node.to === element.to ? node : null
+  return node?.from === from && node.to === to ? node : null
 }
 
-export function indentAt(state: EditorState, pos: number): string {
-  return /^\s*/.exec(state.doc.lineAt(pos).text)?.[0] ?? ''
+/** What a literal is made of: values, a sign, and the objects and arrays that hold them. */
+const LITERAL_PARTS = new Set(
+  [
+    'Number String BooleanLiteral null UnaryExpression ArithOp',
+    'ObjectExpression ArrayExpression Property PropertyDefinition PropertyName { } [ ] , :'
+  ].flatMap((names) => names.split(' '))
+)
+
+/**
+ * Whether an attribute holds a plain value, which the canvas may replace. Anything else in
+ * braces is the author's expression and is never overwritten.
+ */
+export function isLiteralAttribute(attribute: SyntaxNode): boolean {
+  const braces = attribute.getChild('JSXEscape')
+  let literal = true
+  braces?.cursor().iterate(({ name, from }) => {
+    const itself = name === 'JSXEscape' && from === braces.from
+    literal &&= itself || LITERAL_PARTS.has(name)
+    return literal
+  })
+  return literal
 }
 
+/** The indentation of the line at a position. */
+export function indentAt({ doc }: EditorState, pos: number): string {
+  const { text } = doc.lineAt(pos)
+  return text.slice(0, text.length - text.trimStart().length)
+}
+
+/** Indents every line but the first, which goes where the caller puts it; blank lines stay so. */
 export function reindent(code: string, indent: string): string {
-  return code
-    .split('\n')
-    .map((line, index) => (index === 0 || !line ? line : indent + line))
-    .join('\n')
+  return code.replaceAll(/\n(?=[^\n])/g, `\n${indent}`)
 }
 
-/** Removes a range and, when it is alone on its line, the line with it. */
-export function removal(state: EditorState, from: number, to: number): ChangeSpec {
-  const first = state.doc.lineAt(from)
-  const last = state.doc.lineAt(to)
-  const aloneOnLine =
-    !first.text.slice(0, from - first.from).trim() && !last.text.slice(to - last.from).trim()
-  if (!aloneOnLine) return { from, to }
-  if (first.number > 1) return { from: first.from - 1, to: last.to }
-  return { from: first.from, to: Math.min(last.to + 1, state.doc.length) }
+/** An element's range, with its line and the break before it when nothing else is on it. */
+export function wholeLines({ doc }: EditorState, { from, to }: TextRange): TextRange {
+  const first = doc.lineAt(from)
+  const last = doc.lineAt(to)
+  const shared = doc.sliceString(first.from, from) + doc.sliceString(to, last.to)
+  if (shared.trim()) return { from, to }
+  return first.number > 1
+    ? { from: first.from - 1, to: last.to }
+    : { from: first.from, to: Math.min(last.to + 1, doc.length) }
 }

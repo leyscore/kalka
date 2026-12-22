@@ -1,7 +1,6 @@
 import type { Color, Fill, NodeType, SceneNode, Stroke } from '@kalka/scene-graph'
 import { DEFAULT_STROKE_WEIGHT } from '@kalka/scene-graph'
 import { readableForeground } from '@kalka/scene-graph/color'
-import { copyFills, copyStrokes } from '@kalka/scene-graph/copy'
 
 import {
   BLACK,
@@ -13,8 +12,18 @@ import {
   type InterfaceTheme
 } from '#core/constants'
 
-const BLACK_FILL: Fill = { type: 'SOLID', color: BLACK, opacity: 1, visible: true }
-const BLACK_STROKE: Stroke = { ...BLACK_FILL, weight: DEFAULT_STROKE_WEIGHT, align: 'CENTER' }
+const INK: Fill = { type: 'SOLID', color: BLACK, opacity: 1, visible: true }
+
+/** The fields a layer of each type starts with, but for those the theme or the page decides. */
+const START: Partial<Record<NodeType, Partial<SceneNode>>> = {
+  FRAME: { fills: [DEFAULT_FRAME_FILL], clipsContent: true },
+  COMPONENT: { fills: [DEFAULT_FRAME_FILL] },
+  RECTANGLE: { fills: [DEFAULT_SHAPE_FILL] },
+  ELLIPSE: { fills: [DEFAULT_SHAPE_FILL] },
+  STAR: { fills: [DEFAULT_SHAPE_FILL] },
+  POLYGON: { fills: [DEFAULT_SHAPE_FILL], pointCount: 3 },
+  TEXT: { fills: [INK] }
+}
 
 /**
  * What a new layer starts with, as Figma gives it from a drawing tool and from the plugin API:
@@ -28,34 +37,16 @@ export function newLayerDefaults(
   theme: InterfaceTheme = 'light',
   background?: Color
 ): Partial<SceneNode> {
-  switch (type) {
-    case 'FRAME':
-      return { fills: copyFills([DEFAULT_FRAME_FILL]), clipsContent: true }
-    case 'COMPONENT':
-      return { fills: copyFills([DEFAULT_FRAME_FILL]) }
-    case 'SECTION':
-      return {
-        fills: copyFills([SECTION_DEFAULT_FILLS[theme]]),
-        strokes: copyStrokes([SECTION_DEFAULT_STROKE]),
-        cornerRadius: SECTION_CORNER_RADIUS
-      }
-    case 'RECTANGLE':
-    case 'ELLIPSE':
-    case 'STAR':
-      return { fills: copyFills([DEFAULT_SHAPE_FILL]) }
-    case 'POLYGON':
-      return { fills: copyFills([DEFAULT_SHAPE_FILL]), pointCount: 3 }
-    case 'LINE':
-    case 'VECTOR':
-      return {
-        fills: [],
-        strokes: copyStrokes([
-          background ? { ...BLACK_STROKE, color: readableForeground(background) } : BLACK_STROKE
-        ])
-      }
-    case 'TEXT':
-      return { fills: copyFills([BLACK_FILL]) }
-    default:
-      return {}
+  if (type === 'SECTION')
+    return structuredClone({
+      fills: [SECTION_DEFAULT_FILLS[theme]],
+      strokes: [SECTION_DEFAULT_STROKE],
+      cornerRadius: SECTION_CORNER_RADIUS
+    })
+  if (type === 'LINE' || type === 'VECTOR') {
+    const color = background ? readableForeground(background) : BLACK
+    const stroke: Stroke = { ...INK, color, weight: DEFAULT_STROKE_WEIGHT, align: 'CENTER' }
+    return structuredClone({ fills: [], strokes: [stroke] })
   }
+  return structuredClone(START[type] ?? {})
 }
