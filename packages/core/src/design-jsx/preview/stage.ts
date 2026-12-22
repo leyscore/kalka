@@ -3,6 +3,7 @@ import type { SceneGraph } from '@kalka/scene-graph'
 
 import {
   finishRenderPlacement,
+  jsxPlacement,
   resolveRenderPlacement,
   type RenderPlacementInput
 } from '#core/design-jsx/placement'
@@ -44,7 +45,7 @@ export async function stageJSXPreview(
   signal?: AbortSignal
 ): Promise<StagedJSXPreview | null> {
   signal?.throwIfAborted()
-  const placement = resolveRenderPlacement(source, input, pageId)
+  const placement = jsxPlacement(resolveRenderPlacement(source, input, pageId))
   if (placement.pageId !== pageId) return null
   const owner =
     placement.parentId === pageId
@@ -64,7 +65,7 @@ export async function stageJSXPreview(
   }
   signal?.throwIfAborted()
   if (results.length === 0) return null
-  finishRenderPlacement(graph, results, placement)
+  finishRenderPlacement(graph, results, placement, source)
   return {
     graph,
     pageId,
