@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { DesignIssue } from '@/app/editor/design-check/issues'
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 import { edgeTowards, summarizeMarker } from '@/app/editor/design-check/marker'
 
 function issue(nodeId: string, severity: DesignIssue['severity']): DesignIssue {

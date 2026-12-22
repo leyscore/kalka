@@ -1,5 +1,4 @@
 {
-  "toolAccessDescription": "内蔵 AI とローカル MCP サーバーのデザインツールを個別に設定します。",
   "toolAccessTarget": "ツールアクセスの設定対象",
   "builtInAI": "内蔵 AI",
   "localMCP": "ローカル MCP",
@@ -66,7 +65,6 @@
   "rootDirectoryDescription": "ファイルツールはこのフォルダー内に制限されます。変更を反映するには MCP サーバーを再起動します。",
   "tools": "利用可能なツール",
   "toolsEnabled": "{total} 件中 {enabled} 件を有効化",
-  "enableAllTools": "すべて有効化",
   "searchTools": "ツールを検索",
   "readOnlyTools": "読み取り専用ツール",
   "sideEffectTools": "副作用のあるツール",

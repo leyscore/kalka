@@ -13,7 +13,7 @@ test('Design profile selector exposes provider and capabilities', async ({
   await expect(chat.page.getByText('Pebble', { exact: true })).toBeVisible()
   await expect(chat.page.getByRole('option', { name: /Claude Sonnet/ })).toContainText('OpenRouter')
   await expect(chat.page.getByLabel('Supports image input')).toBeVisible()
-  await expect(chat.page.getByRole('button', { name: 'Manage models and roles…' })).toBeVisible()
+  await expect(chat.page.getByRole('button', { name: 'Set up models and roles…' })).toBeVisible()
 })
 
 test('OpenRouter accepts a custom model ID from Settings', async ({ configuredChat: chat }) => {

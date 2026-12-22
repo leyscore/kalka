@@ -68,8 +68,12 @@ const appPreferencesSchema = group({
   version: v.fallback(v.literal(1), 1),
   workflow: group({
     focus: choice(WORKFLOW_FOCUSES, 'balanced'),
-    /** An agent's new desktop screens get their tablet and phone versions as it finishes them. */
-    autoResponsive: flag(true),
+    /**
+     * An agent's new desktop screens get their tablet and phone versions as it finishes them. Off
+     * until the person asks: they wait for one screen and get one. 0.2.1 stored this as
+     * `autoResponsive`, on for everyone, so that value says nothing about what a person chose.
+     */
+    agentBreakpoints: flag(false),
     /** Screens an agent builds are linked into a prototype from their buttons and links. */
     autoPrototype: flag(true)
   }),

@@ -1,12 +1,12 @@
 import type { Transition } from 'motion-v'
 
-/** Motion uses seconds; CSS timing remains in the owning theme treatment. */
+/** The timings of what motion-v animates, in seconds. What CSS animates is timed in its theme. */
 export const motionTransitions = {
-  immediate: { duration: 0 },
+  layout: { type: 'spring', stiffness: 500, damping: 30 },
   quick: { duration: 0.15 },
-  layout: { type: 'spring', damping: 30, stiffness: 500 }
+  immediate: { duration: 0 }
 } as const satisfies Record<string, Transition>
 
-export function resolveMotionTransition(enabled: boolean, transition: Transition): Transition {
-  return enabled ? transition : motionTransitions.immediate
-}
+/** `transition`, or an instant change where the person turned animations off. */
+export const resolveMotionTransition = (enabled: boolean, transition: Transition): Transition =>
+  enabled ? transition : motionTransitions.immediate

@@ -1,5 +1,4 @@
 de:agents.nameLabel
-de:ai.chatSettings
 de:ai.completions
 de:ai.modelAgentConnection
 de:ai.modelCapabilityVisionShort
@@ -59,7 +58,6 @@ de:panels.chroma
 de:panels.code
 de:panels.colorFormatHsb
 de:panels.colorFormatHsl
-de:panels.colorFormatOkhcl
 de:panels.colorFormatRgb
 de:panels.compareGroupName
 de:panels.compareGroupPosition
@@ -165,7 +163,6 @@ de:welcome.sourceProducthunt
 de:welcome.sourceX
 de:welcome.sourceYoutube
 de:welcome.voiceSize
-es:ai.chatSettings
 es:ai.completions
 es:ai.responses
 es:ai.runTokens
@@ -200,7 +197,6 @@ es:panels.blendModeColor
 es:panels.blendModeNormal
 es:panels.colorFormatHsb
 es:panels.colorFormatHsl
-es:panels.colorFormatOkhcl
 es:panels.colorFormatRgb
 es:panels.compareGroupLayout
 es:panels.compareVariables
@@ -328,7 +324,6 @@ fr:panels.chroma
 fr:panels.code
 fr:panels.colorFormatHsb
 fr:panels.colorFormatHsl
-fr:panels.colorFormatOkhcl
 fr:panels.colorFormatRgb
 fr:panels.compareGroupLayout
 fr:panels.compareGroupPosition
@@ -449,7 +444,6 @@ fr:welcome.sourceLinkedin
 fr:welcome.sourceProducthunt
 fr:welcome.sourceX
 fr:welcome.sourceYoutube
-it:ai.chatSettings
 it:ai.completions
 it:ai.responses
 it:ai.turnDuration
@@ -490,7 +484,6 @@ it:panels.behaviourStateHover
 it:panels.breakpointTablet
 it:panels.colorFormatHsb
 it:panels.colorFormatHsl
-it:panels.colorFormatOkhcl
 it:panels.colorFormatRgb
 it:panels.compareGroupLayout
 it:panels.design
@@ -552,7 +545,6 @@ it:welcome.sourceLinkedin
 it:welcome.sourceProducthunt
 it:welcome.sourceX
 it:welcome.sourceYoutube
-it:welcome.voiceProgress
 it:welcome.voiceSize
 ja:code.editorDesignLabel
 ja:code.sourceDesignJSX
@@ -567,7 +559,6 @@ ja:diagnostics.durationMs
 ja:panels.ai
 ja:panels.colorFormatHsb
 ja:panels.colorFormatHsl
-ja:panels.colorFormatOkhcl
 ja:panels.colorFormatRgb
 ja:panels.framePresetCategoryFigmaCommunity
 ja:panels.html
@@ -621,7 +612,6 @@ pl:panels.breakpointTablet
 pl:panels.chroma
 pl:panels.colorFormatHsb
 pl:panels.colorFormatHsl
-pl:panels.colorFormatOkhcl
 pl:panels.colorFormatRgb
 pl:panels.compareGroupLayout
 pl:panels.design
@@ -675,7 +665,6 @@ pl:welcome.sourceLinkedin
 pl:welcome.sourceProducthunt
 pl:welcome.sourceX
 pl:welcome.sourceYoutube
-pl:welcome.voiceProgress
 pl:welcome.voiceSize
 ru:ai.completions
 ru:ai.responses
@@ -691,7 +680,6 @@ ru:diagnostics.categoryMCP
 ru:panels.ai
 ru:panels.colorFormatHsb
 ru:panels.colorFormatHsl
-ru:panels.colorFormatOkhcl
 ru:panels.colorFormatRgb
 ru:panels.framePresetCategoryFigmaCommunity
 ru:panels.html
@@ -724,7 +712,6 @@ zh-cn:diagnostics.categoryMCP
 zh-cn:panels.ai
 zh-cn:panels.colorFormatHsb
 zh-cn:panels.colorFormatHsl
-zh-cn:panels.colorFormatOkhcl
 zh-cn:panels.colorFormatRgb
 zh-cn:panels.framePresetCategoryFigmaCommunity
 zh-cn:panels.html

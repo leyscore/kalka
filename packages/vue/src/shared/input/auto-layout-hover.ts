@@ -1,10 +1,8 @@
-import {
-  AUTO_LAYOUT_HOVER_GAP_REGION_TOLERANCE,
-  AUTO_LAYOUT_HOVER_PADDING_REGION_TOLERANCE,
-  AUTO_LAYOUT_HOVER_TICK_HIT_TOLERANCE
-} from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 import type { SceneNode, Vector } from '@kalka/scene-graph'
+
+/** How far the pointer still finds a spacing: from its line, inside a padding, and from a gap. */
+const REACH = { tick: 8, padding: 20, gap: 12 }
 
 type AutoLayoutHover = NonNullable<Editor['state']['autoLayoutHover']>
 type PaddingSide = NonNullable<AutoLayoutHover['side']>
@@ -21,7 +19,7 @@ function flowChildren(frame: SceneNode, editor: Editor): SceneNode[] {
 
 /** Whether a point is on the tick drawn in the middle of a padding or a gap. */
 function isOnTick(point: Vector, tick: Vector): boolean {
-  const reach = AUTO_LAYOUT_HOVER_TICK_HIT_TOLERANCE
+  const reach = REACH.tick
   return Math.abs(point.x - tick.x) <= reach && Math.abs(point.y - tick.y) <= reach
 }
 
@@ -47,7 +45,7 @@ function hoveredPadding(frame: SceneNode, point: Vector): AutoLayoutHover | null
   for (const [side, padding, depth, tick] of sides) {
     if (padding <= 0) continue
     if (isOnTick(point, tick)) return { nodeId: frame.id, kind: 'padding-value', side }
-    if (depth <= Math.min(padding, AUTO_LAYOUT_HOVER_PADDING_REGION_TOLERANCE))
+    if (depth <= Math.min(padding, REACH.padding))
       return { nodeId: frame.id, kind: 'padding', side }
   }
   return null
@@ -77,7 +75,7 @@ function hoveredGap(
     const tick = (from + to) / 2
     if (isOnTick(point, isRow ? { x: tick, y: middle } : { x: middle, y: tick }))
       return { nodeId: frame.id, kind: 'spacing-value', index: index - 1 }
-    const reach = AUTO_LAYOUT_HOVER_GAP_REGION_TOLERANCE
+    const reach = REACH.gap
     if (along >= from - reach && along <= to + reach)
       return { nodeId: frame.id, kind: 'spacing', index: index - 1 }
   }

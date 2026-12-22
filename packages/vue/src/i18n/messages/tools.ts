@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const toolMessageDefaults = {
+export const tools = {
   move: 'Move',
   askAI: 'Ask AI',
   frame: 'Frame',
@@ -19,5 +17,3 @@ export const toolMessageDefaults = {
   shapeBuilder: 'Shape builder',
   variableWidth: 'Variable width'
 } as const
-
-export const toolMessages = i18n('tools', toolMessageDefaults)
