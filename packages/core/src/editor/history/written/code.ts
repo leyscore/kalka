@@ -6,6 +6,7 @@ import {
   keepsWrittenHTML,
   PreviewedLayers,
   writtenArtboard,
+  type SceneGraph,
   type SceneNode,
   type WrittenHTML
 } from '@kalka/scene-graph'
@@ -19,6 +20,9 @@ import { inlineStyleOf, styleable } from './element'
 import { writeStructure, type LayerBefore, type StructureChanges } from './structure'
 import { eraseTyped, wordsPlace, writeTyped, type WordsPlace } from './typed'
 import { writeWords } from './words'
+
+/** What the journal hears of a document's edits. */
+type JournalContext = Pick<EditorContext, 'graph'> & { undo: Pick<EditorContext['undo'], 'isReplaying'> }
 
 /**
  * Writes the edits of layers into the code of the page they were written as, which is what the
@@ -39,10 +43,10 @@ export function createWrittenCodeJournal() {
   /** The elements layers had before the edit being made. */
   const elements = new Map<string, number | null>()
   let stopObserving: (() => void) | null = null
-  let context: EditorContext | null = null
+  let context: JournalContext | null = null
 
   /** Whether a change of layers is an edit, rather than undo or layout measuring what it gave. */
-  function isEdit({ graph, undo }: EditorContext): boolean {
+  function isEdit({ graph, undo }: JournalContext): boolean {
     return (
       !undo.isReplaying &&
       !graph.isApplyingLayout &&
@@ -286,6 +290,24 @@ export function createWrittenCodeJournal() {
     }
   }
 
+  /** Follows the layers of a graph that has no editor, until the function it returns is called. */
+  function follow(graph: SceneGraph): () => void {
+    context = { graph, undo: { isReplaying: false } }
+    observe()
+    const { emitter } = graph
+    const stops = [
+      emitter.on('node:previewUpdated', onPreviewed),
+      emitter.on('node:updated', onUpdated),
+      emitter.on('node:deleted', onDeleted),
+      emitter.on('node:reparented', onMoved),
+      emitter.on('node:reordered', (id, _parentId, _index, from) => onMoved(id, from))
+    ]
+    return () => {
+      for (const stop of stops) stop()
+      stopObserving?.()
+    }
+  }
+
   function bind(ctx: EditorContext): void {
     context = ctx
     observe()
@@ -304,5 +326,5 @@ export function createWrittenCodeJournal() {
     })
   }
 
-  return { onRecord, bind }
+  return { onRecord, bind, follow, flush: writeRestructured }
 }

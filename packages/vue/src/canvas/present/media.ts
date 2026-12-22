@@ -148,7 +148,10 @@ function endTrimmed(video: HTMLVideoElement, playback: VideoPlayback): void {
 /** The video a presented layer plays: the layer itself, or the one behind its content. */
 export function videoIn(element: HTMLElement | null): HTMLVideoElement | null {
   if (!element) return null
-  const found = element.querySelector(':scope > video[data-present-video]')
+  if (element instanceof (element.ownerDocument.defaultView ?? window).HTMLVideoElement) return element
+  const found = element.querySelector(
+    ':scope > video[data-present-video], :scope > [data-live] > video[data-present-video]'
+  )
   return found instanceof HTMLVideoElement ? found : null
 }
 

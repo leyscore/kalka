@@ -10,6 +10,7 @@ import {
 } from '@kalka/dom-css/export'
 import {
   WRITTEN_ELEMENT_ATTR,
+  WRITTEN_BARE_BODY_CSS,
   WRITTEN_PAGE_CSS,
   writtenMarkup,
   type SceneGraph,
@@ -28,10 +29,6 @@ const FRAME_CSS = 'html{overflow:hidden!important;color-scheme:light}'
 /** What moves is shown where it comes to rest. */
 const STILL_CSS =
   '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}'
-
-/** An artboard that is one element of its page leaves out the box of the `body` around it. */
-const BARE_BODY_CSS =
-  'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;border:0!important}body{padding:0!important}'
 
 /** A page without scripts shows the controls of any clip, asked for or not. */
 const CLIP_CSS = 'video:not([controls])::-webkit-media-controls{display:none!important}'
@@ -182,7 +179,7 @@ export function writtenPage(
   if (root !== page.body) {
     const bare = page.createElement('style')
     bare.setAttribute(PAGE_STYLE_ATTR, '')
-    bare.textContent = BARE_BODY_CSS
+    bare.textContent = WRITTEN_BARE_BODY_CSS
     page.head.append(bare)
   }
   return { page, root }

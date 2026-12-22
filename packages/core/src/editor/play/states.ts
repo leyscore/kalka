@@ -11,6 +11,7 @@ import {
 import { extractPageContext, findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
+import { changingWritten } from './written'
 import { applyPresentVariables, type PresentVariables } from './variables'
 
 /** What a preview changes in one instance. */
@@ -123,14 +124,16 @@ export function resolvePlayState(
   const pageId = findPageId(source, rootId) ?? source.rootId
   const graph = extractPageContext({ graph: source, pageId, nodeIds: [rootId] }, options)
   const outerFirst = sortBy([...states], [([path]) => path.split('/').length])
-  for (const [path, state] of outerFirst) {
-    const instance = findLayerByPath(graph, rootId, path)
-    if (instance?.type !== 'INSTANCE') continue
-    for (const layerId of showState(graph, rootId, instance, state)) reflow(graph, layerId)
-  }
-  if (variables)
-    for (const layerId of applyPresentVariables(graph, rootId, variables)) reflow(graph, layerId)
-  prepare?.(graph)
+  changingWritten(graph, () => {
+    for (const [path, state] of outerFirst) {
+      const instance = findLayerByPath(graph, rootId, path)
+      if (instance?.type !== 'INSTANCE') continue
+      for (const layerId of showState(graph, rootId, instance, state)) reflow(graph, layerId)
+    }
+    if (variables)
+      for (const layerId of applyPresentVariables(graph, rootId, variables)) reflow(graph, layerId)
+    prepare?.(graph)
+  })
   computeAllLayouts(graph, rootId)
   return graph
 }
