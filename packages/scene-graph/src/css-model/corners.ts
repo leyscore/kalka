@@ -6,7 +6,7 @@ import {
 } from '../geometry/corners'
 import type { SceneNode } from '../types'
 import { borderInset } from './stroke'
-import type { PropertyFamily } from './types'
+import type { FieldCSS, PropertyFamily } from './types'
 
 const px = (value: number) => `${Math.round(value * 100) / 100}px`
 
@@ -47,6 +47,14 @@ function losesToShape(node: SceneNode, hasBorder: boolean): boolean {
   return blursBehind || (hasBorder && node.dashPattern.length > 0)
 }
 
+const RADII = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'] as const
+
+/** Whether a radius is written as a token, whose value a shape's fixed lengths would not follow. */
+function radiusFromToken(node: SceneNode, css: FieldCSS): boolean {
+  const fields = node.independentCorners ? RADII : (['cornerRadius'] as const)
+  return fields.some((field) => css(field, px(node[field])) !== px(node[field]))
+}
+
 /**
  * Smoothed corners, drawn along Figma's own curve. A browser without `border-shape` leaves the
  * declaration out and keeps the layer's `border-radius`, so its corners stay round.
@@ -66,14 +74,14 @@ export const smoothCorners: PropertyFamily = {
     'height'
   ],
   properties: ['border-shape'],
-  write(style, node) {
+  write(style, node, { css }) {
     const { width, height, cornerSmoothing } = node
     if (node.type === 'ELLIPSE' || !nodeHasSmoothCorners(node) || width <= 0 || height <= 0) return
     const [top, right, bottom, left] = (['top', 'right', 'bottom', 'left'] as const).map((side) =>
       borderInset(node, side)
     )
     const hasBorder = top + right + bottom + left > 0
-    if (losesToShape(node, hasBorder)) return
+    if (losesToShape(node, hasBorder) || radiusFromToken(node, css)) return
     const radii = cornerRadii(node)
     const outer = smoothShape(width, height, radii, cornerSmoothing)
     if (!hasBorder) {

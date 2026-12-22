@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createDefaultNode, type SceneNode, type Stroke } from '@kalka/scene-graph'
-import { cssWrite, layerCSS } from '@kalka/scene-graph/css-model'
+import { cssWrite, layerCSS, writeLayerStyle } from '@kalka/scene-graph/css-model'
 
 const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 
@@ -63,6 +63,16 @@ describe('smoothed corners as CSS', () => {
     const dashed = { strokes: [stroke], dashPattern: [4, 4] }
     expect(shapeOf({ ...dashed, strokesIncludedInLayout: true })).toBeUndefined()
     expect(shapeOf(dashed)).toBe(shapeOf())
+  })
+
+  test('a radius written as a token rounds plainly, to follow the token', () => {
+    const css = (field: string, value: string) =>
+      field === 'cornerRadius' ? 'var(--radius)' : value
+    const style = writeLayerStyle(card(), { parent: undefined, css })
+    expect(style['border-radius']).toBe('var(--radius)')
+    expect(style['border-shape']).toBeUndefined()
+    const corners = card({ independentCorners: true, topLeftRadius: 20 })
+    expect(writeLayerStyle(corners, { parent: undefined, css })['border-shape']).toBeDefined()
   })
 
   test('new CSS keeps the smoothing, and the old shape does not stay behind', () => {
