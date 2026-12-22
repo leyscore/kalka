@@ -1,100 +1,28 @@
+/** The name a test finds an element by. The app's production build leaves these names out. */
 export type TestId = string
 
-type CSSEscapeRuntime = {
-  CSS?: {
-    escape?: (value: string) => string
-  }
-}
+/** Attributes that name an element for tests, to spread on it. */
+export const testId = (id?: TestId | null): { 'data-test-id'?: TestId } =>
+  id ? { 'data-test-id': id } : {}
 
-export function testId(id?: TestId | null): { 'data-test-id'?: TestId } {
-  return id ? { 'data-test-id': id } : {}
-}
-
+/** Finds the element with a name, whatever is written in it. */
 export function testIdSelector(id: TestId): string {
-  return `[data-test-id="${cssEscape(id)}"]`
+  // Inside quotes, CSS reads all but quotes, backslashes and control characters as written.
+  const quoted = id.replace(/["\\\p{Cc}]/gu, (it) => `\\${it.charCodeAt(0).toString(16)} `)
+  return `[data-test-id="${quoted}"]`
 }
 
-export function toolbarToolTestId(tool: string, mobile = false): TestId {
-  return `${mobile ? 'mobile-' : ''}toolbar-tool-${tool.toLowerCase()}`
-}
+/** Names the parts of a kind that repeat for each item, such as the toolbar's tools. */
+const partOf = (part: string) => (item: string) => `${part}-${item.toLowerCase()}`
 
-export function toolbarFlyoutTestId(tool: string, mobile = false): TestId {
-  return `${mobile ? 'mobile-' : ''}toolbar-flyout-${tool.toLowerCase()}`
-}
+const tool = partOf('toolbar-tool')
+const flyout = partOf('toolbar-flyout')
+const flyoutItem = partOf('toolbar-flyout-item')
+const onBar = (id: TestId, mobile: boolean) => (mobile ? `mobile-${id}` : id)
 
-export function toolbarFlyoutItemTestId(tool: string, mobile = false): TestId {
-  return `${mobile ? 'mobile-' : ''}toolbar-flyout-item-${tool.toLowerCase()}`
-}
-
-export function variablesAddTestId(type: string): TestId {
-  return `variables-add-${type.toLowerCase()}`
-}
-
-export function acpPermissionOptionTestId(kind: string): TestId {
-  return `acp-permission-option-${kind}`
-}
-
-function cssEscape(value: string): string {
-  const runtime = globalThis as CSSEscapeRuntime
-  const nativeEscape = runtime.CSS?.escape
-  if (typeof nativeEscape === 'function') {
-    return nativeEscape(value)
-  }
-
-  return cssEscapeFallback(value)
-}
-
-function cssEscapeFallback(value: string): string {
-  let escaped = ''
-
-  for (let index = 0; index < value.length;) {
-    const codePoint = value.codePointAt(index)
-    if (codePoint === undefined) {
-      break
-    }
-
-    const character = String.fromCodePoint(codePoint)
-    const nextIndex = index + character.length
-    const isFirst = index === 0
-    const isSecondAfterHyphen = index === 1 && value.charCodeAt(0) === 0x002d
-
-    if (codePoint === 0x0000) {
-      escaped += '\uFFFD'
-    } else if (
-      isControlCodePoint(codePoint) ||
-      (isFirst && isDigitCodePoint(codePoint)) ||
-      (isSecondAfterHyphen && isDigitCodePoint(codePoint))
-    ) {
-      escaped += `\\${codePoint.toString(16)} `
-    } else if (isFirst && codePoint === 0x002d && nextIndex >= value.length) {
-      escaped += '\\-'
-    } else if (isSafeIdentifierCodePoint(codePoint)) {
-      escaped += character
-    } else {
-      escaped += `\\${character}`
-    }
-
-    index = nextIndex
-  }
-
-  return escaped
-}
-
-function isControlCodePoint(codePoint: number): boolean {
-  return (codePoint >= 0x0001 && codePoint <= 0x001f) || codePoint === 0x007f
-}
-
-function isDigitCodePoint(codePoint: number): boolean {
-  return codePoint >= 0x0030 && codePoint <= 0x0039
-}
-
-function isSafeIdentifierCodePoint(codePoint: number): boolean {
-  return (
-    codePoint >= 0x0080 ||
-    codePoint === 0x002d ||
-    codePoint === 0x005f ||
-    isDigitCodePoint(codePoint) ||
-    (codePoint >= 0x0041 && codePoint <= 0x005a) ||
-    (codePoint >= 0x0061 && codePoint <= 0x007a)
-  )
-}
+export const toolbarToolTestId = (name: string, mobile = false) => onBar(tool(name), mobile)
+export const toolbarFlyoutTestId = (name: string, mobile = false) => onBar(flyout(name), mobile)
+export const toolbarFlyoutItemTestId = (name: string, mobile = false) =>
+  onBar(flyoutItem(name), mobile)
+export const variablesAddTestId = partOf('variables-add')
+export const acpPermissionOptionTestId = (kind: string) => `acp-permission-option-${kind}`

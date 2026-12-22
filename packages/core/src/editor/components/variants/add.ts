@@ -138,8 +138,7 @@ function appendVariant(
   ctx.undo.push({
     label: 'Add variant',
     forward: () => {
-      const root = layers.get(copy.id)
-      if (root) restoreSubtree(ctx.graph, root, setId, layers)
+      restoreSubtree(ctx.graph, layers, copy.id, setId)
       fit(after, copy.id)
     },
     inverse: () => {
@@ -192,8 +191,7 @@ export function removeVariant(ctx: EditorContext, variantId: string): boolean {
       select(setId)
     },
     inverse: () => {
-      const root = layers.get(variantId)
-      if (root) restoreSubtree(ctx.graph, root, setId, layers)
+      restoreSubtree(ctx.graph, layers, variantId, setId)
       select(variantId)
     }
   })

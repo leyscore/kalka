@@ -1,21 +1,4 @@
 import type { RenderOverlays } from '@kalka/core/canvas'
-import {
-  AUTO_LAYOUT_HOVER_BLUE,
-  AUTO_LAYOUT_HOVER_BLUE_FILL,
-  AUTO_LAYOUT_HOVER_GAP_PILL,
-  AUTO_LAYOUT_HOVER_MAGENTA,
-  AUTO_LAYOUT_HOVER_MAGENTA_FILL,
-  AUTO_LAYOUT_HOVER_PADDING_PILL,
-  AUTO_LAYOUT_HOVER_STRIPE_GAP,
-  AUTO_LAYOUT_HOVER_STRIPE_WIDTH,
-  AUTO_LAYOUT_HOVER_STROKE_WIDTH,
-  AUTO_LAYOUT_HOVER_TICK_LENGTH,
-  AUTO_LAYOUT_HOVER_VALUE_OFFSET,
-  AUTO_LAYOUT_HOVER_VALUE_PILL_HEIGHT,
-  AUTO_LAYOUT_HOVER_VALUE_PILL_PADDING_X,
-  AUTO_LAYOUT_HOVER_VALUE_PILL_RADIUS,
-  VALUE_FONT_SIZE
-} from '@kalka/core/constants'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import type { Color, Vector } from '@kalka/scene-graph/primitives'
 
@@ -31,7 +14,14 @@ import {
 } from '#vue/canvas/svg-overlay/draw'
 import { childOutlines, isFlow } from '#vue/canvas/svg-overlay/layers/outlines'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
+import { GAP_LOOK, PADDING_LOOK } from '#vue/canvas/svg-overlay/look'
 import { css, WHITE, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+
+const STRIPES = { gap: 8, width: 1 }
+/** The line in the middle of a spacing, there to be dragged. */
+const TICK = { length: 12, width: 1.5 }
+/** The pill with a spacing's value, up and right of its middle by the offset. */
+const VALUE = { fontSize: 11, height: 16.5, radius: 2.5, padding: 4.5, offset: 18 }
 
 type Hover = NonNullable<RenderOverlays['autoLayoutHover']>
 type Side = NonNullable<Hover['side']>
@@ -104,7 +94,7 @@ export function stripeSegments(
   top: number,
   right: number,
   bottom: number,
-  gap = AUTO_LAYOUT_HOVER_STRIPE_GAP
+  gap = STRIPES.gap
 ): [x1: number, y1: number, x2: number, y2: number][] {
   const height = bottom - top
   if (height <= 0 || right <= left || gap <= 0) return []
@@ -126,7 +116,7 @@ export function stripedRect(
 ): OverlayShape[] {
   const area = screenRect(view, rectOf(region))
   if (area.width <= 0 || area.height <= 0) return []
-  const paint = { stroke: css(color), strokeWidth: AUTO_LAYOUT_HOVER_STRIPE_WIDTH }
+  const paint = { stroke: css(color), strokeWidth: STRIPES.width }
   const { x, y, width, height } = area
   return [
     box(area, { fill: css(fill) }),
@@ -144,12 +134,12 @@ export function valuePill(
   y: number,
   color: Color
 ): OverlayShape[] {
-  const width = measureText(text, VALUE_FONT_SIZE) + AUTO_LAYOUT_HOVER_VALUE_PILL_PADDING_X * 2
-  const height = AUTO_LAYOUT_HOVER_VALUE_PILL_HEIGHT
+  const width = measureText(text, VALUE.fontSize) + VALUE.padding * 2
+  const height = VALUE.height
   return [
     box(
       { x: x - width / 2, y: y - height / 2, width, height },
-      { rx: AUTO_LAYOUT_HOVER_VALUE_PILL_RADIUS, fill: css(color) }
+      { rx: VALUE.radius, fill: css(color) }
     ),
     {
       type: 'text',
@@ -157,7 +147,7 @@ export function valuePill(
       y: y + PILL_TEXT_OFFSET_Y,
       text,
       fill: WHITE,
-      fontSize: VALUE_FONT_SIZE,
+      fontSize: VALUE.fontSize,
       fontWeight: PILL_FONT_WEIGHT,
       anchor: 'middle'
     }
@@ -169,9 +159,9 @@ function hoveredSpace(node: SceneNode, graph: SceneGraph, { kind, side }: Hover)
   if (kind === 'spacing' || kind === 'spacing-value')
     return {
       regions: autoLayoutGapRects(node, graph),
-      color: AUTO_LAYOUT_HOVER_MAGENTA,
-      fill: AUTO_LAYOUT_HOVER_MAGENTA_FILL,
-      pill: AUTO_LAYOUT_HOVER_GAP_PILL,
+      color: GAP_LOOK.line,
+      fill: GAP_LOOK.tint,
+      pill: GAP_LOOK.pill,
       value: kind === 'spacing-value' ? node.itemSpacing : null
     }
   const band = autoLayoutPaddingRect(node, graph, side)
@@ -180,9 +170,9 @@ function hoveredSpace(node: SceneNode, graph: SceneGraph, { kind, side }: Hover)
   const padding = side === 'left' || side === 'right' ? width : height
   return {
     regions: [band],
-    color: AUTO_LAYOUT_HOVER_BLUE,
-    fill: AUTO_LAYOUT_HOVER_BLUE_FILL,
-    pill: AUTO_LAYOUT_HOVER_PADDING_PILL,
+    color: PADDING_LOOK.line,
+    fill: PADDING_LOOK.tint,
+    pill: PADDING_LOOK.pill,
     value: kind === 'padding-value' ? padding : null
   }
 }
@@ -196,8 +186,8 @@ function hoveredSpaceShapes(context: OverlayContext, node: SceneNode, hover: Hov
   if (value === null || !first) return shapes
   // The pill sits up and right of the region's center, so it clears the tick there.
   const center = screenPoint(context.view, pointIn(rectOf(first)))
-  const x = center.x + AUTO_LAYOUT_HOVER_VALUE_OFFSET
-  const y = center.y - AUTO_LAYOUT_HOVER_VALUE_OFFSET
+  const x = center.x + VALUE.offset
+  const y = center.y - VALUE.offset
   return [...shapes, ...valuePill(context, String(Math.round(value)), x, y, pill)]
 }
 
@@ -206,24 +196,24 @@ function ticks({ graph, view }: OverlayContext, node: SceneNode): OverlayShape[]
   const tick = (at: Vector, axis: Axis, color: Color) => {
     const center = screenPoint(view, at)
     const along = axis === 'x' ? center.y : center.x
-    const reach = AUTO_LAYOUT_HOVER_TICK_LENGTH
+    const reach = TICK.length
     return lineAt(axis, center[axis], [along - reach, along + reach], {
       stroke: css(color),
-      strokeWidth: AUTO_LAYOUT_HOVER_STROKE_WIDTH
+      strokeWidth: TICK.width
     })
   }
   const paddings = SIDES.flatMap((side) => {
     const band = autoLayoutPaddingRect(node, graph, side)
     const axis = side === 'left' || side === 'right' ? 'x' : 'y'
     if (!band || band[axis === 'x' ? 2 : 3] <= 0) return []
-    return [tick(pointIn(rectOf(band)), axis, AUTO_LAYOUT_HOVER_BLUE)]
+    return [tick(pointIn(rectOf(band)), axis, PADDING_LOOK.line)]
   })
   // Gaps are marked in line with the frame's own middle, whatever its paddings.
   const { x, y } = graph.getAbsolutePosition(node.id)
   const middle = pointIn({ x, y, width: node.width, height: node.height })
   const axis = node.layoutMode === 'HORIZONTAL' ? 'x' : 'y'
   const gaps = autoLayoutGapRects(node, graph).map((gap) =>
-    tick({ ...middle, [axis]: pointIn(rectOf(gap))[axis] }, axis, AUTO_LAYOUT_HOVER_MAGENTA)
+    tick({ ...middle, [axis]: pointIn(rectOf(gap))[axis] }, axis, GAP_LOOK.line)
   )
   return [...paddings, ...gaps]
 }

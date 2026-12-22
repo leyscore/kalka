@@ -99,7 +99,7 @@ describe('the fix a row offers', () => {
       { kind: 'use-component', componentId: 'c1', componentName: 'Button/Primary' },
       'Use component Button/Primary'
     ],
-    [{ kind: 'set', changes: { x: 12 } }, 'Round to whole pixels'],
+    [{ kind: 'set', changes: { x: 12 } }, 'Use whole pixels'],
     [{ kind: 'set', changes: { cornerRadius: 8 } }, 'Change to 8 px'],
     [{ kind: 'set', changes: { cornerRadius: 9999 } }, 'Use full radius'],
     [{ kind: 'convert-to-frame' }, 'Convert to frame'],
