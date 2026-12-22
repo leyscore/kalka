@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test'
 
 import { effectScope, nextTick, reactive, ref, toRaw } from 'vue'
 
@@ -13,10 +13,13 @@ import { useProfileModelSelection } from '@/app/ai/models/settings/profile-edito
 
 import { fetchStub } from '#tests/helpers/fetch'
 
-const web = spyOn(globalThis, 'fetch')
+let web: Mock<typeof fetch>
+beforeEach(() => {
+  web = spyOn(globalThis, 'fetch')
+})
 afterEach(() => {
   resetModelsDevCatalogForTests()
-  web.mockReset()
+  web.mockRestore()
 })
 
 /** models.dev listing these models of one provider. */

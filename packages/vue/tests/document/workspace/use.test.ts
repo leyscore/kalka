@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { TreeNode, treeRenderer } from '#vue-tests/lifecycle/renderer'
 
@@ -16,6 +16,9 @@ const unmounts: (() => void)[] = []
 afterEach(() => {
   for (const unmount of unmounts.splice(0)) unmount()
   for (const spy of [made, freed]) spy.mockClear()
+})
+afterAll(() => {
+  for (const spy of [made, freed]) spy.mockRestore()
 })
 
 /** Everything that promises already settled lead to. */
