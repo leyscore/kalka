@@ -29,4 +29,14 @@ describe('Tailwind JSX layer order', () => {
       sceneNodesToTailwindJSX(graph, [card.id, badge.id], { layerNames: true })
     )
   })
+
+  test('leave out the layers that draw nothing, as the code does', () => {
+    const graph = makeGraph()
+    const card = graph.createNode('FRAME', pageId(graph), { name: 'Card', width: 80, height: 40 })
+    graph.createNode('RECTANGLE', card.id, { name: 'Empty', width: 0, height: 0 })
+    const title = graph.createNode('TEXT', card.id, { name: 'Title', text: 'Plan' })
+    const { code, layerIds } = sceneNodesToTailwindJSXWithLayers(graph, [card.id])
+    expect(code.match(/<\w/g)).toHaveLength(2)
+    expect(layerIds).toEqual([card.id, title.id])
+  })
 })
