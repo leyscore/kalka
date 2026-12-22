@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 
 import { LocalLibraryCatalog } from '@/app/libraries/catalog/local'
 import { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
@@ -17,6 +17,8 @@ beforeEach(() => {
   catalog = new RoutedLibraryCatalog(local)
   spyOn(console, 'warn').mockImplementation(() => undefined)
 })
+// A spy left on the console would count what later files warn about.
+afterEach(() => mock.restore())
 
 describe('libraries on this device', () => {
   test('are published, listed and read, and refuse a revision made from an old one', async () => {

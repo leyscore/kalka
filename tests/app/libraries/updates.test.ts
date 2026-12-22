@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 
 import {
   materializeLibraryAsset,
@@ -16,6 +16,8 @@ import { componentsOf, publishKit } from '#tests/helpers/library-kit'
 beforeEach(() => {
   spyOn(console, 'warn').mockImplementation(() => undefined)
 })
+// A spy left on the console would count what later files warn about.
+afterEach(() => mock.restore())
 
 /** An editor using the first of two revisions of `kit`, made by `draw` with each width. */
 async function useOldKit(draw: (width: number) => SceneGraph) {
