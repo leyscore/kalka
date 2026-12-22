@@ -349,6 +349,13 @@ fn the_shown_text_marks_elements_and_fixes_window_heights() {
          background:url(100vh.png);content:'9vh'}@media(x){.vh{top:4.5px}}.b{inset:calc(2*min(1vw,9px)) var(--9vh)}</style>\
          <p k=\"6\" style=\"height:450px\">100vh<br k=\"8\"/><table k=\"9\"><tr k=\"11\"><td k=\"12\">é</table>"
     );
+    let root = Source::new(
+        "<style>html, body{height:100%}@media all{:root{min-height:50%}}main{height:100%}</style>",
+    );
+    assert_eq!(
+        root.shown("k", 900.0),
+        "<style k=\"3\">html, body{height:900px}@media all{:root{min-height:450px}}main{height:100%}</style>"
+    );
     for page in [PAGE, "<p", "<a b='", "<svg><style>a{b:1vh", "<b><p></b>x"] {
         let source = Source::new(page);
         let shown = Source::new(source.shown("k", 900.0));

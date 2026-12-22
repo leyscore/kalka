@@ -1,0 +1,204 @@
+import {
+  imageDataURL,
+  isSafeAttribute,
+  LAYER_ID_ATTR,
+  UNSAFE_OR_HIDDEN_TAGS
+} from '@kalka/dom-css/export'
+import {
+  WRITTEN_ELEMENT_ATTR,
+  writtenMarkup,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
+
+/**
+ * An artboard written as HTML, drawn from that code rather than from its layers: the browser
+ * reads the page its author wrote, `:hover`, `@media` and pseudo-elements included. Its layers
+ * are tied to the elements they stand for, so they are found, selected and measured as others.
+ */
+
+/**
+ * What the canvas adds to a page's own styles. Its frame is as tall as the page, so nothing
+ * scrolls, and what moves is shown where it comes to rest.
+ */
+const PAGE_CSS = [
+  'html{overflow:hidden!important;color-scheme:light}',
+  ':where(body){margin:0}',
+  '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}'
+].join('')
+
+/** An artboard that is one element of its page leaves out the box of the `body` around it. */
+const BARE_BODY_CSS =
+  'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;border:0!important}body{padding:0!important}'
+
+/** Turns and scales move the boxes layout gave, which are what a layer's place and size are. */
+const UNTRANSFORMED_CSS =
+  '*{transform:none!important;rotate:none!important;scale:none!important;translate:none!important}'
+
+const PAGE_STYLE_ATTR = 'data-kalka-page'
+
+/** Elements a page may keep in the canvas although an import of it makes no layer of them. */
+const KEPT_TAGS = new Set(['head', 'style', 'template', 'noscript'])
+
+const IMAGE_REFERENCE = /kalka-image:([0-9A-Za-z_-]+)/g
+const IMAGE_ATTRIBUTES = ['src', 'srcset', 'poster', 'href', 'xlink:href', 'style']
+
+function layersByElement(graph: SceneGraph, artboard: SceneNode): Map<string, string> {
+  const layers = new Map<string, string>()
+  const visit = (node: SceneNode) => {
+    if (node.writtenElement !== null) layers.set(String(node.writtenElement), node.id)
+    for (const id of node.childIds) {
+      const child = graph.getNode(id)
+      if (child) visit(child)
+    }
+  }
+  visit(artboard)
+  return layers
+}
+
+/** Takes out what runs or loads something, which a design never does. */
+function sanitize(page: Document): void {
+  for (const element of page.querySelectorAll('*')) {
+    const tag = element.localName
+    if (UNSAFE_OR_HIDDEN_TAGS.has(tag) && !KEPT_TAGS.has(tag)) {
+      element.remove()
+      continue
+    }
+    for (const { name, value } of [...element.attributes])
+      if (!isSafeAttribute(name, value)) element.removeAttribute(name)
+  }
+}
+
+/** Puts the document's images where the code names them; one it cannot load is a placeholder. */
+function resolveImages(page: Document, graph: SceneGraph): void {
+  const resolve = (text: string) =>
+    text.replace(IMAGE_REFERENCE, (reference, hash: string) => {
+      const bytes = graph.images.get(hash)
+      return bytes ? imageDataURL(bytes) : reference
+    })
+  for (const element of page.querySelectorAll('*'))
+    for (const name of IMAGE_ATTRIBUTES) {
+      const value = element.getAttribute(name)
+      if (value?.includes('kalka-image:')) element.setAttribute(name, resolve(value))
+    }
+  for (const style of page.querySelectorAll('style'))
+    if (style.textContent.includes('kalka-image:')) style.textContent = resolve(style.textContent)
+}
+
+/**
+ * Gives an `<img>` that names no picture of the document the one its layer holds, such as the
+ * placeholder of a photo to come: the canvas loads nothing from the network.
+ */
+function fillImages(page: Document, graph: SceneGraph): void {
+  for (const image of page.querySelectorAll(`img[${LAYER_ID_ATTR}]`)) {
+    if (image.getAttribute('src')?.startsWith('data:')) continue
+    const layer = graph.getNode(image.getAttribute(LAYER_ID_ATTR) ?? '')
+    const hash = layer?.fills.find((fill) => fill.type === 'IMAGE')?.imageHash
+    const bytes = hash ? graph.images.get(hash) : undefined
+    image.removeAttribute('srcset')
+    if (bytes) image.setAttribute('src', imageDataURL(bytes))
+    else image.removeAttribute('src')
+  }
+}
+
+export interface WrittenPage {
+  /** The page, in a document of its own where nothing loads. */
+  page: Document
+  /** The artboard's own element: the `body`, or the one element the page is about. */
+  root: Element
+}
+
+/** The page an artboard was written as, each element carrying the id of its layer. */
+export function writtenPage(
+  graph: SceneGraph,
+  artboard: SceneNode,
+  owner: Document
+): WrittenPage | null {
+  const html = artboard.written ? writtenMarkup(artboard.written, artboard.width) : undefined
+  const Parser = owner.defaultView?.DOMParser
+  if (html === undefined || !Parser) return null
+  const page = new Parser().parseFromString(html, 'text/html')
+  sanitize(page)
+  resolveImages(page, graph)
+
+  const layers = layersByElement(graph, artboard)
+  let root: Element | null = null
+  for (const element of page.querySelectorAll(`[${WRITTEN_ELEMENT_ATTR}]`)) {
+    const layer = layers.get(element.getAttribute(WRITTEN_ELEMENT_ATTR) ?? '')
+    element.removeAttribute(WRITTEN_ELEMENT_ATTR)
+    if (!layer) continue
+    element.setAttribute(LAYER_ID_ATTR, layer)
+    if (layer === artboard.id) root = element
+  }
+  if (artboard.writtenElement === null) {
+    root = page.body
+    root.setAttribute(LAYER_ID_ATTR, artboard.id)
+  }
+  if (!root) return null
+  fillImages(page, graph)
+
+  const style = page.createElement('style')
+  style.setAttribute(PAGE_STYLE_ATTR, '')
+  style.textContent = PAGE_CSS
+  page.head.prepend(style)
+  if (root !== page.body) {
+    const bare = page.createElement('style')
+    bare.setAttribute(PAGE_STYLE_ATTR, '')
+    bare.textContent = BARE_BODY_CSS
+    page.head.append(bare)
+  }
+  return { page, root }
+}
+
+function takeAttributes(from: Element, to: Element): void {
+  for (const name of to.getAttributeNames()) to.removeAttribute(name)
+  for (const { name, value } of from.attributes) to.setAttribute(name, value)
+}
+
+/**
+ * Shows an artboard's page in its frame's document, in place of what that held, and tells
+ * `register` the element of each layer. False when the engine cannot read the page.
+ */
+export function showWrittenPage(
+  doc: Document,
+  graph: SceneGraph,
+  artboard: SceneNode,
+  register: (id: string, element: Element) => void
+): boolean {
+  const written = writtenPage(graph, artboard, doc)
+  if (!written) return false
+  const { page } = written
+  // The document starts with the canvas's stylesheet for layers, which is not the page's.
+  for (const style of doc.head.querySelectorAll('style')) {
+    if (style.getAttributeNames().every((name) => name === PAGE_STYLE_ATTR)) style.remove()
+  }
+  const styles = [...page.head.querySelectorAll('style')]
+  for (const style of styles.reverse()) doc.head.prepend(doc.adoptNode(style))
+  takeAttributes(page.documentElement, doc.documentElement)
+  takeAttributes(page.body, doc.body)
+  doc.body.replaceChildren(...[...page.body.childNodes].map((node) => doc.adoptNode(node)))
+  for (const element of doc.querySelectorAll(`[${LAYER_ID_ATTR}]`)) {
+    const id = element.getAttribute(LAYER_ID_ATTR)
+    if (id) register(id, element)
+  }
+  return true
+}
+
+/** The size of an artboard that is a whole page: as tall as what is in it. */
+export function writtenPageSize(body: Element, rect: DOMRect): { width: number; height: number } {
+  let bottom = rect.bottom
+  for (const child of body.children) bottom = Math.max(bottom, child.getBoundingClientRect().bottom)
+  return { width: rect.width, height: bottom - rect.top }
+}
+
+/** Runs `read` while nothing in a page is turned, scaled or moved. */
+export function untransformed<T>(doc: Document, read: () => T): T {
+  const style = doc.createElement('style')
+  style.textContent = UNTRANSFORMED_CSS
+  doc.head.append(style)
+  try {
+    return read()
+  } finally {
+    style.remove()
+  }
+}

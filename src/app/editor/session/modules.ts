@@ -15,6 +15,7 @@ import type { EditorPreparationController } from '@/app/editor/preparation/contr
 import { createProfilerActions } from '@/app/editor/profiler'
 import { startPackingIdleNodes } from '@/app/editor/session/idle-nodes'
 import type { AppEditorState } from '@/app/editor/session/types'
+import { followWrittenHTMLSetting } from '@/app/editor/session/written-html'
 import { createVectorEditActions } from '@/app/editor/vector'
 
 export function defineEditorStoreAccessors(store: object, editor: Editor) {
@@ -72,6 +73,7 @@ export function createEditorStoreModules(
   const mobileClipboard = createMobileClipboardActions(editor)
   const profiler = createProfilerActions()
   const designCheck = createDesignCheck(editor, state)
+  followWrittenHTMLSetting()
   const stopPackingIdleNodes = startPackingIdleNodes(() => editor.graph)
 
   return {

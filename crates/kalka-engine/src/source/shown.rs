@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use super::css::{self, Item};
+use super::css::{self, Declaration, Item};
 use super::lexer::tag_name;
 use super::{NodeKind, Source};
 
@@ -90,10 +90,47 @@ fn fix_value(css: &str, value: Range<usize>, start: usize, height: f64, into: &m
     }
 }
 
+/// Whether a rule is about the root element, whose percentages are of the window.
+fn styles_root(selector: &str) -> bool {
+    selector.split(',').any(|part| {
+        let part = part.trim();
+        part.eq_ignore_ascii_case("html") || part.eq_ignore_ascii_case(":root")
+    })
+}
+
+/// Fixes a height of the root element given in percent.
+fn fix_root_height(
+    css: &str,
+    declaration: &Declaration,
+    start: usize,
+    height: f64,
+    into: &mut Splices,
+) {
+    let name = css[declaration.name.clone()].to_ascii_lowercase();
+    if !matches!(name.as_str(), "height" | "min-height" | "max-height") {
+        return;
+    }
+    let value = &declaration.value;
+    let percent = css[value.clone()].strip_suffix('%');
+    if let Some(percent) = percent.and_then(|number| number.parse::<f64>().ok()) {
+        let with = format!("{}px", percent * height / 100.0);
+        into.push((start + value.start..start + value.end, with));
+    }
+}
+
 fn fix_items(css: &str, items: &[Item], start: usize, height: f64, into: &mut Splices) {
     for item in items {
         match item {
-            Item::Rule(rule) => fix_items(css, &rule.items, start, height, into),
+            Item::Rule(rule) => {
+                fix_items(css, &rule.items, start, height, into);
+                if styles_root(&css[rule.prelude.clone()]) {
+                    for item in &rule.items {
+                        if let Item::Declaration(declaration) = item {
+                            fix_root_height(css, declaration, start, height, into);
+                        }
+                    }
+                }
+            }
             Item::Declaration(declaration) => {
                 fix_value(css, declaration.value.clone(), start, height, into);
             }
