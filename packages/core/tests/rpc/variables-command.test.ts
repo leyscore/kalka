@@ -1,42 +1,34 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { executeRPCCommand, type TokensResult } from '@kalka/core/rpc'
+import { executeRPCCommand } from '@kalka/core/rpc'
 import { SceneGraph } from '@kalka/scene-graph'
 
-function graphWithTokens(): SceneGraph {
+/** What the command answers for a document with a color and a length. */
+async function tokens(options: Record<string, string>): Promise<unknown> {
   const graph = new SceneGraph()
-  const collection = graph.createCollection('Theme')
-  graph.createVariable('Primary', 'COLOR', collection.id, { r: 1, g: 0, b: 0, a: 1 })
-  graph.createVariable('Gap', 'FLOAT', collection.id, 8)
-  return graph
+  const { id } = graph.createCollection('Brand')
+  graph.createVariable('Ink', 'COLOR', id, { r: 0, g: 0, b: 1, a: 1 })
+  graph.createVariable('Margin', 'FLOAT', id, 24)
+  return executeRPCCommand(graph, 'tokens', options)
 }
 
-describe('tokens command', () => {
-  test('returns the stylesheet with its filters applied', async () => {
-    const result = (await executeRPCCommand(graphWithTokens(), 'tokens', {
-      format: 'css',
-      type: 'color'
-    })) as TokensResult
-    expect(result).toEqual({
-      css: ':root {\n  --color-primary: #FF0000;\n}\n',
-      tokenCount: 1,
-      issues: []
-    })
+test('the tokens command writes the variables of one type as CSS', async () => {
+  expect(await tokens({ format: 'css', type: 'color' })).toEqual({
+    css: ':root {\n  --color-ink: #0000FF;\n}\n',
+    tokenCount: 1,
+    issues: []
   })
+})
 
-  test('writes W3C design token files for the dtcg format', async () => {
-    const result = (await executeRPCCommand(graphWithTokens(), 'tokens', {
-      format: 'dtcg'
-    })) as TokensResult
-    expect(result.files?.map((file) => file.path)).toContain('tokens.resolver.json')
+test('the tokens command writes the files of the design tokens standard', async () => {
+  expect(await tokens({ format: 'dtcg' })).toMatchObject({
+    files: expect.arrayContaining([expect.objectContaining({ path: 'tokens.resolver.json' })])
   })
+})
 
-  test('rejects an unknown format or type', () => {
-    expect(() => executeRPCCommand(graphWithTokens(), 'tokens', { format: 'scss' })).toThrow(
-      'Unknown token format: scss. Use css, tailwind, or dtcg.'
-    )
-    expect(() => executeRPCCommand(graphWithTokens(), 'tokens', { type: 'shadow' })).toThrow(
-      'Unknown variable type: shadow. Use COLOR, FLOAT, STRING, BOOLEAN.'
-    )
-  })
+test.each([
+  [{ format: 'less' }, 'Unknown token format: less. Use css, tailwind, or dtcg.'],
+  [{ type: 'date' }, 'Unknown variable type: date. Use COLOR, FLOAT, STRING, BOOLEAN.']
+])('the tokens command says what it takes instead of %p', async (options, message) => {
+  await expect(tokens(options)).rejects.toThrow(message)
 })

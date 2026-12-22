@@ -2,44 +2,53 @@ import { expect, test } from 'bun:test'
 
 import { createInstanceOverrideState, remapInstanceOverrideState } from '@kalka/scene-graph'
 
-test('override transfer remaps typed identities without rewriting equal text', () => {
+/** What an instance changed, on itself and in the layers it holds. */
+function changes(self: Record<string, unknown>, inside: Record<string, Record<string, unknown>>) {
   const state = createInstanceOverrideState()
-  state.self.set('componentId', 'source')
-  state.self.set('text', 'source')
-  state.descendants.set(
-    'child',
-    new Map<string, unknown>([
-      ['sourceComponentId', 'source'],
-      ['boundVariables/paddingLeft', 'token'],
-      ['boundVariables/paddingRight', undefined],
-      ['visible', false],
-      ['fills', [{ marker: 'source' }]]
-    ])
+  for (const [field, value] of Object.entries(self)) state.self.set(field, value)
+  for (const [id, fields] of Object.entries(inside))
+    state.descendants.set(id, new Map(Object.entries(fields)))
+  return state
+}
+
+test('copied changes name layers and variables by their new ids, and nothing else', () => {
+  const plain = { text: 'icon', visible: false, fills: [{ marker: 'icon' }] }
+  const original = changes(
+    { componentId: 'icon', text: 'icon' },
+    {
+      label: {
+        ...plain,
+        sourceComponentId: 'icon',
+        'boundVariables/paddingLeft': 'gap',
+        'boundVariables/paddingRight': undefined
+      }
+    }
   )
-  const before = structuredClone(state)
-  const result = remapInstanceOverrideState(state, {
-    node: (id) => `node/${id}`,
-    variable: (id) => `variable/${id}`
+  const before = structuredClone(original)
+  const copy = remapInstanceOverrideState(original, {
+    node: (id) => `new ${id}`,
+    variable: (id) => `other ${id}`
   })
-  expect(result.self.get('componentId')).toBe('node/source')
-  expect(result.self.get('text')).toBe('source')
-  expect(result.descendants.get('node/child')).toEqual(
-    new Map<string, unknown>([
-      ['sourceComponentId', 'node/source'],
-      ['boundVariables/paddingLeft', 'variable/token'],
-      ['boundVariables/paddingRight', undefined],
-      ['visible', false],
-      ['fills', [{ marker: 'source' }]]
-    ])
+
+  expect(copy).toEqual(
+    changes(
+      { componentId: 'new icon', text: 'icon' },
+      {
+        'new label': {
+          ...plain,
+          sourceComponentId: 'new icon',
+          'boundVariables/paddingLeft': 'other gap',
+          'boundVariables/paddingRight': undefined
+        }
+      }
+    )
   )
-  expect(state).toEqual(before)
+  expect(original).toEqual(before)
 })
 
-test('override transfer rejects colliding target mappings', () => {
-  const state = createInstanceOverrideState()
-  state.descendants.set('a', new Map())
-  state.descendants.set('b', new Map())
-  expect(() =>
-    remapInstanceOverrideState(state, { node: () => 'same', variable: (id) => id })
-  ).toThrow('Duplicate remapped override target')
+test('changes in two layers cannot be copied to one', () => {
+  const toOne = { node: () => 'same', variable: (id: string) => id }
+  expect(() => remapInstanceOverrideState(changes({}, { a: {}, b: {} }), toOne)).toThrow(
+    'Duplicate remapped override target'
+  )
 })

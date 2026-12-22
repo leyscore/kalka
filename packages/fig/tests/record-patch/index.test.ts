@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { guid } from '#fig-tests/helpers/guid'
+import { documentOf, idOf, instanceOf, layer } from '#fig-tests/helpers/records'
 import { figComponentUsePages, patchFigRecords } from '#fig/record-patch/index'
 import { patchFigMessage } from '#fig/record-patch/message'
 import { deflateSync } from 'fflate'
@@ -12,184 +13,157 @@ import {
   type NodeChange
 } from '@kalka/kiwi/fig/codec'
 
-const record = (localID: number, parent: number | null, extra: Partial<NodeChange> = {}) =>
-  ({
-    guid: guid(localID),
-    ...(parent === null ? {} : { parentIndex: { guid: guid(parent), position: `${localID}` } }),
-    type: 'FRAME',
-    ...extra
-  }) as NodeChange
+type Patch = Parameters<typeof patchFigRecords>[1]
 
-const ids = (records: readonly NodeChange[]) => records.map((change) => change.guid?.localID)
+/** A record in another, at a place that is its number unless said otherwise. */
+const under = (parent: number, localID: number, fields: NodeChange = {}): NodeChange => ({
+  guid: guid(localID),
+  parentIndex: { guid: guid(parent), position: String(localID) },
+  type: 'FRAME',
+  ...fields
+})
+const at = (parent: number, position: string) => ({
+  parentIndex: { guid: guid(parent), position }
+})
 
-describe('patching archive records', () => {
-  const archive = [
-    record(0, null, { type: 'DOCUMENT' }),
-    record(1, 0, { type: 'CANVAS' }),
-    record(2, 1),
-    record(3, 2),
-    record(4, 2),
-    record(5, 1)
-  ]
+// Page 1 has frame 2, with 3 and 4 in it, and frame 5.
+const SAVED: NodeChange[] = [
+  { guid: guid(0), type: 'DOCUMENT' },
+  under(0, 1, { type: 'CANVAS' }),
+  under(1, 2),
+  under(2, 3, { name: 'Saved', opacity: 0.5, editInfo: { userId: 'a' } }),
+  under(2, 4),
+  under(1, 5)
+]
 
-  test('keeps untouched records and writes a changed one in its place', () => {
-    const renamed = record(3, 2, { name: 'Renamed' })
-    const result = patchFigRecords(archive, {
-      records: [renamed],
-      removed: [],
-      replaceVariables: false
-    })
-    expect(ids(result)).toEqual([0, 1, 2, 3, 4, 5])
-    expect(result[3]).toBe(renamed)
-    expect(result[4]).toBe(archive[4])
+/** The records after a patch, and their numbers in the order they are written in. */
+function patched(patch: Partial<Patch>, saved = SAVED) {
+  const records = patchFigRecords(saved, {
+    records: [],
+    removed: [],
+    replaceVariables: false,
+    ...patch
+  })
+  const find = (localID: number) => records.find((record) => record.guid?.localID === localID)
+  return {
+    order: records.map((record) => record.guid?.localID),
+    find,
+    positionOf: (localID: number) => find(localID)?.parentIndex?.position ?? ''
+  }
+}
+
+describe('a patched document', () => {
+  test('has a new record in place of the one with its GUID, and the others as they were', () => {
+    const written = under(2, 3, { name: 'Written' })
+    const { order, find } = patched({ records: [written] })
+    expect(order).toEqual([0, 1, 2, 3, 4, 5])
+    expect(find(3)).toBe(written)
+    for (const saved of SAVED.filter((record) => record !== SAVED[3]))
+      expect(find(saved.guid?.localID ?? -1)).toBe(saved)
   })
 
-  test('merges the fields an edit changed into a record, keeping the rest of it', () => {
-    const saved = record(3, 2, { name: 'Saved', opacity: 0.5, editInfo: { userId: 'a' } })
-    const result = patchFigRecords([...archive.slice(0, 3), saved, ...archive.slice(4)], {
-      records: [],
-      fields: [{ guid: guid(3), set: { name: 'Renamed' }, unset: ['opacity'] }],
-      removed: [],
-      replaceVariables: false
-    })
-    expect(ids(result)).toEqual([0, 1, 2, 3, 4, 5])
-    expect(result[3]).toEqual(record(3, 2, { name: 'Renamed', editInfo: { userId: 'a' } }))
+  test('has only the edited fields changed when only these are given', () => {
+    const fields = [{ guid: guid(3), set: { name: 'Edited' }, unset: ['opacity'] }]
+    const { order, find } = patched({ fields })
+    expect(order).toEqual([0, 1, 2, 3, 4, 5])
+    expect(find(3)).toEqual(under(2, 3, { name: 'Edited', editInfo: { userId: 'a' } }))
   })
 
-  test('keeps a record whose patched fields move it out of a removed parent', () => {
-    const result = patchFigRecords(archive, {
-      records: [],
-      fields: [
-        { guid: guid(4), set: { parentIndex: { guid: guid(1), position: '9' } }, unset: [] },
-        { guid: guid(3), set: { name: 'Stays below' }, unset: [] }
-      ],
-      removed: [guid(2)],
-      replaceVariables: false
-    })
-    expect(ids(result)).toEqual([0, 1, 4, 5])
-  })
-
-  test('removes a record with those below it, but not one the patch moved out', () => {
-    const moved = record(4, 1)
-    const result = patchFigRecords(archive, {
-      records: [moved],
-      removed: [guid(2)],
-      replaceVariables: false
-    })
-    expect(ids(result)).toEqual([0, 1, 4, 5])
-  })
-
-  test('writes a record moved into a new layer after that layer', () => {
-    const added = record(9, 1)
-    const moved = record(5, 9)
-    const result = patchFigRecords(archive, {
-      records: [moved, added],
-      removed: [],
-      replaceVariables: false
-    })
-    expect(ids(result)).toEqual([0, 1, 2, 3, 4, 9, 5])
-  })
-
-  test('replaces variables, keeping the places of those that remain', () => {
-    const variables = [
-      record(6, 1, { type: 'VARIABLE_SET' }),
-      record(7, 6, { type: 'VARIABLE' }),
-      record(8, 6, { type: 'VARIABLE' })
+  // 2 is removed with what is in it, which is no longer the case of 4.
+  test.each<[string, Partial<Patch>]>([
+    ['its whole record', { records: [under(1, 4)] }],
+    [
+      'its fields',
+      {
+        fields: [
+          { guid: guid(4), set: at(1, '9'), unset: [] },
+          { guid: guid(3), set: { name: 'Still inside' }, unset: [] }
+        ]
+      }
     ]
-    const result = patchFigRecords([...archive, ...variables], {
-      records: [
-        record(7, 6, { type: 'VARIABLE', name: 'Kept' }),
-        record(9, 6, { type: 'VARIABLE' })
-      ],
-      removed: [],
-      replaceVariables: true
-    })
-    expect(ids(result)).toEqual([0, 1, 2, 3, 4, 5, 7, 9])
-    expect(result.find((change) => change.guid?.localID === 7)?.parentIndex?.position).toBe('7')
-    const added = result.find((change) => change.guid?.localID === 9)?.parentIndex?.position ?? ''
-    expect(added > '7').toBe(true)
+  ])('keeps a layer moved out of a removed one, as said by %s', (_by, patch) => {
+    expect(patched({ ...patch, removed: [guid(2)] }).order).toEqual([0, 1, 4, 5])
   })
 
-  test('puts a new variable after those that go back to their places in the archive', () => {
-    const set = record(6, 1, { type: 'VARIABLE_SET' })
-    const saved = record(7, 6, { type: 'VARIABLE', parentIndex: { guid: guid(6), position: 'x' } })
-    const place = (position: string) => ({ parentIndex: { guid: guid(6), position } })
-    const result = patchFigRecords([...archive, set, saved], {
-      records: [
-        record(6, 1, { type: 'VARIABLE_SET' }),
-        record(7, 6, { type: 'VARIABLE', ...place('!') }),
-        record(9, 6, { type: 'VARIABLE', ...place('"') })
-      ],
-      removed: [],
-      replaceVariables: true
-    })
-    const [kept, added] = result.slice(-2).map((change) => change.parentIndex?.position ?? '')
-    expect(kept).toBe('x')
-    expect(added > kept).toBe(true)
+  test('has a new layer before those that were moved into it', () => {
+    expect(patched({ records: [under(9, 5), under(1, 9)] }).order).toEqual([0, 1, 2, 3, 4, 9, 5])
   })
 })
 
-describe('pages using components', () => {
-  test('follows instances through the components that nest them', () => {
-    const records = [
-      record(1, 0, { type: 'CANVAS' }),
-      record(2, 0, { type: 'CANVAS' }),
-      record(3, 0, { type: 'CANVAS' }),
-      record(10, 1, { type: 'SYMBOL' }),
-      record(11, 1, { type: 'SYMBOL' }),
-      record(12, 11, { type: 'INSTANCE', symbolData: { symbolID: guid(10) } }),
-      record(13, 2, { type: 'INSTANCE', symbolData: { symbolID: guid(11) } }),
-      record(14, 3, { type: 'FRAME' })
-    ]
-    expect(figComponentUsePages(records, ['1:10']).toSorted()).toEqual(['1:1', '1:2'])
+describe('variables, which are all replaced at once', () => {
+  const set = under(1, 6, { type: 'VARIABLE_SET' })
+  const variable = (localID: number, fields: NodeChange = {}) =>
+    under(6, localID, { type: 'VARIABLE', ...fields })
+
+  test('keep their places if they are still there, and new ones come after', () => {
+    const { order, positionOf } = patched(
+      { records: [variable(7, { name: 'Kept' }), variable(9)], replaceVariables: true },
+      [...SAVED, set, variable(7), variable(8)]
+    )
+    expect(order).toEqual([0, 1, 2, 3, 4, 5, 7, 9])
+    expect(positionOf(7)).toBe('7')
+    expect(positionOf(9) > '7').toBe(true)
+  })
+
+  test('are after those of the file even when written with places before them', () => {
+    const { positionOf } = patched(
+      {
+        records: [set, variable(7, at(6, '!')), variable(9, at(6, '"'))],
+        replaceVariables: true
+      },
+      [...SAVED, set, variable(7, at(6, 'x'))]
+    )
+    expect(positionOf(7)).toBe('x')
+    expect(positionOf(9) > 'x').toBe(true)
   })
 })
 
-describe('splicing an encoded message', () => {
+test('a component is used by the pages that have it within another', () => {
+  const icon = layer('SYMBOL')
+  const button = layer('SYMBOL', {}, [instanceOf(icon)])
+  const library = layer('CANVAS', {}, [icon, button])
+  const using = layer('CANVAS', {}, [instanceOf(button)])
+  const other = layer('CANVAS', {}, [layer('FRAME')])
+  const pages = figComponentUsePages(documentOf([library, using, other]), [idOf(icon)])
+  expect(new Set(pages)).toEqual(new Set([idOf(library), idOf(using)]))
+  expect(pages).toHaveLength(2)
+})
+
+describe('a patch made on the bytes of a file', () => {
   beforeAll(() => initCodec())
 
-  test('decodes as merging the decoded records would, copying untouched records as bytes', () => {
-    const codec = getCompiledSchema()
-    const archive = [
-      record(0, null, { type: 'DOCUMENT', name: 'Document' }),
-      record(1, 0, { type: 'CANVAS', name: 'Page' }),
-      record(2, 1, { name: 'Frame', opacity: 0.5 }),
-      record(3, 2, { name: 'Kept' }),
-      record(4, 2, { name: 'Renamed' })
-    ]
-    const message = {
-      type: 'NODE_CHANGES',
-      sessionID: 0,
-      ackID: 0,
-      nodeChanges: archive,
-      blobs: [{ bytes: new Uint8Array([1, 2]) }]
-    }
-    const data = codec.encodeMessage(message)
-    const patch = {
-      records: [record(4, 2, { name: 'Renamed again' }), record(9, 2, { name: 'Added' })],
-      fields: [{ guid: guid(2), set: { name: 'Frame renamed' }, unset: ['opacity'] }],
-      blobs: [new Uint8Array([3])],
+  test('gives what the patch of its records gives', () => {
+    const patch: Patch & { blobs: Uint8Array[] } = {
+      records: [under(2, 4, { name: 'Written' }), under(2, 9, { name: 'Added' })],
+      fields: [{ guid: guid(2), set: { name: 'Edited' }, unset: ['opacity'] }],
+      blobs: [Uint8Array.of(3)],
       removed: [guid(3)],
       replaceVariables: false
     }
-    const spliced = codec.decodeMessage(
-      patchFigMessage(deflateSync(getSchemaBytes()), data, patch)
-    ) as typeof message
-    const merged = codec.decodeMessage(
-      codec.encodeMessage({
-        ...message,
-        nodeChanges: patchFigRecords(archive, patch),
-        blobs: [...message.blobs, { bytes: new Uint8Array([3]) }]
-      })
+    const saved = SAVED.map((record) => ({ name: 'Saved', opacity: 0.5, ...record }))
+    const messageOf = (nodeChanges: NodeChange[], ...blobs: number[]) => ({
+      type: 'NODE_CHANGES',
+      sessionID: 0,
+      ackID: 0,
+      nodeChanges,
+      blobs: blobs.map((byte) => ({ bytes: Uint8Array.of(byte) }))
+    })
+    const codec = getCompiledSchema()
+    const bytes = patchFigMessage(
+      deflateSync(getSchemaBytes()),
+      codec.encodeMessage(messageOf(saved, 1)),
+      patch
     )
-    expect(spliced).toEqual(merged as typeof message)
-    expect(spliced.nodeChanges[2].opacity).toBeUndefined()
-    expect(spliced.nodeChanges.map((change) => change.name)).toEqual([
-      'Document',
-      'Page',
-      'Frame renamed',
-      'Renamed again',
-      'Added'
+    const expected = codec.encodeMessage(messageOf(patchFigRecords(saved, patch), 1, 3))
+    const result = codec.decodeMessage(bytes) as ReturnType<typeof messageOf>
+    expect<unknown>(result).toEqual(codec.decodeMessage(expected))
+    expect(result.nodeChanges.map(({ name, opacity }) => [name, opacity])).toEqual([
+      ['Saved', 0.5],
+      ['Saved', 0.5],
+      ['Edited', undefined],
+      ['Written', undefined],
+      ['Saved', 0.5],
+      ['Added', undefined]
     ])
   })
 })

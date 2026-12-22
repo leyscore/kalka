@@ -6,197 +6,151 @@ import {
   type DesignIssueMarker,
   type IssueMarkerLayoutOptions
 } from '@kalka/core/canvas'
-import { SceneGraph } from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-/** Every label is one 6px glyph wide, so marker widths stay independent of fonts. */
-const measureText = (text: string) => text.length * 6
+type Box = [x: number, y: number, width: number, height: number]
+type View = IssueMarkerLayoutOptions['view']
 
-function setup() {
+const SEEN: View = { width: 800, height: 600, zoom: 1, panX: 0, panY: 0, insetTop: 0, insetLeft: 0 }
+
+const at = ([x, y, width, height]: Box) => ({ x, y, width, height })
+const warn = ({ id }: SceneNode, count = 1): DesignIssueMarker => ({
+  nodeId: id,
+  severity: 'warning',
+  count
+})
+const fail = (layer: SceneNode): DesignIssueMarker => ({ ...warn(layer), severity: 'error' })
+
+/** A page seen through a window of 800 × 600, one pixel for each of the page unless zoomed. */
+function openPage() {
   const graph = new SceneGraph()
-  const pageId = graph.getPages()[0].id
-  const options: IssueMarkerLayoutOptions = {
+  const [{ id: pageId }] = graph.getPages()
+  return {
+    graph,
     pageId,
-    view: { panX: 0, panY: 0, zoom: 1, width: 800, height: 600, insetTop: 0, insetLeft: 0 },
-    measureText
+    frame: (box: Box, more: Partial<SceneNode> = {}, parentId = pageId) =>
+      graph.createNode('FRAME', parentId, { ...at(box), ...more }),
+    mark: (
+      issues: DesignIssueMarker[],
+      {
+        view,
+        ...more
+      }: { view?: Partial<View> } & Omit<Partial<IssueMarkerLayoutOptions>, 'view'> = {}
+    ) =>
+      layoutIssueMarkers(graph, issues, {
+        pageId,
+        // As if every character were 6 px wide, whatever the font.
+        measureText: (text) => 6 * text.length,
+        view: { ...SEEN, ...view },
+        ...more
+      })
   }
-  return { graph, pageId, options }
 }
 
-function warning(nodeId: string, count = 1): DesignIssueMarker {
-  return { nodeId, severity: 'warning', count }
-}
+describe('a layer with an issue has a mark', () => {
+  test('just off its top right corner, which can be clicked', () => {
+    const { frame, mark } = openPage()
+    const card = frame([100, 200, 120, 80])
+    const marks = mark([warn(card)])
 
-describe('issue marker layout', () => {
-  test('attaches a marker just outside the top-right corner of its layer', () => {
-    const { graph, pageId, options } = setup()
-    const card = graph.createNode('FRAME', pageId, { x: 100, y: 200, width: 120, height: 80 })
-
-    const [marker] = layoutIssueMarkers(graph, [warning(card.id)], options)
-
-    expect(marker?.anchor).toEqual({ x: 220, y: 200 })
-    expect(marker?.rect).toEqual({ x: 224, y: 180, width: 16, height: 16 })
+    expect(marks).toMatchObject([{ anchor: { x: 220, y: 200 }, rect: at([224, 180, 16, 16]) }])
+    expect(hitTestIssueMarkers(marks, 232, 188)).toBe(marks[0])
+    expect(hitTestIssueMarkers(marks, 200, 188)).toBeNull()
   })
 
-  test('skips hidden layers, layers inside hidden parents, and other pages', () => {
-    const { graph, pageId, options } = setup()
-    const hidden = graph.createNode('FRAME', pageId, { width: 100, height: 100, visible: false })
-    const child = graph.createNode('RECTANGLE', hidden.id, { width: 40, height: 40 })
-    const otherPage = graph.addPage('Other')
-    const elsewhere = graph.createNode('FRAME', otherPage.id, { width: 100, height: 100 })
+  test('at the corner of the part that its frame does not hide', () => {
+    const { frame, mark } = openPage()
+    const { id } = frame([100, 100, 200, 200], { clipsContent: true })
+    const cut = frame([150, 100, 100, 50], {}, id)
+    const gone = frame([300, 0, 50, 50], {}, id)
 
-    const markers = [warning(hidden.id), warning(child.id), warning(elsewhere.id)]
-
-    expect(layoutIssueMarkers(graph, markers, options)).toEqual([])
+    expect(mark([warn(gone), warn(cut)])).toMatchObject([
+      { nodeIds: [cut.id], anchor: { x: 300, y: 200 } }
+    ])
   })
 
-  test('skips layers clipped away by a frame and anchors partly clipped ones to what shows', () => {
-    const { graph, pageId, options } = setup()
-    const frame = graph.createNode('FRAME', pageId, {
-      x: 100,
-      y: 100,
-      width: 200,
-      height: 200,
-      clipsContent: true
-    })
-    const outside = graph.createNode('RECTANGLE', frame.id, { x: 300, y: 0, width: 50, height: 50 })
-    const overflowing = graph.createNode('RECTANGLE', frame.id, {
-      x: 150,
-      y: 100,
-      width: 100,
-      height: 50
-    })
+  test('on a frame around it when it is too small to see', () => {
+    const { frame, mark } = openPage()
+    const card = frame([0, 100, 400, 300])
+    const dot = frame([20, 20, 40, 40], {}, card.id)
 
-    const placed = layoutIssueMarkers(
-      graph,
-      [warning(outside.id), warning(overflowing.id)],
-      options
-    )
-
-    expect(placed.map((marker) => marker.nodeIds)).toEqual([[overflowing.id]])
-    expect(placed[0]?.anchor).toEqual({ x: 300, y: 200 })
+    expect(mark([warn(dot)], { view: { zoom: 0.25 } })).toMatchObject([
+      { nodeIds: [dot.id], anchor: { x: 100, y: 25 } }
+    ])
   })
 
-  test('hands the marker of a layer too small to see to its nearest large enough ancestor', () => {
-    const { graph, pageId, options } = setup()
-    const card = graph.createNode('FRAME', pageId, { x: 0, y: 100, width: 400, height: 300 })
-    const dot = graph.createNode('ELLIPSE', card.id, { x: 20, y: 20, width: 40, height: 40 })
-
-    const zoomedOut = { ...options, view: { ...options.view, zoom: 0.25 } }
-    const [marker] = layoutIssueMarkers(graph, [warning(dot.id)], zoomedOut)
-
-    expect(marker?.nodeIds).toEqual([dot.id])
-    expect(marker?.anchor).toEqual({ x: 100, y: 25 })
+  test('that stays in the window, clear of the rulers', () => {
+    const { frame, mark } = openPage()
+    const wide = frame([10, 10, 1000, 100])
+    const [{ rect }] = mark([warn(wide)], { view: { insetTop: 20, insetLeft: 20 } })
+    expect(rect).toEqual(at([780, 24, 16, 16]))
   })
 
-  test('merges overlapping markers behind the most severe one', () => {
-    const { graph, pageId, options } = setup()
-    const parent = graph.createNode('FRAME', pageId, { x: 100, y: 100, width: 200, height: 200 })
-    const child = graph.createNode('FRAME', parent.id, { x: 100, y: 0, width: 100, height: 50 })
-    const far = graph.createNode('FRAME', pageId, { x: 500, y: 400, width: 50, height: 50 })
-
-    const placed = layoutIssueMarkers(
-      graph,
-      [warning(parent.id, 2), { nodeId: child.id, severity: 'error', count: 1 }, warning(far.id)],
-      options
-    )
-
-    expect(placed).toHaveLength(2)
-    expect(placed[0]).toMatchObject({
-      key: child.id,
-      nodeIds: [child.id, parent.id],
-      severity: 'error',
-      count: 3
-    })
-    expect(placed[1]?.nodeIds).toEqual([far.id])
+  test('as wide as the number of its issues needs', () => {
+    const { frame, mark } = openPage()
+    expect(mark([warn(frame([300, 300, 100, 100]), 120)])[0].rect.width).toBe(28)
   })
 
-  test('keeps markers inside the viewport and below the rulers', () => {
-    const { graph, pageId, options } = setup()
-    const wide = graph.createNode('FRAME', pageId, { x: 10, y: 10, width: 1000, height: 100 })
+  test('that counts those it would cover, and tells the worst', () => {
+    const { frame, mark } = openPage()
+    const card = frame([100, 100, 200, 200])
+    const corner = frame([100, 0, 100, 50], {}, card.id)
+    const apart = frame([500, 400, 50, 50])
 
-    const withRulers = { ...options, view: { ...options.view, insetTop: 20, insetLeft: 20 } }
-    const [marker] = layoutIssueMarkers(graph, [warning(wide.id)], withRulers)
-
-    expect(marker?.rect).toEqual({ x: 780, y: 24, width: 16, height: 16 })
-  })
-
-  test('leaves out layers under an active edit and widens markers for large counts', () => {
-    const { graph, pageId, options } = setup()
-    const editing = graph.createNode('TEXT', pageId, { x: 0, y: 100, width: 100, height: 20 })
-    const busy = graph.createNode('FRAME', pageId, { x: 300, y: 300, width: 100, height: 100 })
-
-    const placed = layoutIssueMarkers(graph, [warning(editing.id), warning(busy.id, 120)], {
-      ...options,
-      suppressedIds: new Set([editing.id])
-    })
-
-    expect(placed.map((marker) => marker.key)).toEqual([busy.id])
-    expect(placed[0]?.rect.width).toBe(28)
+    expect(mark([warn(card, 2), fail(corner), warn(apart)])).toMatchObject([
+      { key: corner.id, nodeIds: [corner.id, card.id], severity: 'error', count: 3 },
+      { nodeIds: [apart.id], severity: 'warning', count: 1 }
+    ])
   })
 })
 
-describe('issue edge pins', () => {
-  test('pins an issue outside the viewport to the edge in its direction', () => {
-    const { graph, pageId, options } = setup()
-    const left = graph.createNode('FRAME', pageId, { x: -500, y: 250, width: 100, height: 100 })
-
-    const [pin] = layoutIssueMarkers(graph, [warning(left.id)], options)
-
-    expect(pin).toMatchObject({
-      key: `edge:${left.id}`,
-      direction: { x: -1, y: 0 },
-      rect: { x: 12, y: 292, width: 16, height: 16 }
-    })
+describe('a layer has no mark', () => {
+  test('where it does not show', () => {
+    const { graph, frame, mark } = openPage()
+    const hidden = frame([0, 0, 100, 100], { visible: false })
+    const inHidden = frame([0, 0, 40, 40], {}, hidden.id)
+    const elsewhere = frame([0, 0, 100, 100], {}, graph.addPage('Another').id)
+    expect(mark([hidden, inHidden, elsewhere].map((layer) => warn(layer)))).toEqual([])
   })
 
-  test('places an issue off a corner in that corner', () => {
-    const { graph, pageId, options } = setup()
-    const far = graph.createNode('FRAME', pageId, { x: 4380, y: -2720, width: 40, height: 40 })
-
-    const [pin] = layoutIssueMarkers(graph, [warning(far.id)], options)
-
-    expect(pin?.rect).toEqual({ x: 772, y: 12, width: 16, height: 16 })
-    expect(pin?.direction?.x).toBeGreaterThan(0)
-    expect(pin?.direction?.y).toBeLessThan(0)
-  })
-
-  test('merges pins in one direction and leads with the most severe, then nearest, layer', () => {
-    const { graph, pageId, options } = setup()
-    const near = graph.createNode('FRAME', pageId, { x: 900, y: 280, width: 40, height: 40 })
-    const far = graph.createNode('FRAME', pageId, { x: 2000, y: 300, width: 40, height: 40 })
-
-    const [pin, ...rest] = layoutIssueMarkers(
-      graph,
-      [warning(near.id), { nodeId: far.id, severity: 'error', count: 1 }],
-      options
-    )
-
-    expect(rest).toEqual([])
-    // The error is farther than the warning, but the pin shows an error, so it leads there.
-    expect(pin).toMatchObject({ severity: 'error', count: 2, nodeIds: [far.id, near.id] })
-  })
-
-  test('slides a pin along its edge out from under floating UI', () => {
-    const { graph, pageId, options } = setup()
-    const below = graph.createNode('FRAME', pageId, { x: 380, y: 1200, width: 40, height: 40 })
-    const toolbar = { x: 350, y: 560, width: 100, height: 40 }
-
-    const [pin] = layoutIssueMarkers(graph, [warning(below.id)], {
-      ...options,
-      obstacles: [toolbar]
-    })
-
-    expect(pin?.rect).toEqual({ x: 332, y: 572, width: 16, height: 16 })
+  test('while it is being edited', () => {
+    const { frame, mark } = openPage()
+    const [edited, other] = [frame([0, 100, 100, 20]), frame([300, 300, 100, 100])]
+    const marks = mark([warn(edited), warn(other)], { suppressedIds: new Set([edited.id]) })
+    expect(marks.map(({ key }) => key)).toEqual([other.id])
   })
 })
 
-describe('issue marker hit testing', () => {
-  test('returns the topmost marker under the point', () => {
-    const { graph, pageId, options } = setup()
-    const card = graph.createNode('FRAME', pageId, { x: 100, y: 200, width: 120, height: 80 })
-    const placed = layoutIssueMarkers(graph, [warning(card.id)], options)
+describe('an issue out of the window has a pin', () => {
+  test('on the edge it is behind', () => {
+    const { frame, mark } = openPage()
+    const left = frame([-500, 250, 100, 100])
+    expect(mark([warn(left)])).toMatchObject([
+      { key: `edge:${left.id}`, direction: { x: -1, y: 0 }, rect: at([12, 292, 16, 16]) }
+    ])
+  })
 
-    expect(hitTestIssueMarkers(placed, 232, 188)?.key).toBe(card.id)
-    expect(hitTestIssueMarkers(placed, 200, 188)).toBeNull()
+  test('in a corner when it is that way', () => {
+    const { frame, mark } = openPage()
+    const [{ rect, direction }] = mark([warn(frame([4380, -2720, 40, 40]))])
+    expect(rect).toEqual(at([772, 12, 16, 16]))
+    expect([direction?.x, direction?.y].map((part) => Math.sign(part ?? 0))).toEqual([1, -1])
+  })
+
+  test('with the others that way, which leads to the worst rather than the nearest', () => {
+    const { frame, mark } = openPage()
+    const near = frame([900, 280, 40, 40])
+    const far = frame([2000, 300, 40, 40])
+    const [pin, ...others] = mark([warn(near), fail(far)])
+
+    expect(others).toEqual([])
+    expect(pin).toMatchObject({ nodeIds: [far.id, near.id], severity: 'error', count: 2 })
+  })
+
+  test('beside what floats over that edge', () => {
+    const { frame, mark } = openPage()
+    const below = frame([380, 1200, 40, 40])
+    const obstacles = [at([350, 560, 100, 40])]
+    expect(mark([warn(below)], { obstacles })[0].rect).toEqual(at([332, 572, 16, 16]))
   })
 })

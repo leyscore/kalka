@@ -6,29 +6,23 @@ import {
   layoutGuideSections
 } from '@kalka/scene-graph/layout-guides'
 
-describe('layout guide geometry bounds', () => {
-  test('normalizes fractional section counts', () => {
-    expect(
-      layoutGuideSections(
-        { width: 100, height: 100 },
-        { pattern: 'COLUMNS', count: 2.8, sectionSize: 10 }
-      )
-    ).toHaveLength(2)
+const FRAME = { width: 100, height: 100 }
+
+describe('the layout guides of a frame', () => {
+  test('are a whole number of sections', () => {
+    const columns = { pattern: 'COLUMNS', count: 2.8, sectionSize: 10 } as const
+    expect(layoutGuideSections(FRAME, columns)).toHaveLength(2)
   })
 
-  test('caps pathological section and grid line counts', () => {
-    expect(
-      layoutGuideSections(
-        { width: 100, height: 100 },
-        { pattern: 'COLUMNS', count: Number.MAX_SAFE_INTEGER, sectionSize: 0.001 }
-      )
-    ).toHaveLength(10_000)
-    expect(
-      layoutGuideLines(
-        { width: 100, height: 100 },
-        { pattern: 'GRID', sectionSize: Number.MIN_VALUE }
-      )
-    ).toHaveLength(20_000)
+  test('are never so many that drawing them would hang', () => {
+    const columns = {
+      pattern: 'COLUMNS',
+      count: Number.MAX_SAFE_INTEGER,
+      sectionSize: 0.001
+    } as const
+    expect(layoutGuideSections(FRAME, columns)).toHaveLength(10_000)
+    const grid = { pattern: 'GRID', sectionSize: Number.MIN_VALUE } as const
+    expect(layoutGuideLines(FRAME, grid)).toHaveLength(20_000)
   })
 
   // Measured on Figma desktop 126's canvas: 40 px columns, a 10 px gutter, a 300 px frame.

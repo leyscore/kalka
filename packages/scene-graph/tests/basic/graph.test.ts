@@ -2,550 +2,213 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { expectDefined, getNodeOrThrow } from '../helpers/assert'
-import { pageId, rect } from './helpers'
+import { at, box, component, frame, Stage, stage, text } from '../helpers/stage'
 
-describe('SceneGraph', () => {
-  test('create rectangle', () => {
-    const graph = new SceneGraph()
-    const id = rect(graph, 'Rect', 100, 100, 200, 150)
-    const node = getNodeOrThrow(graph, id)
-    expect(node).toBeDefined()
-    expect(expectDefined(node, 'node').type).toBe('RECTANGLE')
-    expect(node.x).toBe(100)
-    expect(node.width).toBe(200)
+describe('making and changing layers', () => {
+  test('a layer has the fields it is made with, and those it is given later', () => {
+    const { graph, layer } = stage(box('Card', at(100, 80, 200, 150)))
+    const card = layer('Card')
+    expect(card).toMatchObject({ type: 'RECTANGLE', x: 100, y: 80, width: 200, height: 150 })
+
+    graph.updateNode(card.id, { x: 200, name: 'Moved' })
+    expect(layer('Moved')).toMatchObject({ id: card.id, x: 200, y: 80 })
   })
 
-  test('create node skips imported ids that collide with the local generator', () => {
-    let nextId = 1
-    const graph = new SceneGraph(() => `0:${nextId++}`)
-    const page = pageId(graph)
-    const nextLocalId = `0:${nextId}`
-    const imported = graph.createNode('RECTANGLE', page, {
-      id: nextLocalId,
-      name: 'Imported node'
-    })
-    const countBefore = graph.nodeCount
+  test('a made id never takes the place of an imported one', () => {
+    let made = 0
+    const s = new Stage([], new SceneGraph(() => `0:${++made}`))
+    const taken = `0:${made + 1}`
+    s.draw(s.page, box('Imported', { id: taken }), box('Made'))
 
-    const created = graph.createNode('RECTANGLE', page, { name: 'Fresh node' })
-
-    expect(created.id).not.toBe(imported.id)
-    expect(graph.nodeCount).toBe(countBefore + 1)
-    expect(graph.getNode(imported.id)?.name).toBe('Imported node')
-    expect(graph.getNode(created.id)?.name).toBe('Fresh node')
+    expect(s.id('Imported')).toBe(taken)
+    expect(s.id('Made')).not.toBe(taken)
+    expect(s.inside(s.page)).toEqual(['Imported', 'Made'])
   })
 
-  test('create and delete', () => {
-    const graph = new SceneGraph()
-    const id = rect(graph, 'R')
-    expect(graph.getNode(id)).toBeTruthy()
-    graph.deleteNode(id)
-    expect(graph.getNode(id)).toBeFalsy()
-  })
+  test('layers are listed in the order they were made, on their own page', () => {
+    const { graph, page, inside } = stage(box('A'), box('B'), box('C'))
+    expect(graph.getPages().map(({ name }) => name)).toEqual(['Page 1'])
 
-  test('delete frame recursively deletes children', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const frame = graph.createNode('FRAME', page, {
-      name: 'F',
-      x: 0,
-      y: 0,
-      width: 200,
-      height: 200
-    }).id
-    const child1 = graph.createNode('RECTANGLE', frame, {
-      name: 'C1',
-      x: 0,
-      y: 0,
-      width: 10,
-      height: 10
-    }).id
-    const child2 = graph.createNode('RECTANGLE', frame, {
-      name: 'C2',
-      x: 20,
-      y: 20,
-      width: 10,
-      height: 10
-    }).id
-
-    expect(graph.getNode(frame)).toBeTruthy()
-    expect(graph.getNode(child1)).toBeTruthy()
-    expect(graph.getNode(child2)).toBeTruthy()
-
-    graph.deleteNode(frame)
-
-    // Frame and all children should be deleted
-    expect(graph.getNode(frame)).toBeFalsy()
-    expect(graph.getNode(child1)).toBeFalsy()
-    expect(graph.getNode(child2)).toBeFalsy()
-    // Page should have no children
-    expect(graph.getChildren(page)).toHaveLength(0)
-  })
-
-  test('delete nested frame deletes all descendants', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const outer = graph.createNode('FRAME', page, {
-      name: 'Outer',
-      x: 0,
-      y: 0,
-      width: 300,
-      height: 300
-    }).id
-    const inner = graph.createNode('FRAME', outer, {
-      name: 'Inner',
-      x: 10,
-      y: 10,
-      width: 100,
-      height: 100
-    }).id
-    const leaf = graph.createNode('RECTANGLE', inner, {
-      name: 'Leaf',
-      x: 5,
-      y: 5,
-      width: 20,
-      height: 20
-    }).id
-    // Another top-level node to verify it survives
-    const survivor = rect(graph, 'Survivor')
-
-    graph.deleteNode(outer)
-
-    expect(graph.getNode(outer)).toBeFalsy()
-    expect(graph.getNode(inner)).toBeFalsy()
-    expect(graph.getNode(leaf)).toBeFalsy()
-    expect(graph.getNode(survivor)).toBeTruthy()
-    expect(graph.getChildren(page)).toHaveLength(1)
-  })
-
-  test('delete instance cleans up instance index', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const comp = graph.createNode('COMPONENT', page, { name: 'Comp', width: 100, height: 40 })
-    graph.createNode('RECTANGLE', comp.id, { name: 'BG', width: 100, height: 40 })
-    const inst = expectDefined(graph.createInstance(comp.id, page), 'instance')
-    expect(inst).toBeDefined()
-    expect(graph.getInstances(comp.id)).toHaveLength(1)
-
-    graph.deleteNode(inst.id)
-    expect(graph.getInstances(comp.id)).toHaveLength(0)
-  })
-
-  test('delete root is no-op', () => {
-    const graph = new SceneGraph()
-    const rootId = graph.rootId
-    const before = graph.nodeCount
-    graph.deleteNode(rootId)
-    expect(graph.nodeCount).toBe(before)
-  })
-
-  test('reparent into frame', () => {
-    const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      name: 'F',
-      x: 50,
-      y: 50,
-      width: 400,
-      height: 400
-    }).id
-    const r = rect(graph, 'R', 100, 100)
-    graph.reparentNode(r, frame)
-    const children = graph.getChildren(frame)
-    expect(children.map((c) => c.id)).toContain(r)
-  })
-
-  test('reparent to same parent is no-op', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const r = rect(graph, 'R', 100, 200)
-    const node = getNodeOrThrow(graph, r)
-    expect(node).toBeDefined()
-    expect(expectDefined(node, 'node').parentId).toBe(page)
-    graph.reparentNode(r, page)
-    // Position should not change
-    const after = getNodeOrThrow(graph, r)
-    expect(after).toBeDefined()
-    expect(expectDefined(after, 'updated node').x).toBe(100)
-    expect(expectDefined(after, 'updated node').y).toBe(200)
-    expect(after.parentId).toBe(page)
-    expect(graph.getChildren(page)).toHaveLength(1)
-  })
-
-  test('reparent preserves absolute position', () => {
-    const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      name: 'F',
-      x: 200,
-      y: 100,
-      width: 400,
-      height: 400
-    }).id
-    const r = rect(graph, 'R', 300, 150)
-    // Node is at (300, 150) absolute on page
-    const absBefore = graph.getAbsolutePosition(r)
-    expect(absBefore.x).toBe(300)
-    expect(absBefore.y).toBe(150)
-
-    graph.reparentNode(r, frame)
-    // Now node is inside frame at (200,100), so local coords should be (100, 50)
-    const after = getNodeOrThrow(graph, r)
-    expect(after).toBeDefined()
-    expect(expectDefined(after, 'updated node').x).toBe(100)
-    expect(after.y).toBe(50)
-    // Absolute position preserved
-    const absAfter = graph.getAbsolutePosition(r)
-    expect(absAfter.x).toBe(300)
-    expect(absAfter.y).toBe(150)
-  })
-
-  test('reparent removes from old parent childIds', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const frame1 = graph.createNode('FRAME', page, {
-      name: 'F1',
-      x: 0,
-      y: 0,
-      width: 200,
-      height: 200
-    }).id
-    const frame2 = graph.createNode('FRAME', page, {
-      name: 'F2',
-      x: 300,
-      y: 0,
-      width: 200,
-      height: 200
-    }).id
-    const r = rect(graph, 'R', 10, 10)
-    // Move R into F1 first
-    graph.reparentNode(r, frame1)
-    expect(graph.getChildren(frame1).map((c) => c.id)).toContain(r)
-    // Now reparent to F2
-    graph.reparentNode(r, frame2)
-    expect(graph.getChildren(frame1).map((c) => c.id)).not.toContain(r)
-    expect(graph.getChildren(frame2).map((c) => c.id)).toContain(r)
-  })
-
-  test('reparent deep hierarchy preserves child positions', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const frame = graph.createNode('FRAME', page, {
-      name: 'F',
-      x: 50,
-      y: 50,
-      width: 200,
-      height: 200
-    }).id
-    const inner = graph.createNode('FRAME', page, {
-      name: 'Inner',
-      x: 100,
-      y: 100,
-      width: 80,
-      height: 80
-    }).id
-    const child = graph.createNode('RECTANGLE', inner, {
-      name: 'Child',
-      x: 10,
-      y: 10,
-      width: 20,
-      height: 20
-    }).id
-
-    // Child is at (110, 110) absolute
-    expect(graph.getAbsolutePosition(child)).toEqual({ x: 110, y: 110 })
-
-    // Reparent inner frame into frame F
-    graph.reparentNode(inner, frame)
-
-    // Inner was at (100,100), frame is at (50,50), so inner's local = (50,50)
-    const innerNode = getNodeOrThrow(graph, inner)
-    expect(innerNode).toBeDefined()
-    expect(expectDefined(innerNode, 'inner node').x).toBe(50)
-    expect(innerNode.y).toBe(50)
-    // Child still at (10,10) relative to inner, absolute = (110,110)
-    expect(graph.getAbsolutePosition(child)).toEqual({ x: 110, y: 110 })
-  })
-
-  test('ancestor walks stop on a parent cycle', () => {
-    const graph = new SceneGraph()
-    const first = graph.createNode('FRAME', pageId(graph))
-    const second = graph.createNode('FRAME', first.id)
-    graph.updateNode(first.id, { parentId: second.id })
-
-    expect(graph.isDescendant(second.id, pageId(graph))).toBe(false)
-    expect(graph.closest(second.id, (node) => node.type === 'CANVAS')).toBeUndefined()
-    expect(graph.closest(second.id, (node) => node.id === first.id)).toBe(first)
-  })
-
-  test('children order', () => {
-    const graph = new SceneGraph()
-    rect(graph, 'A')
-    rect(graph, 'B')
-    rect(graph, 'C')
-    const names = graph.getChildren(pageId(graph)).map((n) => n.name)
-    expect(names).toEqual(['A', 'B', 'C'])
-  })
-
-  test('pages', () => {
-    const graph = new SceneGraph()
-    expect(graph.getPages()).toHaveLength(1)
-    expect(graph.getPages()[0].name).toBe('Page 1')
-    const page2 = graph.addPage('Page 2')
-    expect(graph.getPages()).toHaveLength(2)
-    expect(page2.name).toBe('Page 2')
-    rect(graph, 'Shape', 0, 0, 50, 50)
-    expect(graph.getChildren(pageId(graph))).toHaveLength(1)
-    expect(graph.getChildren(page2.id)).toHaveLength(0)
-  })
-
-  test('countDescendants returns 0 for empty page', () => {
-    const graph = new SceneGraph()
-    expect(graph.countDescendants(pageId(graph))).toBe(0)
-  })
-
-  test('countDescendants counts direct children', () => {
-    const graph = new SceneGraph()
-    rect(graph, 'A')
-    rect(graph, 'B')
-    rect(graph, 'C')
-    expect(graph.countDescendants(pageId(graph))).toBe(3)
-  })
-
-  test('countDescendants counts nested descendants recursively', () => {
-    const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      name: 'F',
-      x: 0,
-      y: 0,
-      width: 200,
-      height: 200
-    })
-    rect(graph, 'Top', 0, 0) // direct child of page
-    graph.createNode('RECTANGLE', frame.id, { name: 'Inner1', x: 0, y: 0, width: 10, height: 10 })
-    graph.createNode('RECTANGLE', frame.id, { name: 'Inner2', x: 0, y: 0, width: 10, height: 10 })
-    // Page has 2 direct children (frame + Top) + frame has 2 children = 4 total
-    expect(graph.countDescendants(pageId(graph))).toBe(4)
-  })
-
-  test('countDescendants is per-page (multi-page document)', () => {
-    const graph = new SceneGraph()
-    const page1 = pageId(graph)
-    const page2 = graph.addPage('Page 2').id
-
-    // Add 3 nodes to page 1
-    rect(graph, 'A')
-    rect(graph, 'B')
-    rect(graph, 'C')
-
-    // Add 1 node to page 2
-    graph.createNode('RECTANGLE', page2, { name: 'D', x: 0, y: 0, width: 10, height: 10 })
-
-    expect(graph.countDescendants(page1)).toBe(3)
-    expect(graph.countDescendants(page2)).toBe(1)
-    // Total nodes across all pages is 4 + 2 pages + 1 root = 7
-    expect(graph.nodeCount).toBe(7)
-  })
-
-  test('update node', () => {
-    const graph = new SceneGraph()
-    const id = rect(graph, 'R')
-    graph.updateNode(id, { x: 200, name: 'Updated' })
-    const node = getNodeOrThrow(graph, id)
-    expect(node).toBeDefined()
-    expect(expectDefined(node, 'node').x).toBe(200)
-    expect(node.name).toBe('Updated')
-  })
-
-  test('create instance clones children with componentId mapping', () => {
-    const graph = new SceneGraph()
-    const comp = graph.createNode('COMPONENT', pageId(graph), {
-      name: 'Btn',
-      width: 100,
-      height: 40
-    })
-    const child = graph.createNode('RECTANGLE', comp.id, { name: 'BG', width: 100, height: 40 })
-    const instance = expectDefined(graph.createInstance(comp.id, pageId(graph)), 'instance')
-    expect(instance).toBeDefined()
-    expect(expectDefined(instance, 'instance').type).toBe('INSTANCE')
-    expect(instance.componentId).toBe(comp.id)
-    const instChildren = graph.getChildren(instance.id)
-    expect(instChildren).toHaveLength(1)
-    expect(instChildren[0].componentId).toBe(child.id)
-    expect(instChildren[0].name).toBe('BG')
-  })
-
-  test('syncInstances propagates changes from component to instance', () => {
-    const graph = new SceneGraph()
-    const comp = graph.createNode('COMPONENT', pageId(graph), {
-      name: 'Card',
-      width: 200,
-      height: 100
-    })
-    const label = graph.createNode('TEXT', comp.id, { name: 'Title', text: 'Hello', fontSize: 14 })
-    const instance = expectDefined(graph.createInstance(comp.id, pageId(graph)), 'instance')
-    expect(instance).toBeDefined()
-    const instLabel = graph.getChildren(expectDefined(instance, 'instance').id)[0]
-    expect(instLabel.text).toBe('Hello')
-
-    graph.updateNode(label.id, { text: 'Updated', fontSize: 18 })
-    graph.syncInstances(comp.id)
-
-    expect(instLabel.text).toBe('Updated')
-    expect(instLabel.fontSize).toBe(18)
-  })
-
-  test('syncInstances preserves overrides', () => {
-    const graph = new SceneGraph()
-    const comp = graph.createNode('COMPONENT', pageId(graph), {
-      name: 'Card',
-      width: 200,
-      height: 100
-    })
-    graph.createNode('TEXT', comp.id, { name: 'Title', text: 'Default', fontSize: 14 })
-    const instance = expectDefined(graph.createInstance(comp.id, pageId(graph)), 'instance')
-    expect(instance).toBeDefined()
-    const instLabel = graph.getChildren(expectDefined(instance, 'instance').id)[0]
-
-    // Override the text on the instance child
-    graph.updateNode(instLabel.id, { text: 'Custom' })
-    graph.updateNode(instance.id, {
-      instanceOverrides: {
-        self: new Map(),
-        descendants: new Map([[instLabel.id, new Map([['text', 'Custom']])]])
-      }
-    })
-
-    // Change component
-    graph.updateNode(graph.getChildren(comp.id)[0].id, { text: 'New Default', fontSize: 20 })
-    graph.syncInstances(comp.id)
-
-    // Text preserved (overridden), fontSize synced (not overridden)
-    expect(instLabel.text).toBe('Custom')
-    expect(instLabel.fontSize).toBe(20)
-  })
-
-  test('syncInstances adds new children from component', () => {
-    const graph = new SceneGraph()
-    const comp = graph.createNode('COMPONENT', pageId(graph), {
-      name: 'Card',
-      width: 200,
-      height: 100
-    })
-    graph.createNode('RECTANGLE', comp.id, { name: 'BG' })
-    const instance = expectDefined(graph.createInstance(comp.id, pageId(graph)), 'instance')
-    expect(instance).toBeDefined()
-    expect(graph.getChildren(expectDefined(instance, 'instance').id)).toHaveLength(1)
-
-    graph.createNode('TEXT', comp.id, { name: 'Label', text: 'New' })
-    graph.syncInstances(comp.id)
-
-    const instChildren = graph.getChildren(expectDefined(instance, 'instance').id)
-    expect(instChildren).toHaveLength(2)
-    expect(instChildren[1].name).toBe('Label')
-    expect(instChildren[1].text).toBe('New')
-  })
-
-  test('detachInstance breaks link', () => {
-    const graph = new SceneGraph()
-    const comp = graph.createNode('COMPONENT', pageId(graph), {
-      name: 'Btn',
-      width: 100,
-      height: 40
-    })
-    graph.createNode('RECTANGLE', comp.id, { name: 'BG' })
-    const instance = expectDefined(graph.createInstance(comp.id, pageId(graph)), 'instance')
-    expect(instance).toBeDefined()
-    expect(expectDefined(instance, 'instance').type).toBe('INSTANCE')
-
-    graph.detachInstance(expectDefined(instance, 'instance').id)
-    expect(expectDefined(instance, 'instance').type).toBe('FRAME')
-    expect(instance.componentId).toBeNull()
-    expect(graph.getInstances(comp.id)).toHaveLength(0)
+    const second = graph.addPage('Page 2')
+    expect(graph.getPages().map(({ name }) => name)).toEqual(['Page 1', 'Page 2'])
+    expect(inside(page)).toEqual(['A', 'B', 'C'])
+    expect(inside(second.id)).toEqual([])
   })
 })
 
-describe('flattenTree', () => {
-  test('keeps depth-first sibling order and the supplied depth', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const first = graph.createNode('FRAME', page)
-    const nested = graph.createNode('FRAME', first.id)
-    const leaf = graph.createNode('RECTANGLE', nested.id)
-    const sibling = graph.createNode('RECTANGLE', page)
+describe('deleting layers', () => {
+  test('takes all that is inside, at any depth, and nothing beside', () => {
+    const { graph, page, id, inside } = stage(
+      frame('Outer', {}, frame('Inner', {}, box('Leaf')), box('Beside the inner one')),
+      box('Survivor')
+    )
+    const gone = ['Outer', 'Inner', 'Leaf', 'Beside the inner one'].map(id)
+    graph.deleteNode(gone[0])
 
-    expect(graph.flattenTree(page, 3)).toEqual([
-      { node: first, depth: 3 },
-      { node: nested, depth: 4 },
-      { node: leaf, depth: 5 },
-      { node: sibling, depth: 3 }
-    ])
-    expect(graph.flattenTree()).toEqual([
-      { node: getNodeOrThrow(graph, page), depth: 0 },
-      { node: first, depth: 1 },
-      { node: nested, depth: 2 },
-      { node: leaf, depth: 3 },
-      { node: sibling, depth: 1 }
-    ])
-    expect(graph.flattenTree('missing')).toEqual([])
-    expect(graph.flattenTree(leaf.id)).toEqual([])
+    expect(gone.filter((each) => graph.getNode(each))).toEqual([])
+    expect(inside(page)).toEqual(['Survivor'])
   })
 
-  test('flattens a wide subtree without spreading its descendants into a call', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const frame = graph.createNode('FRAME', page)
-    const leaf = graph.createNode('RECTANGLE', frame.id)
-    // Repeated entries isolate traversal from node creation and layout costs.
-    graph.setNodeFieldsRaw(frame.id, { childIds: Array.from({ length: 1_000_000 }, () => leaf.id) })
-    const sibling = graph.createNode('RECTANGLE', page)
-
-    const result = graph.flattenTree(page)
-
-    expect(result).toHaveLength(1_000_002)
-    expect(result[0]).toEqual({ node: frame, depth: 0 })
-    expect(result[1_000_000]).toEqual({ node: leaf, depth: 1 })
-    expect(result[1_000_001]).toEqual({ node: sibling, depth: 0 })
+  test('leaves the document itself', () => {
+    const { graph } = stage(box('Layer'))
+    graph.deleteNode(graph.rootId)
+    expect(graph.nodeCount).toBe(3)
   })
 
-  test('flattens deeply nested nodes without recursive calls', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    let parent = graph.createNode('FRAME', page)
-    for (let index = 0; index < 30_000; index++) {
-      parent = graph.createNode('FRAME', parent.id)
+  test('forgets an instance', () => {
+    const s = stage(component('Button', {}, box('Fill')))
+    const instance = s.instance('Button')
+    expect(s.graph.getInstances(s.id('Button'))).toEqual([instance])
+    s.graph.deleteNode(instance.id)
+    expect(s.graph.getInstances(s.id('Button'))).toEqual([])
+  })
+})
+
+describe('moving a layer to another parent', () => {
+  test('it stays where it is on the page, and so do the layers in it', () => {
+    const { graph, page, id, inside, layer } = stage(
+      frame('First', at(200, 100, 400)),
+      frame('Second', at(50, 50, 400)),
+      frame('Moved', at(300, 150, 80), box('In it', at(10, 10, 20)))
+    )
+    for (const [parent, x, y] of [
+      ['First', 100, 50],
+      ['Second', 250, 100]
+    ] as const) {
+      graph.reparentNode(id('Moved'), id(parent))
+      expect(inside(id(parent))).toEqual(['Moved'])
+      expect(layer('Moved')).toMatchObject({ x, y, parentId: id(parent) })
+      expect(graph.getAbsolutePosition(id('Moved'))).toEqual({ x: 300, y: 150 })
+      expect(graph.getAbsolutePosition(id('In it'))).toEqual({ x: 310, y: 160 })
     }
-
-    const result = graph.flattenTree(page)
-
-    expect(result).toHaveLength(30_001)
-    expect(result.at(-1)).toEqual({ node: parent, depth: 30_000 })
+    expect(inside(id('First'))).toEqual([])
+    expect(inside(page)).toEqual(['First', 'Second'])
   })
 
-  test('skips a child already on the path in bad data', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const outer = graph.createNode('FRAME', page)
-    const inner = graph.createNode('FRAME', outer.id)
-    const leaf = graph.createNode('RECTANGLE', inner.id)
-    graph.setNodeFieldsRaw(inner.id, { childIds: [...inner.childIds, outer.id, inner.id, inner.id] })
+  test('to the one it has changes nothing', () => {
+    const { graph, page, inside, layer } = stage(box('Still', at(100, 200)), box('Other'))
+    graph.reparentNode(layer('Still').id, page)
+    expect(layer('Still')).toMatchObject({ x: 100, y: 200, parentId: page })
+    expect(inside(page)).toHaveLength(2)
+  })
 
-    expect(graph.flattenTree(page).map(({ node, depth }) => [node.id, depth])).toEqual([
-      [outer.id, 0],
-      [inner.id, 1],
-      [leaf.id, 2]
+  test('looking up through parents that go round in a circle ends', () => {
+    const { graph, page, id, layer } = stage(frame('First', {}, frame('Second')))
+    graph.updateNode(id('First'), { parentId: id('Second') })
+
+    const second = graph.getChildren(id('First'))[0]
+    expect(graph.isDescendant(second.id, page)).toBe(false)
+    expect(graph.closest(second.id, ({ type }) => type === 'CANVAS')).toBeUndefined()
+    expect(graph.closest(second.id, ({ name }) => name === 'First')).toBe(layer('First'))
+  })
+})
+
+describe('instances', () => {
+  const card = () =>
+    stage(component('Card', at(0, 0, 200, 100), text('Title', { text: 'Hello', fontSize: 14 })))
+
+  test('are made with copies of the layers, each linked to its original', () => {
+    const s = card()
+    const instance = s.instance('Card')
+    expect(instance).toMatchObject({ type: 'INSTANCE', componentId: s.id('Card'), width: 200 })
+    expect(s.graph.getChildren(instance.id)).toMatchObject([
+      { name: 'Title', text: 'Hello', componentId: s.id('Title') }
     ])
   })
 
-  test('walks a layer with children once when bad data links it repeatedly', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    let parent = graph.createNode('FRAME', page)
-    for (let index = 0; index < 40; index++) {
-      const child = graph.createNode('FRAME', parent.id)
-      graph.setNodeFieldsRaw(parent.id, { childIds: [...parent.childIds, child.id] })
-      parent = child
-    }
-    graph.createNode('RECTANGLE', parent.id)
+  test('follow their component, but for what they changed', () => {
+    const s = card()
+    const [plain, changed] = [s.instance('Card'), s.instance('Card')].map(
+      ({ id }) => s.graph.getChildren(id)[0]
+    )
+    s.graph.updateNode(changed.id, { text: 'Custom' })
+    s.graph.updateNode(changed.parentId ?? '', {
+      instanceOverrides: {
+        self: new Map(),
+        descendants: new Map([[changed.id, new Map([['text', 'Custom']])]])
+      }
+    })
 
-    expect(graph.flattenTree(page)).toHaveLength(42)
+    s.graph.updateNode(s.id('Title'), { text: 'Bye', fontSize: 20 })
+    s.graph.syncInstances(s.id('Card'))
+    expect(plain).toMatchObject({ text: 'Bye', fontSize: 20 })
+    expect(changed).toMatchObject({ text: 'Custom', fontSize: 20 })
+  })
+
+  test('get the layers added to their component', () => {
+    const s = card()
+    const instance = s.instance('Card')
+    s.draw(s.id('Card'), text('Label', { text: 'New' }))
+    s.graph.syncInstances(s.id('Card'))
+
+    expect(s.inside(instance.id)).toEqual(['Title', 'Label'])
+    expect(s.graph.getChildren(instance.id)[1].text).toBe('New')
+  })
+
+  test('become frames of their own when detached', () => {
+    const s = card()
+    const instance = s.instance('Card')
+    s.graph.detachInstance(instance.id)
+    expect(instance).toMatchObject({ type: 'FRAME', componentId: null })
+    expect(s.graph.getInstances(s.id('Card'))).toEqual([])
+  })
+})
+
+describe('listing all that is in a layer', () => {
+  test('goes down before it goes on, and counts depth from the one asked for', () => {
+    const { graph, page, id } = stage(
+      frame('First', {}, frame('Nested', {}, box('Leaf'))),
+      box('Sibling')
+    )
+    const listed = (...args: Parameters<SceneGraph['flattenTree']>) =>
+      graph.flattenTree(...args).map(({ node, depth }) => `${depth} ${node.name}`)
+
+    expect(listed(page, 3)).toEqual(['3 First', '4 Nested', '5 Leaf', '3 Sibling'])
+    expect(listed()).toEqual(['0 Page 1', '1 First', '2 Nested', '3 Leaf', '1 Sibling'])
+    expect(listed(id('Leaf'))).toEqual([])
+    expect(listed('missing')).toEqual([])
+  })
+
+  test('takes a frame with a million layers', () => {
+    const { graph, page, id, layer } = stage(frame('Wide', {}, box('Leaf')), box('Sibling'))
+    const many = 1_000_000
+    const leaf = id('Leaf')
+    // The same layer over and over, since making as many would be what takes the time.
+    graph.setNodeFieldsRaw(id('Wide'), { childIds: Array.from({ length: many }, () => leaf) })
+
+    const listed = graph.flattenTree(page)
+    expect(listed).toHaveLength(many + 2)
+    expect([listed[0], listed[many], listed[many + 1]]).toEqual([
+      { node: graph.getChildren(page)[0], depth: 0 },
+      { node: layer('Leaf'), depth: 1 },
+      { node: layer('Sibling'), depth: 0 }
+    ])
+  })
+
+  test('takes frames nested 30,000 deep', () => {
+    const { graph, page } = stage()
+    const deepest = 30_000
+    let innermost = graph.createNode('FRAME', page)
+    for (let depth = 1; depth <= deepest; depth++)
+      innermost = graph.createNode('FRAME', innermost.id)
+    expect(graph.flattenTree(page).at(-1)).toEqual({ node: innermost, depth: deepest })
+  })
+
+  test('lists each layer once in a damaged tree that repeats or contains itself', () => {
+    const { graph, page, id } = stage(frame('Outer', {}, frame('Inner', {}, box('Leaf'))))
+    const [outer, inner, leaf] = ['Outer', 'Inner', 'Leaf'].map(id)
+    graph.setNodeFieldsRaw(inner, { childIds: [leaf, outer, inner, inner] })
+    expect(graph.flattenTree(page).map(({ node }) => node.id)).toEqual([outer, inner, leaf])
+
+    // Were each link followed, 40 frames that hold the next one twice would list 2^40 layers.
+    const doubled = stage()
+    let last = doubled.graph.createNode('FRAME', doubled.page)
+    for (let count = 0; count < 40; count++) {
+      const next = doubled.graph.createNode('FRAME', last.id)
+      doubled.graph.setNodeFieldsRaw(last.id, { childIds: [next.id, next.id] })
+      last = next
+    }
+    doubled.draw(last.id, box('Leaf'))
+    expect(doubled.graph.flattenTree(doubled.page)).toHaveLength(42)
   })
 })

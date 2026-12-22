@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { guid } from '#fig-tests/helpers/guid'
 import {
@@ -7,145 +7,114 @@ import {
 } from '#fig/document/bindings/references'
 
 import { nodeChangeToProps } from '@kalka/fig/node-change'
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import type { NodeChange, VariableConsumptionEntry, VariableDataEntry } from '@kalka/kiwi/fig/codec'
 
-test('shadowed legacy resource references are not treated as required bindings', () => {
-  const diagnostics: unknown[] = []
-  resolveDocumentBindingReferences(
-    [
-      {
-        guid: guid(1),
-        type: 'RECTANGLE',
-        variableConsumptionMap: {
-          entries: [
-            {
-              variableField: 'WIDTH',
-              variableData: {
-                dataType: 'ALIAS',
-                value: { alias: { assetRef: { key: 'retired' } } }
-              }
-            }
-          ]
-        },
-        parameterConsumptionMap: { entries: [{ variableField: 'WIDTH' }] }
+// Fields are bound in two maps: the older one of variables, and one of any parameter, which goes
+// first. Library variables are named there by key and version, which the document has ids for.
+
+const named = (key: string) => ({ assetRef: { key, version: 'v1' } })
+const variableNamed = (key: string): VariableDataEntry => ({
+  dataType: 'ALIAS',
+  value: { alias: named(key) }
+})
+const binding = (
+  variableField: VariableConsumptionEntry['variableField'],
+  variableData?: VariableDataEntry
+): VariableConsumptionEntry => (variableData ? { variableField, variableData } : { variableField })
+
+const resource = (id: number, type: string, key: string): NodeChange => ({
+  guid: guid(id),
+  type,
+  key,
+  version: 'v1'
+})
+const WIDTH = resource(1, 'VARIABLE', 'width')
+
+/** Resolves the last of the records, which is given back, with the references left unresolved. */
+function resolveLast(records: NodeChange[]) {
+  const unresolved: unknown[] = []
+  const resolved = resolveDocumentBindingReferences(records, (reference) =>
+    unresolved.push(reference)
+  )
+  return { record: resolved[resolved.length - 1], unresolved }
+}
+
+describe.each(['variableConsumptionMap', 'parameterConsumptionMap'] as const)(
+  'library variables in the %s',
+  (map) => {
+    const halved: VariableDataEntry = {
+      dataType: 'EXPRESSION',
+      value: {
+        expressionValue: {
+          expressionFunction: 'MULTIPLY',
+          expressionArguments: [{ value: { floatValue: 0.5 } }, variableNamed('width')]
+        }
       }
-    ],
-    (diagnostic) => diagnostics.push(diagnostic)
-  )
-  expect(diagnostics).toEqual([])
-})
+    }
 
-test('modern explicit clearing removes only the targeted legacy binding', () => {
-  const props = nodeChangeToProps(
-    {
-      type: 'RECTANGLE',
-      variableConsumptionMap: {
-        entries: [
-          { variableField: 'WIDTH', variableData: { value: { alias: { guid: guid(1) } } } },
-          { variableField: 'HEIGHT', variableData: { value: { alias: { guid: guid(2) } } } }
-        ]
-      },
-      parameterConsumptionMap: { entries: [{ variableField: 'WIDTH' }] }
-    },
-    []
-  )
-  expect(props.boundVariables).toEqual({ height: '1:2' })
-})
-
-for (const map of ['variableConsumptionMap', 'parameterConsumptionMap'] as const) {
-  for (const expression of [false, true]) {
-    test(`${map} ${expression ? 'expression' : 'alias'} normalizes versioned references without mutating source records`, () => {
-      const alias = { value: { alias: { assetRef: { key: 'number', version: 'v1' } } } }
-      const variableData = expression
-        ? {
-            dataType: 'EXPRESSION',
-            value: {
-              expressionValue: {
-                expressionFunction: 'MULTIPLY',
-                expressionArguments: [{ value: { floatValue: 0.5 } }, alias]
-              }
-            }
-          }
-        : alias
-      const changes = [
-        { guid: guid(1), type: 'VARIABLE', key: 'number', version: 'v1' },
-        { guid: guid(2), type: 'VARIABLE', key: 'color', version: 'v1' },
-        { guid: guid(3), type: 'VARIABLE_SET', key: 'set', version: 'v1' },
+    test.each([
+      ['alone', variableNamed('width'), 1],
+      ['in a product', halved, 0.5]
+    ])('are found by key, %s', (_how, data, scale) => {
+      const modes = [{ variableSetID: named('theme'), variableModeID: guid(10) }]
+      const records: NodeChange[] = [
+        WIDTH,
+        resource(2, 'VARIABLE', 'accent'),
+        resource(3, 'VARIABLE_SET', 'theme'),
         {
           guid: guid(4),
           type: 'RECTANGLE',
-          [map]: {
-            entries: [
-              {
-                variableField: 'WIDTH',
-                variableData
-              }
-            ]
-          },
-          fillPaints: [
-            {
-              type: 'SOLID',
-              colorVar: { value: { alias: { assetRef: { key: 'color', version: 'v1' } } } }
-            }
-          ],
-          variableModeBySetMap: {
-            entries: [
-              {
-                variableSetID: { assetRef: { key: 'set', version: 'v1' } },
-                variableModeID: guid(10)
-              }
-            ]
-          }
+          [map]: { entries: [binding('WIDTH', data)] },
+          fillPaints: [{ type: 'SOLID', colorVar: variableNamed('accent') }],
+          variableModeBySetMap: { entries: modes }
         }
-      ] as NodeChange[]
-      const before = structuredClone(changes)
-      const diagnostics: unknown[] = []
-      const normalized = resolveDocumentBindingReferences(changes, (d) => diagnostics.push(d))
-      const props = nodeChangeToProps(normalized[3], [])
-      expect(props.boundVariables).toEqual({ width: '1:1', 'fills/0/color': '1:2' })
-      expect(props.variableModes).toEqual({ '1:3': '1:10' })
-      expect(diagnostics).toEqual([])
-      expect(changes).toEqual(before)
-      expect(props.variableBindingScales?.width).toBe(expression ? 0.5 : 1)
+      ]
+      const asRead = structuredClone(records)
+
+      const { record, unresolved } = resolveLast(records)
+      expect(unresolved).toEqual([])
+      expect(records).toEqual(asRead)
+      expect(nodeChangeToProps(record, [])).toMatchObject({
+        boundVariables: { width: '1:1', 'fills/0/color': '1:2' },
+        variableBindingScales: { width: scale },
+        variableModes: { '1:3': '1:10' }
+      })
     })
   }
-}
+)
 
-// A record decoded whole later resolves as the document pass resolved it: a legacy entry a
-// parameter entry shadows stays as saved, and the rest resolve against the document's variables.
-test('a record normalized on its own resolves as the document pass resolves it', () => {
-  const variable = { guid: guid(9), type: 'VARIABLE', key: 'width', version: 'v1' } as NodeChange
-  const record = () =>
-    ({
-      guid: guid(1),
-      type: 'RECTANGLE',
-      variableConsumptionMap: {
-        entries: [
-          {
-            variableField: 'WIDTH',
-            variableData: {
-              dataType: 'ALIAS',
-              value: { alias: { assetRef: { key: 'width', version: 'v1' } } }
-            }
-          },
-          {
-            variableField: 'HEIGHT',
-            variableData: {
-              dataType: 'ALIAS',
-              value: { alias: { assetRef: { key: 'width', version: 'v1' } } }
-            }
-          }
-        ]
-      },
-      parameterConsumptionMap: { entries: [{ variableField: 'WIDTH' }] }
-    }) as NodeChange
-  const [, passed] = resolveDocumentBindingReferences([variable, record()], () => undefined)
-  const alone = record()
+describe('a field that the newer map speaks of too', () => {
+  const inBoth = (entries: VariableConsumptionEntry[]): NodeChange => ({
+    guid: guid(9),
+    type: 'RECTANGLE',
+    variableConsumptionMap: { entries },
+    parameterConsumptionMap: { entries: [binding('WIDTH')] }
+  })
 
-  createBindingNormalizer([variable, record()])(alone)
+  test('is no longer bound when that says nothing, unlike other fields', () => {
+    const to = (id: number): VariableDataEntry => ({ value: { alias: { guid: guid(id) } } })
+    const record = inBoth([binding('WIDTH', to(1)), binding('HEIGHT', to(2))])
+    expect(nodeChangeToProps(record, []).boundVariables).toEqual({ height: '1:2' })
+  })
 
-  expect(alone).toEqual(passed)
-  const entries = alone.variableConsumptionMap?.entries ?? []
-  expect(entries[0]?.variableData?.value?.alias).not.toHaveProperty('guid')
-  expect(entries[1]?.variableData?.value?.alias).toHaveProperty('guid', guid(9))
+  test('is not looked up, so its variable can be gone', () => {
+    const record = inBoth([binding('WIDTH', variableNamed('retired'))])
+    expect(resolveLast([record]).unresolved).toEqual([])
+  })
+
+  // Large files are decoded a record at a time, and resolved so.
+  test('is left alone as well when its record is resolved by itself', () => {
+    const record = inBoth([
+      binding('WIDTH', variableNamed('width')),
+      binding('HEIGHT', variableNamed('width'))
+    ])
+    const { record: withOthers } = resolveLast([WIDTH, structuredClone(record)])
+
+    createBindingNormalizer([WIDTH, structuredClone(record)])(record)
+    expect(record).toEqual(withOthers)
+    const aliases = record.variableConsumptionMap?.entries?.map(
+      ({ variableData }) => variableData?.value?.alias
+    )
+    expect(aliases).toEqual([named('width'), expect.objectContaining({ guid: guid(1) })])
+  })
 })

@@ -1,126 +1,72 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectPathError } from '#fig-tests/helpers/errors'
+import { guid } from '#fig-tests/helpers/guid'
+import { charactersOf, inside, shownBy, written } from '#fig-tests/helpers/occurrences'
+import { documentOf, idOf, instanceOf, layer, override } from '#fig-tests/helpers/records'
 import { interpretInstance } from '#fig/instance-overrides/interpret'
-import { symbolDataOf } from '#fig/instance-overrides/types'
 
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+// Two instances of one component, side by side in another. A layer can go by a key of its own in
+// the path of an override, in place of its id.
+const KEY = guid(2, 8)
+const label = layer('TEXT', { overrideKey: KEY, ...written('Default') })
+const badge = layer('SYMBOL', {}, [label])
+const [first, second] = [instanceOf(badge), instanceOf(badge)]
+const pair = layer('SYMBOL', {}, [first, second])
 
-const component = { sessionID: 1, localID: 1 }
-const label = { sessionID: 1, localID: 2 }
-const alias = { sessionID: 8, localID: 2 }
-const first = { sessionID: 2, localID: 1 }
-const second = { sessionID: 2, localID: 2 }
-const outer = { sessionID: 3, localID: 1 }
-const placed = { sessionID: 4, localID: 1 }
+const inSecond = (fields: object) => ({
+  guidPath: { guids: [second.record.guid, KEY] },
+  ...fields
+})
+const place = (...overrides: object[]) => instanceOf(pair, {}, overrides)
 
-function fixture(): NodeChange[] {
-  return [
-    { guid: component, type: 'SYMBOL' },
-    {
-      guid: label,
-      overrideKey: alias,
-      type: 'TEXT',
-      parentIndex: { guid: component, position: '!' },
-      textData: { characters: 'Default' }
-    },
-    { guid: outer, type: 'SYMBOL' },
-    {
-      guid: first,
-      type: 'INSTANCE',
-      parentIndex: { guid: outer, position: '!' },
-      symbolData: { symbolID: component }
-    },
-    {
-      guid: second,
-      type: 'INSTANCE',
-      parentIndex: { guid: outer, position: '"' },
-      symbolData: { symbolID: component }
-    },
-    {
-      guid: placed,
-      type: 'INSTANCE',
-      symbolData: {
-        symbolID: outer,
-        symbolOverrides: [
-          { guidPath: { guids: [second, alias] }, textData: { characters: 'Second' } },
-          { guidPath: { guids: [outer] }, opacity: 0.5 }
-        ]
-      }
-    } as NodeChange
-  ]
-}
-
-describe('instance addressing contracts', () => {
-  test('targets the second occurrence through overrideKey without touching its sibling', () => {
-    const result = interpretInstance(fixture(), '4:1')
-    expect(result.properties.opacity).toBe(0.5)
-    expect(result.children[0].children[0].properties.textData?.characters).toBe('Default')
-    expect(result.children[1].children[0].properties.textData?.characters).toBe('Second')
+describe('an override by the path of a layer', () => {
+  test('is for that layer in that instance, or for the instance itself', () => {
+    const placed = place(inSecond(written('Changed')), override([pair], { opacity: 0.5 }))
+    const shown = shownBy(placed, [badge, pair, placed])
+    expect(shown.properties.opacity).toBe(0.5)
+    expect(charactersOf(inside(shown, first, label))).toBe('Default')
+    expect(charactersOf(inside(shown, second, label))).toBe('Changed')
   })
 
-  test('retains explicit equal-to-default claims without treating inherited fields as overrides', () => {
-    const input = fixture()
-    const placedSource = input.find((node) => node.guid === placed)
-    const placedSymbolData = placedSource && symbolDataOf(placedSource)
-    if (!placedSymbolData) throw new Error('Missing placed source')
-    placedSymbolData.symbolOverrides = [
-      { guidPath: { guids: [second, alias] }, textData: { characters: 'Default' } }
-    ]
-    const result = interpretInstance(input, '4:1')
-    expect(result.children[0].propertyClaims).toEqual([])
-    expect(result.propertyClaims).toEqual([
-      {
-        declaredBy: '4:1',
-        path: [second, alias],
-        properties: { textData: { characters: 'Default' } }
-      }
+  test('is noted even when it says what the layer has already', () => {
+    const placed = place(inSecond(written('Default')))
+    const shown = shownBy(placed, [badge, pair, placed])
+    const path = [second.record.guid, KEY]
+    expect(shown.propertyClaims).toEqual([
+      { declaredBy: idOf(placed), path, properties: written('Default') }
     ])
-    expect(result.children[0].children[0].properties.textData?.characters).toBe(
-      result.children[1].children[0].properties.textData?.characters
-    )
+    expect(inside(shown, first).propertyClaims).toEqual([])
+    const texts = [first, second].map((each) => charactersOf(inside(shown, each, label)))
+    expect(texts).toEqual(['Default', 'Default'])
   })
 
-  test('occurrence payloads and subsequent interpretations share no mutable data', () => {
-    const input = fixture()
-    const result = interpretInstance(input, '4:1')
-    const text = result.children[0].children[0].properties.textData
-    if (!text) throw new Error('Expected text payload')
-    text.characters = 'Mutated'
-    expect(result.children[1].children[0].properties.textData?.characters).toBe('Second')
-    expect(
-      interpretInstance(input, '4:1').children[0].children[0].properties.textData?.characters
-    ).toBe('Default')
+  test('is not for a layer found further in', () => {
+    const placed = place({ guidPath: { guids: [KEY] }, opacity: 0 })
+    expectPathError(() => shownBy(placed, [badge, pair, placed]), 'missing-target')
   })
 
-  test('does not search across nested instance boundaries for a missing path segment', () => {
-    const input = fixture()
-    const root = input.find((node) => node.guid === placed)
-    if (!root) throw new Error('Missing root')
-    root.symbolData = {
-      symbolID: outer,
-      symbolOverrides: [{ guidPath: { guids: [alias] }, opacity: 0 }]
-    } as NodeChange['symbolData']
-    expectPathError(() => interpretInstance(input, '4:1'), 'missing-target')
+  test('is refused when two layers have the key', () => {
+    const twin = layer('TEXT', { overrideKey: KEY })
+    const twins = layer('SYMBOL', {}, [label, twin])
+    const placed = instanceOf(twins, {}, [{ guidPath: { guids: [KEY] }, opacity: 0 }])
+    expectPathError(() => shownBy(placed, [twins, placed]), 'ambiguous-target')
   })
+})
 
-  test('rejects ambiguous overrideKey matches rather than choosing the first', () => {
-    const input = fixture()
-    input.push({
-      guid: { sessionID: 1, localID: 3 },
-      type: 'TEXT',
-      overrideKey: alias,
-      parentIndex: { guid: component, position: '"' }
-    })
-    expectPathError(() => interpretInstance(input, '4:1'), 'ambiguous-target')
-  })
+test('what an instance shows can be edited without a trace anywhere else', () => {
+  const placed = place(inSecond(written('Changed')))
+  const records = documentOf([badge, pair, placed])
+  const shown = interpretInstance(records, idOf(placed))
+  const { textData } = inside(shown, first, label).properties
+  if (!textData) throw new Error('The label has no text')
+  textData.characters = 'Edited'
+  expect(charactersOf(inside(shown, second, label))).toBe('Changed')
+  const again = interpretInstance(records, idOf(placed))
+  expect(charactersOf(inside(again, first, label))).toBe('Default')
+})
 
-  test('rejects missing component sources', () => {
-    expect(() =>
-      interpretInstance(
-        fixture().filter((node) => node.guid !== component),
-        '4:1'
-      )
-    ).toThrow('Missing source node 1:1')
-  })
+test('an instance cannot be read without the component of one in it', () => {
+  const placed = place()
+  expect(() => shownBy(placed, [pair, placed])).toThrow(`Missing source node ${idOf(badge)}`)
 })

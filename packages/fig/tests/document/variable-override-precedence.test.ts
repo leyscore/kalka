@@ -1,50 +1,38 @@
-import { describe, expect, test } from 'bun:test'
+import { beforeAll, expect, test } from 'bun:test'
 
 import { readFixtureArrayBuffer } from '#fig-tests/helpers/fig-fixtures'
 
 import { materializeFigArchive } from '@kalka/fig'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { SceneGraph } from '@kalka/scene-graph'
 
-/**
- * An override and a variable binding can both state a text node's content, and which one Figma
- * shows is decided by the owner's consumption entry: an entry carrying `variableData` binds the
- * field, a bare entry clears it. The archive was authored in Figma for these four cases and the
- * expected strings are what Figma itself renders for them, so this pins our reading to that.
- */
-const FIGMA_RENDERS: Record<string, string> = {
-  // The component re-binds the field, so the binding wins over the literal each instance records.
-  'same-literal': 'Button-sm',
-  'different-literal': 'Button-sm',
-  // Its literal override is stale — the field was rebound after the override was recorded.
-  'return-to-inherited': 'Button-sm',
-  // Its owner's entry is bare, which clears the binding, so the literal shows.
-  staged: 'Learn more'
-}
+// Text can be set both by a variable and by an instance. The file was drawn in Figma to know which
+// of them it shows, and the texts below are those that Figma shows.
 
-function firstText(graph: SceneGraph, instance: SceneNode): string | undefined {
-  const stack = [...instance.childIds]
-  while (stack.length > 0) {
-    const node = graph.getNode(stack.pop() as string)
-    if (!node) continue
-    if (node.type === 'TEXT') return node.text
-    stack.push(...node.childIds)
+let graph: SceneGraph
+beforeAll(() => {
+  graph = materializeFigArchive(readFixtureArrayBuffer('variable-override-precedence.fig')).graph
+})
+
+/** The texts in a layer, however deep. */
+function* textsIn(id: string): Generator<string> {
+  for (const child of graph.getChildren(id)) {
+    if (child.type === 'TEXT') yield child.text
+    yield* textsIn(child.id)
   }
-  return undefined
 }
 
-describe('variable binding against an instance override', () => {
-  test('resolves each authored case the way Figma renders it', () => {
-    const { graph } = materializeFigArchive(
-      readFixtureArrayBuffer('variable-override-precedence.fig')
-    )
-    const instances = [...graph.getAllNodes()].filter((node) => node.type === 'INSTANCE')
-    const rendered: Record<string, string | undefined> = {}
-    for (const name of Object.keys(FIGMA_RENDERS)) {
-      const instance = instances.find((node) => node.name === name)
-      expect(instance, `missing instance ${name}`).toBeDefined()
-      rendered[name] = instance ? firstText(graph, instance) : undefined
-    }
-
-    expect(rendered).toEqual(FIGMA_RENDERS)
-  })
+test.each([
+  // The component ties the text to its variable again, over what each instance wrote.
+  ['same-literal', 'Button-sm'],
+  ['different-literal', 'Button-sm'],
+  // This one wrote its text before the variable was put back.
+  ['return-to-inherited', 'Button-sm'],
+  // The entry of this one names no variable, which lets go of the text.
+  ['staged', 'Learn more']
+])('"%s" shows "%s"', (name, text) => {
+  const found = [...graph.getAllNodes()].find(
+    (node) => node.type === 'INSTANCE' && node.name === name
+  )
+  if (!found) throw new Error(`No instance is named "${name}"`)
+  expect(textsIn(found.id).next().value).toBe(text)
 })

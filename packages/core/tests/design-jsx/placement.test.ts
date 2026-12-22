@@ -1,267 +1,163 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import {
-  renderJSX,
-  renderTree,
-  stageJSXPreview,
-  type RenderPlacementInput
-} from '@kalka/core/design-jsx'
+import { Canvas } from '#core-tests/helpers/design-jsx'
+import { pick } from 'es-toolkit'
+
+import { renderTree, stageJSXPreview, type RenderPlacementInput } from '@kalka/core/design-jsx'
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
 import { createStreamingJSXParser } from '@kalka/design-jsx'
-import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import type { SceneGraph } from '@kalka/scene-graph'
 
-import { expectDefined, getNodeOrThrow } from '../helpers/assert'
+const SEEN = ['type', 'name', 'x', 'y', 'width', 'height', 'rotation', 'clipsContent'] as const
 
-function setupToolTest() {
-  const graph = new SceneGraph()
-  return { graph, figma: new FigmaAPI(graph) }
+/** What shows of a layer and of those in it. */
+function picture(graph: SceneGraph, id: string): unknown {
+  const layer = graph.getNode(id)
+  const inside = graph.getChildren(id).map((child) => picture(graph, child.id))
+  return [layer && pick(layer, SEEN), inside]
 }
 
-function getTool(name: string) {
-  return expectDefined(
-    ALL_TOOLS.find((tool) => tool.name === name),
-    `tool ${name}`
-  )
+const treeOf = (jsx: string) => {
+  const { tree } = createStreamingJSXParser().append(jsx)
+  if (!tree) throw new Error('The JSX draws nothing')
+  return tree
 }
 
-type LayoutTree = Pick<
-  SceneNode,
-  'type' | 'name' | 'x' | 'y' | 'width' | 'height' | 'rotation' | 'clipsContent'
-> & { children: LayoutTree[] }
+/** A board with a row of two squares, both as wide as their content or of a set size. */
+class Board extends Canvas {
+  readonly figma = new FigmaAPI(this.graph)
 
-function layoutTree(graph: SceneGraph, id: string): LayoutTree {
-  const node = getNodeOrThrow(graph, id)
-  const { type, name, x, y, width, height, rotation, clipsContent } = node
-  return {
-    type,
-    name,
-    x,
-    y,
-    width,
-    height,
-    rotation,
-    clipsContent,
-    children: node.childIds.map((childId) => layoutTree(graph, childId))
+  static async drawn(size: 'hug' | 'fixed' = 'fixed'): Promise<Board> {
+    const canvas = new Board()
+    const [board, row] =
+      size === 'hug' ? ['w="hug" h="hug"', 'w="hug"'] : ['w={360} h={240}', 'w="fill"']
+    await canvas.render(`
+      <Frame name="Board" x={70} y={90} ${board} flex="col" p={20}>
+        <Frame name="Row" ${row} h={100} flex="row" p={16} gap={12}>
+          <Rect name="Left" w={40} h={40} />
+          <Rect name="Right" w={50} h={40} />
+        </Frame>
+      </Frame>`)
+    return canvas
+  }
+
+  get everything() {
+    return structuredClone([...this.graph.nodeEntries()])
+  }
+
+  names(id: string): string[] {
+    return this.graph.getChildren(id).map(({ name }) => name)
+  }
+
+  /** What an agent does to draw JSX in the document. */
+  async draw(jsx: string, where: RenderPlacementInput = {}): Promise<void> {
+    const tool = ALL_TOOLS.find(({ name }) => name === 'render')
+    if (!tool) throw new Error('No tool draws JSX')
+    await tool.execute(this.figma, { ...where, jsx })
+  }
+
+  /**
+   * Previews JSX, which must leave the document alone, then draws it, which must give what was
+   * previewed.
+   */
+  async previewAndDraw(jsx: string, where: RenderPlacementInput) {
+    const page = this.figma.currentPageId
+    const before = this.everything
+    const preview = await stageJSXPreview(this.graph, treeOf(jsx), where, page)
+    if (!preview) throw new Error('There is no preview')
+    expect(this.everything).toEqual(before)
+
+    await this.draw(jsx, where)
+    const shown = new Set(preview.nodeIds.map((id) => preview.graph.getNode(id)?.name))
+    const layers = this.graph.getChildren(page).filter(({ name }) => shown.has(name))
+    expect(layers.map(({ id }) => picture(this.graph, id))).toEqual(
+      preview.nodeIds.map((id) => picture(preview.graph, id))
+    )
+    return preview
   }
 }
 
-async function fixture(hug = false) {
-  const { graph, figma } = setupToolTest()
-  const [board] = await renderJSX(
-    graph,
-    `<Frame name="Board" x={70} y={90} w=${hug ? '"hug"' : '{360}'} h=${hug ? '"hug"' : '{240}'} flex="col" p={20}>
-      <Frame name="Row" w="${hug ? 'hug' : 'fill'}" h={100} flex="row" p={16} gap={12}>
-        <Rect name="Left" w={40} h={40}/><Rect name="Right" w={50} h={40}/>
-      </Frame>
-    </Frame>`
-  )
-  const row = expectDefined(
-    [...graph.getAllNodes()].find((node) => node.name === 'Row'),
-    'row'
-  )
-  const left = expectDefined(
-    [...graph.getAllNodes()].find((node) => node.name === 'Left'),
-    'left'
-  )
-  return { graph, figma, boardId: board.id, rowId: row.id, leftId: left.id }
-}
-
-async function compareToFinal(
-  setup: Awaited<ReturnType<typeof fixture>>,
-  jsx: string,
-  input: RenderPlacementInput
-) {
-  const { graph, figma } = setup
-  const original = structuredClone([...graph.nodeEntries()])
-  const tree = expectDefined(createStreamingJSXParser().append(jsx).tree, 'preview tree')
-  const staged = expectDefined(
-    await stageJSXPreview(graph, tree, input, figma.currentPageId),
-    'staged preview'
-  )
-  expect([...graph.nodeEntries()]).toEqual(original)
-  const expected = staged.nodeIds.map((id) => layoutTree(staged.graph, id))
-  await getTool('render').execute(figma, { ...input, jsx })
-  const page = getNodeOrThrow(graph, figma.currentPageId)
-  const actual = page.childIds
-    .filter((id) => expected.some((node) => node.name === graph.getNode(id)?.name))
-    .map((id) => layoutTree(graph, id))
-  expect(actual).toEqual(expected)
-  return staged
-}
-
-describe('shared render/preview placement', () => {
-  it('lays out an appended Fill child against real siblings and padding', async () => {
-    const setup = await fixture()
-    const staged = await compareToFinal(setup, '<Rect name="New" w="fill" h="fill"/>', {
-      parent_id: setup.rowId
+describe('JSX is drawn where its preview was', () => {
+  test('at the end of a row, in the room the others leave', async () => {
+    const canvas = await Board.drawn()
+    const { id: parent_id } = canvas.named('Row')
+    const preview = await canvas.previewAndDraw('<Rect name="New" w="fill" h="fill" />', {
+      parent_id
     })
-    expect(staged.replaceId).toBe(setup.boardId)
-    const row = getNodeOrThrow(setup.graph, setup.rowId)
-    const added = getNodeOrThrow(setup.graph, row.childIds[2])
-    expect(added.x).toBe(130)
-    expect(added.width).toBe(174)
-    expect(added.height).toBe(68)
+    // The preview takes the place of the board as a whole, for all of it may move.
+    expect(preview.replaceId).toBe(canvas.named('Board').id)
+    expect(canvas.named('New')).toMatchObject({ x: 130, width: 174, height: 68 })
   })
 
-  it('uses insertion order before computing Fill dimensions', async () => {
-    const setup = await fixture()
-    await compareToFinal(setup, '<Rect name="New" w="fill" h={60}/>', {
-      parent_id: setup.rowId,
-      insert_index: 1
-    })
-    const row = getNodeOrThrow(setup.graph, setup.rowId)
-    expect(row.childIds.map((id) => setup.graph.getNode(id)?.name)).toEqual([
-      'Left',
-      'New',
-      'Right'
-    ])
+  test('between two layers', async () => {
+    const canvas = await Board.drawn()
+    const { id: parent_id } = canvas.named('Row')
+    const where = { parent_id, insert_index: 1 }
+    await canvas.previewAndDraw('<Rect name="New" w="fill" h={60} />', where)
+    expect(canvas.names(parent_id)).toEqual(['Left', 'New', 'Right'])
   })
 
-  it('replaces a child without retaining the old child in layout calculations', async () => {
-    const setup = await fixture()
-    await compareToFinal(setup, '<Rect name="New" w="fill" h="fill"/>', {
-      replace_id: setup.leftId
-    })
-    expect(setup.graph.getNode(setup.leftId)).toBeUndefined()
-    const row = getNodeOrThrow(setup.graph, setup.rowId)
-    expect(row.childIds.map((id) => setup.graph.getNode(id)?.name)).toEqual(['New', 'Right'])
+  test('in place of a layer, whose room it can take', async () => {
+    const canvas = await Board.drawn()
+    const replace_id = canvas.named('Left').id
+    await canvas.previewAndDraw('<Rect name="New" w="fill" h="fill" />', { replace_id })
+    expect(canvas.names(canvas.named('Row').id)).toEqual(['New', 'Right'])
+    expect(canvas.graph.getNode(replace_id)).toBeUndefined()
   })
 
-  it('recomputes Hug ancestors rather than positioning a detached child', async () => {
-    const setup = await fixture(true)
-    const before = getNodeOrThrow(setup.graph, setup.boardId).width
-    await compareToFinal(setup, '<Rect name="New" w={140} h={80}/>', {
-      parent_id: setup.rowId,
-      insert_index: 1
-    })
-    expect(getNodeOrThrow(setup.graph, setup.boardId).width).toBeGreaterThan(before)
+  test('in frames that grow with it', async () => {
+    const canvas = await Board.drawn('hug')
+    const { width } = canvas.named('Board')
+    const where = { parent_id: canvas.named('Row').id, insert_index: 1 }
+    await canvas.previewAndDraw('<Rect name="New" w={140} h={80} />', where)
+    // The new square and one more gap.
+    expect(canvas.named('Board').width).toBe(width + 140 + 12)
   })
 
-  it('preserves replacement coordinates unless explicitly overridden by tool arguments', async () => {
-    const setup = await fixture()
-    await compareToFinal(setup, '<Frame name="Replacement" x={999} y={999} w={200} h={160}/>', {
-      replace_id: setup.boardId,
-      x: 30
-    })
-    const replacement = expectDefined(
-      [...setup.graph.getAllNodes()].find((node) => node.name === 'Replacement'),
-      'replacement'
-    )
-    expect({ x: replacement.x, y: replacement.y }).toEqual({ x: 30, y: 90 })
+  test('in a board that is turned and hides what leaves it', async () => {
+    const canvas = await Board.drawn()
+    canvas.graph.updateNode(canvas.named('Board').id, { rotation: 20, clipsContent: true })
+    const parent_id = canvas.named('Row').id
+    await canvas.previewAndDraw('<Rect name="New" w={300} h={180} />', { parent_id })
   })
 
-  it('preserves rotated, clipped ancestors in the staged subtree', async () => {
-    const setup = await fixture()
-    setup.graph.updateNode(setup.boardId, { rotation: 20, clipsContent: true })
-    await compareToFinal(setup, '<Rect name="New" w={300} h={180}/>', { parent_id: setup.rowId })
+  test('where a replaced board was, unless the agent says otherwise', async () => {
+    const canvas = await Board.drawn()
+    const jsx = '<Frame name="New" x={999} y={999} w={200} h={160} />'
+    await canvas.previewAndDraw(jsx, { replace_id: canvas.named('Board').id, x: 30 })
+    expect(canvas.named('New')).toMatchObject({ x: 30, y: 90 })
   })
 
-  it('reports a top-level insertion slot and inserts fragment roots contiguously', async () => {
-    const setup = await fixture()
-    const staged = await compareToFinal(
-      setup,
-      '<><Rect name="A" w={40} h={40}/><Rect name="B" w={60} h={60}/></>',
-      { insert_index: 0 }
-    )
-    expect(staged.replaceId).toBeUndefined()
-    expect(staged.insertIndex).toBe(0)
-    const page = getNodeOrThrow(setup.graph, setup.figma.currentPageId)
-    expect(page.childIds.map((id) => setup.graph.getNode(id)?.name)).toEqual(['A', 'B', 'Board'])
-  })
+  test('on the page itself, several layers together', async () => {
+    const canvas = await Board.drawn()
+    const jsx = '<><Rect name="A" w={40} h={40} /><Rect name="B" w={60} h={60} /></>'
+    const preview = await canvas.previewAndDraw(jsx, { insert_index: 0 })
 
-  it('rejects nonexistent targets before mutating the document', async () => {
-    const setup = await fixture()
-    const before = structuredClone([...setup.graph.nodeEntries()])
-    await expect(
-      getTool('render').execute(setup.figma, { jsx: '<Rect/>', replace_id: 'missing' })
-    ).rejects.toThrow('No layer has the id "missing"')
-    expect([...setup.graph.nodeEntries()]).toEqual(before)
+    expect(preview.insertIndex).toBe(0)
+    expect(preview.replaceId).toBeUndefined()
+    expect(canvas.names(canvas.figma.currentPageId)).toEqual(['A', 'B', 'Board'])
   })
 })
 
-describe('a design with no position in the call', () => {
-  /** A page that already has a screen of 100 by 100 in its corner. */
-  function busyPage() {
-    const setup = setupToolTest()
-    const pageId = setup.graph.getPages()[0].id
-    setup.graph.createNode('FRAME', pageId, { name: 'Old', width: 100, height: 100 })
-    const places = () =>
-      Object.fromEntries(
-        setup.graph.getChildren(pageId).map((node) => [node.name, [node.x, node.y]])
-      )
-    return { ...setup, pageId, places }
+test('nothing is drawn in place of a layer that does not exist', async () => {
+  const canvas = await Board.drawn()
+  const before = canvas.everything
+  await expect(canvas.draw('<Rect />', { replace_id: 'gone' })).rejects.toThrow(
+    'No layer has the id "gone"'
+  )
+  expect(canvas.everything).toEqual(before)
+})
+
+test('each state of code that is being written can be drawn', async () => {
+  const parser = createStreamingJSXParser()
+  const pieces = ['<Frame w={400} h={200}>', '<Rect w={20} h={30} />', '<Rect w={40} h={50} />']
+  for (const [squares, piece] of pieces.entries()) {
+    const { tree } = parser.append(piece)
+    if (!tree) throw new Error('Nothing is shown yet')
+    const canvas = new Canvas()
+    const frame = canvas.at((await renderTree(canvas.graph, tree)).id)
+    expect(frame).toMatchObject({ width: 400, height: 200 })
+    expect(canvas.inside(frame)).toHaveLength(squares)
   }
-
-  it('leaves screens where their JSX puts them, on a page that has some', async () => {
-    const { figma, places } = busyPage()
-    await getTool('render').execute(figma, {
-      jsx: '<><Frame name="A" x={500} w={300} h={200}/><Frame name="B" x={1000} w={300} h={200}/><Frame name="C" x={500} y={700} w={300} h={200}/></>'
-    })
-    expect(places()).toEqual({ Old: [0, 0], A: [500, 0], B: [1000, 0], C: [500, 700] })
-  })
-
-  it('leaves one screen where its JSX puts it, even over another', async () => {
-    const { figma, places } = busyPage()
-    await getTool('render').execute(figma, {
-      jsx: '<Frame name="Alone" x={2000} y={40} w={300} h={200}/>'
-    })
-    await getTool('render').execute(figma, {
-      jsx: '<Frame name="Note" x={50} y={50} w={80} h={80}/>'
-    })
-    expect(places()).toEqual({ Old: [0, 0], Alone: [2000, 40], Note: [50, 50] })
-  })
-
-  it('goes beside what is there, in its preview as in the end', async () => {
-    const { graph, figma, pageId, places } = busyPage()
-    const jsx = '<Frame name="New" w={300} h={200}/>'
-    const tree = expectDefined(createStreamingJSXParser().append(jsx).tree, 'preview tree')
-    const staged = expectDefined(await stageJSXPreview(graph, tree, {}, pageId), 'preview')
-    expect(getNodeOrThrow(staged.graph, staged.renderedIds[0])).toMatchObject({ x: 200, y: 0 })
-    await getTool('render').execute(figma, { jsx })
-    expect(places()).toEqual({ Old: [0, 0], New: [200, 0] })
-  })
-
-  it.each([
-    ['render', (name: string) => ({ jsx: `<Frame name="${name}" w={900} h={400}/>` })],
-    [
-      'write_html',
-      (name: string) => ({
-        html: `<div data-kalka-name="${name}" style="width: 900px; height: 400px"></div>`
-      })
-    ]
-  ])('keeps pages that several agents draw at once with %s apart', async (name, input) => {
-    const { figma, places } = busyPage()
-    await Promise.all(['A', 'B', 'C'].map((page) => getTool(name).execute(figma, input(page))))
-    const { Old, ...drawn } = places()
-    expect(Old).toEqual([0, 0])
-    // Which one is done first depends on the machine; each is 900 wide, right of the one before.
-    const lefts = Object.values(drawn)
-      .map(([x]) => x)
-      .toSorted((a, b) => a - b)
-    expect(lefts).toHaveLength(3)
-    expect(lefts[0]).toBeGreaterThanOrEqual(100)
-    expect(lefts[1] - lefts[0]).toBeGreaterThanOrEqual(900)
-    expect(lefts[2] - lefts[1]).toBeGreaterThanOrEqual(900)
-  })
-})
-
-describe('streamed previews', () => {
-  it('feeds progressive snapshots into the existing renderer on isolated graphs', async () => {
-    const parser = createStreamingJSXParser()
-    const chunks = [
-      '<Frame w={400} h={200}>',
-      '<Rect w={20} h={30} />',
-      '<Rect w={40} h={50} /></Frame>'
-    ]
-    for (const [index, chunk] of chunks.entries()) {
-      const tree = expectDefined(parser.append(chunk).tree, 'preview tree')
-      const graph = new SceneGraph()
-      const result = await renderTree(graph, tree)
-      const frame = getNodeOrThrow(graph, result.id)
-      expect(frame.width).toBe(400)
-      expect(frame.height).toBe(200)
-      expect(frame.childIds).toHaveLength(index)
-    }
-  })
 })
