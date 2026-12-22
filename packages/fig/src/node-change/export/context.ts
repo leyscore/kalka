@@ -11,7 +11,7 @@ import type {
 } from '@kalka/scene-graph'
 import type { Color, GUID, Matrix } from '@kalka/scene-graph/primitives'
 
-import { variableAlias } from '../variable/bindings'
+import { variableAlias } from '../variable/export'
 
 export type KiwiNodeChange = NodeChange & Record<string, unknown>
 
