@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { LabelCache } from '@kalka/core/canvas'
-import { COMPONENT_COLOR, SELECTION_COLOR, SLOT_COLOR } from '@kalka/core/constants'
+import { SELECTION_COLOR } from '@kalka/core/constants'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import {
@@ -11,10 +11,11 @@ import {
   slotOutlinesLayer
 } from '#vue/canvas/svg-overlay/layers/outlines'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
+import { COMPONENT_PURPLE, SLOT_PINK } from '#vue/canvas/svg-overlay/look'
 import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
 
 const BLUE = css(SELECTION_COLOR)
-const PURPLE = css(COMPONENT_COLOR)
+const PURPLE = css(COMPONENT_PURPLE)
 
 function context(graph: SceneGraph, patch: Partial<OverlayContext> = {}): OverlayContext {
   return {
@@ -200,12 +201,12 @@ describe('slot outlines', () => {
     expect(shapes).toHaveLength(2)
     const flat = flatten(shapes)
     expect(flat.filter((shape) => shape.type === 'rect' && shape.dash)).toEqual([
-      expect.objectContaining({ stroke: css(SLOT_COLOR), strokeWidth: 1, dash: [4, 4] }),
-      expect.objectContaining({ stroke: css(SLOT_COLOR), strokeWidth: 1, dash: [4, 4] })
+      expect.objectContaining({ stroke: css(SLOT_PINK), strokeWidth: 1, dash: [4, 4] }),
+      expect.objectContaining({ stroke: css(SLOT_PINK), strokeWidth: 1, dash: [4, 4] })
     ])
     // Only the empty slot is tinted.
     expect(flat.filter((shape) => shape.type === 'rect' && shape.fill)).toEqual([
-      expect.objectContaining({ fill: css(SLOT_COLOR, 0.08), y: 0, height: 40 })
+      expect.objectContaining({ fill: css(SLOT_PINK, 0.08), y: 0, height: 40 })
     ])
   })
 

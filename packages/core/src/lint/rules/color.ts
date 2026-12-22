@@ -1,6 +1,6 @@
 import { tagForNode } from '@kalka/dom-css/export'
 import type { Effect, NodeType, SceneNode } from '@kalka/scene-graph'
-import { colorToHex, contrastRatio, rgbaToOkHCL } from '@kalka/scene-graph/color'
+import { colorToHex, compositeOver, contrastRatio, rgbaToOkHCL } from '@kalka/scene-graph/color'
 
 import { solidColor } from '#core/lint/place'
 import type { Finding, Rule } from '#core/lint/types'
@@ -60,8 +60,9 @@ export const colorContrast: Rule = {
   types: ['TEXT'],
   check(layer, place) {
     const background = place?.backdrop
-    const foreground = background && solidColor(place.graph, layer)
-    if (!foreground) return null
+    const ink = background && solidColor(place.graph, layer)
+    if (!ink) return null
+    const foreground = compositeOver(ink, background)
     const ratio = contrastRatio(foreground, background)
     if (ratio >= AA_RATIO) return null
     return {

@@ -1,5 +1,4 @@
 {
-  "toolAccessDescription": "分别配置内置 AI 和本地 MCP 服务器的设计工具。",
   "toolAccessTarget": "配置工具访问权限的对象",
   "builtInAI": "内置 AI",
   "localMCP": "本地 MCP",
@@ -66,7 +65,6 @@
   "rootDirectoryDescription": "文件工具仅限于此文件夹。重启 MCP 服务器以应用更改。",
   "tools": "可用工具",
   "toolsEnabled": "已启用 {enabled}/{total}",
-  "enableAllTools": "全部启用",
   "searchTools": "搜索工具",
   "readOnlyTools": "只读工具",
   "sideEffectTools": "有副作用的工具",

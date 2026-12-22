@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const settingsMessageDefaults = {
+export const settings = {
   appearance: 'Appearance',
   animations: 'Animations',
   animationsSystem: 'Follow system',
@@ -31,9 +29,7 @@ export const settingsMessageDefaults = {
   groupAI: 'AI',
   navSharedStorage: 'Shared storage',
   navImages: 'Images and photos',
-  chooseTools: 'Choose tool by tool',
   chooseToolsDescription: 'What the built-in AI and external agents may do, family by family.',
-  advancedSettings: 'Advanced settings',
   performance: 'Performance',
   account: 'Account',
   preferences: 'Preferences',
@@ -43,23 +39,21 @@ export const settingsMessageDefaults = {
   mediaDescription: 'Services that bring images into your designs.',
   aiDescription: 'The AI Kalka can use, and which one does what.',
   mcpDescription: 'Everything that connects Kalka to other tools, both ways.',
-  toolsDescription: 'Choose which tools the built-in AI and MCP agents may use.',
   dictationDescription:
     'Speak instead of typing, with the microphone button of the chat and of Home.',
   usageDescription: 'What the AI used on this device: requests, tokens and cost.',
   diagnosticsDescription: 'Technical events kept on this device to help fix problems.',
-  languageDescription: 'Choose the language used by the app interface.',
+  languageDescription: 'The language of menus, panels and messages.',
   editing: 'Editing',
-  snappingDescription: 'Control alignment while editing paths, moving, and resizing layers.',
   snapToGeometry: 'Snap to geometry',
-  snapToGeometryDescription: 'Align dragged vector points to other points in the path.',
+  snapToGeometryDescription: 'A point you drag lines up with the path’s other points.',
   snapToObjects: 'Snap to objects',
   snapToObjectsDescription:
-    'Align vector points and layer bounds to nearby layer edges and centers.',
+    'Layers and vector points line up with the edges and centers of layers nearby.',
   snapToPixelGrid: 'Snap to pixel grid',
   snapToPixelGridDescription:
-    'Align vector points, moved layers, and resized edges to whole pixels.',
-  temporaryDisableSnappingHint: 'Hold Control while dragging to temporarily disable snapping.',
+    'Layers you move, edges you resize and vector points land on whole pixels.',
+  temporaryDisableSnappingHint: 'To drag without snapping, hold Control.',
   navDictation: 'Dictation',
   usage: 'Usage',
   diagnostics: 'Diagnostics',
@@ -69,22 +63,22 @@ export const settingsMessageDefaults = {
   edit: 'Edit',
   configured: 'Configured',
   notConfigured: 'Not configured',
-  saveChangesDescription: 'Changes apply when you save.',
-  requiredField: 'This field is required.',
-  invalidURL: 'Enter a valid HTTP or HTTPS URL without embedded credentials.',
-  saveFailed: 'Could not save these changes. Check the settings and try again.',
-  connectionFailed: 'Could not connect. Check the endpoint and credentials, then try again.',
-  savedCredentialHint: 'Leave blank to keep the saved credential. Use Clear to remove it.',
-  optionalCredentialHint: 'Optional. Add a key to enable this service.',
-  configureStorageHint: 'Configure the connection before opening the workspace.',
-  modelNameHint: 'A name you can recognize in the model picker.',
+  saveChangesDescription: 'Nothing changes until you save.',
+  requiredField: 'This field can’t be empty.',
+  invalidURL: 'This should be an HTTP or HTTPS address, with no user name or password in it.',
+  saveFailed: 'Your changes weren’t saved. Look over the settings, then try again.',
+  connectionFailed:
+    'The connection didn’t work. Check the endpoint and the credentials, then try again.',
+  savedCredentialHint: 'What you saved stays if this is empty. Clear removes it.',
+  optionalCredentialHint: 'Optional: a key turns this service on.',
+  modelNameHint: 'What you want to see when you pick a model.',
   designToolsRequired:
-    'The Design model must support tools. Choose a compatible model or enable tool support in advanced settings.',
-  modelIDHint: 'Use the exact model ID supplied by your provider.',
-  baseURLHint: 'Enter the API endpoint, including any required path.',
-  partialSaveWarning: 'Some changes may already be saved. Review the settings and try again.',
+    'The Design model has to call tools. Pick one that does, or turn tools on for this one in the advanced settings.',
+  modelIDHint: 'Written exactly as your provider does.',
+  baseURLHint: 'The address of the API, with its path if it has one.',
+  partialSaveWarning: 'Part of your changes may be saved. Look over the settings, then try again.',
   discardChanges: 'Discard changes?',
-  discardChangesDescription: 'Your unsaved changes will be lost.',
+  discardChangesDescription: 'What you changed and didn’t save will be lost.',
   keepEditing: 'Keep editing',
   discard: 'Discard',
   storage: 'Cloud storage',
@@ -164,5 +158,3 @@ export const settingsMessageDefaults = {
   thisVersionWeb: 'In a browser, Kalka is always the latest version.',
   checkUpdates: 'Check'
 } as const
-
-export const settingsMessages = i18n('settings', settingsMessageDefaults)

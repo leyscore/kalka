@@ -1,42 +1,38 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const automationMessageDefaults = {
-  toolAccessDescription:
-    'Configure design tools independently for built-in AI and the local MCP server.',
-  toolAccessTarget: 'Configure tool access for',
+export const automation = {
+  toolAccessTarget: 'Tools offered to',
   builtInAI: 'Built-in AI',
   localMCP: 'Local MCP',
   restoreToolDefaults: 'Restore defaults',
   aiToolAccessDescription:
-    'Choose tools for direct AI model connections. ACP and Pi agents use MCP access instead.',
+    'The tools for models Kalka calls directly. ACP and Pi agents follow the MCP access instead.',
   mcpToolAccessDescription:
-    'Choose tools advertised by the local server to connected agents and clients.',
+    'The tools the local server offers to the agents and clients that connect to it.',
   aiToolsNotice:
-    'Changes apply to your next message. Tool switches are not a sandbox: enabled script tools can still perform other design operations.',
-  mcpFailureNotInstalled: 'MCP automation is not installed',
+    'Your next message follows the new choice. This is no sandbox: a script tool left on can do what other design tools do.',
+  mcpFailureNotInstalled: 'The MCP server isn’t installed',
   mcpFailureNotInstalledHint: params(
-    'Install {package} globally with your package manager, then restart Kalka.'
+    'Add {package} globally with your package manager and restart Kalka.'
   ),
-  mcpFailurePermission: 'Kalka cannot start the MCP server',
+  mcpFailurePermission: 'Kalka isn’t allowed to start the MCP server',
   mcpFailurePermissionHint:
-    'The system denied the command. Reinstall Kalka with its shell permissions, or start the server manually.',
-  mcpFailureExited: 'MCP server stopped during startup',
-  mcpFailureExitedHint: 'The process exited before it became ready.',
-  mcpFailureTimeout: 'MCP server did not respond in time',
-  mcpFailureTimeoutHint: 'It did not become ready within the startup timeout.',
-  mcpFailureRejected: 'MCP server rejected the local connection',
-  mcpFailureRejectedHint: 'Restart the MCP server to issue a new token.',
-  mcpFailureMalformed: 'MCP server returned an unexpected response',
+    'Your system refused to run it. Start the server yourself, or reinstall Kalka with its shell permissions.',
+  mcpFailureExited: 'The MCP server quit while starting',
+  mcpFailureExitedHint: 'It ended before it could take requests.',
+  mcpFailureTimeout: 'The MCP server is taking too long',
+  mcpFailureTimeoutHint: 'It should have been ready by now.',
+  mcpFailureRejected: 'The MCP server turned Kalka away',
+  mcpFailureRejectedHint: 'A restart gives it a new token.',
+  mcpFailureMalformed: 'The MCP server gave an answer Kalka can’t read',
   mcpFailureMalformedHint:
-    'The configured version and the running server may not match. Update both and restart Kalka.',
-  mcpFailureUnreachable: 'MCP server is not reachable',
+    'Its version may differ from the one set up. Bring both up to date, then restart Kalka.',
+  mcpFailureUnreachable: 'Kalka can’t reach the MCP server',
   mcpFailureUnreachableHint: params(
-    'Nothing is listening at {endpoint}. Check that the address is free, then start the server.'
+    'No server answers at {endpoint}. Start it, after checking that nothing else uses the address.'
   ),
-  mcpFailureUnknown: 'MCP server could not start',
-  mcpFailureUnknownHint: 'Start it again, or check the diagnostic details below.',
+  mcpFailureUnknown: 'The MCP server didn’t start',
+  mcpFailureUnknownHint: 'Try once more. If it fails again, the details below say why.',
   mcpFailurePortInUse: params('Port {port} is used by another program'),
   mcpFailurePortInUseHint:
     'Quit the other program, often a Kalka development server left running or another copy of Kalka, then start the server again.',
@@ -76,19 +72,19 @@ export const automationMessageDefaults = {
   otherClientDescription:
     'Paste this server entry into its configuration. Clients that connect over HTTP use the local server address in Settings › MCP instead.',
   webmcpDescription:
-    'Let browser agents use this document directly, without a local MCP server or bearer token. Local server settings do not apply here.',
+    'Agents in your browser can use this document directly: no local MCP server, no bearer token. The local server’s settings don’t count here.',
   browserAccess: 'Browser agent access',
   accessOff: 'Off',
   accessInspect: 'Inspect',
   accessEdit: 'Edit',
-  accessOffDescription: 'No tools are exposed to browser agents.',
-  accessInspectDescription: 'Agents can inspect the document but cannot change it.',
+  accessOffDescription: 'Browser agents get no tools.',
+  accessInspectDescription: 'Agents may look at the document, not change it.',
   accessEditDescription:
-    'Agents can also edit existing properties, text, and variable values. Edits are undoable; creating or deleting content, scripts, and file access are excluded.',
+    'Agents may change the properties, text and variable values that exist, and you can undo it. They can’t add or delete content, run scripts or open files.',
   webmcpUnsupported:
-    'This browser does not expose WebMCP. Use a supported Chrome version and enable WebMCP testing, then relaunch the browser.',
+    'WebMCP is missing from this browser. In a recent Chrome, turn on WebMCP testing and relaunch it.',
   webmcpSetup: 'WebMCP setup guide',
-  noMatchingTools: 'No tools match your search.',
+  noMatchingTools: 'Your search matches no tool.',
   serverType: 'Server',
   transportHTTP: 'Remote (URL)',
   transportStdio: 'Local (command)',
@@ -125,15 +121,15 @@ export const automationMessageDefaults = {
   connectionNameHint: 'Use a unique name, up to 80 characters. The name kalka is reserved.',
   connectionNameInvalid: 'Choose a unique name of at most 80 characters, other than kalka.',
   serverURLHint:
-    'Use HTTPS. HTTP is allowed only for localhost or a loopback address. Do not include credentials in the URL.',
+    'An HTTPS address, or HTTP on localhost and loopback addresses. Keep passwords and keys out of it.',
   serverURL: 'MCP server URL',
   enableConnection: 'Use with the AI and agents',
   bearerToken: 'Bearer token',
   bearerTokenPlaceholder: 'Enter bearer token',
-  bearerTokenRequired: 'Enter a bearer token before enabling this connection.',
+  bearerTokenRequired: 'This connection needs a bearer token before it can be turned on.',
   deleteConnection: 'Delete connection',
-  deleteConnectionDescription: 'Delete this MCP connection and remove its saved bearer token?',
-  noConnections: 'No external MCP connections configured.',
+  deleteConnectionDescription: 'Delete this MCP connection along with its bearer token?',
+  noConnections: 'You have no external MCP connection yet.',
   suggestedConnections: 'Design references',
   suggestedConnectionsDescription:
     'Before it draws, the agent looks for real screens there and shows them to you.',
@@ -142,15 +138,16 @@ export const automationMessageDefaults = {
   libraryConnection: params('{name}: connection'),
   suggestedFree: 'Free, no account needed',
   suggestedPaid: 'Sign in with a paid account',
-  description: 'Monitor and restart the local MCP server used by agents and automation.',
+  description:
+    'The local MCP server is how agents and automation reach Kalka. See how it is doing, or restart it.',
   status: 'Status',
   port: 'Port',
   address: 'Address',
   version: 'Version',
   authentication: 'Require authentication',
   authenticationDescription:
-    'Protect the localhost MCP endpoint with a bearer token. Disable only on a trusted machine. Restart the server to apply changes.',
-  selectionScope: 'Share only the selection',
+    'Only programs with the bearer token can use the server on this computer. Turn it off only if you trust everything that runs here. Takes effect once the server restarts.',
+  selectionScope: 'Show agents the selection only',
   selectionScopeDescription:
     'Let MCP clients read only the layers you select, with get_selection, get_node, get_page_tree, get_metadata, get_variable_defs, describe, and export_image, and no other tools. Restart the server to apply changes.',
   rootDirectory: 'MCP root directory',
@@ -158,17 +155,16 @@ export const automationMessageDefaults = {
   chooseRootDirectory: 'Choose folder',
   useDefaultRoot: 'Use default',
   rootDirectoryDescription:
-    'File tools are limited to this folder. Restart the MCP server to apply changes.',
+    'File tools stay inside this folder. Takes effect once the MCP server restarts.',
   tools: 'Available tools',
-  toolsEnabled: params('{enabled} of {total} enabled'),
-  enableAllTools: 'Enable all',
+  toolsEnabled: params('{enabled} of {total} on'),
   searchTools: 'Search tools',
   readOnlyTools: 'Read-only tools',
-  sideEffectTools: 'Tools with side effects',
+  sideEffectTools: 'Tools that change things',
   toolsRestartNotice:
-    'Restart the MCP server, then reconnect stdio clients, to apply tool availability changes.',
+    'For the new tools to show, restart the MCP server and connect stdio clients again.',
   externalRestartNotice:
-    'This server is managed by another process. Restart that process to apply changes.',
+    'Another program runs this server. Restart it there for the change to take effect.',
   restart: 'Restart MCP server',
   externallyManaged: 'Managed externally',
   starting: 'Starting…',
@@ -212,5 +208,3 @@ export const automationMessageDefaults = {
   remoteActivityEntry: params('{agent}, {date}'),
   remoteActivityFailed: 'Failed'
 } as const
-
-export const automationMessages = i18n('automation', automationMessageDefaults)

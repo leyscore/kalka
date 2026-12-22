@@ -7,7 +7,7 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { NODE_ICONS } from '@/app/editor/icons'
+import { IconFrame, IconGroup, IconSection } from '@/app/editor/icons/layers'
 import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
 import type { MenuAction } from '@/components/properties/panel/actions'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -19,19 +19,19 @@ const { panels, tools } = useI18n()
 
 const open = ref(false)
 const kinds = computed(() => [
-  { type: 'SECTION' as const, label: tools.value.section },
-  { type: 'FRAME' as const, label: panels.value.frame },
-  { type: 'GROUP' as const, label: panels.value.group }
+  { type: 'SECTION' as const, icon: IconSection, label: tools.value.section },
+  { type: 'FRAME' as const, icon: IconFrame, label: panels.value.frame },
+  { type: 'GROUP' as const, icon: IconGroup, label: panels.value.group }
 ])
 /** Read again at each opening: what a layer may become depends on where it sits now. */
 const actions = computed(() => {
   const allowed = open.value ? layerTypeOptions(store.graph, node) : undefined
-  return kinds.value.map(({ label, type }): MenuAction => {
+  return kinds.value.map(({ icon, label, type }): MenuAction => {
     const checked = type === node.type
     return {
       id: `layer-type-${type}`,
       label,
-      icon: NODE_ICONS[type],
+      icon,
       checked,
       disabled: !allowed?.[type],
       run: () => {

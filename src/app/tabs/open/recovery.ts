@@ -8,7 +8,7 @@ import { liveRecoveryIds } from '@/app/document/recovery/live'
 import { readKalkaSnapshot } from '@/app/document/recovery/snapshot-file'
 
 import { sessionToOpenIn } from '../start'
-import { failLoad, figFile, readFig, showDocument } from './show'
+import { figFile, readFig, showDocument } from './show'
 
 /** Snapshots to recover: those no open document holds, in this window or another one. */
 export async function listRecoverySnapshots(): Promise<RecoverySnapshotMeta[]> {
@@ -55,7 +55,7 @@ export async function restoreRecoverySnapshot(id: string): Promise<void> {
     })
     load.complete()
   } catch (error) {
-    failLoad(load, 'decode-failed', error)
+    load.fail('decode-failed')
     throw error
   }
 }

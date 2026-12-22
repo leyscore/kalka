@@ -1,9 +1,11 @@
 import { writeFile } from 'node:fs/promises'
 
-import { CORNER_ROTATE_ZONE, HANDLE_HIT_RADIUS } from '@kalka/core/constants'
-
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { expectDefined } from '#tests/helpers/assert'
+
+/** A corner's handle is taken within the first distance, and rotates up to the second. */
+const HANDLE_REACH = 6
+const ROTATE_REACH = 16
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -178,7 +180,7 @@ for (const angle of [-32, 32]) {
       if (!store) throw new Error('Editor unavailable')
       return { zoom: store.state.zoom, panX: store.state.panX, panY: store.state.panY }
     })
-    const cornerOffset = (HANDLE_HIT_RADIUS + CORNER_ROTATE_ZONE) / (2 * Math.SQRT2)
+    const cornerOffset = (HANDLE_REACH + ROTATE_REACH) / (2 * Math.SQRT2)
     const centerX = bounds.x + viewport.panX + 390 * viewport.zoom
     const centerY = bounds.y + viewport.panY + 310 * viewport.zoom
     const dx = -150 * viewport.zoom - cornerOffset

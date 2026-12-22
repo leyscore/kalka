@@ -9,8 +9,6 @@ const {
   fill = true,
   labelAs = 'p',
   size = 'panel',
-  description,
-  label,
   ui
 } = defineProps<{
   label: string

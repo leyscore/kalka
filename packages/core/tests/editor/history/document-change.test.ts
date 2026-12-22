@@ -2,11 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
 
-import {
-  createEditor,
-  graphFromDocumentChange,
-  isEmptyDocumentChange
-} from '@kalka/core/editor'
+import { createEditor, graphFromDocumentChange, isEmptyDocumentChange } from '@kalka/core/editor'
 
 function setup() {
   const editor = createEditor()
@@ -50,7 +46,9 @@ describe('document changes', () => {
   test('a parent cycle in bad data does not hang an edit or its recording', () => {
     const { editor, pageId, card, title } = setup()
     // Nothing in the graph's API makes a cycle; a damaged file can.
-    editor.graph.setNodeFieldsRaw(expectDefined(editor.graph.getNode(card.id), 'card').id, { parentId: title.id })
+    editor.graph.setNodeFieldsRaw(expectDefined(editor.graph.getNode(card.id), 'card').id, {
+      parentId: title.id
+    })
     const finish = editor.captureDocumentChange(pageId)
     editor.graph.updateNode(title.id, { text: 'Changed' })
     expect(isEmptyDocumentChange(finish())).toBe(false)
@@ -120,9 +118,9 @@ describe('document changes', () => {
     const change = finish()
 
     expect(change.updated.map((update) => update.id)).toEqual([title.id])
-    expect(change.updated[0]?.fields?.after).toEqual({ text: 'Changed' })
+    expect(change.updated[0]?.fields?.after.values).toEqual({ text: 'Changed' })
     // Marking the field edited keeps that list, not the layer's whole source metadata.
-    expect(change.updated[0]?.source?.after).toEqual({ editedFields: ['text'] })
+    expect(change.updated[0]?.source?.after.values).toEqual({ editedFields: ['text'] })
     expect(change.updated[0]?.fig).toBeNull()
     expect(change.created.map((node) => node.name)).toEqual(['New'])
     expect(change.children.after.map((list) => list.id)).toEqual([other.id])
@@ -246,5 +244,4 @@ describe('document changes', () => {
     expect(change.created.map((node) => node.name)).toEqual(['Renamed'])
     expect(change.updated).toEqual([])
   })
-
 })

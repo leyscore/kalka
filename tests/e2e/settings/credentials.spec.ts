@@ -19,7 +19,7 @@ test('storage settings keep secrets behind the credential manager', async ({ pag
   await save.click()
   await connection.click()
   await expect(secret).toHaveValue('')
-  await expect(secret).toHaveAttribute('placeholder', /Key saved/)
+  await expect(secret).toHaveAttribute('placeholder', /A key is saved/)
   expect(
     await page.evaluate(() => {
       // oxlint-disable-next-line kalka/no-direct-storage-access -- Inspect persisted bytes to detect plaintext credential leaks.
@@ -29,7 +29,7 @@ test('storage settings keep secrets behind the credential manager', async ({ pag
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await connection.click()
-  await expect(secret).toHaveAttribute('placeholder', /Key saved/)
+  await expect(secret).toHaveAttribute('placeholder', /A key is saved/)
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
   await save.click()
   await page.getByTestId('app-settings-back').click()
@@ -39,7 +39,7 @@ test('storage settings keep secrets behind the credential manager', async ({ pag
   await page.getByTestId('settings-section-storage').click()
   await connection.click()
   await expect(page.getByLabel('Endpoint', { exact: true })).toHaveValue('https://s3.example.com')
-  await expect(secret).not.toHaveAttribute('placeholder', /Key saved/)
+  await expect(secret).not.toHaveAttribute('placeholder', /A key is saved/)
 })
 
 test('MCP connections keep bearer tokens out of ordinary settings', async ({ page }) => {
@@ -74,20 +74,22 @@ test('MCP connections keep bearer tokens out of ordinary settings', async ({ pag
   await expect(section).toContainText('https://example.com/mcp')
   await expect(section).toContainText('Enabled')
   await section.getByRole('button', { name: /GitHub/ }).click()
-  await expect(section.getByPlaceholder(/Key saved/)).toBeVisible()
+  await expect(section.getByPlaceholder(/A key is saved/)).toBeVisible()
   await section.getByRole('button', { name: 'Clear', exact: true }).click()
   await section.getByRole('button', { name: 'Cancel', exact: true }).click()
   await section.getByRole('button', { name: /GitHub/ }).click()
-  await expect(section.getByPlaceholder(/Key saved/)).toBeVisible()
+  await expect(section.getByPlaceholder(/A key is saved/)).toBeVisible()
   await section.getByRole('button', { name: 'Clear', exact: true }).click()
   await section.getByRole('button', { name: 'Save', exact: true }).click()
   await section.getByRole('button', { name: /GitHub/ }).click()
-  await expect(section.getByPlaceholder(/Key saved/)).toHaveCount(0)
+  await expect(section.getByPlaceholder(/A key is saved/)).toHaveCount(0)
   await section.getByRole('button', { name: 'Delete connection' }).click()
   const confirmation = page.getByRole('alertdialog')
-  await expect(confirmation).toContainText('remove its saved bearer token')
+  await expect(confirmation).toContainText(
+    'Delete this MCP connection along with its bearer token?'
+  )
   await confirmation.getByRole('button', { name: 'Delete connection' }).click()
-  await expect(section).toContainText('No external MCP connections configured')
+  await expect(section).toContainText('You have no external MCP connection yet')
 })
 
 test('MCP automation settings filter and persist tool availability', async ({ page }) => {
@@ -201,7 +203,7 @@ test('remembered browser credentials survive reload and clear centrally', async 
   await page.getByRole('tab', { name: 'AI' }).click()
   await page.getByTestId('provider-setup-open-settings').click()
 
-  const remember = page.getByRole('switch', { name: 'Remember API keys on this device' })
+  const remember = page.getByRole('switch', { name: 'Keep API keys on this device' })
   await expect(remember).toHaveAttribute('aria-checked', 'true')
 
   await page.locator('[data-model-id]').first().click()
@@ -241,14 +243,14 @@ test('browser credential preferences live with the models, not the footer', asyn
   await page.keyboard.press('ControlOrMeta+,')
   await page.getByTestId('settings-section-ai').click()
   const panel = page.getByTestId('settings-ai-panel')
-  const remember = panel.getByRole('switch', { name: 'Remember API keys on this device' })
+  const remember = panel.getByRole('switch', { name: 'Keep API keys on this device' })
   await expect(remember).toBeVisible()
   if ((await remember.getAttribute('aria-checked')) === 'true') await remember.click()
   await expect(remember).toHaveAttribute('aria-checked', 'false')
-  await expect(panel.getByText('Keys are kept only until you close this session.')).toBeVisible()
+  await expect(panel.getByText('Your keys are forgotten when this session closes.')).toBeVisible()
   await remember.click()
   await expect(remember).toHaveAttribute('aria-checked', 'true')
-  await expect(panel.getByText('Keys are kept only until you close this session.')).toBeHidden()
+  await expect(panel.getByText('Your keys are forgotten when this session closes.')).toBeHidden()
   await expect(page.getByText('system credential store', { exact: false })).toHaveCount(0)
   await page.getByTestId('app-settings-back').click()
 })

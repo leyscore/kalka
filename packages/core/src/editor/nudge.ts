@@ -1,6 +1,6 @@
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import { collectNodePositions, pushPositionUndo } from './history/position'
+import { positionsOf, recordStates } from './history/layer-states'
 import { fitEnclosingGroupsWithUndo } from './structure/group-bounds'
 import type { EditorContext } from './types'
 
@@ -19,11 +19,11 @@ export function createNudgeActions(ctx: EditorContext) {
     if (origins.size === 0) return
     const before = new Map(origins)
     origins.clear()
-    const after = collectNodePositions(ctx, before.keys())
+    const after = positionsOf(ctx.graph, before.keys())
     const parentIds = [...after.keys()].flatMap((id) => ctx.graph.getNode(id)?.parentId ?? [])
     // Groups and booleans fit their nudged children, in the same undo step.
     ctx.undo.runBatch('Nudge', () => {
-      pushPositionUndo(ctx, 'Nudge', before, after)
+      recordStates(ctx, 'Nudge', before, after)
       fitEnclosingGroupsWithUndo(ctx, parentIds)
     })
     ctx.requestRender()
@@ -35,7 +35,7 @@ export function createNudgeActions(ctx: EditorContext) {
       return node && !node.locked
     })
     if (ids.length === 0) return
-    for (const [id, position] of collectNodePositions(ctx, ids))
+    for (const [id, position] of positionsOf(ctx.graph, ids))
       if (!origins.has(id)) origins.set(id, position)
     for (const id of ids) {
       // Read here, as laying out one layer can move the next.
