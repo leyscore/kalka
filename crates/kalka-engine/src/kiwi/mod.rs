@@ -17,10 +17,12 @@ pub use value::{Object, Objects, Shape, Value};
 
 /// Reads a packed request: config, picked records and schema, each after its little-endian `u32`
 /// length, then the message. The config is NUL-separated names: root type, records field,
-/// watched field (empty for none), then each kept field. The picked records are the enum field
-/// to pick by, then each member to pick, also NUL-separated; empty for every record.
+/// watched groups (names parted by commas, groups by semicolons; empty for none), then each kept
+/// field. The picked records are the enum field to pick by, then each member to pick, also
+/// NUL-separated; empty for every record.
 ///
-/// The answer is `[u32 count][count × u32 starts][count watched bytes][padding to 4][message]`.
+/// The answer is `[u32 count][count × u32 starts][count watched bytes][padding to 4][message]`,
+/// a record's watched byte holding one bit per group, the first group's lowest.
 pub fn compact_packed(input: &[u8]) -> Result<Vec<u8>, String> {
     let (config, rest) = take_part(input)?;
     let (only, rest) = take_part(rest)?;
@@ -28,7 +30,19 @@ pub fn compact_packed(input: &[u8]) -> Result<Vec<u8>, String> {
     let mut names = text(config)?.split('\0');
     let root = names.next().unwrap_or_default();
     let records = names.next().unwrap_or_default();
-    let watch = names.next().filter(|name| !name.is_empty());
+    let watch: Vec<Vec<&str>> = names
+        .next()
+        .filter(|groups| !groups.is_empty())
+        .map(|groups| {
+            groups
+                .split(';')
+                .map(|group| group.split(',').collect())
+                .collect()
+        })
+        .unwrap_or_default();
+    if watch.len() > 8 {
+        return Err("More than eight watched groups".into());
+    }
     let keep: Vec<&str> = names.filter(|name| !name.is_empty()).collect();
     let mut only = text(only)?.split('\0');
     let only_field = only.next().filter(|field| !field.is_empty());
@@ -41,7 +55,7 @@ pub fn compact_packed(input: &[u8]) -> Result<Vec<u8>, String> {
             root,
             records,
             keep: &keep,
-            watch,
+            watch: &watch,
             only: only_field.map(|field| Only {
                 field,
                 values: &only_values,
@@ -56,7 +70,7 @@ pub fn compact_packed(input: &[u8]) -> Result<Vec<u8>, String> {
     for start in &compacted.starts {
         out.extend_from_slice(&start.to_le_bytes());
     }
-    out.extend(compacted.watched.iter().map(|&seen| u8::from(seen)));
+    out.extend_from_slice(&compacted.watched);
     out.resize(padded, 0);
     out.extend_from_slice(&compacted.message);
     Ok(out)

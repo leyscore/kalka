@@ -1,124 +1,61 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { propertySection } from '#tests/helpers/properties'
+import { usePanel } from '#tests/helpers/panel'
+import { propertyField, propertySection } from '#tests/helpers/properties'
 
-let page: Page
-let canvas: CanvasHelper
+const bench = usePanel()
 
-test.describe.configure({ mode: 'serial' })
-
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-})
-
-test.afterAll(async () => {
-  await page.close()
-})
-
-async function getSelectedNodeFlags() {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    if (!id) return null
-    const n = store.graph.getNode(id)
-    if (!n) return null
-    return {
-      type: n.type,
-      independentCorners: n.independentCorners,
-      independentStrokeWeights: n.independentStrokeWeights
-    }
-  })
-}
-
-async function drawFrame(x: number, y: number, w: number, h: number) {
-  await canvas.pressKey('f')
-  await canvas.drag(x, y, x + w, y + h)
-  await canvas.waitForRender()
-}
-
-test('independent corners toggle shows per-corner inputs', async () => {
-  await drawFrame(120, 120, 120, 80)
-  await canvas.waitForRender()
-
-  const flags = await getSelectedNodeFlags()
-  expect(flags?.type).toBe('FRAME')
-  expect(flags?.independentCorners).toBe(false)
-
-  const toggle = propertySection(page, 'Appearance').getByRole('button', {
+const separateCorners = () =>
+  propertySection(bench().page, 'Appearance').getByRole('button', {
     name: 'Independent corner radii'
   })
-  await expect(toggle).toBeVisible()
+const separated = () => bench().selection('independentCorners')
 
-  await toggle.click()
+/** Draws a frame with the frame tool, which leaves it selected. */
+async function drawFrame(x: number, y: number) {
+  const { canvas } = bench()
+  await canvas.selectTool('frame')
+  await canvas.drag(x, y, x + 110, y + 75)
   await canvas.waitForRender()
+}
 
-  expect((await getSelectedNodeFlags())?.independentCorners).toBe(true)
-  const grid = page.locator('[data-corner-grid]')
+test.beforeEach(() => bench().canvas.clearCanvas())
+
+test('independent corners toggle shows per-corner inputs', async () => {
+  await drawFrame(120, 120)
+  expect(await bench().selection('type')).toEqual(['FRAME'])
+  expect(await separated()).toEqual([false])
+
+  const grid = bench().page.locator('[data-corner-grid]')
+  await separateCorners().click()
+  await expect(grid.getByRole('spinbutton')).toHaveCount(4)
   await expect(grid).toBeVisible()
-  const cornerInputs = grid.getByRole('spinbutton')
-  expect(await cornerInputs.count()).toBe(4)
-
-  await toggle.click()
-  await canvas.waitForRender()
-  await expect(grid).not.toBeVisible()
+  expect(await separated()).toEqual([true])
+  await separateCorners().click()
+  await expect(grid).toBeHidden()
 })
 
 test('multi-selection independent corners toggle is one undo step', async () => {
-  await canvas.clearCanvas()
-  await drawFrame(80, 80, 100, 70)
-  await drawFrame(240, 80, 100, 70)
-  await canvas.pressKey('Meta+a')
-  await canvas.waitForRender()
-
-  const independentStates = () =>
-    page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      return [...store.state.selectedIds].map(
-        (id) => store.graph.getNode(id)?.independentCorners ?? null
-      )
-    })
-
-  const toggle = propertySection(page, 'Appearance').getByRole('button', {
-    name: 'Independent corner radii'
-  })
-  await toggle.click()
-  await canvas.waitForRender()
-  expect(await independentStates()).toEqual([true, true])
-
-  await canvas.pressKey('Meta+z')
-  await canvas.waitForRender()
-  expect(await independentStates()).toEqual([false, false])
+  await drawFrame(80, 80)
+  await drawFrame(240, 80)
+  await bench().canvas.selectAll()
+  await separateCorners().click()
+  await expect.poll(separated).toEqual([true, true])
+  await bench().canvas.undo()
+  expect(await separated()).toEqual([false, false])
 })
 
 test('stroke sides toggle shows per-side weight inputs', async () => {
-  await drawFrame(300, 50, 120, 80)
-  await canvas.waitForRender()
+  await drawFrame(300, 50)
+  const stroke = propertySection(bench().page, 'Stroke')
+  await stroke.getByRole('button', { name: 'Add stroke' }).click()
+  const sides = propertyField(bench().page, 'stroke-sides')
+  await expect(sides).toBeVisible()
 
-  const addStroke = propertySection(page, 'Stroke').getByRole('button', { name: 'Add stroke' })
-  await expect(addStroke).toBeVisible()
-  await addStroke.click()
-  await canvas.waitForRender()
-
-  const toggle = page.locator('[data-property="stroke-sides"]')
-  await expect(toggle).toBeVisible({ timeout: 5000 })
-
-  const sectionInputsBefore = await propertySection(page, 'Stroke').getByRole('spinbutton').count()
-
-  await toggle.click()
-  await canvas.waitForRender()
-
-  const sectionInputsAfter = await propertySection(page, 'Stroke').getByRole('spinbutton').count()
-  expect(sectionInputsAfter).toBeGreaterThan(sectionInputsBefore)
-
-  await toggle.click()
-  await canvas.waitForRender()
-
-  const sectionInputsFinal = await propertySection(page, 'Stroke').getByRole('spinbutton').count()
-  expect(sectionInputsFinal).toBe(sectionInputsBefore)
+  const inputs = stroke.getByRole('spinbutton')
+  const together = await inputs.count()
+  await sides.click()
+  await expect.poll(() => inputs.count()).toBeGreaterThan(together)
+  await sides.click()
+  await expect(inputs).toHaveCount(together)
 })

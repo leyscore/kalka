@@ -118,7 +118,14 @@ export async function startReview(
   store: EditorStore,
   frames: readonly string[],
   reviewer: string,
-  { onError }: { onError: (error: unknown) => void }
+  {
+    onError,
+    task
+  }: {
+    onError: (error: unknown) => void
+    /** What the person asked this reviewer to look for, beside its usual job. */
+    task?: string
+  }
 ): Promise<StartReviewResult> {
   if (frames.length === 0) return { error: 'nothing' }
   const known = findTeamAgent(store, reviewer)
@@ -141,7 +148,8 @@ export async function startReview(
   const review = startDesignReview(graph, frames, joined.agent.name)
   if (!review) return { error: 'nothing' }
   store.requestRefresh()
-  void runReviewer(store, review, joined.agent.chat, onError)
+  const prompt = await reviewerPrompt(store, review, task)
+  void runReviewer(store, review, joined.agent.chat, prompt, onError)
   return { review }
 }
 
@@ -150,12 +158,13 @@ async function runReviewer(
   store: EditorStore,
   review: ReviewVerdictThread,
   chat: TeamAgent['chat'],
+  prompt: string,
   onError: (error: unknown) => void
 ): Promise<void> {
   const graph = toRaw(store.graph)
   const round = review.review.round
   try {
-    await chat.sendMessage({ text: await reviewerPrompt(store, review) })
+    await chat.sendMessage({ text: prompt })
   } catch (error) {
     onError(error)
   }
@@ -163,7 +172,11 @@ async function runReviewer(
   store.requestRefresh()
 }
 
-async function reviewerPrompt(store: EditorStore, review: ReviewVerdictThread): Promise<string> {
+async function reviewerPrompt(
+  store: EditorStore,
+  review: ReviewVerdictThread,
+  task: string | undefined
+): Promise<string> {
   const frames = review.review.frames
     .map((id) => store.graph.getNode(id))
     .filter((node) => node !== undefined)
@@ -172,6 +185,7 @@ async function reviewerPrompt(store: EditorStore, review: ReviewVerdictThread): 
   return [
     `Review these frames (review id ${review.review.round}):`,
     frames.join('\n'),
+    task ? `The person asked you to look for this, and only this: ${task.trim()}` : '',
     'Pin each problem with add_review_note, then end with finish_review.',
     instructions
   ]

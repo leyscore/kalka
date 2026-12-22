@@ -20,7 +20,10 @@ class LinkedCode {
     const { code, layerIds } = selectionToJSXWithLayers([rootId], graph)
     const links = layerLinks({
       onActive: () => undefined,
-      describe: (layerId) => designJSXElement(layerId, graph)
+      sync: () => ({
+        describe: (layerId) => designJSXElement(layerId, graph),
+        snippet: (layerId) => selectionToJSXWithLayers([layerId], graph)
+      })
     })
     const extensions = [javascript({ jsx: true, typescript: true }), links]
     const state = EditorState.create({ doc: code, extensions })
@@ -35,11 +38,10 @@ class LinkedCode {
 
   /** Brings the canvas changes in. */
   patch() {
-    const snippet = (layerId: string) => selectionToJSXWithLayers([layerId], this.graph)
-    let patch = layerPatch(this.state, snippet)
+    let patch = layerPatch(this.state)
     while (patch) {
       this.state = this.state.update(patch).state
-      patch = layerPatch(this.state, snippet)
+      patch = layerPatch(this.state)
     }
   }
 

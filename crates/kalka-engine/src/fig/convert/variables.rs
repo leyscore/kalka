@@ -6,7 +6,6 @@
 //! Bindings are read where the record keeps them, without copying the maps first: a record's
 //! consumption maps hold at most a few dozen entries, of which only the last per field counts.
 
-use super::plugin_data::kalka_value;
 use super::record::{guid_string, Record};
 use crate::json::Json;
 use crate::json_parse::{self, JsonValue};
@@ -75,7 +74,7 @@ const EFFECT_VARIABLE_KEYS: [(&str, &str); 5] = [
 ];
 
 /// A field of a struct or message, read as an object.
-fn child<'a>(object: &Object<'a>, name: &str) -> Option<Object<'a>> {
+fn child<'a>(object: &Object<'a>, name: &'static str) -> Option<Object<'a>> {
     object.get(name)?.object()
 }
 
@@ -263,8 +262,9 @@ fn consumptions(record: &Record) -> Result<Vec<Consumption>, String> {
 /// The bindings saved as Kalka plugin data: a JSON object's string entries.
 fn plugin_bindings(record: &Record) -> Entries<String> {
     let mut bindings = Entries::default();
-    let Some(JsonValue::Object(entries)) =
-        kalka_value(record, "boundVariables").and_then(json_parse::parse)
+    let Some(JsonValue::Object(entries)) = record
+        .plugin_value("boundVariables")
+        .and_then(json_parse::parse)
     else {
         return bindings;
     };
@@ -293,7 +293,12 @@ fn alias_guid(data: Option<Value>) -> Option<String> {
 }
 
 /// The colors of a paint list bound to variables, as `fills/0/color`.
-fn paint_bindings(bindings: &mut Entries<String>, record: &Record, field: &str, prefix: &str) {
+fn paint_bindings(
+    bindings: &mut Entries<String>,
+    record: &Record,
+    field: &'static str,
+    prefix: &str,
+) {
     let paints = record.get(field).and_then(|paints| paints.items());
     for (index, paint) in paints.into_iter().flatten().enumerate() {
         if let Some(guid) = alias_guid(paint.get("colorVar")) {
@@ -506,7 +511,7 @@ pub fn import_data<'a>(data: Option<Value<'a>>, depth: usize) -> Option<Expressi
         return None;
     }
     let value = child(&data, "value");
-    let field = |name: &str| value.as_ref().and_then(|value| value.get(name));
+    let field = |name: &'static str| value.as_ref().and_then(|value| value.get(name));
     let data_type = data
         .get("dataType")
         .and_then(|ty| ty.text())
@@ -523,7 +528,7 @@ pub fn import_data<'a>(data: Option<Value<'a>>, depth: usize) -> Option<Expressi
         }
         "COLOR" => {
             let color = field("colorValue")?.object()?;
-            let channel = |name: &str, fallback: f64| {
+            let channel = |name: &'static str, fallback: f64| {
                 color
                     .get(name)
                     .and_then(|channel| channel.number())
