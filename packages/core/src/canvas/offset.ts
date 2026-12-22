@@ -1,11 +1,10 @@
-import { omit } from 'es-toolkit/object'
+import type { Path } from 'canvaskit-wasm'
 
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
-import { copyFill, copyFills, copyStrokes } from '@kalka/scene-graph/copy'
-import { parseSVGPath } from '@kalka/scene-graph/parse-path'
+import { copyFills, copyStrokes } from '@kalka/scene-graph/copy'
 
 import { baseShapePath, makeBooleanOperationPath, nodePathTransform } from './boolean'
-import type { VectorFlattenProps } from './flatten'
+import { strokesAsFills, vectorFromPath, type VectorFlattenProps } from './flatten'
 import type { SkiaRenderer } from './renderer'
 
 export type OffsetPathProps = VectorFlattenProps & Pick<SceneNode, 'strokes'>
@@ -20,23 +19,39 @@ export interface OffsetPathOptions {
   miterLimit?: number
 }
 
+const OFFSET_TYPES = new Set<SceneNode['type']>([
+  'VECTOR',
+  'RECTANGLE',
+  'ELLIPSE',
+  'POLYGON',
+  'STAR',
+  'LINE',
+  'BOOLEAN_OPERATION'
+])
+
 /** Layers Offset path accepts: every shape and vector, not containers or text. */
-export function canOffsetNode(node: SceneNode): boolean {
-  return (
-    node.type === 'VECTOR' ||
-    node.type === 'RECTANGLE' ||
-    node.type === 'ELLIPSE' ||
-    node.type === 'POLYGON' ||
-    node.type === 'STAR' ||
-    node.type === 'LINE' ||
-    node.type === 'BOOLEAN_OPERATION'
-  )
+export function canOffsetNode({ type }: SceneNode): boolean {
+  return OFFSET_TYPES.has(type)
 }
 
 /** Whether a layer's shape encloses an area, or is an open path that only has a stroke. */
-function isClosedShape(node: SceneNode): boolean {
-  if (node.type === 'VECTOR') return (node.vectorNetwork?.regions.length ?? 0) > 0
-  return true
+function isClosedShape({ type, vectorNetwork }: SceneNode): boolean {
+  return type !== 'VECTOR' || (vectorNetwork !== null && vectorNetwork.regions.length > 0)
+}
+
+/** The band an offset adds around `shape` or takes from it, half of it on either side. */
+function offsetBand(
+  { ck: { StrokeJoin, StrokeCap } }: SkiaRenderer,
+  shape: Path,
+  { offset, join, miterLimit = 4 }: OffsetPathOptions
+): Path | null {
+  const joins = { MITER: StrokeJoin.Miter, ROUND: StrokeJoin.Round, BEVEL: StrokeJoin.Bevel }
+  return shape.makeStroked({
+    width: Math.abs(offset) * 2,
+    join: joins[join],
+    cap: StrokeCap.Round,
+    miter_limit: miterLimit
+  })
 }
 
 /**
@@ -51,66 +66,26 @@ export function offsetNodeToVectorProps(
   options: OffsetPathOptions
 ): OffsetPathProps | null {
   if (!canOffsetNode(node) || options.offset === 0) return null
-  const shape =
-    node.type === 'BOOLEAN_OPERATION'
-      ? makeBooleanOperationPath(r, node, graph)
-      : baseShapePath(r, node)
+  const { Path: paths, PathOp } = r.ck
+  const boolean = node.type === 'BOOLEAN_OPERATION'
+  const shape = boolean ? makeBooleanOperationPath(r, node, graph) : baseShapePath(r, node)
   if (!shape) return null
-  const join = {
-    MITER: r.ck.StrokeJoin.Miter,
-    ROUND: r.ck.StrokeJoin.Round,
-    BEVEL: r.ck.StrokeJoin.Bevel
-  }[options.join]
-  const band = shape.makeStroked({
-    width: Math.abs(options.offset) * 2,
-    join,
-    cap: r.ck.StrokeCap.Round,
-    miter_limit: options.miterLimit ?? 4
-  })
-  if (!band) {
-    shape.delete()
-    return null
-  }
-  let result = band
-  if (isClosedShape(node)) {
-    const op = options.offset > 0 ? r.ck.PathOp.Union : r.ck.PathOp.Difference
-    const combined = r.ck.Path.MakeFromOp(shape, band, op)
-    band.delete()
-    if (!combined) {
-      shape.delete()
-      return null
-    }
-    result = combined
-  }
+  const closed = isClosedShape(node)
+  const band = offsetBand(r, shape, options)
+  const operation = options.offset > 0 ? PathOp.Union : PathOp.Difference
+  const result = band && closed ? paths.MakeFromOp(shape, band, operation) : band?.copy()
+  band?.delete()
   shape.delete()
+  if (!result) return null
 
   const placed = new r.ck.PathBuilder()
   placed.addPath(result, nodePathTransform(r, node))
   result.delete()
-  const bounds = placed.getBounds()
-  if (bounds[2] <= bounds[0] || bounds[3] <= bounds[1]) {
-    placed.delete()
-    return null
-  }
-  placed.transform(r.ck.Matrix.translated(-bounds[0], -bounds[1]))
-  const path = placed.detachAndDelete()
-  const vectorNetwork = parseSVGPath(path.toSVGString())
-  path.delete()
-  return {
-    name: node.name,
-    x: bounds[0],
-    y: bounds[1],
-    width: bounds[2] - bounds[0],
-    height: bounds[3] - bounds[1],
-    // An open path's outline is filled with its stroke, as Outline stroke does.
-    fills: isClosedShape(node) ? copyFills(node.fills) : strokesAsFills(node),
-    vectorNetwork,
-    strokes: isClosedShape(node) ? copyStrokes(node.strokes) : []
-  }
-}
-
-function strokesAsFills(node: SceneNode): SceneNode['fills'] {
-  return node.strokes
-    .filter((stroke) => stroke.visible)
-    .map((stroke) => copyFill(omit(stroke, ['weight', 'align', 'cap', 'join', 'dashPattern'])))
+  const vector = vectorFromPath(r, placed)
+  if (!vector) return null
+  // An open path's outline is filled with its stroke, as Outline stroke does.
+  const paints = closed
+    ? { fills: copyFills(node.fills), strokes: copyStrokes(node.strokes) }
+    : { fills: strokesAsFills(node.strokes.filter(({ visible }) => visible)), strokes: [] }
+  return { name: node.name, ...vector, ...paints }
 }

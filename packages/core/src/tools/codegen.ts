@@ -1,2 +1,2 @@
-export { designToComponentMap } from './codegen/component-map'
-export { designToTokens, importDesignTokens } from './codegen/tokens'
+export * from './codegen/component-map'
+export * from './codegen/tokens'

@@ -3,9 +3,8 @@ import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { SceneGraph } from '@kalka/scene-graph'
-
 import { FileSystemLibraryCatalog } from '@kalka/cli/library'
+import { SceneGraph } from '@kalka/scene-graph'
 
 describe('filesystem library catalog', () => {
   test('publishes and restores revisions under a bounded root', async () => {

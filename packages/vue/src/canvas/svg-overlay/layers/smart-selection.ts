@@ -9,7 +9,7 @@ import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
 import { stripedRect, valuePill } from '#vue/canvas/svg-overlay/layers/auto-layout-hover'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
-import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+import { css, type OverlayShape, WHITE } from '#vue/canvas/svg-overlay/shapes'
 import {
   CENTER_HANDLE_RADIUS,
   GAP_HANDLE_LENGTH,
@@ -17,7 +17,6 @@ import {
   type SmartSelectionHandles
 } from '#vue/shared/input/smart-selection/geometry'
 
-const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
 const MAGENTA = css({ ...AUTO_LAYOUT_HOVER_MAGENTA, a: 1 })
 const ACCENT = css(SELECTION_COLOR)
 /** Screen pixels between the pill and the gap's centre, as auto layout's gap pill sits. */

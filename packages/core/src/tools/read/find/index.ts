@@ -3,8 +3,9 @@ import * as v from 'valibot'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import type { FigmaAPI } from '#core/figma-api'
-import { figmaNodeIdInput, toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { figmaNodeIdInput, number, oneOf, text } from '#core/tools/input'
+import { notFound } from '#core/tools/layers'
+import { RUN, defineTool } from '#core/tools/schema'
 
 import { matchNode, type FindQuery, type FoundNode } from './search'
 import { reachingVariables, variablesNamed } from './tokens'
@@ -52,7 +53,7 @@ function searchRoots(
   const graph = figma.graph
   if (args.root_id !== undefined) {
     const root = graph.getNode(args.root_id)
-    if (!root) return { error: `Node "${args.root_id}" not found` }
+    if (!root) return notFound(args.root_id)
     return rootsOf(graph, [root])
   }
   if (args.within === 'selection') {
@@ -81,19 +82,13 @@ function searchRoots(
 const styleInput = v.pipe(
   v.strictObject({
     property: v.optional(
-      v.pipe(
-        v.string(),
-        v.description(
-          'CSS property as Kalka writes the layer, such as background-color, color, font-size, border-radius, gap, padding-left, box-shadow. Omit to look in every property'
-        )
+      text(
+        'CSS property as Kalka writes the layer, such as background-color, color, font-size, border-radius, gap, padding-left, box-shadow. Omit to look in every property'
       )
     ),
     value: v.optional(
-      v.pipe(
-        v.string(),
-        v.description(
-          'Value to match. Colors match in any notation (hex, rgb, hsl, oklch) with alpha, including colors inside border, box-shadow or gradients; lengths match in px or rem; * and ? are wildcards over the whole value. Omit to find every layer declaring the property'
-        )
+      text(
+        'Value to match. Colors match in any notation (hex, rgb, hsl, oklch) with alpha, including colors inside border, box-shadow or gradients; lengths match in px or rem; * and ? are wildcards over the whole value. Omit to find every layer declaring the property'
       )
     )
   }),
@@ -110,69 +105,45 @@ export const findNodes = defineTool({
 
 Returns count (all matches), the first limit nodes with id, name, type, page, and what matched.`,
   requiresCanvasKit: false,
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   input: v.strictObject({
-    name: v.optional(
-      v.pipe(
-        v.string(),
-        v.description('Layer name: substring, or a pattern with * and ? (case-insensitive)')
-      )
-    ),
-    type: v.optional(v.pipe(v.picklist(NODE_TYPES), v.description('Node type filter'))),
+    name: v.optional(text('Layer name: substring, or a pattern with * and ? (case-insensitive)')),
+    type: v.optional(oneOf(NODE_TYPES, 'Node type filter')),
     text: v.optional(
-      v.pipe(
-        v.string(),
-        v.description('Text layer content: substring, or a pattern with * and ? (case-insensitive)')
-      )
+      text('Text layer content: substring, or a pattern with * and ? (case-insensitive)')
     ),
     style: v.optional(styleInput),
     variable: v.optional(
-      v.pipe(
-        v.string(),
-        v.description('Variable name (color/primary), ID, or CSS custom property (--color-primary)')
-      )
+      text('Variable name (color/primary), ID, or CSS custom property (--color-primary)')
     ),
     variable_match: v.optional(
-      v.pipe(
-        v.picklist(['bound', 'unbound', 'any']),
-        v.description(
-          'With variable: bound layers (default), unbound layers holding its value, or both'
-        )
+      oneOf(
+        ['bound', 'unbound', 'any'],
+        'With variable: bound layers (default), unbound layers holding its value, or both'
       )
     ),
     tolerance: v.optional(
-      toolNumber(
-        v.pipe(
-          v.number(),
-          v.minValue(0),
-          v.description(
-            `How close values must be: for colors, distance in 0-255 RGB (default ${DEFAULT_COLOR_TOLERANCE}); for lengths, pixels (default ${DEFAULT_NUMBER_TOLERANCE})`
-          )
-        )
+      number(
+        `How close values must be: for colors, distance in 0-255 RGB (default ${DEFAULT_COLOR_TOLERANCE}); for lengths, pixels (default ${DEFAULT_NUMBER_TOLERANCE})`,
+        { min: 0 }
       )
     ),
     within: v.optional(
-      v.pipe(
-        v.picklist(['page', 'selection', 'document']),
-        v.description('Search the current page (default), the selected layers, or every page')
+      oneOf(
+        ['page', 'selection', 'document'],
+        'Search the current page (default), the selected layers, or every page'
       )
     ),
-    page: v.optional(
-      v.pipe(v.string(), v.description('With within "page": page name or ID instead of current'))
-    ),
+    page: v.optional(text('With within "page": page name or ID instead of current')),
     root_id: v.optional(
       v.pipe(figmaNodeIdInput, v.description('Search only this layer and its descendants'))
     ),
     limit: v.optional(
-      toolNumber(
-        v.pipe(
-          v.number(),
-          v.integer(),
-          v.minValue(1),
-          v.maxValue(MAX_LIMIT),
-          v.description(`Most nodes to return (default ${DEFAULT_LIMIT}); count reports all`)
-        )
-      )
+      number(`Most nodes to return (default ${DEFAULT_LIMIT}); count reports all`, {
+        integer: true,
+        min: 1,
+        max: MAX_LIMIT
+      })
     )
   }),
   execute: (figma, args) => {

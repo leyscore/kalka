@@ -105,7 +105,9 @@ export interface RasterExportOptions {
 }
 
 export interface SVGExportOptions {
+  /** Whether the file starts with an XML declaration, as it does unless this is false. */
   xmlDeclaration?: boolean
+  /** The color space colors are written in; sRGB unless set. */
   colorSpace?: RenderColorSpace
 }
 

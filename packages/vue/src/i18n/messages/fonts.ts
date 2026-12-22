@@ -75,6 +75,8 @@ export const fontsMessageDefaults = {
   missingFontsTitle: params('{count} fonts aren’t saved with this document'),
   missingFontsDescription:
     'Add them so the design looks exactly as intended, offline and for your team.',
+  showMissingFonts: 'Show fonts',
+  hideMissingFonts: 'Hide fonts',
   addMissingFont: 'Add font',
   addMissingFonts: 'Add fonts',
   addingFonts: 'Adding fonts…',

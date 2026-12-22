@@ -18,31 +18,56 @@ import {
   decodeFontWeight,
   referencePath
 } from './decode'
+import type { ReadToken } from './document'
 import type { AliasTarget, ImportSkip, ResolvedReference } from './plan'
-import type { DesignTokenBundle, ReadToken } from './read'
-import { isShadow, shadowTokenValue, typographyValue } from './styles'
+import type { DesignTokenBundle } from './read'
+import {
+  isVisibleShadow,
+  shadowTokenValue,
+  TEXT_BINDINGS,
+  typographyValue,
+  type TextBinding
+} from './styles'
 import { kalkaExtension } from './types'
 
-/** A text or effect style the import makes or updates. */
 export interface PlannedStyle {
   kind: 'TEXT' | 'EFFECT'
   name: string
-  /** The style updated, or null for one the import makes. */
+  /** The style to update; null to make one. */
   existingNodeId: string | null
   fields: Partial<SceneNode>
-  /** Text style fields bound to variables. */
-  bindings: Partial<Record<TextBindingField, AliasTarget>>
+  /** The variables that set a text style's fields. */
+  bindings: Partial<Record<TextBinding, AliasTarget>>
 }
 
-type TextBindingField = 'fontFamily' | 'fontSize' | 'letterSpacing' | 'lineHeight'
-const TEXT_BINDING_FIELDS: readonly TextBindingField[] = [
-  'fontFamily',
-  'fontSize',
-  'letterSpacing',
-  'lineHeight'
-]
+/** What the references in a style's token lead to. */
+export interface StyleReferences {
+  /** A value, for fields a style holds itself. */
+  resolve: (path: readonly string[]) => ResolvedReference | undefined
+  /** A variable, for fields one can set. */
+  alias: (path: readonly string[]) => AliasTarget | undefined
+}
 
-const OwnTextSchema = v.object({
+/** A field of a token's value, read as `decode` does whether it is there or behind a reference. */
+function field<T>(
+  value: unknown,
+  { resolve }: StyleReferences,
+  decode: (value: unknown) => T | null
+): T | null {
+  const path = referencePath(value)
+  if (!path) return decode(value)
+  const found = resolve(path)
+  return found ? decode(found.kind === 'token' ? found.token.value : found.value) : null
+}
+
+const plainNumber = (value: unknown) => (typeof value === 'number' ? value : null)
+
+/** A length in pixels; variables hold theirs as a bare number. */
+const pixels = (value: unknown) => plainNumber(value) ?? decodeDimension(value)?.value ?? null
+
+// --- Text styles ---
+
+const KeptTextSchema = v.object({
   text: v.object({
     fontFamily: v.string(),
     fontWeight: v.number(),
@@ -53,184 +78,170 @@ const OwnTextSchema = v.object({
     textDecoration: v.picklist(['NONE', 'UNDERLINE', 'STRIKETHROUGH']),
     textCase: v.picklist(['ORIGINAL', 'UPPER', 'LOWER', 'TITLE'])
   }),
-  bindings: v.optional(v.record(v.string(), v.string()))
+  bindings: v.optional(v.record(v.string(), v.string()), {})
 })
-const OwnEffectsSchema = v.object({ effects: v.array(v.unknown()) })
-
-/** The composite types that become styles. */
-const STYLE_KINDS: Partial<Record<string, PlannedStyle['kind']>> = {
-  typography: 'TEXT',
-  shadow: 'EFFECT'
-}
-
-type Resolve = (path: readonly string[]) => ResolvedReference | undefined
-type Alias = (path: readonly string[]) => AliasTarget | undefined
-
-/** A field's value: its own, or what the token it references holds, decoded the same way. */
-function fieldValue<T>(
-  raw: unknown,
-  resolve: Resolve,
-  decode: (value: unknown) => T | null
-): T | null {
-  const path = referencePath(raw)
-  if (!path) return decode(raw)
-  const resolved = resolve(path)
-  if (!resolved) return null
-  return decode(resolved.kind === 'token' ? resolved.token.value : resolved.value)
-}
-
-const pixels = (value: unknown) =>
-  typeof value === 'number' ? value : (decodeDimension(value)?.value ?? null)
 
 /**
- * Kalka's own fields for a style token, while its `$value` still says what they would write.
- * Other tools keep extensions they do not read, so a `$value` edited there no longer matches, and
- * the edit wins over the exact fields.
+ * The exact fields Kalka kept with a typography token, and whether the token's value still says
+ * the same. Other tools leave the extension alone when they change the value, so once the two
+ * differ the value is what someone meant.
  */
-function ownText(token: ReadToken) {
-  const own = v.safeParse(OwnTextSchema, kalkaExtension(token.extensions))
-  if (!own.success) return null
-  const { text, bindings = {} } = own.output
-  return { ...own.output, current: isEqual(token.value, typographyValue(text, bindings)) }
+function keptText({ value, extensions }: ReadToken) {
+  const kept = v.safeParse(KeptTextSchema, kalkaExtension(extensions))
+  if (!kept.success) return null
+  const { text, bindings } = kept.output
+  return { text, bindings, isCurrent: isEqual(value, typographyValue(text, bindings)) }
 }
 
-/** A typography token as text style fields, preferring the exact fields Kalka wrote. */
-function textFields(token: ReadToken, resolve: Resolve): Partial<SceneNode> | null {
-  const own = ownText(token)
-  if (own?.current) return { ...own.text }
-  const fields = decodedTextFields(token, resolve)
-  // Italic, decoration, and case have no place in `$value`, so the extension's still apply.
-  return fields && own ? { ...own.text, ...fields } : fields
-}
-
-function decodedTextFields(token: ReadToken, resolve: Resolve): Partial<SceneNode> | null {
-  if (!isPlainObject(token.value)) return null
-  const value = token.value
-  const fontFamily = fieldValue(value.fontFamily, resolve, decodeFontFamily)
-  const fontSize = fieldValue(value.fontSize, resolve, pixels)
+/** Text fields from a token's value alone; null without a font and a size. */
+function writtenText(value: unknown, references: StyleReferences): Partial<SceneNode> | null {
+  if (!isPlainObject(value)) return null
+  const read = <T>(name: string, decode: (value: unknown) => T | null) =>
+    field(value[name], references, decode)
+  const fontFamily = read('fontFamily', decodeFontFamily)
+  const fontSize = read('fontSize', pixels)
   if (fontFamily === null || fontSize === null) return null
-  const multiplier = fieldValue(value.lineHeight, resolve, (raw) =>
-    typeof raw === 'number' ? raw : null
-  )
-  const lineHeightPx = multiplier === null ? fieldValue(value.lineHeight, resolve, pixels) : null
+  // DTCG has line height as a multiple of the font size; some tools write a length.
+  const multiple = read('lineHeight', plainNumber)
   return {
     fontFamily,
     fontSize,
-    fontWeight: fieldValue(value.fontWeight, resolve, decodeFontWeight) ?? 400,
-    lineHeight: multiplier !== null ? multiplier * fontSize : lineHeightPx,
-    letterSpacing: fieldValue(value.letterSpacing, resolve, pixels) ?? 0
+    fontWeight: read('fontWeight', decodeFontWeight) ?? 400,
+    lineHeight: multiple === null ? read('lineHeight', pixels) : multiple * fontSize,
+    letterSpacing: read('letterSpacing', pixels) ?? 0
   }
 }
 
-/** Text style fields bound to variables: Kalka's recorded bindings, or the token's references. */
-function textBindings(token: ReadToken, alias: Alias): PlannedStyle['bindings'] {
-  const own = ownText(token)
-  let references: Record<string, unknown> = {}
-  if (own?.current) references = own.bindings ?? {}
-  else if (isPlainObject(token.value)) references = token.value
+function textBindings(
+  written: Record<string, unknown>,
+  { alias }: StyleReferences
+): PlannedStyle['bindings'] {
   const bindings: PlannedStyle['bindings'] = {}
-  for (const field of TEXT_BINDING_FIELDS) {
-    const path = referencePath(references[field])
-    const target = path && alias(path)
-    if (target) bindings[field] = target
+  for (const name of TEXT_BINDINGS) {
+    const path = referencePath(written[name])
+    const variable = path && alias(path)
+    if (variable) bindings[name] = variable
   }
   return bindings
 }
 
-/** One shadow of a shadow token, or the shadows a referenced shadow token holds. */
-function shadowEffects(raw: unknown, resolve: Resolve, depth = 0): Effect[] | null {
-  const path = referencePath(raw)
-  if (path) {
-    const resolved = depth < 16 ? resolve(path) : undefined
-    return resolved?.kind === 'token' ? shadowList(resolved.token.value, resolve, depth + 1) : null
+type StyleContent = Pick<PlannedStyle, 'fields' | 'bindings'>
+
+function textStyle(token: ReadToken, references: StyleReferences): StyleContent | null {
+  const kept = keptText(token)
+  if (kept?.isCurrent) {
+    return { fields: { ...kept.text }, bindings: textBindings(kept.bindings, references) }
   }
-  if (!isPlainObject(raw)) return null
-  const color = fieldValue<Color>(raw.color, resolve, (value) =>
-    isPlainObject(value) && typeof value.r === 'number' ? (value as Color) : decodeColor(value)
-  )
-  const length = (key: string) => fieldValue(raw[key], resolve, pixels) ?? 0
-  if (!color) return null
-  return [
-    {
-      type: raw.inset === true ? 'INNER_SHADOW' : 'DROP_SHADOW',
-      color,
-      offset: { x: length('offsetX'), y: length('offsetY') },
-      radius: length('blur'),
-      spread: length('spread'),
-      visible: true,
-      blendMode: 'NORMAL'
-    }
-  ]
+  const written = writtenText(token.value, references)
+  if (!written) return null
+  // Italics, decoration, and case have no place in the value, so those kept still hold.
+  const fields = { ...kept?.text, ...written }
+  const value = isPlainObject(token.value) ? token.value : {}
+  return { fields, bindings: textBindings(value, references) }
 }
 
-function shadowList(value: unknown, resolve: Resolve, depth = 0): Effect[] | null {
-  const entries = Array.isArray(value) ? value : [value]
-  const effects: Effect[] = []
-  for (const entry of entries) {
-    const shadows = shadowEffects(entry, resolve, depth)
-    if (!shadows) return null
-    effects.push(...shadows)
+// --- Effect styles ---
+
+/** How deep shadow tokens can refer to each other, in case they lead back to themselves. */
+const MAX_DEPTH = 16
+
+/** A color as a token writes it, or as a variable a reference leads to holds it. */
+function shadowColor(value: unknown): Color | null {
+  const isHeld = isPlainObject(value) && typeof value.r === 'number'
+  return isHeld ? (value as Color) : decodeColor(value)
+}
+
+/** One shadow, or all those of the token it refers to; null when any of it does not read. */
+function shadowsOf(entry: unknown, references: StyleReferences, depth: number): Effect[] | null {
+  const path = referencePath(entry)
+  if (path) {
+    const found = depth < MAX_DEPTH ? references.resolve(path) : undefined
+    return found?.kind === 'token' ? shadowList(found.token.value, references, depth + 1) : null
   }
-  return effects.length > 0 ? effects : null
+  if (!isPlainObject(entry)) return null
+  const color = field(entry.color, references, shadowColor)
+  if (!color) return null
+  const length = (name: string) => field(entry[name], references, pixels) ?? 0
+  const shadow: Effect = {
+    type: entry.inset === true ? 'INNER_SHADOW' : 'DROP_SHADOW',
+    color,
+    offset: { x: length('offsetX'), y: length('offsetY') },
+    radius: length('blur'),
+    spread: length('spread'),
+    visible: true,
+    blendMode: 'NORMAL'
+  }
+  return [shadow]
+}
+
+function shadowList(value: unknown, references: StyleReferences, depth = 0): Effect[] | null {
+  const shadows: Effect[] = []
+  for (const entry of Array.isArray(value) ? value : [value]) {
+    const read = shadowsOf(entry, references, depth)
+    if (!read) return null
+    shadows.push(...read)
+  }
+  return shadows.length > 0 ? shadows : null
 }
 
 /**
- * Shadows edited in another tool, in place of the visible shadows Kalka wrote. Effects
- * `$value` cannot hold, such as blurs and hidden shadows, keep their places; extra shadows go last.
+ * Puts shadows changed in another tool where the style had visible ones. What a token cannot
+ * hold, such as blurs and hidden shadows, stays where it was; shadows left over go last.
  */
-function replaceShadows(exact: readonly Effect[], shadows: readonly Effect[]): Effect[] {
-  const queue = [...shadows]
-  const effects = exact.flatMap((effect) => {
-    if (!isShadow(effect) || !effect.visible) return [effect]
-    const next = queue.shift()
-    return next ? [next] : []
-  })
-  return [...effects, ...queue]
+function withShadows(kept: readonly Effect[], shadows: readonly Effect[]): Effect[] {
+  const rest = [...shadows]
+  const effects = kept.flatMap((effect) => (isVisibleShadow(effect) ? rest.splice(0, 1) : effect))
+  return [...effects, ...rest]
 }
 
-/** A shadow token as effects, preferring the exact effects Kalka wrote. */
-function effectFields(token: ReadToken, resolve: Resolve): Partial<SceneNode> | null {
-  const own = v.safeParse(OwnEffectsSchema, kalkaExtension(token.extensions))
-  // Extension effects that do not read fall back to the token's own shadows.
-  const exact = own.success ? tryParseFigmaEffects(own.output.effects) : null
-  if (exact && isEqual(token.value, shadowTokenValue(exact))) return { effects: exact }
-  const shadows = shadowList(token.value, resolve)
+const KeptEffectsSchema = v.object({ effects: v.array(v.unknown()) })
+
+function effectStyle(token: ReadToken, references: StyleReferences): StyleContent | null {
+  const parsed = v.safeParse(KeptEffectsSchema, kalkaExtension(token.extensions))
+  const kept = parsed.success ? tryParseFigmaEffects(parsed.output.effects) : null
+  // As for text, the exact effects hold for as long as the value agrees with them.
+  if (kept && isEqual(token.value, shadowTokenValue(kept))) {
+    return { fields: { effects: kept }, bindings: {} }
+  }
+  const shadows = shadowList(token.value, references)
   if (!shadows) return null
-  return { effects: exact ? replaceShadows(exact, shadows) : shadows }
+  return { fields: { effects: kept ? withShadows(kept, shadows) : shadows }, bindings: {} }
 }
 
-/** Typography tokens as text styles and shadow tokens as effect styles, matched by name. */
+// --- Planning ---
+
+/** The composite tokens that make styles; Kalka has nothing for the others. */
+const STYLES = {
+  typography: { kind: 'TEXT', read: textStyle },
+  shadow: { kind: 'EFFECT', read: effectStyle }
+} as const
+
+/** The text and effect styles that typography and shadow tokens make, or update by name. */
 export function planStyles(
   graph: SceneGraph,
-  bundle: DesignTokenBundle,
-  resolve: Resolve,
-  alias: Alias
+  { composites }: DesignTokenBundle,
+  references: StyleReferences
 ): { styles: PlannedStyle[]; skipped: ImportSkip[] } {
-  const textStyles = getSharedStyles(graph, 'text')
-  const effectStyles = getSharedStyles(graph, 'effect')
+  const existing = {
+    TEXT: getSharedStyles(graph, 'text'),
+    EFFECT: getSharedStyles(graph, 'effect')
+  }
   const styles: PlannedStyle[] = []
   const skipped: ImportSkip[] = []
-  for (const token of bundle.composites) {
-    const kind = STYLE_KINDS[token.type ?? '']
-    if (!kind) {
-      skipped.push({ name: token.name, collection: undefined, reason: 'unsupported-type' })
+  for (const token of composites) {
+    const { name, type } = token
+    if (type !== 'typography' && type !== 'shadow') {
+      skipped.push({ name, collection: undefined, reason: 'unsupported-type' })
       continue
     }
-    const fields = kind === 'TEXT' ? textFields(token, resolve) : effectFields(token, resolve)
-    if (!fields) {
-      skipped.push({ name: token.name, collection: undefined, reason: 'invalid-value' })
+    const { kind, read } = STYLES[type]
+    const content = read(token, references)
+    if (!content) {
+      skipped.push({ name, collection: undefined, reason: 'invalid-value' })
       continue
     }
-    const existing = (kind === 'TEXT' ? textStyles : effectStyles).find(
-      (style) => style.name === token.name
-    )
-    styles.push({
-      kind,
-      name: token.name,
-      existingNodeId: existing?.nodeId ?? null,
-      fields,
-      bindings: kind === 'TEXT' ? textBindings(token, alias) : {}
-    })
+    const match = existing[kind].find((style) => style.name === name)
+    styles.push({ kind, name, existingNodeId: match?.nodeId ?? null, ...content })
   }
   return { styles, skipped }
 }

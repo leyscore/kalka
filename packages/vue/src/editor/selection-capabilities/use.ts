@@ -1,113 +1,110 @@
 import { computed, shallowRef } from 'vue'
 
 import { canMakeBooleanSourceNode, hasVisibleStrokeSourceNode } from '@kalka/core/canvas'
+import type { SceneNode } from '@kalka/scene-graph'
 
 import { useEditorEvent } from '#vue/editor/events/use'
 import { useSelectionState } from '#vue/editor/selection-state/use'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
 /**
- * Returns reactive booleans describing which selection-dependent actions are
- * currently available.
- *
- * This is useful for menus, toolbars, shortcuts, and action buttons that need
- * command-friendly capability checks.
+ * Which commands the current selection allows, one reactive boolean each, for menus, toolbars and
+ * shortcuts to enable what works.
  */
 export function useSelectionCapabilities() {
   const selection = useSelectionState()
-  const { editor, selectedIds, selectedNode, selectedCount, hasSelection } = selection
-  // A change counter, not the undo manager itself: an editor that follows the active document
-  // must answer for the document that is active now.
+  const { editor, selectedIds, selectedNode, selectedCount, hasSelection, isInstance } = selection
+  const isSeveral = computed(() => selectedCount.value > 1)
+
+  /** Whether there is a selection and every layer of it passes. */
+  function every(test: (node: SceneNode) => boolean) {
+    return useSceneComputed(() => {
+      const nodes = editor.getSelectedNodes()
+      return nodes.length > 0 && nodes.every(test)
+    })
+  }
+  const hasOutline = (node: SceneNode) => canMakeBooleanSourceNode(node, editor.graph)
+  const canFlatten = every(hasOutline)
+
+  // A counter that history events move, not the undo manager itself: an editor that follows the
+  // active document must answer for the document that is active now.
   const historyVersion = shallowRef(0)
   useEditorEvent('history:changed', () => {
     historyVersion.value++
   })
-
-  const selectedNodesCanFlatten = useSceneComputed(() => {
-    const nodes = editor.getSelectedNodes()
-    return nodes.length > 0 && nodes.every((node) => canMakeBooleanSourceNode(node, editor.graph))
-  })
+  /** Vector edit mode keeps a history of its own, which the shortcut must still reach. */
+  function inHistory(test: () => boolean) {
+    return useSceneComputed(
+      () => historyVersion.value >= 0 && (editor.state.nodeEditState != null || test())
+    )
+  }
 
   return {
     selectedIds,
     selectedNode,
-    canCopy: computed(() => hasSelection.value),
-    canCut: computed(() => hasSelection.value),
+
+    canCopy: hasSelection,
+    canCut: hasSelection,
     canPaste: computed(() => true),
-    canDelete: computed(() => hasSelection.value),
-    canDuplicate: computed(() => hasSelection.value),
-    canExportSelection: computed(() => hasSelection.value),
-    canGroup: computed(() => selectedCount.value >= 2),
-    canFrameSelection: computed(() => hasSelection.value),
-    canUngroup: computed(() => selection.isGroup.value),
-    canCreateComponent: computed(() => hasSelection.value),
-    canCreateComponentSet: selection.canCreateComponentSet,
-    canDetachInstance: computed(() => selection.isInstance.value),
-    canDetachIcon: computed(() => selection.isIcon.value),
-    canWrapInAutoLayout: computed(() => hasSelection.value),
-    canToggleMask: computed(() => hasSelection.value),
-    canBringToFront: computed(() => hasSelection.value),
-    canSendToBack: computed(() => hasSelection.value),
-    canToggleVisibility: computed(() => hasSelection.value),
-    canToggleLock: computed(() => hasSelection.value),
-    canFlip: computed(() => hasSelection.value),
+    canDelete: hasSelection,
+    canDuplicate: hasSelection,
+    canExportSelection: hasSelection,
+    canSelectMatching: hasSelection,
+    canZoomToSelection: hasSelection,
+    canSelectAll: useSceneComputed(
+      () => editor.graph.getChildren(editor.state.currentPageId).length > 0
+    ),
+
+    canGroup: isSeveral,
+    canUngroup: selection.isGroup,
+    canFrameSelection: hasSelection,
     canRemoveFrame: useSceneComputed(() => hasSelection.value && editor.canRemoveFrame()),
+    canWrapInAutoLayout: hasSelection,
+    canBringToFront: hasSelection,
+    canSendToBack: hasSelection,
+    canMoveToPage: useSceneComputed(() => hasSelection.value && editor.graph.getPages().length > 1),
+
+    canToggleMask: hasSelection,
+    canToggleVisibility: hasSelection,
+    canToggleLock: hasSelection,
+    canSetOpacity: hasSelection,
+    canFlip: hasSelection,
     canResizeToFit: useSceneComputed(() => hasSelection.value && editor.canResizeToFit()),
     canDistribute: useSceneComputed(() => editor.canDistributeNodes([...editor.state.selectedIds])),
     canTidy: useSceneComputed(() => editor.canTidyNodes([...editor.state.selectedIds])),
-    canBooleanOperation: computed(() => selectedCount.value >= 2 && selectedNodesCanFlatten.value),
-    canFlatten: computed(() => selectedNodesCanFlatten.value),
-    canOutlineText: useSceneComputed(() => {
-      const nodes = editor.getSelectedNodes()
-      return (
-        nodes.length > 0 &&
-        nodes.every((node) => node.type === 'TEXT' && canMakeBooleanSourceNode(node, editor.graph))
-      )
-    }),
-    canOutlineStroke: useSceneComputed(() => {
-      const nodes = editor.getSelectedNodes()
-      return (
-        nodes.length > 0 &&
-        nodes.every(
-          (node) =>
-            hasVisibleStrokeSourceNode(node, editor.graph) &&
-            canMakeBooleanSourceNode(node, editor.graph)
-        )
-      )
-    }),
-    canGoToMainComponent: useSceneComputed(
-      () => selection.isInstance.value && !editor.canRestoreMainComponent()
+
+    canFlatten,
+    canBooleanOperation: computed(() => isSeveral.value && canFlatten.value),
+    canOutlineText: every((node) => node.type === 'TEXT' && hasOutline(node)),
+    canOutlineStroke: every(
+      (node) => hasVisibleStrokeSourceNode(node, editor.graph) && hasOutline(node)
     ),
-    canCreateMultipleComponents: computed(() => selectedCount.value >= 2),
+
+    canCreateComponent: hasSelection,
+    canCreateMultipleComponents: isSeveral,
+    canCreateComponentSet: selection.canCreateComponentSet,
+    canCreateSlot: selection.canCreateSlot,
+    canCreateInstance: computed(() => selectedNode.value?.type === 'COMPONENT'),
+    canDetachInstance: isInstance,
+    canDetachIcon: selection.isIcon,
+    canGoToMainComponent: useSceneComputed(
+      () => isInstance.value && !editor.canRestoreMainComponent()
+    ),
+    canRestoreMainComponent: useSceneComputed(
+      () => isInstance.value && editor.canRestoreMainComponent()
+    ),
+    canPushChangesToMainComponent: useSceneComputed(
+      () => isInstance.value && editor.canPushInstanceChanges()
+    ),
     canResetAllChanges: useSceneComputed(() =>
       editor
         .getSelectedNodes()
         .some(
-          (node) => node.type === 'INSTANCE' && editor.getInstanceOverrideGroups(node.id).length > 0
+          ({ id, type }) => type === 'INSTANCE' && editor.getInstanceOverrideGroups(id).length > 0
         )
     ),
-    canPushChangesToMainComponent: useSceneComputed(
-      () => selection.isInstance.value && editor.canPushInstanceChanges()
-    ),
-    canRestoreMainComponent: useSceneComputed(
-      () => selection.isInstance.value && editor.canRestoreMainComponent()
-    ),
-    canSelectMatching: computed(() => hasSelection.value),
-    canCreateInstance: computed(() => selectedNode.value?.type === 'COMPONENT'),
-    canCreateSlot: selection.canCreateSlot,
-    canMoveToPage: useSceneComputed(() => hasSelection.value && editor.graph.getPages().length > 1),
-    canSetOpacity: computed(() => hasSelection.value),
-    canSelectAll: useSceneComputed(
-      () => editor.graph.getChildren(editor.state.currentPageId).length > 0
-    ),
-    // In vector edit mode, undo/redo route to the session-local history —
-    // keep the commands enabled so the shortcut reaches them.
-    canUndo: useSceneComputed(
-      () => historyVersion.value >= 0 && (editor.state.nodeEditState != null || editor.undo.canUndo)
-    ),
-    canRedo: useSceneComputed(
-      () => historyVersion.value >= 0 && (editor.state.nodeEditState != null || editor.undo.canRedo)
-    ),
-    canZoomToSelection: computed(() => hasSelection.value)
+
+    canUndo: inHistory(() => editor.undo.canUndo),
+    canRedo: inHistory(() => editor.undo.canRedo)
   }
 }

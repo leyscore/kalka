@@ -3,9 +3,7 @@ import type { WidthHandle } from '@kalka/core/editor'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
-import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
-
-const WHITE = '#ffffff'
+import { css, type OverlayShape, WHITE } from '#vue/canvas/svg-overlay/shapes'
 
 /** A width point in screen space: a line across the stroke, a dot on each edge and one on the path. */
 function handleShapes(

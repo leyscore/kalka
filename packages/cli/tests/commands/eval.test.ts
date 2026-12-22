@@ -3,9 +3,8 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import * as v from 'valibot'
-
 import { CLI_ENTRY, FIXTURES } from '#cli-tests/helpers/paths'
+import * as v from 'valibot'
 
 setDefaultTimeout(120_000)
 

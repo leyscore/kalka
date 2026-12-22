@@ -107,6 +107,25 @@ describe('GraphStore', () => {
     store.dispose()
   })
 
+  test('refuses what would not read back as it was', () => {
+    const store = newStore()
+    const slot = store.create('1:1')
+    for (const value of [new Map(), new Date(0), '\uD800', [new Float32Array(1)]])
+      expect(() => store.set(slot, 'field', value as never)).toThrow(TypeError)
+    expect(store.get(slot, 'field')).toBeUndefined()
+    store.dispose()
+  })
+
+  test('keeps bytes many layers share once', () => {
+    const store = newStore()
+    const outline = new Uint8Array(10_000).fill(7)
+    const slots = Array.from({ length: 50 }, (_, index) => store.create(`1:${index}`))
+    for (const slot of slots) store.set(slot, 'outline', outline)
+    expect(store.byteSize).toBeLessThan(20_000)
+    for (const slot of slots) expect(store.get(slot, 'outline')).toEqual(outline)
+    store.dispose()
+  })
+
   test('stores hold separate layers', () => {
     const [first, second] = [newStore(), newStore()]
     first.create('1:1')

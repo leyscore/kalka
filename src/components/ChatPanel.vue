@@ -1,63 +1,32 @@
 <script setup lang="ts">
 import type { Chat } from '@ai-sdk/vue'
 import type { UIMessage } from 'ai'
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, shallowRef, useTemplateRef } from 'vue'
 
-import { ACP_AGENTS } from '@kalka/core/constants'
-import { colorToCSS } from '@kalka/scene-graph/color'
-import { useI18n, useReviewMessages } from '@kalka/vue'
+import { useAIMessages, useReviewMessages } from '@kalka/vue'
 
-import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
-import { needsReconnect } from '@/app/ai/chat/failure'
-import { chatDocumentId } from '@/app/ai/chat/history/document'
-import { sendShowing } from '@/app/ai/chat/presentation'
 import { useDesktopRunStatus } from '@/app/ai/chat/progress/desktop'
 import { useRunTimeLimit } from '@/app/ai/chat/progress/enforce'
 import { useRunProgress } from '@/app/ai/chat/progress/live'
 import { runStatsOf } from '@/app/ai/chat/progress/stats'
 import { runTimeLimit } from '@/app/ai/chat/progress/time-limit'
-import { queuedChatPrompt, takeQueuedChatPrompt } from '@/app/ai/chat/queued-prompt'
-import { chatReconnectRoute, useChatReconnect } from '@/app/ai/chat/reconnect'
 import { useChatRunLocation } from '@/app/ai/chat/run-location'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useChatSubmission } from '@/app/ai/chat/submission/use'
-import {
-  findTeamAgent,
-  idleTeamAgent,
-  isChatWorking,
-  joinTeam,
-  leadingMention,
-  leaveTeam,
-  MAX_AGENTS,
-  MAX_TEAM,
-  namesLeadAgent,
-  teamOf,
-  workingTeamAgents
-} from '@/app/ai/chat/team'
+import { leadingMention } from '@/app/ai/chat/team'
 import { saveChatTrace } from '@/app/ai/chat/trace/export'
 import { useAIChat } from '@/app/ai/chat/use'
-import { designModelProfile } from '@/app/ai/models'
 import { openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
-import { openModelProfileSettings } from '@/app/ai/models/settings/request'
-import { currentQuestions } from '@/app/ai/questions/queue'
 import { didHitStepLimit } from '@/app/ai/tools'
-import { runAgentName } from '@/app/ai/tools/run'
 import { useVersionRequests } from '@/app/ai/versions/use'
 import { getActiveEditorStore } from '@/app/editor/active-store'
-import {
-  referenceLibrariesDismissed,
-  useReferenceLibraries
-} from '@/app/integrations/mcp/libraries'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
-import { follow, namedAgentColor, ownAgentColor, presenceOf } from '@/app/presence/registry'
 import { requestReview } from '@/app/review/use'
 import { openSettings } from '@/app/settings/open'
-import { aiHidden } from '@/app/settings/preferences/store'
-import { toast, type ToastAction } from '@/app/shell/ui'
-import { activeTab } from '@/app/tabs'
+import { toast } from '@/app/shell/ui'
 import ACPPermissionDialog from '@/components/chat/ACPPermissionDialog.vue'
 import AgentQuestions from '@/components/chat/AgentQuestions.vue'
-import AgentTabs, { type AgentTab } from '@/components/chat/AgentTabs.vue'
+import AgentTabs from '@/components/chat/AgentTabs.vue'
 import ChatAgentBanner from '@/components/chat/ChatAgentBanner.vue'
 import ChatHistory from '@/components/chat/ChatHistory.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
@@ -68,558 +37,207 @@ import ChatTranscript from '@/components/chat/ChatTranscript.vue'
 import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
 import ReferenceLibraries from '@/components/chat/connect/ReferenceLibraries.vue'
 import FollowAgentsToggle from '@/components/chat/FollowAgentsToggle.vue'
+import { releaseImages } from '@/components/chat/input/useImageDrafts'
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
+import { useAgentBanner } from '@/components/chat/panel/useAgentBanner'
+import { useAgentTeam } from '@/components/chat/panel/useAgentTeam'
+import { useFailureNotice } from '@/components/chat/panel/useFailureNotice'
+import { useLibrariesOffer } from '@/components/chat/panel/useLibrariesOffer'
+import { useMessageInbox, type MessageComposer } from '@/components/chat/panel/useMessageInbox'
+import { useOpenConversation } from '@/components/chat/panel/useOpenConversation'
 import ProjectKnowledgeLine from '@/components/project/ProjectKnowledgeLine.vue'
-import type { AgentBannerState } from '@/theme/chat/sky'
+import { slotClasses } from '@/components/ui/styles'
+import { chatPanelTheme } from '@/theme/chat/panel'
 
-const {
-  isConfigured,
-  ensureChat,
-  history,
-  chatFailure,
-  clearChatFailure,
-  providerID,
-  markTransportDirty
-} = useAIChat()
-const { ai } = useI18n()
+/** The AI panel: the agents of the open document, their conversations, and the message field. */
+const t = useAIMessages()
 const reviewTexts = useReviewMessages()
-const runLocation = useChatRunLocation()
+const classes = slotClasses(chatPanelTheme())
+const { clearChatFailure, ensureChat, history, isConfigured } = useAIChat()
 
+/** The main chat once it runs; before that, its saved conversation is what shows. */
 const chat = shallowRef<Chat<UIMessage> | null>(null)
 const submission = useChatSubmission({
   chat,
   ensureChat,
-  flush: history.flush,
   clearFailure: clearChatFailure,
+  flush: history.flush,
   getEditor: getActiveEditorStore,
-  messages: computed(() => ({
-    openSettings: ai.value.openProviderSettingsAction,
-    requestFailed: ai.value.chatRequestFailed,
-    visionUnavailable: ai.value.visionModelUnavailable,
-    runSetup: ai.value.aiSetupRun,
-    agentSetup: {
-      'companion-missing': ai.value.chatPiCompanionMissing,
-      'companion-outdated': ai.value.chatPiCompanionOutdated,
-      'mcp-outdated': ai.value.chatMCPOutdated,
-      'pi-sign-in': ai.value.chatPiSignIn,
-      'pi-model': ai.value.chatPiModel
-    }
-  })),
-  reportError: toast.error,
   openModelSettings: () => openSettings('ai'),
-  openSetup: () => openAISetup()
-})
-
-const chatInput = useTemplateRef<{
-  restoreDraft: (submission: ChatSubmission) => void
-  dropFiles: (files: File[]) => void
-}>('chatInput')
-const panel = useTemplateRef<HTMLElement>('panel')
-// Images dropped anywhere on the chat go to the composer, when there is one to take them.
-const { dragging: draggingImages } = useImageDrop(panel, {
-  enabled: () => chatInput.value !== null,
-  onImages: (files) => chatInput.value?.dropFiles(files)
-})
-let viewGeneration = 0
-
-/** The named agents of the open document, and the one whose conversation is on screen. */
-const team = computed(() => {
-  const tab = activeTab.value
-  return tab && tab.kind !== 'home' ? teamOf(tab.store).value : []
-})
-const selectedAgent = shallowRef<string | null>(null)
-const teamAgent = computed(() =>
-  selectedAgent.value === null
-    ? undefined
-    : team.value.find((agent) => agent.name === selectedAgent.value)
-)
-const agentTabs = computed<AgentTab[]>(() => {
-  if (team.value.length === 0) return []
-  const tab = activeTab.value
-  const leadName = tab && tab.kind !== 'home' ? runAgentName(tab.store) : undefined
-  return [
-    {
-      name: null,
-      label: leadName ?? ai.value.mainAgent,
-      working: isChatWorking(chat.value?.status ?? '')
+  openSetup: () => openAISetup(),
+  reportError: toast.error,
+  messages: computed(() => ({
+    agentSetup: {
+      'companion-missing': t.value.chatPiCompanionMissing,
+      'companion-outdated': t.value.chatPiCompanionOutdated,
+      'mcp-outdated': t.value.chatMCPOutdated,
+      'pi-model': t.value.chatPiModel,
+      'pi-sign-in': t.value.chatPiSignIn
     },
-    ...team.value.map((agent) => ({
-      name: agent.name,
-      label: agent.name,
-      working: isChatWorking(agent.chat.status)
-    }))
-  ]
+    openSettings: t.value.openProviderSettingsAction,
+    requestFailed: t.value.chatRequestFailed,
+    runSetup: t.value.aiSetupRun,
+    visionUnavailable: t.value.visionModelUnavailable
+  }))
 })
 
-async function closeAgent(name: string) {
-  if (selectedAgent.value === name) selectedAgent.value = null
-  await leaveTeam(getActiveEditorStore(), name)
-}
+const agents = useAgentTeam(chat)
+const { current: teammate, tabs } = agents
+const conversation = useOpenConversation({
+  chat,
+  cancelSubmission: submission.cancel,
+  onDocumentChange: () => agents.show(null)
+})
+const status = computed(() => (teammate.value?.chat ?? chat.value)?.status ?? 'ready')
+const messages = computed(
+  () => (teammate.value?.chat ?? chat.value)?.messages ?? history.messages.value
+)
+const heldByAgent = computed(() => conversation.keptByAgent.value && messages.value.length > 0)
+const canWrite = computed(() => isConfigured.value && !heldByAgent.value && !history.readOnly.value)
 
-/**
- * Sends to a named agent, adding it to the document the first time it is named. Returns false
- * when it could not be sent, so the composer keeps the draft.
- */
-async function sendToAgent(name: string, message: ChatSubmission): Promise<boolean> {
-  const store = getActiveEditorStore()
-  // A few agents at most: a new name goes to one that has finished instead of adding another.
-  let target = name
-  if (!findTeamAgent(store, name) && team.value.length >= MAX_TEAM) {
-    const idle = idleTeamAgent(store)
-    if (!idle) {
-      toast.info(ai.value.agentsBusy({ max: MAX_AGENTS }))
-      return false
-    }
-    target = idle.name
-    toast.info(ai.value.agentTakesOver({ agent: idle.name }))
-  }
-  const known = findTeamAgent(store, target)
-  const working = workingTeamAgents(store) + (isChatWorking(chat.value?.status ?? '') ? 1 : 0)
-  if (!known && working >= MAX_AGENTS) {
-    toast.info(ai.value.agentsBusy({ max: MAX_AGENTS }))
-    return false
-  }
-  const joined = await joinTeam(store, target, {
-    onError: () => toast.error(ai.value.chatRequestFailed)
-  })
-  if ('error' in joined) {
-    toast.error(
-      joined.error === 'full'
-        ? ai.value.agentsFull({ max: MAX_AGENTS, name })
-        : ai.value.agentsNeedDirectModel
-    )
-    return false
-  }
-  const { chat: agentChat, name: agentName } = joined.agent
-  selectedAgent.value = agentName
-  flyToNextCreation(store)
-  const sent = sendShowing(agentChat, message.modelText, message.displayText)
-  for (const image of message.images) revokeImagePreviewURL(image.previewURL)
-  await sent.catch(() => undefined)
-  return true
-}
+const { banner, followAgent } = useAgentBanner(teammate, status)
+const failure = useFailureNotice({ chat, status, regenerate: submission.regenerate })
+const { offer: reconnectOffer, reconnecting, signInExpired } = failure
+const libraries = useLibrariesOffer(() => banner.value?.state === 'working')
+const runLocation = useChatRunLocation()
 
-/**
- * Starting with @Name talks to that agent, adding it beside the main chat if it is new;
- * without a name, the message goes to the agent whose tab is open.
- */
-async function routeMessage(message: ChatSubmission): Promise<'sent' | 'failed' | 'main'> {
-  const name = leadingMention(message.displayText)
-  const store = getActiveEditorStore()
-  let target: string | null = null
-  if (name && !namesLeadAgent(name, runAgentName(store))) {
-    target = findTeamAgent(store, name)?.name ?? name
-  } else if (!name && teamAgent.value) target = teamAgent.value.name
-  if (target === null) {
-    selectedAgent.value = null
-    return 'main'
-  }
-  return (await sendToAgent(target, message)) ? 'sent' : 'failed'
-}
+const composer = useTemplateRef<MessageComposer>('composer')
+const panel = useTemplateRef<HTMLElement>('panel')
+const { dragging } = useImageDrop(panel, {
+  enabled: () => composer.value !== null,
+  onImages: (files) => composer.value?.dropFiles(files)
+})
 
 // Several versions of one request are written side by side, by the main chat and named agents.
 const versions = useVersionRequests({
   getStore: getActiveEditorStore,
-  sendMain: (message) => submission.submit(message),
-  ready: () => !isChatWorking(chat.value?.status ?? '') && !submission.busy.value
+  ready: () => !submission.busy.value && !agents.mainWorking(),
+  sendMain: submission.submit
 })
 
-/** Puts an unsent message back only in the conversation it was written in. */
-async function submitMessage(message: ChatSubmission) {
-  if (!leadingMention(message.displayText) && !teamAgent.value && versions.intercept(message))
-    return
-  const route = await routeMessage(message)
-  if (route === 'sent') return
-  if (route === 'failed') {
-    chatInput.value?.restoreDraft(message)
-    return
-  }
-  const generation = viewGeneration
+async function send(message: ChatSubmission) {
+  const forMainChat = !teammate.value && !leadingMention(message.displayText)
+  if (forMainChat && versions.intercept(message)) return
+  const route = await agents.route(message)
+  if (route === 'refused') composer.value?.restoreDraft(message)
+  if (route !== 'main') return
+
+  const stillHere = conversation.stillHere()
   // What the agent makes for this request comes into view as it lands.
   flyToNextCreation(getActiveEditorStore())
   if (await submission.submit(message)) return
-  if (generation === viewGeneration) chatInput.value?.restoreDraft(message)
-  else for (const image of message.images) revokeImagePreviewURL(image.previewURL)
+  // An unsent message goes back only to the conversation it was written in.
+  if (stillHere()) composer.value?.restoreDraft(message)
+  else releaseImages(message.images)
 }
-/**
- * Sends the prompt the document was started with, such as one from Home, once its canvas is up;
- * a draft goes into the composer instead.
- */
-async function sendQueuedPrompt() {
-  const store = getActiveEditorStore()
-  const prompt = takeQueuedChatPrompt(store)
-  if (!prompt) return
-  await store.canvasReady
-  const message = {
-    modelText: prompt.text,
-    displayText: prompt.displayText ?? prompt.text,
-    images: [],
-    nodes: prompt.nodes ?? []
-  }
-  if (prompt.draft) placeDraft(message)
-  else await submitMessage(message)
-}
+useMessageInbox(composer, send)
 
-/** A draft waiting for the composer, which shows once a model is set up. */
-let waitingDraft: ChatSubmission | null = null
-function placeDraft(message: ChatSubmission) {
-  if (chatInput.value) chatInput.value.restoreDraft(message)
-  else waitingDraft = message
-}
-watch(chatInput, (input) => {
-  if (!input || !waitingDraft) return
-  input.restoreDraft(waitingDraft)
-  waitingDraft = null
-})
-
-let historyReady = false
-// A comment that asks the agent, or a request about the selection, can arrive while it is open.
-watch(queuedChatPrompt(), (prompt) => {
-  if (prompt && historyReady) void sendQueuedPrompt()
-})
-// Restoring local history must not open a provider connection or read credentials.
-void history.initialize().then(
-  () => {
-    historyReady = true
-    return sendQueuedPrompt()
-  },
-  () => {
-    toast.error(ai.value.chatHistoryFailed)
-  }
-)
-
-const messages = computed(
-  () => teamAgent.value?.chat.messages ?? chat.value?.messages ?? history.messages.value
-)
-const historyOptions = computed(() => {
-  const current = history.current.value
-  const rows = [...history.conversations.value]
-  if (current && !rows.some((row) => row.id === current.id)) rows.unshift(current)
-  return rows.map((conversation) => ({
-    ...conversation,
-    available: conversation.documentId === chatDocumentId(getActiveEditorStore())
-  }))
-})
-const agentHistoryReadOnly = computed(
-  () => !chat.value && messages.value.length > 0 && history.current.value?.backend === 'harness'
-)
-async function historyAction(action: () => Promise<unknown>) {
-  const generation = ++viewGeneration
-  submission.cancel()
-  try {
-    await chat.value?.stop()
-    await action()
-    if (generation !== viewGeneration) return
-    chat.value = null
-  } catch {
-    toast.error(ai.value.chatHistoryFailed)
-  }
-}
-
-async function renameConversation(id: string, title: string) {
-  try {
-    await history.rename(id, title)
-  } catch {
-    toast.error(ai.value.chatHistoryFailed)
-  }
-}
-
-async function saveTrace(id: string) {
-  const conversation = history.current.value
-  if (conversation?.id !== id) return
-  try {
-    await saveChatTrace(conversation, messages.value)
-  } catch {
-    toast.error(ai.value.chatTraceFailed)
-  }
-}
-
-/** Asking again cannot fix an expired sign-in, so the failure offers Reconnect instead. */
-const reconnectNeeded = computed(() => needsReconnect(chatFailure.value))
-const reconnect = useChatReconnect({
-  providerID: () => providerID.value,
-  markTransportDirty,
-  clearFailure: clearChatFailure,
-  failureNeedsReconnect: () => reconnectNeeded.value,
-  openSettings: () => {
-    const profile = designModelProfile.value
-    if (profile) openModelProfileSettings(profile.id, 'reconnect')
-    else openSettings('ai')
-  }
-})
-function startReconnect(): void {
-  if (failureToast !== null) toast.remove(failureToast)
-  failureToast = null
-  void reconnect.reconnect()
-}
-async function resendAfterReconnect(): Promise<void> {
-  reconnect.dismiss()
-  await submission.regenerate()
-}
-
-function authenticationMessage(): string {
-  const route = chatReconnectRoute(providerID.value)
-  if (route === 'agent') {
-    const agent = ACP_AGENTS.find((definition) => `acp:${definition.id}` === providerID.value)
-    if (agent) return ai.value.chatAgentSignInExpired({ agent: agent.name })
-  }
-  if (route === 'sign-in') return ai.value.chatOpenRouterSignInExpired
-  return ai.value.chatAuthenticationFailed
-}
-
-const failureMessage = computed(() => {
-  switch (chatFailure.value?.reason) {
-    case 'authentication':
-      return authenticationMessage()
-    case 'forbidden':
-      return ai.value.chatForbidden
-    case 'insufficient-credit':
-      return ai.value.chatInsufficientCredit
-    case 'model-not-found':
-      return ai.value.chatModelNotFound
-    case 'network':
-      return ai.value.chatNetworkFailed
-    case 'output-limit':
-      return ai.value.chatOutputLimit
-    case 'rate-limit':
-      return ai.value.chatRateLimited
-    case 'request-failed':
-      return ai.value.chatRequestFailed
-    default:
-      return null
-  }
-})
-const failureHasSettingsAction = computed(() => chatFailure.value?.reason === 'model-not-found')
-const status = computed(() => (teamAgent.value?.chat ?? chat.value)?.status ?? 'ready')
-function bannerState(working: boolean): AgentBannerState {
-  if (currentQuestions.value && !teamAgent.value) return 'waiting'
-  if (working) return 'working'
-  if (!isConfigured.value && !teamAgent.value) return 'offline'
-  return 'ready'
-}
-function bannerLine(state: AgentBannerState, note: string | undefined): string {
-  if (state === 'offline') return ai.value.agentNotConnected
-  if (state === 'waiting') return ai.value.agentWaiting
-  if (state === 'working') return note || ai.value.agentWorking
-  return ai.value.agentReady
-}
-/** The agent whose conversation is on screen, as the sky at the top of the chat shows it. */
-const banner = computed(() => {
-  const tab = activeTab.value
-  if (!tab || tab.kind === 'home') return null
-  const store = tab.store
-  const name = teamAgent.value?.name ?? runAgentName(store) ?? ai.value.designAgent
-  const working = status.value === 'submitted' || status.value === 'streaming'
-  const state = bannerState(working)
-  const agents = presenceOf(store).agents.value
-  // The others fold into one chip, each in its own color, so the sky keeps to this agent.
-  const others = agents
-    .filter((agent) => agent.status !== 'idle' && agent.name !== name)
-    .map((agent) => ({
-      id: agent.id,
-      name: agent.name,
-      note: agent.note ?? '',
-      color: colorToCSS(ownAgentColor(store, agent))
-    }))
-  const line = bannerLine(state, agents.find((agent) => agent.name === name)?.note)
-  const color = colorToCSS(namedAgentColor(store, name))
-  return { name, color, state, status: line, others }
-})
-/** Go to another agent at work from the banner's list, and keep it in view. */
-function showAgent(agentId: string) {
-  const tab = activeTab.value
-  if (tab && tab.kind !== 'home') follow(tab.store, { kind: 'agent', agentId })
-}
-// The offer to connect a reference library comes up with the first run and stays until closed,
-// so it never appears over an idle chat and never vanishes mid-read.
-const referenceLibraries = useReferenceLibraries()
-const librariesOffered = shallowRef(false)
-watch(
-  () => banner.value?.state,
-  (state) => {
-    if (state !== 'working' || referenceLibrariesDismissed.value) return
-    if (!referenceLibraries.connected.value) librariesOffered.value = true
-  }
-)
-const showLibraries = computed(
-  () =>
-    !aiHidden.value &&
-    librariesOffered.value &&
-    !referenceLibrariesDismissed.value &&
-    banner.value !== null
-)
-const showContinue = computed(() => {
-  if (teamAgent.value || history.readOnly.value || agentHistoryReadOnly.value) return false
-  if (status.value !== 'ready') return false
-  if (messages.value.length === 0) return false
-  const last = messages.value[messages.value.length - 1]
-  // A reply the time limit stopped can pick up where it was, like one that ran out of steps.
-  return (
-    last.role === 'assistant' && (didHitStepLimit() || runStatsOf(last).timeLimit !== undefined)
-  )
-})
-
-// Asking again clears the failure, and its notice goes with it.
-let failureToast: number | null = null
-/** The notice outlives a switch to another tab, whose chat its Retry must not touch. */
-function retryFailed(messageId: string | undefined): void {
-  if (messageId && chat.value?.messages.at(-1)?.id === messageId) void submission.regenerate()
-}
-watch(
-  () => chatFailure.value?.reason,
-  (reason) => {
-    if (failureToast !== null) toast.remove(failureToast)
-    failureToast = null
-    if (!reason) return
-    const failedId = chat.value?.messages.at(-1)?.id
-    let action: ToastAction = { label: ai.value.retryRequest, run: () => retryFailed(failedId) }
-    if (reconnectNeeded.value) action = { label: ai.value.reconnect, run: startReconnect }
-    else if (failureHasSettingsAction.value) {
-      action = { label: ai.value.openProviderSettingsAction, run: () => openSettings('ai') }
-    }
-    failureToast = toast.error(failureMessage.value ?? ai.value.chatRequestFailed, action)
-  }
-)
-// Asking again, however it is asked, answers the offer to resend.
-watch(status, (value) => {
-  if (value === 'submitted' || value === 'streaming') reconnect.dismiss()
-})
-watch(
-  () => [activeTab.value?.id, activeTab.value?.store.state.preparation] as const,
-  async ([tabId, preparation], [previousTabId]) => {
-    if (preparation) {
-      viewGeneration++
-      submission.cancel()
-      return
-    }
-    const generation = ++viewGeneration
-    const conversationId = history.current.value?.id
-    submission.cancel()
-    if (tabId !== previousTabId) {
-      chat.value = null
-      selectedAgent.value = null
-    }
-    try {
-      await history.initialize()
-    } catch {
-      if (generation === viewGeneration) {
-        chat.value = null
-        toast.error(ai.value.chatHistoryFailed)
-      }
-      return
-    }
-    // A page switch keeps the document and its conversation, so a running chat stays attached.
-    if (generation === viewGeneration && history.current.value?.id !== conversationId) {
-      chat.value = null
-    }
-  }
-)
-
-function handleStop() {
-  if (teamAgent.value) void teamAgent.value.chat.stop()
+function stop() {
+  if (teammate.value) void teammate.value.chat.stop()
   else submission.stop()
 }
 
-/** The reply on screen as it runs: time, tokens, sections built and what is left. */
+/** A reply cut short by its steps or its time limit can pick up where it was. */
+const canContinue = computed(() => {
+  const readOnly = history.readOnly.value || heldByAgent.value
+  if (teammate.value || readOnly || status.value !== 'ready') return false
+  const reply = messages.value.at(-1)
+  if (reply?.role !== 'assistant') return false
+  return didHitStepLimit() || runStatsOf(reply).timeLimit !== undefined
+})
+function continueReply() {
+  void submission.submit({
+    displayText: t.value.continueChatPrompt,
+    images: [],
+    modelText: 'Continue where you left off',
+    nodes: []
+  })
+}
+
+async function saveTrace(id: string) {
+  const open = history.current.value
+  if (open?.id !== id) return
+  await saveChatTrace(open, messages.value).catch(() => toast.error(t.value.chatTraceFailed))
+}
+
+/** The reply on screen as it runs, also shown by the desktop app outside its window. */
 const progress = useRunProgress(messages, status, runTimeLimit)
-// On the desktop app, the same progress on the Dock or taskbar, in the menu bar and on top.
-const desktopStatus = useDesktopRunStatus(progress, handleStop)
-// Every agent of the document stops at the chat's time limit, on screen or not.
+const { available: floatable, floating, toggleFloating } = useDesktopRunStatus(progress, stop)
+// The time limit holds for every agent of the document, on screen or not.
 useRunTimeLimit(() => {
-  const main = chat.value
-  return [
-    ...(main ? [{ chat: main, stop: () => submission.stop() }] : []),
-    ...team.value.map((agent) => ({ chat: agent.chat, stop: () => void agent.chat.stop() }))
-  ]
+  const running = agents.team.value.map(({ chat: own }) => ({
+    chat: own,
+    stop: () => void own.stop()
+  }))
+  if (chat.value) running.unshift({ chat: chat.value, stop: () => void submission.stop() })
+  return running
 })
 </script>
 
 <template>
-  <div
-    ref="panel"
-    data-test-id="chat-panel"
-    class="flex min-w-0 flex-1 flex-col overflow-hidden select-text"
-  >
+  <div ref="panel" data-test-id="chat-panel" :class="classes.root">
     <ChatHistory
-      :saved="history.conversations.value.some((row) => row.id === history.current.value?.id)"
-      :conversations="historyOptions"
-      :selected-id="history.current.value?.id"
+      :conversations="conversation.conversations.value"
       :disabled="history.busy.value"
-      @create="historyAction(history.newChat)"
-      @select="historyAction(() => history.open($event))"
-      @rename="renameConversation"
+      :saved="conversation.saved.value"
+      :selected-id="history.current.value?.id"
+      @create="conversation.create"
+      @delete="conversation.remove"
+      @rename="conversation.rename"
       @save-trace="saveTrace"
-      @delete="historyAction(() => history.remove($event))"
+      @select="conversation.open"
     >
       <template #actions><FollowAgentsToggle /></template>
-      <ChatAgentBanner
-        v-if="banner"
-        :name="banner.name"
-        :color="banner.color"
-        :state="banner.state"
-        :status="banner.status"
-        :others="banner.others"
-        @show="showAgent"
-      />
+      <ChatAgentBanner v-if="banner" v-bind="banner" @show="followAgent" />
     </ChatHistory>
-    <p v-if="history.storageError.value" role="alert" class="px-3 py-2 text-xs text-red-400">
-      {{ ai.chatStorageFailed }}
+    <p v-if="history.storageError.value" role="alert" :class="classes.failure">
+      {{ t.chatStorageFailed }}
     </p>
     <ConnectAgent v-if="!isConfigured" />
-
     <AgentTabs
-      v-if="agentTabs.length > 0"
-      :tabs="agentTabs"
-      :selected="teamAgent ? teamAgent.name : null"
-      @select="selectedAgent = $event"
-      @close="closeAgent"
+      v-if="tabs.length"
+      :selected="teammate?.name ?? null"
+      :tabs="tabs"
+      @close="agents.close"
+      @select="agents.show"
     />
-    <template v-if="isConfigured || messages.length">
+
+    <template v-if="messages.length || isConfigured">
       <ProjectKnowledgeLine />
       <p
-        v-if="history.current.value?.interrupted && status === 'ready'"
+        v-if="status === 'ready' && history.current.value?.interrupted"
         role="status"
-        class="px-3 py-2 text-xs text-muted"
+        :class="classes.note"
       >
-        {{ ai.chatInterrupted }}
+        {{ t.chatInterrupted }}
       </p>
       <ChatTranscript
+        :interactive="chat !== null && !teammate && !submission.busy.value"
         :messages="messages"
-        :status="status"
-        :show-continue="showContinue"
         :nodes-live="!history.readOnly.value"
-        :interactive="!teamAgent && chat !== null && !submission.busy.value"
-        :reconnect="reconnectNeeded"
-        :reconnecting="reconnect.busy.value"
-        @regenerate="submission.regenerate()"
-        @reconnect="startReconnect"
-        @revert="(messageId) => submission.revert(messageId)"
+        :reconnect="signInExpired"
+        :reconnecting="reconnecting"
+        :show-continue="canContinue"
+        :status="status"
+        @continue="continueReply"
+        @edit="submission.resend"
+        @reconnect="failure.reconnect"
+        @regenerate="submission.regenerate"
+        @restore="submission.restore"
+        @revert="submission.revert"
         @review="requestReview(getActiveEditorStore(), reviewTexts)"
-        @restore="(messageId) => submission.restore(messageId)"
-        @edit="(messageId, text) => submission.resend(messageId, text)"
-        @continue="
-          submission.submit({
-            modelText: 'Continue where you left off',
-            displayText: ai.continueChatPrompt,
-            images: [],
-            nodes: []
-          })
-        "
       />
-
-      <p v-if="agentHistoryReadOnly" role="status" class="px-3 py-2 text-xs text-muted">
-        {{ ai.chatAgentReadOnly }}
-      </p>
-      <p v-if="history.readOnly.value" role="status" class="px-3 py-2 text-xs text-muted">
-        {{ ai.chatReadOnly }}
+      <p v-if="heldByAgent" role="status" :class="classes.note">{{ t.chatAgentReadOnly }}</p>
+      <p v-if="history.readOnly.value" role="status" :class="classes.note">
+        {{ t.chatReadOnly }}
       </p>
       <ChatReconnectNotice
-        v-if="reconnect.notice.value"
-        :notice="reconnect.notice.value"
-        :busy="reconnect.busy.value || submission.busy.value"
-        @resend="resendAfterReconnect"
-        @reconnect="startReconnect"
-        @dismiss="reconnect.dismiss()"
+        v-if="reconnectOffer"
+        :busy="reconnecting || submission.busy.value"
+        :notice="reconnectOffer"
+        @dismiss="failure.dismiss"
+        @reconnect="failure.reconnect"
+        @resend="failure.resend"
       />
       <AgentQuestions />
       <ChatRunLocation
@@ -630,33 +248,34 @@ useRunTimeLimit(() => {
       />
       <ChatRunProgress
         v-if="progress.running"
+        :floatable="floatable"
+        :floating="floating"
         :progress="progress"
-        :floatable="desktopStatus.available"
-        :floating="desktopStatus.floating.value"
-        @float="desktopStatus.toggleFloating"
+        @float="toggleFloating"
       />
       <ChatInput
-        v-if="isConfigured && !agentHistoryReadOnly && !history.readOnly.value"
-        ref="chatInput"
+        v-if="canWrite"
+        ref="composer"
+        :disabled="history.busy.value || submission.busy.value"
+        :dragging="dragging"
         :status="status"
-        :dragging="draggingImages"
-        :versions="!teamAgent"
-        :disabled="submission.busy.value || history.busy.value"
-        @submit="submitMessage"
-        @stop="handleStop"
+        :versions="!teammate"
         @error="toast.error"
+        @stop="stop"
+        @submit="send"
       />
-
       <ACPPermissionDialog />
     </template>
+
+    <!-- Floats over the window's corner, so it never pushes the chat. -->
     <Teleport to="body">
       <ReferenceLibraries
-        v-if="showLibraries && banner"
+        v-if="banner && libraries.open.value"
         :agent="banner.name"
         :color="banner.color"
-        :libraries="referenceLibraries.libraries.value"
-        @connect="referenceLibraries.connect"
-        @dismiss="referenceLibrariesDismissed = true"
+        :libraries="libraries.libraries.value"
+        @connect="libraries.connect"
+        @dismiss="libraries.dismiss"
       />
     </Teleport>
   </div>

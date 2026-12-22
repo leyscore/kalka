@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useAutomationMessages, useCommonMessages, useSettingsMessages } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
 import {
   mcpAuthenticationEnabled,
@@ -18,23 +18,28 @@ import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyField from '@/components/ui/input/AppCopyField.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
+import { serverPart } from '@/theme/settings/mcp'
 
 import MCPFailureAlert from './MCPFailureAlert.vue'
+import MCPRestartButton from './MCPRestartButton.vue'
 
-const automation = useAutomationMessages()
-const settings = useSettingsMessages()
-const common = useCommonMessages()
-const statusMessage = computed(
-  () =>
-    ({
-      idle: automation.value.statusIdle,
-      starting: automation.value.statusStarting,
-      running: automation.value.statusRunning,
-      stopped: automation.value.statusStopped,
-      error: automation.value.statusError
-    })[mcpRuntime.status]
-)
+/** The server on this computer that apps reach Kalka through: its state, and what it may do. */
+const { automation, common, settings } = useI18n()
 const { restart, chooseRootDirectory } = useMCPSettings()
+const desktop = isTauri()
+const address = serverPart({ kind: 'address' })
+const folder = serverPart({ kind: 'folder' })
+
+const status = computed(() => {
+  const { statusIdle, statusStarting, statusRunning, statusStopped, statusError } = automation.value
+  return {
+    idle: statusIdle,
+    starting: statusStarting,
+    running: statusRunning,
+    stopped: statusStopped,
+    error: statusError
+  }[mcpRuntime.status]
+})
 </script>
 
 <template>
@@ -42,13 +47,11 @@ const { restart, chooseRootDirectory } = useMCPSettings()
     <template #title>{{ automation.localServer }}</template>
     <template #description>{{ automation.description }}</template>
     <SettingsGroup>
-      <SettingsRow :label="automation.status"
-        ><span class="text-[13px] text-surface" role="status">{{
-          statusMessage
-        }}</span></SettingsRow
-      >
-      <div class="px-4 py-2.5">
-        <p class="mb-1 text-xs font-medium text-surface">{{ automation.address }}</p>
+      <SettingsRow :label="automation.status">
+        <span :class="address.value()" role="status">{{ status }}</span>
+      </SettingsRow>
+      <div :class="address.root()">
+        <p :class="address.title()">{{ automation.address }}</p>
         <AppCopyField
           look="plain"
           :value="mcpRuntime.endpoint"
@@ -56,9 +59,9 @@ const { restart, chooseRootDirectory } = useMCPSettings()
           :copied-label="common.copied"
         />
       </div>
-      <SettingsRow v-if="mcpRuntime.version" :label="automation.version"
-        ><code class="text-[13px] text-surface">{{ mcpRuntime.version }}</code></SettingsRow
-      >
+      <SettingsRow v-if="mcpRuntime.version" :label="automation.version">
+        <code :class="address.value()">{{ mcpRuntime.version }}</code>
+      </SettingsRow>
       <SettingsRow
         :label="automation.authentication"
         :description="automation.authenticationDescription"
@@ -79,57 +82,46 @@ const { restart, chooseRootDirectory } = useMCPSettings()
           data-test-id="settings-mcp-selection-scope"
         />
       </SettingsRow>
-      <div class="flex flex-col gap-2 px-4 py-2.5">
-        <p class="text-xs font-medium text-surface">{{ automation.rootDirectory }}</p>
-        <p class="break-all font-mono text-xs text-surface">
-          {{ mcpRootDirectory || automation.rootDirectoryDefault }}
-        </p>
-        <p class="text-xs leading-relaxed text-muted">
-          {{ automation.rootDirectoryDescription }}
-        </p>
-        <div v-if="mcpRootDirectory || isTauri()" class="flex flex-wrap gap-2">
+      <div :class="folder.root()">
+        <p :class="folder.title()">{{ automation.rootDirectory }}</p>
+        <p :class="folder.path()">{{ mcpRootDirectory || automation.rootDirectoryDefault }}</p>
+        <p :class="folder.words()">{{ automation.rootDirectoryDescription }}</p>
+        <div v-if="desktop || mcpRootDirectory" :class="folder.actions()">
           <AppButton
             v-if="mcpRootDirectory"
             size="xs"
             variant="outline"
             @click="mcpRootDirectory = ''"
-            >{{ automation.useDefaultRoot }}</AppButton
           >
+            {{ automation.useDefaultRoot }}
+          </AppButton>
           <AppButton
-            v-if="isTauri()"
+            v-if="desktop"
             size="xs"
             variant="outline"
             data-test-id="settings-mcp-root-directory"
             @click="chooseRootDirectory"
-            >{{ automation.chooseRootDirectory }}</AppButton
           >
+            {{ automation.chooseRootDirectory }}
+          </AppButton>
         </div>
       </div>
     </SettingsGroup>
     <MCPFailureAlert
       v-if="mcpRuntime.failure"
       :failure="mcpRuntime.failure"
-      :restarting="mcpRuntime.status === 'starting' || mcpRuntime.checking"
+      :restarting="mcpRuntime.checking || mcpRuntime.status === 'starting'"
       :externally-managed="mcpRuntime.externallyManaged"
       @restart="restart"
     />
     <div>
-      <AppButton variant="link" @click="openToolAccessSettings('mcp')">{{
-        settings.toolAccess
-      }}</AppButton>
-    </div>
-    <!-- The failure alert carries its own restart action. -->
-    <div v-if="!mcpRuntime.failure">
-      <AppButton
-        color="primary"
-        variant="solid"
-        :disabled="mcpRuntime.externallyManaged"
-        :loading="mcpRuntime.status === 'starting' || mcpRuntime.checking"
-        data-test-id="settings-mcp-restart"
-        @click="restart"
-      >
-        {{ mcpRuntime.externallyManaged ? automation.externallyManaged : automation.restart }}
+      <AppButton variant="link" @click="openToolAccessSettings('mcp')">
+        {{ settings.toolAccess }}
       </AppButton>
+    </div>
+    <!-- A failure offers to restart on its own. -->
+    <div v-if="!mcpRuntime.failure">
+      <MCPRestartButton data-test-id="settings-mcp-restart" />
     </div>
   </SettingsSection>
 </template>

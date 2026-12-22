@@ -1,3 +1,5 @@
+import { clamp } from 'es-toolkit/math'
+
 import { frameLabelPlacement, labelScreenMatrix, type RenderOverlays } from '@kalka/core/canvas'
 import {
   COMPONENT_COLOR,
@@ -25,16 +27,28 @@ import {
   createSceneGeometry,
   rotationHandleLayout,
   selectionPath,
-  viewportMatrix,
-  type ViewportTransform
+  viewportMatrix
 } from '@kalka/core/geometry'
 import { slotPropertyId, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { computeBounds } from '@kalka/scene-graph/geometry'
 import Matrix from '@kalka/scene-graph/matrix'
-import type { Color } from '@kalka/scene-graph/primitives'
+import type { Color, Rect, Vector } from '@kalka/scene-graph/primitives'
 
 import {
+  box,
+  line,
+  lineAt,
+  nodeBox,
+  nodesOf,
+  onNodes,
+  pointIn,
+  screenPoint,
+  screenRect,
+  type Placing
+} from '#vue/canvas/svg-overlay/draw'
+import {
   css,
+  WHITE,
   type MeasureText,
   type OverlayShape,
   type Paint
@@ -42,9 +56,7 @@ import {
 
 import { textPathSelectionShapes } from './text-path'
 
-export interface OverlayContext {
-  graph: SceneGraph
-  view: ViewportTransform
+export interface OverlayContext extends Placing {
   overlays: RenderOverlays
   selectedIds: ReadonlySet<string>
   measureText: MeasureText
@@ -54,17 +66,19 @@ export interface OverlayContext {
   pageColor?: Color
 }
 
-const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
+const COMPONENT_TYPES: ReadonlySet<string> = new Set(['COMPONENT', 'COMPONENT_SET', 'INSTANCE'])
+const FRAME_DASH = [4, 4] as const
 
-function isComponentType(type: string): boolean {
-  return type === 'COMPONENT' || type === 'COMPONENT_SET' || type === 'INSTANCE'
+/** A component, a set of them, or an instance of one. */
+export function isComponentLike({ type }: SceneNode): boolean {
+  return COMPONENT_TYPES.has(type)
 }
 
-/** A component, instance or set, or a layer inside one; content placed in a slot is not. */
-function isInComponent(node: SceneNode, graph: SceneGraph): boolean {
+/** Whether a component, set or instance holds the layer, or is it; a slot's content is its own. */
+function belongsToComponent(node: SceneNode, graph: SceneGraph): boolean {
   const owner = graph.closest(
     node.id,
-    (layer) => isComponentType(layer.type) || slotPropertyId(layer) !== undefined
+    (layer) => isComponentLike(layer) || slotPropertyId(layer) !== undefined
   )
   return owner !== undefined && !slotPropertyId(owner)
 }
@@ -72,139 +86,147 @@ function isInComponent(node: SceneNode, graph: SceneGraph): boolean {
 /** Pink for slots, purple for components and what they hold, blue otherwise, as in Figma. */
 export function outlineColor(node: SceneNode, graph: SceneGraph): Color {
   if (slotPropertyId(node)) return SLOT_COLOR
-  return isInComponent(node, graph) ? COMPONENT_COLOR : SELECTION_COLOR
+  return belongsToComponent(node, graph) ? COMPONENT_COLOR : SELECTION_COLOR
 }
 
-function hasRadius(node: SceneNode): boolean {
-  return (
-    node.cornerRadius > 0 ||
-    (node.independentCorners &&
-      (node.topLeftRadius > 0 ||
-        node.topRightRadius > 0 ||
-        node.bottomRightRadius > 0 ||
-        node.bottomLeftRadius > 0))
-  )
-}
-
-function roundedRectPath(node: SceneNode): string {
-  const { width: w, height: h } = node
-  const limit = Math.min(w, h) / 2
-  const corner = (value: number) => Math.min(Math.max(0, value), limit)
-  const [tl, tr, br, bl] = node.independentCorners
-    ? [node.topLeftRadius, node.topRightRadius, node.bottomRightRadius, node.bottomLeftRadius].map(
-        corner
-      )
-    : Array.from({ length: 4 }, () => corner(node.cornerRadius))
+/** A layer's corner radii, clockwise from the top left, as far as its size lets them go. */
+function cornerRadii(node: SceneNode): [number, number, number, number] {
+  const limit = Math.max(0, Math.min(node.width, node.height) / 2)
+  const fit = (radius: number) => clamp(radius, 0, limit)
+  if (!node.independentCorners) {
+    const all = fit(node.cornerRadius)
+    return [all, all, all, all]
+  }
   return [
-    `M${tl} 0H${w - tr}`,
-    tr ? `A${tr} ${tr} 0 0 1 ${w} ${tr}` : '',
-    `V${h - br}`,
-    br ? `A${br} ${br} 0 0 1 ${w - br} ${h}` : '',
-    `H${bl}`,
-    bl ? `A${bl} ${bl} 0 0 1 0 ${h - bl}` : '',
-    `V${tl}`,
-    tl ? `A${tl} ${tl} 0 0 1 ${tl} 0` : '',
-    'Z'
-  ].join('')
-}
-
-/** The outline of a layer's shape in its own coordinates, as the Skia overlay strokes it. */
-export function nodeShape(node: SceneNode, paint: Paint): OverlayShape {
-  const { width: w, height: h } = node
-  if (node.type === 'ELLIPSE')
-    return { type: 'ellipse', cx: w / 2, cy: h / 2, rx: w / 2, ry: h / 2, ...paint }
-  if (node.type === 'LINE') return { type: 'line', x1: 0, y1: 0, x2: w, y2: h, ...paint }
-  if (hasRadius(node)) return { type: 'path', d: roundedRectPath(node), ...paint }
-  return { type: 'rect', x: 0, y: 0, width: w, height: h, ...paint }
-}
-
-function inNode(context: OverlayContext, node: SceneNode, children: OverlayShape[]): OverlayShape {
-  const geometry = createSceneGeometry(context.graph, context.overlays.rotationPreview)
-  return { type: 'group', matrix: geometry.screenMatrix(node, context.view), children }
-}
-
-function outlineNode(
-  context: OverlayContext,
-  id: string | null | undefined,
-  paint: Paint
-): OverlayShape[] {
-  const node = id ? context.graph.getNode(id) : undefined
-  if (!node) return []
-  return [
-    inNode(context, node, [
-      { type: 'rect', x: 0, y: 0, width: node.width, height: node.height, ...paint }
-    ])
+    fit(node.topLeftRadius),
+    fit(node.topRightRadius),
+    fit(node.bottomRightRadius),
+    fit(node.bottomLeftRadius)
   ]
+}
+
+/** The outline of a layer's shape in its own coordinates. */
+export function nodeShape(node: SceneNode, paint: Paint): OverlayShape {
+  const { type, width, height } = node
+  if (type === 'LINE') return line({ x: 0, y: 0 }, { x: width, y: height }, paint)
+  if (type === 'ELLIPSE') {
+    const [rx, ry] = [width / 2, height / 2]
+    return { type: 'ellipse', cx: rx, cy: ry, rx, ry, ...paint }
+  }
+  const radii = cornerRadii(node)
+  if (!radii.some((radius) => radius > 0)) return nodeBox(node, paint)
+  const [topLeft, topRight, bottomRight, bottomLeft] = radii
+  const turn = (radius: number, x: number, y: number) =>
+    radius > 0 ? `A${radius} ${radius} 0 0 1 ${x} ${y}` : ''
+  const d = [
+    `M${topLeft} 0H${width - topRight}${turn(topRight, width, topRight)}`,
+    `V${height - bottomRight}${turn(bottomRight, width - bottomRight, height)}`,
+    `H${bottomLeft}${turn(bottomLeft, 0, height - bottomLeft)}`,
+    `V${topLeft}${turn(topLeft, topLeft, 0)}Z`
+  ].join('')
+  return { type: 'path', d, ...paint }
 }
 
 export function hoverLayer(
   context: OverlayContext,
   hoveredNodeId: string | null | undefined
 ): OverlayShape[] {
-  const node = hoveredNodeId ? context.graph.getNode(hoveredNodeId) : undefined
-  if (!node) return []
-  const paint: Paint = {
-    stroke: css(outlineColor(node, context.graph)),
-    strokeWidth: node.type === 'SECTION' ? SECTION_HOVER_STROKE_WIDTH : 1
-  }
-  return [inNode(context, node, [nodeShape(node, paint)])]
+  return onNodes(context, nodesOf(context.graph, [hoveredNodeId]), (node) => [
+    nodeShape(node, {
+      stroke: css(outlineColor(node, context.graph)),
+      strokeWidth: node.type === 'SECTION' ? SECTION_HOVER_STROKE_WIDTH : 1
+    })
+  ])
+}
+
+/** The box of the one layer the pointer works in or over, when there is one. */
+function markedBox(
+  context: OverlayContext,
+  id: string | null | undefined,
+  paint: Paint
+): OverlayShape[] {
+  return onNodes(context, nodesOf(context.graph, [id]), (node) => [nodeBox(node, paint)])
 }
 
 export function enteredContainerLayer(context: OverlayContext): OverlayShape[] {
-  return outlineNode(context, context.overlays.enteredContainerId, {
-    stroke: css(SELECTION_COLOR, SELECTION_DASH_ALPHA),
+  const stroke = css(SELECTION_COLOR, SELECTION_DASH_ALPHA)
+  return markedBox(context, context.overlays.enteredContainerId, {
+    stroke,
     strokeWidth: 1,
-    dash: [4, 4]
+    dash: FRAME_DASH
   })
 }
 
 export function dropTargetLayer(context: OverlayContext): OverlayShape[] {
-  return outlineNode(context, context.overlays.dropTargetId, {
-    stroke: css(SELECTION_COLOR, DROP_HIGHLIGHT_ALPHA),
+  const stroke = css(SELECTION_COLOR, DROP_HIGHLIGHT_ALPHA)
+  return markedBox(context, context.overlays.dropTargetId, {
+    stroke,
     strokeWidth: DROP_HIGHLIGHT_STROKE
   })
 }
 
 // ------------------------------------------------------------------ selection
 
-/** A handle: a white square with the selection's outline, a fixed size on screen. */
-function handle(x: number, y: number, half: number, stroke: string): OverlayShape {
-  return {
-    type: 'rect',
-    x: x - half,
-    y: y - half,
-    width: half * 2,
-    height: half * 2,
-    fill: WHITE,
-    stroke,
-    strokeWidth: 1
-  }
+/** Where the eight resize handles sit on a box, as fractions of it. */
+const CORNERS = [
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [1, 1]
+] as const
+const SIDES = [
+  [0.5, 0],
+  [0.5, 1],
+  [0, 0.5],
+  [1, 0.5]
+] as const
+
+/** A handle: a white square outlined in the selection's color. */
+function handle({ x, y }: Vector, half: number, stroke: string): OverlayShape {
+  const size = half * 2
+  return box(
+    { x: x - half, y: y - half, width: size, height: size },
+    {
+      fill: WHITE,
+      stroke,
+      strokeWidth: 1
+    }
+  )
 }
 
+/**
+ * What a selection is resized and turned by: a handle on each corner and side of its box, and one
+ * at the end of a stalk. `half` is half a handle's size, in the units the box is in.
+ */
+function transformHandles(
+  frame: Rect,
+  stalk: { edge: Vector; handle: Vector },
+  half: number,
+  stroke: string
+): OverlayShape[] {
+  const on = ([across, down]: readonly [number, number]) => pointIn(frame, across, down)
+  return [
+    line(stalk.edge, stalk.handle, { stroke, strokeWidth: 1 }),
+    ...[...CORNERS.map(on), stalk.handle, ...SIDES.map(on)].map((at) => handle(at, half, stroke))
+  ]
+}
+
+/** The selection's size in a pill hung under a point. */
 function sizePill(
-  context: OverlayContext,
-  text: string,
-  x: number,
-  y: number,
+  { measureText }: OverlayContext,
+  size: Pick<Rect, 'width' | 'height'>,
+  { x, y }: Vector,
   color: Color
 ): OverlayShape[] {
-  const width = context.measureText(text, SIZE_FONT_SIZE) + SIZE_PILL_PADDING_X * 2
-  const left = x - width / 2
-  const top = y + SIZE_PILL_PADDING_Y
+  const text = `${Math.round(size.width)} × ${Math.round(size.height)}`
+  const width = measureText(text, SIZE_FONT_SIZE) + SIZE_PILL_PADDING_X * 2
+  const pill = { x: x - width / 2, y: y + SIZE_PILL_PADDING_Y, width, height: SIZE_PILL_HEIGHT }
   return [
-    {
-      type: 'rect',
-      x: left,
-      y: top,
-      width,
-      height: SIZE_PILL_HEIGHT,
-      rx: SIZE_PILL_RADIUS,
-      fill: css(color)
-    },
+    box(pill, { rx: SIZE_PILL_RADIUS, fill: css(color) }),
     {
       type: 'text',
-      x: left + SIZE_PILL_PADDING_X,
-      y: top + SIZE_PILL_TEXT_OFFSET_Y,
+      x: pill.x + SIZE_PILL_PADDING_X,
+      y: pill.y + SIZE_PILL_TEXT_OFFSET_Y,
       text,
       fill: WHITE,
       fontSize: SIZE_FONT_SIZE
@@ -212,247 +234,134 @@ function sizePill(
   ]
 }
 
-function singleSelection(context: OverlayContext, node: SceneNode): OverlayShape[] {
-  const color = outlineColor(node, context.graph)
+/** One layer's selection, drawn in the layer's own axes so it turns with it. */
+function oneSelected(context: OverlayContext, node: SceneNode): OverlayShape[] {
+  const { graph, view, overlays } = context
+  const color = outlineColor(node, graph)
   const stroke = css(color)
-  const geometry = createSceneGeometry(
-    context.graph,
-    context.overlays.rotationPreview ?? { nodeId: node.id, angle: node.rotation }
-  )
-  const { zoom } = context.view
-  const half = HANDLE_HALF_SIZE / zoom
+  const half = HANDLE_HALF_SIZE / view.zoom
   // Text set on a path is framed by the box its lettering fits, under its curve and band.
-  const textPath = selectionPath(node)
-  const box = textPath?.box ?? { x: 0, y: 0, width: node.width, height: node.height }
-  const [x1, y1, x2, y2] = [box.x, box.y, box.x + box.width, box.y + box.height]
-  const midX = (x1 + x2) / 2
-  const midY = (y1 + y2) / 2
-  const stalk = rotationHandleLayout(node, geometry, zoom, box)
-  const handleAt = (x: number, y: number) => handle(x, y, half, stroke)
-  const outline: OverlayShape = textPath
-    ? {
-        ...box,
-        type: 'rect',
-        stroke: css(color, SELECTION_DASH_ALPHA),
-        strokeWidth: 1,
-        dash: [4, 4]
-      }
-    : { ...box, type: 'rect', stroke, strokeWidth: 1 }
-  const placed: OverlayShape = {
-    type: 'group',
-    matrix: Matrix.multiply(viewportMatrix(context.view), geometry.worldMatrix(node)),
-    children: [
-      ...(textPath
-        ? textPathSelectionShapes(node, textPath, { color, handle: handleAt, half })
-        : []),
-      outline,
-      {
-        type: 'line',
-        x1: stalk.edge.x,
-        y1: stalk.edge.y,
-        x2: stalk.handle.x,
-        y2: stalk.handle.y,
-        stroke,
-        strokeWidth: 1
-      },
-      ...[
-        [x1, y1],
-        [x2, y1],
-        [x1, y2],
-        [x2, y2],
-        [stalk.handle.x, stalk.handle.y],
-        [midX, y1],
-        [midX, y2],
-        [x1, midY],
-        [x2, midY]
-      ].map(([x, y]) => handleAt(x, y))
-    ]
-  }
-  const label = frameLabelPlacement(node, context.graph, context.overlays.rotationPreview, {
-    x: 0.5,
-    y: 1
-  })
-  const pill: OverlayShape = {
-    type: 'group',
-    matrix: labelScreenMatrix(label, context.view),
-    children: sizePill(
-      context,
-      `${Math.round(node.width)} × ${Math.round(node.height)}`,
-      0,
-      0,
-      color
-    )
-  }
-  return [placed, pill]
+  const curve = selectionPath(node)
+  const frame = curve?.box ?? { x: 0, y: 0, width: node.width, height: node.height }
+  const outline = curve
+    ? box(frame, { stroke: css(color, SELECTION_DASH_ALPHA), strokeWidth: 1, dash: FRAME_DASH })
+    : box(frame, { stroke, strokeWidth: 1 })
+  const lettering = curve
+    ? textPathSelectionShapes(node, curve, {
+        color,
+        half,
+        handle: (x, y) => handle({ x, y }, half, stroke)
+      })
+    : []
+  const geometry = createSceneGeometry(
+    graph,
+    overlays.rotationPreview ?? { nodeId: node.id, angle: node.rotation }
+  )
+  const stalk = rotationHandleLayout(node, geometry, view.zoom, frame)
+  const underneath = frameLabelPlacement(node, graph, overlays.rotationPreview, { x: 0.5, y: 1 })
+  return [
+    {
+      type: 'group',
+      matrix: Matrix.multiply(viewportMatrix(view), geometry.worldMatrix(node)),
+      children: [...lettering, outline, ...transformHandles(frame, stalk, half, stroke)]
+    },
+    {
+      type: 'group',
+      matrix: labelScreenMatrix(underneath, view),
+      children: sizePill(context, node, { x: 0, y: 0 }, color)
+    }
+  ]
 }
 
-function multiSelection(context: OverlayContext, nodes: SceneNode[]): OverlayShape[] {
-  const geometry = createSceneGeometry(context.graph, context.overlays.rotationPreview)
-  const outlines = nodes.map((node) =>
-    inNode(context, node, [
-      {
-        type: 'rect',
-        x: 0,
-        y: 0,
-        width: node.width,
-        height: node.height,
-        stroke: css(outlineColor(node, context.graph)),
-        strokeWidth: 1
-      }
-    ])
-  )
+/** Several layers' selection: each one outlined, and the upright box around them all. */
+function severalSelected(context: OverlayContext, nodes: SceneNode[]): OverlayShape[] {
+  const { graph, view, overlays } = context
+  const geometry = createSceneGeometry(graph, overlays.rotationPreview)
   const bounds = computeBounds(nodes.map(geometry.bounds))
-  const [minX, minY, maxX, maxY] = Matrix.mapPoints(viewportMatrix(context.view), [
-    bounds.x,
-    bounds.y,
-    bounds.x + bounds.width,
-    bounds.y + bounds.height
-  ])
-  const stroke = css(SELECTION_COLOR)
-  const midX = (minX + maxX) / 2
-  const midY = (minY + maxY) / 2
-  const rotationY = minY - ROTATION_HANDLE_DISTANCE
-  const allComponents = nodes.every((node) => isInComponent(node, context.graph))
+  const frame = screenRect(view, bounds)
+  const top = pointIn(frame, 0.5, 0)
+  const stalk = { edge: top, handle: { x: top.x, y: top.y - ROTATION_HANDLE_DISTANCE } }
+  const areComponents = nodes.every((node) => belongsToComponent(node, graph))
   return [
-    ...outlines,
-    {
-      type: 'rect',
-      x: minX,
-      y: minY,
-      width: maxX - minX,
-      height: maxY - minY,
-      stroke: css(SELECTION_COLOR, SELECTION_DASH_ALPHA),
-      strokeWidth: 1
-    },
-    { type: 'line', x1: midX, y1: minY, x2: midX, y2: rotationY, stroke, strokeWidth: 1 },
-    ...[
-      [minX, minY],
-      [maxX, minY],
-      [minX, maxY],
-      [maxX, maxY],
-      [midX, rotationY],
-      [midX, minY],
-      [midX, maxY],
-      [minX, midY],
-      [maxX, midY]
-    ].map(([x, y]) => handle(x, y, HANDLE_HALF_SIZE, stroke)),
+    ...onNodes(context, nodes, (node) => [
+      nodeBox(node, { stroke: css(outlineColor(node, graph)), strokeWidth: 1 })
+    ]),
+    box(frame, { stroke: css(SELECTION_COLOR, SELECTION_DASH_ALPHA), strokeWidth: 1 }),
+    ...transformHandles(frame, stalk, HANDLE_HALF_SIZE, css(SELECTION_COLOR)),
     ...sizePill(
       context,
-      `${Math.round(bounds.width)} × ${Math.round(bounds.height)}`,
-      midX,
-      maxY,
-      allComponents ? COMPONENT_COLOR : SELECTION_COLOR
+      bounds,
+      pointIn(frame, 0.5, 1),
+      areComponents ? COMPONENT_COLOR : SELECTION_COLOR
     )
   ]
 }
 
-/** Dashed outlines of the frames holding the selection, as context. */
-function parentOutlines(context: OverlayContext): OverlayShape[] {
+/** The nested frames that hold the selection, outlined with dashes to show where it sits. */
+function holdingFrames(context: OverlayContext): OverlayShape[] {
   const { graph, selectedIds } = context
-  const drawn = new Set<string>()
-  const shapes: OverlayShape[] = []
-  for (const id of selectedIds) {
-    const node = graph.getNode(id)
-    const parent = node?.parentId ? graph.getNode(node.parentId) : undefined
-    if (!parent || parent.type === 'CANVAS' || drawn.has(parent.id) || selectedIds.has(parent.id))
-      continue
-    if (slotPropertyId(parent)) continue
-    const grandparent = parent.parentId ? graph.getNode(parent.parentId) : undefined
-    if (!grandparent || grandparent.type === 'CANVAS') continue
-    drawn.add(parent.id)
-    shapes.push(
-      inNode(context, parent, [
-        {
-          type: 'rect',
-          x: 0,
-          y: 0,
-          width: parent.width,
-          height: parent.height,
-          stroke: css(SELECTION_COLOR, PARENT_OUTLINE_ALPHA),
-          strokeWidth: 1,
-          dash: [PARENT_OUTLINE_DASH, PARENT_OUTLINE_DASH]
-        }
-      ])
-    )
+  const frames = new Set<SceneNode>()
+  for (const { parentId } of nodesOf(graph, selectedIds)) {
+    for (const frame of nodesOf(graph, [parentId])) {
+      if (selectedIds.has(frame.id) || slotPropertyId(frame) || frame.type === 'CANVAS') continue
+      // A frame straight on the page shows its name instead.
+      if (nodesOf(graph, [frame.parentId]).some(({ type }) => type !== 'CANVAS')) frames.add(frame)
+    }
   }
-  return shapes
+  const paint: Paint = {
+    stroke: css(SELECTION_COLOR, PARENT_OUTLINE_ALPHA),
+    strokeWidth: 1,
+    dash: [PARENT_OUTLINE_DASH, PARENT_OUTLINE_DASH]
+  }
+  return onNodes(context, frames, (frame) => [nodeBox(frame, paint)])
 }
 
 export function selectionLayer(context: OverlayContext): OverlayShape[] {
   const { graph, selectedIds, overlays } = context
   if (selectedIds.size === 0) return []
-  const editId = overlays.nodeEditState?.nodeId ?? null
-  const shapes = parentOutlines(context)
-  const nodes = [...selectedIds]
-    .filter((id) => id !== editId)
-    .map((id) => graph.getNode(id))
-    .filter((node): node is SceneNode => node !== undefined)
-  if (nodes.length === 0) return shapes
-  if (selectedIds.size === 1) {
-    // Text being edited shows its caret instead.
-    if (overlays.editingTextId === nodes[0].id && nodes[0].textPathData === null) return shapes
-    return [...shapes, ...singleSelection(context, nodes[0])]
-  }
-  return [...shapes, ...multiSelection(context, nodes)]
+  const shapes = holdingFrames(context)
+  // A path open for editing shows its points instead of its box.
+  const editedId = overlays.nodeEditState?.nodeId
+  const nodes = nodesOf(graph, selectedIds).filter(({ id }) => id !== editedId)
+  const first = nodes.at(0)
+  if (!first) return shapes
+  if (selectedIds.size > 1) return [...shapes, ...severalSelected(context, nodes)]
+  // Text being edited shows its caret instead, unless a path bends it.
+  const isTyped = overlays.editingTextId === first.id && first.textPathData === null
+  return isTyped ? shapes : [...shapes, ...oneSelected(context, first)]
 }
 
 // ------------------------------------------------------------------ feedback
 
-export function marqueeLayer(context: OverlayContext): OverlayShape[] {
-  const marquee = context.overlays.marquee
+export function marqueeLayer({ overlays, view }: OverlayContext): OverlayShape[] {
+  const { marquee } = overlays
   if (!marquee || marquee.width <= 0 || marquee.height <= 0) return []
-  const { panX, panY, zoom } = context.view
-  return [
-    {
-      type: 'rect',
-      x: marquee.x * zoom + panX,
-      y: marquee.y * zoom + panY,
-      width: marquee.width * zoom,
-      height: marquee.height * zoom,
-      fill: css(SELECTION_COLOR, MARQUEE_FILL_ALPHA),
-      stroke: css(SELECTION_COLOR),
-      strokeWidth: 1
-    }
-  ]
+  const fill = css(SELECTION_COLOR, MARQUEE_FILL_ALPHA)
+  return [box(screenRect(view, marquee), { fill, stroke: css(SELECTION_COLOR), strokeWidth: 1 })]
 }
 
-export function snapGuidesLayer(context: OverlayContext): OverlayShape[] {
-  const { panX, panY, zoom } = context.view
-  const stroke = css(SNAP_COLOR, 1)
-  return (context.overlays.snapGuides ?? []).map((guide) =>
-    guide.axis === 'x'
-      ? {
-          type: 'line',
-          x1: guide.position * zoom + panX,
-          y1: guide.from * zoom + panY,
-          x2: guide.position * zoom + panX,
-          y2: guide.to * zoom + panY,
-          stroke,
-          strokeWidth: 1
-        }
-      : {
-          type: 'line',
-          x1: guide.from * zoom + panX,
-          y1: guide.position * zoom + panY,
-          x2: guide.to * zoom + panX,
-          y2: guide.position * zoom + panY,
-          stroke,
-          strokeWidth: 1
-        }
-  )
+export function snapGuidesLayer({ overlays, view }: OverlayContext): OverlayShape[] {
+  const paint: Paint = { stroke: css(SNAP_COLOR, 1), strokeWidth: 1 }
+  return (overlays.snapGuides ?? []).map(({ axis, position, from, to }) => {
+    const onX = axis === 'x'
+    const start = screenPoint(view, onX ? { x: position, y: from } : { x: from, y: position })
+    const length = (to - from) * view.zoom
+    return onX
+      ? lineAt('x', start.x, [start.y, start.y + length], paint)
+      : lineAt('y', start.y, [start.x, start.x + length], paint)
+  })
 }
 
-export function insertIndicatorLayer(context: OverlayContext): OverlayShape[] {
-  const indicator = context.overlays.layoutInsertIndicator
+/** Where a layer dragged over an auto layout frame lands between its children. */
+export function insertIndicatorLayer({ overlays, view }: OverlayContext): OverlayShape[] {
+  const indicator = overlays.layoutInsertIndicator
   if (!indicator) return []
-  const { panX, panY, zoom } = context.view
-  const x = indicator.x * zoom + panX
-  const y = indicator.y * zoom + panY
-  const length = indicator.length * zoom
-  const paint = { stroke: css(SELECTION_COLOR), strokeWidth: LAYOUT_INDICATOR_STROKE }
+  const { x, y } = screenPoint(view, indicator)
+  const length = indicator.length * view.zoom
+  const paint: Paint = { stroke: css(SELECTION_COLOR), strokeWidth: LAYOUT_INDICATOR_STROKE }
   return [
     indicator.direction === 'HORIZONTAL'
-      ? { type: 'line', x1: x, y1: y, x2: x + length, y2: y, ...paint }
-      : { type: 'line', x1: x, y1: y, x2: x, y2: y + length, ...paint }
+      ? lineAt('y', y, [x, x + length], paint)
+      : lineAt('x', x, [y, y + length], paint)
   ]
 }

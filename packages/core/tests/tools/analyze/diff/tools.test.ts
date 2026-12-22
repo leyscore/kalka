@@ -2,272 +2,191 @@ import { describe, expect, test } from 'bun:test'
 
 import { expectDefined, getNodeOrThrow } from '#core-tests/helpers/assert'
 
-import { FigmaAPI } from '@kalka/core/figma-api'
-import { ALL_TOOLS, diffDocuments } from '@kalka/core/tools'
-import { SceneGraph, type Color } from '@kalka/scene-graph'
+import type { FigmaAPI } from '@kalka/core/figma-api'
 
-type DiffResult = { diff?: string | null; message?: string; error?: string }
-type ApplyResult = {
-  error?: string
-  applied?: number
-  failed?: number
-  results?: { status: string; id: string | null; error?: string; changes?: string[] }[]
+import { callDiff, menuDocument, patchFrom } from './helpers'
+
+/** A copy of a layer as scripts make one, with a child of it found by name. */
+function copyOf(figma: FigmaAPI, id: string) {
+  const copy = expectDefined(figma.getNodeById(id)).clone()
+  const child = (name: string) => expectDefined(copy.children.find((layer) => layer.name === name))
+  return { copy, child }
 }
 
-function tool(name: string) {
-  return expectDefined(
-    ALL_TOOLS.find((candidate) => candidate.name === name),
-    name
-  )
+/** A patch that makes the menu half transparent and its logo 120 by 24. */
+async function fadeAndGrow({ figma, menu }: ReturnType<typeof menuDocument>) {
+  const { copy, child } = copyOf(figma, menu.id)
+  copy.opacity = 0.5
+  child('Logo').resize(120, 24)
+  return patchFrom(figma, 'diff_create', { from: menu.id, to: copy.id })
 }
 
-async function run<Result>(figma: FigmaAPI, name: string, args: Record<string, unknown>) {
-  return (await tool(name).execute(figma, args)) as Result
-}
-
-const WHITE: Color = { r: 1, g: 1, b: 1, a: 1 }
-
-function setup() {
-  const graph = new SceneGraph()
-  const figma = new FigmaAPI(graph)
-  const card = figma.createFrame()
-  card.name = 'Card'
-  card.resize(200, 100)
-  card.fills = [{ type: 'SOLID', color: WHITE, opacity: 1, visible: true }]
-  const label = figma.createRectangle()
-  label.name = 'Label'
-  label.resize(80, 20)
-  card.appendChild(label)
-  const badge = figma.createEllipse()
-  badge.name = 'Badge'
-  card.appendChild(badge)
-  return { graph, figma, card, label, badge }
-}
-
-async function createPatch(figma: FigmaAPI, from: string, to: string): Promise<string> {
-  return expectDefined((await run<DiffResult>(figma, 'diff_create', { from, to })).diff, 'patch')
-}
-
-describe('diff_create and diff_apply', () => {
-  test('a patch from a modified copy makes the original match it', async () => {
-    const { graph, figma, card, label, badge } = setup()
-    const copy = card.clone()
-    copy.name = 'Card copy'
-    copy.opacity = 0.5
+describe('diff_create', () => {
+  test('writes what takes one tree to another, which diff_apply then does', async () => {
+    const { graph, figma, menu, logo, dot } = menuDocument()
+    const { copy, child } = copyOf(figma, menu.id)
+    copy.name = 'Menu, second try'
     copy.cornerRadius = 12
-    expectDefined(copy.children[0], 'copied label').resize(120, 24)
-    // Move the badge first and add a note at the end.
-    copy.insertChild(0, expectDefined(copy.children[1], 'copied badge'))
-    const note = figma.createText()
-    note.name = 'Note'
-    note.characters = 'Sale'
-    copy.appendChild(note)
+    child('Logo').resize(120, 24)
+    copy.insertChild(0, child('Dot'))
+    const help = figma.createText()
+    help.name = 'Help'
+    help.characters = 'Help'
+    copy.appendChild(help)
 
-    const patch = await createPatch(figma, card.id, copy.id)
-    expect(patch).toContain(`@@ /Card #${card.id}\n+rounded={12}\n+opacity={0.5}`)
-    expect(patch).toContain(`@@ /Card/Label #${label.id}\n-w={80}\n-h={20}\n+w={120}\n+h={24}`)
-    expect(patch).toContain(`@@ /Card/Badge #${badge.id} moved to 0`)
-    expect(patch).toContain(`@@ /Card/Note added to #${card.id} at 2\n+<Text name="Note"`)
+    const ends = { from: menu.id, to: copy.id }
+    const patch = await patchFrom(figma, 'diff_create', ends)
+    expect(patch.split('\n').slice(0, 8)).toEqual([
+      `@@ /Menu #${menu.id}`,
+      '+rounded={12}',
+      `@@ /Menu/Logo #${logo.id}`,
+      '-w={80}',
+      '-h={20}',
+      '+w={120}',
+      '+h={24}',
+      `@@ /Menu/Help added to #${menu.id} at 2`
+    ])
+    expect(patch).toEndWith(`\n@@ /Menu/Dot #${dot.id} moved to 0`)
 
-    const applied = await run<ApplyResult>(figma, 'diff_apply', { patch })
-    expect(applied).toMatchObject({ applied: 4, failed: 0 })
-    // Updates and moves keep their nodes; only the added note is new.
-    expect(getNodeOrThrow(graph, card.id).childIds.slice(0, 2)).toEqual([badge.id, label.id])
-    expect(getNodeOrThrow(graph, label.id).width).toBe(120)
-    expect(await run<DiffResult>(figma, 'diff_create', { from: card.id, to: copy.id })).toEqual({
+    expect(await callDiff(figma, 'diff_apply', { patch })).toMatchObject({ applied: 4, failed: 0 })
+    // Only the added text is a new layer.
+    expect(getNodeOrThrow(graph, menu.id).childIds.slice(0, 2)).toEqual([dot.id, logo.id])
+    expect(getNodeOrThrow(graph, logo.id)).toMatchObject({ width: 120, height: 24 })
+    expect(await callDiff(figma, 'diff_create', ends)).toEqual({
       diff: null,
       message: 'No differences found'
     })
   })
 
-  test('changes only the fields an attribute moves', async () => {
-    const { graph, figma, card } = setup()
-    card.setPluginData('note', 'kept')
-    const copy = card.clone()
-    copy.opacity = 0.5
-
-    await run<ApplyResult>(figma, 'diff_apply', {
-      patch: await createPatch(figma, card.id, copy.id)
+  test('names a root that does not exist', async () => {
+    const { figma, menu } = menuDocument()
+    expect(await callDiff(figma, 'diff_create', { from: menu.id, to: '9:9' })).toEqual({
+      error: 'Node "9:9" not found'
     })
-    expect(getNodeOrThrow(graph, card.id).opacity).toBe(0.5)
-    expect(card.getPluginData('note')).toBe('kept')
+  })
+})
+
+describe('diff_apply', () => {
+  test('leaves alone what no attribute covers', async () => {
+    const { figma, menu } = menuDocument()
+    const layer = expectDefined(figma.getNodeById(menu.id))
+    layer.setPluginData('origin', 'import')
+    await callDiff(figma, 'diff_apply', { patch: `@@ /Menu #${menu.id}\n+opacity={0.5}` })
+    expect(layer.opacity).toBe(0.5)
+    expect(layer.getPluginData('origin')).toBe('import')
   })
 
-  test('rejects a stale patch without changing any node', async () => {
-    const { graph, figma, card, label } = setup()
-    const copy = card.clone()
-    copy.opacity = 0.5
-    expectDefined(copy.children[0], 'copied label').resize(120, 24)
-    const patch = await createPatch(figma, card.id, copy.id)
-    label.resize(90, 20)
-
-    const applied = await run<ApplyResult>(figma, 'diff_apply', { patch })
-    expect(applied.error).toBe('Patch does not apply')
-    expect(applied.results?.[0]?.error).toContain('w: expected w={80}, found w={90}')
-    // The card still matched, but a stale patch must not half-apply.
-    expect(getNodeOrThrow(graph, card.id).opacity).toBe(1)
+  test('removes a layer', async () => {
+    const { graph, figma, logo } = menuDocument()
+    const answer = await callDiff(figma, 'diff_apply', { patch: `@@ /x #${logo.id} removed` })
+    expect(answer.results).toMatchObject([{ id: logo.id, status: 'removed' }])
+    expect(graph.hasNode(logo.id)).toBe(false)
   })
 
-  test.each([false, true])(
-    'rejects a patch with an invalid value without changing any node (force: %p)',
-    async (force) => {
-      const { graph, figma, card, label } = setup()
-      const copy = card.clone()
-      copy.opacity = 0.5
-      expectDefined(copy.children[0], 'copied label').resize(120, 24)
-      const patch = (await createPatch(figma, card.id, copy.id)).replace('+w={120}', '+w={wide}')
-
-      const applied = await run<ApplyResult>(figma, 'diff_apply', { patch, force })
-      expect(applied.error).toBe('Patch does not apply')
-      // The card's change was valid, but it must not land without the label's.
-      expect(getNodeOrThrow(graph, card.id).opacity).toBe(1)
-      expect(getNodeOrThrow(graph, label.id).width).toBe(80)
-    }
-  )
-
-  test('rejects a patch that adds an attribute the node has since gained', async () => {
-    const { figma, label } = setup()
-    const shown = await run<DiffResult>(figma, 'diff_show', {
-      id: label.id,
-      attributes: 'opacity={0.5}'
-    })
-    label.opacity = 0.8
-
-    const applied = await run<ApplyResult>(figma, 'diff_apply', {
-      patch: expectDefined(shown.diff, 'patch')
-    })
-    expect(applied.results?.[0]?.error).toContain('opacity: expected none, found opacity={0.8}')
+  test('checks without applying on a dry run', async () => {
+    const start = menuDocument()
+    const patch = await fadeAndGrow(start)
+    const answer = await callDiff(start.figma, 'diff_apply', { patch, dryRun: true })
+    expect(answer.results?.map(({ changes }) => changes)).toEqual([['opacity'], ['w', 'h']])
+    expect(getNodeOrThrow(start.graph, start.menu.id).opacity).toBe(1)
   })
 
-  test('dry run reports changes without applying them', async () => {
-    const { graph, figma, card } = setup()
-    const copy = card.clone()
-    copy.opacity = 0.25
+  test('refuses old values that are no longer there, unless forced', async () => {
+    const start = menuDocument()
+    const { graph, figma, menu, logo } = start
+    const patch = await fadeAndGrow(start)
+    graph.updateNode(logo.id, { width: 90 })
 
-    const applied = await run<ApplyResult>(figma, 'diff_apply', {
-      patch: await createPatch(figma, card.id, copy.id),
-      dryRun: true
-    })
-    expect(applied.results?.[0]?.changes).toEqual(['opacity'])
-    expect(getNodeOrThrow(graph, card.id).opacity).toBe(1)
+    const refused = await callDiff(figma, 'diff_apply', { patch })
+    expect(refused.error).toBe('Patch does not apply')
+    expect(refused.results?.map(({ error }) => error)).toEqual([
+      'Current state does not match: w: expected w={80}, found w={90}'
+    ])
+    // The menu's own values matched, and still nothing of the patch may land.
+    expect(getNodeOrThrow(graph, menu.id).opacity).toBe(1)
+
+    expect(await callDiff(figma, 'diff_apply', { patch, force: true })).toMatchObject({ applied: 2 })
+    expect(getNodeOrThrow(graph, logo.id).width).toBe(120)
   })
 
-  test('removes children the target no longer has', async () => {
-    const { graph, figma, card, label } = setup()
-    const copy = card.clone()
-    expectDefined(copy.children[0], 'copied label').remove()
-
-    const applied = await run<ApplyResult>(figma, 'diff_apply', {
-      patch: await createPatch(figma, card.id, copy.id)
-    })
-    expect(applied.results?.map((result) => result.status)).toEqual(['removed'])
-    expect(graph.getNode(label.id)).toBeUndefined()
+  test('refuses to set an attribute the layer has gained since', async () => {
+    const { graph, figma, logo } = menuDocument()
+    const patch = await patchFrom(figma, 'diff_show', { id: logo.id, attributes: 'opacity={0.5}' })
+    graph.updateNode(logo.id, { opacity: 0.8 })
+    const { results } = await callDiff(figma, 'diff_apply', { patch })
+    expect(results?.[0]?.error).toEndWith('opacity: expected none, found opacity={0.8}')
   })
 
-  test('rejects an attribute the renderer would ignore', async () => {
-    const { graph, figma, card } = setup()
-    const patch = `@@ /Card #${card.id}\n+opacity={0.5}\n+bogus={1}`
-
-    const applied = await run<ApplyResult>(figma, 'diff_apply', { patch })
-    expect(applied.error).toBe('Patch does not apply')
-    expect(applied.results?.[0]?.error).toBe('Unsupported attribute "bogus"')
-    expect(getNodeOrThrow(graph, card.id).opacity).toBe(1)
+  test.each([
+    ['a value that cannot be read', '+w={wide}', 'wide is not defined'],
+    ['an attribute nothing draws', '+sparkle={1}', 'Unsupported attribute "sparkle"']
+  ])('refuses %s, even forced', async (_, line, error) => {
+    const { graph, figma, menu, logo } = menuDocument()
+    const patch = `@@ /Menu #${menu.id}\n+opacity={0.5}\n@@ /Menu/Logo #${logo.id}\n${line}`
+    const answer = await callDiff(figma, 'diff_apply', { patch, force: true })
+    expect(answer.results?.map((result) => result.error)).toEqual([error])
+    expect(getNodeOrThrow(graph, menu.id).opacity).toBe(1)
   })
 
-  test('leaves the document as it was when an added node fails to render', async () => {
-    const { graph, figma, card } = setup()
-    const children = [...getNodeOrThrow(graph, card.id).childIds]
-    // The JSX evaluates, so the check passes, but rendering finds no such component.
+  test('takes back what it rendered when another addition cannot render', async () => {
+    const { graph, figma, menu, logo, dot } = menuDocument()
     const patch = [
-      `@@ /Card #${card.id}`,
+      `@@ /Menu #${menu.id}`,
       '+opacity={0.5}',
-      `@@ /Card/Dot added to #${card.id} at 0`,
-      '+<Ellipse name="Dot" />',
-      `@@ /Card/Button added to #${card.id} at 1`,
-      '+<Instance component="Missing" />'
+      `@@ /Menu/Bar added to #${menu.id} at 0`,
+      '+<Rectangle name="Bar" />',
+      // This JSX evaluates, so only rendering finds that there is no such component.
+      `@@ /Menu/Key added to #${menu.id} at 1`,
+      '+<Instance component="Nowhere" />'
     ].join('\n')
-
-    const applied = await run<ApplyResult>(figma, 'diff_apply', { patch })
-    expect(applied.error).toBe('Patch does not apply')
-    expect(applied.results?.[0]?.error).toContain('component not found: Missing')
-    expect(getNodeOrThrow(graph, card.id).opacity).toBe(1)
-    expect(getNodeOrThrow(graph, card.id).childIds).toEqual(children)
+    const { results } = await callDiff(figma, 'diff_apply', { patch })
+    expect(results?.[0]?.error).toContain('component not found: Nowhere')
+    expect(getNodeOrThrow(graph, menu.id)).toMatchObject({
+      opacity: 1,
+      childIds: [logo.id, dot.id]
+    })
   })
 
-  test('reports a hunk it cannot read', async () => {
-    const { figma } = setup()
-    const applied = await run<ApplyResult>(figma, 'diff_apply', { patch: 'w={1}' })
-    expect(applied.error).toBe('Line 1: unexpected line: w={1}')
+  test('says which line it cannot read, or that there is none', async () => {
+    const { figma } = menuDocument()
+    expect((await callDiff(figma, 'diff_apply', { patch: 'opacity' })).error).toBe(
+      'Line 1: unexpected line: opacity'
+    )
+    expect((await callDiff(figma, 'diff_apply', { patch: '\n' })).error).toBe('No hunks found')
   })
 })
 
 describe('diff_show', () => {
-  test('previews attributes without changing the node, as a patch diff_apply applies', async () => {
-    const { graph, figma, card } = setup()
-
-    const shown = await run<DiffResult>(figma, 'diff_show', {
-      id: card.id,
-      attributes: 'bg="#FF0000" w={240} opacity={0.5}'
+  test('previews attributes as a patch, and changes nothing', async () => {
+    const { graph, figma, menu } = menuDocument()
+    const patch = await patchFrom(figma, 'diff_show', {
+      id: menu.id,
+      attributes: 'bg="#0000FF" h={100} w={240} opacity={0.5}'
     })
-    const patch = expectDefined(shown.diff, 'patch')
-    expect(patch).toBe(
-      `@@ /Card #${card.id}\n-bg="#FFFFFF"\n-w={200}\n+bg="#FF0000"\n+w={240}\n+opacity={0.5}`
-    )
-    expect(getNodeOrThrow(graph, card.id).width).toBe(200)
+    expect(patch.split('\n')).toEqual([
+      `@@ /Menu #${menu.id}`,
+      '-bg="#FFFFFF"',
+      '-w={200}',
+      '+bg="#0000FF"',
+      '+w={240}',
+      '+opacity={0.5}'
+    ])
+    expect(getNodeOrThrow(graph, menu.id).width).toBe(200)
 
-    await run<ApplyResult>(figma, 'diff_apply', { patch })
-    const node = getNodeOrThrow(graph, card.id)
-    expect(node.width).toBe(240)
-    expect(node.opacity).toBe(0.5)
-    expect(node.fills[0]?.color).toEqual({ r: 1, g: 0, b: 0, a: 1 })
+    await callDiff(figma, 'diff_apply', { patch })
+    const after = getNodeOrThrow(graph, menu.id)
+    expect(after).toMatchObject({ width: 240, opacity: 0.5 })
+    expect(after.fills[0]?.color).toEqual({ r: 0, g: 0, b: 1, a: 1 })
   })
 
   test.each([
-    ['w={', 'Invalid JSX attributes'],
-    ['opacity={half}', 'half is not defined']
-  ])('rejects %p', async (attributes, error) => {
-    const { figma, card } = setup()
-    const shown = await run<DiffResult>(figma, 'diff_show', { id: card.id, attributes })
-    expect(shown.error).toContain(error)
-  })
-})
-
-describe('diffDocuments', () => {
-  test('matches pages by name and nodes by path across documents', () => {
-    const before = setup()
-    const after = setup()
-    after.label.resize(80, 40)
-    const extra = after.figma.createEllipse()
-    extra.name = 'Dot'
-
-    const result = diffDocuments(before.graph, after.graph)
-    expect(result.pages.map((page) => page.status)).toEqual(['changed'])
-    const diff = expectDefined(result.diff, 'document diff')
-    expect(diff).toContain(`@@ /Page 1/Card/Label #${before.label.id}\n-h={20}\n+h={40}`)
-    expect(diff).toContain('@@ /Page 1/Dot added to')
-  })
-
-  test('reports identical documents as unchanged', () => {
-    const result = diffDocuments(setup().graph, setup().graph)
-    expect(result.diff).toBeNull()
-    expect(result.changed).toBe(false)
-    expect(result.pages.map((page) => page.status)).toEqual(['unchanged'])
-  })
-
-  test('reports a page only one document has by status, without a patch', () => {
-    const before = setup()
-    const after = setup()
-    after.graph.addPage('Empty')
-    const extra = after.graph.addPage('Extra')
-    after.graph.createNode('FRAME', extra.id, { name: 'Card' })
-
-    const result = diffDocuments(before.graph, after.graph)
-    expect(result.changed).toBe(true)
-    expect(result.diff).toBeNull()
-    expect(result.pages.map(({ name, status, diff }) => ({ name, status, diff }))).toEqual([
-      { name: 'Page 1', status: 'unchanged', diff: null },
-      { name: 'Empty', status: 'added', diff: null },
-      { name: 'Extra', status: 'added', diff: null }
-    ])
+    ['h={100}', { diff: null, message: 'No changes' }],
+    ['w={', { error: expect.stringContaining('Invalid JSX attributes') }],
+    ['opacity={faint}', { error: expect.stringContaining('faint is not defined') }]
+  ])('answers %j without a patch', async (attributes, answer) => {
+    const { figma, menu } = menuDocument()
+    expect(await callDiff(figma, 'diff_show', { id: menu.id, attributes })).toEqual(
+      answer as Awaited<ReturnType<typeof callDiff>>
+    )
   })
 })

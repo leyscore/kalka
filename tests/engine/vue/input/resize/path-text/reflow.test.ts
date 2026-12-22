@@ -8,7 +8,7 @@ import { copyGeometryPaths, copyStrokes } from '@kalka/scene-graph/copy'
 import type { ResizeSnapshot } from '@kalka/scene-graph/resize'
 
 import { exportFigFile } from '#core/io/formats/fig/export'
-import { getTextPathData, layoutPathTextFromAdvances } from '#core/text/path'
+import { layoutPathTextFromAdvances } from '#core/text/path'
 import { applyResize, commitResizePreview } from '#vue/shared/input/resize'
 import type { DragResize } from '#vue/shared/input/types'
 
@@ -122,7 +122,7 @@ describe('group resize reflows path text instead of squashing it', () => {
       }
     })
 
-    const data = expectDefined(getTextPathData(text), 'synthetic path data')
+    const data = expectDefined(text.textPathData, 'synthetic path data')
     const seeds = expectDefined(
       layoutPathTextFromAdvances(data, box, 0.25, 0, [
         { commandsBlob: glyphBlob(), fontSize: 40, advance: 0.6 },
@@ -247,7 +247,7 @@ describe('direct (non-group) resize reflows path text instead of squashing it', 
       }
     })
 
-    const data = expectDefined(getTextPathData(text), 'synthetic path data')
+    const data = expectDefined(text.textPathData, 'synthetic path data')
     const seeds = expectDefined(
       layoutPathTextFromAdvances(data, box, 0.25, 0, [
         { commandsBlob: glyphBlob(), fontSize: 40, advance: 0.6 },
@@ -363,7 +363,7 @@ describe('resize + export integration: real commit path clears stale raw payload
       }
     })
 
-    const data = expectDefined(getTextPathData(text), 'synthetic path data')
+    const data = expectDefined(text.textPathData, 'synthetic path data')
     const seeds = expectDefined(
       layoutPathTextFromAdvances(data, box, 0.25, 0, [
         { commandsBlob: glyphBlob(), fontSize: 40, advance: 0.6 },

@@ -1,7 +1,9 @@
-import { isEqualWith } from 'es-toolkit/predicate'
+import { partition } from 'es-toolkit/array'
 
 import type { SceneGraph, Variable, VariableCollection } from '../'
+import { differingKeys } from './compare'
 import type { LayerChangeKind } from './layers'
+import { placeAfterNearest } from './order'
 
 /**
  * What changed between two states of a document's variables, as Figma's branch review lists
@@ -25,156 +27,117 @@ export interface VariableChange {
 }
 
 /** Fields not compared: the ID, and a collection's variable list, which its variables follow. */
-const UNCOMPARED: ReadonlySet<string> = new Set(['id', 'variableIds'])
+const IDENTITY_AND_MEMBERS = new Set(['id', 'variableIds'])
 
-/** Half the step a colour channel loses through CSS, as layers compare numbers. */
-const NUMBER_TOLERANCE = 1 / 510
-
-const sameValue = (a: unknown, b: unknown) =>
-  typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= NUMBER_TOLERANCE : undefined
-
-function changedFields<T extends object>(before: T, after: T): string[] {
-  const keys = new Set([...Object.keys(before), ...Object.keys(after)])
-  return [...keys].filter(
-    (key) =>
-      !UNCOMPARED.has(key) &&
-      !isEqualWith(Reflect.get(before, key), Reflect.get(after, key), sameValue)
-  )
+interface EntryChange<Entry> {
+  entry: Entry
+  kind: LayerChangeKind
+  fields: string[]
 }
 
-function collectionName(graph: SceneGraph, variable: Variable): string {
-  return graph.variableCollections.get(variable.collectionId)?.name ?? ''
-}
-
-function collectionChange(
-  collection: VariableCollection,
-  kind: LayerChangeKind,
-  fields: string[] = []
-): VariableChange {
-  return {
-    id: collection.id,
-    entity: 'collection',
-    kind,
-    name: collection.name,
-    collection: collection.name,
-    fields,
-    descendants: kind === 'changed' ? 0 : collection.variableIds.length
+/** The entries added or changed, in the later state's order, then the removed ones. */
+function diffEntries<Entry extends object>(
+  before: ReadonlyMap<string, Entry>,
+  after: ReadonlyMap<string, Entry>
+): EntryChange<Entry>[] {
+  const changes: EntryChange<Entry>[] = []
+  for (const [id, entry] of after) {
+    const earlier = before.get(id)
+    const fields = earlier ? differingKeys(earlier, entry, IDENTITY_AND_MEMBERS) : []
+    if (!earlier) changes.push({ entry, kind: 'added', fields })
+    else if (fields.length > 0) changes.push({ entry, kind: 'changed', fields })
   }
+  for (const [id, entry] of before)
+    if (!after.has(id)) changes.push({ entry, kind: 'removed', fields: [] })
+  return changes
 }
 
 /** The collections, then the variables, that differ between `before` and `after`. */
 export function diffVariables(before: SceneGraph, after: SceneGraph): VariableChange[] {
-  const changes: VariableChange[] = []
-  for (const collection of after.variableCollections.values()) {
-    const previous = before.variableCollections.get(collection.id)
-    if (!previous) changes.push(collectionChange(collection, 'added'))
-    else {
-      const fields = changedFields(previous, collection)
-      if (fields.length > 0) changes.push(collectionChange(collection, 'changed', fields))
+  const collections = diffEntries(before.variableCollections, after.variableCollections).map(
+    ({ entry: { id, name, variableIds }, kind, fields }): VariableChange => {
+      const descendants = kind === 'changed' ? 0 : variableIds.length
+      return { id, entity: 'collection', kind, name, collection: name, fields, descendants }
     }
-  }
-  for (const collection of before.variableCollections.values()) {
-    if (!after.variableCollections.has(collection.id))
-      changes.push(collectionChange(collection, 'removed'))
-  }
-  const variable = (
-    graph: SceneGraph,
-    entry: Variable,
-    kind: LayerChangeKind,
-    fields: string[] = []
-  ): VariableChange => ({
-    id: entry.id,
-    entity: 'variable',
-    kind,
-    name: entry.name,
-    collection: collectionName(graph, entry),
-    fields,
-    descendants: 0
-  })
-  for (const entry of after.variables.values()) {
-    const previous = before.variables.get(entry.id)
-    if (!previous) {
-      // One added with its collection is counted in that collection's change.
-      if (before.variableCollections.has(entry.collectionId))
-        changes.push(variable(after, entry, 'added'))
-      continue
+  )
+  const variables = diffEntries(before.variables, after.variables).flatMap(
+    ({ entry: { id, name, collectionId }, kind, fields }): VariableChange[] => {
+      // One added or removed with its collection is counted in that collection's change.
+      const elsewhere = kind === 'added' ? before : after
+      if (kind !== 'changed' && !elsewhere.variableCollections.has(collectionId)) return []
+      const holder = (kind === 'removed' ? before : after).variableCollections.get(collectionId)
+      const collection = holder?.name ?? ''
+      return [{ id, entity: 'variable', kind, name, collection, fields, descendants: 0 }]
     }
-    const fields = changedFields(previous, entry)
-    if (fields.length > 0) changes.push(variable(after, entry, 'changed', fields))
-  }
-  for (const entry of before.variables.values()) {
-    if (after.variables.has(entry.id)) continue
-    if (after.variableCollections.has(entry.collectionId))
-      changes.push(variable(before, entry, 'removed'))
-  }
-  return changes
+  )
+  return [...collections, ...variables]
 }
 
-function copyVariablesOf(target: SceneGraph, from: SceneGraph, collectionId: string): void {
-  for (const id of from.variableCollections.get(collectionId)?.variableIds ?? []) {
-    const entry = from.variables.get(id)
-    if (entry && !target.variables.has(id)) target.addVariable(structuredClone(entry))
+function addCollectionWithVariables(
+  target: SceneGraph,
+  from: SceneGraph,
+  collection: VariableCollection
+): void {
+  target.addCollection({ ...structuredClone(collection), variableIds: [] })
+  for (const id of collection.variableIds) {
+    const variable = from.variables.get(id)
+    if (variable && !target.variables.has(id)) target.addVariable(structuredClone(variable))
   }
 }
 
-function applyCollection(target: SceneGraph, from: SceneGraph, change: VariableChange): boolean {
-  if (change.kind === 'removed') {
-    target.removeCollection(change.id)
+function takeCollection(target: SceneGraph, from: SceneGraph, change: VariableChange): boolean {
+  const { id, kind, fields } = change
+  if (kind === 'removed') {
+    target.removeCollection(id)
     return true
   }
-  const collection = from.variableCollections.get(change.id)
-  if (!collection) return false
-  const existing = target.variableCollections.get(change.id)
-  if (change.kind === 'added') {
-    if (existing) return false
-    target.addCollection({ ...structuredClone(collection), variableIds: [] })
-    copyVariablesOf(target, from, change.id)
+  const wanted = from.variableCollections.get(id)
+  const current = target.variableCollections.get(id)
+  if (!wanted || Boolean(current) === (kind === 'added')) return false
+  if (!current) {
+    addCollectionWithVariables(target, from, wanted)
     return true
   }
-  if (!existing) return false
-  for (const field of change.fields) {
-    if (field in collection)
-      Reflect.set(existing, field, structuredClone(Reflect.get(collection, field)))
-    else Reflect.deleteProperty(existing, field)
+  for (const field of fields) {
+    const value: unknown = Reflect.get(wanted, field)
+    if (Object.hasOwn(wanted, field)) Reflect.set(current, field, structuredClone(value))
+    else Reflect.deleteProperty(current, field)
   }
-  if (!existing.modes.some((mode) => mode.modeId === target.getActiveModeId(existing.id)))
-    target.setActiveMode(existing.id, existing.defaultModeId)
+  // The mode shown may be one the change took away.
+  const shown = target.getActiveModeId(id)
+  if (current.modes.every(({ modeId }) => modeId !== shown))
+    target.setActiveMode(id, current.defaultModeId)
   return true
 }
 
-/** Puts a variable at the place it has among its collection's variables in `from`. */
-function placeVariable(target: SceneGraph, from: SceneGraph, entry: Variable): void {
-  const collection = target.variableCollections.get(entry.collectionId)
-  if (!collection) return
-  const order = from.variableCollections.get(entry.collectionId)?.variableIds ?? []
-  const others = collection.variableIds.filter((id) => id !== entry.id)
-  let index = 0
-  for (let at = order.indexOf(entry.id) - 1; at >= 0; at--) {
-    const placed = others.indexOf(order[at] ?? '')
-    if (placed !== -1) {
-      index = placed + 1
-      break
-    }
-  }
-  collection.variableIds = [...others.slice(0, index), entry.id, ...others.slice(index)]
+/** Lists a variable in its collection where `from` has it, and in no other collection. */
+function fileVariable(
+  target: SceneGraph,
+  from: SceneGraph,
+  { id, collectionId }: Variable,
+  previousCollectionId: string | undefined
+): void {
+  const without = (holder: VariableCollection) => holder.variableIds.filter((other) => other !== id)
+  const previous = target.variableCollections.get(previousCollectionId ?? collectionId)
+  if (previous) previous.variableIds = without(previous)
+  const holder = target.variableCollections.get(collectionId)
+  if (!holder) return
+  const others = without(holder)
+  const order = from.variableCollections.get(collectionId)?.variableIds ?? []
+  holder.variableIds = others.toSpliced(placeAfterNearest(order, id, others), 0, id)
 }
 
-function applyVariable(target: SceneGraph, from: SceneGraph, change: VariableChange): boolean {
+function takeVariable(target: SceneGraph, from: SceneGraph, change: VariableChange): boolean {
   if (change.kind === 'removed') {
     target.removeVariable(change.id)
     return true
   }
-  const entry = from.variables.get(change.id)
-  if (!entry || !target.variableCollections.has(entry.collectionId)) return false
-  const existing = target.variables.get(change.id)
-  if (change.kind === 'added' && existing) return false
-  if (change.kind === 'changed' && !existing) return false
-  if (existing && existing.collectionId !== entry.collectionId) {
-    const previous = target.variableCollections.get(existing.collectionId)
-    if (previous) previous.variableIds = previous.variableIds.filter((id) => id !== change.id)
-  }
-  target.variables.set(change.id, structuredClone(entry))
-  placeVariable(target, from, entry)
+  const wanted = from.variables.get(change.id)
+  const current = target.variables.get(change.id)
+  if (!wanted || !target.variableCollections.has(wanted.collectionId)) return false
+  if (Boolean(current) === (change.kind === 'added')) return false
+  target.variables.set(wanted.id, structuredClone(wanted))
+  fileVariable(target, from, wanted, current?.collectionId)
   return true
 }
 
@@ -188,11 +151,10 @@ export function applyVariableChanges(
   from: SceneGraph,
   changes: readonly VariableChange[]
 ): string[] {
-  const skipped: string[] = []
-  const collections = changes.filter((change) => change.entity === 'collection')
-  const variables = changes.filter((change) => change.entity === 'variable')
-  for (const change of collections)
-    if (!applyCollection(target, from, change)) skipped.push(change.id)
-  for (const change of variables) if (!applyVariable(target, from, change)) skipped.push(change.id)
-  return skipped
+  const [collections, variables] = partition(changes, ({ entity }) => entity === 'collection')
+  const unplaced = [
+    ...collections.filter((change) => !takeCollection(target, from, change)),
+    ...variables.filter((change) => !takeVariable(target, from, change))
+  ]
+  return unplaced.map(({ id }) => id)
 }
