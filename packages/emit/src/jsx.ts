@@ -77,22 +77,24 @@ function onOwnLines(nodes: SyntaxNode[], depth: number): SyntaxNode[] {
 }
 
 /**
- * An element whose own line is indented `depth` levels. `inline` keeps the children on that line,
- * as a lone text child wants; an element with no children closes itself.
+ * How an element's children are laid out: each on a line of its own, for an element indented
+ * that many levels, or `inline`, on the element's line, as a lone text child wants.
  */
+export type ChildLayout = number | 'inline'
+
+/** An element, which closes itself when it has no children. */
 export function element(
   tag: string,
   attributes: SyntaxNode[],
   nodes: SyntaxNode[],
-  depth: number,
-  inline = false
+  layout: ChildLayout
 ): SyntaxNode {
   const name = elementName(tag)
   const selfClosing = nodes.length === 0
   return {
     type: 'JSXElement',
     openingElement: { type: 'JSXOpeningElement', name, attributes, selfClosing },
-    children: inline ? nodes : onOwnLines(nodes, depth),
+    children: layout === 'inline' ? nodes : onOwnLines(nodes, layout),
     closingElement: selfClosing ? null : { type: 'JSXClosingElement', name }
   }
 }

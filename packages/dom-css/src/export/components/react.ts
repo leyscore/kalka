@@ -150,8 +150,7 @@ class ReactMarkup extends MarkupWriter<es.SyntaxNode> {
       this.#attributes(element),
       // The caller's content for a slot, or else the design's.
       slot ? [either(slot, '??', jsx.fragment(children, at + 1))] : children,
-      at,
-      wordsAlone && !slot
+      wordsAlone && !slot ? 'inline' : at
     )
     if (headed) {
       const style = attribute('style', HEADING_STYLE)
