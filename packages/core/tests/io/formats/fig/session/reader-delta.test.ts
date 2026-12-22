@@ -1,130 +1,130 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { createFigDocumentSession } from '@kalka/fig'
-import { SceneGraph } from '@kalka/scene-graph'
+import { draw, PagedFile } from '#core-tests/helpers/fig/file'
+import { add } from '#core-tests/helpers/sketch'
 
-import { serializeSceneGraph, deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
+import type { SceneGraph } from '@kalka/scene-graph'
+
+import { deserializeSceneGraph, serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import {
-  installFigMutationJournal,
+  applyFigPopulationDelta,
   buildFigPopulationDelta,
-  applyFigPopulationDelta
+  installFigMutationJournal,
+  type FigMutationJournal
 } from '#core/kiwi/fig/population/delta'
 
-test('resuming preserves consumed import handles after the highest imported node is deleted', async () => {
-  await initCodec()
-  const source = new SceneGraph()
-  source.createNode('RECTANGLE', source.getPages()[0].id, { name: 'Deleted' })
-  source.createNode('RECTANGLE', source.addPage('Pending').id, { name: 'Pending node' })
-  const bytes = await exportFigFile(source)
-  const session = createFigDocumentSession(Uint8Array.from(bytes).buffer)
-  session.loadPage(session.pages[0].id)
-  const loaded = session.graph.getChildren(session.graph.getPages()[0].id)[0]
-  session.graph.deleteNode(loaded.id)
-  const restored = deserializeSceneGraph(serializeSceneGraph(session.graph))
-  const resumed = createFigDocumentSession(
-    Uint8Array.from(bytes).buffer,
-    {},
-    {
-      graph: restored,
-      checkpoint: structuredClone(session.checkpoint())
-    }
-  )
-  session.loadPage(session.pages[1].id)
-  resumed.loadPage(resumed.pages[1].id)
-  const expected = session.graph.getChildren(session.graph.getPages()[1].id)[0].id
-  expect(restored.getChildren(restored.getPages()[1].id)[0].id).toBe(expected)
-  expect(expected).not.toBe(loaded.id)
-})
-test('new-reader page loads transfer through the worker delta contract', async () => {
-  await initCodec()
-  const source = new SceneGraph()
-  source.createNode('TEXT', source.getPages()[0].id, { text: 'Transferred', name: 'Label' })
-  const library = source.addPage('Library')
-  const component = source.createNode('COMPONENT', library.id, { name: 'Shared' })
-  source.createNode('TEXT', component.id, { text: 'Default' })
-  source.createInstance(component.id, source.getPages()[0].id)
-  source.createInstance(component.id, library.id)
-  const bytes = await exportFigFile(source)
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
-  const packing = deserializeSceneGraph(serializeSceneGraph(session.graph))
-  packing.enableNodePacking()
-  const receiver = deserializeSceneGraph(serializeSceneGraph(session.graph))
-  const pageId = session.graphPageId(session.pages[0].id)
-  if (!pageId) throw new Error('Missing graph page')
-  const journal = installFigMutationJournal(session.graph)
+/** The document as another thread gets it. */
+const sentCopy = (graph: SceneGraph) => deserializeSceneGraph(serializeSceneGraph(graph))
+
+/** Reads a page, and hands over the journal of what that changed. */
+function journalOf(paged: PagedFile, index: number, use: (journal: FigMutationJournal) => void) {
+  const journal = installFigMutationJournal(paged.graph)
   try {
-    session.loadPage(session.pages[0].id)
-    const delta = buildFigPopulationDelta(session.graph, journal, [pageId])
-    applyFigPopulationDelta(receiver, structuredClone(delta))
-    const packed = buildFigPopulationDelta(session.graph, journal, [pageId], [])
-    expect(packed.created).toEqual([])
-    applyFigPopulationDelta(packing, structuredClone(packed))
-    expect([...packing.getAllNodes()]).toEqual([...receiver.getAllNodes()])
-    expect(packing.instanceIndex).toEqual(receiver.instanceIndex)
-    expect(
-      receiver
-        .getChildren(pageId)
-        .filter((node) => node.type === 'TEXT')
-        .map((node) => node.text)
-    ).toEqual(['Transferred'])
-    const receivedComponent = [...receiver.getAllNodes()].find((node) => node.type === 'COMPONENT')
-    if (!receivedComponent) throw new Error('Missing component dependency')
-    const instance = receiver.getChildren(pageId).find((node) => node.type === 'INSTANCE')
-    expect(instance?.componentId).toBe(receivedComponent.id)
-    expect(receiver.instanceIndex.get(receivedComponent.id)?.has(instance?.id ?? '')).toBe(true)
-    expect(receiver.getChildren(pageId).map((node) => node.id)).toEqual(
-      session.graph.getChildren(pageId).map((node) => node.id)
-    )
+    paged.load(index)
+    use(journal)
   } finally {
     journal.stop()
   }
-  const existingComponent = [...receiver.getAllNodes()].find((node) => node.type === 'COMPONENT')
-  if (!existingComponent) throw new Error('Missing shared component')
-  receiver.updateNode(existingComponent.id, { name: 'Receiver edit' })
-  const localInstance = receiver.createInstance(existingComponent.id, pageId)
-  if (!localInstance) throw new Error('Missing locally created instance')
-  const recoveryGraph = deserializeSceneGraph(serializeSceneGraph(receiver))
-  const recoveredComponent = recoveryGraph.getNode(existingComponent.id)
-  const resumed = createFigDocumentSession(
-    bytes.buffer as ArrayBuffer,
+}
+
+const idsOn = (graph: SceneGraph, pageId: string) => graph.getChildren(pageId).map(({ id }) => id)
+const componentsOf = (graph: SceneGraph) =>
+  [...graph.getAllNodes()].filter(({ type }) => type === 'COMPONENT')
+
+test('a layer read after a resume does not take the id of one deleted before it', async () => {
+  const paged = new PagedFile(
+    await draw((graph) => {
+      add(graph, 'RECTANGLE', 'Near')
+      add(graph, 'RECTANGLE', 'Far', {}, graph.addPage('Annex'))
+    })
+  )
+  const [near] = paged.load(0)
+  paged.graph.deleteNode(near.id)
+  const resumed = new PagedFile(
+    paged.file,
     {},
-    {
-      graph: recoveryGraph,
-      checkpoint: structuredClone(session.checkpoint())
-    }
+    { graph: sentCopy(paged.graph), checkpoint: structuredClone(paged.session.checkpoint()) }
   )
-  resumed.loadPage(resumed.pages[1].id)
-  expect(recoveredComponent?.name).toBe('Receiver edit')
-  expect(recoveryGraph.getNode(existingComponent.id)).toBe(recoveredComponent)
-  expect([...recoveryGraph.getAllNodes()].filter((node) => node.type === 'COMPONENT')).toHaveLength(
-    1
+
+  const [[far], [resumedFar]] = [paged.load(1), resumed.load(1)]
+
+  expect(resumedFar.id).toBe(far.id)
+  expect(far.id).not.toBe(near.id)
+})
+
+/** A chip shown on the first page and beside it on the second, and copies of what a reader sent. */
+async function openChips() {
+  const paged = new PagedFile(
+    await draw((graph, screens) => {
+      add(graph, 'TEXT', 'Title', { text: 'Hello' })
+      const kit = graph.addPage('Kit')
+      const chip = add(graph, 'COMPONENT', 'Chip', {}, kit)
+      add(graph, 'TEXT', 'Label', { text: 'New' }, chip)
+      for (const page of [screens, kit]) graph.createInstance(chip.id, page.id)
+    })
   )
-  expect(recoveryGraph.instanceIndex.get(existingComponent.id)?.has(localInstance.id)).toBe(true)
-  const secondJournal = installFigMutationJournal(session.graph)
-  try {
-    session.loadPage(session.pages[1].id)
-    expect(
-      recoveryGraph.getChildren(recoveryGraph.getPages()[1].id).map((node) => node.id)
-    ).toEqual(session.graph.getChildren(session.graph.getPages()[1].id).map((node) => node.id))
-    applyFigPopulationDelta(
-      receiver,
-      structuredClone(
-        buildFigPopulationDelta(
-          session.graph,
-          secondJournal,
-          session.graph.getPages().map((page) => page.id)
-        )
-      )
-    )
-    expect(receiver.getNode(existingComponent.id)).toBe(existingComponent)
-    expect(existingComponent.name).toBe('Receiver edit')
-    expect([...receiver.getAllNodes()].filter((node) => node.type === 'COMPONENT')).toHaveLength(1)
-    expect(receiver.instanceIndex.get(existingComponent.id)?.size).toBe(3)
-    expect(receiver.instanceIndex.get(existingComponent.id)?.has(localInstance.id)).toBe(true)
-  } finally {
-    secondJournal.stop()
+  const received = sentCopy(paged.graph)
+  const packed = sentCopy(paged.graph)
+  packed.enableNodePacking()
+  const screensId = paged.pageId(0)
+  journalOf(paged, 0, (journal) => {
+    const delta = buildFigPopulationDelta(paged.graph, journal, [screensId])
+    applyFigPopulationDelta(received, structuredClone(delta))
+    const packedDelta = buildFigPopulationDelta(paged.graph, journal, [screensId], [])
+    expect(packedDelta.created).toEqual([])
+    applyFigPopulationDelta(packed, structuredClone(packedDelta))
+  })
+  return { paged, received, packed, screensId, kitId: paged.pageId(1) }
+}
+
+test('a page read elsewhere arrives whole, with the component it needs, packed or not', async () => {
+  const { paged, received, packed, screensId } = await openChips()
+
+  expect([...packed.getAllNodes()]).toEqual([...received.getAllNodes()])
+  expect(packed.instanceIndex).toEqual(received.instanceIndex)
+  expect(idsOn(received, screensId)).toEqual(idsOn(paged.graph, screensId))
+  const layers = received.getChildren(screensId)
+  expect(layers.flatMap(({ type, text }) => (type === 'TEXT' ? text : []))).toEqual(['Hello'])
+  const [chip] = componentsOf(received)
+  const instance = layers.find(({ type }) => type === 'INSTANCE')
+  expect(instance?.componentId).toBe(chip.id)
+  expect([...(received.instanceIndex.get(chip.id) ?? [])]).toEqual([instance?.id ?? ''])
+})
+
+test('a later page keeps what was edited since, whoever reads it', async () => {
+  const { paged, received, screensId, kitId } = await openChips()
+  const [chip] = componentsOf(received)
+  received.updateNode(chip.id, { name: 'Edited' })
+  const own = received.createInstance(chip.id, screensId)
+  if (!own) throw new Error('No instance')
+
+  /** The one component is still the edited one, and knows its instances. */
+  const expectKept = (graph: SceneGraph, component: typeof chip) => {
+    expect(componentsOf(graph)).toEqual([component])
+    expect(graph.getNode(chip.id)).toBe(component)
+    expect(component.name).toBe('Edited')
+    expect(graph.instanceIndex.get(chip.id)?.has(own.id)).toBe(true)
   }
-  expect(recoveryGraph.createNode('RECTANGLE', pageId).id).not.toMatch(/^0:/)
+
+  const recovered = sentCopy(received)
+  const [recoveredChip] = componentsOf(recovered)
+  new PagedFile(
+    paged.file,
+    {},
+    { graph: recovered, checkpoint: structuredClone(paged.session.checkpoint()) }
+  ).load(1)
+  expectKept(recovered, recoveredChip)
+  // Its own new layers take no id that a file could hold.
+  expect(add(recovered, 'RECTANGLE', 'New').id).not.toMatch(/^0:/)
+
+  journalOf(paged, 1, (journal) => {
+    const pageIds = paged.graph.getPages().map(({ id }) => id)
+    applyFigPopulationDelta(
+      received,
+      structuredClone(buildFigPopulationDelta(paged.graph, journal, pageIds))
+    )
+  })
+  expect(idsOn(recovered, kitId)).toEqual(idsOn(paged.graph, kitId))
+  expectKept(received, chip)
+  expect(received.instanceIndex.get(chip.id)?.size).toBe(3)
 })

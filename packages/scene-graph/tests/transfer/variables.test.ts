@@ -1,84 +1,77 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import {
-  prepareVariableTransfer,
-  type Variable,
-  type VariableCollection
-} from '@kalka/scene-graph'
+import { prepareVariableTransfer, SceneGraph } from '@kalka/scene-graph'
 
-const collections: VariableCollection[] = [
-  {
-    id: 'set',
-    name: 'Tokens',
-    modes: [{ modeId: 'mode', name: 'Default' }],
-    defaultModeId: 'mode',
-    variableIds: ['color', 'alias']
+import { addTokens, RED, TOKENS } from '../helpers/tokens'
+
+/** A color and a variable that stands for it, with new ids for all there is. */
+function tokens() {
+  const graph = new SceneGraph()
+  addTokens(graph, { red: [RED], danger: [{ aliasId: 'red' }] })
+  return {
+    variables: [...graph.variables.values()],
+    collections: [...graph.variableCollections.values()],
+    ids: {
+      variables: new Map([
+        ['red', 'new red'],
+        ['danger', 'new danger']
+      ]),
+      collections: new Map([[TOKENS, 'new tokens']]),
+      modes: new Map([['light', 'new light']])
+    }
   }
-]
-const variables: Variable[] = [
-  {
-    id: 'color',
-    collectionId: 'set',
-    name: 'color',
-    type: 'COLOR',
-    description: '',
-    hiddenFromPublishing: false,
-    valuesByMode: { mode: { r: 1, g: 0, b: 0, a: 1 } }
-  },
-  {
-    id: 'alias',
-    collectionId: 'set',
-    name: 'alias',
-    type: 'COLOR',
-    description: '',
-    hiddenFromPublishing: false,
-    valuesByMode: { mode: { aliasId: 'color' } }
-  }
-]
-const references = () => ({
-  variables: new Map([
-    ['color', 'new-color'],
-    ['alias', 'new-alias']
-  ]),
-  collections: new Map([['set', 'new-set']]),
-  modes: new Map([['mode', 'new-mode']])
+}
+
+type Tokens = ReturnType<typeof tokens>
+
+const prepare = ({ variables, collections, ids }: Tokens) =>
+  prepareVariableTransfer(variables, collections, ids)
+
+test('copied variables have new ids, and share nothing with the original', () => {
+  const given = tokens()
+  const before = structuredClone(given)
+  const { collections, variables } = prepare(given)
+  expect(collections).toMatchObject([
+    { id: 'new tokens', defaultModeId: 'new light', variableIds: ['new red', 'new danger'] }
+  ])
+  expect(variables).toMatchObject([
+    { id: 'new red', valuesByMode: { 'new light': RED } },
+    {
+      id: 'new danger',
+      collectionId: 'new tokens',
+      valuesByMode: { 'new light': { aliasId: 'new red' } }
+    }
+  ])
+
+  expect(variables[0].valuesByMode['new light']).not.toBe(given.variables[0].valuesByMode.light)
+  collections[0].modes[0].name = 'Changed'
+  expect(given).toEqual(before)
 })
 
-test('variable transfer remaps resource membership, modes, and aliases with isolated values', () => {
-  const before = structuredClone({ variables, collections })
-  const prepared = prepareVariableTransfer(variables, collections, references())
-  expect(prepared.collections[0]).toMatchObject({
-    id: 'new-set',
-    defaultModeId: 'new-mode',
-    variableIds: ['new-color', 'new-alias']
+describe('variables are not copied', () => {
+  const faults: [string, (given: Tokens) => unknown, string][] = [
+    [
+      'with a value for a mode that their collection lacks',
+      ({ variables: [red] }) => {
+        red.valuesByMode = { other: 12 }
+      },
+      'Unknown mode'
+    ],
+    ['twice', ({ variables }) => variables.push(variables[0]), 'Duplicate source'],
+    [
+      'without a new id',
+      ({ ids }) => ids.variables.delete('red'),
+      'Missing variable transfer mapping'
+    ],
+    [
+      'under the same new id',
+      ({ ids }) => ids.variables.set('danger', 'new red'),
+      'Colliding variable'
+    ]
+  ]
+  test.each(faults)('%s', (_, spoil, message) => {
+    const given = tokens()
+    spoil(given)
+    expect(() => prepare(given)).toThrow(message)
   })
-  expect(prepared.variables[1]).toMatchObject({
-    id: 'new-alias',
-    collectionId: 'new-set',
-    valuesByMode: { 'new-mode': { aliasId: 'new-color' } }
-  })
-  expect(prepared.variables[0].valuesByMode['new-mode']).not.toBe(variables[0].valuesByMode.mode)
-  prepared.collections[0].modes[0].name = 'Changed'
-  expect({ variables, collections }).toEqual(before)
-})
-
-test('variable transfer rejects missing references and target collisions before mutation', () => {
-  const invalidMode = structuredClone(variables)
-  invalidMode[0].valuesByMode = { other: 12 }
-  expect(() => prepareVariableTransfer(invalidMode, collections, references())).toThrow(
-    'Unknown mode'
-  )
-  expect(() =>
-    prepareVariableTransfer([...variables, variables[0]], collections, references())
-  ).toThrow('Duplicate source')
-  const missing = references()
-  missing.variables.delete('color')
-  expect(() => prepareVariableTransfer(variables, collections, missing)).toThrow(
-    'Missing variable transfer mapping'
-  )
-  const collision = references()
-  collision.variables.set('alias', 'new-color')
-  expect(() => prepareVariableTransfer(variables, collections, collision)).toThrow(
-    'Colliding variable'
-  )
 })

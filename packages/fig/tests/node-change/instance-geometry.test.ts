@@ -1,110 +1,65 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { instanceOf, layer, matrix, openLayers, recordsOf } from '#fig-tests/helpers/records'
 import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
-import { sceneNodeToKiwi } from '#fig/node-change/index'
 import { snapshotInstanceGeometry } from '#fig/node-change/instance/geometry'
 
-import { materializeDocument } from '@kalka/fig'
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { stringToGuid, UNSET_GUID } from '@kalka/kiwi/fig/guid'
-import { SceneGraph } from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-import { expectDefined } from '../helpers/assert'
+// An instance is written with the size of each layer in it, by the path of the layer.
+describe('the sizes of the layers in an instance', () => {
+  function drawBadge() {
+    const graph = new SceneGraph()
+    const [{ id: pageId }] = graph.getPages()
+    const component = graph.createNode('COMPONENT', pageId)
+    const box = graph.createNode('RECTANGLE', component.id, { width: 10, height: 20 })
+    const instance = graph.createInstance(component.id, pageId)
+    if (!instance) throw new Error('The component has no instance')
+    const measure = (saved: DerivedSymbolOverride[]) =>
+      snapshotInstanceGeometry(graph, instance, stringToGuid, saved, sizeOf)
+    return { graph, box, instance, measure }
+  }
+  const sizeOf = ({ width, height }: SceneNode) => ({ size: { x: width, y: height } })
 
-function fixture() {
-  const graph = new SceneGraph()
-  const component = graph.createNode('COMPONENT', graph.getPages()[0].id)
-  const source = graph.createNode('RECTANGLE', component.id, { width: 10, height: 20 })
-  const owner = expectDefined(graph.createInstance(component.id, graph.getPages()[0].id))
-  return { graph, source, owner }
-}
+  test('go with what was saved for them, and are no changes made to them', () => {
+    const { box, instance, measure } = drawBadge()
+    const guidPath = { guids: [stringToGuid(box.id)] }
+    const pathless = { fontSize: 24 }
+    const saved = [{ guidPath, fontSize: 12 }, { guidPath, size: { x: 1, y: 1 } }, pathless]
+    const before = structuredClone(saved)
+    expect(measure(saved)).toEqual([pathless, { guidPath, fontSize: 12, ...sizeOf(box) }])
+    expect(saved).toEqual(before)
+    expect(instance.instanceOverrides.self).toEqual(new Map())
+  })
 
-test('geometry snapshots merge retained fields without authoring claims or mutating retained data', () => {
-  const { graph, source, owner } = fixture()
-  const guidPath = { guids: [stringToGuid(source.id)] }
-  const retained: DerivedSymbolOverride[] = [
-    { guidPath, fontSize: 12 },
-    { guidPath, size: { x: 1, y: 1 } },
-    { fontSize: 24 }
-  ]
-  const before = structuredClone(retained)
-  const result = snapshotInstanceGeometry(graph, owner, stringToGuid, retained, (node) => ({
-    size: { x: node.width, y: node.height }
-  }))
-  expect(result).toEqual([{ fontSize: 24 }, { guidPath, fontSize: 12, size: { x: 10, y: 20 } }])
-  expect(retained).toEqual(before)
-  expect(owner.instanceOverrides.self.size).toBe(0)
-})
+  test('are refused when two layers have one path', () => {
+    const { graph, box, instance, measure } = drawBadge()
+    graph.createNode('RECTANGLE', instance.id, { componentId: box.id })
+    expect(() => measure([])).toThrow('Ambiguous instance geometry address')
+  })
 
-test('geometry snapshots reject ambiguous occurrence addresses', () => {
-  const { graph, source, owner } = fixture()
-  graph.createNode('RECTANGLE', owner.id, { componentId: source.id })
-  expect(() =>
-    snapshotInstanceGeometry(graph, owner, stringToGuid, [], (node) => ({
-      size: { x: node.width, y: node.height }
-    }))
-  ).toThrow('Ambiguous instance geometry address')
-})
+  // Figma gives the same empty key to all the layers that have none.
+  test('are told apart in a file whose layers have an empty key', () => {
+    const halves = ['Title', 'Body'].map((name, index) =>
+      layer('ROUNDED_RECTANGLE', {
+        name,
+        overrideKey: { ...UNSET_GUID },
+        size: { x: 100, y: 20 },
+        transform: matrix(0, index * 20)
+      })
+    )
+    const card = layer('SYMBOL', {}, halves)
+    const placed = instanceOf(card)
+    const { graph, at } = openLayers([card, placed])
+    const keys = graph.getChildren(at(placed).id).map(({ overrideKey }) => overrideKey)
+    expect(keys).toEqual([null, null])
 
-// Figma saves layers that have no override key with the unset GUID, so many siblings share it.
-test('layers saved with the unset override key keep distinct geometry addresses', () => {
-  const at = (localID: number) => ({ sessionID: 1, localID })
-  const transform = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-  const { graph } = materializeDocument([
-    { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Document', phase: 'CREATED' },
-    {
-      guid: { sessionID: 0, localID: 1 },
-      parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-      type: 'CANVAS',
-      name: 'Page',
-      phase: 'CREATED'
-    },
-    {
-      guid: at(1),
-      parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },
-      type: 'SYMBOL',
-      name: 'Card',
-      phase: 'CREATED',
-      size: { x: 100, y: 40 },
-      transform
-    },
-    ...['Title', 'Body'].map((name, index) => ({
-      guid: at(2 + index),
-      overrideKey: { ...UNSET_GUID },
-      parentIndex: { guid: at(1), position: index === 0 ? '!' : '"' },
-      type: 'ROUNDED_RECTANGLE',
-      name,
-      phase: 'CREATED',
-      size: { x: 100, y: 20 },
-      transform: { ...transform, m12: index * 20 }
-    })),
-    {
-      guid: at(4),
-      parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '"' },
-      type: 'INSTANCE',
-      name: 'Card use',
-      phase: 'CREATED',
-      size: { x: 100, y: 40 },
-      transform,
-      symbolData: { symbolID: at(1) }
-    }
-  ] as NodeChange[])
-  const page = graph.getPages()[0]
-  const instance = expectDefined(
-    graph.getChildren(page.id).find((node) => node.type === 'INSTANCE')
-  )
-  expect(graph.getChildren(instance.id).map((node) => node.overrideKey)).toEqual([null, null])
-
-  const [change] = sceneNodeToKiwi(
-    instance,
-    { sessionID: 0, localID: 1 },
-    1,
-    { value: 10 },
-    graph,
-    []
-  )
-  const derived = (change.derivedSymbolData ?? []) as DerivedSymbolOverride[]
-  const paths = derived.map((entry) => JSON.stringify(entry.guidPath?.guids))
-  expect(paths).toHaveLength(2)
-  expect(new Set(paths).size).toBe(2)
+    const [{ derivedSymbolData }] = recordsOf(graph, at(placed).id)
+    const paths = (derivedSymbolData as DerivedSymbolOverride[]).map(({ guidPath }) =>
+      JSON.stringify(guidPath)
+    )
+    expect(paths).toHaveLength(2)
+    expect(paths[0]).not.toBe(paths[1])
+  })
 })

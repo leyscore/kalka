@@ -1,60 +1,53 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { sceneNodeToJSX } from '#design-jsx/export/index'
+import { sceneNodeToJSX } from '#design-jsx/index'
 
 import { iconGlyph, SceneGraph, withIcon, withIconTint } from '@kalka/scene-graph'
-import type { Color } from '@kalka/scene-graph/primitives'
 
-/** An icon frame as placing one leaves it: its name on the frame, its tinted path inside. */
-function iconFrame(color: Color, name?: string) {
+import { BLACK, draw, paint } from '../helpers/jsx'
+
+/** Places the icon `lucide:bell` as the app does: a frame that has its name, and its path. */
+function place({ color = BLACK, name = 'bell' } = {}) {
   const graph = new SceneGraph()
-  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
-    name: name ?? 'home',
-    width: 20,
-    height: 20
-  })
-  graph.updateNode(frame.id, { pluginData: withIcon(frame, { name: 'lucide:home' }) })
-  const path = graph.createNode('VECTOR', frame.id, {
-    name: 'path',
-    width: 20,
-    height: 20,
-    fills: [{ type: 'SOLID', color, opacity: 1, visible: true }]
-  })
+  const size = { width: 20, height: 20 }
+  const outline = { name: 'outline', ...size, fills: [paint(color)] }
+  const { id } = draw(graph, ['FRAME', { name, ...size }, ['VECTOR', outline]])
+  const [path] = graph.getChildren(id)
   graph.updateNode(path.id, { pluginData: withIconTint(path, ['fill']) })
-  return { graph, frame }
+  /** Writes the name of the icon on its frame, with the mark of its drawing if there is one. */
+  const label = (glyph?: string) => {
+    const frame = graph.getNode(id)
+    if (!frame) throw new Error('The icon is gone')
+    const icon = glyph ? { name: 'lucide:bell', glyph } : { name: 'lucide:bell' }
+    graph.updateNode(id, { pluginData: withIcon(frame, icon) })
+    return frame
+  }
+  label()
+  return { graph, id, label, jsx: () => sceneNodeToJSX(id, graph) }
 }
 
-describe('icons in design JSX export', () => {
-  test('write the icon by name, with its size and color, not its paths', () => {
-    const { graph, frame } = iconFrame({ r: 79 / 255, g: 70 / 255, b: 229 / 255, a: 1 })
-    expect(sceneNodeToJSX(frame.id, graph)).toBe(
-      '<Icon name="lucide:home" size={20} color="#4F46E5" />'
-    )
-  })
+test('an icon is written as its name, its size and its color', () => {
+  expect(place({ color: { r: 1, g: 0.8, b: 0, a: 1 } }).jsx()).toBe(
+    '<Icon name="lucide:bell" size={20} color="#FFCC00" />'
+  )
+})
 
-  test('leave out black, the default color, and keep a layer name someone gave it', () => {
-    const { graph, frame } = iconFrame({ r: 0, g: 0, b: 0, a: 1 }, 'Home')
-    expect(sceneNodeToJSX(frame.id, graph)).toBe(
-      '<Icon name="lucide:home" size={20} label="Home" />'
-    )
-  })
+test.each([
+  ['bell', ''],
+  ['Icon / lucide:bell', ''],
+  ['Alerts', ' label="Alerts"']
+])('an icon called %p has its layer name only if someone chose it', (name, label) => {
+  // Black goes without saying.
+  expect(place({ name }).jsx()).toBe(`<Icon name="lucide:bell" size={20}${label} />`)
+})
 
-  test('write an icon whose paths were edited as the paths it draws', () => {
-    const { graph, frame } = iconFrame({ r: 0, g: 0, b: 0, a: 1 })
-    const node = graph.getNode(frame.id) ?? frame
-    graph.updateNode(frame.id, {
-      pluginData: withIcon(node, { name: 'lucide:home', glyph: iconGlyph(graph, node) })
-    })
-    graph.createNode('RECTANGLE', frame.id, { name: 'Badge', width: 4, height: 4 })
-    const jsx = sceneNodeToJSX(frame.id, graph)
-    expect(jsx).not.toContain('<Icon')
-    // Both the icon's path and the added badge are written out.
-    expect(jsx).toContain('name="path"')
-    expect(jsx).toContain('name="Badge"')
-  })
+test('an icon that was drawn on is written as what is drawn', () => {
+  const icon = place()
+  icon.label(iconGlyph(icon.graph, icon.label()))
+  expect(icon.jsx()).toStartWith('<Icon ')
 
-  test('leave out the name an icon was placed with, in the old style too', () => {
-    const { graph, frame } = iconFrame({ r: 0, g: 0, b: 0, a: 1 }, 'Icon / lucide:home')
-    expect(sceneNodeToJSX(frame.id, graph)).toBe('<Icon name="lucide:home" size={20} />')
-  })
+  draw(icon.graph, ['RECTANGLE', { name: 'Dot', width: 4, height: 4 }], icon.id)
+  const jsx = icon.jsx()
+  expect(jsx).toStartWith('<Frame ')
+  for (const name of ['outline', 'Dot']) expect(jsx).toContain(`name="${name}"`)
 })

@@ -1,15 +1,12 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { tokenNumberFromUnit, tokenNumberInUnit } from '@kalka/scene-graph'
 
-describe('token units', () => {
-  test('store rem as canvas pixels and read it back', () => {
-    expect(tokenNumberFromUnit(1.5, 'rem')).toBe(24)
-    expect(tokenNumberInUnit(24, 'rem')).toBe(1.5)
-  })
-
-  test('store every other unit as written', () => {
-    expect(tokenNumberFromUnit(150, 'ms')).toBe(150)
-    expect(tokenNumberInUnit(12, 'px')).toBe(12)
-  })
+test.each([
+  [1.5, 'rem', 24],
+  [150, 'ms', 150],
+  [12, 'px', 12]
+] as const)('a token of %d%s is stored as %d', (written, unit, stored) => {
+  expect(tokenNumberFromUnit(written, unit)).toBe(stored)
+  expect(tokenNumberInUnit(stored, unit)).toBe(written)
 })

@@ -13,12 +13,11 @@ function rectangle(minX: number, minY: number, maxX: number, maxY: number): Vect
 }
 
 const SQUARE = rectangle(0, 0, 100, 100)
-const DIAMOND = [
-  { x: 50, y: 0 },
-  { x: 100, y: 50 },
-  { x: 50, y: 100 },
-  { x: 0, y: 50 }
-]
+/** The middles of the square's sides. */
+const DIAMOND = SQUARE.map(({ x, y }, index) => {
+  const next = SQUARE[(index + 1) % SQUARE.length]
+  return { x: (x + next.x) / 2, y: (y + next.y) / 2 }
+})
 
 describe('clipping a polygon', () => {
   test('fewer than three corners clip nothing', () => {

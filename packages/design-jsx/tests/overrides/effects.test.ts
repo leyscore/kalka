@@ -1,38 +1,29 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { jsxNodeFields, parseJSXAttributes } from '#design-jsx/index'
+import { attributesOf } from '../helpers/jsx'
 
-import { SceneGraph } from '@kalka/scene-graph'
+const shadowsOf = (shadow: string) => attributesOf('FRAME', `shadow="${shadow}"`).fields.effects
+const BLUE = { r: 0, g: 0, b: 1, a: 1 }
 
-function effects(attributes: string) {
-  const graph = new SceneGraph()
-  return jsxNodeFields(graph, 'FRAME', parseJSXAttributes(attributes), graph.getPages()[0].id)
-    .fields.effects
-}
-
-const RED = { r: 1, g: 0, b: 0, a: 1 }
-
-describe('the shadow prop', () => {
-  test.each([
-    ['the color last', 'shadow="0 4 8 #ff0000"'],
-    ['the color first', 'shadow="rgb(255 0 0) 0 4px 8px"']
-  ])('reads a shadow with %s', (_case, attributes) => {
-    expect(effects(attributes)).toEqual([
+test.each(['1 6 12 #0000ff', '1px 6px 12px #0000ff', 'rgb(0 0 255) 1px 6px 12px'])(
+  'a shadow is written as in CSS: %s',
+  (shadow) => {
+    expect(shadowsOf(shadow)).toEqual([
       {
         type: 'DROP_SHADOW',
-        color: RED,
-        offset: { x: 0, y: 4 },
-        radius: 8,
-        spread: 0,
-        visible: true
+        visible: true,
+        color: BLUE,
+        offset: { x: 1, y: 6 },
+        radius: 12,
+        spread: 0
       }
     ])
-  })
+  }
+)
 
-  test('reads spread and every layer of a shadow list', () => {
-    expect(effects('shadow="0 4 8 2 #ff0000, inset 0 1 0 #000"')).toMatchObject([
-      { type: 'DROP_SHADOW', spread: 2, color: RED },
-      { type: 'INNER_SHADOW', offset: { x: 0, y: 1 } }
-    ])
-  })
+test('a layer can have several shadows, some of them inside or spread', () => {
+  expect(shadowsOf('0 6 12 3 #0000ff, inset 0 2 0 #000')).toMatchObject([
+    { type: 'DROP_SHADOW', color: BLUE, radius: 12, spread: 3 },
+    { type: 'INNER_SHADOW', offset: { x: 0, y: 2 }, radius: 0 }
+  ])
 })

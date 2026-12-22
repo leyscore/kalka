@@ -6,100 +6,80 @@ import {
   guessInteractionStates,
   missingBindings,
   readBehaviour,
-  SceneGraph,
+  type SceneNode,
   withBehaviour
 } from '@kalka/scene-graph'
 
-/** A Switch set with a State variant property and a Thumb slot. */
-function switchSet() {
-  const graph = new SceneGraph()
-  const pageId = graph.getPages()[0].id
-  const set = graph.createNode('COMPONENT_SET', pageId, {
-    name: 'Switch',
-    componentPropertyDefinitions: [
-      {
-        id: 'state',
-        name: 'State',
-        type: 'VARIANT',
-        defaultValue: 'Off',
-        variantOptions: ['On', 'Off']
-      }
-    ]
-  })
-  const on = graph.createNode('COMPONENT', set.id, {
-    name: 'State=On',
-    componentPropertyValues: { State: 'On' },
-    componentPropertyDefinitions: [{ id: 'thumb', name: 'Thumb', type: 'SLOT', defaultValue: '' }]
-  })
-  return { graph, set, on }
+import { switchSet } from './switch'
+
+type Behaviour = ReturnType<typeof emptyBehaviour>
+
+const SLIDER = emptyBehaviour('slider')
+
+/** What is read from a set once this was saved with it. */
+function readAfter(pluginData: (set: SceneNode) => SceneNode['pluginData']) {
+  const { graph, set } = switchSet()
+  graph.updateNode(set.id, { pluginData: pluginData(set) })
+  return readBehaviour(set)
 }
 
-describe('behaviour model', () => {
-  test('a variant keeps its behaviour on its set', () => {
-    const { graph, set, on } = switchSet()
-    expect(behaviourOwner(graph, on)?.id).toBe(set.id)
-    expect(behaviourOwner(graph, set)?.id).toBe(set.id)
+test('a component set has the behaviour of its variants', () => {
+  const { graph, set, layer } = switchSet()
+  const owners = [set, layer('State=On')].map((node) => behaviourOwner(graph, node))
+  expect(owners).toEqual([set, set])
+})
+
+describe('a saved behaviour', () => {
+  test('is read as it was saved, until it is removed', () => {
+    const { graph, set } = switchSet()
+    const save = (behaviour: Behaviour | null) => {
+      graph.updateNode(set.id, { pluginData: withBehaviour(set, behaviour) })
+      return readBehaviour(set)
+    }
+    expect(save(SLIDER)).toEqual(SLIDER)
+    expect(save(null)).toBeNull()
   })
 
-  test('round-trips through plugin data and reports what is still unbound', () => {
-    const { graph, set } = switchSet()
-    const behaviour = emptyBehaviour('switch')
-    graph.updateNode(set.id, { pluginData: withBehaviour(set, behaviour) })
-    expect(readBehaviour(set)).toEqual(behaviour)
-    expect(missingBindings(graph, set, behaviour)).toEqual(['value'])
+  test.each([
+    ['numbers in reverse order', { min: 100, max: 0, step: 1, default: 50 }],
+    ['no step between its numbers', { min: 0, max: 100, step: 0, default: 50 }]
+  ])('is not read with %s', (_, value) => {
+    expect(readAfter((set) => withBehaviour(set, { ...SLIDER, numbers: { value } }))).toBeNull()
+  })
 
+  test('is not read if it is of an unknown kind', () => {
+    const value = JSON.stringify({ kind: 'dial' })
+    expect(readAfter(() => [{ pluginId: 'kalka', key: 'behaviour', value }])).toBeNull()
+  })
+})
+
+describe('what a behaviour still has to be told', () => {
+  const missing = (behaviour: Behaviour) => {
+    const { graph, set } = switchSet()
+    return missingBindings(graph, set, behaviour)
+  }
+
+  test('is for a switch the property that turns it on, and never its thumb', () => {
+    const unbound = emptyBehaviour('switch')
+    expect(missing(unbound)).toEqual(['value'])
     const bound = {
-      ...behaviour,
+      ...unbound,
       booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } }
     }
-    expect(missingBindings(graph, set, bound)).toEqual([])
-    expect(missingBindings(graph, set, { ...bound, parts: { thumb: 'state' } })).toEqual([])
-
-    graph.updateNode(set.id, { pluginData: withBehaviour(set, null) })
-    expect(readBehaviour(set)).toBeNull()
+    expect(missing(bound)).toEqual([])
+    expect(missing({ ...bound, parts: { thumb: 'state' } })).toEqual([])
   })
 
-  test('a slider keeps its own number range and requires track and thumb slots', () => {
-    const { graph, set } = switchSet()
-    const slider = emptyBehaviour('slider')
-    expect(slider.numbers.value).toEqual({ min: 0, max: 100, step: 1, default: 50 })
-    expect(missingBindings(graph, set, slider)).toEqual(['track', 'thumb'])
-    expect(
-      missingBindings(graph, set, { ...slider, parts: { track: 'state', thumb: 'thumb' } })
-    ).toEqual(['track'])
+  test('is for a slider the slots of its track and thumb, but not its numbers', () => {
+    expect(SLIDER.numbers.value).toEqual({ min: 0, max: 100, step: 1, default: 50 })
+    expect(missing(SLIDER)).toEqual(['track', 'thumb'])
+    // The state is no slot.
+    expect(missing({ ...SLIDER, parts: { track: 'state', thumb: 'thumb' } })).toEqual(['track'])
   })
+})
 
-  test('a number range that cannot be stepped through reads as no behaviour', () => {
-    const { graph, set } = switchSet()
-    const slider = emptyBehaviour('slider')
-    for (const range of [
-      { min: 100, max: 0, step: 1, default: 50 },
-      { min: 0, max: 100, step: 0, default: 50 }
-    ]) {
-      graph.updateNode(set.id, {
-        pluginData: withBehaviour(set, { ...slider, numbers: { value: range } })
-      })
-      expect(readBehaviour(set)).toBeNull()
-    }
-  })
-
-  test('unreadable plugin data reads as no behaviour', () => {
-    const { graph, set } = switchSet()
-    graph.updateNode(set.id, {
-      pluginData: [{ pluginId: 'kalka', key: 'behaviour', value: '{"kind":"dial"}' }]
-    })
-    expect(readBehaviour(set)).toBeNull()
-  })
-
-  test('interaction states are guessed from variant value names', () => {
-    expect(
-      guessInteractionStates('interaction', ['Idle', 'Hovered', 'Active', 'Focus visible', 'Big'])
-    ).toEqual({
-      propertyId: 'interaction',
-      rest: 'Idle',
-      hover: 'Hovered',
-      pressed: 'Active',
-      focus: 'Focus visible'
-    })
-  })
+test('the looks for hover, press and focus are guessed by the names of the variants', () => {
+  const looks = { rest: 'Idle', hover: 'Hovered', pressed: 'Active', focus: 'Focus visible' }
+  const guessed = guessInteractionStates('look', [...Object.values(looks), 'Big'])
+  expect(guessed).toEqual({ propertyId: 'look', ...looks })
 })

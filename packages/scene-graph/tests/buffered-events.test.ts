@@ -1,48 +1,51 @@
 import { expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import { box, stage } from './helpers/stage'
 
-test('nested event buffers publish in order only after the outer action commits', () => {
-  const graph = new SceneGraph()
-  const events: string[] = []
-  graph.onNodeEvents({ created: (node) => events.push(node.name) })
-  const page = graph.getPages()[0]
-  graph.withBufferedEvents(() => {
-    graph.createNode('RECTANGLE', page.id, { name: 'First' })
-    graph.withBufferedEvents(() => graph.createNode('RECTANGLE', page.id, { name: 'Second' }))
-    expect(events).toEqual([])
-  })
-  expect(events).toEqual(['First', 'Second'])
-  expect(() =>
-    graph.withBufferedEvents(() => {
-      graph.withBufferedEvents(() =>
-        graph.createNode('RECTANGLE', page.id, { name: 'Discarded event' })
-      )
-      throw new Error('Fail')
-    })
-  ).toThrow('Fail')
-  expect(events).toEqual(['First', 'Second'])
-})
-
-test('observer failure does not prevent later queued events or poison the emitter', () => {
-  const graph = new SceneGraph()
+/** A page, and the names of the layers that were announced as made on it. */
+function announced(onEach: (name: string) => void = () => undefined) {
+  const s = stage()
   const names: string[] = []
-  const off = graph.onNodeEvents({
-    created: (node) => {
-      names.push(node.name)
-      if (node.name === 'First') throw new Error('Observer failed')
+  const stop = s.graph.onNodeEvents({
+    created: ({ name }) => {
+      names.push(name)
+      onEach(name)
     }
   })
-  const page = graph.getPages()[0]
-  expect(() =>
-    graph.withBufferedEvents(() => {
-      graph.createNode('RECTANGLE', page.id, { name: 'First' })
-      graph.createNode('RECTANGLE', page.id, { name: 'Second' })
-    })
-  ).toThrow('Committed graph event delivery failed')
+  const make = (name: string) => s.draw(s.page, box(name))
+  const { page, inside } = s
+  return { page, inside, names, stop, make, together: s.graph.withBufferedEvents.bind(s.graph) }
+}
+
+test('what is done together is announced at the end, in order, or not at all if it fails', () => {
+  const { names, make, together } = announced()
+  together(() => {
+    make('First')
+    together(() => make('Second'))
+    expect(names).toEqual([])
+  })
   expect(names).toEqual(['First', 'Second'])
-  expect(graph.getChildren(page.id)).toHaveLength(2)
-  off()
-  graph.withBufferedEvents(() => graph.createNode('RECTANGLE', page.id))
-  expect(graph.getChildren(page.id)).toHaveLength(3)
+
+  const failing = () => {
+    together(() => make('Unseen'))
+    throw new Error('Interrupted')
+  }
+  expect(() => together(failing)).toThrow('Interrupted')
+  expect(names).toEqual(['First', 'Second'])
+})
+
+test('a listener that fails undoes nothing, and the rest is announced all the same', () => {
+  const { names, stop, make, together, inside, page } = announced((name) => {
+    if (name === 'First') throw new Error('Listener')
+  })
+  const both = () => {
+    make('First')
+    make('Second')
+  }
+  expect(() => together(both)).toThrow('Committed graph event delivery failed')
+  expect(names).toEqual(['First', 'Second'])
+
+  stop()
+  together(() => make('Third'))
+  expect(inside(page)).toEqual(['First', 'Second', 'Third'])
 })

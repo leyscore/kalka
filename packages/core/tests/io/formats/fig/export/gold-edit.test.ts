@@ -1,129 +1,81 @@
-import { expect, test } from 'bun:test'
+import { expect, setDefaultTimeout, test } from 'bun:test'
 
-import { readFixtureArrayBuffer } from '#core-tests/helpers/fig/fixtures'
+import { bufferOf } from '#core-tests/helpers/fig/file'
+import { openGold, openWhole } from '#core-tests/helpers/fig/gold'
 
 import { createEditor } from '@kalka/core/editor'
 import { exportFigFile } from '@kalka/core/io'
 import { initCodec } from '@kalka/core/kiwi'
-import { materializeDocument, parseFigBuffer } from '@kalka/fig'
-import type { SceneNode } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-test('Gold document exposes effective Boolean assignments and supports editor undo/redo', async () => {
-  const parsed = parseFigBuffer(readFixtureArrayBuffer('gold-preview.fig'))
-  const diagnostics: unknown[] = []
-  const { graph, sources } = materializeDocument(parsed.nodeChanges, parsed.blobs, {
-    images: new Map(parsed.images),
-    derivedBounds: true,
-    onUnresolvedProperty: (d) => diagnostics.push(d)
-  })
-  const inputId = sources.get('1:3503')
-  if (!inputId) throw new Error('Missing input')
-  const contents: SceneNode[] = []
-  const visit = (id: string): void => {
-    for (const child of graph.getChildren(id)) {
-      if (child.type === 'INSTANCE' && child.name === '_badge-and-tag') contents.push(child)
-      visit(child.id)
-    }
-  }
-  visit(inputId)
-  expect(contents).toHaveLength(3)
-  const first = contents[0]
-  expect(first.componentPropertyAssignments['4270:0']).toBe('true')
-  expect(first.componentPropertyAssignments['4270:3']).toBe('true')
-  const avatar = graph.getChildren(first.id).find((n) => n.name === 'Avatar')
-  if (!avatar) throw new Error('Missing avatar')
-  const originalComponents = contents.map((node) => {
-    const avatar = graph.getChildren(node.id).find((child) => child.name === 'Avatar')
-    return avatar?.componentId ? graph.getNode(avatar.componentId)?.name : undefined
-  })
-  expect(originalComponents).toEqual(['avatar04', 'avatar05', 'avatar06'])
-  const originalSizes = contents.map((node) => {
-    const avatar = graph.getChildren(node.id).find((child) => child.name === 'Avatar')
-    if (!avatar) throw new Error('Missing original avatar')
-    return { width: avatar.width, height: avatar.height }
-  })
-  const originalInput = graph.getNode(inputId)
-  if (!originalInput) throw new Error('Missing original input')
-  const originalInputSize = { width: originalInput.width, height: originalInput.height }
-  const editor = createEditor({ graph })
-  editor.setInstanceComponentProperty(first.id, '4270:0', 'false')
-  expect(avatar.visible).toBe(false)
-  editor.undo.undo()
-  expect(avatar.visible).toBe(true)
-  editor.undo.redo()
-  expect(avatar.visible).toBe(false)
-  graph.updateNode(inputId, { name: 'Gold edited input' })
-  await initCodec()
-  const bytes = await exportFigFile(graph)
-  const saved = parseFigBuffer(bytes.buffer as ArrayBuffer)
-  const { graph: restored } = materializeDocument(saved.nodeChanges, saved.blobs, {
-    images: new Map(saved.images),
-    derivedBounds: true
-  })
-  const input = [...restored.getAllNodes()].find((node) => node.name === 'Gold edited input')
-  if (!input) throw new Error('Missing edited input after reload')
-  const restoredContents: SceneNode[] = []
-  const collect = (id: string): void => {
-    for (const child of restored.getChildren(id)) {
-      if (child.type === 'INSTANCE' && child.name === '_badge-and-tag') restoredContents.push(child)
-      collect(child.id)
-    }
-  }
-  collect(input.id)
-  expect(restoredContents).toHaveLength(3)
-  expect(
-    restoredContents.map(
-      (node) =>
-        restored
-          .getChildren(node.id)
-          .find((child) =>
-            child.componentPropertyReferences.some(
-              (ref) => ref.propertyId === '4270:0' && ref.field === 'VISIBLE'
-            )
-          )?.visible
-    )
-  ).toEqual([false, true, true])
-  expect(
-    restoredContents.map((node) => {
-      const avatar = restored
-        .getChildren(node.id)
-        .find((child) =>
-          child.componentPropertyReferences.some(
-            (ref) => ref.propertyId === '4270:0' && ref.field === 'VISIBLE'
-          )
+import { named } from '../roundtrip/reopen'
+
+setDefaultTimeout(30_000)
+
+/** The property of a badge that shows its face. */
+const SHOWS_FACE = '4270:0'
+
+/** The badges somewhere in a layer, each with the face it shows or hides. */
+function badgesIn(graph: SceneGraph, parentId: string): { badge: SceneNode; face: SceneNode }[] {
+  return graph.getChildren(parentId).flatMap((badge) => {
+    const inner = badgesIn(graph, badge.id)
+    if (badge.type !== 'INSTANCE' || badge.name !== '_badge-and-tag') return inner
+    const face = graph
+      .getChildren(badge.id)
+      .find(({ componentPropertyReferences }) =>
+        componentPropertyReferences.some(
+          ({ propertyId, field }) => propertyId === SHOWS_FACE && field === 'VISIBLE'
         )
-      return avatar?.componentId ? restored.getNode(avatar.componentId)?.name : undefined
-    })
-  ).toEqual(originalComponents)
-  // Setting the property lays the instance out again in the browser, which lays boxes out in
-  // sixty-fourths of a pixel.
-  expect(input.width).toBeCloseTo(originalInputSize.width, 1)
-  expect(input.height).toBeCloseTo(originalInputSize.height, 1)
-  expect(
-    restoredContents.map((node) => {
-      const avatar = restored
-        .getChildren(node.id)
-        .find((child) =>
-          child.componentPropertyReferences.some(
-            (ref) => ref.propertyId === '4270:0' && ref.field === 'VISIBLE'
-          )
-        )
-      if (!avatar) throw new Error('Missing restored avatar')
-      return { width: avatar.width, height: avatar.height }
-    })
-  ).toEqual(originalSizes)
-  const reopenedEditor = createEditor({ graph: restored })
-  reopenedEditor.setInstanceComponentProperty(restoredContents[1].id, '4270:0', 'false')
-  const secondAvatar = restored
-    .getChildren(restoredContents[1].id)
-    .find((child) =>
-      child.componentPropertyReferences.some(
-        (ref) => ref.propertyId === '4270:0' && ref.field === 'VISIBLE'
       )
-    )
-  if (!secondAvatar) throw new Error('Missing reopened avatar target')
-  expect(secondAvatar.visible).toBe(false)
-  reopenedEditor.undo.undo()
-  expect(secondAvatar.visible).toBe(true)
-  expect(graph.getChildren(contents[1].id).find((n) => n.name === 'Avatar')?.visible).toBe(true)
+    if (!face) throw new Error('A badge without a face')
+    return [{ badge, face }, ...inner]
+  })
+}
+
+test('the faces of badges in a real file are hidden and shown, before and after saving', async () => {
+  const { graph, input, unresolved } = openGold()
+  const badges = badgesIn(graph, input.id)
+  const looks = (document: SceneGraph, shown: typeof badges) =>
+    shown.map(({ face: { componentId, width, height } }) => ({
+      component: document.getNode(componentId ?? '')?.name,
+      width,
+      height
+    }))
+  const visible = (shown: typeof badges) => shown.map(({ face }) => face.visible)
+  const before = looks(graph, badges)
+  const { width, height } = input
+
+  expect(unresolved).toEqual([])
+  expect(before.map(({ component }) => component)).toEqual(['avatar04', 'avatar05', 'avatar06'])
+  const [{ badge }] = badges
+  expect(badge.componentPropertyAssignments).toMatchObject({
+    [SHOWS_FACE]: 'true',
+    '4270:3': 'true'
+  })
+
+  const editor = createEditor({ graph })
+  editor.setInstanceComponentProperty(badge.id, SHOWS_FACE, 'false')
+  expect(visible(badges)).toEqual([false, true, true])
+  editor.undo.undo()
+  expect(visible(badges)).toEqual([true, true, true])
+  editor.undo.redo()
+  expect(visible(badges)).toEqual([false, true, true])
+
+  await initCodec()
+  graph.updateNode(input.id, { name: 'Edited input' })
+  const { graph: reopened } = openWhole(bufferOf(await exportFigFile(graph)))
+  const savedInput = named(reopened, 'Edited input')
+  const saved = badgesIn(reopened, savedInput.id)
+  expect(visible(saved)).toEqual([false, true, true])
+  expect(looks(reopened, saved)).toEqual(before)
+  // The browser laid the input out again when the property changed, in 64ths of a pixel.
+  expect(savedInput.width).toBeCloseTo(width, 1)
+  expect(savedInput.height).toBeCloseTo(height, 1)
+
+  const editorAfter = createEditor({ graph: reopened })
+  editorAfter.setInstanceComponentProperty(saved[1].badge.id, SHOWS_FACE, 'false')
+  expect(visible(saved)).toEqual([false, false, true])
+  editorAfter.undo.undo()
+  expect(visible(saved)).toEqual([false, true, true])
+  expect(visible(badges)).toEqual([false, true, true])
 })

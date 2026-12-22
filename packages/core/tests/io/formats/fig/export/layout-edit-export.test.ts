@@ -1,60 +1,55 @@
 import { expect, test } from 'bun:test'
 
-import { guid } from '#core-tests/helpers/fig/guid'
+import { record } from '#core-tests/helpers/fig/records'
 
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { materializeDocument, parseFigBuffer } from '@kalka/fig'
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import { materializeDocument } from '@kalka/fig'
 
-test('retained implicit layout survives import but does not override an explicit sizing edit', async () => {
-  await initCodec()
-  const changes: NodeChange[] = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
-    {
-      guid: guid(3),
-      type: 'FRAME',
-      name: 'Layout',
-      parentIndex: { guid: guid(2), position: '!' },
-      stackMode: 'HORIZONTAL',
-      stackPrimarySizing: 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE',
-      stackCounterSizing: 'FIXED',
-      size: { x: 100, y: 28 }
-    }
-  ]
-  const { graph, sources } = materializeDocument(changes)
-  const id = sources.get('1:3')
-  if (!id) throw new Error('Missing layout')
-  const readSizing = async () => {
-    const bytes = await exportFigFile(graph)
-    return parseFigBuffer(bytes.buffer as ArrayBuffer).nodeChanges.find((n) => n.name === 'Layout')
-      ?.stackPrimarySizing
-  }
-  expect(await readSizing()).toBe('RESIZE_TO_FIT_WITH_IMPLICIT_SIZE')
+import { named, savedRecords } from '../roundtrip/reopen'
+
+test('a row keeps the sizing Figma gave it through other edits, until that is edited', async () => {
+  const hugs = 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE'
+  const { graph } = materializeDocument([
+    record(1, 'DOCUMENT'),
+    record(2, 'CANVAS', {}, 1),
+    record(
+      3,
+      'FRAME',
+      {
+        name: 'Row',
+        size: { x: 100, y: 28 },
+        stackMode: 'HORIZONTAL',
+        stackPrimarySizing: hugs,
+        stackCounterSizing: 'FIXED'
+      },
+      2
+    )
+  ])
+  const { id } = named(graph, 'Row')
+  const saved = async () => (await savedRecords(graph)).find(({ name }) => name === 'Row')
+  expect((await saved())?.stackPrimarySizing).toBe(hugs)
+
+  // Zeros are edits too.
   graph.updateNode(id, {
     itemSpacing: 0,
+    layoutGrow: 0,
     paddingLeft: 7,
     paddingRight: 9,
-    layoutGrow: 0,
     counterAxisAlign: 'MAX',
     layoutDirection: 'RTL'
   })
-  const bytes = await exportFigFile(graph)
-  const exported = parseFigBuffer(bytes.buffer as ArrayBuffer).nodeChanges.find(
-    (node) => node.name === 'Layout'
-  )
-  expect(exported?.stackSpacing).toBe(0)
-  expect(exported?.stackHorizontalPadding).toBe(7)
-  expect(exported?.stackPaddingRight).toBe(9)
-  expect(exported?.stackChildPrimaryGrow).toBe(0)
-  expect(exported?.stackCounterAlignItems).toBe('MAX')
-  expect(exported?.stackCounterSizing).toBe('FIXED')
-  expect(exported?.pluginData).toContainEqual({
-    pluginID: 'kalka',
-    key: 'layoutDirection',
-    value: 'RTL'
+  const edited = await saved()
+  expect(edited).toMatchObject({
+    stackSpacing: 0,
+    stackChildPrimaryGrow: 0,
+    stackHorizontalPadding: 7,
+    stackPaddingRight: 9,
+    stackCounterAlignItems: 'MAX',
+    stackCounterSizing: 'FIXED'
   })
+  // Figma has no rows from right to left.
+  const direction = { pluginID: 'kalka', key: 'layoutDirection', value: 'RTL' }
+  expect(edited?.pluginData).toContainEqual(direction)
+
   graph.updateNode(id, { primaryAxisSizing: 'FIXED' })
-  expect(await readSizing()).toBe('FIXED')
+  expect((await saved())?.stackPrimarySizing).toBe('FIXED')
 })

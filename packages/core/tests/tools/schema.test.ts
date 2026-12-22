@@ -1,62 +1,50 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
+import { Agent } from '#core-tests/helpers/agent'
 import * as v from 'valibot'
 
-import { FigmaAPI } from '@kalka/core/figma-api'
-import { ALL_TOOLS, defineTool } from '@kalka/core/tools'
-import { SceneGraph } from '@kalka/scene-graph'
+import { defineTool } from '@kalka/core/tools'
 
-const tool = defineTool({
-  name: 'place_box',
-  description: 'Places a box',
+const paintWall = defineTool({
+  name: 'paint_wall',
+  description: 'Paints a wall',
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
-    kind: v.picklist(['FRAME', 'RECTANGLE']),
-    width: v.pipe(v.number(), v.minValue(1))
+    coats: v.pipe(v.number(), v.minValue(1)),
+    finish: v.picklist(['MATTE', 'GLOSS'])
   }),
-  execute: (_figma, args) => args
+  execute: (_, input) => input
+})
+const paint = (input: Record<string, unknown>) => paintWall.execute(new Agent().figma, input)
+
+test('a tool is given what it asks for', () => {
+  expect(paint({ coats: 2, finish: 'GLOSS' })).toEqual({ coats: 2, finish: 'GLOSS' })
 })
 
-function builtIn(name: string) {
-  const def = ALL_TOOLS.find((candidate) => candidate.name === name)
-  if (!def) throw new Error(`Missing tool ${name}`)
-  return def
-}
+test('an agent is told everything that is wrong with what it gives a tool', () => {
+  expect(() => paint({ coats: 0, finish: 'WET' })).toThrow(
+    `Invalid arguments for paint_wall:
+× Invalid value: Expected >=1 but received 0
+  → at coats
+× Invalid type: Expected ("MATTE" | "GLOSS") but received "WET"
+  → at finish`
+  )
+})
 
-describe('tool arguments', () => {
-  test('name the tool and list every problem with its argument', () => {
-    const figma = new FigmaAPI(new SceneGraph())
-    expect(() => tool.execute(figma, { kind: 'CIRCLE', width: 0 })).toThrow(
-      [
-        'Invalid arguments for place_box:',
-        '× Invalid type: Expected ("FRAME" | "RECTANGLE") but received "CIRCLE"',
-        '  → at kind',
-        '× Invalid value: Expected >=1 but received 0',
-        '  → at width'
-      ].join('\n')
-    )
-  })
+test('an agent is told when a tool does not know what it gives', () => {
+  expect(() => paint({ coats: 2, finish: 'GLOSS', color: 'red' })).toThrow(
+    'Invalid arguments for paint_wall'
+  )
+})
 
-  test('pass valid arguments through', () => {
-    const figma = new FigmaAPI(new SceneGraph())
-    expect(tool.execute(figma, { kind: 'FRAME', width: 10 })).toEqual({ kind: 'FRAME', width: 10 })
-  })
-
-  test('reject arguments the tool does not take instead of dropping them', () => {
-    const figma = new FigmaAPI(new SceneGraph())
-    expect(() => tool.execute(figma, { kind: 'FRAME', width: 10, height: 10 })).toThrow(
-      'Invalid arguments for place_box'
-    )
-
-    // Mis-nested calls that once succeeded as no-ops.
-    const rect = figma.createRectangle()
-    expect(() =>
-      builtIn('update_node').execute(figma, { id: rect.id, properties: { x: 0, y: 500 } })
-    ).toThrow('Invalid arguments for update_node')
-    expect(rect.y).toBe(0)
-    const text = figma.createText()
-    expect(() =>
-      builtIn('set_font').execute(figma, { id: text.id, font: { family: 'Verdana' } })
-    ).toThrow('Invalid arguments for set_font')
-  })
+// These were taken for calls that ask for nothing: the agent believed the change was made.
+test.each([
+  ['update_node', 'RECTANGLE', { properties: { x: 0, y: 500 } }],
+  ['set_font', 'TEXT', { font: { family: 'Verdana' } }]
+] as const)('%s refuses changes that are a level too deep', (tool, type, nested) => {
+  const agent = new Agent()
+  const { id } = agent.graph.createNode(type, agent.pageId)
+  const before = structuredClone(agent.layer(id))
+  expect(() => agent.run(tool, { id, ...nested })).toThrow(`Invalid arguments for ${tool}`)
+  expect(agent.layer(id)).toEqual(before)
 })

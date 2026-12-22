@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { SceneNode } from '@kalka/scene-graph'
 import { createDefaultNode } from '#scene-graph/node-defaults'
 import { writingNodes } from '#scene-graph/node-lock'
 import { PackedNodeMap } from '#scene-graph/packed/map'
+
+import type { SceneNode } from '@kalka/scene-graph'
 
 function packedMap(...nodes: SceneNode[]): PackedNodeMap {
   const map = PackedNodeMap.create()
