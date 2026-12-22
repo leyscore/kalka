@@ -9,6 +9,7 @@ import {
   useI18n,
   usePrototypeMessages,
   useReviewMessages,
+  useStateMessages,
   useVersionsMessages
 } from '@kalka/vue'
 
@@ -20,6 +21,7 @@ import { SCREEN_STATES, type ScreenState } from '@/app/ai/versions/themes'
 import { mayComment, startCommentOn } from '@/app/comments/service'
 import { useEditorStore } from '@/app/editor/active-store'
 import { addBreakpoint, BREAKPOINT_PRESETS } from '@/app/editor/breakpoints/actions'
+import { usePagePlay } from '@/app/editor/page-states/preview'
 import { openDataFillDialog } from '@/app/editor/sample-data/data'
 import { fillSelectionWithExamples } from '@/app/editor/sample-data/fill'
 import { requestReview } from '@/app/review/use'
@@ -46,6 +48,8 @@ const versions = useVersionsMessages()
 const comments = useCommentsMessages()
 const samples = usePrototypeMessages()
 const reviews = useReviewMessages()
+const pageStates = useStateMessages()
+const { canPlay, isPlaying, toggle: togglePlay } = usePagePlay(store)
 const ui = selectionBarTheme()
 const prompt = selectionPrompt()
 const layer = useTemplateRef<HTMLElement>('layer')
@@ -193,6 +197,18 @@ function addPhone(): void {
             </template>
           </SelectionBarMenu>
         </template>
+        <button
+          v-if="canPlay"
+          type="button"
+          :class="ui.action()"
+          :aria-label="isPlaying ? pageStates.stop : pageStates.play"
+          data-test-id="selection-play"
+          @click="togglePlay"
+        >
+          <icon-hugeicons-stop v-if="isPlaying" aria-hidden="true" :class="ui.icon()" />
+          <icon-hugeicons-play v-else aria-hidden="true" :class="ui.icon()" />
+          {{ isPlaying ? pageStates.stopBrief : pageStates.playBrief }}
+        </button>
         <button v-if="phoneMissing" type="button" :class="ui.action()" @click="addPhone">
           <icon-hugeicons-smart-phone-01 aria-hidden="true" :class="ui.icon()" />
           {{ panels.breakpointPhone }}

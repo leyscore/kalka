@@ -8,8 +8,8 @@ import { useI18n } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { IconFrame, IconGroup, IconSection } from '@/app/editor/icons/layers'
+import type { MenuAction } from '@/components/menu-rows/rows'
 import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
-import type { MenuAction } from '@/components/properties/panel/actions'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
 /** As in Figma, a frame, a group and a section turn into one another in place. */

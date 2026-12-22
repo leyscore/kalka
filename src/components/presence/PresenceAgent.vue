@@ -5,27 +5,20 @@ import { colorToCSS } from '@kalka/scene-graph/color'
 import type { Color } from '@kalka/scene-graph/primitives'
 import { useCollaborationMessages, useInlineRename } from '@kalka/vue'
 
-import type { FollowTarget } from '@/app/presence/types'
 import { slotClasses } from '@/components/ui/styles'
 import { presenceList } from '@/theme/collaboration/presence'
 
+import { usePeopleActions } from './follow'
 import FollowButton from './FollowButton.vue'
 import type { PresenceAgentRow } from './rows'
 
 /** One agent under the person who runs it: its name, which its owner can change, and its work. */
-const { agent, ownerColor, following } = defineProps<{
-  agent: PresenceAgentRow
-  ownerColor: Color
-  following: FollowTarget | null
-}>()
-const emit = defineEmits<{
-  follow: [target: FollowTarget | null]
-  rename: [agentId: string, name: string]
-}>()
+const { agent, ownerColor } = defineProps<{ agent: PresenceAgentRow; ownerColor: Color }>()
 
 const messages = useCollaborationMessages()
 const classes = slotClasses(presenceList())
-const naming = useInlineRename<string>((agentId, name) => emit('rename', agentId, name))
+const { rename } = usePeopleActions()
+const naming = useInlineRename<string>((agentId, name) => rename?.(agentId, name))
 
 const activity = computed(() => {
   const { agentThinking, agentEditing, agentIdle } = messages.value
@@ -70,11 +63,6 @@ function focusWhenShown(input: unknown): void {
     </button>
     <span v-else :class="classes.agentName">{{ agent.name }}</span>
     <span :class="classes.activity">{{ activity }}</span>
-    <FollowButton
-      :target="{ kind: 'agent', agentId: agent.id }"
-      :name="agent.name"
-      :following="following"
-      @follow="emit('follow', $event)"
-    />
+    <FollowButton :target="{ kind: 'agent', agentId: agent.id }" :name="agent.name" />
   </li>
 </template>
