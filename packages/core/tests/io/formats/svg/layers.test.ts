@@ -74,15 +74,13 @@ describe('shapes', () => {
     expect(drawn('RECTANGLE', { ...RED_BOX, cornerRadius: 16 })).toEqual([
       '<rect width="100" height="50" rx="16" ry="16" fill="#FF0000"/>'
     ])
-    const [shape] = drawn('RECTANGLE', {
-      ...RED_BOX,
-      cornerRadius: 10,
-      independentCorners: true,
+    const corners = {
       topLeftRadius: 10,
       topRightRadius: 0,
       bottomRightRadius: 20,
       bottomLeftRadius: 5
-    })
+    }
+    const [shape] = drawn('RECTANGLE', { ...RED_BOX, independentCorners: true, ...corners })
     expect(shape).toBe(
       '<path d="M10 0L100 0L100 30A20 20 0 0 1 80 50L5 50A5 5 0 0 1 0 45L0 10A10 10 0 0 1 10 0Z"' +
         ' fill="#FF0000"/>'
