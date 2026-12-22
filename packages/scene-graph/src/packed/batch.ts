@@ -1,8 +1,8 @@
 import { type LayerBatch, LayerBatchWriter } from '@kalka/engine'
 
 import type { InstanceOverrideState } from '../instance-overrides'
-import type { SceneNode } from '../types'
-import { layerFields, overridesToKeep } from './layer'
+import type { NodeType, SceneNode } from '../types'
+import { layerFields, overridesToKeep, usualFields } from './layer'
 
 /**
  * Layers on their way to another thread's graph, packed as that graph will keep them: it takes
@@ -45,4 +45,15 @@ export function packLayers(nodes: Iterable<SceneNode>): PackedLayers {
     overrides,
     objects
   }
+}
+
+/**
+ * What a new layer of each type holds, a layer per type with the type as its id: the fields
+ * `packLayers` leaves out where a layer has the same, for the engine to leave out too.
+ */
+export function packUsualFields(types: Iterable<NodeType>): LayerBatch {
+  const writer = new LayerBatchWriter()
+  for (const type of types)
+    if (!writer.add(type, usualFields(type))) throw new Error(`A new ${type} cannot be packed`)
+  return writer.finish()
 }

@@ -7,27 +7,14 @@ import { useBindableValue } from '@kalka/vue'
 
 import {
   VariablePicker,
-  type BindingFieldUI,
-  type VariablePickerItem
+  type VariablePickerItem,
+  type VariablePickerProps
 } from '@/components/ui/binding'
 
 /** The variable picker of a field inside `BindableValueRoot`, binding the field's targets. */
 defineOptions({ inheritAttrs: false })
-const { ui, ...texts } = defineProps<{
-  triggerLabel: string
-  searchPlaceholder: string
-  emptyLabel: string
-  detachLabel: string
-  closeLabel?: string
-  /** Offers a new variable with the field's value; left out, none can be made here. */
-  createLabel?: string
-  createNamePlaceholder?: string
-  createSubmitLabel?: string
-  createDefaultName?: string
-  disabled?: boolean
-  derived?: boolean
-  ui?: BindingFieldUI
-}>()
+const { ui, ...looks } =
+  defineProps<Omit<VariablePickerProps, 'items' | 'selected' | 'side' | 'state'>>()
 
 const { actions, open, provider, state, variable, variables } = useBindableValue<unknown>()
 
@@ -53,7 +40,7 @@ const items = computed<VariablePickerItem[]>((shown) => {
 
 <template>
   <VariablePicker
-    v-bind="{ ...$attrs, ...texts }"
+    v-bind="{ ...$attrs, ...looks }"
     :ui="ui"
     :open="open"
     :items="items"

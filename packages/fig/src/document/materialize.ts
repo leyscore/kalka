@@ -4,6 +4,7 @@ import {
   FIGMA_INTER_VERSION,
   generateId,
   KALKA_PLUGIN_DATA,
+  type PackedLayers,
   SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -95,6 +96,8 @@ export interface AssemblyState {
    * statuses its layers' records bring in; null for a file Kalka wrote, which keeps its own.
    */
   handoffCategories?: ReturnType<typeof annotationCategoriesOf> | null
+  /** Where the file saved a layer among its siblings, for the layers `packLayers` read. */
+  savedOrderKey?: (id: string) => string | null
 }
 
 export interface FigSessionCheckpoint {
@@ -122,6 +125,8 @@ function restoreAssemblyState(
   const { graph, checkpoint } = resume
   const components = new Map<string, MaterializedComponentOccurrence>()
   for (const [id, entry] of checkpoint.components) {
+    // One deleted since is read again from the archive when a page still shows it.
+    if (!graph.getNode(entry.rootId)) continue
     components.set(id, restoreComponentCheckpoint(graph, reader.readComponent(id, options), entry))
   }
   return {
@@ -234,6 +239,40 @@ export function createFigDocumentSession(
           for (const id of layers) loadedLayers.delete(id)
         }
       })
+    },
+    /**
+     * Reads the next top-level layers of a page that need only their own records straight into
+     * packed layers, until those and the ones it leaves out hold about `limit` layers. They are
+     * for another graph: here only their page lists them, and they count as loaded. The ones left
+     * out are for `loadLayers`.
+     */
+    packLayers(pageId: string, limit = Infinity): { packed?: PackedLayers; left: string[] } {
+      const { graph } = state
+      const graphPageId = state.sources.get(pageId)
+      const page = graphPageId ? graph.getNode(graphPageId) : undefined
+      const pending = this.pendingLayerIds(pageId)
+      if (!page || edits.edited || !archive.plainLayers) return { left: pending }
+      const { packed, taken, left } = archive.plainLayers.read(
+        pageId,
+        page.id,
+        pending,
+        limit,
+        (id) => state.sources.has(id) || graph.isEntityIdTaken(id)
+      )
+      if (!packed) return { left }
+      state.savedOrderKey ??= (id) => archive.reader.orderKeyOf(id)
+      const added = new Set(taken)
+      const childIds = mergeSavedOrder(
+        graph,
+        page.childIds,
+        taken,
+        { has: (id) => !added.has(id) },
+        state.savedOrderKey
+      )
+      graph.applyImportedStateDuring(() => graph.updateNode(page.id, { childIds }))
+      for (const id of packed.ids) state.sources.set(id, id)
+      for (const id of taken) loadedLayers.add(id)
+      return { packed, left }
     },
     get loadedPageIds(): ReadonlySet<string> {
       return new Set(loaded)
@@ -455,12 +494,17 @@ function mergeSavedOrder(
   graph: SceneGraph,
   current: readonly string[],
   saved: readonly string[],
-  existing: Pick<ReadonlySet<string>, 'has'>
+  existing: Pick<ReadonlySet<string>, 'has'>,
+  /** The order key of a layer the graph does not have, because it was read packed. */
+  savedOrderKey: (id: string) => string | null = () => null
 ): string[] {
   const savedIds = new Set(saved)
   const held = current.filter((id) => existing.has(id))
   if (held.length === 0) return [...savedIds, ...current.filter((id) => !savedIds.has(id))]
-  const keyOf = (id: string) => graph.getNode(id)?.source.orderKey ?? null
+  const keyOf = (id: string) => {
+    const node = graph.getNode(id)
+    return node ? node.source.orderKey : savedOrderKey(id)
+  }
   const heldIds = new Set(held)
   const anchors = held
     .flatMap((id) => {
@@ -500,6 +544,31 @@ function mergeSavedOrder(
   return merged
 }
 
+/**
+ * The components of `plan` the graph had and that were deleted since. A page loaded now may
+ * still show them: they are built again from the archive for its instances to take their layers
+ * from, then deleted again, as those of the pages already loaded were left.
+ */
+function forgetDeletedComponents(
+  { graph, components, componentIds }: AssemblyState,
+  plan: readonly ComponentConstruction[]
+): Set<string> {
+  const deleted = new Set<string>()
+  for (const { sourceId } of plan) {
+    const id = componentIds.get(sourceId)
+    if (!id || graph.getNode(id)) continue
+    components.delete(sourceId)
+    deleted.add(sourceId)
+  }
+  return deleted
+}
+
+function isInsideComponent(graph: SceneGraph, id: string): boolean {
+  let parent = graph.getNode(graph.getNode(id)?.parentId ?? '')
+  while (parent && parent.type !== 'COMPONENT') parent = graph.getNode(parent.parentId ?? '')
+  return parent !== undefined
+}
+
 function materializeReaderInto(
   pages: InstanceOccurrence[],
   plan: ComponentConstruction[],
@@ -508,7 +577,7 @@ function materializeReaderInto(
   /** The graph may hold edits made since the file loaded, which new instances must take. */
   edited: boolean
 ): AssemblyState {
-  const { graph, sources, components, savedSizeNodes, componentIds } = state
+  const { graph } = state
   // The layers this pass adds, watched rather than found by listing the graph before and after:
   // a page loaded a few layers at a time runs many passes over a graph that keeps growing.
   const createdIds = new Set<string>()
@@ -568,11 +637,13 @@ function materializePass(
   }
   for (const occurrence of [...pages, ...plan.map((item) => item.occurrence)])
     addEmbeddedImages(graph, occurrence, blobs)
+  const deleted = forgetDeletedComponents(state, plan)
   for (const page of pages) createShells(page, graph.rootId)
   for (const item of plan) {
     if (components.has(item.sourceId)) continue
-    const parentId = sources.get(item.parentSourceId)
-    if (!parentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
+    const savedParentId = sources.get(item.parentSourceId)
+    if (!savedParentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
+    const parentId = graph.getNode(savedParentId) ? savedParentId : graph.rootId
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
     /** Definitions an earlier step built inside this one: they keep the layers they have. */
     const nested: Array<[InstanceOccurrence, MaterializedComponentOccurrence]> = []
@@ -642,7 +713,13 @@ function materializePass(
     const parent = graph.getNode(parentId)
     if (parent)
       graph.setNodeFieldsRaw(parentId, {
-        childIds: mergeSavedOrder(graph, parent.childIds, ordered, existingNodeIds)
+        childIds: mergeSavedOrder(
+          graph,
+          parent.childIds,
+          ordered,
+          existingNodeIds,
+          state.savedOrderKey
+        )
       })
   }
   for (const page of pages) populateInstances(page)
@@ -663,5 +740,12 @@ function materializePass(
   })
   if (state.handoffCategories) importHandoffRecords(graph, pages, sources, state.handoffCategories)
   importLegacyFlowStarts(graph, pages, sources)
+  for (const sourceId of deleted) {
+    const id = componentIds.get(sourceId)
+    // One inside a component read just now is a layer of that component, which keeps it.
+    if (!id || isInsideComponent(graph, id)) continue
+    graph.deleteNode(id)
+    components.delete(sourceId)
+  }
   return state
 }

@@ -1,9 +1,3 @@
-/**
- * Browser-side automation handler.
- *
- * Connects to the bridge via WebSocket, receives RPC requests,
- * executes them against the live EditorStore, and sends results back.
- */
 import * as v from 'valibot'
 
 import { randomHex } from '@kalka/scene-graph/random'
@@ -12,130 +6,130 @@ import { endAgentSession, readAgentSession } from '@/app/automation/agents'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import { createAutomationCommandHandlers } from '@/app/automation/bridge/handlers'
 import { isUnknownRecord } from '@/app/automation/bridge/target'
+import { BRIDGE_URL } from '@/app/automation/mcp/address'
 import type { EditorStore } from '@/app/editor/active-store'
 
-/** Requests from the MCP bridge; other message types (such as the register prompt) are ignored. */
-const AutomationRequestJSON = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({
-    type: v.literal('request'),
-    id: v.pipe(v.string(), v.nonEmpty()),
-    command: v.string(),
-    args: v.optional(v.unknown())
-  })
-)
+const RECONNECT_MS = 2000
+/** The close code of a connection either side ended on purpose. */
+const NORMAL_CLOSE = 1000
+
+/** A request from the MCP server. It also sends notices, such as one to register, not for here. */
+const requestMessage = v.object({
+  type: v.literal('request'),
+  command: v.string(),
+  id: v.pipe(v.string(), v.nonEmpty()),
+  args: v.optional(v.unknown())
+})
+type RequestMessage = v.InferOutput<typeof requestMessage>
 
 /**
- * The connections each MCP session's calls came over, across bridges: restarting MCP opens a new
- * bridge while the old socket is still closing, and that close must not end a session the new
- * connection carries, so a session ends only with its last connection.
+ * Which connections each MCP session's calls came over. All bridges share it: restarting MCP opens
+ * a bridge while the old socket is still closing, and that close must not end a session the new
+ * connection carries.
  */
-const sessionSockets = new Map<string, Set<WebSocket>>()
+const carriers = new Map<string, Set<WebSocket>>()
 
+function noteCarrier(args: unknown, socket: WebSocket): void {
+  const session = isUnknownRecord(args) ? readAgentSession(args.agent)?.session : undefined
+  if (session) carriers.set(session, (carriers.get(session) ?? new Set()).add(socket))
+}
+
+/** Ends the sessions that reached the app over `socket` alone, whose agents then leave. */
+function dropCarrier(socket: WebSocket): void {
+  for (const [session, sockets] of carriers) {
+    const wasLast = sockets.delete(socket) && sockets.size === 0
+    if (!wasLast) continue
+    carriers.delete(session)
+    endAgentSession(session)
+  }
+}
+
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+function readRequest(data: unknown): RequestMessage | null {
+  try {
+    const message: unknown = JSON.parse(String(data))
+    return v.is(requestMessage, message) ? message : null
+  } catch (error) {
+    console.warn('Failed to parse WebSocket message:', error)
+    return null
+  }
+}
+
+/**
+ * Connects the page to the MCP server, runs the commands it sends on the live documents, and
+ * answers each. A lost connection comes back by itself until `disconnect`.
+ */
 export function connectAutomation(
   getStore: () => EditorStore,
-  authToken: string | null = null,
-  automationURL = __KALKA_LOCAL_AUTOMATION_URL__
+  authToken?: string | null,
+  url = BRIDGE_URL
 ) {
   const token = authToken ?? randomHex(32)
-  let ws: WebSocket | null = null
-  let reconnectTimer: ReturnType<typeof setTimeout> | undefined
-  let intentionalDisconnect = false
+  const commands = createAutomationCommandHandlers(makeFigmaFromStore)
+  let current: WebSocket | null = null
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let wanted = true
 
-  const { handleRequest: handleAutomationRequest } =
-    createAutomationCommandHandlers(makeFigmaFromStore)
-
-  async function handleRequest(_id: string, command: string, args: unknown): Promise<unknown> {
-    return handleAutomationRequest(getStore(), command, args)
+  const reconnectLater = () => {
+    clearTimeout(retry)
+    retry = setTimeout(connect, RECONNECT_MS)
   }
 
-  function connect() {
+  /** The answer to a request as text; a result that cannot be written down is a failure too. */
+  async function answer({ id, command, args }: RequestMessage): Promise<string> {
+    const head = { type: 'response', id }
+    try {
+      const response = await commands.handleRequest(getStore(), command, args)
+      return JSON.stringify({ ...head, ...(response as object) })
+    } catch (error) {
+      return JSON.stringify({ ...head, ok: false, error: reasonOf(error) })
+    }
+  }
+
+  function connect(): void {
     let socket: WebSocket
     try {
-      socket = new WebSocket(automationURL)
-      ws = socket
-    } catch (e) {
-      console.error(
-        '[Automation] WebSocket constructor failed:',
-        e instanceof Error ? e.message : e
-      )
-      scheduleReconnect()
+      socket = new WebSocket(url)
+    } catch (error) {
+      console.error('[Automation] WebSocket constructor failed:', reasonOf(error))
+      reconnectLater()
       return
     }
+    current = socket
 
     socket.onopen = () => {
-      console.debug('[Automation] WebSocket connected to MCP server')
       socket.send(JSON.stringify({ type: 'register', token }))
+      console.debug('[Automation] WebSocket connected to MCP server')
     }
-
-    socket.onmessage = async (event) => {
-      try {
-        const parsed = v.safeParse(AutomationRequestJSON, event.data)
-        if (!parsed.success) {
-          if (parsed.issues.some((issue) => issue.type === 'parse_json'))
-            console.warn('Failed to parse WebSocket message:', v.summarize(parsed.issues))
-          return
-        }
-        const msg = parsed.output
-        const session = isUnknownRecord(msg.args) ? readAgentSession(msg.args.agent) : null
-        if (session) {
-          const sockets = sessionSockets.get(session.session) ?? new Set<WebSocket>()
-          sockets.add(socket)
-          sessionSockets.set(session.session, sockets)
-        }
-        try {
-          const result = await handleRequest(msg.id, msg.command, msg.args)
-          if (socket.readyState !== WebSocket.OPEN) return
-          socket.send(JSON.stringify({ type: 'response', id: msg.id, ...(result as object) }))
-        } catch (e) {
-          if (socket.readyState !== WebSocket.OPEN) return
-          socket.send(
-            JSON.stringify({
-              type: 'response',
-              id: msg.id,
-              ok: false,
-              error: e instanceof Error ? e.message : String(e)
-            })
-          )
-        }
-      } catch (e) {
-        console.warn('Failed to parse WebSocket message:', e)
-      }
+    socket.onmessage = async ({ data }) => {
+      const request = readRequest(data)
+      if (!request) return
+      noteCarrier(request.args, socket)
+      const response = await answer(request)
+      if (socket.readyState === WebSocket.OPEN) socket.send(response)
     }
-
-    socket.onclose = (event) => {
-      if (ws === socket) ws = null
-      // Sessions that reached the app only over this connection cannot any more, so their agents
-      // leave; ones that also came another way, such as over a newer connection, stay.
-      for (const [id, sockets] of sessionSockets) {
-        if (!sockets.delete(socket) || sockets.size > 0) continue
-        sessionSockets.delete(id)
-        endAgentSession(id)
-      }
-      if (intentionalDisconnect || event.code === 1000) return
-      console.warn('[Automation] WebSocket closed:', `code=${event.code} reason=${event.reason}`)
-      scheduleReconnect()
-    }
-
     socket.onerror = (event) => {
       console.warn('[Automation] WebSocket error:', event)
       socket.close()
     }
-  }
-
-  function scheduleReconnect() {
-    clearTimeout(reconnectTimer)
-    reconnectTimer = setTimeout(connect, 2000)
-  }
-
-  function disconnect() {
-    intentionalDisconnect = true
-    clearTimeout(reconnectTimer)
-    ws?.close()
-    ws = null
+    socket.onclose = ({ code, reason }) => {
+      if (current === socket) current = null
+      dropCarrier(socket)
+      if (!wanted || code === NORMAL_CLOSE) return
+      console.warn('[Automation] WebSocket closed:', `code=${code} reason=${reason}`)
+      reconnectLater()
+    }
   }
 
   connect()
-  return { disconnect, token }
+  return {
+    token,
+    disconnect() {
+      wanted = false
+      clearTimeout(retry)
+      current?.close()
+      current = null
+    }
+  }
 }
