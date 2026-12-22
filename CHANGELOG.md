@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- A stroke's weight, alignment and dashes, and Clip content, changed inside an instance are kept in .fig files instead of going back to the component's.
 - Save works on a document opened from a link in the browser: it downloads a copy, where it did nothing before, and recovery keeps your edits until then.
 - Cancelling the browser's Save dialog no longer opens a second box that asks for a name.
 - Opening a Kalka folder while it is being saved waits for the save, and a folder whose name ends in `.kalka` saves.
