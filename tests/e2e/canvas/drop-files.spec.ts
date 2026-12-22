@@ -1,98 +1,36 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import { dropFiles } from '#tests/helpers/editor/documents'
+import { drawPatchwork, expectPicture } from '#tests/helpers/editor/picture'
+import { useEditor } from '#tests/helpers/editor/session'
+import { editorStore } from '#tests/helpers/editor/store'
 
-async function dispatchMixedFileDrop() {
-  return editor.page.getByTestId('canvas-element').evaluate(async (canvas) => {
-    const bounds = canvas.getBoundingClientRect()
-    const svg = new File(
-      [
-        '<svg width="40" height="20" viewBox="0 0 40 20"><rect width="20" height="20" fill="#f00"/><rect x="20" width="20" height="20" fill="#0c8"/></svg>'
-      ],
-      'mark.svg'
-    )
-    const rasterCanvas = document.createElement('canvas')
-    rasterCanvas.width = 20
-    rasterCanvas.height = 10
-    const context = rasterCanvas.getContext('2d')
-    if (!context) throw new Error('Canvas context unavailable')
-    context.fillStyle = '#00f'
-    context.fillRect(0, 0, 20, 10)
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      rasterCanvas.toBlob((value) => {
-        if (value) resolve(value)
-        else reject(new Error('PNG failed'))
-      })
-    })
-    const image = new File([blob], 'photo.png', { type: 'image/png' })
-    const transfer = new DataTransfer()
-    transfer.items.add(svg)
-    transfer.items.add(image)
-    const eventOptions = {
-      bubbles: true,
-      cancelable: true,
-      clientX: bounds.left + 300,
-      clientY: bounds.top + 200,
-      dataTransfer: transfer
-    }
-    const dragoverAccepted = !canvas.dispatchEvent(new DragEvent('dragover', eventOptions))
-    canvas.dispatchEvent(new DragEvent('drop', eventOptions))
-    return dragoverAccepted
-  })
-}
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-test('mixed SVG and raster drops share placement, selection, and undo', async () => {
-  expect(await dispatchMixedFileDrop()).toBe(true)
+const MARK = `<svg width="40" height="20" viewBox="0 0 40 20">
+  <rect width="20" height="20" fill="#f00"/>
+  <rect x="20" width="20" height="20" fill="#0c8"/>
+</svg>`
 
-  await expect
-    .poll(() =>
-      editor.page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        return store?.graph.getChildren(store.state.currentPageId).length ?? 0
-      })
-    )
-    .toBe(2)
+test('a drawing and a photo dropped together are placed, selected and undone as one', async () => {
+  const photo = await drawPatchwork(editor, [20, 10], [['#00f', 0, 0, 20, 10]])
+  const files = [
+    { name: 'mark.svg', text: MARK },
+    { name: 'photo.png', bytes: photo }
+  ]
+  expect(await dropFiles(editor.page, files, [300, 200])).toBe(true)
 
-  const placed = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return {
-      nodes: store.graph
-        .getChildren(store.state.currentPageId)
-        .map((node) => ({ name: node.name, type: node.type })),
-      selected: store.state.selectedIds.size,
-      undoLabel: store.undo.undoLabel
-    }
-  })
-  expect(placed).toEqual({
-    nodes: [
-      { name: 'mark', type: 'FRAME' },
-      { name: 'photo', type: 'RECTANGLE' }
-    ],
-    selected: 2,
-    undoLabel: 'Place files'
-  })
+  const names = async () => (await editor.layers()).map(({ name, type }) => `${name}: ${type}`)
+  const both = ['mark: FRAME', 'photo: RECTANGLE']
+  await expect.poll(names).toEqual(both)
+  expect(await editor.selection()).toHaveLength(2)
+  const store = await editorStore(editor.page)
+  expect(await store.evaluate(({ undo }) => undo.undoLabel)).toBe('Place files')
   await editor.canvas.waitForRender()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('dropped-svg-multicolor.png')
+  await expectPicture(editor, 'dropped-svg-multicolor')
 
-  await editor.page.evaluate(() => window.kalka?.getStore?.().undoAction())
-  await expect
-    .poll(() =>
-      editor.page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        return store?.graph.getChildren(store.state.currentPageId).length ?? 0
-      })
-    )
-    .toBe(0)
-
-  await editor.page.evaluate(() => window.kalka?.getStore?.().redoAction())
-  await expect
-    .poll(() =>
-      editor.page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        return store?.graph.getChildren(store.state.currentPageId).length ?? 0
-      })
-    )
-    .toBe(2)
-  editor.canvas.assertNoErrors()
+  await editor.press('Mod+z')
+  await expect.poll(names).toEqual([])
+  await editor.press('Mod+Shift+z')
+  await expect.poll(names).toEqual(both)
 })

@@ -42,3 +42,15 @@ export async function stateOf<Key extends keyof EditorStore['state']>(
   await store.dispose()
   return value as EditorStore['state'][Key]
 }
+
+/** Lights a layer as the pointer over it does, with no pointer to draw. */
+export async function lightUp(editor: EditorSession, id: string | null): Promise<void> {
+  const store = await editorStore(editor.page)
+  await store.evaluate((open, layer) => {
+    if (layer !== null && !open.graph.getNode(layer)) throw new Error(`No layer ${layer}`)
+    open.setHoveredNode(layer)
+    open.requestRender()
+  }, id)
+  await store.dispose()
+  await editor.canvas.waitForRender()
+}
