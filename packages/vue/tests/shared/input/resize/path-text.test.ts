@@ -5,12 +5,11 @@ import { setStage, strikeStages, type Sketch, type Stage } from '#vue-tests/shar
 import { reactive } from 'vue'
 
 import { exportFigFile } from '@kalka/core/io'
+import { layoutPathTextFromAdvances } from '@kalka/core/text'
 import { parseFigBuffer } from '@kalka/fig'
 import type { DerivedTextGlyph, SceneNode, Stroke } from '@kalka/scene-graph'
 import { geometryBlobBounds } from '@kalka/scene-graph'
 import { parseSVGPath } from '@kalka/scene-graph/parse-path'
-
-import { layoutPathTextFromAdvances } from '#core/text/path'
 
 afterEach(strikeStages)
 
