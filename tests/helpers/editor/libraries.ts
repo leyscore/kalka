@@ -109,7 +109,6 @@ export class LibraryDesk {
     return v.parse(Publication, note).revisionId
   }
 
-  /** Opens a new document in a new tab. */
   async startDocument(): Promise<void> {
     await this.editor.press('Mod+n')
     await this.page.getByTestId('home-new-document').click()

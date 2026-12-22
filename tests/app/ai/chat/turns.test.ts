@@ -123,7 +123,7 @@ class WideningChat implements ChatInstance {
 
 interface Conversation {
   chat: WideningChat
-  /** Which chat shows; another tab or a new key changes it. */
+  /** The chat in the panel, for a test that swaps it. */
   shown?: Ref<ChatInstance | null>
   ensureChat?: () => Promise<ChatInstance | null>
 }

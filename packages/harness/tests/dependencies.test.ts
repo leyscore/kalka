@@ -11,10 +11,9 @@ const AgentSchema = v.pipe(
   v.object({ dependencies: v.object({ [PI_TUI]: v.string() }) })
 )
 
-// pi-mcp-adapter imports pi-tui but only declares it as an optional peer, and pi-coding-agent
-// nests its own copy, so the companion depends on it directly
-// (https://github.com/nicobailon/pi-mcp-adapter/issues/805). An upgrade of @ai-sdk/harness-pi
-// moves pi-coding-agent: this pin moves with it, or npm installs a second pi-tui that differs.
+// The companion lists pi-tui itself because nothing else puts it within reach of pi-mcp-adapter,
+// see https://github.com/nicobailon/pi-mcp-adapter/issues/805. When this fails after an upgrade of
+// @ai-sdk/harness-pi, pin the version its pi-coding-agent asks for: two copies would be installed.
 test('pins pi-tui to a version pi-coding-agent accepts', async () => {
   const harnessPi = Bun.resolveSync('@ai-sdk/harness-pi', import.meta.dir)
   const manifest = Bun.resolveSync('@earendil-works/pi-coding-agent/package.json', harnessPi)

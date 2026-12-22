@@ -28,7 +28,7 @@ test('more tabs than fit scroll, with the front tab and the plus in view', async
   await expect(first).toBeInViewport(WHOLE)
   await expect(last).not.toBeInViewport()
 
-  // The arrow points to the hidden tabs, on the right now, and goes there.
+  // With the first tabs in view, the arrow leads to the last ones.
   const arrow = page.getByTestId('tabbar-scroll')
   await expect(arrow).not.toHaveAttribute('data-start')
   await arrow.click()

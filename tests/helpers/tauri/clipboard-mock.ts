@@ -16,8 +16,8 @@ export interface TauriClipboardMock {
 const NATIVE_BINDING = '__playwrightKalkaNative'
 
 /**
- * What the desktop app's main-process handlers return on a machine with no pending files or
- * rooms and no stored credentials. Any other call fails the spec, so a new one is noticed.
+ * The answers of the desktop app just after it is installed: nothing to open, nothing saved. A
+ * call that is not listed throws, which tells whoever adds one to list it.
  */
 const APP_CALL_RESULTS: Record<string, unknown> = {
   'command.take_pending_open': [],

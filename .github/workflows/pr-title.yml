@@ -1,10 +1,10 @@
 name: PR title
 
 on:
-  # Every base, so stacked pull requests are checked against the PR below them.
+  # No branch filter: a pull request may be based on another one.
   pull_request:
     types: [opened, synchronize, reopened, edited]
-  # A queued change was checked as a pull request; the queue still needs the result.
+  # Required in the merge queue as well, where there is no new title to check.
   merge_group:
 
 permissions:

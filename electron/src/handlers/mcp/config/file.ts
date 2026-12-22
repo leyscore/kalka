@@ -6,7 +6,7 @@ import { parseConfig, serversAt, setServer, type ConfigSyntax, type ServerEdit }
 /** Suffix of the copy kept beside a client's file before Kalka changes it. */
 export const BACKUP_SUFFIX = '.kalka-backup'
 
-/** The file's text, or null when there is no file yet. */
+/** Null when the agent has no configuration file so far. */
 export async function readText(path: string): Promise<string | null> {
   try {
     return await readFile(path, 'utf8')

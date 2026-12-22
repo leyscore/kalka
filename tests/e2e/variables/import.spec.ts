@@ -41,10 +41,10 @@ test('design token files import as a collection with a mode per file', async () 
   await desk.showCode()
   await expect(desk.stylesheet).toContainText('--spacing-md: 1rem')
   await expect(desk.stylesheet).toContainText(/--color-background: #ffffff/i)
-  // Each file is a mode: the second one's value goes under its condition.
+  // What the second file holds is written for the dark mode only.
   await expect(desk.stylesheet).toContainText(/="dark"\][^}]*--color-background: #09090b/i)
 
-  // The whole import is one step on the document's history.
+  // One undo takes both files back.
   await desk.rows().first().click()
   await editor.press('Mod+z')
   await expect(desk.rows()).toHaveCount(0)

@@ -32,9 +32,8 @@ jobs:
       - name: Heavy fixture unit tests
         run: xvfb-run --auto-servernum bun run test:unit:heavy
 
-      # Fresh global object per file: a suite that only passes because an
-      # earlier file initialized a codec, loaded a font or left a database
-      # open fails here instead of flaking in a PR shard.
+      # Each file on its own, to find the tests that lean on what another one left behind: a font,
+      # a codec, an open database.
       - name: Quick unit tests with per-file isolation
         if: ${{ !cancelled() }}
         run: xvfb-run --auto-servernum bun run test:unit:isolated
