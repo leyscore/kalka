@@ -5,7 +5,7 @@ test('the time limit chosen in the agent’s settings stays chosen after a reloa
   page
 }) => {
   void chat
-  await page.getByTestId('chat-access-trigger').click()
+  await page.getByTestId('chat-options-trigger').click()
   await page.getByTestId('chat-agent-settings').click()
   const limit = page.getByTestId('settings-run-time-limit')
   await limit.click()
