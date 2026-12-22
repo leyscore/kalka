@@ -34,7 +34,7 @@
   "decisionIgnored": "Zostawić bez zmian (uwaga {number})",
   "nothingToReview": "Zaznacz ramkę do recenzji albo najpierw poproś agenta o jej utworzenie.",
   "reviewBusy": "Pracuje już {max} agentów. Spróbuj ponownie, gdy któryś skończy.",
-  "reviewNeedsModel": "Recenzja wymaga modelu połączonego kluczem API w Ustawieniach › AI i agenci.",
+  "reviewNeedsModel": "Recenzja wymaga modelu połączonego kluczem API w Ustawieniach › Modele.",
   "openAISettings": "Otwórz ustawienia",
   "sentToAgent": "Wysłano do agenta",
   "noteIgnored": "Uwaga pominięta",

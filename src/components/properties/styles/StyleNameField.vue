@@ -12,20 +12,17 @@ import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 const { definition } = defineProps<{ definition: SceneNode }>()
 const editor = useEditor()
 const { panels } = useI18n()
-const draftName = ref(definition.name)
-const draftDescription = ref(definition.symbolDescription)
-watch(
-  () => definition.name,
-  (name) => {
-    draftName.value = name
-  }
-)
-watch(
-  () => definition.symbolDescription,
-  (description) => {
-    draftDescription.value = description
-  }
-)
+
+/** What is typed in a field, following the style when it changes by another way. */
+function draftOf(stored: () => string) {
+  const draft = ref(stored())
+  watch(stored, (text) => {
+    draft.value = text
+  })
+  return draft
+}
+const draftName = draftOf(() => definition.name)
+const draftDescription = draftOf(() => definition.symbolDescription)
 
 function rename() {
   const next = draftName.value.trim()

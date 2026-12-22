@@ -7,12 +7,12 @@ import {
 } from '@/app/ai/attachment/image/analyze'
 import { prepareImageAttachment } from '@/app/ai/attachment/image/prepare'
 import type { ImageAttachmentDraft } from '@/app/ai/attachment/image/types'
-import { resolveAIModelRole } from '@/app/ai/models/store'
+import { isACPModelProfile, resolveAIModelRole } from '@/app/ai/models/store'
 import type { EditorStore } from '@/app/editor/active-store'
 
 /** Whether the chat talks to a coding agent, which reads images itself, rather than a model. */
 function designAgentReadsImages(): boolean {
-  return resolveAIModelRole('design')?.connection.providerID.startsWith('acp:') ?? false
+  return isACPModelProfile(resolveAIModelRole('design')?.profile ?? null)
 }
 
 /**

@@ -1,0 +1,157 @@
+import { renderTree } from '@kalka/core/design-jsx'
+import { computeAllLayouts } from '@kalka/core/layout'
+import { reconcileRenderedLayers, type TreeNode } from '@kalka/design-jsx'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+
+import type { EditorStore } from '@/app/editor/active-store'
+
+import type { CodeLayer } from './layers/links'
+import { convertDesignJSXRoots } from './sandbox/convert'
+import { evaluateDesignJSX } from './sandbox/evaluate'
+
+/** Changes made on the canvas, by layer. */
+export type CanvasEdits = ReadonlyMap<string, Partial<SceneNode>>
+
+/**
+ * An edit of the selected layers as Design JSX. Each preview updates the same layers in place,
+ * and all of them are one undo step.
+ */
+export interface CodeEdit {
+  /** Draws the code, or throws and leaves the canvas as it was. */
+  preview: (code: string) => Promise<CodeLayer[]>
+  /** Makes canvas edits again that a preview, written before them, drew over. */
+  reapply: (edits: CanvasEdits) => void
+  /** Brings back the page from before the edit, as one undo step. */
+  reset: () => void
+}
+
+/** How far each new layer past the ones the code started from lands from the one before it. */
+const CASCADE = 24
+
+let editCount = 0
+
+function holdsLocked(graph: SceneGraph, id: string): boolean {
+  const node = graph.getNode(id)
+  return !!node && (node.locked || node.childIds.some((childId) => holdsLocked(graph, childId)))
+}
+
+/** The selected layers in the order of their parent's children, which they must share. */
+function editableSelection({ graph, state }: EditorStore) {
+  const selected = [...state.selectedIds]
+    .map((id) => graph.getNode(id))
+    .filter((node) => node !== undefined)
+  if (selected.some(({ id }) => holdsLocked(graph, id)))
+    throw new Error('Unlock the selected layers and their contents before editing code.')
+  const parentIds = new Set(selected.map(({ parentId }) => parentId ?? state.currentPageId))
+  if (parentIds.size > 1) throw new Error('Select layers with the same parent before editing code.')
+
+  const [parentId = state.currentPageId] = parentIds
+  const siblings = graph.getNode(parentId)?.childIds ?? []
+  const layers = selected
+    .map((node) => ({ node, index: siblings.indexOf(node.id) }))
+    .sort((a, b) => a.index - b.index)
+  return { parentId, layers }
+}
+
+/** Starts an edit of the selection, or of new layers when nothing is selected. */
+export function startCodeEdit(store: EditorStore): CodeEdit {
+  const { parentId, layers } = editableSelection(store)
+  const places = layers.map(({ node: { x, y } }) => ({ x, y }))
+  const { x, y } = places.at(0) ?? store.viewportCanvasCenter()
+  const firstIndex = layers.at(0)?.index ?? -1
+  const label = layers.length > 0 ? 'Edit JSX' : 'Insert JSX'
+  const coalesceKey = `design-jsx-edit:${++editCount}`
+
+  const current = (selection = [...store.state.selectedIds]) => ({
+    page: store.snapshotPage(),
+    selection
+  })
+  type Moment = ReturnType<typeof current>
+  const show = ({ page, selection }: Moment) => {
+    store.restorePageFromSnapshot(page)
+    store.select(selection)
+  }
+
+  /** The layers the code describes, which previews update. */
+  let rootIds = layers.map(({ node }) => node.id)
+  const start = current(rootIds)
+
+  /** Consecutive steps of the edit coalesce into the first one. */
+  function record(before: Moment) {
+    const after = current([...rootIds])
+    store.pushUndoEntry({
+      label,
+      coalesceKey,
+      forward: () => show(after),
+      inverse: () => show(before)
+    })
+  }
+
+  /** Renders the roots as new layers, then moves what they are into the edited ones. */
+  async function render(roots: TreeNode[]): Promise<CodeLayer[]> {
+    const rendered: string[] = []
+    const drawn: CodeLayer[] = []
+    for (const [index, root] of roots.entries()) {
+      const place = places.at(index) ?? { x: x + index * CASCADE, y: y + index * CASCADE }
+      const { id } = await renderTree(store.graph, root, {
+        parentId,
+        // Code that places a root keeps it there; code that does not lands where the layer was.
+        x: 'x' in root.props ? undefined : place.x,
+        y: 'y' in root.props ? undefined : place.y,
+        onNode: ({ source, type }, node) => {
+          if (source) drawn.push({ line: source.line, type, nodeId: node.id })
+        }
+      })
+      rendered.push(id)
+    }
+    const reconciled = reconcileRenderedLayers(store.graph, rootIds, rendered)
+    if (firstIndex >= 0)
+      for (const [index, id] of reconciled.rootIds.entries())
+        store.graph.insertChildAt(id, parentId, firstIndex + index)
+    rootIds = reconciled.rootIds
+    return drawn.map((layer) => ({
+      ...layer,
+      nodeId: reconciled.ids.get(layer.nodeId) ?? layer.nodeId
+    }))
+  }
+
+  return {
+    async preview(code) {
+      const program = await evaluateDesignJSX(code)
+      if (!program.ok) throw new Error(program.error)
+      const roots = convertDesignJSXRoots(program.roots, program.lineOffsets)
+      const before = current()
+      try {
+        const drawn = await render(roots)
+        computeAllLayouts(store.graph, store.state.currentPageId)
+        if (before.selection.join(',') !== rootIds.join(',')) store.select(rootIds)
+        store.requestRender()
+        record(before)
+        return drawn
+      } catch (error) {
+        show(before)
+        throw error
+      }
+    },
+
+    reapply(edits) {
+      const present = [...edits].filter(([id]) => store.graph.getNode(id))
+      if (present.length === 0) return
+      const before = current()
+      for (const [id, changes] of present) store.graph.updateNode(id, changes)
+      computeAllLayouts(store.graph, store.state.currentPageId)
+      store.requestRender()
+      record(before)
+    },
+
+    reset() {
+      const before = current()
+      show(start)
+      store.pushUndoEntry({
+        label: 'Reset JSX',
+        forward: () => show(start),
+        inverse: () => show(before)
+      })
+    }
+  }
+}

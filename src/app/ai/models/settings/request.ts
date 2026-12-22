@@ -10,10 +10,10 @@ export interface ModelSettingsRequest {
   reason?: ModelSettingsReason
 }
 
-/** A model Settings › AI & agents should open on, taken by the models panel once it shows. */
+/** A model Settings › Models should open on, taken by the models panel once it shows. */
 export const modelSettingsRequest = shallowRef<ModelSettingsRequest | null>(null)
 
-/** Opens Settings › AI & agents on one model's editor, explaining why when there is a reason. */
+/** Opens Settings › Models on one model's editor, explaining why when there is a reason. */
 export function openModelProfileSettings(profileId: string, reason?: ModelSettingsReason): void {
   modelSettingsRequest.value = { profileId, reason }
   openSettings('ai')

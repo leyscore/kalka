@@ -19,13 +19,28 @@ export const shellFrame = tv({
     phoneBar:
       'flex shrink-0 items-center gap-2 px-[max(0.75rem,env(safe-area-inset-left))] pt-3 text-surface md:hidden',
     phoneMenu: shellPhoneButton,
-    titleBar: 'hidden'
+    titleBar: 'hidden',
+    bar: 'title-bar hidden h-11 shrink-0 items-center md:flex'
   },
   variants: {
     /** The desktop app's window controls sit in this strip; the page starts below it. */
-    titleBar: { true: { root: 'flex-col', titleBar: 'title-bar block h-11 shrink-0' } },
+    titleBar: {
+      true: { root: 'flex-col', titleBar: 'title-bar block h-11 shrink-0 data-with-bar:md:hidden' }
+    },
     /** Under the tab bar the frame keeps the editor's margins, so the sidebar sits as its panels do. */
     underBar: { true: { frame: 'md:px-2 md:pt-0 md:pb-2' } },
+    /**
+     * The sidebar and the page are one rounded panel, a line between them, under a bar that says
+     * where one is. On a phone the page takes the whole width.
+     */
+    joined: {
+      true: {
+        root: 'flex-col bg-canvas',
+        frame:
+          'gap-0 overflow-hidden bg-page md:mx-2 md:mb-2 md:rounded-xl md:p-0 md:shadow-[0_0_0_1px_var(--color-shell-border),var(--shell-shadow)]',
+        aside: 'border-r border-hairline bg-panel'
+      }
+    },
     /** Icons only: the sidebar keeps its places in a narrow strip. */
     collapsed: { true: { aside: 'w-[60px]' } }
   }
@@ -65,6 +80,15 @@ export const shellSidebar = tv({
   variants: {
     /** A picture instead of initials: pixel art stays crisp at any size. */
     image: { true: { avatar: 'bg-transparent object-cover [image-rendering:pixelated]' } },
+    /** Part of the frame's own panel rather than a card on the ground. */
+    joined: {
+      true: {
+        root: 'gap-1.5 bg-transparent py-3 shadow-none backdrop-blur-none',
+        workspace: 'px-1 py-2',
+        group: 'px-2.5 pt-3.5 pb-1.5 font-sans text-xs tracking-normal normal-case',
+        item: 'h-8 text-surface'
+      }
+    },
     selected: {
       true: {
         item: 'text-surface hover:text-surface'

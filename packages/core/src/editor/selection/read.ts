@@ -1,25 +1,22 @@
+import type { SceneNode } from '@kalka/scene-graph'
+
 import type { EditorContext } from '#core/editor/types'
 
+/** The selection as copies, which a panel can hold and compare with the next ones. */
 export function createSelectionReadActions(ctx: EditorContext) {
-  function getSelectedNodes() {
-    const nodes = []
-    for (const id of ctx.state.selectedIds) {
+  function getSelectedNodes(): SceneNode[] {
+    return [...ctx.state.selectedIds].flatMap((id) => {
       const node = ctx.graph.getNode(id)
-      if (node) nodes.push({ ...node })
-    }
-    return nodes
+      return node ? [{ ...node }] : []
+    })
   }
 
-  function getSelectedNode() {
-    if (ctx.state.selectedIds.size !== 1) return undefined
-    const id = ctx.state.selectedIds.values().next().value as string
-    const node = ctx.graph.getNode(id)
-    return node ? { ...node } : undefined
+  /** The selected layer, when it is the only one. */
+  function getSelectedNode(): SceneNode | undefined {
+    return ctx.state.selectedIds.size === 1 ? getSelectedNodes().at(0) : undefined
   }
 
-  function getLayerTree() {
-    return ctx.graph.flattenTree(ctx.state.currentPageId)
-  }
+  const getLayerTree = () => ctx.graph.flattenTree(ctx.state.currentPageId)
 
   return { getSelectedNodes, getSelectedNode, getLayerTree }
 }

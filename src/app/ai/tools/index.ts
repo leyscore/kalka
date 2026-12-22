@@ -259,5 +259,3 @@ export function createAITools(
     { tool }
   )
 }
-
-export type AITools = ReturnType<typeof createAITools>
