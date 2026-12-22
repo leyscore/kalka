@@ -1,5 +1,4 @@
 import {
-  keepsWrittenHTML,
   openedElements,
   setOpenedElements,
   type OpenedElements,
@@ -41,7 +40,6 @@ export function disclosedLayers(graph: SceneGraph, { owner, kind }: PageDisclosu
 
 /** What shows and hides a layer: the dialog or popover it is, or the `<details>` it is straight in. */
 export function disclosureShowing(graph: SceneGraph, node: SceneNode): PageDisclosure | null {
-  if (!keepsWrittenHTML()) return null
   const own = disclosureOf(graph, node.id)
   if (own && own.kind !== 'details') return own
   const around = node.parentId ? disclosureOf(graph, node.parentId) : null
@@ -69,7 +67,6 @@ function openedFor(graph: SceneGraph, ids: Iterable<string>): OpenedElements {
 export function followSelectionOpen(ctx: EditorContext): void {
   const follow = () => {
     const { graph, state } = ctx
-    if (!keepsWrittenHTML()) return
     const next = openedFor(graph, state.selectedIds)
     if (next.owners.size === 0 && openedElements(graph).owners.size === 0) return
     setOpenedElements(graph, next)

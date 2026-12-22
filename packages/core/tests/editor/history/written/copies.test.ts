@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { setupDrawing } from '#core-tests/helpers/drawn-page'
 
-import { setKeepsWrittenHTML, type SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 
 /** A symbol of 10 units drawn 40 and 20 pixels wide, and a square drawn once more. */
@@ -22,9 +22,6 @@ function setup() {
 }
 
 describe('what `<use>` draws in an SVG of a page', () => {
-  beforeEach(() => setKeepsWrittenHTML(true))
-  afterEach(() => setKeepsWrittenHTML(false))
-
   test('takes a stroke in the units it is written in, and every copy follows', () => {
     const { editor, edit, drawnBy } = setup()
     const { id, strokes } = drawnBy('large')

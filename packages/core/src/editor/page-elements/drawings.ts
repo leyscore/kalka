@@ -1,17 +1,10 @@
-import {
-  keepsWrittenHTML,
-  writtenArtboard,
-  writtenSource,
-  type SceneGraph,
-  type SceneNode
-} from '@kalka/scene-graph'
+import { writtenArtboard, writtenSource, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 /**
  * The layer of the `<svg>` that holds the layer `id`, or is it, in a page kept as it was written.
  * Null for a layer that no SVG of the page draws.
  */
 export function drawingHolding(graph: SceneGraph, id: string | null): SceneNode | null {
-  if (!keepsWrittenHTML()) return null
   let layer = id ? graph.getNode(id) : undefined
   // Only groups stand between a shape and its SVG.
   while (layer?.type === 'GROUP' && layer.parentId) layer = graph.getNode(layer.parentId)

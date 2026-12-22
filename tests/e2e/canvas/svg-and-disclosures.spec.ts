@@ -1,13 +1,8 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test } from '#tests/e2e/fixtures'
-import {
-  drawnBox,
-  openWrittenPage,
-  selectDrawn,
-  typeOver,
-  writtenCode
-} from '#tests/helpers/drawn-page'
+import { drawnBox, selectDrawn, typeOver, writtenCode } from '#tests/helpers/drawn-page'
+import { writePage } from '#tests/helpers/written-html'
 
 const PAGE = `<style>body{margin:0;padding:32px;width:600px;font:16px/1.5 Arial;background:#fff}.icon{width:48px;height:48px;color:teal}details{border:1px solid #ddd;padding:12px}dialog{border:0;padding:24px;width:300px}</style>
 <svg width="0" height="0" style="position:absolute"><symbol id="mark" viewBox="0 0 24 24"><path d="M4 4h16v16z" fill="currentColor"/></symbol></svg>
@@ -36,7 +31,7 @@ const pick = async (page: Page, name: string) => {
 const undo = (page: Page) => page.keyboard.press('ControlOrMeta+z')
 
 test('shapes of an SVG drag, and undo brings the code back', async ({ page }) => {
-  const canvas = await openWrittenPage(page, PAGE)
+  const canvas = await writePage(page, PAGE)
   const before = await writtenCode(page)
   expect(await layer(page, 'bar')).toMatchObject({ type: 'RECTANGLE', width: 60 })
   await pick(page, 'bar')
@@ -58,7 +53,7 @@ test('shapes of an SVG drag, and undo brings the code back', async ({ page }) =>
 })
 
 test('typing in the text of an SVG writes in its code, and its layer fits', async ({ page }) => {
-  const canvas = await openWrittenPage(page, PAGE)
+  const canvas = await writePage(page, PAGE)
   const before = await writtenCode(page)
   const { width } = await layer(page, 'label')
   await pick(page, 'label')
@@ -72,14 +67,14 @@ test('typing in the text of an SVG writes in its code, and its layer fits', asyn
 })
 
 test('an icon out of a sprite has its layers', async ({ page }) => {
-  const canvas = await openWrittenPage(page, PAGE)
+  const canvas = await writePage(page, PAGE)
   expect(await layer(page, 'use')).toMatchObject({ type: 'GROUP' })
   expect(await layer(page, 'path')).toMatchObject({ type: 'VECTOR', width: 32 })
   canvas.assertNoErrors()
 })
 
 test('a closed answer opens to be typed in, and closes again', async ({ page }) => {
-  const canvas = await openWrittenPage(page, PAGE)
+  const canvas = await writePage(page, PAGE)
   const before = await writtenCode(page)
   const { y } = await layer(page, 'After it all')
   await selectDrawn(page, 'details')
@@ -97,7 +92,7 @@ test('a closed answer opens to be typed in, and closes again', async ({ page }) 
 })
 
 test('a closed dialog shows while it is selected, and can start open', async ({ page }) => {
-  const canvas = await openWrittenPage(page, PAGE)
+  const canvas = await writePage(page, PAGE)
   const before = await writtenCode(page)
   const isDrawn = () => drawnBox(page, 'dialog').then(({ height }) => height > 0)
   expect(await isDrawn()).toBe(false)
@@ -113,7 +108,7 @@ test('a closed dialog shows while it is selected, and can start open', async ({ 
 })
 
 test('a popover shows while something in it is edited, and hides again', async ({ page }) => {
-  const canvas = await openWrittenPage(page, PAGE)
+  const canvas = await writePage(page, PAGE)
   const before = await writtenCode(page)
   const isDrawn = () => drawnBox(page, '#menu').then(({ height }) => height > 0)
   expect(await isDrawn()).toBe(false)

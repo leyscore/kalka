@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
 
@@ -7,7 +7,7 @@ import {
   isShownOnCanvas,
   openedElements,
   setClosedBoxes,
-  setKeepsWrittenHTML,
+  readingWritten,
   writtenSource,
   type NodeType,
   type SceneNode
@@ -25,7 +25,6 @@ const POPOVER = PAGE.replace('<dialog>', '<div id="dialog" popover>').replace('<
 function setup(html = PAGE) {
   const editor = createEditor()
   const { graph } = editor
-  setKeepsWrittenHTML(false)
   const written = { html }
   const source = expectDefined(writtenSource(written))
   const elements = source.elements(source.outline()[0].id)
@@ -44,13 +43,15 @@ function setup(html = PAGE) {
     layers.set(tag, id)
     return id
   }
-  const main = add('FRAME', 'main', editor.state.currentPageId, { written, height: 60 })
-  const details = add('FRAME', 'details', main)
-  add('TEXT', 'summary', details, { text: 'Question' })
-  add('TEXT', 'p', details, { text: 'Answer', visible: false, y: 20 })
-  add('TEXT', 'h2', add('FRAME', 'dialog', main, { visible: false }), { text: 'Sure?' })
-  add('TEXT', 'last', main, { text: 'Last', y: 20 })
-  setKeepsWrittenHTML(true)
+  let main = ''
+  readingWritten(graph, () => {
+    main = add('FRAME', 'main', editor.state.currentPageId, { written, height: 60 })
+    const details = add('FRAME', 'details', main)
+    add('TEXT', 'summary', details, { text: 'Question' })
+    add('TEXT', 'p', details, { text: 'Answer', visible: false, y: 20 })
+    add('TEXT', 'h2', add('FRAME', 'dialog', main, { visible: false }), { text: 'Sure?' })
+    add('TEXT', 'last', main, { text: 'Last', y: 20 })
+  })
   const idOf = (tag: string) => expectDefined(layers.get(tag))
   return {
     editor,
@@ -62,9 +63,6 @@ function setup(html = PAGE) {
 }
 
 describe('a closed dialog and a closed answer of a page', () => {
-  beforeEach(() => setKeepsWrittenHTML(true))
-  afterEach(() => setKeepsWrittenHTML(false))
-
   test('show open on the canvas while something in them is selected, and only there', () => {
     const { editor, graph, idOf, layer, code } = setup()
     editor.select([idOf('p')])

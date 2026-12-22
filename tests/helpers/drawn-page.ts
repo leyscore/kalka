@@ -1,27 +1,5 @@
 import { expect, type Page } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
-
-/** Opens the app on a page kept as it is written. */
-export async function openWrittenPage(page: Page, html: string) {
-  // The icon list isn't what is tested, and a machine without a network can't fetch it.
-  await page.route('https://api.iconify.design/**', (route) => route.fulfill({ json: {} }))
-  await page.addInitScript(() => {
-    if (window !== window.top) return
-    // oxlint-disable-next-line kalka/no-direct-storage-access -- Seeds the page's own storage before the app loads.
-    localStorage.setItem('kalka:written-html', 'true')
-  })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await page.evaluate(
-    (html) => window.kalka?.test?.automation?.('tool', { name: 'write_html', args: { html } }),
-    html
-  )
-  await canvas.waitForRender()
-  return canvas
-}
-
 /** What the page says after its styles. */
 export const writtenCode = (page: Page) =>
   page.evaluate(() => {

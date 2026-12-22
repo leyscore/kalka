@@ -1,18 +1,13 @@
 import { expect, test } from '#tests/e2e/fixtures'
-import {
-  drawnBox,
-  openWrittenPage,
-  selectDrawn,
-  typeOver,
-  writtenCode
-} from '#tests/helpers/drawn-page'
+import { drawnBox, selectDrawn, typeOver, writtenCode } from '#tests/helpers/drawn-page'
+import { writePage } from '#tests/helpers/written-html'
 
 const PAGE = `<style>body{margin:0;padding:32px;font:16px/1.5 Arial;background:#fff}input,select{display:block;width:260px;padding:8px 12px;margin:8px 0;border:1px solid #ccc;font:inherit}table{border-collapse:collapse;width:600px}td,th{padding:8px 12px;border-bottom:1px solid #ddd;text-align:left}</style>
 <form><input name="name" placeholder="Your name"><input value="Lyon"><select><option>Rye</option><option selected>Wheat</option></select></form>
 <table><thead><tr><th>Loaf</th><th>Price</th></tr></thead><tbody><tr><td>Oat</td><td>4 €</td></tr><tr><td>Corn</td><td></td></tr></tbody></table>`
 
 test('typing in fields and cells writes in their code', async ({ page }) => {
-  const canvas = await openWrittenPage(page, PAGE)
+  const canvas = await writePage(page, PAGE)
   await typeOver(page, 'input[name=name]', 'Full name')
   await expect
     .poll(() => writtenCode(page))
@@ -31,7 +26,7 @@ test('typing in fields and cells writes in their code', async ({ page }) => {
 })
 
 test('the panel sets up a field', async ({ page }) => {
-  const canvas = await openWrittenPage(page, PAGE)
+  const canvas = await writePage(page, PAGE)
   const section = page.getByTestId('field-section')
   await selectDrawn(page, 'input[name=name]')
   await section.locator('[data-property=field-placeholder]').fill('First name')
@@ -53,7 +48,7 @@ test('the panel sets up a field', async ({ page }) => {
 })
 
 test('rows and columns come and go, and undo brings the code back', async ({ page }) => {
-  const canvas = await openWrittenPage(page, PAGE)
+  const canvas = await writePage(page, PAGE)
   const before = await writtenCode(page)
   await selectDrawn(page, 'td')
   await page.locator('[data-table-action=row-below]').click()
@@ -75,7 +70,7 @@ test('rows and columns come and go, and undo brings the code back', async ({ pag
 })
 
 test('dragging the edge of a cell resizes its column', async ({ page }) => {
-  const canvas = await openWrittenPage(page, PAGE)
+  const canvas = await writePage(page, PAGE)
   await selectDrawn(page, 'td')
   const { x, y, width, height } = await drawnBox(page, 'td')
   await page.mouse.move(x + width, y + height / 2)
@@ -93,7 +88,7 @@ test('dragging the edge of a cell resizes its column', async ({ page }) => {
 })
 
 test('a field keeps its border when it is resized', async ({ page }) => {
-  const canvas = await openWrittenPage(page, PAGE)
+  const canvas = await writePage(page, PAGE)
   await selectDrawn(page, 'input[value]')
   const { x, y, width, height } = await drawnBox(page, 'input[value]')
   await page.mouse.move(x + width, y + height / 2)

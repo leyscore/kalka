@@ -11,6 +11,7 @@
 
 - A layer of a page written as HTML shows its hover, focus and pressed looks, its changes on a tablet or a phone, and what is drawn before and after its content in a “States and screens” section of the Design panel. Opening one shows the page that way on the canvas, and adding, changing or removing a property edits the page's own CSS. A layer painted anew keeps its hover.
 - A page written as HTML plays its animations on the canvas: Play animations is under the selected screen and in the “States and screens” section. The page rests again when they end, or as soon as you select something else, so nothing moves while you edit.
+- A page written as HTML keeps what it takes from other sites: its style sheets, fonts, pictures and videos are read once, when the page is written, and saved with the design, so the canvas shows them and works offline. No script is ever loaded, no cookie is sent, and opening a design contacts no one. For a page that came without its files, the Design panel names the sites and loads them when you ask. Videos show their first picture and play with the page.
 - Pages an agent writes are drawn from their own HTML and CSS, kept as it was written: hovers, media queries, pseudo-elements and flowing layouts work as in a browser, layers edit that code, and it is what you export.
 - Forms and tables of a page written in HTML are edited like in a document: type in a field, a drop-down or a cell on the canvas, set a field's type, options and rules in the Design panel, and add, move, resize, align or delete rows and columns from the panel or the right-click menu. The code stays a real form and a real table.
 - The shapes and text drawn by an SVG in a page written in HTML are layers: move, color, group and retype them, icons of a shared sprite included, and the SVG's own code changes with them. A closed dialog, popover or collapsible answer has its layers too, shows open on the canvas while you work in it, and the page keeps it closed.
@@ -68,6 +69,7 @@
 
 ### Fixed
 
+- A section written into an existing page reads every style of that page's code, also after the file was closed and opened again.
 - In a page written as HTML, what you change on the canvas always shows: words typed in a list, a color or a size its styles insist on with `!important` or set in a container query, the width of a link. An embedded page or a chart keeps its room, a shadow root is drawn, and a button written alone grows with its words.
 - An animation, hover or press effect set in the Prototype tab on a layer of a page written as HTML plays in the preview and in the exported page.
 - Text that was too pale is easier to read: hidden layers and slots in the light theme, the file counts of Home, deleted layers in the design check, the name of a code block's language, and the message shown while you drag a file over a field.

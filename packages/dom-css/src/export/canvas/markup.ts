@@ -26,7 +26,7 @@ const PROJECTION_ID_ATTR = 'data-kalka-node-id'
 export const ARTBOARD_SANDBOX = 'allow-same-origin'
 
 export const ARTBOARD_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:"
+  "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:"
 
 /** The base stylesheet of every artboard document, which raster exports share. */
 export const ARTBOARD_CSS = [

@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { setupDrawing } from '#core-tests/helpers/drawn-page'
 
-import { setKeepsWrittenHTML, type SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 
 const RED = parseColor('#ff0000')
@@ -10,9 +10,6 @@ const solid = (color = RED, opacity = 1) =>
   ({ type: 'SOLID', color, opacity, visible: true }) as const
 
 describe('the shapes of an SVG in a page', () => {
-  beforeEach(() => setKeepsWrittenHTML(true))
-  afterEach(() => setKeepsWrittenHTML(false))
-
   test('moves and resizes a shape by its own numbers', () => {
     const { editor, layer, edit } = setupDrawing(
       '<rect x="10" y="10" width="20" height="20" rx="4"/><circle cx=50 cy=50 r=10 /><line x1="0" y1="90" x2="40" y2="90" stroke="red"/><polygon points="60,60 80,60 70,80"/>'

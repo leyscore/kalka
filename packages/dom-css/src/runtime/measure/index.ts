@@ -146,12 +146,13 @@ export async function measureDocument(
 ): Promise<DesignDocument> {
   const measured = structuredClone(document)
   const elements = markElements(measured)
-  const { viewportWidth: width, windowWidth, container } = options
+  const { viewportWidth: width, windowWidth, container, offline } = options
   const scene = {
     html: serializeHTML(measured),
     cssText: designEmbedSheet(elements) + cssText,
     width: width ?? windowWidth,
     container,
+    offline,
     fragment: width === undefined
   }
   return stage(page, scene, (content) => {

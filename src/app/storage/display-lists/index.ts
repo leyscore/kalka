@@ -11,7 +11,7 @@ import {
   type DisplayList
 } from '@kalka/core/display-list'
 import { fontManager, type BrowserFontFace } from '@kalka/core/text'
-import { rasterDocument, type DisplayListSource } from '@kalka/vue'
+import { rasterDocument, readClipFrames, type DisplayListSource } from '@kalka/vue'
 
 import {
   APP_DATABASE_NAMES,
@@ -256,6 +256,7 @@ export function createDisplayListSource(
   source.capture = async (key, graph, artboardId) => {
     // The page names its fonts; the desktop reads their files from where it keeps them, so
     // hundreds of pages do not each carry megabytes of fonts.
+    await readClipFrames(graph, [graph.getNode(artboardId)])
     const page = rasterDocument(graph, [artboardId], [])
     if (!page) return null
     const fonts = []
