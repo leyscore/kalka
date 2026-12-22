@@ -1,23 +1,18 @@
 import dedent from 'dedent'
 
-export interface AuthoringExample {
-  title: string
-  jsx: string
-}
-
-/** Shared verbatim by runtime prompts and the installable skill; exercised in engine tests. */
-export const AUTHORING_EXAMPLES: readonly AuthoringExample[] = [
+/** Designs that agents read as models of good JSX, in prompts and in the skill they install. */
+export const AUTHORING_EXAMPLES = [
   {
-    title: 'Content-sized review note',
-    jsx: dedent`<Frame name="Review note" w={280} h="hug" flex="col" gap={8} p={16} bg="#FFFFFF">
-  <Text name="Author" size={12} weight="medium" color="#252A31">June Lee</Text>
-  <Text name="Message" w="fill" size={12} color="#6B7079">Give the date a little more room at the bottom.</Text>
+    title: 'Card as tall as its text',
+    jsx: dedent`<Frame name="Delivery" flex="col" w={320} h="hug" p={20} gap={6} rounded={16} bg="#F6F4EF">
+  <Text name="Title" size={16} weight="bold" color="#1D1B16">Your order is on its way</Text>
+  <Text name="Details" w="fill" size={14} color="#6A6558">It should reach you on Thursday, before noon. We will write again once it is at your door.</Text>
 </Frame>`
   },
   {
-    title: 'Variable-bound spacing and typography',
-    jsx: dedent`<Frame name="Bound note" w={280} h="hug" flex="col" gap={designVar('Space/small')} p={designVar('Space/medium')} bg="#FFFFFF">
-  <Text name="Message" w="fill" size={designVar('Type/body')} lineHeight={designVar('Type/body-leading')} letterSpacing={designVar('Type/body-tracking')} color="#252A31">A note that grows with its content.</Text>
+    title: 'Spacing and type from variables',
+    jsx: dedent`<Frame name="Delivery" flex="col" w={320} h="hug" p={designVar('Space/medium')} gap={designVar('Space/small')} bg="#F6F4EF">
+  <Text name="Details" w="fill" size={designVar('Type/body')} lineHeight={designVar('Type/body-leading')} letterSpacing={designVar('Type/body-tracking')} color="#1D1B16">It should reach you on Thursday, before noon.</Text>
 </Frame>`
   }
-]
+] as const

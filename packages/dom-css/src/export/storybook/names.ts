@@ -1,18 +1,16 @@
+import { compact } from 'es-toolkit/array'
+
 export { claimName, identifierName } from '#dom-css/names'
 
+/** What a story's id has a dash for, however many come in a row. */
+const NOT_IN_ID = /[- ’–—―′¿'`~!@#$%^&*()_|+=?;:",.<>{}[\]\\/]+/
+
 /**
- * Storybook's `sanitize` from `src/csf/csf-utils.ts`, which turns titles into story ids.
- * It is only exported from `storybook/internal/csf`, so it is copied here; a test keeps
- * the copy equal to the installed Storybook.
+ * The id Storybook makes of a title, which it only has a function for in `storybook/internal/csf`,
+ * out of reach of a browser. A test holds this against that function.
  */
-export function storyId(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/[ ’–—―′¿'`~!@#$%^&*()_|+\-=?;:'",.<>{}[\]\\/]/gi, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+/, '')
-    .replace(/-+$/, '')
-}
+export const storyId = (title: string): string =>
+  compact(title.toLowerCase().split(NOT_IN_ID)).join('-')
 
 /**
  * Tags a story file carries, which Storybook's sidebar filter and `main.ts` `tags` options

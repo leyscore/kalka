@@ -44,7 +44,7 @@ describe('the examples agents are given', () => {
     '$title: draws a note and is in the reference',
     async ({ jsx }) => {
       const { layer, children } = await drawn(jsx, { graph: tokens() })
-      expect(layer).toMatchObject({ layoutMode: 'VERTICAL', width: 280 })
+      expect(layer).toMatchObject({ layoutMode: 'VERTICAL', width: 320 })
       expect(layer.height).toBeGreaterThan(40)
       expect(new Set(children.map(({ type }) => type))).toEqual(new Set(['TEXT']))
       expect(JSX_REFERENCE).toContain(jsx)
