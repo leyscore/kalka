@@ -54,8 +54,11 @@ export class ChatHarness {
 
   // Conversations
 
-  readonly newChat = () =>
-    this.page.getByRole('button', { name: 'New chat', exact: true }).first().click()
+  /** Starts another conversation, and waits until the last one is off the panel. */
+  async newChat(): Promise<void> {
+    await this.page.getByRole('button', { name: 'New chat', exact: true }).first().click()
+    await expect(this.messages('user')).toHaveCount(0)
+  }
 
   get history(): Locator {
     return this.page.getByRole('button', { name: 'Conversation history', exact: true })
