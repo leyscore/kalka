@@ -312,6 +312,22 @@ describe('duplicate after moving a copy', () => {
     ])
   })
 
+  test('repeats it for turned frames, whose places are rounded', () => {
+    const page = setup()
+    const turned = { y: 0, width: 55, height: 20, rotation: 30 }
+    const a = node('FRAME', page, { ...turned, x: 0 })
+    const b = node('FRAME', page, { ...turned, x: 120 })
+    editor.select([a.id, b.id])
+    editor.duplicateSelected()
+    const [first] = editor.state.selectedIds
+    for (const id of editor.state.selectedIds)
+      editor.graph.updateNode(id, { x: (editor.graph.getNode(id)?.x ?? 0) + 7 })
+    const moved = editor.graph.getNode(first)?.x ?? 0
+    editor.duplicateSelected()
+    const [again] = editor.state.selectedIds
+    expect(editor.graph.getNode(again)?.x).toBeCloseTo(moved * 2, 6)
+  })
+
   test('a copy left where it was put duplicates as usual', () => {
     const page = setup()
     const original = node('RECTANGLE', page, { x: 100, y: 100 })

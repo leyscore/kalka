@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { queueChatPrompt } from '@/app/ai/chat/queued-prompt'
+import { inviteAgent } from '@/app/ai/chat/invite'
 import { shownAgent } from '@/app/ai/chat/team'
 import { useEditorStore } from '@/app/editor/active-store'
-import { pickCallsign } from '@/app/presence/callsigns'
 import { follow, presenceOf } from '@/app/presence/registry'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
 import { closeLeftIsland, leftIslandOpen } from '@/app/shell/workspace/islands'
@@ -45,11 +44,12 @@ function choose({ conversation, name }: AgentFace) {
   }
 }
 
-/** An agent joins with its first task: its name waits in the field for what it should do. */
 function add() {
-  const taken = new Set(faces.value.map(({ name }) => name))
   openConversation(null)
-  queueChatPrompt(store, `@${pickCallsign(taken)} `, { draft: true })
+  inviteAgent(
+    store,
+    faces.value.map(({ name }) => name)
+  )
 }
 </script>
 

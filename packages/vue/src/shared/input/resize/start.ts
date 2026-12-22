@@ -12,25 +12,13 @@ export function tryStartResize(cx: number, cy: number, editor: Editor): DragResi
     const hit =
       node && !node.locked ? resizeHandleAt(cx, cy, node, geometry, editor.state.zoom) : null
     if (!node || !hit) continue
-    const { x, y, width, height, style, ...geometryNow } = createResizeSnapshot(node)
-    const origRect = { x, y, width, height }
     return {
       type: 'resize',
-      handle: hit.handle,
-      startX: cx,
-      startY: cy,
       nodeId,
-      origRect,
-      origStyle: style,
-      origVectorNetwork: geometryNow.vectorNetwork,
-      origFillGeometry: geometryNow.fillGeometry,
-      origStrokeGeometry: geometryNow.strokeGeometry,
-      origDerivedTextGlyphs: geometryNow.derivedTextGlyphs,
-      origStrokes: geometryNow.strokes,
-      origTextPathData: geometryNow.textPathData,
-      origTextPathBox: geometryNow.textPathBox,
-      origChildren: collectResizeDescendants(editor.graph, nodeId),
-      appliedRect: { ...origRect }
+      handle: hit.handle,
+      start: { x: cx, y: cy },
+      before: createResizeSnapshot(node),
+      inside: collectResizeDescendants(editor.graph, nodeId)
     }
   }
   return null

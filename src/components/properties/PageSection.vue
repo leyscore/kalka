@@ -12,50 +12,53 @@ import PaintValue from '@/components/properties/paint/PaintValue.vue'
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
-const editor = useEditorStore()
-const pageColor = computed(() => editor.state.pageColor)
-const pageFill = computed<Fill>(() => ({
+/** The color behind the layers of the open page. */
+const { panels } = useI18n()
+const store = useEditorStore()
+
+/** Choosing a color shows it: the canvas goes from Kalka's own background to the page's. */
+const background = computed({
+  get: () => store.state.pageColor,
+  set: (color: Color) => {
+    store.setPageColor(color)
+    updateCanvasBackground('document')
+  }
+})
+/** The swatch shows how transparent the color is by itself, so the fill stays opaque. */
+const swatch = computed((): Fill => ({
   type: 'SOLID',
-  color: pageColor.value,
+  color: background.value,
   opacity: 1,
   visible: true
 }))
-const { panels } = useI18n()
-
-// Choosing a page color shows it: the canvas switches from Kalka's color to the page's own.
-function updatePageAlpha(alpha: number) {
-  editor.setPageColor({ ...pageColor.value, a: alpha })
-  updateCanvasBackground('document')
-}
-
-function updatePageColor(color: Color) {
-  editor.setPageColor(color)
-  updateCanvasBackground('document')
-}
 </script>
 
 <template>
   <PanelSection :label="panels.page">
     <PaintField
-      :opacity="pageColor.a"
+      :opacity="background.a"
       :opacity-label="panels.opacity"
-      @update:opacity="updatePageAlpha"
+      @update:opacity="(a) => (background = { ...background, a })"
     >
       <template #preview>
-        <ColorPicker :color="pageColor" @update="updatePageColor">
+        <ColorPicker :color="background" @update="background = $event">
           <template #trigger>
             <button
               type="button"
-              :aria-label="panels.pageBackground"
               class="size-5 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
+              :aria-label="panels.pageBackground"
             >
-              <FillSwatch :fill="pageFill" class="size-full" />
+              <FillSwatch class="size-full" :fill="swatch" />
             </button>
           </template>
         </ColorPicker>
       </template>
       <template #value>
-        <PaintValue :color="pageColor" :label="panels.pageBackground" @update="updatePageColor" />
+        <PaintValue
+          :color="background"
+          :label="panels.pageBackground"
+          @update="background = $event"
+        />
       </template>
     </PaintField>
   </PanelSection>

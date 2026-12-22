@@ -1,76 +1,50 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { solid, usePanel } from '#tests/helpers/panel'
+import { propertySection } from '#tests/helpers/properties'
 
-let page: Page
-let canvas: CanvasHelper
-let textId = ''
+const BRAND = { r: 1, g: 0.2, b: 0.1, a: 1 }
 
+/** A black text, selected, in a document with a spacing and a color for it to follow. */
+let text = ''
+
+const bench = usePanel('/?test', async (opened) => {
+  await opened.page.setViewportSize({ width: 1280, height: 1200 })
+  await opened.ask(({ editor, with: brand }) => {
+    const { id } = editor.graph.createCollection('Tokens')
+    editor.graph.createVariable('Tracking/Wide', 'FLOAT', id, 6)
+    editor.graph.createVariable('Paint/Brand', 'COLOR', id, brand)
+  }, BRAND)
+  const look = { text: 'Hover preview', fontSize: 24, letterSpacing: 0, fills: [solid(0, 0, 0)] }
+  text = await opened.shape('TEXT', [100, 100, 320, 80], look)
+})
+
+/** What the previews change, and the edit that undo would take back. */
 async function state() {
-  return page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const node = store.graph.getNode(id)
-    const color = node?.fills[0]?.color
-    return {
-      fontFamily: node?.fontFamily,
-      align: node?.textAlignHorizontal,
-      verticalAlign: node?.textAlignVertical,
-      letterSpacing: node?.letterSpacing,
-      fillRed: color ? Math.round(color.r * 100) / 100 : null,
-      bound: { ...node?.boundVariables },
-      undoLabel: store.undo.undoLabel
-    }
-  }, textId)
+  const { boundVariables, fills, ...layer } = await bench().read(
+    text,
+    'boundVariables',
+    'fills',
+    'fontFamily',
+    'letterSpacing',
+    'textAlignHorizontal',
+    'textAlignVertical'
+  )
+  return {
+    fontFamily: layer.fontFamily,
+    align: layer.textAlignHorizontal,
+    verticalAlign: layer.textAlignVertical,
+    letterSpacing: layer.letterSpacing,
+    fillRed: Math.round(fills[0].color.r * 100) / 100,
+    bound: boundVariables,
+    undoLabel: await bench().lastEdit()
+  }
 }
 
-test.describe.configure({ mode: 'serial' })
-
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.setViewportSize({ width: 1280, height: 1200 })
-  await page.goto('/?test')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  textId = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = store.createShape('TEXT', 100, 100, 320, 80)
-    store.updateNode(id, {
-      text: 'Hover preview',
-      fontSize: 24,
-      letterSpacing: 0,
-      fills: [
-        {
-          type: 'SOLID' as const,
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL' as const
-        }
-      ]
-    })
-    const collection = store.graph.createCollection('Tokens')
-    store.graph.createVariable('Tracking/Wide', 'FLOAT', collection.id, 6)
-    store.graph.createVariable('Paint/Brand', 'COLOR', collection.id, {
-      r: 1,
-      g: 0.2,
-      b: 0.1,
-      a: 1
-    })
-    store.select([id])
-    return id
-  })
-  await canvas.waitForRender()
-})
-
-test.afterAll(async () => {
-  await page.close()
-})
-
-const typography = () => page.getByRole('region', { name: 'Typography', exact: true })
+const typography = () => propertySection(bench().page, 'Typography')
 
 test('hovering text alignment previews it, leaving reverts it and a click commits it', async () => {
+  const { page } = bench()
   const before = await state()
   const center = typography().getByRole('button', {
     name: 'Align center horizontally',
@@ -91,11 +65,12 @@ test('hovering text alignment previews it, leaving reverts it and a click commit
   await expect.poll(async () => (await state()).align).toBe('RIGHT')
   expect((await state()).undoLabel).toBe('Change text alignment')
 
-  await canvas.pressKey('Meta+z')
+  await bench().canvas.undo()
   await expect.poll(async () => (await state()).align).toBe(before.align)
 })
 
 test('hovering vertical alignment previews it without a change', async () => {
+  const { page } = bench()
   const before = await state()
   await typography().getByRole('button', { name: 'Align bottom', exact: true }).hover()
   await expect.poll(async () => (await state()).verticalAlign).toBe('BOTTOM')
@@ -105,6 +80,7 @@ test('hovering vertical alignment previews it without a change', async () => {
 })
 
 test('hovering a font family previews it and Escape reverts it', async () => {
+  const { page } = bench()
   const before = await state()
   await page.getByTestId('font-picker-trigger').click()
   const items = page.getByTestId('font-picker-item')
@@ -126,6 +102,7 @@ test('hovering a font family previews it and Escape reverts it', async () => {
 })
 
 test('hovering a number variable previews its value and choosing one binds it', async () => {
+  const { page } = bench()
   const before = await state()
   const field = typography().locator('[data-property="letterSpacing"]')
   await field.getByRole('button', { name: 'Apply variable' }).click()
@@ -144,8 +121,9 @@ test('hovering a number variable previews its value and choosing one binds it', 
 })
 
 test('hovering a color variable previews it on the fill and Escape reverts it', async () => {
+  const { page } = bench()
   const before = await state()
-  const fill = page.getByRole('region', { name: 'Fill', exact: true })
+  const fill = propertySection(page, 'Fill')
   await fill.getByRole('button', { name: 'Apply variable' }).click()
   await page.getByRole('option', { name: 'Paint/Brand' }).hover()
   await expect.poll(async () => (await state()).fillRed).toBe(1)
