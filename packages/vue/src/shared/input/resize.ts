@@ -1,3 +1,4 @@
+import { omit } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
@@ -12,6 +13,7 @@ import {
   type ResizeSnapshot
 } from '@kalka/scene-graph/resize'
 
+import { previewCellResize } from '#vue/shared/input/resize/cell'
 import { calculateResizeRect } from '#vue/shared/input/resize/rect'
 import { snapMovingEdges } from '#vue/shared/input/resize/snap'
 import type { DragResize } from '#vue/shared/input/types'
@@ -52,11 +54,32 @@ function pathTextChanges(
   )
 }
 
+/**
+ * The changes of a resized layer without those to its borders, when it is an element of a page
+ * kept as it was written: a border has the width its code gives it, whatever the size of the box.
+ */
+function keepingWrittenBorders(
+  { graph }: Editor,
+  id: string,
+  changes: Partial<SceneNode>
+): Partial<SceneNode> {
+  return graph.getNode(id)?.writtenElement == null ? changes : omit(changes, ['strokes'])
+}
+
 /** The resized layer's own changes: its box, and what is drawn inside it stretched to fit. */
-function layerChanges({ before }: DragResize, rect: Rect): Partial<SceneNode> {
+function layerChanges(
+  { before, nodeId }: DragResize,
+  rect: Rect,
+  editor: Editor
+): Partial<SceneNode> {
+  const { width, height } = before
   return {
     ...rect,
-    ...scaledGeometryChanges(before, before.width, before.height, rect.width, rect.height),
+    ...keepingWrittenBorders(
+      editor,
+      nodeId,
+      scaledGeometryChanges(before, width, height, rect.width, rect.height)
+    ),
     ...pathTextChanges(before, rect)
   }
 }
@@ -74,7 +97,10 @@ function placeDescendants(d: DragResize, rect: Rect, editor: Editor) {
         width: changes.width ?? layer.width,
         height: changes.height ?? layer.height
       })
-    editor.graph.updateNodePreview(id, { ...changes, ...reflowed })
+    editor.graph.updateNodePreview(id, {
+      ...keepingWrittenBorders(editor, id, changes),
+      ...reflowed
+    })
     editor.renderer?.invalidateVectorPath(id)
   }
 }
@@ -101,7 +127,8 @@ export function applyResize(
     ? dragged
     : snapMovingEdges(d, nodeId, handle, dragged, editor, disableSnapping)
 
-  const changes = layerChanges(d, rect)
+  if (previewCellResize(d, rect, editor)) return
+  const changes = layerChanges(d, rect, editor)
   editor.graph.updateNodePreview(nodeId, changes)
   if (changes.fillGeometry || changes.strokeGeometry || changes.vectorNetwork)
     editor.renderer?.invalidateVectorPath(nodeId)

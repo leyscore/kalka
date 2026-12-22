@@ -68,10 +68,14 @@ function movedLayer(id: string, editor: Editor): SceneNode | undefined {
   return instance ?? line.at(0)
 }
 
+/** The selected layers, or what moves in place of them: a table for its cells. */
+const movingIds = (editor: Editor): Set<string> =>
+  new Set(Array.from(editor.state.selectedIds, editor.movingLayer))
+
 /** Copies of the selected layers, left selected in their place, for Alt to drag away. */
 function duplicateSelection(editor: Editor): Map<string, MoveOriginal> {
   const copies = new Map<string, MoveOriginal>()
-  for (const id of editor.state.selectedIds) {
+  for (const id of movingIds(editor)) {
     const source = editor.graph.getNode(id)
     if (!source) continue
     const { x, y } = source
@@ -86,7 +90,7 @@ function duplicateSelection(editor: Editor): Map<string, MoveOriginal> {
 
 function movedOriginals(editor: Editor): Map<string, MoveOriginal> {
   const originals = new Map<string, MoveOriginal>()
-  for (const id of editor.state.selectedIds) {
+  for (const id of movingIds(editor)) {
     const node = isLockedInTree(id, editor) ? undefined : movedLayer(id, editor)
     if (!node) continue
     const { x, y, style } = node

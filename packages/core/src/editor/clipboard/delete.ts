@@ -1,6 +1,6 @@
 import { responsiveCounterparts, type SceneGraph } from '@kalka/scene-graph'
 
-import { acceptsChildren, prepareSlotEdits } from '#core/editor/components/slots'
+import { isLockedByInstance, prepareSlotEdits } from '#core/editor/components/slots'
 import { snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
@@ -24,7 +24,7 @@ export function createDeleteActions(ctx: EditorContext) {
     })
     const places = new Map<string, { id: string; parentId: string; index: number }>()
     for (const { id, type, locked, parentId } of wanted) {
-      if (locked || type === 'CANVAS' || !parentId || !acceptsChildren(ctx, parentId)) continue
+      if (locked || type === 'CANVAS' || !parentId || isLockedByInstance(ctx, parentId)) continue
       const index = graph.getNode(parentId)?.childIds.indexOf(id) ?? 0
       places.set(id, { id, parentId, index })
     }

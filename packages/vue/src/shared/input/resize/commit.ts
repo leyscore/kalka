@@ -11,6 +11,7 @@ import {
 } from '@kalka/scene-graph'
 import { createResizeSnapshot } from '@kalka/scene-graph/resize'
 
+import { commitCellResize } from '#vue/shared/input/resize/cell'
 import { optionalEditorState } from '#vue/shared/input/snap'
 import type { DragResize } from '#vue/shared/input/types'
 
@@ -19,7 +20,8 @@ const RECT_FIELDS = ['x', 'y', 'width', 'height'] as const
 /**
  * What the resize leaves on a layer, copied from its preview. A field the layer has nothing in is
  * left out: writing it would drop what an imported file says about it. Text on a path is the
- * exception, since its resize empties the outlines on purpose.
+ * exception, since its resize empties the outlines on purpose. So are the borders of an element of
+ * a page kept as it was written, which have the width its code gives them.
  */
 function resizedFields(node: SceneNode): Partial<SceneNode> {
   const { x, y, width, height, ...drawn } = createResizeSnapshot(node)
@@ -36,7 +38,7 @@ function resizedFields(node: SceneNode): Partial<SceneNode> {
     ...(derivedTextGlyphs?.length && { derivedTextGlyphs }),
     ...(textPathBox && { textPathBox }),
     ...(textPathData && { textPathData }),
-    ...(strokes.length > 0 && { strokes })
+    ...(strokes.length > 0 && node.writtenElement === null && { strokes })
   }
 }
 
@@ -100,9 +102,7 @@ function commitWithDescendants(
     if (child) placed.set(id, resizedFields(child))
   }
   const original = boxBefore(d)
-  graph.updateNodePreview(d.nodeId, original)
-  for (const [id, before] of inside)
-    graph.updateNodePreview(id, { ...before, style: { ...before.style } })
+  endPreview(d, editor)
 
   const changed = RECT_FIELDS.filter((field) => resized[field] !== d.before[field])
   keepingOnlyOwnOverrides(editor, d.nodeId, changed, placed.keys(), () =>
@@ -130,15 +130,23 @@ function commitAlone(d: DragResize, resized: Partial<SceneNode>, editor: Editor)
     ...(fillGeometry.length > 0 && { fillGeometry }),
     ...(strokeGeometry.length > 0 && { strokeGeometry }),
     ...(derivedTextGlyphs?.length && { derivedTextGlyphs }),
-    ...(strokes.length > 0 && { strokes }),
+    ...(resized.strokes && { strokes }),
     ...(textPathData && { textPathData }),
     ...(textPathBox && { textPathBox })
   })
 }
 
+/** Puts the layers back as they were at the press. */
+function endPreview(d: DragResize, { graph }: Editor) {
+  graph.updateNodePreview(d.nodeId, boxBefore(d))
+  for (const [id, before] of d.inside ?? [])
+    graph.updateNodePreview(id, { ...before, style: { ...before.style } })
+}
+
 function commitResizedLayer(d: DragResize, editor: Editor) {
   const state = optionalEditorState(editor)
   if (state) state.snapGuides = []
+  if (commitCellResize(d, editor)) return
   const node = editor.graph.getNode(d.nodeId)
   if (!node) return
   const resized = resizedFields(node)

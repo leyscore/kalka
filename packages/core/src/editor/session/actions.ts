@@ -15,6 +15,7 @@ import { createGuideActions } from '#core/editor/guides'
 import { createIconActions } from '#core/editor/icons'
 import { createDesignIssueActions } from '#core/editor/issues'
 import { createNodeActions } from '#core/editor/nodes'
+import { createPageElementActions } from '#core/editor/page-elements/actions'
 import { createPageActions } from '#core/editor/pages'
 import { createPlayActions } from '#core/editor/play/actions'
 import { createPrototypeActions } from '#core/editor/play/connections'
@@ -44,6 +45,8 @@ export function createEditorActions(ctx: EditorContext) {
   const nodes = createNodeActions(ctx)
   const variables = createVariableActions(ctx)
   const styles = createSharedStyleActions(ctx, nodes)
+  const history = createUndoActions(ctx)
+  const clipboardCommands = createClipboardBridge(clipboard, selection)
   const { updateNodeWithUndo } = nodes
 
   return {
@@ -68,10 +71,11 @@ export function createEditorActions(ctx: EditorContext) {
     ...createSampleDataActions(ctx, nodes),
     ...createTextActions(ctx, { deleteNodes: clipboard.deleteNodes }),
     ...createViewportActions(ctx),
-    ...createUndoBridge(createUndoActions(ctx), selection, nodes),
+    ...createUndoBridge(history, selection, nodes),
     ...createColorSpaceActions(ctx),
     ...createThumbnailActions(ctx),
-    ...createClipboardBridge(clipboard, selection),
+    ...clipboardCommands,
+    ...createPageElementActions(ctx, history, clipboardCommands),
     ...createClipboardPropertiesActions(ctx, updateNodeWithUndo, clipboard.loadFontsForNodes),
     ...createComponentBridge(createComponentActions(ctx), selection, pages),
     ...createStructureBridge(structure, selection),
