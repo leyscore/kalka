@@ -1,4 +1,4 @@
-import { isNil, omit, omitBy } from 'es-toolkit'
+import { isNil, mapValues, omit, omitBy } from 'es-toolkit'
 
 import {
   createComponentPropertyId,
@@ -29,27 +29,23 @@ const LIMITS = ['minChildren', 'maxChildren'] as const
 type SlotLimit = (typeof LIMITS)[number]
 
 /** Settings after a Figma change: null lifts a limit, and what is left out stays as it was. */
-export function mergeSlotSettings(
-  current: SlotSettings | undefined,
-  changes: FigmaSlotSettings
-): SlotSettings {
+export function mergeSlotSettings(current: SlotSettings | undefined, changes: FigmaSlotSettings) {
   const kept = omitBy(changes, isNil) as Partial<SlotSettings>
   const lifted = LIMITS.filter((limit) => changes[limit] === null)
   return omit({ ...DEFAULT_SLOT_SETTINGS, ...current, ...kept }, lifted) as SlotSettings
 }
 
+/** Settings as scripts read them, where a limit that is not set is null. */
 export const figmaSlotSettings = (settings: SlotSettings): FigmaSlotSettings => ({
   ...settings,
-  minChildren: settings.minChildren ?? null,
-  maxChildren: settings.maxChildren ?? null
+  ...mapValues({ minChildren: null, maxChildren: null }, (none, limit) => settings[limit] ?? none)
 })
 
-export function assertSlotSettings(
-  type: ComponentPropertyType,
-  settings: FigmaSlotSettings | undefined
-): void {
-  if (!settings || type === 'SLOT') return
-  throw new Error("slotSettings is only supported for 'SLOT' properties")
+/** Refuses settings given for a property that is not a slot. */
+export function assertSlotSettings(type: ComponentPropertyType, settings?: FigmaSlotSettings) {
+  if (settings && type !== 'SLOT') {
+    throw new Error("slotSettings is only supported for 'SLOT' properties")
+  }
 }
 
 /**
@@ -65,13 +61,11 @@ function claimChildren(scene: SceneGraph, parentId: string, refusal: string | nu
 /** Readies moving a layer into another the way Figma's `appendChild` and `insertChild` do. */
 export function prepareSlotMove(
   scene: SceneGraph,
-  parentId: string,
-  childId: string,
-  method: 'appendChild' | 'insertChild'
+  move: { child: string; into: string; by: 'appendChild' | 'insertChild' }
 ): void {
   const reason = 'New parent is an instance or is inside of an instance'
-  claimChildren(scene, parentId, `in ${method}: Cannot move node. ${reason}`)
-  const left = scene.getNode(childId)?.parentId
+  claimChildren(scene, move.into, `in ${move.by}: Cannot move node. ${reason}`)
+  const left = scene.getNode(move.child)?.parentId
   if (left) claimChildren(scene, left, null)
 }
 

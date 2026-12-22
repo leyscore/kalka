@@ -217,9 +217,7 @@ const readBlur =
 const readShadow = (effect: Effect, boundVariables: FigmaEffectBindings) => ({
   ...pick(effect, ['visible', 'radius']),
   boundVariables,
-  color: { ...effect.color },
-  offset: { ...effect.offset },
-  spread: effect.spread,
+  ...structuredClone(pick(effect, ['color', 'offset', 'spread'])),
   blendMode: effect.blendMode ?? 'NORMAL'
 })
 

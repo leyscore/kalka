@@ -192,9 +192,9 @@ export class FigmaAPI implements NodeProxyHost {
   loadAllPagesAsync = (): Promise<void> => Promise.resolve()
 
   createPage(): FigmaNodeProxy {
-    const page = this.graph.addPage('Page')
-    setDefaultPageBackground(this.graph, page, this.theme)
-    return this.wrapNode(page.id)
+    const added = this.graph.addPage('Page')
+    setDefaultPageBackground(this.graph, added, this.theme)
+    return this.wrapNode(added.id)
   }
 
   // --- New layers, as the editor's tools make them, which is how Figma's plugin API makes them ---
@@ -374,13 +374,15 @@ export class FigmaAPI implements NodeProxyHost {
 
   deleteVariableCollection = (id: string): void => this.graph.removeCollection(id)
 
-  bindVariable(nodeId: string, ...binding: [field: string, variableId: string]): void {
-    this.graph.bindVariable(nodeId, ...binding)
-    reconcileVariableLayouts(this.graph, { subtrees: [nodeId] })
-  }
+  bindVariable = (nodeId: string, ...binding: [field: string, variableId: string]): void =>
+    this._rebind(nodeId, () => this.graph.bindVariable(nodeId, ...binding))
 
-  unbindVariable(nodeId: string, field: string): void {
-    this.graph.unbindVariable(nodeId, field)
+  unbindVariable = (nodeId: string, field: string): void =>
+    this._rebind(nodeId, () => this.graph.unbindVariable(nodeId, field))
+
+  /** Changes a layer's bindings and lays out what then measures differently. */
+  private _rebind(nodeId: string, change: () => void): void {
+    change()
     reconcileVariableLayouts(this.graph, { subtrees: [nodeId] })
   }
 

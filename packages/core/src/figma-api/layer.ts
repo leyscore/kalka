@@ -22,11 +22,11 @@ import type { FigmaNodeProxy } from './proxy'
 
 /** What a node needs of the `figma` it belongs to. */
 export interface NodeProxyHost {
-  /** The one node of a layer, made on first use. */
-  wrapNode(id: string): FigmaNodeProxy
-  readonly currentPageId: string
   /** How groups and booleans refit; booleans size to their result when a renderer is attached. */
   readonly groupFitOptions: GroupFitOptions
+  readonly currentPageId: string
+  /** The one node of a layer, made on first use. */
+  readonly wrapNode: (id: string) => FigmaNodeProxy
 }
 
 /** Figma's names for what a layer inside an instance always takes from its component. */

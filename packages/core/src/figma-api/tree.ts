@@ -36,7 +36,7 @@ export function moveInto(
   if (createsComponentCycle(scene, child.id, parent.id)) {
     throw new Error(`in ${method}: Cannot move node. Reparenting would create a component cycle`)
   }
-  prepareSlotMove(scene, parent.id, child.id, method)
+  prepareSlotMove(scene, { child: child.id, into: parent.id, by: method })
 
   const moved = scene.getNode(child.id)
   if (!moved) return
