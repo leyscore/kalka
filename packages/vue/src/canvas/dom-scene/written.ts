@@ -46,7 +46,9 @@ const IMAGE_ATTRIBUTES = ['src', 'srcset', 'poster', 'href', 'xlink:href', 'styl
 function layersByElement(graph: SceneGraph, artboard: SceneNode): Map<string, string> {
   const layers = new Map<string, string>()
   const visit = (node: SceneNode) => {
-    if (node.writtenElement !== null) layers.set(String(node.writtenElement), node.id)
+    // A copy of a layer names the same element; the layer itself comes first.
+    const element = String(node.writtenElement)
+    if (node.writtenElement !== null && !layers.has(element)) layers.set(element, node.id)
     for (const id of node.childIds) {
       const child = graph.getNode(id)
       if (child) visit(child)
@@ -64,8 +66,18 @@ function sanitize(page: Document): void {
       element.remove()
       continue
     }
-    for (const { name, value } of [...element.attributes])
-      if (!isSafeAttribute(name, value)) element.removeAttribute(name)
+    for (const name of element.getAttributeNames())
+      if (!isSafeAttribute(name, element.getAttribute(name) ?? '')) element.removeAttribute(name)
+  }
+}
+
+/** Changes the text of each style sheet in the page. */
+export function rewriteSheets(page: Document, change: (css: string) => string): void {
+  const sheets: Iterable<Node> = page.querySelectorAll('style')
+  for (const sheet of sheets) {
+    const css = sheet.textContent ?? ''
+    const changed = change(css)
+    if (changed !== css) sheet.textContent = changed
   }
 }
 
@@ -81,8 +93,7 @@ function resolveImages(page: Document, graph: SceneGraph): void {
       const value = element.getAttribute(name)
       if (value?.includes('kalka-image:')) element.setAttribute(name, resolve(value))
     }
-  for (const style of page.querySelectorAll('style'))
-    if (style.textContent.includes('kalka-image:')) style.textContent = resolve(style.textContent)
+  rewriteSheets(page, (css) => (css.includes('kalka-image:') ? resolve(css) : css))
 }
 
 /**

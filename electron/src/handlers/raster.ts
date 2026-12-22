@@ -61,7 +61,8 @@ function backgroundCSS({ r, g, b, a }: PageBackground): string {
   return `html{background:${color}!important}body{background:transparent!important}`
 }
 
-const SETTLE = `document.fonts.ready
+// A page drawn next to others is in a frame, with fonts of its own.
+const SETTLE = `Promise.all([document, ...Array.from(document.querySelectorAll('iframe'), (frame) => frame.contentDocument)].map((page) => page?.fonts.ready))
   .then(() => Promise.all(Array.from(document.images, (image) => image.decode().catch(() => null))))
   .then(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))`
 

@@ -12,7 +12,8 @@ async function usesDocumentClasses(graph: SceneGraph, html: string): Promise<boo
   const { parseClassRules } = await import('@kalka/dom-css/import')
   const own = new Set(parseClassRules(styleSheets(html)).map((rule) => rule.name))
   const names = [...html.matchAll(/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)].flatMap(
-    ([, double, single, bare]) => (double ?? single ?? bare).split(/\s+/)
+    // One of the three holds the value; the others are undefined, which joins as nothing.
+    ([, ...values]) => values.join(' ').split(/\s+/)
   )
   const known = new Set(documentCSSClasses(graph).map((cssClass) => cssClass.name))
   return names.some((name) => known.has(name) && !own.has(name))

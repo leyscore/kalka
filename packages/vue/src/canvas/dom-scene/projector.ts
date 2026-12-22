@@ -689,7 +689,8 @@ export class DomSceneProjector {
         artboardId,
         LAYER_ID_ATTR,
         (id, element, rect) => this.measuredSize(id, element, rect),
-        scopes ?? undefined
+        scopes ?? undefined,
+        slot.written !== null
       )
     return slot.written ? untransformed(slot.doc, read) : read()
   }
