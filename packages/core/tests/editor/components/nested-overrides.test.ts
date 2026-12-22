@@ -92,7 +92,7 @@ test('a renamed layer in an instance keeps its name when the component is edited
 test('an instance follows its component again once detaching it is undone', async () => {
   const { editor, label, inCard, node } = cardOnPage()
   editor.select([inCard.id])
-  editor.detachInstance(node(inCard.id))
+  editor.detachInstance()
   editor.undoAction()
   editor.updateNodeWithUndo(label.id, { text: 'Buy now' })
   await settle()
