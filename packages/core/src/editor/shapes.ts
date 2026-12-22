@@ -12,10 +12,10 @@ import { defaultNodeName, nextNumberedName } from './structure/rename'
 import type { EditorContext, Tool } from './types'
 export type { PenDragOptions } from './shapes/pen'
 
-/** Layers Figma numbers when drawn, as "Rectangle 1"; others keep their type's name. */
 /** The tools a document open to view only keeps: they look and select, and draw nothing. */
 const VIEW_ONLY_TOOLS: ReadonlySet<Tool> = new Set(['SELECT', 'HAND'])
 
+/** Layers Figma numbers when drawn, as "Rectangle 1"; others keep their type's name. */
 const NUMBERED_WHEN_DRAWN: ReadonlySet<NodeType> = new Set([
   'FRAME',
   'SECTION',
@@ -32,45 +32,46 @@ export function createShapeActions(ctx: EditorContext) {
     return NUMBERED_WHEN_DRAWN.has(type) ? nextNumberedName(ctx.graph, parentId, base) : base
   }
 
+  /**
+   * Makes a layer of `type` in `parentId`, the current page by default, with the look new layers
+   * have, then `extra`. One undo step.
+   */
   function createShape(
     type: NodeType,
     x: number,
     y: number,
-    w: number,
-    h: number,
-    parentId?: string,
+    width: number,
+    height: number,
+    parentId = ctx.state.currentPageId,
     name?: string,
     extra: Partial<SceneNode> = {}
   ): string {
-    const pid = parentId ?? ctx.state.currentPageId
     // Inside an instance only a slot takes new layers, and the instance claims it first.
-    if (!prepareSlotEdits(ctx, [pid])) {
+    if (!prepareSlotEdits(ctx, [parentId]))
       throw new Error('Cannot add a layer to the locked part of an instance')
-    }
-    const onPage = ctx.graph.getNode(pid)?.type === 'CANVAS'
-    const overrides: Partial<SceneNode> = {
-      ...newLayerDefaults(type, ctx.state.theme, onPage ? ctx.state.pageColor : undefined),
-      ...defaultPropertiesFor(type, ctx.state.defaultLayerProperties),
+    const { theme, pageColor, defaultLayerProperties } = ctx.state
+    const onPage = ctx.graph.getNode(parentId)?.type === 'CANVAS'
+    const layer = ctx.graph.createNode(type, parentId, {
+      ...newLayerDefaults(type, theme, onPage ? pageColor : undefined),
+      ...defaultPropertiesFor(type, defaultLayerProperties),
       x,
       y,
-      width: w,
-      height: h,
-      name: name ?? drawnLayerName(type, pid),
+      width,
+      height,
+      name: name ?? drawnLayerName(type, parentId),
       ...extra
-    }
-    const node = ctx.graph.createNode(type, pid, overrides)
-    const id = node.id
-    const snapshot = { ...node }
+    })
+    const { id } = layer
+    // Redo makes the layer as it was drawn; layers put in it since have steps of their own.
+    const made = { ...layer }
     ctx.undo.push({
       label: `Create ${type.toLowerCase()}`,
       forward: () => {
-        ctx.graph.createNode(snapshot.type, pid, snapshot)
+        ctx.graph.createNode(type, parentId, { ...made, childIds: [] })
       },
       inverse: () => {
         ctx.graph.deleteNode(id)
-        const next = new Set(ctx.state.selectedIds)
-        next.delete(id)
-        ctx.setSelectedIds(next)
+        ctx.setSelectedIds(new Set([...ctx.state.selectedIds].filter((other) => other !== id)))
       }
     })
     return id
@@ -97,17 +98,19 @@ export function createShapeActions(ctx: EditorContext) {
    * An arrow as Figma's Arrow tool draws it, "Arrow 1": a line whose end alone carries a line
    * arrowhead, kept on the network of its two ends.
    */
-  function createArrow(x: number, y: number, w: number, h: number, parentId?: string): string {
-    const pid = parentId ?? ctx.state.currentPageId
-    return createShape('LINE', x, y, w, h, pid, nextNumberedName(ctx.graph, pid, 'Arrow'), {
-      vectorNetwork: lineEndNetwork(w, h, { end: 'ARROW_LINES' })
-    })
+  function createArrow(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    parentId = ctx.state.currentPageId
+  ): string {
+    const name = nextNumberedName(ctx.graph, parentId, 'Arrow')
+    const vectorNetwork = lineEndNetwork(width, height, { end: 'ARROW_LINES' })
+    return createShape('LINE', x, y, width, height, parentId, name, { vectorNetwork })
   }
 
-  const penActions = createPenActions(ctx, createShape)
-  const framePresetActions = createFramePresetActions(ctx, createShape)
-
-  function setTool(tool: typeof ctx.state.activeTool) {
+  function setTool(tool: Tool) {
     if (ctx.state.viewOnly && !VIEW_ONLY_TOOLS.has(tool)) return
     ctx.setActiveTool(tool)
   }
@@ -123,9 +126,9 @@ export function createShapeActions(ctx: EditorContext) {
     createShape,
     createArrow,
     setDefaultPropertiesFromSelection,
-    ...penActions,
+    ...createPenActions(ctx, createShape),
     ...createPencilActions(ctx, createShape),
-    ...framePresetActions,
+    ...createFramePresetActions(ctx, createShape),
     adoptCoveredLayers: (containerId: string) => adoptCoveredLayers(ctx, containerId),
     setTool,
     setViewOnly

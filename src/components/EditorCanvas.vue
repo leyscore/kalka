@@ -37,6 +37,7 @@ import { workingMarks } from '@/app/presence/activity'
 import { attachCanvasScene, scenePreviews } from '@/app/presence/canvas-scene'
 import { useFollowView } from '@/app/presence/follow-view'
 import { appRuntimeConfig } from '@/app/runtime/config'
+import { islandsOn } from '@/app/shell/workspace/layout'
 import { artboardThumbnails } from '@/app/storage/thumbnails'
 import AutoLayoutValueEditor from '@/components/canvas/AutoLayoutValueEditor.vue'
 import CanvasMenu from '@/components/canvas/CanvasMenu.vue'
@@ -97,10 +98,16 @@ useViewportSize(canvasRef, (width, height) => {
 
 // ------------------------------------------------------------------ drawing
 
+/** Full canvas keeps the whole window for the design, so its rulers step aside. */
+const rulersShown = () =>
+  appRuntimeConfig.showRulers &&
+  store.state.showRulers &&
+  !islandsOn.value &&
+  view.value.play === null
+
 const overlay = useSVGOverlay(overlayRef, store, {
   getRenderState,
-  showRulers: () =>
-    appRuntimeConfig.showRulers && store.state.showRulers && view.value.play === null,
+  showRulers: rulersShown,
   // Where floating UI sits over the canvas, read again only when it may have moved.
   getOverlayObstacles: useCanvasOverlayObstacles(canvasRef),
   getCanvasColor: canvasBackgroundColor,
@@ -153,7 +160,8 @@ const input = useCanvasInput(
   },
   activate,
   () => isActive.value,
-  (from, measurement) => pinMeasurement(store, from, measurement) !== null
+  (from, measurement) => pinMeasurement(store, from, measurement) !== null,
+  rulersShown
 )
 const { canvasLabelEdit: labelEdit, autoLayoutValueEdit: valueEdit } = input
 watch(isActive, (active) => {

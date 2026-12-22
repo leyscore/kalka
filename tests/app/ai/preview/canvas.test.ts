@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { createCanvasPreview, previewFocus } from '@/app/ai/preview/canvas'
+import { createCanvasPreview } from '@/app/ai/preview/canvas'
+import { previewFocus } from '@/app/ai/preview/focus'
 import { createEditorStore } from '@/app/editor/session'
 import { scenePreviews } from '@/app/presence/canvas-scene'
 import { MAX_OUTLINE } from '@/app/presence/schema'
