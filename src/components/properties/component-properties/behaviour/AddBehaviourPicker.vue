@@ -5,45 +5,40 @@ import { BEHAVIOUR_KINDS, type BehaviourKind } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
-import AppPicker, { type AppPickerItem } from '@/components/ui/select/AppPicker.vue'
+import AppPicker from '@/components/ui/select/AppPicker.vue'
 
 import { useBehaviourLabels } from './labels'
 
-/** The section's + : the controls a component can behave as. */
+/** The section's +, listing the controls a component can act as. */
 const emit = defineEmits<{ add: [kind: BehaviourKind] }>()
-const { panels, common } = useI18n()
+const { common, panels } = useI18n()
 const labels = useBehaviourLabels()
 
-const items = computed<AppPickerItem[]>(() =>
-  BEHAVIOUR_KINDS.map((kind) => ({
-    value: kind,
-    label: labels.value.kind(kind).label,
-    description: labels.value.kind(kind).description
-  }))
+const kinds = computed(() =>
+  BEHAVIOUR_KINDS.map((value) => ({ value, ...labels.value.kind(value) }))
 )
 
-function add(value: string) {
-  const kind = BEHAVIOUR_KINDS.find((item) => item === value)
-  if (kind) emit('add', kind)
+function pick(picked: string) {
+  for (const { value } of kinds.value) if (value === picked) emit('add', value)
 }
 </script>
 
 <template>
   <AppPicker
-    :heading="panels.addBehaviour"
-    :items="items"
-    :search-placeholder="panels.searchBehaviours"
-    :empty-label="panels.noBehavioursFound"
     :close-label="common.close"
-    @select="add"
+    :empty-label="panels.noBehavioursFound"
+    :heading="panels.addBehaviour"
+    :items="kinds"
+    :search-placeholder="panels.searchBehaviours"
+    @select="pick"
   >
-    <template #trigger>
-      <IconButton :label="panels.addBehaviour" data-property="add-behaviour">
-        <icon-hugeicons-plus class="size-3.5" />
-      </IconButton>
-    </template>
     <template #leading>
       <icon-hugeicons-mouse-pointer-click class="size-3.5 text-component" />
+    </template>
+    <template #trigger>
+      <IconButton data-property="add-behaviour" :label="panels.addBehaviour">
+        <icon-hugeicons-plus class="size-3.5" />
+      </IconButton>
     </template>
   </AppPicker>
 </template>
