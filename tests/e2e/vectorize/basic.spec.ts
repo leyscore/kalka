@@ -50,7 +50,7 @@ async function placePicture() {
 /** Opens the Convert submenu of the layer at a point. */
 async function openConvert(x: number, y: number) {
   await editor.click(x, y, 'right')
-  await editor.page.getByTestId('context-convert').click({ force: true })
+  await editor.page.getByTestId('context-convert').click()
 }
 
 test('Convert to vector is offered for a picture, and for nothing else', async () => {

@@ -52,6 +52,8 @@ test('X and Y follow a layer being dragged, without reading the whole document',
   await panel.expectNumbers({ 'X Axis': 180, 'Y Axis': 135 })
   expect(await editor.selected()).toMatchObject({ x: 180, y: 135 })
 
+  // The recovery copy reads every layer: it is made now, rather than while the walks are counted.
+  await editor.page.evaluate(() => window.kalka?.getStore?.().persistRecoveryNow())
   const walks = await documentWalks(async () => {
     await moveTo({ x: 350, y: 205 })
     await panel.expectNumbers({ 'X Axis': 200, 'Y Axis': 145 })
