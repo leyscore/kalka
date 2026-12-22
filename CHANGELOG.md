@@ -11,6 +11,9 @@
 ### Fixed
 
 - Undoing the deletion of a variable or a collection links it again to every layer that used it, instead of bringing back the variable alone.
+- Deleting the last layer inside a component's frame removes it from every instance, instead of leaving it there for good.
+- Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
+- Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
 - Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
 - A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
 - A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
@@ -20,6 +23,7 @@
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
 - HTML an agent writes keeps the colors its `:root` variables name, its page background and its SVG symbols: buttons, footers and drawings no longer turn blank or black once the page is written. `@media` rules and viewport units read the width of the screen being written, instead of the editor window.
 - Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
+- Redoing a drawn frame or section, or Wrap in auto layout, brings its layers back once each, instead of doubled or missing.
 - Undoing the removal of a variable collection shows the mode the document was showing, such as Dark, instead of the default one.
 - Variables: Rename and New group… in a row's menu leave the field ready to type in, a mode can go from a ready-made condition to Custom CSS, and changing a number's unit updates the number shown beside it.
 - Renaming a style in Local styles, from its menu or with a double click, always leaves its name selected and ready to type over, instead of only the first time.
