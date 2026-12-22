@@ -119,6 +119,7 @@ import { LayerIndex } from './spatial'
 export type { DropTargetOptions } from './hit-test'
 import { renewCopiedProperties } from './components/copied-properties'
 import * as Instances from './instances'
+import { followMainComponents } from './instances/standalone'
 import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
 import { editableCopy, isLockingNodeWrites, lockNode, relockNode, writingNodes } from './node-lock'
@@ -1067,6 +1068,7 @@ export class SceneGraph extends VariableMethods {
       renewCopiedProperties(this, [clone.id])
       releaseCopiedSlots(this, clone.id)
     }
+    if (clone) followMainComponents(this, clone)
     return clone
   }
 

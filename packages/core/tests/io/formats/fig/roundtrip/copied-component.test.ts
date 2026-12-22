@@ -87,3 +87,19 @@ test('a slot is not taken along by a component drawn around it', async () => {
   )
   expect(slots.map(({ id }) => id)).toEqual([body.id])
 })
+
+test('a slot made into a component stays a slot, in the new component', async () => {
+  const { editor, graph, card, body, instance } = cards()
+  editor.select([body.id])
+  editor.createComponentFromSelection()
+  await synced()
+
+  const [made] = graph.getChildren(card.id)
+  expect([made.type, graph.getNode(body.id)?.type]).toEqual(['COMPONENT', 'FRAME'])
+  const [shown] = graph.getChildren(instance.id)
+  const [slot] = graph.getChildren(shown.id)
+  editor.createShape('ELLIPSE', 0, 0, 10, 10, slot.id, 'Mine')
+  const filled = 'Card[Body[Body[Default Mine]]]'
+  expect(names(graph, instance.id)).toBe(filled)
+  expect(names(await reopen(graph), instance.id)).toBe(filled)
+})

@@ -2,6 +2,7 @@ import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import type { SceneGraph, SceneNode, Size } from '@kalka/scene-graph'
 
 import {
+  createEditedInstanceFinder,
   reconcileLiveComponentEdits,
   syncSourceLayers
 } from '../instance-overrides/live-component-edits'
@@ -106,6 +107,9 @@ class PageBuilder {
   private readonly scales = new Map<string, number>()
   /** The size Figma saved for each new layer in an instance. */
   private readonly savedSizes = new Map<string, Size>()
+  /** The new instances that show a component edited since the file opened. */
+  private readonly outdated = new Set<string>()
+  private readonly findOutdated: ReturnType<typeof createEditedInstanceFinder>
 
   constructor(
     private readonly state: AssemblyState,
@@ -114,6 +118,7 @@ class PageBuilder {
     private readonly added: ReadonlySet<string>
   ) {
     this.graph = state.graph
+    this.findOutdated = createEditedInstanceFinder(state.graph, state.components)
   }
 
   build({ pages, components }: PageContent): void {
@@ -123,8 +128,8 @@ class PageBuilder {
     for (const page of pages) this.addLayers(page, this.graph.rootId)
     for (const component of components)
       if (!this.state.components.has(component.sourceId)) this.buildComponent(component)
-    const instances = pages.flatMap((page) => this.addInstances(page))
-    if (this.options.isEdited) this.followEdits(instances)
+    for (const page of pages) this.addInstances(page)
+    this.followEdits()
     this.finish(pages)
     this.deleteAgain(deleted)
   }
@@ -195,6 +200,7 @@ class PageBuilder {
     if (!parent) throw new Error(`Unmaterialized component parent ${parentSourceId}`)
     const parentId = this.graph.hasNode(parent) ? parent : this.graph.rootId
     if (isInSlot) this.addSlotComponent(occurrence, parentId)
+    if (this.options.isEdited) reconcileOccurrenceStructure(occurrence, this.graph, components)
 
     // A component in this one is built already, as this one shows it or has it: its layers stay.
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
@@ -207,13 +213,15 @@ class PageBuilder {
       if (built) inner.set(layer, built)
       return built === undefined
     })
-    const { root, nodes: own } = this.materialize(occurrence, parentId, existingNodes)
+    const built = this.materialize(occurrence, parentId, existingNodes)
+    const { root, nodes: own } = built
     const nodes = new Map(own)
     for (const [layer, component] of inner)
       mapMaterializedComponentNodes(layer, component).forEach((node, each) => nodes.set(each, node))
 
     const materialized = { root, nodes }
     linkInstanceSourceChildren(occurrence, materialized, components)
+    this.takeEdits(occurrence, built)
     components.set(sourceId, { occurrence, materialized })
     componentIds.set(sourceId, root.id)
     sources.set(sourceId, root.id)
@@ -256,26 +264,28 @@ class PageBuilder {
     return built
   }
 
-  /**
-   * Adds the instances in a layer and in those it holds, and puts its children in order. Gives
-   * the instances added.
-   */
-  private addInstances(container: InstanceOccurrence): SceneNode[] {
+  /** Gives layers just added what was edited in the components they show since the file opened. */
+  private takeEdits(root: InstanceOccurrence, added: MaterializedInstance): void {
+    if (!this.options.isEdited) return
+    reconcileLiveComponentEdits(this.graph, added)
+    for (const id of this.findOutdated(root, added)) this.outdated.add(id)
+  }
+
+  /** Adds the instances in a layer and in those it holds, and puts its children in order. */
+  private addInstances(container: InstanceOccurrence): void {
     const { graph, state } = this
     const { sources, components } = state
     const parentId = sources.get(container.sourceId)
     if (!parentId) throw new Error(`Missing source container ${container.sourceId}`)
-    const instances: SceneNode[] = []
     for (const child of container.children) {
       if (this.options.isEdited) reconcileOccurrenceStructure(child, graph, components)
       if (child.mainComponentId === null) {
-        if (!isComponent(child)) instances.push(...this.addInstances(child))
+        if (!isComponent(child)) this.addInstances(child)
       } else if (!sources.has(child.sourceId)) {
         const instance = this.materialize(child, parentId)
         linkInstanceSourceChildren(child, instance, components)
-        if (this.options.isEdited) reconcileLiveComponentEdits(graph, instance)
+        this.takeEdits(child, instance)
         sources.set(child.sourceId, instance.root.id)
-        instances.push(instance.root)
       }
     }
     const saved = container.children.map(({ sourceId }) => {
@@ -284,7 +294,7 @@ class PageBuilder {
       return id
     })
     const parent = graph.getNode(parentId)
-    if (!parent) return instances
+    if (!parent) return
     // Someone may have moved a layer elsewhere since, where it stays.
     const present = saved.filter((id) => graph.getNode(id)?.parentId === parentId)
     const childIds = mergeSavedOrder(graph, parent.childIds, present, {
@@ -292,18 +302,16 @@ class PageBuilder {
       keyOfMissing: state.savedOrderKey
     })
     graph.setNodeFieldsRaw(parentId, { childIds })
-    return instances
   }
 
   /**
    * Gives new instances what was edited in their components since the file opened. Those added
    * before had it as it was edited, and keep the sizes Figma saved for them.
    */
-  private followEdits(instances: readonly SceneNode[]): void {
+  private followEdits(): void {
     const { graph } = this
-    const following = instances.filter(({ componentId }) => componentId)
-    for (const { id } of following) graph.syncInstance(id)
-    if (following.length === 0) return
+    for (const id of this.outdated) graph.syncInstance(id)
+    if (this.outdated.size === 0) return
     // That also gave them their component's sizes, such as for a layer that fills an instance
     // of another size. Only a size that was edited is right to take.
     graph.preserveSourceMetadataDuring(() => {
