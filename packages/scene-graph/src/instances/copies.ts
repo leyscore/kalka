@@ -152,6 +152,22 @@ function keepCopyRemovals(graph: SceneGraph, removals: CopyRemovals): void {
   }
 }
 
+/**
+ * Whether an instance without layers lost them to a sync, as when the last layer of its component
+ * is deleted. One that never had any may only show a component whose layers have not loaded yet.
+ */
+export function wasEmptied(graph: SceneGraph, instance: SceneNode): boolean {
+  if (instance.childIds.length > 0) return false
+  const { byInstance } = removedCopyStore(graph)
+  let current: SceneNode | undefined = instance
+  while (current) {
+    // The sync that took the layers out may be the one of an instance around this one.
+    if (current.type === 'INSTANCE' && byInstance.has(current.id)) return true
+    current = current.parentId ? graph.getNode(current.parentId) : undefined
+  }
+  return false
+}
+
 const activeRemovals = new WeakMap<SceneGraph, CopyRemovals>()
 
 /**
