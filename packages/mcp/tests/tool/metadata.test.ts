@@ -1,30 +1,26 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { parseToolDescriptor, type ToolDescriptor } from '@kalka/mcp/tools'
 
-const descriptor = {
+const TOOL: ToolDescriptor = {
+  enabled: true,
   name: 'export_image',
   description: 'Exports a node as an image',
   effect: 'read',
-  availability: 'filesystem',
   capabilities: ['document:read', 'filesystem:write'],
-  enabled: true
-} satisfies ToolDescriptor
+  availability: 'filesystem'
+}
 
-describe('parseToolDescriptor', () => {
-  test('reads a descriptor the server reports', () => {
-    expect(parseToolDescriptor({ ...descriptor, extra: 1 })).toEqual(descriptor)
-  })
+test('a tool is read as the server reports it, less what this version does not know', () => {
+  expect(parseToolDescriptor({ ...TOOL, extra: 1 })).toEqual(TOOL)
+})
 
-  test('rejects a descriptor with a field the app cannot act on', () => {
-    for (const change of [
-      { name: '' },
-      { effect: 'delete' },
-      { availability: 'always' },
-      { capabilities: ['document:read', 'shell:run'] },
-      { enabled: 'true' }
-    ]) {
-      expect(parseToolDescriptor({ ...descriptor, ...change })).toBeNull()
-    }
-  })
+test.each([
+  { name: '' },
+  { enabled: 'true' },
+  { effect: 'delete' },
+  { availability: 'always' },
+  { capabilities: ['document:read', 'shell:run'] }
+])('a tool with %p is not read, as the app could not act on it', (change) => {
+  expect(parseToolDescriptor({ ...TOOL, ...change })).toBeNull()
 })

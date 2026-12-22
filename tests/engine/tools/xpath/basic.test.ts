@@ -1,207 +1,88 @@
 import { describe, expect, test } from 'bun:test'
 
-import { FigmaAPI, SceneGraph, matchByXPath, nodeToXPath, queryByXPath } from '@kalka/core'
+import { matchByXPath, nodeToXPath, queryByXPath } from '@kalka/core'
 
 import { expectDefined } from '#tests/helpers/assert'
-
-function setup() {
-  const graph = new SceneGraph()
-  const figma = new FigmaAPI(graph)
-  return { graph, figma }
-}
+import { Workbench } from '#tests/helpers/workbench'
 
 describe('queryByXPath', () => {
-  test('finds nodes by type', async () => {
-    const { graph, figma } = setup()
-    figma.createRectangle()
-    figma.createRectangle()
-    figma.createText()
+  const { graph } = page()
+  const found = async (
+    ...query: [selector: string, options?: Parameters<typeof queryByXPath>[2]]
+  ) => (await queryByXPath(graph, ...query)).map(({ name }) => name)
 
-    const results = await queryByXPath(graph, '//RECTANGLE')
-    expect(results.length).toBe(2)
-    expect(results.every((n) => n.type === 'RECTANGLE')).toBe(true)
+  /** A container with a text in it, two rectangles and a text beside it, and a second page. */
+  function page() {
+    const bench = new Workbench()
+    bench.add('TEXT', { name: 'Inside' }, bench.add('FRAME', { name: 'Container', width: 400 }))
+    bench.add('RECTANGLE', { name: 'Small', width: 50 })
+    bench.add('RECTANGLE', { name: 'Big', width: 300 })
+    bench.add('TEXT', { name: 'Outside' })
+    bench.add('RECTANGLE', { name: 'Elsewhere' }, bench.graph.addPage('Page 2').id)
+    return bench
+  }
+
+  test.each([
+    ['a type', '//RECTANGLE', ['Small', 'Big']],
+    ['an attribute', '//RECTANGLE[@width < 200]', ['Small']],
+    ['an ancestor', '//FRAME//TEXT', ['Inside']],
+    ['nothing there is', '//ELLIPSE', []]
+  ])('selects by %s', async (_, selector, names) => {
+    expect(await found(selector, { page: 'Page 1' })).toEqual(names)
   })
 
-  test('filters by attribute comparison', async () => {
-    const { graph, figma } = setup()
-    const small = figma.createRectangle()
-    small.resize(50, 50)
-    small.name = 'Small'
-
-    const big = figma.createRectangle()
-    big.resize(300, 300)
-    big.name = 'Big'
-
-    const results = await queryByXPath(graph, '//RECTANGLE[@width < 200]')
-    expect(results.length).toBe(1)
-    expect(results[0].name).toBe('Small')
+  test('keeps to the page and the number asked for', async () => {
+    expect(await found('//RECTANGLE', { page: 'Page 2' })).toEqual(['Elsewhere'])
+    expect(await found('//RECTANGLE', { limit: 1 })).toHaveLength(1)
   })
 
-  test('handles descendant axis //FRAME//TEXT', async () => {
-    const { graph, figma } = setup()
-    const frame = figma.createFrame()
-    frame.resize(400, 400)
-    frame.name = 'Container'
-
-    const text = figma.createText()
-    text.name = 'Inside'
-    frame.appendChild(text)
-
-    const outsideText = figma.createText()
-    outsideText.name = 'Outside'
-
-    const results = await queryByXPath(graph, '//FRAME//TEXT')
-    expect(results.length).toBe(1)
-    expect(results[0].name).toBe('Inside')
-  })
-
-  test('respects limit option', async () => {
-    const { graph, figma } = setup()
-    for (let i = 0; i < 10; i++) {
-      const r = figma.createRectangle()
-      r.name = `Rect ${i}`
-    }
-
-    const results = await queryByXPath(graph, '//RECTANGLE', { limit: 3 })
-    expect(results.length).toBe(3)
-  })
-
-  test('filters by page option', async () => {
-    const { graph, figma } = setup()
-    const rect1 = figma.createRectangle()
-    rect1.name = 'Page1Rect'
-    const page1Name = figma.currentPage.name
-
-    const page2 = figma.createPage()
-    page2.name = 'Page 2'
-    figma.currentPage = page2
-    const rect2 = figma.createRectangle()
-    rect2.name = 'Page2Rect'
-
-    const page1Results = await queryByXPath(graph, '//RECTANGLE', { page: page1Name })
-    expect(page1Results.length).toBe(1)
-    expect(page1Results[0].name).toBe('Page1Rect')
-
-    const page2Results = await queryByXPath(graph, '//RECTANGLE', { page: 'Page 2' })
-    expect(page2Results.length).toBe(1)
-    expect(page2Results[0].name).toBe('Page2Rect')
-  })
-
-  test('returns empty for no matches', async () => {
-    const { graph, figma } = setup()
-    figma.createRectangle()
-
-    const results = await queryByXPath(graph, '//ELLIPSE')
-    expect(results.length).toBe(0)
-  })
-
-  test('handles invalid selector gracefully (throws)', async () => {
-    const { graph } = setup()
-    expect(queryByXPath(graph, '///invalid[[[[')).rejects.toThrow()
+  test('rejects a selector that makes no sense', async () => {
+    expect(await queryByXPath(graph, '///invalid[[[[').catch(() => 'rejected')).toBe('rejected')
   })
 })
 
 describe('nodeToXPath', () => {
-  test('returns null for missing node', () => {
-    const { graph } = setup()
-    expect(nodeToXPath(graph, 'nonexistent')).toBeNull()
+  test('names each layer on the way down, the only one of its type too', () => {
+    const bench = new Workbench()
+    const container = bench.add('FRAME', { name: 'Container' })
+    const row = bench.add('FRAME', { name: 'Row' }, container)
+    const label = bench.add('TEXT', { name: 'Label' }, row)
+    const path = (id: string) => nodeToXPath(bench.graph, id)
+
+    expect(path(container)).toBe("//FRAME[@name='Container']")
+    expect(path(row)).toBe("//FRAME[@name='Container']/FRAME[@name='Row']")
+    expect(path(label)).toBe("//FRAME[@name='Container']/FRAME[@name='Row']/TEXT[@name='Label']")
   })
 
-  test('uses name predicate for unique name among siblings', () => {
-    const { graph, figma } = setup()
-    const rect = figma.createRectangle()
-    rect.name = 'Header'
-    const text = figma.createText()
-    text.name = 'Title'
-
-    const xpath = nodeToXPath(graph, rect.id)
-    expect(xpath).toBe("//RECTANGLE[@name='Header']")
+  test('numbers siblings that share a name', () => {
+    const bench = new Workbench()
+    const twins = ['Item', 'Item'].map((name) => bench.add('RECTANGLE', { name }))
+    const paths = twins.map((id) => nodeToXPath(bench.graph, id))
+    expect(paths).toEqual(['//RECTANGLE[1]', '//RECTANGLE[2]'])
   })
 
-  test('includes name even when sole child of that type', () => {
-    const { graph, figma } = setup()
-    const frame = figma.createFrame()
-    frame.name = 'Card'
-    const text = figma.createText()
-    text.name = 'Label'
-    frame.appendChild(text)
-
-    const xpath = nodeToXPath(graph, text.id)
-    expect(xpath).toBe("//FRAME[@name='Card']/TEXT[@name='Label']")
+  test('quotes a name with an apostrophe the other way', () => {
+    const bench = new Workbench()
+    const id = bench.add('RECTANGLE', { name: "it's a test" })
+    expect(nodeToXPath(bench.graph, id)).toBe('//RECTANGLE[@name="it\'s a test"]')
   })
 
-  test('uses positional predicate for duplicate names', () => {
-    const { graph, figma } = setup()
-    const r1 = figma.createRectangle()
-    r1.name = 'Item'
-    const r2 = figma.createRectangle()
-    r2.name = 'Item'
-
-    const xpath1 = nodeToXPath(graph, r1.id)
-    const xpath2 = nodeToXPath(graph, r2.id)
-    expect(xpath1).toBe('//RECTANGLE[1]')
-    expect(xpath2).toBe('//RECTANGLE[2]')
+  test('has no path to a layer that does not exist', () => {
+    expect(nodeToXPath(new Workbench().graph, 'nonexistent')).toBeNull()
   })
 
-  test('builds multi-level path', () => {
-    const { graph, figma } = setup()
-    const frame = figma.createFrame()
-    frame.name = 'Container'
-    const inner = figma.createFrame()
-    inner.name = 'Row'
-    frame.appendChild(inner)
-    const text = figma.createText()
-    text.name = 'Label'
-    inner.appendChild(text)
-
-    const xpath = nodeToXPath(graph, text.id)
-    expect(xpath).toBe("//FRAME[@name='Container']/FRAME[@name='Row']/TEXT[@name='Label']")
-  })
-
-  test('round-trips with queryByXPath', async () => {
-    const { graph, figma } = setup()
-    const frame = figma.createFrame()
-    frame.name = 'Sidebar'
-    const btn = figma.createRectangle()
-    btn.name = 'Button'
-    frame.appendChild(btn)
-
-    const xpath = expectDefined(nodeToXPath(graph, btn.id), 'button XPath')
-    const results = await queryByXPath(graph, xpath)
-    expect(results.length).toBe(1)
-    expect(results[0].id).toBe(btn.id)
-  })
-
-  test('handles names with single quotes', () => {
-    const { graph, figma } = setup()
-    const rect = figma.createRectangle()
-    rect.name = "it's a test"
-
-    const xpath = nodeToXPath(graph, rect.id)
-    expect(xpath).toBe('//RECTANGLE[@name="it\'s a test"]')
+  test('leads back to the layer', async () => {
+    const bench = new Workbench()
+    const id = bench.add('RECTANGLE', { name: 'Button' }, bench.add('FRAME', { name: 'Sidebar' }))
+    const path = expectDefined(nodeToXPath(bench.graph, id), 'path to the button')
+    expect((await queryByXPath(bench.graph, path)).map((node) => node.id)).toEqual([id])
   })
 })
 
-describe('matchByXPath', () => {
-  test('returns true for matching node', async () => {
-    const { graph, figma } = setup()
-    const rect = figma.createRectangle()
-    rect.resize(100, 100)
-    rect.name = 'TestRect'
-
-    const sceneNode = expectDefined(graph.getNode(rect.id), 'matching rectangle')
-    const result = await matchByXPath(graph, '@name = "TestRect"', sceneNode)
-    expect(result).toBe(true)
-  })
-
-  test('returns false for non-matching node', async () => {
-    const { graph, figma } = setup()
-    const rect = figma.createRectangle()
-    rect.resize(100, 100)
-    rect.name = 'Other'
-
-    const sceneNode = expectDefined(graph.getNode(rect.id), 'non-matching rectangle')
-    const result = await matchByXPath(graph, '@name = "TestRect"', sceneNode)
-    expect(result).toBe(false)
-  })
+test('matchByXPath tells whether a condition holds for a layer', async () => {
+  const bench = new Workbench()
+  const matches = (name: string) =>
+    matchByXPath(bench.graph, '@name = "Header"', bench.stored(bench.add('RECTANGLE', { name })))
+  expect(await matches('Header')).toBe(true)
+  expect(await matches('Other')).toBe(false)
 })

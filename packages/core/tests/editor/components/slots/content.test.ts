@@ -66,6 +66,21 @@ describe('editing instance slots', () => {
     expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments).toEqual({})
   })
 
+  test('duplicating a layer of an untouched slot claims it, and one undo restores both', () => {
+    const { editor, slot } = setup()
+    const [original] = editor.graph.getChildren(slot.id)
+    editor.select([original.id])
+    editor.duplicateSelected()
+    expect(names(editor, slot)).toEqual(['Default', 'Default'])
+    expect(ownsSlotContent(editor.graph, slot)).toBe(true)
+
+    editor.undoAction()
+    const restored = expectDefined(editor.graph.getNode(slot.id), 'slot after undo')
+    expect(names(editor, restored)).toEqual(['Default'])
+    expect(ownsSlotContent(editor.graph, restored)).toBe(false)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
   test('the rest of an instance refuses layers', () => {
     const { editor, pageId, instance, free, title } = setup()
     expect(editor.reparentNodes([free.id], instance.id)).toBe(false)

@@ -173,10 +173,10 @@ export function createGuideInput(options: GuideInputOptions) {
   function deleteSelected(event: KeyboardEvent): boolean {
     if (event.code !== 'Delete' && event.code !== 'Backspace') return false
     const { guides, editingTextId } = editor.state
-    if (!guides.selected || editingTextId) return false
-    if (!editor.removeGuide(guides.selected.ownerId, guides.selected.guideId)) return false
-    editor.setSelectedGuide(null)
+    const selected = editingTextId ? null : guides.selected
+    if (!selected || !editor.removeGuide(selected.ownerId, selected.guideId)) return false
     event.preventDefault()
+    editor.setSelectedGuide(null)
     return true
   }
 

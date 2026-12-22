@@ -98,6 +98,14 @@ describe('a box', () => {
     })
   })
 
+  test('has dashes, and gaps between them, as long as its width asks for', () => {
+    const dashed = { 'border-style': 'dashed', 'border-width': '4px', 'border-color': '#0000ff' }
+    const { graph, written } = thereAndBack(box('div', { ...FLEX, ...dashed }))
+
+    expect(layerAt(graph, 0).dashPattern).toEqual([12, 8])
+    expect(elementAt(written, 0).inlineStyle).toMatchObject({ 'border-style': 'dashed' })
+  })
+
   test('reads a color function inside the border and shadow shorthands', () => {
     const line = 'color(srgb 0.9 0.4 0.2)'
     const shade = 'color(srgb 0.1 0.2 0.3 / 0.12)'
@@ -124,6 +132,16 @@ describe('auto layout', () => {
       [
         { 'flex-wrap': 'wrap', 'row-gap': '20px' },
         { layoutWrap: 'WRAP', counterAxisSpacing: 20 }
+      ],
+      // Wrapped columns go sideways, so the gap between them is the one of columns.
+      [
+        {
+          'flex-direction': 'column',
+          'flex-wrap': 'wrap',
+          'row-gap': '14px',
+          'column-gap': '24px'
+        },
+        { layoutMode: 'VERTICAL', layoutWrap: 'WRAP', itemSpacing: 14, counterAxisSpacing: 24 }
       ],
       [{ 'justify-content': 'space-between' }, { primaryAxisAlign: 'SPACE_BETWEEN' }],
       [{ 'align-items': 'center' }, { counterAxisAlign: 'CENTER' }],
@@ -166,6 +184,8 @@ describe('text', () => {
       [{ 'line-height': '26px' }, { lineHeight: 26 }],
       [{ 'letter-spacing': '0.2px' }, { letterSpacing: 0.2 }],
       [{ 'text-align': 'center' }, { textAlignHorizontal: 'CENTER' }],
+      [{ 'text-transform': 'uppercase' }, { textCase: 'UPPER' }],
+      [{ 'white-space': 'nowrap' }, { maxLines: 1 }],
       [{ opacity: '0.5' }, { opacity: 0.5 }]
     ])
   )('%s', (_, style, fields, written = style) => {

@@ -1,21 +1,23 @@
 import { expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
-
 import { groupComponentBindings } from '#vue/controls/component-props/bindings'
 
-test('groups repeated structural bindings across 23 variants without merging same-named siblings', () => {
-  const graph = new SceneGraph()
-  const set = graph.createNode('COMPONENT_SET', graph.getPages()[0].id)
-  const bindings = Array.from({ length: 23 }, (_, index) => {
-    const variant = graph.createNode('COMPONENT', set.id, { name: `Variant ${index}` })
-    return [0, 1].map(() => {
-      const node = graph.createNode('TEXT', variant.id, { name: 'Label' })
-      return { node, name: node.name, nodeId: node.id, field: 'TEXT' as const }
-    })
-  }).flat()
-  const groups = groupComponentBindings(graph, bindings)
-  expect(groups).toHaveLength(2)
-  expect(groups.map((group) => group.bindings.length)).toEqual([23, 23])
-  expect(new Set(groups[0].bindings.map((binding) => binding.variantId)).size).toBe(23)
+import { componentLibrary } from './library'
+
+test('a layer drawn in every variant is listed once, apart from its namesake beside it', () => {
+  const { graph, componentSet, component, text } = componentLibrary()
+  const button = componentSet('Button')
+  const variants = Array.from({ length: 23 }, (_, at) => component(`Size=${at}`, {}, button.id))
+  const labels = variants.flatMap(({ id }) => [text('Label', {}, id), text('Label', {}, id)])
+  const bindings = labels.map((node) => ({
+    node,
+    nodeId: node.id,
+    name: node.name,
+    field: 'TEXT' as const
+  }))
+
+  const [first, second, ...others] = groupComponentBindings(graph, bindings)
+  expect(others).toEqual([])
+  for (const group of [first, second])
+    expect(group.bindings.map(({ variantId }) => variantId)).toEqual(variants.map(({ id }) => id))
 })

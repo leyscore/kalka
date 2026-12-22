@@ -85,7 +85,8 @@ test('finding nodes by type or by field gives the same nodes, packed or not', as
   const find = () => ({
     texts: graph.nodesOfType('TEXT').map((node) => node.id),
     mixed: graph.nodesOfType('COMPONENT', 'RECTANGLE').map((node) => node.id),
-    none: graph.nodesOfType(),
+    none: [...graph.nodesOfType(), ...graph.nodesOfType('STAR'), ...graph.nodesNamed('Star')],
+    among: graph.idsOfType([component, 'gone', text, plain], 'TEXT', 'RECTANGLE'),
     named: graph.nodesNamed('Rect').map((node) => node.id),
     hidden: graph.nodesSetting('visible').map((node) => node.id),
     holding: graph.nodeIdsHolding('htmlClasses', 'card'),
@@ -95,6 +96,7 @@ test('finding nodes by type or by field gives the same nodes, packed or not', as
     texts: [text],
     mixed: [hidden, plain, component],
     none: [],
+    among: [text, plain],
     named: [hidden, plain],
     hidden: [hidden],
     holding: [component],
@@ -107,4 +109,9 @@ test('finding nodes by type or by field gives the same nodes, packed or not', as
   graph.updateNode(plain, { visible: false })
   expect(graph.nodesSetting('visible').map((node) => node.id)).toEqual([hidden, plain])
   expect(graph.nodesOfType('RECTANGLE').map((node) => node.id)).toEqual([hidden, plain])
+  expect(graph.idsOfType([text, plain], 'RECTANGLE')).toEqual([plain])
+  // None is packed, and one is an object.
+  graph.updateNode(plain, { name: 'Alone', htmlClasses: ['alone'] })
+  expect(graph.nodesNamed('Alone').map((node) => node.id)).toEqual([plain])
+  expect(graph.nodeIdsHolding('htmlClasses', 'alone')).toEqual([plain])
 })
