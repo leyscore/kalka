@@ -26,6 +26,12 @@ function unescapeIdentifier(text: string): string {
   )
 }
 
+/** The class a selector names when it names nothing else. */
+function classNamed(selector: string): string | null {
+  const match = CLASS_SELECTOR.exec(selector)
+  return match ? unescapeIdentifier(match[1]) : null
+}
+
 /** The end of the block opened at `start`, past nested blocks and strings. */
 function blockEnd(css: string, start: number): number {
   let depth = 0
@@ -72,9 +78,15 @@ function topLevelRules(css: string): TopLevelRule[] {
  */
 export function parseClassRules(css: string): ClassRule[] {
   return topLevelRules(css).flatMap(({ selector, declarations }) => {
-    const match = CLASS_SELECTOR.exec(selector)
-    return match ? [{ name: unescapeIdentifier(match[1]), declarations }] : []
+    const name = classNamed(selector)
+    return name === null ? [] : [{ name, declarations }]
   })
+}
+
+/** The classes a stylesheet has a rule for, alone or in a list such as `.card, .panel`. */
+export function classesStyledBy(css: string): Set<string> {
+  const selectors = topLevelRules(css).flatMap(({ selector }) => selector.split(','))
+  return new Set(selectors.flatMap((selector) => classNamed(selector.trim()) ?? []))
 }
 
 /** What a stylesheet says of the page itself, which no element of its body holds. */

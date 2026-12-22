@@ -3,6 +3,7 @@ import { sumBy } from 'es-toolkit/math'
 import { watch } from 'vue'
 
 import {
+  frameSheet,
   HTML_PAGE_WIDTH,
   inheritedTextStyle,
   resolveRenderPlacement,
@@ -143,7 +144,8 @@ export function createCanvasPreview(
       const { graph, pageId: draftPage } = target
       const placement = resolveRenderPlacement(graph, input, draftPage)
       if (placement.pageId !== draftPage) return null
-      const fragment = previewHTML(document, input.html)
+      const sheet = frameSheet(graph, placement.parentId)
+      const fragment = previewHTML(document, `<style>${sheet}</style>${input.html}`)
       if (!fragment) return null
       loadDraftFonts(fragment)
       const parent =
