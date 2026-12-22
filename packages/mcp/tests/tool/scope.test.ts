@@ -1,43 +1,33 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import {
-  isToolEnabled,
-  narrowestScope,
-  parseToolScope,
-  type ToolDescriptor
-} from '@kalka/mcp/tools'
+import { isToolEnabled, narrowestScope, parseToolScope } from '@kalka/mcp/tools'
 
-function tool(name: string): ToolDescriptor {
-  return {
-    name,
-    description: name,
-    effect: 'read',
-    availability: 'default',
-    capabilities: ['document:read'],
-    enabled: true
-  }
-}
+test('the scope is the document unless the setting says otherwise', () => {
+  const read = [undefined, ' ', 'document', 'selection'].map(parseToolScope)
+  expect(read).toEqual(['document', 'document', 'document', 'selection'])
+  expect(() => parseToolScope('page')).toThrow('KALKA_MCP_SCOPE')
+})
 
-describe('MCP tool scope', () => {
-  test('reads the scope, defaulting to the document', () => {
-    expect(parseToolScope(undefined)).toBe('document')
-    expect(parseToolScope('selection')).toBe('selection')
-    expect(parseToolScope(' ')).toBe('document')
-    expect(() => parseToolScope('page')).toThrow(/KALKA_MCP_SCOPE/)
-  })
+test('sharing the selection leaves its tools, less those turned off', () => {
+  const policy = { allowEval: false, disabledTools: ['describe'], scope: 'selection' as const }
+  const enabled = ['get_node', 'delete_node', 'list_documents', 'describe'].filter((name) =>
+    isToolEnabled(
+      {
+        name,
+        description: '',
+        effect: 'read',
+        availability: 'default',
+        capabilities: [],
+        enabled: true
+      },
+      policy
+    )
+  )
+  expect(enabled).toEqual(['get_node'])
+})
 
-  test('keeps only the selection tools in selection scope', () => {
-    const policy = { allowEval: false, disabledTools: ['describe'], scope: 'selection' as const }
-    expect(isToolEnabled(tool('get_node'), policy)).toBe(true)
-    expect(isToolEnabled(tool('delete_node'), policy)).toBe(false)
-    expect(isToolEnabled(tool('list_documents'), policy)).toBe(false)
-    // Turning a tool off still applies inside the scope.
-    expect(isToolEnabled(tool('describe'), policy)).toBe(false)
-  })
-
-  test('a client follows the narrower of its own scope and the server scope', () => {
-    expect(narrowestScope('selection', 'document')).toBe('selection')
-    expect(narrowestScope('document', 'selection')).toBe('selection')
-    expect(narrowestScope('document', 'document')).toBe('document')
-  })
+test('either side can narrow what a client reaches, and neither can widen it', () => {
+  expect(narrowestScope('selection', 'document')).toBe('selection')
+  expect(narrowestScope('document', 'selection')).toBe('selection')
+  expect(narrowestScope('document', 'document')).toBe('document')
 })

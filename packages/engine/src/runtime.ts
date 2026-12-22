@@ -61,6 +61,11 @@ export interface EngineExports {
     maxX: number,
     maxY: number
   ): number
+  engine_source_new(ptr: number, len: number): number
+  engine_source_drop(handle: number): void
+  engine_source_text(handle: number): number
+  engine_source_shown(handle: number, ptr: number, len: number, height: number): number
+  engine_source_edit(handle: number, ptr: number, len: number): number
 }
 
 type Operation =
@@ -158,6 +163,24 @@ export function withInput(
   } finally {
     engine.engine_free(ptr, length)
   }
+}
+
+/** Lends `bytes` to one call, in the engine's memory, and copies the call's result out. */
+export function lend(
+  engine: EngineExports,
+  bytes: Uint8Array,
+  call: (ptr: number, length: number) => number
+): Uint8Array<ArrayBuffer> {
+  const { length } = bytes
+  const ptr = engine.engine_alloc(length)
+  let status: number
+  try {
+    new Uint8Array(engine.memory.buffer, ptr, length).set(bytes)
+    status = call(ptr, length)
+  } finally {
+    engine.engine_free(ptr, length)
+  }
+  return takeResult(engine, status)
 }
 
 /** Copies the last operation's result out of the engine; throws its message when it failed. */

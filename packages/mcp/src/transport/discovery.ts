@@ -4,47 +4,45 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import * as v from 'valibot'
 
 import { errorCode, errorMessage } from '#mcp/json'
-import { MCP_TOOL_SCOPES, type MCPToolScope } from '#mcp/tool/scope'
+import { MCP_TOOL_SCOPES } from '#mcp/tool/scope'
 import { getDiscoveryPath } from '#mcp/transport/paths'
+
+const whole = (min: number, max = Number.MAX_SAFE_INTEGER) =>
+  v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max))
+
+/** Where the server listens. */
+const address = {
+  /** `null` on Windows, where the server listens on TCP alone. */
+  socketPath: v.nullable(v.pipe(v.string(), v.nonEmpty())),
+  /** 0 when the server does not listen on TCP. */
+  httpPort: whole(0, 65_535)
+}
+
+/** What clients must show, and what they may then do. */
+const access = {
+  authToken: v.nullable(v.string()),
+  authRequired: v.boolean(),
+  /** Read by stdio clients started outside the app. */
+  scope: v.optional(v.picklist(MCP_TOOL_SCOPES), 'document'),
+  disabledTools: v.optional(v.array(v.string()), () => [])
+}
+
+const serverRecord = v.object({
+  ...address,
+  ...access,
+  version: v.string(),
+  pid: whole(1),
+  /** Tells apart two servers that a process ID, a port, and a token do not. */
+  startedAt: v.string()
+})
 
 /**
  * What a running server tells clients about itself, in a file only the user can read. It holds the
  * auth token in plain text, so the file must not be synced or backed up unencrypted.
  */
-export interface DiscoveryInfo {
-  pid: number
-  /** `null` on Windows, where the server listens on TCP alone. */
-  socketPath: string | null
-  /** 0 when the server does not listen on TCP. */
-  httpPort: number
-  authRequired: boolean
-  authToken: string | null
-  version: string
-  /** Tells apart two servers that a process ID, a port, and a token do not. */
-  startedAt: string
-  disabledTools?: string[]
-  /** What MCP clients can reach; stdio clients started outside the app follow it. */
-  scope?: MCPToolScope
-}
+export type DiscoveryInfo = v.InferInput<typeof serverRecord>
 
-const whole = (min: number, max = Number.MAX_SAFE_INTEGER) =>
-  v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max))
-
-const DiscoveryFile = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({
-    pid: whole(1),
-    socketPath: v.nullable(v.pipe(v.string(), v.nonEmpty())),
-    httpPort: whole(0, 65_535),
-    authRequired: v.boolean(),
-    authToken: v.nullable(v.string()),
-    version: v.string(),
-    startedAt: v.string(),
-    disabledTools: v.optional(v.array(v.string()), () => []),
-    scope: v.optional(v.picklist(MCP_TOOL_SCOPES), 'document')
-  })
-) satisfies v.GenericSchema<string, DiscoveryInfo>
+const DiscoveryFile = v.pipe(v.string(), v.parseJson(), serverRecord)
 
 /** What a discovery file says, or `null` when it is not one. */
 export function parseDiscoveryInfo(raw: string): DiscoveryInfo | null {

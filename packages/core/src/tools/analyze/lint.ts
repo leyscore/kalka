@@ -1,4 +1,5 @@
 import { sortBy } from 'es-toolkit/array'
+import { pick } from 'es-toolkit/object'
 import * as v from 'valibot'
 
 import type { FigmaAPI } from '#core/figma-api'
@@ -18,24 +19,22 @@ import { RUN, defineTool } from '#core/tools/schema'
 
 import { analysisLimitInput } from './input'
 
+const ruleNames = v.array(v.picklist(Object.keys(allRules)))
+
+/** Which layers to check, and against what. */
 const lintScopeInput = {
-  ids: v.optional(
-    v.pipe(
-      v.array(v.string()),
-      v.description('Layers to check, with their descendants (default: the current page)')
-    )
-  ),
   preset: v.optional(
     oneOf(
       Object.keys(presets),
-      'Rule preset: recommended (default), strict, or accessibility (contrast, touch targets, text size)'
+      'Set of rules: recommended, strict, or accessibility for contrast, touch targets and text size only (default: recommended)'
     ),
     'recommended'
   ),
-  rules: v.optional(
+  rules: v.optional(v.pipe(ruleNames, v.description('Keep only these rules of the set'))),
+  ids: v.optional(
     v.pipe(
-      v.array(v.picklist(Object.keys(allRules))),
-      v.description('Check only these rules of the preset')
+      v.array(v.string()),
+      v.description('Check these layers and all inside them (default: the current page)')
     )
   )
 }
@@ -55,15 +54,11 @@ const counts = ({ errorCount, warningCount, infoCount }: LintResult) => ({
 
 /** A finding under the names tools use, its layer spelled out so the agent need not look it up. */
 const finding = ({ ruleId, nodeId, nodeName, nodePath, ...message }: LintMessage) => ({
-  rule: ruleId,
-  severity: message.severity,
-  message: message.message,
   node_id: nodeId,
   node_name: nodeName,
   path: nodePath.join(' / '),
-  suggest: message.suggest,
-  fix: message.fix,
-  suggestions: message.suggestions
+  rule: ruleId,
+  ...pick(message, ['severity', 'message', 'suggest', 'fix', 'suggestions'])
 })
 
 const SEVERITIES: LintMessage['severity'][] = ['error', 'warning', 'info']
@@ -71,9 +66,9 @@ const SEVERITIES: LintMessage['severity'][] = ['error', 'warning', 'info']
 export const lint = defineTool({
   name: 'lint',
   description:
-    'Check the design for accessibility and consistency issues: low text contrast, small touch targets and text, ' +
-    'off-scale spacing and radius, colors that match a variable but are not bound, and structure hygiene. ' +
-    'Findings are sorted by severity. A `fix` is safe to apply with lint_fix; `suggestions` change values and need judgment.',
+    'Review a design against its rules, most severe findings first: text that is hard to read or too small, ' +
+    'touch targets too small to hit, spacing and radii off the scale, colors written out where a variable has them, ' +
+    'and untidy structure. lint_fix can apply a `fix` safely; `suggestions` alter the look, so judge them first.',
   execution: RUN.read,
   input: v.strictObject({ ...lintScopeInput, limit: analysisLimitInput }),
   execute(figma, { limit, ...scope }) {
@@ -91,14 +86,14 @@ export const lint = defineTool({
 export const lintFix = defineTool({
   name: 'lint_fix',
   description:
-    'Apply lint fixes: bind colors to the variable they match and round geometry to whole pixels. ' +
-    'With suggestions: true, also apply each finding’s first suggestion (snap radius and spacing to the scale, ' +
-    'raise text to the minimum size, convert groups to frames, delete hidden layers). ' +
-    'Returns what was applied and what remains.',
+    'Repair what lint finds, and return how much was applied and what is left. Safe repairs bind a color to ' +
+    'the variable that has it and put geometry on whole pixels. suggestions: true goes further, with the first ' +
+    'suggestion of every finding: radius and spacing moved onto the scale, small text enlarged, groups turned ' +
+    'into frames, hidden layers deleted.',
   execution: RUN.edit,
   input: v.strictObject({
     ...lintScopeInput,
-    suggestions: v.optional(flag('Also apply the first suggestion of each finding'), false)
+    suggestions: v.optional(flag('Apply suggestions as well, not only safe fixes'), false)
   }),
   execute(figma, { suggestions, ...scope }) {
     const fixes = check(figma, scope).messages.flatMap((message): LintFixRequest[] => {

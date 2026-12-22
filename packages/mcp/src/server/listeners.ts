@@ -26,17 +26,23 @@ export interface Endpoints {
   wss: WebSocketServer
 }
 
+/** The connections a server has open, kept up to date. */
+function openConnections(server: HTTPServer): ReadonlySet<Socket> {
+  const open = new Set<Socket>()
+  server.on('connection', (socket) => {
+    open.add(socket)
+    socket.once('close', () => open.delete(socket))
+  })
+  return open
+}
+
 async function listen({ app, wss }: Endpoints, options: ListenOptions): Promise<Listener> {
   const respond = getRequestListener(app.fetch)
   const server = createServer((request, response) => void respond(request, response))
-  const connections = new Set<Socket>()
-  server.on('connection', (socket) => {
-    connections.add(socket)
-    socket.once('close', () => connections.delete(socket))
-  })
-  server.on('upgrade', (request, socket, head) => {
+  server.on('upgrade', (request, socket, head) =>
     wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws, request))
-  })
+  )
+  const connections = openConnections(server)
 
   const listening = once(server, 'listening')
   try {

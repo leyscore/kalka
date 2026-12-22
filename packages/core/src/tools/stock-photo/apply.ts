@@ -1,5 +1,8 @@
+import { WHITE } from '@kalka/scene-graph/constants'
+
 import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api'
 import { messageOf } from '#core/tools/layers'
+import { solidPaint } from '#core/tools/paint'
 
 import type { PhotoOrientation, StockPhotoProvider, StockPhotoResult } from './providers'
 
@@ -80,28 +83,17 @@ async function fillWithPhoto(
 
   const { url, ...credits } = chosen
   const { hash } = figma.createImage(await download(url))
-  layer.fills = [
-    {
-      type: 'IMAGE',
-      imageHash: hash,
-      imageScaleMode: 'FILL',
-      color: { r: 1, g: 1, b: 1, a: 1 },
-      opacity: 1,
-      visible: true
-    }
-  ]
+  layer.fills = [{ ...solidPaint(WHITE), type: 'IMAGE', imageHash: hash, imageScaleMode: 'FILL' }]
   return { ...credits, provider: provider.name }
 }
 
 /** One request of a call; the others go on when it fails, so its error is part of the result. */
-export async function applyPhoto(
+export const applyPhoto = (
   figma: FigmaAPI,
   provider: StockPhotoProvider,
   request: PhotoRequest
-): Promise<PhotoResult> {
-  try {
-    return { id: request.id, photo: await fillWithPhoto(figma, provider, request) }
-  } catch (error) {
-    return { id: request.id, error: messageOf(error) }
-  }
-}
+): Promise<PhotoResult> =>
+  fillWithPhoto(figma, provider, request).then(
+    (photo) => ({ id: request.id, photo }),
+    (reason: unknown) => ({ id: request.id, error: messageOf(reason) })
+  )
