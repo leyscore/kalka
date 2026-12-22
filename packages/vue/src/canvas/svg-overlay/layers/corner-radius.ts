@@ -8,7 +8,7 @@ import {
 import { createSceneGeometry } from '@kalka/core/geometry'
 import Matrix from '@kalka/scene-graph/matrix'
 
-import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+import { css, type OverlayShape, WHITE } from '#vue/canvas/svg-overlay/shapes'
 import {
   CORNER_HANDLE_RADIUS,
   cornerRadiusHandles,
@@ -17,7 +17,6 @@ import {
 
 import { outlineColor, type OverlayContext } from './selection'
 
-const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
 /** Screen pixels from a dragged handle to its radius label. */
 const LABEL_OFFSET = 10
 

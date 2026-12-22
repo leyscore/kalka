@@ -301,6 +301,18 @@ test('a Video action unmutes the presented video when the button is clicked', as
       amountToSkip: 5,
       newTimestamp: 0
     })
+  const playedBy = () =>
+    page.evaluate((id) => {
+      const action = window.kalka?.getStore?.().graph.getNode(id)?.reactions[0]?.actions[0]
+      return action?.type === 'UPDATE_MEDIA_RUNTIME' ? action.destinationId : undefined
+    }, buttonId)
+  const video = panel.locator('[data-property="prototype-video"]')
+  await video.click()
+  await page.getByRole('option', { name: 'This layer', exact: true }).click()
+  await expect.poll(playedBy).toBeNull()
+  await video.click()
+  await page.getByRole('option', { name: 'Clip', exact: true }).click()
+  await expect.poll(playedBy).toBe(videoId)
 
   await page.evaluate((id) => window.kalka?.getStore?.().startPlay({ startId: id }), homeId)
   const home = frame(page, homeId)

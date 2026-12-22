@@ -1,96 +1,86 @@
+import { uniqBy } from 'es-toolkit/array'
+
 import { AI_PROVIDERS, type AIProviderID, type ModelOption } from '@kalka/core/constants'
 
 import { modelProviderName } from '@/app/ai/models/provider-name'
 import type { AIModelCapability, AIModelProfileId, AIModelRole } from '@/app/ai/models/types'
 
-/** Roles onboarding asks about; review and fast stay in the advanced settings. */
+/** What setup asks for. The two other roles are worked out from it, and changed in Settings. */
 export const ONBOARDING_GOALS = ['design', 'vision'] as const
-export type OnboardingGoal = (typeof ONBOARDING_GOALS)[number]
 
-/** Coding agents that run on this computer and bring their own subscription and model. */
+/** Agents installed on this computer: each brings its own subscription and picks its model. */
 export const ONBOARDING_AGENTS = [
   'acp:claude-code',
   'acp:codex',
   'acp:gemini-cli',
   'harness:pi'
 ] as const
-/** API accounts, in the order onboarding prefers them when several are available. */
+/** Accounts with an API key, the first one a person has being the one used. */
 export const ONBOARDING_API_PROVIDERS = ['anthropic', 'openai', 'google', 'openrouter'] as const
-/** Further API accounts the catalog supports, offered behind "More providers". */
+/** Accounts fewer people have, kept folded away. */
 export const ONBOARDING_MORE_API_PROVIDERS = ['deepseek', 'zai', 'minimax'] as const
-/** A local model server or a company proxy that speaks the OpenAI API. */
+/** Any server with an OpenAI-style API: on this computer, or a company's own. */
 export const ONBOARDING_SERVER_PROVIDER = 'openai-compatible'
-/** One account for models from several vendors, recommended when no API account exists yet. */
+/** Where to send someone with no account yet: one place to pay for every vendor's models. */
 export const ONBOARDING_METERED_PROVIDER = 'openrouter'
 
-export type OnboardingAccess =
-  | (typeof ONBOARDING_AGENTS)[number]
-  | (typeof ONBOARDING_API_PROVIDERS)[number]
-  | (typeof ONBOARDING_MORE_API_PROVIDERS)[number]
-  | typeof ONBOARDING_SERVER_PROVIDER
+const ACCOUNTS = [...ONBOARDING_API_PROVIDERS, ...ONBOARDING_MORE_API_PROVIDERS]
+/** Every way in to a model, best first: what is paid for already, then what is billed by use. */
+const FOR_DESIGN = [...ONBOARDING_AGENTS, ...ACCOUNTS, ONBOARDING_SERVER_PROVIDER] as const
+/** Agents only design. A server that sees images costs nothing more, so it goes first. */
+const FOR_VISION = [ONBOARDING_SERVER_PROVIDER, ...ACCOUNTS] as const
 
-const ONBOARDING_ACCESS = new Set<string>([
-  ...ONBOARDING_AGENTS,
-  ...ONBOARDING_API_PROVIDERS,
-  ...ONBOARDING_MORE_API_PROVIDERS,
-  ONBOARDING_SERVER_PROVIDER
-])
-
-export function isOnboardingAccess(providerID: string): providerID is OnboardingAccess {
-  return ONBOARDING_ACCESS.has(providerID)
-}
-
+export type OnboardingGoal = (typeof ONBOARDING_GOALS)[number]
+export type OnboardingAccess = (typeof FOR_DESIGN)[number]
 export type OnboardingSpending = 'existing' | 'metered'
 
 export interface OnboardingAnswers {
   goals: OnboardingGoal[]
   access: OnboardingAccess[]
-  /** `metered` lets setup add OpenRouter for goals nothing selected covers. */
+  /** With `metered`, OpenRouter fills in for what the chosen access cannot do. */
   spending: OnboardingSpending
-  /** The person says their server's model can read images. */
+  /** Nobody can tell from outside whether a server's model sees images, so setup asks. */
   serverVision?: boolean
 }
 
 export interface PlannedModel {
   providerID: AIProviderID
-  /** Catalog model ID; empty when the connection supplies its own model (server, agent). */
+  /** Its ID in the catalog. Empty for an agent or a server, which say themselves what runs. */
   modelID: string
   name: string
   capabilities: AIModelCapability[]
-  /** Set when the plan keeps a model that is already configured. */
+  /** Present on a model the settings already hold. */
   profileId?: AIModelProfileId
 }
 
-/** A model for a role, the design model (`'design'`), or nothing. */
+/** What a role runs on: a model of its own, the design model, or nothing at all. */
 export type PlannedRole = PlannedModel | 'design' | null
 
-export interface OnboardingPlan {
-  /** `null` keeps the design model that is configured now. */
+interface PlannedRoles {
+  /** With `null`, the design model set today stays. */
   design: PlannedModel | null
   vision: PlannedRole
   review: PlannedRole
   fast: PlannedRole
-  /** Providers to connect before the plan can be applied, in the order they are used. */
+}
+
+export interface OnboardingPlan extends PlannedRoles {
+  /** What has to be connected first, in the order the roles need it. */
   connections: OnboardingAccess[]
 }
 
-/** The models currently assigned to each role. */
-export interface CurrentOnboardingModels {
-  /** False for a fresh install, whose empty roles are not choices to keep. */
+export interface CurrentOnboardingModels extends PlannedRoles {
+  /** A fresh install has empty roles too, but nobody chose them. */
   configured: boolean
-  design: PlannedModel | null
-  vision: PlannedRole
-  review: PlannedRole
-  fast: PlannedRole
 }
 
 export interface PlanOptions {
-  /** Agents run as local processes, so only the desktop app can use them. */
+  /** Only the desktop app can start an agent. */
   agentsAvailable: boolean
   current?: CurrentOnboardingModels
 }
 
-const NO_CURRENT: CurrentOnboardingModels = {
+export const NOTHING_CONFIGURED: Readonly<CurrentOnboardingModels> = {
   configured: false,
   design: null,
   vision: null,
@@ -98,249 +88,170 @@ const NO_CURRENT: CurrentOnboardingModels = {
   fast: null
 }
 
-/** ACP agents and Pi, which run on this computer and choose their own model. */
+export function isOnboardingAccess(providerID: string): providerID is OnboardingAccess {
+  return FOR_DESIGN.some((access) => access === providerID)
+}
+
 export function isOnboardingAgent(providerID: string): boolean {
-  return providerID.startsWith('acp:') || providerID === 'harness:pi'
+  return providerID === 'harness:pi' || providerID.startsWith('acp:')
 }
 
-function isAgentModel(model: PlannedModel | null): boolean {
-  return Boolean(model && isOnboardingAgent(model.providerID))
+/** The model a role names itself, leaving out one that borrows the design model. */
+function ownModel(role: PlannedRole): PlannedModel | null {
+  return role === 'design' ? null : role
 }
 
-function catalogModels(providerID: AIProviderID): ModelOption[] {
-  return AI_PROVIDERS.find((definition) => definition.id === providerID)?.models ?? []
+/** The models the roles name themselves, design first. */
+export function namedModels({ design, vision, review, fast }: PlannedRoles): PlannedModel[] {
+  return [design, vision, review, fast].map(ownModel).filter((model) => model !== null)
 }
 
-function fromCatalog(providerID: AIProviderID, model: ModelOption): PlannedModel {
+const seesImages = (model: PlannedModel) => model.capabilities.includes('vision')
+const usesTools = (model: PlannedModel) => model.capabilities.includes('tools')
+const runsOnAgent = (model: PlannedModel) => isOnboardingAgent(model.providerID)
+
+function catalogOf(providerID: AIProviderID) {
+  return AI_PROVIDERS.find(({ id }) => id === providerID)
+}
+
+function listed(
+  providerID: AIProviderID,
+  { id, name, capabilities = ['tools'] }: ModelOption
+): PlannedModel {
+  return { providerID, modelID: id, name, capabilities: [...capabilities] }
+}
+
+/** The model to start with through a way in: its default, or whichever one it runs itself. */
+function startingModel(providerID: OnboardingAccess, serverVision = false): PlannedModel {
+  const catalog = catalogOf(providerID)
+  const preset = catalog?.models.find(({ id }) => id === catalog.defaultModel)
+  if (preset) return listed(providerID, preset)
+  const sees = serverVision && providerID === ONBOARDING_SERVER_PROVIDER
   return {
     providerID,
-    modelID: model.id,
-    name: model.name,
-    capabilities: model.capabilities ? [...model.capabilities] : ['tools']
+    modelID: '',
+    name: modelProviderName(providerID),
+    capabilities: sees ? ['tools', 'vision'] : ['tools']
   }
 }
 
-function plannedModel(providerID: OnboardingAccess, serverVision = false): PlannedModel {
-  if (providerID === ONBOARDING_SERVER_PROVIDER) {
-    return {
-      providerID,
-      modelID: '',
-      name: modelProviderName(providerID),
-      capabilities: serverVision ? ['tools', 'vision'] : ['tools']
-    }
-  }
-  if (isOnboardingAgent(providerID)) {
-    return { providerID, modelID: '', name: modelProviderName(providerID), capabilities: ['tools'] }
-  }
-  const defaultID = AI_PROVIDERS.find((definition) => definition.id === providerID)?.defaultModel
-  const model = catalogModels(providerID).find((candidate) => candidate.id === defaultID)
-  return model
-    ? fromCatalog(providerID, model)
-    : { providerID, modelID: '', name: modelProviderName(providerID), capabilities: ['tools'] }
-}
-
-/** The provider's model tagged as fast, for low-cost background work. */
-function fastModel(providerID: AIProviderID): PlannedModel | null {
-  const model = catalogModels(providerID).find(
-    (candidate) => candidate.tag === 'Fast' && candidate.capabilities?.includes('tools')
+/** The same vendor's cheap, quick model, where its catalog names another one than `model`. */
+function quickerThan(model: PlannedModel): PlannedModel | null {
+  const quick = catalogOf(model.providerID)?.models.find(
+    ({ tag, capabilities }) => tag === 'Fast' && capabilities?.includes('tools')
   )
-  return model ? fromCatalog(providerID, model) : null
+  return quick && quick.id !== model.modelID ? listed(model.providerID, quick) : null
 }
 
-function hasVision(model: PlannedModel): boolean {
-  return model.capabilities.includes('vision')
-}
-
-function availableAccess(answers: OnboardingAnswers, options: PlanOptions): OnboardingAccess[] {
-  return answers.access.filter((access) => options.agentsAvailable || !isOnboardingAgent(access))
-}
-
-/** A configured model stays while its access is still selected or onboarding cannot offer it. */
-function keepable(model: PlannedModel | null, access: OnboardingAccess[]): model is PlannedModel {
-  if (!model) return false
-  return !isOnboardingAccess(model.providerID) || access.includes(model.providerID)
-}
-
-/** Whether a role may follow the design model: agents cannot, and vision needs image input. */
+/** An agent lends its model to no other role, and only a model that sees can do vision. */
 export function canFollowDesign(role: AIModelRole, design: PlannedModel | null): boolean {
-  if (!design || isAgentModel(design)) return false
-  return role !== 'vision' || hasVision(design)
-}
-
-function planDesign(
-  answers: OnboardingAnswers,
-  access: OnboardingAccess[],
-  current: PlannedModel | null
-) {
-  if (keepable(current, access)) return current
-  const preferred: OnboardingAccess[] = [
-    ...ONBOARDING_AGENTS,
-    ...ONBOARDING_API_PROVIDERS,
-    ...ONBOARDING_MORE_API_PROVIDERS,
-    ONBOARDING_SERVER_PROVIDER
-  ]
-  const existing = preferred.find((providerID) => access.includes(providerID))
-  if (existing) return plannedModel(existing, answers.serverVision)
-  return answers.spending === 'metered' ? plannedModel(ONBOARDING_METERED_PROVIDER) : null
-}
-
-function planVision(
-  answers: OnboardingAnswers,
-  design: PlannedModel | null,
-  access: OnboardingAccess[],
-  current: PlannedRole
-): PlannedRole {
-  if (current !== null && current !== 'design' && keepable(current, access)) return current
-  if (canFollowDesign('vision', design)) return 'design'
-  // A local server that reads images is preferred over a paid account.
-  const candidates: OnboardingAccess[] = [
-    ONBOARDING_SERVER_PROVIDER,
-    ...ONBOARDING_API_PROVIDERS,
-    ...ONBOARDING_MORE_API_PROVIDERS
-  ]
-  const existing = candidates
-    .filter((providerID) => access.includes(providerID))
-    .map((providerID) => plannedModel(providerID, answers.serverVision))
-    .find(hasVision)
-  if (existing) return existing
-  const metered = plannedModel(ONBOARDING_METERED_PROVIDER)
-  if (answers.spending === 'metered' && hasVision(metered)) return metered
-  // Nothing new covers visual review, so a configured vision model stays as it is; inheriting
-  // from a design model that cannot accept images is not possible.
-  return current === 'design' ? null : current
+  if (!design || runsOnAgent(design)) return false
+  return role === 'vision' ? seesImages(design) : true
 }
 
 /**
- * Review and fast work are never asked about, so a configured choice stays, including none,
- * unless it follows a design model it can no longer follow.
- */
-function keepRole(
-  current: CurrentOnboardingModels,
-  role: 'review' | 'fast',
-  design: PlannedModel | null
-) {
-  const choice = current[role]
-  if (!current.configured) return false
-  if (choice === 'design') return canFollowDesign(role, design)
-  return !isAgentModel(choice)
-}
-
-/** Review follows the design model, or uses the API model chosen for vision behind an agent. */
-function planReview(
-  design: PlannedModel | null,
-  vision: PlannedRole,
-  current: CurrentOnboardingModels
-): PlannedRole {
-  if (keepRole(current, 'review', design)) return current.review
-  if (canFollowDesign('review', design)) return 'design'
-  return vision !== 'design' && vision?.capabilities.includes('tools') ? vision : null
-}
-
-/** Fast work uses the provider's fast model when it has one, otherwise the design model. */
-function planFast(
-  design: PlannedModel | null,
-  vision: PlannedRole,
-  current: CurrentOnboardingModels
-): PlannedRole {
-  if (keepRole(current, 'fast', design)) return current.fast
-  const apiVision = vision === 'design' ? null : vision
-  const base = canFollowDesign('fast', design) ? design : apiVision
-  const fast = base ? fastModel(base.providerID) : null
-  if (fast && fast.modelID !== base?.modelID) return fast
-  if (canFollowDesign('fast', design)) return 'design'
-  return base
-}
-
-function roleModels(plan: Omit<OnboardingPlan, 'connections'>): PlannedModel[] {
-  return [plan.design, plan.vision, plan.review, plan.fast].filter(
-    (model): model is PlannedModel => model !== null && model !== 'design'
-  )
-}
-
-/**
- * Proposes a model for each role, preferring what is already configured and then access the
- * person already has. Agents choose their own model and cannot take the other roles, so those
- * fall back to an API model. Roles the person did not ask about keep their configuration.
+ * Finds each role a model. What is set today comes first, then what the person said they have,
+ * then OpenRouter if they agreed to pay for it. A role setup did not ask about changes only when
+ * it has to.
  */
 export function planOnboarding(answers: OnboardingAnswers, options: PlanOptions): OnboardingPlan {
-  const access = availableAccess(answers, options)
-  const current = options.current ?? NO_CURRENT
-  const design = answers.goals.includes('design')
-    ? planDesign(answers, access, current.design)
-    : current.design
-  const vision = answers.goals.includes('vision')
-    ? planVision(answers, design, access, current.vision)
-    : current.vision
-  const roles = {
+  const { agentsAvailable, current = NOTHING_CONFIGURED } = options
+  const usable = new Set<string>(
+    answers.access.filter((access) => agentsAvailable || !isOnboardingAgent(access))
+  )
+
+  /** A model set today is left alone unless the person unticked the way in to it. */
+  function stays(model: PlannedModel | null): model is PlannedModel {
+    if (!model) return false
+    return usable.has(model.providerID) || !isOnboardingAccess(model.providerID)
+  }
+
+  function obtain(ways: readonly OnboardingAccess[], suits: (model: PlannedModel) => boolean) {
+    const open = ways.filter((way) => usable.has(way))
+    if (answers.spending === 'metered') open.push(ONBOARDING_METERED_PROVIDER)
+    return open.map((way) => startingModel(way, answers.serverVision)).find(suits) ?? null
+  }
+
+  function planDesign(): PlannedModel | null {
+    if (!answers.goals.includes('design') || stays(current.design)) return current.design
+    return obtain(FOR_DESIGN, () => true)
+  }
+  const design = planDesign()
+
+  function planVision(): PlannedRole {
+    const today = ownModel(current.vision)
+    if (!answers.goals.includes('vision')) return current.vision
+    if (stays(today)) return today
+    if (canFollowDesign('vision', design)) return 'design'
+    // Rather than nothing, the model set today, even without the access it came from.
+    return obtain(FOR_VISION, seesImages) ?? today
+  }
+  const vision = planVision()
+
+  const follows = canFollowDesign('review', design)
+  const beside = ownModel(vision)
+
+  /** Setup does not ask about this role: what it is set to stands, `null` too, if it still works. */
+  function unasked(role: 'review' | 'fast', proposal: PlannedRole): PlannedRole {
+    const today = current[role]
+    if (!current.configured) return proposal
+    const works = today === 'design' ? follows : !today || !runsOnAgent(today)
+    return works ? today : proposal
+  }
+
+  // Next to an agent, the model found for vision is the only one that can do the other work.
+  const helper = beside && usesTools(beside) ? beside : null
+  const lead = follows ? design : beside
+  const roles: PlannedRoles = {
     design,
     vision,
-    review: planReview(design, vision, current),
-    fast: planFast(design, vision, current)
+    review: unasked('review', follows ? 'design' : helper),
+    fast: unasked('fast', (lead && quickerThan(lead)) ?? (follows ? 'design' : beside))
   }
   return { ...roles, connections: planConnections(roles) }
 }
 
-/** Providers the planned models need connected, skipping models that are already configured. */
-export function planConnections(roles: Omit<OnboardingPlan, 'connections'>): OnboardingAccess[] {
-  const providers = roleModels(roles)
-    .filter((model) => !model.profileId)
-    .map((model) => model.providerID)
-    .filter(isOnboardingAccess)
-  return [...new Set(providers)]
+/** The ways in that still have to be connected: a model already set has its connection. */
+export function planConnections(roles: PlannedRoles): OnboardingAccess[] {
+  const missing = namedModels(roles).filter(({ profileId }) => !profileId)
+  const ways = new Set(missing.map(({ providerID }) => providerID))
+  return [...ways].filter(isOnboardingAccess)
 }
 
-/** Whether every role the person asked about has a model. */
-export function coversGoals(plan: OnboardingPlan, goals: OnboardingGoal[]): boolean {
-  return goals.every((goal) => plan[goal] !== null)
-}
-
-/** Requested goals that the access the person selected cannot cover without OpenRouter. */
+/** The goals the chosen access leaves without a model, before OpenRouter fills in. */
 export function uncoveredGoals(answers: OnboardingAnswers, options: PlanOptions): OnboardingGoal[] {
   const plan = planOnboarding({ ...answers, spending: 'existing' }, options)
-  return answers.goals.filter((goal) => plan[goal] === null)
+  return answers.goals.filter((goal) => !plan[goal])
 }
 
-export const SAME_AS_DESIGN = '__design__'
-export const NO_MODEL = '__none__'
-
-/** A stable key for a role choice, used as the value of the role's picker. */
+/** Names a choice in a role's menu; the same choice always gets the same name. */
 export function roleChoiceKey(choice: PlannedRole): string {
-  if (choice === 'design') return SAME_AS_DESIGN
-  if (choice === null) return NO_MODEL
+  if (!choice) return '__none__'
+  if (choice === 'design') return '__design__'
   return choice.profileId ?? `${choice.providerID}::${choice.modelID}`
 }
 
 /**
- * Choices for a role: configured models, every suitable catalog model of a connected provider,
- * an agent or server for the design role, and for the other roles the design model or nothing.
+ * What a role can be set to: the models set today, those of the plan, and the rest of what its
+ * vendors list. A role other than design can also follow the design model, or run on nothing.
  */
 export function roleOptions(
   role: AIModelRole,
   plan: OnboardingPlan,
   configured: PlannedModel[]
 ): PlannedRole[] {
-  const needs: AIModelCapability = role === 'vision' ? 'vision' : 'tools'
-  // Planned models come first so a provider whose catalog lists no capabilities still offers one.
-  const candidates: PlannedModel[] = [...configured, ...roleModels(plan)]
-  for (const providerID of plan.connections) {
-    if (isOnboardingAgent(providerID) || providerID === ONBOARDING_SERVER_PROVIDER) {
-      candidates.push(
-        roleModels(plan).find((model) => model.providerID === providerID) ??
-          plannedModel(providerID)
-      )
-    } else {
-      candidates.push(
-        ...catalogModels(providerID)
-          .filter((model) => model.capabilities)
-          .map((model) => fromCatalog(providerID, model))
-      )
-    }
-  }
-  const suitable = candidates.filter(
-    (model) => model.capabilities.includes(needs) && (role === 'design' || !isAgentModel(model))
+  const catalog = plan.connections.flatMap((providerID) =>
+    (catalogOf(providerID)?.models ?? [])
+      // A vendor whose models say nothing of what they can do offers only the planned one.
+      .filter(({ capabilities }) => capabilities)
+      .map((model) => listed(providerID, model))
   )
-  const unique = new Map(suitable.map((model) => [roleChoiceKey(model), model]))
-  const models = [...unique.values()]
+  const fits = role === 'vision' ? seesImages : usesTools
+  const models = uniqBy(
+    [...configured, ...namedModels(plan), ...catalog].filter(fits),
+    roleChoiceKey
+  )
   if (role === 'design') return models
-  return [...(canFollowDesign(role, plan.design) ? (['design'] as const) : []), null, ...models]
+  const others: PlannedRole[] = [null, ...models.filter((model) => !runsOnAgent(model))]
+  return canFollowDesign(role, plan.design) ? ['design', ...others] : others
 }

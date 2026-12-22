@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { computed, ref, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 
 import {
   requiredSetting,
@@ -12,66 +12,54 @@ import { useSettingsValidation } from '@/app/settings/validation/use'
 import type { StoragePreferenceField } from '../types'
 import type { useStorageSettings } from './use'
 
-function preferenceSchema(field: StoragePreferenceField, messages: SettingsValidationMessages) {
-  if (field.kind !== 'url')
-    return field.required ? requiredSetting(messages.requiredField) : v.string()
-  if (field.required) return requiredSettingsURL(messages)
-  return v.pipe(
-    v.string(),
-    v.check((value) => !value.trim() || validSettingsURL(value), messages.invalidURL)
-  )
+/** A secret's place in the form, apart from a preference that would go by the same name. */
+const secretKey = (id: string) => `credential:${id}`
+
+function preferenceSchema(
+  { kind, required }: StoragePreferenceField,
+  messages: SettingsValidationMessages
+) {
+  if (required) {
+    return kind === 'url' ? requiredSettingsURL(messages) : requiredSetting(messages.requiredField)
+  }
+  const optional = (value: string) => kind !== 'url' || !value.trim() || validSettingsURL(value)
+  return v.pipe(v.string(), v.check(optional, messages.invalidURL))
 }
 
+/** What the storage editor says is wrong. Settings save without the keys, a test needs them. */
 export function useStorageSettingsFeedback(
-  connection: ReturnType<typeof useStorageSettings>,
-  credentials: Readonly<Ref<Record<string, string>>>,
+  storage: ReturnType<typeof useStorageSettings>,
   messages: Readonly<Ref<SettingsValidationMessages>>
 ) {
-  const testing = ref(false)
-  const values = computed(() => ({
-    ...Object.fromEntries(
-      connection.provider.value.preferenceFields.map((field) => [
-        field.id,
-        connection.preferenceDrafts.value[field.id] ?? ''
-      ])
-    ),
-    ...Object.fromEntries(
-      connection.provider.value.credentialFields.map((field) => [
-        `credential:${field.id}`,
-        Boolean(
-          credentials.value[field.id]?.trim() ||
-          connection.credentialStatuses.value[field.id] === 'configured'
-        )
-      ])
-    )
-  }))
-  const schema = computed(() =>
-    v.object({
+  const { provider, preferenceDrafts, credentialDrafts, credentialStatuses } = storage
+  const values = computed(() => {
+    const { preferenceFields, credentialFields } = provider.value
+    const answers: Record<string, string | boolean> = {}
+    for (const { id } of preferenceFields) answers[id] = preferenceDrafts.value[id] ?? ''
+    for (const { id } of credentialFields) {
+      const saved = credentialStatuses.value[id] === 'configured'
+      answers[secretKey(id)] = saved || Boolean(credentialDrafts.value[id]?.trim())
+    }
+    return answers
+  })
+
+  return useSettingsValidation(values, (intent) => {
+    const { preferenceFields, credentialFields } = provider.value
+    const secret = (required: boolean) =>
+      v.pipe(
+        v.boolean(),
+        v.check((there: boolean) => there || !required, messages.value.requiredField)
+      )
+    return v.object({
       ...Object.fromEntries(
-        connection.provider.value.preferenceFields.map((field) => [
-          field.id,
-          preferenceSchema(field, messages.value)
-        ])
+        preferenceFields.map((field) => [field.id, preferenceSchema(field, messages.value)])
       ),
       ...Object.fromEntries(
-        connection.provider.value.credentialFields.map((field) => [
-          `credential:${field.id}`,
-          testing.value && field.required
-            ? v.pipe(
-                v.boolean(),
-                v.check((value: boolean) => value, messages.value.requiredField)
-              )
-            : v.boolean()
+        credentialFields.map(({ id, required }) => [
+          secretKey(id),
+          secret(intent === 'test' && Boolean(required))
         ])
       )
     })
-  )
-  const validation = useSettingsValidation(values, schema)
-  return {
-    ...validation,
-    async validate(intent: 'save' | 'test') {
-      testing.value = intent === 'test'
-      return validation.validate()
-    }
-  }
+  })
 }

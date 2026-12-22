@@ -20,7 +20,14 @@ describe('convert CLI', () => {
   test('converts to and from a Kalka folder and a .kalka file', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'kalka-convert-'))
     const folder = join(dir, 'slots')
-    const toFolder = await cli(['convert', join(FIXTURES, 'slots.fig'), '-f', 'folder', '-o', folder])
+    const toFolder = await cli([
+      'convert',
+      join(FIXTURES, 'slots.fig'),
+      '-f',
+      'folder',
+      '-o',
+      folder
+    ])
     expect(toFolder.exitCode).toBe(0)
     expect((await readdir(folder)).sort()).toEqual([
       'design-system',

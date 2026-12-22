@@ -2,7 +2,7 @@ import { tryOnScopeDispose } from '@vueuse/core'
 import { computed, ref } from 'vue'
 
 import { computeAllLayouts } from '@kalka/core/layout'
-import { fontManager, fontResolver, PageFontUses } from '@kalka/core/text'
+import { fontFaceDemand, fontManager, fontResolver, PageFontUses } from '@kalka/core/text'
 import type { SceneGraph } from '@kalka/scene-graph'
 import { useEditorEvent } from '@kalka/vue'
 
@@ -76,9 +76,7 @@ export function useDocumentFontStatus() {
       await Promise.all(
         issues.map(async ({ family, style }) => {
           fontManager.resetWebFontFailures(family, style)
-          fontResolver.reset(
-            `face:${family.trim().toLocaleLowerCase()}:${style.toLocaleLowerCase()}`
-          )
+          fontResolver.reset(fontFaceDemand(family, style))
           await loadFont(family, style, '', preparation.signal)
         })
       )

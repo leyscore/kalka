@@ -1,10 +1,10 @@
-import { DEFAULT_INTER_VERSION, type SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 import type { Size } from '@kalka/scene-graph/primitives'
 
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
 import { transformTextCase } from '#core/text/case'
-import { fontManager, weightToStyle } from '#core/text/fonts'
-import { fontFamilyKey } from '#core/text/inter'
+import { fontManager } from '#core/text/fonts'
+import { collectNodeFontFaces } from '#core/text/requirements'
 import {
   fontCoverageDemand,
   fontFaceDemand,
@@ -12,7 +12,6 @@ import {
   fontResolver,
   missingGlyphOccurrences,
   missingGlyphsByScript,
-  type FontResolutionCandidate,
   type FontResolutionDemand,
   type FontResolutionSettled,
   type MissingGlyphOccurrence
@@ -38,26 +37,13 @@ type LoadedFonts = TextFonts & Required<Pick<ParagraphFonts, 'ck' | 'fontProvide
  */
 export type NodeFontReadiness = 'ready' | 'substituted' | 'pending' | 'exhausted'
 
-type Face = Pick<FontResolutionCandidate, 'family' | 'style'>
-
-/** Every font face a layer's text uses, once each. */
-function facesOf(fonts: TextFonts, node: SceneNode): Face[] {
-  const inter = fonts.interVersion ?? DEFAULT_INTER_VERSION
-  const faces = new Map<string, Face>()
-  for (const run of [{}, ...node.styleRuns.map(({ style }) => style)]) {
-    const { fontFamily, fontWeight, italic }: SceneNode['styleRuns'][number]['style'] = run
-    const named = fontFamily ?? (node.fontFamily || DEFAULT_FONT_FAMILY)
-    const family = fontFamilyKey(named, inter)
-    const style = weightToStyle(fontWeight ?? node.fontWeight, italic ?? node.italic)
-    faces.set(`${family}\0${style}`, { family, style })
-  }
-  return [...faces.values()]
-}
+const facesOf = (fonts: TextFonts, node: SceneNode) =>
+  collectNodeFontFaces(node, fonts.interVersion)
 
 /** Asks for a font once, and to be told when this layer can be drawn with it. */
 function request(fonts: TextFonts, node: SceneNode, demand: FontResolutionDemand): void {
   fonts.trackFontDemand?.(node, demand.key)
-  void fontResolver.demandForNode(demand, node.id, fonts.onFontResolutionSettled)
+  void fontResolver.demand(demand, fonts.onFontResolutionSettled, node.id)
 }
 
 function faceReadiness(fonts: TextFonts, node: SceneNode): NodeFontReadiness {
@@ -85,11 +71,6 @@ function sourceOffsets({ text, textCase }: SceneNode): number[] {
     offset += character.length
     return drawn
   })
-}
-
-function languageAt(node: SceneNode, offset: number): string | null {
-  const run = node.styleRuns.find(({ start, length }) => offset >= start && offset < start + length)
-  return run?.style.textLanguage ?? node.textLanguage
 }
 
 /** The characters shaping found no glyph for, kept with the paragraph that showed it. */
@@ -136,7 +117,7 @@ function glyphReadiness(fonts: LoadedFonts, node: SceneNode): NodeFontReadiness 
     cache?.recordGlyphCoverage(node)
     return 'ready'
   }
-  const byScript = missingGlyphsByScript(missing, (offset) => languageAt(node, offset))
+  const byScript = missingGlyphsByScript(missing, node)
   // Every script is asked for, so one that is pending does not hold back the next one's font.
   const waiting = [...byScript].filter(
     ([script, characters]) =>

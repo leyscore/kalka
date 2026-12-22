@@ -1,20 +1,15 @@
 import { useEventListener } from '@vueuse/core'
-import { ref, type Ref } from 'vue'
+import { shallowRef, type Ref } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { cycleSafeTarget, findMoveDropTarget } from '#vue/shared/input/drop-target'
+import { getPointerCoords } from '#vue/shared/input/geometry'
 
 import { isVideoFile, placeCanvasFiles } from './video'
 
-const RASTER_IMAGE_TYPES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/gif',
-  'image/avif'
-])
+const PICTURE_TYPE = /^image\/(png|jpeg|webp|gif|avif)$/
 const COMPONENT_MIME = 'application/x-kalka-component'
 /** A library asset dragged from the assets panel, not yet in the document. */
 export const LIBRARY_ASSET_MIME = 'application/x-kalka-library-asset'
@@ -27,41 +22,19 @@ export interface CanvasDropOptions {
   resolveLibraryAsset?: (asset: string) => Promise<string | null>
 }
 
-type CanvasPoint = Vector
-
-function dropPoint(e: DragEvent, canvas: HTMLCanvasElement, editor: Editor) {
-  const rect = canvas.getBoundingClientRect()
-  return editor.screenToCanvas(e.clientX - rect.left, e.clientY - rect.top)
-}
-
-function componentDropPlacement(componentId: string, cx: number, cy: number, editor: Editor) {
+/** Places an instance of the component centred on a canvas point, in the frame there that can hold it. */
+function placeComponent(editor: Editor, componentId: string, { x, y }: Vector): string | null {
   const component = editor.graph.getNode(componentId)
   if (component?.type !== 'COMPONENT') return null
-
-  // An instance never lands inside its own component; Figma puts it in the nearest frame that can hold it.
-  const dragged = new Set([componentId])
-  const target = cycleSafeTarget(findMoveDropTarget(cx, cy, editor, dragged), [componentId], editor)
-  const parentId = target?.id ?? editor.state.currentPageId
-  const parentOffset =
-    parentId === editor.state.currentPageId
-      ? { x: 0, y: 0 }
-      : editor.graph.getAbsolutePosition(parentId)
-  return {
-    parentId,
-    x: cx - parentOffset.x - component.width / 2,
-    y: cy - parentOffset.y - component.height / 2
-  }
-}
-
-/** Places an instance of the component centred on a canvas point, in the frame there that can hold it. */
-function placeComponent(editor: Editor, componentId: string, point: CanvasPoint): string | null {
-  const placement = componentDropPlacement(componentId, point.x, point.y, editor)
-  if (!placement) return null
+  // Never inside the component itself: Figma goes up to the nearest frame that can hold it.
+  const under = findMoveDropTarget(x, y, editor, new Set([componentId]))
+  const frame = cycleSafeTarget(under, [componentId], editor)
+  const origin = frame ? editor.graph.getAbsolutePosition(frame.id) : { x: 0, y: 0 }
   const id = editor.createInstanceFromComponent(
     componentId,
-    placement.x,
-    placement.y,
-    placement.parentId
+    x - origin.x - component.width / 2,
+    y - origin.y - component.height / 2,
+    frame?.id ?? editor.state.currentPageId
   )
   editor.requestRender()
   return id
@@ -71,106 +44,85 @@ function placeComponent(editor: Editor, componentId: string, point: CanvasPoint)
 export async function dropLibraryAsset(
   editor: Editor,
   asset: string,
-  point: CanvasPoint,
+  point: Vector,
   resolve: (asset: string) => Promise<string | null>
 ): Promise<string | null> {
   const componentId = await resolve(asset)
   return componentId ? placeComponent(editor, componentId, point) : null
 }
 
+/** Components, library assets, images and videos dropped on the canvas land under the pointer. */
 export function useCanvasDrop(
-  canvasRef: Ref<HTMLCanvasElement | null>,
+  canvasRef: Readonly<Ref<HTMLCanvasElement | null>>,
   editor: Editor,
   onActivate?: () => void,
-  options: CanvasDropOptions = {}
+  { resolveLibraryAsset }: CanvasDropOptions = {}
 ) {
-  const isDraggingOver = ref(false)
+  const isDraggingOver = shallowRef(false)
+  const accepted = [COMPONENT_MIME, 'Files']
+  if (resolveLibraryAsset) accepted.push(LIBRARY_ASSET_MIME)
 
-  function hasComponentData(e: DragEvent): boolean {
-    const types = e.dataTransfer?.types ?? []
-    return (
-      types.includes(COMPONENT_MIME) ||
-      (options.resolveLibraryAsset !== undefined && types.includes(LIBRARY_ASSET_MIME))
-    )
+  /** Takes what a drag holds, unless the document is open to view only. */
+  function accept(event: DragEvent): boolean {
+    const held = event.dataTransfer?.types ?? []
+    if (editor.state.viewOnly || !accepted.some((type) => held.includes(type))) return false
+    event.preventDefault()
+    isDraggingOver.value = true
+    return true
   }
 
-  /** Layers and files drop here, except into a document open to view only. */
-  function accepts(e: DragEvent): boolean {
-    return !editor.state.viewOnly && (hasComponentData(e) || hasFileData(e))
+  async function place(data: DataTransfer, point: Vector): Promise<unknown> {
+    const componentId = data.getData(COMPONENT_MIME)
+    if (componentId) return placeComponent(editor, componentId, point)
+    const asset = data.getData(LIBRARY_ASSET_MIME)
+    if (asset && resolveLibraryAsset)
+      return dropLibraryAsset(editor, asset, point, resolveLibraryAsset)
+    const files = filterCanvasFiles(data.files)
+    return files.length > 0 ? placeCanvasFiles(editor, files, point.x, point.y) : null
   }
 
-  useEventListener(canvasRef, 'dragover', (e: DragEvent) => {
-    if (!accepts(e)) return
-    e.preventDefault()
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
-    isDraggingOver.value = true
+  useEventListener(canvasRef, 'dragenter', (event) => {
+    if (accept(event)) onActivate?.()
   })
-
-  useEventListener(canvasRef, 'dragenter', (e: DragEvent) => {
-    if (!accepts(e)) return
-    onActivate?.()
-    e.preventDefault()
-    isDraggingOver.value = true
+  useEventListener(canvasRef, 'dragover', (event) => {
+    if (accept(event) && event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
   })
-
   useEventListener(canvasRef, 'dragleave', () => {
     isDraggingOver.value = false
   })
-
-  useEventListener(canvasRef, 'drop', (e: DragEvent) => {
+  useEventListener(canvasRef, 'drop', (event) => {
     onActivate?.()
-    e.preventDefault()
+    // The browser would open what is dropped instead of the app.
+    event.preventDefault()
     isDraggingOver.value = false
-
-    const canvas = canvasRef.value
-    if (!canvas || editor.state.viewOnly) return
-    const point = dropPoint(e, canvas, editor)
-
-    const componentId = e.dataTransfer?.getData(COMPONENT_MIME)
-    if (componentId) {
-      placeComponent(editor, componentId, point)
-      return
-    }
-
-    const asset = e.dataTransfer?.getData(LIBRARY_ASSET_MIME)
-    if (asset && options.resolveLibraryAsset) {
-      void dropLibraryAsset(editor, asset, point, options.resolveLibraryAsset).catch(
-        (error: unknown) => console.error('Failed to place a library component', error)
-      )
-      return
-    }
-
-    const files = filterCanvasFiles(e.dataTransfer?.files ?? null)
-    if (!files.length) return
-    void placeCanvasFiles(editor, files, point.x, point.y).catch((error: unknown) => {
-      console.error('Failed to place dropped files', error)
+    if (!event.dataTransfer || editor.state.viewOnly) return
+    const { cx, cy } = getPointerCoords(event, canvasRef.value, editor)
+    place(event.dataTransfer, { x: cx, y: cy }).catch((error: unknown) => {
+      console.error('Failed to place what was dropped on the canvas', error)
     })
   })
 
   return { isDraggingOver }
 }
 
-function hasFileData(e: DragEvent): boolean {
-  return e.dataTransfer?.types.includes('Files') ?? false
+function isPicture({ type }: File): boolean {
+  return PICTURE_TYPE.test(type)
 }
 
-function isSVGFile(file: File): boolean {
-  return (
-    file.type === 'image/svg+xml' || (file.type === '' && file.name.toLowerCase().endsWith('.svg'))
-  )
+/** Some systems hand over an SVG file without a type. */
+function isSVG({ type, name }: File): boolean {
+  return type ? type === 'image/svg+xml' : /\.svg$/i.test(name)
 }
 
 export function filterCanvasFiles(files: ArrayLike<File> | Iterable<File> | null): File[] {
-  if (!files) return []
-  return Array.from(files).filter(
-    (file) => RASTER_IMAGE_TYPES.has(file.type) || isSVGFile(file) || isVideoFile(file)
+  return Array.from(files ?? []).filter(
+    (file) => isPicture(file) || isSVG(file) || isVideoFile(file)
   )
 }
 
 /** The images and videos a paste carries, which `placeCanvasFiles` places. */
-export function extractImageFilesFromClipboard(e: ClipboardEvent): File[] {
-  const files = e.clipboardData?.files
-  return files
-    ? Array.from(files).filter((file) => RASTER_IMAGE_TYPES.has(file.type) || isVideoFile(file))
-    : []
+export function extractImageFilesFromClipboard({ clipboardData }: ClipboardEvent): File[] {
+  return Array.from(clipboardData?.files ?? []).filter(
+    (file) => isPicture(file) || isVideoFile(file)
+  )
 }
