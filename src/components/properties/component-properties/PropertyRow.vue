@@ -1,158 +1,80 @@
 <script setup lang="ts">
-import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 
 import type { ComponentPropertyType } from '@kalka/scene-graph'
-import { useI18n, useRetainedPopup } from '@kalka/vue'
-import type { ComponentBinding, ComponentBindingGroup } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
+import DraftField from '@/components/properties/fields/DraftField.vue'
+import SettingsFlyout from '@/components/properties/panel/SettingsFlyout.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import AppInput from '@/components/ui/input/AppInput.vue'
-import { usePopoverUI } from '@/components/ui/overlay/popover'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 
-import PropertyBindings from './PropertyBindings.vue'
 import PropertyTypeIcon from './PropertyTypeIcon.vue'
-import PropertyValueField from './PropertyValueField.vue'
 
-/** One property of a main component: a single row that opens its settings. */
-const {
-  name,
-  kind,
-  value,
-  valueLabel,
-  options = [],
-  groups = [],
-  totalVariants = 0,
-  disabled
-} = defineProps<{
+/**
+ * One property in a main component's list: a line that names it and sums up its default, and
+ * opens the card where it is renamed, set up and deleted.
+ */
+const { disabled, kind, name, summary } = defineProps<{
   name: string
   kind: ComponentPropertyType
-  value: string
-  /** The default as people read it, e.g. a component name for a swap. */
-  valueLabel: string
-  options?: { value: string; label: string; disabled?: boolean }[]
-  groups?: ComponentBindingGroup[]
-  totalVariants?: number
+  /** The default as people read it: a component's name, the values of a variant. */
+  summary: string
   disabled?: boolean
 }>()
-defineSlots<{ default?(): unknown }>()
-const emit = defineEmits<{
-  rename: [name: string]
-  update: [value: string]
-  remove: []
-  select: [id: string]
-  unbind: [binding: ComponentBinding]
-}>()
-const { panels, common } = useI18n()
-const { open, portalActive } = useRetainedPopup()
-const styles = usePopoverUI({
-  content: 'w-64 max-w-[calc(100vw-1rem)]',
-  header: 'flex items-center gap-1.5 border-b border-border px-3 py-2',
-  body: 'flex flex-col gap-3 p-3',
-  footer: 'flex border-t border-border px-3 py-2'
+const emit = defineEmits<{ rename: [name: string]; remove: [] }>()
+defineSlots<{ default(): unknown }>()
+
+const { panels } = useI18n()
+const shown = computed(() => {
+  if (kind !== 'BOOLEAN') return summary
+  return panels.value[summary === 'true' ? 'propertyOn' : 'propertyOff']
 })
-const draftName = ref(name)
-watch(
-  () => name,
-  (next) => {
-    draftName.value = next
-  }
-)
-function commitName() {
-  const next = draftName.value.trim()
-  if (next && next !== name) emit('rename', next)
-  else draftName.value = name
+
+function rename(entry: string) {
+  const next = entry.trim()
+  if (!next || next === name) return false
+  emit('rename', next)
+  return true
 }
-const shownValue = computed(() => {
-  if (kind !== 'BOOLEAN') return valueLabel
-  return value === 'true' ? panels.value.propertyOn : panels.value.propertyOff
-})
 </script>
 
 <template>
-  <PopoverRoot v-model:open="open">
-    <PopoverTrigger as-child>
+  <SettingsFlyout :heading="name" persistent>
+    <template #trigger>
       <button
         type="button"
-        class="group/row flex h-7 w-full min-w-0 items-center gap-1.5 rounded px-1.5 text-left text-xs hover:bg-hover data-[state=open]:bg-hover"
         :data-property-row="name"
+        class="flex h-7 w-full min-w-0 items-center gap-1.5 rounded px-1.5 text-left text-xs hover:bg-hover data-[state=open]:bg-hover"
       >
         <PropertyTypeIcon :kind="kind" />
         <span class="shrink-0 truncate text-surface">{{ name }}</span>
-        <span class="min-w-0 truncate text-muted">· {{ shownValue }}</span>
+        <span class="min-w-0 truncate text-muted">· {{ shown }}</span>
       </button>
-    </PopoverTrigger>
-    <PopoverPortal v-if="portalActive">
-      <PopoverContent
-        side="left"
-        align="start"
-        :side-offset="8"
-        :aria-label="name"
-        :class="styles.content"
-        @focus-outside.prevent
+    </template>
+    <template #icon><PropertyTypeIcon :kind="kind" /></template>
+    <div class="flex flex-col gap-3 p-3">
+      <PanelFieldGroup :label="panels.componentPropertyName">
+        <DraftField
+          :value="name"
+          :label="panels.componentPropertyName"
+          :disabled="disabled"
+          :accept="rename"
+        />
+      </PanelFieldGroup>
+      <slot />
+    </div>
+    <template #footer>
+      <AppButton
+        variant="ghost"
+        size="xs"
+        class="text-issue-error"
+        :disabled="disabled"
+        @click="emit('remove')"
       >
-        <div :class="styles.header">
-          <PropertyTypeIcon :kind="kind" />
-          <h3 class="truncate text-xs font-semibold text-surface">{{ name }}</h3>
-          <PopoverClose as-child>
-            <AppButton :aria-label="common.close" class="ml-auto">
-              <icon-hugeicons-x class="size-3.5" />
-            </AppButton>
-          </PopoverClose>
-        </div>
-        <div :class="styles.body">
-          <PanelFieldGroup :label="panels.componentPropertyName">
-            <AppInput
-              v-model="draftName"
-              size="sm"
-              tone="panel"
-              :aria-label="panels.componentPropertyName"
-              :disabled="disabled"
-              @change="commitName"
-              @enter="commitName"
-            />
-          </PanelFieldGroup>
-          <!-- A variant property edits its values here instead of a default. -->
-          <slot>
-            <PanelFieldGroup :label="panels.componentPropertyDefault">
-              <div class="flex">
-                <PropertyValueField
-                  :kind="kind"
-                  :value="value"
-                  :label="panels.componentPropertyDefault"
-                  :options="options"
-                  :disabled="disabled"
-                  @update="emit('update', $event)"
-                />
-              </div>
-            </PanelFieldGroup>
-          </slot>
-          <PanelFieldGroup v-if="groups.length" :label="panels.layers">
-            <div class="flex flex-col gap-0.5">
-              <PropertyBindings
-                :groups="groups"
-                :total-variants="totalVariants"
-                :disabled="disabled"
-                @select="emit('select', $event)"
-                @unbind="emit('unbind', $event)"
-              />
-            </div>
-          </PanelFieldGroup>
-        </div>
-        <div :class="styles.footer">
-          <AppButton
-            size="xs"
-            variant="ghost"
-            :disabled="disabled"
-            class="text-issue-error"
-            @click="emit('remove')"
-          >
-            <icon-hugeicons-delete-02 class="size-3.5" />
-            {{ panels.deleteComponentProperty }}
-          </AppButton>
-        </div>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+        <icon-hugeicons-delete-02 class="size-3.5" />
+        {{ panels.deleteComponentProperty }}
+      </AppButton>
+    </template>
+  </SettingsFlyout>
 </template>
