@@ -43,6 +43,8 @@
 
 ### Fixed
 
+- In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
+- Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
 - Opening a vector's points no longer removes the colors given to parts of its shape.
 - Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
 - A layer dragged in the layers panel fades while it moves, and the selected row keeps the right tint after a layer is opened, closed or moved.
