@@ -1,286 +1,98 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 
-import { expectDefined } from '../helpers/assert'
-import { pageId, rect } from './helpers'
+import { at, box, component, frame, stage, text } from '../helpers/stage'
 
-describe('updateNode', () => {
-  test('non-layout change does not clear absPosCache', () => {
-    const graph = new SceneGraph()
-    const rId = rect(graph, 'R', 100, 200)
-    // Populate absPosCache by calling getAbsolutePosition
-    const absPos = graph.getAbsolutePosition(rId)
-    expect(absPos).toEqual({ x: 100, y: 200 })
-    // Change fills (non-layout property)
-    graph.updateNode(rId, { fills: [] })
-    // Cache should still be valid
-    const absPos2 = graph.getAbsolutePosition(rId)
-    expect(absPos2).toBe(absPos) // same reference = cache hit
+type Fields = Partial<SceneNode>
+
+describe('the position on the page that is remembered', () => {
+  const moving: [string, Fields][] = [
+    ['x', { x: 150 }],
+    ['y', { y: 99 }],
+    ['width', { width: 200 }],
+    ['rotation', { rotation: 45 }],
+    ['padding', { paddingLeft: 20 }],
+    ['auto layout', { layoutMode: 'HORIZONTAL' }],
+    ['x along with fills', { x: 150, fills: [] }]
+  ]
+  test.each(moving)('is worked out again after a change of %s', (_, changes) => {
+    const s = stage(frame('Frame', at(10, 20)))
+    const { graph } = s
+    const id = s.id('Frame')
+    const before = graph.getAbsolutePosition(id)
+    graph.updateNode(id, changes)
+
+    const after = graph.getAbsolutePosition(id)
+    expect(after).not.toBe(before)
+    if (!changes.rotation) expect(after).toEqual({ x: changes.x ?? 10, y: changes.y ?? 20 })
   })
 
-  test('layout change clears absPosCache', () => {
-    const graph = new SceneGraph()
-    const rId = rect(graph, 'R', 100, 200)
-    const absPos = graph.getAbsolutePosition(rId)
-    expect(absPos).toEqual({ x: 100, y: 200 })
-    // Change x (layout-affecting property)
-    graph.updateNode(rId, { x: 150 })
-    const absPos2 = graph.getAbsolutePosition(rId)
-    expect(absPos2).toEqual({ x: 150, y: 200 })
-    expect(absPos2).not.toBe(absPos) // different reference = cache miss
-  })
-
-  test('instance index updated on componentId change', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const comp1 = graph.createNode('COMPONENT', page, {
-      name: 'C1',
-      x: 0,
-      y: 0,
-      width: 50,
-      height: 50
-    })
-    const comp2 = graph.createNode('COMPONENT', page, {
-      name: 'C2',
-      x: 100,
-      y: 0,
-      width: 50,
-      height: 50
-    })
-    const inst = expectDefined(graph.createInstance(comp1.id, page, { x: 200, y: 0 }), 'instance')
-    // Instance should be indexed under comp1
-    expect(graph.instanceIndex.get(comp1.id)?.has(inst.id)).toBe(true)
-    // Re-point instance to comp2
-    graph.updateNode(inst.id, { componentId: comp2.id })
-    // Old index entry removed, new one added
-    expect(graph.instanceIndex.get(comp1.id)?.has(inst.id)).toBeFalsy()
-    expect(graph.instanceIndex.get(comp2.id)?.has(inst.id)).toBe(true)
-  })
-
-  test('updateNode on nonexistent node is a no-op', () => {
-    const graph = new SceneGraph()
-    // Should not throw
-    graph.updateNode('nonexistent-id', { x: 100 })
-  })
-
-  test('y change clears absPosCache', () => {
-    const graph = new SceneGraph()
-    const rId = rect(graph, 'R', 10, 20)
-    const absPos = graph.getAbsolutePosition(rId)
-    expect(absPos).toEqual({ x: 10, y: 20 })
-    graph.updateNode(rId, { y: 99 })
-    const absPos2 = graph.getAbsolutePosition(rId)
-    expect(absPos2).toEqual({ x: 10, y: 99 })
-    expect(absPos2).not.toBe(absPos)
-  })
-
-  test('width change clears absPosCache', () => {
-    const graph = new SceneGraph()
-    const rId = rect(graph, 'R', 10, 20, 50, 50)
-    const absPos = graph.getAbsolutePosition(rId)
-    graph.updateNode(rId, { width: 200 })
-    const absPos2 = graph.getAbsolutePosition(rId)
-    expect(absPos2).not.toBe(absPos)
-  })
-
-  test('rotation change clears absPosCache', () => {
-    const graph = new SceneGraph()
-    const rId = rect(graph, 'R', 10, 20)
-    const absPos = graph.getAbsolutePosition(rId)
-    graph.updateNode(rId, { rotation: 45 })
-    const absPos2 = graph.getAbsolutePosition(rId)
-    expect(absPos2).not.toBe(absPos)
-  })
-
-  test('paddingLeft change clears absPosCache', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const frameId = graph.createNode('FRAME', page, {
-      name: 'F',
-      x: 0,
-      y: 0,
-      width: 200,
-      height: 200
-    }).id
-    const absPos = graph.getAbsolutePosition(frameId)
-    graph.updateNode(frameId, { paddingLeft: 20 })
-    const absPos2 = graph.getAbsolutePosition(frameId)
-    expect(absPos2).not.toBe(absPos)
-  })
-
-  test('layoutMode change clears absPosCache', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const frameId = graph.createNode('FRAME', page, {
-      name: 'F',
-      x: 0,
-      y: 0,
-      width: 200,
-      height: 200
-    }).id
-    const absPos = graph.getAbsolutePosition(frameId)
-    graph.updateNode(frameId, { layoutMode: 'HORIZONTAL' as const })
-    const absPos2 = graph.getAbsolutePosition(frameId)
-    expect(absPos2).not.toBe(absPos)
-  })
-
-  test('mixed layout + non-layout change clears absPosCache', () => {
-    const graph = new SceneGraph()
-    const rId = rect(graph, 'R', 10, 20)
-    const absPos = graph.getAbsolutePosition(rId)
-    // Change both x (layout) and fills (non-layout) simultaneously
-    graph.updateNode(rId, { x: 50, fills: [] })
-    const absPos2 = graph.getAbsolutePosition(rId)
-    expect(absPos2).toEqual({ x: 50, y: 20 })
-    expect(absPos2).not.toBe(absPos)
-  })
-
-  test('non-layout properties: strokes, opacity, name, visible do not clear absPosCache', () => {
-    const graph = new SceneGraph()
-    const rId = rect(graph, 'R', 10, 20)
-    const absPos = graph.getAbsolutePosition(rId)
-
-    graph.updateNode(rId, { strokes: [] })
-    expect(graph.getAbsolutePosition(rId)).toBe(absPos)
-
-    graph.updateNode(rId, { opacity: 0.5 })
-    expect(graph.getAbsolutePosition(rId)).toBe(absPos)
-
-    graph.updateNode(rId, { name: 'NewName' })
-    expect(graph.getAbsolutePosition(rId)).toBe(absPos)
-
-    graph.updateNode(rId, { visible: false })
-    expect(graph.getAbsolutePosition(rId)).toBe(absPos)
-  })
-
-  test('empty changes object does not clear absPosCache', () => {
-    const graph = new SceneGraph()
-    const rId = rect(graph, 'R', 10, 20)
-    const absPos = graph.getAbsolutePosition(rId)
-    graph.updateNode(rId, {})
-    expect(graph.getAbsolutePosition(rId)).toBe(absPos)
-  })
-
-  test('textPicture is nulled when text properties change on TEXT node', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const textId = graph.createNode('TEXT', page, {
-      name: 'T',
-      x: 0,
-      y: 0,
-      width: 100,
-      height: 20
-    }).id
-    const textNode = graph.getNode(textId)
-    expect(textNode).toBeDefined()
-    // Simulate a cached textPicture
-    const fakePicture = new Uint8Array([1, 2, 3])
-    graph.setNodeFieldsRaw(expectDefined(textNode, 'text node').id, { textPicture: fakePicture })
-
-    // Changing fontSize (a TEXT_PICTURE_KEY) should null the cache
-    graph.updateNode(textId, { fontSize: 24 })
-    const afterUpdate = graph.getNode(textId)
-    expect(afterUpdate).toBeDefined()
-    expect(expectDefined(afterUpdate, 'updated node').textPicture).toBeNull()
-  })
-
-  test('derivedTextGlyphs are nulled when text rendering properties change on TEXT node', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const textId = graph.createNode('TEXT', page, {
-      name: 'T',
-      x: 0,
-      y: 0,
-      width: 100,
-      height: 20
-    }).id
-    const glyphs = [{ commandsBlob: new Uint8Array([1, 2, 3]), x: 0, y: 10, fontSize: 14 }]
-    const textNode = expectDefined(graph.getNode(textId), 'text node')
-    graph.setNodeFieldsRaw(textNode.id, { derivedTextGlyphs: glyphs })
-
-    graph.updateNode(textId, { textDirection: 'RTL' })
-
-    expect(expectDefined(graph.getNode(textId), 'updated node').derivedTextGlyphs).toBeNull()
-  })
-
-  test('derivedTextGlyphs survive paint and decoration changes', () => {
-    const pictureOnlyChanges = [{ fills: [] }, { textDecoration: 'UNDERLINE' as const }]
-
-    for (const changes of pictureOnlyChanges) {
-      const graph = new SceneGraph()
-      const page = pageId(graph)
-      const textId = graph.createNode('TEXT', page, {
-        name: 'T',
-        text: 'Imported text',
-        width: 100,
-        height: 20
-      }).id
-      const glyphs = [{ commandsBlob: new Uint8Array([4, 5, 6]), x: 0, y: 10, fontSize: 14 }]
-      const textNode = expectDefined(graph.getNode(textId), 'text node')
-      graph.setNodeFieldsRaw(textNode.id, { derivedTextGlyphs: glyphs })
-
-      graph.updateNode(textId, changes)
-
-      expect(expectDefined(graph.getNode(textId), 'updated node').derivedTextGlyphs).toBe(glyphs)
+  const still: Fields[] = [
+    {},
+    { fills: [] },
+    { strokes: [] },
+    { opacity: 0.5 },
+    { name: 'Renamed' },
+    { visible: false }
+  ]
+  test('is kept through a change that moves nothing', () => {
+    const s = stage(box('Box', at(10, 20)))
+    const id = s.id('Box')
+    const before = s.graph.getAbsolutePosition(id)
+    for (const changes of still) {
+      s.graph.updateNode(id, changes)
+      expect(s.graph.getAbsolutePosition(id)).toBe(before)
     }
   })
+})
 
-  test('derivedTextGlyphs survive non-text property change on TEXT node', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const textId = graph.createNode('TEXT', page, {
-      name: 'T',
-      x: 0,
-      y: 0,
-      width: 100,
-      height: 20
-    }).id
-    const glyphs = [{ commandsBlob: new Uint8Array([4, 5, 6]), x: 0, y: 10, fontSize: 14 }]
-    const textNode = expectDefined(graph.getNode(textId), 'text node')
-    graph.setNodeFieldsRaw(textNode.id, { derivedTextGlyphs: glyphs })
+describe('what was drawn of a text', () => {
+  const picture = new Uint8Array([1, 2, 3])
+  const glyphs = [{ commandsBlob: new Uint8Array([4, 5, 6]), x: 0, y: 10, fontSize: 14 }]
 
-    graph.updateNode(textId, { opacity: 0.5 })
+  function changed(changes: Fields) {
+    const s = stage(text('Text', { text: 'Imported' }))
+    const { id } = s.layer('Text')
+    s.graph.setNodeFieldsRaw(id, { textPicture: picture, derivedTextGlyphs: glyphs })
+    s.graph.updateNode(id, changes)
+    const { textPicture, derivedTextGlyphs } = s.layer('Text')
+    return { picture: textPicture === picture, glyphs: derivedTextGlyphs === glyphs }
+  }
 
-    expect(expectDefined(graph.getNode(textId), 'updated node').derivedTextGlyphs).toBe(glyphs)
+  test('goes when its letters change', () => {
+    expect(changed({ fontSize: 24 })).toEqual({ picture: false, glyphs: false })
+    expect(changed({ textDirection: 'RTL' })).toEqual({ picture: false, glyphs: false })
   })
 
-  test('textPicture survives non-text property change on TEXT node', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const textId = graph.createNode('TEXT', page, {
-      name: 'T',
-      x: 0,
-      y: 0,
-      width: 100,
-      height: 20
-    }).id
-    const fakePicture = new Uint8Array([4, 5, 6])
-    const textNode = graph.getNode(textId)
-    expect(textNode).toBeDefined()
-    graph.setNodeFieldsRaw(expectDefined(textNode, 'text node').id, { textPicture: fakePicture })
-
-    // Changing opacity (NOT a TEXT_PICTURE_KEY) should preserve textPicture
-    graph.updateNode(textId, { opacity: 0.5 })
-    const afterUpdate = graph.getNode(textId)
-    expect(afterUpdate).toBeDefined()
-    expect(expectDefined(afterUpdate, 'updated node').textPicture).toBe(fakePicture)
+  test('keeps its glyphs when only their paint changes', () => {
+    expect(changed({ fills: [] })).toEqual({ picture: false, glyphs: true })
+    expect(changed({ textDecoration: 'UNDERLINE' })).toEqual({ picture: false, glyphs: true })
   })
 
-  test('textPicture is nulled when textPicture is already null', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const textId = graph.createNode('TEXT', page, {
-      name: 'T',
-      x: 0,
-      y: 0,
-      width: 100,
-      height: 20
-    }).id
-    // textPicture starts as null — updateNode should not crash
-    graph.updateNode(textId, { fontSize: 16 })
-    const afterUpdate = graph.getNode(textId)
-    expect(afterUpdate).toBeDefined()
-    expect(expectDefined(afterUpdate, 'updated node').textPicture).toBeNull()
+  test('stays when the change is not about the text', () => {
+    expect(changed({ opacity: 0.5 })).toEqual({ picture: true, glyphs: true })
   })
+
+  test('can be missing', () => {
+    const s = stage(text('Text'))
+    s.graph.updateNode(s.id('Text'), { fontSize: 16 })
+    expect(s.layer('Text')).toMatchObject({ fontSize: 16, textPicture: null })
+  })
+})
+
+test('an instance given another component is listed with that one', () => {
+  const s = stage(component('Old'), component('New'))
+  const instance = s.instance('Old')
+  s.graph.updateNode(instance.id, { componentId: s.id('New') })
+
+  const listed = (name: string) => s.graph.instanceIndex.get(s.id(name))?.has(instance.id) ?? false
+  expect(listed('Old')).toBe(false)
+  expect(listed('New')).toBe(true)
+})
+
+test('a change to a missing layer is ignored', () => {
+  const { graph } = stage()
+  graph.updateNode('missing', { x: 100 })
+  expect(graph.getNode('missing')).toBeUndefined()
 })

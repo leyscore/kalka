@@ -1,46 +1,45 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 import { guideOwnersOnPage } from '@kalka/scene-graph/guides'
 
-const guide = (id: string) => ({ id, axis: 'x' as const, position: 10 })
-const names = (graph: SceneGraph, pageId: string) =>
-  guideOwnersOnPage(graph, pageId).map((node) => node.name).toSorted()
+import { frame, stage } from './helpers/stage'
 
-describe('guide owners', () => {
-  test('lists the page and frames at any depth that carry guides, on that page only', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    graph.updateNode(page.id, { guides: [guide('page')] })
-    const top = graph.createNode('FRAME', page.id, { name: 'Top' })
-    graph.createNode('FRAME', top.id, { name: 'Nested', guides: [guide('nested')] })
-    graph.createNode('FRAME', page.id, { name: 'Plain' })
-    const other = graph.addPage('Other')
-    graph.createNode('FRAME', other.id, { name: 'Elsewhere', guides: [guide('elsewhere')] })
+const GUIDED: Partial<SceneNode> = { guides: [{ id: 'guide', axis: 'x', position: 10 }] }
 
-    expect(names(graph, page.id)).toEqual(['Nested', page.name].toSorted())
-    expect(names(graph, other.id)).toEqual(['Elsewhere'])
-  })
+/** Two pages, and the names of what has guides on each. */
+function pages(...sketches: Parameters<typeof stage>) {
+  const s = stage(...sketches)
+  s.graph.updateNode(s.page, { name: 'First' })
+  const other = s.graph.addPage('Other').id
+  const guided = () =>
+    [s.page, other].map((page) =>
+      guideOwnersOnPage(s.graph, page)
+        .map(({ name }) => name)
+        .toSorted()
+    )
+  return { s, other, guided }
+}
 
-  test('follows guides added, removed, created, deleted, and moved after the first read', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const frame = graph.createNode('FRAME', page.id, { name: 'Frame' })
-    expect(names(graph, page.id)).toEqual([])
+test('guides are found on a page itself and in its frames at any depth', () => {
+  const { s, other, guided } = pages(frame('Top', {}, frame('Nested', GUIDED)), frame('Plain'))
+  s.graph.updateNode(s.page, GUIDED)
+  s.draw(other, frame('Elsewhere', GUIDED))
+  expect(guided()).toEqual([['First', 'Nested'], ['Elsewhere']])
+})
 
-    graph.updateNode(frame.id, { guides: [guide('a')] })
-    expect(names(graph, page.id)).toEqual(['Frame'])
-    const late = graph.createNode('FRAME', page.id, { name: 'Late', guides: [guide('b')] })
-    expect(names(graph, page.id)).toEqual(['Frame', 'Late'])
+test('guides are still found after any change of the document', () => {
+  const { s, other, guided } = pages(frame('Frame'))
+  const { graph, id } = s
+  expect(guided()).toEqual([[], []])
 
-    graph.updateNode(frame.id, { guides: [] })
-    graph.deleteNode(late.id)
-    expect(names(graph, page.id)).toEqual([])
-
-    const moved = graph.createNode('FRAME', page.id, { name: 'Moved', guides: [guide('c')] })
-    const other = graph.addPage('Other')
-    graph.reparentNode(moved.id, other.id)
-    expect(names(graph, page.id)).toEqual([])
-    expect(names(graph, other.id)).toEqual(['Moved'])
-  })
+  graph.updateNode(id('Frame'), GUIDED)
+  expect(guided()).toEqual([['Frame'], []])
+  s.draw(s.page, frame('Late', GUIDED))
+  expect(guided()).toEqual([['Frame', 'Late'], []])
+  graph.reparentNode(id('Late'), other)
+  expect(guided()).toEqual([['Frame'], ['Late']])
+  graph.updateNode(id('Frame'), { guides: [] })
+  graph.deleteNode(id('Late'))
+  expect(guided()).toEqual([[], []])
 })
