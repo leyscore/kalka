@@ -1,4 +1,5 @@
+/** A schema's text, which the bundler puts in the code. */
 declare module '*.kiwi?raw' {
-  const content: string
-  export default content
+  const schemaText: string
+  export default schemaText
 }

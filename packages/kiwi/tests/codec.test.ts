@@ -1,77 +1,175 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
 import {
-  createNodeChange,
-  createNodeChangesMessage,
-  decodeMessage,
-  encodeMessage,
-  getSchemaBytes,
-  initCodec,
-  isCodecReady,
-  peekMessageType,
-  type Color,
-  type NodeChange
-} from '../src/fig/codec'
+  ByteBuffer,
+  compileSchema,
+  createSchemaSkipper,
+  decodeWhole,
+  parseSchema,
+  type HeaderFields,
+  type RuntimeMessage,
+  type Schema
+} from '../src/schema-runtime'
 
-const red: Color = { r: 1, g: 0, b: 0, a: 1 }
+const schema = parseSchema(`
+enum Kind { LEAF = 1; BRANCH = 5; }
+struct Point { float x; float y; }
+message Node {
+  uint id = 1;
+  Kind kind = 2;
+  Point[] outline = 3;
+  Node[] children = 4;
+  string gone = 5 [deprecated];
+  byte[] blob = 6;
+  int64 stamp = 7;
+  bool open = 8;
+}
+`)
 
-describe('Figma Kiwi codec', () => {
-  test('initializes schema and exposes schema bytes', async () => {
-    await initCodec()
+const TREE = {
+  id: 1,
+  kind: 'BRANCH',
+  outline: [
+    { x: 0, y: -2.5 },
+    { x: 8, y: 1 }
+  ],
+  children: [{ id: 2, kind: 'LEAF', children: [{ id: 3, open: true }] }],
+  blob: Uint8Array.of(0, 255),
+  stamp: -(2n ** 40n),
+  open: false
+}
 
-    expect(isCodecReady()).toBe(true)
-    expect(getSchemaBytes().length).toBeGreaterThan(0)
+interface NodeCodec {
+  encodeNode(message: object, target?: ByteBuffer): Uint8Array
+  decodeNode(source: Uint8Array | ByteBuffer): RuntimeMessage
+}
+
+function nodeCodec(headers?: HeaderFields, from: Schema = schema) {
+  return compileSchema(from, headers) as ReturnType<typeof compileSchema> & NodeCodec
+}
+
+describe('a compiled schema', () => {
+  test('reads back every kind of value it writes', () => {
+    const codec = nodeCodec()
+
+    expect<unknown>(codec.decodeNode(codec.encodeNode(TREE))).toEqual(TREE)
   })
 
-  test('creates normalized node changes', () => {
-    const nodeChange = createNodeChange({
-      sessionID: 1,
-      localID: 2,
-      parentSessionID: 1,
-      parentLocalID: 1,
-      type: 'RECTANGLE',
-      name: 'Box',
-      x: 10,
-      y: 20,
-      width: 30,
-      height: 40,
-      fill: red
-    })
+  test('writes fields in the order of the schema, whatever the order they were set in', () => {
+    const codec = nodeCodec()
 
-    expect(nodeChange.name).toBe('Box')
-    expect(nodeChange.fillPaints?.[0]?.color).toEqual(red)
+    expect(codec.encodeNode({ open: true, id: 7, unknown: 1, kind: undefined })).toEqual(
+      codec.encodeNode({ id: 7, open: true })
+    )
+    expect([...codec.encodeNode({ open: true, id: 7 })]).toEqual([1, 7, 8, 1, 0])
   })
 
-  test('encodes and decodes empty node change messages', async () => {
-    await initCodec()
+  test('has each enum as names by number and numbers by name', () => {
+    const codec = nodeCodec()
 
-    const encoded = encodeMessage(createNodeChangesMessage(1, 0, []))
-    const decoded = decodeMessage(encoded)
-
-    expect(peekMessageType(encoded)).toBe(1)
-    expect(decoded.type).toBe('NODE_CHANGES')
+    expect<unknown>(codec.Kind).toEqual({ LEAF: 1, BRANCH: 5, 1: 'LEAF', 5: 'BRANCH' })
+    expect(codec.encodeNode({ kind: 5 })).toEqual(codec.encodeNode({ kind: 'BRANCH' }))
+    expect(() => codec.encodeNode({ kind: 'ROOT' })).toThrow('Invalid value "ROOT" for enum "Kind"')
   })
 
-  test('encodes variable-bound paint messages', async () => {
-    await initCodec()
+  test('passes over deprecated fields and says when a struct lacks one', () => {
+    const newer = parseSchema('message Node { string gone = 5; uint id = 1; }')
+    const bytes = nodeCodec(undefined, newer).encodeNode({ gone: 'old', id: 4 })
 
-    const nodeChange: NodeChange = {
-      guid: { sessionID: 1, localID: 2 },
-      type: 'RECTANGLE',
-      fillPaints: [
-        {
-          type: 'SOLID',
-          color: red,
-          colorVar: {
-            dataType: 'ALIAS',
-            resolvedDataType: 'COLOR',
-            value: { alias: { guid: { sessionID: 7, localID: 9 } } }
-          }
-        }
-      ]
+    expect(nodeCodec().decodeNode(bytes)).toEqual({ id: 4 })
+    expect(() => nodeCodec().encodeNode({ outline: [{ x: 1 }] })).toThrow(
+      'Missing required field "y"'
+    )
+  })
+
+  test('refuses a message with a field the schema does not have', () => {
+    expect(() => nodeCodec().decodeNode(Uint8Array.of(99, 0))).toThrow()
+  })
+
+  test('appends to a buffer, and reads from where one stands', () => {
+    const codec = nodeCodec()
+    const buffer = new ByteBuffer()
+
+    expect(codec.encodeNode({ id: 1 }, buffer)).toBeUndefined()
+    codec.encodeNode({ id: 2 }, buffer)
+
+    expect([codec.decodeNode(buffer), codec.decodeNode(buffer)]).toEqual([{ id: 1 }, { id: 2 }])
+  })
+
+  test('makes its buffers from the class set on it', () => {
+    let made = 0
+    const codec = nodeCodec()
+    codec.ByteBuffer = class extends ByteBuffer {
+      constructor(data?: Uint8Array) {
+        super(data)
+        made++
+      }
     }
-    const encoded = encodeMessage(createNodeChangesMessage(1, 0, [nodeChange]))
 
-    expect(encoded.length).toBeGreaterThan(0)
+    codec.decodeNode(codec.encodeNode({ id: 1 }))
+
+    expect(made).toBe(2)
+  })
+
+  test('works where a page forbids making code from text', () => {
+    const original = globalThis.Function
+    const refuse = () => {
+      throw new EvalError('unsafe-eval')
+    }
+    globalThis.Function = new Proxy(original, { construct: refuse, apply: refuse })
+    const evaluate = spyOn(globalThis, 'eval').mockImplementation(refuse)
+    try {
+      const codec = nodeCodec()
+      expect<unknown>(codec.decodeNode(codec.encodeNode(TREE))).toEqual(TREE)
+    } finally {
+      globalThis.Function = original
+      evaluate.mockRestore()
+    }
+  })
+
+  test.each(['Missing', 'constructor'])('refuses a field of the undefined type %s', (type) => {
+    const [, point, node] = schema.definitions
+    const broken = { ...node.fields[0], name: 'value', type, line: 5, column: 3 }
+    const compile = () =>
+      compileSchema({ package: null, definitions: [point, { ...node, fields: [broken] }] })
+
+    expect(compile).toThrow(`Invalid type "${type}" for field "value"`)
+    expect(compile).toThrow(expect.objectContaining({ line: 5, column: 3 }))
+  })
+})
+
+test('a skipper stops where a decoder would', () => {
+  const bytes = nodeCodec().encodeNode(TREE)
+  const source = new ByteBuffer(bytes)
+
+  createSchemaSkipper(schema).skipValue('Node', source)
+
+  expect(source.offset).toBe(bytes.length)
+})
+
+describe('headers', () => {
+  const HEADERS = { Node: ['id', 'children'] }
+  const decode = (headers?: HeaderFields) =>
+    nodeCodec(headers).decodeNode(nodeCodec().encodeNode(TREE))
+
+  test('hold the named fields, at every depth', () => {
+    expect<unknown>(decode(HEADERS)).toEqual({
+      id: 1,
+      children: [{ id: 2, children: [{ id: 3 }] }]
+    })
+  })
+
+  test('read whole into a new message each time, all the way down', () => {
+    const header = decode(HEADERS)
+
+    expect<unknown>(decodeWhole(header)).toEqual(TREE)
+    expect(decodeWhole(header)).not.toBe(decodeWhole(header))
+  })
+
+  test('are only what was decoded as one, not a copy of it', () => {
+    const header = decode(HEADERS)
+
+    for (const other of [decode(), { ...header }, structuredClone(header)])
+      expect(decodeWhole(other)).toBeUndefined()
   })
 })

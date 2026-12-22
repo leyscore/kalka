@@ -3,7 +3,7 @@ import { limitAsync } from 'es-toolkit/promise'
 import type { EditorContext } from '#core/editor/types'
 import { fontManager } from '#core/text/fonts'
 import { cssFontFamily } from '#core/text/inter'
-import { collectGraphFontRequirements } from '#core/text/requirements'
+import { clearTextPictures, collectGraphFontRequirements } from '#core/text/requirements'
 import { missingGraphFontScripts } from '#core/text/resolved-requirements'
 
 import type { PreparePageOptions } from './loading'
@@ -63,9 +63,7 @@ export async function loadLayerFonts(
   try {
     const hasFaces = await loadFaces()
     const hasFallbacks = await loadFallbacks()
-    if (!hasFaces || !hasFallbacks) return
-    for (const { id, type } of requirements.nodes)
-      if (type === 'TEXT') graph.setNodeFieldsRaw(id, { textPicture: null })
+    if (hasFaces && hasFallbacks) clearTextPictures(graph, layerIds)
   } finally {
     fontManager.unblockNodes(layerIds)
     ctx.getRenderer()?.invalidateAllPictures()

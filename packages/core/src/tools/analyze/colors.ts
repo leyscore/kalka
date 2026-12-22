@@ -20,6 +20,13 @@ export interface ColorUsageEntry {
   variableName: string | null
 }
 
+/** Colors close enough to be one, and the one of them to keep. */
+export interface ColorCluster {
+  colors: ColorUsageEntry[]
+  suggestedHex: string
+  totalCount: number
+}
+
 /** The colors a layer shows as solid fills and as strokes, each with the variable behind it. */
 function* colorsOf(graph: SceneGraph, layer: SceneNode) {
   const variableAt = (field: string): string | null => {
@@ -57,8 +64,11 @@ function palette(graph: SceneGraph, layers: readonly SceneNode[]): ColorUsageEnt
  * Groups of colors close enough to be one, for those no variable names. The most used color left
  * gathers those within `threshold` of it, so it is also the one to keep.
  */
-function similarColors(colors: readonly ColorUsageEntry[], threshold: number) {
-  const clusters = []
+export function similarColors(
+  colors: readonly ColorUsageEntry[],
+  threshold: number
+): ColorCluster[] {
+  const clusters: ColorCluster[] = []
   let left = colors.filter((entry) => !entry.variableName)
   while (left.length > 0) {
     const [kept, ...others] = left
@@ -70,9 +80,9 @@ function similarColors(colors: readonly ColorUsageEntry[], threshold: number) {
     if (near.length === 0) continue
     const merged = [kept, ...near]
     clusters.push({
-      colors: merged.map(({ hex }) => hex),
-      totalCount: sumBy(merged, ({ count }) => count),
-      suggestedHex: kept.hex
+      colors: merged,
+      suggestedHex: kept.hex,
+      totalCount: sumBy(merged, ({ count }) => count)
     })
   }
   return orderBy(clusters, [(cluster) => cluster.colors.length], ['desc'])
@@ -97,7 +107,13 @@ export const analyzeColors = defineTool({
       colors: colors
         .slice(0, limit)
         .map(({ hex, count, variableName }) => ({ hex, count, variableName })),
-      ...(showSimilar && { similarClusters: similarColors(colors, threshold) })
+      ...(showSimilar && {
+        similarClusters: similarColors(colors, threshold).map((cluster) => ({
+          colors: cluster.colors.map(({ hex }) => hex),
+          totalCount: cluster.totalCount,
+          suggestedHex: cluster.suggestedHex
+        }))
+      })
     }
   }
 })
