@@ -1,200 +1,132 @@
-import { readonly, ref, shallowRef, type Directive, type Ref } from 'vue'
+import { omit } from 'es-toolkit/object'
+import { readonly, shallowRef, type Ref } from 'vue'
 
 import type {
+  DocumentPreviewOptions,
   DocumentWorkspaceItem,
-  DocumentWorkspaceSource,
-  UseDocumentWorkspaceOptions
-} from './use'
+  DocumentWorkspaceSource
+} from '#vue/document/workspace/types'
+import { createVisibleDirective } from '#vue/document/workspace/visible'
 
-type DocumentPreviewsOptions<Item extends DocumentWorkspaceItem> = Pick<
-  UseDocumentWorkspaceOptions<Item>,
-  'onPreviewError' | 'previewConcurrency' | 'previewMimeType'
-> & {
-  documents: Readonly<Ref<readonly Item[]>>
-  source: DocumentWorkspaceSource<Item>
+const DEFAULT_CONCURRENCY = 6
+
+/** At least one at a time, whatever number was asked for. */
+function wholeConcurrency(asked = DEFAULT_CONCURRENCY): number {
+  return Number.isFinite(asked) ? Math.max(1, Math.floor(asked)) : DEFAULT_CONCURRENCY
 }
 
+function changeDates(items: readonly DocumentWorkspaceItem[]): ReadonlyMap<string, string> {
+  return new Map(items.map(({ id, updatedAt }) => [id, updatedAt]))
+}
+
+/** The pictures of documents, loaded a few at a time as they come into view. */
 export function createDocumentPreviews<Item extends DocumentWorkspaceItem>(
-  options: DocumentPreviewsOptions<Item>
+  source: DocumentWorkspaceSource<Item>,
+  documents: Readonly<Ref<readonly Item[]>>,
+  { previewConcurrency, previewMimeType = 'image/png', onPreviewError }: DocumentPreviewOptions
 ) {
-  const previewUrls = ref<Record<string, string>>({})
-  const previewErrors = shallowRef<Record<string, unknown>>({})
-  const previewCleanups = new WeakMap<Element, () => void>()
-  const previewGenerations = new Map<string, number>()
-  const previewQueue: string[] = []
-  const queued = new Set<string>()
-  const active = new Set<string>()
-  const requestedConcurrency = options.previewConcurrency ?? 6
-  const concurrency = Number.isFinite(requestedConcurrency)
-    ? Math.max(1, Math.floor(requestedConcurrency))
-    : 6
+  const urls = shallowRef<Record<string, string>>({})
+  const errors = shallowRef<Record<string, unknown>>({})
+  /** The ids whose turn has not come yet, the first asked for first. */
+  const waiting = new Set<string>()
+  /** The loads under way; an outdated one gives a picture that nobody wants any more. */
+  const loading = new Map<string, { outdated: boolean }>()
+  const concurrency = wholeConcurrency(previewConcurrency)
   let disposed = false
 
-  function removeURL(id: string): void {
-    previewGenerations.set(id, (previewGenerations.get(id) ?? 0) + 1)
-    const url = previewUrls.value[id]
-    if (!url) return
-    URL.revokeObjectURL(url)
-    previewUrls.value = Object.fromEntries(
-      Object.entries(previewUrls.value).filter(([previewId]) => previewId !== id)
-    )
+  function forgetError(id: string): void {
+    if (id in errors.value) errors.value = omit(errors.value, [id])
   }
 
-  function replaceURL(id: string, bytes: Uint8Array): void {
-    if (disposed) return
-    const previous = previewUrls.value[id]
-    if (previous) URL.revokeObjectURL(previous)
-    const blobBytes = Uint8Array.from(bytes)
-    previewUrls.value = {
-      ...previewUrls.value,
-      [id]: URL.createObjectURL(
-        new Blob([blobBytes.buffer], { type: options.previewMimeType ?? 'image/png' })
-      )
-    }
-  }
-
-  function clearError(id: string): void {
-    if (!(id in previewErrors.value)) return
-    previewErrors.value = Object.fromEntries(
-      Object.entries(previewErrors.value).filter(([previewId]) => previewId !== id)
-    )
-  }
-
-  async function runLoad(id: string, generation: number): Promise<void> {
+  function reportError(id: string, error: unknown): void {
+    errors.value = { ...errors.value, [id]: error }
     try {
-      const bytes = await options.source.loadPreview(id)
-      if (bytes?.byteLength && generation === (previewGenerations.get(id) ?? 0)) {
-        clearError(id)
-        replaceURL(id, bytes)
-      }
-    } catch (error: unknown) {
-      if (!disposed && generation === (previewGenerations.get(id) ?? 0)) {
-        previewErrors.value = { ...previewErrors.value, [id]: error }
-        try {
-          options.onPreviewError?.(id, error)
-        } catch (callbackError) {
-          console.error('[Vue] Preview error callback failed:', callbackError)
-        }
-      }
-    } finally {
-      active.delete(id)
-      if (
-        !disposed &&
-        generation !== (previewGenerations.get(id) ?? 0) &&
-        options.documents.value.some((item) => item.id === id)
-      ) {
-        loadPreview(id)
-      }
-      drainQueue()
+      onPreviewError?.(id, error)
+    } catch (thrown) {
+      console.error('[Vue] Preview error callback failed:', thrown)
     }
   }
 
-  function drainQueue(): void {
-    while (active.size < concurrency) {
-      const id = previewQueue.shift()
-      if (!id) break
-      if (!queued.delete(id)) continue
-      if (active.has(id) || previewUrls.value[id]) continue
-      active.add(id)
-      void runLoad(id, previewGenerations.get(id) ?? 0)
+  /** Takes a document's picture away, and the one on its way to it. */
+  function discard(id: string): void {
+    const load = loading.get(id)
+    if (load) load.outdated = true
+    if (!(id in urls.value)) return
+    URL.revokeObjectURL(urls.value[id])
+    urls.value = omit(urls.value, [id])
+  }
+
+  async function load(id: string): Promise<void> {
+    const current = { outdated: false }
+    loading.set(id, current)
+    try {
+      const bytes = await source.loadPreview(id)
+      if (bytes?.byteLength && !current.outdated) {
+        const picture = new Blob([Uint8Array.from(bytes)], { type: previewMimeType })
+        urls.value = { ...urls.value, [id]: URL.createObjectURL(picture) }
+      }
+    } catch (error) {
+      if (!current.outdated) reportError(id, error)
+    }
+    loading.delete(id)
+    // The document changed meanwhile: its new picture waits for its turn like any other.
+    if (current.outdated && documents.value.some((item) => item.id === id)) loadPreview(id)
+    loadNext()
+  }
+
+  function loadNext(): void {
+    for (const id of waiting) {
+      if (loading.size >= concurrency) return
+      waiting.delete(id)
+      void load(id)
     }
   }
 
+  /** Loads a document's picture, unless it is there or on its way. */
   function loadPreview(id: string): void {
-    if (previewUrls.value[id] || active.has(id) || queued.has(id)) return
-    clearError(id)
-    queued.add(id)
-    previewQueue.push(id)
-    drainQueue()
+    if (disposed || id in urls.value || loading.has(id) || waiting.has(id)) return
+    forgetError(id)
+    waiting.add(id)
+    loadNext()
   }
 
-  function reconcile(previousItems: readonly Item[], items: readonly Item[]): void {
-    const previous = new Map(previousItems.map((item) => [item.id, item.updatedAt]))
-    const current = new Map(items.map((item) => [item.id, item.updatedAt]))
-    const trackedIds = new Set([
-      ...Object.keys(previewUrls.value),
-      ...active,
-      ...queued,
-      ...Object.keys(previewErrors.value)
+  /** Drops the pictures that a new list of documents outdates, and loads those still needed. */
+  function reconcile(items: readonly Item[]): void {
+    const before = changeDates(documents.value)
+    const after = changeDates(items)
+    const known = new Set([
+      ...Object.keys(urls.value),
+      ...loading.keys(),
+      ...waiting,
+      ...Object.keys(errors.value)
     ])
-    for (const id of trackedIds) {
-      if (previous.get(id) === current.get(id)) continue
-      removeURL(id)
-      clearError(id)
-      if (!current.has(id)) {
-        queued.delete(id)
-        continue
-      }
-      if (active.has(id) || queued.has(id)) continue
-      queued.add(id)
-      previewQueue.push(id)
+    for (const id of known) {
+      if (before.get(id) === after.get(id)) continue
+      discard(id)
+      forgetError(id)
+      if (!after.has(id)) waiting.delete(id)
+      else if (!loading.has(id)) waiting.add(id)
     }
-    drainQueue()
+    loadNext()
   }
 
   function clearPreviews(): void {
-    const ids = new Set([
-      ...Object.keys(previewUrls.value),
-      ...active,
-      ...queued,
-      ...previewGenerations.keys()
-    ])
-    for (const id of ids) removeURL(id)
-    previewQueue.length = 0
-    queued.clear()
-    previewErrors.value = {}
-  }
-
-  function observePreview(element: Element | null, id: string): () => void {
-    if (!element || typeof IntersectionObserver === 'undefined') {
-      loadPreview(id)
-      return () => undefined
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          loadPreview(id)
-          observer.disconnect()
-        }
-      },
-      { rootMargin: '240px' }
-    )
-    observer.observe(element)
-    return () => observer.disconnect()
-  }
-
-  function stopObserving(element: Element): void {
-    previewCleanups.get(element)?.()
-    previewCleanups.delete(element)
-  }
-
-  const previewDirective: Directive<Element, string> = {
-    mounted(element, binding) {
-      previewCleanups.set(element, observePreview(element, binding.value))
-    },
-    updated(element, binding) {
-      if (binding.value === binding.oldValue) return
-      stopObserving(element)
-      previewCleanups.set(element, observePreview(element, binding.value))
-    },
-    unmounted(element) {
-      stopObserving(element)
-    }
-  }
-
-  function dispose(): void {
-    disposed = true
-    clearPreviews()
+    waiting.clear()
+    for (const id of new Set([...Object.keys(urls.value), ...loading.keys()])) discard(id)
+    errors.value = {}
   }
 
   return {
-    previewUrls: readonly(previewUrls),
-    previewErrors: readonly(previewErrors),
-    clearPreviews,
-    dispose,
+    previewUrls: readonly(urls),
+    previewErrors: readonly(errors),
+    previewURL: (id: string): string | null => urls.value[id] ?? null,
     loadPreview,
-    previewDirective,
-    previewURL: (id: string) => previewUrls.value[id] ?? null,
-    reconcile
+    previewDirective: createVisibleDirective(loadPreview),
+    reconcile,
+    clearPreviews,
+    dispose: () => {
+      disposed = true
+      clearPreviews()
+    }
   }
 }

@@ -318,7 +318,7 @@ export function createEditor(options?: EditorOptions) {
   const preview = createPlayActions(ctx)
   const prototype = createPrototypeActions(ctx, nodes.updateNodeWithUndo)
   const clipboardBridge = createClipboardBridge(clipboard, selection)
-  const componentBridge = createComponentBridge(components, selection, structure, pages)
+  const componentBridge = createComponentBridge(components, selection, pages)
   const structureBridge = createStructureBridge(structure, selection)
   const undoBridge = createUndoBridge(undoActions, selection)
   const lintFixBridge = createLintFixBridge(ctx, nodes, structure, clipboard)
