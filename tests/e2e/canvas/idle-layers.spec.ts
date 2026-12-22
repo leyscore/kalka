@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { browserHolding, PREFERENCES } from '#tests/helpers/editor/browser-state'
 import { seedLargeDocument } from '#tests/helpers/large-document'
 
 /** How many layers the engine keeps; undefined while the document packs none. */
@@ -43,15 +44,9 @@ test('edits and undo work on layers the engine keeps', async ({ page }) => {
 
 test.describe('with the setting off', () => {
   test.use({
-    storageState: async ({ baseURL }, use) => {
-      if (!baseURL) throw new Error('Browser test baseURL is required')
-      const value = JSON.stringify({ version: 1, rendering: { compactLayers: false } })
-      const entries = [{ name: 'kalka:preferences:v1', value }]
-      await use({
-        cookies: [],
-        origins: [{ origin: new URL(baseURL).origin, localStorage: entries }]
-      })
-    }
+    storageState: browserHolding({
+      [PREFERENCES]: { version: 1, rendering: { compactLayers: false } }
+    })
   })
 
   test('layers stay objects', async ({ page }) => {

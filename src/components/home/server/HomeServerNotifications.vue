@@ -124,7 +124,7 @@ function follow({ id, documentId, documentName, threadId, read }: ServerNotifica
                 </span>
               </span>
               <span class="line-clamp-2 text-xs text-muted">{{ notification.excerpt }}</span>
-              <time class="text-[11px] text-muted">
+              <time class="text-2xs text-muted">
                 {{ new Date(notification.createdAt).toLocaleString(locale, SERVER_DATE) }}
               </time>
             </button>

@@ -1,82 +1,42 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint, strokeWith } from '#tests/helpers/editor/paint'
+import { expectPicture, SHAPES_ONLY } from '#tests/helpers/editor/picture'
+import { useEditor } from '#tests/helpers/editor/session'
+import { outline } from '#tests/helpers/vector-network'
 
-test('stroke caps joins and miter limits', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const color = { r: 0.23, g: 0.51, b: 0.96, a: 1 }
-    const caps = ['NONE', 'ROUND', 'SQUARE'] as const
-    for (const [index, cap] of caps.entries()) {
-      store.graph.createNode('VECTOR', pageId, {
-        name: `${cap} cap visual`,
-        x: 92 + index * 190,
-        y: 72,
-        width: 120,
-        height: 41,
-        vectorNetwork: {
-          vertices: [
-            { x: 0, y: 0 },
-            { x: 120, y: 40 }
-          ],
-          segments: [
-            { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-          ],
-          regions: []
-        },
-        strokeCap: cap,
-        strokes: [
-          {
-            type: 'SOLID',
-            color,
-            weight: 20,
-            visible: true,
-            opacity: 1,
-            align: 'CENTER',
-            cap
-          }
-        ]
-      })
-    }
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-    const joins = [
-      { join: 'MITER' as const, limit: 1 },
-      { join: 'MITER' as const, limit: 12 },
-      { join: 'BEVEL' as const, limit: 4 },
-      { join: 'ROUND' as const, limit: 4 }
-    ]
-    for (const [index, { join, limit }] of joins.entries()) {
-      store.graph.createNode('STAR', pageId, {
-        name: `${join} ${limit} join visual`,
-        x: 72 + index * 150,
-        y: 170,
-        width: 110,
-        height: 110,
-        pointCount: 5,
-        starInnerRadius: 0.18,
-        strokeJoin: join,
-        strokeMiterLimit: limit,
-        strokes: [
-          {
-            type: 'SOLID',
-            color: { r: 0.96, g: 0.35, b: 0.12, a: 1 },
-            weight: 10,
-            visible: true,
-            opacity: 1,
-            align: 'CENTER',
-            join
-          }
-        ]
-      })
-    }
+test('lines end and corners join as asked, a point too long being cut', async () => {
+  const slope = outline([
+    [0, 0],
+    [120, 40]
+  ])
+  const ends = (['NONE', 'ROUND', 'SQUARE'] as const).map((cap, index) => ({
+    ...box(`Ends ${cap}`, 120, 41, 92 + index * 190, 72),
+    type: 'VECTOR' as const,
+    vectorNetwork: slope,
+    strokeCap: cap,
+    strokes: [strokeWith(solidPaint(0.23, 0.51, 0.96), 20, { cap })]
+  }))
+  // The points of so thin a star are longer than 1 times the stroke, and shorter than 12.
+  const corners = [
+    ['MITER', 1],
+    ['MITER', 12],
+    ['BEVEL', 4],
+    ['ROUND', 4]
+  ] as const
+  const stars = corners.map(([join, strokeMiterLimit], index) => ({
+    ...box(`Joins ${join} ${strokeMiterLimit}`, 110, 110, 72 + index * 150, 170),
+    type: 'STAR' as const,
+    pointCount: 5,
+    starInnerRadius: 0.18,
+    strokeJoin: join,
+    strokeMiterLimit,
+    strokes: [strokeWith(solidPaint(0.96, 0.35, 0.12), 10, { join })]
+  }))
 
-    store.clearSelection()
-    store.requestRender()
-  })
-  await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('stroke-caps-joins-miter-limits.png')
+  await editor.arrange([...ends, ...stars])
+  await expectPicture(editor, 'stroke-caps-joins-miter-limits', SHAPES_ONLY)
 })

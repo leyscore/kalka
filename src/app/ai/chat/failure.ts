@@ -11,7 +11,11 @@ const TELLING_WORDS = [
   ['insufficient-credit', NO_CREDIT],
   ['rate-limit', /rate limit|too many requests/],
   ['model-not-found', /model not found|unknown model/],
-  ['network', /failed to fetch|network|cors|connection/]
+  // The last three are what Node, Chromium and Kalka say of an answer cut on its way.
+  [
+    'network',
+    /failed to fetch|network|cors|connection|econnreset|terminated|net::err_|sent nothing for/
+  ]
 ] as const
 
 export type AIChatFailureReason =

@@ -76,7 +76,8 @@ describe('the shelves', () => {
       libraryId: libraryName.toLowerCase(),
       libraryName,
       revisionId: '1',
-      asset: { key: name, name, type: 'COMPONENT', sourceNodeId: name, description: '' }
+      asset: { key: name, name, type: 'COMPONENT', sourceNodeId: name, description: '' },
+      link: null
     } as Parameters<typeof sharedAsset>[0])
   const assets = [entry('Web', 'Card'), entry('Icons', 'Arrow'), entry('Web', 'Avatar')]
 
@@ -89,5 +90,34 @@ describe('the shelves', () => {
   test('a search looks at names only, whatever their case, and drops empty shelves', () => {
     expect(shelveAssets(assets, ' CARD ').map(({ name }) => name)).toEqual(['Web'])
     expect(shelveAssets(assets, 'web')).toEqual([])
+  })
+})
+
+describe('the link of a library component', () => {
+  const linked = (uri: string, libraryId = 'web') =>
+    sharedAsset({
+      libraryId,
+      libraryName: 'Web',
+      revisionId: '1',
+      asset: { key: 'card', name: 'Card', type: 'COMPONENT', sourceNodeId: '1', description: '' },
+      link: { uri, displayName: 'Cult UI' }
+    } as Parameters<typeof sharedAsset>[0])
+
+  test("names the work it was made from in Kalka's own library", () => {
+    const { link, madeFrom } = linked('https://example.com/card', 'kalka-fresh')
+    expect(link?.uri).toBe('https://example.com/card')
+    expect(madeFrom).toBe('Cult UI')
+  })
+
+  test('is its documentation in any other, whatever its name', () => {
+    expect(linked('https://example.com/card')).toMatchObject({
+      link: { uri: 'https://example.com/card' },
+      madeFrom: null
+    })
+  })
+
+  test('is dropped when it is no address of the web', () => {
+    expect(linked('data:text/html,hello').link).toBeNull()
+    expect(linked('file:///etc/hosts').link).toBeNull()
   })
 })

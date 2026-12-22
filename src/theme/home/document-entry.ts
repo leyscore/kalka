@@ -12,11 +12,11 @@ export const documentEntry = tv({
     fallback: 'absolute inset-0 m-auto size-8 text-muted/40',
     icon: 'size-4 shrink-0 text-primary',
     body: 'min-w-0 flex-1',
-    name: 'block truncate text-[13px] font-medium text-surface transition-colors group-hover:text-accent',
-    metadata: 'block shrink-0 truncate text-[11px] text-muted tabular-nums',
+    name: 'block truncate text-sm font-medium text-surface transition-colors group-hover:text-accent',
+    metadata: 'block shrink-0 truncate text-2xs text-muted tabular-nums',
     /** Says what kind of file it is when that is not a saved one, such as a draft. */
     badge:
-      'inline-flex h-[18px] shrink-0 items-center rounded-md bg-card px-1.5 text-[11px] font-medium text-muted ring-1 ring-hairline ring-inset',
+      'inline-flex h-[18px] shrink-0 items-center rounded-md bg-card px-1.5 text-2xs font-medium text-muted ring-1 ring-hairline ring-inset',
     trailingMetadata: 'hidden shrink-0 text-xs text-muted sm:inline',
     actions: 'flex shrink-0 items-center gap-1'
   },
@@ -38,7 +38,7 @@ export const documentEntry = tv({
         root: 'flex items-center border-b border-hairline last:border-b-0 hover:bg-card',
         trigger:
           'flex min-h-14 items-center gap-3 rounded-none px-3 py-2 focus-visible:ring-2 focus-visible:ring-accent/50 sm:min-h-0 sm:px-4 sm:py-3',
-        name: 'text-[13px] font-semibold group-hover:text-surface',
+        name: 'text-sm font-semibold group-hover:text-surface',
         metadata: 'mt-0.5 font-sans text-xs sm:hidden'
       }
     }

@@ -20,7 +20,7 @@ const TOOLS = [
 </script>
 
 <template>
-  <div class="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+  <div class="grid gap-6">
     <div class="flex flex-col gap-3">
       <section v-if="!canConnectMCPClients" class="rounded-xl bg-card p-4">
         <h3 class="text-[13px] font-semibold text-surface">{{ welcome.installTitle }}</h3>

@@ -568,6 +568,7 @@ export class DomSceneProjector {
           this.withLivePatches(read)
         )
         touched.add(artboardId)
+        slot.patched?.add(id)
       } else if (this.patchLayer(id, node, artboardId, slot.doc)) {
         touched.add(artboardId)
         slot.patched?.add(id)
@@ -724,8 +725,7 @@ export class DomSceneProjector {
         artboardId,
         LAYER_ID_ATTR,
         (id, element, rect) => this.measuredSize(id, element, rect),
-        scopes ?? undefined,
-        slot.written !== null
+        scopes ?? undefined
       )
     return slot.written ? untransformed(slot.doc, read) : read()
   }

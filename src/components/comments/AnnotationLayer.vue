@@ -147,7 +147,7 @@ function openAnnotation(callout: Callout) {
     <span
       v-for="line in lines"
       :key="`label-${line.id}`"
-      class="absolute -translate-x-1/2 -translate-y-1/2 rounded bg-error px-1 text-[10px] leading-4 font-medium text-white tabular-nums"
+      class="absolute -translate-x-1/2 -translate-y-1/2 rounded bg-error px-1 text-3xs leading-4 font-medium text-white tabular-nums"
       data-slot="measurement-label"
       :style="{ left: `${line.middle.left}px`, top: `${line.middle.top}px` }"
     >
@@ -163,7 +163,7 @@ function openAnnotation(callout: Callout) {
         v-for="callout in stack.callouts"
         :key="callout.thread.id"
         type="button"
-        class="pointer-events-auto flex max-w-56 flex-col gap-0.5 rounded-md border-l-4 border-l-muted bg-panel px-2 py-1 text-left text-[11px] text-surface shadow-md hover:ring-1 hover:ring-accent data-[category=accessibility]:border-l-component data-[category=behavior]:border-l-accent data-[category=content]:border-l-success data-[category=development]:border-l-warning-action data-[category=interaction]:border-l-error"
+        class="pointer-events-auto flex max-w-56 flex-col gap-0.5 rounded-md border-l-4 border-l-muted bg-panel px-2 py-1 text-left text-2xs text-surface shadow-md hover:ring-1 hover:ring-accent data-[category=accessibility]:border-l-component data-[category=behavior]:border-l-accent data-[category=content]:border-l-success data-[category=development]:border-l-warning-action data-[category=interaction]:border-l-error"
         data-slot="annotation-callout"
         :data-category="callout.thread.annotation?.category"
         :style="annotationCategoryStyle(store.graph, callout.thread.annotation?.category)"
@@ -177,7 +177,7 @@ function openAnnotation(callout: Callout) {
         <span
           v-for="row in callout.rows"
           :key="row.name"
-          class="flex gap-2 font-mono text-[10px] text-muted"
+          class="flex gap-2 font-mono text-3xs text-muted"
         >
           <span>{{ row.name }}</span>
           <span class="truncate text-surface">{{ row.value }}</span>

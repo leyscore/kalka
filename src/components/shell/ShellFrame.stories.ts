@@ -51,8 +51,8 @@ export const Joined: Story = {
     template: `
       <div class="relative isolate flex h-[640px] w-full overflow-hidden rounded-2xl [transform:translateZ(0)]">
         <ShellFrame v-bind="args">
-          <template #bar><span class="text-[13px] text-surface">Settings / Agent</span></template>
-          <template #sidebar><p class="m-0 p-4 text-[13px] text-surface">Sections</p></template>
+          <template #bar><span class="text-sm text-surface">Settings / Agent</span></template>
+          <template #sidebar><p class="m-0 p-4 text-sm text-surface">Sections</p></template>
           <h1 class="m-0 p-10 font-display text-2xl font-semibold text-surface">Agent</h1>
         </ShellFrame>
       </div>`

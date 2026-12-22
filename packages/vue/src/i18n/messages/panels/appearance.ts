@@ -64,6 +64,7 @@ export const panelAppearanceMessages = {
   alignCenterVertically: 'Align center vertically',
   alignBottom: 'Align bottom',
   alignMore: 'More alignment options',
+  moreSections: 'More for this layer',
   flipHorizontal: 'Flip horizontal',
   flipVertical: 'Flip vertical',
   rotate90: 'Rotate 90°',
@@ -264,7 +265,10 @@ export const panelAppearanceMessages = {
   iconSetNoMatch: 'No icon of this set matches the ones in use.',
   iconSetFailed: 'The icons could not be changed. Check your connection.',
   iconsInScope: count({ one: '{count} icon', many: '{count} icons' }),
-  iconSetSwapped: count({ one: '{count} icon changed.', many: '{count} icons changed.' }),
+  iconSetSwapped: count({
+    one: '{count} icon changed.',
+    many: '{count} icons changed.'
+  }),
   iconSetMissing: count({
     one: '{count} has no match in this set and stays as it was.',
     many: '{count} have no match in this set and stay as they were.'

@@ -14,11 +14,11 @@ export const colorPickerPanel = tv({
     // One box of three cells; the gaps let its border color through as dividers.
     channels: 'grid grid-cols-3 gap-px overflow-hidden rounded border border-border bg-border',
     channel: 'bg-input px-2 py-1 text-xs text-surface outline-none',
-    hint: 'text-[10px] leading-4 text-muted',
-    gamut: 'flex items-start justify-between gap-2 text-[10px] text-muted',
+    hint: 'text-3xs leading-4 text-muted',
+    gamut: 'flex items-start justify-between gap-2 text-3xs text-muted',
     gamutHint: 'min-w-0 flex-1 leading-4 break-words',
     gamutSpace: 'shrink-0 rounded border border-border px-1 py-0.5 uppercase',
-    clipped: 'text-[10px] leading-4 text-[var(--color-warning-text)]'
+    clipped: 'text-3xs leading-4 text-[var(--color-warning-text)]'
   }
 })
 
@@ -35,7 +35,7 @@ export const colorField = tv({
 export const colorSlider = tv({
   slots: {
     row: 'flex items-center gap-2',
-    name: 'w-7 shrink-0 text-[10px] font-medium text-muted',
+    name: 'w-7 shrink-0 text-3xs font-medium text-muted',
     slider: 'relative flex h-3 flex-1 touch-none items-center rounded-md select-none',
     track: 'absolute inset-0 overflow-hidden rounded-md',
     thumb: [

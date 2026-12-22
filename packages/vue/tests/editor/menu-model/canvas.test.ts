@@ -27,11 +27,18 @@ function menu({ is = {}, selectedCount = 1, missingMain = false }: MenuSelection
   const selection = mapValues({ ...flags, ...others, ...allowed, ...is }, (on) => ref(on))
   const isOff = (id: EditorCommandId) => id === 'selection.restoreMainComponent' && !missingMain
   return buildCanvasContextMenu({
-    selection: { ...selection, selectedCount: ref(selectedCount) } as CanvasSelection,
-    commandMenuItem: (id: EditorCommandId) => ({ id, label: id, disabled: isOff(id) }),
+    selection: {
+      ...selection,
+      selectedCount: ref(selectedCount)
+    } as CanvasSelection,
+    commandMenuItem: (id: EditorCommandId) => ({
+      id,
+      label: id,
+      disabled: isOff(id)
+    }),
     otherPages: [],
     moveSelectionToPage: (pageId: string) => pageId,
-    t: { moveToPage: 'Move to page', arrange: 'Arrange', convert: 'Convert' }
+    t: { moveToPage: 'Move to page', arrangeAndMask: 'Arrange' }
   })
 }
 
@@ -63,35 +70,6 @@ describe('canvas menu for components and instances', () => {
   })
 })
 
-describe('canvas menu layout', () => {
-  test('folds stacking order, flips and conversions into submenus', () => {
-    const top = menuIds({})
-    expect(top).toContain('selection.group')
-    expect(top).not.toContain('selection.bringToFront')
-    expect(top).not.toContain('selection.flatten')
-    const subs = Object.fromEntries(
-      menu({}).flatMap((item) =>
-        !item.separator && item.sub
-          ? [[item.label, item.sub.flatMap((entry) => (entry.separator ? [] : [entry.id]))]]
-          : []
-      )
-    )
-    expect(subs.Arrange).toEqual([
-      'selection.bringToFront',
-      'selection.bringForward',
-      'selection.sendBackward',
-      'selection.sendToBack',
-      'selection.flipHorizontal',
-      'selection.flipVertical'
-    ])
-    expect(subs.Convert).toEqual([
-      'selection.flatten',
-      'selection.outlineText',
-      'selection.outlineStroke'
-    ])
-  })
-})
-
 describe('the canvas menu of one layer', () => {
   /** A menu in short: its commands without `selection.`, by group, and its submenus by name. */
   const outline = (entries: MenuEntry[]): string =>
@@ -104,14 +82,13 @@ describe('the canvas menu of one layer', () => {
       })
       .join(' ')
 
-  test('has what is used every day first, and the rest in submenus', () => {
+  test('has what is used every day first, and the rest in one submenu', () => {
     expect(outline(menu({}))).toBe(
       [
         'duplicate delete',
-        'group frameSelection wrapInAutoLayout toggleMask',
-        'Arrange(bringToFront bringForward sendBackward sendToBack | flipHorizontal flipVertical) ' +
-          'Convert(flatten outlineText outlineStroke)',
-        'createComponent',
+        'createComponent wrapInAutoLayout group ' +
+          'Arrange(frameSelection toggleMask | bringToFront bringForward sendBackward sendToBack' +
+          ' | flipHorizontal flipVertical | flatten outlineText outlineStroke)',
         'toggleVisibility toggleLock'
       ].join(' | ')
     )

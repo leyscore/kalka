@@ -75,7 +75,7 @@ async function send(): Promise<void> {
     <AppDialogHeader :heading="messages.inviteTitle({ server })" />
     <AppDialogBody>
       <div v-if="links.length" class="flex flex-col gap-3">
-        <p class="m-0 text-[13px] text-surface">{{ messages.inviteLinkReady }}</p>
+        <p class="m-0 text-sm text-surface">{{ messages.inviteLinkReady }}</p>
         <div v-for="invite in links" :key="invite.url" class="flex flex-col gap-1">
           <span v-if="invite.email" class="text-xs text-muted">{{ invite.email }}</span>
           <AppCopyField
