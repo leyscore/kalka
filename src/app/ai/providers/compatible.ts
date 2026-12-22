@@ -3,25 +3,19 @@ import { createOpenAI } from '@ai-sdk/openai'
 
 import { IS_TAURI } from '@kalka/core/constants'
 
+import { withoutCredentials } from '@/app/ai/providers/keyless'
 import type { ModelConfig, ModelProviderAdapter } from '@/app/ai/providers/types'
 import type { FetchFunction } from '@/app/http/types'
 
-// Anthropic omits CORS headers unless the caller opts in, so browser requests fail with an
-// opaque "failed to fetch". The desktop build goes through tauriFetch and is not subject to CORS.
-const BROWSER_ACCESS_HEADERS = { 'anthropic-dangerous-direct-browser-access': 'true' }
-
-export type CompatibleEndpoint = string | ((config: ModelConfig) => string)
-
-type OpenAICompatibleOptions = {
-  baseURL?: CompatibleEndpoint
-  mode?: 'default' | 'chat' | 'configurable'
+/** A server that speaks another provider's API: always at one address, or where you said. */
+interface CompatibleServer {
+  baseURL?: string | ((config: ModelConfig) => string)
 }
 
-type AnthropicCompatibleOptions = {
-  baseURL?: CompatibleEndpoint
+interface OpenAICompatibleServer extends CompatibleServer {
+  /** Which of OpenAI's two APIs it speaks, when it is not the one the SDK would choose. */
+  api?: 'chat' | 'as-configured'
 }
-
-const CREDENTIAL_HEADERS = ['authorization', 'x-api-key']
 
 /**
  * The API root of a compatible server. A bare server address, such as LM Studio's
@@ -29,67 +23,57 @@ const CREDENTIAL_HEADERS = ['authorization', 'x-api-key']
  * path is kept as entered, without a trailing slash.
  */
 export function compatibleBaseURL(baseURL: string): string {
-  const trimmed = baseURL.trim()
-  try {
-    const url = new URL(trimmed)
-    if (url.pathname === '/' && !url.search && !url.hash) return `${url.origin}/v1`
-  } catch {
-    return trimmed
-  }
-  return trimmed.replace(/\/+$/, '')
+  const address = baseURL.trim()
+  if (!URL.canParse(address)) return address
+  const { origin, pathname, search, hash } = new URL(address)
+  const bare = pathname === '/' && !search && !hash
+  return bare ? `${origin}/v1` : address.replace(/\/+$/, '')
 }
 
-/**
- * A server on your own machine or network may need no key. Without one, requests leave out the
- * credential headers the SDKs always add rather than sending an empty one.
- */
-function keylessFetch(apiKey: string, fetch: FetchFunction | undefined): FetchFunction | undefined {
-  if (apiKey.trim()) return fetch
-  return (input, init) => {
-    const headers = new Headers(init?.headers)
-    for (const name of CREDENTIAL_HEADERS) headers.delete(name)
-    return (fetch ?? globalThis.fetch)(input, { ...init, headers })
+/** What both SDKs are given. A server on your own machine or network may need no key. */
+function serverOptions(
+  { baseURL }: CompatibleServer,
+  config: ModelConfig,
+  fetch: FetchFunction | undefined
+) {
+  return {
+    apiKey: config.apiKey,
+    baseURL: typeof baseURL === 'function' ? baseURL(config) : baseURL,
+    fetch: config.apiKey.trim() ? fetch : withoutCredentials(fetch)
   }
 }
 
-function resolveEndpoint(endpoint: CompatibleEndpoint | undefined, config: ModelConfig) {
-  return typeof endpoint === 'function' ? endpoint(config) : endpoint
+/** The model's ID as typed, or else as picked from the list. */
+export function requestedModelID({ customModelID, modelID }: ModelConfig): string {
+  return customModelID.trim() || modelID
 }
 
 export function createOpenAICompatibleAdapter(
-  options: OpenAICompatibleOptions = {}
+  server: OpenAICompatibleServer = {}
 ): ModelProviderAdapter {
   return {
-    create(config, runtime) {
-      const provider = createOpenAI({
-        apiKey: config.apiKey,
-        baseURL: resolveEndpoint(options.baseURL, config),
-        fetch: keylessFetch(config.apiKey, runtime.fetch)
-      })
-      const modelID = config.customModelID.trim() || config.modelID
-      if (options.mode === 'chat') return provider.chat(modelID)
-      if (options.mode === 'configurable') {
-        return config.customAPIType === 'responses'
-          ? provider.responses(modelID)
-          : provider.chat(modelID)
-      }
-      return provider(modelID)
+    create(config, { fetch }) {
+      const provider = createOpenAI(serverOptions(server, config, fetch))
+      const modelID = requestedModelID(config)
+      if (!server.api) return provider(modelID)
+      const responses = server.api === 'as-configured' && config.customAPIType === 'responses'
+      return responses ? provider.responses(modelID) : provider.chat(modelID)
     }
   }
 }
 
 export function createAnthropicCompatibleAdapter(
-  options: AnthropicCompatibleOptions = {}
+  server: CompatibleServer = {}
 ): ModelProviderAdapter {
   return {
-    create(config, runtime) {
+    create(config, { fetch }) {
       const provider = createAnthropic({
-        apiKey: config.apiKey,
-        baseURL: resolveEndpoint(options.baseURL, config),
-        fetch: keylessFetch(config.apiKey, runtime.fetch),
-        headers: IS_TAURI ? undefined : BROWSER_ACCESS_HEADERS
+        ...serverOptions(server, config, fetch),
+        // Anthropic omits CORS headers unless the caller opts in, so browser requests fail with
+        // an opaque "failed to fetch". The desktop app's requests are not subject to CORS.
+        headers: IS_TAURI ? undefined : { 'anthropic-dangerous-direct-browser-access': 'true' }
       })
-      return provider(config.customModelID.trim() || config.modelID)
+      return provider(requestedModelID(config))
     }
   }
 }

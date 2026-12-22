@@ -8,10 +8,9 @@ function packAll(graph: SceneGraph): void {
 }
 
 async function collect(): Promise<void> {
-  for (let round = 0; round < 3; round++) {
-    await Bun.sleep(1)
-    Bun.gc(true)
-  }
+  // Whatever this turn read stays alive until it ends.
+  await Bun.sleep(1)
+  Bun.gc(true)
 }
 
 function build() {

@@ -6,49 +6,59 @@ import type { ToolChange } from '@/app/ai/tools/changes/types'
 
 import type { ChatDocumentEditor } from './document'
 
-export type HistoryChat = Pick<Chat<UIMessage>, 'messages' | 'status' | 'stop'>
-
-export interface HistoryRuntime<TChat extends HistoryChat> {
-  getEditor(): ChatDocumentEditor
-  ensureChat(messages?: UIMessage[], sessionId?: string): Promise<TChat | null>
-  resetChat(): Promise<void>
-  backend(): ConversationMeta['backend']
-  profileId(): string | null
-}
-
+/** A conversation as the history lists it. */
 export interface ConversationMeta {
   id: string
   documentId: string
   documentName: string
   title: string
-  titleSource: 'fallback' | 'manual' | 'generated'
+  /** A title the person wrote is never replaced by a generated one. */
+  titleSource: 'fallback' | 'generated' | 'manual'
   createdAt: string
   updatedAt: string
   profileId: string | null
+  /** What answered: a model called directly, a coding agent, or Pi. */
   backend: 'direct' | 'acp' | 'harness'
+  /** The app closed while a reply was still being written. */
   interrupted: boolean
-}
-
-export interface ConversationMessage {
-  message: UIMessage
-  displayText?: string
-  attachments: AttachmentPresentation[]
-  /** Absent in conversations saved before changes were recorded. */
-  toolChanges?: ToolChange[]
 }
 
 export interface Conversation extends ConversationMeta {
   messages: ConversationMessage[]
 }
 
+/** A message with what the chat shows of it that the model does not read. */
+export interface ConversationMessage {
+  message: UIMessage
+  /** What the person wrote, when the model was sent more. */
+  displayText?: string
+  attachments: AttachmentPresentation[]
+  /** Absent in conversations saved before changes were recorded. */
+  toolChanges?: ToolChange[]
+}
+
 export interface ConversationStore {
-  list(documentId?: string): Promise<ConversationMeta[]>
-  read(id: string): Promise<Conversation | null>
-  write(conversation: Conversation): Promise<void>
-  rename(id: string, title: string): Promise<void>
-  remove(id: string): Promise<void>
-  resolveFile(handle: FileSystemFileHandle): Promise<string>
-  reassignDocument(from: string, to: string, name: string): Promise<void>
-  getSelected(documentId: string): Promise<string | null>
-  select(documentId: string, id: string): Promise<void>
+  list: (documentId?: string) => Promise<ConversationMeta[]>
+  read: (id: string) => Promise<Conversation | null>
+  write: (conversation: Conversation) => Promise<void>
+  rename: (id: string, title: string) => Promise<void>
+  remove: (id: string) => Promise<void>
+
+  /** The id a file's conversations are kept under. */
+  resolveFile: (handle: FileSystemFileHandle) => Promise<string>
+  reassignDocument: (from: string, to: string, name: string) => Promise<void>
+  getSelected: (documentId: string) => Promise<string | null>
+  select: (documentId: string, id: string) => Promise<void>
+}
+
+/** The part of a chat the history follows. */
+export type HistoryChat = Pick<Chat<UIMessage>, 'messages' | 'status' | 'stop'>
+
+/** What the history needs from the app around it. */
+export interface HistoryRuntime<TChat extends HistoryChat> {
+  getEditor: () => ChatDocumentEditor
+  ensureChat: (messages?: UIMessage[], sessionId?: string) => Promise<TChat | null>
+  resetChat: () => Promise<void>
+  backend: () => ConversationMeta['backend']
+  profileId: () => string | null
 }

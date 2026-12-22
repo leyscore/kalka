@@ -5,26 +5,24 @@
  * long; it is inherited when the same normalized line appears anywhere in OpenPencil's source at
  * the fork commit. Matching against the whole upstream tree, not the same path, keeps moved and
  * renamed files counted. Test files are measured apart from product code.
+ *
+ * Common lines match by chance, so the lines that stand in a block copied from one upstream file
+ * are counted too, beside the others. That count is shown; only the first one can fail a change.
  */
+import { UpstreamBlocks, type CopiedBlock } from './blocks'
+import { isSourcePath, significantLines, type SourceFile } from './lines'
 
-/** Shorter lines (`}`, `return x`, `</div>`) are too common to say where code came from. */
-export const MIN_LINE_LENGTH = 12
-
-const SOURCE_EXTENSION = /\.(?:[cm]?[jt]sx?|vue|css|rs)$/
 const TEST_PATH = /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[^/]+$/
 /** A file at least this inherited counts as untouched in the per-folder file tally. */
 export const UNTOUCHED_SHARE = 0.9
 
 export type LineKind = 'code' | 'tests'
 
-export interface SourceFile {
-  path: string
-  source: string
-}
-
 export interface LineCount {
   lines: number
   inherited: number
+  /** Those of the lines that stand in a copied block, imports left out. */
+  copied: number
 }
 
 export interface GroupReport {
@@ -41,10 +39,15 @@ export interface HeritageReport {
   code: LineCount
   tests: LineCount
   groups: GroupReport[]
+  /** Every copied block, the longest first. */
+  blocks: CopiedBlock[]
 }
 
-export function isSourcePath(path: string): boolean {
-  return SOURCE_EXTENSION.test(path) && !path.split('/').includes('node_modules')
+/** OpenPencil's source, as files are compared with it. */
+export interface Upstream {
+  commit: string
+  lines: ReadonlySet<string>
+  blocks: UpstreamBlocks
 }
 
 export function lineKind(path: string): LineKind {
@@ -60,16 +63,6 @@ export function groupOf(path: string): string {
   return first ?? '(root)'
 }
 
-/** The lines of `text` long enough to compare, each with its whitespace runs collapsed. */
-export function significantLines(text: string): string[] {
-  const lines: string[] = []
-  for (const raw of text.split('\n')) {
-    const line = raw.replace(/\s+/g, ' ').trim()
-    if (line.length >= MIN_LINE_LENGTH) lines.push(line)
-  }
-  return lines
-}
-
 export function upstreamLines(files: Iterable<SourceFile>): Set<string> {
   const lines = new Set<string>()
   for (const file of files) {
@@ -79,25 +72,29 @@ export function upstreamLines(files: Iterable<SourceFile>): Set<string> {
   return lines
 }
 
-const emptyCount = (): LineCount => ({ lines: 0, inherited: 0 })
+export function indexUpstream(files: readonly SourceFile[], commit: string): Upstream {
+  return { commit, lines: upstreamLines(files), blocks: new UpstreamBlocks(files) }
+}
 
-export function measureHeritage(
-  files: Iterable<SourceFile>,
-  upstream: ReadonlySet<string>,
-  upstreamName: string
-): HeritageReport {
+const emptyCount = (): LineCount => ({ lines: 0, inherited: 0, copied: 0 })
+
+export function measureHeritage(files: Iterable<SourceFile>, upstream: Upstream): HeritageReport {
   const report: HeritageReport = {
-    upstream: upstreamName,
+    upstream: upstream.commit,
     code: emptyCount(),
     tests: emptyCount(),
-    groups: []
+    groups: [],
+    blocks: []
   }
   const groups = new Map<string, GroupReport>()
   for (const file of files) {
     if (!isSourcePath(file.path)) continue
     const lines = significantLines(file.source)
     if (lines.length === 0) continue
-    const inherited = lines.filter((line) => upstream.has(line)).length
+    const inherited = lines.filter((line) => upstream.lines.has(line)).length
+    const blocks = upstream.blocks.find(file)
+    const copied = blocks.reduce((total, block) => total + block.lines, 0)
+    report.blocks.push(...blocks)
     const kind = lineKind(file.path)
     const name = groupOf(file.path)
     let group = groups.get(name)
@@ -108,12 +105,14 @@ export function measureHeritage(
     for (const count of [report[kind], group[kind]]) {
       count.lines += lines.length
       count.inherited += inherited
+      count.copied += copied
     }
     if (kind === 'code') {
       group.files += 1
       if (inherited >= lines.length * UNTOUCHED_SHARE) group.untouchedFiles += 1
     }
   }
+  report.blocks.sort((a, b) => b.lines - a.lines)
   report.groups = [...groups.values()].sort(
     (a, b) => b.code.inherited + b.tests.inherited - (a.code.inherited + a.tests.inherited)
   )
@@ -145,6 +144,15 @@ export function regressions(base: HeritageReport, head: HeritageReport): string[
   return errors
 }
 
+/** The share of lines that stand in a copied block. */
+export function copiedShare(count: LineCount): number {
+  return count.lines === 0 ? 0 : count.copied / count.lines
+}
+
 export function formatShare(count: LineCount): string {
-  return `${(share(count) * 100).toFixed(1)} %`
+  return formatPercent(share(count))
+}
+
+export function formatPercent(part: number): string {
+  return `${(part * 100).toFixed(1)} %`
 }

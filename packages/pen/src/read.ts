@@ -377,6 +377,7 @@ function applyOverrideProps(
 }
 
 function populateInstances(graph: SceneGraph): void {
+  // oxlint-disable-next-line kalka/no-searching-every-node -- Also reaches the instances this loop creates.
   for (const node of graph.getAllNodes()) {
     if (node.type === 'INSTANCE' && node.componentId && node.childIds.length === 0) {
       const component = graph.getNode(node.componentId)
@@ -478,8 +479,8 @@ function resolveThemeVariables(penNodes: PenNode[], graph: SceneGraph, ctx: VarC
 }
 
 function fixInstanceWidths(graph: SceneGraph): void {
-  for (const node of graph.getAllNodes()) {
-    if (node.type !== 'INSTANCE' || !node.componentId) continue
+  for (const node of graph.nodesOfType('INSTANCE')) {
+    if (!node.componentId) continue
     const comp = graph.getNode(node.componentId)
     if (!comp) continue
     graph.editNodeRaw(node.id, (draft) => {
