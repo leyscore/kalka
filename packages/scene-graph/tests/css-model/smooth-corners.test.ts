@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createDefaultNode, type SceneNode, type Stroke } from '@kalka/scene-graph'
+import { createDefaultNode, type Effect, type SceneNode, type Stroke } from '@kalka/scene-graph'
 import { cssWrite, layerCSS, writeLayerStyle } from '@kalka/scene-graph/css-model'
-
-const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 
 function card(props: Partial<SceneNode> = {}): SceneNode {
   const node = createDefaultNode(() => 'card', 'FRAME')
@@ -12,14 +10,10 @@ function card(props: Partial<SceneNode> = {}): SceneNode {
 
 const shapeOf = (props?: Partial<SceneNode>) => layerCSS(card(props), undefined)['border-shape']
 
-const stroke: Stroke = {
-  type: 'SOLID',
-  color: BLACK,
-  weight: 4,
-  opacity: 1,
-  visible: true,
-  align: 'INSIDE'
-}
+const shown = { color: { r: 0, g: 0, b: 0, a: 1 }, visible: true }
+const stroke: Stroke = { ...shown, type: 'SOLID', weight: 4, opacity: 1, align: 'INSIDE' }
+const flat = { offset: { x: 0, y: 0 }, spread: 0 }
+const blur: Effect = { ...shown, ...flat, type: 'BACKGROUND_BLUR', radius: 8 }
 
 describe('smoothed corners as CSS', () => {
   test('their curve is a shape beside the radius, which other browsers keep', () => {
@@ -50,14 +44,6 @@ describe('smoothed corners as CSS', () => {
   })
 
   test('a layer that a shape would harm stays round', () => {
-    const blur = {
-      type: 'BACKGROUND_BLUR' as const,
-      color: BLACK,
-      offset: { x: 0, y: 0 },
-      radius: 8,
-      spread: 0,
-      visible: true
-    }
     expect(shapeOf({ effects: [blur] })).toBeUndefined()
     expect(shapeOf({ effects: [{ ...blur, visible: false }] })).toBe(shapeOf())
     const dashed = { strokes: [stroke], dashPattern: [4, 4] }
