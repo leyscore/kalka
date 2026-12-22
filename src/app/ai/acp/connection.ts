@@ -8,7 +8,7 @@ import {
 
 import type { ACPAgentDef } from '@kalka/core/constants'
 
-import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagnostics'
+import { recordFailure } from '@/app/diagnostics'
 import { errorSummary } from '@/app/runtime/error'
 import type { TauriChild } from '@/app/tauri/process'
 
@@ -37,7 +37,7 @@ export function formatConnectionError(error: unknown, agent?: ACPAgentDef): stri
 
 /** Keeps the agent's own error as the cause, so its code still classifies the failure. */
 export function startupError(error: unknown, agent: ACPAgentDef): Error {
-  recordACPTransportFailure({ operation: 'start', ...describeDiagnosticError(error) })
+  recordFailure('acp.transport.failed', { operation: 'start' }, error)
   return new Error(formatConnectionError(error, agent), { cause: error })
 }
 

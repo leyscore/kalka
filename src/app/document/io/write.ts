@@ -1,4 +1,4 @@
-import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
+import { recordFailure } from '@/app/diagnostics'
 import type { DocumentContents } from '@/app/document/io/contents'
 import { writeKalkaFolderFiles } from '@/app/document/io/kalka-folder'
 import { isWritablePlace, type DocumentPlace } from '@/app/document/io/place'
@@ -77,7 +77,7 @@ export function createPlaceWriter({ contents, documentName, onOwnWrite }: PlaceW
     try {
       await write()
     } catch (error) {
-      recordDocumentFailure({ operation: 'save', format: 'fig', ...describeDiagnosticError(error) })
+      recordFailure('document.operation.failed', { operation: 'save', format: 'fig' }, error)
       throw error
     }
     newest.set(key, Math.max(newest.get(key) ?? 0, revision))

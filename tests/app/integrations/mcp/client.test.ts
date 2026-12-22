@@ -7,7 +7,8 @@ import type { Tool } from 'ai'
 import * as v from 'valibot'
 
 import { createExternalMCPTools } from '@/app/integrations/mcp/client'
-import { replaceMCPConnectionSettings } from '@/app/integrations/mcp/store'
+
+import { setMCPConnections } from '#tests/helpers/mcp/connections'
 
 let server: ReturnType<typeof Bun.serve>
 
@@ -32,22 +33,17 @@ async function handle(request: Request): Promise<Response> {
 
 beforeAll(() => {
   server = Bun.serve({ port: 0, fetch: handle })
-  replaceMCPConnectionSettings({
-    version: 1,
-    connections: [
-      {
-        id: 'mcp-docs',
-        name: 'Product Docs',
-        enabled: true,
-        transport: { type: 'streamable-http', url: `http://127.0.0.1:${server.port}/mcp` },
-        authentication: { type: 'none' }
-      }
-    ]
+  setMCPConnections({
+    id: 'mcp-docs',
+    name: 'Product Docs',
+    enabled: true,
+    transport: { type: 'streamable-http', url: `http://127.0.0.1:${server.port}/mcp` },
+    authentication: { type: 'none' }
   })
 })
 
 afterAll(async () => {
-  replaceMCPConnectionSettings({ version: 1, connections: [] })
+  setMCPConnections()
   await server.stop(true)
 })
 
@@ -73,7 +69,7 @@ describe('outside MCP servers in the built-in chat', () => {
     const external = createExternalMCPTools()
     const tools: Record<string, Tool> = {}
     await external.sync(tools)
-    replaceMCPConnectionSettings({ version: 1, connections: [] })
+    setMCPConnections()
     await external.sync(tools)
     expect(Object.keys(tools)).toEqual([])
     await external.close()

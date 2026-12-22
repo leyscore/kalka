@@ -13,7 +13,7 @@ import type { ACPAgentDef } from '@kalka/core/constants'
 
 import { runMetadata, stampRunTimes, usageTokens } from '@/app/ai/chat/progress/stats'
 import SYSTEM_PROMPT from '@/app/ai/chat/system-prompt'
-import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagnostics'
+import { recordFailure } from '@/app/diagnostics'
 import { buildACPMCPServers } from '@/app/integrations/mcp'
 import type { TauriChild } from '@/app/tauri/process'
 
@@ -79,7 +79,7 @@ export function promptStream(
     }
 
     function failed(error: unknown): void {
-      recordACPTransportFailure({ operation: 'message', ...describeDiagnosticError(error) })
+      recordFailure('acp.transport.failed', { operation: 'message' }, error)
       const errorText = describeFailure(error)
       if (errorText) write([{ type: 'error', errorText }])
       end({ finishReason: 'error' })
