@@ -5,9 +5,10 @@ on:
   pull_request:
   # The merge queue checks each queued change on top of the ones ahead of it.
   merge_group:
-  # Pushes to main, compared with the commit they replace.
+  # Pushes to main and next, compared with the commit they replace. Pull requests into next are
+  # merged on results from an earlier base, so this is where their combination is checked.
   push:
-    branches: [main]
+    branches: [main, next]
 
 permissions:
   contents: read
