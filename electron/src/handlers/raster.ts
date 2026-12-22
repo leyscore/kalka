@@ -134,9 +134,7 @@ async function capture(
 ): Promise<Uint8Array> {
   const devtools = contents.debugger
   devtools.attach()
-  await devtools.sendCommand('Emulation.setDefaultBackgroundColorOverride', {
-    color: { r: 0, g: 0, b: 0, a: 0 }
-  })
+  await devtools.sendCommand('Emulation.setDefaultBackgroundColorOverride', { color: TRANSPARENT })
   const { data }: { data: string } = await devtools.sendCommand(
     'Page.captureScreenshot',
     format === 'JPG' ? { format: 'jpeg', quality } : { format: 'png' }
