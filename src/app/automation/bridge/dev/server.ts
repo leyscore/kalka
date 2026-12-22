@@ -11,6 +11,7 @@ import { platformHasUnixSockets } from '@kalka/mcp/transport'
 
 import type { DevMCPConfiguration } from '@/app/automation/mcp/dev-control'
 
+import type { DevAutomationRoute } from '../portless-route'
 import { serverEnvironment } from './environment'
 import { untilHealthy } from './health'
 import { childReady } from './ready'
@@ -18,14 +19,9 @@ import { childReady } from './ready'
 const EXIT_GRACE_MS = 2_000
 const COMMAND = ['bun', 'run', 'packages/mcp/src/index.ts']
 
-export interface DevMCPServerOptions {
-  browserURL: string
-  corsOrigin: string
+/** Where the server listens, and who may reach it there. */
+export interface DevMCPServerOptions extends DevAutomationRoute {
   httpPort: number
-  /** The name Portless serves the MCP server under, when the app itself runs through Portless. */
-  portlessServiceName: string | null
-  /** Tells this checkout's server from others on the machine. */
-  runtimeId: string
 }
 
 /** A private folder for a server's socket and discovery file, the same at each start. */

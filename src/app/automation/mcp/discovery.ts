@@ -3,6 +3,7 @@ import * as v from 'valibot'
 
 import type { DiscoveryInfo } from '@kalka/mcp/discovery'
 
+import { MCP_FOLDER } from './address'
 import { assertCompatibleServer, type AutomationHealth } from './health'
 
 /** The one field the app reads; the MCP package checks the whole file. */
@@ -32,7 +33,8 @@ export async function homeFolder(): Promise<string> {
 /** Where the discovery file is unless a variable moved it. */
 async function usualPath(): Promise<string> {
   const { join } = await import('@tauri-apps/api/path')
-  return join(await homeFolder(), ...serverFolder(), 'mcp.json')
+  const folder = MCP_FOLDER ?? (await join(await homeFolder(), ...serverFolder()))
+  return join(folder, 'mcp.json')
 }
 
 /** What `read` finds, or `otherwise` for a file that is not there or that the app may not open. */

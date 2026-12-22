@@ -1,6 +1,5 @@
 import { noop } from '@vueuse/core'
 
-import { AUTOMATION_HTTP_PORT } from '@kalka/core/constants'
 import { serializeDisabledTools } from '@kalka/mcp/tools'
 import { randomHex } from '@kalka/scene-graph/random'
 
@@ -8,6 +7,7 @@ import { disabledForRuntime } from '@/app/automation/tool-access/runtime'
 import { isTauri } from '@/app/tauri/env'
 
 import { access, DEV_TOKEN } from './access'
+import { HEALTH_URL, MCP_PORT } from './address'
 import { DEV_MCP_RESTART_PATH, type DevMCPConfiguration } from './dev-control'
 import {
   assertFileWritten,
@@ -27,7 +27,6 @@ import {
 } from './failure'
 import {
   assertCompatibleServer,
-  HEALTH_URL,
   portAnswers,
   readAutomationHealth,
   untilServerAnswers,
@@ -41,7 +40,8 @@ import {
 } from './preferences'
 import { endsWithin, runServer, type ServerProcess } from './process'
 
-export { getAutomationHealthFailure, getMCPServerURL, readAutomationHealth } from './health'
+export { getMCPServerURL } from './address'
+export { getAutomationHealthFailure, readAutomationHealth } from './health'
 export type { AutomationHealth } from './health'
 
 /** A server the app can use, whether it started it or found it running. */
@@ -49,6 +49,8 @@ export interface AutomationServerHandle {
   authToken: string | null
   /** Whether this app started the server, and so ends it with `disconnect`. */
   managed: boolean
+  /** Whether a server found running is still there, taking this token. */
+  isThere?: () => Promise<boolean>
   disconnect: () => void | Promise<void>
 }
 
@@ -113,13 +115,31 @@ async function configureDevServer(): Promise<AutomationServerHandle> {
   return { authToken, managed: true, disconnect: noop }
 }
 
+/** Drops a token whose server is gone, unless that of another server took its place since. */
+function forgetToken(token: string | null): void {
+  if (access.token === token) access.token = null
+}
+
+/**
+ * Whether the server found with `token` still runs. One started in its place has another token,
+ * unless it takes none; it is not known yet while the new server has still to write it.
+ */
+async function isServerThere(token: string | null): Promise<boolean> {
+  const health = await readAutomationHealth(token)
+  if (!health) return false
+  const current = await discoveredToken(health)
+  return current === token || (!current && health.authRequired === true)
+}
+
 /** A server that already runs, such as one another window started. */
 async function runningServer(): Promise<AutomationServerHandle | null> {
   const health = (await serverLeftFile()) && (await readAutomationHealth())
   if (!health) return null
   const authToken = await tokenFor(health)
   access.token = authToken
-  return { authToken, managed: false, disconnect: noop }
+  // The next server there has another token, and would refuse this one.
+  const disconnect = () => forgetToken(authToken)
+  return { authToken, managed: false, disconnect, isThere: () => isServerThere(authToken) }
 }
 
 /** Throws, with where the app looked, when the server is not on this computer. */
@@ -137,7 +157,7 @@ async function assertInstalled(): Promise<void> {
 const filesFolder = async () => mcpRootDirectory.value.trim() || homeFolder()
 
 const serverVariables = async (authToken: string | null) => ({
-  PORT: `${AUTOMATION_HTTP_PORT}`,
+  PORT: `${MCP_PORT}`,
   KALKA_MCP_TCP: '1',
   KALKA_MCP_AUTH_TOKEN: authToken ?? '',
   KALKA_MCP_CORS_ORIGIN: window.location.origin,
@@ -159,7 +179,7 @@ async function assertStays(server: ServerProcess, watchMs: number): Promise<void
   const message = `MCP server exited before startup completed (code ${end.code}, signal ${end.signal})`
   throw new MCPStartupError(
     withOutput(message, output),
-    failureFromStartupOutput('exited', known, AUTOMATION_HTTP_PORT)
+    failureFromStartupOutput('exited', known, MCP_PORT)
   )
 }
 
@@ -167,12 +187,12 @@ async function assertStays(server: ServerProcess, watchMs: number): Promise<void
 async function silence(output: string): Promise<MCPStartupError> {
   // Something else that answers there, such as a development server left running, has the port.
   if (await portAnswers()) {
-    const message = `Port ${AUTOMATION_HTTP_PORT} is already in use by another program.`
-    return new MCPStartupError(message, portInUseFailure(AUTOMATION_HTTP_PORT))
+    const message = `Port ${MCP_PORT} is already in use by another program.`
+    return new MCPStartupError(message, portInUseFailure(MCP_PORT))
   }
   return new MCPStartupError(
     withOutput('MCP server did not become healthy within the startup timeout', output),
-    failureFromStartupOutput('timeout', output, AUTOMATION_HTTP_PORT)
+    failureFromStartupOutput('timeout', output, MCP_PORT)
   )
 }
 
@@ -203,10 +223,7 @@ async function startServer(timing: MCPStartupTiming): Promise<AutomationServerHa
   })
 
   access.token = authToken
-  // Another server may have been found since; its token stays.
-  const forget = () => {
-    if (access.token === authToken) access.token = null
-  }
+  const forget = () => forgetToken(authToken)
   void server.ended.then(forget)
   const disconnect = () =>
     server

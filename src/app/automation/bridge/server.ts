@@ -6,6 +6,7 @@ import { endAgentSession, readAgentSession } from '@/app/automation/agents'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import { createAutomationCommandHandlers } from '@/app/automation/bridge/handlers'
 import { isUnknownRecord } from '@/app/automation/bridge/target'
+import { BRIDGE_URL } from '@/app/automation/mcp/address'
 import type { EditorStore } from '@/app/editor/active-store'
 
 const RECONNECT_MS = 2000
@@ -62,7 +63,7 @@ function readRequest(data: unknown): RequestMessage | null {
 export function connectAutomation(
   getStore: () => EditorStore,
   authToken?: string | null,
-  url = __KALKA_LOCAL_AUTOMATION_URL__
+  url = BRIDGE_URL
 ) {
   const token = authToken ?? randomHex(32)
   const commands = createAutomationCommandHandlers(makeFigmaFromStore)

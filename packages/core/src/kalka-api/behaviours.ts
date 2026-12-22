@@ -175,7 +175,7 @@ export function setBehaviour(
   ref: NodeRef,
   given: AnyBehaviour
 ): BehaviourHandle {
-  const handle = handleOf(graph, ref)
-  keepBehaviour(graph, handle.id, given)
-  return handle
+  const component = handleOf(graph, ref)
+  keepBehaviour(graph, component.id, given)
+  return component
 }

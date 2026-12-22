@@ -1,3 +1,4 @@
+import { useIntervalFn } from '@vueuse/core'
 import { compact } from 'es-toolkit/array'
 import { reactive } from 'vue'
 
@@ -18,6 +19,9 @@ import {
   type AutomationServerHandle
 } from './spawn'
 import { followMCPWindowTarget } from './window-target'
+
+/** How often the app looks whether a server it did not start is still there. */
+const WATCH_INTERVAL_MS = 3000
 
 /** The longest a scheduled start waits for the app to be idle. */
 const LONGEST_IDLE_WAIT_MS = 3000
@@ -52,6 +56,8 @@ export interface MCPRuntimeDependencies {
   /** Connects this page to the server, until the function it gives is called. */
   connect: (getStore: StoreGetter, authToken: string | null) => () => void
   canConnect: () => boolean
+  /** Runs `task` every so often, until the function it gives is called. */
+  repeat: (task: () => void) => () => void
 }
 
 const asError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
@@ -72,6 +78,8 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
   let editor: StoreGetter | null = null
   /** Takes this page off the server, while it is on it. */
   let leave: (() => void) | null = null
+  /** Ends the watch on a server that this window did not start, while there is one. */
+  let unwatch: (() => void) | null = null
   /** Whether this window is the one to connect: the desktop app's editor in front is. */
   let inFront = true
   /** Whether Settings has asked for the tools, which make the health check much longer. */
@@ -111,6 +119,8 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
 
   async function dropServer() {
     letGo()
+    unwatch?.()
+    unwatch = null
     const dropped = server
     server = null
     await dropped?.disconnect()
@@ -133,6 +143,7 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
       const health = await readHealth(server?.authToken, listsTools)
       if (health) {
         state.externallyManaged = server?.managed === false
+        if (server?.isThere) unwatch ??= dependencies.repeat(() => void inTurn(replaceLost))
         letGo()
         join()
         return showRunning(health)
@@ -170,6 +181,8 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
       const health = await readHealth(server?.authToken, listsTools)
       if (health) return showRunning(health)
       showHealth({})
+      // Nothing is left there for someone else to look after, so people may start one.
+      state.externallyManaged = false
       if (state.status !== 'error') state.status = 'stopped'
     } catch (error) {
       const failure = mcpFailure('unreachable', asError(error).message)
@@ -188,6 +201,16 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
     if (!inFront) return letGo()
     if (state.status !== 'running' || !editor || !canConnect()) return
     if (server?.managed && (await readHealth(server.authToken))) return join()
+    await takeDown()
+    await bringUp()
+  }
+
+  /**
+   * Finds or starts another server once one that this window did not start is gone, such as with
+   * the other Kalka app that ran it. A window at the back leaves that to the one in front.
+   */
+  async function replaceLost() {
+    if (!inFront || !server?.isThere || (await server.isThere())) return
     await takeDown()
     await bringUp()
   }
@@ -276,7 +299,8 @@ const service = createMCPRuntimeService({
   getHealthFailure: getAutomationHealthFailure,
   setToolDescriptors: setMCPToolDescriptors,
   connect: connectBridge,
-  canConnect: canConnectBridge
+  canConnect: canConnectBridge,
+  repeat: (task) => useIntervalFn(task, WATCH_INTERVAL_MS).pause
 })
 
 export const {
