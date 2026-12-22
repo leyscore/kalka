@@ -54,6 +54,6 @@ test('no light test reads a large fixture', async () => {
     all.light.map(async (file) => ({ file, text: await Bun.file(path.join(root, file)).text() }))
   )
   const readers = sources.filter(({ text }) => LARGE_FIXTURES.some((name) => text.includes(name)))
-  // One of these can take several gigabytes: add it to HEAVY.
+  // A file listed here belongs in HEAVY, where it gets a process and its memory to itself.
   expect(readers.map(({ file }) => file)).toEqual([])
 })

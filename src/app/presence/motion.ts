@@ -1,14 +1,10 @@
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-/** Milliseconds a cursor takes to catch up with its owner. */
-export const CURSOR_GLIDE_MS = 180
-/** Milliseconds a following view takes to reach a new place. */
-export const FOLLOW_GLIDE_MS = 260
+/** Milliseconds a cursor takes to catch up with its owner, and a view with whom it follows. */
+export const GLIDE_MS = { cursor: 180, view: 260 }
 
-/** Movement between two points over `duration` ms, on the `performance.now()` clock. */
-export interface Glide {
-  from: Vector
-  to: Vector
+/** Movement between two points, timed on the `performance.now()` clock. */
+export interface Glide extends Record<'from' | 'to', Vector> {
   start: number
   duration: number
 }

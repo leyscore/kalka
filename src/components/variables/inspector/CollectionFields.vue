@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import DeleteIcon from '~icons/hugeicons/delete-02'
 
-import { defaultModeAttributeName } from '@kalka/dom-css/export'
+import { attributeForCollection } from '@kalka/dom-css/export'
 import { isModeAttributeName, type VariableCollection } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
@@ -67,7 +67,7 @@ const attributeHint = computed(() => {
       brief-hint
       :label="messages.modeAttribute"
       :stored="collection.modeAttribute ?? ''"
-      :placeholder="defaultModeAttributeName(collection)"
+      :placeholder="attributeForCollection(collection.name)"
       :clean="(text) => text.trim()"
       :valid="isModeAttributeName"
       :apply="(name) => editor.setModeAttribute(collection.id, name)"

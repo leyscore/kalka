@@ -7,18 +7,12 @@ import {
   asWord,
   finite,
   toggle,
+  inLowercase,
   translate,
-  type FieldRule,
-  type Vocabulary
+  type FieldRule
 } from './rules'
 
-const CONSTRAINTS: Vocabulary<ConstraintType> = {
-  min: 'MIN',
-  center: 'CENTER',
-  max: 'MAX',
-  stretch: 'STRETCH',
-  scale: 'SCALE'
-}
+const CONSTRAINTS = inLowercase<ConstraintType>('MIN', 'CENTER', 'MAX', 'STRETCH', 'SCALE')
 
 /** `{ horizontal, vertical }`, as Figma's object of that name with its values in lowercase. */
 const constraints: FieldRule = (props, fields) => {
@@ -29,7 +23,7 @@ const constraints: FieldRule = (props, fields) => {
   if (down) fields.verticalConstraint = down
 }
 
-const MASKS: Vocabulary<SceneNode['maskType']> = { luminance: 'LUMINANCE', vector: 'VECTOR' }
+const MASKS = inLowercase<SceneNode['maskType']>('LUMINANCE', 'VECTOR')
 
 const mask: FieldRule = (props, fields) => {
   if (!props.mask) return

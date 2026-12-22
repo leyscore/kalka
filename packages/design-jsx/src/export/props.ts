@@ -1,3 +1,5 @@
+import { capitalize } from 'es-toolkit/string'
+
 import type { NodeType, SceneNode } from '@kalka/scene-graph'
 
 import {
@@ -18,24 +20,22 @@ import { constraintProps, stateProps } from './state'
 import { textResizeProp, typographyProps } from './text'
 import { flag, unless, type JSXProp, type JSXValue } from './value'
 
-/** The element each type of layer is written as. Layers of other types are left out. */
-export const LAYER_TAGS: Partial<Record<NodeType, string>> = {
-  FRAME: 'Frame',
-  TEXT: 'Text',
-  RECTANGLE: 'Rectangle',
-  ROUNDED_RECTANGLE: 'Rectangle',
-  ELLIPSE: 'Ellipse',
-  LINE: 'Line',
-  STAR: 'Star',
-  POLYGON: 'Polygon',
-  VECTOR: 'Vector',
-  GROUP: 'Group',
-  SECTION: 'Section',
-  COMPONENT: 'Component',
+/** The types of layers whose element is called what they are. */
+const NAMED_AS_TYPE = [
+  ...(['FRAME', 'SECTION', 'GROUP', 'COMPONENT', 'TEXT'] as const),
+  ...(['RECTANGLE', 'ELLIPSE', 'POLYGON', 'STAR', 'LINE', 'VECTOR'] as const)
+]
+
+/** The element a type of layer is written as. Layers of a type without one are left out. */
+const LAYER_TAGS = new Map<NodeType, string>([
+  ...NAMED_AS_TYPE.map((type) => [type, capitalize(type)] as const),
+  ['ROUNDED_RECTANGLE', 'Rectangle'],
   // Written as the frames they draw, so the code stands on its own.
-  COMPONENT_SET: 'Frame',
-  INSTANCE: 'Frame'
-}
+  ['COMPONENT_SET', 'Frame'],
+  ['INSTANCE', 'Frame']
+])
+
+export const layerTag = ({ type }: SceneNode): string | undefined => LAYER_TAGS.get(type)
 
 /** The props an element is written with, in order. One set again keeps its place. */
 export class PropSheet {

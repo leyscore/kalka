@@ -154,7 +154,7 @@ test('Tailwind JSX and HTML/CSS are generated read-only in the same editor', asy
     await panel.show(source)
     await expect(panel.editor).toHaveCount(1)
     await expect(panel.status).toContainText('Generated, read only')
-    // It still takes a cursor, which marks the layer of the element around it.
+    // `aria-readonly` and not disabled, so the caret can go in to find a layer.
     await expect(panel.content).toHaveAttribute('aria-readonly', 'true')
   }
 })

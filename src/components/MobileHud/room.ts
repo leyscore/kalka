@@ -3,9 +3,9 @@ import { computed } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import { useCollabInjected, useRoomView } from '@/app/collab/context'
 import { serverAccount } from '@/app/collab/server/account'
 import { isServerRoom } from '@/app/collab/server/documents'
-import { DEFAULT_COLLAB_STATE, useCollabInjected } from '@/app/collab/use'
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { useNotificationMessages } from '@/app/i18n/notifications'
 import { renameAgent } from '@/app/presence/registry'
@@ -19,18 +19,14 @@ import { getShareURL } from '@/constants'
 /** The room the document is shared in, as a phone shows it: its people, its state, its link. */
 export function useMobileRoom() {
   const collab = useCollabInjected()
-  // Presence is kept per tab, and the editor store that components inject stands for whichever
-  // tab is active, so the tab's own store is the one to ask.
+  const room = useRoomView()
+  const self = usePresenceSelf()
   const tab = useActiveEditorStoreRef()
-  const you = usePresenceSelf()
   const { common, collaboration } = useI18n()
-
-  const state = computed(() => collab?.state.value ?? DEFAULT_COLLAB_STATE)
-  const peers = computed(() => collab?.remotePeers.value ?? [])
 
   /** You first, then everyone else in the room, each with the agents they run. */
   const people = computed(() =>
-    presenceRows(you.value, peers.value, (pageId) => tab.value?.graph.getNode(pageId)?.name)
+    presenceRows(self.value, room.value.peers, (id) => tab.value?.graph.getNode(id)?.name)
   )
 
   const peopleLabel = computed(() => {
@@ -39,14 +35,14 @@ export function useMobileRoom() {
   })
 
   const statusText = computed(() => {
-    const { status, roomId } = state.value
+    const { status, roomId, peers } = room.value
     if (!status) return ''
     const server = roomId && isServerRoom(roomId) ? serverAccount.value?.serverName : null
-    return roomStatusText(collaboration.value, status, peers.value.length, server ?? null)
+    return roomStatusText(collaboration.value, status, peers.length, server ?? null)
   })
 
   return {
-    state,
+    room,
     people,
     peopleLabel,
     statusText,
@@ -66,7 +62,7 @@ export function useShareLink() {
   const { copy } = useClipboard()
 
   return () => {
-    const room = collab?.state.value.roomId ?? collab?.shareCurrentDoc()
+    const room = collab?.room.value.roomId ?? collab?.shareCurrentDoc()
     if (!room) return
     void copy(getShareURL(room))
     toast.info(notifications.value.linkCopied)

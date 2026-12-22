@@ -12,17 +12,20 @@ import type {
 } from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
 
+/** Where a document that was opened comes from, and what can write it back there. */
+export interface DocumentSource {
+  fileName: string
+  format: string
+  handle?: FileSystemFileHandle
+  path?: string
+}
+
 /** What opening a document into this editor needs of it. */
 export interface OpeningEditor {
   editor: Editor
   state: { documentName: string }
   preparationController: EditorPreparationController
-  setDocumentSource: (
-    fileName: string,
-    format: string,
-    handle?: FileSystemFileHandle,
-    path?: string
-  ) => void
+  setDocumentSource: (source: DocumentSource) => void
   /** Shows the page whole. */
   fitCurrentPageToViewport: () => Promise<void>
   /** Shows the page's first screen; see `fitPageTop`. */
@@ -33,7 +36,7 @@ export interface OpeningEditor {
 export interface ReadDocument {
   graph: SceneGraph
   documentName: string
-  source: { fileName: string; format: string; handle?: FileSystemFileHandle; path?: string }
+  source: DocumentSource
   /** Opens on the page's first screen rather than the whole page fitted. */
   frameTop?: boolean
 }
@@ -46,7 +49,7 @@ export async function placeInEditor(
 ): Promise<void> {
   await applyImportedDocument(into.editor, graph, load)
   into.state.documentName = documentName
-  into.setDocumentSource(source.fileName, source.format, source.handle, source.path)
+  into.setDocumentSource(source)
   await (frameTop ? into.fitPageTopToViewport() : into.fitCurrentPageToViewport())
   load.update({ phase: 'preparing-render', detail: documentName })
   into.editor.requestRender()

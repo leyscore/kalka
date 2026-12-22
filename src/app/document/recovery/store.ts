@@ -10,14 +10,15 @@ import type {
 import { createTaskQueue } from '@/app/runtime/mutex'
 
 function snapshotOf(input: RecoverySnapshotInput): RecoverySnapshot {
+  const { id, documentName, figBytes } = input
   return {
-    id: input.id,
-    documentName: input.documentName || 'Untitled',
-    updatedAt: new Date().toISOString(),
-    byteLength: input.figBytes.byteLength,
     formatVersion: 1,
+    id,
+    documentName: documentName || 'Untitled',
     ...recoverySourcePath(input),
-    figBytes: input.figBytes
+    figBytes,
+    byteLength: figBytes.byteLength,
+    updatedAt: new Date().toISOString()
   }
 }
 

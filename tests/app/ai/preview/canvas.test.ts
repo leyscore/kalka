@@ -1,14 +1,14 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { createCanvasPreview } from '@/app/ai/preview/canvas'
 import { previewFocus } from '@/app/ai/preview/focus'
-import { createEditorStore } from '@/app/editor/session'
 import { scenePreviews } from '@/app/presence/canvas-scene'
 import { MAX_OUTLINE } from '@/app/presence/schema'
 
 import { expectDefined } from '#tests/helpers/assert'
+import { documentsPerTest } from '#tests/helpers/editor/stores'
 
 /** Layers on a page of their own, for the focus of what was drawn last. */
 function drawn(draw: (graph: SceneGraph, pageId: string) => string[]) {
@@ -53,15 +53,11 @@ describe('where the agent points while it draws', () => {
   })
 })
 
-const stores: ReturnType<typeof createEditorStore>[] = []
-afterEach(() => {
-  for (const store of stores.splice(0)) store.preparationController.dispose()
-})
+const openDocument = documentsPerTest()
 
 describe('streamed JSX on the DOM scene', () => {
   test('draws over the page without touching the document, and goes when the call ends', async () => {
-    const store = createEditorStore(new SceneGraph())
-    stores.push(store)
+    const store = openDocument(new SceneGraph())
     const pageId = store.state.currentPageId
     const focused: unknown[] = []
     const preview = createCanvasPreview(store, () => pageId, {

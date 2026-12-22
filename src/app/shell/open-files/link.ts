@@ -17,7 +17,7 @@ import { offerDesignSystem } from '@/app/editor/design-system'
 import { rememberImportedSite } from '@/app/project/references'
 import { openFileInNewTab } from '@/app/tabs'
 import { isTauri } from '@/app/tauri/env'
-import { tauriFetch } from '@/app/tauri/http'
+import { createTauriFetch } from '@/app/tauri/http'
 import { IS_BROWSER } from '@/constants'
 
 import { assertReadable } from './formats'
@@ -26,13 +26,18 @@ import { explainLinkFailure, RemoteFileStatusError } from './link-errors'
 /** How long the desktop app waits for a link to answer in full. */
 const DESKTOP_TIMEOUT_MS = 60_000
 
+const desktopFetch = createTauriFetch({
+  maxResponseBytes: MAX_REMOTE_DOCUMENT_BYTES,
+  timeoutMs: DESKTOP_TIMEOUT_MS
+})
+
 /**
  * How a link is read: the desktop app asks its main process, which no site's cross-origin rules
  * stop. A browser reads the link itself, and when the site does not let other sites read it, asks
  * the web app's page reader on its own origin, which reads web pages and their stylesheets.
  */
 async function readLink(url: URL, init?: RequestInit): Promise<Response> {
-  if (isTauri()) return tauriFetch(url, init, MAX_REMOTE_DOCUMENT_BYTES, DESKTOP_TIMEOUT_MS)
+  if (isTauri()) return desktopFetch(url, init)
   try {
     return await fetch(url, init)
   } catch (refusal) {

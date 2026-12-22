@@ -61,7 +61,7 @@ export function standIn(): void {
     if (words.includes('expired key')) return [{ type: 'error', errorText: 'API key expired.' }]
     if (words.includes('missing agent')) throw new Error('Mock agent unavailable')
     if (words.includes('flaky request') && !dropped) {
-      // Once only, and before any reply, as a connection drops.
+      // The second try goes through.
       dropped = true
       throw new Error('Mock connection dropped')
     }

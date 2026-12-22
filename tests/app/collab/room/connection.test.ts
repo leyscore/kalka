@@ -11,22 +11,19 @@ import { createMemoryRooms } from '#tests/helpers/collab/memory-transport'
 
 const ROOM = 'dddddddddddddddddddddddddddddddd'
 
-/** Joins through `rooms`, recording the size of every message sent, by action. */
+/** Joins through `rooms`, recording the size of every message sent, by channel. */
 function recordingJoin(rooms: ReturnType<typeof createMemoryRooms>) {
   const sent = new Map<string, number[]>()
   const join: JoinCollabRoom = (roomId) => {
     const room = rooms.join(roomId)
     return {
       ...room,
-      makeAction(namespace) {
-        const [send, receive] = room.makeAction(namespace)
-        return [
-          (data, peerId) => {
-            sent.set(namespace, [...(sent.get(namespace) ?? []), data.byteLength])
-            send(data, peerId)
-          },
-          receive
-        ]
+      channel(name, receive) {
+        const send = room.channel(name, receive)
+        return (data, onlyTo) => {
+          sent.set(name, [...(sent.get(name) ?? []), data.byteLength])
+          send(data, onlyTo)
+        }
       }
     }
   }
@@ -92,8 +89,8 @@ describe('collab room connection', () => {
     const rooms = createMemoryRooms()
     const ydoc = connect(rooms.join)
     const intruder = rooms.join(ROOM)
-    const [sendReply] = intruder.makeAction('sync-reply')
-    const [sendUpdate] = intruder.makeAction('yjs-update')
+    const sendReply = intruder.channel('sync-reply')
+    const sendUpdate = intruder.channel('yjs-update')
     await rooms.settle()
 
     const garbage = new Uint8Array([255, 255, 255, 255, 255, 1, 2, 3])

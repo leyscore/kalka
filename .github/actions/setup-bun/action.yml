@@ -75,7 +75,7 @@ runs:
 
     - uses: oven-sh/setup-bun@v2
       with:
-        # Avoid a second cache/upload lifecycle for the small Bun executable.
+        # Bun is small: downloading it each time costs less than keeping a cache of it.
         no-cache: true
 
     - uses: actions/cache/restore@v6

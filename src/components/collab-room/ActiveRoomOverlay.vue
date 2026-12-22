@@ -13,7 +13,7 @@ const room = proxyRefs(useRoomActions())
   <RoomScreen
     v-if="room.pendingStatus"
     :status="room.pendingStatus"
-    :name="room.state.localName"
+    :name="room.ownName"
     :sender="room.sender"
     :others-waiting="room.othersWaiting"
     :server-name="room.serverName"

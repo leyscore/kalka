@@ -2,33 +2,16 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type { ComponentPropertyReferenceField, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-/** What a layer draws, which an instance can change without a property. */
-const DRAWN = [
-  'fills',
-  'strokes',
-  'effects',
-  'opacity',
-  'cornerRadius',
-  'fontFamily',
-  'fontSize',
-  'fontWeight',
-  'italic'
-] as const satisfies readonly (keyof SceneNode)[]
+/** The look of a layer and the way it lays out what it holds, which no property has to set. */
+const LOOK: readonly (keyof SceneNode)[][] = [
+  ['fills', 'strokes', 'effects', 'opacity', 'cornerRadius'],
+  ['fontFamily', 'fontSize', 'fontWeight', 'italic'],
+  ['layoutMode', 'primaryAxisAlign', 'counterAxisAlign', 'itemSpacing'],
+  ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']
+]
 
-/** How a layer lays out what it holds, which an instance can change without a property. */
-const LAYOUT = [
-  'layoutMode',
-  'itemSpacing',
-  'paddingTop',
-  'paddingRight',
-  'paddingBottom',
-  'paddingLeft',
-  'primaryAxisAlign',
-  'counterAxisAlign'
-] as const satisfies readonly (keyof SceneNode)[]
-
-const same = (a: SceneNode, b: SceneNode, fields: readonly (keyof SceneNode)[]) =>
-  fields.every((field) => isEqual(a[field], b[field]))
+const looksSame = (a: SceneNode, b: SceneNode) =>
+  LOOK.flat().every((field) => isEqual(a[field], b[field]))
 
 const bound = (node: SceneNode, field: ComponentPropertyReferenceField) =>
   node.componentPropertyReferences.some((reference) => reference.field === field)
@@ -55,7 +38,7 @@ function layerMatches(graph: SceneGraph, drawn: SceneNode, main: SceneNode): boo
   if (!bound(main, 'VISIBLE') && drawn.visible !== main.visible) return false
   if (drawn.type === 'TEXT' && !bound(main, 'TEXT') && drawn.text !== main.text) return false
   if (drawn.type === 'INSTANCE' && drawn.componentId !== main.componentId) return false
-  return same(drawn, main, DRAWN) && same(drawn, main, LAYOUT) && childrenMatch(graph, drawn, main)
+  return looksSame(drawn, main) && childrenMatch(graph, drawn, main)
 }
 
 /**
@@ -65,9 +48,5 @@ function layerMatches(graph: SceneGraph, drawn: SceneNode, main: SceneNode): boo
  * text no property sets or a fill of its own, draws its own layers instead.
  */
 export function drawsAsMain(graph: SceneGraph, instance: SceneNode, main: SceneNode): boolean {
-  return (
-    same(instance, main, DRAWN) &&
-    same(instance, main, LAYOUT) &&
-    childrenMatch(graph, instance, main)
-  )
+  return looksSame(instance, main) && childrenMatch(graph, instance, main)
 }

@@ -4,10 +4,8 @@
  */
 export type ParentEntries = ReadonlyMap<string, number>
 
-export interface ParentEdge {
-  parentId: string
-  counter: number
-}
+/** One of those parents, with its counter. */
+export type ParentEdge = { parentId: string; counter: number }
 
 /** Negative when `a` comes first; plain string order, the same on every device. */
 function compareIds(a: string, b: string): number {

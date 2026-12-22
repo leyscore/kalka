@@ -3,7 +3,7 @@ import { colorToHex8 } from '@kalka/scene-graph/color'
 import { isIdentityGradientTransform } from '@kalka/scene-graph/gradient'
 import type { Color } from '@kalka/scene-graph/primitives'
 
-import { GRADIENT_HELPER_NAMES } from '../values/paints'
+import { gradientHelperName, isGradient } from '../values/paints'
 import {
   HelperCall,
   plainValue,
@@ -31,8 +31,6 @@ function options(fields: JSXFields): JSXFields | undefined {
   return Object.values(fields).some((value) => value !== undefined) ? fields : undefined
 }
 
-const gradientHelpers: Partial<Record<Fill['type'], string>> = GRADIENT_HELPER_NAMES
-
 function paint(fill: Fill): JSXValue {
   const { type, color, opacity, gradientStops, gradientTransform } = fill
   const shared = { ...visibility(fill), blendMode: blending(fill) }
@@ -42,12 +40,11 @@ function paint(fill: Fill): JSXValue {
       hex(color),
       options({ opacity: unless(color.a, opacity), ...shared })
     )
-  const helper = gradientHelpers[type]
   // Images, patterns and other paints have no helper, and render back from their own fields.
-  if (!helper || !gradientStops) return plainValue(fill)
+  if (!isGradient(type) || !gradientStops) return plainValue(fill)
   const isTurned = gradientTransform && !isIdentityGradientTransform(gradientTransform)
   return new HelperCall(
-    helper,
+    gradientHelperName(type),
     gradientStops.map((stop) => [hex(stop.color), stop.position]),
     options({
       opacity: unless(1, opacity),

@@ -305,7 +305,7 @@ test('a sleeping artboard exports as it draws', async () => {
     if (!store) throw new Error('Kalka store not initialized')
     store.graph.updateNode(id, { exportSettings: [{ scale: 1, format: 'png' }] })
     store.select([id])
-    // The export falls back to a download Playwright can capture.
+    // Without the save dialog, which Playwright cannot answer, the file is downloaded.
     window.showSaveFilePicker = undefined
   }, board.far)
   expect(await artboardDrawing(page, board.far)).toMatchObject({ live: false })

@@ -1,10 +1,10 @@
 /** A `.pen` file as Pencil writes it: JSON, with a tree of nodes that name their own types. */
 export interface PenDocument {
-  version: string
-  children: PenNode[]
+  variables?: Record<string, PenVariable>
   /** The choices each theme has, such as `Mode: ['Light', 'Dark']`. */
   themes?: Record<string, string[]>
-  variables?: Record<string, PenVariable>
+  children: PenNode[]
+  version: string
 }
 
 export interface PenVariable {
@@ -25,12 +25,10 @@ export type PenTheme = Record<string, string>
 
 export type PenSide = 'top' | 'right' | 'bottom' | 'left'
 
-export interface PenStroke {
-  align: 'inside' | 'center' | 'outside'
+export interface PenStroke extends Optional<string, 'fill' | 'join' | 'cap'> {
+  /** The same on all sides, or each side's own. */
   thickness: number | Partial<Record<PenSide, number>>
-  fill?: string
-  join?: string
-  cap?: string
+  align: 'inside' | 'center' | 'outside'
 }
 
 export interface PenEffect extends Partial<Record<'blur' | 'spread', number>> {

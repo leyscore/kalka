@@ -96,12 +96,12 @@ function buildEditorStore(layers?: SceneGraph) {
   const canvasReady = createDeferred<undefined>()
   const canvasKit = createStoreCanvasKit()
   const preparationController = createEditorPreparationController(state)
-  const { disposeDocumentIO, ...documentIO } = createDocumentIOActions(
+  const { disposeDocumentIO, ...documentIO } = createDocumentIOActions({
     editor,
     state,
-    canvasSize,
+    viewportSize: canvasSize,
     preparationController
-  )
+  })
   const designCheck = createDesignCheck(editor, state)
   const stopPackingIdleNodes = startPackingIdleNodes(() => editor.graph)
 
@@ -128,18 +128,16 @@ function buildEditorStore(layers?: SceneGraph) {
       designCheck,
 
       ...documentIO,
-      ...createDocumentExportActions(editor, state, new IORegistry(BUILTIN_IO_FORMATS))
+      ...createDocumentExportActions(editor, { io: new IORegistry(BUILTIN_IO_FORMATS) })
     },
     editor
   )
   canvasKit.attach(store, editor)
 
   onScopeDispose(() => {
-    canvasKit.dispose()
-    designCheck.dispose()
     stopPackingIdleNodes()
     editor.releaseGraphResources()
-    editor.dispose()
+    for (const part of [canvasKit, designCheck, editor]) part.dispose()
     editor.clearPageViewports()
     disposeDocumentIO()
     preparationController.dispose()

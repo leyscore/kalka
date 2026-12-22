@@ -37,7 +37,7 @@ export function createDesignJSXRenderer<Artwork>(services: DesignJSXServices<Art
     options?: RenderOptions
   ): Promise<RenderResult> {
     const components = new ComponentFinder(graph)
-    const [first] = await renderRoots(services, graph, components, tree, options)
+    const [first] = await renderRoots({ graph, components, services }, tree, options)
     return first
   }
 
@@ -55,7 +55,7 @@ export function createDesignJSXRenderer<Artwork>(services: DesignJSXServices<Art
     if (!tree) throw new Error('JSX must return a Figma element (Frame, Text, etc)')
 
     const components = new ComponentFinder(graph)
-    const results = await renderRoots(services, graph, components, tree, options)
+    const results = await renderRoots({ graph, components, services }, tree, options)
     // Read once drawn, when a component the same JSX defines has its properties. A helper called
     // in a loop repeats its warnings.
     const warnings = uniq([

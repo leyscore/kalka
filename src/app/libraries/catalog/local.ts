@@ -14,7 +14,7 @@ import {
 import {
   APP_DATABASE_NAMES,
   connectAppDatabase,
-  defineAppDatabase,
+  type AppDatabaseDefinition,
   type AppDatabase
 } from '@/app/storage/idb'
 
@@ -30,20 +30,18 @@ interface LibrarySchema extends DBSchema {
   }
 }
 
-const libraries = defineAppDatabase<LibrarySchema>({
+const libraries: AppDatabaseDefinition<LibrarySchema> = {
   name: APP_DATABASE_NAMES.libraries,
   version: 1,
-  callbacks: {
-    upgrade(database) {
-      const present = database.objectStoreNames
-      if (!present.contains('latest')) database.createObjectStore('latest')
-      if (present.contains('revisions')) return
-      database
-        .createObjectStore('revisions', { keyPath: ['libraryId', 'revisionId'] })
-        .createIndex('by-library', 'libraryId')
-    }
+  upgrade(database) {
+    const present = database.objectStoreNames
+    if (!present.contains('latest')) database.createObjectStore('latest')
+    if (present.contains('revisions')) return
+    database
+      .createObjectStore('revisions', { keyPath: ['libraryId', 'revisionId'] })
+      .createIndex('by-library', 'libraryId')
   }
-})
+}
 
 /** Libraries in the browser's own database: those published here, and copies of shared ones. */
 export class LocalLibraryCatalog implements LibraryCatalog {
