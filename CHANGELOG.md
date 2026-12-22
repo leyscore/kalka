@@ -5,6 +5,7 @@
 ### Fixed
 
 - A document with a text an agent set to cut what does not fit (`TRUNCATE`) can be saved as `.fig`, instead of the whole save failing.
+- An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
 
 ## 0.2.3 — 2026-12-22
 
