@@ -69,7 +69,9 @@ export function materializeComponentClosure(
   // A property default can point back to its own definition without forming a cyclic
   // occurrence tree. Drain these edges after effective expansion, not on its call stack.
   for (const dependency of propertyDependencies) ensure(dependency)
-  const materialized = [...graph.getAllNodes()].filter((node) => !existingNodeIds.has(node.id))
+  const materialized = Array.from(graph.nodeIds()).flatMap((id) =>
+    existingNodeIds.has(id) ? [] : (graph.getNode(id) ?? [])
+  )
   linkComponentPropertyValues(graph, ids, materialized)
   return Object.assign(components, { externalPreferredKeys })
 }

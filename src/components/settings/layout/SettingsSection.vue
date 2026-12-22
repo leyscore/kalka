@@ -3,7 +3,10 @@ import { useId } from 'vue'
 
 import { settingsSection } from '@/theme/settings/layout'
 
-/** A titled part of a Settings page, announced under that title. */
+/**
+ * A titled part of a Settings page, announced under that title. On a wide page the words stand on
+ * the left and the choices on the right; a narrow one stacks them.
+ */
 const titleId = useId()
 const ui = settingsSection()
 </script>
@@ -17,6 +20,6 @@ const ui = settingsSection()
       </div>
       <div v-if="$slots.actions" :class="ui.actions()"><slot name="actions" /></div>
     </div>
-    <slot />
+    <div :class="ui.body()"><slot /></div>
   </section>
 </template>

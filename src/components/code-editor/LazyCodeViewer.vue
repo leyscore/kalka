@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
 
-import type { CodeViewerLanguage } from '@/components/code-editor/CodeViewer.vue'
-import { codeViewerHeight, loadCodeViewer } from '@/components/code-editor/lazy'
+import type { CodeViewerLanguage } from './CodeViewer.vue'
+import { codeViewerHeight, loadCodeViewer } from './lazy'
 
-// CodeMirror loads with the first viewer shown, not with the screen that may show one.
-const CodeViewer = defineAsyncComponent(loadCodeViewer)
-
+/** A `CodeViewer` that brings CodeMirror with the first one shown, holding its place until then. */
 const { code, language, label, original } = defineProps<{
   code: string
   language: CodeViewerLanguage
@@ -14,14 +12,16 @@ const { code, language, label, original } = defineProps<{
   original?: string
 }>()
 
-// A diff collapses unchanged lines, so only plain code has a height known in advance.
-const minHeight = computed(() =>
-  original === undefined ? `${codeViewerHeight(code)}px` : undefined
+const CodeViewer = defineAsyncComponent(loadCodeViewer)
+
+/** A diff folds unchanged lines away, so only plain code has a height known in advance. */
+const place = computed(() =>
+  original === undefined ? { minHeight: `${codeViewerHeight(code)}px` } : undefined
 )
 </script>
 
 <template>
-  <div :style="{ minHeight }">
-    <CodeViewer :code="code" :language="language" :label="label" :original="original" />
+  <div :style="place">
+    <CodeViewer v-bind="{ code, language, label, original }" />
   </div>
 </template>

@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
-
 import type { Fill } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
 import {
-  GradientEditorRoot,
   GradientEditorBar,
+  GradientEditorRoot,
   GradientEditorStop,
   inputValue,
   useI18n
@@ -15,135 +13,127 @@ import ColorPickerPanel from '@/components/color-picker-panel/ColorPickerPanel.v
 import NumberField from '@/components/inputs/NumberField.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
-import fillPickerTheme from '@/theme/fill-picker'
+import { gradientEditor } from '@/theme/fill-picker'
 
+/** Edits a gradient: its shape, its stops on a bar and in a list, and the selected stop's color. */
 const { fill } = defineProps<{ fill: Fill }>()
 const emit = defineEmits<{ update: [fill: Fill] }>()
 /** The selected stop, shared with the gradient's handles on the canvas. */
 const activeStop = defineModel<number>('activeStop', { default: 0 })
+
 const { panels, editor } = useI18n()
-const fillPicker = tv(fillPickerTheme)
+const ui = gradientEditor()
 
-function barStopClass(active: boolean, dragging: boolean) {
-  return fillPicker({ active, dragging }).barStop()
-}
-
-function listStopClass(active: boolean) {
-  return fillPicker({ active }).listStop()
-}
+/** A gradient keeps at least two stops. */
+const MIN_STOPS = 2
 </script>
 
 <template>
   <GradientEditorRoot
+    v-slot="{ stops, subtype, subtypes, activeStopIndex, activeColor, barBackground, actions }"
     v-model:active-stop-index="activeStop"
-    :fill="fill"
+    :fill
     @update="emit('update', $event)"
-    v-slot="root"
   >
     <div>
-      <div class="mb-2 w-28">
+      <div :class="ui.shape()">
         <AppSelect
-          :model-value="root.subtype"
-          :options="root.subtypes"
-          @update:model-value="root.actions.setSubtype($event)"
+          :model-value="subtype"
+          :options="subtypes"
+          @update:model-value="actions.setSubtype"
         />
       </div>
 
       <GradientEditorBar
-        :stops="root.stops"
-        :active-stop-index="root.activeStopIndex"
-        :bar-background="root.barBackground"
-        :ui="{ bar: 'relative mb-2 h-6 rounded' }"
+        v-slot="{ draggingIndex, actions: bar }"
         data-test-id="fill-picker-gradient-bar"
-        @select-stop="root.actions.selectStop"
-        @drag-stop="root.actions.dragStop"
-        v-slot="bar"
+        :stops
+        :active-stop-index="activeStopIndex"
+        :bar-background="barBackground"
+        :ui="{ bar: ui.bar() }"
+        @select-stop="actions.selectStop"
+        @drag-stop="actions.dragStop"
       >
         <GradientEditorStop
-          v-for="(stop, idx) in bar.stops"
-          :key="idx"
-          :stop="stop"
-          :index="idx"
-          :active="idx === bar.activeStopIndex"
-          :dragging="idx === bar.draggingIndex"
-          :removable="bar.stops.length > 2"
-          :class="barStopClass(idx === bar.activeStopIndex, idx === bar.draggingIndex)"
+          v-for="(stop, at) in stops"
+          :key="at"
+          :stop
+          :index="at"
+          :active="at === activeStopIndex"
+          :dragging="at === draggingIndex"
+          :removable="stops.length > MIN_STOPS"
+          :class="ui.barStop()"
           :style="{ left: `${stop.position * 100}%`, background: colorToCSS(stop.color) }"
-          @select="root.actions.selectStop"
-          @update-position="root.actions.updateStopPosition"
-          @remove="root.actions.removeStop"
-          @pointerdown.stop="bar.actions.stopPointerDown(idx, $event)"
+          @pointerdown.stop="bar.stopPointerDown(at, $event)"
+          @select="actions.selectStop"
+          @update-position="actions.updateStopPosition"
+          @remove="actions.removeStop"
         />
       </GradientEditorBar>
 
-      <div class="mb-2">
-        <div class="mb-1 flex items-center justify-between">
-          <span class="text-[11px] text-muted">{{ panels.stops }}</span>
+      <div :class="ui.stops()">
+        <div :class="ui.stopsHeader()">
+          <span :class="ui.stopsLabel()">{{ panels.stops }}</span>
           <IconButton
-            :label="panels.addStop"
             data-test-id="fill-picker-add-stop"
-            @click="root.actions.addStop"
+            :label="panels.addStop"
+            @click="actions.addStop"
           >
             <icon-hugeicons-plus class="size-3" />
           </IconButton>
         </div>
         <GradientEditorStop
-          v-for="(stop, idx) in root.stops"
-          :key="idx"
-          :stop="stop"
-          :index="idx"
-          :active="idx === root.activeStopIndex"
-          :removable="root.stops.length > 2"
+          v-for="(stop, at) in stops"
+          :key="at"
+          v-slot="{ positionPercent, opacityPercent, hex, css, actions: edit }"
+          :stop
+          :index="at"
+          :active="at === activeStopIndex"
           :interactive="false"
-          :class="listStopClass(idx === root.activeStopIndex)"
-          @select="root.actions.selectStop"
-          @update-position="root.actions.updateStopPosition"
-          @update-color="root.actions.updateStopColor"
-          @update-opacity="root.actions.updateStopOpacity"
-          @remove="root.actions.removeStop"
-          v-slot="s"
+          :class="ui.stop()"
+          @select="actions.selectStop"
+          @update-position="actions.updateStopPosition"
+          @update-color="actions.updateStopColor"
+          @update-opacity="actions.updateStopOpacity"
+          @remove="actions.removeStop"
         >
           <NumberField
-            class="w-11"
-            suffix="%"
-            :model-value="s.positionPercent"
+            :class="ui.position()"
+            :model-value="positionPercent"
             :min="0"
             :max="100"
-            @update:model-value="s.actions.updatePosition(Number($event))"
+            suffix="%"
             @click.stop
+            @update:model-value="edit.updatePosition"
           />
-          <button
-            class="size-4 shrink-0 cursor-pointer rounded border border-border p-0"
-            :style="{ background: s.css }"
-            @click.stop="s.actions.select"
-          />
+          <button :class="ui.swatch()" :style="{ background: css }" @click.stop="edit.select" />
           <input
-            class="min-w-0 flex-1 rounded border border-border bg-input px-1 py-0.5 font-mono text-[11px] text-surface"
-            :value="s.hex"
+            :class="ui.hex()"
+            :value="hex"
             maxlength="6"
-            @change="s.actions.updateColor(inputValue($event))"
             @click.stop
+            @change="edit.updateColor(inputValue($event))"
           />
           <NumberField
-            class="w-9"
-            suffix="%"
-            :model-value="s.opacityPercent"
+            :class="ui.opacity()"
+            :model-value="opacityPercent"
             :min="0"
             :max="100"
-            @update:model-value="s.actions.updateOpacity(Number($event))"
+            suffix="%"
             @click.stop
+            @update:model-value="edit.updateOpacity"
           />
           <IconButton
-            v-if="root.stops.length > 2"
+            v-if="stops.length > MIN_STOPS"
             :label="editor.removeGradientStop"
-            @click.stop="s.actions.remove"
+            @click.stop="edit.remove"
           >
             <icon-hugeicons-minus class="size-3" />
           </IconButton>
         </GradientEditorStop>
       </div>
 
-      <ColorPickerPanel :color="root.activeColor" @update="root.actions.updateActiveColor" />
+      <ColorPickerPanel :color="activeColor" @update="actions.updateActiveColor" />
     </div>
   </GradientEditorRoot>
 </template>

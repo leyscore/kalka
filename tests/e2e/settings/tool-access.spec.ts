@@ -12,12 +12,12 @@ for (const width of [1280, 390]) {
     await canvas.waitForInit()
     async function open() {
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
-      // Tool access is a page inside Agents and MCP.
+      // The agent's tools are a page inside Agent.
       if (width < 640) {
         await page.getByTestId('app-settings').getByTestId('shell-menu').click()
-        await page.getByRole('tab', { name: 'Agents and MCP', exact: true }).click()
-      } else await page.getByTestId('settings-section-mcp').click()
-      await page.getByTestId('settings-choose-tools').click()
+        await page.getByRole('tab', { name: 'Agent', exact: true }).click()
+      } else await page.getByTestId('settings-section-agent').click()
+      await page.getByTestId('settings-agent-tools').click()
     }
     await open()
     const search = page.getByRole('searchbox', { name: 'Search tools' })
