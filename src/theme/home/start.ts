@@ -61,6 +61,29 @@ export const homeAction =
 export const filesHeading =
   'm-0 truncate font-display text-2xl font-semibold tracking-[-0.03em] text-surface'
 
+/** The files under the title: cards in columns, or rows on one quiet panel. */
+export const filesLayout = tv({
+  variants: {
+    view: {
+      grid: 'grid grid-cols-1 gap-x-5 gap-y-[30px] sm:grid-cols-2 lg:grid-cols-4',
+      list: 'overflow-hidden rounded-xl bg-card'
+    }
+  }
+})
+
+/** What a list says in place of files: a search that found none, or a place still empty. */
+export const filesNote = tv({
+  base: 'rounded-xl bg-card px-4 text-muted',
+  variants: {
+    kind: {
+      nothing: 'py-8 text-center text-xs',
+      place: 'py-3 text-[13px]',
+      /** A place to set up first, with the button that does it at the end of the line. */
+      setup: 'flex flex-wrap items-center justify-between gap-3 py-3 text-[13px]'
+    }
+  }
+})
+
 /** The storage provider and bucket next to the tabs, with a dot for a configured workspace. */
 export const storageChip =
   'inline-flex h-[26px] min-w-0 items-center gap-1.5 self-center rounded-full bg-card px-2.5 text-xs text-muted'

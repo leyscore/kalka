@@ -1,24 +1,18 @@
 import * as v from 'valibot'
 
-import { CALC_FUNCTIONS, evaluateExpression } from './calc/expression'
-import { defineTool } from './schema'
+import { text } from '#core/tools/input'
+import { reporting } from '#core/tools/layers'
+import { RUN, defineTool } from '#core/tools/schema'
 
-function evalExpr(
-  expr: string
-): { expr: string; result: number } | { expr: string; error: string } {
-  try {
-    const result = evaluateExpression(expr)
-    if (!Number.isFinite(result)) {
-      return { expr, error: `Produced ${String(result)}` }
-    }
-    return { expr, result }
-  } catch (e) {
-    return { expr, error: e instanceof Error ? e.message : String(e) }
-  }
+import { CALC_FUNCTIONS, evaluateExpression } from './calc/expression'
+
+function solve(expr: string) {
+  const result = reporting(() => evaluateExpression(expr))
+  if (typeof result !== 'number') return { expr, ...result }
+  return Number.isFinite(result) ? { expr, result } : { expr, error: `Produced ${result}` }
 }
 
-/** A JSON array of expressions; anything that is not a JSON array is one expression. */
-const ExpressionListJSON = v.pipe(v.string(), v.parseJson(), v.array(v.string()))
+const ExpressionList = v.pipe(v.string(), v.parseJson(), v.array(v.string()))
 
 export const calc = defineTool({
   name: 'calc',
@@ -27,22 +21,16 @@ export const calc = defineTool({
     'Pass one expression or a JSON array of expressions — all evaluated in one call. ' +
     `Supports: + - * / % ** ( ) ${CALC_FUNCTIONS.join(' ')}. ` +
     'Examples: "844 - 56 - 96 - 82", \'["1440 * 8 / 12", "(952 - 16) / 2", "floor(390 * 0.6)"]\'',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   exposure: { webmcp: false },
-  input: v.strictObject({
-    expr: v.pipe(v.string(), v.description('Single expression or JSON array of expressions'))
-  }),
-  execute: (_figma, { expr }) => {
-    const parsed = v.safeParse(ExpressionListJSON, expr)
-    // An issue with a path is a non-string array element; the rest mean "not a JSON array".
-    if (!parsed.success && parsed.issues.some((issue) => issue.path !== undefined))
+  input: v.strictObject({ expr: text('Single expression or JSON array of expressions') }),
+  execute(_figma, { expr }) {
+    const list = v.safeParse(ExpressionList, expr)
+    // Only an item of an array has a path; any other issue means the text is itself an expression.
+    if (list.issues?.some(({ path }) => path)) {
       return { expr, error: 'A JSON array of expressions must contain only strings' }
-    const exprs = parsed.success ? parsed.output : [expr]
-
-    if (exprs.length === 1) {
-      return evalExpr(exprs[0])
     }
-
-    return { results: exprs.map(evalExpr) }
+    const results = (list.success ? list.output : [expr]).map(solve)
+    return results.length === 1 ? results[0] : { results }
   }
 })

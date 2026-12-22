@@ -63,6 +63,8 @@
   "missingFontTitle": "1 шрифт не сохранён с этим документом",
   "missingFontsTitle": "Шрифтов не сохранено с документом: {count}",
   "missingFontsDescription": "Добавьте их, чтобы дизайн выглядел точно как задумано, без сети и у вашей команды.",
+  "showMissingFonts": "Показать шрифты",
+  "hideMissingFonts": "Скрыть шрифты",
   "addMissingFont": "Добавить шрифт",
   "addMissingFonts": "Добавить шрифты",
   "addingFonts": "Добавление шрифтов…",

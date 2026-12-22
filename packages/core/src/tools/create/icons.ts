@@ -1,143 +1,106 @@
+import { partition } from 'es-toolkit/array'
 import * as v from 'valibot'
 
 import { parseColor } from '@kalka/scene-graph/color'
 
 import { placeIcon } from '#core/icons'
-import { toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { number, text, textList } from '#core/tools/input'
+import { reportingAsync } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
+
+const ICON_SIZE = 24
+const ICON_COLOR = '#000000'
+const RESULTS_PER_QUERY = 5
+
+const sizeInput = v.optional(number(`Icon size in pixels (default: ${ICON_SIZE})`))
+
+/** Names no icon set had, left out of a result when every name was found. */
+const missing = (names: string[]) => (names.length > 0 ? { not_found: names } : {})
+
+export const searchIconsTool = defineTool({
+  name: 'search_icons',
+  description:
+    'Search Iconify for icons by keyword. Accepts multiple queries — all searched in parallel. ' +
+    'Returns results keyed by query.',
+  exposure: { webmcp: false },
+  execution: RUN.readAsync,
+  capabilities: ['network:access'],
+  input: v.strictObject({
+    queries: textList('Search keywords (e.g. ["heart", "arrow", "settings"])'),
+    limit: v.optional(number(`Max results per query (default: ${RESULTS_PER_QUERY})`)),
+    prefix: v.optional(text('Filter by icon set prefix (e.g. "lucide", "mdi")'))
+  }),
+  execute: (figma, { queries, limit = RESULTS_PER_QUERY, prefix }) =>
+    reportingAsync(async () => {
+      const found = await Promise.all(
+        queries.map((query) => figma.icons.search(query, { limit, prefix }))
+      )
+      return Object.fromEntries(
+        found.map(({ icons, total }, index) => [queries[index], { icons, total }])
+      )
+    })
+})
 
 export const fetchIconsTool = defineTool({
   name: 'fetch_icons',
-  exposure: { webmcp: false },
   description:
-    'Pre-fetch icons from Iconify into cache. Batches by prefix (one HTTP request per set). Call this once with all needed icons, then use insert_icon to place them instantly. Popular sets: lucide (outline), mdi (filled), heroicons, tabler, solar, mingcute, ri (remix).',
-  execution: { kind: 'async', mutation: 'none' },
+    'Pre-fetch icons from Iconify into cache. Batches by prefix (one HTTP request per set). ' +
+    'Call this once with all needed icons, then use insert_icon to place them instantly. Popular ' +
+    'sets: lucide (outline), mdi (filled), heroicons, tabler, solar, mingcute, ri (remix).',
+  exposure: { webmcp: false },
+  execution: RUN.readAsync,
   capabilities: ['network:access'],
   input: v.strictObject({
-    names: v.pipe(
-      v.array(v.string()),
-      v.minLength(1),
-      v.description('Icon names as prefix:name (e.g. ["lucide:heart", "lucide:home", "mdi:star"])')
-    ),
-    size: v.optional(
-      toolNumber(v.pipe(v.number(), v.description('Icon size in pixels (default: 24)')))
-    )
+    names: textList('Icon names as prefix:name (e.g. ["lucide:heart", "lucide:home", "mdi:star"])'),
+    size: sizeInput
   }),
-  execute: async (figma, args) => {
-    const size = args.size ?? 24
-    try {
-      const icons = await figma.icons.icons(args.names, size)
-      const fetched = [...icons.keys()]
-      const notFound = args.names.filter((name) => !icons.has(name))
-      const result: Record<string, unknown> = { fetched, count: fetched.length }
-      if (notFound.length > 0) result.not_found = notFound
-      return result
-    } catch (e) {
-      return { error: (e as Error).message }
-    }
-  }
+  execute: (figma, { names, size = ICON_SIZE }) =>
+    reportingAsync(async () => {
+      const icons = await figma.icons.icons(names, size)
+      const absent = names.filter((name) => !icons.has(name))
+      return { fetched: [...icons.keys()], count: icons.size, ...missing(absent) }
+    })
 })
 
 export const insertIcon = defineTool({
   name: 'insert_icon',
-
   description:
-    'Insert one or more vector icons onto the canvas. Pass a single name or multiple names to batch-insert into the same parent. If already cached by fetch_icons — instant, no network request.',
-  execution: { kind: 'async', mutation: 'document' },
+    'Insert one or more vector icons onto the canvas. Pass a single name or multiple names to ' +
+    'batch-insert into the same parent. If already cached by fetch_icons — instant, no network ' +
+    'request.',
+  execution: RUN.editAsync,
   capabilities: ['document:write', 'network:access'],
   input: v.strictObject({
     names: v.optional(
-      v.pipe(
-        v.array(v.string()),
-        v.minLength(1),
-        v.description(
-          'Icon names as prefix:name (e.g. ["lucide:heart"] or ["lucide:heart","lucide:home","lucide:star"])'
-        )
+      textList(
+        'Icon names as prefix:name (e.g. ["lucide:heart"] or ["lucide:heart","lucide:home","lucide:star"])'
       )
     ),
-    name: v.optional(
-      v.pipe(v.string(), v.description('Single icon name (shorthand for names with one icon)'))
-    ),
-    size: v.optional(
-      toolNumber(v.pipe(v.number(), v.description('Icon size in pixels (default: 24)')))
-    ),
-    color: v.optional(
-      v.pipe(v.string(), v.description('Icon color hex (replaces currentColor). Default: #000000'))
-    ),
-    parent_id: v.optional(v.pipe(v.string(), v.description('Parent node ID for all icons')))
+    name: v.optional(text('Single icon name (shorthand for names with one icon)')),
+    size: sizeInput,
+    color: v.optional(text(`Icon color hex (replaces currentColor). Default: ${ICON_COLOR}`)),
+    parent_id: v.optional(text('Parent node ID for all icons'))
   }),
-  execute: async (figma, args) => {
-    const names = args.names ?? (args.name ? [args.name] : [])
+  async execute(
+    figma,
+    { name: single, names = single ? [single] : [], size = ICON_SIZE, ...args }
+  ) {
     if (names.length === 0) return { error: 'Provide "names" (array) or "name" (string)' }
+    const color = parseColor(args.color ?? ICON_COLOR)
+    const icons = await reportingAsync(() => figma.icons.icons(names, size))
+    if ('error' in icons) return icons
 
-    const size = args.size ?? 24
-    const color = args.color ?? '#000000'
-    const parsedColor = parseColor(color)
-
-    let icons
-    try {
-      icons = await figma.icons.icons(names, size)
-    } catch (e) {
-      return { error: (e as Error).message }
-    }
-
-    const inserted: { id: string; name: string; icon: string }[] = []
-    const notFound: string[] = []
-
-    for (const name of names) {
+    const [drawable, absent] = partition(names, (name) => !!icons.get(name)?.paths.length)
+    const inserted = drawable.flatMap((name) => {
       const icon = icons.get(name)
-      if (!icon || icon.paths.length === 0) {
-        notFound.push(name)
-        continue
-      }
-      const parentId = args.parent_id ?? figma.currentPage.id
-      const frame = placeIcon(figma.graph, parentId, icon, { size, color: parsedColor })
-      inserted.push({ id: frame.id, name: frame.name, icon: name })
-    }
-
-    if (args.name && inserted.length === 1) {
-      return { id: inserted[0].id, name: inserted[0].name, type: 'FRAME' as const }
-    }
-
-    const result: Record<string, unknown> = { inserted }
-    if (notFound.length > 0) result.not_found = notFound
-    return result
-  }
-})
-
-export const searchIconsTool = defineTool({
-  name: 'search_icons',
-  exposure: { webmcp: false },
-  description:
-    'Search Iconify for icons by keyword. Accepts multiple queries — all searched in parallel. Returns results keyed by query.',
-  execution: { kind: 'async', mutation: 'none' },
-  capabilities: ['network:access'],
-  input: v.strictObject({
-    queries: v.pipe(
-      v.array(v.string()),
-      v.minLength(1),
-      v.description('Search keywords (e.g. ["heart", "arrow", "settings"])')
-    ),
-    limit: v.optional(
-      toolNumber(v.pipe(v.number(), v.description('Max results per query (default: 5)')))
-    ),
-    prefix: v.optional(
-      v.pipe(v.string(), v.description('Filter by icon set prefix (e.g. "lucide", "mdi")'))
-    )
-  }),
-  execute: async (figma, args) => {
-    try {
-      const options = { limit: args.limit ?? 5, prefix: args.prefix }
-      const results = await Promise.all(
-        args.queries.map(
-          async (query) => [query, await figma.icons.search(query, options)] as const
-        )
-      )
-      return Object.fromEntries(
-        results.map(([query, result]) => [query, { icons: result.icons, total: result.total }])
-      )
-    } catch (e) {
-      return { error: (e as Error).message }
-    }
+      if (!icon) return []
+      const parent = args.parent_id ?? figma.currentPage.id
+      const frame = placeIcon(figma.graph, parent, icon, { size, color })
+      return [{ id: frame.id, name: frame.name, icon: name }]
+    })
+    // One icon asked for by itself is answered as any other single layer is.
+    if (single && inserted.length === 1)
+      return { id: inserted[0].id, name: inserted[0].name, type: 'FRAME' }
+    return { inserted, ...missing(absent) }
   }
 })

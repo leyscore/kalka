@@ -1,11 +1,10 @@
 import type { InputRequiredResult, McpServer, ServerContext } from '@modelcontextprotocol/server'
 import * as v from 'valibot'
 
+import type { RPCSender } from '#mcp/json'
 import { ok, type MCPResult } from '#mcp/result'
 import { askChoice, choiceAnswer, type Choice } from '#mcp/tool/interaction/choice'
 import { clientCan, negotiatedRevision } from '#mcp/tool/interaction/client'
-
-type RPCSender = (body: Record<string, unknown>) => Promise<unknown>
 
 /** The document and page a call names, as the client passed them. */
 export interface CallTarget {

@@ -1,92 +1,53 @@
 import { orderBy, sortBy } from 'es-toolkit/array'
 import * as v from 'valibot'
 
-import { defineTool } from '#core/tools/schema'
+import type { SceneNode } from '@kalka/scene-graph'
+
+import type { TypographyStyle } from '#core/rpc'
+import { oneOf } from '#core/tools/input'
+import { pageLayers } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
 
 import { analysisLimitInput } from './input'
+
+/** The styles in use, the most frequent first. */
+function usedStyles(texts: readonly SceneNode[]): TypographyStyle[] {
+  const styles = new Map<string, TypographyStyle>()
+  for (const text of texts) {
+    const { fontFamily: family, fontSize: size, fontWeight: weight } = text
+    const lineHeight = String(text.lineHeight ?? 'auto')
+    const key = JSON.stringify([family, size, weight, lineHeight])
+    const count = (styles.get(key)?.count ?? 0) + 1
+    styles.set(key, { family, size, weight, lineHeight, count })
+  }
+  return orderBy([...styles.values()], ['count'], ['desc'])
+}
+
+/** How many layers share each value of one property: sizes in order, the rest by frequency. */
+function groupStyles(styles: readonly TypographyStyle[], property: 'family' | 'size' | 'weight') {
+  const counts = new Map<string | number, number>()
+  for (const style of styles) {
+    counts.set(style[property], (counts.get(style[property]) ?? 0) + style.count)
+  }
+  const groups = [...counts].map(([value, count]) => ({ [property]: value, count }))
+  return property === 'size' ? sortBy(groups, ['size']) : orderBy(groups, ['count'], ['desc'])
+}
 
 export const analyzeTypography = defineTool({
   name: 'analyze_typography',
   description:
     'Analyze typography usage across the current page. Shows font families, sizes, weights, and their frequencies.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   input: v.strictObject({
     limit: analysisLimitInput,
-    group_by: v.optional(
-      v.pipe(v.picklist(['family', 'size', 'weight']), v.description('Group results by a property'))
-    )
+    group_by: v.optional(oneOf(['family', 'size', 'weight'], 'Group results by a property'))
   }),
-  execute: (figma, args) => {
-    const limit = args.limit
-    const page = figma.currentPage
-    const styleMap = new Map<
-      string,
-      { family: string; size: number; weight: number; lineHeight: string; count: number }
-    >()
-    let totalTextNodes = 0
-
-    page.findAll((node) => {
-      if (node.type !== 'TEXT') return false
-      totalTextNodes++
-      const raw = figma.graph.getNode(node.id)
-      if (!raw) return false
-      const lh = raw.lineHeight === null ? 'auto' : `${raw.lineHeight}`
-      const key = `${raw.fontFamily}|${raw.fontSize}|${raw.fontWeight}|${lh}`
-      const entry = styleMap.get(key)
-      if (entry) {
-        entry.count++
-      } else {
-        styleMap.set(key, {
-          family: raw.fontFamily,
-          size: raw.fontSize,
-          weight: raw.fontWeight,
-          lineHeight: lh,
-          count: 1
-        })
-      }
-      return false
-    })
-
-    const styles = orderBy([...styleMap.values()], ['count'], ['desc'])
-
-    if (args.group_by === 'family') {
-      const byFamily = new Map<string, number>()
-      for (const s of styles) byFamily.set(s.family, (byFamily.get(s.family) ?? 0) + s.count)
-      return {
-        totalTextNodes,
-        groups: orderBy([...byFamily.entries()], [(entry) => entry[1]], ['desc']).map(
-          ([family, count]) => ({ family, count })
-        )
-      }
-    }
-
-    if (args.group_by === 'size') {
-      const bySize = new Map<number, number>()
-      for (const s of styles) bySize.set(s.size, (bySize.get(s.size) ?? 0) + s.count)
-      return {
-        totalTextNodes,
-        groups: sortBy([...bySize.entries()], [(entry) => entry[0]]).map(([size, count]) => ({
-          size,
-          count
-        }))
-      }
-    }
-
-    if (args.group_by === 'weight') {
-      const byWeight = new Map<number, number>()
-      for (const s of styles) byWeight.set(s.weight, (byWeight.get(s.weight) ?? 0) + s.count)
-      return {
-        totalTextNodes,
-        groups: orderBy([...byWeight.entries()], [(entry) => entry[1]], ['desc']).map(
-          ([weight, count]) => ({ weight, count })
-        )
-      }
-    }
-
-    return {
-      totalTextNodes,
-      uniqueStyles: styleMap.size,
-      styles: styles.slice(0, limit)
-    }
+  execute(figma, { limit, group_by: property }) {
+    const texts = pageLayers(figma).filter((layer) => layer.type === 'TEXT')
+    const styles = usedStyles(texts)
+    const totalTextNodes = texts.length
+    return property
+      ? { totalTextNodes, groups: groupStyles(styles, property) }
+      : { totalTextNodes, uniqueStyles: styles.length, styles: styles.slice(0, limit) }
   }
 })

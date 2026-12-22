@@ -3,14 +3,14 @@ import * as v from 'valibot'
 
 import { isLibraryCollection, type SceneGraph, type Variable } from '@kalka/scene-graph'
 
-import { figmaClientInputs, toolNumber } from '#core/tools/input'
+import { figmaClientInputs, flag, number } from '#core/tools/input'
 import {
   findDocumentComponents,
   findLibraryComponents,
   type DocumentComponentResult,
   type LibraryComponentResult
 } from '#core/tools/read/components'
-import { defineTool } from '#core/tools/schema'
+import { RUN, defineTool } from '#core/tools/schema'
 import {
   documentStyles,
   variableValuesByMode,
@@ -88,28 +88,20 @@ export const searchDesignSystem = defineTool({
   name: 'search_design_system',
   description:
     'Search the design system for components, component sets, variables, and styles whose names match a query: the document\'s own and those of its enabled libraries. Pass several queries at once as a list. Every word of a query must appear in the name (Button/Primary matches "button primary"). Insert a library component with insert_library_component and bind a variable with bind_variable.',
-  execution: { kind: 'async', mutation: 'none' },
+  execution: RUN.readAsync,
   input: v.strictObject({
     query: v.pipe(
       v.union([queryText, v.pipe(v.array(queryText), v.minLength(1), v.maxLength(MAX_QUERIES))]),
       v.description(`Text to search for, or a list of up to ${MAX_QUERIES} searches`)
     ),
-    includeComponents: v.optional(
-      v.pipe(v.boolean(), v.description('Search components and component sets. Default: true'))
-    ),
-    includeVariables: v.optional(
-      v.pipe(v.boolean(), v.description('Search variables. Default: true'))
-    ),
-    includeStyles: v.optional(v.pipe(v.boolean(), v.description('Search styles. Default: true'))),
+    includeComponents: v.optional(flag('Search components and component sets. Default: true')),
+    includeVariables: v.optional(flag('Search variables. Default: true')),
+    includeStyles: v.optional(flag('Search styles. Default: true')),
     limit: v.optional(
-      toolNumber(
-        v.pipe(
-          v.number(),
-          v.integer(),
-          v.minValue(1),
-          v.description(`Max results of each kind per query. Default: ${DEFAULT_LIMIT}`)
-        )
-      )
+      number(`Max results of each kind per query. Default: ${DEFAULT_LIMIT}`, {
+        integer: true,
+        min: 1
+      })
     ),
     fileKey: figmaClientInputs.fileKey
   }),
