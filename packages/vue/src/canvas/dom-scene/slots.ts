@@ -637,7 +637,8 @@ export class ArtboardSlots {
 
   /**
    * A picture of an artboard from its display list; null without one, or when the list cannot be
-   * drawn as the browser drew it, which lets the list go.
+   * drawn as the browser drew it, which lets the list go. The view then asks for its tier again,
+   * since a snapshot taken in the page stands in for less than a list does.
    */
   private async drawList(slot: ArtboardSlot, scale: number): Promise<ImageBitmap | null> {
     const lists = this.host.thumbnails?.lists
@@ -645,7 +646,10 @@ export class ArtboardSlots {
     const key = slot.key
     if (!lists || !list || !key) return null
     const bitmap = await lists.draw(key, list, scale, this.host.graph()).catch(() => null)
-    if (!bitmap && slot.list?.list === list) slot.list = null
+    if (!bitmap && slot.list?.list === list) {
+      slot.list = null
+      this.host.changed()
+    }
     return bitmap
   }
 
@@ -684,8 +688,11 @@ export class ArtboardSlots {
 
   /** A picture of an artboard: from its display list, else a snapshot taken in the page. */
   private async picture(slot: ArtboardSlot, scale: number): Promise<ImageBitmap | null> {
-    const drawn = await this.drawList(slot, scale)
-    if (drawn) return drawn
+    return (await this.drawList(slot, scale)) ?? this.pagePicture(slot, scale)
+  }
+
+  /** A snapshot of an artboard taken in the page. */
+  private async pagePicture(slot: ArtboardSlot, scale: number): Promise<ImageBitmap | null> {
     const image = snapshotImage(
       this.host.snapshotSource(slot.id),
       scale,
@@ -697,7 +704,11 @@ export class ArtboardSlots {
 
   private async takeSnapshot(slot: ArtboardSlot, scale: number): Promise<boolean> {
     const version = slot.version
-    const bitmap = await this.picture(slot, scale)
+    const list = slot.list
+    const drawn = await this.drawList(slot, scale)
+    // Its list went, and with it the reason to picture it at this scale: the view decides again.
+    if (!drawn && list && !slot.list) return false
+    const bitmap = drawn ?? (await this.pagePicture(slot, scale))
     if (!bitmap) {
       // Not taken again until it changes.
       slot.failedCapture = version
