@@ -24,7 +24,7 @@ export const welcomeScreen = tv({
     intro: 'max-w-[460px] text-base leading-normal text-pretty text-muted',
     /** Answers line up with Pebble's words. */
     answer: 'flex min-w-0 flex-col gap-4 pl-16 max-sm:pl-0',
-    name: 'flex h-[60px] items-center gap-2 rounded-[14px] border-2 border-separator bg-group pr-2 pl-5 transition-colors focus-within:border-accent',
+    name: 'flex h-[60px] items-center gap-2 rounded-[14px] border-2 border-separator bg-group pr-2 pl-5 transition-colors focus-within:bg-surface/[0.05] tab-within:border-accent',
     input:
       'h-full min-w-0 flex-1 bg-transparent text-[19px] text-surface outline-none placeholder:text-muted',
     send: 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-[10px] bg-accent text-white transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-group',
