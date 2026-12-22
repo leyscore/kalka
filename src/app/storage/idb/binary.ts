@@ -1,73 +1,56 @@
-import { deleteDB, openDB, type IDBPDatabase } from 'idb'
+import { once } from 'es-toolkit'
+import { deleteDB, openDB } from 'idb'
 
 import { APP_DATABASE_NAMES } from './database-names'
 
 /**
- * Binary values as IndexedDB stores them. Neither form fits every engine: Chromium refuses a
- * single value over 127 MiB but keeps a Blob as a file at any size, and WebKit cannot store a
- * Blob in a private context such as Safari Private Browsing. Writes store Blobs where the engine
- * takes them and byte arrays elsewhere. Rows from earlier versions may be either, or an
- * ArrayBuffer.
+ * Bytes in a row. No one form does for every browser: Chromium refuses more than 127 MiB unless
+ * it is a Blob, which it keeps as a file, and WebKit refuses any Blob in private browsing. Rows
+ * may hold any of the three, the last one written only by early versions.
  */
 export type StoredBinary = Blob | Uint8Array | ArrayBuffer
 
-/** Turns bytes into the value a write stores. */
 export type StoreBinary = (bytes: Uint8Array) => StoredBinary
 
-/** The bytes as a view IndexedDB can store; bytes over a shared buffer are copied first. */
-function plainBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-  return bytes.buffer instanceof ArrayBuffer
-    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-    : bytes.slice()
+/** The same bytes, copied only when their memory is shared with a worker, which no row can hold. */
+function unshared(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const { buffer, byteOffset, byteLength } = bytes
+  return buffer instanceof ArrayBuffer
+    ? new Uint8Array(buffer, byteOffset, byteLength)
+    : new Uint8Array(bytes)
 }
 
-const asBlob: StoreBinary = (bytes) => new Blob([plainBytes(bytes)])
-
 /**
- * Whether the engine stores Blobs, found by storing one in a database of its own. WebKit fails a
- * Blob write in a private context with "Error preparing Blob/File data to be stored in object
- * store", and when the transaction holds another pending request it never aborts, blocking
- * every later write to those stores, so an app write cannot try a Blob and fall back. Any failed
- * Blob write means byte arrays; a probe database that cannot open or be removed says nothing
- * about Blobs.
+ * Whether this browser keeps Blobs, learned by keeping one in a database made for it. Trying it on
+ * the app's own rows is no option: in WebKit a transaction refused a Blob can stay open for good,
+ * and every later write waits behind it.
  */
-async function probeBlobs(): Promise<boolean> {
+const keepsBlobs = once(async (): Promise<boolean> => {
   const name = APP_DATABASE_NAMES.blobProbe
-  let database: IDBPDatabase
-  try {
-    database = await openDB(name, 1, {
-      upgrade: (upgrading) => upgrading.createObjectStore('probe')
-    })
-  } catch {
-    return true
-  }
-  try {
-    await database.put('probe', new Blob([new Uint8Array(1)]), 'probe')
-    return true
-  } catch {
-    return false
-  } finally {
-    database.close()
-    await deleteDB(name).catch(() => undefined)
-  }
-}
-
-let blobsStored: Promise<boolean> | undefined
+  const probe = await openDB(name, 1, {
+    upgrade: (made) => void made.createObjectStore('probe')
+  }).catch(() => null)
+  // That no database opens says nothing about Blobs.
+  if (!probe) return true
+  const kept = await probe.put('probe', new Blob(['?']), 0).then(
+    () => true,
+    () => false
+  )
+  probe.close()
+  await deleteDB(name).catch(() => undefined)
+  return kept
+})
 
 /**
- * The form this engine stores binary values in. Take it before opening the transaction that
- * writes them: waiting on it inside one would let the transaction commit.
+ * How to put bytes in a row here. To be awaited before the transaction is opened, which would
+ * otherwise end while waiting.
  */
 export async function binaryStorage(): Promise<StoreBinary> {
-  blobsStored ??= probeBlobs()
-  return (await blobsStored) ? asBlob : plainBytes
+  if (await keepsBlobs()) return (bytes) => new Blob([unshared(bytes)])
+  return unshared
 }
 
-/** The bytes of a stored binary value, in any form a version of the app stored. */
-export async function readStoredBinary(
-  stored: StoredBinary | undefined
-): Promise<Uint8Array | null> {
-  if (!stored) return null
-  if (stored instanceof Blob) return new Uint8Array(await stored.arrayBuffer())
-  return stored instanceof ArrayBuffer ? new Uint8Array(stored) : stored
+export async function readStoredBinary(row: StoredBinary | undefined): Promise<Uint8Array | null> {
+  if (row === undefined || row instanceof Uint8Array) return row ?? null
+  return new Uint8Array(row instanceof Blob ? await row.arrayBuffer() : row)
 }

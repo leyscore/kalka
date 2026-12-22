@@ -6,33 +6,37 @@ import { fitTextPathBoxToGlyphs, sampleTextPath } from '#core/text/path'
 
 import type { SceneGeometry } from './scene'
 
+/** The rotation handle and where its stalk leaves the box, in the layer's own axes. */
 export interface RotationHandleLayout {
   edge: Vector
   handle: Vector
 }
 
-/** Drawing and hit-testing must use the same glyph-fitted box and fallback decision. */
-export function selectionPath(node: SceneNode) {
-  const { textPathData: data, textPathBox, derivedTextGlyphs } = node
+/**
+ * The path that a text runs along, fitted to its letters, or null for any other layer. Drawing and
+ * hit-testing both ask here, so that a handle is where it shows.
+ */
+export function selectionPath({ textPathData: data, textPathBox, derivedTextGlyphs }: SceneNode) {
   if (!data || !textPathBox) return null
   const box = fitTextPathBoxToGlyphs(data, textPathBox, derivedTextGlyphs) ?? textPathBox
   const sampled = sampleTextPath(data, box)
-  return sampled ? { data, box, sampled } : null
+  return sampled && { data, box, sampled }
 }
 
 export function selectionHandleRect(node: SceneNode): Rect {
-  return selectionPath(node)?.box ?? { x: 0, y: 0, width: node.width, height: node.height }
+  const { width, height } = node
+  return selectionPath(node)?.box ?? { x: 0, y: 0, width, height }
 }
 
-/** Keep the stalk on the unreflected top edge, opposite the dimension badge. Coordinates remain node-local. */
+/** Puts the handle past the edge shown on top, as far on screen at every zoom. */
 export function rotationHandleLayout(
   node: SceneNode,
   geometry: SceneGeometry,
   zoom: number,
-  rect: Rect = selectionHandleRect(node)
+  box: Rect = selectionHandleRect(node)
 ): RotationHandleLayout {
-  const direction = geometry.reflections(node).y
-  const x = rect.x + rect.width / 2
-  const y = direction < 0 ? rect.y + rect.height : rect.y
-  return { edge: { x, y }, handle: { x, y: y - (direction * ROTATION_HANDLE_DISTANCE) / zoom } }
+  // Upside down, the layer's own bottom edge shows on top; the size badge has the other one.
+  const up = geometry.reflections(node).y
+  const edge = { x: box.x + box.width / 2, y: up < 0 ? box.y + box.height : box.y }
+  return { edge, handle: { x: edge.x, y: edge.y - (up * ROTATION_HANDLE_DISTANCE) / zoom } }
 }

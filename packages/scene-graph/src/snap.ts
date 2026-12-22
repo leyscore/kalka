@@ -1,9 +1,10 @@
 import type { SceneNode } from './'
-import { rotatedBBox } from './geometry'
+import { Extent, rotatedBBox } from './geometry'
 import type { Rect } from './primitives'
 
 const DEFAULT_SNAP_THRESHOLD = 5
 
+/** A line to draw where two layers align, along the other axis from `from` to `to`. */
 export interface SnapGuide {
   axis: 'x' | 'y'
   position: number
@@ -17,113 +18,92 @@ export interface SnapResult {
   guides: SnapGuide[]
 }
 
-function getEdges(node: SceneNode) {
-  return rotatedBBox(node.x, node.y, node.width, node.height, node.rotation)
+type Edges = ReturnType<typeof rotatedBBox>
+
+function edgesOf({ x, y, width, height, rotation }: SceneNode): Edges {
+  return rotatedBBox(x, y, width, height, rotation)
 }
 
-// Pairwise edge/center matching intentionally keeps both axes in one pass.
-// eslint-disable-next-line complexity
+/** How far to move for each pair of edges, or both centers, to meet on an axis. */
+function alignments(moving: Edges, target: Edges, axis: SnapGuide['axis']) {
+  const [start, end, center] =
+    axis === 'x' ? (['left', 'right', 'centerX'] as const) : (['top', 'bottom', 'centerY'] as const)
+  const pairs = [
+    [start, start],
+    [start, end],
+    [end, start],
+    [end, end],
+    [center, center]
+  ] as const
+  return pairs.map(([own, other]) => ({
+    position: target[other],
+    offset: target[other] - moving[own]
+  }))
+}
+
+/** The shortest move that aligns with a target; the first one found wins a tie. */
+function nearestOffset(
+  moving: Edges,
+  targets: Edges[],
+  axis: SnapGuide['axis'],
+  threshold: number
+): number | null {
+  let nearest: number | null = null
+  for (const target of targets) {
+    for (const { offset } of alignments(moving, target, axis)) {
+      if (Math.abs(offset) < Math.abs(nearest ?? threshold)) nearest = offset
+    }
+  }
+  return nearest
+}
+
+/**
+ * Snaps a moving box to the edges and centers of the other layers: on each axis, the shortest move
+ * under the threshold, with a guide for every alignment it is as far from.
+ */
 export function computeSnap(
   movingIds: Set<string>,
   movingBounds: Rect,
   allNodes: SceneNode[],
   threshold = DEFAULT_SNAP_THRESHOLD
 ): SnapResult {
-  const targets = allNodes.filter((n) => !movingIds.has(n.id))
-  if (targets.length === 0) return { dx: 0, dy: 0, guides: [] }
-
-  const m = {
-    left: movingBounds.x,
-    right: movingBounds.x + movingBounds.width,
-    centerX: movingBounds.x + movingBounds.width / 2,
-    top: movingBounds.y,
-    bottom: movingBounds.y + movingBounds.height,
-    centerY: movingBounds.y + movingBounds.height / 2
+  const moving = rotatedBBox(
+    movingBounds.x,
+    movingBounds.y,
+    movingBounds.width,
+    movingBounds.height,
+    0
+  )
+  const targets = allNodes.filter(({ id }) => !movingIds.has(id)).map(edgesOf)
+  const offsets = {
+    x: nearestOffset(moving, targets, 'x', threshold),
+    y: nearestOffset(moving, targets, 'y', threshold)
   }
 
-  let bestDx = Infinity
-  let bestDy = Infinity
   const guides: SnapGuide[] = []
-
+  const addGuides = (target: Edges, axis: SnapGuide['axis'], from: number, to: number) => {
+    const nearest = offsets[axis]
+    if (nearest === null) return
+    for (const { offset, position } of alignments(moving, target, axis)) {
+      if (Math.abs(offset) === Math.abs(nearest)) guides.push({ axis, position, from, to })
+    }
+  }
   for (const target of targets) {
-    const t = getEdges(target)
-
-    // X-axis snapping: left-to-left, left-to-right, right-to-left, right-to-right, center-to-center
-    const xPairs: [number, number][] = [
-      [m.left, t.left],
-      [m.left, t.right],
-      [m.right, t.left],
-      [m.right, t.right],
-      [m.centerX, t.centerX]
-    ]
-
-    for (const [mVal, tVal] of xPairs) {
-      const d = tVal - mVal
-      if (Math.abs(d) < threshold && Math.abs(d) <= Math.abs(bestDx)) {
-        if (Math.abs(d) < Math.abs(bestDx)) {
-          bestDx = d
-          guides.length = guides.filter((g) => g.axis === 'y').length
-            ? guides.length
-            : guides.length
-          // Remove old x guides if we found a closer snap
-          for (let i = guides.length - 1; i >= 0; i--) {
-            if (guides[i].axis === 'x') guides.splice(i, 1)
-          }
-        }
-        if (Math.abs(d) === Math.abs(bestDx)) {
-          const minY = Math.min(m.top, t.top)
-          const maxY = Math.max(m.bottom, t.bottom)
-          guides.push({ axis: 'x', position: tVal, from: minY, to: maxY })
-        }
-      }
-    }
-
-    // Y-axis snapping
-    const yPairs: [number, number][] = [
-      [m.top, t.top],
-      [m.top, t.bottom],
-      [m.bottom, t.top],
-      [m.bottom, t.bottom],
-      [m.centerY, t.centerY]
-    ]
-
-    for (const [mVal, tVal] of yPairs) {
-      const d = tVal - mVal
-      if (Math.abs(d) < threshold && Math.abs(d) <= Math.abs(bestDy)) {
-        if (Math.abs(d) < Math.abs(bestDy)) {
-          for (let i = guides.length - 1; i >= 0; i--) {
-            if (guides[i].axis === 'y') guides.splice(i, 1)
-          }
-          bestDy = d
-        }
-        if (Math.abs(d) === Math.abs(bestDy)) {
-          const minX = Math.min(m.left, t.left)
-          const maxX = Math.max(m.right, t.right)
-          guides.push({ axis: 'y', position: tVal, from: minX, to: maxX })
-        }
-      }
-    }
+    const around = new Extent()
+    around.addEdges(moving.left, moving.top, moving.right, moving.bottom)
+    around.addEdges(target.left, target.top, target.right, target.bottom)
+    const { minX, minY, maxX, maxY } = around.toBounds()
+    addGuides(target, 'x', minY, maxY)
+    addGuides(target, 'y', minX, maxX)
   }
-
-  return {
-    dx: Math.abs(bestDx) <= threshold ? bestDx : 0,
-    dy: Math.abs(bestDy) <= threshold ? bestDy : 0,
-    guides
-  }
+  return { dx: offsets.x ?? 0, dy: offsets.y ?? 0, guides }
 }
 
 export function computeSelectionBounds(nodes: SceneNode[]): Rect | null {
   if (nodes.length === 0) return null
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const n of nodes) {
-    const edges = getEdges(n)
-    minX = Math.min(minX, edges.left)
-    minY = Math.min(minY, edges.top)
-    maxX = Math.max(maxX, edges.right)
-    maxY = Math.max(maxY, edges.bottom)
+  const extent = new Extent()
+  for (const { left, top, right, bottom } of nodes.map(edgesOf)) {
+    extent.addEdges(left, top, right, bottom)
   }
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+  return extent.toRect()
 }

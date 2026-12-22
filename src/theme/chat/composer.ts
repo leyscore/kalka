@@ -4,9 +4,9 @@ import { tv } from 'tailwind-variants'
 export const chatComposerTheme = tv({
   slots: {
     // Alone in the toolbar's place, the field is its own card.
-    root: 'shrink-0 border-t border-border p-2.5 in-data-[slot=canvas-prompt]:border-0 in-data-[slot=canvas-prompt]:p-0 in-data-[slot=chat-card]:border-0',
+    root: 'shrink-0 border-t border-border p-2.5 in-data-[slot=canvas-prompt]:border-0 in-data-[slot=canvas-prompt]:p-0 in-data-[slot=chat-card]:border-0 in-data-[slot=home-prompt]:border-0 in-data-[slot=home-prompt]:p-0',
     form: 'relative',
-    text: 'block min-h-12 w-full resize-none overflow-y-auto bg-transparent px-3 pt-2.5 pb-1 text-xs leading-relaxed text-surface outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60',
+    text: 'block min-h-12 w-full resize-none overflow-y-auto bg-transparent px-3 pt-2.5 pb-1 text-xs leading-relaxed text-surface outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60 in-data-[slot=home-prompt]:min-h-14 in-data-[slot=home-prompt]:px-3.5 in-data-[slot=home-prompt]:pt-3 in-data-[slot=home-prompt]:text-sm',
     toolIcon: 'size-3.5',
     attachIcon: 'size-4',
     // Who answers, then how hard: a narrow panel keeps the agent, and the effort comes back as it widens.
