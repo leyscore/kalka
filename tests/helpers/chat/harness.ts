@@ -1,61 +1,57 @@
 import type { Page } from '@playwright/test'
 
+import type * as Theme from '@/app/shell/theme'
+
+/** The AI panel of an open editor, as a person uses it. */
 export class ChatHarness {
-  constructor(readonly page: Page) {}
+  readonly chatTab
+  readonly input
+  readonly sendButton
+  readonly profileTrigger
+  readonly apiKeyInput
 
-  get input() {
-    return this.page.getByRole('textbox', { name: 'Describe a change' })
+  constructor(readonly page: Page) {
+    this.chatTab = page.getByRole('tab', { name: 'AI' })
+    this.input = page.getByRole('textbox', { name: 'Describe a change' })
+    this.sendButton = page.getByTestId('chat-send-button')
+    this.profileTrigger = page.getByTestId('chat-profile-selector')
+    this.apiKeyInput = page.getByTestId('provider-settings-api-key')
   }
 
-  get chatTab() {
-    return this.page.getByRole('tab', { name: 'AI' })
-  }
+  /** The latest message from the person, or from the agent. */
+  userMessage = () => this.page.getByTestId('chat-message-user').last()
+  assistantMessage = () => this.page.getByTestId('chat-message-assistant').last()
 
-  get apiKeyInput() {
-    return this.page.getByTestId('provider-settings-api-key')
-  }
-
-  get sendButton() {
-    return this.page.getByTestId('chat-send-button')
-  }
-
-  get profileTrigger() {
-    return this.page.getByTestId('chat-profile-selector')
-  }
-
-  userMessage() {
-    return this.page.getByTestId('chat-message-user').last()
-  }
-
-  assistantMessage() {
-    return this.page.getByTestId('chat-message-assistant').last()
-  }
-
+  /** Opens the app in the dark theme, whatever the machine prefers. */
   async open(): Promise<void> {
     await this.page.goto('/')
     await this.page.evaluate(async () => {
-      const themeModulePath = '/src/app/shell/theme.ts'
-      const themeModule = await import(themeModulePath)
-      themeModule.useAppTheme().setTheme('dark')
+      const path = '/src/app/shell/theme.ts'
+      const { useAppTheme }: typeof Theme = await import(path)
+      useAppTheme().setTheme('dark')
     })
-    await this.page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+    await this.page.locator('html[data-theme="dark"]').waitFor()
   }
 
+  /** Goes from the empty chat to the settings, sets a model of OpenRouter up, and comes back. */
   async configureOpenRouter(apiKey: string): Promise<void> {
+    const { page } = this
     await this.chatTab.click()
-    await this.page.getByTestId('provider-setup-open-settings').click()
-    await this.page.locator('[data-model-id]').first().click()
-    await this.page.getByTestId('settings-model-provider').click()
-    await this.page.getByRole('option', { name: 'OpenRouter' }).click()
-    await this.page.getByLabel('Name').fill('Claude Sonnet')
+    await page.getByTestId('provider-setup-open-settings').click()
+    await page.locator('[data-model-id]').first().click()
+
+    await page.getByTestId('settings-model-provider').click()
+    await page.getByRole('option', { name: 'OpenRouter' }).click()
+    await page.getByLabel('Name').fill('Claude Sonnet')
     await this.apiKeyInput.fill(apiKey)
-    await this.page.getByRole('button', { name: 'Save model' }).click()
-    await this.page.getByTestId('app-settings-back').click()
+    await page.getByRole('button', { name: 'Save model' }).click()
+
+    await page.getByTestId('app-settings-back').click()
     await this.input.waitFor()
   }
 
-  async submit(text: string): Promise<void> {
-    await this.input.fill(text)
+  async submit(request: string): Promise<void> {
+    await this.input.fill(request)
     await this.input.press('Enter')
   }
 }

@@ -1,6 +1,7 @@
 import {
   CommittedGraphEventError,
   cycleSafeParent,
+  releaseCopiedSlots,
   type CommentThread,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -91,6 +92,7 @@ export function createPasteActions(
     const made = new Map<string, string>()
     const dependencies = createComponents(components, made)
     const created = nodes.map((tree) => createCopiedTree(ctx.graph, tree, parentId, made))
+    for (const id of created) releaseCopiedSlots(ctx.graph, id)
     linkCopies(ctx.graph, made)
     if (components.length > 0) {
       dependencies.capture()

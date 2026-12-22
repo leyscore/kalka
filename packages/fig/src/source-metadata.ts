@@ -1,144 +1,178 @@
+import { omitBy } from 'es-toolkit/object'
+
 import type { FigmaSourcePayload, SceneNode } from '@kalka/scene-graph'
 
+type Source = SceneNode['source']
+
+/** A layer with what it was read from, and the fields edited since when any are recorded. */
 interface FigmaSourceCarrier {
-  source: Omit<SceneNode['source'], 'editedFields'> &
-    Partial<Pick<SceneNode['source'], 'editedFields'>>
+  source: Omit<Source, 'editedFields'> & Partial<Pick<Source, 'editedFields'>>
 }
 
-const RAW_SIZE_KEYS = new Set(['width', 'height'])
-const RAW_TRANSFORM_KEYS = new Set(['x', 'y', 'rotation', 'flipX', 'flipY'])
-
-const TEXT_DERIVED_RAW_FIELDS = [
+/** The text Figma saved laid out, which no longer holds once a layer's text looks different. */
+const LAID_OUT_TEXT = [
   'textData',
   'derivedTextData',
   'textUserLayoutVersion',
   'textExplicitLayoutVersion'
-] as const
-const STROKE_GEOMETRY_RAW_FIELDS = ['strokeGeometry', 'vectorData'] as const
+]
+/** The outlines Figma saved for a layer's strokes. */
+const STROKE_OUTLINES = ['strokeGeometry', 'vectorData']
 
-const EDITED_RAW_FIELDS: Partial<Record<string, readonly string[]>> = {
+const BORDER_WEIGHTS = [
+  'borderTopWeight',
+  'borderRightWeight',
+  'borderBottomWeight',
+  'borderLeftWeight'
+]
+
+/** Layer fields a record keeps under their own name. */
+const SAME_NAME = [
+  'effects',
+  'blendMode',
+  'layoutGrids',
+  'guides',
+  'exportSettings',
+  'cornerRadius',
+  'cornerSmoothing',
+  'maskType',
+  'maskIsOutline',
+  'variantPropSpecs',
+  'gridColumnGap',
+  'gridRowGap',
+  'gridChildHorizontalAlign'
+]
+
+/** Text fields a record keeps under their own name, beside the text laid out with them. */
+const TEXT_SAME_NAME = [
+  'fontSize',
+  'textAlignHorizontal',
+  'textAlignVertical',
+  'lineHeight',
+  'textAutoResize',
+  'textDecorationStyle',
+  'textDecorationThickness',
+  'textUnderlineOffset',
+  'leadingTrim',
+  'maxLines',
+  'fontVariations'
+]
+
+/** What else a record keeps of a text field, beside the text laid out with it. */
+const TEXT_RENAMED: Record<string, string[]> = {
+  text: [],
+  styleRuns: [],
+  fontFamily: ['fontName', 'fontVersion'],
+  fontWeight: ['semanticWeight'],
+  italic: ['semanticItalic'],
+  letterSpacing: ['letterSpacing', 'textTracking'],
+  textDecorationFills: ['textDecorationFillPaints'],
+  fontFeatures: [
+    'fontVariantCommonLigatures',
+    'fontVariantContextualLigatures',
+    'toggledOnOTFeatures',
+    'toggledOffOTFeatures'
+  ]
+}
+
+/** What a record keeps of a stroke field, beside the outlines drawn with it. */
+const STROKE_FIELDS: Record<string, string[]> = {
+  ...Object.fromEntries(BORDER_WEIGHTS.map((field) => [field, [field]])),
+  independentStrokeWeights: ['borderStrokeWeightsIndependent', ...BORDER_WEIGHTS],
+  strokeWeight: ['strokeWeight'],
+  strokeAlign: ['strokeAlign'],
+  strokeJoin: ['strokeJoin'],
+  strokeMiterLimit: ['miterLimit'],
+  strokeCap: [],
+  dashPattern: [],
+  strokeWidthProfile: ['variableWidthPoints'],
+  strokeBrush: ['brushType', 'scatterStrokeSettings']
+}
+
+const cornerFields = (corner: string) => [
+  `rectangle${corner}CornerRadius`,
+  'rectangleCornerRadiiIndependent'
+]
+
+/** Fields a record keeps under other names, or in several fields. */
+const RENAMED: Record<string, string[]> = {
+  fills: ['fillPaints', 'backgroundPaints', 'backgroundColor'],
+  strokes: ['strokePaints'],
   fillStyleId: ['styleIdForFill'],
   strokeStyleId: ['styleIdForStrokeFill'],
   textStyleId: ['styleIdForText'],
   effectStyleId: ['styleIdForEffect'],
   gridStyleId: ['styleIdForGrid'],
-  fills: ['fillPaints', 'backgroundPaints', 'backgroundColor'],
-  strokes: ['strokePaints'],
-  effects: ['effects'],
-  blendMode: ['blendMode'],
-  layoutGrids: ['layoutGrids'],
-  guides: ['guides'],
-  exportSettings: ['exportSettings'],
-  cornerRadius: ['cornerRadius'],
   independentCorners: ['rectangleCornerRadiiIndependent'],
-  topLeftRadius: ['rectangleTopLeftCornerRadius', 'rectangleCornerRadiiIndependent'],
-  topRightRadius: ['rectangleTopRightCornerRadius', 'rectangleCornerRadiiIndependent'],
-  bottomLeftRadius: ['rectangleBottomLeftCornerRadius', 'rectangleCornerRadiiIndependent'],
-  bottomRightRadius: ['rectangleBottomRightCornerRadius', 'rectangleCornerRadiiIndependent'],
-  cornerSmoothing: ['cornerSmoothing'],
-  borderTopWeight: ['borderTopWeight', ...STROKE_GEOMETRY_RAW_FIELDS],
-  borderRightWeight: ['borderRightWeight', ...STROKE_GEOMETRY_RAW_FIELDS],
-  borderBottomWeight: ['borderBottomWeight', ...STROKE_GEOMETRY_RAW_FIELDS],
-  borderLeftWeight: ['borderLeftWeight', ...STROKE_GEOMETRY_RAW_FIELDS],
-  independentStrokeWeights: [
-    'borderStrokeWeightsIndependent',
-    'borderTopWeight',
-    'borderRightWeight',
-    'borderBottomWeight',
-    'borderLeftWeight',
-    ...STROKE_GEOMETRY_RAW_FIELDS
-  ],
-  strokeWeight: ['strokeWeight', ...STROKE_GEOMETRY_RAW_FIELDS],
-  strokeAlign: ['strokeAlign', ...STROKE_GEOMETRY_RAW_FIELDS],
-  strokeJoin: ['strokeJoin', ...STROKE_GEOMETRY_RAW_FIELDS],
-  strokeMiterLimit: ['miterLimit', ...STROKE_GEOMETRY_RAW_FIELDS],
-  strokeCap: [...STROKE_GEOMETRY_RAW_FIELDS],
-  dashPattern: [...STROKE_GEOMETRY_RAW_FIELDS],
-  strokeWidthProfile: ['variableWidthPoints', ...STROKE_GEOMETRY_RAW_FIELDS],
-  strokeBrush: ['brushType', 'scatterStrokeSettings', ...STROKE_GEOMETRY_RAW_FIELDS],
-  text: [...TEXT_DERIVED_RAW_FIELDS],
-  styleRuns: [...TEXT_DERIVED_RAW_FIELDS],
-  fontSize: ['fontSize', ...TEXT_DERIVED_RAW_FIELDS],
-  fontFamily: ['fontName', 'fontVersion', ...TEXT_DERIVED_RAW_FIELDS],
-  fontWeight: ['semanticWeight', ...TEXT_DERIVED_RAW_FIELDS],
-  italic: ['semanticItalic', ...TEXT_DERIVED_RAW_FIELDS],
-  textAlignHorizontal: ['textAlignHorizontal', ...TEXT_DERIVED_RAW_FIELDS],
-  textAlignVertical: ['textAlignVertical', ...TEXT_DERIVED_RAW_FIELDS],
-  lineHeight: ['lineHeight', ...TEXT_DERIVED_RAW_FIELDS],
-  letterSpacing: ['letterSpacing', 'textTracking', ...TEXT_DERIVED_RAW_FIELDS],
-  textAutoResize: ['textAutoResize', ...TEXT_DERIVED_RAW_FIELDS],
-  textDecorationStyle: ['textDecorationStyle', ...TEXT_DERIVED_RAW_FIELDS],
-  textDecorationThickness: ['textDecorationThickness', ...TEXT_DERIVED_RAW_FIELDS],
-  textDecorationFills: ['textDecorationFillPaints', ...TEXT_DERIVED_RAW_FIELDS],
-  textUnderlineOffset: ['textUnderlineOffset', ...TEXT_DERIVED_RAW_FIELDS],
-  leadingTrim: ['leadingTrim', ...TEXT_DERIVED_RAW_FIELDS],
-  maxLines: ['maxLines', ...TEXT_DERIVED_RAW_FIELDS],
-  fontVariations: ['fontVariations', ...TEXT_DERIVED_RAW_FIELDS],
-  fontFeatures: [
-    'fontVariantCommonLigatures',
-    'fontVariantContextualLigatures',
-    'toggledOnOTFeatures',
-    'toggledOffOTFeatures',
-    ...TEXT_DERIVED_RAW_FIELDS
-  ],
+  topLeftRadius: cornerFields('TopLeft'),
+  topRightRadius: cornerFields('TopRight'),
+  bottomLeftRadius: cornerFields('BottomLeft'),
+  bottomRightRadius: cornerFields('BottomRight'),
   minWidth: ['minSize'],
   minHeight: ['minSize'],
   maxWidth: ['maxSize'],
   maxHeight: ['maxSize'],
   vectorNetwork: ['vectorData', 'fillGeometry', 'strokeGeometry'],
   fillGeometry: ['fillGeometry', 'vectorData'],
-  strokeGeometry: ['strokeGeometry', 'vectorData'],
+  strokeGeometry: STROKE_OUTLINES,
   isMask: ['mask'],
-  maskType: ['maskType'],
-  maskIsOutline: ['maskIsOutline'],
   // A set's saved value order lists the values its properties had; preferred values replace it.
   componentPropertyDefinitions: ['componentPropDefs', 'stateGroupPropertyValueOrders'],
   componentPropertyReferences: ['componentPropRefs'],
   componentPropertyAssignments: ['componentPropAssignments'],
   // A variant's specs are written from its values.
   componentPropertyValues: ['variantPropSpecs'],
-  variantPropSpecs: ['variantPropSpecs'],
   symbolDescription: ['description'],
   gridTemplateColumns: ['gridColumns', 'gridColumnsSizing'],
   gridTemplateRows: ['gridRows', 'gridRowsSizing'],
-  gridColumnGap: ['gridColumnGap'],
-  gridRowGap: ['gridRowGap'],
   gridPosition: ['gridColumnAnchor', 'gridRowAnchor', 'gridColumnSpan', 'gridRowSpan'],
-  gridChildHorizontalAlign: ['gridChildHorizontalAlign'],
   // Edited interactions are written from the layer's, without what Kalka does not play.
   reactions: ['prototypeInteractions']
 }
 
+/** The fields of a saved record that editing each field of a layer leaves out of date. */
+const RAW_FIELDS_OF: ReadonlyMap<string, readonly string[]> = new Map([
+  ...SAME_NAME.map((field) => [field, [field]] as const),
+  ...TEXT_SAME_NAME.map((field) => [field, [field, ...LAID_OUT_TEXT]] as const),
+  ...Object.entries(TEXT_RENAMED).map(
+    ([field, raw]) => [field, [...raw, ...LAID_OUT_TEXT]] as const
+  ),
+  ...Object.entries(STROKE_FIELDS).map(
+    ([field, raw]) => [field, [...raw, ...STROKE_OUTLINES]] as const
+  ),
+  ...Object.entries(RENAMED)
+])
+
+const SIZE_FIELDS = ['width', 'height']
+const TRANSFORM_FIELDS = ['x', 'y', 'rotation', 'flipX', 'flipY']
+
 export function staleFigmaRawFields(editedFields: readonly string[] = []): ReadonlySet<string> {
-  return new Set(editedFields.flatMap((key) => EDITED_RAW_FIELDS[key] ?? []))
+  return new Set(editedFields.flatMap((field) => RAW_FIELDS_OF.get(field) ?? []))
 }
 
-export function effectiveFigmaRawNodeFields(node: FigmaSourceCarrier): Record<string, unknown> {
-  const staleFields = staleFigmaRawFields(node.source.editedFields ?? [])
-  if (staleFields.size === 0) return node.source.fig.rawNodeFields
-  return Object.fromEntries(
-    Object.entries(node.source.fig.rawNodeFields).filter(([key]) => !staleFields.has(key))
-  )
+/** The fields of a layer's saved record that still hold, those no edit has replaced. */
+export function effectiveFigmaRawNodeFields({ source }: FigmaSourceCarrier) {
+  const { rawNodeFields } = source.fig
+  const stale = staleFigmaRawFields(source.editedFields)
+  return stale.size > 0 ? omitBy(rawNodeFields, (_, field) => stale.has(field)) : rawNodeFields
 }
 
+/** What of a layer's saved record still holds, with its box once neither side was edited. */
 export function effectiveFigmaSourcePayload(node: FigmaSourceCarrier): FigmaSourcePayload {
-  const sourceEditedFields = node.source.editedFields ?? []
+  const { fig, editedFields = [] } = node.source
+  const edited = (fields: string[]) => editedFields.some((field) => fields.includes(field))
   return {
-    ...node.source.fig,
+    ...fig,
     rawNodeFields: effectiveFigmaRawNodeFields(node),
-    rawSize: sourceEditedFields.some((key) => RAW_SIZE_KEYS.has(key))
-      ? null
-      : node.source.fig.rawSize,
-    rawTransform: sourceEditedFields.some((key) => RAW_TRANSFORM_KEYS.has(key))
-      ? null
-      : node.source.fig.rawTransform
+    rawSize: edited(SIZE_FIELDS) ? null : fig.rawSize,
+    rawTransform: edited(TRANSFORM_FIELDS) ? null : fig.rawTransform
   }
 }
 
-export function readEffectiveFigmaRawField(node: FigmaSourceCarrier, field: string): unknown {
-  const value = node.source.fig.rawNodeFields[field]
+/** One field of a layer's saved record, unless an edit has replaced it. */
+export function readEffectiveFigmaRawField({ source }: FigmaSourceCarrier, field: string): unknown {
+  const value = source.fig.rawNodeFields[field]
   // Most layers lack most fields; only a field they have can have been made stale by an edit.
-  if (value === undefined) return undefined
-  if (staleFigmaRawFields(node.source.editedFields ?? []).has(field)) return undefined
+  if (value === undefined || staleFigmaRawFields(source.editedFields).has(field)) return undefined
   return value
 }

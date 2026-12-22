@@ -99,4 +99,42 @@ describe('authoring slots', () => {
     const [restored] = instanceSlotFrames(editor.graph, restoredInstance)
     expect(editor.graph.getChildren(restored.id)).toEqual([])
   })
+
+  test('a copy of a slot frame is a plain frame, one cut and pasted back stays the slot', async () => {
+    const { editor, card, body } = setup()
+    editor.convertToSlot(body.id)
+    await synced()
+    const slots = () => editor.graph.getChildren(card.id).filter(slotPropertyId)
+    editor.select([body.id])
+    editor.duplicateSelected()
+    await synced()
+    expect(editor.graph.getChildren(card.id)).toHaveLength(3)
+    expect(slots().map(({ id }) => id)).toEqual([body.id])
+    editor.undo.undo()
+
+    editor.select([body.id])
+    const { snapshot } = await editor.prepareCopy()
+    if (!snapshot) throw new Error('Nothing copied')
+    editor.deleteSelected()
+    expect(slots()).toEqual([])
+    editor.select([card.id])
+    await editor.pasteSnapshot(snapshot)
+    expect(slots().map(({ name }) => name)).toEqual(['Body'])
+
+    const copied = editor.graph.cloneTree(card.id, editor.state.currentPageId)
+    expect(editor.graph.getChildren(copied?.id ?? '').filter(slotPropertyId)).toHaveLength(1)
+  })
+
+  test('a slot frame belongs to its component: an instance keeps it', async () => {
+    const { editor, body, instance } = setup()
+    editor.convertToSlot(body.id)
+    await synced()
+    const [frame] = instanceSlotFrames(editor.graph, instance)
+    const before = [...instance.childIds]
+    editor.select([frame.id])
+    editor.removeFrameSelected()
+    editor.ungroupSelected()
+    expect(editor.graph.getNode(instance.id)?.childIds).toEqual(before)
+    expect(editor.graph.getChildren(frame.id).map(({ name }) => name)).toEqual(['Default'])
+  })
 })
