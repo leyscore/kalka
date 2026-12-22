@@ -75,6 +75,6 @@ const gap = computed(() => {
     @sign-out="setup.signOut(way)"
     @check-agent="setup.refreshAgents()"
     @install-agent="setup.installAgent(way)"
-    @install-bridge="setup.setupCanvasBridge()"
+    @install-mcp="setup.installMCP()"
   />
 </template>

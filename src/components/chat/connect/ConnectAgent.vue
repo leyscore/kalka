@@ -82,12 +82,12 @@ function installed(providerID: OnboardingAccess): boolean {
   const pi = onboarding.piSetup(providerID)
   if (pi) {
     const view = piSetupView(pi)
-    return view.companion.ready && view.bridge.ready
+    return view.harness.state === 'ready' && view.mcp.state === 'ready'
   }
   const setup = onboarding.agentSetup(providerID)
   const agent = ACP_AGENTS.find((candidate) => `acp:${candidate.id}` === providerID)
   if (!agent || setup.detected?.status !== 'available') return false
-  return agentSetupView(agent, setup).bridge.ready
+  return agentSetupView(agent, setup).mcp.state === 'ready'
 }
 
 function agentStatus(providerID: OnboardingAccess): { state: string; label: string } {
@@ -265,7 +265,7 @@ onMounted(() => {
         @server-vision="answers.serverVision = $event"
         @check-agent="onboarding.refreshAgents()"
         @install-agent="onboarding.installAgent(chosen)"
-        @install-bridge="onboarding.setupCanvasBridge()"
+        @install-mcp="onboarding.installMCP()"
       />
       <AppAlert
         v-if="saveResult === 'failed' || saveResult === 'partial'"

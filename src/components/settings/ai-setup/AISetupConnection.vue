@@ -62,7 +62,7 @@ const emit = defineEmits<{
   signOut: []
   checkAgent: []
   installAgent: []
-  installBridge: []
+  installMcp: []
 }>()
 const ai = useAIMessages()
 const credentials = useCredentialMessages()
@@ -100,14 +100,14 @@ const keyWords = computed(() => {
       :setup="agentSetup"
       @check="emit('checkAgent')"
       @install-agent="emit('installAgent')"
-      @install-bridge="emit('installBridge')"
+      @install-mcp="emit('installMcp')"
     />
     <PiSetup
       v-else-if="piSetup"
       :setup="piSetup"
       @check="emit('checkAgent')"
-      @install-companion="emit('installAgent')"
-      @install-bridge="emit('installBridge')"
+      @install-harness="emit('installAgent')"
+      @install-mcp="emit('installMcp')"
     />
     <template v-else>
       <p v-if="recommended" :class="ui.words()">{{ ai.aiSetupMeteredNote }}</p>
