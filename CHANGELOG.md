@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Deleting the last layer of a component that another component shows no longer stops the document from being saved as `.fig`. A frame or a component emptied of its layers is empty in its instances too.
+
 ## 0.2.4 — 2026-12-22
 
 ### Fixed
