@@ -1,31 +1,13 @@
-import { mockIPC } from '@tauri-apps/api/mocks'
+/**
+ * Exports an empty document as the desktop app does, in a process of its own: the engine decides
+ * once, when it loads, whether it runs there. Prints what the desktop shell was asked to pack.
+ */
+import { fakeDesktop } from './desktop'
 
-import { installTauriMockWindow } from './mocks'
+const desktop = await fakeDesktop({ build_fig_file: Uint8Array.of(7, 8, 9).buffer })
 
-installTauriMockWindow()
+const { exportFigFile } = await import('@kalka/core/io/formats/fig/export')
+const { SceneGraph } = await import('@kalka/scene-graph')
+const file = await exportFigFile(new SceneGraph())
 
-mockIPC((cmd, args) => {
-  if (cmd !== 'build_fig_file') throw new Error(`Unexpected command: ${cmd}`)
-  const payload = args as {
-    schemaDeflated: number[]
-    kiwiData: number[]
-    thumbnailPng: number[]
-    metaJson: string
-    images: Array<{ name: string; data: number[] }>
-  }
-  if (payload.schemaDeflated.length === 0) throw new Error('schemaDeflated is empty')
-  if (payload.kiwiData.length === 0) throw new Error('kiwiData is empty')
-  if (payload.thumbnailPng.length === 0) throw new Error('thumbnailPng is empty')
-  if (payload.images.length !== 0) throw new Error('images should be empty')
-  JSON.parse(payload.metaJson)
-  return new Uint8Array([7, 8, 9]).buffer
-})
-
-const [{ exportFigFile }, { SceneGraph }] = await Promise.all([
-  import('@kalka/core/io/formats/fig/export'),
-  import('@kalka/scene-graph')
-])
-const bytes = await exportFigFile(new SceneGraph())
-if (bytes.length !== 3 || bytes[0] !== 7 || bytes[1] !== 8 || bytes[2] !== 9) {
-  throw new Error(`Unexpected export bytes: ${Array.from(bytes).join(',')}`)
-}
+process.stdout.write(JSON.stringify({ file: [...file], calls: desktop.calls }))

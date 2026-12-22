@@ -44,15 +44,17 @@ export type ToolInterface = 'ai' | 'mcp' | 'webmcp'
 export type ToolExposure = { [Target in ToolInterface]?: boolean }
 
 interface ToolTraits {
+  /** What callers know the tool by: part of the MCP contract, so it does not change. */
   name: string
+  /** All that a model is told about the tool, besides its arguments. */
   description: string
+  /** `eval` tools are offered only where running scripts is allowed. */
+  availability: 'default' | 'eval'
+  capabilities: readonly ToolCapability[]
   execution: ToolExecution
   exposure: ToolExposure
   /** Exposure of single arguments, by name. */
   inputExposure: Readonly<Partial<Record<string, ToolExposure>>>
-  capabilities: readonly ToolCapability[]
-  /** `eval` tools are offered only where running scripts is allowed. */
-  availability: 'default' | 'eval'
   /** `false` when the tool needs neither geometry nor drawing, so hosts skip loading CanvasKit. */
   requiresCanvasKit?: boolean
   /** `json` when absent. */
