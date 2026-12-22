@@ -4,6 +4,7 @@ import { recordFor, recordsOf, solidPaint, BLUE } from '#fig-tests/helpers/recor
 
 import { getCompiledSchema, initCodec, type NodeChange } from '@kalka/kiwi/fig/codec'
 import { SceneGraph, type Fill, type SceneNode } from '@kalka/scene-graph'
+import { createDefaultSourceMetadata } from '@kalka/scene-graph/node-defaults'
 
 beforeAll(() => initCodec())
 
@@ -143,4 +144,22 @@ test('the definition of a style is written under its own number, with its kind',
     name: 'Brand/Main',
     styleType: 'FILL'
   })
+})
+
+test('a layer names the library style it follows only when the library gave the style a key', () => {
+  const names = (rawNodeFields: Record<string, unknown>) => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const source = createDefaultSourceMetadata()
+    graph.createNode('RECTANGLE', page, {
+      sharedStyleType: 'FILL',
+      source: { ...source, id: '5:6', fig: { ...source.fig, rawNodeFields } }
+    })
+    const layer = graph.createNode('RECTANGLE', page, { fillStyleId: '5:6' })
+    return recordsOf(graph, layer.id)[0].styleIdForFill
+  }
+  expect(names({ key: 'abc', version: '1:2' })).toEqual({
+    assetRef: { key: 'abc', version: '1:2' }
+  })
+  expect(names({ version: '1:2' })).toEqual({ guid: { sessionID: 5, localID: 6 } })
 })
