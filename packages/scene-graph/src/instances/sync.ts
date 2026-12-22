@@ -520,6 +520,12 @@ function placeMissingChildren(
   }
 }
 
+/** Whether the component's layer went from a frame to a group, or back, since it was copied. */
+function hasSwitchedType(copy: SceneNode, original: SceneNode): boolean {
+  const isPlain = ({ type }: SceneNode) => type === 'FRAME' || type === 'GROUP'
+  return copy.type !== original.type && isPlain(copy) && isPlain(original)
+}
+
 export function syncChildren(
   graph: SceneGraph,
   compParentId: string,
@@ -579,6 +585,7 @@ export function syncChildren(
       componentScale,
       componentPropertyReferences: structuredClone(compChild.componentPropertyReferences)
     }
+    if (hasSwitchedType(instChild, compChild)) updates.type = compChild.type
     syncBindingFields(instChild, source, updates, protectedField)
     copySyncedFields(updates, instChild, source, {
       compParent,
