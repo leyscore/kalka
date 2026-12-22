@@ -5,8 +5,7 @@ export interface MarkdownRenderOptions {
   surface: MarkdownSurface
 }
 
-const STREAMING_HISTORY_KEY = 'streaming'
-
+/** One parser per surface while its text streams, and a fresh one once the text has settled. */
 export function markdownRenderKey({ mode, surface }: MarkdownRenderOptions): string {
-  return `${surface}-${mode === 'static' ? 'static' : STREAMING_HISTORY_KEY}`
+  return `${surface}-${mode}`
 }

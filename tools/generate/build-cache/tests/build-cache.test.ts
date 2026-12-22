@@ -32,6 +32,13 @@ describe('a build', () => {
       expect(await read(root, 'public/keep.txt')).toBe('mine')
     }))
 
+  test('drafts nothing in the folder that it fills', () =>
+    inScratchFolder({ ...INPUTS, 'public/mark.svg.tmp/keep.txt': 'mine' }, async (root) => {
+      await ensureBuilt(root, 'icons', [copyBuild(root)])
+      expect(await read(root, 'public/mark.svg')).toBe('<svg/>')
+      expect(await read(root, 'public/mark.svg.tmp/keep.txt')).toBe('mine')
+    }))
+
   test('runs again only for new inputs, or when its files are not as it left them', () =>
     inScratchFolder(INPUTS, async (root) => {
       const build = copyBuild(root)
