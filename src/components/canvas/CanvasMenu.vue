@@ -27,10 +27,9 @@ import {
 } from '@kalka/vue'
 import type { EditorCommandId } from '@kalka/vue'
 
-import { askAboutSelection } from '@/app/ai/chat/ask-selection'
-import { promptAtSelection } from '@/app/ai/chat/prompt-bar'
+import { askForVersions, promptAtSelection } from '@/app/ai/chat/prompt-bar'
 import { screenOf } from '@/app/ai/versions/frames'
-import { queueVersionJob, versionCount } from '@/app/ai/versions/requests'
+import { queueVersionJob } from '@/app/ai/versions/requests'
 import { annotateSelection } from '@/app/comments/annotations'
 import { editHandoff } from '@/app/comments/handoff-undo'
 import { currentPersonName, startCommentOn } from '@/app/comments/service'
@@ -79,12 +78,6 @@ function makeSystem() {
 const prototypeMessages = usePrototypeMessages()
 const versionMessages = useVersionsMessages()
 const briefMessages = useBriefMessages()
-
-/** Versions of the selection: the chat opens with it attached and three versions asked for. */
-function makeVersions() {
-  versionCount.value = 3
-  askAboutSelection()
-}
 
 /** The screen the selection is in, whose states can be made. */
 const statesScreen = computed(() => {
@@ -177,7 +170,7 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
         <ContextMenuItem
           data-test-id="context-make-versions"
           :class="cls.item"
-          @select="makeVersions"
+          @select="askForVersions(3)"
         >
           <span>{{ versionMessages.makeThree }}</span>
         </ContextMenuItem>

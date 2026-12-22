@@ -12,15 +12,17 @@ import {
 } from '@kalka/vue'
 import type { Tool } from '@kalka/vue'
 
+import { canvasPrompt } from '@/app/ai/chat/prompt-bar'
 import { commentPlacing, mayComment, stopCommentPlacing } from '@/app/comments/service'
 import { useEditorStore } from '@/app/editor/active-store'
 import { toolIcons } from '@/app/editor/icons'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { useActionToast } from '@/app/shell/toast/action'
-import { setToolbarEdge, toolbarEdge } from '@/app/shell/workspace/layout'
+import { islandsOn, setToolbarEdge, toolbarEdge } from '@/app/shell/workspace/layout'
 import BriefToolButton from '@/components/brief/BriefToolButton.vue'
 import CommentToolButton from '@/components/comments/CommentToolButton.vue'
 import InsertIconButton from '@/components/icon-picker/InsertIconButton.vue'
+import CanvasPrompt from '@/components/prompt-bar/CanvasPrompt.vue'
 import CompareToolButton from '@/components/review/CompareToolButton.vue'
 import { useToolbarActions } from '@/components/Toolbar/actions'
 import AskAIButton from '@/components/Toolbar/AskAIButton.vue'
@@ -80,6 +82,10 @@ const { editActions, arrangeActions } = useToolbarActions({ store, getCommand, m
 
 const { mobileCategory, slideDirection, hasPrev, hasNext, goPrev, goNext } = useToolbarState()
 
+/** Over the full-screen canvas, asking the agent takes the tools' place until it is sent. */
+const asked = canvasPrompt()
+const askingHere = computed(() => islandsOn.value && asked.value === store)
+
 /**
  * A document open to view only keeps the tools that look: the move and hand tools, alone or in
  * their group. Inserting goes with the drawing tools; commenting stays, as viewers comment in
@@ -109,8 +115,9 @@ function onActionTap(item: ToolbarActionItem) {
 
 <template>
   <ToolbarRoot v-slot="{ tools, activeTool, flyoutSelections, actions }">
+    <CanvasPrompt v-if="!isMobile && askingHere" />
     <DesktopToolbar
-      v-if="!isMobile"
+      v-else-if="!isMobile"
       :tools="shownTools(tools)"
       :active-tool="activeTool"
       :flyout-selections="flyoutSelections"

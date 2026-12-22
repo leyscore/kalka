@@ -29,6 +29,7 @@
   "resizePanel": "ドラッグしてサイズを変更",
   "resetLayout": "レイアウトをリセット",
   "islandsHint": "{shortcut} で通常の画面に戻ります",
+  "leaveFullCanvas": "全画面キャンバスを終了（{shortcut}）",
   "properties": "プロパティ",
   "keepPropertiesOpen": "プロパティを開いたままにする"
 }

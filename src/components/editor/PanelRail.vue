@@ -26,8 +26,8 @@ import { openShortcutsHelp } from '@/app/shell/keyboard/help'
 import { useLeftPanel, type RailPanel } from '@/app/shell/left-panel/use'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import { openExternalLink } from '@/app/shell/ui'
-import { leftIslandOpen } from '@/app/shell/workspace/islands'
-import { islandsOn, setPanelPlacement, workspaceLayout } from '@/app/shell/workspace/layout'
+import { closeLeftIsland, leftIslandOpen } from '@/app/shell/workspace/islands'
+import { setPanelPlacement, workspaceLayout } from '@/app/shell/workspace/layout'
 import { useMenuUI } from '@/components/ui/menu/menu'
 import { useGlide } from '@/components/ui/motion/useGlide'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -39,12 +39,18 @@ const { panels, settings, menu, locale } = useI18n()
 const checkMessages = useDesignCheckMessages()
 const projectMessages = useProjectMessages()
 const store = useEditorStore()
+/** Over the full-screen canvas the rail is a card as tall as its icons. */
+const { island = false } = defineProps<{ island?: boolean }>()
 const { activePanel, show, toggleAgent } = useLeftPanel()
 
-/** The variables page covers the panels and the canvas, so while it is open no panel shows as chosen. */
+/**
+ * The variables page covers the panels and the canvas, so while it is open no panel shows as
+ * chosen; nor does one over the full-screen canvas while its card is closed.
+ */
 const variablesOpen = computed(() => store.state.variablesOpen)
 function isActive(panel: RailPanel) {
-  return !variablesOpen.value && activePanel.value === panel
+  if (variablesOpen.value || (island && !leftIslandOpen.value)) return false
+  return activePanel.value === panel
 }
 
 /** Layers and assets are the document's own tabs, as in Figma; the other panels close again. */
@@ -55,32 +61,39 @@ const TABS: ReadonlySet<RailPanel> = new Set(['file', 'assets'])
  * panel shown closes it and gives the panel back to the layers, as the agent's button does.
  */
 function choose(panel: RailPanel) {
-  if (openOrCloseIsland(panel)) return
+  if (island) {
+    openOrCloseCard(panel)
+    return
+  }
+  bringPanelBack()
   const closing = !TABS.has(panel) && isActive(panel)
   store.state.variablesOpen = false
   show(closing ? 'file' : panel)
 }
 
-/**
- * A hidden left panel comes back when the rail asks for one of its panels. Over the full-screen
- * canvas the panel is a card: a press on the panel it shows opens or closes the card, any other
- * opens it on that panel. Returns whether the press only opened or closed the card.
- */
-function openOrCloseIsland(panel: RailPanel): boolean {
-  if (!islandsOn.value) {
-    if (workspaceLayout.value.left === 'hidden') setPanelPlacement('left', 'docked')
-    return false
+/** A hidden left panel comes back when the rail asks for one of its panels. */
+function bringPanelBack() {
+  if (workspaceLayout.value.left === 'hidden') setPanelPlacement('left', 'docked')
+}
+
+/** Over the full-screen canvas a press opens the panel's card, and one more closes it. */
+function openOrCloseCard(panel: RailPanel) {
+  const closing = isActive(panel)
+  store.state.variablesOpen = false
+  if (closing) {
+    closeLeftIsland()
+    return
   }
-  if (isActive(panel)) {
-    leftIslandOpen.value = !leftIslandOpen.value
-    return true
-  }
+  show(panel)
   leftIslandOpen.value = true
-  return false
 }
 
 function chooseAgent() {
-  if (openOrCloseIsland('ai')) return
+  if (island) {
+    openOrCloseCard('ai')
+    return
+  }
+  bringPanelBack()
   if (variablesOpen.value && activePanel.value === 'ai') store.state.variablesOpen = false
   else {
     store.state.variablesOpen = false
@@ -295,7 +308,7 @@ useGlide(root, { items: 'button', hover: true, pillClass: glidePills.selectedHov
         </span>
       </button>
     </Tip>
-    <div class="flex-1" />
+    <div aria-hidden="true" :class="island ? rail.divider() : rail.spacer()" />
     <!-- Figma's help menu: the keyboard shortcuts in the app, the documentation in a new tab. -->
     <DropdownMenuRoot v-model:open="helpOpen">
       <Tip :label="shortcuts.help" side="right">

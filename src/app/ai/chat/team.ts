@@ -49,6 +49,21 @@ export function teamOf(store: EditorStore): ShallowRef<readonly TeamAgent[]> {
   return team
 }
 
+const shownAgents = new WeakMap<EditorStore, ShallowRef<string | null>>()
+
+/**
+ * Whose conversation a document's chat shows: a named agent's, or the main chat's when null. The
+ * chat's tabs and the agents' faces over the full-screen canvas choose it.
+ */
+export function shownAgent(store: EditorStore): ShallowRef<string | null> {
+  let shown = shownAgents.get(store)
+  if (!shown) {
+    shown = shallowRef<string | null>(null)
+    shownAgents.set(store, shown)
+  }
+  return shown
+}
+
 /** A name such as Fern or Orbit-2: a letter, then letters, digits, `-` or `_`. */
 const MENTION = /^@(\p{L}[\p{L}\p{N}_-]{0,23})(?=\s|$)/u
 

@@ -20,11 +20,13 @@ import {
 import { flowStartingPoints } from '@kalka/scene-graph'
 import { formatShortcut, useI18n, usePrototypeMessages, useViewportKind } from '@kalka/vue'
 
+import { queuedChatPrompt } from '@/app/ai/chat/queued-prompt'
 import { openFolderFile } from '@/app/document/folder/view'
 import { useAutoCheckpoints } from '@/app/document/versions/checkpoints/use'
 import { provideTabEditorStore } from '@/app/editor/active-store'
 import { presentInWindow } from '@/app/prototype/preview-window'
 import { appRuntimeConfig } from '@/app/runtime/config'
+import { aiHidden } from '@/app/settings/preferences/store'
 import { latch } from '@/app/shell/latch'
 import {
   SIDE_PANEL_MIN_WIDTH,
@@ -36,8 +38,13 @@ import {
 import { useLeftPanel } from '@/app/shell/left-panel/use'
 import { appMenuShortcut } from '@/app/shell/menu/shortcut'
 import { toast } from '@/app/shell/ui'
-import { leftIslandOpen } from '@/app/shell/workspace/islands'
-import { islandsOn, propertiesPinned, workspaceLayout } from '@/app/shell/workspace/layout'
+import { closeLeftIsland, leftIslandOpen } from '@/app/shell/workspace/islands'
+import {
+  islandsOn,
+  propertiesPinned,
+  setPropertiesPinned,
+  workspaceLayout
+} from '@/app/shell/workspace/layout'
 import type { Tab } from '@/app/tabs'
 import BriefRecorder from '@/components/brief/BriefRecorder.vue'
 import CanvasSplitRoot from '@/components/canvas/CanvasSplitRoot.vue'
@@ -50,12 +57,16 @@ import LayersPanel from '@/components/LayersPanel.vue'
 import LibraryUpdatesNotice from '@/components/libraries/LibraryUpdatesNotice.vue'
 import MobileDrawer from '@/components/MobileDrawer.vue'
 import MobileHud from '@/components/MobileHud/MobileHud.vue'
+import AgentIsland from '@/components/presence/AgentIsland.vue'
 import PropertiesPanel from '@/components/PropertiesPanel.vue'
 import AppBanners from '@/components/shell/AppBanners.vue'
 import Toolbar from '@/components/Toolbar/Toolbar.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import CheckpointPreviewBanner from '@/components/versions/CheckpointPreviewBanner.vue'
 import { IS_TAURI } from '@/constants'
 import {
+  ISLAND_CHAT_WIDTH,
+  ISLAND_FOOT,
   ISLAND_GAP,
   ISLAND_LEFT_WIDTH,
   ISLAND_RAIL_WIDTH,
@@ -105,8 +116,8 @@ const variablesUsed = latch(() => store.state.variablesOpen)
 const { isMobile } = useViewportKind()
 const initialEditorLayout = loadEditorLayout()
 // Side panels keep a usable width in pixels however narrow the window, while still scaling with it.
-const panels = useTemplateRef<{ $el: HTMLElement }>('panels')
-const { width: panelsWidth } = useElementSize(computed(() => panels.value?.$el ?? null))
+const splitter = useTemplateRef<{ $el: HTMLElement }>('splitter')
+const { width: panelsWidth } = useElementSize(computed(() => splitter.value?.$el ?? null))
 const layersLimits = computed(() =>
   sidePanelSizeLimits(SIDE_PANEL_MIN_WIDTH.layers, panelsWidth.value)
 )
@@ -173,7 +184,7 @@ const desktopLayout = computed(
 
 // Each side panel sits in its column, floats over the canvas as a card, or is out of sight; the
 // canvas takes the columns of the panels not docked.
-const { editor } = useI18n()
+const { editor, panels } = useI18n()
 const leftPlacement = computed(() => workspaceLayout.value.left)
 const rightPlacement = computed(() => workspaceLayout.value.right)
 /** Widths are kept for the three columns together, so a layout missing a panel is not stored. */
@@ -187,17 +198,20 @@ const toolbarEdge = computed(() => workspaceLayout.value.toolbar)
 const islands = computed(() => desktopLayout.value && islandsOn.value)
 const islandStyles = islandLayout()
 const { activePanel } = useLeftPanel()
+// The chat, its model SDKs and markdown load when the agent is first asked for something.
+const ChatPanel = defineAsyncComponent(() => import('@/components/ChatPanel.vue'))
+const chatUsed = latch(() => activePanel.value === 'ai' || queuedChatPrompt().value !== null)
 watch(activePanel, (panel) => {
-  if (islandsOn.value && (panel === 'ai' || panel === 'code' || panel === 'lint')) {
-    leftIslandOpen.value = true
-  }
+  if (!islandsOn.value) return
+  if (panel === 'ai' || panel === 'code' || panel === 'lint') leftIslandOpen.value = true
 })
 /** The properties show while something is selected, or all the time once pinned. */
 const propertiesShown = computed(() => propertiesPinned.value || store.state.selectedIds.size > 0)
 const TOOLBAR_CLEARANCE = 12
 const islandInsets = computed(() => {
   const railEdge = 2 * ISLAND_GAP + ISLAND_RAIL_WIDTH
-  const left = railEdge + (leftIslandOpen.value ? ISLAND_LEFT_WIDTH + ISLAND_GAP : 0)
+  const card = activePanel.value === 'ai' ? ISLAND_CHAT_WIDTH : ISLAND_LEFT_WIDTH
+  const left = railEdge + (leftIslandOpen.value ? card + ISLAND_GAP : 0)
   const right = propertiesShown.value ? ISLAND_RIGHT_WIDTH + 2 * ISLAND_GAP : ISLAND_GAP
   return {
     '--island-top': `${ISLAND_TOP}px`,
@@ -205,6 +219,9 @@ const islandInsets = computed(() => {
     '--island-left-width': `${ISLAND_LEFT_WIDTH}px`,
     '--island-right-width': `${ISLAND_RIGHT_WIDTH}px`,
     '--toolbar-inset-top': `${ISLAND_TOP + TOOLBAR_CLEARANCE}px`,
+    '--island-chat-width': `${ISLAND_CHAT_WIDTH}px`,
+    '--island-foot': `${ISLAND_FOOT}px`,
+    '--toolbar-inset-bottom': `${ISLAND_GAP}px`,
     '--toolbar-inset-left': `${left + TOOLBAR_CLEARANCE}px`,
     '--toolbar-inset-right': `${right + TOOLBAR_CLEARANCE}px`
   }
@@ -239,19 +256,39 @@ const islandInsets = computed(() => {
         </div>
       </div>
       <LibraryUpdatesNotice />
+      <BriefRecorder v-if="!openFolderFile" />
     </div>
-    <div data-canvas-obstacle data-test-id="island-rail" :class="islandStyles.rail()">
-      <PanelRail />
+    <div :class="islandStyles.railColumn()">
+      <div data-canvas-obstacle data-test-id="island-rail" :class="islandStyles.rail()">
+        <PanelRail island />
+      </div>
     </div>
+    <template v-if="!aiHidden">
+      <div data-canvas-obstacle data-test-id="island-agents" :class="islandStyles.agents()">
+        <AgentIsland />
+      </div>
+      <!-- Kept once used: closing the card never stops a reply, nor loses what is typed. -->
+      <section
+        v-if="chatUsed"
+        v-show="leftIslandOpen && activePanel === 'ai'"
+        data-canvas-obstacle
+        data-slot="chat-card"
+        data-test-id="island-chat"
+        :aria-label="panels.ai"
+        :class="islandStyles.chat()"
+      >
+        <ChatPanel floating @close="closeLeftIsland" />
+      </section>
+    </template>
     <section
-      v-if="leftIslandOpen"
+      v-if="leftIslandOpen && activePanel !== 'ai'"
       data-canvas-obstacle
       data-side="left"
       data-test-id="island-left"
       :aria-label="editor.leftPanel"
       :class="islandStyles.card()"
     >
-      <LayersPanel />
+      <LayersPanel without-agent />
     </section>
     <section
       v-if="propertiesShown"
@@ -261,7 +298,20 @@ const islandInsets = computed(() => {
       :aria-label="editor.properties"
       :class="islandStyles.card()"
     >
-      <PropertiesPanel />
+      <PropertiesPanel>
+        <template #actions>
+          <IconButton
+            :label="editor.keepPropertiesOpen"
+            side="bottom"
+            size="sm"
+            data-test-id="islands-keep-properties"
+            :active="propertiesPinned"
+            @click="setPropertiesPinned(!propertiesPinned)"
+          >
+            <icon-hugeicons-pin class="size-3.5" />
+          </IconButton>
+        </template>
+      </PropertiesPanel>
     </section>
     <EditorTopBar islands />
     <div :class="islandStyles.banners()">
@@ -293,7 +343,7 @@ const islandInsets = computed(() => {
       <div class="relative flex min-w-0 flex-1">
         <!-- Under the variables page the panels and canvas keep their state, out of reach. -->
         <SplitterGroup
-          ref="panels"
+          ref="splitter"
           direction="horizontal"
           class="min-w-0 flex-1 overflow-hidden"
           :inert="store.state.variablesOpen"
