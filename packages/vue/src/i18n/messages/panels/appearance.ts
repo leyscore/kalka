@@ -161,6 +161,7 @@ export const panelAppearanceMessages = {
   lastOnTop: 'Last on top',
   alignTextBaseline: 'Align text baseline',
   alignmentInCell: 'Alignment in cell',
+  colorFormatHex: 'Hex',
   colorFormatRgb: 'RGB',
   colorFormatHsl: 'HSL',
   colorFormatHsb: 'HSB',

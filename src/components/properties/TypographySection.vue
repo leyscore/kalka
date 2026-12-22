@@ -6,8 +6,6 @@ import { useI18n, useSharedStyleBinding, useTypography } from '@kalka/vue'
 import { loadFont } from '@/app/editor/fonts'
 import AppliedStyle from '@/components/properties/styles/AppliedStyle.vue'
 import StylePicker from '@/components/properties/styles/StylePicker.vue'
-import FontFeatures from '@/components/properties/typography/FontFeatures.vue'
-import ParagraphFields from '@/components/properties/typography/ParagraphFields.vue'
 import TextAlignment from '@/components/properties/typography/TextAlignment.vue'
 import TextFonts from '@/components/properties/typography/TextFonts.vue'
 import TextFormatting from '@/components/properties/typography/TextFormatting.vue'
@@ -16,7 +14,7 @@ import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import PropertyBindButton from './component-properties/PropertyBindButton.vue'
 import PropertyBoundField from './component-properties/PropertyBoundField.vue'
 
-/** How a text layer is set: its font, paragraphs, alignment and marks. */
+/** How a text layer is set: its font, marks and alignment, then its details. */
 const { panels } = useI18n()
 const text = useTypography({ fontLoader: { load: loadFont } })
 const { node } = text
@@ -41,9 +39,7 @@ const appliedId = computed(() => (typeof styleId.value === 'string' ? styleId.va
     <AppliedStyle :binding="style" />
 
     <TextFonts v-if="styleId === null" :node="node" :text="text" />
-    <ParagraphFields :node="node" :text="text" />
-    <TextAlignment :node="node" :text="text" />
     <TextFormatting :node="node" :text="text" />
-    <FontFeatures :font-features="node.fontFeatures" @change="text.setFontFeature" />
+    <TextAlignment :node="node" :text="text" />
   </PanelSection>
 </template>
