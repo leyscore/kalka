@@ -1,17 +1,5 @@
 import type { LabelCache } from '@kalka/core/canvas'
-import {
-  CODE_FOCUS_FILL_ALPHA,
-  COMPONENT_COLOR,
-  COMPONENT_SET_BORDER_WIDTH,
-  COMPONENT_SET_DASH,
-  COMPONENT_SET_DASH_GAP,
-  COMPONENT_SET_OUTLINE_RADIUS,
-  LAYOUT_OUTLINE_DASH,
-  LAYOUT_OUTLINE_GAP,
-  SELECTION_COLOR,
-  SLOT_COLOR,
-  SLOT_EMPTY_FILL_ALPHA
-} from '@kalka/core/constants'
+import { SELECTION_COLOR } from '@kalka/core/constants'
 import {
   instanceSlotFrames,
   slotPropertyId,
@@ -26,7 +14,16 @@ import {
   outlineColor,
   type OverlayContext
 } from '#vue/canvas/svg-overlay/layers/selection'
+import { COMPONENT_PURPLE, SLOT_PINK } from '#vue/canvas/svg-overlay/look'
 import { css, type OverlayShape, type Paint } from '#vue/canvas/svg-overlay/shapes'
+
+/** Around a component set that has no strokes of its own. */
+const SET_OUTLINE = { width: 1.5, radius: 5, dash: [6, 4] } as const
+/** Dots and gaps around the children of an auto layout, as in Figma desktop 126. */
+const LAYOUT_CHILD_DOTS = [1.75, 1.25] as const
+const EMPTY_SLOT_TINT = 0.08
+/** Tint of the layer whose code holds the cursor. */
+const CODE_FOCUS_TINT = 0.1
 
 type NodeId = string | null | undefined
 
@@ -41,10 +38,10 @@ export function componentSetBordersLayer(
   )
   // The corner radius is in the set's own units, so it scales with zoom.
   const border = {
-    rx: COMPONENT_SET_OUTLINE_RADIUS,
-    stroke: css(COMPONENT_COLOR),
-    strokeWidth: COMPONENT_SET_BORDER_WIDTH,
-    dash: [COMPONENT_SET_DASH, COMPONENT_SET_DASH_GAP]
+    rx: SET_OUTLINE.radius,
+    stroke: css(COMPONENT_PURPLE),
+    strokeWidth: SET_OUTLINE.width,
+    dash: SET_OUTLINE.dash
   } as const
   return onNodes(context, bare, (set) => [nodeBox(set, border)])
 }
@@ -53,8 +50,8 @@ export function componentSetBordersLayer(
 export function codeFocusLayer(context: OverlayContext): OverlayShape[] {
   const { graph, overlays } = context
   return onNodes(context, nodesOf(graph, [overlays.codeFocusNodeId]), (node) => {
-    const color = isComponentLike(node) ? COMPONENT_COLOR : SELECTION_COLOR
-    const fill = css(color, CODE_FOCUS_FILL_ALPHA)
+    const color = isComponentLike(node) ? COMPONENT_PURPLE : SELECTION_COLOR
+    const fill = css(color, CODE_FOCUS_TINT)
     return [nodeShape(node, { fill, stroke: css(color), strokeWidth: 1 })]
   })
 }
@@ -85,8 +82,8 @@ export function slotOutlinesLayer(context: OverlayContext, hoveredNodeId: NodeId
     for (const slot of around ? [...inside, around] : inside)
       if (!focused.has(slot.id)) slots.set(slot.id, slot)
   }
-  const outline: Paint = { stroke: css(SLOT_COLOR), strokeWidth: 1, dash: [4, 4] }
-  const tint: Paint = { fill: css(SLOT_COLOR, SLOT_EMPTY_FILL_ALPHA) }
+  const outline: Paint = { stroke: css(SLOT_PINK), strokeWidth: 1, dash: [4, 4] }
+  const tint: Paint = { fill: css(SLOT_PINK, EMPTY_SLOT_TINT) }
   return onNodes(context, slots.values(), (slot) => {
     const paints = slot.childIds.length === 0 ? [tint, outline] : [outline]
     return paints.map((paint) => nodeBox(slot, paint))
@@ -103,7 +100,7 @@ function dotted(context: OverlayContext, frame: SceneNode, nodes: SceneNode[]): 
   const paint: Paint = {
     stroke: css(outlineColor(frame, context.graph)),
     strokeWidth: 1,
-    dash: [LAYOUT_OUTLINE_DASH, LAYOUT_OUTLINE_GAP]
+    dash: LAYOUT_CHILD_DOTS
   }
   return onNodes(context, nodes, (node) => [nodeBox(node, paint)])
 }

@@ -6,7 +6,6 @@
   "recording": "録音中",
   "recordingHint": "レイヤーをクリックして示し、そのことを話してください",
   "showing": "表示中：{names}",
-  "showingPage": "ページ全体を表示中",
   "moments": {
     "many": "{count} 件の場面"
   },

@@ -54,14 +54,14 @@ function shows(present: (string | RegExp)[], absent: (string | RegExp)[] = []): 
   }
 }
 
-export const OpenRouterSignIn: Story = { play: shows(['Sign in with OpenRouter', 'API Key']) }
+export const OpenRouterSignIn: Story = { play: shows(['Sign in to OpenRouter', 'API Key']) }
 export const OpenRouterWaiting: Story = {
   args: { signInStatus: 'waiting' },
-  play: shows(['Cancel', 'API Key'], ['Sign in with OpenRouter'])
+  play: shows(['Cancel', 'API Key'], ['Sign in to OpenRouter'])
 }
 export const OpenRouterVerifying: Story = {
   args: { signInStatus: 'verifying' },
-  play: shows(['Cancel'], ['Sign in with OpenRouter'])
+  play: shows(['Cancel'], ['Sign in to OpenRouter'])
 }
 export const OpenRouterPopupBlocked: Story = { args: { signInStatus: 'blocked' } }
 export const OpenRouterFailed: Story = { args: { signInStatus: 'failed' } }
@@ -69,7 +69,7 @@ export const OpenRouterExpired: Story = { args: { signInStatus: 'expired' } }
 /** The key came with the account: there is nothing to paste or to test. */
 export const OpenRouterSignedIn: Story = {
   args: { signedIn: { label: 'Kalka', freeTier: false } },
-  play: shows([/^Signed in to OpenRouter/], ['API Key', 'Test connection'])
+  play: shows([/^You are signed in to OpenRouter/], ['API Key', 'Test connection'])
 }
 export const OpenRouterSignedInWithoutCredits: Story = {
   args: { signedIn: { label: 'Kalka', freeTier: true } }

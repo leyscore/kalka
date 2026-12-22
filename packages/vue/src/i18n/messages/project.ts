@@ -1,9 +1,7 @@
 import { count } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 /** The Project panel, the line above the chat that says what Kalka knows, and component usage. */
-export const projectMessageDefaults = {
+export const project = {
   title: 'Project',
   intro: 'What Kalka knows about this project. Every agent reads it before it designs.',
   brief: 'Brief',
@@ -69,5 +67,3 @@ export const projectMessageDefaults = {
   usageAccessibility: 'Accessibility',
   usageAccessibilityPlaceholder: 'A label that says what happens'
 } as const
-
-export const projectMessages = i18n('project', projectMessageDefaults)
