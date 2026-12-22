@@ -1,4 +1,4 @@
-import { sceneNodeToJSX } from '#design-jsx/index'
+import { jsxNodeFields, parseJSXAttributes, sceneNodeToJSX } from '#design-jsx/index'
 
 import { SceneGraph, type Fill, type NodeType, type SceneNode } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
@@ -33,3 +33,11 @@ export function jsxOf(...drawing: Drawing): string {
   const graph = new SceneGraph()
   return sceneNodeToJSX(draw(graph, drawing).id, graph)
 }
+
+/** What the attributes of an element give to its layer. */
+export const attributesOf = (
+  type: 'FRAME' | 'TEXT',
+  attributes: string,
+  graph = new SceneGraph()
+): ReturnType<typeof jsxNodeFields> =>
+  jsxNodeFields(graph, type, parseJSXAttributes(attributes), graph.getPages()[0].id)

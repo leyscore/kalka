@@ -1,49 +1,21 @@
-import { describe, expect, it } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { Frame, Text, Rectangle, isTreeNode, node } from '#design-jsx/index'
+import { Frame, isTreeNode, node, Rectangle, Text } from '#design-jsx/index'
 
-describe('TreeNode builders', () => {
-  it('creates Frame tree node', () => {
-    const tree = Frame({ name: 'Card', w: 320, h: 200, bg: '#FFF' })
-    expect(isTreeNode(tree)).toBe(true)
-    expect(tree.type).toBe('frame')
-    expect(tree.props.name).toBe('Card')
-    expect(tree.props.w).toBe(320)
-    expect(tree.children).toEqual([])
+test('an element is its name, its attributes and what is in it', () => {
+  const words = Text({ size: 14, children: 'Buy now' })
+  const button = Frame({ name: 'Button', w: 120, bg: '#111', children: [Rectangle({}), words] })
+
+  expect(isTreeNode(button)).toBeTrue()
+  expect(words).toMatchObject({ type: 'text', props: { size: 14 }, children: ['Buy now'] })
+  expect(button).toMatchObject({
+    type: 'frame',
+    props: { name: 'Button', w: 120, bg: '#111' },
+    children: [{ type: 'rectangle', children: [] }, words]
   })
+})
 
-  it('creates Text tree node with string child', () => {
-    const tree = Text({ name: 'Title', size: 18, children: 'Hello World' })
-    expect(tree.type).toBe('text')
-    expect(tree.children).toEqual(['Hello World'])
-  })
-
-  it('creates nested tree', () => {
-    const tree = Frame({
-      name: 'Card',
-      children: [
-        Rectangle({ name: 'Bg', w: 100, h: 100, bg: '#E5E7EB' }),
-        Text({ name: 'Label', size: 14, children: 'Click me' })
-      ]
-    })
-    expect(tree.children.length).toBe(2)
-    expect(isTreeNode(tree.children[0])).toBe(true)
-    const bg = tree.children[0] as ReturnType<typeof Rectangle>
-    expect(bg.type).toBe('rectangle')
-    expect(bg.props.name).toBe('Bg')
-  })
-
-  it('node() flattens nested arrays', () => {
-    const tree = node('frame', {
-      children: [[Text({ children: 'A' }), Text({ children: 'B' })], Text({ children: 'C' })]
-    })
-    expect(tree.children.length).toBe(3)
-  })
-
-  it('node() filters null/undefined children', () => {
-    const tree = node('frame', {
-      children: [null, Text({ children: 'A' }), undefined]
-    })
-    expect(tree.children.length).toBe(1)
-  })
+test('lists in an element are the elements they hold, without those that are missing', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((name) => Rectangle({ name }))
+  expect(node('frame', { children: [null, [a, [b]], undefined, c] }).children).toEqual([a, b, c])
 })

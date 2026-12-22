@@ -1,63 +1,51 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { FigmaAPI } from '@kalka/core/figma-api'
-import { ALL_TOOLS } from '@kalka/core/tools'
-import { SceneGraph } from '@kalka/scene-graph'
+import { Agent } from '#core-tests/helpers/agent'
 
-const pathSet = ALL_TOOLS.find((tool) => tool.name === 'path_set')
-if (!pathSet) throw new Error('path_set tool missing')
+const [START, END] = [
+  { x: 0, y: 0 },
+  { x: 12, y: 5 }
+]
 
-function setup() {
-  const graph = new SceneGraph()
-  const figma = new FigmaAPI(graph)
-  const node = graph.createNode('VECTOR', graph.getPages()[0].id, { name: 'Path' })
-  return { graph, figma, id: node.id }
+/** Gives a vector the path that is written there; tells the answer and the points before and after. */
+function setPath(path: string) {
+  const agent = new Agent()
+  const { id } = agent.graph.createNode('VECTOR', agent.pageId)
+  const points = () => structuredClone(agent.layer(id).vectorNetwork)
+  const before = points()
+  const answer = agent.run('path_set', { id, path })
+  return { id, answer, before, after: points() }
 }
 
-describe('path_set', () => {
-  test('writes a normalized vector network', () => {
-    const { graph, figma, id } = setup()
-    const path = JSON.stringify({
-      vertices: [
-        { x: 0, y: 0 },
-        { x: 10, y: 0 }
-      ],
-      segments: [{ start: 0, end: 1 }]
-    })
-    expect(pathSet.execute(figma, { id, path })).toEqual({ id })
-    expect(graph.getNode(id)?.vectorNetwork).toEqual({
-      vertices: [
-        { x: 0, y: 0 },
-        { x: 10, y: 0 }
-      ],
-      segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
-      regions: []
-    })
+test('an agent draws a line with two points, whose tangents and regions go without saying', () => {
+  const { id, answer, after } = setPath(
+    JSON.stringify({ vertices: [START, END], segments: [{ start: 0, end: 1 }] })
+  )
+  const straight = { tangentStart: START, tangentEnd: START }
+  expect(answer).toEqual({ id })
+  expect(after).toEqual({
+    vertices: [START, END],
+    segments: [{ start: 0, end: 1, ...straight }],
+    regions: []
   })
+})
 
-  test.each([
-    ['malformed JSON', '{"vertices": [', 'Invalid VectorNetwork JSON'],
-    ['a non-object', '42', 'Invalid VectorNetwork: network must be an object'],
-    [
-      'an out-of-range segment',
-      JSON.stringify({ vertices: [{ x: 0, y: 0 }], segments: [{ start: 0, end: 4 }] }),
-      'Invalid VectorNetwork: segment[0]: end index 4 out of range'
-    ],
-    [
-      'a malformed tangent',
-      JSON.stringify({
-        vertices: [
-          { x: 0, y: 0 },
-          { x: 1, y: 1 }
-        ],
-        segments: [{ start: 0, end: 1, tangentStart: { x: 'a', y: 0 } }]
-      }),
-      'Invalid VectorNetwork: segment[0]: tangentStart must contain finite x and y numbers'
-    ]
-  ])('rejects %s without touching the node', (_label, path, error) => {
-    const { graph, figma, id } = setup()
-    const before = graph.getNode(id)?.vectorNetwork
-    expect(pathSet.execute(figma, { id, path })).toEqual({ error })
-    expect(graph.getNode(id)?.vectorNetwork).toEqual(before)
-  })
+test.each([
+  ['{"vertices": [', 'Invalid VectorNetwork JSON'],
+  ['"a line"', 'Invalid VectorNetwork: network must be an object'],
+  [
+    JSON.stringify({ vertices: [START, END], segments: [{ start: 0, end: 7 }] }),
+    'Invalid VectorNetwork: segment[0]: end index 7 out of range'
+  ],
+  [
+    JSON.stringify({
+      vertices: [START, END],
+      segments: [{ start: 0, end: 1, tangentStart: { x: null, y: 0 } }]
+    }),
+    'Invalid VectorNetwork: segment[0]: tangentStart must contain finite x and y numbers'
+  ]
+])('an agent that writes %s is told what is wrong, and the path stays', (path, error) => {
+  const { answer, before, after } = setPath(path)
+  expect(answer).toEqual({ error })
+  expect(after).toEqual(before)
 })

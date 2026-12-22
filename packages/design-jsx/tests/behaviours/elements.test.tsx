@@ -1,34 +1,28 @@
 /** @jsxImportSource @kalka/design-jsx */
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { REKA_ELEMENTS } from '#design-jsx/behaviours'
-import * as designJSX from '#design-jsx/index'
+import * as exported from '#design-jsx/index'
 import { Component, Switch, Text } from '#design-jsx/index'
 import { node } from '#design-jsx/tree'
 
-describe('Reka elements in TSX', () => {
-  test('build the same nodes the JSX string renderer reads', () => {
-    const tree = (
-      <Switch.Root name="Switch" modelValue="State">
-        <Component name="State=Off">
-          <Switch.Thumb w={20} />
-        </Component>
-      </Switch.Root>
-    )
-    expect(tree).toEqual(
-      node('Switch.Root', {
-        name: 'Switch',
-        modelValue: 'State',
-        children: [Component({ name: 'State=Off', children: [node('Switch.Thumb', { w: 20 })] })]
-      })
-    )
-    expect(<Switch.Thumb />).toEqual(node('Switch.Thumb', {}))
-    expect(Switch.Root({ name: 'Switch' }, Text({ children: 'On' })).children).toHaveLength(1)
-  })
+test('the parts of a Reka UI component are elements, called by their full name', () => {
+  const thumb = node('Switch.Thumb', { w: 16 })
+  const written = (
+    <Switch.Root modelValue="Power">
+      <Component name="Power=Off">
+        <Switch.Thumb w={16} />
+      </Component>
+    </Switch.Root>
+  )
+  const off = Component({ name: 'Power=Off', children: [thumb] })
+  expect(written).toEqual(node('Switch.Root', { modelValue: 'Power', children: [off] }))
+  // They can be called with what goes in them after their attributes.
+  const label = Text({ children: 'Off' })
+  expect(Switch.Root({}, label)).toEqual(node('Switch.Root', { children: [label] }))
+})
 
-  test('every Reka namespace and part is exported', () => {
-    const api: Record<string, unknown> = designJSX
-    for (const [namespace, parts] of Object.entries(REKA_ELEMENTS))
-      expect(Object.keys(api[namespace] ?? {})).toEqual(Object.keys(parts))
-  })
+test.each(Object.entries(REKA_ELEMENTS))('all the parts of %s can be used', (name, parts) => {
+  const component = new Map<string, object>(Object.entries(exported)).get(name)
+  expect(Object.keys(component ?? {})).toEqual(Object.keys(parts))
 })
