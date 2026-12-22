@@ -6,7 +6,8 @@ import IconUnlink from '~icons/hugeicons/unlink-01'
 
 import { usePanelMessages } from '@kalka/vue'
 
-import ActionMenu, { type MenuAction } from '@/components/properties/panel/ActionMenu.vue'
+import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
+import type { MenuAction } from '@/components/properties/panel/actions'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 

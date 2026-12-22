@@ -1,24 +1,20 @@
 <script setup lang="ts">
-import { mapValues } from 'es-toolkit'
 import { computed } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
-import { openExternalLink } from '@/app/shell/ui'
 import { updateFailureText } from '@/app/shell/updater/messages'
-import { downloadProgressLabel } from '@/app/shell/updater/progress'
 import type { UpdaterState } from '@/app/shell/updater/session'
 import BrandMark from '@/components/brand/BrandMark.vue'
-import ExternalLink from '@/components/links/ExternalLink.vue'
-import { MarkdownContent } from '@/components/markdown/lazy'
-import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
-import AppProgress from '@/components/ui/feedback/AppProgress.vue'
-import { DESKTOP_DOWNLOAD_URL, releaseNotesURL } from '@/constants'
+import { useSlotClasses } from '@/components/ui/styles'
+import UpdateFooter from '@/components/updater/UpdateFooter.vue'
+import UpdateNotes from '@/components/updater/UpdateNotes.vue'
 import { motionStyles } from '@/theme/motion/styles'
 import { updatePromptTheme, updateStatusUI } from '@/theme/updater'
 
+/** The Software Update window: the release on offer, or how the check for one went. */
 const {
   state,
   currentVersion,
@@ -26,9 +22,9 @@ const {
   class: className
 } = defineProps<{
   state: UpdaterState
-  /** The running app's version, shown before the update check knows it. */
+  /** The version running now, which a check that found nothing does not report. */
   currentVersion: string
-  /** Windows installers quit the app, so installing and restarting are one step. */
+  /** Installing quits the app, as on Windows, so it restarts in the same step. */
   installQuitsApp?: boolean
   class?: string
 }>()
@@ -40,147 +36,68 @@ const emit = defineEmits<{
   dismiss: []
 }>()
 
-const { updates: t, common } = useI18n()
+const { updates: messages } = useI18n()
+const classes = useSlotClasses(
+  () => updatePromptTheme(),
+  () => ({ spinner: motionStyles.spinner }),
+  () => ({ slot: 'root', class: className })
+)
 
 const release = computed(() => ('release' in state ? state.release : undefined))
-const progress = computed(() => {
-  if (state.status === 'installing') return { amount: {}, label: t.value.installing }
-  if (state.status !== 'downloading') return null
-  const { downloaded, total } = state.progress
-  return {
-    amount: { value: downloaded, max: total },
-    label: downloadProgressLabel(t.value, state.progress)
-  }
-})
 const failure = computed(() =>
-  state.status === 'failed' ? updateFailureText(t.value, state.step, state.error) : null
+  state.status === 'failed' ? updateFailureText(messages.value, state.step, state.error) : null
 )
-const ui = computed(() => {
-  const theme = updatePromptTheme()
-  return {
-    ...mapValues(theme, (slot) => slot()),
-    root: theme.root({ class: className }),
-    spinner: theme.spinner({ class: motionStyles.spinner })
-  }
-})
 
-/** Notes links open in the system browser; the window must never navigate away. */
-function openNotesLink(event: MouseEvent) {
-  if (!(event.target instanceof Element)) return
-  const anchor = event.target.closest('a[href]')
-  if (!(anchor instanceof HTMLAnchorElement)) return
-  event.preventDefault()
-  event.stopPropagation()
-  void openExternalLink(anchor.href)
-}
+/** What the window says of the release: a title, and what to know before going on. */
+const offer = computed(() => {
+  if (!release.value) return null
+  const { version, currentVersion: replaced, manual } = release.value
+  const text = messages.value
+  if (state.status === 'installed') {
+    return { title: text.installed({ version }), details: [text.restartToFinish] }
+  }
+  const details = [text.currentVersion({ version: replaced })]
+  if (manual) details.push(text.manualInstall)
+  return { title: text.available({ version }), details }
+})
 </script>
 
 <template>
-  <div data-slot="update-prompt" :data-status="state.status" :class="ui.root">
-    <div v-if="release" :class="ui.main">
-      <BrandMark variant="app-icon" decorative :class="ui.icon" />
-
-      <div :class="ui.content">
-        <AppAlert v-if="failure" tone="error" :heading="failure" :class="ui.alert" />
-
-        <template v-if="state.status === 'installed'">
-          <h1 :class="ui.title">{{ t.installed({ version: release.version }) }}</h1>
-          <p :class="ui.subtitle">{{ t.restartToFinish }}</p>
-        </template>
-        <template v-else>
-          <h1 :class="ui.title">{{ t.available({ version: release.version }) }}</h1>
-          <p :class="ui.subtitle">{{ t.currentVersion({ version: release.currentVersion }) }}</p>
-          <p v-if="release.manual" :class="ui.subtitle">{{ t.manualInstall }}</p>
-        </template>
-
-        <div :class="ui.notesHeader">
-          <h2 :class="ui.notesLabel">{{ t.whatsNew }}</h2>
-          <ExternalLink :href="releaseNotesURL(release.version)" class="text-[11px]">
-            {{ t.fullReleaseNotes }}
-          </ExternalLink>
-        </div>
-        <div data-slot="update-notes" :class="ui.notes" @click.capture="openNotesLink">
-          <MarkdownContent v-if="release.notes" :content="release.notes" density="comfortable" />
-          <p v-else :class="ui.empty">{{ t.noNotes }}</p>
-        </div>
+  <div data-slot="update-prompt" :data-status="state.status" :class="classes.root">
+    <div v-if="release && offer" :class="classes.main">
+      <BrandMark variant="app-icon" decorative :class="classes.icon" />
+      <div :class="classes.content">
+        <AppAlert v-if="failure" tone="error" :heading="failure" :class="classes.alert" />
+        <h1 :class="classes.title">{{ offer.title }}</h1>
+        <p v-for="detail in offer.details" :key="detail" :class="classes.subtitle">{{ detail }}</p>
+        <UpdateNotes :release />
       </div>
     </div>
-
     <AppPlaceholder
       v-else
       role="status"
       size="page"
       label-as="h1"
-      :label="state.status === 'up-to-date' ? t.upToDate : t.windowTitle"
-      :description="t.currentVersion({ version: currentVersion })"
+      :label="state.status === 'up-to-date' ? messages.upToDate : messages.windowTitle"
+      :description="messages.currentVersion({ version: currentVersion })"
       :ui="updateStatusUI"
     >
-      <template #icon>
-        <BrandMark variant="app-icon" decorative class="size-full" />
+      <template #icon><BrandMark variant="app-icon" decorative class="size-full" /></template>
+      <AppAlert v-if="failure" tone="error" :heading="failure" class="w-full text-start" />
+      <template v-else-if="state.status === 'checking'">
+        <icon-hugeicons-loader-circle :class="classes.spinner" aria-hidden="true" />
+        <p>{{ messages.checking }}</p>
       </template>
-      <template v-if="state.status === 'checking'">
-        <icon-hugeicons-loader-circle :class="ui.spinner" aria-hidden="true" />
-        <p>{{ t.checking }}</p>
-      </template>
-      <AppAlert v-else-if="failure" tone="error" :heading="failure" class="w-full text-start" />
     </AppPlaceholder>
 
-    <footer :class="ui.footer">
-      <AppProgress
-        v-if="progress"
-        :amount="progress.amount"
-        :label="progress.label"
-        aria-live="polite"
-        :class="ui.progress"
-      />
-
-      <div :class="ui.actions">
-        <AppButton
-          v-if="state.status === 'downloading'"
-          color="neutral"
-          variant="ghost"
-          @click="emit('cancel')"
-        >
-          {{ common.cancel }}
-        </AppButton>
-        <template v-else-if="state.status !== 'installing'">
-          <AppButton color="neutral" variant="ghost" @click="emit('dismiss')">
-            {{ release ? t.later : common.close }}
-          </AppButton>
-          <AppButton
-            v-if="state.status === 'failed'"
-            color="primary"
-            variant="solid"
-            @click="emit('retry')"
-          >
-            {{ t.retry }}
-          </AppButton>
-          <AppButton
-            v-else-if="state.status === 'installed'"
-            color="primary"
-            variant="solid"
-            @click="emit('restart')"
-          >
-            {{ t.restartNow }}
-          </AppButton>
-          <AppButton
-            v-else-if="release?.manual"
-            color="primary"
-            variant="solid"
-            @click="openExternalLink(DESKTOP_DOWNLOAD_URL)"
-          >
-            {{ t.download }}
-          </AppButton>
-          <AppButton
-            v-else-if="state.status === 'available'"
-            color="primary"
-            variant="solid"
-            @click="emit('install')"
-          >
-            {{ installQuitsApp ? t.installAndRestart : t.install }}
-          </AppButton>
-        </template>
-      </div>
-    </footer>
+    <UpdateFooter
+      :state
+      :install-quits-app="installQuitsApp"
+      @install="emit('install')"
+      @cancel="emit('cancel')"
+      @restart="emit('restart')"
+      @retry="emit('retry')"
+      @dismiss="emit('dismiss')"
+    />
   </div>
 </template>

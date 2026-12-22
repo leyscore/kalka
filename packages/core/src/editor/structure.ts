@@ -1,9 +1,10 @@
-import { createsComponentCycle, findInstanceAncestor, type SceneNode } from '@kalka/scene-graph'
+import { findInstanceAncestor, type SceneNode } from '@kalka/scene-graph'
 import type { VisualBounds } from '@kalka/scene-graph/geometry'
 
 import { recordOverrideSteps } from '#core/editor/components/override-steps'
 import { acceptingParent, acceptsChildren, prepareSlotEdits } from '#core/editor/components/slots'
 import { fitEnclosingGroupsWithUndo } from '#core/editor/structure/group-bounds'
+import { canMoveInto } from '#core/editor/structure/moves'
 
 import { wrapInAutoLayout as wrapInAutoLayoutImpl } from './structure/auto-layout-wrap'
 import {
@@ -46,16 +47,7 @@ export function createStructureActions(ctx: EditorContext) {
    * would make a component contain itself, as Figma does.
    */
   function reparentNodes(nodeIds: string[], newParentId: string): boolean {
-    const parent = ctx.graph.getNode(newParentId)
-    // Sections only go into pages and other sections.
-    const movable = nodeIds.filter(
-      (id) =>
-        (ctx.graph.getNode(id)?.type !== 'SECTION' ||
-          !parent ||
-          parent.type === 'CANVAS' ||
-          parent.type === 'SECTION') &&
-        !createsComponentCycle(ctx.graph, id, newParentId)
-    )
+    const movable = nodeIds.filter((id) => canMoveInto(ctx.graph, id, newParentId))
     if (movable.length === 0) return true
     const parents = new Set([newParentId])
     for (const id of movable) {

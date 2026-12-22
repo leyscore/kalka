@@ -5,8 +5,8 @@ import {
   responsiveCounterparts
 } from '@kalka/scene-graph'
 import type { CommentThread, SceneGraph, SceneNode } from '@kalka/scene-graph'
-import { getAxisAlignedBoundsInParent, getNodeLocalMatrix } from '@kalka/scene-graph/coordinate'
-import type { Rect, Vector } from '@kalka/scene-graph/primitives'
+import { getNodeLocalMatrix } from '@kalka/scene-graph/coordinate'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { parseFigmaClipboard, parseKalkaClipboard } from '#core/clipboard'
 import { prepareClipboardImport } from '#core/clipboard/fig-import'
@@ -73,6 +73,10 @@ interface LastDuplicate {
   repeated: boolean
 }
 
+/** Whether two offsets are the same but for rounding, which turned layers bring in. */
+const isSameOffset = (one: Vector, other: Vector): boolean =>
+  Math.abs(one.x - other.x) < 0.001 && Math.abs(one.y - other.y) < 0.001
+
 export function createClipboardActions(ctx: EditorContext) {
   let lastDuplicate: LastDuplicate = { copies: [], repeated: false }
 
@@ -93,7 +97,7 @@ export function createClipboardActions(ctx: EditorContext) {
       const source = ctx.graph.getNode(record.sourceId)
       if (copy?.parentId !== record.parentId || source?.parentId !== record.parentId) return null
       const apart = { x: copy.x - source.x, y: copy.y - source.y }
-      if (offset && (offset.x !== apart.x || offset.y !== apart.y)) return null
+      if (offset && !isSameOffset(offset, apart)) return null
       offset = apart
       moved ||= copy.x !== record.at.x || copy.y !== record.at.y
     }
@@ -111,21 +115,16 @@ export function createClipboardActions(ctx: EditorContext) {
     const allSnapshots = new Map<string, SceneNode>()
     const record: DuplicateRecord = []
     const repeated = repeatedDuplicateOffset(topLevel)
-    const groupOffset = repeated ? null : placementActions.duplicateGroupOffset(topLevel)
+    const offset = repeated ?? { x: placementActions.duplicateOffset(topLevel), y: 0 }
 
-    const placed: Rect[] = []
     const copies = new Map<string, string>()
     for (const node of topLevel) {
       const parentId = node.parentId ?? ctx.state.currentPageId
-      let position: Vector = { x: node.x, y: node.y }
-      if (repeated) position = { x: node.x + repeated.x, y: node.y + repeated.y }
-      else if (topLevel.length === 1) position = placementActions.duplicatePosition(node, placed)
-      else if (groupOffset !== null) position = { x: node.x + groupOffset, y: node.y }
+      const position = { x: node.x + offset.x, y: node.y + offset.y }
       const clone = duplicateNode(ctx, node, parentId, position)
       if (!clone) continue
       if (ctx.state.renameDuplicates)
         ctx.graph.updateNode(clone.id, { name: duplicateName(ctx.graph, parentId, node.name) })
-      placed.push(getAxisAlignedBoundsInParent([clone], parentId, ctx.graph))
       newRootIds.push(clone.id)
       pairCopiedTree(ctx.graph, node.id, clone.id, copies)
       record.push({ sourceId: node.id, copyId: clone.id, parentId, at: { x: clone.x, y: clone.y } })
