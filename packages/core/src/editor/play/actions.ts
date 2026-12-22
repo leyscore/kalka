@@ -21,17 +21,16 @@ export function createPlayActions(ctx: EditorContext) {
    * Preview this canvas: layers holding controls run as live components. A page with
    * interactions or flows is presented as a prototype, from `startId` or the selected screen.
    */
-  function startPlay(options: { startId?: string } = {}): void {
-    if (ctx.state.play) return
-    const { graph } = ctx
-    const pageId = ctx.state.currentPageId
-    const startId =
-      options.startId ??
-      (pageHasPrototype(graph, pageId)
-        ? presentationStart(graph, pageId, ctx.state.selectedIds)
-        : null)
-    ctx.state.play = { revision: 0, present: startId ? { startId } : null }
-    ctx.state.hoveredNodeId = null
+  function startPlay({ startId }: { startId?: string } = {}): void {
+    const { state, graph } = ctx
+    if (state.play) return
+    const firstScreen = () =>
+      pageHasPrototype(graph, state.currentPageId)
+        ? presentationStart(graph, state.currentPageId, state.selectedIds)
+        : null
+    const first = startId ?? firstScreen()
+    state.play = { revision: 0, present: first ? { startId: first } : null }
+    state.hoveredNodeId = null
     ctx.requestRepaint()
   }
 
