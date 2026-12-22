@@ -18,11 +18,6 @@ export function snapshotSubtree(graph: SceneGraph, ...rootIds: string[]): Map<st
   return copies
 }
 
-/** The copies of each layer in turn: one that is also held by another of them comes twice. */
-export function collectSubtrees(graph: SceneGraph, rootIds: readonly string[]): SceneNode[] {
-  return rootIds.flatMap((id) => Array.from(snapshotSubtree(graph, id).values()))
-}
-
 /**
  * Makes a copied layer again on top of `parentId`, with all it held; false without a copy. Layers
  * get the ids they had, except those in `taken`, which get new ones.

@@ -13,6 +13,7 @@ import {
 } from './instances/copies'
 import { canCreateInstance } from './instances/cycles'
 import { INSTANCE_OVERRIDE_FIELDS, INSTANCE_SYNC_PROPS } from './instances/fields'
+import { componentDefinition } from './instances/main-component'
 import { instanceDetachment } from './instances/standalone'
 import {
   bindingProtection,
@@ -48,9 +49,8 @@ export function createInstance(
   parentId: string,
   overrides: Partial<SceneNode> = {}
 ): SceneNode | null {
-  const component = graph.getNode(componentId)
-  if (component?.type !== 'COMPONENT' || !canCreateInstance(graph, componentId, parentId))
-    return null
+  const component = componentDefinition(graph, componentId)
+  if (!component || !canCreateInstance(graph, component.id, parentId)) return null
 
   const props: Partial<SceneNode> = {
     ...copyInstanceComponentProps(component),
@@ -58,7 +58,11 @@ export function createInstance(
   }
 
   // The component checked above is the one the instance shows, whatever `overrides` holds.
-  const instance = graph.createNode('INSTANCE', parentId, { ...props, ...overrides, componentId })
+  const instance = graph.createNode('INSTANCE', parentId, {
+    ...props,
+    ...overrides,
+    componentId: component.id
+  })
 
   cloneChildrenWithMapping(graph, component.id, instance.id)
 
@@ -83,7 +87,11 @@ export function populateInstanceChildren(
  * owner's `sourceComponentId` override and record the swap itself; materialized documents
  * already carry the correspondence and only gain the swap.
  */
-function recordNestedSwap(graph: SceneGraph, instance: SceneNode, componentId: string): void {
+export function recordNestedSwap(
+  graph: SceneGraph,
+  instance: SceneNode,
+  componentId: string
+): void {
   const owner = instance.parentId ? findInstanceAncestor(graph, instance.parentId) : undefined
   if (!owner) return
   const existing = getInstanceOverride(
@@ -116,12 +124,13 @@ export interface SwapInstanceOptions {
 export function swapInstanceComponent(
   graph: SceneGraph,
   instanceId: string,
-  componentId: string,
+  targetId: string,
   { keepName = false }: SwapInstanceOptions = {}
 ): void {
   const instance = graph.getNode(instanceId)
-  const component = graph.getNode(componentId)
-  if (!instance || component?.type !== 'COMPONENT' || instance.type !== 'INSTANCE') return
+  const component = componentDefinition(graph, targetId)
+  if (!instance || !component || instance.type !== 'INSTANCE') return
+  const componentId = component.id
   if (instance.parentId && !canCreateInstance(graph, componentId, instance.parentId)) return
 
   const previousComponent = instance.componentId ? graph.getNode(instance.componentId) : undefined

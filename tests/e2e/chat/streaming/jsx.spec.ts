@@ -88,7 +88,7 @@ test('the agent works on where it started while the user looks at another page',
 
   // The chat tells where the agent is, and so does the list of pages, in the same panel.
   const whereabouts = page.getByTestId('chat-run-location')
-  await expect(whereabouts).toContainText('is working on “Page 1”')
+  await expect(whereabouts).toContainText('is busy on “Page 1”')
   await page.getByTestId('left-panel-layers-tab').click()
   const row = page.getByTestId('pages-row').filter({ hasText: 'Page 1' })
   await expect(row.getByTestId('presence-markers')).toBeVisible()

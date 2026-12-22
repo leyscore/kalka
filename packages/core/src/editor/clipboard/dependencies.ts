@@ -1,3 +1,5 @@
+import { omit } from 'es-toolkit'
+
 import { stylesPageId, type SceneNode } from '@kalka/scene-graph'
 
 import type { EditorContext } from '#core/editor/types'
@@ -14,8 +16,7 @@ function addStyle(ctx: EditorContext, definition: SceneNode, styleId: string): S
   const pageId = stylesPageId(graph)
   return graph.preserveSourceMetadataDuring(() =>
     graph.createNode(definition.type, pageId, {
-      ...structuredClone(definition),
-      id: undefined,
+      ...structuredClone(omit(definition, ['id'])),
       parentId: pageId,
       childIds: [],
       source: { ...definition.source, id: styleId }

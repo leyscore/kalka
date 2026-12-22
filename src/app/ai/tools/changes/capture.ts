@@ -66,7 +66,7 @@ export function recordToolChange(store: EditorStore, toolCallId: string, edit: D
   if (!states) return
   for (const pageId of uniq([edit.pageId, ...edit.pageIds])) {
     // The same JSX diff `diff_jsx` returns decides which layers changed.
-    const layers = diffPageLayersJSX(states.before, states.after, pageId)
+    const layers = diffPageLayersJSX(states, pageId)
     if (layers.length === 0) continue
     const source = (state: 'before' | 'after') =>
       layers.flatMap((layer) => layer[state] || []).join('\n\n')

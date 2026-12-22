@@ -16,6 +16,8 @@ function drawn(page: Page, selector: string, property: string) {
 }
 
 async function write(page: Page, html: string) {
+  // The icon list isn't what is tested, and a machine without a network can't fetch it.
+  await page.route('https://api.iconify.design/**', (route) => route.fulfill({ json: {} }))
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
@@ -51,5 +53,18 @@ test('a screen written at a phone width takes its @media rules', async ({ page }
      <main style="width:390px"><div class="row"><div>One</div><div>Two</div></div></main>`
   )
   await expect.poll(() => drawn(page, '.row', 'flex-direction')).toBe('column')
+  canvas.assertNoErrors()
+})
+
+test('text that names no font is in the font of the canvas', async ({ page }) => {
+  const canvas = await write(page, '<div><p>Hello</p></div>')
+  const family = () =>
+    page.evaluate(() => {
+      const graph = window.kalka?.getStore?.().graph
+      return graph
+        ? [...graph.getAllNodes()].find((node) => node.type === 'TEXT')?.fontFamily
+        : null
+    })
+  await expect.poll(family).toBe('Inter')
   canvas.assertNoErrors()
 })

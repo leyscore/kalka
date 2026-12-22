@@ -1,63 +1,60 @@
 import type { Page } from '@playwright/test'
 
-import type * as ClickDepthScenes from '#tests/helpers/canvas/click-depth'
+import type * as ClickDepth from '#tests/helpers/canvas/click-depth'
 
-type SceneName = 'createClickDepthCards' | 'createNestedBoard'
+import { editorStore } from '../editor/store'
 
-/** Builds click-depth scenes and reads back what pointer input selected, hovered, or moved. */
-/** `page` is read on each call, so a spec can create the driver before its page exists. */
+type Scenes = typeof ClickDepth
+
+/**
+ * Builds the click-depth scenes and tells what the pointer did to them. `page` is asked for each
+ * time, so a spec can have its driver before it has its page.
+ */
 export function clickDepthDriver(page: () => Page) {
-  function build<Name extends SceneName>(name: Name) {
-    return page().evaluate(async (scene) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const fixtureURL = '/tests/helpers/canvas/click-depth.ts'
-      const scenes: typeof ClickDepthScenes = await import(fixtureURL)
-      const ids = scenes[scene](store.graph, store.state.currentPageId)
-      store.clearSelection()
-      store.requestRender()
-      return ids
-    }, name) as Promise<ReturnType<(typeof ClickDepthScenes)[Name]>>
+  const store = () => editorStore(page())
+
+  async function build<Name extends keyof Scenes>(scene: Name) {
+    const ids = await (
+      await store()
+    ).evaluate(async ({ graph, state, clearSelection, requestRender }, name) => {
+      const module = '/tests/helpers/canvas/click-depth.ts'
+      const scenes: Scenes = await import(module)
+      const built = scenes[name](graph, state.currentPageId)
+      clearSelection()
+      requestRender()
+      return built
+    }, scene)
+    return ids as ReturnType<Scenes[Name]>
   }
 
   return {
     cards: () => build('createClickDepthCards'),
     nestedBoard: () => build('createNestedBoard'),
 
-    /** Canvas coordinates of a point given relative to a node's top-left corner. */
-    at(id: string, dx: number, dy: number) {
-      return page().evaluate(
-        ({ id, dx, dy }) => {
-          const store = window.kalka?.getStore?.()
-          if (!store) throw new Error('Kalka store not initialized')
-          const abs = store.graph.getAbsolutePosition(id)
-          const { zoom, panX, panY } = store.state
-          return { x: (abs.x + dx) * zoom + panX, y: (abs.y + dy) * zoom + panY }
+    /** Where on the canvas a point of a layer is, from the layer's top left corner. */
+    at: async (id: string, right: number, down: number) =>
+      (await store()).evaluate(
+        ({ graph, state: { zoom, panX, panY } }, [layer, dx, dy]) => {
+          const { x, y } = graph.getAbsolutePosition(layer)
+          return { x: panX + zoom * (x + dx), y: panY + zoom * (y + dy) }
         },
-        { id, dx, dy }
-      )
-    },
+        [id, right, down] as const
+      ),
 
-    state() {
-      return page().evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        if (!store) throw new Error('Kalka store not initialized')
-        return { selected: [...store.state.selectedIds], hovered: store.state.hoveredNodeId }
-      })
-    },
+    state: async () =>
+      (await store()).evaluate(({ state }) => ({
+        selected: [...state.selectedIds],
+        hovered: state.hoveredNodeId
+      })),
 
-    children(id: string) {
-      return page().evaluate(
-        (nodeId) => window.kalka?.getStore?.().graph.getNode(nodeId)?.childIds ?? [],
-        id
-      )
-    },
+    children: async (id: string) =>
+      (await store()).evaluate(({ graph }, layer) => graph.getNode(layer)?.childIds ?? [], id),
 
-    position(id: string) {
-      return page().evaluate((nodeId) => {
-        const node = window.kalka?.getStore?.().graph.getNode(nodeId)
-        return node ? { x: node.x, y: node.y } : null
+    /** Where a layer is in its parent, or null when it is gone. */
+    position: async (id: string) =>
+      (await store()).evaluate(({ graph }, layer) => {
+        const found = graph.getNode(layer)
+        return found ? { x: found.x, y: found.y } : null
       }, id)
-    }
   }
 }
