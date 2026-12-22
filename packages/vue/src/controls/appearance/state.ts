@@ -4,14 +4,13 @@ import { computed, type ComputedRef, type Ref } from 'vue'
 import type { SceneNode } from '@kalka/scene-graph'
 
 import {
-  CORNERS,
   cornersDiffer,
   cornersReadAsOne,
   hasCorners,
   sharesOneCornerVariable
 } from '#vue/controls/appearance/corners'
-import type { CornerRadiusKey } from '#vue/controls/appearance/types'
 import { MIXED, type MergedNodeSelection, type MixedValue } from '#vue/controls/node-props/use'
+import { CORNER_RADIUS_KEYS, type CornerRadiusKey } from '#vue/shared/corners'
 
 /** The selection the panel edits: `node` when it is a single layer, `nodes` for any number. */
 export interface AppearanceSelection extends MergedNodeSelection {
@@ -51,7 +50,7 @@ export function createAppearanceState(selection: AppearanceSelection) {
       return cornersReadAsOne(node.value) ? node.value.topLeftRadius : node.value.cornerRadius
     }),
     cornerRadiusBindingPaths: computed<(CornerRadiusKey | 'cornerRadius')[]>(() =>
-      node.value && cornersReadAsOne(node.value) ? CORNERS : ['cornerRadius']
+      node.value && cornersReadAsOne(node.value) ? CORNER_RADIUS_KEYS : ['cornerRadius']
     ),
     cornerSmoothingPercent: computed(() => {
       const smoothing = merged('cornerSmoothing')

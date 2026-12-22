@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import {
   getActiveProvider,
@@ -7,31 +7,30 @@ import {
   setUnsplashAccessKey
 } from '#core/tools/stock-photo/providers'
 
-test.each(['pexels', 'unsplash'])('%s resolves credentials only when searching', async (name) => {
-  const previous = getActiveProvider()?.name ?? null
-  const setCredential = name === 'pexels' ? setPexelsAPIKey : setUnsplashAccessKey
-  let reads = 0
+import { expectDefined } from '#tests/helpers/assert'
 
-  try {
-    setCredential(async () => {
-      reads++
-      return null
-    })
-    setActiveStockPhotoProvider(name)
-    const provider = getActiveProvider()
-    if (!provider) throw new Error('Missing registered provider')
-    expect(reads).toBe(0)
+const before = getActiveProvider()?.name ?? null
 
-    await expect(
-      provider.search('forest', {
-        perPage: 1,
-        orientation: 'landscape',
-        targetDim: 100
-      })
-    ).rejects.toThrow('not configured')
-    expect(reads).toBe(1)
-  } finally {
-    setCredential(null)
-    setActiveStockPhotoProvider(previous)
-  }
+afterEach(() => {
+  setPexelsAPIKey(null)
+  setUnsplashAccessKey(null)
+  setActiveStockPhotoProvider(before)
+})
+
+test.each([
+  ['pexels', setPexelsAPIKey],
+  ['unsplash', setUnsplashAccessKey]
+] as const)('%s asks for its key when it searches, and not before', async (name, setKey) => {
+  let asked = 0
+  setKey(async () => {
+    asked += 1
+    return null
+  })
+  setActiveStockPhotoProvider(name)
+  const provider = expectDefined(getActiveProvider(), `provider ${name}`)
+  expect(asked).toBe(0)
+
+  const search = provider.search('forest', { perPage: 1, orientation: 'square', targetDim: 100 })
+  expect(await search.catch(String)).toContain('not configured')
+  expect(asked).toBe(1)
 })

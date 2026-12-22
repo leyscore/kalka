@@ -3,15 +3,8 @@ import { computed } from 'vue'
 
 const breakpoints = useBreakpoints({ mobile: 768 })
 
-/**
- * Returns coarse viewport kind flags used by responsive editor UI.
- */
+/** Whether the window is as narrow as a phone, where the editor has its own layout. */
 export function useViewportKind() {
   const isMobile = breakpoints.smaller('mobile')
-  const isDesktop = computed(() => !isMobile.value)
-
-  return {
-    isMobile,
-    isDesktop
-  }
+  return { isMobile, isDesktop: computed(() => !isMobile.value) }
 }
