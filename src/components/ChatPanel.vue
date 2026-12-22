@@ -39,6 +39,7 @@ import ReferenceLibraries from '@/components/chat/connect/ReferenceLibraries.vue
 import FollowAgentsToggle from '@/components/chat/FollowAgentsToggle.vue'
 import { releaseImages } from '@/components/chat/input/useImageDrafts'
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
+import ChatCardHeader from '@/components/chat/panel/ChatCardHeader.vue'
 import { submissionNotice } from '@/components/chat/panel/submissionNotice'
 import { useAgentBanner } from '@/components/chat/panel/useAgentBanner'
 import { useAgentTeam } from '@/components/chat/panel/useAgentTeam'
@@ -46,11 +47,17 @@ import { useFailureNotice } from '@/components/chat/panel/useFailureNotice'
 import { useLibrariesOffer } from '@/components/chat/panel/useLibrariesOffer'
 import { useMessageInbox, type MessageComposer } from '@/components/chat/panel/useMessageInbox'
 import { useOpenConversation } from '@/components/chat/panel/useOpenConversation'
+import PermissionCard from '@/components/chat/PermissionCard.vue'
 import ProjectKnowledgeLine from '@/components/project/ProjectKnowledgeLine.vue'
 import { slotClasses } from '@/components/ui/styles'
 import { chatPanelTheme } from '@/theme/chat/panel'
 
 /** The AI panel: the agents of the open document, their conversations, and the message field. */
+const { floating: card = false } = defineProps<{
+  /** In a card over the full-screen canvas, where the agents' faces stand in for the tabs. */
+  floating?: boolean
+}>()
+const emit = defineEmits<{ close: [] }>()
 const t = useAIMessages()
 const reviewTexts = useReviewMessages()
 const classes = slotClasses(chatPanelTheme())
@@ -166,7 +173,20 @@ useRunTimeLimit(() => {
 
 <template>
   <div ref="panel" data-test-id="chat-panel" :class="classes.root">
+    <ChatCardHeader
+      v-if="card && banner"
+      :name="banner.name"
+      :color="banner.color"
+      :state="banner.state"
+      :status="banner.status"
+      :leaves="teammate !== undefined"
+      @close="emit('close')"
+      @leave="teammate && agents.close(teammate.name)"
+    />
+    <!-- A named agent's conversation lasts as long as it does: there is none to choose from. -->
     <ChatHistory
+      v-if="!card || !teammate"
+      :plain="card"
       :conversations="conversation.conversations.value"
       :disabled="history.busy.value"
       :saved="conversation.saved.value"
@@ -178,14 +198,14 @@ useRunTimeLimit(() => {
       @select="conversation.open"
     >
       <template #actions><FollowAgentsToggle /></template>
-      <ChatAgentBanner v-if="banner" v-bind="banner" @show="followAgent" />
+      <ChatAgentBanner v-if="banner && !card" v-bind="banner" @show="followAgent" />
     </ChatHistory>
     <p v-if="history.storageError.value" role="alert" :class="classes.failure">
       {{ t.chatStorageFailed }}
     </p>
     <ConnectAgent v-if="!isConfigured" />
     <AgentTabs
-      v-if="tabs.length"
+      v-if="tabs.length && !card"
       :selected="teammate?.name ?? null"
       :tabs="tabs"
       @close="agents.close"
@@ -243,6 +263,8 @@ useRunTimeLimit(() => {
         :progress="progress"
         @float="toggleFloating"
       />
+      <PermissionCard v-if="card" />
+      <ACPPermissionDialog v-else />
       <ChatInput
         v-if="canWrite"
         ref="composer"
@@ -254,7 +276,6 @@ useRunTimeLimit(() => {
         @stop="stop"
         @submit="send"
       />
-      <ACPPermissionDialog />
     </template>
 
     <!-- Floats over the window's corner, so it never pushes the chat. -->

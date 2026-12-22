@@ -14,6 +14,7 @@ import {
   markWorking,
   recordLayerActivity
 } from '@/app/presence/activity'
+import { DEFAULT_CALLSIGN } from '@/app/presence/callsigns'
 import { showAgentEdit, stopAgentReveals } from '@/app/presence/edit-effect'
 import { addAgent, agentPlacement, type AgentHandle } from '@/app/presence/registry'
 import type { AgentPlanSection } from '@/app/presence/types'
@@ -247,6 +248,11 @@ export function recordRunWrites(
 /** The name the run's agent goes by, which its comment replies carry. */
 export function runAgentName(store: EditorStore, lane = LEAD_LANE): string | undefined {
   return getRunState(store, lane).agent?.name
+}
+
+/** The main chat's agent by name: before its first reply, the one it will answer under. */
+export function leadAgentName(store: EditorStore): string {
+  return runAgentName(store) ?? DEFAULT_CALLSIGN
 }
 
 /** The run's agent says what it is doing now, shown by its name; an empty text clears it. */
