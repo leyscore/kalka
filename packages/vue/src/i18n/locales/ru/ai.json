@@ -75,6 +75,7 @@
   "turnReverted": "Изменения отменены",
   "turnPartlyUndone": "Отменено изменений: {undone} из {total}",
   "turnStopped": "Остановлено",
+  "turnCutOff": "Прервано",
   "restoreTurn": "Вернуть изменения",
   "regenerate": "Сгенерировать заново",
   "revertAndRegenerate": "Отменить и сгенерировать заново",
