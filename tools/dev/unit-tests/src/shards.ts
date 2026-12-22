@@ -42,20 +42,14 @@ const FIG_FORMAT = 'packages/core/tests/io/formats/fig'
 
 /** Files and folders (with a final slash) of tests that need a process of their own. */
 const HEAVY = [
+  `${FIG_FORMAT}/import/large-files.test.ts`,
   `${FIG_FORMAT}/import/stale-overrides.test.ts`,
   ...['exhaustive', 'glyph-blob', 'variables'].map(
     (name) => `${FIG_FORMAT}/roundtrip/${name}.test.ts`
   ),
   'packages/core/tests/clipboard/gold-preview.test.ts',
   'packages/fig/tests/node-change/engine-parity-large.test.ts',
-  ...engine(
-    'io/fig/export/text.test.ts',
-    'io/fig/export/worker.test.ts',
-    'io/fig/heavy/',
-    'io/fig/import/group-reclassify.test.ts',
-    'layout/auto-layout/text/measurement.test.ts',
-    'render/canvas/cache.test.ts'
-  ),
+  ...engine('layout/auto-layout/text/measurement.test.ts', 'render/canvas/cache.test.ts'),
   'tests/integration/fig-import/'
 ]
 

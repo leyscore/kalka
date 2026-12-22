@@ -5,23 +5,22 @@ import type { UpdateFailureStep } from './messages'
 import type { DownloadProgress } from './progress'
 import { requestRestartApproval } from './restart'
 
-export interface ReleaseInfo {
-  version: string
-  currentVersion: string
+export interface ReleaseInfo extends Pick<Update, 'version' | 'currentVersion'> {
   /** The release's `CHANGELOG.md` section, as Markdown. */
   notes: string
   /** This copy cannot install updates (an unsigned macOS build): it is downloaded again instead. */
   manual: boolean
 }
 
+/** `installed` is on disk (macOS and Linux) and runs once the app restarts. */
+type ReleaseState = { release: ReleaseInfo } & (
+  | { status: 'available' | 'installing' | 'installed' }
+  | { status: 'downloading'; progress: DownloadProgress }
+)
+
 export type UpdaterState =
-  | { status: 'checking' }
-  | { status: 'up-to-date' }
-  | { status: 'available'; release: ReleaseInfo }
-  | { status: 'downloading'; release: ReleaseInfo; progress: DownloadProgress }
-  | { status: 'installing'; release: ReleaseInfo }
-  /** Installed on disk (macOS and Linux); it runs once the app restarts. */
-  | { status: 'installed'; release: ReleaseInfo }
+  | { status: 'checking' | 'up-to-date' }
+  | ReleaseState
   | { status: 'failed'; step: UpdateFailureStep; release?: ReleaseInfo; error: string }
 
 /** The slice of a Tauri `Update` the window uses, and whether it must be installed by hand. */

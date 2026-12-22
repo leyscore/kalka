@@ -1,8 +1,7 @@
 import type { EditorStore } from '@/app/editor/active-store'
-import { isDesignClipboardHTML } from '@/app/editor/clipboard/html'
-import { getInMemoryClipboardHTML, matchingClipboardSnapshot } from '@/app/editor/clipboard/memory'
+import { designHTML, snapshotOf } from '@/app/editor/clipboard/last-copy'
 import { readClipboardHTML } from '@/app/editor/clipboard/read'
-import { resolveSystemClipboard } from '@/app/editor/clipboard/system'
+import { systemClipboard } from '@/app/editor/clipboard/system'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 
@@ -10,7 +9,7 @@ import { toast } from '@/app/shell/ui'
 export async function copySelectionProperties(store: EditorStore) {
   if (store.state.selectedIds.size === 0) return
   const messages = notificationMessages.get()
-  if (await resolveSystemClipboard().copy(store, { properties: true }))
+  if (await systemClipboard().copy(store, { properties: true }))
     toast.info(messages.copiedProperties)
   else toast.error(messages.clipboardAccessBlocked)
 }
@@ -21,13 +20,12 @@ export async function pasteClipboardProperties(store: EditorStore) {
   try {
     // As in Figma, the properties copied here paste here, even when the system clipboard has
     // since lost them or cannot be read back.
-    const memory = getInMemoryClipboardHTML()
-    const html = (await readClipboardHTML()) ?? (isDesignClipboardHTML(memory) ? memory : null)
+    const html = (await readClipboardHTML()) ?? designHTML(null)
     if (!html) {
       toast.error(notificationMessages.get().clipboardMissingDesignData)
       return
     }
-    const snapshot = matchingClipboardSnapshot(html)
+    const snapshot = snapshotOf(html)
     if (snapshot) await store.pastePropertiesFromSnapshot(snapshot)
     else await store.pastePropertiesFromHTML(html)
   } catch (error) {

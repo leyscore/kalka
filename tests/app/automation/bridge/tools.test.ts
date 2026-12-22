@@ -79,7 +79,7 @@ describe('write_html, naming HTML of the reply', () => {
   test('writes it as layers and ends its drawing', async () => {
     const doc = new OpenDocument()
     spyOn(doc.store, 'loadCanvasKit').mockResolvedValue(undefined as never)
-    // The stand-in lays nothing out: without a page, the HTML is read as it is by the CLI.
+    // The stand-in lays nothing out: without a page, HTML is read the way the CLI reads it.
     Reflect.deleteProperty(globalThis, 'document')
     const finish = mock((_callId: string) => undefined)
     const reader = createReplyHTMLReader({ start: noop, delta: noop, finish })

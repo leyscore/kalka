@@ -1,44 +1,30 @@
 import { useEventListener } from '@vueuse/core'
-import { isEqual } from 'es-toolkit'
 
 import { isSVGMarkup } from '@kalka/core/io'
 import type { Vector } from '@kalka/scene-graph/primitives'
 import { extractImageFilesFromClipboard, placeCanvasFiles } from '@kalka/vue'
 
 import type { EditorStore } from '@/app/editor/active-store'
+import { cutOnceCopied } from '@/app/editor/clipboard/cut'
 import { isHTMLSource } from '@/app/editor/clipboard/external-html'
 import { isDesignClipboardHTML } from '@/app/editor/clipboard/html'
-import { getInMemoryClipboardHTML } from '@/app/editor/clipboard/memory'
+import { lastCopiedHTML } from '@/app/editor/clipboard/last-copy'
 import { pasteClipboardHTML, pastePoint, pasteSVGText } from '@/app/editor/clipboard/paste'
-import { selectionCenter } from '@/app/editor/clipboard/paste-over'
-import { browserSystemClipboard } from '@/app/editor/clipboard/system/browser'
-import { tauriSystemClipboard } from '@/app/editor/clipboard/system/tauri'
-import type { SystemClipboard } from '@/app/editor/clipboard/system/types'
+import { selectionCenter } from '@/app/editor/clipboard/paste-on-selection'
+import { systemClipboard, type SystemClipboard } from '@/app/editor/clipboard/system'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { hasDocumentTextSelection, isEditing } from '@/app/shell/keyboard/focus'
 import { shortcutCode } from '@/app/shell/keyboard/layout'
 import { toast } from '@/app/shell/ui'
 import { isTauri } from '@/app/tauri/env'
 
-/** The computer's clipboard, which the desktop app reaches in its own way. */
-function systemClipboard(): SystemClipboard {
-  return isTauri() ? tauriSystemClipboard : browserSystemClipboard
-}
-
-/**
- * Cuts the selection, and returns whether it went. The clipboard answers later, so the layers are
- * deleted only once they are safe there, and only while they are still what is selected.
- */
+/** Cuts the selection, and returns whether it went. */
 export async function copyAndDeleteSelection(
   store: EditorStore,
-  clipboard: SystemClipboard = browserSystemClipboard
+  clipboard: SystemClipboard = systemClipboard()
 ): Promise<boolean> {
-  const cut = new Set(store.state.selectedIds)
   try {
-    const copied = await clipboard.copy(store)
-    if (!copied || !isEqual(cut, new Set(store.state.selectedIds))) return false
-    store.deleteSelected()
-    return true
+    return await cutOnceCopied(store, () => clipboard.copy(store))
   } catch (error) {
     console.warn('Could not cut the selection', error)
     return false
@@ -61,7 +47,7 @@ type Pasted = ReturnType<typeof readPaste>
  * as a component from a code editor, or what was last copied in Kalka.
  */
 function otherHTML({ text }: Pasted): string | null {
-  return isHTMLSource(text) ? text : getInMemoryClipboardHTML()
+  return isHTMLSource(text) ? text : lastCopiedHTML()
 }
 
 function saysNothingToPaste() {
@@ -105,7 +91,7 @@ function paste(store: EditorStore, pasted: Pasted) {
     return
   }
   if (!html && !isHTMLSource(text) && isTauri()) {
-    void tauriSystemClipboard.paste(store, undefined)
+    void systemClipboard().paste(store, undefined)
     return
   }
   const source = html || otherHTML(pasted)
@@ -127,7 +113,7 @@ export function bindEditorClipboard(store: EditorStore): void {
   useEventListener(window, 'cut', (event: ClipboardEvent) => {
     if (!mayEdit(event)) return
     event.preventDefault()
-    void copyAndDeleteSelection(store, systemClipboard())
+    void copyAndDeleteSelection(store)
   })
 
   // ⇧⌘V pastes through the browser as ⌘V does, so only the key says to paste over the selection.
