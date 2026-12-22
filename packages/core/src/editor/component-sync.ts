@@ -7,8 +7,8 @@ const isPage = ({ type }: SceneNode) => type === 'CANVAS'
 
 /**
  * The components to bring instances in step with, after these ones were edited: those, and every
- * component drawn with an instance of one already there. Each comes before the components that
- * hold its instances, which copy it as it has become.
+ * component drawn with one already there, itself or an instance of it. Each comes before the
+ * components that hold it or its instances, which copy it as it has become.
  */
 function componentsToSync(graph: SceneGraph, edited: Iterable<string>): string[] {
   const holdersFirst: string[] = []
@@ -17,8 +17,8 @@ function componentsToSync(graph: SceneGraph, edited: Iterable<string>): string[]
     if (reached.get(id) === 'open') throw new Error('Cyclic component synchronization dependency')
     if (reached.has(id)) return
     reached.set(id, 'open')
-    for (const { parentId } of graph.getInstances(id)) {
-      const holder = parentId ? graph.closest(parentId, isComponent) : undefined
+    for (const drawn of [graph.getNode(id), ...graph.getInstances(id)]) {
+      const holder = drawn?.parentId ? graph.closest(drawn.parentId, isComponent) : undefined
       if (holder) reach(holder.id)
     }
     reached.set(id, 'done')
@@ -45,9 +45,10 @@ export function createComponentSyncScheduler(
     const graph = getGraph()
     const components = new Set(layerIds.flatMap((id) => graph.closest(id, isComponent)?.id ?? []))
     if (components.size === 0) return
-    graph.syncInstancesTogether(componentsToSync(graph, components))
+    const synced = componentsToSync(graph, components)
+    graph.syncInstancesTogether(synced)
 
-    const instances = [...components].flatMap((id) => [
+    const instances = synced.flatMap((id) => [
       id,
       ...Array.from(graph.getInstances(id), (instance) => instance.id)
     ])
