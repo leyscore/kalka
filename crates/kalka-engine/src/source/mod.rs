@@ -9,6 +9,8 @@ pub mod css;
 mod edit;
 mod lexer;
 mod read;
+mod request;
+mod shown;
 #[cfg(test)]
 mod tests;
 

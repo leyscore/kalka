@@ -2,320 +2,178 @@ import { describe, expect, test } from 'bun:test'
 
 import { DEFAULT_FONT_FAMILY, FigmaAPI, fontManager } from '@kalka/core'
 
-import { expectDefined } from '#tests/helpers/assert'
-import { getTool, setupToolTest, type ALL_TOOLS, type ToolResult } from '#tests/helpers/tools'
+import { getTool, type ToolResult } from '#tests/helpers/tools'
+import { Workbench } from '#tests/helpers/workbench'
 
-/** The `list_pages` tool answers with the document's pages. */
-interface ListPagesResult extends ToolResult {
-  pages: Array<{ id: string; name: string }>
-}
+const names = ({ nodes = [] }: ToolResult) => nodes.map(({ name }) => name)
 
 describe('find_nodes', () => {
-  test('finds by name', () => {
-    const { figma } = setupToolTest()
-    const rect = figma.createRectangle()
-    rect.name = 'Button Primary'
-    const text = figma.createText()
-    text.name = 'Label'
+  const bench = new Workbench()
+  bench.add('RECTANGLE', { name: 'Button Primary' })
+  bench.add('RECTANGLE', { name: 'Divider' })
+  bench.add('TEXT', { name: 'Label' })
 
-    const tool = getTool('find_nodes')
-    const result = tool.execute(figma, { name: 'button' }) as ToolResult
-    expect(result.count).toBe(1)
-    expect(expectDefined(result.nodes, 'found nodes')[0].name).toBe('Button Primary')
+  test('finds a part of a name, whatever its case', () => {
+    const found = bench.run<ToolResult>('find_nodes', { name: 'button' })
+    expect(found.count).toBe(1)
+    expect(names(found)).toEqual(['Button Primary'])
   })
 
-  test('finds by type', () => {
-    const { figma } = setupToolTest()
-    figma.createRectangle()
-    figma.createRectangle()
-    figma.createText()
-
-    const tool = getTool('find_nodes')
-    const result = tool.execute(figma, { type: 'RECTANGLE' }) as ToolResult
-    expect(result.count).toBe(2)
+  test('finds a type', () => {
+    expect(bench.run('find_nodes', { type: 'RECTANGLE' }).count).toBe(2)
   })
 })
 
 describe('query_nodes', () => {
-  test('finds all frames with //FRAME', async () => {
-    const { figma } = setupToolTest()
-    const f1 = figma.createFrame()
-    f1.resize(200, 200)
-    f1.name = 'Frame A'
-    const f2 = figma.createFrame()
-    f2.resize(300, 300)
-    f2.name = 'Frame B'
-    figma.createRectangle()
+  const bench = new Workbench()
+  for (const name of ['Frame A', 'Frame B']) bench.add('FRAME', { name })
+  bench.add('RECTANGLE', { name: 'Small', width: 100 })
+  bench.add('RECTANGLE', { name: 'Big', width: 400 })
+  for (const name of ['Label Primary', 'Title', 'Label Secondary']) bench.add('TEXT', { name })
 
-    const tool = getTool('query_nodes')
-    const result = (await tool.execute(figma, { selector: '//FRAME' })) as ToolResult
-    expect(result.count).toBe(2)
-    expect(result.nodes?.every((n) => n.type === 'FRAME')).toBe(true)
+  const query = (selector: string, options: { limit?: number } = {}, on = bench) =>
+    on.run<Promise<ToolResult>>('query_nodes', { selector, ...options })
+
+  test.each([
+    ['//FRAME', ['Frame A', 'Frame B']],
+    ['//RECTANGLE[@width < 200]', ['Small']],
+    ['//TEXT[contains(@name, "Label")]', ['Label Primary', 'Label Secondary']],
+    ['//ELLIPSE', []]
+  ])('finds what %s selects', async (selector, expected) => {
+    const found = await query(selector)
+    expect(names(found)).toEqual(expected)
+    expect(found.count).toBe(expected.length)
+    const type = /[A-Z]+/.exec(selector)?.[0]
+    expect(found.nodes?.every((node) => node.type === type)).toBe(true)
   })
 
-  test('finds by attribute //RECTANGLE[@width < 200]', async () => {
-    const { figma } = setupToolTest()
-    const small = figma.createRectangle()
-    small.resize(100, 50)
-    small.name = 'Small'
-    const big = figma.createRectangle()
-    big.resize(400, 400)
-    big.name = 'Big'
-
-    const tool = getTool('query_nodes')
-    const result = (await tool.execute(figma, {
-      selector: '//RECTANGLE[@width < 200]'
-    })) as ToolResult
-    expect(result.count).toBe(1)
-    expect(expectDefined(result.nodes, 'queried nodes')[0].name).toBe('Small')
+  test('stops at the limit', async () => {
+    expect((await query('//TEXT', { limit: 2 })).count).toBe(2)
   })
 
-  test('finds by name with contains', async () => {
-    const { figma } = setupToolTest()
-    const t1 = figma.createText()
-    t1.name = 'Label Primary'
-    const t2 = figma.createText()
-    t2.name = 'Title'
-    const t3 = figma.createText()
-    t3.name = 'Label Secondary'
-
-    const tool = getTool('query_nodes')
-    const result = (await tool.execute(figma, {
-      selector: '//TEXT[contains(@name, "Label")]'
-    })) as ToolResult
-    expect(result.count).toBe(2)
-    expect(result.nodes?.every((n) => n.name.includes('Label'))).toBe(true)
+  test('says what is wrong with a selector', async () => {
+    expect((await query('///invalid[[[[')).error).toContain('XPath error')
   })
 
-  test('returns error for invalid xpath', async () => {
-    const { figma } = setupToolTest()
-    const tool = getTool('query_nodes')
-    const result = (await tool.execute(figma, { selector: '///invalid[[[[' })) as ToolResult
-    expect(result.error).toBeTruthy()
-    expect(result.error).toContain('XPath error')
+  test('gives the text of text layers only', async () => {
+    const { nodes } = await query('//RECTANGLE')
+    for (const node of nodes ?? []) expect(node).not.toHaveProperty('text')
   })
 
-  test('respects limit param', async () => {
-    const { figma } = setupToolTest()
-    for (let i = 0; i < 10; i++) {
-      const r = figma.createRectangle()
-      r.name = `Rect ${i}`
-    }
+  test('reads the text that shows in a frame, in the order of the layers', async () => {
+    const page = new Workbench()
+    const card = page.add('FRAME')
+    const title = page.add('TEXT', { text: 'Balance' }, card)
+    page.add('TEXT', { text: 'Draft' }, page.add('FRAME', { visible: false }, card))
+    const amount = page.add('TEXT', { text: '$12,450\nAvailable' }, card)
+    page.add('TEXT', { text: 'Outside' })
 
-    const tool = getTool('query_nodes')
-    const result = (await tool.execute(figma, { selector: '//RECTANGLE', limit: 3 })) as ToolResult
-    expect(result.count).toBe(3)
-  })
-
-  test('returns the text of visible TEXT nodes inside a frame in layer order', async () => {
-    const { figma } = setupToolTest()
-    const card = figma.createFrame()
-    const title = figma.createText()
-    title.characters = 'Balance'
-    const hiddenGroup = figma.createFrame()
-    hiddenGroup.visible = false
-    const hiddenText = figma.createText()
-    hiddenText.characters = 'Draft'
-    hiddenGroup.appendChild(hiddenText)
-    const amount = figma.createText()
-    amount.characters = '$12,450\nAvailable'
-    card.appendChild(title)
-    card.appendChild(hiddenGroup)
-    card.appendChild(amount)
-    figma.createText().characters = 'Outside'
-
-    const tool = getTool('query_nodes')
-    const result = (await tool.execute(figma, {
-      selector: `//*[@id='${card.id}']//TEXT[not(ancestor-or-self::*[@visible='false'])]`
-    })) as ToolResult
-    expect(result.nodes?.map((node) => [node.id, node.text])).toEqual([
-      [title.id, 'Balance'],
-      [amount.id, '$12,450\nAvailable']
-    ])
-  })
-
-  test('omits text for non-text nodes', async () => {
-    const { figma } = setupToolTest()
-    figma.createRectangle()
-
-    const tool = getTool('query_nodes')
-    const result = (await tool.execute(figma, { selector: '//RECTANGLE' })) as ToolResult
-    expect(expectDefined(result.nodes, 'queried nodes')[0]).not.toHaveProperty('text')
-  })
-
-  test('returns empty array when nothing matches', async () => {
-    const { figma } = setupToolTest()
-    figma.createRectangle()
-
-    const tool = getTool('query_nodes')
-    const result = (await tool.execute(figma, { selector: '//ELLIPSE' })) as ToolResult
-    expect(result.count).toBe(0)
-    expect(result.nodes).toEqual([])
-  })
-})
-
-describe('get_font_status', () => {
-  test('returns font fidelity diagnostics for agents', () => {
-    const { figma } = setupToolTest()
-    const text = figma.createText()
-    text.name = 'Missing label'
-    text.fontName = { family: 'Unavailable Sans', style: 'Regular' }
-
-    const tool = getTool('get_font_status')
-    const result = tool.execute(figma, {}) as {
-      faithful: boolean
-      issues: Array<{
-        family: string
-        style: string
-        status: string
-        nodeIds: string[]
-      }>
-    }
-
-    // The tool reads the process-wide font manager. A missing family is
-    // 'unresolved' in a pristine process and 'substituted' by the default font
-    // once any earlier suite in the shard has loaded it; both are issues.
-    const defaultLoaded = fontManager.loadedFontSource(DEFAULT_FONT_FAMILY, 'Regular') !== null
-
-    expect(result.faithful).toBe(false)
-    expect(result.issues).toEqual([
-      expect.objectContaining({
-        family: 'Unavailable Sans',
-        style: 'Regular',
-        status: defaultLoaded ? 'substituted' : 'unresolved',
-        substituteFamily: defaultLoaded ? DEFAULT_FONT_FAMILY : null,
-        nodeIds: [text.id]
-      })
+    const shown = "[not(ancestor-or-self::*[@visible='false'])]"
+    const { nodes } = await query(`//*[@id='${card}']//TEXT${shown}`, {}, page)
+    expect(nodes?.map(({ id, text }) => [id, text])).toEqual([
+      [title, 'Balance'],
+      [amount, '$12,450\nAvailable']
     ])
   })
 })
 
-describe('get_node', () => {
-  test('returns node details', () => {
-    const { figma } = setupToolTest()
-    const rect = figma.createRectangle()
-    rect.name = 'Test Rect'
-    rect.resize(100, 50)
+test('get_font_status lists the layers whose font is missing', () => {
+  const bench = new Workbench()
+  const [family, style] = ['Unavailable Sans', 'Regular']
+  const id = bench.add('TEXT')
+  bench.layer(id).fontName = { family, style }
 
-    const tool = getTool('get_node')
-    const result = tool.execute(figma, { id: rect.id }) as ToolResult
-    expect(result.name).toBe('Test Rect')
-    expect(result.width).toBe(100)
-    expect(result.height).toBe(50)
+  // Fonts are loaded for the whole process: once any test has loaded the default one, it stands in
+  // for the missing family, and until then nothing does.
+  const canStandIn = fontManager.loadedFontSource(DEFAULT_FONT_FAMILY, 'Regular') !== null
+  const outcome = canStandIn
+    ? { status: 'substituted', substituteFamily: DEFAULT_FONT_FAMILY }
+    : { status: 'unresolved', substituteFamily: null }
+  expect(bench.run('get_font_status')).toMatchObject({
+    faithful: false,
+    issues: [{ family, style, nodeIds: [id], ...outcome }]
   })
 })
 
-describe('get_page_tree', () => {
-  test('includes the text of TEXT nodes', () => {
-    const { figma } = setupToolTest()
-    const card = figma.createFrame()
-    const label = figma.createText()
-    label.characters = 'Saldo disponível'
-    card.appendChild(label)
-
-    const tool = getTool('get_page_tree')
-    const result = tool.execute(figma, { root_id: card.id, node_types: ['TEXT'] })
-    expect(result).toMatchObject({
-      root: card.id,
-      tree: { id: card.id, children: [{ id: label.id, text: 'Saldo disponível' }] }
-    })
-    expect(result).not.toHaveProperty('tree.text')
-  })
+test('get_node gives the name and size of a layer', () => {
+  const bench = new Workbench()
+  const look = { name: 'Banner', width: 100, height: 50 }
+  expect(bench.run('get_node', { id: bench.add('RECTANGLE', look) })).toMatchObject(look)
 })
 
-describe('page tools', () => {
-  test('list_pages returns pages', () => {
-    const { figma } = setupToolTest()
-    const tool = getTool('list_pages')
-    const result = tool.execute(figma, {}) as ListPagesResult
-    expect(result.pages.length).toBeGreaterThanOrEqual(1)
+test('get_page_tree gives the text of text layers only', () => {
+  const bench = new Workbench()
+  const root = bench.add('FRAME')
+  const id = bench.add('TEXT', { text: 'Saldo disponível' }, root)
+  const answer = bench.run('get_page_tree', { root_id: root, node_types: ['TEXT'] })
+  expect(answer).toMatchObject({
+    root,
+    tree: { id: root, children: [{ id, text: 'Saldo disponível' }] }
+  })
+  expect(answer).not.toHaveProperty('tree.text')
+})
+
+describe('pages', () => {
+  test('are listed', () => {
+    expect(new Workbench().run('list_pages').pages).toHaveLength(1)
   })
 
-  test('switch_page changes page', () => {
-    const { figma } = setupToolTest()
-    const page2 = figma.createPage()
-    page2.name = 'Page 2'
-
-    const tool = getTool('switch_page')
-    tool.execute(figma, { page: 'Page 2' })
-
-    expect(figma.currentPage.name).toBe('Page 2')
+  test('become the current one by name', () => {
+    const bench = new Workbench()
+    bench.graph.addPage('Page 2')
+    bench.run('switch_page', { page: 'Page 2' })
+    expect(bench.figma.currentPage.name).toBe('Page 2')
   })
 
-  test('switch_page persists across separate FigmaAPI instances (RPC simulation)', () => {
-    const { graph } = setupToolTest()
-    const switchPage = getTool('switch_page')
-    const getCurrentPage = getTool('get_current_page')
-    const createPage = getTool('create_page')
-
-    let currentPageId = graph.getPages()[0].id
-
-    function rpcCall(tool: (typeof ALL_TOOLS)[number], args: Record<string, unknown>) {
+  test('stay the current one for calls that share only its id, as over RPC', () => {
+    const { graph } = new Workbench()
+    let current = graph.getPages()[0].id
+    const call = (tool: string, args: object = {}) => {
       const figma = new FigmaAPI(graph)
-      figma.currentPage = figma.wrapNode(currentPageId)
-      const result = tool.execute(figma, args)
-      if (figma.currentPageId !== currentPageId) {
-        currentPageId = figma.currentPageId
-      }
-      return result
+      figma.currentPage = figma.wrapNode(current)
+      const answer = getTool(tool).execute(figma, { ...args })
+      current = figma.currentPageId
+      return answer
     }
-
-    rpcCall(createPage, { name: 'Second' })
-    rpcCall(switchPage, { page: 'Second' })
-    const result = rpcCall(getCurrentPage, {}) as { id: string; name: string }
-
-    expect(result.name).toBe('Second')
+    call('create_page', { name: 'Second' })
+    call('switch_page', { page: 'Second' })
+    expect(call('get_current_page')).toMatchObject({ name: 'Second' })
   })
 })
 
-describe('eval', () => {
-  test('executes code with figma api', async () => {
-    const { figma } = setupToolTest()
-    const tool = getTool('eval')
-    const result = await tool.execute(figma, {
-      code: 'const r = figma.createRectangle(); r.name = "FromEval"; return r.name;'
-    })
-    expect(result).toBe('FromEval')
-  })
+test('eval gives what a script returns after it changed the document', async () => {
+  const bench = new Workbench()
+  const code = 'const r = figma.createRectangle(); r.name = "FromEval"; return r.name;'
+  expect(await bench.run<unknown>('eval', { code })).toBe('FromEval')
+  expect(bench.run('find_nodes', { name: 'FromEval' }).count).toBe(1)
 })
 
 describe('get_selection', () => {
-  /** A card selected on the page, holding a row that holds a chip. */
-  function selectedCard() {
-    const { figma } = setupToolTest()
-    const card = figma.createFrame()
-    card.name = 'Card'
-    const row = figma.createFrame()
-    row.name = 'Row'
-    card.appendChild(row)
-    const chip = figma.createRectangle()
-    chip.name = 'Chip'
-    row.appendChild(chip)
-    figma.currentPage.selection = [card]
-    return figma
+  interface Branch {
+    name: string
+    children?: Branch[]
+    childCount?: number
   }
 
-  test('returns the selection with its direct children by default', () => {
-    const result = getTool('get_selection').execute(selectedCard(), {}) as {
-      selection: Array<{ name: string; children?: Array<{ name: string; childCount?: number }> }>
-    }
-    const [card] = result.selection
-    expect(card.name).toBe('Card')
-    expect(card.children?.map((child) => child.name)).toEqual(['Row'])
-    expect(card.children?.[0].childCount).toBe(1)
+  /** Selects a card that holds a row, which holds a chip, and gives the answer for the card. */
+  function selectedCard(args?: { depth: number }): Branch {
+    const bench = new Workbench()
+    const card = bench.add('FRAME', { name: 'Card' })
+    bench.add('RECTANGLE', { name: 'Chip' }, bench.add('FRAME', { name: 'Row' }, card))
+    bench.figma.currentPage.selection = [bench.layer(card)]
+    return bench.run<{ selection: Branch[] }>('get_selection', args).selection[0]
+  }
+
+  test('goes down to the children, and counts theirs', () => {
+    const { name, children } = selectedCard()
+    expect(name).toBe('Card')
+    expect(children).toMatchObject([{ name: 'Row', childCount: 1 }])
   })
 
-  test('takes a depth', () => {
-    const tool = getTool('get_selection')
-    const shallow = tool.execute(selectedCard(), { depth: 0 }) as {
-      selection: Array<{ children?: unknown; childCount?: number }>
-    }
-    expect(shallow.selection[0].children).toBeUndefined()
-    expect(shallow.selection[0].childCount).toBe(1)
-
-    const deep = tool.execute(selectedCard(), { depth: 2 }) as {
-      selection: Array<{ children: Array<{ children: Array<{ name: string }> }> }>
-    }
-    expect(deep.selection[0].children[0].children[0].name).toBe('Chip')
+  test('goes as deep as it is asked to', () => {
+    const alone = selectedCard({ depth: 0 })
+    expect(alone.childCount).toBe(1)
+    expect(alone.children).toBeUndefined()
+    expect(selectedCard({ depth: 2 }).children?.[0].children?.[0].name).toBe('Chip')
   })
 })

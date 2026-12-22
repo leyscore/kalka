@@ -1,96 +1,56 @@
 import { describe, expect, test } from 'bun:test'
 
-import { getTool, setupToolTest } from '#tests/helpers/tools'
+import type { FigmaAPI } from '@kalka/core/figma-api'
 
-type ExportImageResult = {
-  width?: unknown
-  height?: unknown
-  scale?: unknown
+import { Workbench } from '#tests/helpers/workbench'
+
+type RenderOptions = Parameters<NonNullable<FigmaAPI['exportImage']>>[1]
+
+/** A frame, and a renderer that answers `image` and keeps what it was asked for. */
+function studio(
+  frame: { width?: number; height?: number; visible?: boolean },
+  image: Uint8Array | null = new Uint8Array([1, 2, 3])
+) {
+  const bench = new Workbench()
+  const id = bench.add('FRAME', frame)
+  const rendered: RenderOptions[] = []
+  bench.figma.exportImage = async (_ids, options) => {
+    rendered.push(options)
+    return image
+  }
+  const exportImage = (args: object = {}) =>
+    bench.run<Promise<Record<string, unknown>>>('export_image', { ids: [id], ...args })
+  return { id, rendered, exportImage }
 }
 
-function exportImageResult(value: unknown): ExportImageResult {
-  return typeof value === 'object' && value !== null ? value : {}
-}
-
-describe('export_image tool', () => {
-  test('bounds model-facing image output by its longest edge without upscaling', async () => {
-    const { figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(2560, 1600)
-    const calls: Array<{ scale?: number; format?: string }> = []
-    figma.exportImage = async (_ids, options) => {
-      calls.push(options)
-      return new Uint8Array([1, 2, 3])
-    }
-
-    const result = exportImageResult(
-      await getTool('export_image').execute(figma, {
-        ids: [frame.id],
-        format: 'PNG',
-        scale: 2,
-        maxEdge: 1280
-      })
-    )
-
-    expect(calls).toEqual([{ scale: 0.5, format: 'PNG' }])
-    expect(result.width).toBe(1280)
-    expect(result.height).toBe(800)
-    expect(result.scale).toBe(0.5)
+describe('export_image', () => {
+  test('shrinks an image whose longest edge is past the limit', async () => {
+    const { rendered, exportImage } = studio({ width: 2560, height: 1600 })
+    const { width, height, scale } = await exportImage({ format: 'PNG', scale: 2, maxEdge: 1280 })
+    expect({ width, height, scale }).toEqual({ width: 1280, height: 800, scale: 0.5 })
+    expect(rendered).toEqual([{ scale: 0.5, format: 'PNG' }])
   })
 
-  test('keeps the requested scale when the image already fits', async () => {
-    const { figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(640, 400)
-    const calls: Array<{ scale?: number; format?: string }> = []
-    figma.exportImage = async (_ids, options) => {
-      calls.push(options)
-      return new Uint8Array([1])
-    }
-
-    await getTool('export_image').execute(figma, {
-      ids: [frame.id],
-      scale: 1,
-      maxEdge: 1280
-    })
-
-    expect(calls[0]?.scale).toBe(1)
+  test('does not enlarge one that is within it', async () => {
+    const { rendered, exportImage } = studio({ width: 640, height: 400 })
+    await exportImage({ scale: 1, maxEdge: 1280 })
+    expect(rendered).toMatchObject([{ scale: 1 }])
   })
 
-  test('names an ID that is not in the document instead of reporting nothing visible', async () => {
-    const { figma } = setupToolTest()
-    const frame = figma.createFrame()
-    figma.exportImage = async () => new Uint8Array([1])
-
-    const result = await getTool('export_image').execute(figma, { ids: [frame.id, '0:404'] })
-
-    expect(result).toEqual({ error: 'Node "0:404" not found' })
+  test('names a layer that does not exist', async () => {
+    const { id, exportImage } = studio({})
+    expect(await exportImage({ ids: [id, '0:404'] })).toEqual({ error: 'Node "0:404" not found' })
   })
 
-  test('reports hidden layers as nothing visible without rendering them', async () => {
-    const { figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.visible = false
-    let rendered = false
-    figma.exportImage = async () => {
-      rendered = true
-      return new Uint8Array([1])
-    }
-
-    const result = await getTool('export_image').execute(figma, { ids: [frame.id] })
-
-    expect(result).toEqual({ error: 'No visible nodes to export' })
-    expect(rendered).toBe(false)
+  test('does not render layers that are hidden', async () => {
+    const { rendered, exportImage } = studio({ visible: false })
+    expect(await exportImage()).toEqual({ error: 'No visible nodes to export' })
+    expect(rendered).toEqual([])
   })
 
-  test('tells an empty render apart from nothing visible', async () => {
-    const { figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(40, 30)
-    figma.exportImage = async () => null
-
-    const result = await getTool('export_image').execute(figma, { ids: [frame.id] })
-
-    expect(result).toEqual({ error: 'The renderer returned no image for these nodes' })
+  test('says that the renderer gave nothing when it is not for want of layers', async () => {
+    const { exportImage } = studio({ width: 40, height: 30 }, null)
+    const error = 'The renderer returned no image for these nodes'
+    expect(await exportImage()).toEqual({ error })
   })
 })

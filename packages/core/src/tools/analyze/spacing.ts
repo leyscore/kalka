@@ -19,10 +19,10 @@ function measure(distances: number[], grid: number) {
 export const analyzeSpacing = defineTool({
   name: 'analyze_spacing',
   description:
-    'Analyze spacing values (gap, padding) across the current page. Checks grid compliance.',
+    'List the gaps and paddings the current page uses, how often, and which of them are off the spacing grid.',
   execution: RUN.read,
   input: v.strictObject({
-    grid: v.optional(number('Base grid size to check against (default: 8)', { above: 0 }))
+    grid: v.optional(number('Step of the spacing grid, in px (default: 8)', { above: 0 }))
   }),
   execute(figma, { grid = 8 }) {
     const layers = pageLayers(figma)
