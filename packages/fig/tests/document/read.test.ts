@@ -42,9 +42,7 @@ describe('a page that shows a component of another page', () => {
     const { design, records } = drawPages()
     const reader = createDocumentReader(records)
     labelOn(reader, idOf(design)).opacity = 0.2
-    const copy =
-      reader.sourceRecords.find(({ guid }) => guid === label.record.guid) ??
-      reader.sourceRecords.find(({ type }) => type === 'TEXT')
+    const copy = reader.sourceRecords.find(({ type }) => type === 'TEXT')
     if (!copy?.textData) throw new Error('The label is not among the records')
     copy.textData.characters = 'Changed'
 
