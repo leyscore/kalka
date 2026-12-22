@@ -35,7 +35,7 @@ const actions = computed(() => {
   return page.value === 'edit' ? edit.value : arrange.value
 })
 
-const { showActionToast } = useActionToast()
+const showActionToast = useActionToast()
 /** Icons alone say little on a phone, so what an action did shows by name for a moment. */
 function run(action: ToolbarAction) {
   action.run()

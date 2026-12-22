@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-
 import type { FollowTarget } from '@/app/presence/types'
 import PresenceList from '@/components/presence/PresenceList.vue'
 import type { PresencePersonRow } from '@/components/presence/rows'
+import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { slotClasses } from '@/components/ui/styles'
 import { presenceCard } from '@/theme/collaboration/presence'
 
@@ -23,18 +22,14 @@ const classes = slotClasses(presenceCard())
 </script>
 
 <template>
-  <PopoverRoot>
-    <PopoverTrigger as-child><slot name="trigger" /></PopoverTrigger>
-    <PopoverPortal>
-      <PopoverContent v-bind="$attrs" align="end" :side-offset="8" :class="classes.root">
-        <PresenceList
-          :rows="people"
-          :following="following"
-          @follow="emit('follow', $event)"
-          @rename="(agentId, name) => emit('rename', agentId, name)"
-        />
-        <slot />
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+  <AppPopover v-bind="$attrs" align="end" :surface="classes.root">
+    <template #trigger><slot name="trigger" /></template>
+    <PresenceList
+      :rows="people"
+      :following="following"
+      @follow="emit('follow', $event)"
+      @rename="(agentId, name) => emit('rename', agentId, name)"
+    />
+    <slot />
+  </AppPopover>
 </template>

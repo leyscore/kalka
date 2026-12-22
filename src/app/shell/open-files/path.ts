@@ -71,10 +71,9 @@ export async function openFolderFromPath(path: string): Promise<void> {
 }
 
 /**
- * Focuses the tab already showing `path` without touching the disk. False when no tab
- * holds it, which lets a caller fall back to opening the file. `openFileFromPath` would
- * also land on the existing tab, but only after re-reading the file, so a document that
- * moved or lost its permissions since it opened would reject instead of being focused.
+ * Shows the tab that has `path` open, if there is one, and returns whether it did. The file itself
+ * is never read, so this works for an open document that was since moved or made unreadable, where
+ * `openFileFromPath` fails.
  */
 export async function activateTabForPath(path: string): Promise<boolean> {
   const tab = await findTabByFileIdentity(getTabsSnapshot(), { handle: null, path })
