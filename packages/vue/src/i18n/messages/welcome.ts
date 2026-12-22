@@ -18,6 +18,17 @@ export const welcomeMessageDefaults = {
   agentSetup: 'Found, one click to set up',
   agentConnected: 'Connected',
   agentConnect: 'Connect',
+  useKey: 'Use an API key',
+  ideasTitle: 'Where does it find ideas?',
+  ideasIntro:
+    'Before designing, your agent looks at real screens and shows them to you. Choose where it looks.',
+  ideasHint:
+    'With none, it searches the web. You can change this in Settings › MCP, or under the chat field.',
+  readyWithBoth: params('{agent} designs with you and looks for ideas in {library}.'),
+  readyWithAgent: params('{agent} designs with you.'),
+  readyWithLibrary: params('Your agent looks for ideas in {library}.'),
+  sceneIdea: 'A screen to book a slot',
+  sceneFound: 'I found four screens close to it. Which one speaks to you?',
   voiceTitle: 'Dictate instead of typing',
   voiceSystemIntro:
     'Your Mac already knows how to listen. Nothing to download from Kalka, and everything stays on this computer.',

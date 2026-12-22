@@ -169,5 +169,14 @@
   "sourceFriend": "朋友或同事",
   "sourceAi": "AI 助手",
   "sourceOther": "其他",
-  "sourceIntro": "这能帮助我们了解在哪里分享新动态。"
+  "sourceIntro": "这能帮助我们了解在哪里分享新动态。",
+  "useKey": "使用 API 密钥",
+  "ideasTitle": "它从哪里找灵感？",
+  "ideasIntro": "设计之前，你的智能体会先看真实的界面并展示给你。选择它在哪里查找。",
+  "ideasHint": "如果都不选，它会在网上搜索。你可以在设置的 MCP 中或聊天输入框下方更改。",
+  "readyWithBoth": "{agent} 和你一起设计，并在 {library} 中寻找灵感。",
+  "readyWithAgent": "{agent} 和你一起设计。",
+  "readyWithLibrary": "你的智能体在 {library} 中寻找灵感。",
+  "sceneIdea": "一个预约时段的界面",
+  "sceneFound": "我找到了四个相近的界面，你喜欢哪一个？"
 }

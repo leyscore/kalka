@@ -159,7 +159,7 @@
   "tourFolderBody": "Des pages en HTML, une feuille de styles, des tokens, des images et des instructions pour vos agents. Ouvrez un fichier pour le lire. Il reste à vous, avec ou sans Kalka.",
   "tourHistoryTitle": "Revenez en arrière",
   "tourHistoryBody": "Enregistrez une version quand quelque chose fonctionne. Connectez GitHub une fois et chaque version est aussi gardée en ligne.",
-  "sourceLabel": "Comment avez-vous connu Kalka ?",
+  "sourceLabel": "Comment avez‑vous connu Kalka ?",
   "sourceSearch": "Recherche",
   "sourceX": "X",
   "sourceLinkedin": "LinkedIn",
@@ -169,5 +169,14 @@
   "sourceFriend": "Un ami ou un collègue",
   "sourceAi": "Un assistant IA",
   "sourceOther": "Autre",
-  "sourceIntro": "Ça nous aide à savoir où partager les nouveautés."
+  "sourceIntro": "Ça nous aide à savoir où partager les nouveautés.",
+  "useKey": "Utiliser une clé API",
+  "ideasTitle": "Où trouve‑t‑il ses idées ?",
+  "ideasIntro": "Avant de dessiner, votre agent regarde de vrais écrans et vous les montre. Choisissez où il cherche.",
+  "ideasHint": "Sans aucune, il cherche sur le web. Vous pourrez changer dans Paramètres, MCP, ou sous la zone de saisie.",
+  "readyWithBoth": "{agent} dessine avec vous et cherche ses idées dans {library}.",
+  "readyWithAgent": "{agent} dessine avec vous.",
+  "readyWithLibrary": "Votre agent cherche ses idées dans {library}.",
+  "sceneIdea": "Un écran pour réserver un créneau",
+  "sceneFound": "J’ai trouvé quatre écrans proches. Lequel vous parle ?"
 }

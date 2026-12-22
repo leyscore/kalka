@@ -367,6 +367,7 @@ ja:welcome.aiIntro
 ja:welcome.aiTitle
 ja:welcome.claudeIntro
 ja:welcome.connectMCP
+ja:welcome.ideasHint
 ja:welcome.importClaudeDesign
 ja:welcome.importFigma
 ja:welcome.importFile
@@ -403,6 +404,7 @@ ja:welcome.tourCodeBody
 ja:welcome.tourFolderBody
 ja:welcome.tourHistoryBody
 ja:welcome.tourToolbarBody
+ja:welcome.useKey
 ja:welcome.voiceInstalledIntro
 ja:welcome.voiceSystemDownload
 ja:welcome.voiceSystemIntro
@@ -777,6 +779,7 @@ zh-cn:welcome.aiIntro
 zh-cn:welcome.aiTitle
 zh-cn:welcome.claudeIntro
 zh-cn:welcome.connectMCP
+zh-cn:welcome.ideasHint
 zh-cn:welcome.importClaudeDesign
 zh-cn:welcome.importFigma
 zh-cn:welcome.importFile
@@ -811,6 +814,7 @@ zh-cn:welcome.tourCodeBody
 zh-cn:welcome.tourFolderBody
 zh-cn:welcome.tourHistoryBody
 zh-cn:welcome.tourToolbarBody
+zh-cn:welcome.useKey
 zh-cn:welcome.voiceInstalledIntro
 zh-cn:welcome.voiceSystemDownload
 zh-cn:welcome.voiceSystemIntro

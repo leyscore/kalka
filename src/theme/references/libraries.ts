@@ -39,6 +39,12 @@ export const libraryList = tv({
         name: 'text-[13px]',
         hint: 'mt-0.5 text-xs',
         error: 'mt-0.5 text-xs'
+      },
+      welcome: {
+        row: 'px-3.5 py-3',
+        name: 'text-[13px]',
+        hint: 'mt-0.5 text-xs',
+        error: 'mt-0.5 text-xs'
       }
     }
   }

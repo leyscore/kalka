@@ -169,5 +169,14 @@
   "sourceFriend": "Un amigo o colega",
   "sourceAi": "Un asistente de IA",
   "sourceOther": "Otro",
-  "sourceIntro": "Nos ayuda a saber dónde compartir las novedades."
+  "sourceIntro": "Nos ayuda a saber dónde compartir las novedades.",
+  "useKey": "Usar una clave API",
+  "ideasTitle": "¿Dónde busca ideas?",
+  "ideasIntro": "Antes de diseñar, tu agente mira pantallas reales y te las enseña. Elige dónde busca.",
+  "ideasHint": "Sin ninguna, busca en la web. Puedes cambiarlo en Ajustes, MCP, o debajo del campo del chat.",
+  "readyWithBoth": "{agent} diseña contigo y busca ideas en {library}.",
+  "readyWithAgent": "{agent} diseña contigo.",
+  "readyWithLibrary": "Tu agente busca ideas en {library}.",
+  "sceneIdea": "Una pantalla para reservar una hora",
+  "sceneFound": "He encontrado cuatro pantallas parecidas. ¿Cuál te gusta?"
 }

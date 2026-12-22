@@ -16,7 +16,7 @@ import { useLibraryWords } from './words'
  */
 const { libraries, place } = defineProps<{
   libraries: readonly ReferenceLibrary[]
-  place: 'menu' | 'settings'
+  place: 'menu' | 'settings' | 'welcome'
 }>()
 const emit = defineEmits<{
   connect: [library: ReferenceLibrary]
@@ -46,7 +46,7 @@ const ui = libraryList({ place })
       <span v-if="library.error" :class="ui.error()" role="alert">{{ library.error }}</span>
       <span
         v-else-if="
-          place === 'settings' && (library.state === 'available' || library.state === 'connecting')
+          place !== 'menu' && (library.state === 'available' || library.state === 'connecting')
         "
         :class="ui.hint()"
       >

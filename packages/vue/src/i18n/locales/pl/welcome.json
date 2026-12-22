@@ -169,5 +169,14 @@
   "sourceFriend": "Od znajomego lub współpracownika",
   "sourceAi": "Od asystenta AI",
   "sourceOther": "Inne",
-  "sourceIntro": "Dzięki temu wiemy, gdzie dzielić się nowościami."
+  "sourceIntro": "Dzięki temu wiemy, gdzie dzielić się nowościami.",
+  "useKey": "Użyj klucza API",
+  "ideasTitle": "Gdzie szuka pomysłów?",
+  "ideasIntro": "Zanim zacznie projektować, Twój agent ogląda prawdziwe ekrany i pokazuje je Tobie. Wybierz, gdzie szuka.",
+  "ideasHint": "Bez żadnej szuka w internecie. Zmienisz to w Ustawieniach, MCP, albo pod polem czatu.",
+  "readyWithBoth": "{agent} projektuje z Tobą i szuka pomysłów w {library}.",
+  "readyWithAgent": "{agent} projektuje z Tobą.",
+  "readyWithLibrary": "Twój agent szuka pomysłów w {library}.",
+  "sceneIdea": "Ekran do rezerwacji terminu",
+  "sceneFound": "Mam cztery podobne ekrany. Który Ci odpowiada?"
 }

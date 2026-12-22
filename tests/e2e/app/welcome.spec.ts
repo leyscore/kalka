@@ -23,11 +23,17 @@ test('in the browser the welcome asks for a name, a role and a source, then ends
   await welcome.getByTestId('welcome-sources').getByRole('button', { name: 'GitHub' }).click()
   await welcome.getByTestId('welcome-next').click()
   await expect(welcome.getByTestId('welcome-agents')).toBeVisible()
-  // The chat dictates on its own in the browser: there is no voice step after the agents.
   await welcome.getByTestId('welcome-later').click()
+
+  // The free library stands switched on, and Continue connects it.
+  const inspo = welcome.getByTestId('welcome-libraries').getByRole('switch', { name: 'Inspo' })
+  await expect(inspo).toHaveAttribute('aria-checked', 'true')
+  // The chat dictates on its own in the browser: there is no voice step after the references.
+  await welcome.getByTestId('welcome-next').click()
 
   // The last question fades out as the ready screen covers it.
   await expect(welcome.getByRole('heading', { name: 'All set, Ada' })).toBeVisible()
+  await expect(welcome.getByText('Your agent looks for ideas in Inspo.')).toBeVisible()
   await welcome.getByTestId('welcome-finish').click()
   await expect(welcome).toHaveCount(0)
   await expect(page).not.toHaveURL(/\/welcome/)
