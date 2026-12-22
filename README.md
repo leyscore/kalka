@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <sub>macOS (Apple silicon or <a href="https://kalka.design/api/download/mac-x64">Intel</a>), Windows and Linux. Free and open source. Beta: builds are not signed yet, see <a href="#install">Install</a>.</sub>
+  <sub>macOS (Apple silicon or <a href="https://kalka.design/api/download/mac-x64">Intel</a>), Windows and Linux. Free and open source.</sub>
 </p>
 
 <p align="center">
@@ -193,9 +193,8 @@
 
 Download the latest build for your system with the buttons above, or from [Releases](https://github.com/leyscore/kalka/releases): the `.dmg` on macOS, the `.exe` installer on Windows, the `.AppImage` on Linux. The app updates itself from the same page.
 
-Beta builds are not signed yet, so the system warns before the first launch:
+The macOS app is signed and notarized by Apple, so it opens with a double-click. The Windows installer is not signed yet:
 
-- **macOS:** open Kalka once; when macOS blocks it, open **System Settings › Privacy & Security**, click **Open Anyway** next to the message about Kalka, and confirm. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/Kalka.app` in Terminal.
 - **Windows:** in the SmartScreen window, choose **More info**, then **Run anyway**.
 - **Linux:** make the file executable (`chmod +x Kalka-*.AppImage`) and run it.
 

@@ -1,6 +1,6 @@
 import { noop } from 'es-toolkit'
 
-import type { DocumentSourceIdentity } from '@/app/document/io/types'
+import type { DocumentSourceIdentity } from '@/app/document/io/place'
 import type { EditorStore } from '@/app/editor/session'
 
 import { fileIdentitiesMatch, hasFileIdentity } from './identity'

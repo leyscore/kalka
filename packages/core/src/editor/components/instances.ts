@@ -1,6 +1,8 @@
+import { pick } from 'es-toolkit'
+
 import {
   canCreateInstance,
-  cloneInstanceOverrideState,
+  instanceDetachment,
   type SceneNode,
   type Vector
 } from '@kalka/scene-graph'
@@ -92,24 +94,29 @@ export function createComponentInstanceActions(ctx: EditorContext) {
     return id
   }
 
-  /** Turns an instance into a frame of its own that no longer follows the component. */
+  /** Detaches an instance, and those it sits in, keeping every layer as it shows. */
   function detachInstance(instance: SceneNode | undefined) {
     if (instance?.type !== 'INSTANCE') return
-    const { id, type, componentId } = instance
-    const instanceOverrides = cloneInstanceOverrideState(instance.instanceOverrides)
+    const { id } = instance
+    const after = instanceDetachment(ctx.graph, id)
+    const before = new Map<string, Partial<SceneNode>>()
+    for (const layerId of after.keys()) {
+      const layer = ctx.graph.getNode(layerId)
+      if (layer)
+        before.set(
+          layerId,
+          structuredClone(pick(layer, ['type', 'componentId', 'instanceOverrides']))
+        )
+    }
+    const apply = (changes: ReadonlyMap<string, Partial<SceneNode>>) => {
+      for (const [layerId, fields] of changes)
+        ctx.graph.updateNode(layerId, structuredClone(fields))
+      ctx.requestRender()
+    }
     ctx.undo.execute({
       label: 'Detach instance',
-      forward: () => {
-        ctx.graph.detachInstance(id)
-        ctx.requestRender()
-      },
-      inverse: () => {
-        ctx.graph.updateNode(id, {
-          type,
-          componentId,
-          instanceOverrides: cloneInstanceOverrideState(instanceOverrides)
-        })
-      }
+      forward: () => apply(after),
+      inverse: () => apply(before)
     })
     ctx.setSelectedIds(new Set([id]))
   }

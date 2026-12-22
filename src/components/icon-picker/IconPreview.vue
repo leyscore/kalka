@@ -2,20 +2,21 @@
 import { computed } from 'vue'
 
 /**
- * An icon drawn in the text color: its SVG markup serves as a mask, so it never runs as
- * markup in the page. Blank until the markup arrives, rather than a filled square.
+ * An icon in the text color. Its markup only cuts the shape out of a filled box, so nothing in it
+ * runs in the page, and the box stays empty until there is a shape.
  */
 const { svg } = defineProps<{ svg?: string | null }>()
-const style = computed(() =>
-  svg ? { '--icon-preview': `url("data:image/svg+xml,${encodeURIComponent(svg)}")` } : undefined
+
+const shape = computed(() =>
+  svg ? `url("data:image/svg+xml,${encodeURIComponent(svg)}")` : undefined
 )
 </script>
 
 <template>
   <span
-    aria-hidden="true"
     class="inline-block size-4 shrink-0 mask-(--icon-preview) mask-contain mask-center mask-no-repeat data-[drawn]:bg-current"
-    :data-drawn="svg ? '' : undefined"
-    :style="style"
+    :style="{ '--icon-preview': shape }"
+    :data-drawn="shape && ''"
+    aria-hidden="true"
   />
 </template>

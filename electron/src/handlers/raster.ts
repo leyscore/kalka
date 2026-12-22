@@ -124,6 +124,25 @@ export async function withPageFile<Result>(
 }
 
 /**
+ * The page as an image. `capturePage` copies whatever frame was drawn last, which on a busy machine
+ * is still the one from before the styles, at the page's own size. The DevTools screenshot draws a
+ * new frame and waits for it.
+ */
+async function capture(
+  contents: Electron.WebContents,
+  { format, quality = DEFAULT_JPEG_QUALITY }: Pick<RenderPageRequest, 'format' | 'quality'>
+): Promise<Uint8Array> {
+  const devtools = contents.debugger
+  devtools.attach()
+  await devtools.sendCommand('Emulation.setDefaultBackgroundColorOverride', { color: TRANSPARENT })
+  const { data }: { data: string } = await devtools.sendCommand(
+    'Page.captureScreenshot',
+    format === 'JPG' ? { format: 'jpeg', quality } : { format: 'png' }
+  )
+  return new Uint8Array(Buffer.from(data, 'base64'))
+}
+
+/**
  * Draws a page the way the canvas draws it: Chromium lays it out and paints it in a window that
  * is never shown, once its fonts and images are ready, then captures it or prints it to PDF.
  * Returns null when an image would be too large to capture.
@@ -152,14 +171,7 @@ export async function renderPage(request: RenderPageRequest): Promise<Uint8Array
       })
       return new Uint8Array(pdf)
     }
-    let image = await window.webContents.capturePage({ x: 0, y: 0, width, height })
-    const size = image.getSize()
-    if (size.width !== width || size.height !== height) image = image.resize({ width, height })
-    const bytes =
-      request.format === 'JPG'
-        ? image.toJPEG(request.quality ?? DEFAULT_JPEG_QUALITY)
-        : image.toPNG()
-    return new Uint8Array(bytes)
+    return await capture(window.webContents, request)
   } finally {
     window.destroy()
   }

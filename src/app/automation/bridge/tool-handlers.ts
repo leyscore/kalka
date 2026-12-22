@@ -1,7 +1,8 @@
-import { isPlainObject, omitBy } from 'es-toolkit'
+import { isPlainObject } from 'es-toolkit'
 
 import { ALL_TOOLS, claimWaitingComments, toolChangesDocument } from '@kalka/core/tools'
 
+import { claimReplyHTML } from '@/app/ai/acp/reply-html'
 import {
   agentFinished,
   agentStarted,
@@ -18,15 +19,7 @@ import {
   type ToolCall,
   type ToolOutcome
 } from '@/app/automation/bridge/tool-run'
-import {
-  noteAgentLook,
-  noteAgentPlan,
-  noteAgentStatus,
-  noteAgentWrites,
-  planReminder,
-  reviewReminder,
-  statusReminder
-} from '@/app/automation/review'
+import { noteAgentLook, noteAgentWrites, reviewReminder } from '@/app/automation/review'
 
 /** A tool call as the MCP server and the CLI send it. */
 interface ToolRequest {
@@ -47,14 +40,20 @@ export const createAutomationToolHandler =
   async (target: AutomationTarget, request: unknown): Promise<unknown> => {
     const { name, args: asked = {}, agent, scope } = request as ToolRequest
     if (!name) throw new Error('Missing "name" in args')
-    const args = scope === 'selection' ? limitToSelection(target.store, name, asked) : asked
+    // A connected agent's write_html may name HTML of its reply, drawn as it streamed.
+    const streamed = name === 'write_html' ? claimReplyHTML(asked) : null
+    if (streamed && 'error' in streamed) return streamed
+    const given = streamed?.args ?? asked
+    const args = scope === 'selection' ? limitToSelection(target.store, name, given) : given
     const session = readAgentSession(agent)
-    const call: ToolCall = { target, name, args, session }
-    if (!session) return (await runTool(makeFigma, call)).result
+    const call: ToolCall = { target, name, args, session, drawn: streamed !== null }
+    // The drawing gives way to the layers once they are written, or to nothing if that failed.
+    const run = () => runTool(makeFigma, call).finally(() => streamed?.done())
+    if (!session) return (await run()).result
 
     const { store, pageId } = target
     const reply = agentStarted(store, session, pageId)
-    const outcome = await runTool(makeFigma, call)
+    const outcome = await run()
     const result = withNotes(call, session, outcome)
     const nodeIds = touchedNodeIds(store, args, outcome.result)
     const activity = outcome.activity ?? { read: nodeIds, written: [], worked: [] }
@@ -70,8 +69,6 @@ function withNotes({ target, name, args }: ToolCall, agent: AgentSession, outcom
   const { graph } = target.store
   const { session } = agent
   noteAgentLook(graph, session, name, args, target.pageId)
-  noteAgentStatus(session, name, args)
-  noteAgentPlan(session, name, args)
 
   const { result } = outcome
   if (!isPlainObject(result)) return result
@@ -82,10 +79,6 @@ function withNotes({ target, name, args }: ToolCall, agent: AgentSession, outcom
 
   const written = [...(outcome.activity?.written ?? []), ...resultNodeIds(result)]
   noteAgentWrites(graph, session, written)
-  const reminders = {
-    review: reviewReminder(graph, session),
-    status_note: statusReminder(session),
-    plan_note: planReminder(graph, session, written)
-  }
-  return { ...result, ...comments, ...omitBy(reminders, (reminder) => !reminder) }
+  const review = reviewReminder(graph, session)
+  return { ...result, ...comments, ...(review && { review }) }
 }

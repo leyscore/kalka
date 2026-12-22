@@ -81,6 +81,10 @@ export const designToTokens = defineTool({
 
 const tokenFile = v.object({ path: v.string(), text: v.string() })
 
+/** Said when files parse and hold no token, which would otherwise read as nothing to do. */
+const NO_TOKENS_NOTE =
+  'No token was found. Each token is an object with $value and $type, such as {"color":{"ink":{"$type":"color","$value":"#1b1a17"}}}.'
+
 export const importDesignTokens = defineTool({
   name: 'import_design_tokens',
   description:
@@ -104,9 +108,11 @@ export const importDesignTokens = defineTool({
     const defaults = tokens.defaultTokenImportOptions(figma.graph, bundle)
     const wanted = { addMissing: args.add_missing, styles: args.styles }
     const plan = tokens.planTokenImport(figma.graph, bundle, { ...defaults, ...wanted })
-    tokens.importTokensIntoGraph(figma.graph, figma.currentPageId, plan)
+    tokens.importTokensIntoGraph(figma.graph, plan)
     const { counts, skipped } = plan
+    const { issues } = bundle
     const collections = plan.collections.map(({ name }) => name)
-    return { ...counts, collections, skipped, issues: bundle.issues }
+    const nothingRead = issues.length === 0 && counts.added + counts.updated + counts.skipped === 0
+    return { ...counts, ...(nothingRead && { note: NO_TOKENS_NOTE }), collections, skipped, issues }
   }
 })

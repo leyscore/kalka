@@ -1,151 +1,81 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { getSelectedNodes } from '#tests/helpers/store'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup()
+import { ClipboardDesk } from '#tests/helpers/editor/clipboard'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { useEditor } from '#tests/helpers/editor/session'
 
-function getPageChildCount() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).length
-  })
-}
+const editor = useEditor('/')
+const clipboard = new ClipboardDesk(editor)
 
-function getSelectedCount() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.selectedIds.size
-  })
-}
+test.beforeAll(() => clipboard.allow())
 
-test('copy + paste via store duplicates a shape', async () => {
-  await editor.canvas.drawRect(100, 100, 120, 80)
-  await editor.canvas.waitForRender()
+test('copy + paste duplicates a shape, and selects the copy', async () => {
+  const original = await editor.draw('r', 100, 100, 120, 80)
+  await clipboard.copy()
+  await clipboard.paste()
 
-  const countBefore = await getPageChildCount()
-
-  await editor.page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const { html } = await store.prepareCopy()
-    if (html) await store.pasteFromHTML(html)
-  })
-  await editor.canvas.waitForRender()
-
-  const countAfter = await getPageChildCount()
-  expect(countAfter).toBe(countBefore + 1)
-})
-
-test('pasted node is offset from original', async () => {
-  const nodes = await getSelectedNodes(editor.page)
-  expect(nodes).toHaveLength(1)
-
-  const pasted = nodes[0]
-  expect(pasted.name).toBe('Rectangle 1')
+  const [below, above, ...more] = await editor.layers()
+  expect(more).toEqual([])
+  expect(below.id).toBe(original.id)
+  expect(above).toMatchObject({ name: original.name, type: 'RECTANGLE', width: 120, height: 80 })
+  expect(await editor.selection()).toEqual([above.id])
 })
 
 test('⌘D duplicates in place', async () => {
-  // Clear canvas and start fresh
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 100, 80)
-  await editor.canvas.waitForRender()
+  const original = await editor.draw('r', 200, 200, 100, 80)
+  await editor.press('Mod+d')
 
-  const countBefore = await getPageChildCount()
-  await editor.canvas.duplicate()
-
-  const countAfter = await getPageChildCount()
-  expect(countAfter).toBe(countBefore + 1)
-  expect(await getSelectedCount()).toBe(1)
+  await expect.poll(async () => (await editor.layers()).length).toBe(2)
+  const copy = await editor.selected()
+  expect(copy.id).not.toBe(original.id)
+  expect(copy).toMatchObject({ width: original.width, height: original.height })
 })
 
 test('duplicate preserves fills', async () => {
-  // Set a custom fill on the selected node
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    store.updateNodeWithUndo(
-      id,
-      {
-        fills: [
-          {
-            type: 'SOLID',
-            color: { r: 0, g: 0.5, b: 1, a: 1 },
-            opacity: 1,
-            visible: true,
-            blendMode: 'NORMAL'
-          }
-        ]
-      },
-      'Set fill'
-    )
-  })
-  await editor.canvas.waitForRender()
+  const blue = solidPaint(0, 0.5, 1)
+  const { Tile } = await editor.arrange([
+    { type: 'RECTANGLE', name: 'Tile', x: 100, y: 100, width: 60, height: 60, fills: [blue] }
+  ])
+  await editor.select(Tile)
+  await editor.press('Mod+d')
 
-  await editor.canvas.duplicate()
-
-  const nodes = await getSelectedNodes(editor.page)
-  expect(nodes[0].fills[0].color.b).toBeCloseTo(1, 1)
+  await expect.poll(() => editor.selection()).not.toEqual([Tile])
+  expect((await editor.selected()).fills).toMatchObject([blue])
 })
 
-test('cut removes original', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(100, 100, 80, 60)
-  await editor.canvas.waitForRender()
+test('cut removes original, and paste brings it back', async () => {
+  const original = await editor.draw('r', 100, 100, 80, 60)
+  await clipboard.cut()
+  await expect.poll(() => editor.layers()).toEqual([])
 
-  expect(await getPageChildCount()).toBe(1)
-
-  // Cut via store
-  await editor.page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    await store.prepareCopy()
-    store.deleteSelected()
-  })
-  await editor.canvas.waitForRender()
-
-  expect(await getPageChildCount()).toBe(0)
+  await clipboard.paste()
+  expect(await editor.layers()).toMatchObject([{ name: original.name, width: 80, height: 60 }])
 })
 
-test('multiple pastes can all be undone', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(100, 100, 80, 60)
-  await editor.canvas.waitForRender()
-
-  expect(await getPageChildCount()).toBe(1)
-
-  // Duplicate 3 times via Cmd+D (synchronous, no clipboard issues)
-  for (let i = 0; i < 3; i++) {
-    await editor.canvas.duplicate()
-    await editor.canvas.waitForRender()
+test('multiple duplicates can all be undone', async () => {
+  const original = await editor.draw('r', 100, 100, 80, 60)
+  const count = async () => (await editor.layers()).length
+  for (const expected of [2, 3, 4]) {
+    await editor.press('Mod+d')
+    await expect.poll(count).toBe(expected)
   }
-
-  expect(await getPageChildCount()).toBe(4) // 1 original + 3 duplicates
-
-  // Undo all 3 duplicates
-  for (let i = 0; i < 3; i++) {
-    await editor.canvas.undo()
-    await editor.canvas.waitForRender()
+  for (const expected of [3, 2, 1]) {
+    await editor.press('Mod+z')
+    await expect.poll(count).toBe(expected)
   }
-
-  expect(await getPageChildCount()).toBe(1) // back to original only
+  expect((await editor.layers())[0].id).toBe(original.id)
 })
 
 test('multi-select duplicate creates copies of all', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(100, 100, 60, 60)
-  await editor.canvas.drawRect(200, 100, 60, 60)
-  await editor.canvas.selectAll()
-  await editor.canvas.waitForRender()
+  await editor.draw('r', 100, 100, 60, 60)
+  await editor.draw('r', 200, 100, 60, 60)
+  await editor.press('Mod+a')
+  const originals = await editor.selection()
+  expect(originals).toHaveLength(2)
 
-  expect(await getSelectedCount()).toBe(2)
-
-  const countBefore = await getPageChildCount()
-  await editor.canvas.duplicate()
-
-  const countAfter = await getPageChildCount()
-  expect(countAfter).toBe(countBefore + 2)
-
-  editor.canvas.assertNoErrors()
+  await editor.press('Mod+d')
+  await expect.poll(async () => (await editor.layers()).length).toBe(4)
+  const copies = await editor.selection()
+  expect(copies).toHaveLength(2)
+  expect(new Set([...originals, ...copies]).size).toBe(4)
 })

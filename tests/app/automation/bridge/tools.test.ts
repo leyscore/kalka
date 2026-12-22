@@ -1,4 +1,8 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, mock, spyOn, test } from 'bun:test'
+
+import { noop } from 'es-toolkit'
+
+import { clearReplyHTML, createReplyHTMLReader } from '@/app/ai/acp/reply-html'
 
 import { OpenDocument, openHalfLoaded, standInBrowser } from '#tests/helpers/automation'
 
@@ -68,5 +72,28 @@ describe('the render tool', () => {
     for (const name of ['First', 'Second']) doc.draw('RECTANGLE', { name, inside: frame })
     await doc.tool('render', { jsx: FRAME, parent_id: frame, insert_index: 1 })
     expect(doc.names(frame)).toEqual(['First', 'Rendered', 'Second'])
+  })
+})
+
+describe('write_html, naming HTML of the reply', () => {
+  test('writes it as layers and ends its drawing', async () => {
+    const doc = new OpenDocument()
+    spyOn(doc.store, 'loadCanvasKit').mockResolvedValue(undefined as never)
+    // The stand-in lays nothing out: without a page, the HTML is read as it is by the CLI.
+    Reflect.deleteProperty(globalThis, 'document')
+    const finish = mock((_callId: string) => undefined)
+    const reader = createReplyHTMLReader({ start: noop, delta: noop, finish })
+    reader.read('```kalka-html name=hero\n<section><h1>Signal</h1></section>\n```\n')
+
+    await doc.tool('write_html', { html: '@reply:hero' })
+    expect([...doc.graph.nodesOfType('TEXT')].map(({ text }) => text)).toEqual(['Signal'])
+    expect(finish).toHaveBeenCalledTimes(1)
+    clearReplyHTML()
+  })
+
+  test('says which name the reply does not have', async () => {
+    const doc = new OpenDocument()
+    const { error } = await doc.tool<{ error: string }>('write_html', { html: '@reply:hero' })
+    expect(error).toContain('"hero"')
   })
 })

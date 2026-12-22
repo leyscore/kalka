@@ -53,6 +53,26 @@ describe.skipIf(!canRender)('Chromium draws for the CLI', () => {
     expect(size).toEqual({ width: 240, height: 120 })
   })
 
+  test('an image filled to its far corner at 3x, every time', async () => {
+    const hero = frame({ width: 1200, height: 700, clipsContent: true, fills: [solid(1, 0.4, 1)] })
+    // A wide blur takes long to draw at 3x: a picture taken too soon is the page before scaling.
+    const blur = {
+      type: 'LAYER_BLUR' as const,
+      color: { r: 0, g: 0, b: 0, a: 0 },
+      offset: { x: 0, y: 0 },
+      radius: 200,
+      spread: 0,
+      visible: true
+    }
+    const glow = { width: 300, height: 300, fills: [solid(0.2, 0.4, 0.9)], effects: [blur] }
+    for (const x of [100, 800]) hero.graph.createNode('ELLIPSE', hero.nodeIds[0], { x, ...glow })
+    for (let round = 0; round < 4; round++) {
+      const { size, at } = await draw(hero, 3)
+      // The frame's own green at its last pixel, not the empty image around a small one.
+      expect(at(size.width - 1, size.height - 1)[1]).toBeCloseTo(102, -1)
+    }
+  }, 120_000)
+
   test('nothing where the layers draw nothing', async () => {
     const bare = frame()
     const half = { x: 20, width: 20, height: 20, fills: [RED] }

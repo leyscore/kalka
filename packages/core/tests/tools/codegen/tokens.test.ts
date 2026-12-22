@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { designToTokens, type TokenExport } from '#core/tools/codegen/tokens'
+import { designToTokens, importDesignTokens, type TokenExport } from '#core/tools/codegen/tokens'
 
 /** `defineTool` erases a tool's result to `unknown`; this tool returns its stylesheet as `output`. */
 interface TokensToolResult extends Omit<TokenExport, 'css'> {
@@ -58,5 +58,25 @@ describe('design_to_tokens', () => {
     expect(result.output).toContain(
       '@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));'
     )
+  })
+})
+
+describe('import_design_tokens', () => {
+  test('says so when the files hold no token, instead of answering that nothing changed', async () => {
+    const text = (token: object) => JSON.stringify({ color: { ink: token } })
+    const options = { add_missing: true, styles: true }
+    const figma = new FigmaAPI(new SceneGraph())
+    const legacy = await importDesignTokens.execute(figma, {
+      ...options,
+      files: [{ path: 'theme.json', text: text({ type: 'color', value: '#111111' }) }]
+    })
+    expect(legacy).toMatchObject({ added: 0, note: expect.stringContaining('$value') })
+
+    const valid = await importDesignTokens.execute(figma, {
+      ...options,
+      files: [{ path: 'theme.json', text: text({ $type: 'color', $value: '#111111' }) }]
+    })
+    expect(valid).toMatchObject({ added: 1 })
+    expect(valid).not.toHaveProperty('note')
   })
 })

@@ -1,202 +1,152 @@
-import type { Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { installTauriClipboardMock } from '#tests/helpers/tauri/clipboard-mock'
+import { EditorSession } from '#tests/helpers/editor/session'
+import {
+  installTauriClipboardMock,
+  type TauriClipboardMock
+} from '#tests/helpers/tauri/clipboard-mock'
 
-type PageChildSummary = {
-  name: string
-  type: string
-}
+const BLOCKED = 'Clipboard access is blocked in this browser context'
 
-async function createTauriEditorPage(page: Page) {
-  const clipboard = await installTauriClipboardMock(page)
+let editor: EditorSession
+let clipboard: TauriClipboardMock
+
+/** The desktop app on a new design, with one rectangle drawn and selected. */
+test.beforeEach(async ({ page }) => {
+  clipboard = await installTauriClipboardMock(page)
+  editor = new EditorSession(page)
   await page.goto('/')
   await page.getByTestId('home-new-document').click()
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  // A new design opens on a field asking the agent what to make; these tests draw by hand.
+  await editor.canvas.waitForInit()
+  // A new design first asks what the agent should make; these stories draw by hand.
   await page.locator('[data-slot="new-document-prompt-blank"]').click()
-  return { canvas, clipboard }
-}
+  await editor.draw('r', 160, 160, 96, 72)
+})
 
-function pageChildren(page: Page): Promise<PageChildSummary[]> {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((node) => ({
-      name: node.name,
-      type: node.type
-    }))
-  })
-}
+test.afterEach(async ({ page }) => {
+  await expect(page.getByText(BLOCKED)).toHaveCount(0)
+  editor.expectNoCrash()
+})
 
-function selectedCount(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.selectedIds.size
-  })
-}
-
-async function selectProbeText(page: Page, selector: string) {
-  await page.evaluate((probeSelector) => {
-    const probe = document.querySelector(probeSelector)
-    const selection = window.getSelection()
-    if (!probe || !selection) throw new Error(`Text selection probe not found: ${probeSelector}`)
-    const range = document.createRange()
-    range.selectNodeContents(probe)
-    selection.removeAllRanges()
-    selection.addRange(range)
-  }, selector)
-}
-
-async function dispatchClipboardEvent(
-  page: Page,
-  type: 'copy' | 'cut' | 'paste',
-  target = 'window'
-) {
-  await page.evaluate(
-    ({ eventType, selector }) => {
-      const eventTarget = selector === 'window' ? window : document.querySelector(selector)
-      if (!eventTarget) throw new Error(`Clipboard event target not found: ${selector}`)
-      eventTarget.dispatchEvent(new ClipboardEvent(eventType, { bubbles: true, cancelable: true }))
+/**
+ * Sends the event the Edit menu of the desktop app causes. It carries no clipboard data, so what
+ * the app copies can only travel through the main process.
+ */
+function menuCommand(page: Page, type: 'copy' | 'cut' | 'paste', on?: string) {
+  return page.evaluate(
+    ([name, selector]) => {
+      const target = selector ? document.querySelector(selector) : window
+      if (!target) throw new Error(`Nothing on the page matches ${selector}`)
+      target.dispatchEvent(new ClipboardEvent(name, { bubbles: true, cancelable: true }))
     },
-    { eventType: type, selector: target }
+    [type, on] as const
   )
 }
+
+/** What the clipboard holds and what was asked of it. The app makes other calls, as to save. */
+function clipboardState() {
+  const { html, text, writes } = clipboard.snapshot()
+  const calls = writes.map(({ cmd }) => cmd).filter((cmd) => cmd.startsWith('clipboard.'))
+  return { html, text, calls }
+}
+
+const triedToWrite = () => clipboardState().calls.includes('clipboard.writeHtml')
 
 test('Tauri copy writes selected design HTML without requiring ClipboardEvent.clipboardData', async ({
   page
 }) => {
-  const { canvas, clipboard } = await createTauriEditorPage(page)
-  await canvas.drawRect(160, 160, 96, 72)
+  await menuCommand(page, 'copy')
 
-  await dispatchClipboardEvent(page, 'copy')
-
-  await expect.poll(() => clipboard.snapshot()).toMatchObject({ text: 'Rectangle 1' })
-  const snapshot = clipboard.snapshot()
-  expect(snapshot.html).toContain('(figma)')
-  expect(snapshot.writes.some((entry) => entry.cmd === 'clipboard.writeHtml')).toBe(true)
-  await expect(page.getByText('Clipboard access is blocked in this browser context')).toHaveCount(0)
-  canvas.assertNoErrors()
+  await expect.poll(() => clipboard.snapshot().text).toBe('Rectangle 1')
+  expect(clipboard.snapshot().html).toContain('(figma)')
+  expect(triedToWrite()).toBe(true)
+  expect(await editor.layers()).toHaveLength(1)
 })
 
 test('Tauri paste restores copied design data from plugin clipboard text', async ({ page }) => {
-  const { canvas, clipboard } = await createTauriEditorPage(page)
-  await canvas.drawRect(160, 160, 96, 72)
-  await dispatchClipboardEvent(page, 'copy')
-  await expect.poll(() => clipboard.snapshot()).toMatchObject({ text: 'Rectangle 1' })
+  await menuCommand(page, 'copy')
+  await expect.poll(() => clipboard.snapshot().text).toBe('Rectangle 1')
+  await editor.press('Delete')
+  await expect.poll(() => editor.layers()).toEqual([])
 
-  expect(await pageChildren(page)).toHaveLength(1)
-  await canvas.deleteSelection()
-  expect(await pageChildren(page)).toHaveLength(0)
-
-  await dispatchClipboardEvent(page, 'paste')
-  await canvas.waitForRender()
-
-  const children = await pageChildren(page)
-  expect(children).toEqual([{ name: 'Rectangle 1', type: 'RECTANGLE' }])
-  expect(await selectedCount(page)).toBe(1)
-  await expect(page.getByText('Clipboard access is blocked in this browser context')).toHaveCount(0)
-  canvas.assertNoErrors()
+  await menuCommand(page, 'paste')
+  await expect.poll(async () => (await editor.layers()).length).toBe(1)
+  expect(await editor.selected()).toMatchObject({ name: 'Rectangle 1', type: 'RECTANGLE' })
 })
 
 test('Tauri cut writes design data and deletes the selection', async ({ page }) => {
-  const { canvas, clipboard } = await createTauriEditorPage(page)
-  await canvas.drawRect(160, 160, 96, 72)
+  await menuCommand(page, 'cut')
 
-  await dispatchClipboardEvent(page, 'cut')
-  await canvas.waitForRender()
-
-  await expect.poll(() => pageChildren(page)).toEqual([])
-  const snapshot = clipboard.snapshot()
-  expect(snapshot.html).toContain('(figma)')
-  expect(snapshot.text).toBe('Rectangle 1')
-  await expect(page.getByText('Clipboard access is blocked in this browser context')).toHaveCount(0)
-  canvas.assertNoErrors()
+  await expect.poll(() => editor.layers()).toEqual([])
+  expect(clipboard.snapshot()).toMatchObject({
+    html: expect.stringContaining('(figma)'),
+    text: 'Rectangle 1'
+  })
 })
 
 test('Tauri cut keeps the selection when the clipboard write fails', async ({ page }) => {
-  const { canvas, clipboard } = await createTauriEditorPage(page)
-  await canvas.drawRect(160, 160, 96, 72)
+  const drawn = await editor.selected()
   clipboard.rejectHTMLWrites()
+  await menuCommand(page, 'cut')
 
-  await dispatchClipboardEvent(page, 'cut')
-  await canvas.waitForRender()
-
-  await expect.poll(() => pageChildren(page)).toEqual([{ name: 'Rectangle 1', type: 'RECTANGLE' }])
-  expect(await selectedCount(page)).toBe(1)
-  const snapshot = clipboard.snapshot()
-  expect(snapshot.html).toBe('')
-  expect(snapshot.text).toBe('')
-  expect(snapshot.writes.some((entry) => entry.cmd === 'clipboard.writeHtml')).toBe(true)
-  canvas.assertNoErrors()
+  await expect.poll(triedToWrite).toBe(true)
+  await editor.canvas.waitForRender()
+  expect(clipboard.snapshot()).toMatchObject({ html: '', text: '' })
+  expect((await editor.selected()).id).toBe(drawn.id)
 })
 
 test('Tauri clipboard events from editable fields keep native text behavior', async ({ page }) => {
-  const { canvas, clipboard } = await createTauriEditorPage(page)
-  await canvas.drawRect(160, 160, 96, 72)
-  const before = clipboard.snapshot()
-
+  const untouched = clipboardState()
   await page.evaluate(() => {
-    const host = document.createElement('div')
-    host.innerHTML =
-      '<input data-clipboard-probe="input"><textarea data-clipboard-probe="textarea"></textarea><div contenteditable="true"><span>Text</span></div>'
-    document.body.append(host)
+    const line = document.createElement('input')
+    line.id = 'a-line'
+    const lines = document.createElement('textarea')
+    lines.id = 'some-lines'
+    const rich = document.createElement('div')
+    rich.contentEditable = 'true'
+    rich.append(Object.assign(document.createElement('span'), { id: 'rich-words' }))
+    document.body.append(line, lines, rich)
   })
-
-  await dispatchClipboardEvent(page, 'copy', '[data-clipboard-probe="input"]')
-  expect(clipboard.snapshot()).toEqual(before)
-  await dispatchClipboardEvent(page, 'copy', '[data-clipboard-probe="textarea"]')
-  expect(clipboard.snapshot()).toEqual(before)
-  await dispatchClipboardEvent(page, 'cut', '[contenteditable] span')
-  expect(clipboard.snapshot()).toEqual(before)
-  await dispatchClipboardEvent(page, 'paste', '[contenteditable] span')
-
-  expect(clipboard.snapshot()).toEqual(before)
-  expect(await pageChildren(page)).toHaveLength(1)
+  for (const [command, field] of [
+    ['copy', '#a-line'],
+    ['copy', '#some-lines'],
+    ['cut', '#rich-words'],
+    ['paste', '#rich-words']
+  ] as const) {
+    await menuCommand(page, command, field)
+    expect(clipboardState(), `${command} in ${field}`).toEqual(untouched)
+  }
+  expect(await editor.layers()).toHaveLength(1)
 })
 
 test('Tauri copy preserves selected document text instead of copying canvas layers', async ({
   page
 }) => {
-  const { canvas, clipboard } = await createTauriEditorPage(page)
-  await canvas.drawRect(160, 160, 96, 72)
-  const before = clipboard.snapshot()
-
-  await page.evaluate(() => {
-    const probe = document.createElement('div')
-    probe.className = 'select-text'
-    probe.dataset.clipboardProbe = 'document-text'
-    probe.textContent = 'Assistant response'
-    document.body.append(probe)
+  const untouched = clipboardState()
+  const marked = await page.evaluate(() => {
+    const answer = document.createElement('div')
+    Object.assign(answer, {
+      id: 'answer',
+      className: 'select-text',
+      textContent: 'Assistant response'
+    })
+    document.body.append(answer)
+    getSelection()?.selectAllChildren(answer)
+    return getSelection()?.toString()
   })
-  await selectProbeText(page, '[data-clipboard-probe="document-text"]')
-  expect(
-    await page.evaluate(() => ({
-      collapsed: window.getSelection()?.isCollapsed,
-      text: window.getSelection()?.toString()
-    }))
-  ).toEqual({ collapsed: false, text: 'Assistant response' })
-  await dispatchClipboardEvent(page, 'copy', '[data-clipboard-probe="document-text"]')
+  expect(marked).toBe('Assistant response')
+  await menuCommand(page, 'copy', '#answer')
 
-  expect(clipboard.snapshot()).toEqual(before)
-  expect(await selectedCount(page)).toBe(1)
+  expect(clipboardState()).toEqual(untouched)
+  expect(await editor.selection()).toHaveLength(1)
 })
 
 test('Tauri context-menu copy uses plugin clipboard fallback instead of blocked browser command', async ({
   page
 }) => {
-  const { canvas, clipboard } = await createTauriEditorPage(page)
-  await canvas.drawRect(160, 160, 96, 72)
-
-  const box = await canvas.canvas.boundingBox()
-  if (!box) throw new Error('Canvas has no bounding box')
-  await page.mouse.click(box.x + 190, box.y + 190, { button: 'right' })
+  await editor.click(190, 190, 'right')
   await page.getByTestId('context-copy').click()
 
-  await expect.poll(() => clipboard.snapshot()).toMatchObject({ text: 'Rectangle 1' })
-  await expect(page.getByText('Clipboard access is blocked in this browser context')).toHaveCount(0)
-  canvas.assertNoErrors()
+  await expect.poll(() => clipboard.snapshot().text).toBe('Rectangle 1')
+  expect(triedToWrite()).toBe(true)
 })
