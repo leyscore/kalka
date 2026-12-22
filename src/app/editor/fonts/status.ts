@@ -50,8 +50,8 @@ function usePageFonts(editor: EditorStore) {
 
   useEditorEvent('graph:replaced', readAgain)
   useEditorEvent('page:changed', readAgain)
-  useEditorEvent('nodes:loaded', (ids) => {
-    if (page?.uses.load(ids)) changed()
+  useEditorEvent('nodes:loaded', (ids, parentIds) => {
+    if (page?.uses.load(ids, parentIds)) changed()
   })
   useEditorEvent('node:created', ({ id }) => read([id]))
   useEditorEvent('node:updated', (id) => read([id]))

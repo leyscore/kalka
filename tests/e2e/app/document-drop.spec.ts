@@ -1,64 +1,38 @@
-import { readFile } from 'node:fs/promises'
+import { test as base, expect } from '@playwright/test'
 
-import { expect, test, type Page } from '@playwright/test'
+import { OpenDocuments } from '#tests/helpers/editor/documents'
+import { openEditor } from '#tests/helpers/editor/session'
+import { testPath } from '#tests/helpers/paths'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
-
-/** Drops files on the canvas the way a drag from the desktop delivers them. */
-async function dropOnCanvas(page: Page, files: Array<{ name: string; bytes: number[] }>) {
-  await page.getByTestId('canvas-element').evaluate((canvas, dropped) => {
-    const bounds = canvas.getBoundingClientRect()
-    const transfer = new DataTransfer()
-    for (const { name, bytes } of dropped)
-      transfer.items.add(new File([new Uint8Array(bytes)], name))
-    const options = {
-      bubbles: true,
-      cancelable: true,
-      clientX: bounds.left + 200,
-      clientY: bounds.top + 200,
-      dataTransfer: transfer
-    }
-    canvas.dispatchEvent(new DragEvent('dragover', options))
-    canvas.dispatchEvent(new DragEvent('drop', options))
-  }, files)
-}
-
-test('a document dropped on the canvas opens in a new tab', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('tabbar-tab') })
-
-  const bytes = [...(await readFile('tests/fixtures/circle-text.fig'))]
-  await dropOnCanvas(page, [{ name: 'circle-text.fig', bytes }])
-
-  await expect(tabs.getByRole('tab').last()).toContainText('circle-text')
-  await expect(tabs.getByRole('tab').last()).toHaveAttribute('aria-selected', 'true')
+const test = base.extend<{ documents: OpenDocuments }>({
+  documents: async ({ page }, use) => {
+    await openEditor(page)
+    await use(new OpenDocuments(page))
+  }
 })
 
-test('a dropped file that is neither a document nor an image reports that it cannot open', async ({
-  page
+test('a design let go over the canvas opens in a tab of its own', async ({ documents }) => {
+  await documents.drop(testPath('fixtures', 'circle-text.fig'))
+  await expect(documents.front).toContainText('circle-text')
+})
+
+test('a file that is neither a design nor a picture is refused by name', async ({
+  page,
+  documents
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('tabbar-tab') })
-
-  await dropOnCanvas(page, [{ name: 'notes.txt', bytes: [...new TextEncoder().encode('hello')] }])
-
-  await expect(page.getByText('Could not open “notes.txt”', { exact: false })).toBeVisible()
-  await expect(tabs.getByRole('tab')).toHaveCount(1)
+  await documents.drop({ name: 'notes.txt', text: 'hello' })
+  await expect(page.locator('[data-slot="toast"]')).toContainText('Could not open “notes.txt”')
+  await expect(documents.all).toHaveCount(1)
 })
 
-test('an SVG dropped on the canvas is placed, not opened as a document', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('tabbar-tab') })
-  const tabName = (await tabs.getByRole('tab').first().textContent()) ?? ''
-  const svg = '<svg width="20" height="20"><rect width="20" height="20" fill="#f00"/></svg>'
-
-  await dropOnCanvas(page, [{ name: 'mark.svg', bytes: [...new TextEncoder().encode(svg)] }])
+test('an SVG becomes a layer of the open document', async ({ page, documents }) => {
+  const name = (await documents.front.textContent()) ?? ''
+  await documents.drop({
+    name: 'mark.svg',
+    text: '<svg width="20" height="20"><rect width="20" height="20" fill="#f00"/></svg>'
+  })
 
   await expect(page.getByTestId('layers-item').filter({ hasText: 'mark' })).toHaveCount(1)
-  await expect(page.getByText('Could not open', { exact: false })).toHaveCount(0)
-  await expect(tabs.getByRole('tab')).toHaveCount(1)
-  await expect(tabs.getByRole('tab').first()).toHaveText(tabName)
+  await expect(page.locator('[data-slot="toast"]')).toHaveCount(0)
+  await expect(documents.all).toHaveText([name])
 })
