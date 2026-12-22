@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked in an instance stays locked.
 - Converting a document to another color space keeps the opacity of its fills and strokes, and converts gradients on part of a text too.
 - Arrow keys pressed right after selecting another layer move it in a step that Undo takes back.
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
