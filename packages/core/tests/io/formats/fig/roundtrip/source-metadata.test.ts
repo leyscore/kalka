@@ -73,10 +73,12 @@ describe('fig roundtrip source metadata', () => {
         }
       ]
     })
-    graph.setNodeFieldsRaw(page.id, { guides: [
-      { id: 'x', axis: 'x', position: 42 },
-      { id: 'y', axis: 'y', position: 84 }
-    ] })
+    graph.setNodeFieldsRaw(page.id, {
+      guides: [
+        { id: 'x', axis: 'x', position: 42 },
+        { id: 'y', axis: 'y', position: 84 }
+      ]
+    })
     graph.editNodeRaw(page.id, (draft) => {
       draft.source = structuredClone(draft.source)
       draft.source.fig.rawNodeFields.strokeJoin = 'BEVEL'

@@ -14,14 +14,14 @@ Selected pages
 
 ## Vocabulary and identity
 
-| Term | Meaning |
-| --- | --- |
-| Source record | A node-change record identified by its archive GUID. |
-| Component definition | The source tree expanded by an instance. |
-| Occurrence | One use of a source node within a particular expansion. |
-| Owner | The occurrence whose component scope declares or applies a claim. |
-| Claim | A property contribution retaining its origin and target address. |
-| Materialized node | An editable SceneGraph node created for an occurrence or source. |
+| Term                 | Meaning                                                           |
+| -------------------- | ----------------------------------------------------------------- |
+| Source record        | A node-change record identified by its archive GUID.              |
+| Component definition | The source tree expanded by an instance.                          |
+| Occurrence           | One use of a source node within a particular expansion.           |
+| Owner                | The occurrence whose component scope declares or applies a claim. |
+| Claim                | A property contribution retaining its origin and target address.  |
+| Materialized node    | An editable SceneGraph node created for an occurrence or source.  |
 
 ```text
 Component A
