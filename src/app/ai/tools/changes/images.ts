@@ -13,7 +13,7 @@ import { shrinkingScale } from '@/app/ai/attachment/image/scale'
 import type { EditorStore } from '@/app/editor/active-store'
 import type { ChangePreviewSize } from '@/app/settings/preferences/store'
 
-import type { ToolChangeImages } from './types'
+import type { ToolChange, ToolChangeImages } from './types'
 
 type PreviewSize = Exclude<ChangePreviewSize, 'off'>
 
@@ -23,11 +23,8 @@ const MAX_EDGE: Record<PreviewSize, number> = { small: 240, medium: 480, large: 
 /** Context kept around the changed layers, in document units. */
 const MARGIN = 16
 
-interface ChangedRegion {
-  beforeGraph: SceneGraph
-  afterGraph: SceneGraph
-  pageId: string
-  nodeIds: string[]
+/** The layers to picture, on their page, and how large. */
+interface ChangedLayers extends Pick<ToolChange, 'pageId' | 'nodeIds'> {
   size: PreviewSize
 }
 
@@ -46,21 +43,21 @@ function changedBounds(graphs: SceneGraph[], nodeIds: string[]): VisualBounds | 
   }
 }
 
-function png(bytes: Uint8Array | null | undefined): Blob | null {
-  return bytes ? new Blob([new Uint8Array(bytes)], { type: 'image/png' }) : null
-}
+const png = (bytes: Uint8Array | null | undefined): Blob | null =>
+  bytes ? new Blob([new Uint8Array(bytes)], { type: 'image/png' }) : null
 
 /**
- * Renders the changed region in both states at the same bounds and scale, and highlights the
- * pixels that differ. Runs after the tool returns so the model never waits for it.
+ * Pictures the layers before and after, in the same frame and at the same scale, so that the two
+ * can be laid over each other, and marks the pixels that differ.
  */
 export async function renderToolChangeImages(
   store: EditorStore,
-  { beforeGraph, afterGraph, pageId, nodeIds, size }: ChangedRegion
+  graphs: Record<'before' | 'after', SceneGraph>,
+  { pageId, nodeIds, size }: ChangedLayers
 ): Promise<ToolChangeImages | null> {
   // Let the tool result reach the model before rendering.
   await promiseTimeout(0)
-  const bounds = changedBounds([beforeGraph, afterGraph], nodeIds)
+  const bounds = changedBounds([graphs.before, graphs.after], nodeIds)
   const renderer = bounds && (await store.loadCanvasKit())
   if (!renderer) return null
   const { ck, pageColor } = renderer
@@ -68,7 +65,7 @@ export async function renderToolChangeImages(
   const scale = shrinkingScale({ width: maxX - minX, height: maxY - minY }, MAX_EDGE[size])
   const render = (graph: SceneGraph) =>
     renderRegionToImage(ck, graph, pageId, bounds, scale, { pageColor })
-  const [before, after] = await Promise.all([render(beforeGraph), render(afterGraph)])
+  const [before, after] = await Promise.all([render(graphs.before), render(graphs.after)])
   const difference =
     before && after ? comparePNGs(createCanvasKitRasterCodec(ck), before, after) : null
   return {

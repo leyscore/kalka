@@ -1,5 +1,5 @@
-import { useAsyncState } from '@vueuse/core'
-import { computed, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import { useAsyncState, watchImmediate } from '@vueuse/core'
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import type { ACPAgentDef } from '@kalka/core/constants'
 
@@ -187,22 +187,21 @@ export function useAgentSetup(discovery = agentDiscovery, readPi = readPiAccount
   }
 }
 
-/**
- * Pi's setup while `active`, checked each time it becomes active. Undefined outside the desktop
- * app, where Pi cannot run and there is nothing to check.
- */
-export function usePiSetup(active: MaybeRefOrGetter<boolean>, setup = useAgentSetup()) {
-  const state = computed(() => {
-    const pi = toValue(active) ? setup.piSetup(PI) : undefined
-    return pi?.supported ? pi : undefined
-  })
-  watch(
-    () => toValue(active),
-    (on) => on && setup.refreshAgents(),
-    { immediate: true }
+/** Pi alone, for a screen that shows it: looked for whenever `shown` turns true. */
+export function usePiSetup(shown: MaybeRefOrGetter<boolean>, setup = useAgentSetup()) {
+  watchImmediate(
+    () => toValue(shown),
+    (isShown) => {
+      if (isShown) void setup.refreshAgents()
+    }
   )
   return {
-    state,
+    /** Undefined in a browser too, where Pi cannot run and there is nothing to tell. */
+    state: computed(() => {
+      if (!toValue(shown)) return undefined
+      const pi = setup.piSetup(PI)
+      return pi?.supported ? pi : undefined
+    }),
     refresh: setup.refreshAgents,
     installHarness: () => setup.installAgent(PI),
     installMCP: setup.installMCP

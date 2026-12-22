@@ -16,7 +16,7 @@ import type { AIProviderID } from '@kalka/core/constants'
 import { ALL_TOOLS, toolChangesDocument } from '@kalka/core/tools'
 
 import type { DirectAIModelRuntime } from '@/app/ai/models'
-import type { ThinkingLevel } from '@/app/ai/models/types'
+import type { AIModelProfile, ThinkingLevel } from '@/app/ai/models/types'
 import { createRunPreview } from '@/app/ai/preview/run'
 import { createAITools, currentRun, endRun, LEAD_LANE, recordStep, startRun } from '@/app/ai/tools'
 import { enabledAIToolDefinitions } from '@/app/ai/tools/catalog'
@@ -49,14 +49,18 @@ export interface AgentToolset {
   never: readonly string[]
 }
 
-interface ToolLoopTransportOptions {
-  store: EditorStore
-  providerID: AIProviderID
+/** A model called with a key of the person's, rather than an agent with a sign-in of its own. */
+interface DirectModel extends Pick<AIModelProfile, 'maxOutputTokens'> {
   model: LanguageModel
+  providerID: AIProviderID
+  /** The ID it is asked by, once a typed one has replaced the picked one. */
   effectiveModelID: string
-  maxOutputTokens: number
   /** Read per request, so the composer's level applies to the next message. */
   thinkingLevel: () => ThinkingLevel
+}
+
+interface ToolLoopTransportOptions extends DirectModel {
+  store: EditorStore
   onError?: (error: unknown) => void
   diagnosticContext?: AIDiagnosticContext
   /** Records each run so a saved trace can rebuild its requests. */
@@ -120,7 +124,10 @@ function offeredTools<T>(tools: Record<string, T>, toolset: AgentToolset | undef
 }
 
 /** What a tool-loop transport takes from a Design model reached through a direct connection. */
-export function directModelOptions({ model, role: { connection, profile } }: DirectAIModelRuntime) {
+export function directModelOptions({
+  model,
+  role: { connection, profile }
+}: DirectAIModelRuntime): DirectModel {
   const { providerID } = connection
   const { modelID, customModelID, maxOutputTokens } = profile
   return {
@@ -144,18 +151,15 @@ function tokenCounts({ inputTokens, outputTokens, inputTokenDetails }: LanguageM
 /** Kalka's own agent: a model called directly, in a loop with the editor's tools. */
 export function createToolLoopTransport({
   store,
-  providerID,
-  model,
-  effectiveModelID,
-  maxOutputTokens,
-  thinkingLevel,
   onError,
   diagnosticContext = {},
   recorder,
   lane = LEAD_LANE,
   instructions = SYSTEM_PROMPT,
-  toolset
+  toolset,
+  ...direct
 }: ToolLoopTransportOptions): ChatTransport<UIMessage> {
+  const { providerID, effectiveModelID, maxOutputTokens, thinkingLevel } = direct
   const cache = cachesOnRequest(providerID, effectiveModelID)
   // The reply in progress; a transport sends one message at a time.
   let reply: Reply = { run: currentRun(store, lane) }
@@ -185,7 +189,7 @@ export function createToolLoopTransport({
   }
 
   const agent = new ToolLoopAgent({
-    model,
+    model: direct.model,
     instructions,
     tools,
     maxOutputTokens,
@@ -253,10 +257,10 @@ export function createToolLoopTransport({
     else useEventListener(signal, 'abort', stop, { once: true })
   }
 
-  const direct = new DirectChatTransport({ agent, onError: fail }) as ChatTransport<UIMessage>
+  const loop = new DirectChatTransport({ agent, onError: fail }) as ChatTransport<UIMessage>
 
   return resumableTransport({
-    reconnectToStream: (options) => direct.reconnectToStream(options),
+    reconnectToStream: (options) => loop.reconnectToStream(options),
     async sendMessages(options) {
       // The run starts as the message is sent, so a Stop before the model is reached ends it.
       const run = startRun(store, maxAgentSteps.value, effectiveModelID, lane)
@@ -274,7 +278,7 @@ export function createToolLoopTransport({
               tokens += added
               writer.write({ type: 'message-metadata', messageMetadata: runMetadata({ tokens }) })
             }
-            writer.merge(await direct.sendMessages(options))
+            writer.merge(await loop.sendMessages(options))
           },
           onError: fail
         })

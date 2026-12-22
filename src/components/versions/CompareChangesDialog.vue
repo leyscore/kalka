@@ -77,9 +77,7 @@ watch(selected, async (change) => {
   if (!change || !current || !change.pageId || change.type === 'CANVAS') return
   rendering.value = true
   try {
-    const result = await renderToolChangeImages(store, {
-      beforeGraph: current.before,
-      afterGraph: current.after,
+    const result = await renderToolChangeImages(store, current, {
       pageId: change.pageId,
       nodeIds: [change.id],
       size: 'large'

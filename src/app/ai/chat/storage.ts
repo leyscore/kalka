@@ -71,15 +71,16 @@ async function credentialStatus(reference: CredentialRef): Promise<CredentialSta
 export async function refreshAIProviderStatus(): Promise<void> {
   const reference = designCredential()
   const status = reference ? await credentialStatus(reference) : 'missing'
-  // A connection chosen while the lookup ran owns the status now.
+  // Another connection may have been chosen meanwhile, whose status this is not.
   if (isEqual(designCredential(), reference)) apiKeyStatus.value = status
 }
 
-// Startup checks metadata only. Secret migration/resolution belongs to explicit provider use.
-export const credentialsReady = Promise.all([
-  refreshAIProviderStatus(),
-  refreshMediaCredentials()
-]).then(() => undefined)
+/** Which keys there are, once known. Starting up reads no key, and moves none to a new place. */
+export const credentialsReady = lookForKeys()
+
+async function lookForKeys(): Promise<void> {
+  await Promise.all([refreshAIProviderStatus(), refreshMediaCredentials()])
+}
 
 /** Keeps the key's status and the chat's transport in step with the Design model's settings. */
 export function registerAIChatEffects(markTransportDirty: () => void) {

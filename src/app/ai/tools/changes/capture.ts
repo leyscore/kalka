@@ -7,6 +7,7 @@ import {
   type DocumentChange
 } from '@kalka/core/editor'
 import { diffPageLayersJSX } from '@kalka/core/tools'
+import type { SceneGraph } from '@kalka/scene-graph'
 
 import { changePreviewSize } from '@/app/ai/chat/preferences'
 import type { EditorStore } from '@/app/editor/active-store'
@@ -15,9 +16,9 @@ import { renderToolChangeImages } from './images'
 import { setToolChange } from './store'
 import type { ToolChange } from './types'
 
-/** Longer sources keep only the changed region, so the history stays small. */
+/** The most source kept of a change, in characters, for the history to stay small. */
 const MAX_JSX_LENGTH = 40_000
-/** Unchanged source kept on each side of the changed region. */
+/** What a longer one keeps around the part that changed. */
 const CLIP_CONTEXT = 2_000
 
 /** How much of a source this part of the comparison leaves alone. */
@@ -49,9 +50,9 @@ export function clipChangedJSX(before: string, after: string): [string, string] 
 
 /** Both states of the document around a call, frozen, so later edits cannot leak into them. */
 function documentStates({ graph }: EditorStore, change: DocumentChange) {
-  const beforeGraph = graphFromDocumentChange(graph, change, 'before')
-  const afterGraph = graphFromDocumentChange(graph, change, 'after')
-  return beforeGraph && afterGraph ? { beforeGraph, afterGraph } : null
+  const before = graphFromDocumentChange(graph, change, 'before')
+  const after = graphFromDocumentChange(graph, change, 'after')
+  return before && after ? { before, after } : null
 }
 
 /**
@@ -60,18 +61,12 @@ function documentStates({ graph }: EditorStore, change: DocumentChange) {
  * the first other page whose layers did. The structural diff is immediate; images render
  * afterwards.
  */
-export function recordToolChange(
-  store: EditorStore,
-  toolCallId: string,
-  documentChange: DocumentChange
-): ToolChange | null {
-  const states = isEmptyDocumentChange(documentChange)
-    ? null
-    : documentStates(store, documentChange)
-  if (!states) return null
-  for (const pageId of uniq([documentChange.pageId, ...documentChange.pageIds])) {
+export function recordToolChange(store: EditorStore, toolCallId: string, edit: DocumentChange) {
+  const states = isEmptyDocumentChange(edit) ? null : documentStates(store, edit)
+  if (!states) return
+  for (const pageId of uniq([edit.pageId, ...edit.pageIds])) {
     // The same JSX diff `diff_jsx` returns decides which layers changed.
-    const layers = diffPageLayersJSX(states.beforeGraph, states.afterGraph, pageId)
+    const layers = diffPageLayersJSX(states.before, states.after, pageId)
     if (layers.length === 0) continue
     const source = (state: 'before' | 'after') =>
       layers.flatMap((layer) => layer[state] || []).join('\n\n')
@@ -80,22 +75,20 @@ export function recordToolChange(
     const change: ToolChange = { toolCallId, pageId, nodeIds, jsx: { before, after } }
     setToolChange(change)
     void addImages(store, states, change)
-    return change
+    return
   }
-  return null
 }
 
 /** Pictures a recorded change once they are ready; without them the review still has the source. */
 async function addImages(
   store: EditorStore,
-  states: NonNullable<ReturnType<typeof documentStates>>,
+  states: Record<'before' | 'after', SceneGraph>,
   change: ToolChange
 ): Promise<void> {
   const size = changePreviewSize.value
   if (size === 'off') return
   try {
-    const { pageId, nodeIds } = change
-    const images = await renderToolChangeImages(store, { ...states, pageId, nodeIds, size })
+    const images = await renderToolChangeImages(store, states, { ...change, size })
     if (images) setToolChange({ ...change, images })
   } catch (error) {
     console.warn('Could not render AI change previews', error)
