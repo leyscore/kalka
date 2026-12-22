@@ -1,13 +1,7 @@
 /**
- * Parse SVG <linearGradient>/<radialGradient> defs and resolve `fill="url(#id)"`
- * references into scene-graph gradient fills.
- *
- * Raster vectorizers (Recraft, fal) emit shaded regions as gradients rather than
- * flat colors. Without this, those paths fall back to the default solid color
- * (black). Gradient geometry is given in userSpaceOnUse viewBox coordinates; we
- * map the endpoints through the same transform pipeline as the path data, then
- * normalize into each node's bounding box and build the transform in Figma's convention
- * (see geometry/gradient).
+ * SVG gradients as gradient fills. Tools that trace images draw shaded areas with them, and those
+ * would turn black without one. A gradient is kept as three points in its own units, which go
+ * through the same transforms as the path it fills, then into the box around that path.
  */
 import type { Fill, GradientStop } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
@@ -15,187 +9,137 @@ import {
   ellipticalGradientTransform,
   linearGradientTransformFromAxes
 } from '@kalka/scene-graph/gradient'
-import type { Color, Rect, Vector } from '@kalka/scene-graph/primitives'
+import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 
 import { mapSVGPointToViewport, transformSVGPoint, type SVGViewportMapping } from './transform'
 
-interface RawStop {
-  offset: number
-  color: Color
-}
-
-interface ParsedGradient {
-  kind: 'linear' | 'radial'
-  units: 'userSpaceOnUse' | 'objectBoundingBox'
+interface SVGGradient {
+  type: 'GRADIENT_LINEAR' | 'GRADIENT_RADIAL'
+  /** Whether its points are fractions of the box it fills, rather than SVG coordinates. */
+  isRelativeToBox: boolean
   transform: string | null
-  stops: RawStop[]
-  // linear
-  x1: number
-  y1: number
-  x2: number
-  y2: number
-  // radial
-  cx: number
-  cy: number
-  r: number
+  stops: GradientStop[]
+  /**
+   * For a line, its start, its end and a step as long square to it, since that is how its bands
+   * run in its own units. For a circle, its center and where its two radii end.
+   */
+  points: [Vector, Vector, Vector]
 }
 
-/** Minimal structural view of the parsed XML nodes we read (DOM-compatible). */
-interface SVGQueryable {
-  getElementsByTagName(name: string): ArrayLike<SVGElementLike>
-}
-interface SVGElementLike extends SVGQueryable {
+export type SVGGradients = ReadonlyMap<string, SVGGradient>
+
+/** The part of an XML element that gradients are read from. */
+interface MarkupElement {
   getAttribute(name: string): string | null
+  getElementsByTagName(name: string): ArrayLike<MarkupElement>
 }
 
-/** Coordinate value: bare number (userSpaceOnUse) or percent/fraction (objectBoundingBox). */
-function coord(value: string | null, fallback: number): number {
-  if (value == null) return fallback
-  const trimmed = value.trim()
-  if (trimmed.endsWith('%')) return Number.parseFloat(trimmed) / 100
-  const n = Number.parseFloat(trimmed)
-  return Number.isFinite(n) ? n : fallback
+/** A number or a percentage, or `fallback` for anything else. */
+function lengthOf(element: MarkupElement, attribute: string, fallback: number): number {
+  const value = element.getAttribute(attribute)?.trim() ?? ''
+  const length = Number.parseFloat(value)
+  if (value.endsWith('%')) return length / 100
+  return Number.isFinite(length) ? length : fallback
 }
 
-function readStops(gradient: SVGElementLike): RawStop[] {
-  const stops: RawStop[] = []
-  const stopEls = Array.from(gradient.getElementsByTagName('stop'))
-  for (const [i, stop] of stopEls.entries()) {
-    const offset = coord(stop.getAttribute('offset'), i === 0 ? 0 : 1)
+function stopsOf(gradient: MarkupElement): GradientStop[] {
+  const stops = Array.from(gradient.getElementsByTagName('stop'), (stop, index) => {
     const color = parseColor(stop.getAttribute('stop-color') ?? '#000000')
-    const opacity = stop.getAttribute('stop-opacity')
-    if (opacity != null) {
-      const a = Number.parseFloat(opacity)
-      if (Number.isFinite(a)) color.a = a
+    const position = lengthOf(stop, 'offset', index === 0 ? 0 : 1)
+    const opacity = Number.parseFloat(stop.getAttribute('stop-opacity') ?? '')
+    return {
+      color: Number.isFinite(opacity) ? { ...color, a: opacity } : color,
+      position: Math.min(1, Math.max(0, position))
     }
-    stops.push({ offset: Math.min(1, Math.max(0, offset)), color })
-  }
-  return stops.sort((a, b) => a.offset - b.offset)
+  })
+  return stops.sort((a, b) => a.position - b.position)
 }
 
-/**
- * Parse every gradient def in the SVG into a lookup by id, via an XML/DOM parse
- * (no hand-rolled markup parsing). Returns an empty map on parse failure so a
- * malformed SVG simply falls back to solid fills.
- */
-export function parseSVGGradients(svg: string): Map<string, ParsedGradient> {
-  const map = new Map<string, ParsedGradient>()
-  const doc: SVGQueryable | null = parseSVGDocument(svg)
-  if (!doc) return map
+function linePoints(line: MarkupElement, isRelativeToBox: boolean): SVGGradient['points'] {
+  const start = { x: lengthOf(line, 'x1', 0), y: lengthOf(line, 'y1', 0) }
+  const end = { x: lengthOf(line, 'x2', isRelativeToBox ? 1 : 0), y: lengthOf(line, 'y2', 0) }
+  return [start, end, { x: start.x - (end.y - start.y), y: start.y + (end.x - start.x) }]
+}
 
-  for (const kind of ['linear', 'radial'] as const) {
-    const els = Array.from(doc.getElementsByTagName(`${kind}Gradient`))
-    for (const el of els) {
-      const id = el.getAttribute('id')
+function circlePoints(circle: MarkupElement): SVGGradient['points'] {
+  const [x, y, radius] = ['cx', 'cy', 'r'].map((name) => lengthOf(circle, name, 0.5))
+  return [
+    { x, y },
+    { x: x + radius, y },
+    { x, y: y + radius }
+  ]
+}
+
+/** The gradients an SVG defines, by id; none when it cannot be read. */
+export function parseSVGGradients(svg: string): SVGGradients {
+  const gradients = new Map<string, SVGGradient>()
+  const root: MarkupElement | null = parseSVGDocument(svg)?.documentElement ?? null
+  const read = (tag: string, type: SVGGradient['type'], pointsOf: typeof linePoints) => {
+    for (const element of Array.from(root?.getElementsByTagName(tag) ?? [])) {
+      const id = element.getAttribute('id')
       if (!id) continue
-      // SVG default gradientUnits is objectBoundingBox; vectorizers (Recraft/fal)
-      // set userSpaceOnUse explicitly.
-      const units =
-        el.getAttribute('gradientUnits') === 'userSpaceOnUse'
-          ? 'userSpaceOnUse'
-          : 'objectBoundingBox'
-      map.set(id, {
-        kind,
-        units,
-        transform: el.getAttribute('gradientTransform'),
-        stops: readStops(el),
-        x1: coord(el.getAttribute('x1'), 0),
-        y1: coord(el.getAttribute('y1'), 0),
-        x2: coord(el.getAttribute('x2'), units === 'objectBoundingBox' ? 1 : 0),
-        y2: coord(el.getAttribute('y2'), 0),
-        cx: coord(el.getAttribute('cx'), 0.5),
-        cy: coord(el.getAttribute('cy'), 0.5),
-        r: coord(el.getAttribute('r'), 0.5)
+      const isRelativeToBox = element.getAttribute('gradientUnits') !== 'userSpaceOnUse'
+      gradients.set(id, {
+        type,
+        isRelativeToBox,
+        transform: element.getAttribute('gradientTransform'),
+        stops: stopsOf(element),
+        points: pointsOf(element, isRelativeToBox)
       })
     }
   }
-  return map
+  read('linearGradient', 'GRADIENT_LINEAR', linePoints)
+  read('radialGradient', 'GRADIENT_RADIAL', circlePoints)
+  return gradients
 }
 
-function gradientIdFromFill(fill: string | null): string | null {
-  const value = fill?.trim()
-  if (!value?.startsWith('url(') || !value.endsWith(')')) return null
-  const reference = value.slice(4, -1).trim()
-  if (!reference.startsWith('#')) return null
-  const id = reference.slice(1).trim()
-  return id && !id.includes(' ') ? id : null
-}
-
-function gradientStops(stops: RawStop[]): GradientStop[] {
-  return stops.map((s) => ({ color: s.color, position: s.offset }))
+/** The gradient that a fill such as `url(#sky)` names. */
+function gradientOf(fill: string | null, gradients: SVGGradients): SVGGradient | undefined {
+  const id = fill && /^\s*url\(\s*#\s*([^\s)]+)\s*\)\s*$/.exec(fill)?.[1]
+  return id ? gradients.get(id) : undefined
 }
 
 /**
- * Build a scene-graph gradient Fill for `fill="url(#id)"`, with its transform
- * expressed in the path's normalized bounding-box space (`nodeBounds` in the same
- * bounds-pixel space as the parsed network).
+ * The gradient fill that a path's `fill` names, or null when it names none that can be drawn.
+ * `box` is the one around the path once drawn.
  */
 export function resolveGradientFill(
-  fillRef: string | null,
-  gradients: Map<string, ParsedGradient>,
-  elementTransform: string | null,
+  fill: string | null,
+  gradients: SVGGradients,
+  pathTransform: string | null,
   viewport: SVGViewportMapping,
-  nodeBounds: Rect
+  box: Rect
 ): Fill | null {
-  const id = gradientIdFromFill(fillRef)
-  if (!id) return null
-  const grad = gradients.get(id)
-  if (!grad || grad.stops.length === 0) return null
-  if (nodeBounds.width <= 0 || nodeBounds.height <= 0) return null
+  const gradient = gradientOf(fill, gradients)
+  if (!gradient || gradient.stops.length === 0) return null
+  if (box.width <= 0 || box.height <= 0) return null
 
-  const toLocal = (px: number, py: number): Vector => {
-    let mapped: Vector
-    if (grad.units === 'objectBoundingBox') {
-      // The gradient's own transform works in bounding-box units here.
-      const box = transformSVGPoint(px, py, grad.transform)
-      mapped = {
-        x: nodeBounds.x + box.x * nodeBounds.width,
-        y: nodeBounds.y + box.y * nodeBounds.height
-      }
-    } else {
-      mapped = mapSVGPointToViewport(px, py, elementTransform, grad.transform, viewport)
+  const { type, stops, transform, isRelativeToBox } = gradient
+  const drawn = (point: Vector): Vector => {
+    if (!isRelativeToBox) {
+      return mapSVGPointToViewport(point, [transform, pathTransform], viewport)
     }
-    return {
-      x: (mapped.x - nodeBounds.x) / nodeBounds.width,
-      y: (mapped.y - nodeBounds.y) / nodeBounds.height
-    }
+    const { x, y } = transformSVGPoint(point, transform)
+    return { x: box.x + x * box.width, y: box.y + y * box.height }
   }
-
-  const baseColor = grad.stops[0].color
-  const stops = gradientStops(grad.stops)
-
-  if (grad.kind === 'radial') {
-    const center = toLocal(grad.cx, grad.cy)
-    const edgeX = toLocal(grad.cx + grad.r, grad.cy)
-    const edgeY = toLocal(grad.cx, grad.cy + grad.r)
-    const transform = ellipticalGradientTransform(center, edgeX, edgeY)
-    return {
-      type: 'GRADIENT_RADIAL',
-      color: baseColor,
-      opacity: 1,
-      visible: true,
-      gradientStops: stops,
-      gradientTransform: transform
-    }
-  }
-
-  const start = toLocal(grad.x1, grad.y1)
-  const end = toLocal(grad.x2, grad.y2)
-  // SVG bands run square to the line in the gradient's own units; mapping a square step through
-  // the same transforms keeps them where SVG draws them.
-  const acrossEnd = toLocal(grad.x1 - (grad.y2 - grad.y1), grad.y1 + (grad.x2 - grad.x1))
-  const transform = linearGradientTransformFromAxes(start, end, {
-    x: acrossEnd.x - start.x,
-    y: acrossEnd.y - start.y
+  const [origin, first, second] = gradient.points.map((point) => {
+    const { x, y } = drawn(point)
+    return { x: (x - box.x) / box.width, y: (y - box.y) / box.height }
   })
   return {
-    type: 'GRADIENT_LINEAR',
-    color: baseColor,
+    type,
+    color: stops[0].color,
     opacity: 1,
     visible: true,
     gradientStops: stops,
-    gradientTransform: transform
+    gradientTransform:
+      type === 'GRADIENT_RADIAL'
+        ? ellipticalGradientTransform(origin, first, second)
+        : linearGradientTransformFromAxes(origin, first, {
+            x: second.x - origin.x,
+            y: second.y - origin.y
+          })
   }
 }

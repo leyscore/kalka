@@ -1,38 +1,29 @@
+import { basename } from 'node:path'
+
 import { defineConfig } from 'tsdown'
 
+/** The chunk a module goes in: one with its own path in `src`, so a stack trace still names it. */
+function chunkOf(moduleId: string): string {
+  const [file] = moduleId.split('?')
+  const [, inSource] = /.*[\\/]src[\\/](.+)$/.exec(file) ?? []
+  const path = inSource?.replaceAll('\\', '/') ?? basename(file)
+  return `chunks/${path.replace(/\.tsx?$/, '')}`
+}
+
 export default defineConfig({
-  entry: {
-    index: './src/index.ts'
-  },
+  entry: { index: 'src/index.ts' },
+  outDir: 'dist',
+  clean: true,
+  // It runs in the app, in the CLI and in a browser alike.
   platform: 'neutral',
-  format: ['esm'],
+  format: 'esm',
+  hash: false,
   dts: true,
   sourcemap: true,
-  hash: false,
-  clean: true,
-  outDir: './dist',
-  treeshake: {
-    moduleSideEffects: false
-  },
-  deps: {
-    neverBundle: [/^node:/],
-    onlyBundle: false
-  },
+  treeshake: { moduleSideEffects: false },
+  deps: { onlyBundle: false, neverBundle: [/^node:/] },
   outputOptions: {
     minifyInternalExports: false,
-    codeSplitting: {
-      groups: [
-        {
-          test: /(?<!\.d\.c?ts)$/,
-          name: (id) => {
-            const cleanId = id.split('?')[0]
-            const parts = cleanId.split(/[\\/]/g)
-            const srcIndex = parts.lastIndexOf('src')
-            const file = srcIndex >= 0 ? parts.slice(srcIndex + 1).join('/') : parts.at(-1) ?? 'chunk'
-            return `chunks/${file.replace(/\.(ts|tsx)$/, '')}`
-          }
-        }
-      ]
-    }
+    codeSplitting: { groups: [{ name: chunkOf, test: (id) => !/\.d\.c?ts$/.test(id) }] }
   }
 })

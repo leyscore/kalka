@@ -18,155 +18,164 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-/** A node as scripts pass it: a Figma API node, or its id. */
-export type NodeRef = { readonly id: string } | string
+/** A behaviour in full, or only its kind, which then has that kind's usual settings. */
+type AnyBehaviour = BehaviourKind | BehaviourSpec
+
+/** What scripts name a layer by: a node of the Figma API, or just its id. */
+export type NodeRef = string | { readonly id: string }
 
 export function nodeOf(graph: SceneGraph, ref: NodeRef): SceneNode {
-  const id = typeof ref === 'string' ? ref : ref.id
-  const node = graph.getNode(id)
-  if (!node) throw new Error(`No node ${id}`)
-  return node
-}
-
-/** The component or component set that keeps a node's behaviour: a variant's set, or itself. */
-function ownerOf(graph: SceneGraph, ref: NodeRef): SceneNode {
-  const node = nodeOf(graph, ref)
-  const owner = behaviourOwner(graph, node)
-  if (!owner) throw new Error(`${node.name} is not a main component or component set`)
-  return owner
+  const id = typeof ref === 'object' ? ref.id : ref
+  const found = graph.getNode(id)
+  if (found) return found
+  throw new Error(`No node ${id}`)
 }
 
 /**
- * Make a frame of a main component a slot, as Create slot does, and return the slot property's
- * name; a frame that already is one keeps its slot.
+ * Turns a frame of a main component into a slot, as Create slot does, and gives the name of its
+ * slot property. A frame that is a slot already keeps the one it has.
  */
 export function makeSlot(graph: SceneGraph, ref: NodeRef): string {
   const frame = nodeOf(graph, ref)
-  if (!slotPropertyId(frame) && !createSlotProperty(graph, frame.id, createComponentPropertyId()))
-    throw new Error(
-      `${frame.name} cannot become a slot: it must be a frame inside a main component`
-    )
-  const id = slotPropertyId(nodeOf(graph, frame.id))
-  const owner = slotOwner(graph, frame)
-  return owner?.componentPropertyDefinitions.find((item) => item.id === id)?.name ?? frame.name
+  const isSlot =
+    slotPropertyId(frame) !== undefined ||
+    createSlotProperty(graph, frame.id, createComponentPropertyId())
+  if (!isSlot) {
+    const rule = 'it must be a frame inside a main component'
+    throw new Error(`${frame.name} cannot become a slot: ${rule}`)
+  }
+  const propertyId = slotPropertyId(nodeOf(graph, frame.id))
+  const properties = slotOwner(graph, frame)?.componentPropertyDefinitions ?? []
+  return properties.find(({ id }) => id === propertyId)?.name ?? frame.name
 }
 
+/** The groups of a behaviour's bindings, each a record by the id its contract gives the entry. */
+type BindingGroup = 'values' | 'numbers' | 'parts'
+type Entry<Group extends BindingGroup> = NonNullable<BehaviourSpec[Group]>[string]
+
 /**
- * A component's behaviour as scripts edit it, in the style of the Figma API: properties read the
- * current behaviour by name, and every change is written to the document at once.
+ * A component's behaviour as scripts edit it. In the style of the Figma API, it names properties
+ * and slots instead of giving their ids, reads what the document holds now, and writes each
+ * change at once.
  */
 export class BehaviourHandle {
+  /** `id` is the component or component set that keeps the behaviour. */
   constructor(
     private readonly graph: SceneGraph,
-    private readonly ownerId: string
+    readonly id: string
   ) {}
 
-  private get owner(): SceneNode {
-    return nodeOf(this.graph, this.ownerId)
-  }
-
-  private get stored(): Behaviour {
-    const behaviour = readBehaviour(this.owner)
-    if (!behaviour) throw new Error(`${this.owner.name} no longer has a behaviour`)
-    return behaviour
-  }
-
-  private write(behaviour: Behaviour | null): void {
-    this.graph.updateNode(this.ownerId, { pluginData: withBehaviour(this.owner, behaviour) })
-  }
-
-  private change(edit: (spec: BehaviourSpec) => BehaviourSpec): this {
-    this.write(behaviourFromSpec(this.graph, this.owner, edit(this.spec)))
-    return this
-  }
-
-  /** The id of the component or component set that keeps the behaviour. */
-  get id(): string {
-    return this.ownerId
+  /** The component and the behaviour it holds now. */
+  private now(): [owner: SceneNode, behaviour: Behaviour] {
+    const owner = nodeOf(this.graph, this.id)
+    const behaviour = readBehaviour(owner)
+    if (!behaviour) throw new Error(`${owner.name} no longer has a behaviour`)
+    return [owner, behaviour]
   }
 
   get kind(): BehaviourKind {
-    return this.stored.kind
+    return this.now()[1].kind
   }
 
-  /** The behaviour with properties and slots by name, as `kalka.setBehaviour` takes it. */
+  /** The whole behaviour, in the form `kalka.setBehaviour` takes. */
   get spec(): BehaviourSpec {
-    return behaviourToSpec(this.graph, this.owner, this.stored)
+    return behaviourToSpec(this.graph, ...this.now())
   }
 
-  /** Required values and parts still unbound, by id, as the Behaviour section's chip counts them. */
+  /** The ids of required values and parts with nothing bound, which the Behaviour section counts. */
   get missing(): string[] {
-    return missingBindings(this.graph, this.owner, this.stored)
+    return missingBindings(this.graph, ...this.now())
   }
 
-  /** The variant property that draws interaction states, by name, or null for none. */
+  /** The name of the variant property that draws interaction states; null when there is none. */
   get states(): string | null {
-    const states = this.spec.states
-    if (!states) return null
-    return typeof states === 'string' ? states : states.property
+    const { states = null } = this.spec
+    return typeof states === 'object' ? (states?.property ?? null) : states || null
   }
 
   set states(property: string | null) {
-    this.change(({ states: _states, ...spec }) => (property ? { ...spec, states: property } : spec))
+    const { states: _replaced, ...rest } = this.spec
+    keepBehaviour(this.graph, this.id, property ? { ...rest, states: property } : rest)
   }
 
   /**
-   * Hold a boolean or text value in the property named `property`; for a variant property,
-   * `on` and `off` name its values, guessed from names like On and Off when left out.
+   * Holds a boolean or text value in the property named `property`. Of a variant property, `on`
+   * and `off` name the values that stand for true and false; left out, they are guessed from names
+   * like On and Off.
    */
   bindValue(valueId: string, property: string, values: { on?: string; off?: string } = {}): this {
-    return this.change((spec) => ({
-      ...spec,
-      values: { ...spec.values, [valueId]: { property, ...values } }
-    }))
+    return this.bind('values', valueId, () => ({ property, ...values }))
   }
 
-  /** Set a number value's range: its minimum, maximum, step, and default. */
+  /** Changes a number value's minimum, maximum, step or default; those left out stay. */
   setNumber(valueId: string, settings: Partial<BehaviourNumberSettings>): this {
-    return this.change((spec) => ({
-      ...spec,
-      numbers: { ...spec.numbers, [valueId]: { ...spec.numbers?.[valueId], ...settings } }
-    }))
+    return this.bind('numbers', valueId, (current) => ({ ...current, ...settings }))
   }
 
   /**
-   * Make a slot the part `partId`: a slot property by name, or a frame of the component, which
-   * becomes a slot first if it is not one.
+   * Plays the part `partId` with a slot: a slot property's name, or a frame of the component,
+   * which is made a slot first when it is not one.
    */
   bindPart(partId: string, slot: NodeRef): this {
-    const name =
-      typeof slot === 'string' && !this.graph.getNode(slot) ? slot : makeSlot(this.graph, slot)
-    return this.change((spec) => ({ ...spec, parts: { ...spec.parts, [partId]: name } }))
+    const isName = typeof slot === 'string' && !this.graph.hasNode(slot)
+    const name = isName ? slot : makeSlot(this.graph, slot)
+    return this.bind('parts', partId, () => name)
   }
 
-  /** Remove the behaviour; the component keeps its properties and slots. */
+  private bind<Group extends BindingGroup>(
+    group: Group,
+    id: string,
+    entry: (current: Entry<Group> | undefined) => Entry<Group>
+  ): this {
+    const { spec } = this
+    const bound = spec[group] as Record<string, Entry<Group>> | undefined
+    const next = { ...spec, [group]: { ...bound, [id]: entry(bound?.[id]) } }
+    keepBehaviour(this.graph, this.id, next)
+    return this
+  }
+
+  /** Takes the behaviour off; the component's properties and slots stay. */
   remove(): void {
-    this.write(null)
+    keepBehaviour(this.graph, this.id, null)
   }
 
   toJSON() {
-    return { id: this.id, ...this.spec, missing: this.missing }
+    const { id, spec, missing } = this
+    return { id, ...spec, missing }
   }
 }
 
-/** The behaviour a node's component keeps, or null when it has none. */
-export function getBehaviour(graph: SceneGraph, ref: NodeRef): BehaviourHandle | null {
-  const owner = ownerOf(graph, ref)
-  return readBehaviour(owner) ? new BehaviourHandle(graph, owner.id) : null
+/** Writes a component's behaviour: a kind with nothing bound yet, a spec by name, or none. */
+function keepBehaviour(graph: SceneGraph, ownerId: string, given: AnyBehaviour | null): void {
+  const owner = nodeOf(graph, ownerId)
+  const behaviour =
+    typeof given === 'string'
+      ? emptyBehaviour(given)
+      : given && behaviourFromSpec(graph, owner, given)
+  graph.updateNode(ownerId, { pluginData: withBehaviour(owner, behaviour) })
 }
 
-/**
- * Give a main component or component set a behaviour, replacing any it has: a kind with
- * nothing bound yet, or a whole spec by name.
- */
+/** A handle on the behaviour of a component; a variant's is that of its set. */
+function handleOf(graph: SceneGraph, ref: NodeRef): BehaviourHandle {
+  const node = nodeOf(graph, ref)
+  const owner = behaviourOwner(graph, node)
+  if (owner) return new BehaviourHandle(graph, owner.id)
+  throw new Error(`${node.name} is not a main component or component set`)
+}
+
+/** The behaviour a layer's component keeps; null when it keeps none. */
+export function getBehaviour(graph: SceneGraph, ref: NodeRef): BehaviourHandle | null {
+  const handle = handleOf(graph, ref)
+  return readBehaviour(nodeOf(graph, handle.id)) ? handle : null
+}
+
+/** Gives a main component or component set the behaviour `given`, in place of any it has. */
 export function setBehaviour(
   graph: SceneGraph,
   ref: NodeRef,
-  spec: BehaviourKind | BehaviourSpec
+  given: AnyBehaviour
 ): BehaviourHandle {
-  const owner = ownerOf(graph, ref)
-  const behaviour =
-    typeof spec === 'string' ? emptyBehaviour(spec) : behaviourFromSpec(graph, owner, spec)
-  graph.updateNode(owner.id, { pluginData: withBehaviour(owner, behaviour) })
-  return new BehaviourHandle(graph, owner.id)
+  const component = handleOf(graph, ref)
+  keepBehaviour(graph, component.id, given)
+  return component
 }
