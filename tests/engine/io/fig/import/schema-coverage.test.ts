@@ -29,7 +29,7 @@ type SchemaCoverageBucket =
   | 'internalBookkeeping'
 
 const SCHEMA_PATH = 'packages/kiwi/src/fig/schema/fig.kiwi'
-const CODEC_PATH = 'packages/kiwi/src/fig/codec.ts'
+const RECORD_PATH = 'packages/kiwi/src/fig/records/node-change.ts'
 
 function nodeChangeSchemaFields(): SchemaField[] {
   const schema = parseSchema(readFileSync(SCHEMA_PATH, 'utf8'))
@@ -38,28 +38,21 @@ function nodeChangeSchemaFields(): SchemaField[] {
   return nodeChange.fields.map((field) => ({ name: field.name, type: field.type }))
 }
 
+/** The fields of the `NodeChange` type, as the compiler sees them once its parts are joined. */
 function modeledNodeChangeFields(): Set<string> {
-  const source = ts.createSourceFile(
-    CODEC_PATH,
-    readFileSync(CODEC_PATH, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true
+  const program = ts.createProgram([RECORD_PATH], { strict: true, types: [], noEmit: true })
+  const checker = program.getTypeChecker()
+  const source = program.getSourceFile(RECORD_PATH)
+  const module = source && checker.getSymbolAtLocation(source)
+  const record =
+    module && checker.getExportsOfModule(module).find((symbol) => symbol.name === 'NodeChange')
+  if (!record) throw new Error(`NodeChange is not exported from ${RECORD_PATH}`)
+  return new Set(
+    checker
+      .getDeclaredTypeOfSymbol(record)
+      .getProperties()
+      .map((property) => property.name)
   )
-  const fields = new Set<string>()
-
-  function visit(node: ts.Node): void {
-    if (ts.isInterfaceDeclaration(node) && node.name.text === 'NodeChange') {
-      for (const member of node.members) {
-        if (ts.isPropertySignature(member) && member.name && ts.isIdentifier(member.name)) {
-          fields.add(member.name.text)
-        }
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(source)
-  return fields
 }
 
 function includesAny(value: string, parts: string[]): boolean {

@@ -1,60 +1,40 @@
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { basename } from 'node:path'
 
-import { defineConfig } from 'tsdown'
-import type { Rolldown } from 'tsdown'
+import { defineConfig, type Rolldown } from 'tsdown'
 
-function rawText(): Rolldown.Plugin {
-  return {
-    name: 'raw-text',
-    load(id) {
-      if (id.endsWith('?raw')) {
-        const path = id.slice(0, -'?raw'.length)
-        return `export default ${JSON.stringify(readFileSync(path, 'utf8'))}`
-      }
-    }
+const RAW = /\?raw$/
+
+/** Puts a file imported with `?raw`, as the schema is, in the code as its text. */
+const rawImports: Rolldown.Plugin = {
+  name: 'raw-imports',
+  load: {
+    filter: { id: RAW },
+    handler: async (id) =>
+      `export default ${JSON.stringify(await readFile(id.replace(RAW, ''), 'utf8'))}`
   }
 }
 
+/** The files published on their own, each under the path of its source. */
+const PUBLIC = ['codec', 'container', 'guid', 'parse'].map((name) => `fig/${name}`)
+
 export default defineConfig({
   entry: {
-    index: './src/index.ts',
-    'schema-runtime': './src/schema-runtime/index.ts',
-    fig: './src/fig/index.ts',
-    'fig/codec': './src/fig/codec.ts',
-    'fig/container': './src/fig/container.ts',
-    'fig/guid': './src/fig/guid.ts',
-    'fig/parse': './src/fig/parse.ts'
+    index: 'src/index.ts',
+    'schema-runtime': 'src/schema-runtime/index.ts',
+    fig: 'src/fig/index.ts',
+    ...Object.fromEntries(PUBLIC.map((path) => [path, `src/${path}.ts`]))
   },
-  plugins: [rawText()],
+  outDir: 'dist',
   platform: 'neutral',
-  format: ['esm'],
+  hash: false,
   dts: true,
   sourcemap: true,
-  hash: false,
-  clean: true,
-  outDir: './dist',
-  treeshake: {
-    moduleSideEffects: false
-  },
-  deps: {
-    neverBundle: [/^node:/],
-    onlyBundle: false
-  },
+  plugins: [rawImports],
+  deps: { onlyBundle: false },
+  // The bundled schema is parsed as its module loads, which is no reason to keep it unused.
+  treeshake: { moduleSideEffects: false },
   outputOptions: {
-    minifyInternalExports: false,
-    codeSplitting: {
-      groups: [
-        {
-          test: /(?<!\.d\.c?ts)$/,
-          name: (id) => {
-            const cleanId = id.split('?')[0]
-            const parts = cleanId.split(/[\\/]/g)
-            const srcIndex = parts.lastIndexOf('src')
-            const file = srcIndex >= 0 ? parts.slice(srcIndex + 1).join('/') : parts.at(-1) ?? 'chunk'
-            return `chunks/${file.replace(/\.(ts|tsx)$/, '')}`
-          }
-        }
-      ]
-    }
+    chunkFileNames: ({ name }) => `chunks/${basename(name)}.js`
   }
 })

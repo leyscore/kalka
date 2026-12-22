@@ -1,70 +1,35 @@
 import type { Editor } from '@kalka/core/editor'
-import type { VariableCollection } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
-import { randomHex } from '@kalka/scene-graph/random'
 
+import { createAndBindVariable } from '#vue/controls/binding-provider/create-variable'
 import { useKalkaBindingProvider } from '#vue/controls/binding-provider/kalka'
+import { prepareModeEdit } from '#vue/controls/binding-provider/mode-edit'
+import { resolveEffectiveBindingValue } from '#vue/controls/binding-provider/resolution'
 import type { BindingTarget } from '#vue/controls/binding-provider/types'
 
-import { prepareModeEdit } from './mode-edit'
-import { resolveEffectiveBindingValue } from './resolution'
-
-const FALLBACK_COLOR_VARIABLE_NAME = 'New color'
-
-function colorCollection(editor: Editor): VariableCollection {
-  const existing = editor
-    .getCollections()
-    .find((collection) =>
-      collection.variableIds.some((variableId) => editor.getVariable(variableId)?.type === 'COLOR')
-    )
-  if (existing) return existing
-
-  const collection: VariableCollection = {
-    id: `col:${randomHex(8)}`,
-    name: 'Colors',
-    modes: [{ modeId: 'default', name: 'Mode 1' }],
-    defaultModeId: 'default',
-    variableIds: []
-  }
-  editor.addCollection(collection)
-  return collection
-}
-
+/** Makes a color variable of the value and binds the target to it. */
 export function createAndBindColorVariable(
   editor: Editor,
   target: BindingTarget,
   value: Color,
-  name = FALLBACK_COLOR_VARIABLE_NAME
-) {
-  const collection = colorCollection(editor)
-  const id = `var:${randomHex(8)}`
-  editor.addVariable({
-    id,
-    name: name.trim() || FALLBACK_COLOR_VARIABLE_NAME,
-    type: 'COLOR',
-    collectionId: collection.id,
-    valuesByMode: Object.fromEntries(
-      collection.modes.map((mode) => [mode.modeId, structuredClone(value)])
-    ),
-    description: '',
-    hiddenFromPublishing: false
-  })
-  editor.bindVariable(target.nodeId, target.path, id)
+  name?: string
+): void {
+  createAndBindVariable(editor, target, 'COLOR', value, name)
 }
 
-function resolveColor(editor: Editor, id: string, target?: BindingTarget) {
-  const value = target
-    ? resolveEffectiveBindingValue(editor, id, target)
-    : editor.resolveColorVariable(id)
+function resolveColor(editor: Editor, id: string, target?: BindingTarget): Color | undefined {
+  if (!target) return editor.resolveColorVariable(id)
+  const value = resolveEffectiveBindingValue(editor, id, target)
   return value && typeof value === 'object' && 'r' in value ? value : undefined
 }
 
+/** Binds colors to the document's color variables. */
 export function useColorBindingProvider() {
   return useKalkaBindingProvider<Color>({
     type: 'COLOR',
     resolve: resolveColor,
+    create: createAndBindColorVariable,
     prepareEdit: (editor, id, target) =>
-      prepareModeEdit(editor, id, target, () => resolveColor(editor, id, target)),
-    create: createAndBindColorVariable
+      prepareModeEdit(editor, id, target, () => resolveColor(editor, id, target))
   })
 }
