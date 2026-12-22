@@ -1,32 +1,32 @@
 import type { Editor } from '@kalka/core/editor'
 
-import { commandSpecs } from '#vue/editor/commands/spec'
+import type { CommandContext, CommandDefinition } from '#vue/editor/commands/types'
 
-/** The history of its own that an app may give vector edit mode. */
-interface VectorEditHistory {
-  nodeEditUndo?: () => void
-  nodeEditRedo?: () => void
+/** An editor that edits vector paths keeps a history of its own while a path is open. */
+type PathHistory = Partial<Record<'nodeEditUndo' | 'nodeEditRedo', () => void>>
+
+/** Steps the open path's history when there is one, the document's otherwise. */
+function step(path: keyof PathHistory, document: 'undoAction' | 'redoAction') {
+  return ({ editor }: CommandContext) => {
+    const history: Editor & PathHistory = editor
+    if (editor.state.nodeEditState) history[path]?.()
+    else editor[document]()
+  }
 }
 
-/** The history the keys step through: the vector being edited while there is one. */
-function activeHistory(editor: Editor & VectorEditHistory) {
-  return editor.state.nodeEditState
-    ? { undo: () => editor.nodeEditUndo?.(), redo: () => editor.nodeEditRedo?.() }
-    : { undo: () => editor.undoAction(), redo: () => editor.redoAction() }
-}
-
-export const historyCommands = commandSpecs({
+export const HISTORY_COMMANDS = {
   'edit.undo': {
-    label: 'undo',
-    needs: 'canUndo',
+    name: 'undo',
     shortcut: 'MOD+Z',
-    run: ({ editor }) => activeHistory(editor).undo()
+    keybinding: '$mod+KeyZ',
+    when: 'canUndo',
+    run: step('nodeEditUndo', 'undoAction')
   },
   'edit.redo': {
-    label: 'redo',
-    needs: 'canRedo',
+    name: 'redo',
     shortcut: 'MOD+SHIFT+Z',
-    bindings: ['MOD+SHIFT+Z', 'MOD+Y'],
-    run: ({ editor }) => activeHistory(editor).redo()
+    keybinding: ['$mod+Shift+KeyZ', '$mod+KeyY'],
+    when: 'canRedo',
+    run: step('nodeEditRedo', 'redoAction')
   }
-})
+} satisfies Record<string, CommandDefinition>

@@ -1,44 +1,29 @@
 import type { Component } from 'vue'
 
-import type { EditorCommandId } from '#vue/editor/commands/types'
+import type { EditorCommandMenuItem } from '#vue/editor/commands/types'
 import type { TestId } from '#vue/testing/test-id'
 
-/** How the command palette lists an item, where that differs from the menu. */
-interface PaletteDetails {
-  icon?: Component
+export interface MenuSeparatorNode {
+  separator: true
+}
+
+/** How the command palette shows a menu item, where it differs from the menu. */
+interface MenuPaletteDisplay {
   label?: string
   description?: string
+  icon?: Component
   keywords?: string[]
 }
 
-/** One item of a menu: a command, an action of the app's own, a toggle or a submenu. */
-export interface MenuActionNode {
+/** A menu item: a command, a check, or the way into the submenu it holds. */
+export interface MenuActionNode extends EditorCommandMenuItem {
   separator?: false
-  label: string
-  /** The editor command it runs, when it is one. */
-  id?: EditorCommandId
-  /** Its id in the app's menu, for items that are not editor commands. */
-  menuId?: string
   testId?: TestId
-  action?: () => void
-  disabled?: boolean
-
-  icon?: Component
-  shortcut?: string
-  /** A shortcut only the command palette shows. */
-  paletteShortcut?: string
-  palette?: PaletteDetails
-
-  /** Whether a toggle is on; items without it show no check mark. */
-  checked?: boolean
-  onCheckedChange?: (checked: boolean) => void
-  /** The submenu it opens. */
   sub?: MenuEntry[]
-}
-
-/** The line between two groups of items. */
-export interface MenuSeparatorNode {
-  separator: true
+  /** The item's id in the app menu, for items that are no editor command. */
+  menuId?: string
+  palette?: MenuPaletteDisplay
+  paletteShortcut?: string
 }
 
 export type MenuEntry = MenuActionNode | MenuSeparatorNode

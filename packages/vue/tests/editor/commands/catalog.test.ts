@@ -5,7 +5,7 @@ import { createApp } from 'vue'
 import { createEditor } from '@kalka/core/editor'
 
 import { COMMAND_CATALOG } from '#vue/editor/commands/catalog'
-import { EDITOR_COMMAND_METADATA } from '#vue/editor/commands/registry'
+import { EDITOR_COMMAND_METADATA } from '#vue/editor/commands/metadata'
 import { useEditorCommands } from '#vue/editor/commands/use'
 import { EDITOR_KEY } from '#vue/editor/context'
 

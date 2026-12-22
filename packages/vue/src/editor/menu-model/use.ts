@@ -1,40 +1,79 @@
 import { useStore } from '@nanostores/vue'
 import { computed } from 'vue'
 
+import type { EditorCommandId } from '#vue/editor/commands/types'
 import { useEditorCommands } from '#vue/editor/commands/use'
-import { buildAppMenu } from '#vue/editor/menu-model/app'
+import { useEditor } from '#vue/editor/context'
 import { buildCanvasContextMenu } from '#vue/editor/menu-model/canvas'
+import { joinSections } from '#vue/editor/menu-model/sections'
+import type { MenuEntry } from '#vue/editor/menu-model/types'
 import { useSelectionState } from '#vue/editor/selection-state/use'
 import { menuMessages } from '#vue/i18n'
 
 export type { MenuActionNode, MenuEntry, MenuSeparatorNode } from '#vue/editor/menu-model/types'
 
+/** A small menu bar for an app built on the SDK; Kalka's own comes from its menu schema. */
+const APP_MENU: Record<
+  'edit' | 'view' | 'object' | 'arrange',
+  readonly (readonly EditorCommandId[])[]
+> = {
+  edit: [
+    ['edit.undo', 'edit.redo'],
+    ['selection.duplicate', 'selection.delete'],
+    ['selection.selectAll']
+  ],
+  view: [['view.zoom100', 'view.zoomFit', 'view.zoomSelection']],
+  object: [
+    ['selection.group', 'selection.ungroup'],
+    [
+      'selection.createComponent',
+      'selection.createComponentSet',
+      'selection.detachInstance',
+      'selection.detachIcon'
+    ],
+    ['selection.bringToFront', 'selection.sendToBack']
+  ],
+  arrange: [['selection.wrapInAutoLayout']]
+}
+
 /**
- * The editor's menus, ready to render: the menu bar, the canvas's context menu, and the names of
- * the two commands that depend on the layer, such as Hide or Show.
+ * The editor's menus, ready to render: the app's menu bar, the canvas's context menu for the
+ * selection, and whether the selection would be hidden or shown, locked or unlocked. Built on
+ * {@link useEditorCommands}, which has the commands one by one.
  */
 export function useMenuModel() {
-  const { menuItem, otherPages, moveSelectionToPage } = useEditorCommands()
+  const editor = useEditor()
   const selection = useSelectionState()
+  const { menuItem, otherPages, moveSelectionToPage } = useEditorCommands()
   const messages = useStore(menuMessages)
 
+  function appMenuGroup(name: keyof typeof APP_MENU): { label: string; items: MenuEntry[] } {
+    const sections = APP_MENU[name].map((ids) => ids.map((id) => menuItem(id)))
+    return { label: messages.value[name], items: joinSections(sections) }
+  }
+
   return {
-    appMenu: computed(() => buildAppMenu(menuItem, messages.value)),
+    appMenu: computed(() => [
+      appMenuGroup('edit'),
+      appMenuGroup('view'),
+      appMenuGroup('object'),
+      appMenuGroup('arrange')
+    ]),
     canvasMenu: computed(() =>
       buildCanvasContextMenu({
+        selection,
         commandMenuItem: menuItem,
         otherPages: otherPages.value,
         moveSelectionToPage,
-        selection,
         t: messages.value
       })
     ),
     selectionLabelMenu: computed(() => {
-      const layer = selection.editor.getSelectedNode()
-      const { hide, show, lock, unlock } = messages.value
+      const node = editor.getSelectedNode()
+      const { hide, show, unlock, lock } = messages.value
       return {
-        visibility: layer?.visible === false ? show : hide,
-        lock: layer?.locked ? unlock : lock
+        visibility: node?.visible === false ? show : hide,
+        lock: node?.locked ? unlock : lock
       }
     })
   }

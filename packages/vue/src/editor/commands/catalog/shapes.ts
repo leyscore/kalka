@@ -1,94 +1,87 @@
 import type { Editor } from '@kalka/core/editor'
 
 import { withCanvasKit } from '#vue/canvas/offscreen'
-import { commandSpecs, type CommandSpec } from '#vue/editor/commands/spec'
+import type { CommandDefinition, CommandMessages } from '#vue/editor/commands/types'
 
-/** Runs path work that Skia does, which loads CanvasKit the first time. */
-function onPaths(work: (editor: Editor) => void): CommandSpec['run'] {
-  return ({ editor }) => withCanvasKit(editor, () => work(editor))
-}
+/** Skia computes the new outline, and loads the first time one is asked for. */
+const reshape =
+  (change: (editor: Editor) => unknown): CommandDefinition['run'] =>
+  ({ editor }) =>
+    void withCanvasKit(editor, () => void change(editor))
 
-/** Boolean operations, conversions to paths, and what a shape is painted with. */
-export const shapeCommands = commandSpecs({
-  'selection.booleanUnion': {
-    label: 'unionSelection',
-    needs: 'canBooleanOperation',
-    shortcut: 'ALT+SHIFT+U',
-    testId: 'context-boolean-union',
-    run: onPaths((editor) => editor.booleanOperationSelected('UNION'))
-  },
-  'selection.booleanSubtract': {
-    label: 'subtractSelection',
-    needs: 'canBooleanOperation',
-    shortcut: 'ALT+SHIFT+S',
-    testId: 'context-boolean-subtract',
-    run: onPaths((editor) => editor.booleanOperationSelected('SUBTRACT'))
-  },
-  'selection.booleanIntersect': {
-    label: 'intersectSelection',
-    needs: 'canBooleanOperation',
-    shortcut: 'ALT+SHIFT+I',
-    testId: 'context-boolean-intersect',
-    run: onPaths((editor) => editor.booleanOperationSelected('INTERSECT'))
-  },
-  'selection.booleanExclude': {
-    label: 'excludeSelection',
-    needs: 'canBooleanOperation',
-    shortcut: 'ALT+SHIFT+E',
-    testId: 'context-boolean-exclude',
-    run: onPaths((editor) => editor.booleanOperationSelected('EXCLUDE'))
-  },
+/** A boolean operation answers to Option, Shift and its initial. */
+const boolean = (
+  operation: Parameters<Editor['booleanOperationSelected']>[0],
+  initial: string,
+  name: keyof CommandMessages
+): CommandDefinition => ({
+  name,
+  shortcut: `ALT+SHIFT+${initial}`,
+  keybinding: `Alt+Shift+Key${initial}`,
+  contextTestId: `context-boolean-${operation.toLowerCase()}`,
+  when: 'canBooleanOperation',
+  run: reshape((editor) => editor.booleanOperationSelected(operation))
+})
 
-  // Both of Figma's shortcuts.
+/** Commands on what layers are drawn as: combined shapes, outlines, paints and opacity. */
+export const SHAPE_COMMANDS = {
+  'selection.booleanUnion': boolean('UNION', 'U', 'unionSelection'),
+  'selection.booleanSubtract': boolean('SUBTRACT', 'S', 'subtractSelection'),
+  'selection.booleanIntersect': boolean('INTERSECT', 'I', 'intersectSelection'),
+  'selection.booleanExclude': boolean('EXCLUDE', 'E', 'excludeSelection'),
   'selection.flatten': {
-    label: 'flattenSelection',
-    needs: 'canFlatten',
+    name: 'flattenSelection',
     shortcut: 'MOD+E',
-    bindings: ['MOD+E', 'ALT+SHIFT+F'],
-    testId: 'context-flatten',
-    run: onPaths((editor) => editor.flattenSelected())
+    // Both of Figma's: ⌘E and ⌥⇧F.
+    keybinding: ['$mod+KeyE', 'Alt+Shift+KeyF'],
+    contextTestId: 'context-flatten',
+    when: 'canFlatten',
+    run: reshape((editor) => editor.flattenSelected())
   },
   'selection.outlineText': {
-    label: 'outlineText',
-    needs: 'canOutlineText',
-    testId: 'context-outline-text',
-    run: onPaths((editor) => editor.outlineTextSelected())
+    name: 'outlineText',
+    contextTestId: 'context-outline-text',
+    when: 'canOutlineText',
+    run: reshape((editor) => editor.outlineTextSelected())
   },
   'selection.outlineStroke': {
-    label: 'outlineStroke',
-    needs: 'canOutlineStroke',
+    name: 'outlineStroke',
     shortcut: 'MOD+ALT+O',
-    testId: 'context-outline-stroke',
-    run: onPaths((editor) => editor.outlineStrokeSelected())
+    keybinding: '$mod+Alt+KeyO',
+    contextTestId: 'context-outline-stroke',
+    when: 'canOutlineStroke',
+    run: reshape((editor) => editor.outlineStrokeSelected())
   },
-
   'selection.swapFillAndStroke': {
-    label: 'swapFillAndStroke',
-    needs: 'canFlip',
+    name: 'swapFillAndStroke',
     shortcut: 'SHIFT+X',
+    keybinding: 'Shift+KeyX',
+    when: 'canFlip',
     run: ({ editor }) => editor.swapFillAndStrokeSelected()
   },
+  // Figma's ⌥/ and ⇧/ go by the key's position: both modifiers change what / types.
   'selection.removeFill': {
-    label: 'removeFill',
-    needs: 'canFlip',
+    name: 'removeFill',
     shortcut: 'ALT+/',
+    keybinding: 'Alt+Slash',
+    when: 'canFlip',
     run: ({ editor }) => editor.removeFillSelected()
   },
   'selection.removeStroke': {
-    label: 'removeStroke',
-    needs: 'canFlip',
+    name: 'removeStroke',
     shortcut: 'SHIFT+/',
+    keybinding: 'Shift+Slash',
+    when: 'canFlip',
     run: ({ editor }) => editor.removeStrokeSelected()
   },
-  // The number keys belong to the app, which reads two digits typed in a row as one value.
+  // The keyboard gathers the digits typed, then runs this with the opacity they make.
   'selection.setOpacity': {
-    label: 'setOpacity',
-    needs: 'canSetOpacity',
+    name: 'setOpacity',
     shortcut: '1-9, 0',
-    bindings: [],
-    run: ({ editor, opacity }) => {
-      const { value, coalesceKey } = opacity()
+    when: 'canSetOpacity',
+    run: ({ editor, opacityTarget }) => {
+      const { value, coalesceKey } = opacityTarget()
       editor.setOpacity(value, coalesceKey)
     }
   }
-})
+} satisfies Record<string, CommandDefinition>

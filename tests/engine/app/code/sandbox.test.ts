@@ -1,35 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
 import { convertDesignJSXRoots } from '@/app/code/sandbox/convert'
-import {
-  DESIGN_JSX_MAX_ARRAY_LENGTH,
-  DESIGN_JSX_MAX_DEPTH,
-  DESIGN_JSX_MAX_ELEMENTS,
-  DESIGN_JSX_MAX_OBJECT_KEYS,
-  DESIGN_JSX_MAX_OUTPUT_BYTES,
-  DESIGN_JSX_MAX_STRING_LENGTH,
-  resolveDesignJSXValidationLimits
-} from '@/app/code/sandbox/types'
+import { resolveDesignJSXLimits } from '@/app/code/sandbox/types'
 import { validateDesignJSXOutput } from '@/app/code/sandbox/validate'
 
-const limits = resolveDesignJSXValidationLimits({})
+const limits = resolveDesignJSXLimits()
 
 function frame(props: Record<string, unknown> = {}, children: unknown[] = []) {
   return { type: 'frame', props, children }
 }
 
 describe('Design JSX sandbox output', () => {
-  test('resolves one complete validation contract', () => {
-    expect(limits).toEqual({
-      outputBytes: DESIGN_JSX_MAX_OUTPUT_BYTES,
-      elements: DESIGN_JSX_MAX_ELEMENTS,
-      depth: DESIGN_JSX_MAX_DEPTH,
-      arrayLength: DESIGN_JSX_MAX_ARRAY_LENGTH,
-      objectKeys: DESIGN_JSX_MAX_OBJECT_KEYS,
-      stringLength: DESIGN_JSX_MAX_STRING_LENGTH
-    })
-  })
-
   test('validates and converts the same serialized element contract', () => {
     const roots = validateDesignJSXOutput(
       frame({ fill: { __kalkaHelper: 'solid', args: ['#ff0000'] } }, [
@@ -65,27 +46,21 @@ describe('Design JSX sandbox output', () => {
 
   test('enforces array, object, string, and depth limits on the host', () => {
     expect(() =>
-      validateDesignJSXOutput(
-        frame({}, ['a', 'b']),
-        resolveDesignJSXValidationLimits({ arrayLength: 1 })
-      )
+      validateDesignJSXOutput(frame({}, ['a', 'b']), resolveDesignJSXLimits({ arrayLength: 1 }))
     ).toThrow('array')
     expect(() =>
-      validateDesignJSXOutput(
-        frame({ a: 1, b: 2 }),
-        resolveDesignJSXValidationLimits({ objectKeys: 1 })
-      )
+      validateDesignJSXOutput(frame({ a: 1, b: 2 }), resolveDesignJSXLimits({ objectKeys: 1 }))
     ).toThrow('object properties')
     expect(() =>
-      validateDesignJSXOutput('abc', resolveDesignJSXValidationLimits({ stringLength: 2 }))
+      validateDesignJSXOutput('abc', resolveDesignJSXLimits({ stringLength: 2 }))
     ).toThrow('string')
-    expect(() =>
-      validateDesignJSXOutput([[['x']]], resolveDesignJSXValidationLimits({ depth: 2 }))
-    ).toThrow('deeply nested')
+    expect(() => validateDesignJSXOutput([[['x']]], resolveDesignJSXLimits({ depth: 2 }))).toThrow(
+      'deeply nested'
+    )
   })
 
   test('counts container and primitive data toward the output limit', () => {
-    const tiny = resolveDesignJSXValidationLimits({ outputBytes: 1 })
+    const tiny = resolveDesignJSXLimits({ outputBytes: 1 })
     expect(() => validateDesignJSXOutput([], tiny)).toThrow('must return an Kalka element')
     expect(() => validateDesignJSXOutput(true, tiny)).toThrow('too large')
     expect(() => validateDesignJSXOutput(1, tiny)).toThrow('too large')

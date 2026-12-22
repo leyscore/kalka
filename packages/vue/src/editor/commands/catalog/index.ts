@@ -1,25 +1,20 @@
-import { arrangeCommands } from '#vue/editor/commands/catalog/arrange'
-import { componentCommands } from '#vue/editor/commands/catalog/components'
-import { historyCommands } from '#vue/editor/commands/catalog/history'
-import { layerCommands } from '#vue/editor/commands/catalog/layers'
-import { selectCommands } from '#vue/editor/commands/catalog/select'
-import { shapeCommands } from '#vue/editor/commands/catalog/shapes'
-import { viewCommands } from '#vue/editor/commands/catalog/view'
+import { ARRANGE_COMMANDS } from '#vue/editor/commands/catalog/arrange'
+import { COMPONENT_COMMANDS } from '#vue/editor/commands/catalog/components'
+import { HISTORY_COMMANDS } from '#vue/editor/commands/catalog/history'
+import { LAYER_COMMANDS } from '#vue/editor/commands/catalog/layers'
+import { SELECT_COMMANDS } from '#vue/editor/commands/catalog/select'
+import { SHAPE_COMMANDS } from '#vue/editor/commands/catalog/shapes'
+import { VIEW_COMMANDS } from '#vue/editor/commands/catalog/view'
 
-/**
- * Every command of the editor. Adding one is adding a row: its id, its metadata, its place in
- * `useEditorCommands()` and its shortcut all come from here.
- */
+/** Every command of the editor, one entry each; its id is what menus and shortcuts name it by. */
 export const COMMAND_CATALOG = {
-  ...historyCommands,
-  ...selectCommands,
-  ...layerCommands,
-  ...componentCommands,
-  ...arrangeCommands,
-  ...shapeCommands,
-  ...viewCommands
+  ...HISTORY_COMMANDS,
+  ...SELECT_COMMANDS,
+  ...LAYER_COMMANDS,
+  ...ARRANGE_COMMANDS,
+  ...SHAPE_COMMANDS,
+  ...COMPONENT_COMMANDS,
+  ...VIEW_COMMANDS
 }
 
 export type EditorCommandId = keyof typeof COMMAND_CATALOG
-
-export const EDITOR_COMMAND_IDS = Object.keys(COMMAND_CATALOG) as EditorCommandId[]

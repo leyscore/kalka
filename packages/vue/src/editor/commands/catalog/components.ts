@@ -1,77 +1,76 @@
 import { readIcon } from '@kalka/scene-graph'
 
-import { commandSpecs } from '#vue/editor/commands/spec'
+import type { CommandDefinition } from '#vue/editor/commands/types'
 
-/** Main components, their instances and slots, and icons. */
-export const componentCommands = commandSpecs({
+/** Figma's component and instance commands, and Kalka's icons detached the same way. */
+export const COMPONENT_COMMANDS = {
   'selection.createComponent': {
-    label: 'createComponent',
-    needs: 'canCreateComponent',
+    name: 'createComponent',
     shortcut: 'MOD+ALT+K',
-    testId: 'context-create-component',
+    keybinding: '$mod+Alt+KeyK',
+    contextTestId: 'context-create-component',
+    when: 'canCreateComponent',
     run: ({ editor }) => editor.createComponentFromSelection()
   },
   'selection.createMultipleComponents': {
-    label: 'createMultipleComponents',
-    needs: 'canCreateMultipleComponents',
+    name: 'createMultipleComponents',
+    when: 'canCreateMultipleComponents',
     run: ({ editor }) => editor.createMultipleComponents()
   },
   'selection.createComponentSet': {
-    label: 'createComponentSet',
-    needs: 'canCreateComponentSet',
+    name: 'createComponentSet',
     shortcut: 'MOD+SHIFT+K',
+    keybinding: '$mod+Shift+KeyK',
+    when: 'canCreateComponentSet',
     run: ({ editor }) => editor.createComponentSetFromComponents()
   },
-  'selection.createSlot': {
-    label: 'createSlot',
-    needs: 'canCreateSlot',
-    testId: 'context-create-slot',
-    run: ({ editor }) => editor.createSlot()
-  },
-
   'selection.createInstance': {
-    label: 'createInstance',
-    needs: 'canCreateInstance',
-    run: ({ editor }) => {
-      const component = editor.getSelectedNode()
-      if (component?.type === 'COMPONENT') editor.createInstanceFromComponent(component.id)
+    name: 'createInstance',
+    when: 'canCreateInstance',
+    run: ({ editor, selection }) => {
+      const main = selection.selectedNode.value
+      if (main?.type === 'COMPONENT') editor.createInstanceFromComponent(main.id)
     }
   },
+  'selection.createSlot': {
+    name: 'createSlot',
+    contextTestId: 'context-create-slot',
+    when: 'canCreateSlot',
+    run: ({ editor }) => editor.createSlot()
+  },
   'selection.goToMainComponent': {
-    label: 'goToMainComponent',
-    needs: 'canGoToMainComponent',
+    name: 'goToMainComponent',
+    when: 'canGoToMainComponent',
     run: ({ editor }) => editor.goToMainComponent()
   },
-  'selection.restoreMainComponent': {
-    label: 'restoreMainComponent',
-    needs: 'canRestoreMainComponent',
-    run: ({ editor }) => editor.restoreMainComponent()
-  },
-  'selection.pushChangesToMainComponent': {
-    label: 'pushChangesToMainComponent',
-    needs: 'canPushChangesToMainComponent',
-    run: ({ editor }) => editor.pushChangesToMainComponent()
-  },
   'selection.resetAllChanges': {
-    label: 'resetAllChanges',
-    needs: 'canResetAllChanges',
+    name: 'resetAllChanges',
+    when: 'canResetAllChanges',
     run: ({ editor }) => editor.resetInstanceChanges()
   },
-
+  'selection.pushChangesToMainComponent': {
+    name: 'pushChangesToMainComponent',
+    when: 'canPushChangesToMainComponent',
+    run: ({ editor }) => editor.pushChangesToMainComponent()
+  },
+  'selection.restoreMainComponent': {
+    name: 'restoreMainComponent',
+    when: 'canRestoreMainComponent',
+    run: ({ editor }) => editor.restoreMainComponent()
+  },
   'selection.detachInstance': {
-    label: 'detachInstance',
-    needs: 'canDetachInstance',
+    name: 'detachInstance',
     shortcut: 'MOD+ALT+B',
+    keybinding: '$mod+Alt+KeyB',
+    when: 'canDetachInstance',
     run: ({ editor }) => editor.detachInstance()
   },
   'selection.detachIcon': {
-    label: 'detachIcon',
-    needs: 'canDetachIcon',
+    name: 'detachIcon',
+    when: 'canDetachIcon',
     run: ({ editor }) => {
-      const icons = editor.getSelectedNodes().filter((layer) => readIcon(layer))
-      editor.undo.runBatch('Detach icon', () => {
-        for (const { id } of icons) editor.detachIcon(id)
-      })
+      const ids = editor.getSelectedNodes().flatMap((node) => (readIcon(node) ? [node.id] : []))
+      editor.undo.runBatch('Detach icon', () => ids.forEach((id) => editor.detachIcon(id)))
     }
   }
-})
+} satisfies Record<string, CommandDefinition>

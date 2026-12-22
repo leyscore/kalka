@@ -1,33 +1,34 @@
 import type { SelectSameKind } from '@kalka/core/editor'
 
-import { commandSpecs, type CommandLabel, type CommandSpec } from '#vue/editor/commands/spec'
+import type { CommandDefinition, CommandMessages } from '#vue/editor/commands/types'
 
-/** One of Edit ▸ Select all with same …. */
-function selectSame(kind: SelectSameKind, label: CommandLabel): CommandSpec {
-  return {
-    label,
-    needs: 'canSelectMatching',
-    run: ({ editor }) => editor.selectAllWithSame(kind)
-  }
-}
+/** Edit ▸ Select all with same: every layer of the page sharing one trait of the selection. */
+const selectSame = (kind: SelectSameKind, name: keyof CommandMessages): CommandDefinition => ({
+  name,
+  when: 'canSelectMatching',
+  run: ({ editor }) => editor.selectAllWithSame(kind)
+})
 
-export const selectCommands = commandSpecs({
+export const SELECT_COMMANDS = {
   'selection.selectAll': {
-    label: 'selectAll',
-    needs: 'canSelectAll',
+    name: 'selectAll',
     shortcut: 'MOD+A',
+    keybinding: '$mod+KeyA',
+    when: 'canSelectAll',
     run: ({ editor }) => editor.selectAll()
   },
   'selection.selectInverse': {
-    label: 'selectInverse',
-    needs: 'canSelectAll',
+    name: 'selectInverse',
     shortcut: 'MOD+SHIFT+A',
+    keybinding: '$mod+Shift+KeyA',
+    when: 'canSelectAll',
     run: ({ editor }) => editor.selectInverse()
   },
   'selection.selectMatchingLayers': {
-    label: 'selectMatchingLayers',
-    needs: 'canSelectMatching',
+    name: 'selectMatchingLayers',
     shortcut: 'MOD+ALT+A',
+    keybinding: '$mod+Alt+KeyA',
+    when: 'canSelectMatching',
     run: ({ editor }) => editor.selectMatchingLayers()
   },
   'selection.selectSameFill': selectSame('fill', 'selectSameFill'),
@@ -37,4 +38,4 @@ export const selectCommands = commandSpecs({
   'selection.selectSameFont': selectSame('font', 'selectSameFont'),
   'selection.selectSameInstance': selectSame('instance', 'selectSameInstance'),
   'selection.selectSameProperties': selectSame('properties', 'selectSameProperties')
-})
+} satisfies Record<string, CommandDefinition>

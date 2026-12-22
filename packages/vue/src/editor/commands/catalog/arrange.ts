@@ -1,81 +1,98 @@
-import { commandSpecs, selectedIds, type CommandSpec } from '#vue/editor/commands/spec'
+import type { CommandDefinition } from '#vue/editor/commands/types'
 
-function rotate(degrees: number): Pick<CommandSpec, 'needs' | 'run'> {
-  return {
-    needs: 'canFlip',
-    run: ({ editor }) => editor.rotateNodes(selectedIds(editor), degrees)
-  }
-}
+type Axis = 'horizontal' | 'vertical'
 
-/** Stacking order, then flips, quarter turns and spacing. */
-export const arrangeCommands = commandSpecs({
+const flip =
+  (axis: Axis): CommandDefinition['run'] =>
+  ({ editor, selection }) =>
+    editor.flipNodes([...selection.selectedIds.value], axis)
+
+const distribute =
+  (axis: Axis): CommandDefinition['run'] =>
+  ({ editor, selection }) =>
+    editor.distributeNodes([...selection.selectedIds.value], axis)
+
+const rotate =
+  (degrees: number): CommandDefinition['run'] =>
+  ({ editor, selection }) =>
+    editor.rotateNodes([...selection.selectedIds.value], degrees)
+
+/** Commands on where layers stand: their stacking order, orientation and spacing. */
+export const ARRANGE_COMMANDS = {
   'selection.bringForward': {
-    label: 'bringForward',
-    needs: 'canBringToFront',
+    name: 'bringForward',
     shortcut: 'MOD+]',
-    testId: 'context-bring-forward',
+    keybinding: '$mod+BracketRight',
+    contextTestId: 'context-bring-forward',
+    when: 'canBringToFront',
     run: ({ editor }) => editor.bringForward()
   },
-  // Both of Figma's shortcuts, here and for Send to back.
   'selection.bringToFront': {
-    label: 'bringToFront',
-    needs: 'canBringToFront',
+    name: 'bringToFront',
     shortcut: ']',
-    bindings: [']', 'MOD+ALT+]'],
-    testId: 'context-bring-to-front',
+    // Figma's ⌥⌘] works as well as the bracket alone.
+    keybinding: ['BracketRight', '$mod+Alt+BracketRight'],
+    contextTestId: 'context-bring-to-front',
+    when: 'canBringToFront',
     run: ({ editor }) => editor.bringToFront()
   },
   'selection.sendBackward': {
-    label: 'sendBackward',
-    needs: 'canSendToBack',
+    name: 'sendBackward',
     shortcut: 'MOD+[',
-    testId: 'context-send-backward',
+    keybinding: '$mod+BracketLeft',
+    contextTestId: 'context-send-backward',
+    when: 'canSendToBack',
     run: ({ editor }) => editor.sendBackward()
   },
   'selection.sendToBack': {
-    label: 'sendToBack',
-    needs: 'canSendToBack',
+    name: 'sendToBack',
     shortcut: '[',
-    bindings: ['[', 'MOD+ALT+['],
-    testId: 'context-send-to-back',
+    keybinding: ['BracketLeft', '$mod+Alt+BracketLeft'],
+    contextTestId: 'context-send-to-back',
+    when: 'canSendToBack',
     run: ({ editor }) => editor.sendToBack()
   },
-
   'selection.flipHorizontal': {
-    label: 'flipHorizontal',
-    needs: 'canFlip',
+    name: 'flipHorizontal',
     shortcut: 'SHIFT+H',
-    testId: 'context-flip-horizontal',
-    run: ({ editor }) => editor.flipNodes(selectedIds(editor), 'horizontal')
+    keybinding: 'Shift+KeyH',
+    contextTestId: 'context-flip-horizontal',
+    when: 'canFlip',
+    run: flip('horizontal')
   },
   'selection.flipVertical': {
-    label: 'flipVertical',
-    needs: 'canFlip',
+    name: 'flipVertical',
     shortcut: 'SHIFT+V',
-    testId: 'context-flip-vertical',
-    run: ({ editor }) => editor.flipNodes(selectedIds(editor), 'vertical')
+    keybinding: 'Shift+KeyV',
+    contextTestId: 'context-flip-vertical',
+    when: 'canFlip',
+    run: flip('vertical')
   },
-  'selection.rotate180': { label: 'rotate180', ...rotate(180) },
-  'selection.rotateLeft': { label: 'rotateLeft', ...rotate(-90) },
-  'selection.rotateRight': { label: 'rotateRight', ...rotate(90) },
-
+  'selection.rotate180': { name: 'rotate180', when: 'canFlip', run: rotate(180) },
+  // The properties panel's quarter turn also goes by 90: Figma's Rotate 90° right.
+  'selection.rotateRight': { name: 'rotateRight', when: 'canFlip', run: rotate(90) },
+  'selection.rotateLeft': { name: 'rotateLeft', when: 'canFlip', run: rotate(-90) },
+  // Figma's ⌥⇧H and ⌥⇧V go by the key's position, as Option makes the letter another character.
   'selection.distributeHorizontal': {
-    label: 'distributeHorizontal',
-    needs: 'canDistribute',
+    name: 'distributeHorizontal',
     shortcut: 'ALT+SHIFT+H',
-    run: ({ editor }) => editor.distributeNodes(selectedIds(editor), 'horizontal')
+    keybinding: 'Alt+Shift+KeyH',
+    when: 'canDistribute',
+    run: distribute('horizontal')
   },
   'selection.distributeVertical': {
-    label: 'distributeVertical',
-    needs: 'canDistribute',
+    name: 'distributeVertical',
     shortcut: 'ALT+SHIFT+V',
-    run: ({ editor }) => editor.distributeNodes(selectedIds(editor), 'vertical')
+    keybinding: 'Alt+Shift+KeyV',
+    when: 'canDistribute',
+    run: distribute('vertical')
   },
-  // Control on every platform: Ctrl+Alt+T, with MOD, aligns text to the centre off macOS.
+  // Figma's ⌃⌥T: Control itself, since $mod+Alt+T centres text where Ctrl is the modifier.
   'selection.tidyUp': {
-    label: 'tidyUp',
-    needs: 'canTidy',
+    name: 'tidyUp',
     shortcut: 'CTRL+ALT+T',
-    run: ({ editor }) => editor.tidyNodes(selectedIds(editor))
+    keybinding: 'Control+Alt+KeyT',
+    when: 'canTidy',
+    run: ({ editor, selection }) => editor.tidyNodes([...selection.selectedIds.value])
   }
-})
+} satisfies Record<string, CommandDefinition>
