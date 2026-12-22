@@ -5,10 +5,7 @@ import { useI18n } from '@kalka/vue'
 
 import { changePreviewSize, maxAgentSteps, reasoningDisplay } from '@/app/ai/chat/preferences'
 import { runTimeLimit } from '@/app/ai/chat/progress/time-limit'
-import {
-  AGENT_STEP_LIMIT_MAX as MOST,
-  AGENT_STEP_LIMIT_MIN as FEWEST
-} from '@/app/ai/chat/step-limit'
+import { AGENT_STEPS } from '@/app/ai/chat/step-limit'
 import { appPreferences, updateReduceAgentAnimations } from '@/app/settings/preferences/store'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
@@ -60,10 +57,10 @@ const choices = computed(() => ({
           v-model:number="maxAgentSteps"
           :label="ai.maxAgentSteps"
           :custom-label="ai.maxAgentStepsCustom"
-          :range-message="ai.maxAgentStepsRange({ min: FEWEST, max: MOST })"
+          :range-message="ai.maxAgentStepsRange({ min: AGENT_STEPS.fewest, max: AGENT_STEPS.most })"
           :presets="[25, 50, 100, 200]"
-          :min="FEWEST"
-          :max="MOST"
+          :min="AGENT_STEPS.fewest"
+          :max="AGENT_STEPS.most"
         />
       </SettingsRow>
       <SettingsRow stacked :label="ai.reasoningDisplay">

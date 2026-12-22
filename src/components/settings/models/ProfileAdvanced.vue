@@ -4,8 +4,9 @@ import { computed } from 'vue'
 
 import { useAIMessages, useCommonMessages } from '@kalka/vue'
 
-import { thinkingLevelOptions } from '@/app/ai/models/thinking'
-import { type AIModelCapability, type ThinkingLevel } from '@/app/ai/models/types'
+import { THINKING_LEVELS } from '@/app/ai/models/shape'
+import { thinkingLevelNames } from '@/app/ai/models/thinking'
+import type { AIModelCapability, ThinkingLevel } from '@/app/ai/models/types'
 import SettingsField from '@/components/settings/form/SettingsField.vue'
 import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
@@ -32,7 +33,10 @@ const abilities = computed(() => [
   { id: 'tools' as const, label: ai.value.modelCapabilityTools },
   { id: 'vision' as const, label: ai.value.modelCapabilityVision }
 ])
-const levels = computed(() => thinkingLevelOptions(ai.value))
+const levels = computed(() => {
+  const names = thinkingLevelNames(ai.value)
+  return THINKING_LEVELS.map((value) => ({ value, label: names[value] }))
+})
 
 function allow(ability: AIModelCapability, can: boolean): void {
   const others = without(capabilities.value, ability)

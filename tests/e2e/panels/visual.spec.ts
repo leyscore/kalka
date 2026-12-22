@@ -1,145 +1,99 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { DesignPanel } from '#tests/helpers/editor/design-panel'
+import { place } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
 
-let page: Page
-let canvas: CanvasHelper
+/** How the side panels look for each kind of selection. */
+const editor = useEditor('/')
+const panel = new DesignPanel(editor)
 
-test.describe.configure({ mode: 'serial' })
-
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+test('nothing selected', async () => {
+  await expect(panel.about('empty')).toHaveScreenshot('empty-canvas.png')
 })
 
-test.afterAll(async () => {
-  await page.close()
+test('a rectangle with round corners', async () => {
+  const { Card } = await editor.arrange([
+    { type: 'RECTANGLE', name: 'Card', ...place(100, 100, 180, 120), cornerRadius: 16 }
+  ])
+  await editor.select(Card)
+  await expect(panel.about('single')).toHaveScreenshot('single-rectangle.png')
 })
 
-async function reset() {
-  await canvas.clearCanvas()
-  await canvas.waitForRender()
-}
-
-test('single rectangle panel', async () => {
-  await reset()
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const node = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      name: 'Card',
-      x: 100,
-      y: 100,
-      width: 180,
-      height: 120,
-      cornerRadius: 16
-    })
-    store.select([node.id])
-  })
-  await canvas.waitForRender()
-  await expect(page.getByTestId('design-panel-single')).toHaveScreenshot('single-rectangle.png')
+test('a text', async () => {
+  const text = { text: 'Panel typography', fontSize: 24 }
+  const { Heading } = await editor.arrange([
+    { type: 'TEXT', name: 'Heading', ...place(100, 100, 240, 80), ...text }
+  ])
+  await editor.select(Heading)
+  await expect(panel.about('single')).toHaveScreenshot('text-selection.png')
 })
 
-test('text selection panel', async () => {
-  await reset()
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const node = store.graph.createNode('TEXT', store.state.currentPageId, {
-      name: 'Heading',
-      text: 'Panel typography',
-      x: 100,
-      y: 100,
-      width: 240,
-      height: 80,
-      fontSize: 24
-    })
-    store.select([node.id])
-  })
-  await canvas.waitForRender()
-  await expect(page.getByTestId('design-panel-single')).toHaveScreenshot('text-selection.png')
+test('layers of two kinds', async () => {
+  const { Rectangle, Ellipse } = await editor.arrange([
+    { type: 'RECTANGLE', name: 'Rectangle', ...place(100, 100, 120, 80) },
+    { type: 'ELLIPSE', name: 'Ellipse', ...place(260, 100, 100, 100) }
+  ])
+  await editor.select(Rectangle, Ellipse)
+  await expect(panel.about('multi')).toHaveScreenshot('mixed-selection.png')
 })
 
-test('mixed selection panel', async () => {
-  await reset()
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const first = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      x: 100,
-      y: 100,
-      width: 120,
-      height: 80
-    })
-    const second = store.graph.createNode('ELLIPSE', store.state.currentPageId, {
-      x: 260,
-      y: 100,
-      width: 100,
-      height: 100
-    })
-    store.select([first.id, second.id])
-  })
-  await canvas.waitForRender()
-  await expect(page.getByTestId('design-panel-multi')).toHaveScreenshot('mixed-selection.png')
-})
-
-test('instance panel', async () => {
-  await reset()
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const component = store.graph.createNode('COMPONENT', store.state.currentPageId, {
+test('an instance, with a text and a switch to set', async () => {
+  const label = { id: '40:1', name: 'Label', type: 'TEXT', defaultValue: 'Button' } as const
+  const enabled = { id: '40:2', name: 'Enabled', type: 'BOOLEAN', defaultValue: 'true' } as const
+  const { Button } = await editor.arrange([
+    {
+      type: 'COMPONENT',
       name: 'Button',
-      componentPropertyDefinitions: [
-        { id: '40:1', name: 'Label', type: 'TEXT', defaultValue: 'Button' },
-        { id: '40:2', name: 'Enabled', type: 'BOOLEAN', defaultValue: 'true' }
+      componentPropertyDefinitions: [label, enabled],
+      holds: [
+        {
+          type: 'TEXT',
+          name: 'Label',
+          text: 'Button',
+          componentPropertyReferences: [{ propertyId: label.id, field: 'TEXT' }]
+        },
+        {
+          type: 'FRAME',
+          name: 'State',
+          componentPropertyReferences: [{ propertyId: enabled.id, field: 'VISIBLE' }]
+        }
       ]
-    })
-    store.graph.createNode('TEXT', component.id, {
-      name: 'Label',
-      text: 'Button',
-      componentPropertyReferences: [{ propertyId: '40:1', field: 'TEXT' }]
-    })
-    store.graph.createNode('FRAME', component.id, {
-      name: 'State',
-      componentPropertyReferences: [{ propertyId: '40:2', field: 'VISIBLE' }]
-    })
-    const instance = store.graph.createInstance(component.id, store.state.currentPageId)
-    if (!instance) throw new Error('Expected instance')
-    store.select([instance.id])
-  })
-  await canvas.waitForRender()
-  await expect(page.getByTestId('design-panel-single')).toHaveScreenshot('instance.png')
-})
-
-test('empty canvas panel', async () => {
-  await reset()
-  await expect(page.getByTestId('design-panel-empty')).toHaveScreenshot('empty-canvas.png')
-})
-
-test('nested groups layer tree', async () => {
-  await reset()
-  await page.evaluate(() => {
+    }
+  ])
+  await editor.page.evaluate((component) => {
     const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const outer = store.graph.createNode('GROUP', store.state.currentPageId, {
+    const instance = store?.graph.createInstance(component, store.state.currentPageId)
+    if (instance) store?.select([instance.id])
+  }, Button)
+  await expect.poll(async () => (await editor.selected()).type).toBe('INSTANCE')
+  await editor.canvas.waitForRender()
+  await expect(panel.about('single')).toHaveScreenshot('instance.png')
+})
+
+test('a group in a group, in the layer list', async () => {
+  const ids = await editor.arrange([
+    {
+      type: 'GROUP',
       name: 'Outer group',
-      expanded: true
-    })
-    const inner = store.graph.createNode('GROUP', outer.id, {
-      name: 'Inner group',
-      expanded: true
-    })
-    store.graph.createNode('RECTANGLE', inner.id, { name: 'Nested rectangle' })
-    store.select([inner.id])
-  })
-  await canvas.waitForRender()
-  await page
+      expanded: true,
+      holds: [
+        {
+          type: 'GROUP',
+          name: 'Inner group',
+          expanded: true,
+          holds: [{ type: 'RECTANGLE', name: 'Nested rectangle' }]
+        }
+      ]
+    }
+  ])
+  await editor.select(ids['Inner group'])
+  await editor.page
     .getByTestId('layers-item')
     .filter({ hasText: 'Inner group' })
     .locator('[data-slot="disclosure"]')
     .click()
-  await expect(page.getByTestId('layers-panel')).toHaveScreenshot('nested-groups-layer-tree.png')
+  await expect(editor.page.getByTestId('layers-panel')).toHaveScreenshot(
+    'nested-groups-layer-tree.png'
+  )
 })

@@ -1,288 +1,244 @@
-import { describe, expect, it, jest } from 'bun:test'
-
-import { noop } from '@vueuse/core'
+import { afterEach, beforeEach, describe, expect, it, jest } from 'bun:test'
 
 import type { JSXPreviewNode } from '@kalka/design-jsx'
 
-import { createPreviewController, type PreviewArtifact } from '@/app/ai/preview/controller'
-import { readPreviewInput, type RenderPreviewInput } from '@/app/ai/preview/input'
+import { createPreviewController } from '@/app/ai/preview/controller'
+import { readPreviewInput } from '@/app/ai/preview/input'
+import { createDeferred } from '@/app/runtime/deferred'
 
-function artifact() {
-  return {
-    shown: 0,
-    disposed: 0,
-    show() {
-      this.shown++
-    },
-    dispose() {
-      this.disposed++
-    }
+const CALL = 'call'
+const CARD = '{"x":100,"y":80,"jsx":"<Frame w={400} h={200}>'
+
+/** A picture that knows whether it is on the canvas. */
+class Picture {
+  state: 'drawn' | 'shown' | 'gone' = 'drawn'
+
+  show = () => {
+    this.state = 'shown'
+  }
+  dispose = () => {
+    this.state = 'gone'
   }
 }
 
-function fixture(
-  build?: (
-    tree: JSXPreviewNode,
-    input: RenderPreviewInput,
-    signal: AbortSignal
-  ) => Promise<PreviewArtifact | null>
-) {
-  let current = 1
-  const artifacts: ReturnType<typeof artifact>[] = []
+/**
+ * A page with one agent drawing on it. Every picture made is kept in `pictures`; `drawing` holds
+ * them back or makes them fail, and `turnPage` puts another page under the previews.
+ */
+function studio() {
+  const pictures: Picture[] = []
   const trees: JSXPreviewNode[] = []
-  const controller = createPreviewController({
-    capture: () => current,
-    isCurrent: (target) => target === current,
-    async build(_target, tree, input, signal) {
+  const html: string[] = []
+  const wait = { drawing: async (): Promise<void> => undefined }
+  let page = 1
+
+  function draw(): Picture {
+    const picture = new Picture()
+    pictures.push(picture)
+    return picture
+  }
+  const previews = createPreviewController({
+    capture: () => page,
+    isCurrent: (target) => target === page,
+    async build(_page, tree) {
       trees.push(tree)
-      if (build) return build(tree, input, signal)
-      const resource = artifact()
-      artifacts.push(resource)
-      return resource
+      await wait.drawing()
+      return draw()
+    },
+    buildHTML(_page, input) {
+      html.push(input.html)
+      return draw()
     }
   })
   return {
-    controller,
-    artifacts,
+    previews,
     trees,
-    changeTarget: () => {
-      current++
+    html,
+    wait,
+    turnPage: () => page++,
+    states: () => pictures.map(({ state }) => state),
+    /** Streams more of a call, and draws what there is. */
+    async write(text: string, id = CALL): Promise<void> {
+      previews.delta(id, text)
+      await previews.flush(id)
     }
   }
 }
 
-const opening = '{"x":100,"y":80,"jsx":"<Frame w={400} h={200}>'
+it('reads arguments that stop midway, without guessing at a number', () => {
+  expect(readPreviewInput(CARD)).toEqual({ x: 100, y: 80, jsx: '<Frame w={400} h={200}>' })
+  expect(readPreviewInput('{"jsx":"<Frame/>","x":1e')).toEqual({ jsx: '<Frame/>' })
+  expect(readPreviewInput('{"jsx":12}')).toBeNull()
+  expect(readPreviewInput('')).toBeNull()
+})
 
-describe('JSX tool preview controller', () => {
-  it('decodes incomplete JSON without inventing a partial number', () => {
-    expect(readPreviewInput(opening)?.jsx).toBe('<Frame w={400} h={200}>')
-    expect(readPreviewInput('{"jsx":"<Frame/>","x":1e')).toEqual({ jsx: '<Frame/>' })
-    expect(readPreviewInput('{"jsx":12}')).toBeNull()
+describe('a JSX preview', () => {
+  it('replaces each picture with a fuller one, until the call is over', async () => {
+    const { previews, trees, states, write } = studio()
+    previews.start(CALL)
+    previews.delta(CALL, CARD)
+    await write('<Text>Hello')
+    expect(states()).toEqual(['shown'])
+    const [first] = trees
+    await write(' world</Text>')
+    expect(states()).toEqual(['gone', 'shown'])
+    expect(trees[1]?.children).toMatchObject([{ type: 'text', children: ['Hello world'] }])
+    // What was drawn first is a tree of its own, which the rest of the stream leaves alone.
+    expect(first?.children).toMatchObject([{ type: 'text', children: ['Hello'] }])
+    previews.finish(CALL)
+    expect(states()).toEqual(['gone', 'gone'])
   })
 
-  it('coalesces deltas and publishes immutable progressive snapshots', async () => {
-    const { controller, artifacts, trees } = fixture()
-    try {
-      controller.start('call')
-      controller.delta('call', opening)
-      controller.delta('call', '<Text>Hello')
-      await controller.flush('call')
-      expect(artifacts).toHaveLength(1)
-      expect(artifacts[0]?.shown).toBe(1)
-      expect(trees[0]?.children).toMatchObject([{ type: 'text', children: ['Hello'] }])
-      controller.delta('call', ' world</Text>')
-      await controller.flush('call')
-      expect(artifacts[0]?.disposed).toBe(1)
-      expect(artifacts[1]?.shown).toBe(1)
-      expect(trees[0]?.children).toMatchObject([{ type: 'text', children: ['Hello'] }])
-      controller.finish('call')
-      expect(artifacts[1]?.disposed).toBe(1)
-    } finally {
-      controller.clear()
-    }
+  it('keeps the last good picture while an attribute is half written', async () => {
+    const { previews, states, write } = studio()
+    previews.start(CALL)
+    await write(CARD)
+    await write('<Rect w={')
+    expect(states().at(-1)).toBe('shown')
+    previews.clear()
+    expect(states()).not.toContain('shown')
   })
 
-  it('previews a lone delta once the interval passes, without an explicit flush', async () => {
-    jest.useFakeTimers()
-    try {
-      const shown = Promise.withResolvers<boolean>()
-      const { controller, trees } = fixture(async () => ({
-        show: () => shown.resolve(true),
-        dispose: noop
-      }))
-      controller.start('call')
-      controller.delta('call', opening)
-      jest.advanceTimersByTime(119)
-      expect(trees).toHaveLength(0)
-      jest.advanceTimersByTime(1)
-      expect(trees).toHaveLength(1)
-      await shown.promise
-    } finally {
-      jest.useRealTimers()
-    }
+  it('goes when the request stops, and draws no more', async () => {
+    const { previews, states, write } = studio()
+    const request = new AbortController()
+    previews.start(CALL, request.signal)
+    await write(CARD)
+    request.abort()
+    await write('<Rect/>')
+    expect(states()).toEqual(['gone'])
+    previews.start(CALL, request.signal)
+    await write(CARD)
+    expect(states()).toHaveLength(1)
   })
 
-  it('holds the last valid picture while an attribute is incomplete', async () => {
-    const { controller, artifacts } = fixture()
-    try {
-      controller.start('call')
-      controller.delta('call', opening)
-      await controller.flush('call')
-      controller.delta('call', '<Rect w={')
-      await controller.flush('call')
-      expect(artifacts.at(-1)?.shown).toBe(1)
-    } finally {
-      controller.clear()
-    }
+  it('draws again after an edit of the document, and goes on following the call', async () => {
+    const { previews, states, write } = studio()
+    previews.start(CALL)
+    await write(CARD)
+    previews.invalidate()
+    expect(states()).toEqual(['gone'])
+    await previews.flush(CALL)
+    expect(states()).toEqual(['gone', 'shown'])
+    await write('<Rect/>')
+    expect(states()).toEqual(['gone', 'gone', 'shown'])
+    previews.clear()
   })
 
-  it('cleans up on abort and ignores further deltas', async () => {
-    const { controller, artifacts } = fixture()
-    const abort = new AbortController()
-    try {
-      controller.start('call', abort.signal)
-      controller.delta('call', opening)
-      await controller.flush('call')
-      abort.abort()
-      expect(artifacts[0]?.disposed).toBe(1)
-      controller.delta('call', '<Rect/>')
-      await controller.flush('call')
-      expect(artifacts).toHaveLength(1)
-    } finally {
-      controller.clear()
+  it('leaves the previews of other calls alone when it ends', async () => {
+    const { previews, states, write } = studio()
+    for (const id of ['one', 'two']) {
+      previews.start(id)
+      await write(CARD, id)
     }
+    previews.finish('one')
+    expect(states()).toEqual(['gone', 'shown'])
+    previews.clear()
+    expect(states()).toEqual(['gone', 'gone'])
   })
 
-  it('disposes a late async result after final execution starts', async () => {
-    const pending = Promise.withResolvers<PreviewArtifact>()
-    const resource = artifact()
-    const { controller } = fixture(async () => pending.promise)
-    try {
-      controller.start('call')
-      controller.delta('call', opening)
-      const rendering = controller.flush('call')
-      controller.finish('call')
-      pending.resolve(resource)
-      await rendering
-      expect(resource.shown).toBe(0)
-      expect(resource.disposed).toBe(1)
-    } finally {
-      controller.clear()
-    }
+  it('gives up on a call that is too long', async () => {
+    const { previews, trees, write } = studio()
+    previews.start(CALL)
+    await write(CARD + ' '.repeat(256_000))
+    await write('<Rect/>')
+    expect(trees).toHaveLength(0)
   })
 
-  it('shows a slow build, then renders the newer revision, one build at a time', async () => {
-    const pending = Promise.withResolvers<PreviewArtifact>()
-    const slow = artifact()
-    const next = artifact()
-    const results = [pending.promise, Promise.resolve(next)]
-    const { controller, trees } = fixture(async () => results.shift() ?? null)
-    try {
-      controller.start('call')
-      controller.delta('call', opening)
-      const rendering = controller.flush('call')
-      controller.delta('call', '<Rect/>')
-      await controller.flush('call')
-      expect(trees).toHaveLength(1)
-      pending.resolve(slow)
-      await rendering
-      expect(slow.shown).toBe(1)
-      await controller.flush('call')
-      expect(trees).toHaveLength(2)
-      expect(slow.disposed).toBe(1)
-      expect(next.shown).toBe(1)
-    } finally {
-      controller.clear()
-    }
-  })
-
-  it('rebuilds after a document edit and keeps following the call', async () => {
-    const { controller, artifacts, trees } = fixture()
-    try {
-      controller.start('call')
-      controller.delta('call', opening)
-      await controller.flush('call')
-      controller.invalidate()
-      expect(artifacts[0]?.disposed).toBe(1)
-      await controller.flush('call')
-      expect(trees).toHaveLength(2)
-      expect(artifacts[1]?.shown).toBe(1)
-      controller.delta('call', '<Rect/>')
-      await controller.flush('call')
-      expect(trees).toHaveLength(3)
-    } finally {
-      controller.clear()
-    }
-  })
-
-  it('discards async work after changing the target editor/page', async () => {
-    const pending = Promise.withResolvers<PreviewArtifact>()
-    const resource = artifact()
-    const { controller, changeTarget } = fixture(async () => pending.promise)
-    try {
-      controller.start('call')
-      controller.delta('call', opening)
-      const rendering = controller.flush('call')
-      changeTarget()
-      pending.resolve(resource)
-      await rendering
-      expect(resource.shown).toBe(0)
-      expect(resource.disposed).toBe(1)
-    } finally {
-      controller.clear()
-    }
-  })
-
-  it('isolates concurrent calls and removes only the completed preview', async () => {
-    const { controller, artifacts } = fixture()
-    try {
-      for (const id of ['one', 'two']) {
-        controller.start(id)
-        controller.delta(id, opening)
-        await controller.flush(id)
-      }
-      controller.finish('one')
-      expect(artifacts[0]?.disposed).toBe(1)
-      expect(artifacts[1]?.disposed).toBe(0)
-    } finally {
-      controller.clear()
-    }
-    expect(artifacts[1]?.disposed).toBe(1)
-  })
-
-  it('bounds input and treats rendering errors as preview-only failures', async () => {
-    const { controller, trees } = fixture(async () => {
-      throw new Error('preview unavailable')
-    })
-    try {
-      controller.start('oversized')
-      controller.delta('oversized', 'x'.repeat(256_001))
-      await controller.flush('oversized')
-      expect(trees).toHaveLength(0)
-      controller.start('call')
-      controller.delta('call', opening)
-      await expect(controller.flush('call')).resolves.toBeUndefined()
-      controller.delta('call', '<Rect/>')
-      await controller.flush('call')
-      expect(trees).toHaveLength(1)
-    } finally {
-      controller.clear()
-    }
+  it('gives up on a call it cannot draw, and says nothing of it', async () => {
+    const { previews, trees, wait, write } = studio()
+    wait.drawing = () => Promise.reject(new Error('preview unavailable'))
+    previews.start(CALL)
+    await write(CARD)
+    await write('<Rect/>')
+    expect(trees).toHaveLength(1)
   })
 })
 
-it('coalesces HTML deltas, keeps the preview during import and cleans it up on Stop', async () => {
-  const seen: string[] = []
-  const picture = artifact()
-  const abort = new AbortController()
-  const preview = createPreviewController({
-    capture: () => 1,
-    isCurrent: () => true,
-    build: async () => null,
-    buildHTML(_target, input) {
-      seen.push(input.html)
-      return picture
+describe('a picture that takes long to draw', () => {
+  /** A studio where the first picture of a call is being drawn, until `ready`. */
+  function drawingSlowly() {
+    const scene = studio()
+    const done = createDeferred<undefined>()
+    scene.wait.drawing = () => done.promise
+    scene.previews.start(CALL)
+    const drawn = scene.write(CARD)
+    return {
+      ...scene,
+      async ready(): Promise<void> {
+        done.resolve(undefined)
+        await drawn
+      }
     }
-  })
-  jest.useFakeTimers()
-  try {
-    preview.start('html', abort.signal, 'write_html')
-    preview.delta('html', '{"x":5,"html":"<section>')
-    preview.delta('html', 'Hello')
-    jest.advanceTimersByTime(100)
-    expect(seen).toEqual(['<section>Hello'])
-    expect(picture.shown).toBe(1)
-    for (let layer = 0; layer < 100; layer++) preview.invalidate()
-    jest.advanceTimersByTime(100)
-    expect(seen).toHaveLength(1)
-    expect(preview.showingHTML('html')).toBe(true)
-    expect(picture.disposed).toBe(0)
-  } finally {
-    jest.useRealTimers()
   }
-  abort.abort()
-  expect(picture.disposed).toBe(1)
-  expect(preview.showingHTML('html')).toBe(false)
-  await preview.flush('html')
-  expect(seen).toHaveLength(1)
+
+  it('is thrown away once the call is over', async () => {
+    const { previews, states, ready } = drawingSlowly()
+    previews.finish(CALL)
+    await ready()
+    expect(states()).toEqual(['gone'])
+  })
+
+  it('is thrown away once another page is open', async () => {
+    const { turnPage, states, ready } = drawingSlowly()
+    turnPage()
+    await ready()
+    expect(states()).toEqual(['gone'])
+  })
+
+  it('is still shown when more was written since, which is drawn after it', async () => {
+    const { previews, trees, states, write, ready } = drawingSlowly()
+    await write('<Rect/>')
+    expect(trees).toHaveLength(1)
+    await ready()
+    expect(states()).toEqual(['shown'])
+    await previews.flush(CALL)
+    expect(trees).toHaveLength(2)
+    expect(states()).toEqual(['gone', 'shown'])
+    previews.clear()
+  })
+})
+
+describe('drawing by itself', () => {
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => jest.useRealTimers())
+
+  it('draws a lone piece of JSX once its interval is over', () => {
+    const { previews, trees } = studio()
+    previews.start(CALL)
+    previews.delta(CALL, CARD)
+    jest.advanceTimersByTime(119)
+    expect(trees).toHaveLength(0)
+    jest.advanceTimersByTime(1)
+    expect(trees).toHaveLength(1)
+    previews.clear()
+  })
+
+  it('draws HTML once for a burst, and keeps it while its layers are being made', () => {
+    const { previews, html } = studio()
+    const request = new AbortController()
+    previews.start(CALL, request.signal, 'write_html')
+    previews.delta(CALL, '{"x":5,"html":"<section>')
+    previews.delta(CALL, 'Hello')
+    jest.advanceTimersByTime(100)
+    expect(html).toEqual(['<section>Hello'])
+  })
+})
+
+it('keeps showing HTML through edits of the document, until Stop', async () => {
+  const { previews, html, states, write } = studio()
+  const request = new AbortController()
+  previews.start(CALL, request.signal, 'write_html')
+  await write('{"html":"<section>Hello')
+  expect(previews.showingHTML(CALL)).toBe(true)
+  for (let layer = 0; layer < 100; layer++) previews.invalidate()
+  await previews.flush(CALL)
+  expect(states().at(-1)).toBe('shown')
+  const drawings = html.length
+
+  request.abort()
+  expect(states()).not.toContain('shown')
+  expect(previews.showingHTML(CALL)).toBe(false)
+  await previews.flush(CALL)
+  expect(html).toHaveLength(drawings)
 })

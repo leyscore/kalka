@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { packLayers, SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import { breakpointsOf, packLayers, SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 /** A document, and the same one still without its frame: what another thread adds to it. */
 function build() {
@@ -74,4 +74,14 @@ test('some fields of many layers read the same, packed or not', () => {
   // An object in use is what is read, not what was packed.
   graph.updateNode(label.id, { name: 'Renamed' })
   expect(graph.readNodeFields([label.id], ['name'])[0].name).toBe('Renamed')
+})
+
+test('a loaded breakpoint is found from the artboard it follows', () => {
+  const { source, graph, page, component } = build()
+  expect(breakpointsOf(graph, component.id)).toEqual([])
+  source.createNode('FRAME', page, { name: 'Phone', responsiveSource: component.id })
+  const nodes = [...source.getAllNodes()].filter((node) => !graph.hasNode(node.id))
+  graph.loadPackedNodes(packLayers(nodes))
+  graph.setNodeFieldsRaw(page, { childIds: [...(source.getNode(page)?.childIds ?? [])] })
+  expect(breakpointsOf(graph, component.id).map(({ root }) => root.name)).toEqual(['Phone'])
 })

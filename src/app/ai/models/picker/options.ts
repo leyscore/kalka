@@ -1,12 +1,10 @@
 import type { ModelOption } from '@kalka/core/constants'
 
-export interface ModelPickerLabels {
-  recommendedModels: string
-  latestModels: string
-  allModels: string
-  latest: string
-  customModelGroup: string
-}
+/** What the groups are called, and the mark on a model of the `latestModels`. */
+export type ModelPickerLabels = Record<
+  'recommendedModels' | 'latestModels' | 'allModels' | 'customModelGroup' | 'latest',
+  string
+>
 
 /** How many of the newest models get a group of their own, above the full list. */
 const LATEST_COUNT = 8
