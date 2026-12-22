@@ -1,7 +1,8 @@
 import type { GroupFitOptions, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas'
-import { booleanOperationPaints, createBooleanOperation } from '#core/editor/structure/boolean'
+import { newLayerDefaults } from '#core/editor/shapes/defaults'
+import { combineLayers } from '#core/editor/structure/boolean'
 
 import { flattenedVector } from './flatten'
 import { LAYER, type LayerHandle } from './layer'
@@ -38,16 +39,9 @@ export function booleanOperationOf(
 ): string {
   if (nodes.length < 2) throw new Error('Need at least 2 nodes for boolean operation')
   const members = nodes.map((node) => rawNodeOf(graph, node))
-  const { node } = createBooleanOperation(
-    graph,
-    members,
-    parentId,
-    operation,
-    index,
-    booleanOperationPaints(operation, members, 'script'),
-    fit
-  )
-  return node.id
+  // Unlike the canvas, which paints the result like its layers, scripts get the grey of a new shape.
+  const look = { fills: newLayerDefaults('RECTANGLE').fills, strokes: [] }
+  return combineLayers(graph, operation, members, { parentId, index }, look, fit).node.id
 }
 
 /** `figma.flatten`: the id of the vector that replaces `nodes` in `parentId`. */

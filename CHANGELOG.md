@@ -19,6 +19,8 @@
 
 - Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
 - Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
+- Undoing Flatten or Outline stroke puts every layer back in its place in the stack, also when other layers sat between them.
+- Dragging an instance into its own component in the layers panel leaves it where it was, instead of breaking the component.
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
 - An instance follows its component again once detaching it is undone.
 - Closing a large file soon after opening it frees its memory at once instead of minutes later.
