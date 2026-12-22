@@ -168,7 +168,8 @@ function readThemes(themes: Themes, setNamed: (name: string) => TokenDocument): 
 /** Themes from a file of their own, whose sets are files beside it, or from one with its sets. */
 function themesIn(files: TokenFiles, path: string, content: TokenDocument): ReadCollection[] {
   const isApart = files.nameOf(path) === THEMES
-  const parsed = v.safeParse(ThemesSchema, isApart ? content : content[THEMES])
+  // A file of themes is a list, which reads as a document of its items by index.
+  const parsed = v.safeParse(ThemesSchema, isApart ? Object.values(content) : content[THEMES])
   if (!parsed.success) return []
   files.use(path)
   return readThemes(parsed.output, (name) => {

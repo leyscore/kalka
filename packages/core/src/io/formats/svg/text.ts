@@ -35,14 +35,20 @@ function spanAttrs(style: CharacterStyleOverride, drawing: SVGDrawing): SVGAttrs
   }
 }
 
-/** The text split among its style runs, each taking the characters after the one before it. */
-function spans({ text, styleRuns }: SceneNode, drawing: SVGDrawing): SVGNode[] {
-  let taken = 0
-  return styleRuns.map(({ length, style }) => {
-    const characters = text.slice(taken, taken + length)
-    taken += length
-    return svg('tspan', spanAttrs(style, drawing), characters)
-  })
+/** The text split at its style runs, with what no run covers left in the layer's own style. */
+function spans({ text, styleRuns }: SceneNode, drawing: SVGDrawing): Array<SVGNode | string> {
+  const content: Array<SVGNode | string> = []
+  let written = 0
+  for (const { start, length, style } of styleRuns.toSorted((a, b) => a.start - b.start)) {
+    const from = Math.max(start, written)
+    const to = Math.min(start + length, text.length)
+    if (to <= from) continue
+    if (from > written) content.push(text.slice(written, from))
+    content.push(svg('tspan', spanAttrs(style, drawing), text.slice(from, to)))
+    written = to
+  }
+  if (written < text.length) content.push(text.slice(written))
+  return content
 }
 
 /** A text layer as `<text>`, its first baseline a font size below the layer's top. */
