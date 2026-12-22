@@ -1,7 +1,7 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import type { AssemblyState } from './assembly'
 import type { SceneDependencyClosure } from './dependency-closure'
-import type { AssemblyState } from './materialize'
 
 /** Runs something and gives the layers it adds, whether it ends well or not. */
 function trackAdded(graph: SceneGraph): { added: ReadonlySet<string>; stop: () => void } {

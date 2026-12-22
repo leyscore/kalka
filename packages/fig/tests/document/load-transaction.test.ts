@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import type { AssemblyState } from '#fig/document/assembly'
 import { loadPageTransaction } from '#fig/document/load-transaction'
-import type { AssemblyState } from '#fig/document/materialize'
 
 import { SceneGraph } from '@kalka/scene-graph'
 

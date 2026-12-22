@@ -1,13 +1,12 @@
 export { figmaLosses, type FigmaLoss, type FigmaLossKind } from './document/figma-losses'
 export { materializeFigFragment, type FragmentMaterializationOptions } from './document/fragment'
-export {
-  materializeDocument,
-  materializeFigArchive,
-  type FigSessionCheckpoint,
-  type FigSessionResume,
-  createFigDocumentSession,
-  type DocumentAssemblyOptions
-} from './document/materialize'
+export type {
+  DocumentAssemblyOptions,
+  FigSessionCheckpoint,
+  FigSessionResume
+} from './document/assembly'
+export { materializeDocument, materializeFigArchive } from './document/materialize'
+export { createFigDocumentSession } from './document/session'
 export type { DocumentPage } from './document/read'
 export {
   openPlainLayers,
