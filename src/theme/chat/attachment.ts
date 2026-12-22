@@ -5,7 +5,7 @@ export const chatAttachmentTheme = tv({
   slots: {
     card: 'block overflow-hidden rounded-lg border border-border bg-panel-field text-left shadow-xs transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-panel-focus',
     thumbnail: 'h-20 w-28 border-b border-border bg-canvas object-contain',
-    name: 'block max-w-28 truncate px-1.5 py-1 text-[10px] leading-tight text-surface',
+    name: 'block max-w-28 truncate px-1.5 py-1 text-3xs leading-tight text-surface',
     viewer: 'flex min-h-0 items-center justify-center bg-canvas p-4',
     picture: 'max-h-[75vh] max-w-full object-contain',
     facts: 'border-t border-border px-4 py-2 text-xs text-muted'
@@ -18,7 +18,7 @@ export const chatImageDraftTheme = tv({
     list: 'flex flex-wrap gap-1.5',
     item: 'flex max-w-full min-w-0 items-center gap-2 rounded-lg border border-hairline bg-group p-1.5',
     thumbnail: 'size-10 shrink-0 rounded-md border border-border object-cover',
-    name: 'min-w-0 flex-1 truncate text-[10px] text-surface',
+    name: 'min-w-0 flex-1 truncate text-3xs text-surface',
     removeIcon: 'size-3'
   }
 })

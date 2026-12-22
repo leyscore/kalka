@@ -1,4 +1,6 @@
-import { omitBy } from 'es-toolkit/object'
+import { identity } from 'es-toolkit/function'
+import { omit, omitBy } from 'es-toolkit/object'
+import { isEmptyObject, isNotNil, isUndefined } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
 import type { SceneGraph } from '../index'
@@ -8,216 +10,215 @@ import {
   behaviourProperties,
   emptyBehaviour,
   guessInteractionStates,
-  textBinding,
   type Behaviour,
   type BehaviourNumberSettings
 } from './model'
 import { interactionStateValues, isNumberRange } from './schema'
 
+export type { BehaviourKind, BehaviourNumberSettings }
+
+const name = v.string()
+const optionalName = v.optional(name)
+const optionalNumber = v.optional(v.number())
+
+/** A property's name alone, or with the variant values that turn the control on and off. */
+const valueSpec = v.union([name, v.object({ property: name, on: optionalName, off: optionalName })])
+const numberSpec = v.object({
+  min: optionalNumber,
+  max: optionalNumber,
+  step: optionalNumber,
+  default: optionalNumber
+})
+const statesSpec = v.union([name, v.object({ property: name, ...interactionStateValues })])
+
 /**
- * A behaviour as scripts, tools, and JSX write it: component properties and slots by name, not
- * by id. Values are boolean or text values by their contract id; numbers are a slider's or
- * number field's own range.
+ * A behaviour as people and agents write it in scripts, tools and JSX. Where a stored behaviour
+ * holds the ids of properties and slots, a spec holds their names.
  */
 export const behaviourSpecSchema = v.object({
   kind: v.picklist(BEHAVIOUR_KINDS),
-  values: v.optional(
-    v.record(
-      v.string(),
-      v.union([
-        v.string(),
-        v.object({ property: v.string(), on: v.optional(v.string()), off: v.optional(v.string()) })
-      ])
-    )
-  ),
-  numbers: v.optional(
-    v.record(
-      v.string(),
-      v.object({
-        min: v.optional(v.number()),
-        max: v.optional(v.number()),
-        step: v.optional(v.number()),
-        default: v.optional(v.number())
-      })
-    )
-  ),
-  parts: v.optional(v.record(v.string(), v.string())),
-  states: v.optional(
-    v.union([v.string(), v.object({ property: v.string(), ...interactionStateValues })])
-  )
+  values: v.optional(v.record(name, valueSpec)),
+  numbers: v.optional(v.record(name, numberSpec)),
+  parts: v.optional(v.record(name, name)),
+  states: v.optional(statesSpec)
 })
 
 export type BehaviourSpec = v.InferOutput<typeof behaviourSpecSchema>
 
-/** Variant values that usually mean on, compared case-insensitively. */
-const ON_NAMES = ['on', 'true', 'yes', 'checked', 'pressed', 'open', 'selected', 'active']
-const OFF_NAMES = ['off', 'false', 'no', 'unchecked', 'closed', 'default', 'inactive']
-
-function named(names: readonly string[], options: readonly string[]): string | undefined {
-  return options.find((option) => names.includes(option.trim().toLowerCase()))
+type PropertyType = ComponentPropertyDefinition['type']
+interface OnOff {
+  on?: string
+  off?: string
 }
 
+const MEANS_ON = /^(on|true|yes|checked|pressed|open|selected|active)$/i
+const MEANS_OFF = /^(off|false|no|unchecked|closed|default|inactive)$/i
+
 /**
- * The variant values that likely mean on and off: names such as On, True, or Checked first,
- * then the values in order.
+ * Which variant values turn a control on and off. Those that `explicit` leaves out are told by
+ * their names, or else are the first value and the first other one.
  */
-export function guessOnOff(
-  options: readonly string[],
-  explicit: { on?: string; off?: string } = {}
-): { on?: string; off?: string } {
-  const on = explicit.on ?? named(ON_NAMES, options) ?? options[0]
-  const off = explicit.off ?? named(OFF_NAMES, options) ?? options.find((option) => option !== on)
+export function guessOnOff(options: readonly string[], explicit: OnOff = {}): OnOff {
+  const [first] = options
+  const on = explicit.on ?? options.find((option) => MEANS_ON.test(option.trim())) ?? first
+  const off =
+    explicit.off ??
+    options.find((option) => MEANS_OFF.test(option.trim())) ??
+    options.find((option) => option !== on)
   return { on, off }
 }
 
-function findProperty(
-  properties: readonly ComponentPropertyDefinition[],
-  name: string,
-  types: readonly ComponentPropertyDefinition['type'][],
-  what: string
-): ComponentPropertyDefinition {
-  const found = properties.find((item) => item.name === name && types.includes(item.type))
-  if (found) return found
-  const available = properties.filter((item) => types.includes(item.type)).map((item) => item.name)
-  throw new Error(
-    `${what} needs a ${types.join(' or ')} property named "${name}"; the component has ${
-      available.length ? available.map((item) => `"${item}"`).join(', ') : 'none'
-    }`
-  )
+function quoted(names: readonly string[]): string {
+  return names.map((each) => `"${each}"`).join(', ')
 }
 
-type ValueBinding = NonNullable<BehaviourSpec['values']>[string]
-type StatesSpec = NonNullable<BehaviourSpec['states']>
-
-function listed(items: readonly { id: string }[]): string {
-  return items.map((item) => `"${item.id}"`).join(', ')
+function quotedIds(contracts: ReadonlyArray<{ id: string }>): string {
+  return quoted(contracts.map(({ id }) => id))
 }
 
-/** Bind a boolean or text value to the property named in its binding. */
-function resolveValue(
-  behaviour: Behaviour,
-  properties: readonly ComponentPropertyDefinition[],
-  valueId: string,
-  binding: ValueBinding
-): void {
-  const contract = behaviourContract(behaviour.kind)
-  const bindable = contract.values.filter((item) => item.type === 'boolean' || item.type === 'text')
-  const value = bindable.find((item) => item.id === valueId)
-  if (!value)
+/** Binds a new behaviour to a component's properties by name. Every error tells what exists. */
+class SpecBinder {
+  readonly behaviour: Behaviour
+  private readonly contract: ReturnType<typeof behaviourContract>
+
+  constructor(
+    private readonly kind: BehaviourKind,
+    private readonly properties: readonly ComponentPropertyDefinition[]
+  ) {
+    this.behaviour = emptyBehaviour(kind)
+    this.contract = behaviourContract(kind)
+  }
+
+  private property(wanted: string, role: string, ...types: PropertyType[]) {
+    const candidates = this.properties.filter(({ type }) => types.includes(type))
+    const match = candidates.find((candidate) => candidate.name === wanted)
+    if (match) return match
+    const existing = quoted(candidates.map((candidate) => candidate.name)) || 'none'
     throw new Error(
-      `A ${behaviour.kind} has no boolean or text value "${valueId}"; it has ${listed(bindable)}`
+      `${role} needs a ${types.join(' or ')} property named "${wanted}"; the component has ${existing}`
     )
-  const name = typeof binding === 'string' ? binding : binding.property
-  if (value.type === 'text') {
-    behaviour.texts[valueId] = { propertyId: findProperty(properties, name, ['TEXT'], valueId).id }
-    return
   }
-  const definition = findProperty(properties, name, ['VARIANT', 'BOOLEAN'], valueId)
-  if (definition.type === 'BOOLEAN') {
-    behaviour.booleans[valueId] = { propertyId: definition.id }
-    return
+
+  bindValue(valueId: string, spec: v.InferOutput<typeof valueSpec>): void {
+    const bindable = this.contract.values.filter(
+      ({ type }) => type === 'boolean' || type === 'text'
+    )
+    const type = bindable.find(({ id }) => id === valueId)?.type
+    const { property: wanted, ...explicit } = typeof spec === 'string' ? { property: spec } : spec
+    if (!type) {
+      const existing = quotedIds(bindable)
+      throw new Error(
+        `A ${this.kind} has no boolean or text value "${valueId}"; it has ${existing}`
+      )
+    }
+    if (type === 'text') {
+      this.behaviour.texts[valueId] = { propertyId: this.property(wanted, valueId, 'TEXT').id }
+      return
+    }
+    const property = this.property(wanted, valueId, 'VARIANT', 'BOOLEAN')
+    this.behaviour.booleans[valueId] =
+      property.type === 'BOOLEAN'
+        ? { propertyId: property.id }
+        : { propertyId: property.id, ...SpecBinder.variantValues(property, explicit) }
   }
-  const options = definition.variantOptions ?? []
-  const explicit: { on?: string; off?: string } = typeof binding === 'string' ? {} : binding
-  const { on, off } = guessOnOff(options, explicit)
-  for (const choice of [on, off])
-    if (choice !== undefined && !options.includes(choice))
-      throw new Error(`"${definition.name}" has no value "${choice}"; it has ${options.join(', ')}`)
-  behaviour.booleans[valueId] = { propertyId: definition.id, on, off }
+
+  private static variantValues(
+    { name: propertyName, variantOptions = [] }: ComponentPropertyDefinition,
+    explicit: OnOff
+  ): OnOff {
+    const values = guessOnOff(variantOptions, explicit)
+    const unknown = [values.on, values.off]
+      .filter(isNotNil)
+      .find((value) => !variantOptions.includes(value))
+    if (unknown === undefined) return values
+    throw new Error(
+      `"${propertyName}" has no value "${unknown}"; it has ${variantOptions.join(', ')}`
+    )
+  }
+
+  bindNumber(valueId: string, spec: v.InferOutput<typeof numberSpec>): void {
+    const numbers = this.contract.values.filter(({ type }) => type === 'number')
+    if (!numbers.some(({ id }) => id === valueId)) {
+      const existing = quotedIds(numbers)
+      throw new Error(`A ${this.kind} has no number value "${valueId}"; it has ${existing}`)
+    }
+    const range = { ...this.behaviour.numbers[valueId], ...omitBy(spec, isUndefined) }
+    if (!isNumberRange(range)) {
+      throw new Error(`"${valueId}" needs max above min and a positive step`)
+    }
+    this.behaviour.numbers[valueId] = range
+  }
+
+  bindPart(partId: string, slotName: string): void {
+    const { parts } = this.contract
+    if (!parts.some(({ id }) => id === partId)) {
+      throw new Error(`A ${this.kind} has no part "${partId}"; it has ${quotedIds(parts)}`)
+    }
+    const { id } = this.property(slotName, partId, 'SLOT')
+    const bound = this.behaviour.parts
+    const other = Object.keys(bound).find((each) => bound[each] === id)
+    if (other) throw new Error(`"${slotName}" is already the ${other}; a slot draws one part`)
+    bound[partId] = id
+  }
+
+  bindStates(spec: v.InferOutput<typeof statesSpec>): void {
+    const { property: wanted, ...explicit } = typeof spec === 'string' ? { property: spec } : spec
+    const { id, variantOptions = [] } = this.property(wanted, 'states', 'VARIANT')
+    const guessed = guessInteractionStates(id, variantOptions)
+    this.behaviour.states = { ...guessed, ...omitBy(explicit, isUndefined) }
+  }
 }
 
-function resolveStates(
-  behaviour: Behaviour,
-  properties: readonly ComponentPropertyDefinition[],
-  states: StatesSpec
-): void {
-  const name = typeof states === 'string' ? states : states.property
-  const definition = findProperty(properties, name, ['VARIANT'], 'states')
-  const guessed = guessInteractionStates(definition.id, definition.variantOptions ?? [])
-  if (typeof states === 'string') {
-    behaviour.states = guessed
-    return
-  }
-  const { property: _property, ...values } = states
-  behaviour.states = { ...guessed, ...stripUndefined(values) }
-}
-
-/**
- * The stored behaviour for a spec, with names resolved to the owner's property and slot ids. A
- * name the component lacks, a value the kind does not have, or a variant value the property
- * does not offer fails with a message naming what exists.
- */
+/** The behaviour to store for a spec, or an error that tells which name the component lacks. */
 export function behaviourFromSpec(
   graph: SceneGraph,
   owner: SceneNode,
-  spec: BehaviourSpec
+  { kind, values = {}, numbers = {}, parts = {}, states }: BehaviourSpec
 ): Behaviour {
-  const contract = behaviourContract(spec.kind)
-  const properties = behaviourProperties(graph, owner)
-  const behaviour = emptyBehaviour(spec.kind)
-  for (const [valueId, binding] of Object.entries(spec.values ?? {}))
-    resolveValue(behaviour, properties, valueId, binding)
-  const numbers = contract.values.filter((item) => item.type === 'number')
-  for (const [valueId, settings] of Object.entries(spec.numbers ?? {})) {
-    if (!numbers.some((item) => item.id === valueId))
-      throw new Error(`A ${spec.kind} has no number value "${valueId}"; it has ${listed(numbers)}`)
-    const range = { ...behaviour.numbers[valueId], ...stripUndefined(settings) }
-    if (!isNumberRange(range))
-      throw new Error(`"${valueId}" needs max above min and a positive step`)
-    behaviour.numbers[valueId] = range
-  }
-  for (const [partId, slotName] of Object.entries(spec.parts ?? {})) {
-    if (!contract.parts.some((item) => item.id === partId))
-      throw new Error(`A ${spec.kind} has no part "${partId}"; it has ${listed(contract.parts)}`)
-    const id = findProperty(properties, slotName, ['SLOT'], partId).id
-    const taken = Object.entries(behaviour.parts).find(([, slot]) => slot === id)?.[0]
-    if (taken) throw new Error(`"${slotName}" is already the ${taken}; a slot draws one part`)
-    behaviour.parts[partId] = id
-  }
-  if (spec.states !== undefined) resolveStates(behaviour, properties, spec.states)
-  return behaviour
+  const binder = new SpecBinder(kind, behaviourProperties(graph, owner))
+  for (const [id, value] of Object.entries(values)) binder.bindValue(id, value)
+  for (const [id, range] of Object.entries(numbers)) binder.bindNumber(id, range)
+  for (const [id, slotName] of Object.entries(parts)) binder.bindPart(id, slotName)
+  if (states !== undefined) binder.bindStates(states)
+  return binder.behaviour
 }
 
-function stripUndefined<T extends Record<string, unknown>>(record: T): Partial<T> {
-  return omitBy(record, (value) => value === undefined)
-}
-
-/** The spec a stored behaviour reads as, with ids back to names; unresolved bindings are left out. */
+/** The spec that a stored behaviour reads as, without what follows a property that is gone. */
 export function behaviourToSpec(
   graph: SceneGraph,
   owner: SceneNode,
-  behaviour: Behaviour
+  { kind, booleans, texts, numbers, parts, states }: Behaviour
 ): BehaviourSpec {
-  const properties = behaviourProperties(graph, owner)
-  const nameOf = (id: string | undefined) => properties.find((item) => item.id === id)?.name
-  const values: NonNullable<BehaviourSpec['values']> = {}
-  for (const [valueId, binding] of Object.entries(behaviour.booleans)) {
-    const name = nameOf(binding.propertyId)
-    if (name)
-      values[valueId] =
-        binding.on || binding.off ? { property: name, on: binding.on, off: binding.off } : name
-  }
-  for (const valueId of Object.keys(behaviour.texts)) {
-    const name = nameOf(textBinding(behaviour, valueId))
-    if (name) values[valueId] = name
-  }
-  const parts = Object.fromEntries(
-    Object.entries(behaviour.parts).flatMap(([partId, id]) => {
-      const name = nameOf(id)
-      return name ? [[partId, name]] : []
-    })
-  )
-  const statesName = nameOf(behaviour.states?.propertyId)
-  const spec: BehaviourSpec = { kind: behaviour.kind }
-  if (Object.keys(values).length) spec.values = values
-  if (Object.keys(behaviour.numbers).length) spec.numbers = structuredClone(behaviour.numbers)
-  if (Object.keys(parts).length) spec.parts = parts
-  if (behaviour.states && statesName)
-    spec.states = {
-      ...stripUndefined({ ...behaviour.states, propertyId: undefined }),
-      property: statesName
+  const names = new Map(behaviourProperties(graph, owner).map((each) => [each.id, each.name]))
+  /** Each binding as the spec writes it, given the name of its property. */
+  const written = <T, S>(
+    bindings: Record<string, T>,
+    idOf: (binding: T) => string,
+    write: (property: string, binding: T) => S
+  ): Record<string, S> => {
+    const result: Record<string, S> = {}
+    for (const [id, binding] of Object.entries(bindings)) {
+      const property = names.get(idOf(binding))
+      if (property) result[id] = write(property, binding)
     }
+    return result
+  }
+
+  const spec: BehaviourSpec = { kind }
+  const values: BehaviourSpec['values'] = {
+    ...written(
+      booleans,
+      ({ propertyId }) => propertyId,
+      (property, { on, off }) => (on || off ? { property, on, off } : property)
+    ),
+    ...written(texts, ({ propertyId }) => propertyId, identity)
+  }
+  const slots = written(parts, identity, identity)
+  const property = states && names.get(states.propertyId)
+  // A spec leaves out what the control does not have, rather than write it empty.
+  if (!isEmptyObject(values)) spec.values = values
+  if (!isEmptyObject(numbers)) spec.numbers = structuredClone(numbers)
+  if (!isEmptyObject(slots)) spec.parts = slots
+  if (property) spec.states = { ...omitBy(omit(states, ['propertyId']), isUndefined), property }
   return spec
 }
-
-export type { BehaviourKind, BehaviourNumberSettings }

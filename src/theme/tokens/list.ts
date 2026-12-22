@@ -8,7 +8,7 @@ const columns = {
   code: 'grid-cols-[minmax(9rem,1.2fr)_minmax(9rem,1fr)_repeat(var(--token-modes),minmax(7.5rem,1fr))_1.75rem]'
 }
 
-const code = 'font-mono text-[11px]'
+const code = 'font-mono text-2xs'
 
 /** The list of tokens: a header, then a card of rows under the name of each group. */
 export default {
@@ -27,19 +27,19 @@ export default {
       'focus-visible:ring-2 focus-visible:ring-accent'
     ],
     modeWords: 'flex min-w-0 flex-1 flex-col',
-    modeName: 'truncate text-[13px] font-semibold text-surface',
+    modeName: 'truncate text-sm font-semibold text-surface',
     /** When the mode applies: words in the interface's font, CSS in the code font. */
     modeCondition: [
       'truncate text-xs font-normal text-muted',
-      'data-[code]:font-mono data-[code]:text-[10px]'
+      'data-[code]:font-mono data-[code]:text-3xs'
     ],
     modeIcon: 'size-3.5 shrink-0 text-muted',
     modeSettings: 'w-72 p-3',
     groups: 'flex flex-col gap-2',
-    group: 'px-0.5 pt-3 pb-2 text-[13px] font-semibold text-surface',
+    group: 'px-0.5 pt-3 pb-2 text-sm font-semibold text-surface',
     card: 'overflow-hidden rounded-xl border border-border bg-card',
     empty:
-      'rounded-xl border border-dashed border-border px-4 py-10 text-center text-[13px] text-muted',
+      'rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted',
     footer: 'flex pt-4'
   },
   variants: {
@@ -51,7 +51,7 @@ export const tokenRow = {
   slots: {
     root: [
       columns.slot,
-      'min-h-12 cursor-pointer border-t border-hairline py-1.5 text-[13px] text-surface outline-none first:border-t-0',
+      'min-h-12 cursor-pointer border-t border-hairline py-1.5 text-sm text-surface outline-none first:border-t-0',
       'transition-colors duration-150 motion-reduce:transition-none',
       'hover:bg-hover data-[highlighted]:bg-hover data-[state=checked]:bg-accent/15',
       'data-[dragging]:opacity-50',

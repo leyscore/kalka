@@ -11,13 +11,17 @@
 - The welcome asks where your agent finds its ideas: Inspo, free and without an account, is switched on, and Mobbin or Refero connect with yours. It wears the new colors, and an API key can be used from its AI step.
 - Automatic agents: hand over what comes back, such as reading over, translating or making other sizes. Give an agent a name, which gives it its face, say when it works (when a frame is marked ready, on request or every morning), what it does, and whether it may draw or only look. Make one from Home or from the bottom of the conversations, where a play button starts it on the open document; each works beside the main chat in its own conversation.
 - The Attach button of the chat and of Home adds an image or a website, and shows where the agent looks for references: Inspo, Mobbin or Refero, connected in a click and switched on or off. Settings › MCP starts with them, with the one to look in first, and Home reminds you of them until you choose.
-- Under the chat field, choose what the agent does without asking (look only, ask first, auto or full access) and whether it goes online. The same two choices are in Settings › Agent, which also covers Pi, whose own permission setting is gone.
+- Under the chat field, choose what the agent does without asking (look only, ask first, auto or full access) and whether it goes online. The same two choices are in Settings › Agent, which also covers Pi, whose own permission setting is gone. If you had set Pi to look only, it still does.
 
 ### Changed
 
 - Variables are easier to read: collections and their groups on the left, values drawn as what they are (a color, a bar, a corner, letters) in cards, and settings only when something is selected. Click the top of a column to rename a mode or say when it applies; CSS names and the stylesheet wait behind **Show the code**. An empty document offers to find variables in your screens, import a file, or start from scratch.
+- Keyboard shortcuts, in Settings and from Help, open on a drawn keyboard: press a key or click it to see the shortcuts that take it. Families are tabs, and each shortcut has a row of its own with keys that are easy to read. The keyboard follows your layout, such as AZERTY.
+- Text is one size larger across the app: Home, Settings, the editor's panels, menus and the chat. The side panels and menus are a little wider so labels keep their room.
+- Home is a house at the start of the tabs instead of the word Dashboard, which leaves more room for the open designs. Fields across the app no longer light up in blue when you click in them; the border shows only when you reach them with the Tab key.
 - The Design panel keeps to what a layer uses: a name, its position, layout, appearance, fill, stroke, effects, theme and export. Frame presets, tweaks, component behaviour and usage, shader, HTML and layout guides wait in the menu beside the name until the layer has some. Blend modes are a drop beside the opacity and in the paint picker, corner smoothing opens with the corners, and a field offers its variables under the pointer.
 - The right-click menu is shorter and has icons: what the AI can do, arranging and masking, and what is for developers each open from one line.
+- Components of Kalka Fresh link to the work they were made from: open one in Assets and follow the name of its library.
 - Share is laid out in clear steps: the link to copy, how others will see you (with **Change** beside it), a room to join, the public link and the handoff to developers. In a preview, the bar is under the screen, **View as** shows its choices side by side, and **Share** is one click away.
 - Labels across the app read as plain words, with a comma or a colon where a middle dot stood.
 - The editor's panels are easier to read: Comments goes from seven tabs to three, with who wrote, Reply, Ask Pebble and Resolve on each comment and what agents changed right below; versions restore in one press; Lint names each fix in words and can apply them all; Project keeps each part in its own card. The open panel's icon is grey, so color stays with your design.
@@ -40,6 +44,10 @@
 
 ### Fixed
 
+- Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
+- Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
+- An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
+- The welcome works with the keyboard alone: Tab goes round its controls instead of stopping at Continue, and no longer wanders into the illustration on the last screen. Long answers show whole.
 - HTML an agent writes looks on the canvas as it does in a browser in many more cases: colors, borders and sizes set with CSS variables, check marks, lines and dots drawn with `::before` and `::after`, the most specific rule winning over a later one, `width: 100%` inside a padded box, and boxes whose width leaves padding out.
 - The first text written in a font is measured in that font, so a title no longer wraps or sits off center the first time.
 - A section an agent writes into a page follows the page's own stylesheet and takes the width it has there. The page grows with its sections, sections written without a height no longer land on one another, and one pinned to the bottom stays there.
@@ -58,6 +66,7 @@
 - Layers placed in a cell of a grid keep their cell in a `.fig` file when the grid is in a component or an instance, and so does an instance placed in a grid.
 - What an instance changes inside its component is kept in a `.fig` file for every setting: smallest and largest sizes, layout direction, grid columns and rows, scrolling, prototype links, HTML tag and classes, paragraph spacing and underline details went back to the component's, at any scale.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
+- Moving, duplicating or adding thousands of layers on one page is many times faster: each one had the editor look through the whole page for tablet and phone versions.
 - Publishing a library from a second document no longer starts with the ID of the first.
 - Pages and HTML brought in with a recent Chrome keep what they align to the bottom or the right.
 - A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.

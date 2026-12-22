@@ -18,7 +18,7 @@ import { slotClasses } from '@/components/ui/styles'
 const { items } = defineProps<{ items: MenuEntry[] }>()
 
 const ui = slotClasses(menu({ justify: 'start' }), {
-  content: 'w-max max-w-80',
+  content: 'w-max max-w-96',
   shortcut: 'pl-6'
 })
 const component = menu({ tone: 'component', justify: 'start' })

@@ -41,7 +41,7 @@ const chip = 'rounded-full bg-[var(--vp-c-bg-alt)] px-3 py-1'
 
 <template>
   <div
-    :class="[line, 'w-full max-w-sm divide-y rounded-xl border bg-[var(--vp-c-bg-soft)] text-sm']"
+    :class="[line, 'w-full max-w-sm divide-y rounded-xl border bg-[var(--vp-c-bg-soft)] text-md']"
   >
     <PropertySectionRoot :class="[line, 'p-4']" default-open>
       <PropertySectionHeader class="mb-2 flex gap-2">

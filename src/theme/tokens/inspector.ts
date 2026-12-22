@@ -5,16 +5,16 @@ export default {
     /** What is edited, and the way out of it. */
     title: 'flex items-center gap-2',
     titleIcon: 'size-4 shrink-0 text-muted',
-    titleName: 'm-0 min-w-0 flex-1 truncate text-sm font-semibold text-surface',
+    titleName: 'm-0 min-w-0 flex-1 truncate text-md font-semibold text-surface',
     section: 'flex flex-col gap-2',
     heading: 'text-xs font-semibold text-surface',
     /** A heading or a field with a button at its end. */
     headingRow: 'flex items-center justify-between',
     fieldRow: 'flex items-center gap-1',
     field: 'flex flex-col gap-1',
-    label: 'text-[11px] text-muted',
-    hint: 'text-[10px] text-muted',
-    problem: 'text-[10px] text-error',
+    label: 'text-2xs text-muted',
+    hint: 'text-3xs text-muted',
+    problem: 'text-3xs text-error',
     check: 'flex items-center gap-2 text-xs text-surface',
     /** What a fold holds, under its line. */
     folded: 'flex flex-col gap-3 pt-2',
@@ -25,7 +25,7 @@ export default {
     alias: 'flex min-w-0 items-center gap-1.5',
     mode: 'flex flex-col gap-1.5 border-b border-border pb-3 last:border-b-0 last:pb-0',
     /** The CSS a mode is written under, wrapped so that it always reads in full. */
-    modeCSS: 'font-mono text-[11px] break-all text-muted'
+    modeCSS: 'font-mono text-2xs break-all text-muted'
   },
   variants: {
     /** `full` is the inspector behind the back button of a compact panel. */

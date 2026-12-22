@@ -28,7 +28,7 @@ export default {
       'text-muted outline-none hover:bg-hover hover:text-surface data-[state=open]:bg-hover',
       'focus-visible:ring-2 focus-visible:ring-accent'
     ],
-    purpose: 'm-0 mt-1 text-[13px] text-muted',
+    purpose: 'm-0 mt-1 text-sm text-muted',
     tools: 'ml-auto flex shrink-0 items-center gap-1',
     tabs: 'flex shrink-0 items-center gap-1 px-6 pt-3',
     /** The two rows of controls above the list when the panel is compact. */
@@ -56,7 +56,7 @@ export const tokensSidebar = {
     heading: 'mt-3 mb-0.5 flex items-center justify-between pl-2.5 text-xs text-muted',
     item: [
       'flex h-8 w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent',
-      'pr-2.5 pl-2.5 text-left text-[13px] text-surface outline-none',
+      'pr-2.5 pl-2.5 text-left text-sm text-surface outline-none',
       'hover:bg-hover data-[active]:bg-hover data-[active]:font-medium',
       'focus-visible:ring-2 focus-visible:ring-accent'
     ],
@@ -80,7 +80,7 @@ export const tokensStart = {
   slots: {
     root: 'mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 overflow-y-auto p-6',
     title: 'm-0 font-display text-2xl font-semibold tracking-[-0.03em] text-surface',
-    hint: 'm-0 mt-1.5 text-sm text-muted',
+    hint: 'm-0 mt-1.5 text-md text-muted',
     cards: 'grid gap-3 @2xl/tokens:grid-cols-3',
     card: [
       'flex cursor-pointer flex-col items-start gap-1 rounded-xl border border-border bg-card p-4 text-left',
@@ -88,7 +88,7 @@ export const tokensStart = {
       'disabled:pointer-events-none disabled:opacity-50'
     ],
     cardIcon: 'mb-2 size-5 text-surface',
-    cardTitle: 'text-sm font-medium text-surface',
-    cardHint: 'text-[13px] leading-normal text-muted'
+    cardTitle: 'text-md font-medium text-surface',
+    cardHint: 'text-sm leading-normal text-muted'
   }
 }

@@ -4,18 +4,23 @@ import { appendProjectInstructions } from '@/app/ai/chat/context'
 import { readProjectInstructions } from '@/app/ai/chat/instructions'
 import { sendShowing, setVisibleMessageText } from '@/app/ai/chat/presentation'
 import { showAttachments } from '@/app/ai/chat/submission/attachments'
-import { reportSubmissionError, type SubmissionErrorOptions } from '@/app/ai/chat/submission/errors'
+import { submissionProblem, type SubmissionProblem } from '@/app/ai/chat/submission/errors'
 import type { ChatInstance, ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useUndoRecords } from '@/app/ai/chat/submission/undone'
 import { restoreTurn, revertTurn } from '@/app/ai/chat/turns'
 import type { EditorStore } from '@/app/editor/active-store'
 
-interface SubmissionOptions extends SubmissionErrorOptions {
+interface SubmissionOptions {
+  /** The chat that shows. A message may find it gone, or made for a model no longer chosen. */
   chat: Ref<ChatInstance | null>
+  /** Gives one that can be asked, or null when none can. */
   ensureChat: () => Promise<ChatInstance | null>
-  flush?: () => Promise<void>
-  clearFailure: () => void
   getEditor: () => EditorStore
+  /** Saves the conversation as it is. */
+  flush?: () => Promise<void>
+  /** A new attempt starts: what the last one failed on no longer shows. */
+  clearFailure: () => void
+  report: (problem: SubmissionProblem) => void
 }
 
 /** One message on its way to the chat. */
@@ -35,6 +40,11 @@ export function useChatSubmission(options: SubmissionOptions) {
   /** The latest message sent; one that was cancelled or replaced meanwhile stops on its own. */
   let latest: Attempt | null = null
   const undone = useUndoRecords(options)
+
+  function fail(error: unknown): void {
+    console.error('Chat error:', error)
+    options.report(submissionProblem(error))
+  }
 
   /** Saves the conversation; the history itself shows when that fails. */
   async function save(): Promise<void> {
@@ -84,7 +94,7 @@ export function useChatSubmission(options: SubmissionOptions) {
   async function submit(submission: ChatSubmission): Promise<boolean> {
     const withImages = submission.images.length > 0
     const refuse = () => {
-      if (withImages) options.reportError(options.messages.value.requestFailed)
+      if (withImages) options.report('request-failed')
       return false
     }
     if (preparing.value || !idle(chat.value)) return refuse()
@@ -104,7 +114,7 @@ export function useChatSubmission(options: SubmissionOptions) {
       if (request) undone.reported(to, reports, request.id)
       return true
     } catch (error) {
-      reportSubmissionError(options, error)
+      fail(error)
       return attempt.sent
     } finally {
       await save()
@@ -130,7 +140,7 @@ export function useChatSubmission(options: SubmissionOptions) {
       if (rebuilt && rebuilt !== ready) chat.value = markRaw(rebuilt)
       return rebuilt
     } catch (error) {
-      reportSubmissionError(options, error)
+      fail(error)
       return null
     }
   }

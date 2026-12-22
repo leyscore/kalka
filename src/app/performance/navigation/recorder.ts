@@ -1,107 +1,109 @@
-import type { NavigationTraceEvent, RecordedWheelSample } from '@kalka/core/profiler'
-import { subscribeNavigationTrace } from '@kalka/core/profiler'
+import type { ViewportTransform } from '@kalka/core/geometry'
+import { subscribeNavigationTrace, type NavigationTraceEvent } from '@kalka/core/profiler'
 
-export interface NavigationRecording {
-  schemaVersion: 1
-  name: string
-  source: 'macos-trackpad' | 'synthetic'
-  recordedAt: string
-  environment: {
-    userAgent: string
-    platform: string
-    devicePixelRatio: number
-    viewportWidth: number
-    viewportHeight: number
-    canvasWidth: number
-    canvasHeight: number
+/** What the browser itself tells a recording, beside the canvas's own steps. */
+interface BrowserTraceEvent {
+  name: 'animation:frame' | 'main:long-task'
+  timestamp: number
+  detail: { durationMs?: number }
+}
+
+/** A gesture and what the canvas did with it, as `bun run benchmark:navigation` reads it. */
+export type NavigationRecording = ReturnType<ReturnType<typeof startNavigationRecorder>>
+
+/** What it takes to send a wheel event again, and when it came. */
+function wheelSample(event: WheelEvent, timeMs: number) {
+  const { deltaX, deltaY, deltaMode, clientX, clientY, ctrlKey, metaKey, shiftKey } = event
+  // Safari's own field: whether the content follows the fingers.
+  const inverted: unknown = Reflect.get(event, 'webkitDirectionInvertedFromDevice')
+  return {
+    timeMs,
+    deltaX,
+    deltaY,
+    deltaMode,
+    clientX,
+    clientY,
+    ctrlKey,
+    metaKey,
+    shiftKey,
+    cancelable: event.cancelable,
+    directionInvertedFromDevice: typeof inverted === 'boolean' ? inverted : undefined
   }
-  initialViewport: { panX: number; panY: number; zoom: number }
-  wheel: RecordedWheelSample[]
-  trace: NavigationTraceEvent[]
 }
 
-type Viewport = NavigationRecording['initialViewport']
-
-export interface NavigationRecorder {
-  stop: () => NavigationRecording
+/** Sizes and density, which decide how much there is to draw. */
+function environmentOf(canvas: HTMLCanvasElement) {
+  const { width: canvasWidth, height: canvasHeight } = canvas.getBoundingClientRect()
+  return {
+    userAgent: navigator.userAgent,
+    platform: navigator.platform,
+    devicePixelRatio,
+    viewportWidth: innerWidth,
+    viewportHeight: innerHeight,
+    canvasWidth,
+    canvasHeight
+  }
 }
 
+/** Calls `onFrame` before each picture the browser shows, until stopped. */
+function watchFrames(onFrame: (time: number) => void): () => void {
+  let next = 0
+  const tick = (time: number) => {
+    onFrame(time)
+    next = requestAnimationFrame(tick)
+  }
+  next = requestAnimationFrame(tick)
+  return () => cancelAnimationFrame(next)
+}
+
+/** Calls `onTask` for work that held the main thread, in browsers that tell of it. */
+function watchLongTasks(onTask: (task: PerformanceEntry) => void): () => void {
+  if (!PerformanceObserver.supportedEntryTypes.includes('longtask')) return () => undefined
+  const observer = new PerformanceObserver((list) => list.getEntries().forEach(onTask))
+  observer.observe({ type: 'longtask' })
+  return () => observer.disconnect()
+}
+
+function watchWheel(canvas: HTMLCanvasElement, onWheel: (event: WheelEvent) => void): () => void {
+  // Captured, so that it is timed before the canvas acts on it.
+  const options = { capture: true, passive: true }
+  canvas.addEventListener('wheel', onWheel, options)
+  return () => canvas.removeEventListener('wheel', onWheel, options)
+}
+
+/** Records wheel events and what follows from them until the returned function ends it. */
 export function startNavigationRecorder(
   canvas: HTMLCanvasElement,
   name: string,
-  initialViewport: Viewport
-): NavigationRecorder {
-  const startedAt = performance.now()
-  const wheel: RecordedWheelSample[] = []
-  const trace: NavigationTraceEvent[] = []
-  let frameId: number | null = null
-  const recordAnimationFrame = (timestamp: number) => {
-    trace.push({ name: 'animation:frame', timestamp: timestamp - startedAt, detail: {} })
-    frameId = requestAnimationFrame(recordAnimationFrame)
-  }
-  frameId = requestAnimationFrame(recordAnimationFrame)
-
-  const longTaskObserver =
-    typeof PerformanceObserver !== 'undefined' &&
-    PerformanceObserver.supportedEntryTypes.includes('longtask')
-      ? new PerformanceObserver((list) => {
-          for (const entry of list.getEntries()) {
-            trace.push({
-              name: 'main:long-task',
-              timestamp: entry.startTime - startedAt,
-              detail: { durationMs: entry.duration }
-            })
-          }
-        })
-      : null
-  longTaskObserver?.observe({ entryTypes: ['longtask'] })
-
-  const recordWheel = (event: WheelEvent) => {
-    const extended = event as WheelEvent & { webkitDirectionInvertedFromDevice?: boolean }
-    wheel.push({
-      timeMs: performance.now() - startedAt,
-      deltaX: event.deltaX,
-      deltaY: event.deltaY,
-      deltaMode: event.deltaMode,
-      ctrlKey: event.ctrlKey,
-      metaKey: event.metaKey,
-      shiftKey: event.shiftKey,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      cancelable: event.cancelable,
-      directionInvertedFromDevice: extended.webkitDirectionInvertedFromDevice
+  initialViewport: ViewportTransform
+) {
+  const start = performance.now()
+  const wheel: Array<ReturnType<typeof wheelSample>> = []
+  const trace: Array<NavigationTraceEvent | BrowserTraceEvent> = []
+  const watches = [
+    watchFrames((time) => {
+      trace.push({ name: 'animation:frame', timestamp: time - start, detail: {} })
+    }),
+    watchLongTasks(({ startTime, duration: durationMs }) => {
+      trace.push({ name: 'main:long-task', timestamp: startTime - start, detail: { durationMs } })
+    }),
+    watchWheel(canvas, (event) => wheel.push(wheelSample(event, performance.now() - start))),
+    subscribeNavigationTrace((event) => {
+      trace.push({ ...event, timestamp: event.timestamp - start })
     })
-  }
-  canvas.addEventListener('wheel', recordWheel, { capture: true, passive: true })
-  const unsubscribeTrace = subscribeNavigationTrace((event) => {
-    trace.push({ ...event, timestamp: event.timestamp - startedAt })
-  })
+  ]
 
-  return {
-    stop() {
-      canvas.removeEventListener('wheel', recordWheel, { capture: true })
-      if (frameId !== null) cancelAnimationFrame(frameId)
-      longTaskObserver?.disconnect()
-      unsubscribeTrace()
-      const rect = canvas.getBoundingClientRect()
-      return {
-        schemaVersion: 1,
-        name,
-        source: 'macos-trackpad',
-        recordedAt: new Date().toISOString(),
-        environment: {
-          userAgent: navigator.userAgent,
-          platform: navigator.platform,
-          devicePixelRatio: window.devicePixelRatio,
-          viewportWidth: window.innerWidth,
-          viewportHeight: window.innerHeight,
-          canvasWidth: rect.width,
-          canvasHeight: rect.height
-        },
-        initialViewport,
-        wheel,
-        trace
-      }
+  return () => {
+    for (const end of watches) end()
+    return {
+      schemaVersion: 1 as const,
+      name,
+      source: 'macos-trackpad' as const,
+      recordedAt: new Date().toISOString(),
+      environment: environmentOf(canvas),
+      initialViewport,
+      wheel,
+      trace
     }
   }
 }

@@ -42,7 +42,6 @@ de:diagnostics.usageCacheShort
 de:diagnostics.usageTokens
 de:dictation.engine
 de:dictation.modelHint
-de:files.dashboard
 de:find.kindText
 de:menu.aboutVersion
 de:menu.text
@@ -479,7 +478,6 @@ it:diagnostics.categoryRuntime
 it:diagnostics.durationMs
 it:diagnostics.usageCacheShort
 it:dictation.modelHint
-it:files.dashboard
 it:menu.file
 it:menu.textLinkHeading
 it:panels.ai

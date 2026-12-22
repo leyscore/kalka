@@ -130,8 +130,8 @@ async function remove(): Promise<void> {
           <PiSetup
             :setup="piState"
             @check="pi.refresh()"
-            @install-companion="pi.installCompanion()"
-            @install-bridge="pi.installBridge()"
+            @install-harness="pi.installHarness()"
+            @install-mcp="pi.installMCP()"
           />
         </div>
 

@@ -68,7 +68,7 @@ watch([() => frame.value?.id, automatic], ([id], [before, wasAutomatic]) => {
         class="flex flex-col gap-1"
         :data-theme-collection="row.collection.name"
       >
-        <span v-if="rows.length > 1" class="truncate text-[11px] text-muted">
+        <span v-if="rows.length > 1" class="truncate text-2xs text-muted">
           {{ row.collection.name }}
         </span>
         <SegmentedControl
@@ -86,7 +86,7 @@ watch([() => frame.value?.id, automatic], ([id], [before, wasAutomatic]) => {
           @update:model-value="(value: string) => setTheme(row.collection.id, value)"
         />
       </div>
-      <p class="text-[11px] text-muted">
+      <p class="text-2xs text-muted">
         {{ fileScope ? variables.themeFileHint : variables.themeFrameHint }}
       </p>
     </div>

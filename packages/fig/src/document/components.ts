@@ -1,77 +1,77 @@
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
-import { guidToString } from '@kalka/kiwi/fig/guid'
 
 import { occurrences } from '../instance-overrides/occurrence/path'
 import type { InstanceOccurrence } from '../instance-overrides/occurrence/types'
-import { parentIdOf } from '../instance-overrides/source-index'
+import { parentIdOf, type GuidLookup } from '../instance-overrides/source-index'
 
+/** A component to build, once those its own layers show are. */
 export interface ComponentConstruction {
   sourceId: string
+  occurrence: InstanceOccurrence
   parentSourceId: string
   pageSourceId: string
-  occurrence: InstanceOccurrence
 }
 
-/** Resolve source ownership and dependency order without mutating a destination graph. */
+type Sources = Pick<GuidLookup<NodeChange>, 'get'>
+
+function pageOf(sources: Sources, component: string): string {
+  const passed = new Set<string>()
+  let id: string | undefined = component
+  while (id) {
+    if (passed.has(id)) throw new Error(`Cyclic source hierarchy at ${id}`)
+    passed.add(id)
+    const record = sources.get(id)
+    if (!record) throw new Error(`Missing source ancestor ${id}`)
+    if (record.type === 'CANVAS') return id
+    id = parentIdOf(record)
+  }
+  throw new Error(`Component ${component} has no source page`)
+}
+
+/** The components drawn on pages, outside of what instances show. */
+function* drawnComponents(layer: InstanceOccurrence): Generator<InstanceOccurrence> {
+  if (layer.mainComponentId !== null) return
+  if (layer.properties.type === 'SYMBOL') yield layer
+  for (const child of layer.children) yield* drawnComponents(child)
+}
+
+/**
+ * The components some pages need, in an order to build them in.
+ *
+ * A page read only for a layer in a component has that component without its other layers.
+ * `isWhole` tells it from one to build; it is built when all of it is read.
+ */
 export function planComponentConstruction(
-  roots: readonly InstanceOccurrence[],
+  pages: readonly InstanceOccurrence[],
   readComponent: (id: string) => InstanceOccurrence,
-  index: ReadonlyMap<string, NodeChange>,
-  /**
-   * Components the roots hold whole. A page read for other content keeps a definition that only
-   * encloses that content, without its other layers; it is built once its own page is read.
-   */
+  sources: Sources,
   isWhole: (id: string) => boolean = () => true
 ): ComponentConstruction[] {
-  const sources = index
-  const pageComponents = new Map<string, InstanceOccurrence>()
-  const indexPageComponents = (node: InstanceOccurrence): void => {
-    if (node.mainComponentId !== null) return
-    if (node.properties.type === 'SYMBOL') pageComponents.set(node.sourceId, node)
-    for (const child of node.children) indexPageComponents(child)
-  }
-  for (const root of roots) indexPageComponents(root)
-  const ordered: ComponentConstruction[] = []
-  const complete = new Set<string>()
-  const pending = new Set<string>()
-  const ownerPage = (id: string): string => {
-    const visited = new Set<string>()
-    let current: string | undefined = id
-    while (current) {
-      if (visited.has(current)) throw new Error(`Cyclic source hierarchy at ${current}`)
-      visited.add(current)
-      const source = sources.get(current)
-      if (!source) throw new Error(`Missing source ancestor ${current}`)
-      if (source.type === 'CANVAS') return current
-      current = parentIdOf(source)
-    }
-    throw new Error(`Component ${id} has no source page`)
-  }
-  const visit = (root: InstanceOccurrence): void => {
-    for (const node of occurrences(root)) {
-      if (node.mainComponentId !== null) ensure(node.mainComponentId)
-      if (node.properties.type === 'SYMBOL' && isWhole(node.sourceId)) ensure(node.sourceId)
+  const drawn = new Map(
+    pages.flatMap((page) => [...drawnComponents(page)].map((layer) => [layer.sourceId, layer]))
+  )
+  /** Components in the order they are done; one still without its plan is being looked into. */
+  const started = new Set<string>()
+  const plans = new Map<string, ComponentConstruction>()
+
+  const planFor = (layer: InstanceOccurrence): void => {
+    for (const { sourceId, mainComponentId, properties } of occurrences(layer)) {
+      if (mainComponentId !== null) plan(mainComponentId)
+      if (properties.type === 'SYMBOL' && isWhole(sourceId)) plan(sourceId)
     }
   }
-  const ensure = (id: string): void => {
-    if (complete.has(id)) return
-    if (pending.has(id)) throw new Error(`Cyclic component dependency ${id}`)
-    pending.add(id)
-    const source = sources.get(id)
-    if (!source?.parentIndex?.guid) throw new Error(`Missing component parent ${id}`)
-    const pageSourceId = ownerPage(id)
-    const occurrence = pageComponents.get(id) ?? readComponent(id)
-    // The definition itself is being built; only descend into its dependencies.
-    for (const child of occurrence.children) visit(child)
-    ordered.push({
-      sourceId: id,
-      parentSourceId: guidToString(source.parentIndex.guid),
-      pageSourceId,
-      occurrence
-    })
-    complete.add(id)
-    pending.delete(id)
+  const plan = (sourceId: string): void => {
+    if (plans.has(sourceId)) return
+    if (started.has(sourceId)) throw new Error(`Cyclic component dependency ${sourceId}`)
+    started.add(sourceId)
+    const record = sources.get(sourceId)
+    const parentSourceId = record && parentIdOf(record)
+    if (!parentSourceId) throw new Error(`Missing component parent ${sourceId}`)
+    const pageSourceId = pageOf(sources, sourceId)
+    const occurrence = drawn.get(sourceId) ?? readComponent(sourceId)
+    occurrence.children.forEach(planFor)
+    plans.set(sourceId, { sourceId, occurrence, parentSourceId, pageSourceId })
   }
-  for (const root of roots) visit(root)
-  return ordered
+  pages.forEach(planFor)
+  return [...plans.values()]
 }

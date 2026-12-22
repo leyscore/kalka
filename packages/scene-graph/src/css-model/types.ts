@@ -41,6 +41,15 @@ export interface PropertyFamily {
 
 export const px = (value: number) => `${value}px`
 
+/** Sets the declarations that have a value, in this order, and leaves the others as they are. */
+export function declare(
+  style: CSSDeclarations,
+  declarations: Readonly<Record<string, string | undefined>>
+): void {
+  for (const [property, value] of Object.entries(declarations))
+    if (value !== undefined) style[property] = value
+}
+
 export function firstCSSNumber(style: CSSDeclarations, ...properties: string[]): number | null {
   for (const property of properties) {
     const parsed = parseCSSNumber(pickStyle(style, property))

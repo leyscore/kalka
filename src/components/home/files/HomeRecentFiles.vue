@@ -166,7 +166,7 @@ async function deleteDraftDocument(draft: DraftDocument): Promise<void> {
         </DocumentEntry>
         <HomeSampleTile v-if="!search" />
         <div v-if="!search && nothingFound" class="flex flex-col justify-center gap-1 px-1 sm:px-3">
-          <p class="text-[13px] font-medium text-label">{{ files.noRecentFiles }}</p>
+          <p class="text-sm font-medium text-label">{{ files.noRecentFiles }}</p>
           <p class="text-xs text-muted">{{ files.noRecentFilesDescription }}</p>
         </div>
       </template>

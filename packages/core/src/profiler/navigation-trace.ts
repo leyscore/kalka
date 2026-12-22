@@ -1,59 +1,53 @@
-export type NavigationTraceEventName =
-  | 'wheel:received'
-  | 'wheel:flush'
-  | 'viewport:changed'
-  | 'render:requested'
-  | 'render:start'
-  | 'render:end'
-  | 'backing:preview'
-  | 'backing:build'
-  | 'backing:crisp'
-  | 'animation:frame'
-  | 'main:long-task'
-  | 'navigation:phase'
-  | 'tiles:coverage-complete'
+/** What each step between the wheel and the canvas tells a recording. */
+interface NavigationTraceDetails {
+  'wheel:received': Pick<
+    WheelEvent,
+    'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'clientX' | 'clientY'
+  > & { trusted: boolean }
+  /** The wheel events of a frame, applied together. */
+  'wheel:flush': { deltaX: number; deltaY: number; zoom: boolean; zoomScale: number }
+  'viewport:changed': {
+    panX: number
+    panY: number
+    zoom: number
+    previousPanX: number
+    previousPanY: number
+    previousZoom: number
+  }
+  'navigation:phase': {
+    phase: string
+    previousPhase: string
+    generation: number
+    lastInputAt: number
+  }
+  'render:requested': { kind: 'render' | 'repaint'; renderVersion: number; sceneVersion: number }
+}
 
-export interface NavigationTraceEvent {
-  name: NavigationTraceEventName
+type NavigationStep = keyof NavigationTraceDetails
+
+/** A step, when it happened on the `performance.now()` clock, and what it did. */
+export interface NavigationTraceEvent<Step extends NavigationStep = NavigationStep> {
+  name: Step
   timestamp: number
-  detail: Record<string, number | string | boolean | null>
+  detail: NavigationTraceDetails[Step]
 }
 
-export interface RecordedWheelSample {
-  timeMs: number
-  deltaX: number
-  deltaY: number
-  deltaMode: number
-  ctrlKey: boolean
-  metaKey: boolean
-  shiftKey: boolean
-  clientX: number
-  clientY: number
-  cancelable: boolean
-  directionInvertedFromDevice?: boolean
-}
-
-export type NavigationTraceListener = (event: NavigationTraceEvent) => void
+type NavigationTraceListener = (event: NavigationTraceEvent) => void
 
 const listeners = new Set<NavigationTraceListener>()
 
-function timestamp(): number {
-  return typeof performance === 'undefined' ? 0 : performance.now()
-}
-
-export function emitNavigationTrace(
-  name: NavigationTraceEventName,
-  detail: NavigationTraceEvent['detail'] = {}
+/** Tells the recordings under way of a step, and marks it on the browser's own timeline. */
+export function emitNavigationTrace<Step extends NavigationStep>(
+  name: Step,
+  detail: NavigationTraceDetails[Step]
 ): void {
   if (listeners.size === 0) return
-  const event = { name, timestamp: timestamp(), detail }
-  if (typeof performance !== 'undefined') {
-    performance.mark(`kalka:${name}`, { detail })
-  }
-  for (const listener of listeners) listener(event)
+  const { startTime: timestamp } = performance.mark(`kalka:${name}`, { detail })
+  for (const listener of listeners) listener({ name, timestamp, detail })
 }
 
+/** Hears of every step until the returned function is called. */
 export function subscribeNavigationTrace(listener: NavigationTraceListener): () => void {
   listeners.add(listener)
-  return () => listeners.delete(listener)
+  return () => void listeners.delete(listener)
 }
