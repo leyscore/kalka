@@ -7,14 +7,32 @@ export interface Compilation {
 }
 
 const ERROR = /^(?:(?<file>\S.*?)\(\d+,\d+\): )?.*error TS\d*/
-const IN_TESTS = /^(?:tests|packages\/[^/]+\/tests)\//
+
+/** A program that borrows sources, with the files that are its own. */
+export interface Program {
+  name: string
+  config: string
+  own: RegExp
+}
+
+export const PROGRAMS = {
+  tests: {
+    name: 'tests',
+    config: 'tsconfig.tests.json',
+    own: /^(?:tests|packages\/[^/]+\/tests)\//
+  },
+  tools: { name: 'tools', config: 'tools/tsconfig.json', own: /^tools\// }
+} satisfies Record<string, Program>
 
 /**
- * What the type check of the tests has to say: nothing when they are sound. Errors in the sources
- * are left out, as the check runs with Bun's globals instead of the browser's: `typecheck` judges
- * them with the right ones.
+ * What the type check of a program has to say: nothing when its files are sound. Errors in the
+ * sources it imports are left out, as the check runs with Bun's globals instead of the browser's:
+ * `typecheck` judges them with the right ones.
  */
-export function typeErrors({ exitCode, output }: Compilation): string | undefined {
+export function typeErrors(
+  { exitCode, output }: Compilation,
+  { name, own }: Program
+): string | undefined {
   const errors = output.split('\n').flatMap((line) => {
     const match = ERROR.exec(line)
     return match ? [{ line, file: match.groups?.file }] : []
@@ -24,11 +42,11 @@ export function typeErrors({ exitCode, output }: Compilation): string | undefine
   const broken = errors.filter(({ file }) => file === undefined).map(({ line }) => line)
   if (broken.length > 0 || (errors.length === 0 && exitCode !== 0)) {
     const reason = broken.join('\n') || output.trim() || `tsgo exited with ${exitCode}`
-    return `${reason}\n\nThe test type check could not run.`
+    return `${reason}\n\nThe type check of the ${name} could not run.`
   }
 
-  const inTests = compact(errors.map(({ file = '', line }) => IN_TESTS.test(file) && line))
-  if (inTests.length === 0) return undefined
-  const count = inTests.length === 1 ? '1 type error' : `${inTests.length} type errors`
-  return `${inTests.join('\n')}\n\nFound ${count} in tests.`
+  const found = compact(errors.map(({ file = '', line }) => own.test(file) && line))
+  if (found.length === 0) return undefined
+  const count = found.length === 1 ? '1 type error' : `${found.length} type errors`
+  return `${found.join('\n')}\n\nFound ${count} in the ${name}.`
 }
