@@ -20,6 +20,7 @@ import {
 } from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
 import type { AgentAccess } from '@/app/settings/preferences/choices'
+import { countUsage } from '@/app/usage'
 
 import { endedUnfinished, settleReply } from './ended'
 import { classifyAIChatError, type AIChatFailure } from './failure'
@@ -41,7 +42,8 @@ export async function createACPTransport(
   providerID: AIProviderID,
   onError?: ReportError,
   /** The document the agent works on: the HTML it writes in its reply is drawn there. */
-  store?: EditorStore
+  store?: EditorStore,
+  conversation: string | null = null
 ) {
   const agentDef = ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID)
   if (!agentDef) throw new Error(`Unknown ACP agent: ${providerID}`)
@@ -49,10 +51,13 @@ export async function createACPTransport(
     import('@/app/ai/acp/transport'),
     import('@tauri-apps/api/path')
   ])
+  // The agent picks its own model and does not say which.
+  const used = { provider: providerID, model: agentDef.name, conversation }
   return new ACPChatTransport({
     agentDef,
     cwd: await homeDir(),
     onError,
+    onUsage: (counts) => countUsage({ ...used, ...counts }),
     replyHTML: store && createRunPreview(store).html,
     documentState: store && (() => JSON.stringify(openDocument(store)))
   })
@@ -159,7 +164,7 @@ export function createChatSessionManager({
     if (isACPProvider.value) {
       await releaseAgent()
       await assertAgentReady('acp')
-      const transport = await createACPTransport(providerID.value, onError, store)
+      const transport = await createACPTransport(providerID.value, onError, store, sessionId)
       stopAgent = () => transport.destroy()
       // The agent starts now, before the first message needs it.
       transport.warm()

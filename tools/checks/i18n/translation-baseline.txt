@@ -38,6 +38,8 @@ de:common.ok
 de:diagnostics.categoryMCP
 de:diagnostics.categoryRenderer
 de:diagnostics.durationMs
+de:diagnostics.usageCacheShort
+de:diagnostics.usageTokens
 de:files.dashboard
 de:find.kindText
 de:menu.aboutVersion
@@ -185,6 +187,8 @@ es:common.tokens
 es:diagnostics.categoryMCP
 es:diagnostics.durationMs
 es:diagnostics.runtimeError
+es:diagnostics.usageDay
+es:diagnostics.usageTokens
 es:fonts.variable
 es:menu.variables
 es:menu.vector
@@ -291,6 +295,9 @@ fr:diagnostics.categoryDocument
 fr:diagnostics.categoryMCP
 fr:diagnostics.durationMs
 fr:diagnostics.title
+fr:diagnostics.usageCacheShort
+fr:diagnostics.usageConversation
+fr:diagnostics.usageTokens
 fr:drawing.brushRotation
 fr:effects.saturation
 fr:effects.texture
@@ -464,6 +471,7 @@ it:diagnostics.categoryMCP
 it:diagnostics.categoryRenderer
 it:diagnostics.categoryRuntime
 it:diagnostics.durationMs
+it:diagnostics.usageCacheShort
 it:files.dashboard
 it:menu.file
 it:menu.textLinkHeading
@@ -595,6 +603,7 @@ pl:diagnostics.categoryAI
 pl:diagnostics.categoryMCP
 pl:diagnostics.categoryRenderer
 pl:diagnostics.durationMs
+pl:diagnostics.usageModel
 pl:menu.textLinkHeading
 pl:panels.ai
 pl:panels.auto
