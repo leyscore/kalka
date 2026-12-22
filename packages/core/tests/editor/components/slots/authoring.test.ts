@@ -125,6 +125,20 @@ describe('authoring slots', () => {
     expect(editor.graph.getChildren(copied?.id ?? '').filter(slotPropertyId)).toHaveLength(1)
   })
 
+  test('a copy of a slot frame made a component is no second slot', async () => {
+    const { editor, card, body } = setup()
+    editor.convertToSlot(body.id)
+    editor.graph.updateNode(body.id, { type: 'COMPONENT' })
+    editor.select([body.id])
+    const { snapshot } = await editor.prepareCopy()
+    if (!snapshot) throw new Error('Nothing copied')
+    editor.select([card.id])
+    await editor.pasteSnapshot(snapshot)
+    const bodies = editor.graph.getChildren(card.id).filter(({ name }) => name === 'Body')
+    expect(bodies).toHaveLength(2)
+    expect(bodies.filter(slotPropertyId).map(({ id }) => id)).toEqual([body.id])
+  })
+
   test('a slot frame belongs to its component: an instance keeps it', async () => {
     const { editor, body, instance } = setup()
     editor.convertToSlot(body.id)

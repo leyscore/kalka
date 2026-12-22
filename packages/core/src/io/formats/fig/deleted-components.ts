@@ -3,13 +3,13 @@ import { isEqual, pick, sortBy } from 'es-toolkit'
 import {
   cloneInstanceOverrideState,
   createInstanceOverrideState,
+  defineMissingSlot,
   getInstanceOverride,
   INSTANCE_OVERRIDE_FIELDS,
   INTERNAL_PAGE_NAME,
   ownsSlotContent,
   recordInstanceOverride,
   setInstanceOverride,
-  slotPropertyId,
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -126,17 +126,6 @@ function orphansByComponent(graph: SceneGraph): Map<string, Node[]> {
   return new Map(sortBy([...groups], [([componentId]) => held.has(componentId)]))
 }
 
-/** Gives a component made again the slot property a layer of it holds the content of. */
-function defineSlot(graph: SceneGraph, component: Node, layer: Node): void {
-  const id = slotPropertyId(layer)
-  const definitions = component.componentPropertyDefinitions
-  if (!id || definitions.some((definition) => definition.id === id)) return
-  const slot = { id, name: layer.name, type: 'SLOT', defaultValue: '' } as const
-  graph.updateNode(component.id, {
-    componentPropertyDefinitions: [...definitions, { ...slot, preferredValues: [] }]
-  })
-}
-
 /**
  * Makes a deleted component again from its instances, under the IDs it had, so each instance
  * still finds the layer it shows. The instance with the fewest changes gives the layers; a field
@@ -196,7 +185,7 @@ function rebuildComponent(
         componentId: nested?.id ?? shownId ?? null
       })
       if (layer.id !== source) moved.set(source, layer.id)
-      if (!shown) defineSlot(graph, component, layer)
+      if (!shown) defineMissingSlot(graph, component.id, layer)
       // What the slot held in the component went with it; what it holds now is the instance's.
       if (ownsSlotContent(graph, child)) continue
       if (nested && nested === main) followMain(child, layer, main)
@@ -331,7 +320,7 @@ function unlink(graph: SceneGraph, component: Node): void {
   const visit = (node: Node) => {
     const instanceOverrides = createInstanceOverrideState()
     graph.updateNode(node.id, { componentId: null, instanceOverrides })
-    if (node.id !== component.id) defineSlot(graph, component, node)
+    if (node.id !== component.id) defineMissingSlot(graph, component.id, node)
     for (const child of graph.getChildren(node.id)) if (child.type !== 'INSTANCE') visit(child)
   }
   visit(component)

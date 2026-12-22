@@ -31,12 +31,12 @@ export function slotOwner(graph: SceneGraph, node: SceneNode): SceneNode | undef
  */
 export function releaseCopiedSlots(graph: SceneGraph, copyId: string): void {
   const visit = (node: SceneNode) => {
-    if (node.type === 'COMPONENT' || node.type === 'INSTANCE') return
     const propertyId = slotPropertyId(node)
     if (propertyId && !isOnlySlot(graph, node, propertyId)) {
       const kept = node.componentPropertyReferences.filter(({ field }) => field !== 'SLOT_CONTENT')
       graph.updateNode(node.id, { componentPropertyReferences: kept })
     }
+    if (node.type === 'COMPONENT' || node.type === 'INSTANCE') return
     for (const child of graph.getChildren(node.id)) visit(child)
   }
   const copy = graph.getNode(copyId)
@@ -69,6 +69,20 @@ function uniqueSlotName(owner: SceneNode, base: string): string {
   let index = 2
   while (taken.has(`${base} ${index}`)) index++
   return `${base} ${index}`
+}
+
+/**
+ * Gives a component made again from an instance the slot property a layer of it holds the content
+ * of. Its settings went with the component.
+ */
+export function defineMissingSlot(graph: SceneGraph, componentId: string, layer: SceneNode): void {
+  const definitions = graph.getNode(componentId)?.componentPropertyDefinitions
+  const id = slotPropertyId(layer)
+  if (!id || !definitions || definitions.some((definition) => definition.id === id)) return
+  const slot = { id, name: layer.name, type: 'SLOT', defaultValue: '' } as const
+  graph.updateNode(componentId, {
+    componentPropertyDefinitions: [...definitions, { ...slot, preferredValues: [] }]
+  })
 }
 
 /** Whether a component is what an instance around it shows of its own component. */
