@@ -60,16 +60,10 @@ async function assertOwned(root: string, file: string): Promise<void> {
  * Replaces a file at once, so that nobody reads half of it. The draft stays out of the file's own
  * folder: Storybook copies `public` meanwhile, and fails on a file that goes away.
  */
-async function publish(
-  root: string,
-  draft: string,
-  file: string,
-  bytes: string | Uint8Array
-): Promise<void> {
-  const target = path.join(root, file)
+async function publish(draft: string, target: string, bytes: string | Uint8Array): Promise<void> {
   await mkdir(path.dirname(target), { recursive: true })
-  await writeFile(path.join(root, draft), bytes)
-  await rename(path.join(root, draft), target)
+  await writeFile(draft, bytes)
+  await rename(draft, target)
 }
 
 /** Whether a build made the files that are there, from the same inputs. */
@@ -110,16 +104,17 @@ export async function ensureBuilt(
     const made: string[] = []
     for (const build of builds) {
       const record = `${folder}/${build.name}.json`
-      const draft = `${record}.tmp`
+      const draft = path.join(root, `${record}.tmp`)
       const key = await keyOf(root, build)
       if (!force && (await isCurrent(root, record, key))) continue
 
       const outputs = await build.make()
       for (const file of [...outputs.keys(), record]) await assertOwned(root, file)
-      for (const [file, bytes] of outputs) await publish(root, draft, file, bytes)
+      for (const [file, bytes] of outputs) await publish(draft, path.join(root, file), bytes)
       // Last, so that a build that stopped half-way starts again.
       const digests = Object.fromEntries([...outputs].map(([file, bytes]) => [file, digest(bytes)]))
-      await publish(root, draft, record, JSON.stringify({ inputs: key, outputs: digests }))
+      const current = JSON.stringify({ inputs: key, outputs: digests })
+      await publish(draft, path.join(root, record), current)
       made.push(build.name)
     }
     return made
