@@ -4,7 +4,7 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { isDefaultName } from '#core/lint/utils'
 
-import type { RPCCommand } from './types'
+import type { RPCCommand } from './command'
 
 /** Layers one naming request covers at most, so the prompt stays small. */
 export const LAYERS_TO_NAME_LIMIT = 40
