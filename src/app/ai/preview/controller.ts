@@ -61,7 +61,8 @@ function createJSXReader() {
   return (source: string) => {
     const input = readPreviewInput(source)
     if (!input) return null
-    // Partial JSON decoders may revise an incomplete escape.
+    // The decoder can take back characters it guessed, so text that no longer matches is parsed
+    // again.
     if (!input.jsx.startsWith(parsed)) {
       parser.reset()
       parsed = ''
@@ -72,7 +73,10 @@ function createJSXReader() {
   }
 }
 
-/** Owns one bounded set of speculative tool calls. Never waits for rendering in a model callback. */
+/**
+ * Draws the calls being streamed, a limited number at a time. The model's callbacks only schedule
+ * work and return at once.
+ */
 export function createPreviewController<Target>(deps: PreviewDependencies<Target>) {
   const calls = new Map<string, PreviewCall<Target>>()
 
@@ -156,7 +160,7 @@ export function createPreviewController<Target>(deps: PreviewDependencies<Target
       if (artifact && isOpen() && deps.isCurrent(call.target)) replaceArtifact(call, artifact)
       else artifact?.dispose()
     } catch {
-      // Disable this speculative call; authoritative execution still reports any actual error.
+      // A preview is optional: this one stops, and the real call will report what is wrong.
       if (isOpen()) finish(id)
     } finally {
       call.drawing = false
@@ -172,7 +176,10 @@ export function createPreviewController<Target>(deps: PreviewDependencies<Target
     clear(): void {
       for (const id of calls.keys()) finish(id)
     },
-    /** The document changed under the previews: drop what they show and rebuild, keeping the calls. */
+    /**
+     * For edits made while previews are open: what is drawn is stale, but the calls go on and are
+     * drawn again.
+     */
     invalidate(): void {
       for (const call of calls.values()) {
         // HTML has no graph copy to invalidate. Keep it visible during the final import.

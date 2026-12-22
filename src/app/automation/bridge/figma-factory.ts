@@ -5,6 +5,7 @@ import { loadDocumentFont } from '@kalka/core/text'
 import { renderAutomationImage } from '@/app/automation/bridge/export-handlers'
 import type { EditorStore } from '@/app/editor/active-store'
 import { listFamilies, listFonts, loadFont } from '@/app/editor/fonts'
+import '@/app/editor/page-files/read'
 
 /** Makes the `figma` of a document for a call on `pageId`, the page on screen by default. */
 export type FigmaFactory = (store: EditorStore, pageId?: string) => FigmaAPI
@@ -53,7 +54,7 @@ export const makeFigmaFromStore: FigmaFactory = (store, pageId = store.state.cur
 
   const page = api.wrapNode(pageId)
   api.currentPage = page
-  // The user's selection belongs to the page on screen.
+  // The run may be on a page nobody is looking at, where nothing is selected.
   const selected = pageId === state.currentPageId ? [...state.selectedIds] : []
   api.currentPage.selection = selected.flatMap((id) => api.getNodeById(id) ?? [])
 

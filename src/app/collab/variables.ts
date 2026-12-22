@@ -230,7 +230,7 @@ export function bindVariableSync({ store, ydoc, yvariables, ycollections }: Vari
     /** Writes what changed since the last write, as an edit outside the history needs. */
     send,
     dispose() {
-      // An edit made just before leaving still reaches the room.
+      // Some variable edits raise no history event. This last call saves those from being lost.
       send()
       stopHistory()
       yvariables.unobserveDeep(onVariables)

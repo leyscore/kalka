@@ -1,2 +1,5 @@
-/** Preferences and credential stores cannot commit as one transaction. */
+/**
+ * `partial`: the preferences were saved and the keys were not, or the other way round. They live in
+ * two stores.
+ */
 export type SettingsSaveResult = 'saved' | 'failed' | 'partial'

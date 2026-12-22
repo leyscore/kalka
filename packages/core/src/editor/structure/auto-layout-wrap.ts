@@ -7,6 +7,7 @@ import {
   inferredFlow,
   inferredSpacing
 } from '#core/editor/layout-inference'
+import { drawingHolding } from '#core/editor/page-elements/drawings'
 import type { EditorContext } from '#core/editor/types'
 import { computeLayout } from '#core/layout'
 
@@ -19,7 +20,7 @@ import { enclose, recordWrap, wrapSpot } from './container-wrap'
  */
 export function wrapInAutoLayout(ctx: EditorContext, layers: SceneNode[]): string | null {
   const spot = wrapSpot(ctx, layers)
-  if (!spot) return null
+  if (!spot || drawingHolding(ctx.graph, spot.parentId)) return null
   const boxes = layers.map((layer) =>
     getAxisAlignedBoundsInParent([layer], spot.parentId, ctx.graph)
   )

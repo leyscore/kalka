@@ -90,7 +90,7 @@ export type NumberFieldSlotProps = NumberFieldState &
     displayValue: string
     /** The same as `mixed`. */
     isMixed: boolean
-    /** For the element around the field. */
+    /** Bind it to the element that wraps the text field. */
     attrs: NumberFieldRootAttrs
     state: NumberFieldState
     actions: NumberFieldActions

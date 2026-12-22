@@ -40,7 +40,7 @@ const t = useAIMessages()
 const menu = useMenuUI({ content: 'min-w-56' })
 const row = menuItem({ justify: 'start', class: 'gap-2.5' })
 const editor = useActiveEditorStoreRef()
-/** Whether the view follows our AI agents while they work. */
+/** Bound to the menu's "Follow agents" checkbox. */
 const following = computed({
   get: () => appPreferences.value.chat.followAgents,
   set: (follows) => {

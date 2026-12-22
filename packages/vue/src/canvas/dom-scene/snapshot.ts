@@ -8,6 +8,7 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import type { Size } from '@kalka/scene-graph/primitives'
 
 import { buildNode, patchAttributes } from './build'
+import { stillClips } from './clips'
 import { artboardFrameBox, type ArtboardFontFace, type ArtboardFrameBox } from './frame'
 import { fontFaceCSS } from './raster'
 import { SNAPSHOT_MAX_PIXELS } from './tiers'
@@ -77,6 +78,7 @@ function writtenHTML(
 ): { html: Element; fontSize: string | undefined } | null {
   const page = writtenPage(graph, node, owner)?.page
   if (!page) return null
+  stillClips(page, graph)
   const html = page.documentElement
   const { ink } = box
   html.style.cssText += `;display:block;box-sizing:border-box;width:${box.width}px;height:${box.height}px;padding:${ink.top}px ${ink.right}px ${ink.bottom}px ${ink.left}px`

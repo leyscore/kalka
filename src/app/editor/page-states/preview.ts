@@ -1,7 +1,6 @@
 import { computed, effectScope, nextTick, shallowRef, watch, type ShallowRef } from 'vue'
 
 import {
-  keepsWrittenHTML,
   mayShowAtRest,
   pageMoves,
   writtenArtboard,
@@ -63,7 +62,7 @@ export function usePagePlay(store: EditorStore) {
   const moving = useSceneComputed(() => {
     const [id, ...others] = store.state.selectedIds
     const layer = id && others.length === 0 ? store.graph.getNode(id) : undefined
-    const artboard = layer && keepsWrittenHTML() ? writtenArtboard(store.graph, layer) : null
+    const artboard = layer ? writtenArtboard(store.graph, layer) : null
     return artboard?.written && pageMoves(artboard.written) ? artboard.id : null
   })
   return {

@@ -26,8 +26,8 @@ async function settleChanges(
 }
 
 /**
- * Close a tab, asking whether to save unsaved changes. Pass `unsaved` to decide without
- * asking, as automation must: nobody may be there to answer. The last Home tab stays.
+ * Asks about unsaved changes unless `unsaved` already answers, which automation must do since
+ * nobody may be watching. Home cannot be closed when it is the only tab.
  */
 export async function closeTab(tabId: string, unsaved?: 'save' | 'discard'): Promise<void> {
   const tab = getTabById(tabId)

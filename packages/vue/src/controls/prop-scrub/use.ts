@@ -18,7 +18,7 @@ export function usePropScrub(editor: Editor) {
   return {
     updateProp: (nodes: SceneNode[], key: NumericNodeProperty, value: number) =>
       show(nodes, key, { [key]: value }),
-    /** Previews a change worked out for each node from its current state. */
+    /** For edits that give each layer its own value. */
     updateEach: (
       nodes: SceneNode[],
       key: NumericNodeProperty,

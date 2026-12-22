@@ -29,7 +29,7 @@ export function useCommandPalette(options: MaybeRefOrGetter<UseCommandPaletteOpt
       results = fuzzySearch(items, ['label', 'description', 'keywords'], query)
     } else {
       results = items.filter((item) => !item.searchOnly)
-      // A step the user opened, like a page list, shows all of its items until they search.
+      // The limit is for the first screen; a list somebody opened on purpose is shown whole.
       if (step) return grouped(shown, results)
     }
     return grouped(shown, results.slice(0, resultLimit))

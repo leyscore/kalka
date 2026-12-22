@@ -2,6 +2,7 @@ import { responsiveCounterparts, type SceneGraph } from '@kalka/scene-graph'
 
 import { isLockedByInstance, prepareSlotEdits } from '#core/editor/components/slots'
 import { snapshotSubtree } from '#core/editor/history/subtree'
+import { drawnByUse } from '#core/editor/page-elements/containers'
 import type { EditorContext } from '#core/editor/types'
 
 import { bringBack, removeLayers } from './history'
@@ -19,7 +20,7 @@ export function createDeleteActions(ctx: EditorContext) {
     // Breakpoints share their structure: a layer goes from every artboard of its group at once,
     // so undo brings each copy back as it was.
     const wanted = Array.from(ids).flatMap((id) => {
-      const layer = graph.getNode(id)
+      const layer = graph.getNode(drawnByUse(graph, id))
       return layer ? responsiveCounterparts(graph, layer) : []
     })
     const places = new Map<string, { id: string; parentId: string; index: number }>()

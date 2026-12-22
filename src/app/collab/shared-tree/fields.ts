@@ -69,7 +69,10 @@ export function hasParentEntries(layer: YLayer): boolean {
   return parentsOf(layer) !== undefined
 }
 
-/** A layer's parent entries, or undefined while its map does not record them. */
+/**
+ * Parents are stored as a map from parent id to counter, so that two people moving a layer at once
+ * still agree. Undefined for layers written before that map existed.
+ */
 export function readParentEntries(layer: YLayer): Map<string, number> | undefined {
   const parents = parentsOf(layer)
   if (!parents) return undefined

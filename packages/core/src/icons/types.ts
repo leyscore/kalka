@@ -7,6 +7,8 @@ export interface PathStroke {
   width: number
   linecap: string
   linejoin: string
+  /** The lengths of its dashes and gaps, for a stroke with some. */
+  dashes?: number[]
 }
 
 /** A path of an icon at the icon's size, with paints as its SVG writes them, null for none. */
@@ -73,6 +75,11 @@ export interface SVGElementLayer {
   /** Index in `clipPaths` of what cuts it, if anything. */
   clip: number | null
   opacity: number
+  /** Which element of its code it is, for an SVG of a page kept as it was written. */
+  element?: number
+  tag: string
+  /** The corner radius of a `<rect>` with the same one both ways, 0 for square corners. */
+  radius?: number
 }
 
 /** Where a shape or text is in its SVG. */
@@ -119,6 +126,8 @@ export interface SVGTextPiece {
   /** Where the writing line begins, before `matrix`. */
   x: number
   y: number
+  /** The `<tspan>` it starts with, as {@link SVGElementLayer.element} has it. */
+  element?: number
 }
 
 /** Characters that share one look within a piece. */
