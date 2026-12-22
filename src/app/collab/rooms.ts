@@ -1,4 +1,4 @@
-import { computed, shallowReactive, shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 
 import { generateRoomId } from '@/app/collab/awareness'
 import { isRoomId } from '@/app/collab/room/id'
@@ -11,28 +11,46 @@ import { activeTab, allTabs, closeTab, createTab, getTabForStore, switchTab } fr
  * The room each tab is in, by the tab's store. A room is a document: Share puts a tab's own
  * document into a new room, and joining always opens a tab. Each room lives as long as its tab,
  * on screen or not, so several stay in sync at once.
+ *
+ * Every change replaces the map, as it does the set below. Reading a key of a reactive one would
+ * make Vue keep that store, and so its whole document, after its tab closes.
  */
-const rooms = shallowReactive(new Map<EditorStore, RoomSession>())
+const rooms = shallowRef<ReadonlyMap<EditorStore, RoomSession>>(new Map())
 
 /** Tabs that joined a room and left it, and now hold a local copy of its document. */
-const localCopies = shallowReactive(new Set<EditorStore>())
+const localCopies = shallowRef<ReadonlySet<EditorStore>>(new Set())
+
+function setRoom(store: EditorStore, room: RoomSession | null): void {
+  const next = new Map(rooms.value)
+  if (room) next.set(store, room)
+  else next.delete(store)
+  rooms.value = next
+}
+
+function markLocalCopy(store: EditorStore, isCopy: boolean): void {
+  if (localCopies.value.has(store) === isCopy) return
+  const next = new Set(localCopies.value)
+  if (isCopy) next.add(store)
+  else next.delete(store)
+  localCopies.value = next
+}
 
 export const activeRoom = computed(() => {
   const store = activeTab.value?.store
-  return store && rooms.get(store)
+  return store && rooms.value.get(store)
 })
 
 export const activeTabLeftRoom = computed(() => {
   const store = activeTab.value?.store
-  return store !== undefined && localCopies.has(store)
+  return store !== undefined && localCopies.value.has(store)
 })
 
 export function roomForStore(store: EditorStore): RoomSession | undefined {
-  return rooms.get(store)
+  return rooms.value.get(store)
 }
 
 export function roomById(roomId: string): RoomSession | undefined {
-  return [...rooms.values()].find((room) => room.roomId === roomId)
+  return [...rooms.value.values()].find((room) => room.roomId === roomId)
 }
 
 /**
@@ -44,7 +62,7 @@ export function shareDocument(
   roomId = generateRoomId(),
   transport?: JoinCollabRoom
 ): RoomSession {
-  const current = rooms.get(store)
+  const current = rooms.value.get(store)
   if (current) return current
   const room = enterRoom({ roomId, store, origin: 'shared', joinRoom: transport })
   room.shareDocument()
@@ -86,30 +104,30 @@ export function leaveRoom(room: RoomSession): void {
   endRoom(room)
   const tab = room.origin === 'joined' ? getTabForStore(room.store) : undefined
   if (!tab) return
-  if (received) localCopies.add(room.store)
+  if (received) markLocalCopy(room.store, true)
   else void closeTab(tab.id, 'discard')
 }
 
 export function dismissLeftRoomNote(store: EditorStore): void {
-  localCopies.delete(store)
+  markLocalCopy(store, false)
 }
 
 function enterRoom(options: RoomSessionOptions): RoomSession {
   const room = openWhenLoaded(options)
-  rooms.set(options.store, room)
-  localCopies.delete(options.store)
+  setRoom(options.store, room)
+  markLocalCopy(options.store, false)
   return room
 }
 
 function endRoom(room: RoomSession) {
   room.dispose()
-  rooms.delete(room.store)
+  setRoom(room.store, null)
 }
 
 // Closing a tab leaves its room.
 watch(allTabs, () => {
-  for (const room of rooms.values()) if (!getTabForStore(room.store)) endRoom(room)
-  for (const store of localCopies) if (!getTabForStore(store)) localCopies.delete(store)
+  for (const room of rooms.value.values()) if (!getTabForStore(room.store)) endRoom(room)
+  for (const store of localCopies.value) if (!getTabForStore(store)) markLocalCopy(store, false)
 })
 
 /**

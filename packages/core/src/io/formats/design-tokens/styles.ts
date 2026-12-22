@@ -1,4 +1,5 @@
-import { isEmptyObject, isPlainObject } from 'es-toolkit/predicate'
+import { pick } from 'es-toolkit/object'
+import { isPlainObject } from 'es-toolkit/predicate'
 
 import type { Effect, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
@@ -8,166 +9,145 @@ import { pathName, placeTokens, tokenPath, tokenReference } from './paths'
 import { KALKA_EXTENSION, kalkaExtension, type DesignToken, type DesignTokenIssue } from './types'
 import { colorTokenValue, dimensionTokenValue, trimNumber } from './values'
 
-/** Where a variable's token sits, for references to it. */
+/** The path of each variable's token, by the variable's id. */
 export type TokenReferences = ReadonlyMap<string, readonly string[]>
 
-/** Figma's auto line height, written as the multiplier browsers use for `normal`. */
-const AUTO_LINE_HEIGHT = 1.2
-
-const TEXT_BINDING_FIELDS = ['fontFamily', 'fontSize', 'letterSpacing', 'lineHeight'] as const
-
-function bindingReferences(
-  node: SceneNode,
-  references: TokenReferences
-): Partial<Record<(typeof TEXT_BINDING_FIELDS)[number], string>> {
-  const bound = TEXT_BINDING_FIELDS.flatMap((field) => {
-    const variableId = node.boundVariables[field]
-    const path = variableId ? references.get(variableId) : undefined
-    return path ? [[field, tokenReference(path)] as const] : []
-  })
-  return Object.fromEntries(bound)
+/** A token with Kalka's own fields for it, added to those it has. */
+function withKalkaFields(token: DesignToken, fields: Record<string, unknown>): DesignToken {
+  const known = kalkaExtension(token.$extensions)
+  const own = isPlainObject(known) ? { ...known, ...fields } : fields
+  return { ...token, $extensions: { ...token.$extensions, [KALKA_EXTENSION]: own } }
 }
+
+/** Keeps in Kalka's extension a name the token's path does not spell, such as one with a `.`. */
+export function withOriginalName(
+  token: DesignToken,
+  name: string,
+  path: readonly string[]
+): DesignToken {
+  return pathName(path) === name ? token : withKalkaFields(token, { name })
+}
+
+// --- Typography ---
+
+/** The fields of a text style a variable can set. */
+export const TEXT_BINDINGS = ['fontFamily', 'fontSize', 'letterSpacing', 'lineHeight'] as const
+export type TextBinding = (typeof TEXT_BINDINGS)[number]
+
+/** Everything a text style sets. */
+export const TEXT_STYLE_FIELDS = [
+  'fontFamily',
+  'fontWeight',
+  'italic',
+  'fontSize',
+  'lineHeight',
+  'letterSpacing',
+  'textDecoration',
+  'textCase'
+] as const satisfies ReadonlyArray<keyof SceneNode>
+
+/** What browsers draw `line-height: normal` as, for text whose line height Figma calls auto. */
+const AUTO_LINE_HEIGHT = 1.2
 
 export type TypographyFields = Pick<
   SceneNode,
   'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing'
 >
 
-/** A typography token's `$value`: bound fields as references to their variables' tokens. */
+/**
+ * A typography token's value. A field a variable sets refers to the variable's token, apart from
+ * line height, which DTCG only takes as a multiple of the font size.
+ */
 export function typographyValue(
-  text: TypographyFields,
-  bound: Partial<Record<(typeof TEXT_BINDING_FIELDS)[number], string>>
+  { fontFamily, fontSize, fontWeight, lineHeight, letterSpacing }: TypographyFields,
+  references: Partial<Record<TextBinding, string>>
 ) {
-  const lineHeight =
-    text.lineHeight === null || text.fontSize <= 0
-      ? AUTO_LINE_HEIGHT
-      : trimNumber(text.lineHeight / text.fontSize)
+  const isAuto = lineHeight === null || fontSize <= 0
   return {
-    fontFamily: bound.fontFamily ?? text.fontFamily,
-    fontSize: bound.fontSize ?? dimensionTokenValue(text.fontSize),
-    fontWeight: text.fontWeight,
-    lineHeight,
-    letterSpacing: bound.letterSpacing ?? dimensionTokenValue(text.letterSpacing)
+    fontFamily: references.fontFamily ?? fontFamily,
+    fontSize: references.fontSize ?? dimensionTokenValue(fontSize),
+    fontWeight,
+    lineHeight: isAuto ? AUTO_LINE_HEIGHT : trimNumber(lineHeight / fontSize),
+    letterSpacing: references.letterSpacing ?? dimensionTokenValue(letterSpacing)
   }
 }
 
-/** A text style as a typography token; its own fields ride along so Kalka reads it back exactly. */
-function typographyToken(node: SceneNode, references: TokenReferences): DesignToken {
-  const bound = bindingReferences(node, references)
-  return {
-    $type: 'typography',
-    $value: typographyValue(node, bound),
-    $extensions: {
-      [KALKA_EXTENSION]: {
-        text: {
-          fontFamily: node.fontFamily,
-          fontWeight: node.fontWeight,
-          italic: node.italic,
-          fontSize: node.fontSize,
-          lineHeight: node.lineHeight,
-          letterSpacing: node.letterSpacing,
-          textDecoration: node.textDecoration,
-          textCase: node.textCase
-        },
-        ...(isEmptyObject(bound) ? {} : { bindings: bound })
-      }
-    }
+/** A text style as a token that also holds the style's exact fields, for Kalka to read back. */
+function typographyToken(style: SceneNode, tokens: TokenReferences): DesignToken {
+  const bindings: Partial<Record<TextBinding, string>> = {}
+  for (const field of TEXT_BINDINGS) {
+    const path = tokens.get(style.boundVariables[field] ?? '')
+    if (path) bindings[field] = tokenReference(path)
   }
+  const isBound = Object.keys(bindings).length > 0
+  return withKalkaFields(
+    { $type: 'typography', $value: typographyValue(style, bindings) },
+    { text: pick(style, TEXT_STYLE_FIELDS), ...(isBound ? { bindings } : {}) }
+  )
 }
 
-export function isShadow(effect: Effect): boolean {
-  return effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW'
+// --- Shadows ---
+
+export function isVisibleShadow({ type, visible }: Effect): boolean {
+  return visible && (type === 'DROP_SHADOW' || type === 'INNER_SHADOW')
 }
 
-function shadowValue(effect: Effect) {
-  return {
-    color: colorTokenValue(effect.color),
-    offsetX: dimensionTokenValue(effect.offset.x),
-    offsetY: dimensionTokenValue(effect.offset.y),
-    blur: dimensionTokenValue(effect.radius),
-    spread: dimensionTokenValue(effect.spread),
-    ...(effect.type === 'INNER_SHADOW' ? { inset: true } : {})
-  }
-}
-
-/** A shadow token's `$value`: the visible shadows of `effects`, or undefined when there are none. */
+/** A shadow token's value: one visible shadow, or a list of several; undefined without any. */
 export function shadowTokenValue(effects: readonly Effect[]) {
-  const values = effects.filter((effect) => isShadow(effect) && effect.visible).map(shadowValue)
-  if (values.length === 0) return undefined
-  return values.length === 1 ? values[0] : values
+  const shadows = effects.filter(isVisibleShadow).map(({ type, color, offset, radius, spread }) => {
+    const value = {
+      color: colorTokenValue(color),
+      offsetX: dimensionTokenValue(offset.x),
+      offsetY: dimensionTokenValue(offset.y),
+      blur: dimensionTokenValue(radius),
+      spread: dimensionTokenValue(spread)
+    }
+    return type === 'INNER_SHADOW' ? { ...value, inset: true } : value
+  })
+  return shadows.length > 1 ? shadows : shadows.at(0)
+}
+
+/** Whether a shadow token says all there is to an effect. */
+function fitsShadowToken(effect: Effect): boolean {
+  const { blendMode = 'NORMAL', showShadowBehindNode } = effect
+  return isVisibleShadow(effect) && blendMode === 'NORMAL' && showShadowBehindNode !== true
 }
 
 /**
- * An effect style's shadows as a shadow token. Effects a shadow token cannot express, such as
- * blurs or hidden shadows, ride along whole in Kalka's extension, in the plugin API's shape;
- * a style with no visible shadow has no token.
+ * An effect style's visible shadows as a token, undefined when it has none. A style with effects
+ * the token cannot hold, such as blurs, keeps them all in Kalka's extension, as plugins see them.
  */
-function shadowToken(node: SceneNode): DesignToken | undefined {
-  const $value = shadowTokenValue(node.effects)
+function shadowToken({ effects }: SceneNode): DesignToken | undefined {
+  const $value = shadowTokenValue(effects)
   if ($value === undefined) return undefined
-  const exact = node.effects.every(
-    (effect) =>
-      isShadow(effect) &&
-      effect.visible &&
-      (effect.blendMode ?? 'NORMAL') === 'NORMAL' &&
-      effect.showShadowBehindNode !== true
-  )
-  return {
-    $type: 'shadow',
-    $value,
-    ...(exact
-      ? {}
-      : {
-          $extensions: {
-            [KALKA_EXTENSION]: { effects: node.effects.map((effect) => toFigmaEffect(effect)) }
-          }
-        })
-  }
+  const token: DesignToken = { $type: 'shadow', $value }
+  if (effects.every(fitsShadowToken)) return token
+  return withKalkaFields(token, { effects: effects.map((effect) => toFigmaEffect(effect)) })
 }
 
-/** Text and effect styles as typography and shadow tokens, nested by their names. */
+// --- Styles ---
+
+/** The document's text and effect styles as tokens, each at the path its name spells. */
 export function styleTokens(
   graph: SceneGraph,
   references: TokenReferences
 ): { tokens: Array<{ path: string[]; token: DesignToken }>; issues: DesignTokenIssue[] } {
   const issues: DesignTokenIssue[] = []
-  const styles = [...graph.getAllNodes()].filter(
-    (node) =>
-      (node.sharedStyleType === 'TEXT' || node.sharedStyleType === 'EFFECT') &&
-      node.source.id !== null
-  )
-  const candidates = styles.flatMap((node) => {
-    const token =
-      node.sharedStyleType === 'TEXT' ? typographyToken(node, references) : shadowToken(node)
-    if (!token) {
-      issues.push({ kind: 'unsupported-effect', style: node.name })
-      return []
-    }
-    return [{ key: { node, token }, path: tokenPath(node.name) }]
-  })
-  const { placed, duplicates } = placeTokens(candidates)
-  for (const { node } of duplicates)
-    issues.push({ kind: 'duplicate-path', collection: 'Styles', token: node.name })
-  const tokens = [...placed].map(([{ node, token }, path]) => ({
+  const entries: Array<{ key: { name: string; token: DesignToken }; path: string[] }> = []
+  for (const style of graph.getAllNodes()) {
+    const { name, sharedStyleType: kind, source } = style
+    if (source.id === null || (kind !== 'TEXT' && kind !== 'EFFECT')) continue
+    const token = kind === 'TEXT' ? typographyToken(style, references) : shadowToken(style)
+    if (token) entries.push({ key: { name, token }, path: tokenPath(name) })
+    else issues.push({ kind: 'unsupported-effect', style: name })
+  }
+  const { placed, duplicates } = placeTokens(entries)
+  for (const { name } of duplicates) {
+    issues.push({ kind: 'duplicate-path', collection: 'Styles', token: name })
+  }
+  const tokens = Array.from(placed, ([{ name, token }, path]) => ({
     path,
-    token: withOriginalName(token, node.name, path)
+    token: withOriginalName(token, name, path)
   }))
   return { tokens, issues }
-}
-
-/** Keeps a name the token path could not hold, such as one with a `.`, in Kalka's extension. */
-export function withOriginalName(
-  token: DesignToken,
-  name: string,
-  path: readonly string[]
-): DesignToken {
-  if (pathName(path) === name) return token
-  const own = kalkaExtension(token.$extensions)
-  return {
-    ...token,
-    $extensions: {
-      ...token.$extensions,
-      [KALKA_EXTENSION]: { ...(isPlainObject(own) ? own : {}), name }
-    }
-  }
 }

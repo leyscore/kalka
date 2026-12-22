@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { Size } from '@kalka/scene-graph/primitives'
 
 import { computeContentBounds } from '#core/io/formats/raster'
 import { renderNodesToSVG } from '#core/io/formats/svg'
@@ -7,46 +8,54 @@ export interface PDFExportOptions {
   title?: string
 }
 
+/** A page still to print: a drawing, and the size it is printed at. */
+interface PrintedPage extends Size {
+  drawing: Element
+}
+
+/** The page that shows the given layers, as large as they are; null when there is none to show. */
+function pageOf(graph: SceneGraph, pageId: string, nodeIds: string[]): PrintedPage | null {
+  const bounds = computeContentBounds(graph, nodeIds)
+  if (!bounds) return null
+  const width = bounds.maxX - bounds.minX
+  const height = bounds.maxY - bounds.minY
+  if (width <= 0 || height <= 0) return null
+  const markup = renderNodesToSVG(graph, pageId, nodeIds, { xmlDeclaration: false })
+  if (!markup) return null
+  const parsed = new DOMParser().parseFromString(markup, 'image/svg+xml')
+  if (parsed.querySelector('parsererror')) return null
+  return { drawing: parsed.documentElement, width, height }
+}
+
+/** Prints pages into one file as they come, each drawn before the next; null without a page. */
+async function print(
+  pages: Iterable<PrintedPage | null>,
+  { title }: PDFExportOptions
+): Promise<Uint8Array | null> {
+  const [{ jsPDF }, { svg2pdf }] = await Promise.all([import('jspdf'), import('svg2pdf.js')])
+  let file: InstanceType<typeof jsPDF> | undefined
+  for (const page of pages) {
+    if (!page) continue
+    const { drawing, width, height } = page
+    const orientation = width > height ? 'landscape' : 'portrait'
+    const format = [width, height]
+    if (file) file.addPage(format, orientation)
+    else file = new jsPDF({ orientation, unit: 'pt', format, compress: true })
+    await svg2pdf(drawing, file, { x: 0, y: 0, width, height })
+  }
+  if (!file) return null
+  if (title) file.setProperties({ title })
+  return new Uint8Array(file.output('arraybuffer'))
+}
+
+/** A PDF of one page that shows the given layers. */
 export async function renderNodesToPDF(
   graph: SceneGraph,
   pageId: string,
   nodeIds: string[],
   options: PDFExportOptions = {}
 ): Promise<Uint8Array | null> {
-  const svg = renderNodesToSVG(graph, pageId, nodeIds, { xmlDeclaration: false })
-  if (!svg) return null
-
-  const bounds = computeContentBounds(graph, nodeIds)
-  if (!bounds) return null
-
-  const width = bounds.maxX - bounds.minX
-  const height = bounds.maxY - bounds.minY
-  if (width <= 0 || height <= 0) return null
-
-  const [{ jsPDF }, { svg2pdf }] = await Promise.all([import('jspdf'), import('svg2pdf.js')])
-
-  const doc = new jsPDF({
-    orientation: width > height ? 'landscape' : 'portrait',
-    unit: 'pt',
-    format: [width, height],
-    compress: true
-  })
-
-  if (options.title) {
-    doc.setProperties({ title: options.title })
-  }
-
-  const parser = new DOMParser()
-  const svgDoc = parser.parseFromString(svg, 'image/svg+xml')
-  const svgElement = svgDoc.documentElement
-
-  const parseError = svgDoc.querySelector('parsererror')
-  if (parseError) return null
-
-  await svg2pdf(svgElement, doc, { x: 0, y: 0, width, height })
-
-  const buffer = doc.output('arraybuffer')
-  return new Uint8Array(buffer)
+  return print([pageOf(graph, pageId, nodeIds)], options)
 }
 
 /** Top-level layers Figma's Export frames to PDF prints, one to a page. */
@@ -75,6 +84,10 @@ export function documentFrames(graph: SceneGraph): DocumentFrame[] {
   )
 }
 
+function* framePages(graph: SceneGraph, frames: readonly DocumentFrame[]) {
+  for (const { pageId, nodeId } of frames) yield pageOf(graph, pageId, [nodeId])
+}
+
 /**
  * One PDF with a page per frame, each the size of its frame, as Figma's File › Export frames to
  * PDF; null when no frame has a size.
@@ -84,25 +97,5 @@ export async function renderFramesToPDF(
   frames: readonly DocumentFrame[],
   options: PDFExportOptions = {}
 ): Promise<Uint8Array | null> {
-  const [{ jsPDF }, { svg2pdf }] = await Promise.all([import('jspdf'), import('svg2pdf.js')])
-  const parser = new DOMParser()
-  let doc: InstanceType<typeof jsPDF> | null = null
-  for (const frame of frames) {
-    const bounds = computeContentBounds(graph, [frame.nodeId])
-    if (!bounds) continue
-    const width = bounds.maxX - bounds.minX
-    const height = bounds.maxY - bounds.minY
-    if (width <= 0 || height <= 0) continue
-    const svg = renderNodesToSVG(graph, frame.pageId, [frame.nodeId], { xmlDeclaration: false })
-    if (!svg) continue
-    const svgDoc = parser.parseFromString(svg, 'image/svg+xml')
-    if (svgDoc.querySelector('parsererror')) continue
-    const orientation = width > height ? 'landscape' : 'portrait'
-    if (doc) doc.addPage([width, height], orientation)
-    else doc = new jsPDF({ orientation, unit: 'pt', format: [width, height], compress: true })
-    await svg2pdf(svgDoc.documentElement, doc, { x: 0, y: 0, width, height })
-  }
-  if (!doc) return null
-  if (options.title) doc.setProperties({ title: options.title })
-  return new Uint8Array(doc.output('arraybuffer'))
+  return print(framePages(graph, frames), options)
 }
