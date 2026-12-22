@@ -49,4 +49,16 @@ describe('saving a document as a Kalka folder', () => {
     expect(await editor().saveKalkaFolderToPath('/work/doc')).toBe(true)
     expect(files.has('/work/doc/project.json')).toBe(true)
   })
+
+  test('saves again, as a folder, one whose name ends in .kalka', async () => {
+    const files = await memoryFileSystem()
+    const store = editor()
+    expect(await store.saveKalkaFolderToPath('/work/made.kalka')).toBe(true)
+    // It opens in another window's editor the way the folder does from the Finder.
+    const reopened = editor()
+    reopened.setDocumentSource('made.kalka', 'kalka', undefined, '/work/made.kalka')
+    expect(await reopened.saveFigFile()).toBe(true)
+    expect(files.has('/work/made.kalka')).toBe(false)
+    expect(files.has('/work/made.kalka/project.json')).toBe(true)
+  })
 })

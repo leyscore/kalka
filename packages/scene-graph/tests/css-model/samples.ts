@@ -155,6 +155,7 @@ export const SAMPLES: Sample[] = [
   { name: 'clip content', fields: { clipsContent: true } },
   { name: 'rotation', fields: { rotation: 15 } },
   { name: 'right to left', fields: { layoutDirection: 'RTL' } },
+  { name: 'left to right, whatever is around', fields: { layoutDirection: 'LTR' } },
   {
     name: 'column layout',
     fields: {
