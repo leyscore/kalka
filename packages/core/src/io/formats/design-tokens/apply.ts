@@ -213,12 +213,14 @@ function updateStyleUsers(
   const reference = STYLE_REFERENCE[kind]
   const values =
     kind === 'EFFECT' ? { effects: copyEffects(style.effects) } : pick(style, TEXT_STYLE_FIELDS)
-  const users = [...target.graph.getAllNodes()].filter(
-    (node) =>
-      node[reference] === styleId &&
-      node.id !== style.id &&
-      !findInstanceAncestor(target.graph, node.id)
-  )
+  const users = target.graph
+    .nodesSetting(reference)
+    .filter(
+      (node) =>
+        node[reference] === styleId &&
+        node.id !== style.id &&
+        !findInstanceAncestor(target.graph, node.id)
+    )
   for (const user of users) {
     const changes = changesTo(user, values)
     // A layer whose styled fields change without its reference is detached from the style.

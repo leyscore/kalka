@@ -13,8 +13,7 @@ import { regionFillGeometry } from '#core/vector/fill-geometry'
 
 /** Whether any text in the document, or any of its runs, is set in Inter. */
 function usesInter(graph: SceneGraph): boolean {
-  for (const node of graph.getAllNodes()) {
-    if (node.type !== 'TEXT') continue
+  for (const node of graph.nodesOfType('TEXT')) {
     if ((node.fontFamily || DEFAULT_FONT_FAMILY) === DEFAULT_FONT_FAMILY) return true
     if (node.styleRuns.some((run) => run.style.fontFamily === DEFAULT_FONT_FAMILY)) return true
   }

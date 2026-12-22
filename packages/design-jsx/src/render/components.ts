@@ -101,12 +101,9 @@ export class ComponentFinder {
 
   /** The first component with a name, or else the first component set. */
   private search(name: string): SceneNode | undefined {
-    let set: SceneNode | undefined
-    for (const node of this.graph.getAllNodes()) {
-      if (node.name !== name) continue
-      if (node.type === 'COMPONENT') return node
-      if (node.type === 'COMPONENT_SET') set ??= node
-    }
-    return set
+    const named = this.graph
+      .nodesOfType('COMPONENT', 'COMPONENT_SET')
+      .filter((node) => node.name === name)
+    return named.find(({ type }) => type === 'COMPONENT') ?? named.at(0)
   }
 }

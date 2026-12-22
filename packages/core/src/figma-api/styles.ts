@@ -93,7 +93,7 @@ export function styleDefinition(
   type?: SharedStyleType
 ): SceneNode | null {
   if (!styleId) return null
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.nodesSetting('sharedStyleType')) {
     if (node.source.id !== styleId || !node.sharedStyleType) continue
     if (!type || node.sharedStyleType === type) return node
   }

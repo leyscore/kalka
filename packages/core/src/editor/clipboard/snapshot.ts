@@ -72,7 +72,7 @@ export function captureClipboardSnapshot(
   for (const node of nodes) visitReferences(node)
   const styleIds = referencedStyleIds(capturedNodes)
   const styleDefinitions: SceneNode[] = []
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.nodesSetting('sharedStyleType')) {
     if (node.source.id && styleIds.has(node.source.id)) styleDefinitions.push(structuredClone(node))
   }
   return {
