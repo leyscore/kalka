@@ -3,6 +3,7 @@ import valueParser from 'postcss-value-parser'
 import { fontFamilyFromCSS, parseCSSNumber } from '../css'
 import { pixelsFromPercent, spacingPercent } from '../paragraphs'
 import type { SceneNode } from '../types'
+import { edgeFromCSS } from './edges'
 import { pickStyle } from './from-css'
 import { px, type PropertyFamily } from './types'
 
@@ -137,7 +138,7 @@ export const textAlignVertical: PropertyFamily = {
   read(style, node) {
     const value = pickStyle(style, 'align-content')
     if (value === 'center') node.textAlignVertical = 'CENTER'
-    if (value === 'end' || value === 'flex-end') node.textAlignVertical = 'BOTTOM'
+    if (edgeFromCSS(value) === 'MAX') node.textAlignVertical = 'BOTTOM'
   }
 }
 
@@ -218,4 +219,12 @@ export const textWrap: PropertyFamily = {
     if (clamp !== null) node.maxLines = clamp
     if (clamp !== null || style['text-overflow'] === 'ellipsis') node.textTruncation = 'ENDING'
   }
+}
+
+const INHERITED_PROPERTY =
+  /^(?:--.+|color|font(?:-(?:family|size|weight|style|stretch|variant.*|feature-settings|variation-settings))?|line-height|letter-spacing|word-spacing|text-align|text-transform|white-space)$/
+
+/** Whether text takes a property from the elements around it, as it takes a CSS variable. */
+export function isInheritedProperty(property: string): boolean {
+  return INHERITED_PROPERTY.test(property)
 }

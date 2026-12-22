@@ -110,9 +110,10 @@ test('a grid child takes its place in its cell', async () => {
           `iframe[data-kalka-artboard="${grid}"]`
         )?.contentDocument
         const element = doc?.querySelector(`[data-kalka-id="${tile}"]`)
-        const style = element ? doc?.defaultView?.getComputedStyle(element) : undefined
-        return style && { justify: style.justifySelf, align: style.alignSelf }
+        const box = element?.getBoundingClientRect()
+        const around = element?.parentElement?.getBoundingClientRect()
+        return box && around && { right: box.right - around.x, bottom: box.bottom - around.y }
       }, ids)
     )
-    .toEqual({ justify: 'end', align: 'flex-end' })
+    .toEqual({ right: 150, bottom: 200 })
 })

@@ -1,14 +1,20 @@
 import { DEFAULT_SLOT_CONTENT } from '#fig/instance-overrides/types'
+import { isEqual, omit } from 'es-toolkit'
 
 import {
   ownsSlotContent,
   slotPropertyId,
   type ComponentPropertyDefinition,
+  type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
 import type { GUID } from '@kalka/scene-graph/primitives'
 
-import type { KiwiNodeChange, SceneNodeToKiwiContext } from './context'
+import {
+  getOrCreatePropertyGuid,
+  type KiwiNodeChange,
+  type SceneNodeToKiwiContext
+} from './context'
 
 function slotContentValue(guid: GUID) {
   return {
@@ -46,10 +52,11 @@ function ownedSlotFrame(
 ): SceneNode | undefined {
   const visit = (node: SceneNode): SceneNode | undefined => {
     for (const child of context.graph.getChildren(node.id)) {
-      if (slotPropertyId(child) === propertyId && ownsSlotContent(context.graph, child))
-        return child
-      // A nested instance's slots are assigned by that instance, not this one.
-      if (child.type === 'INSTANCE') continue
+      const owned = ownsSlotContent(context.graph, child)
+      if (owned && slotPropertyId(child) === propertyId) return child
+      // A nested instance's slots are assigned by that instance, not this one, and a slot inside
+      // another slot's content is written with that content.
+      if (owned || child.type === 'INSTANCE') continue
       const found = visit(child)
       if (found) return found
     }
@@ -86,6 +93,49 @@ export function slotContentAssignment(
   markSlotContent(root)
   sink.push(...records)
   return { defID, varValue: slotContentValue(root.guid) }
+}
+
+/** What two layers showing the same thing may still differ in. */
+const IDENTITY_FIELDS = [
+  'id',
+  'parentId',
+  'childIds',
+  'source',
+  'instanceOverrides'
+] as const satisfies (keyof SceneNode)[]
+
+function showsSame(graph: SceneGraph, a: SceneNode, b: SceneNode): boolean {
+  if (a.childIds.length !== b.childIds.length) return false
+  if (!isEqual(omit(a, IDENTITY_FIELDS), omit(b, IDENTITY_FIELDS))) return false
+  return sameContent(graph, a, b)
+}
+
+function sameContent(graph: SceneGraph, a: SceneNode, b: SceneNode): boolean {
+  const others = graph.getChildren(b.id)
+  const children = graph.getChildren(a.id)
+  if (children.length !== others.length) return false
+  return children.every((child, index) => showsSame(graph, child, others[index]))
+}
+
+/**
+ * The slots an instance inside another one fills itself, for the enclosing instance to claim.
+ * `source` is the component's layer the nested instance shows: content it already has there
+ * comes with the component.
+ */
+export function nestedSlotAssignments(
+  context: SceneNodeToKiwiContext,
+  nested: SceneNode,
+  source: SceneNode | undefined,
+  localIdCounter: { value: number }
+) {
+  return Object.keys(nested.componentPropertyAssignments).flatMap((propertyId) => {
+    if (context.componentPropertyDefinitionsById.get(propertyId)?.type !== 'SLOT') return []
+    const frame = ownedSlotFrame(context, nested, propertyId)
+    const inherited = source && ownedSlotFrame(context, source, propertyId)
+    if (!frame || (inherited && sameContent(context.graph, frame, inherited))) return []
+    const defID = getOrCreatePropertyGuid(context, propertyId, localIdCounter)
+    return slotContentAssignment(context, nested, propertyId, defID, localIdCounter) ?? []
+  })
 }
 
 /** A content frame holds the content; the binding that made its source a slot stays behind. */

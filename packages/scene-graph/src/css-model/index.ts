@@ -19,3 +19,5 @@ export * from './grid'
 export * from './paint-from-css'
 
 export * from './table'
+export { borderInset, sizeInsideBorder } from './stroke'
+export { isInheritedProperty } from './text'
