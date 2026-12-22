@@ -1,34 +1,23 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import type { Client } from '@modelcontextprotocol/client'
 import { fromUint8Array } from 'js-base64'
 import * as v from 'valibot'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { startServer, type ServerHandle } from '#mcp/server'
-import { DOCUMENT_META_KEY } from '#mcp/tool/response'
-import type { MCPToolScope } from '#mcp/tool/scope'
-
+import type { ServerOptions } from '../../src/server'
+import { DOCUMENT_META_KEY } from '../../src/tool/response'
+import { rawRequest } from '../helpers/http'
 import {
-  answerServerRequests,
-  clientCapabilities,
   graphWithBoundCollection,
   graphWithDefaultNames,
   unsavedDocumentList,
-  type ClientAnswers,
-  type ClientRequests
-} from '#tests/helpers/mcp/interaction'
-import {
-  MOCK_DOCUMENT,
-  connectMockBrowser,
-  tcpRequest,
-  testSocketPath,
-  waitForBrowserRegistration,
-  type MockBrowser
-} from '#tests/helpers/mcp/server'
+  type ClientAnswers
+} from '../helpers/interaction'
+import { MOCK_DOCUMENT, type MockBrowser } from '../helpers/mock-browser'
+import { runServer, type ClientSetup, type RunningServer } from '../helpers/running-server'
 
-const AUTH_TOKEN = 'test-responses-token'
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
 const ASSET_URL = /^http:\/\/127\.0\.0\.1:\d+\/assets\/[0-9a-f]{32}\.png$/
 
@@ -54,42 +43,19 @@ const Target = v.object({
   })
 })
 
-interface Context {
-  handle: ServerHandle
-  graph: SceneGraph
-  browser: MockBrowser
-  client: Client
-}
-
-let context: Context | null = null
+let server: RunningServer | null = null
 
 afterEach(async () => {
-  await context?.client.close().catch(() => undefined)
-  context?.browser.close()
-  await context?.handle.close()
-  context = null
+  await server?.[Symbol.asyncDispose]()
+  server = null
 })
 
-async function connect(scope: MCPToolScope = 'document'): Promise<Context> {
-  const handle = await startServer({
-    httpPort: 0,
-    withTcp: true,
-    socketPath: testSocketPath(),
-    authToken: AUTH_TOKEN,
-    scope,
-    mcpRoot: null
-  })
-  const graph = new SceneGraph()
-  const browser = await connectMockBrowser(handle.httpPort, graph, AUTH_TOKEN)
-  await waitForBrowserRegistration(handle.httpPort)
-  const client = new Client({ name: 'responses-test', version: '0.0.0' })
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${handle.httpPort}/mcp`), {
-      requestInit: { headers: { Authorization: `Bearer ${AUTH_TOKEN}` } }
-    })
-  )
-  context = { handle, graph, browser, client }
-  return context
+/** An app and a client of one server, closed when the test ends. */
+async function connect(options: ServerOptions = {}, graph = new SceneGraph(), setup?: ClientSetup) {
+  server = await runServer(options)
+  const browser = await server.app(graph)
+  const { sdk, asked } = await server.client(setup)
+  return { server, graph, browser, client: sdk, asked }
 }
 
 async function call(
@@ -146,7 +112,7 @@ describe('document identity in tool responses', () => {
   })
 
   test('leaves out the file path while only the selection is shared', async () => {
-    const { client, browser } = await connect('selection')
+    const { client, browser } = await connect({ scope: 'selection' })
     browser.toolResults.set('get_selection', { selection: [] })
     const { content } = await call(client, 'get_selection')
     const { target } = v.parse(Target, texts(content).at(-1))
@@ -155,7 +121,7 @@ describe('document identity in tool responses', () => {
   })
 
   test('is not added to a call that failed', async () => {
-    const { client } = await connect('selection')
+    const { client } = await connect({ scope: 'selection' })
     const failed = await call(client, 'export_image', { ids: ['x'], path: 'out.png' })
     expect(failed.isError).toBe(true)
     expect(failed.content).toHaveLength(1)
@@ -192,19 +158,15 @@ describe('files returned by tools', () => {
   })
 
   test('are refused to web pages and rebound hosts, like every other route', async () => {
-    const { client, browser, handle } = await connect()
+    const { client, browser, server: running } = await connect()
     browser.toolResults.set('get_screenshot', screenshot())
     const { content } = await call(client, 'get_screenshot')
     const path = new URL(content[1]?.uri ?? '').pathname
 
-    const fromPage = await tcpRequest(handle.httpPort, 'GET', path, undefined, {
-      Origin: 'https://evil.example'
-    })
-    expect(fromPage.status).toBe(403)
-    const rebound = await tcpRequest(handle.httpPort, 'GET', path, undefined, {
-      Host: 'evil.example'
-    })
-    expect(rebound.status).toBe(403)
+    const ask = (headers: Record<string, string>) =>
+      rawRequest(running.handle.httpPort, path, { headers })
+    expect((await ask({ Origin: 'https://evil.example' })).status).toBe(403)
+    expect((await ask({ Host: 'evil.example' })).status).toBe(403)
   })
 
   test('come only as a link when the client asks for a URL', async () => {
@@ -258,8 +220,6 @@ describe('files returned by tools', () => {
 })
 
 describe('asking the client during a call', () => {
-  const ASKING_TOKEN = 'test-asking-token'
-
   const AskingResult = v.object({
     content: v.tupleWithRest(
       [v.object({ type: v.literal('text'), text: v.string() })],
@@ -268,49 +228,8 @@ describe('asking the client during a call', () => {
     isError: v.optional(v.boolean())
   })
 
-  interface AskingContext {
-    handle: ServerHandle
-    browser: MockBrowser
-    client: Client
-    asked: ClientRequests
-  }
-
-  let asking: AskingContext | null = null
-
-  afterEach(async () => {
-    await asking?.client.close().catch(() => undefined)
-    asking?.browser.close()
-    await asking?.handle.close()
-    asking = null
-  })
-
-  async function connectAsking(
-    answers: ClientAnswers,
-    graph = new SceneGraph(),
-    supportedProtocolVersions?: string[]
-  ): Promise<AskingContext> {
-    const handle = await startServer({
-      httpPort: 0,
-      withTcp: true,
-      socketPath: testSocketPath(),
-      authToken: ASKING_TOKEN,
-      mcpRoot: null
-    })
-    const browser = await connectMockBrowser(handle.httpPort, graph, ASKING_TOKEN)
-    await waitForBrowserRegistration(handle.httpPort)
-    const client = new Client(
-      { name: 'interaction-test', version: '0.0.0' },
-      { capabilities: clientCapabilities(answers), supportedProtocolVersions }
-    )
-    const asked = answerServerRequests(client, answers)
-    await client.connect(
-      new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${handle.httpPort}/mcp`), {
-        requestInit: { headers: { Authorization: `Bearer ${ASKING_TOKEN}` } }
-      })
-    )
-    asking = { handle, browser, client, asked }
-    return asking
-  }
+  const connectAsking = (answers: ClientAnswers, graph?: SceneGraph, protocolVersions?: string[]) =>
+    connect({}, graph, { answers, protocolVersions })
 
   async function callAsking(client: Client, name: string, args: Record<string, unknown> = {}) {
     const result = v.parse(AskingResult, await client.callTool({ name, arguments: args }))

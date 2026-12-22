@@ -9,7 +9,6 @@ import {
   isProcessAlive,
   MCP_TEST_RUNTIME_DIR
 } from '#tests/helpers/mcp/discovery-isolation'
-import { testSocketPath } from '#tests/helpers/mcp/server'
 
 /** Whether `path` is the real profile directory or inside it. */
 function inRealProfile(path: string): boolean {
@@ -29,17 +28,6 @@ describe('MCP test runtime isolation', () => {
     expect(discovery.startsWith(MCP_TEST_RUNTIME_DIR)).toBe(true)
   })
 
-  it('hands each test server its own socket outside the real profile', () => {
-    if (process.platform === 'win32') return
-    const first = testSocketPath()
-    const second = testSocketPath()
-    expect(first).not.toBe(second)
-    for (const path of [first, second]) {
-      expect(path).not.toBeNull()
-      if (path) expect(inRealProfile(path)).toBe(false)
-    }
-  })
-
   it('starts a server without an explicit socket away from the real profile', async () => {
     const handle = await startServer({ httpPort: 0, withTcp: true, authToken: 'isolation-token' })
     try {
@@ -49,31 +37,20 @@ describe('MCP test runtime isolation', () => {
       await handle.close()
     }
   })
+})
 
-  it('returns true for the current (live) process', () => {
-    // The stale-dir sweep must never treat the running process as dead.
+describe('the sweep of folders left by earlier test runs', () => {
+  const failure = (code: string) => Object.assign(new Error(code), { code })
+
+  it('spares the folder of this run', () => {
     expect(isProcessAlive(process.pid)).toBe(true)
   })
 
-  it('treats EPERM (process exists but is unsignalable) as alive', () => {
-    // The destructive sweep must NOT delete a dir whose process may exist.
-    // This is the defect flagged in scratch/review-01.md.
-    const err = new Error('Operation not permitted') as NodeJS.ErrnoException
-    err.code = 'EPERM'
-    expect(isAliveFromKillError(err)).toBe(true)
-  })
-
-  it('treats ESRCH (no such process) as dead', () => {
-    const err = new Error('No such process') as NodeJS.ErrnoException
-    err.code = 'ESRCH'
-    expect(isAliveFromKillError(err)).toBe(false)
-  })
-
-  it('treats an error without a code as alive', () => {
-    expect(isAliveFromKillError(new Error('unknown'))).toBe(true)
-  })
-
-  it('treats a non-Error throw as alive', () => {
-    expect(isAliveFromKillError('not an error')).toBe(true)
+  it('takes a process for dead only when the system says there is none', () => {
+    expect(isAliveFromKillError(failure('ESRCH'))).toBe(false)
+    // EPERM means that it runs and belongs to someone else; the rest means that nobody knows.
+    for (const unclear of [failure('EPERM'), new Error('unknown'), 'not an error']) {
+      expect(isAliveFromKillError(unclear)).toBe(true)
+    }
   })
 })
