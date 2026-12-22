@@ -80,34 +80,6 @@ export function resolveRenderPlacement(
   }
 }
 
-const INHERITED_TEXT_PROPERTY =
-  /^(?:color|font(?:-(?:family|size|weight|style|stretch|variant.*|feature-settings|variation-settings))?|line-height|letter-spacing|word-spacing|text-align|text-transform|white-space)$/
-
-/** A value read against its own layer (`1.2em`, `90%`) or the page (`var(--ink)`), not here. */
-const CONTEXTUAL_VALUE = /var\(|[\d.](?:em|%)/
-
-/**
- * The text styles HTML written into a layer inherits, from the CSS its frames were written with:
- * a section written after its page reads as it would nested in the page's own HTML.
- */
-export function inheritedTextStyle(graph: SceneGraph, parentId: string): Record<string, string> {
-  const frames: SceneNode[] = []
-  let node = graph.getNode(parentId)
-  while (node && node.type !== 'CANVAS') {
-    frames.unshift(node)
-    node = node.parentId ? graph.getNode(node.parentId) : undefined
-  }
-  const inherited: Record<string, string> = {}
-  for (const frame of frames)
-    for (const [property, value] of Object.entries(frame.style)) {
-      if (!INHERITED_TEXT_PROPERTY.test(property) || CONTEXTUAL_VALUE.test(value)) continue
-      // Set again, a property comes last, so a nearer `font` resets what a farther frame gave.
-      Reflect.deleteProperty(inherited, property)
-      inherited[property] = value
-    }
-  return inherited
-}
-
 /** Complete hierarchy changes before layout so Fill/Hug and sibling positions use the final order. */
 export function finishRenderPlacement(
   graph: SceneGraph,

@@ -140,6 +140,19 @@ function readStroke(style: CSSDeclarations, node: SceneNode): void {
   if (outline.dashed) node.dashPattern = [outline.stroke.weight * 3, outline.stroke.weight * 2]
 }
 
+/** How far a layer's border holds its content in on a side: not at all when it takes no room. */
+export function borderInset(node: SceneNode, side: (typeof SIDES)[number]): number {
+  if (!node.strokesIncludedInLayout || node.strokes.length === 0) return 0
+  return node.independentStrokeWeights ? node[SIDE_WEIGHTS[side]] : node.strokeWeight
+}
+
+/** A layer's size inside its border, which CSS places and sizes what is in it from. */
+export function sizeInsideBorder(node: SceneNode, size: 'width' | 'height'): number {
+  return size === 'width'
+    ? node.width - borderInset(node, 'left') - borderInset(node, 'right')
+    : node.height - borderInset(node, 'top') - borderInset(node, 'bottom')
+}
+
 /** Strokes are borders when they take room in the layout, outlines when they do not. */
 export const stroke: PropertyFamily = {
   name: 'stroke',

@@ -1,3 +1,5 @@
+import { delay } from 'es-toolkit'
+
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { fontManager, type FontManager } from '#core/text/fonts'
@@ -21,6 +23,38 @@ export async function prepareGraphFonts(
     requirements.characters
   )
   return documentFontStatus(graph, nodeIds)
+}
+
+/** How long new text waits for its faces before it is measured without them. */
+const FACE_WAIT_MS = 3000
+
+/** Faces no source had when they were first asked for, which new text does not wait for again. */
+const missingFaces = new Set<string>()
+
+/**
+ * Loads the faces the text of imported layers names and the page has not drawn yet, for the
+ * document they go into. Whether some came: text measured before them has another font's widths.
+ */
+export async function loadNewFaces(
+  imported: SceneGraph,
+  interVersion: SceneGraph['interVersion']
+): Promise<boolean> {
+  const faces = new Map<string, { family: string; style: string }>()
+  for (const node of imported.getAllNodes())
+    for (const face of collectNodeFontFaces(node, interVersion)) {
+      const key = `${face.family}|${face.style}`
+      if (!missingFaces.has(key) && !fontManager.isStyleLoaded(face.family, face.style))
+        faces.set(key, face)
+    }
+  if (faces.size === 0) return false
+  let arrived = false
+  const loads = [...faces].map(async ([key, { family, style }]) => {
+    const data = await fontManager.loadFont(family, style).catch(() => null)
+    if (data) arrived = true
+    else missingFaces.add(key)
+  })
+  await Promise.race([Promise.all(loads), delay(FACE_WAIT_MS)])
+  return arrived
 }
 
 /**

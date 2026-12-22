@@ -152,7 +152,7 @@ export function flowMargins(graph: SceneGraph, node: SceneNode): DesignStyleDecl
   if (!parent || !isStack(parent) || node.layoutPositioning === 'ABSOLUTE') return {}
   const margins: Margins = { top: 0, right: 0, bottom: 0, left: 0 }
   addOverflowingPadding(graph, node, parent, margins)
-  addTurnedBox(node, margins)
+  if (!('margin' in node.style)) addTurnedBox(node, margins)
   const style: DesignStyleDeclaration = {}
   for (const side of ['top', 'right', 'bottom', 'left'] as const) {
     const value = round(margins[side])
