@@ -50,7 +50,7 @@ describe('breakpoints', () => {
   })
 
   test('an edit leaves the other artboards of the page unread', () => {
-    const { graph, desktop, title } = page()
+    const { graph, title } = page()
     const pageId = graph.getPages()[0].id
     const others = Array.from({ length: 50 }, () => graph.createNode('FRAME', pageId))
     edit(graph, title.id, { text: 'First' })
