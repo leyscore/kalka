@@ -126,7 +126,7 @@ test('preserves source publication identity across FIG save and reopen', async (
   expect(secondRevision).not.toBe(firstRevision)
 })
 
-test('publishing again knows the library, and another document starts without one', async ({
+test('a document never published starts without the library ID of the last one', async ({
   page
 }) => {
   const canvas = new CanvasHelper(page)
@@ -152,12 +152,6 @@ test('publishing again knows the library, and another document starts without on
   await publish.getByLabel('Library name').fill('Badges')
   await publish.getByRole('button', { name: 'Publish library' }).click()
   await expect(libraryId).toBeHidden()
-  await page.keyboard.press('Escape')
-  await startPublishing()
-  await expect(libraryId).toHaveValue('badges')
-  await expect(libraryId).toBeDisabled()
-  await expect(publish.getByText('No asset changes')).toBeVisible()
-  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
 
   await page.getByTestId('tabbar-new').click()

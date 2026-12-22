@@ -1,5 +1,3 @@
-import { buildVariantName, parseVariantName } from '@kalka/scene-graph/variant-name'
-
 import type { EditorContext } from '#core/editor/types'
 
 import { addVariant, duplicateVariant, removeVariant } from './add'
@@ -55,9 +53,6 @@ export function createVariantActions(ctx: EditorContext) {
       question(ctx.graph, ...args)
 
   return {
-    parseVariantName,
-    buildVariantName,
-
     getComponentSetPropertyDefs: (setId: string) =>
       getComponentSet(ctx.graph, setId)?.componentPropertyDefinitions ?? [],
     collectVariantOptions: ask(collectVariantOptions),

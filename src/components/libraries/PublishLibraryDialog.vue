@@ -36,8 +36,8 @@ const changeLabels = computed(() => ({
   renamed: panels.value.libraryChangeRenamed,
   removed: panels.value.libraryChangeRemoved
 }))
-// Read again each time the dialog opens: publishing writes it to the document, unseen by Vue.
-const publication = shallowRef<ReturnType<typeof readSourceLibraryPublication>>(null)
+/** What the document was last published as, read when the dialog opens: nothing announces it. */
+const publication = shallowRef(readSourceLibraryPublication(editor.graph))
 const visibleChanges = computed(() => {
   const normalized = query.value.trim().toLowerCase()
   return normalized
