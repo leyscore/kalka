@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { drawFromLayers } from '#tests/helpers/written-html'
+import { dropCode } from '#tests/helpers/written-html'
 
 const FRAME = `<style>
   .portrait { width: 26px; height: 26px; border-radius: 50%; background: #9a86ce }
@@ -22,11 +22,13 @@ test('a section written after its classes keeps circles, one-sided borders and i
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
-  const write = (args: Record<string, string>) =>
-    page.evaluate(
+  const write = async (args: Record<string, string>) => {
+    await page.evaluate(
       (input) => window.kalka?.test?.automation?.('tool', { name: 'write_html', args: input }),
       args
     )
+    await dropCode(page)
+  }
   await write({ html: FRAME })
   await write({ html: SECTION, replace_id: 'Bar' })
   await canvas.waitForRender()
@@ -71,15 +73,16 @@ const NIGHT_SECTION = `<div data-kalka-name="Bar" style="width: 300px; height: 6
 test('a section written into a frame takes its color, font and box as if nested in its HTML', async ({
   page
 }) => {
-  await drawFromLayers(page)
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
-  const write = (args: Record<string, string>) =>
-    page.evaluate(
+  const write = async (args: Record<string, string>) => {
+    await page.evaluate(
       (input) => window.kalka?.test?.automation?.('tool', { name: 'write_html', args: input }),
       args
     )
+    await dropCode(page)
+  }
   await write({ html: NIGHT_FRAME })
   await write({
     html: '<div data-kalka-name="Glow" style="position: absolute; inset: 0; background: #f00"></div>',

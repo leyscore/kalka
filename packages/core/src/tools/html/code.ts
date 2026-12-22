@@ -1,7 +1,6 @@
 import type { HTMLEditRefusal, HTMLSource } from '@kalka/engine'
 import {
   editWritten,
-  keepsWrittenHTML,
   LAYER_MARK,
   readingWritten,
   writtenArtboard,
@@ -36,10 +35,10 @@ function bodyId(source: HTMLSource): number {
   return source.outline().find((node) => node.kind === 'body')?.id ?? documentId(source)
 }
 
-/** The code of a layer; null for one that has none of its own, or while no code is kept. */
+/** The code of a layer; null for one that has none of its own. */
 export function codeLayer(graph: SceneGraph, id: string): CodeLayer | null {
   const node = graph.getNode(id)
-  if (!node || !keepsWrittenHTML()) return null
+  if (!node) return null
   const artboard = writtenArtboard(graph, node)
   const source = artboard?.written && writtenSource(artboard.written)
   if (!artboard || !source) return null
