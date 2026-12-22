@@ -1,71 +1,53 @@
-import { computed } from 'vue'
-import type { Ref } from 'vue'
-import IconArrowDownToLine from '~icons/hugeicons/arrow-down-to-line'
-import IconArrowUpToLine from '~icons/hugeicons/arrow-up-to-line'
-import IconClipboard from '~icons/hugeicons/clipboard'
+import { computed, type Component } from 'vue'
+import IconToBack from '~icons/hugeicons/arrow-down-to-line'
+import IconToFront from '~icons/hugeicons/arrow-up-to-line'
+import IconPaste from '~icons/hugeicons/clipboard'
 import IconCopy from '~icons/hugeicons/copy'
-import IconCopyPlus from '~icons/hugeicons/copy-plus'
-import IconTrash2 from '~icons/hugeicons/delete-02'
+import IconDuplicate from '~icons/hugeicons/copy-plus'
+import IconDelete from '~icons/hugeicons/delete-02'
 import IconGroup from '~icons/hugeicons/group'
 import IconLock from '~icons/hugeicons/lock'
-import IconScissors from '~icons/hugeicons/scissors'
+import IconCut from '~icons/hugeicons/scissors'
 import IconUngroup from '~icons/hugeicons/ungroup'
 
-import type { useEditorCommands } from '@kalka/vue'
+import { useEditorCommands, useMenuMessages, type EditorCommandId } from '@kalka/vue'
 
-import type { EditorStore } from '@/app/editor/active-store'
-import type { ToolbarActionItem } from '@/components/Toolbar/types'
+import { useEditorStore } from '@/app/editor/active-store'
 
-type ToolbarActionOptions = {
-  store: EditorStore
-  getCommand: ReturnType<typeof useEditorCommands>['getCommand']
-  menu: Ref<{ copy: string; paste: string; cut: string; front: string; back: string; lock: string }>
+export interface ToolbarAction {
+  icon: Component
+  label: string
+  run: () => void
 }
 
-export function useToolbarActions({ store, getCommand, menu }: ToolbarActionOptions) {
-  const editActions = computed<ToolbarActionItem[]>(() => [
-    { icon: IconCopy, label: menu.value.copy, action: () => void store.mobileCopy() },
-    { icon: IconClipboard, label: menu.value.paste, action: () => void store.mobilePaste() },
-    { icon: IconScissors, label: menu.value.cut, action: () => void store.mobileCut() },
-    {
-      icon: IconCopyPlus,
-      label: getCommand('selection.duplicate').label,
-      action: () => getCommand('selection.duplicate').run()
-    },
-    {
-      icon: IconTrash2,
-      label: getCommand('selection.delete').label,
-      action: () => getCommand('selection.delete').run()
-    }
-  ])
+/** What a phone's toolbar offers beside the tools: the clipboard, then stacking and grouping. */
+export function useToolbarActions() {
+  const store = useEditorStore()
+  const { commands } = useEditorCommands()
+  const messages = useMenuMessages()
 
-  const arrangeActions = computed<ToolbarActionItem[]>(() => [
-    {
-      icon: IconArrowUpToLine,
-      label: menu.value.front,
-      action: () => getCommand('selection.bringToFront').run()
-    },
-    {
-      icon: IconArrowDownToLine,
-      label: menu.value.back,
-      action: () => getCommand('selection.sendToBack').run()
-    },
-    {
-      icon: IconGroup,
-      label: getCommand('selection.group').label,
-      action: () => getCommand('selection.group').run()
-    },
-    {
-      icon: IconUngroup,
-      label: getCommand('selection.ungroup').label,
-      action: () => getCommand('selection.ungroup').run()
-    },
-    {
-      icon: IconLock,
-      label: menu.value.lock,
-      action: () => getCommand('selection.toggleLock').run()
-    }
-  ])
+  function command(
+    id: EditorCommandId,
+    icon: Component,
+    label = commands[id].label
+  ): ToolbarAction {
+    return { icon, label, run: commands[id].run }
+  }
 
-  return { editActions, arrangeActions }
+  return {
+    edit: computed((): ToolbarAction[] => [
+      { icon: IconCopy, label: messages.value.copy, run: () => void store.mobileCopy() },
+      { icon: IconPaste, label: messages.value.paste, run: () => void store.mobilePaste() },
+      { icon: IconCut, label: messages.value.cut, run: () => void store.mobileCut() },
+      command('selection.duplicate', IconDuplicate),
+      command('selection.delete', IconDelete)
+    ]),
+    arrange: computed((): ToolbarAction[] => [
+      command('selection.bringToFront', IconToFront, messages.value.front),
+      command('selection.sendToBack', IconToBack, messages.value.back),
+      command('selection.group', IconGroup),
+      command('selection.ungroup', IconUngroup),
+      command('selection.toggleLock', IconLock, messages.value.lock)
+    ])
+  }
 }
