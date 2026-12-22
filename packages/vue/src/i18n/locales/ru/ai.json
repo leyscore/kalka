@@ -469,5 +469,7 @@
   "connectionServer": "Ваш собственный сервер",
   "connectionModels": "Моделей: {count}",
   "searchProviders": "Найти провайдера",
-  "otherServer": "Другой сервер"
+  "otherServer": "Другой сервер",
+  "selectionAsk": "Что изменить в «{name}»?",
+  "selectionActions": "Действия с этим экраном"
 }

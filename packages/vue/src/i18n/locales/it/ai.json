@@ -469,5 +469,7 @@
   "connectionServer": "Il tuo server",
   "connectionModels": "{count} modelli",
   "searchProviders": "Cerca un fornitore",
-  "otherServer": "Altro server"
+  "otherServer": "Altro server",
+  "selectionAsk": "Cosa cambiare in “{name}”?",
+  "selectionActions": "Azioni per questa schermata"
 }

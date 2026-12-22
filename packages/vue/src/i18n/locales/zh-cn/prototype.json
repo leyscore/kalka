@@ -231,5 +231,6 @@
   "flowMapNoLinks": "还没有画面通向其他画面。连接画面后即可绘制流程图。",
   "flowMapPresent": "从这里演示",
   "flowMapShow": "在画布上显示",
-  "flowMapOverlay": "在画面上方打开"
+  "flowMapOverlay": "在画面上方打开",
+  "examples": "示例"
 }

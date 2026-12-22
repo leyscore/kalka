@@ -469,5 +469,7 @@
   "connectionServer": "您自己的服务器",
   "connectionModels": "{count} 个模型",
   "searchProviders": "搜索提供商",
-  "otherServer": "其他服务器"
+  "otherServer": "其他服务器",
+  "selectionAsk": "要修改“{name}”的什么？",
+  "selectionActions": "此屏幕的操作"
 }

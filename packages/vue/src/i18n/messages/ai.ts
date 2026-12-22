@@ -523,6 +523,8 @@ export const ai = {
   dictationOpenSettings: 'Dictation settings',
   dictationDismiss: 'Dismiss',
   promptBarLabel: 'Ask the agent about the selection',
+  selectionAsk: params('What should change in “{name}”?'),
+  selectionActions: 'Actions for this screen',
   promptBarPlaceholder: 'What should change here?',
   promptBarLayers: params('{count} layers'),
   promptBarOpenChat: 'Continue in the chat',
