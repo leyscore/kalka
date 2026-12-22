@@ -1,48 +1,29 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  sceneNodeToDesignDocument,
-  type DesignElement,
-  type DesignNode
-} from '@kalka/dom-css/export'
+import { draw, frame, line, rectangle, size, solid } from '#dom-css-tests/drawing'
+
+import { sceneNodeToDesignDocument } from '@kalka/dom-css/export'
 import { SceneGraph, type Fill, type SceneNode } from '@kalka/scene-graph'
 
 /** A GIF header of 20 × 10 pixels, which is all the projection reads. */
 const GIF = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 20, 0, 10, 0, 0, 0])
+const RED = solid(1, 0, 0)
 
-const RED: Fill = {
-  type: 'SOLID',
-  color: { r: 1, g: 0, b: 0, a: 1 },
-  opacity: 1,
-  visible: true
-}
-
-const picture = (fields: Partial<Fill> = {}): Fill => ({
-  type: 'IMAGE',
-  imageHash: 'gif',
-  imageScaleMode: 'FILL',
-  color: { r: 0, g: 0, b: 0, a: 1 },
-  opacity: 1,
-  visible: true,
-  ...fields
-})
-
-function element(node: DesignNode | undefined): DesignElement {
-  if (node?.type !== 'element') throw new Error('Expected an element')
-  return node
+const picture = (fields: Partial<Fill> = {}): Fill => {
+  const paint = { ...solid(0, 0, 0), type: 'IMAGE', imageHash: 'gif', imageScaleMode: 'FILL' }
+  return { ...paint, ...fields } as Fill
 }
 
 /** The element of a frame painted with `fills`, holding a layer when asked. */
 function project(fills: Fill[], fields: Partial<SceneNode> = {}, holdsLayer = false) {
   const graph = new SceneGraph()
   graph.images.set('gif', GIF)
-  const size = { width: 200, height: 100 }
-  const frame = graph.createNode('FRAME', graph.getPages()[0].id, { ...size, fills, ...fields })
-  if (holdsLayer) graph.createNode('RECTANGLE', frame.id, { width: 10, height: 10 })
-  const { tagName, attrs, inlineStyle } = element(
-    sceneNodeToDesignDocument(graph, frame.id).children[0]
-  )
-  return { tagName, attrs, style: inlineStyle ?? {} }
+  const held = holdsLayer ? [rectangle('Held', size(10, 10))] : []
+  const card = frame('Card', { ...size(200, 100), fills, ...fields }, ...held)
+  const layer = draw(graph, graph.getPages()[0].id, card)
+  const [drawn] = sceneNodeToDesignDocument(graph, layer.id).children
+  if (drawn.type === 'text') throw new Error('A frame is drawn as text')
+  return { tagName: drawn.tagName, attrs: drawn.attrs, style: drawn.inlineStyle ?? {} }
 }
 
 /** The SVG file a background layer embeds, as text. */
@@ -127,15 +108,7 @@ describe('a picture alone', () => {
   })
 
   test('fades by itself where a border keeps its strength', () => {
-    const stroke = {
-      type: 'SOLID',
-      color: RED.color,
-      weight: 2,
-      opacity: 1,
-      visible: true,
-      align: 'INSIDE'
-    }
-    const { style } = project([picture({ opacity: 0.5 })], { strokes: [stroke] } as never)
+    const { style } = project([picture({ opacity: 0.5 })], { strokes: [line(2, RED)] })
     expect(style.opacity).toBeUndefined()
     expect(drawing(style['background-image'])).toContain('opacity="0.5"')
   })
