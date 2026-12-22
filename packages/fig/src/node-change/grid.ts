@@ -61,6 +61,20 @@ export function gridTracks(positions: unknown, sizes: unknown): GridTrack[] {
   })
 }
 
+/** Fixed tracks are lengths; flexible ones share what is left and hugging ones follow content. */
+export function scaledTrackSizes(sizes: unknown, factor: number): unknown {
+  const parsed = v.safeParse(TrackSizes, sizes)
+  if (!parsed.success) return sizes
+  const scaled = (sizing: v.InferOutput<typeof Sizing> | undefined) =>
+    sizing?.type === 'FIXED' ? { ...sizing, value: (sizing.value ?? 0) * factor } : sizing
+  return {
+    entries: parsed.output.entries.map(({ id, trackSize: { minSizing, maxSizing } }) => ({
+      id,
+      trackSize: { minSizing: scaled(minSizing), maxSizing: scaled(maxSizing) }
+    }))
+  }
+}
+
 function number(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
@@ -97,31 +111,37 @@ function span(value: unknown): number {
 }
 
 /**
- * Places the children of the grid frames among `nodes` in the cells Figma anchored them to,
- * which name the tracks by id: it runs once every layer exists, as a child's anchor is read
- * against its parent's tracks. Children without anchors keep CSS's automatic placement.
+ * The cell Figma anchored a grid's child to, which names the grid's tracks by id; nothing for a
+ * child without anchors, which keeps CSS's automatic placement.
+ */
+export function gridCell(
+  grid: Record<string, unknown>,
+  child: Record<string, unknown>
+): SceneNode['gridPosition'] {
+  if (!child.gridColumnAnchor && !child.gridRowAnchor) return null
+  const column = anchorIndex(child.gridColumnAnchor, gridTrackIds(grid.gridColumns))
+  const row = anchorIndex(child.gridRowAnchor, gridTrackIds(grid.gridRows))
+  if (column < 0 && row < 0) return null
+  return {
+    column: column + 1,
+    row: row + 1,
+    columnSpan: span(child.gridColumnSpan),
+    rowSpan: span(child.gridRowSpan)
+  }
+}
+
+/**
+ * Places the children of the grid frames among `nodes` in their cells: it runs once every layer
+ * exists, as a child's anchor is read against its parent's tracks.
  */
 export function applyGridAnchors(graph: SceneGraph, nodes: Iterable<SceneNode>): void {
   for (const grid of nodes) {
     if (grid.layoutMode !== 'GRID') continue
-    const raw = grid.source.fig.rawNodeFields
-    const columns = gridTrackIds(raw.gridColumns)
-    const rows = gridTrackIds(raw.gridRows)
     for (const childId of grid.childIds) {
       const child = graph.getNode(childId)
       if (!child) continue
-      const fields = child.source.fig.rawNodeFields
-      const column = anchorIndex(fields.gridColumnAnchor, columns)
-      const row = anchorIndex(fields.gridRowAnchor, rows)
-      if (column < 0 && row < 0) continue
-      graph.updateNode(child.id, {
-        gridPosition: {
-          column: column + 1,
-          row: row + 1,
-          columnSpan: span(fields.gridColumnSpan),
-          rowSpan: span(fields.gridRowSpan)
-        }
-      })
+      const gridPosition = gridCell(grid.source.fig.rawNodeFields, child.source.fig.rawNodeFields)
+      if (gridPosition) graph.updateNode(child.id, { gridPosition })
     }
   }
 }

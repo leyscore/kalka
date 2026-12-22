@@ -8,7 +8,7 @@ import type {
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { snapshotInstanceGeometry } from '../instance/geometry'
-import { instanceClaims, mergeOverrides, type StyleWriter } from './claims'
+import { instanceClaims, mergeOverrides, type OwnFieldWriters } from './claims'
 import type { LayerDraft } from './draft'
 import { restore } from './saved'
 import { writtenBox } from './shape'
@@ -30,7 +30,7 @@ function shownComponent(graph: SceneGraph, componentId: string): string {
 /** What an instance shows, and all it changes of it. Its layers have no records of their own. */
 export function writeInstance(
   { session, node, record }: LayerDraft,
-  writeStyle: StyleWriter,
+  ownFields: OwnFieldWriters,
   writeLayer: LayerWriter
 ): void {
   if (node.type !== 'INSTANCE' || !node.componentId) return
@@ -42,7 +42,7 @@ export function writeInstance(
       throw new Error('Invalid instance uniform scale')
     const symbolData: SymbolData = { symbolID }
     const overrides = restore(session, source.fig.symbolOverrides) as SymbolOverride[]
-    mergeOverrides(overrides, instanceClaims(session, node, writeStyle, writeLayer))
+    mergeOverrides(overrides, instanceClaims(session, node, ownFields, writeLayer))
     if (overrides.length > 0) symbolData.symbolOverrides = overrides
     if (componentScale !== 1 || source.fig.uniformScaleFactor !== null)
       symbolData.uniformScaleFactor = componentScale
