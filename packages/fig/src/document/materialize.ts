@@ -120,6 +120,8 @@ function restoreAssemblyState(
   const { graph, checkpoint } = resume
   const components = new Map<string, MaterializedComponentOccurrence>()
   for (const [id, entry] of checkpoint.components) {
+    // One deleted since is read again from the archive when a page still shows it.
+    if (!graph.getNode(entry.rootId)) continue
     components.set(id, restoreComponentCheckpoint(graph, reader.readComponent(id, options), entry))
   }
   return {
@@ -454,6 +456,31 @@ function mergeSavedOrder(
   return merged
 }
 
+/**
+ * The components of `plan` the graph had and that were deleted since. A page loaded now may
+ * still show them: they are built again from the archive for its instances to take their layers
+ * from, then deleted again, as those of the pages already loaded were left.
+ */
+function forgetDeletedComponents(
+  { graph, components, componentIds }: AssemblyState,
+  plan: readonly ComponentConstruction[]
+): Set<string> {
+  const deleted = new Set<string>()
+  for (const { sourceId } of plan) {
+    const id = componentIds.get(sourceId)
+    if (!id || graph.getNode(id)) continue
+    components.delete(sourceId)
+    deleted.add(sourceId)
+  }
+  return deleted
+}
+
+function isInsideComponent(graph: SceneGraph, id: string): boolean {
+  let parent = graph.getNode(graph.getNode(id)?.parentId ?? '')
+  while (parent && parent.type !== 'COMPONENT') parent = graph.getNode(parent.parentId ?? '')
+  return parent !== undefined
+}
+
 function materializeReaderInto(
   pages: InstanceOccurrence[],
   plan: ComponentConstruction[],
@@ -499,11 +526,13 @@ function materializeReaderInto(
   }
   for (const occurrence of [...pages, ...plan.map((item) => item.occurrence)])
     addEmbeddedImages(graph, occurrence, blobs)
+  const deleted = forgetDeletedComponents(state, plan)
   for (const page of pages) createShells(page, graph.rootId)
   for (const item of plan) {
     if (components.has(item.sourceId)) continue
-    const parentId = sources.get(item.parentSourceId)
-    if (!parentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
+    const savedParentId = sources.get(item.parentSourceId)
+    if (!savedParentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
+    const parentId = graph.getNode(savedParentId) ? savedParentId : graph.rootId
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
     /** Definitions an earlier step built inside this one: they keep the layers they have. */
     const nested: Array<[InstanceOccurrence, MaterializedComponentOccurrence]> = []
@@ -591,5 +620,12 @@ function materializeReaderInto(
   })
   if (state.handoffCategories) importHandoffRecords(graph, pages, sources, state.handoffCategories)
   importLegacyFlowStarts(graph, pages, sources)
+  for (const sourceId of deleted) {
+    const id = componentIds.get(sourceId)
+    // One inside a component read just now is a layer of that component, which keeps it.
+    if (!id || isInsideComponent(graph, id)) continue
+    graph.deleteNode(id)
+    components.delete(sourceId)
+  }
   return state
 }
