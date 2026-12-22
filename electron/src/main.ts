@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, protocol, session, shell, type WebContents } from 'electron'
 
 import { CONTENT_SECURITY_POLICY, SANDBOX_CONTENT_SECURITY_POLICY, SANDBOX_PATH } from './csp'
+import { APP_NAME, EXPERIMENTAL } from './edition'
 import {
   frontEditor,
   handleLink,
@@ -19,8 +20,9 @@ import {
   track,
   trackTitleBar
 } from './handlers'
-import { APP_NAME, EXPERIMENTAL } from './edition'
+import { MCP_HOME } from './handlers/mcp/home'
 import { installIPC } from './ipc'
+import { MCP_HOME_FLAG } from './mcp-home-flag'
 import { APP_ORIGIN, APP_SCHEME, isAppURL, isPreviewWindowRequest, isTrustedSender } from './origin'
 
 // Kalka Experimental keeps its own `userData` folder, so it never reads or writes Kalka's.
@@ -172,7 +174,9 @@ function createWindow(label: string): BrowserWindow {
       v8CacheOptions: 'bypassHeatCheck',
       // Agents edit through the MCP server while the window is hidden or behind others; throttled
       // timers there would stall their tool calls past the server's timeout.
-      backgroundThrottling: false
+      backgroundThrottling: false,
+      // The preload hands it to the page, which starts the server and looks for it.
+      additionalArguments: [MCP_HOME_FLAG + encodeURIComponent(JSON.stringify(MCP_HOME))]
     }
   })
   // Off macOS the app draws its own menu, as on the web; the native bar stays hidden but keeps
