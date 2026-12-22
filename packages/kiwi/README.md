@@ -6,11 +6,11 @@ This package owns pure Kiwi schema parsing, Figma Kiwi schema data, low-level Fi
 
 ## Credits and licensing
 
-The schema runtime is based on [Kiwi](https://github.com/evanw/kiwi), a
-schema-based binary format and JavaScript implementation by Evan Wallace.
-The original Kiwi implementation is copyright (c) 2016–2023 Evan Wallace and
-is licensed under the MIT License. Kalka's adapted runtime is distributed
-under the terms of that license; see [`NOTICE`](./NOTICE).
+[Kiwi](https://github.com/evanw/kiwi), the schema-based binary format this
+package reads and writes, is by Evan Wallace. The schema runtime is written for
+Kalka and keeps the interface of the original JavaScript implementation, which is
+copyright (c) 2016–2023 Evan Wallace under the MIT License; see
+[`NOTICE`](./NOTICE).
 
 ```sh
 bun add @kalka/kiwi
@@ -25,7 +25,7 @@ bun run check
 
 Package scripts:
 
-- `bun run test` — package-local Bun tests for schema runtime, Figma schema guards, codec, container, parse, GUID, and variable bindings
+- `bun run test` — package-local Bun tests for the schema runtime, and for Figma's schema, messages, and containers
 - `bun run typecheck` — type-checks `src`, tests, and package scripts
 - `bun run build` — builds the distributable `dist` entrypoints
 - `bun run smoke:dist` — imports built output and exercises the public API
@@ -45,8 +45,8 @@ message Point {
 
 validateSchema(schema)
 const codec = compileSchema(schema)
-const bytes = codec.encodeMessage({ x: 12, y: 24 })
-const point = codec.decodeMessage(bytes)
+const bytes = codec.encodePoint({ x: 12, y: 24 })
+const point = codec.decodePoint(bytes)
 ```
 
 ## Figma Kiwi codec
@@ -76,7 +76,7 @@ Boolean operation payloads use Figma's Kiwi enum names. SceneGraph `EXCLUDE` is 
 ```ts
 import { buildFigKiwi, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
 
-const container = buildFigKiwi(new Uint8Array([1, 2, 3]))
+const container = buildFigKiwi(deflatedSchema, message)
 const chunks = parseFigKiwiChunks(container)
 ```
 
