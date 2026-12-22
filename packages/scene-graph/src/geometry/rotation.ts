@@ -55,3 +55,30 @@ export function rotatedBBox(
   const { minX: left, minY: top, maxX: right, maxY: bottom } = extent.toBounds()
   return { left, right, top, bottom, centerX: (left + right) / 2, centerY: (top + bottom) / 2 }
 }
+
+/** What says where a layer is drawn: its place, its size, its turn, and what it is. */
+export interface TurnedLayer {
+  type?: string
+  width: number
+  height: number
+  rotation?: number
+}
+
+/** The point a layer turns about, in its own axes: a line's start, any other layer's center. */
+export function turningPoint({ type, width, height }: TurnedLayer): Vector {
+  return type === 'LINE' ? { x: 0, y: 0 } : { x: width / 2, y: height / 2 }
+}
+
+/** The upright box around a layer placed at `position`, turned as it is drawn. */
+export function turnedLayerBox(
+  layer: TurnedLayer,
+  { x, y }: Vector
+): ReturnType<typeof rotatedBBox> {
+  const { width, height, rotation = 0 } = layer
+  const pivot = turningPoint(layer)
+  const halfWidth = width / 2
+  const halfHeight = height / 2
+  // A turn about any point is a turn about the center, whose place then moves around the point.
+  const center = rotatePoint(halfWidth, halfHeight, pivot.x, pivot.y, degToRad(rotation))
+  return rotatedBBox(x + center.x - halfWidth, y + center.y - halfHeight, width, height, rotation)
+}

@@ -1,9 +1,2 @@
-export { canVectorizeImageNode, vectorizeImageNode } from './action'
-export {
-  setVectorizeCredential,
-  vectorizeCredentialRef,
-  vectorizeCredentialStatus
-} from './credentials'
-export { vectorizeProviderID } from './preferences'
-export { getVectorizeProvider, VECTORIZE_PROVIDER_DEFINITIONS } from './providers'
-export type { VectorizeProviderID } from './types'
+export { canVectorizeImageNode, vectorizeImageNode } from './image'
+export { chosenVectorizer, VECTORIZER_IDS, vectorizerOf, type VectorizerID } from './services'

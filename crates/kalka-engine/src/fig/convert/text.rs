@@ -2,6 +2,7 @@
 //! with `text/values.ts` and `text/lines.ts`. Every record gets these fields, text or not.
 
 use super::derived_text::SavedLayout;
+use super::paint;
 use super::plugin_data::kalka_text;
 use super::record::Record;
 use crate::json::Json;
@@ -11,12 +12,12 @@ use crate::kiwi::Value;
 const DIRECTIONS: [&str; 3] = ["AUTO", "LTR", "RTL"];
 
 /// A `Number` struct as Figma saves sizes in units: a value and its units.
-struct Measure<'a> {
-    value: Option<f64>,
+pub struct Measure<'a> {
+    pub value: Option<f64>,
     units: Option<&'a str>,
 }
 
-fn measure<'a>(record: &Record<'a>, field: &str) -> Option<Measure<'a>> {
+pub fn measure<'a>(record: &Record<'a>, field: &'static str) -> Option<Measure<'a>> {
     let number = record.get(field)?;
     Some(Measure {
         value: number.get("value").and_then(|value| value.number()),
@@ -25,7 +26,7 @@ fn measure<'a>(record: &Record<'a>, field: &str) -> Option<Measure<'a>> {
 }
 
 /// A field's value, or NaN where JavaScript would compute with `undefined`.
-fn value_or_nan(measure: &Measure) -> f64 {
+pub fn value_or_nan(measure: &Measure) -> f64 {
     measure.value.unwrap_or(f64::NAN)
 }
 
@@ -34,7 +35,8 @@ pub fn write(json: &mut Json, record: &Record, layout: Option<&SavedLayout>) {
     json.key("text").string(characters);
     let font_size = record.number("fontSize");
     json.key("fontSize").number(font_size.unwrap_or(14.0));
-    let text_or = |field: &str, default: &'static str| record.text(field).unwrap_or(default);
+    let text_or =
+        |field: &'static str, default: &'static str| record.text(field).unwrap_or(default);
     json.key("textAlignHorizontal")
         .string(text_or("textAlignHorizontal", "LEFT"));
     json.key("textAlignVertical")
@@ -42,7 +44,6 @@ pub fn write(json: &mut Json, record: &Record, layout: Option<&SavedLayout>) {
     json.key("textAutoResize")
         .string(text_or("textAutoResize", "NONE"));
     json.key("textCase").string(text_or("textCase", "ORIGINAL"));
-    write_decoration(json, record);
     json.key("leadingTrim")
         .string(text_or("leadingTrim", "NONE"));
 
@@ -53,14 +54,11 @@ pub fn write(json: &mut Json, record: &Record, layout: Option<&SavedLayout>) {
         layout,
     ));
     let letter_spacing = measure(record, "letterSpacing");
-    json.key("letterSpacing")
-        .number(letter_spacing.as_ref().map_or(0.0, |spacing| {
-            let value = value_or_nan(spacing);
-            match spacing.units {
-                Some("PERCENT") => (value / 100.0) * font_size.unwrap_or(14.0),
-                _ => value,
-            }
-        }));
+    json.key("letterSpacing").number(
+        letter_spacing
+            .as_ref()
+            .map_or(0.0, |spacing| letter_spacing_pixels(spacing, font_size)),
+    );
     // Figma's Auto is 100% of the font's own height; a percentage typed in is a multiple, RAW.
     json.key("lineHeightUnit").string(
         if line_height.as_ref().and_then(|height| height.units) == Some("RAW") {
@@ -88,6 +86,9 @@ pub fn write(json: &mut Json, record: &Record, layout: Option<&SavedLayout>) {
         } else {
             "DISABLED"
         });
+}
+
+pub fn write_direction(json: &mut Json, record: &Record) {
     json.key("textDirection")
         .string(kalka_text(record, "textDirection", &DIRECTIONS).unwrap_or("AUTO"));
 }
@@ -100,19 +101,34 @@ pub fn characters<'a>(record: &Record<'a>) -> &'a str {
         .unwrap_or_default()
 }
 
-/// `convertTextDecorationProps`, but for the decoration's paints, which come with the rest of
-/// the paints.
-fn write_decoration(json: &mut Json, record: &Record) {
+/// `convertLetterSpacing`: a letter spacing in pixels.
+pub fn letter_spacing_pixels(spacing: &Measure, font_size: Option<f64>) -> f64 {
+    let value = value_or_nan(spacing);
+    match spacing.units {
+        Some("PERCENT") => (value / 100.0) * font_size.unwrap_or(14.0),
+        _ => value,
+    }
+}
+
+/// `mapTextDecoration`.
+pub fn decoration(saved: Option<&str>) -> &'static str {
+    match saved {
+        Some("UNDERLINE") => "UNDERLINE",
+        Some("STRIKETHROUGH") => "STRIKETHROUGH",
+        _ => "NONE",
+    }
+}
+
+/// `convertTextDecorationProps`.
+pub fn write_decoration(json: &mut Json, record: &Record) {
     json.key("textDecoration")
-        .string(match record.text("textDecoration") {
-            Some("UNDERLINE") => "UNDERLINE",
-            Some("STRIKETHROUGH") => "STRIKETHROUGH",
-            _ => "NONE",
-        });
+        .string(decoration(record.text("textDecoration")));
     json.key("textDecorationStyle")
         .string(record.text("textDecorationStyle").unwrap_or("SOLID"));
     json.key("textDecorationThickness")
         .number_or_null(measure(record, "textDecorationThickness").map(|m| value_or_nan(&m)));
+    json.key("textDecorationFills");
+    paint::write_fills(json, record.get("textDecorationFillPaints"));
     json.key("textDecorationSkipInk")
         .bool(record.boolean("textDecorationSkipInk").unwrap_or(true));
     json.key("textUnderlineOffset")
@@ -120,7 +136,7 @@ fn write_decoration(json: &mut Json, record: &Record) {
 }
 
 /// `convertLineHeight`: a line height in pixels, or `None` for units it does not know.
-fn declared_line_height(height: &Measure, font_size: Option<f64>) -> Option<f64> {
+pub fn declared_line_height(height: &Measure, font_size: Option<f64>) -> Option<f64> {
     let value = value_or_nan(height);
     let size = font_size.unwrap_or(14.0);
     match height.units? {
@@ -147,22 +163,27 @@ fn imported_line_height(
     height: Option<&Measure>,
     layout: Option<&SavedLayout>,
 ) -> Option<f64> {
+    let units = height.map_or("PERCENT", |height| height.units.unwrap_or("PERCENT"));
+    let is_auto = height.is_none_or(|height| units == "PERCENT" && value_or_nan(height) == 100.0);
+    let declared = height
+        .filter(|_| !is_auto)
+        .and_then(|height| declared_line_height(height, record.number("fontSize")));
+    if kalka_text(record, "lineHeight", &["AS_SET"]).is_some() {
+        return declared;
+    }
     let baselines: Vec<Value> = layout
         .and_then(|layout| layout.get("baselines")?.items())
         .into_iter()
         .flatten()
         .collect();
-    let line_field = |line: Option<&Value>, name: &str| line?.get(name)?.number();
+    let line_field = |line: Option<&Value>, name: &'static str| line?.get(name)?.number();
     let derived = line_field(baselines.first(), "lineHeight").filter(|value| value.is_finite());
     // A percentage, Figma's Auto included, is of the font's own height, which the saved lines
     // report already applied; seen on text in a box, where text on a path keeps its line's.
-    let font_relative = record.text("type") == Some("TEXT")
-        && height.map_or("PERCENT", |height| height.units.unwrap_or("PERCENT")) == "PERCENT";
+    let font_relative = record.text("type") == Some("TEXT") && units == "PERCENT";
     if let (true, Some(derived)) = (font_relative, derived) {
         return Some(js_round(derived));
     }
-    let declared =
-        height.and_then(|height| declared_line_height(height, record.number("fontSize")));
     if let Some(declared) = declared {
         // `laidOutWithLineHeight`: lines that far apart, or one line that tall.
         let close = |value: Option<f64>| value.is_some_and(|value| (value - declared).abs() < 0.5);

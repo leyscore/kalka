@@ -1,157 +1,54 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup()
+import { ClipboardDesk } from '#tests/helpers/editor/clipboard'
+import { box, place } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
 
-function getNodeChildren(nodeId: string) {
-  return editor.page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(id).map((n) => ({
-      id: n.id,
-      name: n.name,
-      type: n.type,
-      parentId: n.parentId
-    }))
-  }, nodeId)
-}
+const editor = useEditor('/')
+const clipboard = new ClipboardDesk(editor)
+let ids: Record<string, string> = {}
 
-function getSelectedParent() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    if (!id) return null
-    const node = store.graph.getNode(id)
-    return node?.parentId ?? null
-  })
-}
+test.beforeAll(() => clipboard.allow())
 
-function createFrameWithChild() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const frameId = store.createShape('FRAME', 50, 50, 300, 200, pageId)
-    store.graph.updateNode(frameId, { name: 'Container' })
-    const childId = store.createShape('RECTANGLE', 10, 10, 80, 60, frameId)
-    store.graph.updateNode(childId, { name: 'Inner Rect' })
-    store.requestRender()
-    return { frameId, childId, pageId }
-  })
-}
-
-function selectNode(nodeId: string) {
-  return editor.page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.select([id])
-    store.requestRender()
-  }, nodeId)
-}
-
-function copyAndPaste() {
-  return editor.page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const { html } = await store.prepareCopy()
-    if (html) await store.pasteFromHTML(html)
-  })
-}
+/** A frame holding one layer, and a loose tile that is on the clipboard. */
+test.beforeEach(async () => {
+  ids = await editor.arrange([
+    {
+      type: 'FRAME',
+      name: 'Container',
+      ...place(50, 50, 300, 200),
+      holds: [box('Inner', 80, 60, 10, 10)]
+    },
+    box('Tile', 60, 60, 400, 50)
+  ])
+  await editor.select(ids.Tile)
+  await clipboard.copy()
+})
 
 test('paste into selected frame places node as child', async () => {
-  await editor.canvas.clearCanvas()
-  const { frameId } = await createFrameWithChild()
-  await editor.canvas.waitForRender()
+  await editor.select(ids.Container)
+  await clipboard.paste()
 
-  await editor.canvas.drawRect(400, 50, 60, 60)
-  await editor.canvas.waitForRender()
-
-  await copyAndPaste()
-  await editor.canvas.waitForRender()
-
-  await selectNode(frameId)
-  await editor.canvas.waitForRender()
-
-  await editor.page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const rect = [...store.graph.nodes.values()].find(
-      (n) => n.name === 'Rectangle 1' && n.type === 'RECTANGLE'
-    )
-    if (!rect) throw new Error('Rectangle not found')
-    store.select([rect.id])
-
-    const { html } = await store.prepareCopy()
-
-    const frame = [...store.graph.nodes.values()].find((n) => n.name === 'Container')
-    if (!frame) throw new Error('Container not found')
-    store.select([frame.id])
-
-    if (html) await store.pasteFromHTML(html)
-  })
-  await editor.canvas.waitForRender()
-
-  const children = await getNodeChildren(frameId)
-  const pastedChild = children.find((c) => c.name === 'Rectangle 1')
-  expect(pastedChild).toBeDefined()
-  expect(pastedChild?.parentId).toBe(frameId)
+  const pasted = await editor.selected()
+  expect(pasted).toMatchObject({ name: 'Tile', parentId: ids.Container })
+  expect((await editor.layer(ids.Container)).childIds).toEqual([ids.Inner, pasted.id])
 })
 
 test('paste with child selected places node as sibling in parent frame', async () => {
-  await editor.canvas.clearCanvas()
-  const { frameId, childId } = await createFrameWithChild()
-  await editor.canvas.waitForRender()
+  await editor.select(ids.Inner)
+  await clipboard.paste()
 
-  await editor.canvas.drawRect(400, 50, 60, 60)
-  await editor.canvas.waitForRender()
-
-  await editor.page.evaluate(
-    async ({ childId: cid }) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const rect = [...store.graph.nodes.values()].find(
-        (n) => n.name === 'Rectangle 1' && n.type === 'RECTANGLE'
-      )
-      if (!rect) throw new Error('Rectangle not found')
-      store.select([rect.id])
-
-      const { html } = await store.prepareCopy()
-
-      store.select([cid])
-      if (html) await store.pasteFromHTML(html)
-    },
-    { childId }
-  )
-  await editor.canvas.waitForRender()
-
-  const parent = await getSelectedParent()
-  expect(parent).toBe(frameId)
-
-  const children = await getNodeChildren(frameId)
-  expect(children.length).toBeGreaterThanOrEqual(2)
+  const pasted = await editor.selected()
+  expect(pasted).toMatchObject({ name: 'Tile', parentId: ids.Container })
+  expect((await editor.layer(ids.Inner)).childIds).toEqual([])
 })
 
 test('paste with no selection places on page', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(100, 100, 60, 60)
-  await editor.canvas.waitForRender()
+  await editor.press('Escape')
+  await expect.poll(() => editor.selection()).toEqual([])
+  await clipboard.paste()
 
-  await editor.page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const { html } = await store.prepareCopy()
-    store.clearSelection()
-    if (html) await store.pasteFromHTML(html)
-  })
-  await editor.canvas.waitForRender()
-
-  const parent = await getSelectedParent()
-  const pageId = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.currentPageId
-  })
-  expect(parent).toBe(pageId)
-
-  editor.canvas.assertNoErrors()
+  const [page] = await editor.pages()
+  expect(await editor.selected()).toMatchObject({ name: 'Tile', parentId: page.id })
+  expect((await editor.layer(ids.Container)).childIds).toEqual([ids.Inner])
 })

@@ -1,56 +1,56 @@
 import { createRenderer } from 'vue'
 
-export type HostNode = {
-  children: HostNode[]
-  parent: HostNode | null
-  text: string
+/** A node of a tree without a browser: Vue moves it around, and tests read its text. */
+export class TreeNode {
+  parent: TreeNode | null = null
+  readonly children: TreeNode[] = []
+
+  constructor(private own = '') {}
+
+  /** What it shows, that of the nodes in it included. */
+  get text(): string {
+    return this.own + this.children.map((child) => child.text).join('')
+  }
+
+  set text(text: string) {
+    for (const child of this.children.splice(0)) child.parent = null
+    this.own = text
+  }
+
+  get next(): TreeNode | null {
+    const siblings = this.parent?.children ?? []
+    return siblings[siblings.indexOf(this) + 1] ?? null
+  }
+
+  leave() {
+    const siblings = this.parent?.children
+    siblings?.splice(siblings.indexOf(this), 1)
+    this.parent = null
+  }
+
+  enter(parent: TreeNode, before?: TreeNode | null) {
+    this.leave()
+    const at = before ? parent.children.indexOf(before) : parent.children.length
+    parent.children.splice(at, 0, this)
+    this.parent = parent
+  }
 }
 
-export function hostNode(text = ''): HostNode {
-  return { children: [], parent: null, text }
+const write = (node: TreeNode, text: string) => {
+  node.text = text
 }
 
-function remove(child: HostNode): void {
-  const parent = child.parent
-  if (!parent) return
-  const index = parent.children.indexOf(child)
-  if (index !== -1) parent.children.splice(index, 1)
-  child.parent = null
-}
-
-function insert(child: HostNode, parent: HostNode, anchor?: HostNode | null): void {
-  remove(child)
-  child.parent = parent
-  const index = anchor ? parent.children.indexOf(anchor) : -1
-  if (index < 0) parent.children.push(child)
-  else parent.children.splice(index, 0, child)
-}
-
-export function createTestRenderer() {
-  return createRenderer<HostNode, HostNode>({
-    patchProp: () => undefined,
-    insert,
-    remove,
-    createElement: () => hostNode(),
-    createText: hostNode,
-    createComment: hostNode,
-    setText(node, text) {
-      node.text = text
-    },
-    setElementText(node, text) {
-      node.text = text
-    },
-    parentNode: (node) => node.parent,
-    nextSibling(node) {
-      const parent = node.parent
-      return parent?.children[parent.children.indexOf(node) + 1] ?? null
-    },
-    querySelector: () => null,
-    setScopeId: () => undefined,
-    insertStaticContent(content, parent, anchor) {
-      const node = hostNode(content)
-      insert(node, parent, anchor)
-      return [node, node]
-    }
-  })
-}
+/** Renders components into {@link TreeNode}s, for tests of when they update. */
+export const treeRenderer = createRenderer<TreeNode, TreeNode>({
+  createElement: () => new TreeNode(),
+  createText: (text) => new TreeNode(text),
+  // Vue marks empty places with comments, which show nothing.
+  createComment: () => new TreeNode(),
+  insert: (node, parent, before) => node.enter(parent, before),
+  remove: (node) => node.leave(),
+  setText: write,
+  setElementText: write,
+  parentNode: (node) => node.parent,
+  nextSibling: (node) => node.next,
+  patchProp: () => undefined
+})
