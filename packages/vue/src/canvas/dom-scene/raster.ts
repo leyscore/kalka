@@ -6,11 +6,13 @@ import {
   ARTBOARD_CSS,
   artboardAttributes,
   artboardMarkup,
+  escapeAttribute,
   sceneNodeToDesignDocument
 } from '@kalka/dom-css/export'
-import type { SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-import { artboardOrigin, type ArtboardFontFace } from './frame'
+import { artboardOrigin, type ArtboardFontFace, type ArtboardInk } from './frame'
+import { writtenPage } from './written'
 
 /** A standalone page that draws some layers exactly as their artboards do, for a raster export. */
 export interface RasterDocument {
@@ -25,6 +27,32 @@ export function fontFaceCSS(face: ArtboardFontFace): string {
   const data = fromUint8Array(new Uint8Array(face.data))
   const range = face.unicodeRange ? `;unicode-range:${face.unicodeRange}` : ''
   return `@font-face{font-family:${JSON.stringify(face.family)};src:url(data:font/ttf;base64,${data});font-weight:${face.weight};font-style:${face.style}${range}}`
+}
+
+const NO_INK: ArtboardInk = { top: 0, right: 0, bottom: 0, left: 0 }
+
+/** The rules embedding the faces that `html` names. */
+function usedFontCSS(html: string, fonts: readonly ArtboardFontFace[]): string {
+  return fonts
+    .filter((face) => html.includes(face.family))
+    .map(fontFaceCSS)
+    .join('')
+}
+
+/** An artboard drawn from its code, as a page of its own with room for `ink` around it. */
+function writtenDocument(
+  graph: SceneGraph,
+  artboard: SceneNode,
+  fonts: readonly ArtboardFontFace[],
+  ink: ArtboardInk
+): string | null {
+  const written = writtenPage(graph, artboard, document)
+  if (!written) return null
+  const root = written.page.documentElement
+  root.style.padding = `${ink.top}px ${ink.right}px ${ink.bottom}px ${ink.left}px`
+  const html = root.outerHTML
+  const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${ARTBOARD_CSP}"><style>${usedFontCSS(html, fonts)}</style>`
+  return `<!doctype html>${html.replace('<head>', () => `<head>${head}`)}`
 }
 
 /**
@@ -46,9 +74,29 @@ export function rasterDocument(
   const width = Math.max(1, Math.ceil(bounds.maxX - bounds.minX))
   const height = Math.max(1, Math.ceil(bounds.maxY - bounds.minY))
 
+  const only = nodeIds.length === 1 ? graph.getNode(nodeIds[0]) : undefined
+  if (only?.written) {
+    const position = artboardOrigin(graph, only)
+    const left = position.x - bounds.minX
+    const top = position.y - bounds.minY
+    const html = writtenDocument(graph, only, fonts, {
+      top,
+      left,
+      right: width - left - only.width,
+      bottom: height - top - only.height
+    })
+    if (html) return { html, width, height }
+  }
+
   let body = ''
   for (const id of nodeIds) {
     const node = graph.getNode(id)
+    const page = node?.written ? writtenDocument(graph, node, fonts, NO_INK) : null
+    if (node && page) {
+      const { x, y } = artboardOrigin(graph, node)
+      body += `<iframe srcdoc="${escapeAttribute(page)}" style="position:absolute;border:0;left:${x - bounds.minX}px;top:${y - bounds.minY}px;width:${Math.max(1, node.width)}px;height:${Math.max(1, node.height)}px"></iframe>`
+      continue
+    }
     const projected = sceneNodeToDesignDocument(graph, id, {
       includeSourceIds: false,
       tokens: false,
@@ -67,8 +115,7 @@ export function rasterDocument(
     body += `<div style="position:absolute;left:${position.x - bounds.minX}px;top:${position.y - bounds.minY}px;width:${Math.max(1, node.width)}px;height:${Math.max(1, node.height)}px">${artboardMarkup(node, projected, attrs)}</div>`
   }
 
-  const usedFonts = fonts.filter((face) => body.includes(face.family))
-  const css = ARTBOARD_CSS + usedFonts.map(fontFaceCSS).join('')
+  const css = ARTBOARD_CSS + usedFontCSS(body, fonts)
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${ARTBOARD_CSP}"><style>${css}</style></head><body style="position:relative;width:${width}px;height:${height}px">${body}</body></html>`
   return { html, width, height }
 }

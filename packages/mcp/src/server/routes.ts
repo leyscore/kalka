@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { cors } from 'hono/cors'
 
 import { bearerToken, isAuthorized, mcpRequestToken } from '#mcp/auth'
-import { MCP_CORS_HEADERS, MCP_CORS_METHODS, MCP_EXPOSED_HEADERS } from '#mcp/http-options'
+import { CORS_RULES } from '#mcp/http-options'
 import { errorMessage, isJSONObject, type RPCSender } from '#mcp/json'
 import { ASSET_ROUTE, type AssetLinks } from '#mcp/server/assets'
 import { requestGuard } from '#mcp/server/guard'
@@ -31,16 +31,7 @@ export function createRoutes(options: RoutesOptions): Hono {
   const app = new Hono()
 
   app.use(requestGuard(allowedOrigins))
-  if (allowedOrigins.length > 0) {
-    app.use(
-      cors({
-        origin: [...allowedOrigins],
-        allowMethods: MCP_CORS_METHODS,
-        allowHeaders: MCP_CORS_HEADERS,
-        exposeHeaders: MCP_EXPOSED_HEADERS
-      })
-    )
-  }
+  if (allowedOrigins.length > 0) app.use(cors({ ...CORS_RULES, origin: [...allowedOrigins] }))
 
   // Anyone on this computer may ask whether Kalka runs; what it allows is for those with the token.
   app.get('/health', async (c) => {
