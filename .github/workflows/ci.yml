@@ -205,6 +205,9 @@ jobs:
       - name: Validate translations
         run: bun run check:i18n
 
+      - name: Build documentation type dependencies
+        run: bun run build:packages
+
       - name: Validate documentation links and structure
         run: bun run check:docs
 
