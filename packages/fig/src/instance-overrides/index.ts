@@ -1,24 +1,22 @@
-// Occurrence-scoped interpreter used by production FIG import.
-export { interpretInstance, interpretComponent } from './interpret'
+// Reads instances from the records of a `.fig` file, and builds their layers.
+export { interpretComponent, interpretInstance } from './interpret'
 export type {
   InstanceOccurrence,
-  InterpretInstanceOptions,
-  InstancePathDiagnostic
+  InstancePathDiagnostic,
+  InterpretInstanceOptions
 } from './occurrence/types'
-export { materializeInstance } from './materialize-instance'
+export { materializeInstance, type MaterializedInstance } from './materialize-instance'
+export { mapInstanceSourceChildren, linkInstanceSourceChildren } from './source-children'
 export { materializeComponentClosure } from './component-closure'
-export { linkInstanceSourceChildren, mapInstanceSourceChildren } from './source-children'
-export type { MaterializedInstance } from './materialize-instance'
-
-/** The Kiwi codec types only `symbolID`, so the remaining symbol fields are read through these. */
-export { derivedSymbolDataOf, symbolDataOf, symbolOverridesOf } from './types'
-
-export type {
-  ComponentPropAssignment,
-  ComponentPropDef,
-  ComponentPropRef,
-  ComponentPropValue,
-  DerivedSymbolOverride,
-  SymbolData,
-  SymbolOverride
+export {
+  derivedSymbolDataOf,
+  symbolDataOf,
+  symbolOverridesOf,
+  type ComponentPropAssignment,
+  type ComponentPropDef,
+  type ComponentPropRef,
+  type ComponentPropValue,
+  type DerivedSymbolOverride,
+  type SymbolData,
+  type SymbolOverride
 } from './types'

@@ -3,70 +3,80 @@ import type { MaterializedComponentOccurrence } from '#fig/instance-overrides/so
 
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+interface CheckpointLayer {
+  /** The records that lead to it from the component, whatever the layers are called since. */
+  path: string[]
+  nodeId: string
+  mainComponentId: string | null
+}
+
+/** Which layer of a graph each layer of a component became, to go on from in another session. */
 export interface ComponentCheckpoint {
   rootId: string
-  nodes: Array<{ path: string[]; nodeId: string; mainComponentId: string | null }>
+  nodes: CheckpointLayer[]
 }
 
-/** Paths use source identities at every hierarchy level, never names or child indexes. */
-export function checkpointComponent(
-  component: MaterializedComponentOccurrence
-): ComponentCheckpoint {
-  const nodes: ComponentCheckpoint['nodes'] = []
-  const visit = (occurrence: InstanceOccurrence, path: string[]): void => {
-    const node = component.materialized.nodes.get(occurrence)
-    // A layer deleted before a resumed checkpoint is left out, as the restore leaves it out.
-    if (!node && path.length > 0) return
-    if (!node) throw new Error('Missing checkpoint occurrence')
-    nodes.push({ path, nodeId: node.id, mainComponentId: occurrence.mainComponentId })
-    const ids = new Set<string>()
-    for (const child of occurrence.children) {
-      if (ids.has(child.sourceId)) throw new Error(`Ambiguous checkpoint child ${child.sourceId}`)
-      ids.add(child.sourceId)
-      visit(child, [...path, child.sourceId])
+export function checkpointComponent({
+  occurrence: root,
+  materialized
+}: MaterializedComponentOccurrence): ComponentCheckpoint {
+  if (!materialized.nodes.has(root)) throw new Error('Missing checkpoint occurrence')
+  const nodes: CheckpointLayer[] = []
+  const save = (layer: InstanceOccurrence, path: string[]): void => {
+    const node = materialized.nodes.get(layer)
+    // Deleted before an earlier checkpoint, which does not have it either.
+    if (!node) return
+    nodes.push({ path, nodeId: node.id, mainComponentId: layer.mainComponentId })
+    const saved = new Set<string>()
+    for (const child of layer.children) {
+      const { sourceId } = child
+      if (saved.has(sourceId)) throw new Error(`Ambiguous checkpoint child ${sourceId}`)
+      saved.add(sourceId)
+      save(child, [...path, sourceId])
     }
   }
-  visit(component.occurrence, [])
-  return { rootId: component.materialized.root.id, nodes }
+  save(root, [])
+  return { rootId: materialized.root.id, nodes }
 }
 
+/** The layers under one, by the records that lead to them; the last wins where two have the same. */
+function layersByPath(graph: SceneGraph, root: SceneNode): Map<string, SceneNode> {
+  const layers = new Map<string, SceneNode>()
+  const add = (node: SceneNode, path: readonly string[]): void => {
+    layers.set(path.join('/'), node)
+    for (const child of graph.getChildren(node.id))
+      if (child.source.id) add(child, [...path, child.source.id])
+  }
+  add(root, [])
+  return layers
+}
+
+function layerAt(root: InstanceOccurrence, path: readonly string[]): InstanceOccurrence {
+  return path.reduce((layer, id) => {
+    const named = layer.children.filter(({ sourceId }) => sourceId === id)
+    if (named.length !== 1) throw new Error(`Invalid checkpoint source path ${id}`)
+    return named[0]
+  }, root)
+}
+
+/** Finds the layers of a component again in a graph, where some may have been deleted since. */
 export function restoreComponentCheckpoint(
   graph: SceneGraph,
   occurrence: InstanceOccurrence,
-  checkpoint: ComponentCheckpoint
+  { rootId, nodes: saved }: ComponentCheckpoint
 ): MaterializedComponentOccurrence {
-  const root = graph.getNode(checkpoint.rootId)
-  if (!root) throw new Error(`Missing resumed component ${checkpoint.rootId}`)
-  const currentlyMaterialized = new Map<string, SceneNode>()
-  const visitCurrent = (node: SceneNode, path: string[]): void => {
-    currentlyMaterialized.set(path.join('/'), node)
-    for (const child of graph.getChildren(node.id)) {
-      const source = child.source.id
-      if (source) visitCurrent(child, [...path, source])
-    }
-  }
-  visitCurrent(root, [])
+  const root = graph.getNode(rootId)
+  if (!root) throw new Error(`Missing resumed component ${rootId}`)
+  const present = layersByPath(graph, root)
   const nodes = new Map<InstanceOccurrence, SceneNode>()
-  for (const entry of checkpoint.nodes) {
-    let target = occurrence
-    for (const id of entry.path) {
-      const matches = target.children.filter((child) => child.sourceId === id)
-      if (matches.length !== 1) throw new Error(`Invalid checkpoint source path ${id}`)
-      target = matches[0]
-    }
-    const node = graph.getNode(entry.nodeId) ?? currentlyMaterialized.get(entry.path.join('/'))
+  for (const { path, nodeId, mainComponentId } of saved) {
+    const layer = layerAt(occurrence, path)
+    const node = graph.getNode(nodeId) ?? present.get(path.join('/'))
     if (!node) continue
-    if (nodes.has(target) || target.mainComponentId !== entry.mainComponentId) {
-      throw new Error(`Invalid checkpoint occurrence ${entry.nodeId}`)
-    }
-    nodes.set(target, node)
+    if (layer.mainComponentId !== mainComponentId || nodes.has(layer))
+      throw new Error(`Invalid checkpoint occurrence ${nodeId}`)
+    nodes.set(layer, node)
   }
-  const validate = (target: InstanceOccurrence): void => {
-    // Deleted loaded descendants are deliberate live structure, not checkpoint corruption.
-    if (!nodes.has(target)) return
-    for (const child of target.children) validate(child)
-  }
-  validate(occurrence)
   if (nodes.get(occurrence) !== root) throw new Error('Invalid checkpoint root')
   return { occurrence, materialized: { root, nodes } }
 }
