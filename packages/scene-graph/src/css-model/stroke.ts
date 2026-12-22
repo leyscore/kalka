@@ -141,13 +141,19 @@ function shorthandWidth(value: string): number | undefined {
 
 /**
  * How wide a layer's own CSS, which wins over its fields, makes its border on a side; undefined
- * where that CSS says nothing of it.
+ * where that CSS says nothing of it. `isOutdone` when the fields give each side its width: they
+ * are written after a shorthand, and win over it.
  */
-function ownBorderWidth(style: CSSDeclarations, side: string): number | undefined {
+function ownBorderWidth(
+  style: CSSDeclarations,
+  side: string,
+  isOutdone: boolean
+): number | undefined {
   let width: number | undefined
   let isDrawn = true
   for (const [property, value] of Object.entries(style)) {
     if (property === 'border' || property === `border-${side}`) {
+      if (isOutdone) continue
       width = shorthandWidth(value)
       isDrawn = true
     } else if (property === `border-${side}-width`) width = parseCSSNumber(value) ?? width
@@ -161,12 +167,13 @@ function ownBorderWidth(style: CSSDeclarations, side: string): number | undefine
  * draws the stroke. CSS counts insets from inside it, layers count places from their parent's corner.
  */
 export function borderInset(node: SceneNode, side: (typeof SIDES)[number][0]): number {
-  const own = isEmptyObject(node.style) ? undefined : ownBorderWidth(node.style, side)
-  if (own !== undefined) return own
   const [stroke] = node.strokes
-  const isBorder = node.strokesIncludedInLayout || node.independentStrokeWeights
-  if (!isBorder || node.type === 'LINE' || !strokeColorToCSS(stroke)) return 0
-  if (!node.independentStrokeWeights) return stroke.weight
+  const isDrawn = node.type !== 'LINE' && Boolean(strokeColorToCSS(stroke))
+  const hasOwnSides = isDrawn && node.independentStrokeWeights
+  const own = isEmptyObject(node.style) ? undefined : ownBorderWidth(node.style, side, hasOwnSides)
+  if (own !== undefined) return own
+  if (!isDrawn) return 0
+  if (!hasOwnSides) return node.strokesIncludedInLayout ? stroke.weight : 0
   const field = SIDES.find(([name]) => name === side)?.[1]
   return field ? node[field] : 0
 }
