@@ -38,6 +38,16 @@ function addColorVariable(graph: SceneGraph, id: string, name: string, color: ty
   })
 }
 
+describe('createLinter', () => {
+  test('refuses rules and presets that do not exist, unless they are turned off', () => {
+    expect(() => createLinter({ preset: 'recommended', rules: ['no-such-rule'] })).toThrow(
+      'no-such-rule'
+    )
+    expect(() => createLinter({ preset: 'no-such-preset' })).toThrow('no-such-preset')
+    expect(() => createLinter({ config: { rules: { 'no-such-rule': 'off' } } })).not.toThrow()
+  })
+})
+
 describe('no-hardcoded-colors', () => {
   test('reports an unbound color only when a variable has the same value', () => {
     const graph = new SceneGraph()
@@ -301,7 +311,9 @@ describe('broken-image', () => {
 
 describe('button-glow', () => {
   function shadow(color: typeof BLUE, radius = 24): SceneNode['effects'] {
-    return [{ type: 'DROP_SHADOW', color, offset: { x: 0, y: 8 }, radius, spread: 0, visible: true }]
+    return [
+      { type: 'DROP_SHADOW', color, offset: { x: 0, y: 8 }, radius, spread: 0, visible: true }
+    ]
   }
 
   test('reports a button on a coloured shadow', () => {

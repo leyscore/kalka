@@ -1,155 +1,93 @@
 import { existsSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-
-import { uniq } from 'es-toolkit/array'
+import path from 'node:path'
 
 import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools'
 
-const REPO_ROOT = await resolveWorkspaceRoot(import.meta.dir)
+/** The canonical homes of packages. */
+const packages = (...owners: string[]) => owners.map((owner) => `packages/${owner}/tests`)
+/** Folders that wait in `tests/engine` for their move to their owner. */
+const engine = (...areas: string[]) => areas.map((area) => `tests/engine/${area}`)
 
 /**
- * Unit test shards, keyed by owning package or application area.
- *
- * Each group lists the owner's canonical test home from
- * `packages/docs/development/testing.md` (`packages/<owner>/tests`,
- * `tests/app`, `tests/integration`) together with the `tests/engine/**`
- * directories it still owns, so a file is discovered from either place and a
- * move needs no shard change. A path that does not exist yet contributes no
- * files. `render` is Core-owned but
- * sharded separately because canvas suites parse large fixtures.
+ * The folders of tests of each group, which CI runs side by side. A group follows an owner of
+ * `packages/docs/development/testing.md`: its canonical home, then what `tests/engine` still
+ * holds for it, so that moving a file changes nothing here. A home may not exist yet.
  */
 export const UNIT_TEST_GROUPS = {
-  app: [
-    'tests/app',
-    'tests/integration',
-    'tests/engine/acp',
-    'tests/engine/app',
-    'tests/engine/collab',
-    'tests/engine/tauri'
-  ],
-  cli: ['packages/cli/tests', 'tests/engine/cli'],
+  app: ['tests/app', 'tests/integration', ...engine('acp', 'app', 'collab', 'tauri')],
+  cli: [...packages('cli'), ...engine('cli')],
   desktop: ['electron/tests', 'extension/tests'],
   core: [
-    'packages/core/tests',
-    'tests/engine/clipboard',
-    'tests/engine/color',
-    'tests/engine/core',
-    'tests/engine/editor',
-    'tests/engine/icons',
-    'tests/engine/layout',
-    'tests/engine/lint',
-    'tests/engine/profiler',
-    'tests/engine/text',
-    'tests/engine/tools',
-    'tests/engine/vector'
+    ...packages('core'),
+    ...engine('clipboard', 'color', 'core', 'icons', 'layout', 'lint', 'text', 'tools', 'vector')
   ],
-  dom: [
-    'packages/emit/tests',
-    'packages/design-jsx/tests',
-    'packages/dom-css/tests',
-    'packages/pen/tests',
-    'tests/engine/dom-css'
-  ],
-  fig: [
-    'packages/engine/tests',
-    'packages/fig/tests',
-    'packages/kiwi/tests',
-    'tests/engine/figma',
-    'tests/engine/io',
-    'tests/engine/kiwi'
-  ],
-  mcp: ['packages/mcp/tests', 'tests/engine/mcp'],
-  render: ['tests/engine/render'],
+  dom: [...packages('emit', 'design-jsx', 'dom-css', 'pen'), ...engine('dom-css')],
+  fig: [...packages('engine', 'fig', 'kiwi'), ...engine('figma', 'io', 'kiwi')],
+  mcp: [...packages('mcp'), ...engine('mcp')],
+  // Core owns these too, but the tests of the canvas read large files.
+  render: engine('render'),
   'scene-graph': [
-    'packages/scene-graph/tests',
-    'tests/engine/geometry',
-    'tests/engine/hit-test',
-    'tests/engine/random',
-    'tests/engine/scene-graph',
-    'tests/engine/snap'
+    ...packages('scene-graph'),
+    ...engine('geometry', 'hit-test', 'scene-graph', 'snap')
   ],
-  vue: ['packages/vue/tests', 'tests/engine/vue']
-} as const
+  vue: [...packages('vue'), ...engine('vue')]
+} satisfies Record<string, string[]>
 
 export type UnitTestGroup = keyof typeof UNIT_TEST_GROUPS | 'all'
 
-/**
- * Fixture corpora of tens of megabytes; parsing one takes gigabytes, so every test that reads
- * them is heavy and runs in its own process.
- */
+/** Real files of tens of megabytes: reading one takes gigabytes, so its tests are heavy. */
 export const LARGE_FIXTURES = ['material3.fig', 'nuxtui.fig'] as const
 
-/**
- * Tests that parse large fixtures. Quick runs skip them, and full runs give each its own
- * process, since one alone can take several gigabytes.
- */
-export const HEAVY_UNIT_TEST_PATTERNS = [
-  'tests/engine/clipboard/fixtures/',
-  'tests/engine/io/fig/heavy/',
-  'tests/integration/fig-import/',
-  'packages/core/tests/io/formats/fig/roundtrip/exhaustive.test.ts',
-  'packages/core/tests/io/formats/fig/roundtrip/glyph-blob.test.ts',
-  'packages/core/tests/io/formats/fig/roundtrip/variables.test.ts',
-  'packages/core/tests/io/formats/fig/import/stale-overrides.test.ts',
+const FIG_FORMAT = 'packages/core/tests/io/formats/fig'
+
+/** Files and folders (with a final slash) of tests that need a process of their own. */
+const HEAVY = [
+  `${FIG_FORMAT}/import/stale-overrides.test.ts`,
+  ...['exhaustive', 'glyph-blob', 'variables'].map(
+    (name) => `${FIG_FORMAT}/roundtrip/${name}.test.ts`
+  ),
   'packages/fig/tests/node-change/engine-parity-large.test.ts',
-  'tests/engine/io/fig/export/text.test.ts',
-  'tests/engine/io/fig/export/worker.test.ts',
-  'tests/engine/io/fig/import/group-reclassify.test.ts',
-  'tests/engine/layout/auto-layout/text/measurement.test.ts',
-  'tests/engine/render/canvas/cache.test.ts'
-] as const
+  ...engine(
+    'clipboard/fixtures/',
+    'io/fig/export/text.test.ts',
+    'io/fig/export/worker.test.ts',
+    'io/fig/heavy/',
+    'io/fig/import/group-reclassify.test.ts',
+    'layout/auto-layout/text/measurement.test.ts',
+    'render/canvas/cache.test.ts'
+  ),
+  'tests/integration/fig-import/'
+]
 
-export function unitTestGroupNames(): UnitTestGroup[] {
-  return [...Object.keys(UNIT_TEST_GROUPS), 'all'] as UnitTestGroup[]
+/** Whether quick runs leave out a file, given from the root of the repository. */
+export function isHeavy(file: string): boolean {
+  return HEAVY.some((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry))
 }
 
-export function pathsForUnitTestGroup(group: UnitTestGroup): string[] {
-  if (group === 'all') return Object.values(UNIT_TEST_GROUPS).flat()
-  return [...UNIT_TEST_GROUPS[group]]
+export function isUnitTestGroup(name: string): name is UnitTestGroup {
+  return name === 'all' || Object.hasOwn(UNIT_TEST_GROUPS, name)
 }
 
-export function isHeavyUnitTest(path: string): boolean {
-  const normalized = normalizePath(path)
-  return HEAVY_UNIT_TEST_PATTERNS.some(
-    (pattern) => normalized.startsWith(pattern) || normalized === pattern
-  )
+export function groupFolders(group: UnitTestGroup): string[] {
+  return group === 'all' ? Object.values(UNIT_TEST_GROUPS).flat() : UNIT_TEST_GROUPS[group]
 }
 
-export async function listUnitTests(
-  group: UnitTestGroup,
-  options: { includeHeavy?: boolean } = {}
-): Promise<string[]> {
-  const files = await listTestFiles(pathsForUnitTestGroup(group))
-  return options.includeHeavy ? files : files.filter((file) => !isHeavyUnitTest(file))
-}
-
-export async function listHeavyUnitTests(group: UnitTestGroup = 'all'): Promise<string[]> {
-  const files = await listTestFiles(pathsForUnitTestGroup(group))
-  return files.filter(isHeavyUnitTest)
-}
-
-async function listTestFiles(paths: string[]): Promise<string[]> {
-  const files = await Promise.all(paths.map((path) => listTestFilesInPath(path)))
-  return uniq(files.flat()).sort()
-}
-
-async function listTestFilesInPath(path: string): Promise<string[]> {
-  const absolutePath = resolve(REPO_ROOT, path)
-  if (!existsSync(absolutePath)) return []
-  const entries = await readdir(absolutePath, { withFileTypes: true })
-  const files = await Promise.all(
-    entries.map(async (entry) => {
-      const childPath = join(path, entry.name)
-      if (entry.isDirectory()) return listTestFilesInPath(childPath)
-      if (entry.isFile() && entry.name.endsWith('.test.ts')) return [normalizePath(childPath)]
-      return []
+/** The files of a group, sorted: those that can share a process, and those that cannot. */
+export async function unitTests(
+  group: UnitTestGroup
+): Promise<{ light: string[]; heavy: string[] }> {
+  const root = await resolveWorkspaceRoot(import.meta.dir)
+  const pattern = new Bun.Glob('**/*.test.ts')
+  const homes = groupFolders(group).filter((folder) => existsSync(path.join(root, folder)))
+  const found = await Promise.all(
+    homes.map(async (home) => {
+      const files = await Array.fromAsync(pattern.scan({ cwd: path.join(root, home) }))
+      return files.map((file) => `${home}/${file.replaceAll('\\', '/')}`)
     })
   )
-  return files.flat()
-}
-
-function normalizePath(path: string): string {
-  if (!isAbsolute(path)) return path.split(sep).join('/')
-  return relative(REPO_ROOT, path).split(sep).join('/') || path.split(sep).join('/')
+  const files = found.flat().sort()
+  return {
+    light: files.filter((file) => !isHeavy(file)),
+    heavy: files.filter(isHeavy)
+  }
 }

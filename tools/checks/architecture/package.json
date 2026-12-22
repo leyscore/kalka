@@ -2,6 +2,9 @@
   "name": "@kalka/architecture-tools",
   "private": true,
   "type": "module",
+  "imports": {
+    "#architecture/*": "./src/*"
+  },
   "scripts": {
     "test": "bun test tests"
   },

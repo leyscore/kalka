@@ -42,7 +42,7 @@ const {
   setVerticalAlign,
   setTextCase,
   setTruncation,
-  setFontFeature,
+  setFontFeature
 } = useTypography()
 ```
 
@@ -55,8 +55,8 @@ const typography = useTypography({
   fontLoader: {
     load: async (family, style) => {
       await myFontLoader(family, style)
-    },
-  },
+    }
+  }
 })
 ```
 

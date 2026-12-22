@@ -1,11 +1,11 @@
 import { cssName } from '#dom-css/behaviours/states/names'
+import { claimName } from '#dom-css/names'
 import type { DesignDocument, DesignElement, DesignNode } from '#dom-css/types'
 
 import type { SceneNode } from '@kalka/scene-graph'
 import { pickStyle } from '@kalka/scene-graph/css-model'
 
-import { splitWhitespace } from '../html'
-import { claimName } from '../storybook/names'
+import { attributeWords } from '../markup-text'
 
 /** Names a tool gives new layers, which say nothing about what a layer is. */
 const DEFAULT_LAYER_NAME =
@@ -40,7 +40,7 @@ const CLASS_LIST = /^[a-z][a-z0-9_]*-[\w-]+(?:\s+[a-z][a-z0-9_]*-[\w-]+)+$/
  */
 function words(text: string): string {
   const plain = text.normalize('NFKD').replaceAll(MARKS, '')
-  const first = splitWhitespace(plain).slice(0, CLASS_WORDS).join(' ')
+  const first = attributeWords(plain).slice(0, CLASS_WORDS).join(' ')
   return /[a-z0-9]/i.test(first) ? first : ''
 }
 
@@ -159,7 +159,7 @@ export function ownClassBase(element: DesignElement): string {
 
 function collectClasses(node: DesignNode, names: Set<string>): void {
   if (node.type === 'text') return
-  for (const name of splitWhitespace(pickStyle(node.attrs, 'class') ?? '')) names.add(name)
+  for (const name of attributeWords(pickStyle(node.attrs, 'class'))) names.add(name)
   for (const child of node.children) collectClasses(child, names)
 }
 

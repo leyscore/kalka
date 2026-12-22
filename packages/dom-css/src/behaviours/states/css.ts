@@ -1,89 +1,119 @@
-import type {
-  DesignDocument,
-  DesignElement,
-  DesignNode,
-  DesignStyleDeclaration
-} from '#dom-css/types'
+import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import cssesc from 'cssesc'
 import { compact, sortBy } from 'es-toolkit/array'
 
 import { layerClassNames, propAttribute } from './names'
-import type { StateCondition, StateElement, StateNode, StateStyles } from './types'
+import type { StateCondition, StateElement, StateNode, StateRule, StateStyles } from './types'
 
 export interface StateStylesheet {
-  /** The merged markup, each layer carrying its class and no inline style. */
+  /** The markup, styled by class alone. */
   document: DesignDocument
   css: string
 }
 
-/** A CSS string for an attribute selector's value. */
-const quoted = (value: string) => cssesc(value, { quotes: 'double', wrap: true })
+const attributeTest = (name: string, value: string) =>
+  `[${name}=${cssesc(value, { quotes: 'double', wrap: true })}]`
 
-/** A field whose input or textarea shows text rather than its placeholder. */
+/** Matches a field once something is typed, which is when its placeholder goes. */
 export const FILLED = ':has(:is(input, textarea):not(:placeholder-shown))'
 
-/** The selector part a condition adds to the control's root. */
+/** What a condition adds to the selector of the element it is tested on. */
 export function conditionSelector(condition: StateCondition): string {
-  if (condition.type === 'state') return `[data-state=${quoted(condition.value)}]`
-  if (condition.type === 'disabled') return '[data-disabled]'
-  if (condition.type === 'filled') return FILLED
-  if (condition.type === 'prop')
-    return `[${propAttribute(condition.name)}=${quoted(condition.value)}]`
-  if (condition.state === 'focus') return condition.within ? ':focus-within' : ':focus-visible'
-  // A disabled control keeps its disabled look under the pointer.
-  return `${condition.state === 'hover' ? ':hover' : ':active'}:not([data-disabled])`
+  switch (condition.type) {
+    case 'state':
+      return attributeTest('data-state', condition.value)
+    case 'prop':
+      return attributeTest(propAttribute(condition.name), condition.value)
+    case 'disabled':
+      return '[data-disabled]'
+    case 'filled':
+      return FILLED
+    default: {
+      if (condition.state === 'focus') return condition.within ? ':focus-within' : ':focus-visible'
+      // Pointing at a disabled control does nothing, so it must not change how it looks either.
+      return `:${condition.state === 'pressed' ? 'active' : 'hover'}:not([data-disabled])`
+    }
+  }
 }
 
-function designNode(node: StateNode, classes: Map<StateElement, string>): DesignNode {
+/** The markup with each element's class added, and no style left on it. */
+function classedNode(node: StateNode, classes: ReadonlyMap<StateElement, string>): DesignNode {
   if (node.type === 'text') return node
-  const className = compact([node.attrs.class, classes.get(node)]).join(' ')
-  const element: DesignElement = {
+  const names = compact([node.attrs.class, classes.get(node)])
+  return {
     type: 'element',
     tagName: node.tagName,
-    attrs: { ...node.attrs, class: className },
-    children: node.children.map((child) => designNode(child, classes))
+    attrs: { ...node.attrs, class: names.join(' ') },
+    children: node.children.map((child) => classedNode(child, classes))
   }
-  return element
+}
+
+/** Selectors of a component's layers, each scoped to its root so that no other markup matches. */
+class LayerSelectors {
+  readonly #classes: ReadonlyMap<StateElement, string>
+  readonly #root: StateElement
+
+  constructor(root: StateElement, classes: ReadonlyMap<StateElement, string>) {
+    this.#root = root
+    this.#classes = classes
+  }
+
+  layer(element: StateElement): string {
+    return this.#compose(element, '', undefined)
+  }
+
+  rule(element: StateElement, { conditions, on, pseudo }: StateRule): string {
+    const tested = conditions.map(conditionSelector).join('')
+    return this.#compose(element, tested, on) + (pseudo ? `::${pseudo}` : '')
+  }
+
+  /** Root, then the layer tested if it is another one, then the layer styled. */
+  #compose(element: StateElement, tested: string, on: StateElement | undefined): string {
+    const anchor = on && this.#class(on) ? on : undefined
+    const path = anchor
+      ? [this.#class(this.#root), `${this.#class(anchor)}${tested}`]
+      : [`${this.#class(this.#root)}${tested}`]
+    if (element !== this.#root && element !== anchor) path.push(this.#class(element))
+    return path.join(' ')
+  }
+
+  #class(element: StateElement): string {
+    const name = this.#classes.get(element)
+    return name ? `.${name}` : ''
+  }
 }
 
 /**
- * The state styles as a stylesheet with a readable class per layer. A rule with more
- * conditions comes later and has a more specific selector, so a combined variant wins over
- * each of its parts. The sheet is built with the CSS object model, which rejects an invalid
- * selector and prints the declarations.
+ * Prints the state styles as a stylesheet with a class per layer. Rules go from few conditions to
+ * many; as each condition also adds to the selector, a variant that combines two others beats
+ * both. The CSS object model does the writing, and refuses a selector it cannot parse.
  */
 export async function stateStylesToCSS(styles: StateStyles): Promise<StateStylesheet> {
   const classes = layerClassNames(styles)
-  const rootClass = classes.get(styles.root) ?? ''
-  const rules: { order: number; selector: string; style: DesignStyleDeclaration }[] = []
-  for (const [element, className] of classes) {
-    const own = element === styles.root ? '' : ` .${className}`
+  const selectors = new LayerSelectors(styles.root, classes)
+  const rules: { selector: string; depth: number; style: DesignStyleDeclaration }[] = []
+  for (const element of classes.keys()) {
     if (Object.keys(element.base).length > 0)
-      rules.push({ order: 0, selector: `.${rootClass}${own}`, style: element.base })
-    for (const rule of element.rules) {
-      const when = rule.conditions.map(conditionSelector).join('')
-      const on = rule.on && classes.get(rule.on)
-      const pseudo = rule.pseudo ? `::${rule.pseudo}` : ''
-      const tested = on
-        ? ` .${on}${when}${rule.on === element ? '' : own}${pseudo}`
-        : `${when}${own}${pseudo}`
+      rules.push({ selector: selectors.layer(element), depth: 0, style: element.base })
+    for (const rule of element.rules)
       rules.push({
-        order: rule.conditions.length,
-        selector: `.${rootClass}${tested}`,
+        selector: selectors.rule(element, rule),
+        depth: rule.conditions.length,
         style: rule.style
       })
-    }
   }
-  // Loaded only when a stylesheet is written; the CSS object model is not bundled for browsers.
-  const { CSSStyleSheet } = await import('@acemir/cssom')
-  const sheet = new CSSStyleSheet()
-  for (const rule of sortBy(rules, [(item) => item.order])) {
-    const index = sheet.insertRule(`${rule.selector} {}`, sheet.cssRules.length)
-    for (const [property, value] of Object.entries(rule.style))
-      sheet.cssRules[index]?.style.setProperty(property, value)
+
+  // Imported here since pages use this module too, for selectors, and never get this far.
+  const cssom = await import('@acemir/cssom')
+  const sheet = new cssom.CSSStyleSheet()
+  for (const { selector, style } of sortBy(rules, ['depth'])) {
+    const at = sheet.insertRule(`${selector} {}`, sheet.cssRules.length)
+    const target = sheet.cssRules[at].style
+    for (const property of Object.keys(style)) target.setProperty(property, style[property])
   }
-  return {
-    document: { type: 'document', children: [designNode(styles.root, classes)] },
-    css: sheet.toString()
+  const document: DesignDocument = {
+    type: 'document',
+    children: [classedNode(styles.root, classes)]
   }
+  return { document, css: sheet.toString() }
 }

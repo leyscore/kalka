@@ -1,197 +1,153 @@
-#!/usr/bin/env bun
+import path from 'node:path'
 
-import { mkdirSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
-import { parseArgs } from 'node:util'
-
-import { readVisualOracleManifest, type VisualOracleTarget } from '#visual/manifest'
+import { parseManifest, type Target } from '#visual/document/manifest'
+import { exportFromFigma } from '#visual/figma'
+import { areaOf, differentPixels, drawDifference, fitImage, imageSize } from '#visual/images'
+import { writeJSON } from '#visual/options'
 import { chromium, type Page } from '@playwright/test'
 import { $ } from 'bun'
+import { defineCommand } from 'citty'
+import { kebabCase } from 'es-toolkit'
 
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    output: { type: 'string', short: 'o' },
-    headed: { type: 'boolean', default: false },
-    'skip-figma-export': { type: 'boolean', default: false }
-  }
-})
-const manifestPath = positionals[0]
-if (!manifestPath) {
-  console.error(
-    'Usage: bun tools/generate/visual-oracles/src/cli.ts compare document manifest.json [--output DIR]'
-  )
-  process.exit(1)
-}
-const manifest = readVisualOracleManifest(manifestPath)
-const outputDir = resolve(values.output ?? manifest.output ?? '/tmp/kalka-document-oracle')
-mkdirSync(outputDir, { recursive: true })
-const bytes = await Bun.file(resolve(manifest.document)).bytes()
-const browser = await chromium.launch({ headless: !values.headed })
-const context = await browser.newContext({
-  viewport: { width: 1280, height: 800 },
-  deviceScaleFactor: 1,
-  ignoreHTTPSErrors: true
-})
-const page = await context.newPage()
-const documentPath = '/__visual-oracle-document.fig'
-await page.route(`**${documentPath}`, (route) =>
-  route.fulfill({ status: 200, contentType: 'application/octet-stream', body: Buffer.from(bytes) })
-)
+const VIEWPORT = { width: 1280, height: 800 }
+const DOCUMENT_ROUTE = '/__visual-oracle-document.fig'
+/** Nothing but the canvas, and the hook that tells when it is still. */
+const APP_FLAGS = 'test&no-chrome&no-rulers&navigation-benchmark'
 
-let failed = false
-try {
-  await page.goto(
-    `${manifest.appURL}${manifest.appURL.includes('?') ? '&' : '?'}test&no-chrome&no-rulers&navigation-benchmark`
+async function openDocument(page: Page, appURL: string, file: string): Promise<void> {
+  const body = Buffer.from(await Bun.file(file).bytes())
+  await page.route(`**${DOCUMENT_ROUTE}`, (route) =>
+    route.fulfill({ contentType: 'application/octet-stream', body })
   )
+  await page.goto(`${appURL}${appURL.includes('?') ? '&' : '?'}${APP_FLAGS}`)
   await page.locator('[data-test-id="canvas-element"][data-ready="1"]').waitFor({ timeout: 30_000 })
-  await page.evaluate((path) => window.kalka?.openFile?.(path), documentPath)
-  await page.waitForFunction(
-    () => window.kalka?.getStore?.().state.preparation == null,
-    undefined,
-    {
-      timeout: 120_000
-    }
-  )
-
-  for (const target of manifest.targets) {
-    const result = await compareTarget(page, target)
-    console.log(`${result.passed ? 'PASS' : 'FAIL'} ${target.page} / ${target.node}`)
-    console.log(`  ${result.differentPercent.toFixed(3)}% pixels differ (${result.fuzz} fuzz)`)
-    if (!result.passed) failed = true
-  }
-} finally {
-  await browser.close()
+  await page.evaluate((url) => window.kalka?.openFile?.(url), DOCUMENT_ROUTE)
+  const isOpen = () => window.kalka?.getStore?.().state.preparation == null
+  await page.waitForFunction(isOpen, undefined, { timeout: 120_000 })
 }
-if (failed) process.exit(1)
 
-async function compareTarget(page: Page, target: VisualOracleTarget) {
-  console.log(`Comparing ${target.page} / ${target.node}`)
-  const stem = `${sanitize(target.page)}--${sanitize(target.node)}`
-  const targetDir = `${outputDir}/${stem}`
-  mkdirSync(targetDir, { recursive: true })
-  const figmaPath = `${targetDir}/figma.png`
-  const kalkaPath = `${targetDir}/kalka.png`
-  const normalizedPath = `${targetDir}/kalka-normalized.png`
-  const diffPath = `${targetDir}/diff.png`
-  const heatmapPath = `${targetDir}/heatmap.png`
-  const scale = target.scale ?? 1
-  if (!values['skip-figma-export']) {
-    await $`figma-use export node ${target.figmaNodeId} --output ${figmaPath} --scale ${String(scale)}`.quiet()
+/** Centers a target on the canvas and pictures it once the canvas is still. */
+async function pictureTarget(page: Page, target: Target, output: string) {
+  const layer = await page.evaluate(
+    async ({ target, viewport }) => {
+      const store = window.kalka?.getStore?.()
+      if (!store) throw new Error('Kalka store unavailable')
+      const { graph, state } = store
+      const parent = graph.getPages().find((candidate) => candidate.name === target.page)
+      if (!parent) throw new Error(`Kalka page missing: ${target.page}`)
+      await store.switchPage(parent.id)
+
+      const roots = graph.getChildren(parent.id)
+      const node = roots.find(({ id, name }) =>
+        target.kalkaNodeId ? id === target.kalkaNodeId : name === target.node
+      )
+      if (!node) throw new Error(`Kalka layer missing: ${target.page} / ${target.node}`)
+      const { width, height } = node
+      const origin = graph.getAbsolutePosition(node.id)
+      state.zoom = target.scale
+      state.panX = viewport.width / 2 - (origin.x + width / 2) * target.scale
+      state.panY = viewport.height / 2 - (origin.y + height / 2) * target.scale
+      store.requestRepaint()
+      const nextFrame = () => new Promise(requestAnimationFrame)
+      await nextFrame()
+      await nextFrame()
+      await window.kalka?.test?.navigation?.waitForSettlement()
+      return { pageId: parent.id, nodeId: node.id, pageRoots: roots.length, width, height }
+    },
+    { target, viewport: VIEWPORT }
+  )
+  const width = layer.width * target.scale
+  const height = layer.height * target.scale
+  const clip = {
+    x: (VIEWPORT.width - width) / 2,
+    y: (VIEWPORT.height - height) / 2,
+    width,
+    height
   }
+  await page.screenshot({ path: output, clip })
+  return { ...layer, clip }
+}
 
-  const metadata = await captureKalkaTarget(page, target, kalkaPath, scale)
-  if (metadata.pageRoots < (target.minimumPageRoots ?? 1)) {
+function requireExpectedLayer(
+  target: Target,
+  layer: { pageRoots: number; width: number; height: number }
+): void {
+  if (layer.pageRoots < target.minimumPageRoots)
     throw new Error(
-      `${target.page} has ${metadata.pageRoots} roots; expected at least ${target.minimumPageRoots ?? 1}`
+      `${target.page} has ${layer.pageRoots} roots; expected at least ${target.minimumPageRoots}`
     )
+  const expected = { width: target.expectedWidth, height: target.expectedHeight }
+  for (const side of ['width', 'height'] as const) {
+    if (expected[side] !== undefined && layer[side] !== expected[side])
+      throw new Error(`${target.node} ${side} ${layer[side]}; expected ${expected[side]}`)
   }
-  if (target.expectedWidth !== undefined && metadata.width !== target.expectedWidth) {
-    throw new Error(`${target.node} width ${metadata.width}; expected ${target.expectedWidth}`)
-  }
-  if (target.expectedHeight !== undefined && metadata.height !== target.expectedHeight) {
-    throw new Error(`${target.node} height ${metadata.height}; expected ${target.expectedHeight}`)
-  }
+}
 
-  const figmaSize = await imageSize(figmaPath)
-  const kalkaSize = await imageSize(kalkaPath)
-  const comparePath = figmaSize === kalkaSize ? kalkaPath : normalizedPath
-  if (comparePath === normalizedPath) {
-    await $`magick ${kalkaPath} -background none -gravity northwest -extent ${figmaSize} ${normalizedPath}`.quiet()
-  }
-  const fuzz = target.fuzz ?? '2%'
-  const difference =
-    await $`magick compare -metric AE -fuzz ${fuzz} ${figmaPath} ${comparePath} null:`
-      .quiet()
-      .nothrow()
-  const pixels = Number.parseInt(difference.stderr.toString().trim(), 10) || 0
-  const [width, height] = figmaSize.split('x').map(Number)
-  const total = width * height
-  const differentPercent = total > 0 ? (pixels / total) * 100 : 100
-  await $`magick compare -highlight-color red -lowlight-color '#FFFFFF22' ${figmaPath} ${comparePath} ${diffPath}`
-    .quiet()
-    .nothrow()
-  await $`magick ${diffPath} -filter point -resize 400% ${heatmapPath}`.quiet()
-  const maximum = target.maximumDifferentPercent ?? 10
-  const metrics = {
+async function compareTarget(page: Page, target: Target, output: string, exportFigma: boolean) {
+  const image = (name: string) =>
+    path.join(output, `${kebabCase(target.page)}--${kebabCase(target.node)}`, `${name}.png`)
+  await $`mkdir -p ${path.dirname(image('figma'))}`
+  if (exportFigma) await exportFromFigma(target.figmaNodeId, image('figma'), target.scale)
+  const metadata = await pictureTarget(page, target, image('kalka'))
+  requireExpectedLayer(target, metadata)
+
+  const figmaSize = await imageSize(image('figma'))
+  const kalkaSize = await imageSize(image('kalka'))
+  const compared = figmaSize === kalkaSize ? image('kalka') : image('kalka-normalized')
+  if (figmaSize !== kalkaSize) await fitImage(image('kalka'), figmaSize, compared)
+
+  const pixels = await differentPixels(image('figma'), compared, target.fuzz)
+  const differentPercent = (pixels / areaOf(figmaSize)) * 100
+  await drawDifference(image('figma'), compared, image('diff'))
+  await $`magick ${image('diff')} -filter point -resize 400% ${image('heatmap')}`.quiet()
+
+  const passed = differentPercent <= target.maximumDifferentPercent
+  await writeJSON(path.join(path.dirname(image('figma')), 'metrics.json'), {
     target,
     figmaSize,
     kalkaSize,
     metadata,
-    fuzz,
+    fuzz: target.fuzz,
     differentPixels: pixels,
     differentPercent,
-    maximumDifferentPercent: maximum,
-    passed: differentPercent <= maximum
+    maximumDifferentPercent: target.maximumDifferentPercent,
+    passed
+  })
+  console.log(`${passed ? 'PASS' : 'FAIL'} ${target.page} / ${target.node}`)
+  console.log(`  ${differentPercent.toFixed(3)}% pixels differ (${target.fuzz} fuzz)`)
+  return passed
+}
+
+export default defineCommand({
+  meta: {
+    name: 'document',
+    description: 'Compare the layers a manifest lists, on the canvas of a running app'
+  },
+  args: {
+    manifest: { type: 'positional', required: true, description: 'The JSON manifest' },
+    output: { type: 'string', alias: 'o', description: "Overrides the manifest's output folder" },
+    headed: { type: 'boolean', default: false, description: 'Show the browser' },
+    'skip-figma-export': {
+      type: 'boolean',
+      default: false,
+      description: 'Compare with the images an earlier run exported'
+    }
+  },
+  async run({ args }) {
+    const manifest = parseManifest(await Bun.file(args.manifest).text())
+    const output = path.resolve(args.output ?? manifest.output ?? '/tmp/kalka-document-oracle')
+    const browser = await chromium.launch({ headless: !args.headed })
+    try {
+      const page = await browser.newPage({ viewport: VIEWPORT, ignoreHTTPSErrors: true })
+      await openDocument(page, manifest.appURL, path.resolve(manifest.document))
+      for (const target of manifest.targets) {
+        const passed = await compareTarget(page, target, output, !args['skip-figma-export'])
+        if (!passed) process.exitCode = 1
+      }
+    } finally {
+      await browser.close()
+    }
+    const name = path.basename(manifest.document)
+    console.log(`Compared ${manifest.targets.length} targets from ${name}`)
   }
-  await Bun.write(`${targetDir}/metrics.json`, `${JSON.stringify(metrics, null, 2)}\n`)
-  return metrics
-}
-
-async function captureKalkaTarget(
-  page: Page,
-  target: VisualOracleTarget,
-  outputPath: string,
-  scale: number
-) {
-  const metadata = await page.evaluate(
-    async ({ target, scale }) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store unavailable')
-      const pageNode = store.graph.getPages().find((candidate) => candidate.name === target.page)
-      if (!pageNode) throw new Error(`Kalka page missing: ${target.page}`)
-      await store.switchPage(pageNode.id)
-      const pageRoots = store.graph.getChildren(pageNode.id)
-      const node = target.kalkaNodeId
-        ? store.graph.getNode(target.kalkaNodeId)
-        : [...store.graph.getAllNodes()].find(
-            (candidate) => candidate.name === target.node && candidate.parentId === pageNode.id
-          )
-      if (!node || node.parentId !== pageNode.id) {
-        throw new Error(`Kalka node missing from page: ${target.page} / ${target.node}`)
-      }
-      const position = store.graph.getAbsolutePosition(node.id)
-      const viewportWidth = 1280
-      const viewportHeight = 800
-      store.state.zoom = scale
-      store.state.panX = viewportWidth / 2 - (position.x + node.width / 2) * scale
-      store.state.panY = viewportHeight / 2 - (position.y + node.height / 2) * scale
-      store.requestRepaint()
-      await new Promise<void>((resolveFrame) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => resolveFrame())
-        })
-      })
-      await window.kalka?.test?.navigation?.waitForSettlement()
-      return {
-        pageId: pageNode.id,
-        nodeId: node.id,
-        pageRoots: pageRoots.length,
-        width: node.width,
-        height: node.height,
-        clip: {
-          x: viewportWidth / 2 - (node.width * scale) / 2,
-          y: viewportHeight / 2 - (node.height * scale) / 2,
-          width: node.width * scale,
-          height: node.height * scale
-        }
-      }
-    },
-    { target, scale }
-  )
-  await page.screenshot({ path: outputPath, clip: metadata.clip })
-  return metadata
-}
-
-async function imageSize(path: string): Promise<string> {
-  return (await $`identify -format '%wx%h' ${path}`.quiet()).text().trim()
-}
-
-function sanitize(value: string): string {
-  return value
-    .replaceAll(/[^A-Za-z0-9]+/g, '-')
-    .replaceAll(/^-|-$/g, '')
-    .toLowerCase()
-}
-
-console.log(`Compared ${manifest.targets.length} targets from ${basename(manifest.document)}`)
+})
