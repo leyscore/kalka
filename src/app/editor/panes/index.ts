@@ -27,7 +27,12 @@ function viewOfSameSpot(view: EditorViewState): EditorViewState {
   const { currentPageId, pageColor, panX, panY, zoom, enteredContainerId, renderVersion } = view
   return {
     ...createDefaultEditorViewState(currentPageId),
-    ...{ pageColor: { ...pageColor }, panX, panY, zoom, enteredContainerId, renderVersion }
+    pageColor: { ...pageColor },
+    panX,
+    panY,
+    zoom,
+    enteredContainerId,
+    renderVersion
   }
 }
 

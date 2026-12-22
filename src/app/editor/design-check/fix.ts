@@ -27,10 +27,10 @@ function bindingLabel(fix: FixOf<'bind-variable'>, messages: DesignCheckMessages
 }
 
 function changeLabel({ changes }: FixOf<'set'>, messages: DesignCheckMessages): string {
-  const [change, ...others] = Object.entries(changes)
+  const all = Object.entries(changes)
+  const change = all.at(0)
   // A place or a size only ever changes to land on whole pixels, as do several fields at once.
-  if (!change || others.length > 0 || GEOMETRY_LETTERS.has(change[0]))
-    return messages.fixRoundPixels
+  if (!change || all.length > 1 || GEOMETRY_LETTERS.has(change[0])) return messages.fixRoundPixels
   const [field, value] = change
   return field === 'cornerRadius' && value === PILL_RADIUS
     ? messages.fixFullRadius
@@ -47,7 +47,7 @@ function fixLabel(fix: LintFix, messages: DesignCheckMessages): string {
       return messages.useComponent({ component: fix.componentName })
     case 'convert-to-frame':
       return messages.fixConvertToFrame
-    case 'delete':
+    default:
       return messages.fixDeleteLayer
   }
 }

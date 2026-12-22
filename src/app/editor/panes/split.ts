@@ -18,7 +18,7 @@ export function panesIn(node: CanvasSplitNode): string[] {
   return node.type === 'pane' ? [node.paneId] : node.children.flatMap(panesIn)
 }
 
-const evenSizes = (count: number) => new Array<number>(count).fill(100 / count)
+const evenSizes = (count: number) => Array.from({ length: count }, () => 100 / count)
 
 /**
  * The view with one pane or split changed, or taken out when `change` returns null. What is left

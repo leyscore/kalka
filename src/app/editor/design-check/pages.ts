@@ -62,12 +62,11 @@ export function createPageChecks(options: PageChecksOptions) {
       return
     }
     forgetDeletedPages()
-    const [pageId, ...others] = [...outdated].filter(
-      (id) => id !== currentPageId() && !isPending(id)
-    )
+    const waiting = [...outdated].filter((id) => id !== currentPageId() && !isPending(id))
+    const pageId = waiting.at(0)
     if (!pageId) return
     report(pageId, check(pageId))
-    if (others.length > 0) wait('step')
+    if (waiting.length > 1) wait('step')
   }
 
   /** Checks a page again, once the user is idle. */

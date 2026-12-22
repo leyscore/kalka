@@ -66,7 +66,10 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
       return pageIssues(pageId, messages, pages.results.value.get(pageId))
     }
   })
-  const focus = createIssueFocus(editor, () => snapshot.value?.issues ?? [])
+  const { clear: clearFocus, ...focus } = createIssueFocus(
+    editor,
+    () => snapshot.value?.issues ?? []
+  )
 
   const quiet = useTimeoutFn(checkNow, QUIET_MS, { immediate: false })
 
@@ -123,7 +126,7 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
   watch(
     () => state.currentPageId,
     () => {
-      focus.clear()
+      clearFocus()
       checkNow()
     }
   )
@@ -142,11 +145,7 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
     enabled,
     panelVisible,
     documentScope,
-    focusedIssueId: focus.focusedIssueId,
-    highlightIssue: focus.highlightIssue,
-    highlightMarker: focus.highlightMarker,
-    openIssue: focus.openIssue,
-    openMarker: focus.openMarker,
+    ...focus,
 
     /** Applies fixes as one step to undo, and checks at once, so that fixed rows go. */
     applyFixes(requests: readonly LintFixRequest[]) {

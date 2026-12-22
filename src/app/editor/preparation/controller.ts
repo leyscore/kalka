@@ -100,7 +100,10 @@ export function createEditorPreparationController(
         async shown(version: number): Promise<void> {
           if (isOver || shownVersion >= version) return
           await withTimeout(
-            () => new Promise<void>((resolve) => (awaited = { version, go: resolve })),
+            () =>
+              new Promise<void>((resolve) => {
+                awaited = { version, go: resolve }
+              }),
             showTimeoutMs
           )
         },

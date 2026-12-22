@@ -21,7 +21,14 @@ export function createIssueFocus(editor: Editor, shownIssues: () => readonly Des
     editor.setDesignIssueHighlight(issue && issueHighlight(issue))
   }
 
+  /** Drops the focus and the outline, as when their page is left. */
+  const clear = () => {
+    focusedIssueId.value = null
+    highlightIssue(null)
+  }
+
   return {
+    clear,
     focusedIssueId,
     highlightIssue,
 
@@ -47,12 +54,6 @@ export function createIssueFocus(editor: Editor, shownIssues: () => readonly Des
       if (!editor.graph.getNode(nodeId)) return
       editor.select([nodeId])
       editor.revealNodes([nodeId])
-    },
-
-    /** Drops the focus and the outline, as when their page is left. */
-    clear() {
-      focusedIssueId.value = null
-      highlightIssue(null)
     }
   }
 }

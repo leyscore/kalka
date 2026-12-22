@@ -30,7 +30,8 @@ function document(overrides: Partial<PageChecksOptions> = {}) {
   stop = checks.stop
   /** The pages checked since the last call, once there is nothing left to check. */
   async function checkedPages() {
-    await Bun.sleep(15)
+    // Turns rather than time: a busy computer may take long over each.
+    for (let turn = 0; turn < 20; turn++) await Bun.sleep(1)
     return checked.splice(0)
   }
   return { graph, checks, checkedPages, home, about, prices, contact }

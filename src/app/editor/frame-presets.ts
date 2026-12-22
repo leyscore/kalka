@@ -1,3 +1,5 @@
+import type { Editor } from '@kalka/core/editor'
+
 /** The groups that frame sizes are sorted in, each by the message that names it. */
 type CategoryLabel =
   | 'framePresetCategoryPhone'
@@ -10,12 +12,11 @@ type CategoryLabel =
   | 'framePresetCategoryFigmaCommunity'
   | 'framePresetCategoryArchive'
 
-export interface FramePreset {
-  /** What Figma calls the size, in every language. It also tells one preset from another. */
-  name: string
-  width: number
-  height: number
-}
+/**
+ * What the Frame tool draws. The name is Figma's, the same in every language, and it also tells one
+ * preset from another.
+ */
+export type FramePreset = Parameters<Editor['createFrameFromPreset']>[0]
 
 export interface FramePresetCategory {
   labelKey: CategoryLabel
