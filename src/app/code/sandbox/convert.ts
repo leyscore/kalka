@@ -23,36 +23,21 @@ import type { DesignJSXHelperCall } from './types'
 type LineOffsets = DesignJSXProgram['lineOffsets']
 type Fields = Record<string, unknown>
 
-/** An element as the sandbox sends it. */
-interface SandboxElement {
-  type: string
-  props: Fields
-  children: unknown[]
-  /** `[chunk, line]` from the transform, when the element's source line is known. */
-  source?: unknown
-}
+/** An element as the sandbox sends it; the validator has not looked at what `source` holds. */
+type SandboxElement = Pick<TreeNode, 'type' | 'props'> & { children: unknown[]; source?: unknown }
 
-/** The helpers a program can call: the sandbox only names them, and they run here. */
-const helpers: Fields = {
-  solid,
-  gradient,
-  linearGradient,
-  radialGradient,
-  angularGradient,
-  diamondGradient,
-  dropShadow,
-  innerShadow,
-  layerBlur,
-  backgroundBlur,
-  foregroundBlur,
-  designVar,
-  defineVars
-}
+const gradients = { gradient, linearGradient, radialGradient, angularGradient, diamondGradient }
+const effects = { dropShadow, innerShadow, layerBlur, backgroundBlur, foregroundBlur }
+
+/** What a program's helper calls run, back in the app: the sandbox only notes them. */
+const helpers: Fields = { solid, ...gradients, ...effects, designVar, defineVars }
 
 function isElement(value: unknown): value is SandboxElement {
-  if (!isPlainObject(value)) return false
   return (
-    typeof value.type === 'string' && isPlainObject(value.props) && Array.isArray(value.children)
+    isPlainObject(value) &&
+    Array.isArray(value.children) &&
+    isPlainObject(value.props) &&
+    typeof value.type === 'string'
   )
 }
 

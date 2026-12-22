@@ -6,6 +6,8 @@ import {
 
 import type { EditorStore } from '@/app/editor/active-store'
 
+import type { UnknownRecord } from './target'
+
 /** Tools the scope points at the selection when a call names no nodes. */
 const READS_SELECTION_BY_DEFAULT: ReadonlySet<string> = new Set(['describe', 'export_image'])
 
@@ -36,33 +38,35 @@ function namedIds(value: unknown): string[] {
  * Throws when the call reaches further.
  */
 export function limitToSelection(
-  store: EditorStore,
+  { graph, state }: EditorStore,
   toolName: string,
-  toolArgs: Record<string, unknown>
-): Record<string, unknown> {
+  toolArgs: UnknownRecord
+): UnknownRecord {
   if (!isSelectionScopeTool(toolName)) {
     throw new Error(`${toolName} is unavailable while Kalka shares only the selection`)
   }
   // The MCP side writes a `path` to disk, which the selection does not extend to.
   if (toolArgs.path !== undefined) throw new Error(SELECTION_SCOPE_FILE_OUTPUT_ERROR)
-  const fields = SELECTION_SCOPE_TOOLS[toolName]
-  const selected = [...store.state.selectedIds]
+  const selected = [...state.selectedIds]
   if (selected.length === 0) {
     throw new Error('Nothing is selected in Kalka. Ask the user to select the layers to use.')
   }
 
-  const ids = fields.flatMap((field) => namedIds(toolArgs[field]))
-  for (const id of ids) {
-    if (!selected.some((root) => store.graph.isDescendant(id, root))) {
-      throw new Error(`${id} is outside the selection Kalka shares; use get_selection`)
-    }
+  const fields = SELECTION_SCOPE_TOOLS[toolName]
+  const named = fields.flatMap((field) => namedIds(toolArgs[field]))
+  const outside = named.find((id) => !selected.some((root) => graph.isDescendant(id, root)))
+  if (outside !== undefined) {
+    throw new Error(`${outside} is outside the selection Kalka shares; use get_selection`)
   }
-  if (ids.length === 0 && SEARCH_WITHIN_SELECTION.has(toolName)) {
-    return { ...toolArgs, within: 'selection' }
-  }
-  if (ids.length > 0 || fields.length === 0 || READ_SELECTION_THEMSELVES.has(toolName)) {
-    return toolArgs
-  }
-  if (READS_SELECTION_BY_DEFAULT.has(toolName)) return { ...toolArgs, ids: selected }
+  return named.length > 0 || fields.length === 0
+    ? toolArgs
+    : { ...toolArgs, ...wholeSelection(toolName, selected, fields) }
+}
+
+/** What a call that names no node gets so that it reads the selection and nothing else. */
+function wholeSelection(toolName: string, selected: string[], fields: readonly string[]) {
+  if (READ_SELECTION_THEMSELVES.has(toolName)) return {}
+  if (SEARCH_WITHIN_SELECTION.has(toolName)) return { within: 'selection' }
+  if (READS_SELECTION_BY_DEFAULT.has(toolName)) return { ids: selected }
   throw new Error(`${toolName} needs ${fields.join(' or ')}: a node from get_selection`)
 }

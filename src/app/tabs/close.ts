@@ -1,6 +1,7 @@
 import { confirmAllDocuments } from '@/app/document/close/all'
 import { confirmDocumentClose, type CloseResult } from '@/app/document/close/controller'
 import { requestDocumentClose, requestDocumentsClose } from '@/app/document/close/prompt'
+import { closeDocumentPreview } from '@/app/document/preview'
 
 import { isKeptDraft, rememberClosedTab, reopenableDocument } from './closed'
 import { stopFollowingFigCover } from './open/cover'
@@ -44,6 +45,7 @@ export async function closeTab(tabId: string, unsaved?: 'save' | 'discard'): Pro
   const closed = tab.kind === 'document' ? reopenableDocument(store, outcome === 'discard') : null
   if (closed) rememberClosedTab(closed)
   stopFollowingFigCover(store)
+  closeDocumentPreview(store)
   store.preparationController.dispose()
   store.dispose()
   removeTab(tab)
