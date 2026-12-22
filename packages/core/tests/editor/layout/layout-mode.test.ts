@@ -127,9 +127,54 @@ describe('auto layout on layers piled on each other', () => {
       height: 700
     })
     for (let i = 0; i < 10; i++)
-      editor.graph.createNode('RECTANGLE', list.id, { x: 16, y: 25 + i * 2, width: 328, height: 112 })
+      editor.graph.createNode('RECTANGLE', list.id, {
+        x: 16,
+        y: 25 + i * 2,
+        width: 328,
+        height: 112
+      })
     editor.setLayoutMode(list.id, 'VERTICAL')
     const node = getNodeOrThrow(editor.graph, list.id)
     expect(node.paddingBottom).toBe(node.paddingTop)
+  })
+})
+
+describe('undoing auto layout', () => {
+  for (const mode of ['HORIZONTAL', 'VERTICAL', 'GRID'] as const) {
+    test(`${mode} puts every layer back where it was`, () => {
+      const editor = createEditor()
+      const frame = editor.createShape('FRAME', 100, 100, 400, 300)
+      const layers = [0, 1, 2].map((index) =>
+        editor.createShape('RECTANGLE', 10 + index * 90, 20 + index * 7, 60, 30 + index * 10, frame)
+      )
+      const places = () =>
+        [frame, ...layers].map((id) => {
+          const { x, y, width, height } = getNodeOrThrow(editor.graph, id)
+          return [x, y, width, height]
+        })
+      const before = places()
+
+      editor.setLayoutMode(frame, mode)
+      const after = places()
+      expect(after).not.toEqual(before)
+
+      editor.undoAction()
+      expect(places()).toEqual(before)
+      editor.redoAction()
+      expect(places()).toEqual(after)
+    })
+  }
+
+  test('gives a flow back its cross spacing after a change from a grid', () => {
+    const editor = createEditor()
+    const frame = editor.createShape('FRAME', 0, 0, 400, 300)
+    editor.setLayoutMode(frame, 'GRID')
+    editor.graph.updateNode(frame, { gridRowGap: 12, gridColumnGap: 20 })
+    const before = getNodeOrThrow(editor.graph, frame).counterAxisSpacing
+
+    editor.setLayoutMode(frame, 'HORIZONTAL')
+    expect(getNodeOrThrow(editor.graph, frame).counterAxisSpacing).toBe(12)
+    editor.undoAction()
+    expect(getNodeOrThrow(editor.graph, frame).counterAxisSpacing).toBe(before)
   })
 })

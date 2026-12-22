@@ -16,16 +16,23 @@ async function inSchema(): Promise<string[]> {
   return layer?.fields.map(({ name }) => name) ?? []
 }
 
-/** The fields `NodeChange` declares, which are the ones Kalka's code can read. */
-async function inType(): Promise<Set<string>> {
-  const path = join(FORMAT, 'codec.ts')
-  const source = ts.createSourceFile(path, await Bun.file(path).text(), ts.ScriptTarget.Latest)
-  const type = source.statements.find(
-    (statement) => ts.isInterfaceDeclaration(statement) && statement.name.text === 'NodeChange'
-  )
-  if (!type || !ts.isInterfaceDeclaration(type)) throw new Error('NodeChange is declared elsewhere')
+/** The fields `NodeChange` is made of, all its parts together: the ones Kalka's code can read. */
+function inType(): Set<string> {
+  const program = ts.createProgram([join(FORMAT, 'records/node-change.ts')], {
+    strict: true,
+    noEmit: true,
+    types: []
+  })
+  const types = program.getTypeChecker()
+  const file = program.getSourceFile(program.getRootFileNames()[0])
+  const exported =
+    file && types.getSymbolAtLocation(file)?.exports?.get(ts.escapeLeadingUnderscores('NodeChange'))
+  if (!exported) throw new Error('NodeChange is declared elsewhere')
   return new Set(
-    type.members.flatMap(({ name }) => (name && ts.isIdentifier(name) ? name.text : []))
+    types
+      .getDeclaredTypeOfSymbol(exported)
+      .getProperties()
+      .map(({ name }) => name)
   )
 }
 
@@ -35,7 +42,8 @@ async function inType(): Promise<Set<string>> {
  * saved again, and one that joins the second is lost already.
  */
 test('every field of a layer is read, kept as it came, or known to be ignored', async () => {
-  const [fields, read] = await Promise.all([inSchema(), inType()])
+  const fields = await inSchema()
+  const read = inType()
   const kept = new Set<string>(FIGMA_RAW_NODE_FIELD_KEYS)
 
   expect(kept.size).toBe(FIGMA_RAW_NODE_FIELD_KEYS.length)

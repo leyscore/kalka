@@ -20,7 +20,7 @@ export const platformRules: RuleSet = {
   'no-typeof-window-check': rule({
     about: 'Platform detection has one home, the constants module.',
     message: 'Test IS_BROWSER or IS_TAURI from the constants instead of typeof window.',
-    files: (path) => !path.endsWith('constants.ts'),
+    files: not(files('packages/core/src/constants/environment.ts')),
     visit: ({ flag }) => ({
       BinaryExpression(comparison) {
         const { left, operator, right } = comparison
@@ -60,7 +60,7 @@ export const platformRules: RuleSet = {
       under('packages/core/src')(path) &&
       !files(
         'packages/core/src/canvas/renderer/encode.ts',
-        'packages/core/src/constants.ts',
+        'packages/core/src/constants/environment.ts',
         'packages/core/src/editor/create.ts',
         'packages/core/src/figma-api/viewport.ts',
         'packages/core/src/profiler/render-profiler.ts',

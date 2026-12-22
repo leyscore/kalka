@@ -1,5 +1,5 @@
 export type { VisualBounds } from './extent'
-export { computeBounds, intersectVisualBounds, unionVisualBounds } from './extent'
+export { computeBounds, Extent, intersectVisualBounds, unionVisualBounds } from './extent'
 export { degToRad, radToDeg, rotatePoint, rotatedBBox, rotatedCorners } from './rotation'
 export { polygonVertices } from './polygon'
 export { effectOverflow, strokeOverflow } from './overflow'

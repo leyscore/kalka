@@ -21,7 +21,7 @@ export const UNIT_TEST_GROUPS = {
     ...packages('core'),
     ...engine('clipboard', 'color', 'core', 'icons', 'layout', 'lint', 'text', 'tools', 'vector')
   ],
-  dom: [...packages('emit', 'design-jsx', 'dom-css', 'pen'), ...engine('dom-css', 'pen')],
+  dom: [...packages('emit', 'design-jsx', 'dom-css', 'pen'), ...engine('dom-css')],
   fig: [...packages('engine', 'fig', 'kiwi'), ...engine('figma', 'io', 'kiwi')],
   mcp: [...packages('mcp'), ...engine('mcp')],
   // Core owns these too, but the tests of the canvas read large files.
