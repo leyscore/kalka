@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.5 — 2026-12-22
+
 ### Fixed
 
 - An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
