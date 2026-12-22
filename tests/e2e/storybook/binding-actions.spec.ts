@@ -6,7 +6,7 @@ test('binding picker creates a variable through submit and detaches it', async (
   )
   const field = page.getByLabel('Unbound field', { exact: true })
   await field.getByRole('button', { name: 'Apply variable' }).click()
-  await page.getByRole('button', { name: 'Create number variable' }).click()
+  await page.getByRole('button', { name: /a number variable/ }).click()
   const input = page.getByPlaceholder('Variable name')
   await expect(input).toBeFocused()
   const create = page.getByRole('button', { name: 'Create', exact: true })

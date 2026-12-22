@@ -1,6 +1,4 @@
-import { i18n } from '#vue/i18n/create'
-
-export const commonMessageDefaults = {
+export const common = {
   cancel: 'Cancel',
   apply: 'Apply',
   close: 'Close',
@@ -41,5 +39,3 @@ export const commonMessageDefaults = {
   dismiss: 'Dismiss',
   browserSupport: 'Check browser support'
 } as const
-
-export const commonMessages = i18n('common', commonMessageDefaults)
