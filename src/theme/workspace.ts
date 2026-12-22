@@ -31,7 +31,9 @@ export const dockedWorkspace = tv({
     area: 'relative flex min-w-0 flex-1',
     columns: 'min-w-0 flex-1 overflow-hidden',
     rail: 'border-r border-hairline',
-    panel: 'flex overflow-hidden',
+    // A whole number of pixels, not the splitter's share of the row, so the canvas starts and
+    // ends on a pixel too: between two, a press lands one pixel off.
+    panel: 'flex shrink-0! grow-0! basis-[round(calc(var(--panel-size)*1%),1px)]! overflow-hidden',
     line: 'bg-hairline',
     canvas: 'flex overflow-hidden'
   }
