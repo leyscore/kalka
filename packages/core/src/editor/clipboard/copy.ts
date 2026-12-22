@@ -29,6 +29,10 @@ function graphForSnapshot(ctx: EditorContext, snapshot: ClipboardSnapshot): Scen
   graph.images = snapshot.images
   function index(node: SceneNode & { children?: SceneNode[] }) {
     graph.nodes.set(node.id, node)
+    if (node.type === 'INSTANCE' && node.componentId) {
+      const instances = graph.instanceIndex.get(node.componentId) ?? new Set()
+      graph.instanceIndex.set(node.componentId, instances.add(node.id))
+    }
     for (const child of node.children ?? []) index(child)
   }
   for (const node of snapshot.nodes) index(node)
