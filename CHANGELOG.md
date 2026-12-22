@@ -11,6 +11,8 @@
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
 - Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
+- SVG exports keep all of a text styled in places: the characters outside its styled parts are no longer lost, and no space appears where two styles meet.
+- Importing design tokens reads Tokens Studio themes kept in their own `$themes.json`, with the token sets in files beside it.
 
 ## 0.2.1 — 2026-12-21
 
@@ -40,6 +42,8 @@
 
 ### Fixed
 
+- In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
+- Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
 - Opening a vector's points no longer removes the colors given to parts of its shape.
 - Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
 - A layer dragged in the layers panel fades while it moves, and the selected row keeps the right tint after a layer is opened, closed or moved.

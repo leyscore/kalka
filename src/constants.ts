@@ -74,14 +74,6 @@ export const ASSET_GRID_THUMBNAIL_SIZE = 96
 export const ASSET_LIST_THUMBNAIL_SIZE = 40
 export const ASSET_THUMBNAIL_RENDER_SCALE = 2
 
-export const HALF_FRAC = 3 / 7
-export const HUD_TOP = 12 + 32 + 6 + 32 + 12
-
-export const SWIPE_THRESHOLD = 30
-export const SWIPE_VELOCITY_THRESHOLD = 500
-export const DRAWER_SPRING_STIFFNESS = 800
-export const DRAWER_SPRING_DAMPING = 50
-
 export const ACTION_TOAST_DURATION = 800
 
 export const ACP_PERMISSION_TIMEOUT_MS = 60_000

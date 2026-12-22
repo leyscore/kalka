@@ -1,6 +1,5 @@
 export {
   importClaudeDesignDialog,
-  importFileDialog,
   openFileDialog,
   openFileFromPath,
   openFolderDialog
