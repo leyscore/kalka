@@ -79,6 +79,8 @@ test('bound stroke picker is non-destructive, keeps an edit on Escape, and detac
 })
 
 test('stroke picker hsb saturation and brightness sliders update stroke color on demo card', async () => {
+  // What the tests before drew would come back as unsaved work to recover, over the demo.
+  await (await editorStore(editor.page)).evaluate((document) => document.discardRecovery())
   await editor.page.goto('/demo?fixture')
   await editor.canvas.waitForInit()
   await waitForDemo(editor.page)
