@@ -1,4 +1,4 @@
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { LibraryAssetIdentity, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { firstVariant, LibraryDefinitions, sameVariant, variantsOf } from './definitions'
 import { diffLibraryManifests } from './diff'
@@ -45,11 +45,24 @@ export function libraryUpdateImpact(updates: LibraryInstanceUpdate[]): LibraryUp
   return { affectedInstanceCount: updates.length, fallbackInstanceCount }
 }
 
-/** The key of the library asset a component is, or is a variant of. */
-export function libraryAssetKeyForComponent(graph: SceneGraph, componentId: string): string | null {
+/**
+ * The library asset a component is, or is a variant of. A variant may name itself as well, but
+ * libraries publish its set.
+ */
+export function libraryAssetForComponent(
+  graph: SceneGraph,
+  componentId: string
+): LibraryAssetIdentity | null {
   const isFromLibrary = (node: SceneNode) => Boolean(node.librarySource)
   const owner = graph.closest(componentId, isFromLibrary)
-  return owner?.librarySource?.identity.assetKey ?? null
+  const parent = owner?.parentId ? graph.getNode(owner.parentId) : undefined
+  const set = parent?.type === 'COMPONENT_SET' ? parent.librarySource : null
+  return (set ?? owner?.librarySource)?.identity ?? null
+}
+
+/** The key of the library asset a component is, or is a variant of. */
+export function libraryAssetKeyForComponent(graph: SceneGraph, componentId: string): string | null {
+  return libraryAssetForComponent(graph, componentId)?.assetKey ?? null
 }
 
 /**
@@ -101,7 +114,7 @@ export function planOutdatedLibraryInstances(
   /** Where instances of a component go, worked out once for all of them. */
   const moves = new Map<string, Omit<LibraryInstanceUpdate, 'instanceId'> | null>()
   const planMove = (component: SceneNode) => {
-    const identity = component.librarySource?.identity
+    const identity = libraryAssetForComponent(graph, component.id)
     if (identity?.libraryId !== libraryId || identity.revisionId === revisionId) return null
     const { assetKey } = identity
     if (!published.has(assetKey) || (assetKeys && !assetKeys.has(assetKey))) return null
