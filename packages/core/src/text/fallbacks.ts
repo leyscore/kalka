@@ -1,10 +1,3 @@
-import {
-  CJK_FALLBACK_FAMILIES_LINUX,
-  CJK_FALLBACK_FAMILIES_MACOS,
-  CJK_FALLBACK_FAMILIES_WINDOWS,
-  CJK_GOOGLE_FONTS
-} from '#core/constants'
-
 type CJKScript = 'cjk-sc' | 'cjk-tc' | 'cjk-jp' | 'cjk-kr'
 
 /** The writing systems text falls back to other fonts for; `cjk` is any of its four. */
@@ -45,10 +38,32 @@ const onEverySystem = (installed: string[], online: string[]): ScriptFamilies =>
 /** The best family of each script first, then ones that draw its characters another way. */
 const FAMILIES: Record<FontFallbackScript, ScriptFamilies> = {
   cjk: {
-    mac: CJK_FALLBACK_FAMILIES_MACOS,
-    windows: CJK_FALLBACK_FAMILIES_WINDOWS,
-    linux: CJK_FALLBACK_FAMILIES_LINUX,
-    online: CJK_GOOGLE_FONTS
+    mac: [
+      'PingFang SC',
+      'PingFang TC',
+      'Hiragino Sans',
+      'Apple SD Gothic Neo',
+      'Heiti SC',
+      'Heiti TC'
+    ],
+    windows: [
+      'Microsoft YaHei',
+      'Microsoft YaHei UI',
+      'Microsoft JhengHei',
+      'Yu Gothic',
+      'Malgun Gothic',
+      'SimHei',
+      'SimSun'
+    ],
+    linux: [
+      'Noto Sans CJK SC',
+      'Noto Sans CJK TC',
+      'Noto Sans CJK JP',
+      'Noto Sans CJK KR',
+      'WenQuanYi Micro Hei',
+      'Droid Sans Fallback'
+    ],
+    online: ['Noto Sans SC', 'Noto Sans TC', 'Noto Sans JP', 'Noto Sans KR']
   },
   'cjk-sc': {
     mac: ['PingFang SC', 'Heiti SC', 'PingFang TC', 'Hiragino Sans'],

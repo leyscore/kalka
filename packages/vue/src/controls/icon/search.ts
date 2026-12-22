@@ -1,172 +1,114 @@
 import { tryOnScopeDispose, watchDebounced } from '@vueuse/core'
 import { computed, ref, shallowRef, watch } from 'vue'
 
-import type { IconCollection } from '@kalka/core/icons'
-
+import { useIconCatalogue } from '#vue/controls/icon/catalogue'
+import { useIconPreviews } from '#vue/controls/icon/previews'
 import { useEditor } from '#vue/editor/context'
 
-const SEARCH_DEBOUNCE_MS = 250
-/** Hits for a search over every set; the Iconify API returns no fewer than 32. */
+/** How long typing pauses before it is searched for. */
+const TYPING_PAUSE_MS = 250
+/** The most icons a search over every set returns, and one within a set: Iconify allows 999. */
 const SEARCH_LIMIT = 64
-/** Hits for a search within one set, which a grid can show many of; the API's most. */
 const SET_SEARCH_LIMIT = 999
-/** Icons shown at first and added each time the list nears its end. */
+/** How many icons show at first, and how many more each time the end of the list comes near. */
 const PAGE_SIZE = 96
 
+interface IconAnswer {
+  names: string[]
+  /** Whether it stopped at the limit: Iconify does not say how many more there are. */
+  capped: boolean
+}
+
 /**
- * Searches the editor's icon provider as `query` and `set` change, keeping only the latest
- * answer. With a set chosen and no query, it lists the whole set. Previews are drawn for what is
- * shown, a page at a time.
+ * The icons that match `query`, in the chosen set or in all of them. A set without a query lists
+ * all its icons. Only the answer to the latest question counts.
  */
 export function useIconSearch() {
   const editor = useEditor()
-  const provider = () => editor.iconProvider
+  const { sets, setsLoading, loadSets, learn, setName } = useIconCatalogue()
+  const { previews, want } = useIconPreviews()
+
   const query = ref('')
-  /** The set to search or browse, by prefix; null searches every set. */
+  /** The chosen set's prefix, or null for every set. */
   const set = ref<string | null>(null)
-  /** The icon names found, or null before anything is asked. */
-  const results = shallowRef<string[] | null>(null)
-  /**
-   * The search filled its limit, so more icons match than were returned; Iconify reports only
-   * how many it returned, not how many match.
-   */
-  const capped = ref(false)
-  const loading = ref(false)
-  const failed = ref(false)
+  const answer = shallowRef<IconAnswer | null>(null)
+  const status = ref<'idle' | 'loading' | 'failed'>('idle')
   const shown = ref(PAGE_SIZE)
-  let version = 0
+  /** Which question is the latest. */
+  let question = 0
 
-  const sets = shallowRef<IconCollection[]>([])
-  const setsLoading = ref(false)
-  /** Set names by prefix, from the catalogue and from search answers. */
-  const setNames = shallowRef<ReadonlyMap<string, string>>(new Map())
-
-  async function loadSets() {
-    if (sets.value.length > 0 || setsLoading.value) return
-    setsLoading.value = true
-    try {
-      sets.value = await provider().collections()
-      setNames.value = new Map([
-        ...setNames.value,
-        ...sets.value.map((info) => [info.prefix, info.name] as const)
-      ])
-    } catch (error) {
-      // Searching every set still works without the catalogue.
-      console.warn('Icon sets could not be loaded', error)
-    } finally {
-      setsLoading.value = false
+  async function find(term: string, prefix: string | null, isLatest: () => boolean) {
+    if (!term) {
+      const names = prefix ? await editor.iconProvider.browse(prefix) : []
+      return { names, capped: false }
     }
+    const limit = prefix ? SET_SEARCH_LIMIT : SEARCH_LIMIT
+    const found = await editor.iconProvider.search(term, { limit, prefix: prefix ?? undefined })
+    if (isLatest()) learn(Object.entries(found.collections))
+    return { names: found.icons, capped: found.icons.length >= limit }
   }
 
-  // A new query or set outdates the shown icons at once, before the answer arrives.
-  function invalidate() {
-    version++
+  /** Marks what shows as outdated at once, well before the new answer is in. */
+  function ask(): void {
+    question++
     shown.value = PAGE_SIZE
-    failed.value = false
-    loading.value = query.value.trim() !== '' || set.value !== null
-    if (!loading.value) results.value = null
+    const asksNothing = !query.value.trim() && set.value === null
+    status.value = asksNothing ? 'idle' : 'loading'
+    if (asksNothing) answer.value = null
   }
 
-  async function run() {
-    const term = query.value.trim()
-    const prefix = set.value
-    if (!term && !prefix) return
-    const request = version
+  async function search(): Promise<void> {
+    if (status.value === 'idle') return
+    const asked = question
+    const isLatest = () => asked === question
     try {
-      let names: string[]
-      if (term) {
-        const limit = prefix ? SET_SEARCH_LIMIT : SEARCH_LIMIT
-        const found = await provider().search(term, {
-          limit,
-          prefix: prefix ?? undefined
-        })
-        if (request === version)
-          setNames.value = new Map([
-            ...setNames.value,
-            ...Object.entries(found.collections).map(([key, info]) => [key, info.name] as const)
-          ])
-        names = found.icons
-        if (request === version) capped.value = names.length >= limit
-      } else {
-        names = prefix ? await provider().browse(prefix) : []
-        if (request === version) capped.value = false
-      }
-      if (request === version) results.value = names
+      const found = await find(query.value.trim(), set.value, isLatest)
+      if (!isLatest()) return
+      answer.value = found
+      status.value = 'idle'
     } catch {
-      if (request === version) failed.value = true
-    } finally {
-      if (request === version) loading.value = false
+      if (isLatest()) status.value = 'failed'
     }
   }
 
-  watch(query, invalidate, { flush: 'sync' })
-  watchDebounced(query, run, { debounce: SEARCH_DEBOUNCE_MS })
+  watch(query, ask, { flush: 'sync' })
+  watchDebounced(query, search, { debounce: TYPING_PAUSE_MS })
+  // A set is chosen with a click, so there is no pause to wait for.
   watch(set, () => {
-    invalidate()
-    void run()
+    ask()
+    void search()
   })
-  tryOnScopeDispose(() => version++)
+  tryOnScopeDispose(() => question++)
 
-  const visible = computed(() => results.value?.slice(0, shown.value) ?? [])
-  const hasMore = computed(() => (results.value?.length ?? 0) > shown.value)
-  function loadMore() {
-    if (hasMore.value) shown.value += PAGE_SIZE
-  }
-
-  // Previews are asked for in one batch per tick, so a page of icons is one request per set.
-  const previews = shallowRef<ReadonlyMap<string, string>>(new Map())
-  const requested = new Set<string>()
-  let pending: string[] = []
-  function want(names: readonly string[]) {
-    for (const name of names) {
-      if (requested.has(name)) continue
-      requested.add(name)
-      pending.push(name)
-    }
-    if (pending.length === 0) return
-    queueMicrotask(() => void drawPending())
-  }
-  async function drawPending() {
-    const batch = pending
-    pending = []
-    if (batch.length === 0) return
-    try {
-      const drawn = await provider().previews(batch)
-      previews.value = new Map([...previews.value, ...drawn])
-    } catch (error) {
-      // A failed batch may be asked for again by the next page or search.
-      for (const name of batch) requested.delete(name)
-      console.warn('Icon previews could not be loaded', error)
-    }
-  }
+  const found = computed(() => answer.value?.names.length ?? 0)
+  const visible = computed(() => answer.value?.names.slice(0, shown.value) ?? [])
+  const hasMore = computed(() => found.value > shown.value)
   watch(visible, want, { immediate: true })
-
-  /** The name of the set an icon belongs to, such as Lucide, or its prefix while unknown. */
-  function setName(name: string) {
-    const prefix = name.slice(0, name.indexOf(':'))
-    return setNames.value.get(prefix) ?? prefix
-  }
 
   return {
     query,
     set,
+    /** Every set there is, once `loadSets` is done. */
     sets,
-    /** The set catalogue is on its way. */
     setsLoading,
     loadSets,
-    /** The icons to show now; more follow on `loadMore` while `hasMore`. */
+    setName,
+
+    /** The icons to show now; `loadMore` adds the next ones while there are any. */
     visible,
-    /** How many icons were found. */
-    found: computed(() => results.value?.length ?? 0),
-    capped,
     hasMore,
-    loadMore,
-    loading,
-    failed,
-    /** Each icon's SVG markup, once drawn; icons show before their previews arrive. */
+    loadMore: () => {
+      if (hasMore.value) shown.value += PAGE_SIZE
+    },
+    /** How many icons match, and whether there are more than that. */
+    found,
+    capped: computed(() => answer.value?.capped ?? false),
+    loading: computed(() => status.value === 'loading'),
+    failed: computed(() => status.value === 'failed'),
+
+    /** The SVG markup of the icons drawn so far. */
     previews,
-    /** Asks for the previews of icons shown outside the results, such as recent ones. */
-    want,
-    setName
+    /** Asks for the drawings of icons that are shown without being searched for. */
+    want
   }
 }
