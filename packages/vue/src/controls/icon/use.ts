@@ -5,105 +5,88 @@ import { iconColor } from '@kalka/core/icons'
 import { isIconModified, readIcon } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
+import { iconPrefix } from '#vue/controls/icon/catalogue'
 import { useUndoBatch } from '#vue/controls/undo-batch/use'
-import { useEditor } from '#vue/editor/context'
 import { useSelectionState } from '#vue/editor/selection-state/use'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
-/** Headless state and actions for the selected icon: its name and its color. */
+/** The selected icon: which one it is, its color, and the edits that keep it an icon. */
 export function useIcon() {
-  const editor = useEditor()
-  const { selectedNode } = useSelectionState()
-  const batch = useUndoBatch(editor.undo, editor.beginInteractiveEdit)
+  const { editor, selectedNode } = useSelectionState()
+  const picking = useUndoBatch(editor.undo, editor.beginInteractiveEdit)
+  let isPickerOpen = false
 
-  const name = useSceneComputed(() => {
-    const node = selectedNode.value
-    return node ? (readIcon(node)?.name ?? null) : null
-  })
-  /** The color of the icon's tinted paths; null for an icon drawn only in its own colors. */
-  const color = useSceneComputed(() => {
-    const node = selectedNode.value
-    return node && name.value ? iconColor(editor.graph, node) : null
-  })
-
-  /** The selected icon's SVG markup, for showing which icon it is. */
-  const preview = ref<string | null>(null)
-  /** The name of the set the icon comes from, such as Lucide, once the catalogue is in. */
-  const setName = ref<string | null>(null)
-  watchImmediate(name, async (current) => {
-    // The last icon's preview never stands in for the next one while it loads.
-    preview.value = null
-    setName.value = null
-    if (!current) return
-    const prefix = current.slice(0, current.indexOf(':'))
-    const [drawn, sets] = await Promise.all([
-      editor.iconProvider.previews([current]).catch(() => null),
-      editor.iconProvider.collections().catch(() => [])
-    ])
-    if (name.value !== current) return
-    preview.value = drawn?.get(current) ?? null
-    setName.value = sets.find((info) => info.prefix === prefix)?.name ?? null
-  })
-
-  /** The selected icon's layer, so a question asked about it can be dropped if it changes. */
+  const name = useSceneComputed(() =>
+    selectedNode.value ? (readIcon(selectedNode.value)?.name ?? null) : null
+  )
   const frameId = computed(() => (name.value ? (selectedNode.value?.id ?? null) : null))
 
-  /** The icon's paths were edited since it was placed; see `isIconModified`. */
-  const modified = useSceneComputed(() => {
-    const node = selectedNode.value
-    const frame = node && name.value ? editor.graph.getNode(node.id) : undefined
-    return frame ? isIconModified(editor.graph, frame) : false
+  const preview = ref<string | null>(null)
+  const setName = ref<string | null>(null)
+  watchImmediate(name, async (icon) => {
+    // Cleared first: the drawing of the last icon must not stand for this one meanwhile.
+    preview.value = null
+    setName.value = null
+    if (!icon) return
+    const { iconProvider } = editor
+    const [drawings, sets] = await Promise.all([
+      iconProvider.previews([icon]).catch(() => null),
+      iconProvider.collections().catch(() => [])
+    ])
+    if (name.value !== icon) return
+    preview.value = drawings?.get(icon) ?? null
+    setName.value = sets.find(({ prefix }) => prefix === iconPrefix(icon))?.name ?? null
   })
 
-  /** Draws the icon as it was placed, discarding edits to its paths. */
-  async function reset() {
-    const node = selectedNode.value
-    if (!node || !name.value) return
-    batch.flush()
-    await editor.resetIcon(node.id)
-  }
-
-  /** Makes the icon plain artwork that keeps its paths. */
-  function detach() {
-    const node = selectedNode.value
-    if (!node || !name.value) return
-    batch.flush()
-    editor.detachIcon(node.id)
-  }
-
-  async function swap(next: string) {
-    const node = selectedNode.value
-    if (!node || !name.value || name.value === next) return
-    batch.flush()
-    await editor.swapIconGlyph(node.id, next)
-  }
-
-  // A drag in the open color picker sends many colors; they undo as one step, committed when
-  // the picker closes. A color typed in while it is closed is a step of its own.
-  let picking = false
-  function setColorPicking(open: boolean) {
-    picking = open
-    if (!open) batch.flush()
-  }
-
-  function setColor(next: Color) {
-    const node = selectedNode.value
-    if (!node || !name.value) return
-    if (picking) batch.ensure(`icon-color:${node.id}`, 'Change icon color')
-    editor.setIconColor(node.id, next)
+  /** Ends the color being picked, so that another edit is an undo step of its own. */
+  function ownStep(): string | null {
+    if (frameId.value) picking.flush()
+    return frameId.value
   }
 
   return {
+    /** The icon's layer, by which to tell whether it is still the one that was asked about. */
     frameId,
     name,
-    color,
+    /** Its SVG markup, and the name of its set such as Lucide, once they are loaded. */
     preview,
     setName,
-    modified,
-    swap,
-    reset,
-    detach,
-    setColor,
-    setColorPicking
+    /** The color it is tinted with; null for an icon that has colors of its own. */
+    color: useSceneComputed(() =>
+      selectedNode.value && name.value ? iconColor(editor.graph, selectedNode.value) : null
+    ),
+    /** Whether its paths were edited by hand, which a swap or a reset would lose. */
+    modified: useSceneComputed(() => {
+      const layer = frameId.value ? editor.graph.getNode(frameId.value) : undefined
+      return layer !== undefined && isIconModified(editor.graph, layer)
+    }),
+
+    swap: async (next: string) => {
+      if (next === name.value) return
+      const id = ownStep()
+      if (id) await editor.swapIconGlyph(id, next)
+    },
+    /** Draws it again as its set has it. */
+    reset: async () => {
+      const id = ownStep()
+      if (id) await editor.resetIcon(id)
+    },
+    /** Turns it into plain paths. */
+    detach: () => {
+      const id = ownStep()
+      if (id) editor.detachIcon(id)
+    },
+
+    setColor: (color: Color) => {
+      const id = frameId.value
+      if (!id) return
+      // The picker sends every color of a drag, which are one step until it closes.
+      if (isPickerOpen) picking.ensure(`icon-color:${id}`, 'Change icon color')
+      editor.setIconColor(id, color)
+    },
+    setColorPicking: (open: boolean) => {
+      isPickerOpen = open
+      if (!open) picking.flush()
+    }
   }
 }
