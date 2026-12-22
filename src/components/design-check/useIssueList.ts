@@ -3,18 +3,18 @@ import { computed, ref } from 'vue'
 import { useDesignCheckMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { isSystemIssue, ruleHelp, ruleTitle } from '@/app/editor/design-check/format'
 import {
   countIssues,
   DESIGN_ISSUE_SEVERITIES,
-  groupIssuesByRule,
-  issuesWithin,
+  issuesByRule,
+  issuesInside,
   type DesignIssue,
   type DesignIssueSeverity
-} from '@/app/editor/design-check/issues'
+} from '@/app/editor/design-check/issue'
 import { lintListing, safeFixes, type LintScope } from '@/app/editor/design-check/listing'
+import { isSystemIssue, ruleText } from '@/app/editor/design-check/rules'
 
-import type { RuleIssues } from './types'
+import type { RuleGroup } from './types'
 
 /**
  * The issues the Lint panel lists: those in the chosen scope, of the chosen severities, by rule.
@@ -49,23 +49,20 @@ export function useIssueList(options: {
     }
     const onPage = live.value ?? []
     if (scope.value === 'page') return onPage
-    return issuesWithin(onPage, store.graph, store.state.selectedIds)
+    return issuesInside(store.state.selectedIds, onPage, store.graph)
   })
 
-  const rules = computed<RuleIssues[]>((shown) => {
+  const rules = computed<RuleGroup[]>((shown) => {
     if (shown && options.frozen()) return shown
     const wanted = new Set(severities.value)
-    return groupIssuesByRule(found.value.filter(({ severity }) => wanted.has(severity))).map(
-      (rule) => {
-        const system = rule.issues.some(isSystemIssue)
-        return {
-          ...rule,
-          title: ruleTitle(rule.ruleId, messages.value, system),
-          help: ruleHelp(rule.ruleId, messages.value, system),
-          fixes: safeFixes(rule.issues, options.exists)
-        }
+    return issuesByRule(found.value.filter(({ severity }) => wanted.has(severity))).map((rule) => {
+      const system = rule.issues.some(isSystemIssue)
+      return {
+        ...rule,
+        ...ruleText(rule.ruleId, messages.value, system),
+        fixes: safeFixes(rule.issues, options.exists)
       }
-    )
+    })
   })
 
   const listing = computed(() =>

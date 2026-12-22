@@ -4,14 +4,11 @@ import { getNodeEditCapability } from '#core/editor/capabilities'
 import { captureDocumentChange, pushDocumentChange } from '#core/editor/history/document-change'
 import type { EditorContext } from '#core/editor/types'
 
+import { selectedLayers } from './selection'
+
 /** The selected layers that may be edited. */
 export function editableSelection(ctx: EditorContext): SceneNode[] {
-  return [...ctx.state.selectedIds]
-    .map((id) => ctx.graph.getNode(id))
-    .filter(
-      (node): node is SceneNode =>
-        node !== undefined && getNodeEditCapability(ctx.graph, node.id).editable
-    )
+  return selectedLayers(ctx).filter(({ id }) => getNodeEditCapability(ctx.graph, id).editable)
 }
 
 /**

@@ -17,7 +17,7 @@ inBothThemes(() => {
     await expect(field).toContainText('px')
 
     const name = 'Typography/Tracking/Comfortable'
-    await bench.extractVariable(field, 'Create number variable from 2', name)
+    await bench.extractVariable(field, 'Make 2 a number variable', name)
     await expect(field).toHaveAttribute('data-bound')
     await input.focus()
     await expect(field).toHaveAttribute('data-bound')

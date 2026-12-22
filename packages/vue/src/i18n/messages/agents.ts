@@ -1,9 +1,7 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 /** Automatic agents: set up once, each does work that comes back. */
-export const agentsMessageDefaults = {
+export const agents = {
   heading: 'Automatic agents',
   add: 'New agent',
   whenReady: 'When a frame is ready',
@@ -51,5 +49,3 @@ export const agentsMessageDefaults = {
   failed: params('{name} could not start. Check the model in Settings.'),
   needsProvider: 'Connect an AI provider so your agents can work.'
 } as const
-
-export const agentsMessages = i18n('agents', agentsMessageDefaults)

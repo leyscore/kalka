@@ -91,7 +91,6 @@
   "copyStylesheet": "Kopiuj arkusz stylów",
   "expand": "Rozwiń",
   "collapse": "Zwiń",
-  "rowActions": "Akcje dla {name}",
   "modeAttribute": "Atrybut przełączania",
   "modeAttributeHint": "Tryby przełączane ręcznie włącza się za pomocą {example}.",
   "modeAttributeInvalid": "Użyj liter, cyfr, łączników i podkreśleń, zaczynając od litery.",
@@ -170,7 +169,6 @@
   "tweaksMore": "Więcej opcji",
   "tweaksResetAll": "Przywróć wszystkie suwaki",
   "tweaksChoose": "Wybierz widoczne suwaki",
-  "tweaksNotOnScreen": "Nic do dostrojenia na tym ekranie",
   "tweaksRefresh": "Uwzględnij nowe warstwy",
   "tweaksRemove": "Usuń suwaki"
 }

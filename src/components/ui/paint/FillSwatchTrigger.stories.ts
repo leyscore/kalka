@@ -3,6 +3,8 @@ import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka
 
 import type { Color, Fill } from '@kalka/scene-graph'
 
+import { stage } from '@/components/ui/story'
+
 import FillSwatchTrigger from './FillSwatchTrigger.vue'
 
 const VIOLET: Color = { r: 0.5, g: 0.25, b: 0.9, a: 1 }
@@ -19,17 +21,16 @@ const meta = {
   title: 'Design System/Paint/Fill Swatch',
   component: FillSwatchTrigger,
   args: { fill: SOLID, label: 'Fill' },
-  render: (args) => ({
-    components: { FillSwatchTrigger },
-    setup: () => ({ args }),
-    template: `
+  render: stage(
+    { FillSwatchTrigger },
+    `
       <div class="flex items-center gap-4 bg-panel p-6">
         <FillSwatchTrigger v-bind="args" />
         <FillSwatchTrigger v-bind="args" size="md" label="Page background" />
         <FillSwatchTrigger v-bind="args" disabled label="Disabled fill" />
       </div>
     `
-  })
+  )
 } satisfies Meta<SwatchArgs>
 
 export default meta
@@ -60,10 +61,9 @@ export const ImagePlaceholder: Story = {
 
 export const PopoverComposition: Story = {
   name: 'Picker Trigger',
-  render: (args) => ({
-    components: { FillSwatchTrigger, PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent },
-    setup: () => ({ args }),
-    template: `
+  render: stage(
+    { FillSwatchTrigger, PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent },
+    `
       <div class="bg-panel p-6">
         <PopoverRoot>
           <PopoverTrigger as-child><FillSwatchTrigger v-bind="args" /></PopoverTrigger>
@@ -73,5 +73,5 @@ export const PopoverComposition: Story = {
         </PopoverRoot>
       </div>
     `
-  })
+  )
 }

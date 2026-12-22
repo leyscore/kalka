@@ -23,14 +23,18 @@ interface Notice {
 /** A notification with a title over its text, or with more than one action. */
 export type NotifyOptions = Pick<Notice, 'message'> & Partial<Notice>
 
-export interface Toast extends Notice {
+/** How far the work behind a toast has come. */
+interface WorkReport {
+  progress: ProgressAmount
+  /** The measurement beside the bar, formatted by whoever does the work. */
+  progressLabel: string
+}
+
+/** A notification on screen; one with a `progress` stays until its work ends. */
+export interface Toast extends Notice, Partial<WorkReport> {
   id: number
-  /** Number of times this message has been raised since it appeared. */
+  /** How many times the same message arrived while it was showing. */
   count: number
-  /** Present while a long-running operation behind this toast reports progress. */
-  progress?: ProgressAmount
-  /** Measurement text beside the progress bar, formatted by the producing domain. */
-  progressLabel?: string
 }
 
 /**
@@ -44,12 +48,9 @@ export interface NotificationEntry extends Notice {
   read: boolean
 }
 
-export interface ToastPatch {
-  message?: string
-  /** `null` clears the bar, which resumes the toast's normal auto-dismissal. */
-  progress?: ProgressAmount | null
-  /** `null` removes the measurement line. */
-  progressLabel?: string | null
+/** What changed since the last report. `null` takes a part away; without a bar, the toast leaves. */
+export type ToastPatch = Partial<Pick<Notice, 'message'>> & {
+  [Part in keyof WorkReport]?: WorkReport[Part] | null
 }
 
 /** Handle for a toast that a long-running operation updates until it finishes. */

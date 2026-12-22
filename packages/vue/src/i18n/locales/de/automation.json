@@ -1,5 +1,4 @@
 {
-  "toolAccessDescription": "Designwerkzeuge für die integrierte KI und den lokalen MCP-Server getrennt konfigurieren.",
   "toolAccessTarget": "Werkzeugzugriff konfigurieren für",
   "builtInAI": "Integrierte KI",
   "localMCP": "Lokales MCP",
@@ -66,7 +65,6 @@
   "rootDirectoryDescription": "Dateiwerkzeuge sind auf diesen Ordner beschränkt. MCP-Server neu starten, um Änderungen anzuwenden.",
   "tools": "Verfügbare Werkzeuge",
   "toolsEnabled": "{enabled} von {total} aktiviert",
-  "enableAllTools": "Alle aktivieren",
   "searchTools": "Werkzeuge suchen",
   "readOnlyTools": "Nur-Lese-Werkzeuge",
   "sideEffectTools": "Werkzeuge mit Nebenwirkungen",

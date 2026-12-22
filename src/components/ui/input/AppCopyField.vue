@@ -7,14 +7,9 @@ import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme from '@/theme/input/copy-field'
 
 /** Text to copy, such as a command or an address, with a copy button that briefly confirms. */
-const {
-  look = 'command',
-  copiedLabel,
-  copyLabel,
-  ui,
-  value
-} = defineProps<{
+const { look = 'command', ui } = defineProps<{
   value: string
+  /** What the button says, and what it says for a moment after copying. */
   copyLabel: string
   copiedLabel: string
   look?: keyof (typeof theme)['variants']['look']

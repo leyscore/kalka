@@ -239,7 +239,7 @@ test('A rule can be turned off from its group and turned back on from the rules 
   await expect(panel.getByText('Small touch target')).toHaveCount(0)
 
   await panel.getByRole('button', { name: 'Rules' }).first().click()
-  await editor.page.getByRole('menuitem', { name: 'Turn on 1 turned-off rules' }).click()
+  await editor.page.getByRole('menuitem', { name: 'Turn 1 rules back on' }).click()
   await expect(panel.getByText('Small touch target')).toBeVisible()
 })
 
@@ -316,7 +316,7 @@ test('Issues off screen are pinned to the canvas edge and lead to the nearest mo
 
   await hoverMarker(pin)
   const tooltip = editor.page.getByTestId('issue-marker-tooltip')
-  await expect(tooltip).toContainText('Off screen to the left')
+  await expect(tooltip).toContainText('Further left, out of view')
   await expect(tooltip).toContainText('Low text contrast')
   await editor.canvas.waitForRender()
   expect(
@@ -393,7 +393,7 @@ test('Canvas markers and Layers panel marks can be turned off from the View menu
     .filter({ hasText: 'Card' })
     .locator('[data-issue-severity="error"]')
   await expect(cardMark).toBeVisible()
-  await expect(cardMark).toHaveAccessibleName('Contains errors or warnings')
+  await expect(cardMark).toHaveAccessibleName('Errors or warnings inside')
   const markerCount = () =>
     editor.page.evaluate(() => window.kalka?.getStore?.().state.designIssues?.markers.length ?? 0)
 

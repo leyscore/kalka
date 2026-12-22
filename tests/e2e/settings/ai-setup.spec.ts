@@ -16,7 +16,7 @@ async function openGuidedSetup(page: Page) {
   await page.getByTestId('settings-section-ai').click()
   await page.getByTestId('settings-run-ai-setup').click()
   const setup = page.getByTestId('ai-setup-dialog')
-  await expect(setup.getByRole('heading', { name: 'What should AI help with?' })).toBeVisible()
+  await expect(setup.getByRole('heading', { name: 'What do you want AI for?' })).toBeVisible()
   return setup
 }
 
@@ -55,7 +55,9 @@ test('guided setup connects a local server and saves it as the design model', as
   const setup = await openGuidedSetup(page)
   const next = setup.getByRole('button', { name: 'Continue' })
   await next.click()
-  await setup.getByRole('checkbox', { name: 'Local model or company server' }).click()
+  await setup
+    .getByRole('checkbox', { name: 'A model on your computer or your company’s server' })
+    .click()
   await next.click()
 
   // The server covers the design goal, so setup skips the pay-as-you-go question.
@@ -136,18 +138,18 @@ async function serveOpenRouter(context: BrowserContext) {
 test('guided setup signs in with OpenRouter without pasting a key', async ({ page, context }) => {
   const { exchanges, keyChecks } = await serveOpenRouter(context)
   const setup = await openGuidedSetup(page)
-  const next = setup.getByRole('button', { name: 'Continue' })
+  const next = setup.getByRole('button', { name: 'Continue', exact: true })
   await next.click()
   await next.click()
-  await setup.getByRole('button', { name: 'Add OpenRouter (pay as you go)' }).click()
+  await setup.getByRole('button', { name: 'Add OpenRouter, billed by use' }).click()
 
   await expect(next).toBeDisabled()
   const popup = page.waitForEvent('popup')
-  await setup.getByRole('button', { name: 'Sign in with OpenRouter' }).click()
+  await setup.getByRole('button', { name: 'Sign in to OpenRouter' }).click()
   await (await popup).waitForEvent('close')
   // Setup checks the key with OpenRouter itself instead of asking for a connection test.
   await expect(
-    setup.getByRole('status').filter({ hasText: 'Signed in to OpenRouter' })
+    setup.getByRole('status').filter({ hasText: 'You are signed in to OpenRouter' })
   ).toBeVisible()
   await expect(setup.getByLabel('API Key')).toHaveCount(0)
   await expect(next).toBeEnabled()

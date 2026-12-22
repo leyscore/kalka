@@ -91,7 +91,6 @@
   "copyStylesheet": "复制样式表",
   "expand": "展开",
   "collapse": "收起",
-  "rowActions": "{name} 的操作",
   "modeAttribute": "切换属性",
   "modeAttributeHint": "手动切换的模式通过 {example} 启用。",
   "modeAttributeInvalid": "请使用字母、数字、连字符和下划线，并以字母开头。",
@@ -170,7 +169,6 @@
   "tweaksMore": "更多选项",
   "tweaksResetAll": "重置所有滑块",
   "tweaksChoose": "选择显示的滑块",
-  "tweaksNotOnScreen": "此画面没有可调整的内容",
   "tweaksRefresh": "包含新图层",
   "tweaksRemove": "移除微调"
 }

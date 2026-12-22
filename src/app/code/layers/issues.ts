@@ -1,10 +1,10 @@
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 import {
   isSystemIssue,
   issueDetail,
-  ruleTitle,
+  ruleText,
   type DesignCheckMessages
-} from '@/app/editor/design-check/format'
-import type { DesignIssue } from '@/app/editor/design-check/issues'
+} from '@/app/editor/design-check/rules'
 
 import type { CodeSource } from '../source'
 
@@ -52,7 +52,7 @@ const PROPS_BY_SOURCE = {
 } satisfies Record<CodeSource, unknown>
 
 function describeIssue(issue: DesignIssue, messages: DesignCheckMessages): string {
-  const title = ruleTitle(issue.ruleId, messages, isSystemIssue(issue))
+  const { title } = ruleText(issue.ruleId, messages, isSystemIssue(issue))
   const detail = issueDetail(issue, messages)
   return detail ? `${title}, ${detail}` : title
 }

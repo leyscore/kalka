@@ -2,7 +2,12 @@ import { noop } from '@vueuse/core'
 import { sumBy } from 'es-toolkit/math'
 import { watch } from 'vue'
 
-import { HTML_PAGE_WIDTH, resolveRenderPlacement, stageJSXPreview } from '@kalka/core/design-jsx'
+import {
+  HTML_PAGE_WIDTH,
+  inheritedTextStyle,
+  resolveRenderPlacement,
+  stageJSXPreview
+} from '@kalka/core/design-jsx'
 import type { JSXPreviewNode } from '@kalka/design-jsx'
 import { previewHTML } from '@kalka/dom-css/import'
 import type { SceneGraph } from '@kalka/scene-graph'
@@ -159,6 +164,7 @@ export function createCanvasPreview(
           y: origin.y + (placement.y ?? 0),
           width: replaced?.width || parent?.width || HTML_PAGE_WIDTH,
           fragment,
+          inherited: inheritedTextStyle(graph, placement.parentId),
           onLastElement(rect: Rect) {
             if (isCurrent(target)) onFocus?.({ cursor: trailingCorner(rect), outline: [rect] })
           }
