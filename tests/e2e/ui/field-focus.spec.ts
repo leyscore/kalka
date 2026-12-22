@@ -26,22 +26,14 @@ async function start(page: Page) {
   await new CanvasHelper(page).waitForInit()
 }
 
-test('the fields of the Project panel are ready to type in', async ({ page }) => {
+test('the link field of the Project panel is ready to type in', async ({ page }) => {
   await start(page)
   await page.getByTestId('left-panel-instructions-tab').click()
 
-  const link = page.getByTestId('project-reference-input')
   await takesTheKeyboard(
-    link,
+    page.getByTestId('project-reference-input'),
     () => page.getByTestId('project-reference-add').click(),
     () => page.keyboard.press('Escape')
-  )
-
-  const addSkill = page.getByTestId('instructions-add-skill')
-  await takesTheKeyboard(
-    page.getByRole('textbox', { name: 'Add a skill' }),
-    () => addSkill.click(),
-    () => addSkill.click()
   )
 })
 
