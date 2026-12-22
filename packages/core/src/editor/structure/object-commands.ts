@@ -1,5 +1,8 @@
+import { isEqual } from 'es-toolkit/predicate'
+
 import {
   getAxisAlignedBoundsInParent,
+  recordInstanceOverride,
   type Fill,
   type SceneNode,
   type Stroke
@@ -73,8 +76,14 @@ export function swappedPaints(node: SceneNode): Partial<SceneNode> {
 export function createObjectCommandActions(ctx: EditorContext) {
   const selection = () => editableSelection(ctx)
 
-  const record = (label: string, edit: () => Set<string> | null) =>
-    recordSelectionEdit(ctx, label, edit)
+  const record = (label: string, change: () => Set<string> | null) =>
+    recordSelectionEdit(ctx, label, change)
+
+  /** Changes a layer, and keeps the change when the component of the instance it is in is edited. */
+  function edit(id: string, changes: Partial<SceneNode>) {
+    ctx.graph.updateNode(id, changes)
+    recordInstanceOverride(ctx.graph, id, Object.keys(changes))
+  }
 
   function canRemoveFrame(nodes = selection()): boolean {
     return nodes.some(
@@ -115,7 +124,7 @@ export function createObjectCommandActions(ctx: EditorContext) {
       let changed = false
       for (const frame of frames) {
         if (frame.layoutMode !== 'NONE') {
-          ctx.graph.updateNode(frame.id, { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' })
+          edit(frame.id, { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' })
           ctx.runLayoutForNode(frame.id)
           changed = true
           continue
@@ -149,7 +158,12 @@ export function createObjectCommandActions(ctx: EditorContext) {
     if (nodes.length === 0) return false
     const ids = new Set(ctx.state.selectedIds)
     return record('Swap fill and stroke', () => {
-      for (const node of nodes) ctx.graph.updateNode(node.id, swappedPaints(node))
+      for (const node of nodes) {
+        const paints = swappedPaints(node)
+        // Marking bindings that stay the same would stop the component's from reaching the layer.
+        if (isEqual(paints.boundVariables, node.boundVariables)) delete paints.boundVariables
+        edit(node.id, paints)
+      }
       return ids
     })
   }
@@ -161,10 +175,9 @@ export function createObjectCommandActions(ctx: EditorContext) {
     const styleKey = kind === 'fills' ? 'fillStyleId' : 'strokeStyleId'
     return record(kind === 'fills' ? 'Remove fill' : 'Remove stroke', () => {
       for (const node of nodes) {
-        const boundVariables = Object.fromEntries(
-          Object.entries(node.boundVariables).filter(([key]) => !key.startsWith(kind))
-        )
-        ctx.graph.updateNode(node.id, { [kind]: [], [styleKey]: null, boundVariables })
+        for (const field of Object.keys(node.boundVariables))
+          if (field.startsWith(kind)) ctx.graph.unbindVariable(node.id, field)
+        edit(node.id, { [kind]: [], [styleKey]: null })
       }
       return ids
     })
@@ -192,7 +205,7 @@ export function createObjectCommandActions(ctx: EditorContext) {
     visit(ctx.state.currentPageId)
     if (hidden.length === 0) return false
     return record('Hide other layers', () => {
-      for (const id of hidden) ctx.graph.updateNode(id, { visible: false })
+      for (const id of hidden) edit(id, { visible: false })
       return selected
     })
   }

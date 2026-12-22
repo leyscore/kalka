@@ -2,11 +2,10 @@ import type { SceneGraph, SceneNode, Vector } from '@kalka/scene-graph'
 import {
   getAxisAlignedWorldBounds,
   getNodeLocalMatrix,
-  getNodeRotationOrigin,
   getWorldHandles,
   getWorldMatrix
 } from '@kalka/scene-graph/coordinate'
-import { radToDeg } from '@kalka/scene-graph/geometry'
+import { radToDeg, turningPoint } from '@kalka/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
@@ -100,7 +99,7 @@ export function createSceneGeometry(graph: SceneGraph, preview?: RotationPreview
     },
 
     rotationOrigin: (node: SceneNode) =>
-      Matrix.mapPoint(worldMatrix(node), getNodeRotationOrigin(shown(node))),
+      Matrix.mapPoint(worldMatrix(node), turningPoint(shown(node))),
 
     /** -1 where a mirrored layer turns against its stored angle. */
     rotationDirection: (node: SceneNode): 1 | -1 => (isMirrored(worldMatrix(node)) ? -1 : 1),

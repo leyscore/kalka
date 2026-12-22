@@ -14,10 +14,11 @@ are few and large.
 
 - Make independent calls together, in one turn (or one script when your client runs code):
   the reads of step 1, the fonts and tokens of step 4, every photo of a page in one stock_photo.
-- A new page takes about six calls: the reads, the tokens with the fonts, the page in one
-  write_html with its classes, its photos, one look with lint, one round of fixes.
-- set_status rides along with a call you make anyway, never as a step of its own. plan_sections
-  is for a page you build over several writes; a page written at once needs none.
+- A new page takes a handful of calls: the reads, the tokens with the fonts, the page frame
+  with its classes and section placeholders, one write_html per section, its photos, one look
+  with lint, one round of fixes in one call.
+- set_status rides along with a call you make anyway, never as a step of its own. Announce the
+  sections with plan_sections in the same turn as the frame.
 - Look at your work when it is written, not after each write, and look again only at what you
   fixed.
 
@@ -130,10 +131,19 @@ Set the system up before any screen, so every screen is made of it.
 
 ## 6. Build the page
 
-Write the whole page in one write_html call: the frame and every section in reading order
-(header and navigation, hero, proof such as logos, numbers and quotes, the content sections, the
-call to action, the footer), with the classes in its `<style>`. The canvas shows it as it lands.
-Split a very long page in two calls at most, the second into the frame with parent_id.
+Build the page so the person watches it grow instead of an empty canvas:
+
+1. One write_html with the frame, every shared class in its `<style>`, and one empty placeholder
+   per section in reading order (header and navigation, hero, proof such as logos, numbers and
+   quotes, the content sections, the call to action, the footer): a named `div` at about the
+   section's height. The result lists the frame's children with their ids.
+2. Then one write_html per section, top to bottom, with `replace_id` set to its placeholder. Each
+   lands on the canvas as soon as it is written. Write the next section right away; look at the
+   page only once every section is in.
+
+An app screen is built the same way, one placeholder per region in reading order (sidebar,
+header, main view, side panel, player or tab bar), placed where the region sits. Only a dialog,
+a card or another single small panel is one write_html.
 
 In every section:
 
@@ -177,7 +187,9 @@ The `lint` tool flags tracked all-caps eyebrows, display
 headings set too tight and broken images, among other checks. Fix what it reports or keep it
 only when the direction chose it.
 
-Fix everything that fails in as few calls as you can, then look again only at what you changed.
+Fix everything that fails in one call: batch_update takes CSS `styles` for any number of
+layers, so ten fixes are one call, not ten update_styles. Then look again only at what you
+changed.
 When the person wants the phone layout, add_breakpoint at 390 (and 810 when it matters) and
 adjust it in one batch_update or a few update_styles calls made together: stack the rows, shrink the display sizes, keep the tap
 targets at least 44 px.

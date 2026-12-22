@@ -1,5 +1,6 @@
 import { shallowRef } from 'vue'
 
+import { createTaskQueue } from '@/app/runtime/mutex'
 import { IS_TAURI } from '@/constants'
 
 import {
@@ -20,7 +21,6 @@ export type ClosePromptAnswer<P extends ClosePrompt> = P extends { kind: 'docume
 
 export const closePrompt = shallowRef<ClosePrompt | null>(null)
 let resolvePrompt: ((choice: CloseChoice | DocumentsCloseChoice) => void) | null = null
-let pending = Promise.resolve()
 
 /** Answers the open prompt; an answer the prompt does not offer counts as Cancel. */
 export function answerClosePrompt(choice: CloseChoice | DocumentsCloseChoice): void {
@@ -56,15 +56,8 @@ function show<P extends ClosePrompt>(prompt: P): Promise<ClosePromptAnswer<P>> {
   })
 }
 
-/** Runs prompts one at a time, so a tab close and Quit never share the dialog. */
-function enqueue<T>(run: () => Promise<T>): Promise<T> {
-  const result = pending.then(run)
-  pending = result.then(
-    () => undefined,
-    () => undefined
-  )
-  return result
-}
+/** Prompts take turns, so a tab close and Quit never share the dialog. */
+const enqueue = createTaskQueue()
 
 export function requestDocumentClose(document: ClosableDocument, documentName: string) {
   return enqueue(() =>

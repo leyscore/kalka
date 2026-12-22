@@ -1,7 +1,7 @@
 import { BUILTIN_IO_FORMATS, IORegistry } from '@kalka/core/io'
 import { computeAllLayouts } from '@kalka/core/layout'
 
-import type { DocumentSourceIdentity } from '@/app/document/io/types'
+import type { DocumentSourceIdentity } from '@/app/document/io/place'
 import {
   abandonDocumentPreview,
   forgetOfferedPreview,

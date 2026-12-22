@@ -1,166 +1,131 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test')
+import { placeInstance, variant, variantProperty } from '#tests/helpers/editor/components'
+import { place } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { useEditor } from '#tests/helpers/editor/session'
 
-const RED = { r: 1, g: 0, b: 0, a: 1 }
-const BLUE = { r: 0, g: 0, b: 1, a: 1 }
+const editor = useEditor()
 
-/** A Button component with a red box, an instance of it, and the instance's box painted blue. */
-function setupEditedInstance() {
-  return editor.page.evaluate(
-    ({ red, blue }) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const page = store.state.currentPageId
-      const component = store.graph.createNode('COMPONENT', page, {
-        name: 'Button',
-        x: 80,
-        y: 80,
-        width: 120,
-        height: 40
-      })
-      store.graph.createNode('RECTANGLE', component.id, {
-        name: 'Box',
-        width: 120,
-        height: 40,
-        fills: [{ type: 'SOLID', color: red, opacity: 1, visible: true }]
-      })
-      const instanceId = store.createInstanceFromComponent(component.id, 300, 80)
-      if (!instanceId) throw new Error('No instance')
-      const [box] = store.graph.getNode(instanceId)?.childIds ?? []
-      store.updateNodeWithUndo(
-        box,
-        { fills: [{ type: 'SOLID', color: blue, opacity: 1, visible: true }] },
-        'Fill'
-      )
-      store.select([instanceId])
-      return { componentId: component.id, instanceId, box }
-    },
-    { red: RED, blue: BLUE }
+const RED = solidPaint(1, 0, 0)
+const BLUE = solidPaint(0, 0, 1)
+
+/** A Button with a red box, and a selected instance of it whose box was painted blue. */
+async function arrangeEditedInstance() {
+  const main = await editor.arrange([
+    {
+      type: 'COMPONENT',
+      name: 'Button',
+      ...place(80, 80, 120, 40),
+      holds: [{ type: 'RECTANGLE', name: 'Box', ...place(0, 0, 120, 40), fills: [RED] }]
+    }
+  ])
+  const instance = await placeInstance(editor, main.Button, { x: 300, y: 80 })
+  const [box] = (await editor.layer(instance)).childIds
+  await editor.page.evaluate(
+    ([id, paint]) => window.kalka?.getStore?.()?.updateNodeWithUndo(id, { fills: [paint] }, 'Fill'),
+    [box, BLUE] as const
   )
+  await editor.select(instance)
+  return { main, instance, box }
 }
 
-function fillOf(id: string) {
-  return editor.page.evaluate((nodeId) => {
-    const store = window.kalka?.getStore?.()
-    return store?.graph.getNode(nodeId)?.fills[0]?.color ?? null
-  }, id)
-}
+const expectPaint = (id: string, { color }: typeof RED) =>
+  expect.poll(async () => (await editor.layer(id)).fills[0]).toMatchObject({ color })
 
 test('the instance reset menu resets one kind of change or all of them', async () => {
-  const { box } = await setupEditedInstance()
-  const page = editor.page
-  await page.getByTestId('instance-reset-trigger').click()
-  await expect(page.getByTestId('instance-reset-fill')).toHaveText('Reset fill')
+  const { box } = await arrangeEditedInstance()
+  const { page } = editor
+  const menu = page.getByTestId('instance-reset-trigger')
+  await menu.click()
   await expect(page.getByTestId('instance-reset-all')).toHaveText('Reset all changes')
+  await expect(page.getByTestId('instance-reset-fill')).toHaveText('Reset fill')
   await page.getByTestId('instance-reset-fill').click()
-  expect(await fillOf(box)).toEqual(RED)
+  await expectPaint(box, RED)
   // Nothing left to reset: the menu goes away.
-  await expect(page.getByTestId('instance-reset-trigger')).toHaveCount(0)
+  await expect(menu).toHaveCount(0)
 
-  await page.keyboard.press('Meta+z')
-  expect(await fillOf(box)).toEqual(BLUE)
+  await editor.press('Mod+z')
+  await expectPaint(box, BLUE)
+  await menu.click()
+  await page.getByTestId('instance-reset-all').click()
+  await expectPaint(box, RED)
 })
 
 test('Push changes to main component gives the edit to every instance', async () => {
-  const { componentId } = await setupEditedInstance()
-  const page = editor.page
-  await page.getByTestId('instance-reset-trigger').click()
-  await page.getByTestId('instance-push-changes').click()
-  const mainBox = await page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    return store?.graph.getNode(id)?.childIds[0] ?? ''
-  }, componentId)
-  expect(await fillOf(mainBox)).toEqual(BLUE)
+  const { main } = await arrangeEditedInstance()
+  const other = await placeInstance(editor, main.Button, { x: 300, y: 200 })
+  const [otherBox] = (await editor.layer(other)).childIds
+  await expectPaint(otherBox, RED)
+
+  await editor.page.getByTestId('instance-reset-trigger').click()
+  await editor.page.getByTestId('instance-push-changes').click()
+  await expectPaint(main.Box, BLUE)
+  await expectPaint(otherBox, BLUE)
 })
 
 test('Restore main component brings a deleted main component back', async () => {
-  const { componentId, instanceId } = await setupEditedInstance()
-  const page = editor.page
-  await page.evaluate(
-    ({ component, instance }) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.graph.deleteNode(component)
-      store.clearSelection()
-      store.select([instance])
-    },
-    { component: componentId, instance: instanceId }
-  )
-  await page.getByTestId('instance-restore-main').click()
-  const restored = await page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    const mainId = store?.graph.getNode(id)?.componentId ?? ''
-    return store?.graph.getNode(mainId)?.type ?? null
-  }, instanceId)
-  expect(restored).toBe('COMPONENT')
-  await expect(page.getByTestId('instance-go-to-main')).toBeVisible()
+  const { main, instance } = await arrangeEditedInstance()
+  await editor.select(main.Button)
+  await editor.press('Delete')
+  await expect.poll(async () => (await editor.layers()).map(({ id }) => id)).toEqual([instance])
+
+  await editor.select(instance)
+  await editor.page.getByTestId('instance-restore-main').click()
+  await expect(editor.page.getByTestId('instance-go-to-main')).toBeVisible()
+  const { componentId } = await editor.layer(instance)
+  expect((await editor.layer(componentId ?? '')).type).toBe('COMPONENT')
 })
 
 test('Select matching layers (Cmd+Alt+A) selects the layers of the same name', async () => {
-  const page = editor.page
-  const ids = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const card = store.graph.createNode('FRAME', pageId, { name: 'Card', width: 200, height: 200 })
-    const first = store.graph.createNode('RECTANGLE', card.id, { name: 'Dot', width: 20 })
-    const second = store.graph.createNode('RECTANGLE', pageId, { name: 'Dot', x: 300, width: 20 })
-    store.graph.createNode('RECTANGLE', pageId, { name: 'Other', x: 400, width: 20 })
-    store.select([first.id])
-    return [first.id, second.id]
-  })
-  await page.keyboard.press('Meta+Alt+KeyA')
-  const selected = await page.evaluate(() => [
-    ...(window.kalka?.getStore?.()?.state.selectedIds ?? [])
+  const { Inner, Card } = await editor.arrange([
+    {
+      type: 'FRAME',
+      name: 'Card',
+      ...place(0, 0, 200, 200),
+      holds: [{ type: 'RECTANGLE', name: 'Inner', ...place(0, 0, 20, 20) }]
+    },
+    { type: 'RECTANGLE', name: 'Dot', ...place(300, 0, 20, 20) },
+    { type: 'RECTANGLE', name: 'Other', ...place(400, 0, 20, 20) }
   ])
-  expect(selected.sort()).toEqual([...ids].sort())
+  await editor.change(Inner, { name: 'Dot' })
+  const dot = (await editor.layers()).find(({ name }) => name === 'Dot')
+  expect(dot?.id).not.toBe(Card)
+
+  await editor.select(Inner)
+  await editor.press('Mod+Alt+KeyA')
+  await expect
+    .poll(async () => new Set(await editor.selection()))
+    .toEqual(new Set([Inner, dot?.id]))
 })
 
 test('the playground tries a variant without changing the file', async () => {
-  const page = editor.page
-  const setId = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const set = store.graph.createNode('COMPONENT_SET', pageId, {
+  const { page } = editor
+  const { Chip } = await editor.arrange([
+    {
+      type: 'COMPONENT_SET',
       name: 'Chip',
-      x: 80,
-      y: 80,
-      width: 300,
-      height: 60,
-      componentPropertyDefinitions: [
-        {
-          id: 'prop:size',
-          name: 'Size',
-          type: 'VARIANT',
-          defaultValue: 'Small',
-          variantOptions: ['Small', 'Large']
-        }
+      ...place(80, 80, 300, 60),
+      componentPropertyDefinitions: [variantProperty('Size', ['Small', 'Large'])],
+      holds: [
+        variant({ Size: 'Small' }, place(0, 0, 80, 40)),
+        variant({ Size: 'Large' }, place(150, 0, 140, 40))
       ]
-    })
-    for (const [index, size] of ['Small', 'Large'].entries())
-      store.graph.createNode('COMPONENT', set.id, {
-        name: `Size=${size}`,
-        x: index * 150,
-        width: size === 'Large' ? 140 : 80,
-        height: 40,
-        componentPropertyValues: { Size: size }
-      })
-    store.select([set.id])
-    return set.id
-  })
-  const before = await page.evaluate(() => window.kalka?.getStore?.()?.graph.nodes.size ?? 0)
+    }
+  ])
+  await editor.select(Chip)
+  const layerCount = () => page.evaluate(() => window.kalka?.getStore?.()?.graph.nodeCount)
+  const before = await layerCount()
+
   await page.getByTestId('component-playground-open').click()
-  const dialog = page.getByTestId('component-playground')
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('img', { name: 'Chip' })).toBeVisible()
-  await dialog.getByTestId('playground-property-Size').getByRole('combobox').click()
+  const playground = page.getByTestId('component-playground')
+  await expect(playground.getByRole('img', { name: 'Chip' })).toBeVisible()
+  await playground.getByTestId('playground-property-Size').getByRole('combobox').click()
   await page.getByRole('option', { name: 'Large' }).click()
-  await expect(dialog.getByTestId('playground-reset')).toBeEnabled()
-  await page.keyboard.press('Escape')
-  expect(await page.evaluate(() => window.kalka?.getStore?.()?.graph.nodes.size ?? 0)).toBe(before)
-  expect(
-    await page.evaluate(() => [...(window.kalka?.getStore?.()?.state.selectedIds ?? [])])
-  ).toEqual([setId])
+  await expect(playground.getByTestId('playground-reset')).toBeEnabled()
+
+  await editor.press('Escape')
+  await expect(playground).toBeHidden()
+  expect(await layerCount()).toBe(before)
+  expect(await editor.selection()).toEqual([Chip])
 })

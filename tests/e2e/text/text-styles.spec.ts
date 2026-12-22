@@ -1,104 +1,81 @@
-import { test, expect, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { place } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
+import { TextDesk, textLayer } from '#tests/helpers/editor/text'
 
-let page: Page
-let canvas: CanvasHelper
-let titleId = ''
-let otherId = ''
+const editor = useEditor('/')
+const desk = new TextDesk(editor)
+let ids: Record<string, string> = {}
 
-test.describe.configure({ mode: 'serial' })
-
-function textState(id: string) {
-  return page.evaluate((nodeId) => {
-    const node = window.kalka?.getStore?.().graph.getNode(nodeId)
-    if (!node) throw new Error('No text layer')
-    return { fontSize: node.fontSize, textStyleId: node.textStyleId }
-  }, id)
-}
-
-function select(id: string) {
-  return page.evaluate((nodeId) => window.kalka?.getStore?.().select([nodeId]), id)
-}
-
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
-  const ids = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const board = store.graph.createNode('FRAME', store.state.currentPageId, {
-      width: 600,
-      height: 400
-    })
-    const make = (y: number, fontSize: number, text: string) =>
-      store.graph.createNode('TEXT', board.id, {
-        x: 40,
-        y,
-        width: 400,
-        textAutoResize: 'HEIGHT',
-        fontSize,
-        text
-      })
-    const title = make(40, 48, 'Title')
-    const other = make(160, 16, 'Another title')
-    store.runLayoutForNode(title.id)
-    store.runLayoutForNode(other.id)
-    return [title.id, other.id]
-  })
-  titleId = ids[0] ?? ''
-  otherId = ids[1] ?? ''
-  await canvas.waitForRender()
+/** A 48 px title and a 16 px one in the same frame. */
+test.beforeEach(async () => {
+  const hug = { width: 400, textAutoResize: 'HEIGHT' } as const
+  ids = await editor.arrange([
+    {
+      type: 'FRAME',
+      name: 'Board',
+      ...place(0, 0, 600, 400),
+      holds: [
+        textLayer('Title', { ...hug, x: 40, y: 40, fontSize: 48 }),
+        textLayer('Other', { ...hug, x: 40, y: 160, fontSize: 16 })
+      ]
+    }
+  ])
 })
 
-test.afterAll(async () => {
-  await page.close()
-})
+const sizes = async () =>
+  Promise.all([ids.Title, ids.Other].map(async (id) => (await editor.layer(id)).fontSize))
 
-test('creates a text style from a heading and applies it to another text', async () => {
-  await select(titleId)
+/** Names the title's look as a style, from the panel. A style outlives the test, so each has its own. */
+async function nameStyle(name: string) {
+  const { page } = editor
+  await editor.select(ids.Title)
   await page.getByTestId('text-style-picker').click()
   await page.getByTestId('text-style-create').click()
-  await page.getByTestId('text-style-name').fill('Heading/H1')
+  await page.getByTestId('text-style-name').fill(name)
   await page.getByTestId('text-style-create-submit').click()
-  await expect(page.getByTestId('applied-text-style')).toContainText('Heading/H1')
-  const styleId = (await textState(titleId)).textStyleId
-  expect(styleId).toBeTruthy()
+  await expect(page.getByTestId('applied-text-style')).toContainText(name)
+}
 
-  await select(otherId)
-  await page.getByTestId('text-style-picker').click()
-  const content = page.getByTestId('text-style-picker-content')
-  await expect(content).toContainText('Heading')
-  await content.locator('[data-text-style="Heading/H1"]').click()
-  expect(await textState(otherId)).toEqual({ fontSize: 48, textStyleId: styleId })
+async function applyToOther(name: string) {
+  await editor.select(ids.Other)
+  await editor.page.getByTestId('text-style-picker').click()
+  const styles = editor.page.getByTestId('text-style-picker-content')
+  await expect(styles).toContainText(name.split('/')[0])
+  await styles.locator(`[data-text-style="${name}"]`).click()
+}
+
+test('creates a text style from a heading and applies it to another text', async () => {
+  await nameStyle('Heading/H1')
+  const { textStyleId } = await editor.layer(ids.Title)
+  expect(textStyleId).toBeTruthy()
+
+  await applyToOther('Heading/H1')
+  await expect.poll(() => editor.layer(ids.Other)).toMatchObject({ fontSize: 48, textStyleId })
 })
 
 test('editing the style updates every text that uses it, in one undo step', async () => {
-  await page.getByTestId('text-style-edit').click()
-  const size = page.getByTestId('text-style-editor').getByRole('spinbutton', { name: 'Font size' })
-  await size.click()
-  await page.keyboard.press('ControlOrMeta+A')
-  await page.keyboard.type('64')
-  await page.keyboard.press('Enter')
-  await expect.poll(async () => (await textState(titleId)).fontSize).toBe(64)
-  expect((await textState(otherId)).fontSize).toBe(64)
+  await nameStyle('Banner/Large')
+  await applyToOther('Banner/Large')
+  await editor.page.getByTestId('text-style-edit').click()
+  await desk.setNumber('Font size', '64', editor.page.getByTestId('text-style-editor'))
+  await expect.poll(sizes).toEqual([64, 64])
 
-  await page.keyboard.press('Escape')
-  await page.evaluate(() => window.kalka?.getStore?.().undo.undo())
-  expect((await textState(titleId)).fontSize).toBe(48)
-  expect((await textState(otherId)).fontSize).toBe(48)
+  await editor.press('Escape', 'Mod+z')
+  await expect.poll(sizes).toEqual([48, 48])
 })
 
 test('lists the style in Local styles when nothing is selected, and deletes it', async () => {
-  await page.evaluate(() => window.kalka?.getStore?.().clearSelection())
-  const local = page.getByTestId('local-styles')
-  await expect(local.locator('[data-local-text-style="Heading/H1"]')).toBeVisible()
-  await local.locator('[data-local-text-style="Heading/H1"]').hover()
-  await local.getByTestId('text-style-actions').click()
-  await page.getByRole('menuitem', { name: 'Delete style' }).click()
-  await expect(local.locator('[data-local-text-style="Heading/H1"]')).toHaveCount(0)
-  expect(await textState(titleId)).toEqual({ fontSize: 48, textStyleId: null })
+  await nameStyle('Quote/Short')
+  await editor.click(700, 600)
+  await expect.poll(() => editor.selection()).toEqual([])
+
+  const local = editor.page.getByTestId('local-styles')
+  const row = local.locator('[data-local-text-style="Quote/Short"]')
+  await row.hover()
+  await row.locator('..').getByTestId('text-style-actions').click()
+  await editor.page.getByRole('menuitem', { name: 'Delete style' }).click()
+  await expect(row).toHaveCount(0)
+  expect(await editor.layer(ids.Title)).toMatchObject({ fontSize: 48, textStyleId: null })
 })

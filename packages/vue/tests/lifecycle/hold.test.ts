@@ -10,7 +10,7 @@ import { createHeldScopePlugin } from '#vue/lifecycle/hold/plugin'
 import { provideRetainedActivity } from '#vue/lifecycle/retention/context'
 import { createRetainedScopePlugin } from '#vue/lifecycle/retention/plugin'
 
-import { createTestRenderer, hostNode } from './renderer'
+import { TreeNode, treeRenderer } from './renderer'
 
 function expectDefined<T>(value: T | undefined, name: string): T {
   if (value === undefined) throw new Error(`${name} is missing`)
@@ -62,8 +62,8 @@ test('held components neither render nor watch, and catch up once on release', a
     }
   })
   const Branch = defineComponent({ setup: () => () => (shown.value ? h(Leaf) : null) })
-  const root = hostNode()
-  const app = createTestRenderer()
+  const root = new TreeNode()
+  const app = treeRenderer
     .createApp({
       setup() {
         state.updates = provideUpdateHold()
@@ -87,13 +87,13 @@ test('held components neither render nor watch, and catch up once on release', a
       renders: before.renders + 1,
       effects: before.effects + 1
     })
-    expect(root.children[0]?.text).toBe('2')
+    expect(root.text).toBe('2')
 
     // A subtree that changes shape while held mounts and unmounts on release.
     updates.hold()
     shown.value = false
     await nextTick()
-    expect(root.children[0]?.text).toBe('2')
+    expect(root.text).toBe('2')
     updates.release()
     await nextTick()
     shown.value = true
@@ -103,7 +103,7 @@ test('held components neither render nor watch, and catch up once on release', a
     updates.release()
     value.value = 3
     await nextTick()
-    expect(root.children[0]?.text).toBe('3')
+    expect(root.text).toBe('3')
   } finally {
     app.unmount()
   }
@@ -126,7 +126,7 @@ test('a release leaves a retained panel that is kept away paused', async () => {
       return () => h(KeepAlive, { max: 1 }, { default: () => (active.value ? h(Field) : null) })
     }
   })
-  const app = createTestRenderer()
+  const app = treeRenderer
     .createApp({
       setup() {
         state.updates = provideUpdateHold()
@@ -136,7 +136,7 @@ test('a release leaves a retained panel that is kept away paused', async () => {
     .use(createRetainedScopePlugin())
     .use(createHeldScopePlugin())
   try {
-    app.mount(hostNode())
+    app.mount(new TreeNode())
     const updates = expectDefined(state.updates, 'update hold')
     active.value = false
     await nextTick()
@@ -167,8 +167,8 @@ test('a change updates the subtree after the next frame is painted, or at once w
       return h('span', String(source.value))
     }
   })
-  const root = hostNode()
-  const app = createTestRenderer()
+  const root = new TreeNode()
+  const app = treeRenderer
     .createApp({
       setup() {
         useUpdatesAfterPaint(source, { canHold: () => waits.value, display })
@@ -188,12 +188,12 @@ test('a change updates the subtree after the next frame is painted, or at once w
     await task()
     await nextTick()
     expect(renders).toBe(before + 1)
-    expect(root.children[0]?.text).toBe('1')
+    expect(root.text).toBe('1')
 
     waits.value = false
     source.value = 2
     await nextTick()
-    expect(root.children[0]?.text).toBe('2')
+    expect(root.text).toBe('2')
   } finally {
     app.unmount()
   }
