@@ -21,6 +21,9 @@
 
 ### Fixed
 
+- A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
+- Publishing a library from a second document no longer starts with the ID of the first.
+- Pages and HTML brought in with a recent Chrome keep what they align to the bottom or the right.
 - A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
 - A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
 - Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.
@@ -78,7 +81,7 @@
 - Shared libraries can be published and used when this device has no room left to keep a copy of them. Publishing used to say it failed although it had worked.
 - A shared library is checked before it is published, so that one nobody could open, for example a too large one, is refused right away.
 - The library updates list, with all pages shown, leaves out instances inside the document's hidden copies of library components.
-- Switching documents quickly no longer leaves the assets panel with the other document's libraries, nor the Publish library window with its library ID.
+- Switching documents quickly no longer leaves the assets panel with the other document's libraries.
 - Publishing a component for the first time no longer takes along another library's component that has the same key.
 - A component added to a file since its library was last published can be published too, instead of stopping the publication.
 - Publishing after duplicating a frame, a page or a component set gives the copied components their own library keys. They kept the originals', and a shared library with two components under one key could no longer be opened.
