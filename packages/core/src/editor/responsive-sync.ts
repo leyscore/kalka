@@ -1,7 +1,11 @@
 import {
   copiesIn,
   followsComponent,
+  leaveBreakpoint,
+  propagateInstanceOverrides,
   propagateResponsiveChange,
+  propagateSlotClaims,
+  placeLayer,
   readyToRestructure,
   reconcileBreakpoints,
   responsiveArtboards,
@@ -16,8 +20,6 @@ type ComputeLayouts = (graph: SceneGraph, scopeId?: string) => void
 
 interface ResponsiveSyncOptions {
   getGraph: () => SceneGraph
-  /** Whether undo or redo is replaying history, which restores structure itself. */
-  isReplaying: () => boolean
   requestRender: () => void
   computeLayouts?: ComputeLayouts
 }
@@ -48,6 +50,10 @@ export function createResponsiveSync(options: ResponsiveSyncOptions) {
   const computeLayouts = options.computeLayouts ?? computeAllLayouts
   let reconciling = false
   let pending: Set<string> | null = null
+  /** The layers made since the last time the groups were brought in line. */
+  const made = new Set<string>()
+  /** The primary layers taken out of auto layout, which get the position of the copy moved. */
+  const unplaced = new Map<string, string>()
   /** Which primary layer each breakpoint copy mirrors, to read after a copy is deleted. */
   const sourceOf = new Map<string, string>()
 
@@ -63,6 +69,15 @@ export function createResponsiveSync(options: ResponsiveSyncOptions) {
       for (const [source, copy] of copiesIn(current, artboard)) sourceOf.set(copy.id, source)
   }
 
+  /** A layer that redo makes again may name a source that undo deleted: it is new once more. */
+  function unlinkStrays(current: SceneGraph): void {
+    for (const id of made) {
+      const source = current.getNode(id)?.responsiveSource
+      if (source && !current.getNode(source)) current.updateNode(id, { responsiveSource: null })
+    }
+    made.clear()
+  }
+
   function flush(): void {
     const ids = pending
     pending = null
@@ -71,6 +86,12 @@ export function createResponsiveSync(options: ResponsiveSyncOptions) {
     reconciling = true
     const pages = new Set<string>()
     try {
+      unlinkStrays(current)
+      for (const [id, copyId] of unplaced) {
+        const copy = current.getNode(copyId)
+        if (copy) current.updateNode(id, { x: copy.x, y: copy.y })
+      }
+      unplaced.clear()
       for (const id of ids) {
         const primary = current.getNode(id)
         if (!primary || responsiveArtboards(current, id).length < 2) continue
@@ -99,12 +120,17 @@ export function createResponsiveSync(options: ResponsiveSyncOptions) {
     if (quiet()) return
     const current = graph()
     propagateResponsiveChange(current, id, changes, previous)
+    const node = current.getNode(id)
+    if (node && 'instanceOverrides' in changes) propagateInstanceOverrides(current, node)
+    if (node && 'componentPropertyAssignments' in changes) propagateSlotClaims(current, node)
     // A new or removed link reshapes a group.
-    if ('responsiveSource' in changes) schedule(current.getNode(id))
+    if ('responsiveSource' in changes) schedule(node)
   }
 
   function onCreated(node: SceneNode) {
-    if (!quiet()) schedule(node)
+    if (quiet()) return
+    schedule(node)
+    if (node.responsiveSource && pending) made.add(node.id)
   }
 
   /**
@@ -123,38 +149,39 @@ export function createResponsiveSync(options: ResponsiveSyncOptions) {
     const original = source ? current.getNode(source) : undefined
     // One the component no longer has goes from every instance of it on its own.
     const byComponent = parentId !== null && followsComponent(current, parentId)
-    const isShared = !breakpoint && !withParent && !byComponent && !options.isReplaying()
+    const isShared = !breakpoint && !withParent && !byComponent
     if (isShared && original?.parentId && readyToRestructure(current, [original.parentId]))
       current.deleteNode(original.id)
     schedule(parentId ? current.getNode(parentId) : undefined)
   }
 
   /** Moving a copy moves its primary layer to the matching place. */
-  function onMoved(nodeId: string, parentId: string, index: number | null) {
+  function onMoved(nodeId: string, from: string | null, parentId: string, index: number | null) {
     if (quiet()) return
     const current = graph()
     const node = current.getNode(nodeId)
     const parent = current.getNode(parentId)
     // Layers put in order after the component are put so in every instance of it.
     const byComponent = followsComponent(current, parentId)
-    if (node?.responsiveSource && parent && !byComponent && !options.isReplaying()) {
+    if (node?.responsiveSource && parent && !byComponent) {
       const sourceParentId = parent.responsiveSource
       const source = current.getNode(node.responsiveSource)
-      if (source?.parentId && sourceParentId && current.getNode(sourceParentId)) {
-        reconciling = true
-        try {
-          if (readyToRestructure(current, [source.parentId, sourceParentId]))
-            current.insertChildAt(
-              source.id,
-              sourceParentId,
-              index ?? parent.childIds.indexOf(nodeId)
-            )
-        } finally {
-          reconciling = false
+      reconciling = true
+      try {
+        const hasLeft = leaveBreakpoint(current, node, from)
+        // Its other copies are gone from around it, so it is put back at the place asked for.
+        if (hasLeft && index !== null) current.insertChildAt(nodeId, parentId, index)
+        if (!hasLeft && source && sourceParentId && current.getNode(sourceParentId)) {
+          const place = index ?? parent.childIds.indexOf(nodeId)
+          if (placeLayer(current, source, sourceParentId, place)) unplaced.set(source.id, nodeId)
         }
+      } finally {
+        reconciling = false
       }
     }
     schedule(node)
+    // The group it was in may have other copies of it.
+    if (from && from !== parentId) schedule(current.getNode(from))
   }
 
   /** Indexes the groups of a newly opened document, so deletions find their sources. */
@@ -171,10 +198,10 @@ export function createResponsiveSync(options: ResponsiveSyncOptions) {
     onUpdated,
     onCreated,
     onDeleted,
-    onReparented: (nodeId: string, _old: string | null, newParentId: string) =>
-      onMoved(nodeId, newParentId, null),
-    onReordered: (nodeId: string, parentId: string, index: number) =>
-      onMoved(nodeId, parentId, index),
+    onReparented: (nodeId: string, from: string | null, parentId: string) =>
+      onMoved(nodeId, from, parentId, null),
+    onReordered: (nodeId: string, parentId: string, index: number, from: string | null) =>
+      onMoved(nodeId, from, parentId, index),
     indexDocument,
     flush
   }
