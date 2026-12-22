@@ -20,14 +20,14 @@ interface EditorPage {
   document: { getElementById(id: string): { childElementCount: number } | null }
 }
 
-const RELEASE = join(import.meta.dirname, '..', 'release')
+const RELEASE = join(import.meta.dirname, '..', 'release-experimental')
 const TIMEOUT_MS = 60_000
 
 function executable(): string {
   const candidates =
     process.platform === 'darwin'
       ? ['mac-arm64', 'mac', 'mac-universal'].map((dir) =>
-          join(RELEASE, dir, 'Kalka.app', 'Contents', 'MacOS', 'Kalka')
+          join(RELEASE, dir, 'Kalka Experimental.app', 'Contents', 'MacOS', 'Kalka Experimental')
         )
       : process.platform === 'win32'
         ? [join(RELEASE, 'win-unpacked', 'Kalka.exe')]

@@ -11,7 +11,7 @@ on:
 
 # Publishing uploads to a draft release of this repository with the workflow's own token.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: desktop-${{ github.ref }}
@@ -29,19 +29,7 @@ jobs:
           - name: macOS app
             os: macos-latest
             artifacts: |
-              electron/release/*.dmg
-              electron/release/*.zip
-              electron/release/*.yml
-          - name: Windows app
-            os: windows-latest
-            artifacts: |
-              electron/release/*.exe
-              electron/release/*.yml
-          - name: Linux app
-            os: ubuntu-latest
-            artifacts: |
-              electron/release/*.AppImage
-              electron/release/*.yml
+              electron/release-experimental/*.dmg
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -57,13 +45,8 @@ jobs:
       - name: Build the app
         run: bunx vite build
 
-      # Starts the unpacked app and waits for the editor; Linux has no display, so xvfb gives one.
-      - name: Smoke test
-        shell: bash
-        run: |
-          cd electron
-          CSC_IDENTITY_AUTO_DISCOVERY=false bun run package:dir
-          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run --auto-servernum bun run smoke; else bun run smoke; fi
+      - name: Build the dictation helpers
+        run: bun run --cwd electron build:speech
 
       # A helper that does not compile is left out with a warning, and the app ships without the
       # dictation of macOS: the image has the Xcode it needs, so its absence is an error here.
@@ -135,8 +118,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          GH_TOKEN: ${{ inputs.publish && github.token || '' }}
-          PUBLISH: ${{ inputs.publish && 'always' || 'never' }}
+          PUBLISH: never
         run: |
           # Secrets that are not set arrive empty, which electron-builder reads as values.
           for name in APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID GH_TOKEN; do
@@ -159,25 +141,28 @@ jobs:
           if [ "${KALKA_MAC_DEVELOPER_ID:-}" != "true" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
           cd electron
           bun run build
-          bunx electron-builder --publish "$PUBLISH"
+          bunx electron-builder --config experimental.config.cjs --publish never
 
       # Gatekeeper's own verdict on what users download: Developer ID, notarized, ticket stapled.
       - name: Check the signature and notarization
         if: runner.os == 'macOS' && env.KALKA_MAC_DEVELOPER_ID == 'true'
         shell: bash
         run: |
-          for app in electron/release/mac*/Kalka.app; do
+          for app in electron/release-experimental/mac*/*.app; do
             codesign --verify --deep --strict --verbose=2 "$app"
             spctl --assess --type execute --verbose=4 "$app"
             xcrun stapler validate "$app"
           done
+
+      - name: Smoke test
+        run: bun run --cwd electron smoke
 
       - name: Upload the smoke screenshot
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: kalka-smoke-${{ runner.os }}-${{ github.sha }}
-          path: electron/release/smoke.png
+          path: electron/release-experimental/smoke.png
           if-no-files-found: ignore
           retention-days: 1
 
