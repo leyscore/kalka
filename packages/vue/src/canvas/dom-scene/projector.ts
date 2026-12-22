@@ -28,6 +28,7 @@ import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
 import { showWrittenPage, untransformed, writtenPageSize } from './written'
 import { WrittenGesture } from './written-gesture'
+import { measureTextsBesideElements } from './written-texts'
 
 export type { ProjectorView } from './slots'
 
@@ -727,7 +728,12 @@ export class DomSceneProjector {
         (id, element, rect) => this.measuredSize(id, element, rect),
         scopes ?? undefined
       )
-    return slot.written ? untransformed(slot.doc, read) : read()
+    if (!slot.written) return read()
+    const elementOf = (id: string) => this.elements.get(id)
+    return untransformed(
+      slot.doc,
+      () => new Map([...read(), ...measureTextsBesideElements(this.graph, artboardId, elementOf)])
+    )
   }
 
   /** A layer's element, or that of its closest drawn parent when it has none now. */

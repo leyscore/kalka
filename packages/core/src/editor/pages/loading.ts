@@ -1,10 +1,7 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import type { EditorContext } from '#core/editor/types'
-import {
-  canUseFigPopulationWorker,
-  createFigPopulationWorker
-} from '#core/kiwi/fig/population/client'
+import { figPopulationWorker, type FigPopulationWorker } from '#core/kiwi/fig/population/client'
 import { isReaderPagePending, recoverReaderPage } from '#core/kiwi/fig/session/document-state'
 import { computeAllLayouts, getLayoutEngine, presentsPages } from '#core/layout'
 
@@ -40,7 +37,7 @@ export interface PreparedPage {
 /** Brings pages into the document: their layers from the file they were opened from, then the fonts and layout those need. */
 export function createPageLoading(ctx: EditorContext) {
   /** The worker that reads pages, and what has been asked of it; replaced with the document. */
-  let source: { worker?: ReturnType<typeof createFigPopulationWorker> } = {}
+  let source: { worker?: FigPopulationWorker } = {}
   /** Counts page switches: one that starts supersedes those still in progress. */
   let generation = 0
   // Off-screen preparations per document, shared by concurrent callers and kept once they
@@ -53,11 +50,8 @@ export function createPageLoading(ctx: EditorContext) {
   }
   const layerIds = (pageId: string) => ctx.graph.getChildren(pageId).map(({ id }) => id)
 
-  function pageWorker() {
-    if (!canUseFigPopulationWorker(ctx.graph)) return null
-    source.worker ??= createFigPopulationWorker(ctx.graph)
-    return source.worker
-  }
+  /** What reads the pages that are left, while there is such a worker. */
+  const pageWorker = () => (source.worker = figPopulationWorker(ctx.graph))
 
   /**
    * Loads a page's layers, through the worker or, once it can no longer, here. Tells whether it

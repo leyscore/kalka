@@ -4,21 +4,30 @@ import { readFixtureArrayBuffer } from '#fig-tests/helpers/fig-fixtures'
 import { interpretInstance, resolveOccurrencePath } from '#fig/instance-overrides/interpret'
 
 import { parseFigBuffer } from '@kalka/fig'
-import { nodeChangeToProps, stringToGuid } from '@kalka/fig/node-change'
+import { nodeChangeToProps } from '@kalka/fig/node-change'
+import { stringToGuid } from '@kalka/kiwi/fig/guid'
 
-import oracle from './fixtures/gold-input-layout.json'
+import measured from './fixtures/gold-input-layout.json'
 
-test('Gold saved input geometry matches the independent Figma capture before layout', async () => {
+// Before any layout of ours: the padding and the spacing measured in Figma are not looked at here.
+test('the layers of an input of the Gold kit are where Figma has them', () => {
   const { nodeChanges, blobs } = parseFigBuffer(readFixtureArrayBuffer('gold-preview.fig'))
   const input = interpretInstance(nodeChanges, '1:3503', { derivedBounds: true })
-  for (const expected of oracle.nodes) {
-    const path = expected.id.split(';').slice(1).map(stringToGuid)
-    const occurrence = resolveOccurrencePath(input, path)
-    const props = nodeChangeToProps(occurrence.properties, blobs)
-    for (const field of ['x', 'y', 'width', 'height'] as const) {
-      expect(props[field], `${expected.id}.${field}`).toBeCloseTo(expected[field], 4)
-    }
+  for (const { id, x, y, width, height } of measured.nodes) {
+    // Figma names a layer in an instance by the ids on the way to it, from the instance on.
+    const [, ...way] = id.split(';')
+    const { properties } = resolveOccurrencePath(input, way.map(stringToGuid))
+    const box = nodeChangeToProps(properties, blobs)
+    const drift = Math.max(
+      ...(
+        [
+          [box.x, x],
+          [box.y, y],
+          [box.width, width],
+          [box.height, height]
+        ] as const
+      ).map(([ours = Number.NaN, theirs]) => Math.abs(ours - theirs))
+    )
+    expect(drift, id).toBeLessThan(0.000_05)
   }
-  // Runtime padding/spacing and post-layout geometry are not accepted by this test.
-  // The capture's effective metrics remain the oracle for that pending fix.
 })

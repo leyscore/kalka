@@ -16,7 +16,7 @@ const {
   name: string
   /** A CSS color. */
   color: string
-  /** Where its tip points, in the board's pixels as the canvas shows them. */
+  /** Where its tip points, in the page's own pixels. */
   x: number
   y: number
   agent?: boolean
@@ -30,10 +30,12 @@ const ui = welcomeScene()
     :style="{ '--cursor': color, transform: `translate(${x}px, ${y}px)` }"
     aria-hidden="true"
   >
-    <span :class="ui.arrow()"><span :class="ui.arrowFill()" /></span>
-    <span :class="ui.tag()">
-      <icon-hugeicons-sparkle v-if="agent" class="size-2.5" />
-      {{ name }}
+    <span :class="ui.pointer()">
+      <span :class="ui.arrow()"><span :class="ui.arrowFill()" /></span>
+      <span :class="ui.tag()">
+        <icon-hugeicons-sparkle v-if="agent" class="size-2.5" />
+        {{ name }}
+      </span>
     </span>
   </span>
 </template>

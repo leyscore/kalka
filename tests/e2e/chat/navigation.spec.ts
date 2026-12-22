@@ -3,7 +3,7 @@ import { expect, test } from '#tests/helpers/chat/fixture'
 test('⌘J opens and closes the agent', async ({ chat, page }) => {
   await chat.chatTab.waitFor()
   for (const state of ['active', 'inactive']) {
-    await page.keyboard.press('Meta+j')
+    await page.keyboard.press('ControlOrMeta+j')
     await expect(chat.chatTab).toHaveAttribute('data-state', state)
   }
 })

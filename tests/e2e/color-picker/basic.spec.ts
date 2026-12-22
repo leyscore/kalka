@@ -35,6 +35,18 @@ test('rgb hue slider updates selected fill color', async () => {
   await picker.expectNewColor(() => picker.pick('hue', 0.65))
 })
 
+test('the picker opens on the hex code, which takes a color and leaves the rest alone', async () => {
+  const hex = editor.page.getByTestId('color-hex')
+  await hex.fill('#ff0000')
+  await hex.press('Enter')
+  await expect.poll(() => picker.rgb()).toEqual({ r: 1, g: 0, b: 0 })
+
+  await hex.fill('rouge')
+  await hex.press('Tab')
+  await expect(hex).toHaveValue('FF0000')
+  expect(await picker.rgb()).toEqual({ r: 1, g: 0, b: 0 })
+})
+
 test('rgb alpha slider updates fill opacity and alpha', async () => {
   await picker.pick('alpha', 0.3)
   const { opacity, color } = await picker.paint()

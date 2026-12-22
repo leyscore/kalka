@@ -1,41 +1,42 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { GridTrack } from '@kalka/scene-graph'
 import { parseCSSGridTracks } from '@kalka/scene-graph/css'
 
-const fr = (value: number): GridTrack => ({ sizing: 'FR', value })
-const fixed = (value: number): GridTrack => ({ sizing: 'FIXED', value })
-const FR = fr(1)
-const AUTO: GridTrack = { sizing: 'AUTO', value: 0 }
+/** The tracks of a grid in short: `2fr`, `64` for one of 64 pixels, or `auto`. */
+const tracks = (value: string) =>
+  parseCSSGridTracks(value)
+    .map((track) => {
+      if (track.sizing === 'AUTO') return track.value === 0 ? 'auto' : `auto of ${track.value}`
+      return track.sizing === 'FR' ? `${track.value}fr` : `${track.value}`
+    })
+    .join(' ')
 
-describe('parseCSSGridTracks', () => {
-  test.each<[string, GridTrack[]]>([
-    ['1fr 200px 1fr', [FR, fixed(200), FR]],
-    ['2fr 64', [fr(2), fixed(64)]],
-    ['repeat(3, 1fr)', [FR, FR, FR]],
-    ['repeat(2, 40px 1fr)', [fixed(40), FR, fixed(40), FR]],
-    ['minmax(0, 1fr) auto', [FR, AUTO]],
-    ['repeat(2, minmax(0, 1fr) 100px)', [FR, fixed(100), FR, fixed(100)]],
-    ['  REPEAT( 2 ,  1fr )   120px  ', [FR, FR, fixed(120)]],
-    ['10rem 1fr', [fixed(160), FR]]
-  ])('%p', (value, tracks) => {
-    expect(parseCSSGridTracks(value)).toEqual(tracks)
+describe('the tracks of a CSS grid', () => {
+  test.each([
+    ['1fr 200px 1fr', '1fr 200 1fr'],
+    ['2fr 64', '2fr 64'],
+    ['10rem 1fr', '160 1fr'],
+    ['minmax(0, 1fr) auto', '1fr auto'],
+    ['repeat(3, 1fr)', '1fr 1fr 1fr'],
+    ['repeat(2, 40px 1fr)', '40 1fr 40 1fr'],
+    ['repeat(2, minmax(0, 1fr) 100px)', '1fr 100 1fr 100'],
+    ['  REPEAT( 2 ,  1fr )   120px  ', '1fr 1fr 120']
+  ])('of %p are %p', (value, expected) => {
+    expect(tracks(value)).toBe(expected)
   })
 
-  test.each<[string, string, GridTrack[]]>([
-    ['a length relative to the font', '10em 1fr', [AUTO, FR]],
-    ['a sizing function', 'fit-content(200px) 1fr', [AUTO, FR]],
-    ['a repeat that depends on the container', 'repeat(auto-fill, 100px)', [AUTO]]
-  ])('sizes %s to its content, not to zero', (_case, value, tracks) => {
-    expect(parseCSSGridTracks(value)).toEqual(tracks)
+  // A width of zero would hide what is in the track.
+  test.each([
+    ['its font', '10em 1fr', 'auto 1fr'],
+    ['its content', 'fit-content(200px) 1fr', 'auto 1fr'],
+    ['the room there is', 'repeat(auto-fill, 100px)', 'auto']
+  ])('fit what they hold if their size depends on %s', (_, value, expected) => {
+    expect(tracks(value)).toBe(expected)
   })
 
-  test('bounds a huge repeat count', () => {
-    expect(parseCSSGridTracks('repeat(100000, 1fr)')).toHaveLength(100)
-  })
-
-  test('returns separate track objects for repeated tracks', () => {
-    const [first, second] = parseCSSGridTracks('repeat(2, 1fr)')
-    expect(first).not.toBe(second)
+  test('are at most a hundred, and each is an object of its own', () => {
+    const many = parseCSSGridTracks('repeat(100000, 1fr)')
+    expect(many).toHaveLength(100)
+    expect(new Set(many).size).toBe(100)
   })
 })

@@ -1,34 +1,49 @@
 import { describe, expect, test } from 'bun:test'
 
-import { linearGradient, radialGradient } from '@kalka/design-jsx'
+import { linearGradient, radialGradient } from '#design-jsx/index'
 
-const expected =
-  "linearGradient() expects an array of stops, such as [['#3b82f6', 0], ['#8b5cf6', 1]]"
+/** What an agent reads when it gives a gradient something else than stops. */
+const mistake = (gradient: string, ...details: string[]) =>
+  [
+    `${gradient}() expects an array of stops, such as [['#3b82f6', 0], ['#8b5cf6', 1]]:`,
+    ...details
+  ].join('\n')
 
-describe('gradient helpers', () => {
-  test('accept tuple and object stops', () => {
-    const fill = linearGradient([['#000000', 0], { color: '#ffffff', position: 1 }])
-    expect(fill.gradientStops?.map((stop) => stop.position)).toEqual([0, 1])
+describe('the stops of a gradient', () => {
+  test('are pairs or objects', () => {
+    const { gradientStops } = linearGradient([
+      { color: '#ff0000', position: 0.25 },
+      ['#0000ff', 0.75]
+    ])
+    expect(gradientStops).toEqual([
+      { color: { r: 1, g: 0, b: 0, a: 1 }, position: 0.25 },
+      { color: { r: 0, g: 0, b: 1, a: 1 }, position: 0.75 }
+    ])
   })
 
-  const circular: Record<string, unknown> = {}
-  circular.self = circular
+  const itself: { itself?: object } = {}
+  itself.itself = itself
 
   test.each([
-    ['#3b82f6', '"#3b82f6"'],
-    [{ stops: [] }, 'Object'],
-    [undefined, 'undefined'],
-    [10n, '10'],
-    [circular, 'Object']
-  ])('say what they expect when the stops are not an array (%p)', (stops, received) => {
+    ['a color', '#ff0000', '"#ff0000"'],
+    ['an object', { colors: [] }, 'Object'],
+    ['an object that cannot be written out', itself, 'Object'],
+    ['a big number', 3n, '3'],
+    ['nothing', undefined, 'undefined']
+  ])('are not %s', (_, stops, received) => {
     expect(() => linearGradient(stops as never)).toThrow(
-      `${expected}:\n× Invalid type: Expected Array but received ${received}`
+      mistake('linearGradient', `× Invalid type: Expected Array but received ${received}`)
     )
   })
 
-  test('name the stop that is wrong and what it was', () => {
-    expect(() => radialGradient([['#000000', 0], ['#ffffff']] as never)).toThrow(
-      "radialGradient() expects an array of stops, such as [['#3b82f6', 0], ['#8b5cf6', 1]]:\n× Expected [color, position] or { color, position } but received Array\n  → at 1"
+  test('are each whole, or the one that is not is named', () => {
+    const halfWritten = [['#ff0000', 0], ['#0000ff']] as never
+    expect(() => radialGradient(halfWritten)).toThrow(
+      mistake(
+        'radialGradient',
+        '× Expected [color, position] or { color, position } but received Array',
+        '  → at 1'
+      )
     )
   })
 })

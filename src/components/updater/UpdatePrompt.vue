@@ -57,7 +57,8 @@ const offer = computed(() => {
     return { title: text.installed({ version }), details: [text.restartToFinish] }
   }
   const details = [text.currentVersion({ version: replaced })]
-  if (manual) details.push(text.manualInstall)
+  if (manual === 'unsigned') details.push(text.manualInstall)
+  if (manual === 'other-volume') details.push(text.manualInstallLocation)
   return { title: text.available({ version }), details }
 })
 </script>

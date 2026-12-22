@@ -24,21 +24,18 @@ import { createPathStroke, pathStrokeLineStyle } from '#core/icons/path-style'
 
 import type { IconData, IconPath } from './types'
 
-/** The paint an SVG uses for the icon's own color. */
+/** What an icon's SVG says to paint with the color it is given. */
 const CURRENT_COLOR = 'currentColor'
 
 const PAINTS = ['fill', 'stroke'] as const satisfies readonly IconPaint[]
 
 export interface PlaceIconOptions {
   size: number
-  /** What `currentColor` paints become; paths with their own colors keep them. */
+  /** The color for the paths that don't have one of their own. */
   color: Color
-  /**
-   * Record the icon's name on its frame, so it can be swapped and exported as that icon. Off for
-   * artwork that has no name in a set, such as inline SVG.
-   */
+  /** Whether it is an icon of a set, by its name; an SVG drawn by hand is not. */
   identity?: boolean
-  /** Fields of the icon's frame, such as its position or name. */
+  /** What else to set on the frame, such as where it is. */
   overrides?: Partial<SceneNode>
 }
 
@@ -82,8 +79,8 @@ function strokeChanges(path: IconPath, color: Color): Partial<SceneNode> {
 }
 
 /**
- * An icon as a frame of vector paths that keeps the icon's name, so it can be swapped,
- * recolored, and exported as an icon rather than as anonymous paths.
+ * Draws an icon: a frame with a vector for each path. The frame remembers which icon it is, which
+ * swapping it, changing its color and exporting it as one go by.
  */
 export function placeIcon(
   graph: SceneGraph,
@@ -114,10 +111,7 @@ function recordIcon(graph: SceneGraph, frameId: string, name: string): SceneNode
   return graph.getNode(frameId)
 }
 
-/**
- * Makes an icon plain artwork: its frame forgets the icon and its paths their tint, so it is
- * no longer swapped, recolored as one, or exported as `<Icon>`. The paths stay as drawn.
- */
+/** Turns an icon into ordinary vectors in a frame, which look the same. */
 export function detachIcon(graph: SceneGraph, frameId: string): void {
   const frame = graph.getNode(frameId)
   if (!frame || !readIcon(frame)) return
@@ -126,7 +120,7 @@ export function detachIcon(graph: SceneGraph, frameId: string): void {
   for (const path of tinted) graph.updateNode(path.id, { pluginData: withIconTint(path, []) })
 }
 
-/** The color an icon's tinted paths have, or null when none takes the icon's color. */
+/** The color given to an icon; null when all its paths have colors of their own. */
 export function iconColor(graph: SceneGraph, frame: SceneNode): Color | null {
   for (const path of graph.getChildren(frame.id)) {
     const tint = readIconTint(path)
@@ -137,7 +131,7 @@ export function iconColor(graph: SceneGraph, frame: SceneNode): Color | null {
   return null
 }
 
-/** Sets the color of an icon's tinted paints; paths with colors of their own keep them. */
+/** Gives an icon a color, but for the paths that have one of their own. */
 export function recolorIcon(graph: SceneGraph, frameId: string, color: Color): void {
   const inColor = <Paint extends Fill>(paint: Paint): Paint => ({ ...paint, color })
   for (const path of graph.getChildren(frameId)) {
@@ -151,9 +145,8 @@ export function recolorIcon(graph: SceneGraph, frameId: string, color: Color): v
 }
 
 /**
- * Draws another icon in an icon's frame, keeping its position and color, so the swap reads as
- * a change of glyph. `icon` is built square, at the frame's shorter side, and stretched to the
- * frame. Does nothing to a frame that is not an icon.
+ * Shows another icon in place of one, in its color and its frame. `icon` comes in a square as
+ * wide as the shorter side of the frame.
  */
 export function swapIcon(graph: SceneGraph, frameId: string, icon: IconData): void {
   const frame = graph.getNode(frameId)
@@ -162,20 +155,16 @@ export function swapIcon(graph: SceneGraph, frameId: string, icon: IconData): vo
   const name = `${icon.prefix}:${icon.name}`
   const color = iconColor(graph, frame) ?? BLACK
 
-  // A layer still named after its icon takes the new icon's name; a name someone gave stays.
+  // The layer is renamed too, unless someone named it.
   const named = isPlacedIconName(frame.name, previous.name) ? iconLayerName(name) : frame.name
   graph.updateNode(frameId, { name: named })
   for (const { id } of graph.getChildren(frameId)) graph.deleteNode(id)
-  // The paths are scaled to the size the icon was built at; their boxes must match it.
   addPaths(graph, frameId, { ...icon, height: icon.width }, color)
   fitPaths(graph, frameId, icon.width)
   recordIcon(graph, frameId, name)
 }
 
-/**
- * Stretches paths drawn in a `size` square to their frame, as a resize would, so an icon that
- * was resized unevenly is swapped or reset at the shape it has rather than as a square.
- */
+/** Stretches paths drawn in a square to their frame, which a resize can have left oblong. */
 function fitPaths(graph: SceneGraph, frameId: string, size: number): void {
   const frame = graph.getNode(frameId)
   if (!frame || (frame.width === size && frame.height === size)) return

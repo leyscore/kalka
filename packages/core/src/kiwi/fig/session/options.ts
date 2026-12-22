@@ -1,49 +1,55 @@
 import type { DocumentAssemblyOptions } from '@kalka/fig'
 
-type Handler<K extends keyof DocumentAssemblyOptions> = NonNullable<DocumentAssemblyOptions[K]>
+/** What a file can hold that no longer leads anywhere, and what the reader calls when it does. */
+const LOOSE_ENDS = {
+  property: 'onUnresolvedProperty',
+  assignment: 'onUnresolvedAssignment',
+  binding: 'onUnresolvedBinding',
+  component: 'onMissingComponent',
+  'slot-content': 'onMissingSlotContent'
+} as const satisfies Record<string, keyof DocumentAssemblyOptions>
 
-/** A saved record the reader could not apply and skipped instead of refusing the file. */
-export type FigReaderDiagnostic =
-  | { kind: 'property'; diagnostic: Parameters<Handler<'onUnresolvedProperty'>>[0] }
-  | { kind: 'assignment'; diagnostic: Parameters<Handler<'onUnresolvedAssignment'>>[0] }
-  | { kind: 'binding'; diagnostic: Parameters<Handler<'onUnresolvedBinding'>>[0] }
-  | { kind: 'component'; diagnostic: Parameters<Handler<'onMissingComponent'>>[0] }
-  | { kind: 'slot-content'; diagnostic: Parameters<Handler<'onMissingSlotContent'>>[0] }
+type LooseEnds = typeof LOOSE_ENDS
+type Reported<Kind extends keyof LooseEnds> = Parameters<
+  NonNullable<DocumentAssemblyOptions[LooseEnds[Kind]]>
+>[0]
 
-/** Each sink's entries, so a record reported again is not listed twice. */
-const reported = new WeakMap<FigReaderDiagnostic[], Set<string>>()
+/** A saved record that the reader could not use, and left out rather than refuse the file. */
+export type FigReaderDiagnostic = {
+  [Kind in keyof LooseEnds]: { kind: Kind; diagnostic: Reported<Kind> }
+}[keyof LooseEnds]
 
-/**
- * Opening a file, recovering a page, and every save read records through sessions that share
- * one sink, so the same skipped record can reach it more than once.
- */
-function report(sink: FigReaderDiagnostic[], entry: FigReaderDiagnostic): void {
-  let keys = reported.get(sink)
-  if (!keys) {
-    keys = new Set(sink.map((existing) => JSON.stringify(existing)))
-    reported.set(sink, keys)
-  }
-  const key = JSON.stringify(entry)
-  if (keys.has(key)) return
-  keys.add(key)
-  sink.push(entry)
+/** What each list holds, to tell a record left out again from a new one. */
+const listed = new WeakMap<FigReaderDiagnostic[], Set<string>>()
+
+function listOnce(list: FigReaderDiagnostic[], entry: FigReaderDiagnostic): void {
+  const known = listed.get(list) ?? new Set(list.map((other) => JSON.stringify(other)))
+  listed.set(list, known)
+  const words = JSON.stringify(entry)
+  if (known.has(words)) return
+  known.add(words)
+  list.push(entry)
 }
 
 /**
- * Figma retains override and binding records that address nodes it later deleted, and
- * instances of deleted components, and the reader has no replacement to guess at. Opening
- * a file skips those records, keeps such instances childless, and reports both, including a
- * swap whose target layer is gone. A slot whose assigned content frame is gone keeps its
- * component's content. An ambiguous address means the path is wrong, not stale,
- * and still fails.
+ * Reads a file as Figma saves it, and lists in `list` what had to be left out.
+ *
+ * Figma does not clean up after a deletion: overrides and bindings stay for layers that are gone,
+ * and instances for components that are. Nothing says what should replace them, so the record is
+ * left out, the instance stays without layers, and a slot shows what its component has in it. An
+ * address that could mean several layers is another matter: it was misread, and still fails.
+ *
+ * A file is read several times, to open it, to load a page again and to save, each time into the
+ * same list.
  */
-export function readerSessionOptions(sink: FigReaderDiagnostic[]): DocumentAssemblyOptions {
+export function readerSessionOptions(list: FigReaderDiagnostic[]): DocumentAssemblyOptions {
   return {
     derivedBounds: true,
-    onUnresolvedProperty: (diagnostic) => report(sink, { kind: 'property', diagnostic }),
-    onUnresolvedAssignment: (diagnostic) => report(sink, { kind: 'assignment', diagnostic }),
-    onUnresolvedBinding: (diagnostic) => report(sink, { kind: 'binding', diagnostic }),
-    onMissingComponent: (diagnostic) => report(sink, { kind: 'component', diagnostic }),
-    onMissingSlotContent: (diagnostic) => report(sink, { kind: 'slot-content', diagnostic })
+    [LOOSE_ENDS.property]: (diagnostic) => listOnce(list, { kind: 'property', diagnostic }),
+    [LOOSE_ENDS.assignment]: (diagnostic) => listOnce(list, { kind: 'assignment', diagnostic }),
+    [LOOSE_ENDS.binding]: (diagnostic) => listOnce(list, { kind: 'binding', diagnostic }),
+    [LOOSE_ENDS.component]: (diagnostic) => listOnce(list, { kind: 'component', diagnostic }),
+    [LOOSE_ENDS['slot-content']]: (diagnostic) =>
+      listOnce(list, { kind: 'slot-content', diagnostic })
   }
 }

@@ -4,6 +4,7 @@ import { ListboxContent, ListboxGroup, ListboxGroupLabel, ListboxRoot } from 're
 import { tv } from 'tailwind-variants'
 import {
   computed,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -15,12 +16,13 @@ import type { VariableCollection } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
 import { clickSelection } from '@/app/editor/tokens/selection'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import { slotClasses } from '@/components/ui/styles'
 import TokenListRow from '@/components/variables/list/TokenListRow.vue'
+import TokenModeColumn from '@/components/variables/list/TokenModeColumn.vue'
 import { NAME_CELL, useCellEditing } from '@/components/variables/list/useCellEditing'
 import { useRowDrag } from '@/components/variables/list/useRowDrag'
 import TokenRowMenu from '@/components/variables/menu/TokenRowMenu.vue'
-import { useConditionText } from '@/components/variables/useConditionText'
 import { useTokensPanel, type TokenListHandle } from '@/components/variables/useTokensPanel'
 import theme from '@/theme/tokens/list'
 
@@ -33,23 +35,30 @@ const { collection, only } = defineProps<{
   /** The one mode to show, where there is no room for them all. */
   only?: string
 }>()
+defineSlots<{ footer?: () => unknown }>()
 
 const { variables: messages } = useI18n()
-const { summary } = useConditionText()
-const classes = slotClasses(tv(theme)())
 
 const panel = useTokensPanel()
-const { editor, selected } = panel
+const { editor, selected, codeShown } = panel
+const list = tv(theme)
+const classes = computed(() => slotClasses(list({ code: codeShown.value })))
 const groups = panel.filter.shown
 const order = computed(() => groups.value.flatMap(({ rows }) => rows.map((row) => row.variable.id)))
 
 const modes = computed(() =>
   only === undefined ? collection.modes : collection.modes.filter(({ modeId }) => modeId === only)
 )
-const headers = computed(() =>
-  modes.value.map((mode) => ({ ...mode, applies: summary(collection, mode.modeId) }))
-)
 const columns = computed(() => ({ '--token-modes': modes.value.length }))
+
+/** The mode whose settings are open; a mode just added opens on its own, to be named. */
+const openMode = ref<string | null>(null)
+function addMode() {
+  const before = new Set(collection.modes.map(({ modeId }) => modeId))
+  panel.addMode()
+  const added = editor.getCollection(collection.id)?.modes.find(({ modeId }) => !before.has(modeId))
+  if (added) void nextTick(() => (openMode.value = added.modeId))
+}
 
 const editing = useCellEditing()
 const drag = useRowDrag(() => order.value, panel.reorder)
@@ -109,44 +118,58 @@ function removeSelected(event: KeyboardEvent) {
     data-test-id="token-list"
     @keydown.delete="removeSelected"
   >
-    <div :class="classes.header" :style="columns" aria-hidden="true">
-      <span>{{ messages.name }}</span>
-      <span :class="classes.headerCSSName">{{ messages.cssName }}</span>
-      <span v-for="{ modeId, name, applies } in headers" :key="modeId" :class="classes.mode">
-        <span :class="classes.modeName">{{ name }}</span>
-        <span v-if="applies" :class="classes.modeCondition" :data-code="applies.code || undefined">
-          {{ applies.text }}
-        </span>
-      </span>
+    <div :class="classes.content">
+      <!-- Keys pressed on the columns are theirs: Delete there must not reach the selected rows. -->
+      <div v-if="only === undefined" :class="classes.header" :style="columns" @keydown.stop>
+        <span>{{ messages.name }}</span>
+        <span v-if="codeShown">{{ messages.cssName }}</span>
+        <TokenModeColumn
+          v-for="mode in modes"
+          :key="mode.modeId"
+          :collection="collection"
+          :mode="mode"
+          :code="codeShown"
+          :open="openMode === mode.modeId"
+          @update:open="openMode = $event ? mode.modeId : null"
+        />
+        <IconButton :label="messages.addMode" data-test-id="variables-add-mode" @click="addMode">
+          <icon-hugeicons-plus class="size-3.5" />
+        </IconButton>
+      </div>
+      <TokenRowMenu>
+        <ListboxContent
+          ref="content"
+          :class="classes.groups"
+          :aria-label="collection.name"
+          @contextmenu.capture="selectForMenu"
+        >
+          <ListboxGroup v-for="{ path, rows } in groups" :key="path">
+            <ListboxGroupLabel v-if="path" :class="classes.group">{{ path }}</ListboxGroupLabel>
+            <div :class="classes.card">
+              <TokenListRow
+                v-for="row in rows"
+                :key="row.variable.id"
+                :ref="(element) => drag.bind(row.variable.id, element)"
+                v-bind="drag.state(row.variable.id)"
+                :row="row"
+                :modes="modes"
+                :code="codeShown"
+                :name-label="messages.name"
+                :editing="editing.inRow(row.variable.id)"
+                :style="columns"
+                @select="select($event, row.variable.id)"
+                @edit="editing.edit(row.variable.id, $event)"
+                @rename="editor.renameVariable(row.variable.id, $event)"
+                @set-value="
+                  (modeId, value) => editor.updateVariableValue(row.variable.id, modeId, value)
+                "
+              />
+            </div>
+          </ListboxGroup>
+          <p v-if="groups.length === 0" :class="classes.empty">{{ messages.noVariables }}</p>
+        </ListboxContent>
+      </TokenRowMenu>
+      <div v-if="$slots.footer" :class="classes.footer" @keydown.stop><slot name="footer" /></div>
     </div>
-    <TokenRowMenu>
-      <ListboxContent
-        ref="content"
-        :aria-label="collection.name"
-        @contextmenu.capture="selectForMenu"
-      >
-        <ListboxGroup v-for="{ path, rows } in groups" :key="path">
-          <ListboxGroupLabel v-if="path" :class="classes.group">{{ path }}</ListboxGroupLabel>
-          <TokenListRow
-            v-for="row in rows"
-            :key="row.variable.id"
-            :ref="(element) => drag.bind(row.variable.id, element)"
-            v-bind="drag.state(row.variable.id)"
-            :row="row"
-            :modes="modes"
-            :name-label="messages.name"
-            :editing="editing.inRow(row.variable.id)"
-            :style="columns"
-            @select="select($event, row.variable.id)"
-            @edit="editing.edit(row.variable.id, $event)"
-            @rename="editor.renameVariable(row.variable.id, $event)"
-            @set-value="
-              (modeId, value) => editor.updateVariableValue(row.variable.id, modeId, value)
-            "
-          />
-        </ListboxGroup>
-        <p v-if="groups.length === 0" :class="classes.empty">{{ messages.noVariables }}</p>
-      </ListboxContent>
-    </TokenRowMenu>
   </ListboxRoot>
 </template>

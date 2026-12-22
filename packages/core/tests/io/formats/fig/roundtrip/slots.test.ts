@@ -1,106 +1,96 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { FIXTURES } from '#core-tests/helpers/fig/fixtures'
+import { bufferOf } from '#core-tests/helpers/fig/file'
+import { readFixtureArrayBuffer } from '#core-tests/helpers/fig/fixtures'
 
-import {
-  exportFigFile,
-  initCodec,
-  parseFigFile,
-  type SceneGraph,
-  type SceneNode
-} from '@kalka/core'
+import { exportFigFile, parseFigFile } from '@kalka/core/io'
 import { parseFigBuffer } from '@kalka/fig'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
-import { slotPropertyId } from '@kalka/scene-graph'
+import { slotPropertyId, type SceneGraph } from '@kalka/scene-graph'
 
 import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
 
-let original: SceneGraph
-let reopened: SceneGraph
-let records: NodeChange[]
-
-type SlotRecord = NodeChange & {
+/** The fields of a record that are about slots, which the codec has no types for. */
+interface SlotFields {
   isSlotContent?: boolean
-  componentPropDefs?: Array<{ type?: string; slotPropConfig?: unknown }>
-  componentPropAssignments?: Array<{ varValue?: { dataType?: string } }>
-  parameterConsumptionMap?: { entries?: Array<{ variableField?: string }> }
+  componentPropDefs?: { type?: string; slotPropConfig?: unknown }[]
+  componentPropAssignments?: { varValue?: { dataType?: string } }[]
+  parameterConsumptionMap?: { entries?: { variableField?: string }[] }
 }
 
-/** Every instance's slot content, by instance name, in layer order. */
-function slotContents(graph: SceneGraph): Record<string, string[]> {
-  const page = graph.getPages().find((candidate) => candidate.name === 'Slots fixture')
-  const result: Record<string, string[]> = {}
-  const names = (node: SceneNode): string[] =>
+const slotFieldsOf = (record: NodeChange) => record as NodeChange & SlotFields
+
+/** What is in the slot of each instance on the page, as paths of layer names. */
+function slotContents(graph: SceneGraph): Map<string, string[]> {
+  const page = graph.getPages().find(({ name }) => name === 'Slots fixture')
+  const pathsIn = (id: string): string[] =>
     graph
-      .getChildren(node.id)
-      .flatMap((child) => [child.name, ...names(child).map((name) => `${child.name}/${name}`)])
-  for (const node of page ? graph.getChildren(page.id) : []) {
-    if (node.type !== 'INSTANCE') continue
-    const slot = graph.getChildren(node.id).find((child) => slotPropertyId(child))
-    if (slot) result[node.name] = names(slot)
+      .getChildren(id)
+      .flatMap(({ id: child, name }) => [name, ...pathsIn(child).map((path) => `${name}/${path}`)])
+  const contents = new Map<string, string[]>()
+  for (const { id, name, type } of graph.getChildren(page?.id ?? '')) {
+    const slot = graph.getChildren(id).find(slotPropertyId)
+    if (type === 'INSTANCE' && slot) contents.set(name, pathsIn(slot.id))
   }
-  return result
+  return contents
 }
 
-beforeAll(async () => {
-  await initCodec()
-  original = await parseFigFile(await Bun.file(`${FIXTURES}/slots.fig`).arrayBuffer())
-  // Without its archive the export encodes every record, which is what this checks.
-  releaseFigPopulationWorker(original)
-  const exported = await exportFigFile(original)
-  expect(exported).not.toEqual(
-    new Uint8Array(await Bun.file(`${FIXTURES}/slots.fig`).arrayBuffer())
-  )
-  records = parseFigBuffer(exported.slice().buffer).nodeChanges
-  reopened = await parseFigFile(exported.slice().buffer)
-})
+describe('a file with slots, written from the document alone', () => {
+  let opened: SceneGraph
+  let saved: ArrayBuffer
+  let records: ReturnType<typeof slotFieldsOf>[]
 
-describe('slots round trip', () => {
-  test('every instance keeps its slot content', () => {
-    const before = slotContents(original)
-    expect(before['A filled']).toEqual(['Added text', 'Added rectangle'])
-    expect(slotContents(reopened)).toEqual(before)
+  beforeAll(async () => {
+    const file = readFixtureArrayBuffer('slots.fig')
+    opened = await parseFigFile(file.slice(0))
+    // Otherwise the records of the file would be written again as they were.
+    releaseFigPopulationWorker(opened)
+    saved = bufferOf(await exportFigFile(opened))
+    expect(Buffer.from(saved).equals(Buffer.from(file))).toBe(false)
+    records = parseFigBuffer(saved).nodeChanges.map(slotFieldsOf)
   })
 
-  test('slot properties are written as SLOT definitions with their settings', () => {
-    const definitions = records.flatMap((record) => (record as SlotRecord).componentPropDefs ?? [])
-    const slots = definitions.filter((definition) => definition.type === 'SLOT')
-    // Card empty slot, Card default content, List, Panel, and Panel's two variants. Figma
-    // links a variant's definition to the set's through `parentPropDefId`; the exporter
-    // writes every variant definition in full, as it does for the other property types.
+  test('has the same layers in the slot of every instance', async () => {
+    const before = slotContents(opened)
+    expect(before.get('A filled')).toEqual(['Added text', 'Added rectangle'])
+    expect(slotContents(await parseFigFile(saved.slice(0)))).toEqual(before)
+  })
+
+  test('has the slot properties of components with their settings', () => {
+    const slots = records
+      .flatMap(({ componentPropDefs }) => componentPropDefs ?? [])
+      .filter(({ type }) => type === 'SLOT')
+    // Two cards, a list and a panel have one. So do the two variants of the panel, which Figma
+    // would only point at the property of their set: Kalka writes any property of them in full.
     expect(slots).toHaveLength(6)
-    expect(slots.filter((definition) => definition.slotPropConfig)).toHaveLength(1)
+    expect(slots.filter(({ slotPropConfig }) => slotPropConfig)).toHaveLength(1)
   })
 
-  test('slot frames are bound through the parameter map', () => {
-    const bound = records.filter((record) =>
-      (record as SlotRecord).parameterConsumptionMap?.entries?.some(
-        (entry) => entry.variableField === 'SLOT_CONTENT_ID'
+  test('has the frames that are slots tied to their property', () => {
+    const tied = records.flatMap(({ name = '', parameterConsumptionMap }) =>
+      (parameterConsumptionMap?.entries ?? []).some(
+        ({ variableField }) => variableField === 'SLOT_CONTENT_ID'
       )
+        ? name
+        : []
     )
-    expect(bound.map((record) => record.name ?? '').toSorted()).toEqual([
-      'Body',
-      'Content',
-      'Content',
-      'Content',
-      'Items'
-    ])
+    expect(tied.toSorted()).toEqual(['Body', 'Content', 'Content', 'Content', 'Items'])
   })
 
-  test('assigned content is written as content frames on the internal canvas', () => {
-    const internal = records.find((record) => record.type === 'CANVAS' && record.internalOnly)
-    const frames = records.filter((record) => (record as SlotRecord).isSlotContent)
-    const assignments = records.flatMap((record) =>
-      ((record as SlotRecord).componentPropAssignments ?? []).filter(
-        (assignment) => assignment.varValue?.dataType === 'SLOT_CONTENT_ID'
-      )
-    )
-    // Nine assigned slots: the reset instance assigns nothing, and the cleared one is empty.
-    expect(frames).toHaveLength(9)
-    expect(assignments).toHaveLength(9)
-    for (const frame of frames) {
-      expect(frame.parentIndex?.guid).toEqual(internal?.guid)
-      expect((frame as SlotRecord).parameterConsumptionMap).toBeUndefined()
+  test('has what instances put in their slots on its internal page', () => {
+    const contents = records.filter(({ isSlotContent }) => isSlotContent)
+    const assigned = records
+      .flatMap(({ componentPropAssignments }) => componentPropAssignments ?? [])
+      .filter(({ varValue }) => varValue?.dataType === 'SLOT_CONTENT_ID')
+    // An instance that was reset has none; one that was emptied has an empty one.
+    expect(contents).toHaveLength(9)
+    expect(assigned).toHaveLength(9)
+
+    const internal = records.find(({ type, internalOnly }) => type === 'CANVAS' && internalOnly)
+    expect(internal).toBeDefined()
+    for (const { parentIndex, parameterConsumptionMap } of contents) {
+      expect(parentIndex?.guid).toEqual(internal?.guid)
+      expect(parameterConsumptionMap).toBeUndefined()
     }
   })
 })

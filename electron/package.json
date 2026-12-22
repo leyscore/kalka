@@ -120,6 +120,7 @@
     "dmg": {
       "title": "${productName}",
       "background": "build/background.tiff",
+      "format": "ULMO",
       "iconSize": 112,
       "iconTextSize": 13,
       "contents": [

@@ -69,7 +69,11 @@ describe('suggestScreenLinks', () => {
       label: 'Tarifs'
     })
     // The click goes on the button around the label, not on its text.
-    expect(links).toContainEqual({ sourceId: button.id, destinationId: login.id, label: 'Sign in →' })
+    expect(links).toContainEqual({
+      sourceId: button.id,
+      destinationId: login.id,
+      label: 'Sign in →'
+    })
     // A label that holds a screen's name as whole words leads there; a sentence does not.
     expect(links).toContainEqual({
       sourceId: seePlans.id,
@@ -84,7 +88,11 @@ describe('suggestScreenLinks', () => {
   test('logos lead home, except on the home screen', () => {
     const { graph, pageId, home, logo, pricingLogo } = site()
     const links = suggestScreenLinks(graph, pageId)
-    expect(links).toContainEqual({ sourceId: pricingLogo.id, destinationId: home.id, label: 'logo' })
+    expect(links).toContainEqual({
+      sourceId: pricingLogo.id,
+      destinationId: home.id,
+      label: 'logo'
+    })
     expect(links.some((link) => link.sourceId === logo.id)).toBe(false)
   })
 

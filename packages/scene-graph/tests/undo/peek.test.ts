@@ -1,54 +1,29 @@
 import { expect, test } from 'bun:test'
 
-import { UndoManager } from '@kalka/scene-graph'
+import { writtenHistory } from './history'
 
-test('peeks entries from the top of the undo stack without changing it', () => {
-  const undo = new UndoManager()
-  const noop = () => undefined
-  const first = { label: 'First', forward: noop, inverse: noop }
-  const second = { label: 'Second', forward: noop, inverse: noop }
-  undo.push(first)
-  undo.push(second)
+test('the steps to undo and redo can be looked at, the next one first', () => {
+  const { undo, push, written } = writtenHistory()
+  const [first, second] = push('First', 'Second')
+  const next = (peek: (depth?: number) => unknown) => [peek(), peek(1), peek(2)]
+  const undoable = () => next((depth) => undo.peekUndo(depth))
+  const redoable = () => next((depth) => undo.peekRedo(depth))
 
-  expect(undo.peekUndo()).toBe(second)
-  expect(undo.peekUndo(1)).toBe(first)
-  expect(undo.peekUndo(2)).toBeUndefined()
-  expect(undo.undoLabel).toBe('Second')
-
+  expect(undoable()).toEqual([second, first, undefined])
+  expect(written).toEqual([])
   undo.undo()
-  expect(undo.peekUndo()).toBe(first)
-})
-
-test('peeks entries from the top of the redo stack, the next Redo first', () => {
-  const undo = new UndoManager()
-  const noop = () => undefined
-  const first = { label: 'First', forward: noop, inverse: noop }
-  const second = { label: 'Second', forward: noop, inverse: noop }
-  undo.push(first)
-  undo.push(second)
+  expect(undoable()).toEqual([first, undefined, undefined])
   undo.undo()
-  undo.undo()
-
-  expect(undo.peekRedo()).toBe(first)
-  expect(undo.peekRedo(1)).toBe(second)
-  expect(undo.peekRedo(2)).toBeUndefined()
+  expect(redoable()).toEqual([first, second, undefined])
   undo.redo()
-  expect(undo.peekRedo()).toBe(second)
+  expect(redoable()).toEqual([second, undefined, undefined])
 })
 
-test('stateOf says whether an entry is applied, undone, or gone from the history', () => {
-  const undo = new UndoManager()
-  const noop = () => undefined
-  const entry = (label: string) => ({ label, forward: noop, inverse: noop })
-  const first = entry('First')
-  const second = entry('Second')
-  undo.push(first)
-  undo.push(second)
+test('a step is applied, undone, or out of the history once an edit replaced it', () => {
+  const { undo, push } = writtenHistory()
+  const [first, second] = push('First', 'Second')
   undo.undo()
-  expect(undo.stateOf(first)).toBe('applied')
-  expect(undo.stateOf(second)).toBe('undone')
-
-  // A new edit clears Redo, so the undone entry leaves the history.
-  undo.push(entry('Third'))
-  expect(undo.stateOf(second)).toBeNull()
+  expect([first, second].map((step) => undo.stateOf(step))).toEqual(['applied', 'undone'])
+  push('Third')
+  expect([first, second].map((step) => undo.stateOf(step))).toEqual(['applied', null])
 })

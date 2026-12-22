@@ -1,169 +1,128 @@
-import type { Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { fromUint8Array } from 'js-base64'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { expectDefined } from '#tests/helpers/assert'
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { testPath } from '#tests/helpers/paths'
+import { OpenDocuments } from '#tests/helpers/editor/documents'
+import { pointAt } from '#tests/helpers/editor/gesture'
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import {
+  boxOf,
+  openEditor,
+  type EditorSession,
+  type LayerPlan
+} from '#tests/helpers/editor/session'
+import { editorStore } from '#tests/helpers/editor/store'
 
-// A large viewport at 2x, where fractional offsets would show in the sampled pixels.
+// Large and at 2x, where a layer drawn between two pixels shows.
 test.use({ viewport: { width: 1700, height: 1100 }, deviceScaleFactor: 2 })
 
-async function createSelectedFrame(page: Page) {
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    const id = store.createShape('FRAME', 100, 100, 320, 120)
-    store.select([id])
-  })
+const INK = [solidPaint(0, 0, 0)]
+
+async function placeCard(editor: EditorSession, holds: LayerPlan[] = []) {
+  const { Card } = await editor.arrange([
+    { ...box('Card', 320, 120, 100, 100), type: 'FRAME', fills: [solidPaint(1, 1, 1)], holds }
+  ])
+  await editor.select(Card)
+  return Card
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  await createSelectedFrame(page)
-})
-
-test('settled HiDPI content is as sharp as the live drag rendering', async ({ page }) => {
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    const id = [...store.state.selectedIds][0]
-    if (!id) throw new Error('Expected selected frame')
-    for (const x of [20, 40.25, 60.5, 80.75]) {
-      store.graph.createNode('RECTANGLE', id, {
-        x,
-        y: 20,
-        width: 1,
-        height: 80,
-        fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
-      })
-    }
-    store.graph.createNode('TEXT', id, {
-      x: 110,
-      y: 25,
-      width: 190,
-      height: 60,
+test('a design is as sharp while it is dragged as it is at rest', async ({ page }) => {
+  const editor = await openEditor(page)
+  // Hairlines a quarter of a pixel further each time, and small text.
+  const hairlines = [20, 40.25, 60.5, 80.75].map((x) => ({
+    ...box(`Line at ${x}`, 1, 80, x, 20),
+    fills: INK
+  }))
+  await placeCard(editor, [
+    ...hairlines,
+    {
+      ...box('Words', 190, 60, 110, 25),
+      type: 'TEXT',
       text: 'Crisp at rest\nAnd while editing',
       fontFamily: 'Inter',
       fontSize: 16,
       fontWeight: 400,
-      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
-    })
-  })
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForRender()
-  const box = expectDefined(await canvas.canvas.boundingBox(), 'canvas bounds')
-  const clip = { x: box.x + 112, y: box.y + 112, width: 296, height: 96 }
-  const settled = await page.screenshot({ clip })
-  expect(settled).toMatchSnapshot('retained-hidpi-crisp.png')
+      fills: INK
+    }
+  ])
+  const corner = await editor.spot(112, 112)
+  const picture = () => page.screenshot({ clip: { ...corner, width: 296, height: 96 } })
+  const atRest = await picture()
+  expect(atRest).toMatchSnapshot('retained-hidpi-crisp.png')
 
-  await page.mouse.move(box.x + 390, box.y + 200)
+  // Held where it was: moved, and brought back without letting go.
+  const grip = { x: 390, y: 200 }
+  await pointAt(editor, grip)
   await page.mouse.down()
-  try {
-    await page.mouse.move(box.x + 410, box.y + 200, { steps: 2 })
-    await page.mouse.move(box.x + 390, box.y + 200, { steps: 2 })
-    await canvas.waitForRender()
-    const live = await page.screenshot({ clip })
-    expect(live.equals(settled)).toBe(true)
-  } finally {
-    await page.mouse.up()
-  }
+  await pointAt(editor, { ...grip, x: grip.x + 20 }, 2)
+  await pointAt(editor, grip, 2)
+  await editor.canvas.waitForRender()
+  const held = await picture()
+  await page.mouse.up()
+  expect(held.equals(atRest)).toBe(true)
 })
 
-for (const imported of [false, true]) {
-  test(`paint pixels update live (${imported ? 'imported design system' : 'blank document'})`, async ({
+/** The red, green and blue the screen shows at a point of the window. */
+async function shownAt(page: Page, x: number, y: number): Promise<number[]> {
+  const picture = await page.screenshot({ clip: { x, y, width: 1, height: 1 }, scale: 'css' })
+  return page.evaluate(
+    async (source) => {
+      const image = new Image()
+      image.src = source
+      await image.decode()
+      const ink = new OffscreenCanvas(1, 1).getContext('2d')
+      if (!ink) throw new Error('No 2D canvas')
+      ink.drawImage(image, 0, 0)
+      return Array.from(ink.getImageData(0, 0, 1, 1).data.subarray(0, 3))
+    },
+    `data:image/png;base64,${fromUint8Array(picture)}`
+  )
+}
+
+for (const fixture of [null, 'gold-preview.fig']) {
+  test(`the canvas follows a color while it is chosen, in ${fixture ?? 'a blank document'}`, async ({
     page
   }) => {
-    if (imported) {
-      test.setTimeout(45_000)
-      await page.route('**/__fixtures/gold-preview.fig', (route) =>
-        route.fulfill({
-          path: testPath('fixtures/gold-preview.fig'),
-          contentType: 'application/octet-stream'
-        })
-      )
-      await page.evaluate(async () => {
-        const store = window.kalka?.getStore?.()
-        if (!store) throw new Error('Editor unavailable')
-        const response = await fetch('/__fixtures/gold-preview.fig')
-        await store.openFigFile(new File([await response.arrayBuffer()], 'gold-preview.fig'))
-        store.setZoomAroundPoint(1, 0, 0)
-        store.pan(-store.state.panX, -store.state.panY)
-      })
-      await createSelectedFrame(page)
+    const editor = await openEditor(page)
+    if (fixture) {
+      test.slow()
+      await new OpenDocuments(page).openFixture(fixture)
+      await editor.waitForStillView()
+      await editor.lookAt({ zoom: 1, panX: 0, panY: 0 })
     }
-    // Recreate the surface in sRGB for platform-independent pixel expectations.
-    await page.evaluate(() => window.kalka?.getStore?.().setDocumentColorSpace('srgb'))
+    const card = await placeCard(editor)
+    const store = await editorStore(page)
+    // sRGB gives the same numbers on every machine. The canvas takes it up when it is resized.
+    await store.evaluate((open) => open.setDocumentColorSpace('srgb'))
     await page.setViewportSize({ width: 1700, height: 1101 })
-    const canvas = new CanvasHelper(page)
+
     await page.getByRole('button', { name: 'Fill', exact: true }).click()
-    const area = page
-      .getByRole('slider', { name: 'Saturation, Brightness', exact: true })
-      .locator('..')
-    const box = expectDefined(await area.boundingBox(), 'color area')
-    await canvas.waitForRender()
+    const shades = await boxOf(
+      page.getByRole('slider', { name: 'Saturation, Brightness', exact: true }).locator('..')
+    )
+    const choose = (across: number, down: number) =>
+      page.mouse.move(shades.x + shades.width * across, shades.y + shades.height * down)
+    const inside = await editor.spot(180, 160)
 
-    const trace = await page.evaluateHandle(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Editor unavailable')
-      return {
-        sample() {
-          const id = [...store.state.selectedIds][0]
-          const node = id ? store.graph.getNode(id) : undefined
-          const color = node?.fills[0]?.color
-          if (!color) throw new Error('Expected solid frame fill')
-          return {
-            expected: [color.r, color.g, color.b].map((channel) => Math.round(channel * 255)),
-            batching: store.undo.isBatching
-          }
-        }
-      }
-    })
-
-    const canvasBox = expectDefined(await canvas.canvas.boundingBox(), 'canvas bounds')
-    const pixelClip = { x: canvasBox.x + 180, y: canvasBox.y + 160, width: 1, height: 1 }
-    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3)
+    const shown: number[][] = []
+    await choose(0.25, 0.3)
     await page.mouse.down()
-    try {
-      const seen: number[][] = []
-      for (const fraction of [0.4, 0.6, 0.8]) {
-        await page.mouse.move(box.x + box.width * fraction, box.y + box.height * 0.4)
-        await canvas.waitForRender()
-        const screenshot = await page.screenshot({ clip: pixelClip, scale: 'css' })
-        const pixel = await page.evaluate(
-          async (bytes) => {
-            const bitmap = await createImageBitmap(
-              new Blob([Uint8Array.from(bytes)], { type: 'image/png' })
-            )
-            try {
-              const context = new OffscreenCanvas(1, 1).getContext('2d')
-              if (!context) throw new Error('Pixel decoder unavailable')
-              context.drawImage(bitmap, 0, 0)
-              return [...context.getImageData(0, 0, 1, 1).data]
-            } finally {
-              bitmap.close()
-            }
-          },
-          [...screenshot]
-        )
-        const sample = await trace.evaluate((handle) => handle.sample())
-        expect(sample.batching).toBe(true)
-        for (let channel = 0; channel < 3; channel++) {
-          expect(
-            Math.abs(pixel[channel] - sample.expected[channel]),
-            JSON.stringify({ pixel, ...sample })
-          ).toBeLessThanOrEqual(1)
-        }
-        seen.push(pixel)
-      }
-      expect(seen[0]).not.toEqual(seen[1])
-      expect(seen[1]).not.toEqual(seen[2])
-    } finally {
-      try {
-        await page.mouse.up()
-      } finally {
-        await trace.dispose()
-      }
+    for (const across of [0.4, 0.6, 0.8]) {
+      await choose(across, 0.4)
+      await editor.canvas.waitForRender()
+      const pixel = await shownAt(page, inside.x, inside.y)
+      const { r, g, b } = (await editor.layer(card)).fills[0].color
+      const chosen = [r, g, b].map((channel) => Math.round(channel * 255))
+      const gaps = pixel.map((channel, index) => Math.abs(channel - chosen[index]))
+      expect(Math.max(...gaps), `${pixel.join(', ')} for ${chosen.join(', ')}`).toBeLessThanOrEqual(
+        1
+      )
+      // One edit so far: it is undone as a whole.
+      expect(await store.evaluate(({ undo }) => undo.isBatching)).toBe(true)
+      shown.push(pixel)
     }
+    await page.mouse.up()
+    expect(new Set(shown.map(String)).size).toBe(3)
+    editor.expectNoCrash()
   })
 }

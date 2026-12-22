@@ -1,116 +1,88 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { normalizeFigFragment } from '#fig/document/fragment'
 
 import { materializeDocument, materializeFigFragment } from '@kalka/fig'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import { guidToString } from '@kalka/kiwi/fig/guid'
+
+// What is copied in Figma are records with ids of the file they came from, from 0 on. They are put
+// in a document and a page made for them.
 
 const guid = (localID: number) => ({ sessionID: 0, localID })
-test('fragment containers avoid existing IDs and retain source input', () => {
-  const input: NodeChange[] = [
-    { guid: guid(0), type: 'FRAME', name: 'Pasted', parentIndex: { guid: guid(99), position: '!' } }
-  ]
-  const before = structuredClone(input)
-  const normalized = normalizeFigFragment(input)
-  const graph = materializeDocument(normalized).graph
-  expect(graph.getChildren(graph.getPages()[0].id).map((node) => node.name)).toEqual(['Pasted'])
-  expect(new Set(normalized.map((node) => JSON.stringify(node.guid))).size).toBe(3)
-  expect(input).toEqual(before)
+const under = (localID: number) => ({ parentIndex: { guid: guid(localID), position: '!' } })
+const DETACH = { missingComponent: 'detach-empty' } as const
+
+/** An instance of a component that was not copied with it. */
+const orphan = (fields: NodeChange = {}): NodeChange => ({
+  guid: guid(2),
+  type: 'INSTANCE',
+  name: 'Orphan',
+  size: { x: 120, y: 40 },
+  symbolData: { symbolID: guid(99) },
+  ...fields
 })
 
-test('empty missing instances detach only under explicit fragment policy', () => {
-  const input: NodeChange[] = [
-    {
-      guid: guid(2),
-      type: 'INSTANCE',
-      name: 'Missing',
-      symbolData: { symbolID: guid(99) },
-      size: { x: 120, y: 40 }
-    }
-  ]
-  expect(() => normalizeFigFragment(input)).toThrow('Missing fragment component')
-  const nodes = normalizeFigFragment(input, { missingComponent: 'detach-empty' })
-  const detached = nodes.find((node) => node.name === 'Missing')
-  expect(detached?.type).toBe('FRAME')
-  expect(detached?.size).toEqual({ x: 120, y: 40 })
-  expect(detached?.symbolData).toBeUndefined()
-  expect(() =>
-    normalizeFigFragment(
-      [...input, { guid: guid(3), type: 'TEXT', parentIndex: { guid: guid(2), position: '!' } }],
-      { missingComponent: 'detach-empty' }
+test('copied layers go on a page whose id none of them has', () => {
+  const copied: NodeChange[] = [{ guid: guid(0), type: 'FRAME', name: 'Card', ...under(99) }]
+  const asCopied = structuredClone(copied)
+  const records = normalizeFigFragment(copied)
+  const ids = records.map((record) => record.guid && guidToString(record.guid))
+  expect(new Set(ids).size).toBe(3)
+
+  const { graph } = materializeDocument(records)
+  const [page] = graph.getPages()
+  expect(graph.getChildren(page.id).map(({ name }) => name)).toEqual(['Card'])
+  expect(copied).toEqual(asCopied)
+})
+
+test('layers with one id between them are refused', () => {
+  const twice: NodeChange = { guid: guid(1), type: 'FRAME' }
+  expect(() => normalizeFigFragment([twice, structuredClone(twice)])).toThrow('Duplicate')
+})
+
+describe('an instance copied without its component', () => {
+  test('is refused, or an empty frame when asked for', () => {
+    expect(() => normalizeFigFragment([orphan()])).toThrow('Missing fragment component')
+
+    const frame = normalizeFigFragment([orphan()], DETACH).find(({ name }) => name === 'Orphan')
+    expect(frame).toMatchObject({ type: 'FRAME', size: { x: 120, y: 40 } })
+    expect(frame?.symbolData).toBeUndefined()
+  })
+
+  test('is refused all the same if something would be lost with it', () => {
+    const text: NodeChange = { guid: guid(3), type: 'TEXT', ...under(2) }
+    expect(() => normalizeFigFragment([orphan(), text], DETACH)).toThrow(
+      'Missing fragment component'
     )
-  ).toThrow('Missing fragment component')
-})
-
-test('fragment interpretation retains hidden component dependencies without selecting them', () => {
-  const source: NodeChange[] = [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
-    {
-      guid: guid(2),
-      type: 'CANVAS',
-      internalOnly: true,
-      parentIndex: { guid: guid(0), position: '"' }
-    },
-    {
-      guid: guid(3),
-      type: 'SYMBOL',
-      name: 'Definition',
-      parentIndex: { guid: guid(2), position: '!' }
-    },
-    {
-      guid: guid(4),
-      type: 'RECTANGLE',
-      name: 'Child',
-      parentIndex: { guid: guid(3), position: '!' },
-      size: { x: 20, y: 10 }
-    },
-    {
-      guid: guid(5),
-      type: 'INSTANCE',
-      name: 'Pasted',
-      parentIndex: { guid: guid(1), position: '!' },
-      symbolData: { symbolID: guid(3) }
+    const symbolData = {
+      symbolID: guid(99),
+      symbolOverrides: [{ guidPath: { guids: [guid(100)] }, visible: false }]
     }
-  ]
-  const { graph, rootIds, dependencyPageIds } = materializeFigFragment(source)
-  expect(rootIds).toHaveLength(1)
-  expect(dependencyPageIds).toHaveLength(1)
-  const root = graph.getNode(rootIds[0])
-  expect(root?.type).toBe('INSTANCE')
-  expect(graph.getNode(root?.componentId ?? '')?.type).toBe('COMPONENT')
-  expect(graph.getChildren(rootIds[0]).map((node) => node.name)).toEqual(['Child'])
-  expect(graph.getChildren(dependencyPageIds[0]).map((node) => node.name)).toEqual(['Definition'])
+    expect(() => materializeFigFragment([orphan({ symbolData })], [], DETACH)).toThrow(
+      'Missing fragment component'
+    )
+  })
+
+  test('is not one of the page made for it, whatever its id', () => {
+    const ofFirst = orphan({ symbolData: { symbolID: guid(0) } })
+    expect(() => materializeFigFragment([ofFirst])).toThrow('Missing fragment component 0:0')
+  })
 })
 
-test('fragment interpretation does not silently accept missing override dependencies', () => {
-  const source: NodeChange[] = [
-    {
-      guid: guid(2),
-      type: 'INSTANCE',
-      symbolData: {
-        symbolID: guid(99),
-        symbolOverrides: [{ guidPath: { guids: [guid(100)] }, visible: false }]
-      }
-    } as NodeChange
-  ]
-  expect(() => materializeFigFragment(source, [], { missingComponent: 'detach-empty' })).toThrow(
-    'Missing fragment component'
-  )
-})
-
-test('synthetic containers never satisfy a missing component reference', () => {
-  const source: NodeChange[] = [
-    { guid: guid(2), type: 'INSTANCE', symbolData: { symbolID: guid(0) } }
-  ]
-  expect(() => materializeFigFragment(source)).toThrow('Missing fragment component 0:0')
-})
-
-test('fragment normalization rejects ambiguous source identity', () => {
-  expect(() =>
-    normalizeFigFragment([
-      { guid: guid(1), type: 'FRAME' },
-      { guid: guid(1), type: 'FRAME' }
-    ])
-  ).toThrow('Duplicate')
+test('a component copied for its instance comes along on a hidden page', () => {
+  const { graph, rootIds, dependencyPageIds } = materializeFigFragment([
+    { guid: guid(0), type: 'DOCUMENT' },
+    { guid: guid(1), type: 'CANVAS', ...under(0) },
+    { guid: guid(2), type: 'CANVAS', internalOnly: true, ...under(0) },
+    { guid: guid(3), type: 'SYMBOL', name: 'Button', ...under(2) },
+    { guid: guid(4), type: 'RECTANGLE', name: 'Body', size: { x: 20, y: 10 }, ...under(3) },
+    { guid: guid(5), type: 'INSTANCE', symbolData: { symbolID: guid(3) }, ...under(1) }
+  ])
+  const [placed] = rootIds.map((id) => graph.getNode(id))
+  const [component] = dependencyPageIds.flatMap((id) => graph.getChildren(id))
+  expect([rootIds.length, dependencyPageIds.length]).toEqual([1, 1])
+  expect(component).toMatchObject({ type: 'COMPONENT', name: 'Button' })
+  expect(placed).toMatchObject({ type: 'INSTANCE', componentId: component.id })
+  expect(graph.getChildren(rootIds[0]).map(({ name }) => name)).toEqual(['Body'])
 })
