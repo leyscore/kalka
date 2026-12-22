@@ -1,24 +1,12 @@
 import { expect, test } from '@playwright/test'
 
+import { browserHolding, PREFERENCES } from '#tests/helpers/editor/browser-state'
 import { openEditor } from '#tests/helpers/open-editor'
-
-/** The browser's storage with only this animation preference saved for the app at `baseURL`. */
-function savedPreference(baseURL: string, animations: string) {
-  const value = JSON.stringify({ version: 1, appearance: { animations } })
-  const { origin } = new URL(baseURL)
-  return {
-    cookies: [],
-    origins: [{ origin, localStorage: [{ name: 'kalka:preferences:v1', value }] }]
-  }
-}
 
 for (const animations of ['system', 'off']) {
   test.describe(`mobile toolbar with animations ${animations}`, () => {
     test.use({
-      storageState: async ({ baseURL }, use) => {
-        if (!baseURL) throw new Error('Browser test baseURL is required')
-        await use(savedPreference(baseURL, animations))
-      }
+      storageState: browserHolding({ [PREFERENCES]: { version: 1, appearance: { animations } } })
     })
 
     test('retains keyboard navigation', async ({ page }) => {
