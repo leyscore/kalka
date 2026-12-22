@@ -19,6 +19,7 @@ const classes = slotClasses(chatComposerTheme())
 const reason = computed(() => {
   const reasons: Record<DictationProblem, string> = {
     denied: t.value.dictationDenied,
+    key: t.value.dictationKeyRefused,
     failed: t.value.dictationFailed,
     model: t.value.dictationModelFailed,
     'no-speech': t.value.dictationNoSpeech,
@@ -33,7 +34,7 @@ const reason = computed(() => {
     <icon-hugeicons-mic-off-01 aria-hidden="true" :class="classes.dictateProblemIcon" />
     <span :class="classes.dictateProblemText">{{ reason }}</span>
     <AppButton
-      v-if="problem === 'unavailable'"
+      v-if="problem === 'unavailable' || problem === 'key'"
       data-test-id="chat-dictation-settings"
       variant="soft"
       size="xs"

@@ -1,3 +1,5 @@
+import { partition } from 'es-toolkit'
+
 import { briefMessages } from '@kalka/vue'
 
 import { queueChatPrompt } from '@/app/ai/chat/queued-prompt'
@@ -119,11 +121,7 @@ export function runFrameAutomations(
  * it. When both answer in one conversation, they go there as one request.
  */
 export function frameBecameReady(store: EditorStore, frameId: string): void {
-  const agents = agentsFor('ready')
-  if (sharesConversation()) {
-    runFrameAutomations(store, frameId, readFrameAutomations(store), agents)
-    return
-  }
-  runFrameAutomations(store, frameId)
-  startAutomaticAgents(store, agents, frameId)
+  const [shared, apart] = partition(agentsFor('ready'), sharesConversation)
+  runFrameAutomations(store, frameId, readFrameAutomations(store), shared)
+  startAutomaticAgents(store, apart, frameId)
 }

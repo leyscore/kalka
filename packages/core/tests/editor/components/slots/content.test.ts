@@ -113,6 +113,26 @@ describe('the slot of an instance becomes its own', () => {
     editor.undoAction()
     expect(look()).toEqual(holding())
   })
+
+  test('and an instance it holds still follows its component, with its own changes', async () => {
+    const { editor, graph, id, placed, slot, look } = card()
+    const label = graph.createNode('TEXT', id('Item'), { name: 'Label', text: 'One' })
+    graph.createInstance(id('Item'), id('Body'))
+    graph.syncInstance(placed)
+    const inside = () => graph.getChildren(graph.getChildren(slot())[1].id)
+    editor.updateNodeWithUndo(inside()[0].id, { opacity: 0.5 })
+    editor.createShape('RECTANGLE', 0, 0, 10, 10, slot(), 'Drawn')
+    expect(look()).toMatchObject({ holds: ['Default', 'Item', 'Drawn'], owned: true })
+
+    editor.updateNodeWithUndo(label.id, { text: 'Two' })
+    editor.createShape('ELLIPSE', 0, 0, 10, 10, id('Item'), 'Dot')
+    // Instances catch up with their component once the current work is done.
+    await Promise.resolve()
+    expect(inside()).toMatchObject([
+      { name: 'Label', text: 'Two', opacity: 0.5 },
+      { name: 'Dot', type: 'ELLIPSE' }
+    ])
+  })
 })
 
 test('an instance added to a slot is selected, and undo selects what was before', () => {

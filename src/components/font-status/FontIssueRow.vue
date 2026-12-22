@@ -47,7 +47,7 @@ const nameOf = (weight: number) => FONT_WEIGHT_NAMES[weight] ?? ''
       <strong>{{ face }}</strong>
       {{ issue.substituteFamily ? `→ ${issue.substituteFamily}` : `— ${fonts.noSubstitute}` }}
       <Tip v-if="issue.reason === 'unsupported-format'" :label="fonts.unsupportedFormat">
-        <span class="ms-1 opacity-75">· {{ fonts.unsupportedFormatShort }}</span>
+        <span class="ms-1 opacity-75">{{ fonts.unsupportedFormatShort }}</span>
       </Tip>
     </span>
     <span class="shrink-0 text-[10px] opacity-75">{{ layers }}</span>

@@ -82,7 +82,36 @@ function remove({ editor }: Cards, ...ids: string[]): void {
   editor.deleteSelected()
 }
 
+/** A page with a component, placed on it, that holds a card, which holds a button. */
+function placeSection({ graph, pageId, card }: Cards) {
+  const section = graph.createNode('COMPONENT', pageId, {
+    name: 'Section',
+    width: 400,
+    height: 300
+  })
+  graph.createInstance(card.id, section.id)
+  graph.createInstance(section.id, pageId, { x: 1200 })
+  return section
+}
+
+function detach({ editor, first }: Cards): void {
+  editor.select([first.id])
+  editor.detachInstance()
+}
+
 const CASES: Record<string, (doc: Cards) => void> = {
+  'a component that holds an instance of one that holds another': (doc) =>
+    remove(doc, placeSection(doc).id),
+  'all three components, each in the next': (doc) =>
+    remove(doc, placeSection(doc).id, doc.card.id, doc.button.id),
+  'the component, then the link of an instance to it': (doc) => {
+    remove(doc, doc.card.id)
+    detach(doc)
+  },
+  'both components, then the link of an instance to them': (doc) => {
+    remove(doc, doc.card.id, doc.button.id)
+    detach(doc)
+  },
   'the component': (doc) => remove(doc, doc.card.id),
   'the component inside the component': (doc) => remove(doc, doc.button.id),
   'both components': (doc) => remove(doc, doc.card.id, doc.button.id),
@@ -246,6 +275,28 @@ test('copying an instance of a deleted component keeps its layers', async () => 
   const pasted = await parseFigmaClipboard(html ?? '')
   const names = pasted?.nodes.map(({ name }) => name)
   expect(names).toContain('Cover')
+})
+
+const COPIED: Record<string, (doc: Cards) => string> = {
+  'an instance that holds another': ({ first }) => first.id,
+  'an instance of a deleted component': (doc) => {
+    remove(doc, doc.card.id)
+    return doc.first.id
+  },
+  'an instance out of one of a deleted component': (doc) => {
+    remove(doc, doc.card.id)
+    return doc.first.childIds[1]
+  }
+}
+
+test.each(Object.keys(COPIED))('%s pastes into another window', async (name) => {
+  const doc = cards()
+  const id = COPIED[name](doc)
+  doc.editor.select([id])
+  const { html } = await doc.editor.prepareCopy()
+  const other = createEditor()
+  await other.pasteFromHTML(html)
+  expect(shown(other.graph)).toEqual([look(doc.graph, id)])
 })
 
 describe('.fig files of a document with a slot in a component', () => {

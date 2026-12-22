@@ -2,8 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { copied, pasteFromFigma, use } from '#core-tests/helpers/clipboard'
 
-import { linkImportedInstanceChildren } from '@kalka/fig/node-change'
-import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import { SceneGraph } from '@kalka/scene-graph'
 
 describe('components copied in Figma', () => {
   test('are pasted with the row or column they lay out', () => {
@@ -91,57 +90,19 @@ describe('components copied in Figma', () => {
   })
 })
 
-/** A component and an instance someone added a badge to, whose layers are not linked yet. */
-function withBadge(look: Partial<SceneNode> = {}) {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0].id
-  const add = (
-    type: 'COMPONENT' | 'INSTANCE' | 'FRAME',
-    parentId: string,
-    how: Partial<SceneNode>
-  ) => graph.createNode(type, parentId, how)
-  const component = add('COMPONENT', page, { name: 'Card' })
-  const header = add('FRAME', component.id, { name: 'Header', height: 40, ...look })
-  const instance = add('INSTANCE', page, { name: 'Card', componentId: component.id })
-  const badge = add('FRAME', instance.id, { name: 'Badge' })
-  const renamed = add('FRAME', instance.id, { name: 'Renamed', height: 40, ...look })
-  const followHeader = () => {
-    graph.updateNode(header.id, { height: 50 })
-    graph.syncInstances(component.id)
-    return graph.getChildren(instance.id)
-  }
-  return { graph, header, instance, badge, renamed, followHeader }
-}
-
-describe('a layer added to an instance', () => {
-  test('stays its own when the layer after it is known by its key', () => {
-    const { graph, header, instance, badge, renamed, followHeader } = withBadge({
-      overrideKey: '1:100'
-    })
-    linkImportedInstanceChildren(graph, new Set([instance.id]))
-    expect([badge.componentId, renamed.componentId]).toEqual([null, header.id])
-    // What follows the component comes first, then what was added.
-    expect(followHeader()).toEqual([renamed, badge])
-    expect([renamed.height, badge.name, badge.componentId]).toEqual([50, 'Badge', null])
-  })
-
-  test('is not guessed to be the layer of the component, and nothing is lost', () => {
-    const { graph, header, instance, badge, renamed, followHeader } = withBadge()
-    linkImportedInstanceChildren(graph, new Set([instance.id]))
-    expect([badge.componentId, renamed.componentId]).toEqual([null, null])
-    const layers = followHeader()
-    expect(layers).toHaveLength(3)
-    expect(layers).toEqual(expect.arrayContaining([badge, renamed]))
-    expect(layers.filter(({ componentId }) => componentId === header.id)).toHaveLength(1)
-  })
-
-  test.each(['without', 'with'])('is left alone by a paste %s instances', (how) => {
-    // Its layers match the component's by name and place, so linking everything would take them.
-    const { graph, instance, badge, renamed } = withBadge()
-    graph.updateNode(renamed.id, { name: 'Header' })
+test.each(['without', 'with'])(
+  'a layer added to an instance is left alone by a paste %s instances',
+  (how) => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const card = graph.createNode('COMPONENT', page, { name: 'Card' })
+    graph.createNode('FRAME', card.id, { name: 'Header' })
+    const instance = graph.createNode('INSTANCE', page, { name: 'Card', componentId: card.id })
+    // They match the component's layer by name and place, so linking everything would take them.
+    const added = ['Badge', 'Header'].map((name) => graph.createNode('FRAME', instance.id, { name }))
     const symbol = copied('SYMBOL', 'Other', {}, copied('FRAME', 'Slot'))
     pasteFromFigma(how === 'with' ? [symbol, use(symbol)] : [copied('RECTANGLE', 'Box')], { graph })
-    expect(graph.getChildren(instance.id)).toEqual([badge, renamed])
-    expect([badge.componentId, renamed.componentId]).toEqual([null, null])
-  })
-})
+    expect(graph.getChildren(instance.id)).toEqual(added)
+    expect(added.map(({ componentId }) => componentId)).toEqual([null, null])
+  }
+)

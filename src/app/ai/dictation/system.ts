@@ -26,6 +26,7 @@ const Status = v.object({
   system: v.object({ available: v.boolean(), installed: v.boolean() }),
   installed: v.nullable(v.object({ app: v.string(), model: v.string() })),
   catalog: v.optional(v.array(v.picklist(SPEECH_MODELS)), []),
+  downloaded: v.optional(v.array(v.picklist(SPEECH_MODELS)), []),
   download: v.optional(v.nullable(Download), null)
 })
 
@@ -36,6 +37,7 @@ const NOTHING: ComputerSpeech = {
   system: { available: false, installed: false },
   installed: null,
   catalog: [],
+  downloaded: [],
   download: null
 }
 const statuses = new Map<string, Promise<ComputerSpeech>>()

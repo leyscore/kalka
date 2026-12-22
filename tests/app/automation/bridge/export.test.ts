@@ -1,190 +1,78 @@
-import 'fake-indexeddb/auto'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { toUint8Array } from 'js-base64'
 
-import { SkiaRenderer } from '@kalka/core/canvas'
-import { BUILTIN_IO_FORMATS, IORegistry, initCanvasKit, parseFigFile } from '@kalka/core/io'
-import { SceneGraph } from '@kalka/scene-graph'
+import type { Fill, SceneNode } from '@kalka/scene-graph'
 
-import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
-import { createAutomationCommandHandlers } from '@/app/automation/bridge/handlers'
-import type { AutomationTarget } from '@/app/automation/bridge/target'
-import { createEditorStore, type EditorStore } from '@/app/editor/session/create'
+import { OpenDocument, openHalfLoaded, standInBrowser } from '#tests/helpers/automation'
 
-const RED = { type: 'SOLID' as const, color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
-const { handleTargetCommand } = createAutomationCommandHandlers(makeFigmaFromStore)
+standInBrowser()
 
-let stores: EditorStore[] = []
+const RED: Fill = { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
+const red = (width: number, height: number): Partial<SceneNode> => ({ width, height, fills: [RED] })
 
-beforeEach(() => {
-  // The automation FigmaAPI reads the viewport size from the window.
-  Object.assign(globalThis, { window: { innerWidth: 1024, innerHeight: 768 } })
-})
-
-afterEach(() => {
-  for (const store of stores) store.dispose()
-  stores = []
-  Reflect.deleteProperty(globalThis, 'window')
-})
-
-async function storeWithCanvas(graph?: SceneGraph): Promise<EditorStore> {
-  const store = createEditorStore(graph)
-  stores.push(store)
-  const ck = await initCanvasKit()
-  const surface = ck.MakeSurface(1, 1)
-  if (!surface) throw new Error('Failed to create CanvasKit surface')
-  store.setCanvasKit(ck, new SkiaRenderer(ck, surface))
-  return store
+/** The size of an exported PNG, as its header gives it. */
+function sizeOf({ base64 }: { base64?: string }) {
+  if (!base64) throw new Error('The answer holds no image')
+  const { buffer, byteOffset } = toUint8Array(base64)
+  const header = new DataView(buffer, byteOffset)
+  return [header.getUint32(16), header.getUint32(20)]
 }
 
-/** A `.fig` opened like the app does: only the first page has its layers. */
-async function storeWithUnshownPage(): Promise<{ store: EditorStore; pageId: string }> {
-  const source = new SceneGraph()
-  source.createNode('FRAME', source.getPages()[0].id, { width: 10, height: 10, fills: [RED] })
-  const second = source.addPage('Second')
-  source.createNode('FRAME', second.id, {
-    name: 'Second frame',
-    width: 70,
-    height: 35,
-    fills: [RED]
-  })
-  const written = await new IORegistry(BUILTIN_IO_FORMATS).writeDocument('fig', source)
-  const bytes = written.data as Uint8Array
-  const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
-  const store = await storeWithCanvas(graph)
-  const page = graph.getPages().find((candidate) => candidate.name === 'Second')
-  if (!page) throw new Error('Missing second page')
-  expect(graph.getChildren(page.id)).toHaveLength(0)
-  return { store, pageId: page.id }
+/** A document that shows a selected 10 by 10 frame, with this one on another page. */
+function besides(look: Partial<SceneNode>) {
+  const doc = new OpenDocument()
+  doc.store.select([doc.draw('FRAME', red(10, 10))])
+  const other = doc.graph.addPage('Other').id
+  return { doc, other, frame: doc.draw('FRAME', { inside: other, ...look }) }
 }
 
-function target(store: EditorStore, pageId: string): AutomationTarget {
-  const page = store.graph.getNode(pageId)
-  return {
-    store,
-    documentId: 'tab-1',
-    documentName: 'Document',
-    pageId,
-    pageName: page?.name ?? ''
-  }
-}
+const exportPage = async (doc: OpenDocument, page: string) =>
+  (await doc.ask<{ base64?: string }>('export', { scope: 'page', format: 'png', page_id: page }))
+    .result
 
-function pngSize(bytes: Uint8Array): { width: number; height: number } {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  return { width: view.getUint32(16), height: view.getUint32(20) }
-}
-
-function resultBytes(response: unknown): Uint8Array {
-  const result = (response as { result?: { base64?: string } }).result
-  if (!result?.base64) throw new Error(`No image in ${JSON.stringify(response)}`)
-  return toUint8Array(result.base64)
-}
-
-describe('automation export of a page that is not on screen', () => {
-  test('export_image renders nodes by ID from another page', async () => {
-    const store = await storeWithCanvas()
-    const shown = store.state.currentPageId
-    const other = store.graph.addPage('Other').id
-    const frame = store.graph.createNode('FRAME', other, { width: 40, height: 30, fills: [RED] })
-
-    const response = await handleTargetCommand(target(store, shown), 'tool', {
-      name: 'export_image',
-      args: { ids: [frame.id] }
-    })
-
-    expect(pngSize(resultBytes(response))).toEqual({ width: 40, height: 30 })
-    expect(store.state.currentPageId).toBe(shown)
+describe('an export of a page that is not on screen', () => {
+  test('draws one of its layers', async () => {
+    const { doc, frame } = besides(red(40, 30))
+    const shown = doc.page
+    // No canvas has loaded CanvasKit yet: the export does.
+    expect(doc.store.renderer ?? null).toBeNull()
+    expect(sizeOf(await doc.tool('export_image', { ids: [frame] }))).toEqual([40, 30])
+    expect(doc.store.renderer).not.toBeNull()
+    expect(doc.page).toBe(shown)
   })
 
-  test('export_image renders the layers of the page named by page_id', async () => {
-    const store = await storeWithCanvas()
-    const shown = store.state.currentPageId
-    const other = store.graph.addPage('Other').id
-    store.graph.createNode('FRAME', other, { width: 50, height: 20, fills: [RED] })
-
-    const response = await handleTargetCommand(target(store, other), 'tool', {
-      name: 'export_image',
-      args: {}
-    })
-
-    expect(pngSize(resultBytes(response))).toEqual({ width: 50, height: 20 })
-    expect(store.state.currentPageId).toBe(shown)
+  test('draws all its layers, not the selection on screen', async () => {
+    const { doc, other } = besides(red(60, 25))
+    const shown = doc.page
+    expect(sizeOf(await doc.tool('export_image', {}, other))).toEqual([60, 25])
+    expect(sizeOf(await exportPage(doc, other))).toEqual([60, 25])
+    expect(doc.page).toBe(shown)
   })
 
-  test('a page export renders the target page, not the selection on screen', async () => {
-    const store = await storeWithCanvas()
-    const shown = store.state.currentPageId
-    const selected = store.graph.createNode('FRAME', shown, { width: 10, height: 10, fills: [RED] })
-    store.select([selected.id])
-    const other = store.graph.addPage('Other').id
-    store.graph.createNode('FRAME', other, { width: 60, height: 25, fills: [RED] })
-
-    const response = await handleTargetCommand(target(store, other), 'export', {
-      scope: 'page',
-      format: 'png'
-    })
-
-    expect(pngSize(resultBytes(response))).toEqual({ width: 60, height: 25 })
-    expect(store.state.currentPageId).toBe(shown)
+  test('loads them first', async () => {
+    const { doc, second } = await openHalfLoaded(red(70, 35))
+    const shown = doc.page
+    expect(sizeOf(await exportPage(doc, second))).toEqual([70, 35])
+    expect(doc.page).toBe(shown)
   })
 
-  test('a page export loads the layers of a .fig page that has not been shown', async () => {
-    const { store, pageId } = await storeWithUnshownPage()
-    const shown = store.state.currentPageId
-
-    const response = await handleTargetCommand(target(store, pageId), 'export', { scope: 'page' })
-
-    expect(pngSize(resultBytes(response))).toEqual({ width: 70, height: 35 })
-    expect(store.state.currentPageId).toBe(shown)
+  test('loads them first for JSX too', async () => {
+    const { doc, second } = await openHalfLoaded({ name: 'Second frame' })
+    const { result } = await doc.ask('export_jsx', { page_id: second })
+    expect(result.jsx).toContain('Second frame')
   })
 
-  test('a JSX export lists the layers of a .fig page that has not been shown', async () => {
-    const { store, pageId } = await storeWithUnshownPage()
-
-    const response = (await handleTargetCommand(target(store, pageId), 'export_jsx', {})) as {
-      result: { jsx: string }
-    }
-
-    expect(response.result.jsx).toContain('Second frame')
-  })
-
-  test('a page export lays out the target page first', async () => {
-    const store = await storeWithCanvas()
-    const shown = store.state.currentPageId
-    const other = store.graph.addPage('Other').id
-    // Not laid out yet: the row hugs one 80 px child but still says 10 px, and clips.
-    const row = store.graph.createNode('FRAME', other, {
-      width: 10,
-      height: 20,
-      fills: [RED],
+  test('lays them out first', async () => {
+    // The row hugs a child of 80 px and clips it, but still says 10.
+    const { doc, other, frame } = besides({
+      ...red(10, 20),
       clipsContent: true,
       layoutMode: 'HORIZONTAL',
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'FIXED'
     })
-    store.graph.createNode('FRAME', row.id, { width: 80, height: 20, fills: [RED] })
-
-    const response = await handleTargetCommand(target(store, other), 'export', { scope: 'page' })
-
-    expect(pngSize(resultBytes(response))).toEqual({ width: 80, height: 20 })
-    expect(store.state.currentPageId).toBe(shown)
-  })
-})
-
-describe('automation export without a canvas renderer', () => {
-  test('export_image loads CanvasKit to draw what no canvas shows', async () => {
-    const store = createEditorStore()
-    stores.push(store)
-    const pageId = store.state.currentPageId
-    const frame = store.graph.createNode('FRAME', pageId, { width: 40, height: 30, fills: [RED] })
-
-    const response = await handleTargetCommand(target(store, pageId), 'tool', {
-      name: 'export_image',
-      args: { ids: [frame.id] }
-    })
-
-    expect(store.renderer).not.toBeNull()
-    expect(pngSize(resultBytes(response))).toEqual({ width: 40, height: 30 })
+    doc.draw('FRAME', { inside: frame, ...red(80, 20) })
+    expect(sizeOf(await exportPage(doc, other))).toEqual([80, 20])
   })
 })

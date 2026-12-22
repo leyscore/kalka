@@ -59,7 +59,7 @@ describe('an event in words', () => {
     const facts = { kind: 'page-switch', durationBucket: 'under-100ms' }
     expect(words(name, { ...facts, outcome: 'completed' })).toEqual([
       'Switch page',
-      'Completed · < 100 ms'
+      'Completed, < 100 ms'
     ])
     const failed = { ...facts, outcome: 'failed', failureCode: 'read-failed' }
     expect(words(name, failed)[1]).toBe('Failed after < 100 ms: read-failed')

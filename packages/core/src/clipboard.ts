@@ -39,7 +39,8 @@ import {
   sceneNodeToKiwi,
   makeDocumentNodeChange,
   makeCanvasNodeChange,
-  buildFontDigestMap
+  buildFontDigestMap,
+  type SceneNodeToKiwiOptions
 } from './kiwi/fig/node-change/serialize'
 import { cloneSceneGraphForFigExport } from './kiwi/fig/parse/transfer'
 
@@ -113,8 +114,10 @@ export function buildFigmaClipboardHTML(
   assetType: FigmaClipboardAssetType = 'UNKNOWN'
 ): Promise<string | null> {
   const written = clipboardGraph(withDeletedComponents(graph))
+  // Making a deleted component again can link the layers to another one.
+  const layers = nodes.map((node) => written.getNode(node.id) ?? node)
   return withFigExportRuntime(written, undefined, (runtime) =>
-    writeFigmaClipboardHTML(nodes, written, runtime, assetType)
+    writeFigmaClipboardHTML(layers, written, runtime, assetType)
   )
 }
 
@@ -167,18 +170,21 @@ async function writeFigmaClipboardHTML(
     assignedGuidValues
   )
   const slotContentRecords: KiwiNodeChange[] = []
+  const shared: SceneNodeToKiwiOptions = {
+    nodeIdToGuid,
+    fontDigestMap,
+    varIdToGuid: variableIds,
+    assignedGuidValues,
+    modeIdToGuid: modeIds,
+    // An instance sets the properties of a component whose record is written apart from its own.
+    propertyIdToGuid: new Map(),
+    slotContentRecords,
+    runtime
+  }
   for (let i = 0; i < nodes.length; i++) {
     collectTextNodes(nodes[i])
     nodeChanges.push(
-      ...sceneNodeToKiwi(nodes[i], canvasGuid, i, localIdCounter, graph, blobs, {
-        nodeIdToGuid,
-        fontDigestMap,
-        varIdToGuid: variableIds,
-        assignedGuidValues,
-        modeIdToGuid: modeIds,
-        slotContentRecords,
-        runtime
-      })
+      ...sceneNodeToKiwi(nodes[i], canvasGuid, i, localIdCounter, graph, blobs, shared)
     )
   }
 
@@ -198,7 +204,8 @@ async function writeFigmaClipboardHTML(
     ) {
       const component = graph.getNode(node.componentId)
       if (!component) throw new Error(`Missing clipboard component ${node.componentId}`)
-      dependencies.set(component.id, component)
+      // An instance in a component shows the one in there, which is written with its component.
+      if (component.type !== 'INSTANCE') dependencies.set(component.id, component)
       visitDependencies(component)
     }
     for (const child of graph.getChildren(node.id)) visitDependencies(child)
@@ -219,15 +226,7 @@ async function writeFigmaClipboardHTML(
   for (const component of dependencies.values()) {
     collectTextNodes(component)
     nodeChanges.push(
-      ...sceneNodeToKiwi(component, dependencyCanvas, 0, localIdCounter, graph, blobs, {
-        nodeIdToGuid,
-        fontDigestMap,
-        varIdToGuid: variableIds,
-        assignedGuidValues,
-        modeIdToGuid: modeIds,
-        slotContentRecords,
-        runtime
-      })
+      ...sceneNodeToKiwi(component, dependencyCanvas, 0, localIdCounter, graph, blobs, shared)
     )
   }
   appendVariableNodeChanges(graph, nodeChanges, dependencyCanvas, variableIds, modeIds)

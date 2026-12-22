@@ -11,6 +11,7 @@ import { common } from '#vue/i18n/messages/common'
 import { credentials } from '#vue/i18n/messages/credentials'
 import { designCheck } from '#vue/i18n/messages/design-check'
 import { diagnostics } from '#vue/i18n/messages/diagnostics'
+import { dictation } from '#vue/i18n/messages/dictation'
 import { drawing } from '#vue/i18n/messages/drawing'
 import { editor } from '#vue/i18n/messages/editor'
 import { effects } from '#vue/i18n/messages/effects'
@@ -51,6 +52,7 @@ export const messageDefaults = {
   credentials,
   designCheck,
   diagnostics,
+  dictation,
   drawing,
   editor,
   effects,
@@ -95,6 +97,7 @@ export const commonMessages = inUse('common')
 export const credentialsMessages = inUse('credentials')
 export const designCheckMessages = inUse('designCheck')
 export const diagnosticsMessages = inUse('diagnostics')
+export const dictationMessages = inUse('dictation')
 export const drawingMessages = inUse('drawing')
 export const editorMessages = inUse('editor')
 export const effectMessages = inUse('effects')

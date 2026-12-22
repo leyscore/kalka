@@ -115,7 +115,7 @@ function place(event: PointerEvent) {
 }
 
 function initial(thread: CommentThread): string {
-  return thread.messages[0]?.author.name.trim().charAt(0).toUpperCase() || '·'
+  return thread.messages[0]?.author.name.trim().charAt(0).toUpperCase() || '?'
 }
 
 const card = useTemplateRef<ComponentPublicInstance & { focus: () => void }>('card')
