@@ -1,3 +1,5 @@
+import type { Vector } from '@kalka/scene-graph/primitives'
+
 export const MAX_IMAGE_ATTACHMENTS = 4
 
 export const IMAGE_ATTACHMENT_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
@@ -17,11 +19,10 @@ export interface ImageAttachmentDraft {
 
 /** An image as it is sent: decoded, shrunk to fit, and encoded again. */
 export interface PreparedImageAttachment {
-  data: Uint8Array
-  blob: Blob
   mediaType: ImageAttachmentMediaType
-  originalWidth: number
-  originalHeight: number
-  width: number
-  height: number
+  /** The same picture twice: for the chat to show, and for the model to read. */
+  blob: Blob
+  data: Uint8Array
+  /** Its size before it was shrunk, in pixels. */
+  originalSize: Vector
 }

@@ -4,9 +4,10 @@ import { isACPProviderID, isAgentProviderID } from '@/app/ai/models/provider'
 import { legacyAIModelSettings, parseAIModelSettings, servesRole } from '@/app/ai/models/saved'
 import { readAIModelSettingsStorage, writeAIModelSettingsStorage } from '@/app/ai/models/storage'
 import type {
+  AIModelAssignments,
+  AIModelCapability,
   AIModelConnection,
   AIModelProfile,
-  AIModelProfileId,
   AIModelRole,
   AIModelRoleAssignment,
   AIModelSettings,
@@ -29,14 +30,19 @@ export function modelConnection(connectionId: string): AIModelConnection | null 
   return aiModelSettings.value.connections.find(({ id }) => id === connectionId) ?? null
 }
 
-/** Drawing takes tools: a model that only writes cannot be the Design model. */
-export function isDesignModelProfile(profile: AIModelProfile): boolean {
-  return profile.capabilities.includes('tools')
+/** What a role cannot be done without: tools to draw, vision to read images. */
+const NEEDED: Partial<Record<AIModelRole, AIModelCapability>> = {
+  design: 'tools',
+  team: 'tools',
+  vision: 'vision'
 }
 
-export function designModelProfiles(): AIModelProfile[] {
-  return aiModelSettings.value.models.filter(isDesignModelProfile)
-}
+/** Whether a model can draw, rather than only write. */
+export const isDesignModelProfile = ({ capabilities }: AIModelProfile): boolean =>
+  capabilities.includes('tools')
+
+export const designModelProfiles = (): AIModelProfile[] =>
+  aiModelSettings.value.models.filter(isDesignModelProfile)
 
 function providerOf(profile: AIModelProfile | null) {
   return profile ? modelConnection(profile.connectionId)?.providerID : undefined
@@ -60,6 +66,13 @@ function assignedProfile(assignment: AIModelRoleAssignment): AIModelProfile | nu
   )
 }
 
+function resolved(role: AIModelRole, profile: AIModelProfile | null): ResolvedAIModelRole | null {
+  const needed = NEEDED[role]
+  if (!profile || (needed && !profile.capabilities.includes(needed))) return null
+  const connection = modelConnection(profile.connectionId)
+  return connection && { profile, connection }
+}
+
 /** Who answers in a role: its model and how to reach it, or null while it has none that can. */
 export function resolveAIModelRole(role: AIModelRole): ResolvedAIModelRole | null {
   return resolved(role, assignedProfile(aiModelSettings.value.assignments[role]))
@@ -69,14 +82,6 @@ export function resolveAIModelRole(role: AIModelRole): ResolvedAIModelRole | nul
 export function resolveTeamModel(profileId: string): ResolvedAIModelRole | null {
   const profile = modelProfile(profileId)
   return canTake('team', profile) ? resolved('team', profile) : null
-}
-
-function resolved(role: AIModelRole, profile: AIModelProfile | null): ResolvedAIModelRole | null {
-  if (!profile) return null
-  if (role === 'design' && !isDesignModelProfile(profile)) return null
-  if (role === 'vision' && !profile.capabilities.includes('vision')) return null
-  const connection = modelConnection(profile.connectionId)
-  return connection && { requestedRole: role, profile, connection }
 }
 
 /** The roles besides Design, in the order Settings lists them. */
@@ -108,17 +113,15 @@ function assignDesign(profileId: string): void {
   }
 }
 
-export function setModelRoleAssignment(role: 'design', assignment: AIModelProfileId): void
-export function setModelRoleAssignment(
-  role: OptionalAIModelRole,
-  assignment: AIModelRoleAssignment
-): void
 /** Gives a role a model; one that cannot take it leaves the role as it is. */
-export function setModelRoleAssignment(role: AIModelRole, assignment: AIModelRoleAssignment): void {
+export function setModelRoleAssignment<Role extends AIModelRole>(
+  role: Role,
+  assignment: AIModelAssignments[Role]
+): void {
   if (role === 'design') {
     if (assignment !== null) assignDesign(assignment)
   } else if (assignment === null || canTake(role, assignedProfile(assignment))) {
-    aiModelSettings.value.assignments[role] = assignment
+    Object.assign(aiModelSettings.value.assignments, { [role]: assignment })
   }
 }
 

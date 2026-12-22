@@ -58,6 +58,7 @@ import LibraryList from '@/components/references/LibraryList.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { welcomeScreen } from '@/theme/onboarding'
 
+import { loopTab } from './focus-loop'
 import WelcomeScene from './scene/WelcomeScene.vue'
 import WelcomeIntro from './WelcomeIntro.vue'
 import WelcomeReady from './WelcomeReady.vue'
@@ -352,10 +353,12 @@ watch(
       :data-leaving="leaving"
       data-test-id="welcome"
       @open-auto-focus="focusName"
+      @keydown.tab.capture="loopTab"
       @interact-outside.prevent
     >
       <WelcomeScene
         v-show="!leaving"
+        :inert="welcomeStep === 'ready'"
         :step="sceneStep"
         :name="shownName"
         :agent="sceneAgent"

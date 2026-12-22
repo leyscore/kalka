@@ -1,278 +1,218 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
-  uncoveredGoals,
   planOnboarding,
   roleChoiceKey,
   roleOptions,
+  uncoveredGoals,
+  type OnboardingAccess,
   type OnboardingAnswers,
-  type OnboardingPlan
+  type PlannedModel,
+  type PlannedRole,
+  type PlannedRoles
 } from '@/app/ai/models/settings/onboarding/plan'
 
 import { defaultModel, isFastToolModel } from '#tests/helpers/ai/model-catalog'
 
-const desktop = { agentsAvailable: true }
-const browser = { agentsAvailable: false }
+const DESIGN = ['design' as const]
+const BOTH = ['design' as const, 'vision' as const]
 
-function answers(overrides: Partial<OnboardingAnswers>): OnboardingAnswers {
-  return { goals: ['design'], access: [], spending: 'existing', ...overrides }
+type Asked = Omit<OnboardingAnswers, 'access'> & { current?: PlannedRoles; inBrowser?: boolean }
+
+/** The plan for someone with this access, in the desktop app unless `inBrowser`. */
+function plan(access: OnboardingAccess[], asked: Asked = { goals: DESIGN }) {
+  const { current, inBrowser = false, ...answers } = asked
+  return planOnboarding({ access, ...answers }, { agentsAvailable: !inBrowser, current })
 }
 
-function plannedModelID(choice: OnboardingPlan['fast']): string {
-  return typeof choice === 'object' && choice !== null ? choice.modelID : ''
+/** A role by who takes it, and the model where the catalog says which. */
+function who(role: PlannedRole): string | null {
+  if (role === null || role === 'design') return role
+  return role.modelID ? `${role.providerID} ${role.modelID}` : role.providerID
+}
+const standard = (providerID: string) => `${providerID} ${defaultModel(providerID)}`
+
+function isFast(role: PlannedRole, providerID: string): boolean {
+  if (role === null || role === 'design' || role.providerID !== providerID) return false
+  return isFastToolModel(providerID, role.modelID)
 }
 
-describe('planOnboarding', () => {
-  test('uses an agent the person already has for design', () => {
-    const plan = planOnboarding(answers({ access: ['acp:codex'] }), desktop)
-    expect(plan.design).toMatchObject({ providerID: 'acp:codex', modelID: '' })
-    expect(plan.connections).toEqual(['acp:codex'])
+describe('design and vision', () => {
+  test.each<[string, OnboardingAccess[], Asked, string | null, string | null]>([
+    ['an agent designs', ['acp:codex'], { goals: DESIGN }, 'acp:codex', null],
+    [
+      'an agent does not run in the browser',
+      ['acp:claude-code', 'openai'],
+      { goals: DESIGN, inBrowser: true },
+      standard('openai'),
+      null
+    ],
+    [
+      'a model that sees does both',
+      ['anthropic'],
+      { goals: BOTH },
+      standard('anthropic'),
+      'design'
+    ],
+    [
+      'an account looks for an agent',
+      ['acp:claude-code', 'google'],
+      { goals: BOTH },
+      'acp:claude-code',
+      standard('google')
+    ],
+    ['and for Pi', ['harness:pi', 'openai'], { goals: BOTH }, 'harness:pi', standard('openai')],
+    ['an agent alone sees nothing', ['acp:codex'], { goals: BOTH }, 'acp:codex', null],
+    [
+      'OpenRouter fills in once it may',
+      ['acp:codex'],
+      { goals: BOTH, payByUse: true },
+      'acp:codex',
+      standard('openrouter')
+    ],
+    [
+      'even with nothing else',
+      [],
+      { goals: DESIGN, payByUse: true, inBrowser: true },
+      standard('openrouter'),
+      null
+    ],
+    ['nothing gives nothing', [], { goals: BOTH }, null, null],
+    [
+      'a server is not presumed to see',
+      ['openai-compatible'],
+      { goals: BOTH },
+      'openai-compatible',
+      null
+    ],
+    [
+      'a server that sees does both',
+      ['openai-compatible'],
+      { goals: BOTH, serverVision: true },
+      'openai-compatible',
+      'design'
+    ],
+    [
+      'and goes before a paid account',
+      ['acp:codex', 'openai', 'openai-compatible'],
+      { goals: BOTH, serverVision: true },
+      'acp:codex',
+      'openai-compatible'
+    ],
+    ['only what was asked for', ['openai'], { goals: ['vision'] }, null, standard('openai')]
+  ])('%s', (_case, access, asked, design, vision) => {
+    const planned = plan(access, asked)
+    expect(who(planned.design)).toBe(design)
+    if (asked.goals.includes('vision')) expect(who(planned.vision)).toBe(vision)
   })
 
-  test('runs design on Pi and takes the other roles from an API account', () => {
-    const plan = planOnboarding(
-      answers({ goals: ['design', 'vision'], access: ['harness:pi', 'openai'] }),
-      desktop
-    )
-    expect(plan.design).toMatchObject({ providerID: 'harness:pi', modelID: '' })
-    expect(plan.vision).toMatchObject({ providerID: 'openai' })
-    expect(plan.review).not.toBe('design')
-    expect(plan.connections).toEqual(['harness:pi', 'openai'])
-  })
-
-  test('ignores agents outside the desktop app', () => {
-    const plan = planOnboarding(answers({ access: ['acp:claude-code', 'openai'] }), browser)
-    expect(plan.design).toMatchObject({ providerID: 'openai', modelID: defaultModel('openai') })
-  })
-
-  test('reuses a vision-capable design model for visual review', () => {
-    const plan = planOnboarding(
-      answers({ goals: ['design', 'vision'], access: ['anthropic'] }),
-      desktop
-    )
-    expect(plan.design).toMatchObject({
-      providerID: 'anthropic',
-      modelID: defaultModel('anthropic')
-    })
-    expect(plan.vision).toBe('design')
-    expect(plan.connections).toEqual(['anthropic'])
-  })
-
-  test('takes visual review from an API account when design runs on an agent', () => {
-    const plan = planOnboarding(
-      answers({ goals: ['design', 'vision'], access: ['acp:claude-code', 'google'] }),
-      desktop
-    )
-    expect(plan.design).toMatchObject({ providerID: 'acp:claude-code' })
-    expect(plan.vision).toMatchObject({ providerID: 'google', modelID: defaultModel('google') })
-    expect(plan.connections).toEqual(['acp:claude-code', 'google'])
-  })
-
-  test('leaves visual review unassigned without pay-as-you-go access', () => {
-    const plan = planOnboarding(
-      answers({ goals: ['design', 'vision'], access: ['acp:codex'] }),
-      desktop
-    )
-    expect(plan.vision).toBeNull()
-    expect(plan.connections).toEqual(['acp:codex'])
-  })
-
-  test('recommends OpenRouter when pay-as-you-go is allowed and nothing else covers a role', () => {
-    const plan = planOnboarding(
-      answers({ goals: ['design', 'vision'], access: ['acp:codex'], spending: 'metered' }),
-      desktop
-    )
-    expect(plan.vision).toMatchObject({ providerID: 'openrouter' })
-    expect(planOnboarding(answers({ spending: 'metered' }), browser).design).toMatchObject({
-      providerID: 'openrouter',
-      modelID: defaultModel('openrouter')
-    })
-  })
-
-  test('proposes nothing when no access is selected and spending is not allowed', () => {
-    const plan = planOnboarding(answers({ goals: ['design', 'vision'] }), desktop)
-    expect(plan).toEqual({ design: null, vision: null, review: null, fast: null, connections: [] })
-  })
-
-  test('uses a server with a model it names itself and no assumed vision', () => {
-    const plan = planOnboarding(
-      answers({ goals: ['design', 'vision'], access: ['openai-compatible'] }),
-      desktop
-    )
-    expect(plan.design).toMatchObject({ providerID: 'openai-compatible', modelID: '' })
-    expect(plan.vision).toBeNull()
-  })
-
-  test('plans only the roles that were asked for', () => {
-    const plan = planOnboarding(answers({ goals: ['vision'], access: ['openai'] }), desktop)
-    expect(plan.design).toBeNull()
-    expect(plan.vision).toMatchObject({ providerID: 'openai' })
+  test('asks to connect what the roles need, design first', () => {
+    const connections = (...access: OnboardingAccess[]) => plan(access, { goals: BOTH }).connections
+    expect(connections('acp:codex')).toEqual(['acp:codex'])
+    expect(connections('anthropic')).toEqual(['anthropic'])
+    expect(connections('google', 'acp:claude-code')).toEqual(['acp:claude-code', 'google'])
+    expect(connections()).toEqual([])
   })
 })
 
-describe('planOnboarding with configured models', () => {
-  const opus = {
-    providerID: 'anthropic' as const,
-    modelID: 'claude-opus-5',
-    name: 'Claude Opus 5',
-    capabilities: ['tools' as const, 'vision' as const],
-    profileId: 'model-opus' as const
-  }
-  const zai = {
-    providerID: 'zai' as const,
-    modelID: 'glm-5v-turbo',
-    name: 'GLM-5V-Turbo',
-    capabilities: ['tools' as const, 'vision' as const],
-    profileId: 'model-glm' as const
-  }
+describe('the models set today', () => {
+  const today = (
+    providerID: PlannedModel['providerID'],
+    profileId: PlannedModel['profileId']
+  ): PlannedModel => ({
+    providerID,
+    profileId,
+    modelID: 'chosen-by-hand',
+    name: 'Chosen by hand',
+    capabilities: ['tools', 'vision']
+  })
+  const opus = today('anthropic', 'model-opus')
+  // Setup does not offer this provider, so nobody can untick it.
+  const elsewhere = today('kalka', 'model-elsewhere')
+  const none: PlannedRoles = { design: null, vision: null, review: null, fast: null }
 
-  test('keeps a configured design model while its access is still selected', () => {
-    const plan = planOnboarding(answers({ access: ['anthropic'] }), {
-      ...desktop,
-      current: { configured: true, design: opus, vision: null, review: null, fast: null }
-    })
-    expect(plan.design).toBe(opus)
-    expect(plan.connections).toEqual([])
+  test('stay while the access to them does', () => {
+    const current = { ...none, design: opus }
+    const kept = plan(['anthropic'], { goals: DESIGN, current })
+    expect(kept.design).toBe(opus)
+    expect(kept.connections).toEqual([])
+    const changed = plan(['openai'], { goals: DESIGN, current })
+    expect(changed.design).toMatchObject({ providerID: 'openai' })
+    expect(changed.design).not.toHaveProperty('profileId')
   })
 
-  test('replaces a configured design model whose access was deselected', () => {
-    const plan = planOnboarding(answers({ access: ['openai'] }), {
-      ...desktop,
-      current: { configured: true, design: opus, vision: null, review: null, fast: null }
-    })
-    expect(plan.design).toMatchObject({ providerID: 'openai' })
-    expect(plan.design?.profileId).toBeUndefined()
+  test('stay when setup does not offer their provider', () => {
+    const current = { ...none, vision: elsewhere }
+    const planned = plan(['openai-compatible'], { goals: BOTH, current })
+    expect(planned.vision).toBe(elsewhere)
+    expect(planned.connections).toEqual(['openai-compatible'])
   })
 
-  test('keeps models from providers onboarding does not offer', () => {
-    const plan = planOnboarding(
-      answers({ goals: ['design', 'vision'], access: ['openai-compatible'] }),
-      {
-        ...desktop,
-        current: { configured: true, design: null, vision: zai, review: null, fast: null }
-      }
-    )
-    expect(plan.vision).toBe(zai)
-    expect(plan.connections).toEqual(['openai-compatible'])
+  test('stay for vision when nothing else can do it', () => {
+    const planned = plan(['acp:codex'], { goals: BOTH, current: { ...none, vision: opus } })
+    expect(who(planned.design)).toBe('acp:codex')
+    expect(planned.vision).toBe(opus)
   })
 
-  test('keeps a configured vision model when nothing new covers visual review', () => {
-    const plan = planOnboarding(answers({ goals: ['design', 'vision'], access: ['acp:codex'] }), {
-      ...desktop,
-      current: {
-        configured: true,
-        design: null,
-        vision: { ...opus, profileId: 'model-opus' },
-        review: null,
-        fast: null
-      }
-    })
-    expect(plan.design).toMatchObject({ providerID: 'acp:codex' })
-    expect(plan.vision).toMatchObject({ profileId: 'model-opus' })
-  })
-})
-
-describe('planOnboarding for review and fast work', () => {
-  test('gives fast work the provider model tagged as fast', () => {
-    const plan = planOnboarding(answers({ access: ['openrouter'] }), desktop)
-    expect(plan.review).toBe('design')
-    expect(plan.fast).toMatchObject({ providerID: 'openrouter' })
-    expect(isFastToolModel('openrouter', plannedModelID(plan.fast))).toBe(true)
-  })
-
-  test('follows the design model when its provider has no separate fast model', () => {
-    expect(planOnboarding(answers({ access: ['anthropic'] }), desktop).fast).toBe('design')
-  })
-
-  test('uses the API vision model for review and fast work behind an agent', () => {
-    const plan = planOnboarding(
-      answers({ goals: ['design', 'vision'], access: ['acp:codex', 'openai'] }),
-      desktop
-    )
-    expect(plan.vision).toMatchObject({ providerID: 'openai', modelID: defaultModel('openai') })
-    expect(plan.review).toMatchObject({ providerID: 'openai', modelID: defaultModel('openai') })
-    expect(plan.fast).toMatchObject({ providerID: 'openai' })
-    expect(isFastToolModel('openai', plannedModelID(plan.fast))).toBe(true)
-    expect(planOnboarding(answers({ access: ['acp:codex'] }), desktop)).toMatchObject({
+  test('stay for review and fast work, which setup does not ask about, none included', () => {
+    const current: PlannedRoles = { ...none, fast: 'design' }
+    expect(plan(['openrouter'], { goals: DESIGN, current })).toMatchObject({
       review: null,
-      fast: null
+      fast: 'design'
     })
-  })
-
-  test('keeps configured review and fast choices, including none', () => {
-    const plan = planOnboarding(answers({ access: ['openrouter'] }), {
-      ...desktop,
-      current: { configured: true, design: null, vision: null, review: null, fast: 'design' }
-    })
-    expect(plan.review).toBeNull()
-    expect(plan.fast).toBe('design')
   })
 })
 
-describe('roleOptions', () => {
-  const plan = planOnboarding(
-    answers({ goals: ['design', 'vision'], access: ['acp:claude-code', 'openrouter'] }),
-    desktop
-  )
-
-  test('offers an agent only for the design role', () => {
-    expect(roleOptions('design', plan, []).map(roleChoiceKey)).toContain('acp:claude-code::')
-    expect(roleOptions('review', plan, []).map(roleChoiceKey)).not.toContain('acp:claude-code::')
+describe('review and fast work', () => {
+  test('go to the design model, and to its quicker sibling where there is one', () => {
+    const openRouter = plan(['openrouter'])
+    expect(openRouter.review).toBe('design')
+    expect(isFast(openRouter.fast, 'openrouter')).toBe(true)
+    expect(plan(['anthropic']).fast).toBe('design')
   })
 
-  test('offers only image-capable models for vision and none instead of an agent design', () => {
-    const vision = roleOptions('vision', plan, [])
-    expect(vision).toContain(null)
-    expect(vision).not.toContain('design')
-    for (const option of vision) {
-      if (option && option !== 'design') expect(option.capabilities).toContain('vision')
-    }
-  })
-
-  test('offers same as design when the design model can take the role', () => {
-    const api = planOnboarding(answers({ access: ['openrouter'] }), desktop)
-    expect(roleOptions('fast', api, []).slice(0, 2)).toEqual(['design', null])
+  test('go to the model found for vision next to an agent, or to nobody', () => {
+    const helped = plan(['acp:codex', 'openai'], { goals: BOTH })
+    expect(who(helped.review)).toBe(standard('openai'))
+    expect(isFast(helped.fast, 'openai')).toBe(true)
+    expect(plan(['acp:codex'])).toMatchObject({ review: null, fast: null })
   })
 })
 
-describe('uncoveredGoals', () => {
-  test('lists requested goals the selected access cannot cover', () => {
-    expect(
-      uncoveredGoals(answers({ goals: ['design', 'vision'], access: ['acp:codex'] }), desktop)
-    ).toEqual(['vision'])
-    expect(uncoveredGoals(answers({ goals: ['design'] }), desktop)).toEqual(['design'])
-  })
+describe('the menu of a role', () => {
+  const besideAgent = plan(['acp:claude-code', 'openrouter'], { goals: BOTH })
 
-  test('ignores the pay-as-you-go choice, which is how setup offers to fill the gap', () => {
-    const metered = answers({
-      goals: ['design', 'vision'],
-      access: ['acp:codex'],
-      spending: 'metered'
-    })
-    expect(uncoveredGoals(metered, desktop)).toEqual(['vision'])
-    expect(planOnboarding(metered, desktop).vision).toMatchObject({ providerID: 'openrouter' })
-  })
-})
-
-describe('server vision', () => {
-  test('covers visual review with a server whose model reads images', () => {
-    const plan = planOnboarding(
-      answers({ goals: ['design', 'vision'], access: ['openai-compatible'], serverVision: true }),
-      desktop
+  test('has the agent for design only', () => {
+    const [design, review] = (['design', 'review'] as const).map((role) =>
+      roleOptions(role, besideAgent).map(roleChoiceKey)
     )
-    expect(plan.design).toMatchObject({ capabilities: ['tools', 'vision'] })
-    expect(plan.vision).toBe('design')
+    expect(design).toContain('acp:claude-code::')
+    expect(review).not.toContain('acp:claude-code::')
   })
 
-  test('prefers the local server for vision behind an agent', () => {
-    const plan = planOnboarding(
-      answers({
-        goals: ['design', 'vision'],
-        access: ['acp:codex', 'openai', 'openai-compatible'],
-        serverVision: true
-      }),
-      desktop
+  test('has for vision only models that read images, or none', () => {
+    const [none, ...models] = roleOptions('vision', besideAgent)
+    expect(none).toBeNull()
+    expect(models).not.toBeEmpty()
+    // The design model is an agent here, so there is no following it.
+    expect(models).not.toContain('design')
+    expect(models).toSatisfy((options: PlannedRole[]) =>
+      options.every(
+        (option) => typeof option === 'object' && option?.capabilities.includes('vision')
+      )
     )
-    expect(plan.vision).toMatchObject({ providerID: 'openai-compatible' })
   })
+
+  test('starts with following the design model, where the role can', () => {
+    expect(roleOptions('fast', plan(['openrouter'])).slice(0, 2)).toEqual(['design', null])
+  })
+})
+
+test('a goal is uncovered until the access covers it, whatever paying by use would add', () => {
+  const uncovered = (access: OnboardingAccess[], payByUse = false) =>
+    uncoveredGoals({ goals: BOTH, access, payByUse }, { agentsAvailable: true })
+  expect(uncovered([])).toEqual(BOTH)
+  expect(uncovered(['acp:codex'])).toEqual(['vision'])
+  expect(uncovered(['acp:codex'], true)).toEqual(['vision'])
+  expect(uncovered(['anthropic'])).toEqual([])
 })

@@ -2,91 +2,84 @@ import { toUint8Array } from 'js-base64'
 
 import { expect, test } from '#tests/helpers/chat/fixture'
 
-test('completed responses release streaming parser history', async ({ configuredChat: chat }) => {
-  await chat.submit('Show a code block')
+/** The smallest picture there is. */
+const PIXEL = Buffer.from(
+  toUint8Array(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/69cbGAAAAABJRU5ErkJggg=='
+  )
+)
 
-  const markdown = chat.page.locator('[data-slot="chat-markdown"] .markdown-content').last()
-  await expect(markdown).toHaveAttribute('data-markdown-mode', 'static')
-  await expect(markdown.locator('.shiki').first()).toBeVisible()
+test('a finished reply no longer waits for more, and its code is colored', async ({
+  configuredChat: chat
+}) => {
+  await chat.submit('Show a code block')
+  const reply = chat.assistantMessage().locator('.markdown-content')
+  await expect(reply).toHaveAttribute('data-markdown-mode', 'static')
+  await expect(reply.locator('.shiki')).toBeVisible()
 })
 
-test('code blocks follow light and dark themes', async ({ configuredChat: chat }) => {
+test('code takes the colors of the theme, on the field color of the app', async ({
+  configuredChat: chat
+}) => {
   await chat.submit('Show a code block')
-  const code = chat.assistantMessage().locator('.shiki').first()
-  const keyword = code.locator('span').filter({ hasText: 'const' }).first()
-  /** The app's field color in the current theme, which code blocks sit on instead of Shiki's. */
-  const fieldColor = () =>
-    chat.page.evaluate(() => {
-      const probe = document.createElement('div')
-      probe.style.backgroundColor = 'var(--color-input)'
-      document.body.append(probe)
-      const color = getComputedStyle(probe).backgroundColor
-      probe.remove()
-      return color
+  const reply = chat.assistantMessage().locator('.markdown-content')
+  const code = reply.locator('.shiki')
+  const keyword = code.locator('span').filter({ hasText: /^const$/ })
+
+  /** The colors in a theme, once the code sits on that theme's field color. */
+  const colorsIn = async (theme: 'light' | 'dark') => {
+    await chat.setTheme(theme)
+    await expect(reply).toHaveClass(new RegExp(theme))
+    const field = await chat.input.evaluate(() => {
+      const sample = document.body.appendChild(document.createElement('i'))
+      sample.style.background = 'var(--color-input)'
+      const { backgroundColor } = getComputedStyle(sample)
+      sample.remove()
+      return backgroundColor
     })
-  const colors = async () => ({
-    background: await code.evaluate((element) => getComputedStyle(element).backgroundColor),
-    keyword: await keyword.evaluate((element) => getComputedStyle(element).color)
-  })
+    await expect(code).toHaveCSS('background-color', field)
+    return { field, keyword: await keyword.evaluate((word) => getComputedStyle(word).color) }
+  }
 
-  await expect(code).toHaveCSS('background-color', await fieldColor())
-  const dark = await colors()
-
-  await chat.page.evaluate(async () => {
-    const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
-    themeModule.useAppTheme().setTheme('light')
-  })
-  await chat.page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
-  await expect(
-    chat.page.locator('[data-slot="chat-markdown"] .markdown-content').last()
-  ).toHaveClass(/light/)
-  await expect(code).toHaveCSS('background-color', await fieldColor())
-  const light = await colors()
-  expect(light.background).not.toBe(dark.background)
+  const dark = await colorsIn('dark')
+  const light = await colorsIn('light')
+  expect(light.field).not.toBe(dark.field)
   expect(light.keyword).not.toBe(dark.keyword)
 })
 
-test('Markdown blocks unsafe links and cross-origin images', async ({ configuredChat: chat }) => {
-  const approvedImageURL = new URL('/assets/approved.png', chat.page.url()).href
-  await chat.page.route(approvedImageURL, async (route) => {
-    await route.fulfill({
-      body: Buffer.from(
-        toUint8Array(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/69cbGAAAAABJRU5ErkJggg=='
-        )
-      ),
-      contentType: 'image/png'
-    })
-  })
+test('a reply cannot run a script or load a picture from another site', async ({
+  configuredChat: chat,
+  page
+}) => {
+  const own = new URL('/assets/approved.png', page.url()).href
+  await page.route(own, (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }))
   await chat.submit('Show unsafe Markdown')
 
-  const assistant = chat.assistantMessage()
-  await expect(assistant.locator('a[href^="javascript:"]')).toHaveCount(0)
-  await expect(assistant.locator('img[src^="data:"]')).toHaveCount(0)
-  await expect(assistant.getByRole('img', { name: 'approved' })).toHaveAttribute(
-    'src',
-    approvedImageURL
-  )
-  await expect(assistant.getByRole('img', { name: 'unapproved' })).toHaveCount(0)
-  await expect(assistant.getByRole('img', { name: 'insecure' })).toHaveCount(0)
-  await expect(assistant.getByRole('link', { name: 'safe' })).toHaveAttribute(
+  const reply = chat.assistantMessage()
+  await expect(reply.getByRole('link', { name: 'safe', exact: true })).toHaveAttribute(
     'href',
     'https://kalka.design/'
   )
+  await expect(reply.getByRole('img', { name: 'approved', exact: true })).toHaveAttribute(
+    'src',
+    own
+  )
+  await expect(reply.locator('a[href^="javascript:"], img[src^="data:"]')).toHaveCount(0)
+  for (const foreign of ['unapproved', 'insecure']) {
+    await expect(reply.getByRole('img', { name: foreign })).toHaveCount(0)
+  }
 })
 
-test('tables read as part of the reply, with copy as their only action', async ({
+test('a table is set like the text around it and can only be copied', async ({
   configuredChat: chat
 }) => {
   await chat.submit('Show a markdown table')
-  const assistant = chat.assistantMessage()
-  const cell = assistant.getByRole('cell', { name: 'Hover', exact: true })
+  const reply = chat.assistantMessage()
+  const cell = reply.getByRole('cell', { name: 'Free', exact: true })
   await expect(cell).toHaveCSS('font-weight', '400')
   await expect(cell).toHaveCSS('font-size', '11px')
-  const controls = assistant.locator('[data-stream-markdown="table-controls"] button')
-  await expect(controls).toHaveCount(1)
-  // Links show no favicon: that would request `/favicon.ico` from every linked site.
-  await expect(assistant.getByRole('link', { name: 'the guide' })).toBeVisible()
-  await expect(assistant.locator('[data-stream-markdown="link-favicon"]')).toHaveCount(0)
+  await expect(reply.locator('[data-stream-markdown="table-controls"] button')).toHaveCount(1)
+  // A link comes without the icon of its site, which that site would be asked for.
+  await expect(reply.getByRole('link', { name: 'the guide' })).toBeVisible()
+  await expect(reply.locator('[data-stream-markdown="link-favicon"]')).toHaveCount(0)
 })

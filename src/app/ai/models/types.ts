@@ -1,46 +1,13 @@
-import type { AIProviderID } from '@kalka/core/constants'
+import type { InferOutput } from 'valibot'
 
-/** What a model can do beyond writing: call the drawing tools, and read images. */
-export const AI_MODEL_CAPABILITIES = ['tools', 'vision'] as const
-export type AIModelCapability = (typeof AI_MODEL_CAPABILITIES)[number]
+import type * as shape from '@/app/ai/models/shape'
 
-/** `default` leaves the effort to the provider; the rest follow the AI SDK reasoning levels. */
-export const THINKING_LEVELS = [
-  'default',
-  'off',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh'
-] as const
-export type ThinkingLevel = (typeof THINKING_LEVELS)[number]
+export type AIModelCapability = (typeof shape.AI_MODEL_CAPABILITIES)[number]
+export type ThinkingLevel = (typeof shape.THINKING_LEVELS)[number]
 
-/** How to reach a provider. Models of the same provider share one, and with it one key. */
-export type AIModelConnection = {
-  id: string
-  providerID: AIProviderID
-  /** The server's address, for a compatible provider. */
-  customBaseURL: string
-  customAPIType: 'completions' | 'responses'
-  /** Names the key in the credential store; the key itself is never here. */
-  credentialProfileId: string
-}
-
-export type AIModelProfileId = `model-${string}`
-
-/** A model you set up. */
-export type AIModelProfile = {
-  id: AIModelProfileId
-  name: string
-  connectionId: string
-  /** Picked from the provider's list, unless one is typed in `customModelID`. */
-  modelID: string
-  customModelID: string
-  maxOutputTokens: number
-  thinkingLevel: ThinkingLevel
-  capabilities: AIModelCapability[]
-}
+export type AIModelConnection = InferOutput<typeof shape.Connection>
+export type AIModelProfile = InferOutput<typeof shape.Profile>
+export type AIModelProfileId = AIModelProfile['id']
 
 /** A model being set up or edited, together with the connection it asks for. */
 export type AIModelProfileDraft = Omit<
@@ -76,7 +43,6 @@ export type AIModelSettings = {
 
 /** Who answers in a role, and how to reach it. */
 export type ResolvedAIModelRole = {
-  requestedRole: AIModelRole
   profile: AIModelProfile
   connection: AIModelConnection
 }

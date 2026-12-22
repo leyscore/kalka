@@ -11,11 +11,10 @@ const MCP_COMMAND = 'kalka-mcp-http'
 const GUIDE_URL =
   'https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/coding-agents.md'
 
-const SIGN_IN: Record<ACPAgentID, string> = {
-  'claude-code':
-    'Make sure I am signed in to Claude Code: run `claude` and use `/login` if it asks me to sign in.',
-  codex: 'Make sure I am signed in to Codex: run `codex login` if I am not.',
-  'gemini-cli': 'Make sure I am signed in to Gemini CLI: run `gemini` and choose a sign-in method.'
+const HOW_TO_SIGN_IN: Record<ACPAgentID, string> = {
+  codex: 'run `codex login` if I am not',
+  'gemini-cli': 'run `gemini` and choose a sign-in method',
+  'claude-code': 'run `claude` and use `/login` if it asks me to sign in'
 }
 
 export function codingAgentGuideURL(agentID: ACPAgentID): string {
@@ -49,7 +48,7 @@ export function codingAgentSetupPrompt(
     : `both commands are found, for example with \`which ${command}\` and \`which ${MCP_COMMAND}\``
   steps.push(
     `Confirm ${check} (\`where\` on Windows). If a global npm folder is missing from my PATH, tell me how to add it.`,
-    SIGN_IN[agentID]
+    `Make sure I am signed in to ${name}: ${HOW_TO_SIGN_IN[agentID]}.`
   )
 
   return [
