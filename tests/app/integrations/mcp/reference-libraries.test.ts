@@ -96,10 +96,10 @@ describe('reference libraries', () => {
 })
 
 describe('what the agent hears about references', () => {
-  const before = structuredClone(appPreferences.value.chat)
+  const before = { ...appPreferences.value.chat }
   afterEach(() =>
     editPreferences((draft) => {
-      draft.chat = structuredClone(before)
+      draft.chat = { ...before }
     })
   )
 
