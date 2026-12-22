@@ -10,7 +10,7 @@ Kalka's native APIs are the ordinary JavaScript libraries used by the editor its
 | Responsibility | Public entry point | Start here |
 | --- | --- | --- |
 | Document nodes, hierarchy, variables, instances, geometry | `@kalka/scene-graph` | [Scene Graph](../reference/scene-graph) |
-| Editing actions, selection, undo, component properties, events | `@kalka/core/editor` | `createEditor()` and its inferred `Editor` type; [custom editor shell](./sdk/guides/custom-editor-shell) |
+| Editing actions, selection, undo, component properties, events | `@kalka/core/editor` | `createEditor()` and its inferred `Editor` type; [custom editor shell](./sdk/) |
 | Declarative scene construction | `@kalka/design-jsx` for elements, helpers, and JSX export; `@kalka/core/design-jsx` to render them | [JSX guide](./jsx-renderer) and [authoring reference](../reference/design-authoring) |
 | Layout computation | `@kalka/core/layout` | `computeLayout(graph, frameId)` and `computeAllLayouts(graph, scopeId)` |
 | Figma-compatible scripting | `@kalka/core/figma-api` | [Compatibility](../reference/figma-compatibility) |

@@ -7,109 +7,13 @@ const group = (text: string, items: Item[]): Item => ({ text, items })
 
 const SDK = '/programmable/sdk'
 
-/** Pages named after what they document: `useEditor` is at `use-editor`. */
-function apiGroup(text: string, folder: string, names: Array<string | [string, string]>): Item {
-  const base = `${SDK}/api/${folder}`
-  const pages = names.map((entry) => {
-    if (typeof entry !== 'string') return page(entry[0], `${base}/${entry[1]}`)
-    const slug = entry.replaceAll(/(?<!^)[A-Z]/g, (letter) => `-${letter}`).toLowerCase()
-    return page(entry, `${base}/${slug}`)
-  })
-  return group(text, [page('Overview', `${base}/`), ...pages])
-}
-
-const components = apiGroup('Components', 'components', [
-  'LayerTreeRoot',
-  'LayerTreeItem',
-  'ToolbarRoot',
-  'ToolbarItem',
-  'PageListRoot',
-  'PropertySection',
-  'PropertyGrid',
-  'SegmentedControl',
-  'PropertyListRoot',
-  'PropertyListItem',
-  'ColorPickerRoot',
-  'ColorInputRoot',
-  'ChannelSlider',
-  'FillRoot',
-  'FillSwatch',
-  'FontPickerRoot',
-  'GradientEditorRoot',
-  'GradientEditorBar',
-  'GradientEditorStop',
-  'NumberField',
-  'BindableValue',
-  'LayoutControlsRoot',
-  'ConstraintsControlRoot',
-  'AppearanceControlsRoot',
-  'PositionControlsRoot',
-  'TypographyControlsRoot'
-])
-
-const composables = apiGroup('Composables', 'composables', [
-  'provideEditor',
-  'useEditor',
-  'useDomScene',
-  'useCanvasInput',
-  'useSelectionState',
-  'useSelectionCapabilities',
-  'useEditorCommands',
-  'useMenuModel',
-  'usePosition',
-  'useLayout',
-  'useConstraints',
-  'useComponentProperties',
-  'useAppearance',
-  'useSharedStyleBinding',
-  'useColorModel',
-  'useTypography',
-  'useExport',
-  'useFillControls',
-  'useStrokeControls',
-  'useEffectsControls',
-  'useMask',
-  'useDocumentWorkspace',
-  'usePageList',
-  'useI18n'
-])
-
-const advanced = apiGroup('Advanced', 'advanced', [
-  'useNodeProps',
-  'useSceneComputed',
-  'useColorVariableBinding',
-  'useColorBindingProvider',
-  'useGradientStops',
-  'useFontPicker',
-  'usePropScrub',
-  'useLayerDrag',
-  'useInlineRename',
-  'useToolbarState',
-  'useNodeFontStatus',
-  'useCanvasDrop',
-  'extractImageFilesFromClipboard',
-  'toolCursor',
-  'useLayerTree',
-  'useToolbar',
-  'usePropertyList',
-  'useNumberField',
-  ['useOkHCL', 'use-okhcl'],
-  'useVariables',
-  ['Locale APIs', 'locale-apis'],
-  'useViewportKind'
-])
-
 /** The sidebar of each part of the site, by where the part starts. The first match shows. */
 export const SIDEBARS: Record<string, Item[]> = {
   [`${SDK}/`]: [
     group('Vue SDK', [
       page('Overview', `${SDK}/`),
-      page('Getting Started', `${SDK}/getting-started`),
-      page('Architecture', `${SDK}/architecture`),
-      page('Custom Shell', `${SDK}/guides/custom-editor-shell`),
-      page('Property Panels', `${SDK}/guides/property-panels`),
-      page('Navigation Panels', `${SDK}/guides/navigation-panels`),
-      group('API Reference', [page('Overview', `${SDK}/api/`), components, composables, advanced])
+      page('Components', `${SDK}/components`),
+      page('Composables and functions', `${SDK}/composables`)
     ])
   ],
   '/programmable/': [
