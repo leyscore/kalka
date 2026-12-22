@@ -52,6 +52,18 @@ describe('@kalka/engine', () => {
     expect(() => inflateRaw(new Uint8Array([0xff, 0xff, 0xff, 0xff]))).toThrow()
   })
 
+  test('says what is wrong with damaged data, not all it had inflated', () => {
+    const cut = deflateSync(randomBytes(100_000, 7)).slice(0, 40_000)
+    let message = ''
+    try {
+      inflateRaw(cut)
+    } catch (error) {
+      message = String(error)
+    }
+    expect(message).toContain('Invalid DEFLATE data')
+    expect(message.length).toBeLessThan(200)
+  })
+
   test('returns undefined when turned off, so callers use JavaScript', () => {
     setEngineEnabled(false)
     try {
