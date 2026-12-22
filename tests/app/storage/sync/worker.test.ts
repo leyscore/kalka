@@ -10,7 +10,8 @@ afterEach(() => jest.useRealTimers())
 function setUp() {
   const queue = createMemoryQueue()
   const done: string[] = []
-  const state = { online: true, during: async (_job: SyncJob) => undefined as void }
+  const nothingMore = (_job: SyncJob): Promise<void> => Promise.resolve()
+  const state = { online: true, during: nothingMore }
   const wake = createSyncWorker({
     queue,
     isOnline: () => state.online,
