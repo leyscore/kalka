@@ -2,7 +2,6 @@ import { onScopeDispose, watch, type Ref } from 'vue'
 
 import { LAYER_ID_ATTR } from '@kalka/dom-css/export'
 import {
-  keepsWrittenHTML,
   layerPath,
   writtenSource,
   writtenWindowHeight,
@@ -24,7 +23,7 @@ const HOST_CSS = ':host{all:initial;display:block}'
 
 /** Whether a screen is all there in its code: a clip is held by its layer alone. */
 export function playsFromCode(graph: SceneGraph, screen: SceneNode | undefined): boolean {
-  if (!screen?.written || !keepsWrittenHTML() || !writtenSource(screen.written)) return false
+  if (!screen?.written || !writtenSource(screen.written)) return false
   return [screen, ...graph.flattenTree(screen.id).map(({ node }) => node)].every((node) =>
     node.fills.every((fill) => fill.type !== 'VIDEO')
   )

@@ -1,7 +1,6 @@
 import { pick } from 'es-toolkit'
 
 import {
-  keepsWrittenHTML,
   readingWritten,
   writtenArtboard,
   type CharacterStyleOverride,
@@ -50,7 +49,6 @@ const canType = ({ textPathData, fontFamily, fontWeight, italic }: SceneNode) =>
  * the page would go on drawing them as they are.
  */
 const isDrawnByPage = (graph: SceneGraph, layer: SceneNode) =>
-  keepsWrittenHTML() &&
   layer.text !== '' &&
   layer.writtenElement === null &&
   writtenArtboard(graph, layer) !== null &&

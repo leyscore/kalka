@@ -1,5 +1,5 @@
 import type { MeasuredGeometry } from '@kalka/dom-css/export'
-import { keepsWrittenHTML, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { borderInset, laysOutChildren } from '@kalka/scene-graph/css-model'
 
 /**
@@ -109,7 +109,7 @@ function writtenBack(
   const { border, x, y } = geometry
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
   if (!parent || (laysOutChildren(parent) && node.layoutPositioning !== 'ABSOLUTE')) return geometry
-  if (keepsWrittenHTML() && node.writtenElement !== null) return geometry
+  if (node.writtenElement !== null) return geometry
   return {
     ...geometry,
     ...(x !== undefined && { x: x - (border?.left ?? 0) + borderInset(parent, 'left') }),

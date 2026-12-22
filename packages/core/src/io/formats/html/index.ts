@@ -8,7 +8,7 @@ import {
   type SceneGraphToDesignOptions,
   type WebFontFaceResolver
 } from '@kalka/dom-css/export'
-import { keepsWrittenHTML, type SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph } from '@kalka/scene-graph'
 
 import type { ExportAsset, HTMLExportOptions } from '#core/io/types'
 import { fontManager } from '#core/text/fonts'
@@ -46,8 +46,7 @@ function writtenCode(
   nodeIds: readonly string[],
   { html, style, sourceIds }: HTMLExportOptions
 ): string | undefined {
-  if (html !== 'standalone' || style === 'tailwind' || sourceIds || !keepsWrittenHTML())
-    return undefined
+  if (html !== 'standalone' || style === 'tailwind' || sourceIds) return undefined
   const written = nodeIds.length === 1 ? graph.getNode(nodeIds[0])?.written : undefined
   return written ? resolveHTMLImageReferences(graph, written.html) : undefined
 }

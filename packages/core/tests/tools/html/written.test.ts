@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
-import { SceneGraph, setKeepsWrittenHTML } from '@kalka/scene-graph'
+import { SceneGraph } from '@kalka/scene-graph'
 
 const writeHTML = expectDefined(ALL_TOOLS.find((tool) => tool.name === 'write_html'))
 const createClass = expectDefined(ALL_TOOLS.find((tool) => tool.name === 'update_css_class'))
@@ -19,9 +19,6 @@ async function written(graph: SceneGraph, html: string) {
 }
 
 describe('the code of a page written as HTML', () => {
-  beforeEach(() => setKeepsWrittenHTML(true))
-  afterEach(() => setKeepsWrittenHTML(false))
-
   test('stays as written on its artboard, and each layer names its element', async () => {
     const graph = new SceneGraph()
     const artboard = await written(graph, PAGE)
@@ -44,11 +41,5 @@ describe('the code of a page written as HTML', () => {
 
     const plain = '<p class="other">Text</p>'
     expect((await written(graph, plain)).written).toEqual({ html: plain })
-  })
-
-  test('is not kept while the setting is off', async () => {
-    setKeepsWrittenHTML(false)
-    const artboard = await written(new SceneGraph(), PAGE)
-    expect(artboard.written).toBeNull()
   })
 })
