@@ -1,53 +1,39 @@
 import type { CanvasGuide } from '@kalka/scene-graph/guides'
 import type { GUID } from '@kalka/scene-graph/primitives'
 
-interface FigmaCanvasGuide {
-  axis?: string
-  offset?: number
-  guid?: unknown
+/** A ruler guide as a page's or a frame's record holds it. */
+interface GuideRecord {
+  axis: 'X' | 'Y'
+  offset: number
+  guid?: GUID
+}
+
+function isObject(value: unknown): value is Partial<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null
 }
 
 function isGuid(value: unknown): value is GUID {
-  if (!value || typeof value !== 'object') return false
-  const candidate = value as { sessionID?: unknown; localID?: unknown }
-  return Number.isFinite(candidate.sessionID) && Number.isFinite(candidate.localID)
+  return isObject(value) && Number.isFinite(value.sessionID) && Number.isFinite(value.localID)
 }
 
-function guideId(guid: GUID | undefined, index: number): string {
-  return guid ? `fig-guide:${guid.sessionID}:${guid.localID}` : `guide:${index}`
+/** The guide of a record's entry, or none for one without a known axis and a place on it. */
+function readGuide(entry: unknown, index: number): CanvasGuide[] {
+  if (!isObject(entry)) return []
+  const { axis, offset, guid } = entry
+  if ((axis !== 'X' && axis !== 'Y') || typeof offset !== 'number' || !Number.isFinite(offset))
+    return []
+  const guide = { axis: axis === 'X' ? 'x' : 'y', position: offset } as const
+  if (!isGuid(guid)) return [{ id: `guide:${index}`, ...guide }]
+  return [{ id: `fig-guide:${guid.sessionID}:${guid.localID}`, ...guide, figGuid: guid }]
 }
 
-export function importCanvasGuides(value: unknown): CanvasGuide[] {
-  if (!Array.isArray(value)) return []
-  const guides: CanvasGuide[] = []
-  for (const [index, raw] of value.entries()) {
-    if (!raw || typeof raw !== 'object') continue
-    const guide = raw as FigmaCanvasGuide
-    if (typeof guide.offset !== 'number' || !Number.isFinite(guide.offset)) continue
-    const figGuid = isGuid(guide.guid) ? guide.guid : undefined
-    if (guide.axis === 'X') {
-      guides.push({
-        id: guideId(figGuid, index),
-        axis: 'x',
-        position: guide.offset,
-        ...(figGuid ? { figGuid } : {})
-      })
-    } else if (guide.axis === 'Y') {
-      guides.push({
-        id: guideId(figGuid, index),
-        axis: 'y',
-        position: guide.offset,
-        ...(figGuid ? { figGuid } : {})
-      })
-    }
-  }
-  return guides
+export function importCanvasGuides(entries: unknown): CanvasGuide[] {
+  return Array.isArray(entries) ? entries.flatMap(readGuide) : []
 }
 
-export function exportCanvasGuides(guides: readonly CanvasGuide[]): FigmaCanvasGuide[] {
-  return guides.map((guide) => ({
-    axis: guide.axis === 'x' ? 'X' : 'Y',
-    offset: guide.position,
-    ...(guide.figGuid ? { guid: guide.figGuid } : {})
-  }))
+export function exportCanvasGuides(guides: readonly CanvasGuide[]): GuideRecord[] {
+  return guides.map(({ axis, position, figGuid }) => {
+    const guide = { axis: axis === 'x' ? 'X' : 'Y', offset: position } as const
+    return figGuid ? { ...guide, guid: figGuid } : guide
+  })
 }
