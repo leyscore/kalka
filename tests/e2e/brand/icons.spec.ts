@@ -86,7 +86,7 @@ test('every icon the page declares is served as an image', async ({ page, reques
   for (const path of declared) {
     const answer = await request.get(path)
     expect(answer.ok(), path).toBe(true)
-    // A missing file is answered with the app's own page.
+    // The server answers 200 with index.html for a path it does not have.
     expect(answer.headers()['content-type'], path).toContain('image/')
   }
   // The build adds the only manifest; the development server has none.

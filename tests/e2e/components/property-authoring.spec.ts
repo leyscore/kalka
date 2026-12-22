@@ -28,7 +28,6 @@ async function makeLabelProperty() {
   await expect(typography.getByRole('button', { name: 'Detach property' })).toBeVisible()
 }
 
-/** Opens the + menu of the selected component's properties. */
 async function addToProperties(kind: RegExp) {
   const { page } = editor
   const properties = propertySection(page, 'Properties')
@@ -48,7 +47,7 @@ test('edits a property from its row and adds another from the section menu', asy
   await propertySection(page, 'Properties')
     .getByRole('button', { name: /^Label/ })
     .click()
-  // The popover is named after the property, so it follows the rename.
+  // Renaming to Caption renames the popover too.
   for (const [popover, field, value] of [
     ['Label', 'Name', 'Caption'],
     ['Caption', 'Default value', 'Continue']

@@ -35,9 +35,8 @@ export function createDevServerOptions(host: string | undefined, rootDir: string
     strictPort: true,
     host: host || false,
     hmr: host ? { protocol: 'ws', host, port: port + 1 } : undefined,
-    // Vite forwards browser logs to the terminal when an agent starts it. Vue warnings carry the
-    // component's props, and serializing the editor state behind them freezes the tab, so only
-    // errors are forwarded.
+    // Started by an agent, Vite prints the browser's console too. Not Vue's warnings: they come
+    // with props, so with a whole document, and the tab hangs while it is turned into text.
     forwardConsole: { unhandledErrors: true, logLevels: ['error'] },
     watch: {
       ignored: [
