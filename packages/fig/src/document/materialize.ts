@@ -530,7 +530,9 @@ function materializeReaderInto(
   for (const page of pages) createShells(page, graph.rootId)
   for (const item of plan) {
     if (components.has(item.sourceId)) continue
-    const savedParentId = sources.get(item.parentSourceId)
+    // A slot's content has no layers of its own: only the instances that show it do. A component
+    // saved in one is built on the page instead, or the whole document would not open.
+    const savedParentId = sources.get(item.parentSourceId) ?? sources.get(item.pageSourceId)
     if (!savedParentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
     const parentId = graph.getNode(savedParentId) ? savedParentId : graph.rootId
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
