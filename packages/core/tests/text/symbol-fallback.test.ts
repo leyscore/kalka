@@ -31,6 +31,6 @@ test('symbols fall back to Noto Sans Symbols 2, listed after the fonts text name
   expect(families.symbols).toEqual(['Noto Sans Symbols 2'])
   expect(fonts.fallbackFamilies()).toEqual(['Noto Sans Symbols 2'])
   const fallbacks = { inter: 'Inter', arabic: [], cjk: [], symbols: fonts.fallbackFamilies() }
-  const listed = resolveParagraphFontFamilies('Plex', 'Regular', fallbacks)
+  const listed = resolveParagraphFontFamilies('Plex', fallbacks)
   expect(listed).toEqual(['Plex', 'Inter', 'Noto Sans Symbols 2'])
 })
