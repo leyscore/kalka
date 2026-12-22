@@ -5,7 +5,7 @@ import { assertLoaded, carryOutLoad, type LoadReport } from '@/app/document/io/l
 import { placeInEditor, type OpeningEditor, type ReadDocument } from '@/app/document/io/open'
 import { nextFrame } from '@/app/document/io/viewport'
 import { linkedStylesheets, pageFontFaces, webFontCSS } from '@/app/document/io/web/fonts'
-import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
+import type { EditorPreparationHandle } from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 

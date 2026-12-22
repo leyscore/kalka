@@ -2,12 +2,13 @@
 import { computed } from 'vue'
 
 import { getNodeEditCapability } from '@kalka/core/editor'
+import { libraryAssetForComponent } from '@kalka/core/library'
 import { readIcon } from '@kalka/scene-graph'
 import { useI18n, useSceneComputed, useSelectionState } from '@kalka/vue'
 
 import { useDocumentViewOnly } from '@/app/collab/view-only'
 import { useEditorStore } from '@/app/editor/active-store'
-import { COMPONENT_TYPES, sceneNodeIcon } from '@/app/editor/icons'
+import { isComponentLayer, sceneLayerIcon } from '@/app/editor/icons/layers'
 import { openVariablesDialog } from '@/app/editor/tokens/dialog'
 import { openLibraryReview, useLibraryService } from '@/app/libraries'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -66,7 +67,7 @@ const swapLinked = computed(() => !!swapBinding.definition.value)
 const showBooleanOperations = computed(() => multiCount.value >= 2)
 const isComponentType = computed(() => {
   const type = node.value?.type
-  return type ? COMPONENT_TYPES.has(type) : false
+  return type ? isComponentLayer({ type }) : false
 })
 // A library's components are edited in the library, so Add variant has nothing to change here.
 const canAddVariant = computed(
@@ -77,12 +78,11 @@ function usageComponentId(selected: { id: string; parentId: string | null }): st
   const parent = selected.parentId ? store.graph.getNode(selected.parentId) : undefined
   return parent?.type === 'COMPONENT_SET' ? parent.id : selected.id
 }
-const selectedIcon = computed(() => (node.value ? sceneNodeIcon(node.value) : undefined))
+const selectedIcon = computed(() => (node.value ? sceneLayerIcon(node.value) : undefined))
 function openSelectedInstanceReview() {
   const instance = node.value
   if (instance?.type !== 'INSTANCE' || !instance.componentId) return
-  const component = store.graph.getNode(instance.componentId)
-  const identity = component?.librarySource?.identity
+  const identity = libraryAssetForComponent(store.graph, instance.componentId)
   if (!identity) return
   openLibraryReview({
     libraryId: identity.libraryId,

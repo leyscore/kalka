@@ -25,9 +25,9 @@ function createFrame(preset: FramePreset) {
 
     <CollapsibleRoot
       v-for="category in FRAME_PRESET_CATEGORIES"
-      :key="category.id"
+      :key="category.labelKey"
       v-slot="{ open }"
-      :default-open="category.id === 'phone'"
+      :default-open="category === FRAME_PRESET_CATEGORIES[0]"
       class="border-b border-border"
     >
       <CollapsibleTrigger
@@ -46,9 +46,9 @@ function createFrame(preset: FramePreset) {
         <div class="pb-1.5">
           <button
             v-for="preset in category.presets"
-            :key="preset.id"
+            :key="preset.name"
             type="button"
-            :data-frame-preset="preset.id"
+            :data-frame-preset="preset.name"
             class="flex h-7 w-full items-center gap-2 px-7 text-left text-[11px] text-surface hover:bg-hover"
             @click="createFrame(preset)"
           >

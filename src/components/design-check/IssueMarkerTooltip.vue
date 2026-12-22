@@ -15,7 +15,7 @@ import { useDesignCheckMessages } from '@kalka/vue'
 import { useEditorStore } from '@/app/editor/active-store'
 import { isProblem, mildness, type DesignIssue } from '@/app/editor/design-check/issue'
 import { isSystemIssue, issueDetail, ruleText } from '@/app/editor/design-check/rules'
-import { sceneNodeIcon } from '@/app/editor/icons'
+import { sceneLayerIcon } from '@/app/editor/icons/layers'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
 import { issueTooltip } from '@/theme/design-check'
 
@@ -124,7 +124,7 @@ const edgeHeading = computed(() => {
             <span v-if="edgeHeading" :class="styles.headerText()">{{ edgeHeading }}</span>
             <template v-else-if="singleNode">
               <component
-                :is="sceneNodeIcon(singleNode)"
+                :is="sceneLayerIcon(singleNode)"
                 :class="styles.headerIcon()"
                 aria-hidden="true"
               />

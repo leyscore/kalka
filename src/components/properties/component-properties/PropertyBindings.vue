@@ -3,7 +3,7 @@ import { CollapsibleRoot, CollapsibleContent, CollapsibleTrigger } from 'reka-ui
 
 import { usePanelMessages, type ComponentBinding, type ComponentBindingGroup } from '@kalka/vue'
 
-import { sceneNodeIcon } from '@/app/editor/icons'
+import { sceneLayerIcon } from '@/app/editor/icons/layers'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
 
@@ -27,7 +27,11 @@ const panels = usePanelMessages()
             class="size-3.5 shrink-0 transition-transform data-[open]:rotate-90 motion-reduce:transition-none"
             :data-open="open || undefined"
           />
-          <component :is="sceneNodeIcon(group.node)" class="size-3.5 shrink-0" aria-hidden="true" />
+          <component
+            :is="sceneLayerIcon(group.node)"
+            class="size-3.5 shrink-0"
+            aria-hidden="true"
+          />
           <span class="min-w-0 truncate">{{ group.name }}</span>
           <span class="ml-auto text-[10px] text-muted">{{
             group.bindings.length === totalVariants

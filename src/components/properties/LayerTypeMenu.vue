@@ -15,7 +15,7 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { useI18n, useRetainedPopup } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { NODE_ICONS } from '@/app/editor/icons'
+import { IconFrame, IconGroup, IconSection } from '@/app/editor/icons/layers'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
@@ -27,9 +27,9 @@ const { panels, tools } = useI18n()
 const { open: popupOpen, portalActive } = useRetainedPopup()
 
 const types = [
-  { type: 'SECTION', icon: NODE_ICONS.SECTION, label: () => tools.value.section },
-  { type: 'FRAME', icon: NODE_ICONS.FRAME, label: () => panels.value.frame },
-  { type: 'GROUP', icon: NODE_ICONS.GROUP, label: () => panels.value.group }
+  { type: 'SECTION', icon: IconSection, label: () => tools.value.section },
+  { type: 'FRAME', icon: IconFrame, label: () => panels.value.frame },
+  { type: 'GROUP', icon: IconGroup, label: () => panels.value.group }
 ] as const
 
 // Read when the menu renders, so it reflects where the layer sits now.

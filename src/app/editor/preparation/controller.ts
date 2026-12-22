@@ -1,148 +1,124 @@
+import { noop } from 'es-toolkit'
 import { withTimeout } from 'es-toolkit/promise'
 
-import type { EditorPreparationEventEmitter } from '@/app/editor/preparation/events'
+import { recordPreparationOutcome } from '@/app/diagnostics'
+
 import type {
-  BeginEditorPreparation,
+  EditorPreparation,
   EditorPreparationCancelReason,
-  EditorPreparationFailure,
-  EditorPreparationHandle,
-  EditorPreparationUpdate
-} from '@/app/editor/preparation/types'
-import type { AppEditorState } from '@/app/editor/session/types'
+  EditorPreparationFailureCode,
+  EditorPreparationKind,
+  EditorPreparationPhase,
+  EditorPreparationProgress
+} from './types'
 
-const PRESENTATION_TIMEOUT_MS = 10_000
+/** How long the canvas has to show what is ready. */
+const SHOW_TIMEOUT_MS = 10_000
 
-interface PresentationWaiter {
-  sceneVersion: number
-  resolve: () => void
+export type PreparationOutcome = Parameters<typeof recordPreparationOutcome>[0]
+
+/** The step a preparation is at. What it leaves out is no longer shown. */
+export interface PreparationStep extends Partial<Record<'completed' | 'total', number | null>> {
+  phase: EditorPreparationPhase
+  detail?: string | null
+  unit?: EditorPreparationProgress['unit']
 }
 
-export interface EditorPreparationControllerOptions {
-  presentationTimeoutMs?: number
+function progressOf({ completed, total, unit = 'fonts' }: PreparationStep) {
+  return typeof completed === 'number' && total ? { completed, total, unit } : null
 }
 
-export interface EditorPreparationController {
-  begin(options: BeginEditorPreparation): EditorPreparationHandle
-  acknowledgePresentation(sceneVersion: number): void
-  waitForPresentation(id: number, sceneVersion: number): Promise<void>
-  dispose(): void
+export interface PreparationsOptions {
+  showTimeoutMs?: number
+  /** Told once how each preparation ended. */
+  onEnd?: (outcome: PreparationOutcome) => void
 }
 
+/**
+ * Makes a document ready to be seen: opened, reloaded, moved to another page. It does one of these
+ * at a time, and the next one stops the one before it.
+ */
 export function createEditorPreparationController(
-  state: AppEditorState,
-  events?: EditorPreparationEventEmitter,
-  options: EditorPreparationControllerOptions = {}
-): EditorPreparationController {
-  const presentationTimeoutMs = options.presentationTimeoutMs ?? PRESENTATION_TIMEOUT_MS
-  let nextId = 0
-  let activeAbort: AbortController | null = null
-  let activeCancel: ((reason: EditorPreparationCancelReason) => void) | null = null
-  let presentedSceneVersion = -1
-  const presentationWaiters = new Map<number, PresentationWaiter>()
+  state: { preparation: EditorPreparation | null },
+  { showTimeoutMs = SHOW_TIMEOUT_MS, onEnd = recordPreparationOutcome }: PreparationsOptions = {}
+) {
+  let stopCurrent: (reason: EditorPreparationCancelReason) => void = noop
+  /** The newest scene the canvas has shown, and what waits for a newer one. */
+  let shownVersion = -1
+  let awaited: { version: number; go: () => void } | null = null
 
-  const isActive = (id: number) => state.preparation?.id === id
+  function letGo(): void {
+    awaited?.go()
+    awaited = null
+  }
 
   return {
-    begin(options) {
-      activeCancel?.('superseded')
-      const abort = new AbortController()
-      activeAbort = abort
-      const id = ++nextId
-      const kind = options.kind
-      state.preparation = {
-        id,
-        kind,
-        phase: options.phase ?? 'reading',
-        subject: options.subject ?? null,
-        detail: null,
-        progress: null,
-        startedAt: performance.now()
-      }
-      events?.emit('preparation:started', state.preparation)
+    /** Starts one. Its `signal` aborts as soon as there is no use in going on. */
+    begin(what: {
+      kind: EditorPreparationKind
+      phase?: EditorPreparationPhase
+      subject?: string | null
+    }) {
+      stopCurrent('superseded')
+      const startedAt = performance.now()
+      const { kind, subject = null } = what
+      let phase = what.phase ?? 'reading'
+      let isOver = false
+      const stopped = new AbortController()
+      state.preparation = { kind, subject, phase, detail: null, progress: null }
 
-      const clear = () => {
-        presentationWaiters.get(id)?.resolve()
-        presentationWaiters.delete(id)
-        if (isActive(id)) state.preparation = null
-        if (activeAbort === abort) activeAbort = null
-        if (activeCancel === cancel) activeCancel = null
+      function end(
+        outcome: PreparationOutcome['outcome'],
+        why: Partial<Pick<PreparationOutcome, 'cancellationReason' | 'failureCode'>> = {}
+      ): void {
+        if (isOver) return
+        isOver = true
+        stopCurrent = noop
+        if (outcome === 'cancelled') stopped.abort()
+        letGo()
+        state.preparation = null
+        const durationMs = performance.now() - startedAt
+        const unexplained = { cancellationReason: null, failureCode: null }
+        onEnd({ kind, outcome, terminalPhase: phase, durationMs, ...unexplained, ...why })
       }
-
-      const cancel = (reason: EditorPreparationCancelReason = 'user') => {
-        if (!isActive(id)) return
-        abort.abort()
-        clear()
-        events?.emit('preparation:finished', { id, kind, status: 'cancelled', reason })
-      }
-      activeCancel = cancel
+      const cancel = (cancellationReason: EditorPreparationCancelReason = 'user') =>
+        end('cancelled', { cancellationReason })
+      stopCurrent = cancel
 
       return {
-        id,
-        signal: abort.signal,
-        update(update: EditorPreparationUpdate) {
-          if (!isActive(id) || abort.signal.aborted) return
-          const hasProgress =
-            update.completed !== undefined &&
-            update.completed !== null &&
-            update.total !== undefined &&
-            update.total !== null &&
-            update.total > 0
-          const previous = state.preparation
-          if (!previous) return
-          state.preparation = {
-            ...previous,
-            phase: update.phase,
-            detail: update.detail ?? null,
-            progress: hasProgress
-              ? {
-                  completed: update.completed ?? 0,
-                  total: update.total ?? 0,
-                  unit: update.unit ?? 'fonts'
-                }
-              : null
-          }
-          events?.emit('preparation:updated', state.preparation, previous)
+        signal: stopped.signal,
+        update(step: PreparationStep): void {
+          if (isOver) return
+          phase = step.phase
+          const { detail = null } = step
+          state.preparation = { kind, subject, phase, detail, progress: progressOf(step) }
         },
-        complete() {
-          if (!isActive(id)) return
-          clear()
-          events?.emit('preparation:finished', { id, kind, status: 'completed' })
+        /**
+         * Waits until the canvas has shown this version of the scene, or the preparation is over.
+         * A canvas that takes too long is a `TimeoutError`.
+         */
+        async shown(version: number): Promise<void> {
+          if (isOver || shownVersion >= version) return
+          await withTimeout(
+            () => new Promise<void>((resolve) => (awaited = { version, go: resolve })),
+            showTimeoutMs
+          )
         },
-        fail(failure) {
-          if (!isActive(id)) return
-          const event: EditorPreparationFailure = { id, kind, ...failure }
-          clear()
-          events?.emit('preparation:failed', event)
-        },
+        complete: () => end('completed'),
+        fail: (failureCode: EditorPreparationFailureCode) => end('failed', { failureCode }),
         cancel
       }
     },
-    acknowledgePresentation(sceneVersion) {
-      presentedSceneVersion = Math.max(presentedSceneVersion, sceneVersion)
-      for (const [id, waiter] of presentationWaiters) {
-        if (waiter.sceneVersion > presentedSceneVersion) continue
-        waiter.resolve()
-        presentationWaiters.delete(id)
-      }
+
+    /** The canvas has shown this version of the scene. */
+    acknowledgePresentation(version: number): void {
+      shownVersion = Math.max(shownVersion, version)
+      if (awaited && awaited.version <= shownVersion) letGo()
     },
-    waitForPresentation(id, sceneVersion) {
-      if (!isActive(id) || presentedSceneVersion >= sceneVersion) return Promise.resolve()
-      return withTimeout(
-        () =>
-          new Promise<void>((resolve) => {
-            presentationWaiters.set(id, { sceneVersion, resolve })
-          }),
-        presentationTimeoutMs
-      ).finally(() => presentationWaiters.delete(id))
-    },
-    dispose() {
-      activeCancel?.('tab-closed')
-      activeAbort?.abort()
-      activeAbort = null
-      activeCancel = null
-      for (const waiter of presentationWaiters.values()) waiter.resolve()
-      presentationWaiters.clear()
-      state.preparation = null
-    }
+
+    dispose: () => stopCurrent('tab-closed')
   }
 }
+
+export type EditorPreparationController = ReturnType<typeof createEditorPreparationController>
+export type EditorPreparationHandle = ReturnType<EditorPreparationController['begin']>

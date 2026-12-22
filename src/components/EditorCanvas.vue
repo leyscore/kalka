@@ -53,6 +53,7 @@ import AgentDoneBadges from '@/components/presence/AgentDoneBadges.vue'
 import AgentGhostFrames from '@/components/presence/AgentGhostFrames.vue'
 import FollowFrame from '@/components/presence/FollowFrame.vue'
 import NewDocumentPrompt from '@/components/prompt-bar/NewDocumentPrompt.vue'
+import SelectionBar from '@/components/prompt-bar/SelectionBar.vue'
 import SelectionPromptBar from '@/components/prompt-bar/SelectionPromptBar.vue'
 import CompareView from '@/components/review/CompareView.vue'
 import ReviewLayer from '@/components/review/ReviewLayer.vue'
@@ -92,7 +93,6 @@ function activate() {
 }
 
 useViewportSize(canvasRef, (width, height) => {
-  if (paneId) store.resizePane(paneId, width, height)
   if (isActive.value) store.setViewportSize(width, height)
 })
 
@@ -259,6 +259,7 @@ const cursor = computed(() =>
           <VersionBar :view="view" />
           <template v-if="isActive">
             <SelectionPromptBar :view="view" />
+            <SelectionBar :view="view" />
             <NewDocumentPrompt v-if="!lastSeen" />
           </template>
           <AnnotationLayer :view="view" />

@@ -6,7 +6,7 @@ import type { Editor } from '@kalka/core/editor'
 import { isFigPagePending } from '@kalka/core/io/formats/fig'
 import { createLinter, type LintConfig, type LintFixRequest } from '@kalka/core/lint'
 
-import type { AppEditorState } from '@/app/editor/session/types'
+import type { AppEditorState } from '@/app/editor/session/state'
 import { appPreferences } from '@/app/settings/preferences/store'
 
 import { followEdits } from './edits'

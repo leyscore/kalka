@@ -35,7 +35,8 @@ export async function loadSystemFont(family: string, style: string): Promise<Arr
     const data = await invoke<ArrayBuffer>('load_system_font', { family, style })
     return data.byteLength > 0 ? data : null
   } catch (error) {
-    if (codeOf(error) === 'unsupported-format') throw new UnsupportedFontFormatError(family, style)
+    if (errorFacts(error).code === 'unsupported-format')
+      throw new UnsupportedFontFormatError(family, style)
     return null
   }
 }

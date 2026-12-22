@@ -1,4 +1,5 @@
 import {
+  clearTextPictures,
   collectGraphFontRequirements,
   fontManager,
   missingGraphFontScripts
@@ -8,17 +9,6 @@ import type { SceneGraph } from '@kalka/scene-graph'
 import { IS_TAURI } from '@/constants'
 
 import { loadFont } from './load'
-
-/** Forgets how the texts in these layers were drawn, so they are drawn again. */
-function forgetTextPictures(graph: SceneGraph, layerIds: readonly string[]): void {
-  const waiting = [...layerIds]
-  for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
-    const layer = graph.getNode(id)
-    if (!layer) continue
-    if (layer.type === 'TEXT') graph.setNodeFieldsRaw(id, { textPicture: null })
-    waiting.push(...layer.childIds)
-  }
-}
 
 /**
  * Loads the fonts these layers need, and others for the characters those lack. The texts wait for
@@ -39,11 +29,11 @@ export async function ensureGraphFonts(
 
     const scripts = missingGraphFontScripts(needs, { treatUnknownCoverageAsMissing: IS_TAURI })
     if (scripts.length === 0) {
-      if (somethingLoaded()) forgetTextPictures(graph, layerIds)
+      if (somethingLoaded()) clearTextPictures(graph, layerIds)
       return somethingLoaded()
     }
     const standIns = await fontManager.ensureFallbackPack(scripts, needs.characters)
-    if (Object.values(standIns).flat().length > 0) forgetTextPictures(graph, layerIds)
+    if (Object.values(standIns).flat().length > 0) clearTextPictures(graph, layerIds)
     return true
   } finally {
     fontManager.unblockNodes(layerIds)

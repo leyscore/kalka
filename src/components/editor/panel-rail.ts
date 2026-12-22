@@ -21,7 +21,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { countIssues } from '@/app/editor/design-check/issue'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { useLeftPanel, type RailPanel } from '@/app/shell/left-panel/use'
-import { leftIslandOpen } from '@/app/shell/workspace/islands'
+import { closeLeftIsland, leftIslandOpen } from '@/app/shell/workspace/islands'
 import { islandsOn, setPanelPlacement, workspaceLayout } from '@/app/shell/workspace/layout'
 
 export interface RailTab {
@@ -135,27 +135,33 @@ export function useRailChoice() {
   const store = useEditorStore()
   const { activePanel, show, toggleAgent } = useLeftPanel()
 
-  /** The variables page covers the panels and the canvas, so no panel is chosen under it. */
+  /**
+   * The variables page covers the panels and the canvas, so no panel is chosen under it; nor is
+   * one over the full-screen canvas while its card is closed.
+   */
   function isShown(panel: RailPanel): boolean {
-    return !store.state.variablesOpen && activePanel.value === panel
+    if (store.state.variablesOpen || (islandsOn.value && !leftIslandOpen.value)) return false
+    return activePanel.value === panel
   }
 
-  /**
-   * Over the full-screen canvas the panel is a card: a press on the tab it shows opens or closes
-   * the card, and any other opens it on that panel. Returns whether that was the whole press.
-   */
-  function pressCard(panel: RailPanel): boolean {
-    const shown = isShown(panel)
-    leftIslandOpen.value = !shown || !leftIslandOpen.value
-    return shown
+  /** Over the full-screen canvas a press opens the panel's card, and one more closes it. */
+  function chooseCard(panel: RailPanel): void {
+    const closing = isShown(panel)
+    store.state.variablesOpen = false
+    if (closing) {
+      closeLeftIsland()
+      return
+    }
+    show(panel)
+    leftIslandOpen.value = true
   }
 
   function choose(panel: RailPanel): void {
     if (islandsOn.value) {
-      if (pressCard(panel)) return
-    } else if (workspaceLayout.value.left === 'hidden') {
-      setPanelPlacement('left', 'docked')
+      chooseCard(panel)
+      return
     }
+    if (workspaceLayout.value.left === 'hidden') setPanelPlacement('left', 'docked')
 
     const shown = isShown(panel)
     const covered = store.state.variablesOpen && activePanel.value === panel

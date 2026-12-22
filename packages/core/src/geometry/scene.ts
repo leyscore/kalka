@@ -6,109 +6,109 @@ import {
   getWorldHandles,
   getWorldMatrix
 } from '@kalka/scene-graph/coordinate'
-import Matrix from '@kalka/scene-graph/matrix'
+import { radToDeg } from '@kalka/scene-graph/geometry'
+import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
 import type { RotationPreview, ViewportTransform } from './types'
 
+/** The layer as it is shown: turned to the previewed angle while its handle is dragged. */
 export function projectedNode(node: SceneNode, preview?: RotationPreview | null): SceneNode {
-  return node.id === preview?.nodeId ? { ...node, rotation: preview.angle } : node
+  return preview?.nodeId === node.id ? { ...node, rotation: preview.angle } : node
 }
 
-/** Shares the scene graph's pivot/reflection convention; excludes separately applied x/y. */
-export function nodeOrientationMatrix(node: SceneNode, preview?: RotationPreview | null) {
+/** A layer's turn and flips alone, for a caller that places it itself. */
+export function nodeOrientationMatrix(node: SceneNode, preview?: RotationPreview | null): Mat3 {
   return getNodeLocalMatrix(projectedNode(node, preview), { x: 0, y: 0 })
 }
 
-export function viewportMatrix(viewport: ViewportTransform) {
-  return Matrix.multiply(
-    Matrix.translated(viewport.panX, viewport.panY),
-    Matrix.scaled(viewport.zoom, viewport.zoom)
-  )
+/** Maps the canvas onto the screen. */
+export function viewportMatrix({ panX, panY, zoom }: ViewportTransform): Mat3 {
+  return Matrix.multiply(Matrix.translated(panX, panY), Matrix.scaled(zoom, zoom))
 }
 
-/** A read-only view for one draw or input operation. Recreate when the preview changes. */
+function mapBack(matrix: Mat3, point: Vector): Vector | null {
+  const inverse = Matrix.invert(matrix)
+  return inverse && Matrix.mapPoint(inverse, point)
+}
+
+function isMirrored([xx, yx, , xy, yy]: Mat3): boolean {
+  return xx * yy - yx * xy < 0
+}
+
+/**
+ * Measures layers as they are shown, for one drawing or one pointer event. Make a new one when the
+ * preview changes.
+ */
 export function createSceneGeometry(graph: SceneGraph, preview?: RotationPreview | null) {
-  const node = (source: SceneNode) => projectedNode(source, preview)
-  const reader = {
-    getNode(id: string) {
-      const source = graph.getNode(id)
-      return source ? node(source) : undefined
+  const shown = (node: SceneNode) => projectedNode(node, preview)
+  const reader: Pick<SceneGraph, 'getNode'> = {
+    getNode(id) {
+      const node = graph.getNode(id)
+      return node && shown(node)
     }
   }
-  const worldMatrix = (source: SceneNode) => getWorldMatrix(node(source), reader)
-  const screenMatrix = (source: SceneNode, viewport: ViewportTransform) =>
-    Matrix.multiply(viewportMatrix(viewport), worldMatrix(source))
+  const worldMatrix = (node: SceneNode) => getWorldMatrix(shown(node), reader)
+  const screenMatrix = (node: SceneNode, viewport: ViewportTransform) =>
+    Matrix.multiply(viewportMatrix(viewport), worldMatrix(node))
 
-  function toLocal(source: SceneNode, point: Vector): Vector | null {
-    const inverse = Matrix.invert(worldMatrix(source))
-    return inverse ? Matrix.mapPoint(inverse, point) : null
-  }
-
-  function screenToLocal(
-    source: SceneNode,
-    point: Vector,
-    viewport: ViewportTransform
-  ): Vector | null {
-    const inverse = Matrix.invert(screenMatrix(source, viewport))
-    return inverse ? Matrix.mapPoint(inverse, point) : null
-  }
-
-  function reflections(source: SceneNode): Vector {
-    let current: SceneNode | undefined = node(source)
-    let x = 1
-    let y = 1
-    while (current) {
-      if (current.flipX) x *= -1
-      if (current.flipY) y *= -1
-      current = current.parentId ? reader.getNode(current.parentId) : undefined
+  /** Which way each axis of the layer points, counting its own flips and those around it. */
+  function reflections(node: SceneNode): Vector {
+    const signs = { x: 1, y: 1 }
+    for (
+      let layer: SceneNode | undefined = node;
+      layer;
+      layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
+    ) {
+      if (layer.flipX) signs.x = -signs.x
+      if (layer.flipY) signs.y = -signs.y
     }
-    return { x, y }
+    return signs
   }
 
   return {
-    node,
+    node: shown,
     reflections,
     worldMatrix,
     screenMatrix,
-    toLocal,
-    screenToLocal,
-    localMatrix: (source: SceneNode) => getNodeLocalMatrix(node(source)),
-    toWorld: (source: SceneNode, point: Vector) => Matrix.mapPoint(worldMatrix(source), point),
-    toScreen: (source: SceneNode, point: Vector, viewport: ViewportTransform) =>
-      Matrix.mapPoint(screenMatrix(source, viewport), point),
-    bounds: (source: SceneNode) => getAxisAlignedWorldBounds(node(source), reader),
-    handles: (source: SceneNode, rect?: Rect) => getWorldHandles(node(source), reader, rect),
-    direction(source: SceneNode, vector: Vector): Vector {
-      const m = worldMatrix(source)
-      return { x: m[0] * vector.x + m[1] * vector.y, y: m[3] * vector.x + m[4] * vector.y }
+    localMatrix: (node: SceneNode) => getNodeLocalMatrix(shown(node)),
+    toWorld: (node: SceneNode, point: Vector) => Matrix.mapPoint(worldMatrix(node), point),
+    toLocal: (node: SceneNode, point: Vector) => mapBack(worldMatrix(node), point),
+    toScreen: (node: SceneNode, point: Vector, viewport: ViewportTransform) =>
+      Matrix.mapPoint(screenMatrix(node, viewport), point),
+    screenToLocal: (node: SceneNode, point: Vector, viewport: ViewportTransform) =>
+      mapBack(screenMatrix(node, viewport), point),
+    bounds: (node: SceneNode) => getAxisAlignedWorldBounds(shown(node), reader),
+    handles: (node: SceneNode, box?: Rect) => getWorldHandles(shown(node), reader, box),
+
+    /** A move in the layer's axes, as it goes on the canvas. */
+    direction(node: SceneNode, { x, y }: Vector): Vector {
+      const [xx, yx, , xy, yy] = worldMatrix(node)
+      return { x: xx * x + yx * y, y: xy * x + yy * y }
     },
-    /** Same world-space rectangle, with reflected axes removed for readable labels. */
-    unreflectedWorldMatrix(source: SceneNode) {
-      const world = worldMatrix(source)
-      const { x: flipX, y: flipY } = reflections(source)
-      const origin = Matrix.mapPoint(world, {
-        x: flipX < 0 ? source.width : 0,
-        y: flipY < 0 ? source.height : 0
+
+    /** The layer's box on the canvas read the right way round, so that a label on it is too. */
+    unreflectedWorldMatrix(node: SceneNode): Mat3 {
+      const world = worldMatrix(node)
+      const mirror = reflections(node)
+      const start = Matrix.mapPoint(world, {
+        x: mirror.x < 0 ? node.width : 0,
+        y: mirror.y < 0 ? node.height : 0
       })
-      world[0] *= flipX
-      world[3] *= flipX
-      world[1] *= flipY
-      world[4] *= flipY
-      world[2] = origin.x
-      world[5] = origin.y
-      return world
+      const [xx, yx, , xy, yy, , ...last] = world
+      return [xx * mirror.x, yx * mirror.y, start.x, xy * mirror.x, yy * mirror.y, start.y, ...last]
     },
-    rotationOrigin(source: SceneNode): Vector {
-      return Matrix.mapPoint(worldMatrix(source), getNodeRotationOrigin(node(source)))
-    },
-    rotationDirection(source: SceneNode): 1 | -1 {
-      const m = worldMatrix(source)
-      return m[0] * m[4] - m[1] * m[3] < 0 ? -1 : 1
-    },
-    rotation(source: SceneNode) {
-      const world = worldMatrix(source)
-      return (Math.atan2(world[3], world[0]) * 180) / Math.PI
+
+    rotationOrigin: (node: SceneNode) =>
+      Matrix.mapPoint(worldMatrix(node), getNodeRotationOrigin(shown(node))),
+
+    /** -1 where a mirrored layer turns against its stored angle. */
+    rotationDirection: (node: SceneNode): 1 | -1 => (isMirrored(worldMatrix(node)) ? -1 : 1),
+
+    /** The angle of the layer's x axis on the canvas, clockwise in degrees. */
+    rotation(node: SceneNode): number {
+      const [xx, , , xy] = worldMatrix(node)
+      return radToDeg(Math.atan2(xy, xx))
     }
   }
 }

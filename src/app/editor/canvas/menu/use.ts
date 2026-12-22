@@ -15,17 +15,16 @@ import {
   type MenuEntry
 } from '@kalka/vue'
 
-import { askAboutSelection } from '@/app/ai/chat/ask-selection'
-import { promptAtSelection } from '@/app/ai/chat/prompt-bar'
+import { askForVersions, promptAtSelection } from '@/app/ai/chat/prompt-bar'
 import { screenOf } from '@/app/ai/versions/frames'
-import { queueVersionJob, versionCount } from '@/app/ai/versions/requests'
+import { queueVersionJob } from '@/app/ai/versions/requests'
 import { annotateSelection } from '@/app/comments/annotations'
 import { startCommentOn } from '@/app/comments/service'
 import { useEditorStore } from '@/app/editor/active-store'
 import { useCopyAsMenu } from '@/app/editor/canvas/menu/copy-as'
 import { fillMenu } from '@/app/editor/canvas/menu/fill'
 import { reviewTargetOf, toggleReady } from '@/app/editor/canvas/menu/review'
-import { pasteClipboardToReplace } from '@/app/editor/clipboard/paste-to-replace'
+import { pasteClipboardToReplace } from '@/app/editor/clipboard/paste-on-selection'
 import { executeClipboardCommand } from '@/app/editor/clipboard/system'
 import { canMakeDesignSystem, makeDesignSystem } from '@/app/editor/design-system'
 import { canVectorizeImageNode, vectorizeImageNode } from '@/app/editor/vectorize'
@@ -90,8 +89,7 @@ export function useCanvasMenu() {
         testId: 'context-make-versions',
         // The chat opens with the selection attached and three versions asked for.
         action: () => {
-          versionCount.value = 3
-          askAboutSelection()
+          askForVersions(3)
         }
       },
       ...(screen ? [states] : []),

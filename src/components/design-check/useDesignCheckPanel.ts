@@ -23,7 +23,7 @@ import {
   type DesignIssueSeverity
 } from '@/app/editor/design-check/issue'
 import { issueDetail, issueSwatch, isSystemIssue, ruleText } from '@/app/editor/design-check/rules'
-import { IconFrame, sceneNodeIcon } from '@/app/editor/icons'
+import { IconFrame, sceneLayerIcon } from '@/app/editor/icons/layers'
 import { appPreferences } from '@/app/settings/preferences/store'
 
 import type { IssueGroupView, IssueRowView } from './types'
@@ -148,7 +148,7 @@ export function useDesignCheckPanel(options: {
     return {
       issue,
       layerName: node?.name ?? issue.nodeName,
-      layerIcon: node ? sceneNodeIcon(node) : IconFrame,
+      layerIcon: node ? sceneLayerIcon(node) : IconFrame,
       detail: issueDetail(issue, messages.value),
       swatch: issueSwatch(issue),
       action: node ? issueAction(issue, messages.value) : null,

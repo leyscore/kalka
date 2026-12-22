@@ -3,11 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import { createEditorPreparationController } from '@/app/editor/preparation/controller'
 import { createEditorPreparationEvents } from '@/app/editor/preparation/events'
 import type { EditorPreparationResult } from '@/app/editor/preparation/types'
-import { createInitialAppEditorState } from '@/app/editor/session/types'
+import { createAppEditorState } from '@/app/editor/session/state'
 
 describe('editor preparation controller', () => {
   test('keeps one reactive preparation snapshot until its owner finishes', () => {
-    const state = createInitialAppEditorState('page')
+    const state = createAppEditorState('page')
     const controller = createEditorPreparationController(state)
     const load = controller.begin({ kind: 'document-open', subject: 'example.fig' })
     load.update({
@@ -33,7 +33,7 @@ describe('editor preparation controller', () => {
   })
 
   test('aborts and ignores an obsolete preparation handle', () => {
-    const state = createInitialAppEditorState('page')
+    const state = createAppEditorState('page')
     const events = createEditorPreparationEvents()
     const results: EditorPreparationResult[] = []
     events.on('preparation:finished', (result) => results.push(result))
@@ -56,7 +56,7 @@ describe('editor preparation controller', () => {
   })
 
   test('waits for the prepared scene to be presented before finishing', async () => {
-    const state = createInitialAppEditorState('page')
+    const state = createAppEditorState('page')
     const controller = createEditorPreparationController(state)
     const handle = controller.begin({ kind: 'page-switch' })
 
@@ -78,7 +78,7 @@ describe('editor preparation controller', () => {
     handle.complete()
   })
   test('times out when a committed scene is never presented', async () => {
-    const state = createInitialAppEditorState('page')
+    const state = createAppEditorState('page')
     const controller = createEditorPreparationController(state, undefined, {
       presentationTimeoutMs: 1
     })
@@ -92,7 +92,7 @@ describe('editor preparation controller', () => {
     expect(state.preparation).toBeNull()
   })
   test('emits exactly one terminal outcome', () => {
-    const state = createInitialAppEditorState('page')
+    const state = createAppEditorState('page')
     const events = createEditorPreparationEvents()
     const outcomes: string[] = []
     events.on('preparation:finished', (result) => outcomes.push(result.status))
@@ -107,7 +107,7 @@ describe('editor preparation controller', () => {
     expect(outcomes).toEqual(['failed'])
   })
   test('dispose aborts the active tab-local preparation', () => {
-    const state = createInitialAppEditorState('page')
+    const state = createAppEditorState('page')
     const controller = createEditorPreparationController(state)
     const load = controller.begin({ kind: 'storage-open' })
 

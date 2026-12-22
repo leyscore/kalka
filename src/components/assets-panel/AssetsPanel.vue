@@ -17,7 +17,7 @@ import { createDefaultNode } from '@kalka/scene-graph/node-defaults'
 import { LIBRARY_ASSET_MIME, useI18n } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { nodeIcon } from '@/app/editor/icons'
+import { layerIcon } from '@/app/editor/icons/layers'
 import { libraryAssetId, useLibraryService } from '@/app/libraries'
 import { openExternalLink } from '@/app/shell/ui'
 import AssetThumbnail from '@/components/assets-panel/AssetThumbnail.vue'
@@ -406,7 +406,7 @@ async function insertSelectedAsset() {
                   "
                 />
                 <component
-                  :is="nodeIcon(asset.node)"
+                  :is="layerIcon(asset.node)"
                   v-else
                   class="size-4 shrink-0 text-component"
                   aria-hidden="true"
@@ -536,7 +536,7 @@ async function insertSelectedAsset() {
     >
       <div class="flex items-center justify-between border-b border-border px-4 py-3">
         <div class="flex min-w-0 items-center gap-2">
-          <component :is="nodeIcon(selectedAsset.node)" class="size-4 shrink-0 text-component" />
+          <component :is="layerIcon(selectedAsset.node)" class="size-4 shrink-0 text-component" />
           <div class="min-w-0">
             <DialogTitle :class="dialog.title" class="truncate">{{
               selectedAsset.name
@@ -579,7 +579,7 @@ async function insertSelectedAsset() {
               />
               <component
                 v-else
-                :is="nodeIcon(selectedAsset.node)"
+                :is="layerIcon(selectedAsset.node)"
                 class="mx-auto size-8 text-component"
               />
               <p class="mt-2 max-w-44 truncate text-xs font-medium text-surface">
