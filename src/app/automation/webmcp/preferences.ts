@@ -3,11 +3,10 @@ import { computed } from 'vue'
 
 import { resolveWebMCPMode, type WebMCPMode } from './policy'
 
-const storedMode = useLocalStorage('kalka:webmcp:mode', 'off')
+const stored = useLocalStorage('kalka:webmcp:mode', 'off')
 
-export const webmcpMode = computed<WebMCPMode>({
-  get: () => resolveWebMCPMode(storedMode.value),
-  set: (mode) => {
-    storedMode.value = resolveWebMCPMode(mode)
-  }
-})
+const read = () => resolveWebMCPMode(stored.value)
+const write = (mode: WebMCPMode) => void (stored.value = resolveWebMCPMode(mode))
+
+/** The access people give their browser's agent, kept on this computer. */
+export const webmcpMode = computed<WebMCPMode>({ get: read, set: write })

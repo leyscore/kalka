@@ -2,20 +2,19 @@ import * as v from 'valibot'
 
 import { ALL_TOOLS, isAtomicTool, isToolExposed, type ToolDef } from '@kalka/core/tools'
 
-export const webmcpModeSchema = v.picklist(['off', 'inspect', 'edit'])
-export type WebMCPMode = v.InferOutput<typeof webmcpModeSchema>
+/** What a browser's own agent may do: nothing, look at the document, or change it too. */
+export type WebMCPMode = 'off' | 'inspect' | 'edit'
 
-export function resolveWebMCPMode(value: unknown): WebMCPMode {
-  const result = v.safeParse(webmcpModeSchema, value)
-  return result.success ? result.output : 'off'
-}
+const mode = v.fallback(v.picklist(['off', 'inspect', 'edit'] satisfies WebMCPMode[]), 'off')
 
-export function getWebMCPTools(mode: WebMCPMode, tools: readonly ToolDef[] = ALL_TOOLS) {
-  return tools.filter(
-    (tool) =>
-      isToolExposed(tool, 'webmcp') &&
-      (tool.execution.mutation === 'none' || isAtomicTool(tool)) &&
-      mode !== 'off' &&
-      (mode === 'edit' || !tool.mutates)
-  )
+/** The mode a stored value says; anything else is off. */
+export const resolveWebMCPMode = (value: unknown): WebMCPMode => v.parse(mode, value)
+
+/** Whether a tool leaves the document alone, or changes it in one step that cannot stop midway. */
+const isAllOrNothing = (tool: ToolDef) => isAtomicTool(tool) || tool.execution.mutation === 'none'
+
+export function getWebMCPTools(access: WebMCPMode, tools: readonly ToolDef[] = ALL_TOOLS) {
+  if (access === 'off') return []
+  const allowed = access === 'edit' ? tools : tools.filter((tool) => !tool.mutates)
+  return allowed.filter((tool) => isAllOrNothing(tool) && isToolExposed(tool, 'webmcp'))
 }
