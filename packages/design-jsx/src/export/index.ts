@@ -73,7 +73,7 @@ class ElementWriter {
     if (layer.type !== 'TEXT')
       return [jsx.element(tag, written(sheet), this.writeChildren(layer, depth + 1), depth)]
     const text = layer.text ? [jsx.text(layer.text)] : []
-    return [jsx.element(tag, written(sheet), text, depth, true)]
+    return [jsx.element(tag, written(sheet), text, 'inline')]
   }
 
   private writeChildren(layer: SceneNode, depth: number): SyntaxNode[] {

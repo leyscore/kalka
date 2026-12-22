@@ -1,328 +1,181 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  PopoverAnchor,
-  PopoverContent,
-  PopoverPortal,
-  PopoverRoot
-} from 'reka-ui'
-import { computed, ref, type ComponentPublicInstance } from 'vue'
+import { computed, ref } from 'vue'
 
 import type { ComponentPropertyType } from '@kalka/scene-graph'
-import { useComponentPropertyAuthoring, useFlatReorderDrag, useI18n } from '@kalka/vue'
+import { useComponentPropertyAuthoring, usePanelMessages } from '@kalka/vue'
+import type { ComponentBinding } from '@kalka/vue'
 
-import AppButton from '@/components/ui/button/AppButton.vue'
-import IconButton from '@/components/ui/button/IconButton.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
-import { usePopoverUI } from '@/components/ui/overlay/popover'
-import Tip from '@/components/ui/overlay/Tip.vue'
+import ReorderList from '@/components/properties/item-list/ReorderList.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
-import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 
+import AddPropertyMenu from './AddPropertyMenu.vue'
+import ExposedInstanceList from './ExposedInstanceList.vue'
+import { freeName } from './free-name'
+import NestedInstancePicker from './NestedInstancePicker.vue'
+import PropertyBindings from './PropertyBindings.vue'
 import PropertyRow from './PropertyRow.vue'
-import PropertyTypeIcon from './PropertyTypeIcon.vue'
+import PropertyValueField from './PropertyValueField.vue'
 import VariantValueList from './variant/VariantValueList.vue'
+import VariantConflict from './VariantConflict.vue'
 
-/** A main component's text, boolean and swap properties, and the nested instances it exposes. */
+/** What the selected main component lets its instances change: its properties and exposed parts. */
 const authoring = useComponentPropertyAuthoring()
-const { context, definitions, rows, conflicts, componentSet, nestedInstances, editable } = authoring
-const { panels, common } = useI18n()
-const menu = useMenuUI({ content: 'min-w-44' })
-const item = menuItem({ justify: 'start' })
-const nestedOpen = ref(false)
-/** Set by the menu item; the popover opens once the menu has closed and returned focus. */
-const nestedRequested = ref(false)
+const { componentSet, conflicts, context, definitions, editable, nestedInstances, rows } = authoring
+const panels = usePanelMessages()
+const pickingNested = ref(false)
 
-function openNestedAfterMenu(event: Event) {
-  if (!nestedRequested.value) return
-  event.preventDefault()
-  nestedRequested.value = false
-  nestedOpen.value = true
-}
-const nestedStyles = usePopoverUI({
-  content: 'w-60 max-w-[calc(100vw-1rem)]',
-  header: 'flex items-center border-b border-border px-3 py-2',
-  body: 'flex max-h-72 flex-col gap-0.5 overflow-y-auto p-1.5'
+type Row = (typeof rows.value)[number]
+type Property = Extract<Row, { kind: 'property' }>['property']
+
+/** The section belongs to the component itself, not to the layers inside it. */
+const owner = computed(() => {
+  const type = context.value?.node.type
+  return type === 'COMPONENT' || type === 'COMPONENT_SET' ? context.value?.owner : undefined
 })
+const exposed = computed(() => nestedInstances.value.filter((instance) => instance.exposed))
 
-const isComponent = computed(
-  () => context.value?.node.type === 'COMPONENT' || context.value?.node.type === 'COMPONENT_SET'
-)
-/** Rows the owner holds itself; a variant's own properties keep their place. */
-const ownRows = computed(() =>
-  rows.value.filter(
-    (row) => row.kind === 'variant' || row.property.ownerId === context.value?.owner.id
-  )
-)
-const exposed = computed(() => nestedInstances.value.filter((node) => node.exposed))
-const NEW_PROPERTIES: { type: ComponentPropertyType; label: () => string }[] = [
-  { type: 'TEXT', label: () => panels.value.componentPropertyText },
-  { type: 'BOOLEAN', label: () => panels.value.componentPropertyBoolean },
-  { type: 'INSTANCE_SWAP', label: () => panels.value.componentPropertySwap }
-]
+/** A variant's own properties follow the set's and cannot be moved among them. */
+const belongsToOwner = (row: Row) =>
+  row.kind === 'variant' || row.property.ownerId === owner.value?.id
 
-const reorder = useFlatReorderDrag({
-  items: () => ownRows.value,
-  onMove: (propertyId, index) => {
-    if (context.value) authoring.move(context.value.owner.id, propertyId, index)
+function move(propertyId: string, index: number) {
+  if (owner.value) authoring.move(owner.value.id, propertyId, index)
+}
+
+/** The value a new property starts with; a swap shows the first component that fits. */
+function startValue(type: ComponentPropertyType, name: string): string {
+  switch (type) {
+    case 'TEXT':
+      return name
+    case 'BOOLEAN':
+      return 'true'
+    default:
+      return authoring.swapOptions('').find((choice) => !choice.disabled)?.value ?? ''
   }
-})
-
-function setupRow(element: Element | ComponentPublicInstance | null, propertyId: string) {
-  if (!ownRows.value.some((row) => row.id === propertyId)) return
-  reorder.setupItem(element instanceof HTMLElement ? element : null, () => ({ id: propertyId }))
 }
 
-function dropPosition(propertyId: string) {
-  if (reorder.instructionTargetId.value !== propertyId) return undefined
-  return reorder.instruction.value?.operation === 'reorder-before' ? 'before' : 'after'
+function add(type: ComponentPropertyType, label: string) {
+  if (type === 'VARIANT') authoring.addVariantProperty()
+  else if (owner.value) {
+    const name = freeName(label, definitions.value)
+    authoring.create(owner.value.id, name, type, startValue(type, name))
+  }
 }
 
-function initialValue(type: ComponentPropertyType, name: string) {
-  if (type === 'BOOLEAN') return 'true'
-  if (type === 'TEXT') return name
-  return authoring.swapOptions('').find((option) => !option.disabled)?.value ?? ''
+function summary({ defaultValue, type }: Property) {
+  return type === 'INSTANCE_SWAP' ? authoring.componentName(defaultValue) : defaultValue
 }
 
-/** A new property starts with a unique name and a value its type accepts. */
-function addProperty(type: ComponentPropertyType, label: string) {
-  const owner = context.value?.owner
-  if (!owner) return
-  const taken = new Set(definitions.value.map((definition) => definition.name))
-  let name = label
-  for (let suffix = 2; taken.has(name); suffix++) name = `${label} ${suffix}`
-  authoring.create(owner.id, name, type, initialValue(type, name))
-}
-
-function valueLabel(type: ComponentPropertyType, value: string) {
-  return type === 'INSTANCE_SWAP' ? authoring.componentName(value) : value
+function unlink({ field, nodeId }: ComponentBinding) {
+  if (field !== 'SLOT_CONTENT') authoring.bind(nodeId, field, null)
 }
 </script>
 
 <template>
-  <PopoverRoot v-if="context && isComponent" v-model:open="nestedOpen">
-    <PopoverAnchor as-child>
-      <PanelSection
-        :key="context.node.id"
-        :label="panels.properties"
-        data-test-id="component-property-list"
-      >
-        <template #actions>
-          <DropdownMenuRoot>
-            <DropdownMenuTrigger as-child>
-              <IconButton
-                :label="panels.createComponentProperty"
-                :disabled="!editable"
-                data-property="create-property"
-              >
-                <icon-hugeicons-plus class="size-3.5" />
-              </IconButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuPortal>
-              <DropdownMenuContent
-                side="bottom"
-                align="end"
-                :side-offset="4"
-                :class="menu.content"
-                @close-auto-focus="openNestedAfterMenu"
-              >
-                <DropdownMenuItem
-                  v-for="option in NEW_PROPERTIES"
-                  :key="option.type"
-                  :class="item"
-                  :data-property-type="option.type"
-                  @select="addProperty(option.type, option.label())"
-                >
-                  <PropertyTypeIcon :kind="option.type" />
-                  {{ option.label() }}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  v-if="componentSet"
-                  :class="item"
-                  data-property-type="VARIANT"
-                  @select="authoring.addVariantProperty()"
-                >
-                  <PropertyTypeIcon kind="VARIANT" />
-                  {{ panels.componentPropertyVariant }}
-                </DropdownMenuItem>
-                <template v-if="nestedInstances.length">
-                  <DropdownMenuSeparator :class="menu.separator" />
-                  <DropdownMenuItem
-                    :class="item"
-                    data-property-type="nested"
-                    @select="nestedRequested = true"
-                  >
-                    <icon-hugeicons-component :class="menu.icon" />
-                    {{ panels.nestedInstances }}…
-                  </DropdownMenuItem>
-                </template>
-              </DropdownMenuContent>
-            </DropdownMenuPortal>
-          </DropdownMenuRoot>
-        </template>
+  <NestedInstancePicker
+    v-if="context && owner"
+    v-model:open="pickingNested"
+    :disabled="!editable"
+    :instances="nestedInstances"
+    @expose="authoring.setExposed"
+  >
+    <PanelSection
+      :key="context.node.id"
+      data-test-id="component-property-list"
+      :label="panels.properties"
+    >
+      <template #actions>
+        <AddPropertyMenu
+          :disabled="!editable"
+          :nested="nestedInstances.length > 0"
+          :variants="!!componentSet"
+          @add="add"
+          @expose-nested="pickingNested = true"
+        />
+      </template>
 
-        <div
-          v-for="conflict in conflicts"
-          :key="conflict.label"
-          role="alert"
-          class="flex items-start gap-1.5 rounded bg-issue-warning/10 px-2 py-1.5 text-[11px] leading-4 text-issue-warning"
+      <VariantConflict
+        v-for="{ componentIds, label } in conflicts"
+        :key="label"
+        :count="componentIds.length"
+        :values="label"
+        @select="authoring.selectNodes(componentIds)"
+      />
+
+      <ReorderList
+        v-if="rows.length"
+        v-slot="{ item: row }"
+        class="-mx-1.5"
+        :items="rows"
+        :movable="belongsToOwner"
+        row-class="data-[dragging]:opacity-50"
+        @move="move"
+      >
+        <PropertyRow
+          v-if="row.kind === 'variant'"
+          kind="VARIANT"
+          :disabled="!editable"
+          :name="row.variant.name"
+          :summary="row.variant.values.join(', ')"
+          @remove="authoring.removeVariantProperty(row.id)"
+          @rename="(name) => authoring.renameVariantProperty(row.id, name)"
         >
-          <icon-hugeicons-triangle-alert class="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-          <span class="min-w-0 flex-1">
-            {{
-              panels.variantsShareValues({
-                count: conflict.componentIds.length,
-                values: conflict.label
-              })
-            }}
-          </span>
-          <button
-            type="button"
-            class="shrink-0 underline-offset-2 hover:underline"
-            @click="authoring.selectNodes(conflict.componentIds)"
-          >
-            {{ panels.selectVariants }}
-          </button>
-        </div>
-
-        <div v-if="rows.length" class="-mx-1.5 flex flex-col">
-          <div
-            v-for="row in rows"
-            :key="row.id"
-            :ref="(element) => setupRow(element, row.id)"
-            class="relative data-[dragging]:opacity-50"
-            :data-dragging="reorder.draggingId.value === row.id || undefined"
-          >
-            <div
-              v-if="dropPosition(row.id)"
-              class="pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-accent"
-              :class="dropPosition(row.id) === 'before' ? 'top-0' : 'bottom-0'"
-            />
-            <PropertyRow
-              v-if="row.kind === 'variant'"
-              :name="row.variant.name"
-              kind="VARIANT"
-              :value="row.variant.values[0] ?? ''"
-              :value-label="row.variant.values.join(', ')"
+          <PanelFieldGroup :label="panels.variantValues">
+            <VariantValueList
+              :property="row.variant"
               :disabled="!editable"
-              @rename="authoring.renameVariantProperty(row.id, $event)"
-              @remove="authoring.removeVariantProperty(row.id)"
-            >
-              <PanelFieldGroup :label="panels.variantValues">
-                <VariantValueList
-                  :name="row.variant.name"
-                  :values="row.variant.values"
-                  :used="row.variant.used"
-                  :disabled="!editable"
-                  :rename="
-                    (previous, value) => authoring.renameVariantValue(row.id, previous, value)
-                  "
-                  :reorder="(values) => authoring.reorderVariantValues(row.id, values)"
-                  :add="(value) => authoring.addVariantValue(row.id, value)"
-                  :remove="
-                    (value, replacement) => authoring.removeVariantValue(row.id, value, replacement)
-                  "
-                />
-              </PanelFieldGroup>
-            </PropertyRow>
-            <PropertyRow
-              v-else
-              :name="row.property.name"
-              :kind="row.property.type"
-              :value="row.property.defaultValue"
-              :value-label="valueLabel(row.property.type, row.property.defaultValue)"
-              :options="
-                row.property.type === 'INSTANCE_SWAP' ? authoring.swapOptions(row.property.id) : []
-              "
-              :groups="row.property.bindingGroups"
-              :total-variants="authoring.variantCount.value"
-              :disabled="!editable"
-              @rename="authoring.rename(row.property.ownerId, row.property.id, $event)"
-              @update="authoring.setDefault(row.property.ownerId, row.property.id, $event)"
-              @remove="authoring.remove(row.property.ownerId, row.property.id)"
-              @select="authoring.select"
-              @unbind="
-                (binding) =>
-                  binding.field !== 'SLOT_CONTENT' &&
-                  authoring.bind(binding.nodeId, binding.field, null)
-              "
+              :add="(value) => authoring.addVariantValue(row.id, value)"
+              :remove="(value, heir) => authoring.removeVariantValue(row.id, value, heir)"
+              :rename="(value, next) => authoring.renameVariantValue(row.id, value, next)"
+              :reorder="(values) => authoring.reorderVariantValues(row.id, values)"
             />
-          </div>
-        </div>
-
-        <div v-if="exposed.length" class="flex flex-col gap-0.5">
-          <span class="text-[11px] text-muted">{{ panels.nestedInstances }}</span>
-          <div class="-mx-1.5 flex flex-col">
-            <div
-              v-for="node in exposed"
-              :key="node.id"
-              class="group/nested flex h-7 items-center gap-1.5 rounded px-1.5 text-xs hover:bg-hover"
-              :data-exposed-instance="node.name"
-            >
-              <button
-                type="button"
-                class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                @click="authoring.select(node.id)"
-              >
-                <icon-hugeicons-component class="size-3.5 shrink-0 text-component" />
-                <span class="truncate text-surface">{{ node.name }}</span>
-              </button>
-              <IconButton
-                :label="panels.hideNestedInstance({ name: node.name })"
+          </PanelFieldGroup>
+        </PropertyRow>
+        <PropertyRow
+          v-else
+          :disabled="!editable"
+          :kind="row.property.type"
+          :name="row.property.name"
+          :summary="summary(row.property)"
+          @remove="authoring.remove(row.property.ownerId, row.id)"
+          @rename="(name) => authoring.rename(row.property.ownerId, row.id, name)"
+        >
+          <PanelFieldGroup :label="panels.componentPropertyDefault">
+            <div class="flex">
+              <PropertyValueField
+                :choices="
+                  row.property.type === 'INSTANCE_SWAP' ? authoring.swapOptions(row.id) : []
+                "
                 :disabled="!editable"
-                class="opacity-0 group-hover/nested:opacity-100 focus-visible:opacity-100"
-                @click="authoring.setExposed(node.id, false)"
-              >
-                <icon-hugeicons-minus class="size-3.5" />
-              </IconButton>
-            </div>
-          </div>
-        </div>
-      </PanelSection>
-    </PopoverAnchor>
-    <PopoverPortal>
-      <PopoverContent
-        side="left"
-        align="start"
-        :side-offset="8"
-        :aria-label="panels.nestedInstances"
-        :class="nestedStyles.content"
-      >
-        <div :class="nestedStyles.header">
-          <h3 class="text-xs font-semibold text-surface">{{ panels.nestedInstances }}</h3>
-          <AppButton :aria-label="common.close" class="ml-auto" @click="nestedOpen = false">
-            <icon-hugeicons-x class="size-3.5" />
-          </AppButton>
-        </div>
-        <div :class="nestedStyles.body">
-          <Tip
-            v-for="node in nestedInstances"
-            :key="node.id"
-            :label="panels.nothingToExpose"
-            :disabled="node.available"
-          >
-            <label
-              class="flex h-7 items-center gap-2 rounded px-1.5 text-xs text-surface hover:bg-hover data-[disabled]:text-muted data-[disabled]:hover:bg-transparent"
-              :data-disabled="!node.available || undefined"
-            >
-              <AppCheckbox
-                :model-value="node.exposed"
-                :disabled="!editable || !node.available"
-                :ariaLabel="node.name"
-                @update:model-value="authoring.setExposed(node.id, $event)"
+                :kind="row.property.type"
+                :label="panels.componentPropertyDefault"
+                :value="row.property.defaultValue"
+                @update="(value) => authoring.setDefault(row.property.ownerId, row.id, value)"
               />
-              <icon-hugeicons-component class="size-3.5 shrink-0 text-component" />
-              <span class="truncate">{{ node.name }}</span>
-            </label>
-          </Tip>
-        </div>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+            </div>
+          </PanelFieldGroup>
+          <PanelFieldGroup v-if="row.property.bindingGroups.length" :label="panels.layers">
+            <div class="flex flex-col gap-0.5">
+              <PropertyBindings
+                :disabled="!editable"
+                :groups="row.property.bindingGroups"
+                :total-variants="authoring.variantCount.value"
+                @select="authoring.select"
+                @unbind="unlink"
+              />
+            </div>
+          </PanelFieldGroup>
+        </PropertyRow>
+      </ReorderList>
+
+      <ExposedInstanceList
+        v-if="exposed.length"
+        :disabled="!editable"
+        :instances="exposed"
+        @hide="(id) => authoring.setExposed(id, false)"
+        @select="authoring.select"
+      />
+    </PanelSection>
+  </NestedInstancePicker>
 </template>

@@ -1,16 +1,11 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
 
-import type { CodeViewerLanguage } from './CodeViewer.vue'
+import type { CodeViewerProps } from './CodeViewer.vue'
 import { codeViewerHeight, loadCodeViewer } from './lazy'
 
 /** A `CodeViewer` that brings CodeMirror with the first one shown, holding its place until then. */
-const { code, language, label, original } = defineProps<{
-  code: string
-  language: CodeViewerLanguage
-  label: string
-  original?: string
-}>()
+const { code, label, language, original } = defineProps<CodeViewerProps>()
 
 const CodeViewer = defineAsyncComponent(loadCodeViewer)
 
@@ -22,6 +17,6 @@ const place = computed(() =>
 
 <template>
   <div :style="place">
-    <CodeViewer v-bind="{ code, language, label, original }" />
+    <CodeViewer v-bind="{ code, label, language, original }" />
   </div>
 </template>
