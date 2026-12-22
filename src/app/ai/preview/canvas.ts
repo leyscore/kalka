@@ -3,8 +3,9 @@ import { uniq } from 'es-toolkit/array'
 import { watch } from 'vue'
 
 import {
+  frameSheet,
   HTML_PAGE_WIDTH,
-  inheritedTextStyle,
+  inheritedStyle,
   resolveRenderPlacement,
   stageJSXPreview,
   type StagedJSXPreview
@@ -217,7 +218,10 @@ export function createCanvasPreview(
     if (placement.pageId !== pageId) return null
     const parent = placement.parentId === pageId ? undefined : graph.getNode(placement.parentId)
     const origin = parent ? graph.getAbsolutePosition(parent.id) : { x: 0, y: 0 }
-    const fragment = previewHTML(document, input.html)
+    const fragment = previewHTML(
+      document,
+      `<style>${frameSheet(graph, placement.parentId)}</style>${input.html}`
+    )
     if (!fragment) return null
     loadDraftFonts(fragment)
     const preview = {
@@ -237,7 +241,7 @@ export function createCanvasPreview(
           parent?.width ||
           HTML_PAGE_WIDTH,
         fragment,
-        inherited: inheritedTextStyle(graph, placement.parentId),
+        inherited: inheritedStyle(graph, placement.parentId),
         onLastElement(rect: Rect) {
           if (!isCurrent(target)) return
           onFocus?.({

@@ -1,5 +1,6 @@
 import type { SceneNode } from '../types'
 import { pickStyle } from './from-css'
+import { sizeInsideBorder } from './stroke'
 import {
   type CSSDeclarations,
   firstCSSNumber,
@@ -68,7 +69,8 @@ export function constrainedSize(
   if (!parent || !pinnedInLayout(node, parent) || hugsAxis(parent, size)) return undefined
   const constraint = node[size === 'width' ? HORIZONTAL.constraint : VERTICAL.constraint]
   if (constraint === 'STRETCH') return null
-  if (constraint === 'SCALE' && parent[size] > 0) return percent(node[size] / parent[size])
+  const frame = sizeInsideBorder(parent, size)
+  if (constraint === 'SCALE' && frame > 0) return percent(node[size] / frame)
   return undefined
 }
 
@@ -79,7 +81,7 @@ function centred(offset: number): string {
 function writePinned(style: CSSDeclarations, node: SceneNode, parent: SceneNode): void {
   for (const axis of AXES) {
     const start = node[axis.position]
-    const frame = parent[axis.size]
+    const frame = sizeInsideBorder(parent, axis.size)
     const end = frame - start - node[axis.size]
     const constraint = hugsAxis(parent, axis.size) ? 'MIN' : node[axis.constraint]
     if (constraint === 'MAX') style[axis.end] = px(round(end))
@@ -182,7 +184,8 @@ export const position: PropertyFamily = {
     if ((placement === 'absolute' || placement === 'fixed') && !freelyPlaced) {
       node.layoutPositioning = 'ABSOLUTE'
       const parent = projected?.parent
-      for (const axis of AXES) readPinnedAxis(style, node, axis, parent?.[axis.size])
+      for (const axis of AXES)
+        readPinnedAxis(style, node, axis, parent && sizeInsideBorder(parent, axis.size))
       return
     }
 

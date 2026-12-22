@@ -1,5 +1,5 @@
 import type { SceneNode } from '@kalka/scene-graph'
-import { mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
+import { borderInset, mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration, LayoutBox } from '../types'
 
@@ -17,14 +17,14 @@ export interface Placement {
 
 const ZERO = /^(?:0|0px|auto)?$/
 
-function hasMargins(element: DesignElement): boolean {
+export function hasMargins(element: DesignElement): boolean {
   const style = mergedStyle(element)
   return ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'].some(
     (side) => !ZERO.test(pickStyle(style, side) ?? '')
   )
 }
 
-function isOutOfFlow(element: DesignElement): boolean {
+export function isOutOfFlow(element: DesignElement): boolean {
   const position = pickStyle(mergedStyle(element), 'position')
   return position === 'absolute' || position === 'fixed'
 }
@@ -55,12 +55,12 @@ export function placementOf(
   if (!parentBox) return undefined
   const byMeasure = parent.layoutMode === 'NONE' || (child.type === 'element' && isOutOfFlow(child))
   // A border that takes room is drawn as one, and CSS places a child from inside it.
-  if (!parent.strokesIncludedInLayout || parent.strokes.length === 0)
-    return { parentBox, byMeasure }
-  const left = parent.independentStrokeWeights ? parent.borderLeftWeight : parent.strokeWeight
-  const top = parent.independentStrokeWeights ? parent.borderTopWeight : parent.strokeWeight
   return {
-    parentBox: { ...parentBox, x: parentBox.x + left, y: parentBox.y + top },
+    parentBox: {
+      ...parentBox,
+      x: parentBox.x + borderInset(parent, 'left'),
+      y: parentBox.y + borderInset(parent, 'top')
+    },
     byMeasure
   }
 }
@@ -82,6 +82,10 @@ export function placeAtMeasure(node: SceneNode, box: LayoutBox, placement: Place
     // it wraps there and a fraction of a pixel cannot wrap its widest line.
     node.width =
       box.height < lineHeight * 1.5 ? Math.ceil(box.width * 1.01) + 1 : Math.ceil(box.width) + 1
+    // The room added goes where the words leave it, so they stay where the browser drew them.
+    const added = node.width - box.width
+    if (node.textAlignHorizontal === 'CENTER') node.x -= added / 2
+    if (node.textAlignHorizontal === 'RIGHT') node.x -= added
     node.height = box.height
     node.textAutoResize = 'HEIGHT'
     return
@@ -157,7 +161,7 @@ function leavesFlow(node: DesignNode): boolean {
  * record: paint order asks every box of a subtree at each level above it, which made that
  * record a third of the time HTML took to become layers.
  */
-function styleOf(node: DesignElement, property: string): string | undefined {
+export function styleOf(node: DesignElement, property: string): string | undefined {
   const { computedStyle } = node
   if (computedStyle && property in computedStyle) return pickStyle(computedStyle, property)
   return pickStyle(node.inlineStyle, property)

@@ -4,7 +4,7 @@ import type { CharacterStyleOverride, StyleRun, TextHyperlink } from '@kalka/sce
 import { parseCSSNumber } from '@kalka/scene-graph/css'
 import { clipsBackgroundToText, mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
-import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
+import type { DesignElement, DesignNode, DesignStyleDeclaration, LayoutBox } from '../types'
 import { inheritedTextStyle, keepsSpaces } from './measured'
 import { characterStyleFromCSS, elementHyperlink, type TextContent } from './text-runs'
 
@@ -71,7 +71,35 @@ function isInlineRun(node: DesignNode): boolean {
 export function isPhrasingBlock(element: DesignElement): boolean {
   const hasText = (node: DesignNode): boolean =>
     node.type === 'text' ? node.text.trim().length > 0 : node.children.some(hasText)
-  return element.children.length > 0 && element.children.every(isInlineRun) && hasText(element)
+  return (
+    element.children.length > 0 &&
+    element.children.every(isInlineRun) &&
+    hasText(element) &&
+    !isSpacedLine(element)
+  )
+}
+
+/** Whether an element is one line whose inline elements margins set apart, which no run holds. */
+function isSpacedLine(element: DesignElement): boolean {
+  const line = parseCSSNumber(pickStyle(mergedStyle(element), 'line-height'))
+  const lines: LayoutBox[] = []
+  const visit = (nodes: readonly DesignNode[]): boolean =>
+    nodes.some((node) => {
+      if (node.type === 'text') {
+        if (node.layoutBox && node.text.trim()) lines.push(node.layoutBox)
+        return false
+      }
+      const style = mergedStyle(node)
+      const spaced = ['margin-left', 'margin-right'].some(
+        (side) => Math.abs(parseCSSNumber(pickStyle(style, side)) ?? 0) >= 1
+      )
+      return visit(node.children) || spaced
+    })
+  const spaced = element.children.map((child) => visit([child])).some(Boolean)
+  if (!spaced || lines.length === 0) return false
+  const top = Math.min(...lines.map((box) => box.y))
+  const bottom = Math.max(...lines.map((box) => box.y + box.height))
+  return bottom - top < 1.5 * (line ?? Math.max(...lines.map((box) => box.height)))
 }
 
 function override(base: CharacterStyleOverride, style: CharacterStyleOverride) {

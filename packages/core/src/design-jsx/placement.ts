@@ -53,6 +53,19 @@ function replacedLayer(
   )
 }
 
+/** The space left between a page's content and a design placed beside it. */
+const DESIGN_GAP = 100
+
+/** Where a design with no position of its own goes on a page: right of what is already there. */
+function besideContent(graph: SceneGraph, page: SceneNode): Pick<RenderPlacement, 'x' | 'y'> {
+  const placed = graph.getChildren(page.id).filter((node) => node.visible)
+  if (placed.length === 0) return {}
+  return {
+    x: Math.max(...placed.map((node) => node.x + node.width)) + DESIGN_GAP,
+    y: Math.min(...placed.map((node) => node.y))
+  }
+}
+
 /** Resolve before creating nodes: replacement geometry/order must come from the original layout. */
 export function resolveRenderPlacement(
   graph: SceneGraph,
@@ -70,42 +83,17 @@ export function resolveRenderPlacement(
   if (!parent || !pageId) throw new Error('Render parent does not belong to a page')
   const insertIndex = replacement ? parent.childIds.indexOf(replacement.id) : input.insert_index
   validateInsertIndex(insertIndex)
+  const unplaced = input.x === undefined && input.y === undefined
+  const position =
+    replacement ?? (unplaced && parent.type === 'CANVAS' ? besideContent(graph, parent) : {})
   return {
     parentId,
     pageId,
     replaceId: replacement?.id,
     insertIndex,
-    x: input.x ?? replacement?.x,
-    y: input.y ?? replacement?.y
+    x: input.x ?? position.x,
+    y: input.y ?? position.y
   }
-}
-
-const INHERITED_TEXT_PROPERTY =
-  /^(?:color|font(?:-(?:family|size|weight|style|stretch|variant.*|feature-settings|variation-settings))?|line-height|letter-spacing|word-spacing|text-align|text-transform|white-space)$/
-
-/** A value read against its own layer (`1.2em`, `90%`) or the page (`var(--ink)`), not here. */
-const CONTEXTUAL_VALUE = /var\(|[\d.](?:em|%)/
-
-/**
- * The text styles HTML written into a layer inherits, from the CSS its frames were written with:
- * a section written after its page reads as it would nested in the page's own HTML.
- */
-export function inheritedTextStyle(graph: SceneGraph, parentId: string): Record<string, string> {
-  const frames: SceneNode[] = []
-  let node = graph.getNode(parentId)
-  while (node && node.type !== 'CANVAS') {
-    frames.unshift(node)
-    node = node.parentId ? graph.getNode(node.parentId) : undefined
-  }
-  const inherited: Record<string, string> = {}
-  for (const frame of frames)
-    for (const [property, value] of Object.entries(frame.style)) {
-      if (!INHERITED_TEXT_PROPERTY.test(property) || CONTEXTUAL_VALUE.test(value)) continue
-      // Set again, a property comes last, so a nearer `font` resets what a farther frame gave.
-      Reflect.deleteProperty(inherited, property)
-      inherited[property] = value
-    }
-  return inherited
 }
 
 /** Complete hierarchy changes before layout so Fill/Hug and sibling positions use the final order. */

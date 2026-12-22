@@ -1,11 +1,13 @@
 import { SceneGraph, type SceneNode, parseShaderLayer, textLayerName } from '@kalka/scene-graph'
 import {
+  borderInset,
   clipsBackgroundToText,
   colorToFillFromCSS,
   firstCSSNumber,
   mergedStyle,
   writeLayerStyle,
-  pickStyle
+  pickStyle,
+  sizeInsideBorder
 } from '@kalka/scene-graph/css-model'
 
 import { shaderSettings } from '../export/tidy/attributes'
@@ -31,6 +33,7 @@ import {
   placementOf,
   type Placement
 } from './measured'
+import { growsAsFilled, isOutline } from './outline'
 import { isPhrasingBlock, paintsBox, phrasingContent } from './phrasing'
 import { tableGrid, type TableGrid } from './table'
 
@@ -155,6 +158,16 @@ function lineBoxes(text: SceneNode, words: LayoutBox): LayoutBox {
   return { ...words, y: words.y - leading / 2, height: words.height + leading }
 }
 
+/** A text element's box; an inline one's is only as tall as its glyphs, as its words' is. */
+function textElementBox(
+  text: SceneNode,
+  element: DesignElement,
+  style: DesignStyleDeclaration
+): LayoutBox | undefined {
+  const box = element.layoutBox
+  return box && pickStyle(style, 'display') === 'inline' ? lineBoxes(text, box) : box
+}
+
 /** Places the words of a box that paints itself where the browser drew them in it. */
 function placeLabel(
   frame: SceneNode,
@@ -178,13 +191,14 @@ function placeLabel(
   // Words the browser wrapped keep the width they wrapped at, in auto layout too.
   label.textAutoResize = oneLine ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
   label.x = left
-  // Centered or right-aligned words that hug stay where the browser drew them.
-  if (oneLine && drawn && frame.layoutMode === 'NONE' && alignsAwayFromStart(style)) {
-    if (width > drawn.width + 2) label.textAutoResize = 'HEIGHT'
-    else label.x = drawn.x - box.x
+  if (oneLine && drawn && frame.layoutMode === 'NONE') {
+    // Centered or right-aligned words keep the line they align in; words the box centers, as a
+    // grid's `place-items` does, stay where the browser drew them.
+    if (alignsAwayFromStart(style) && width > drawn.width + 2) label.textAutoResize = 'HEIGHT'
+    else label.x = drawn.x - box.x - borderInset(frame, 'left')
   }
   if (drawn) label.height = drawn.height
-  label.y = drawn && frame.layoutMode === 'NONE' ? drawn.y - box.y : top
+  label.y = drawn && frame.layoutMode === 'NONE' ? drawn.y - box.y - borderInset(frame, 'top') : top
 }
 
 /** A block of text and inline elements as one text layer, inside its box when it paints one. */
@@ -196,9 +210,9 @@ function createPhrasingNode(
   placement?: Placement
 ): SceneNode {
   const { text, styleRuns } = phrasingContent(element)
-  const box = element.layoutBox
   if (!paintsBox(style)) {
     const node = createTextNode(graph, parentId, text, style)
+    const box = textElementBox(node, element, style)
     node.style = { ...element.inlineStyle }
     node.styleRuns = styleRuns
     node.textAutoResize = 'HEIGHT'
@@ -210,6 +224,7 @@ function createPhrasingNode(
   const frame = createFrameNode(graph, parentId, element, style, placement)
   const label = createTextNode(graph, frame.id, text, inheritedTextStyle(style))
   label.styleRuns = styleRuns
+  const box = element.layoutBox
   if (box) placeLabel(frame, label, box, style, textBounds(element))
   return frame
 }
@@ -249,7 +264,12 @@ function createFrameNode(
   const rotation = element.layoutBox
     ? rotationFromTransform(pickStyle(style, 'transform'), pickStyle(style, 'rotate'))
     : null
-  if (rotation !== null) node.rotation = rotation
+  if (rotation !== null) {
+    node.rotation = rotation
+    // A transform leaves an element's space in the flow as it was, where auto layout would grow
+    // it to the turned box and push its siblings away.
+    if (placement && !placement.byMeasure) node.style.margin = '0'
+  }
   return node
 }
 
@@ -361,16 +381,38 @@ function createElementLayer(
     const text = createTextNode(graph, parentId, textContent(element), style)
     text.style = { ...element.inlineStyle }
     applyHTMLElement(text, element)
-    if (placement?.byMeasure && element.layoutBox)
-      placeAtMeasure(text, element.layoutBox, placement)
-    else if (element.layoutBox) sizeFlowText(text, element.layoutBox)
+    const box = textElementBox(text, element, style)
+    if (placement?.byMeasure && box) placeAtMeasure(text, box, placement)
+    else if (box) sizeFlowText(text, box)
     return text
   }
 
   const table = tableGrid(element)
   if (table) return createTableNode(graph, parentId, element, style, table, placement)
 
-  const node = createFrameNode(graph, parentId, element, style, placement)
+  return createContainerNode(graph, parentId, element, style, placement)
+}
+
+/** A frame with a layer for each of an element's children. */
+function createContainerNode(
+  graph: SceneGraph,
+  parentId: string,
+  element: DesignElement,
+  style: DesignStyleDeclaration,
+  placement?: Placement
+): SceneNode {
+  const outline = isOutline(element)
+  const node = createFrameNode(
+    graph,
+    parentId,
+    element,
+    outline ? { ...style, display: 'flex', 'flex-direction': 'column' } : style,
+    placement
+  )
+  if (growsAsFilled(element, graph.getNode(parentId))) {
+    if (node.layoutMode === 'VERTICAL') node.primaryAxisSizing = 'HUG'
+    if (node.layoutMode === 'HORIZONTAL') node.counterAxisSizing = 'HUG'
+  }
   // An element with `display: contents` has no box: the browser lays its children out against
   // the box around it, so they are placed from there and not from the page's corner.
   const childrenBox =
@@ -384,6 +426,7 @@ function createElementLayer(
       style,
       placementOf(node, childrenBox, child)
     )
+    if (layer && outline) layer.layoutAlignSelf = 'STRETCH'
     if (layer) placed.push([child, layer])
   }
   if (node.layoutMode === 'NONE') lowerOverlappedBackgrounds(graph, node, placed)
@@ -530,6 +573,23 @@ const sharesContainer = (property: string, value: string) =>
   SIZE_LIMIT.test(property) && value.includes('%')
 
 /**
+ * Whether a placed box's share of a size is not of the box it is placed in, inside its border: on
+ * the page it was one of the space inside padding, of a grid's cell or of an ancestor.
+ */
+function isShareOfElsewhere(
+  node: SceneNode,
+  parent: SceneNode,
+  property: string,
+  value: string
+): property is 'width' | 'height' {
+  if ((property !== 'width' && property !== 'height') || !value.includes('%')) return false
+  const share = /^([\d.]+)%$/.exec(value.trim())
+  if (!share || parent.type === 'CANVAS') return false
+  const size = (Number.parseFloat(share[1] ?? '') / 100) * sizeInsideBorder(parent, property)
+  return Math.abs(size - node[property]) > 1
+}
+
+/**
  * Of the CSS an import noted as the layer's author wrote it, what the layer's fields do not
  * give back as written: the rest the fields hold already.
  */
@@ -545,6 +605,13 @@ function authoredOverrides(graph: SceneGraph, node: SceneNode): DesignStyleDecla
   for (const [property, value] of Object.entries(node.style)) {
     if (placed && PLACEMENT_PROPERTIES.has(property)) continue
     if (placed && sharesContainer(property, value)) continue
+    // Sized by its insets on the page, it is placed by its corner here and keeps that size.
+    if (placed && (property === 'width' || property === 'height') && value === 'auto') continue
+    if (placed && parent && isShareOfElsewhere(node, parent, property, value)) {
+      // A layer that hugs its content, such as a table, has no size of its own to keep.
+      if (!(property in written)) kept[property] = `${node[property]}px`
+      continue
+    }
     if (clippedToText && property === 'background') continue
     // One width written over a border on some sides only would draw the sides that have none.
     if (node.independentStrokeWeights && property === 'border-width') continue
@@ -581,7 +648,14 @@ function createDesignNodes(
 ): void {
   const viewport = document.viewport
   if (!viewport) {
-    for (const child of document.children) createDesignNode(graph, page.id, child)
+    for (const child of document.children) {
+      const layer = createDesignNode(graph, page.id, child)
+      // Pinned to any of its frame's edges, it goes where that put it.
+      if (layer?.layoutPositioning === 'ABSOLUTE' && child.type === 'element' && child.layoutBox) {
+        layer.x = child.layoutBox.x
+        layer.y = child.layoutBox.y
+      }
+    }
     return
   }
   const into = options.into
