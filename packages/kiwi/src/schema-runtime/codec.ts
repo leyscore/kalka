@@ -39,8 +39,8 @@ function setOrigin(message: object, origin: HeaderOrigin): void {
 const wholeReaders = new WeakMap<RuntimeCodec, { fields: HeaderFields; whole: SchemaReaders }>()
 
 /**
- * A header read again in full from the bytes it came from, as a new message the caller owns,
- * or undefined for a message that was decoded whole.
+ * All the fields of a message that was read as a header, in a new object. Undefined for any other
+ * message, which has them already.
  */
 export function decodeWhole(message: object): RuntimeMessage | undefined {
   const origin = Reflect.get(message, ORIGIN) as HeaderOrigin | undefined

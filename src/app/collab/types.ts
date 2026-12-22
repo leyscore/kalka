@@ -1,49 +1,30 @@
+import type { InferOutput } from 'valibot'
+
 import type { Color } from '@kalka/scene-graph/primitives'
 
-import type { RoomStatus } from '@/app/collab/room/status'
-import type { ServerRole } from '@/app/collab/transport/server'
-import type { AgentPresence, PersonPoint } from '@/app/presence/types'
+import type { RoomSession } from '@/app/collab/session'
+import type { peerSchema } from '@/app/presence/schema'
 
-/** Someone else in the room, as their device describes them. */
-export interface RemotePeer {
+/** Someone else in the room: what their device publishes, with their introduction read. */
+export interface RemotePeer extends Omit<InferOutput<typeof peerSchema>, 'user'> {
   clientId: number
-  name: string
   color: Color
+  name: string
   /** What their pixel creature is drawn from; builds before avatars do not send it. */
   avatarSeed?: string
-  /** Where their pointer is. */
-  cursor?: PersonPoint
-  selection?: string[]
-  /** The agents they run. */
-  agents: AgentPresence[]
-  /** The version of the shared layer tree their build writes. */
-  treeFormat?: number
-  /** Whether they have the room's document, for someone still waiting for it. */
-  hasFile?: boolean
 }
 
-/** The room of the tab on screen, and who this person is in it. */
-export interface CollabState {
-  inRoom: boolean
+/** What the interface reads of the tab's room. Everything is null or empty outside one. */
+export interface RoomView {
+  peers: readonly RemotePeer[]
   roomId: string | null
-  status: RoomStatus | null
-  peers: RemotePeer[]
+  status: RoomSession['status']['value'] | null
   /** What a Kalka server lets this person do; null in a live room, where everyone may edit. */
-  serverRole: ServerRole | null
-  localName: string
-  localColor: Color
-  /** False while they still go by a generated name. */
-  hasChosenName: boolean
+  serverRole: RoomSession['serverRole']['value']
 }
 
-/** What shows before a workspace provides collaboration: no room, and nobody in it. */
-export const DEFAULT_COLLAB_STATE: CollabState = {
-  inRoom: false,
-  roomId: null,
-  status: null,
-  peers: [],
-  serverRole: null,
-  localName: '',
-  localColor: { r: 0.5, g: 0.5, b: 0.5, a: 1 },
-  hasChosenName: false
+export function viewRoom(room: RoomSession | undefined): RoomView {
+  if (!room) return { peers: [], roomId: null, status: null, serverRole: null }
+  const { roomId, peers, status, serverRole } = room
+  return { roomId, peers: peers.value, status: status.value, serverRole: serverRole.value }
 }

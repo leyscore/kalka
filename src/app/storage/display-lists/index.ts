@@ -11,14 +11,14 @@ import {
   type DisplayList
 } from '@kalka/core/display-list'
 import { fontManager, type BrowserFontFace } from '@kalka/core/text'
-import { rasterDocument, type DisplayListSource } from '@kalka/vue'
+import { rasterDocument, readClipFrames, type DisplayListSource } from '@kalka/vue'
 
 import {
   APP_DATABASE_NAMES,
   batchedRead,
   binaryStorage,
   connectAppDatabase,
-  defineAppDatabase,
+  type AppDatabaseDefinition,
   deleteFromCursor,
   readStoredBinary,
   type AppDatabase,
@@ -59,22 +59,20 @@ interface DisplayListDatabase extends DBSchema {
   }
 }
 
-const displayListDatabase = defineAppDatabase<DisplayListDatabase>({
+const displayListDatabase: AppDatabaseDefinition<DisplayListDatabase> = {
   name: APP_DATABASE_NAMES.displayLists,
   version: 2,
-  callbacks: {
-    upgrade(database) {
-      if (!database.objectStoreNames.contains('lists')) {
-        const store = database.createObjectStore('lists', { keyPath: 'key' })
-        store.createIndex('usedAt', 'usedAt')
-      }
-      if (!database.objectStoreNames.contains('images')) {
-        const store = database.createObjectStore('images', { keyPath: 'key' })
-        store.createIndex('usedAt', 'usedAt')
-      }
+  upgrade(database) {
+    if (!database.objectStoreNames.contains('lists')) {
+      const store = database.createObjectStore('lists', { keyPath: 'key' })
+      store.createIndex('usedAt', 'usedAt')
+    }
+    if (!database.objectStoreNames.contains('images')) {
+      const store = database.createObjectStore('images', { keyPath: 'key' })
+      store.createIndex('usedAt', 'usedAt')
     }
   }
-})
+}
 
 /** The address a list names a kept image by, in place of the image inlined in its own. */
 const KEPT_IMAGE = 'kalka-image:'
@@ -258,6 +256,7 @@ export function createDisplayListSource(
   source.capture = async (key, graph, artboardId) => {
     // The page names its fonts; the desktop reads their files from where it keeps them, so
     // hundreds of pages do not each carry megabytes of fonts.
+    await readClipFrames(graph, [graph.getNode(artboardId)])
     const page = rasterDocument(graph, [artboardId], [])
     if (!page) return null
     const fonts = []

@@ -16,7 +16,7 @@ async function strokedRectangle(x: number) {
   await bench().canvas.waitForRender()
 }
 
-/** Undo reaches the canvas only once the settings are gone from the page. */
+/** While the settings are open, they have the keyboard. */
 async function closeAndUndo() {
   await bench().page.keyboard.press('Escape')
   await expect(settings()).toHaveCount(0)

@@ -78,6 +78,15 @@ impl Source {
             return Err(Refusal::NotWritten);
         };
         let end = close.as_ref().map_or(range.end, |close| close.start);
+        // A shadow root is written in the element, yet is none of the content a page puts in it.
+        let shadow: String = node
+            .children
+            .iter()
+            .filter(|&&child| self.is_shadow_root(child))
+            .filter_map(|&child| self.nodes[child].range.clone())
+            .map(|range| &self.text[range])
+            .collect();
+        let html = shadow + html;
         let held: Vec<u32> = node
             .children
             .iter()
@@ -85,15 +94,20 @@ impl Source {
             .collect();
         let splice = Splice {
             range: open.end..end,
-            with: html.to_string(),
+            // The element ends where it did, past what it now holds: nothing in it closes it early.
+            with: html.clone(),
         };
-        // The element ends where it did, past what it now holds: nothing in it closes it early.
         let ends = range.end - (end - open.end) + html.len();
         self.change(splice, &held, |next| {
             next.index_of(id)
                 .and_then(|index| next.nodes[index].range.as_ref())
                 .is_some_and(|range| range.end == ends)
         })
+    }
+
+    fn is_shadow_root(&self, index: usize) -> bool {
+        matches!(&self.nodes[index].kind, NodeKind::Element { name, attributes, .. }
+            if name == "template" && attributes.iter().any(|(name, _)| name == "shadowrootmode"))
     }
 
     /// Gives the letters of an element from one place in its words, `was`, to another a style,
@@ -278,6 +292,9 @@ impl Source {
                         range: None,
                     });
                 }
+                // What a shadow root or a style sheet holds is not among the words around it.
+                NodeKind::Element { name, .. }
+                    if matches!(name.as_str(), "template" | "style" | "script") => {}
                 NodeKind::Element { .. } => self.see(&self.nodes[child].children, collapse, seen),
                 NodeKind::Root | NodeKind::Comment(_) => {}
             }

@@ -49,10 +49,23 @@ export type HTMLEdit =
   /** Takes away the rule at the place `id`, or only one selector of its list. */
   | { op: 'remove-rule'; id: number; part: number }
   /**
-   * Keeps an element's states, and its styles in windows of another width, over the property its
-   * `style` attribute was just given in a window `width` wide.
+   * Has the property an element's `style` attribute was just given win over what the page's rules
+   * insist on, and its states and its styles in windows of another width win over the property.
    */
-  | { op: 'outrank'; id: number; name: string; width: number }
+  | ({ op: 'outrank'; id: number; name: string } & HTMLRoom)
+  /**
+   * Has the size an element was just given show: one in a line of text becomes a box, and the
+   * side left alone stays as long as its layer though borders and padding now count in it.
+   */
+  | ({ op: 'resize'; id: number; layerWidth: number; layerHeight: number } & HTMLRoom)
+
+/** How large what a page is seen in is. */
+export interface HTMLRoom {
+  /** The width of its window. */
+  width: number
+  /** The width inside elements around the one edited, by id, which an `@container` asks for. */
+  boxes?: ReadonlyArray<readonly [id: number, width: number]>
+}
 
 /** When a new rule for an element applies: all that is given at once. */
 export interface NewHTMLState {

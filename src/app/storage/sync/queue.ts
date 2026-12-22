@@ -1,6 +1,10 @@
 import type { DBSchema } from 'idb'
 
-import { APP_DATABASE_NAMES, connectAppDatabase, defineAppDatabase } from '@/app/storage/idb'
+import {
+  APP_DATABASE_NAMES,
+  connectAppDatabase,
+  type AppDatabaseDefinition
+} from '@/app/storage/idb'
 
 import type { SyncJob } from './job'
 
@@ -18,16 +22,14 @@ interface QueueDatabase extends DBSchema {
   jobs: { key: string; value: SyncJob }
 }
 
-const queueDatabase = defineAppDatabase<QueueDatabase>({
+const queueDatabase: AppDatabaseDefinition<QueueDatabase> = {
   name: APP_DATABASE_NAMES.outbox,
   version: 1,
-  callbacks: {
-    upgrade(database) {
-      if (database.objectStoreNames.contains('jobs')) return
-      database.createObjectStore('jobs', { keyPath: 'id' })
-    }
+  upgrade(database) {
+    if (database.objectStoreNames.contains('jobs')) return
+    database.createObjectStore('jobs', { keyPath: 'id' })
   }
-})
+}
 
 export function createDatabaseQueue(): SyncQueue {
   const database = connectAppDatabase(queueDatabase)

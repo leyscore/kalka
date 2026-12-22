@@ -449,6 +449,11 @@ export class FontManager {
     return this.#browser.on(interVersion)
   }
 
+  /** Resolves once the page can draw with every face loaded so far. */
+  browserFacesReady(): Promise<void> {
+    return this.#browser.ready()
+  }
+
   /** Calls `listener` for each face handed to the browser from now on. */
   onBrowserFace(listener: (face: BrowserFontFace) => void): () => void {
     return this.#browser.listen(listener)

@@ -146,7 +146,7 @@ test('Alt-hover a layer, then click to keep the distance drawn', async ({ page }
     await page.evaluate(() => [...(window.kalka?.getStore?.()?.state.selectedIds ?? [])])
   ).toEqual([first])
 
-  // Alt-dragging still duplicates the layer under the pointer.
+  // Alt, which shows measurements here, has not lost its other use: dragging a copy.
   await canvas.altDrag(282, 140, 282, 260)
   const count = await page.evaluate(() => {
     const store = window.kalka?.getStore?.()

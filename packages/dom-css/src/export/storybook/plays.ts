@@ -1,5 +1,3 @@
-import dedent from 'dedent'
-
 import { es } from '@kalka/emit'
 
 import type { GeneratedKind } from '../components/kinds'
@@ -8,13 +6,15 @@ import { valueOf, type ComponentModel, type ComponentNode } from '../components/
 
 /** Play functions that use a generated component the way a person would, and check it follows. */
 
+/** A play function that does this on the story's canvas, as the person using it. */
+const play = (steps: string) =>
+  es.parseExpression(`async ({ canvas, userEvent }) => {\n${steps}\n}`)
+
 /** Reka and Radix put the state a click leads to in `data-state`. */
-const CLICK = es.parseExpression(dedent`
-  async ({ canvas, userEvent }) => {
-    const control = canvas.getByRole($role)
-    await userEvent.click(control)
-    await expect(control).toHaveAttribute('data-state', $state)
-  }
+const CLICK = play(`
+  const control = canvas.getByRole($role)
+  await userEvent.click(control)
+  await expect(control).toHaveAttribute('data-state', $state)
 `)
 
 /** What is clicked, by its ARIA role, and the state it is in from then on. */
@@ -26,30 +26,24 @@ const CLICKED: Partial<Record<GeneratedKind, [role: string, state: string]>> = {
 }
 
 /** The Home key takes a slider to its minimum, in Reka and Radix alike. */
-const SLIDE = es.parseExpression(dedent`
-  async ({ canvas, userEvent }) => {
-    const thumb = canvas.getByRole('slider')
-    thumb.focus()
-    await userEvent.keyboard('{Home}')
-    await expect(thumb).toHaveAttribute('aria-valuenow', $min)
-  }
+const SLIDE = play(`
+  const thumb = canvas.getByRole('slider')
+  thumb.focus()
+  await userEvent.keyboard('{Home}')
+  await expect(thumb).toHaveAttribute('aria-valuenow', $min)
 `)
 
 /** Steppers have the same names everywhere, while arrow keys do nothing in a native input here. */
-const STEP = es.parseExpression(dedent`
-  async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: $stepper }))
-    await expect(canvas.getByRole('spinbutton')).toHaveDisplayValue($value)
-  }
+const STEP = play(`
+  await userEvent.click(canvas.getByRole('button', { name: $stepper }))
+  await expect(canvas.getByRole('spinbutton')).toHaveDisplayValue($value)
 `)
 
-const TYPE = es.parseExpression(dedent`
-  async ({ canvas, userEvent }) => {
-    const field = canvas.getByRole('textbox')
-    await userEvent.clear(field)
-    await userEvent.type(field, 'Hello')
-    await expect(field).toHaveValue('Hello')
-  }
+const TYPE = play(`
+  const field = canvas.getByRole('textbox')
+  await userEvent.clear(field)
+  await userEvent.type(field, 'Hello')
+  await expect(field).toHaveValue('Hello')
 `)
 
 const hasPart = (node: ComponentNode, part: string): boolean =>

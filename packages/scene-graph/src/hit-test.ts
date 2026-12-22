@@ -1,6 +1,7 @@
 import type { SceneGraph, SceneNode, Vector } from './'
 import { getWorldMatrix } from './coordinate'
 import Matrix from './matrix'
+import { isShownOnCanvas } from './opened'
 import { childIdsTopFirst } from './stacking'
 import { parentOf } from './tree'
 
@@ -113,7 +114,7 @@ class Probe {
     let found: SceneNode | null = null
     for (const id of childIdsTopFirst(parent)) {
       const layer = this.near?.layers.has(id) === false ? undefined : this.graph.getNode(id)
-      if (layer?.visible && !layer.internalOnly) found = find(layer)
+      if (layer && isShownOnCanvas(this.graph, layer) && !layer.internalOnly) found = find(layer)
       if (found) break
     }
     this.near = near

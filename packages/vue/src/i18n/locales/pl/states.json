@@ -25,6 +25,10 @@
   "playing": "Animacje w toku",
   "playBrief": "Odtwórz",
   "stopBrief": "Zatrzymaj",
+  "files": "Pliki z innych stron",
+  "filesFrom": "Ta strona używa plików z {sites}. Nie są wczytane: tamta strona wiedziałaby, kto otwiera dokument. Po wczytaniu zostają w dokumencie.",
+  "filesLoad": "Wczytaj do dokumentu",
+  "filesLoading": "Wczytywanie…",
   "refused": "Kod strony nie przyjmuje tej wartości.",
   "shared": {
     "one": "Zmienia też {count} inną warstwę",

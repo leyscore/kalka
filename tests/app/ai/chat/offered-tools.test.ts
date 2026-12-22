@@ -10,7 +10,14 @@ import { didHitStepLimit } from '@/app/ai/tools'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 
 import { openAgentDocument, type AgentDocument } from '#tests/helpers/chat/agent-document'
-import { calls, readToEnd, says, scriptedModel, send } from '#tests/helpers/chat/scripted-model'
+import {
+  calls,
+  readToEnd,
+  says,
+  playedModel,
+  scriptedModel,
+  send
+} from '#tests/helpers/chat/scripted-model'
 
 let document: AgentDocument
 beforeEach(() => {
@@ -24,11 +31,7 @@ function chatWith(...script: Parameters<typeof scriptedModel>) {
   const model = scriptedModel(...script)
   const transport = createToolLoopTransport({
     store: document.store,
-    model,
-    providerID: 'openai',
-    effectiveModelID: 'test',
-    maxOutputTokens: 100,
-    thinkingLevel: () => 'default'
+    ...playedModel(model)
   })
   return {
     requests: model.doStreamCalls,

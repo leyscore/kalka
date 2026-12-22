@@ -10,6 +10,7 @@ import {
   folderName,
   kalkaFolderChangedOutside
 } from '@/app/document/io/kalka-folder'
+import type { DocumentSource } from '@/app/document/io/open'
 import { pickSavePlace } from '@/app/document/io/pick'
 import {
   documentNameOf,
@@ -209,14 +210,9 @@ export function createDocumentSaving({ editor, state, watcher, onChangedOutside 
   }
 
   /** Ties a document that was just opened to the file it came from. */
-  function setDocumentSource(
-    fileName: string,
-    format: string,
-    handle?: FileSystemFileHandle,
-    path?: string
-  ): void {
-    moveTo(placeOfOpened({ fileName, format, handle, path }))
-    source = { handle: handle ?? null, path: path ?? null }
+  function setDocumentSource(opened: DocumentSource): void {
+    moveTo(placeOfOpened(opened))
+    source = { handle: opened.handle ?? null, path: opened.path ?? null }
     markDocumentSaved()
     watcher.follow(place)
   }

@@ -910,5 +910,9 @@
   "tableColumnRight": "Przesuń kolumnę w prawo",
   "tableColumnDelete": "Usuń kolumnę",
   "tableColumnWidth": "Szerokość kolumny",
-  "tableColumnAlignment": "Wyrównanie kolumny"
+  "tableColumnAlignment": "Wyrównanie kolumny",
+  "pageDialog": "Okno dialogowe",
+  "pageDetails": "Zwijana treść",
+  "pageStartsOpen": "Otwarte po wczytaniu strony",
+  "pageShowContent": "Pokaż treść"
 }

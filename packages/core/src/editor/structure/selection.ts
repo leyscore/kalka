@@ -30,7 +30,8 @@ export function replaceableSiblings(ctx: EditorContext, layers: readonly SceneNo
   if (siblings.some((layer) => layer.locked)) return null
   const parentId = sharedParent(ctx, siblings)
   const parent = parentId ? ctx.graph.getNode(parentId) : undefined
-  return parent && acceptsChildren(ctx, parent.id) ? { siblings, parent } : null
+  const ids = siblings.map(({ id }) => id)
+  return parent && acceptsChildren(ctx, parent.id, ids) ? { siblings, parent } : null
 }
 
 /**

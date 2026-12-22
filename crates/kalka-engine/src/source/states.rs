@@ -4,41 +4,44 @@
 use std::ops::Range;
 
 use super::edit::{blank_before, covers, declarations, line_start, same_property, Splice};
-use super::media::{media, Media, Widths};
+use super::media::{container, media, Media, Widths};
 use super::rules::Placed;
 use super::selector::{list, parts, Match, Selector, Specificity};
 use super::{NodeKind, Refusal, Source};
 use crate::json::Json;
 
 /// The head of a rule around another that limits where it applies.
-struct Condition {
+#[derive(Clone)]
+pub(super) struct Condition {
     text: String,
-    media: Media,
+    pub(super) media: Media,
+    /// The container an `@container` asks for by name.
+    pub(super) container: Option<String>,
+}
+
+impl Condition {
+    pub(super) fn is_container(&self) -> bool {
+        self.text
+            .get(..10)
+            .is_some_and(|word| word.eq_ignore_ascii_case("@container"))
+    }
 }
 
 /// A rule that styles an element.
-struct Applied {
+pub(super) struct Applied {
     /// Its place among `placed_rules`.
-    place: usize,
+    pub(super) place: usize,
     /// Which selector of its list this is, and how many there are.
     part: usize,
     parts: usize,
-    conditions: Vec<Condition>,
-    when: Match,
+    pub(super) conditions: Vec<Condition>,
+    pub(super) when: Match,
     specificity: Specificity,
 }
 
 impl Applied {
     fn at_rest(&self) -> bool {
         self.conditions.is_empty() && self.when.states.is_empty()
-    }
-
-    /// Whether it applies to a page at rest in a window this wide.
-    fn holds(&self, width: f64) -> bool {
-        self.when.states.is_empty()
-            && self.conditions.iter().all(
-                |condition| matches!(condition.media, Media::Widths(widths) if widths.hold(width)),
-            )
     }
 }
 
@@ -59,7 +62,7 @@ pub struct NewState<'a> {
 }
 
 /// Whether setting one property can hide what the other sets.
-fn related(a: &str, b: &str) -> bool {
+pub(super) fn related(a: &str, b: &str) -> bool {
     same_property(a, b) || covers(a, b) || covers(b, a)
 }
 
@@ -114,16 +117,17 @@ impl Source {
                 .find(|character: char| !character.is_ascii_alphanumeric() && character != '-')
                 .unwrap_or(at_rule.len());
             let asked = &at_rule[end..];
-            let media = match at_rule[..end].to_ascii_lowercase().as_str() {
-                "media" => media(asked),
-                "container" => Media::Other,
-                "supports" | "layer" => Media::Always,
+            let (container, media) = match at_rule[..end].to_ascii_lowercase().as_str() {
+                "media" => (None, media(asked)),
+                "container" => container(asked),
+                "supports" | "layer" => (None, Media::Always),
                 _ => return None,
             };
             if media != Media::Always {
                 conditions.push(Condition {
                     text: head.to_string(),
                     media,
+                    container,
                 });
             }
         }
@@ -141,7 +145,7 @@ impl Source {
     }
 
     /// The rules that style an element, the last one winning over those before it.
-    fn applied(&self, rules: &[Placed], index: usize) -> Vec<Applied> {
+    pub(super) fn applied(&self, rules: &[Placed], index: usize) -> Vec<Applied> {
         let mut applied: Vec<Applied> = Vec::new();
         for (place, rule) in rules.iter().enumerate() {
             let Some(subject) = self.subject(rule) else {
@@ -167,14 +171,7 @@ impl Source {
                     place,
                     part: part.min(parts - 1),
                     parts,
-                    conditions: subject
-                        .conditions
-                        .iter()
-                        .map(|condition| Condition {
-                            text: condition.text.clone(),
-                            media: condition.media,
-                        })
-                        .collect(),
+                    conditions: subject.conditions.clone(),
                     when,
                     specificity: selector.specificity,
                 });
@@ -304,7 +301,7 @@ impl Source {
     }
 
     /// Adds `!important` to what a rule says of a property, unless it has it.
-    fn mark_important(&mut self, place: usize, property: &str) -> Result<(), Refusal> {
+    pub(super) fn mark_important(&mut self, place: usize, property: &str) -> Result<(), Refusal> {
         let rules = self.placed_rules();
         let said = rules[place]
             .declarations
@@ -322,33 +319,6 @@ impl Source {
                 .and_then(|rule| rule.declarations.get(said))
                 .is_some_and(|(_, _, important)| *important)
         })
-    }
-
-    /// Has what an element is in its states and in windows of another width win over its `style`
-    /// attribute, which was just given `property`: a button painted anew still changes under the
-    /// pointer. `width` is that of the window it was painted in.
-    pub fn outrank(&mut self, id: u32, property: &str, width: f64) -> Result<(), Refusal> {
-        let index = self.index_of(id).ok_or(Refusal::NotFound)?;
-        let rules = self.placed_rules();
-        let mut hidden: Vec<(usize, String)> = Vec::new();
-        for applied in self.applied(&rules, index) {
-            if applied.when.pseudo.is_some() || applied.holds(width) {
-                continue;
-            }
-            for (name, _, important) in &rules[applied.place].declarations {
-                let name = &self.text[name.clone()];
-                if !important && related(name, property) {
-                    hidden.push((applied.place, name.to_string()));
-                }
-            }
-        }
-        // Marks change no rule's place.
-        let mut next = self.clone();
-        for (place, name) in hidden {
-            next.mark_important(place, &name)?;
-        }
-        *self = next;
-        Ok(())
     }
 
     /// Gives an element a rule for a state, a window or a pseudo-element it has none for, which

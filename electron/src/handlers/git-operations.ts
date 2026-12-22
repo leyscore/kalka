@@ -80,7 +80,6 @@ export interface GitIdentity {
   email: string | null
 }
 
-/** A configuration value, or null when it is not set. */
 async function configValue(cwd: string, key: string): Promise<string | null> {
   try {
     return (await git(cwd, ['config', '--get', key])).trim() || null

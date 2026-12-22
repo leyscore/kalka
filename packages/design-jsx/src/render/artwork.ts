@@ -1,9 +1,10 @@
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 
 import { boxFields, type Fields, type Props } from '../fields'
 import { childElements, ownText, type TreeNode } from '../tree'
 import { componentFields, componentScope } from './component-properties'
+import type { RenderScene } from './scene'
 import type { DesignJSXServices } from './services'
 
 const DEFAULT_SIZE = 24
@@ -36,8 +37,7 @@ async function loadArtwork<Artwork>(
 
 /** Draws `<Icon>` and inline `<svg>`, which take a size, a color, and a place but no style. */
 export async function renderArtwork<Artwork>(
-  services: DesignJSXServices<Artwork>,
-  graph: SceneGraph,
+  { graph, services }: Pick<RenderScene<Artwork>, 'graph' | 'services'>,
   tree: TreeNode,
   parentId: string
 ): Promise<SceneNode> {

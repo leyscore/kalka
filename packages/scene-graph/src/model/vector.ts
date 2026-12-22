@@ -37,9 +37,9 @@ export interface VectorNetwork {
 export interface GeometryPath {
   commandsBlob: Uint8Array
   windingRule: WindingRule
-  /** Resolved paints for geometry using a format-specific style override. */
+  /** What this region is painted with when it is not what the layer is. */
   fills?: Fill[]
-  /** Shared fill style attached to this geometry region, when available. */
+  /** The style those paints come from. */
   fillStyleId?: string
 }
 

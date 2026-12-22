@@ -2,20 +2,22 @@ import { afterEach, beforeEach, expect, jest, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import type { EditorStore } from '@/app/editor/session'
 import { markWorking } from '@/app/presence/activity'
 import { frameHeldMessage, heldByOtherAgent, topLevelLayer } from '@/app/presence/claims'
 import { addAgent } from '@/app/presence/registry'
 
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
+const openDocument = documentsPerTest()
 let store: EditorStore
 
 beforeEach(() => {
   jest.useFakeTimers()
-  store = createEditorStore(new SceneGraph())
+  store = openDocument(new SceneGraph())
 })
 
 afterEach(() => {
-  store.preparationController.dispose()
   jest.useRealTimers()
 })
 

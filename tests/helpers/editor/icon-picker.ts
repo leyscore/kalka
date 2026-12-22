@@ -16,7 +16,7 @@ const TEST_ICONS = {
 
 /** What the app asked of Iconify since the last `forget`. */
 export class IconRequests {
-  /** The set each search was limited to, or null for a search of every set. */
+  /** One entry per search: the icon set asked for, null for all of them. */
   searches: (string | null)[] = []
   /** How many times artwork was downloaded. */
   downloads = 0

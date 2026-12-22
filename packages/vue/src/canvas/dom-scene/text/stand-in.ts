@@ -7,8 +7,8 @@ import { writtenArtboard, writtenSource, type SceneGraph, type SceneNode } from 
  */
 export interface TextStandIn {
   element: HTMLElement
-  /** What the words are in: a one-line or a larger field, or text of the page. */
-  kind: 'line' | 'area' | 'text'
+  /** What the words are in: a one-line or a larger field, text of the page, or an SVG. */
+  kind: 'line' | 'area' | 'text' | 'drawn'
   /** Puts back what the page had there. */
   remove(): void
 }
@@ -85,4 +85,68 @@ export function standIn(graph: SceneGraph, text: SceneNode, around: Element): Te
   if (FIELDS.has(around.localName) && 'style' in around) return overField(around as HTMLElement)
   const parent = text.parentId ? graph.getNode(text.parentId) : undefined
   return amongWords(around, text, parent?.childIds.length === 1)
+}
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
+
+/** More than any line is wide, in the units of its SVG: a line that is typed never wraps. */
+const LINE_ROOM = 100_000
+
+const TYPE_STYLES = [
+  'font-family',
+  'font-size',
+  'font-style',
+  'font-weight',
+  'font-stretch',
+  'letter-spacing',
+  'word-spacing',
+  'text-transform',
+  'text-decoration-line'
+]
+
+const ALIGNMENTS: Partial<Record<string, string>> = { middle: 'center', end: 'right' }
+
+/** Whether a layer is drawn as the text of an SVG, which a browser lets nobody type in. */
+export const isDrawnText = (element: Element): element is SVGTextContentElement =>
+  'getExtentOfChar' in element && element.closest('text') !== null
+
+/** An element over the words an SVG draws, set as they are, those hidden meanwhile. */
+export function overDrawnText(drawn: SVGTextContentElement): TextStandIn | null {
+  const text = drawn.closest('text')
+  const count = drawn.getNumberOfChars()
+  if (!text || count === 0) return null
+  const { ownerDocument: doc } = drawn
+  const computed = (doc.defaultView ?? window).getComputedStyle(drawn)
+  const letters = Array.from({ length: count }, (_, at) => drawn.getExtentOfChar(at))
+  const left = Math.min(...letters.map(({ x }) => x))
+  const right = Math.max(...letters.map(({ x, width }) => x + width))
+  const { y, height } = letters[0]
+  const align = ALIGNMENTS[computed.textAnchor] ?? 'left'
+  const starts = { left, center: (left + right - LINE_ROOM) / 2, right: right - LINE_ROOM }
+
+  const room = doc.createElementNS(SVG_NAMESPACE, 'foreignObject')
+  const place = { x: starts[align as keyof typeof starts], y, width: LINE_ROOM, height }
+  for (const [name, value] of Object.entries(place)) room.setAttribute(name, String(value))
+  const transform = text.getAttribute('transform')
+  if (transform) room.setAttribute('transform', transform)
+  room.style.cssText = `overflow:visible;text-align:${align};font-size:0;line-height:0`
+  const element = doc.createElement('kalka-text')
+  for (const name of TYPE_STYLES) element.style.setProperty(name, computed.getPropertyValue(name))
+  element.style.color = /^(?:rgb|color)/.test(computed.fill) ? computed.fill : computed.color
+  element.style.display = 'inline-block'
+  element.style.verticalAlign = 'top'
+  element.style.whiteSpace = 'pre'
+  element.style.lineHeight = `${height}px`
+  room.append(element)
+  const { visibility } = drawn.style
+  drawn.style.visibility = 'hidden'
+  text.after(room)
+  return {
+    element,
+    kind: 'drawn',
+    remove: () => {
+      drawn.style.visibility = visibility
+      room.remove()
+    }
+  }
 }

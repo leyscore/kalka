@@ -1,7 +1,10 @@
+import { findKey } from 'es-toolkit/object'
+
 import type { SceneNode } from '@kalka/scene-graph'
 import { DEFAULT_FONT_FAMILY } from '@kalka/scene-graph/constants'
 import { resolveNodeTextDirection } from '@kalka/scene-graph/text-direction'
 
+import { AUTO_RESIZE } from '../fields/text'
 import { flag, unless, type JSXProp } from './value'
 
 const PLAIN_SIZE = 14
@@ -30,19 +33,12 @@ export function typographyProps(layer: SceneNode): JSXProp[] {
   ]
 }
 
-const RESIZE_NAMES: Record<SceneNode['textAutoResize'], string> = {
-  NONE: 'none',
-  WIDTH_AND_HEIGHT: 'width',
-  HEIGHT: 'height',
-  TRUNCATE: 'truncate'
-}
-
 /**
  * How a text layer follows its content, when JSX would not work it out: text that is given a
  * width wraps and grows down, and other text grows wide.
  */
 export function textResizeProp({ textAutoResize }: SceneNode, hasGivenWidth: boolean): JSXProp {
   const expected = hasGivenWidth ? 'HEIGHT' : 'WIDTH_AND_HEIGHT'
-  const differs = textAutoResize !== expected
-  return ['textAutoResize', differs ? RESIZE_NAMES[textAutoResize] : undefined]
+  if (textAutoResize === expected) return ['textAutoResize', undefined]
+  return ['textAutoResize', findKey(AUTO_RESIZE, (mode) => mode === textAutoResize)]
 }

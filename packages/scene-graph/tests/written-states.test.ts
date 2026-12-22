@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import {
   editWritten,
@@ -9,7 +9,6 @@ import {
   pageWidths,
   removeState,
   SceneGraph,
-  setKeepsWrittenHTML,
   setStateValue,
   stateKey,
   writtenMarkup,
@@ -44,9 +43,6 @@ function firstParagraph(): number {
 const hoverOf = ({ element }: PageElement) => stateKey(newStateCase(element, { state: 'hover' }))
 
 describe('the states of a page written as HTML', () => {
-  beforeEach(() => setKeepsWrittenHTML(true))
-  afterEach(() => setKeepsWrittenHTML(false))
-
   test('are read as one for each case, the last rule winning', () => {
     const { target } = setup()
     const states = elementStates(target)
@@ -64,8 +60,6 @@ describe('the states of a page written as HTML', () => {
     expect(pageElement(graph, text)?.element).toBe(target.element)
     const loose = graph.createNode('FRAME', graph.getPages()[0].id)
     expect(pageElement(graph, loose)).toBeNull()
-    setKeepsWrittenHTML(false)
-    expect(pageElement(graph, layer)).toBeNull()
   })
 
   test('change where the value that wins is said', () => {

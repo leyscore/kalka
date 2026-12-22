@@ -21,15 +21,15 @@ export const printedCSS = (css: string, pretty: boolean) => (pretty && css ? pre
 export const styleTag = (css: string) => `<style>${css}</style>`
 
 /**
- * The stylesheet for the tokens the document references, in the format the page needs: plain
- * custom properties for inline styles, `@theme` for Tailwind, so token utilities compile.
+ * Declares the tokens that the exported layers use, and no others. A Tailwind page gets them in
+ * `@theme`, without which its utilities for them would not exist.
  */
 export async function usedTokensCSS(
   { tokens, sourceGraph }: DesignDocument,
   format: TokenStylesheetFormat
 ): Promise<string> {
-  if (!sourceGraph || !tokens?.used.size) return ''
-  const declared = tokens.stylesheetVariables()
+  const declared = tokens?.stylesheetVariables()
+  if (!sourceGraph || !declared?.size) return ''
   const include = ({ id }: { id: string }) => declared.has(id)
   return (await tokenStylesheet(sourceGraph, { format, include })).css
 }

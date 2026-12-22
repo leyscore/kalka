@@ -175,18 +175,17 @@ class Reconciler {
  */
 export function reconcileRenderedLayers(
   graph: SceneGraph,
-  existingRootIds: readonly string[],
-  renderedRootIds: readonly string[]
+  roots: Record<'existing' | 'rendered', readonly string[]>
 ): { rootIds: string[]; ids: Map<string, string> } {
   const reconciler = new Reconciler(graph)
   const rootIds: string[] = []
-  renderedRootIds.forEach((renderedId, position) => {
+  roots.rendered.forEach((renderedId, position) => {
     const rendered = graph.getNode(renderedId)
     if (!rendered) return
-    const existing = graph.getNode(existingRootIds[position] ?? '')
+    const existing = graph.getNode(roots.existing[position] ?? '')
     rootIds.push(existing ? reconciler.fold(rendered, existing) : reconciler.keep(rendered))
   })
-  for (const surplusId of existingRootIds.slice(renderedRootIds.length)) graph.deleteNode(surplusId)
+  for (const surplusId of roots.existing.slice(roots.rendered.length)) graph.deleteNode(surplusId)
   reconciler.redirectInteractions()
   return { rootIds, ids: reconciler.ids }
 }

@@ -54,6 +54,10 @@ export const capitals =
 /** The scene's names for a property's values, by the word JSX uses. */
 export type Vocabulary<Value> = Readonly<Partial<Record<string, Value>>>
 
+/** The vocabulary of a property whose words are the scene's own names in lowercase. */
+export const inLowercase = <Value extends string>(...values: Value[]): Vocabulary<Value> =>
+  Object.fromEntries(values.map((value) => [value.toLowerCase(), value]))
+
 /** A value to look up as it is written; other than text, it matches no word. */
 export const asWord = (value: unknown): string => (typeof value === 'string' ? value : '')
 

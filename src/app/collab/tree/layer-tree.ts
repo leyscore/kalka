@@ -6,23 +6,20 @@ import {
   type ParentEntries
 } from './entries'
 
-export interface LayerTreeOptions {
-  /** Where a layer that no recorded parent can take goes, or null to leave it out of the tree. */
-  orphanParentOf(layerId: string): string | null
-}
+/** Where a layer sits: null for the root, undefined while the tree has not placed it. */
+type Parent = string | null | undefined
 
-/** A layer whose parent changed; `from` is undefined for a layer the tree had not placed yet. */
+/** A layer whose parent changed. */
 export interface TreeMove {
   layerId: string
-  from: string | null | undefined
+  from: Parent
   to: string | null
 }
 
 interface LayerRecord {
   entries: ParentEntries
   orderKey: string | undefined
-  /** Where the layer sits: null for the root, undefined until `resolve` places it. */
-  parent: string | null | undefined
+  parent: Parent
 }
 
 /** The counter of a placement no move made: the root's, or an orphan's on its page. */
@@ -44,7 +41,8 @@ interface Candidate {
  * (https://madebyevan.com/algos/crdt-mutable-tree-hierarchy/). A layer sits under the parent its
  * newest entry names. Moves made at the same time can close a loop: the latest of them, by
  * counter and then by layer id, gives way to that layer's next entry, until every loop is open.
- * A layer with no parent left to take goes where `orphanParentOf` says, its page.
+ * A layer with no parent left to take goes where `orphanParentOf` says, its page, or stays out of
+ * the tree when that is null.
  *
  * Only the entries decide the outcome, never the order they arrived in, so peers with the same
  * entries have the same tree. `resolve` looks again only at layers that changed, that lost their
@@ -57,7 +55,7 @@ export class LayerTree {
   private readonly unresolved = new Set<string>()
   private newestCounter = 0
 
-  constructor(private readonly options: LayerTreeOptions) {}
+  constructor(private readonly orphanParentOf: (layerId: string) => string | null) {}
 
   has(layerId: string): boolean {
     return this.records.has(layerId)
@@ -192,7 +190,7 @@ export class LayerTree {
     if (placement) candidate.parent = placement.parentId
     // Its page comes after its last entry; when even that closes a loop, it stays out of the tree.
     else if (!isRoot && attempt === placements.length) {
-      candidate.parent = this.options.orphanParentOf(layerId)
+      candidate.parent = this.orphanParentOf(layerId)
     } else candidate.parent = null
   }
 

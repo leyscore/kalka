@@ -11,10 +11,14 @@ import { LayerProjector } from './projector'
  */
 export type VectorElementRenderer = (graph: SceneGraph, node: SceneNode) => DesignElement | null
 
-export interface SceneGraphToDesignOptions {
-  /** Whose layers to project, by default the document's. */
-  rootId?: string
+/** What the engine can draw for a projection that has no other way to. */
+export interface EngineDrawing {
+  /** Draws what no box can: vectors, icons, text on a path. Without it they are plain boxes. */
+  vectorElement?: VectorElementRenderer
+}
 
+/** How layers are projected, whichever they are. */
+export interface ProjectionOptions extends EngineDrawing {
   // What is projected
 
   /** Layers that show though they are hidden, as a component shows a tab's panel by itself. */
@@ -38,8 +42,6 @@ export interface SceneGraphToDesignOptions {
   masks?: boolean
   /** Draws pattern fills and tiled images, as backgrounds that repeat. */
   tiles?: boolean
-  /** Draws what no box can: vectors, icons, text on a path. Without it they are plain boxes. */
-  vectorElement?: VectorElementRenderer
 
   // To draw as the canvas does
 
@@ -51,53 +53,51 @@ export interface SceneGraphToDesignOptions {
   hairlineScale?: HairlineScale
 }
 
-function projectionOf(
-  graph: SceneGraph,
-  layers: readonly SceneNode[],
-  options: SceneGraphToDesignOptions
-): DesignDocument {
-  const projector = new LayerProjector(graph, options)
-  const children = layers.flatMap((layer) => projector.root(layer) ?? [])
-  return { type: 'document', sourceGraph: graph, tokens: projector.tokens, children }
+/** The options of a projection of a whole root. */
+export interface SceneGraphToDesignOptions extends ProjectionOptions {
+  /** Whose layers to project, by default the document's. */
+  rootId?: string
 }
+
+/** Puts projected layers in a document, along with what an export of them has to look up. */
+const documentOf = (
+  graph: SceneGraph,
+  { tokens }: LayerProjector,
+  children: DesignDocument['children']
+): DesignDocument => ({ type: 'document', sourceGraph: graph, tokens, children })
 
 /** The layers in a root as elements side by side, without the root itself. */
 export function sceneGraphToDesignDocument(
   graph: SceneGraph,
-  options: SceneGraphToDesignOptions = {}
+  { rootId = graph.rootId, ...options }: SceneGraphToDesignOptions = {}
 ): DesignDocument {
-  return projectionOf(graph, graph.getChildren(options.rootId ?? graph.rootId), options)
-}
-
-/** A layer and all in it as one element. The document is empty when there is no such layer. */
-export function sceneNodeToDesignDocument(
-  graph: SceneGraph,
-  nodeId: string,
-  options: Omit<SceneGraphToDesignOptions, 'rootId'> = {}
-): DesignDocument {
-  return layerProjection(graph, options)(nodeId)
+  const projector = new LayerProjector(graph, options)
+  const shown = graph.getChildren(rootId).flatMap((layer) => projector.root(layer) ?? [])
+  return documentOf(graph, projector, shown)
 }
 
 /**
- * `sceneNodeToDesignDocument` for many layers of a graph that does not change meanwhile. What is
- * found out about a parent serves all of its layers, where asking layer by layer reads them all
- * again each time.
+ * Projects layers of a graph that does not change meanwhile, each and all in it as one element of
+ * a document of its own. The document is empty when there is no such layer. What is found out
+ * about a parent serves all of its layers, where a projection for each reads them all again.
  */
 export function layerProjection(
   graph: SceneGraph,
-  options: Omit<SceneGraphToDesignOptions, 'rootId'> = {}
+  options: ProjectionOptions = {}
 ): (nodeId: string) => DesignDocument {
   const projector = new LayerProjector(graph, options)
   return (nodeId) => {
     const layer = graph.getNode(nodeId)
     const root = layer && projector.root(layer)
-    return {
-      type: 'document',
-      sourceGraph: graph,
-      tokens: projector.tokens,
-      children: root ? [root] : []
-    }
+    return documentOf(graph, projector, root ? [root] : [])
   }
 }
+
+/** `layerProjection` for one layer. */
+export const sceneNodeToDesignDocument = (
+  graph: SceneGraph,
+  nodeId: string,
+  options?: ProjectionOptions
+) => layerProjection(graph, options)(nodeId)
 
 export type { SceneGraphToDesignOptions as ToDesignDocumentOptions }

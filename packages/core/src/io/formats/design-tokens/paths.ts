@@ -1,3 +1,4 @@
+import { difference, uniqBy } from 'es-toolkit/array'
 import { isPlainObject } from 'es-toolkit/predicate'
 
 /** The name DTCG gives a token that stands for its whole group. */
@@ -61,17 +62,15 @@ export function placeTokens<Key>(
       path.slice(1).map((_, index) => pathKey(path.slice(0, index + 1)))
     )
   )
-  const placed = new Map<Key, string[]>()
-  const taken = new Set<string>()
-  const duplicates: Key[] = []
-  for (const { key, path } of entries) {
-    const place = groups.has(pathKey(path)) ? [...path, ROOT] : [...path]
-    const at = pathKey(place)
-    if (taken.has(at)) duplicates.push(key)
-    else placed.set(key, place)
-    taken.add(at)
+  const places = entries.map(({ key, path }) => ({
+    key,
+    path: groups.has(pathKey(path)) ? [...path, ROOT] : [...path]
+  }))
+  const firsts = uniqBy(places, ({ path }) => pathKey(path))
+  return {
+    placed: new Map(firsts.map(({ key, path }) => [key, path])),
+    duplicates: difference(places, firsts).map(({ key }) => key)
   }
-  return { placed, duplicates }
 }
 
 /** Tokens nested into groups by the path each was placed at. */
