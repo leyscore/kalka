@@ -14,15 +14,10 @@ interface GuideInputOptions {
   editor: Editor
   canvasRef: Ref<HTMLCanvasElement | null>
   /** A point of the canvas in the axes of a layer. */
-  canvasToLocal(
-    this: void,
-    cx: number,
-    cy: number,
-    layerId: string
-  ): ReturnType<typeof canvasToLocalPoint>
+  canvasToLocal: (cx: number, cy: number, layerId: string) => ReturnType<typeof canvasToLocalPoint>
   /** Shows a cursor in place of the tool's, or gives it back. */
-  setCursor(this: void, cursor: string | null): void
-  setDrag(this: void, drag: DragState): void
+  setCursor: (cursor: string | null) => void
+  setDrag: (drag: DragState) => void
   /** Whether the canvas draws its rulers now; without them, its edges are plain canvas. */
   rulersShown?: () => boolean
 }
