@@ -1,3 +1,5 @@
+import { isInheritedProperty } from '@kalka/scene-graph/css-model'
+
 import { serializeHTML } from '../export/html'
 import { parseStyleDeclarations } from '../import/declarations'
 import type {
@@ -8,7 +10,10 @@ import type {
   DesignNode,
   LayoutBox
 } from '../types'
-import { drawnSVG, readFieldText, SVG_NAMESPACE } from './drawn'
+import { drawnSVG, drawTick, readFieldText, SVG_NAMESPACE } from './drawn'
+import { addListMarkers } from './markers'
+import { addPseudoElements } from './pseudo'
+import { activeStyleRules, AT_REST_ATTRIBUTE, ruleDeclarations } from './rules'
 import { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from './sanitize'
 
 export interface BrowserCSSRuntimeOptions {
@@ -209,23 +214,42 @@ const AT_REST_CSS = '*,*::before,*::after{animation:none!important;transition:no
 /** Lays a page out as if nothing were transformed, to read the boxes its layout gives. */
 const UNTRANSFORMED_CSS =
   '*{transform:none!important;rotate:none!important;scale:none!important;translate:none!important}'
-/** Marks the measuring page's own stylesheet, which is not the author's. */
-const AT_REST_ATTRIBUTE = 'data-kalka-at-rest'
 
 /** How long measuring waits for the page's web fonts before it goes ahead without them. */
 const FONT_WAIT_MS = 4000
 
-function fontsLoaded(browserDocument: Document): Promise<void> {
+/** The editor's own document can have other fonts on the way: a write does not wait long for them. */
+const EDITOR_FONT_WAIT_MS = 1000
+
+function fontsLoaded(browserDocument: Document, wait = FONT_WAIT_MS): Promise<void> {
   const view = browserDocument.defaultView
   if (!view || !('fonts' in browserDocument)) return Promise.resolve()
   return new Promise((resolve) => {
-    const timer = view.setTimeout(resolve, FONT_WAIT_MS)
+    const timer = view.setTimeout(resolve, wait)
     void browserDocument.fonts.ready.then(() => {
       view.clearTimeout(timer)
       resolve()
       return undefined
     })
   })
+}
+
+/**
+ * Text that names no font is in Inter, as on the canvas, when HTML is written into a design. A
+ * page brought in at its own width keeps the browser's font, as it has where it comes from.
+ */
+const FRAGMENT_CSS = 'html{font-family:Inter,system-ui,sans-serif}'
+
+/** Gives a frame the faces the app loaded, for the text set in them. */
+function shareFonts(from: Document, to: Document): void {
+  if (!('fonts' in from) || !('fonts' in to)) return
+  for (const face of from.fonts) {
+    if (face.status !== 'loaded') continue
+    try {
+      to.fonts.add(face)
+      // oxlint-disable-next-line kalka/no-silent-catch -- A face a stylesheet declares belongs to its own document.
+    } catch {}
+  }
 }
 
 /** No scrollbar takes room from the page, whatever the system's scrollbars or the page's own. */
@@ -254,16 +278,36 @@ function applySandboxHostStyle(element: HTMLElement, width = DEFAULT_VIEWPORT_WI
  * What the content is appended to: itself, or a box the size of the layer it goes into, which
  * absolute roots are placed in and text styles come from.
  */
-function contained(content: HTMLElement, container: CSSComputeOptions['container']): HTMLElement {
+function contained(
+  content: HTMLElement,
+  { container, windowWidth = DEFAULT_VIEWPORT_WIDTH }: CSSComputeOptions
+): HTMLElement {
   if (!container) return content
   const box = content.ownerDocument.createElement('div')
   box.style.cssText = `position:relative;width:${container.width}px;height:${container.height}px`
+  content.style.width = `${windowWidth}px`
   for (const [property, value] of Object.entries(container.style))
     content.style.setProperty(property, value)
-  // In-flow roots keep the room they have without a container.
-  content.style.width = `${DEFAULT_VIEWPORT_WIDTH}px`
   box.append(content)
   return box
+}
+
+const PAGE_SELECTOR = /^(?::root|html|body)$/i
+
+/**
+ * The variables and text styles a stylesheet gives the page itself: a shadow root has no `:root`,
+ * `html` or `body` for those rules to match, so its host holds them.
+ */
+function applyPageRules(host: HTMLElement, shadow: ShadowRoot): void {
+  const view = host.ownerDocument.defaultView
+  if (!view) return
+  for (const rule of activeStyleRules(shadow, view)) {
+    if (!rule.selectorText.split(',').some((selector) => PAGE_SELECTOR.test(selector.trim())))
+      continue
+    for (const property of Array.from(rule.style))
+      if (isInheritedProperty(property))
+        host.style.setProperty(property, rule.style.getPropertyValue(property))
+  }
 }
 
 async function computeStylesInShadowRoot(
@@ -283,10 +327,14 @@ async function computeStylesInShadowRoot(
   const content = browserDocument.createElement('div')
   const { marked, elements } = markedForMeasure(designDocument)
   content.innerHTML = serializeHTML(marked)
-  shadow.append(contained(content, options.container))
+  shadow.append(contained(content, options))
   browserDocument.body.append(host)
 
   try {
+    applyPageRules(host, shadow)
+    // As below: laying the content out starts its fonts loading.
+    void content.getBoundingClientRect()
+    await fontsLoaded(browserDocument, EDITOR_FONT_WAIT_MS)
     await requestFrame(browserDocument)
     return copyComputedStyles(marked, elements, content, options)
   } finally {
@@ -301,7 +349,7 @@ async function computeStylesInIframe(
   options: CSSComputeOptions
 ): Promise<DesignDocument> {
   const iframe = browserDocument.createElement('iframe')
-  applySandboxHostStyle(iframe, options.viewportWidth)
+  applySandboxHostStyle(iframe, options.viewportWidth ?? options.windowWidth)
   browserDocument.body.append(iframe)
 
   try {
@@ -314,7 +362,7 @@ async function computeStylesInIframe(
     // The frame is shorter than most pages: a classic scrollbar would take its width from the
     // page, so a section sized to the viewport would come out 15px narrower than the artboard.
     iframeDocument.write(
-      `<!doctype html><html><head><style>body{margin:0}${HIDDEN_SCROLLBAR_CSS}</style></head><body></body></html>`
+      `<!doctype html><html><head><style>body{margin:0}${HIDDEN_SCROLLBAR_CSS}${options.viewportWidth === undefined ? FRAGMENT_CSS : ''}</style></head><body></body></html>`
     )
     iframeDocument.close()
 
@@ -324,11 +372,12 @@ async function computeStylesInIframe(
     atRest.setAttribute(AT_REST_ATTRIBUTE, '')
     atRest.textContent = AT_REST_CSS
     iframeDocument.head.append(style, atRest)
+    shareFonts(browserDocument, iframeDocument)
 
     const content = iframeDocument.createElement('div')
     const { marked, elements } = markedForMeasure(designDocument)
     content.innerHTML = serializeHTML(marked)
-    iframeDocument.body.append(contained(content, options.container))
+    iframeDocument.body.append(contained(content, options))
 
     // Text measured in a fallback font would size boxes and wrap lines as the page never does.
     // Laying the content out first is what starts its fonts loading.
@@ -377,11 +426,20 @@ function layoutBoxOf(element: Element, origin: DOMRect): LayoutBox {
   }
 }
 
+function keepsSpaces(node: Node): boolean {
+  const parent = node.parentElement
+  const whiteSpace = parent && node.ownerDocument?.defaultView?.getComputedStyle(parent).whiteSpace
+  return !!whiteSpace && /^(?:pre|pre-wrap|break-spaces)\b/.test(whiteSpace)
+}
+
 /** The box a text node's lines take, from a range over it. */
 function textBox(node: Node, origin: DOMRect): LayoutBox | undefined {
   const range = node.ownerDocument?.createRange()
   if (!range) return undefined
   range.selectNodeContents(node)
+  // The space between it and the words before it is not part of the layer's text.
+  const blank = keepsSpaces(node) ? 0 : (node.nodeValue ?? '').search(/\S/)
+  if (blank > 0) range.setStart(node, blank)
   const rect = range.getBoundingClientRect()
   if (!(rect.width > 0 || rect.height > 0)) return undefined
   const box = boxOf(rect, origin)
@@ -418,76 +476,64 @@ function firstLineIndent(node: Node): number | undefined {
   return indent >= 1 ? indent : undefined
 }
 
-/** Motion is not part of a design at rest. */
-const UNKEPT_RULE_PROPERTY = /^(animation|transition)(-|$)/
+const SIZE_PROPERTY = /^(?:(?:min|max)-)?(width|height)$/
+const PIXELS = /^(?:0|([\d.]+)px)$/
+const LENGTH = /^(?:calc\(.*\)|[\d.]+(?:%|[a-z]+))$/i
 
-/** A stylesheet's rules; none for one from another origin, whose result is still computed. */
-function readableRules(sheet: CSSStyleSheet): CSSRuleList | null {
-  try {
-    return sheet.cssRules
-  } catch {
-    return null
-  }
+/** A size in a font's characters, another one while the canvas is still loading that font. */
+const OF_FONT = /\d(?:ch|ex|ic|cap|rch|rex)\b/
+
+/** Sizes that leave padding and borders out, as layers hold them: with both. */
+function sizeWithBorders(element: DesignElement, computed: CSSStyleDeclaration): void {
+  const around = (...sides: string[]) =>
+    sides
+      .flatMap((side) => [`padding-${side}`, `border-${side}-width`])
+      .reduce((sum, name) => sum + (Number.parseFloat(computed.getPropertyValue(name)) || 0), 0)
+  const extra = { width: around('left', 'right'), height: around('top', 'bottom') }
+  for (const style of [element.computedStyle, element.inlineStyle])
+    for (const [property, value] of Object.entries(style ?? {})) {
+      const axis = SIZE_PROPERTY.exec(property)?.[1]
+      if (!style || (axis !== 'width' && axis !== 'height') || extra[axis] === 0) continue
+      // The computed size itself is the browser's word; layers take theirs from the measured box.
+      if (style === element.computedStyle && property === axis) continue
+      const pixels = PIXELS.exec(value.trim())
+      if (pixels) style[property] = `${Number.parseFloat(pixels[1] ?? '0') + extra[axis]}px`
+      else if (LENGTH.test(value.trim())) style[property] = `calc(${value} + ${extra[axis]}px)`
+    }
+  if (element.inlineStyle) Reflect.deleteProperty(element.inlineStyle, 'box-sizing')
 }
 
-/** The page's style rules that apply in its window, in the order the cascade reads them. */
-function activeStyleRules(root: Document | ShadowRoot, view: Window & typeof globalThis) {
-  const rules: CSSStyleRule[] = []
-  const collect = (list: CSSRuleList) => {
-    for (const rule of Array.from(list)) {
-      if (rule instanceof view.CSSStyleRule) rules.push(rule)
-      else if (rule instanceof view.CSSMediaRule) {
-        if (view.matchMedia(rule.conditionText).matches) collect(rule.cssRules)
-      } else if (rule instanceof view.CSSSupportsRule) {
-        if (view.CSS.supports(rule.conditionText)) collect(rule.cssRules)
-      }
-    }
-  }
-  for (const sheet of Array.from(root.styleSheets)) {
-    const owner = sheet.ownerNode
-    if (owner instanceof view.Element && owner.hasAttribute(AT_REST_ATTRIBUTE)) continue
-    const sheetRules = readableRules(sheet)
-    if (sheetRules) collect(sheetRules)
-  }
-  return rules
+/** A `var()` whose fallback, if any, has at most one call inside another. */
+const VARIABLE = /var\(\s*(--[^\s,)]+)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/g
+
+/** Fills in the page's variables in an element's own CSS, since they stay behind with the page. */
+function fillPageVariables({ inlineStyle }: DesignElement, computed: CSSStyleDeclaration): void {
+  if (!inlineStyle) return
+  for (const [property, value] of Object.entries(inlineStyle))
+    if (value.includes('var('))
+      inlineStyle[property] = value.replace(
+        VARIABLE,
+        (written, name: string) => computed.getPropertyValue(name).trim() || written
+      )
+}
+
+/** Sizes in a font's characters, as the page's font made them. */
+function resolveFontSizes({ inlineStyle }: DesignElement, computed: CSSStyleDeclaration): void {
+  if (!inlineStyle) return
+  for (const [property, value] of Object.entries(inlineStyle))
+    if (SIZE_PROPERTY.test(property) && OF_FONT.test(value))
+      inlineStyle[property] = computed.getPropertyValue(property)
 }
 
 /**
- * What the page's stylesheets declare for an element, as its author wrote it: the import keeps
- * what a layer's fields cannot say, such as a tiled dot pattern or a mask. A value that uses a
- * variable is taken as computed, since the variable stays behind with the page.
+ * Removes the insets nobody set: a browser computes all four sides of a placed box in pixels,
+ * and one that names both of an axis reads as stretched between them.
  */
-function ruleDeclarations(
-  element: Element,
-  rules: readonly CSSStyleRule[],
-  computed: CSSStyleDeclaration
-): Record<string, string> {
-  const declared: Record<string, string> = {}
-  for (const rule of rules) {
-    let matches = false
-    try {
-      matches = element.matches(rule.selectorText)
-    } catch {
-      continue
-    }
-    if (!matches) continue
-    for (const property of Array.from(rule.style)) {
-      if (UNKEPT_RULE_PROPERTY.test(property)) continue
-      const written = rule.style.getPropertyValue(property)
-      // A shorthand writes every longhand it leaves out as `initial`: it resets what an earlier
-      // rule declared, as `background: none` takes back a background colour.
-      if (written === 'initial') {
-        Reflect.deleteProperty(declared, property)
-        continue
-      }
-      // A variable is the page's value, read once substituted. The longhands of a shorthand
-      // written with one (`background: var(--paper)`) read empty until then.
-      const value =
-        written === '' || written.includes('var(') ? computed.getPropertyValue(property) : written
-      if (value) declared[property] = value
-    }
-  }
-  return declared
+function dropAutoInsets(style: Record<string, string>, element: Element): void {
+  if (!('computedStyleMap' in element)) return
+  const written = element.computedStyleMap()
+  for (const side of ['top', 'right', 'bottom', 'left'])
+    if (written.get(side)?.toString() === 'auto') Reflect.deleteProperty(style, side)
 }
 
 /** An element's computed style, and what the page's rules declare for it as written. */
@@ -500,6 +546,9 @@ function readElementStyle(
 ): void {
   const computed = view.getComputedStyle(domElement)
   designElement.computedStyle = computedStyleToRecord(computed, options)
+  if (computed.position === 'absolute' || computed.position === 'fixed')
+    dropAutoInsets(designElement.computedStyle, domElement)
+  fillPageVariables(designElement, computed)
   // Content the page does not draw, such as the answer in a closed `<details>`, keeps a
   // `display` of its own; the browser says it has no box.
   if (
@@ -508,14 +557,18 @@ function readElementStyle(
     !domElement.checkVisibility()
   )
     designElement.computedStyle.display = 'none'
-  if (rules.length === 0) return
-  const declared = ruleDeclarations(domElement, rules, computed)
-  // The element's own style wins, and names what it sets by its shorthands: an inline
-  // `border-radius` must not leave a rule's four corners beside it.
-  if ('style' in domElement && domElement.style instanceof view.CSSStyleDeclaration)
-    for (const property of Array.from(domElement.style)) Reflect.deleteProperty(declared, property)
-  if (Object.keys(declared).length > 0)
-    designElement.inlineStyle = { ...declared, ...designElement.inlineStyle }
+  if (rules.length > 0) {
+    const declared = ruleDeclarations(domElement, rules, computed)
+    // The element's own style wins, and names what it sets by its shorthands: an inline
+    // `border-radius` must not leave a rule's four corners beside it.
+    if ('style' in domElement && domElement.style instanceof view.CSSStyleDeclaration)
+      for (const property of Array.from(domElement.style))
+        Reflect.deleteProperty(declared, property)
+    if (Object.keys(declared).length > 0)
+      designElement.inlineStyle = { ...declared, ...designElement.inlineStyle }
+  }
+  resolveFontSizes(designElement, computed)
+  if (computed.boxSizing === 'content-box') sizeWithBorders(designElement, computed)
 }
 
 /** Where an element and its own text runs were laid out, and an SVG's drawing. */
@@ -526,6 +579,7 @@ function readElementBoxes(designElement: DesignElement, domElement: Element, ori
     if (markup) designElement.drawnSVG = markup
   }
   readFieldText(designElement, domElement)
+  drawTick(designElement, domElement)
   // Its text runs, in order, against the rendered element's own text nodes.
   const texts = Array.from(domElement.childNodes).filter((child) => child.nodeType === 3)
   let next = 0
@@ -565,8 +619,11 @@ function copyComputedStyles(
     const domElement = rendered.get(String(index))
     if (!domElement) continue
     measured.push([designElement, domElement])
-    readElementStyle(designElement, domElement, view, rules, options)
   }
+  if (root instanceof view.Document || root instanceof view.ShadowRoot)
+    measured.push(...addPseudoElements(measured, rules, root), ...addListMarkers(measured, rules))
+  for (const [designElement, domElement] of measured)
+    readElementStyle(designElement, domElement, view, rules, options)
 
   // Boxes are read where the layout put them, before any transform: a layer keeps its transform
   // as CSS, and a scaled container's children would otherwise come scaled twice.
