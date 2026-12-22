@@ -3,7 +3,6 @@ import {
   DropdownMenuItemIndicator,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   ToolbarButton
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
@@ -19,7 +18,7 @@ import {
 
 import { toolIcons } from '@/app/editor/icons/tools'
 import { useToolbarPopoverSide } from '@/components/Toolbar/edge'
-import { toolKey, TOOLS_AFTER_LINE, useToolNames } from '@/components/Toolbar/tools'
+import { toolKey, useToolNames } from '@/components/Toolbar/tools'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
 import DropdownFrame from '@/components/ui/menu/DropdownFrame.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
@@ -62,34 +61,28 @@ const rowClass = menuItem({ justify: 'start' })
         </ToolbarButton>
       </template>
       <DropdownMenuRadioGroup :model-value="selected">
-        <template v-for="option in tool.flyout" :key="option">
-          <DropdownMenuSeparator
-            v-if="TOOLS_AFTER_LINE.has(option)"
-            :class="menuClasses.separator"
-          />
-          <DropdownMenuRadioItem
-            v-test-id="toolbarFlyoutItemTestId(option, mobile)"
-            :value="option"
-            :data-active="option === selected || undefined"
-            :class="rowClass"
-            @select="emit('select', option)"
+        <DropdownMenuRadioItem
+          v-for="option in tool.flyout"
+          :key="option"
+          v-test-id="toolbarFlyoutItemTestId(option, mobile)"
+          :value="option"
+          :data-active="option === selected || undefined"
+          :class="rowClass"
+          @select="emit('select', option)"
+        >
+          <span
+            aria-hidden="true"
+            data-slot="flyout-item-indicator"
+            :class="classes.flyoutItemIndicator"
           >
-            <span
-              aria-hidden="true"
-              data-slot="flyout-item-indicator"
-              :class="classes.flyoutItemIndicator"
-            >
-              <DropdownMenuItemIndicator>
-                <icon-hugeicons-check class="size-3.5" />
-              </DropdownMenuItemIndicator>
-            </span>
-            <component :is="toolIcons[option]" :class="classes.flyoutItemIcon" />
-            <span :class="classes.flyoutItemLabel">{{ nameOf(option) }}</span>
-            <AppShortcutText v-if="!mobile && toolKey(option)">{{
-              toolKey(option)
-            }}</AppShortcutText>
-          </DropdownMenuRadioItem>
-        </template>
+            <DropdownMenuItemIndicator>
+              <icon-hugeicons-check class="size-3.5" />
+            </DropdownMenuItemIndicator>
+          </span>
+          <component :is="toolIcons[option]" :class="classes.flyoutItemIcon" />
+          <span :class="classes.flyoutItemLabel">{{ nameOf(option) }}</span>
+          <AppShortcutText v-if="!mobile && toolKey(option)">{{ toolKey(option) }}</AppShortcutText>
+        </DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>
     </DropdownFrame>
   </div>

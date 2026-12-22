@@ -40,9 +40,6 @@ export function toolKey(tool: Tool): string | undefined {
   return formatShortcut(TOOL_BINDINGS.get(tool)?.replace('Shift', 'SHIFT').replace('Key', ''))
 }
 
-/** The tools a line sets apart from those above them in their menu: drawing by hand, after shapes. */
-export const TOOLS_AFTER_LINE: ReadonlySet<Tool> = new Set(['PEN'])
-
 const VIEWING_TOOLS: ReadonlySet<Tool> = new Set(['SELECT', 'HAND'])
 
 /** Whether a button only looks at the design, itself or through a tool in its group. */

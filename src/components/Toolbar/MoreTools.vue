@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { DropdownMenuItem } from 'reka-ui'
-import { computed, type Component } from 'vue'
+import { computed } from 'vue'
 import IconCompare from '~icons/hugeicons/git-compare'
 import IconMic from '~icons/hugeicons/mic-01'
 import IconMore from '~icons/hugeicons/more-horizontal'
@@ -15,6 +15,7 @@ import { useBriefTool } from '@/components/brief/useBriefTool'
 import InsertIconButton from '@/components/icon-picker/InsertIconButton.vue'
 import CompareToolButton from '@/components/review/CompareToolButton.vue'
 import { useCompareTool } from '@/components/review/useCompareTool'
+import type { ToolbarAction } from '@/components/Toolbar/actions'
 import { useToolbarPopoverSide } from '@/components/Toolbar/edge'
 import ToolButton from '@/components/Toolbar/ToolButton.vue'
 import DropdownFrame from '@/components/ui/menu/DropdownFrame.vue'
@@ -33,22 +34,16 @@ const briefs = useBriefMessages()
 const compare = useCompareTool()
 const brief = useBriefTool()
 
-interface MoreTool {
+interface MoreTool extends ToolbarAction {
   id: string
-  icon: Component
-  label: string
-  run: () => void
+}
+
+function pickIcon() {
+  store.state.iconPickerOpen = true
 }
 
 const items = computed((): MoreTool[] => [
-  {
-    id: 'insert-icon',
-    icon: IconSmilePlus,
-    label: panels.value.insertIcon,
-    run: () => {
-      store.state.iconPickerOpen = true
-    }
-  },
+  { id: 'insert-icon', icon: IconSmilePlus, label: panels.value.insertIcon, run: pickIcon },
   { id: 'compare', icon: IconCompare, label: compare.label.value, run: compare.toggle },
   ...(aiHidden.value
     ? []

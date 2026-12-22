@@ -7,13 +7,16 @@ export interface EditorToolDef {
   flyout?: Tool[]
 }
 
-const SHAPES: Tool[] = ['RECTANGLE', 'LINE', 'ARROW', 'ELLIPSE', 'POLYGON', 'STAR', 'SHAPE_BUILDER']
-const DRAWN_BY_HAND: Tool[] = ['PEN', 'PENCIL', 'VARIABLE_WIDTH']
-
 export const EDITOR_TOOLS: EditorToolDef[] = [
   { key: 'SELECT', label: 'Move', shortcut: 'V', flyout: ['SELECT', 'HAND', 'SCALE'] },
   { key: 'FRAME', label: 'Frame', shortcut: 'F', flyout: ['FRAME', 'SECTION'] },
-  { key: 'RECTANGLE', label: 'Rectangle', shortcut: 'R', flyout: [...SHAPES, ...DRAWN_BY_HAND] },
+  {
+    key: 'RECTANGLE',
+    label: 'Rectangle',
+    shortcut: 'R',
+    flyout: ['RECTANGLE', 'LINE', 'ARROW', 'ELLIPSE', 'POLYGON', 'STAR', 'SHAPE_BUILDER']
+  },
+  { key: 'PEN', label: 'Pen', shortcut: 'P', flyout: ['PEN', 'PENCIL', 'VARIABLE_WIDTH'] },
   { key: 'TEXT', label: 'Text', shortcut: 'T' }
 ]
 

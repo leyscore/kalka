@@ -133,14 +133,9 @@ test('Frame flyout shows Frame and Section items', async () => {
   await closeFlyout()
 })
 
-for (const { group, tool } of [
-  { group: 'RECTANGLE', tool: 'PEN' },
-  { group: 'SELECT', tool: 'HAND' }
-] as const) {
-  test(`${tool} is chosen in the menu of ${group}, whose button then gives it`, async () => {
-    await editor.canvas.pressKey('v')
-    await arrow(group).click()
-    await option(tool).click()
-    await expect(button(tool)).toHaveAttribute('aria-pressed', 'true')
-  })
-}
+test('the hand is chosen in the menu of the move tool, whose button then gives it', async () => {
+  await editor.canvas.pressKey('v')
+  await arrow('SELECT').click()
+  await option('HAND').click()
+  await expect(button('HAND')).toHaveAttribute('aria-pressed', 'true')
+})
