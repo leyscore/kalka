@@ -103,7 +103,7 @@ describeConventions({
     ],
     allows: [
       [CORE, 'run(graph)'],
-      ['packages/core/src/text/fonts.ts', 'document.fonts'],
+      ['packages/core/src/text/font/browser-faces.ts', 'document.fonts'],
       [APP, 'document.title']
     ]
   },
