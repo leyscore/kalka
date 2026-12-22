@@ -6,11 +6,12 @@ export type {
   FigSessionResume
 } from './document/assembly'
 export { materializeDocument, materializeFigArchive } from './document/materialize'
-export { createFigDocumentSession } from './document/session'
+export { createFigDocumentSession, type FigDocumentSession } from './document/session'
 export type { DocumentPage } from './document/read'
 export {
   openPlainLayers,
   type PlainLayerGroup,
+  type PlainLayers,
   type PlainLayerSource
 } from './document/plain-layers'
 export { figCheckpointRecords } from './document/checkpoint-records'

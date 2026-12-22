@@ -102,7 +102,7 @@ class PageWorker implements FigPopulationWorker {
 
   async populate(pageId: string, signal?: AbortSignal): Promise<boolean | null> {
     const step = await this.#ask(pageId, false, signal)
-    return step && step.populated
+    return step?.populated ?? null
   }
 
   populateStep(pageId: string, signal?: AbortSignal): Promise<FigPopulationStep | null> {

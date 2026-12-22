@@ -1,9 +1,11 @@
-import { createFigDocumentSession, type FigSessionCheckpoint } from '@kalka/fig'
+import {
+  createFigDocumentSession,
+  type FigDocumentSession,
+  type FigSessionCheckpoint
+} from '@kalka/fig'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { readerSessionOptions, type FigReaderDiagnostic } from '#core/kiwi/fig/session/options'
-
-type FigDocumentSession = ReturnType<typeof createFigDocumentSession>
 
 /** Whether every page of the file is loaded, those Figma keeps to itself included. */
 const hasLoadedAll = ({ pages, loadedPageIds }: FigDocumentSession) =>

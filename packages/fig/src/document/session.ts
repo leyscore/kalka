@@ -77,7 +77,7 @@ class LoadedParts {
  * An open `.fig` file, whose pages go into its document when they are asked for, whole or some
  * layers at a time.
  */
-class FigDocumentSession {
+export class FigDocumentSession {
   /** The pages of the file, in order. */
   readonly pages: readonly DocumentPage[]
   readonly graph: SceneGraph
