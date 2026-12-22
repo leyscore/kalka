@@ -1,4 +1,4 @@
-import type { SceneNode } from '@kalka/scene-graph'
+import type { Effect, SceneNode } from '@kalka/scene-graph'
 
 /** Layers whose fields the CSS table writes and reads back, each sitting in its parent. */
 export type NodeType = 'FRAME' | 'RECTANGLE' | 'TEXT'
@@ -13,6 +13,21 @@ export interface Sample {
 
 const red = { r: 1, g: 0, b: 0, a: 1 }
 const solid = (color = red) => ({ type: 'SOLID' as const, color, opacity: 1, visible: true })
+/** An effect in black, as strong as `a`, that casts straight down if at all. */
+const effect = (type: Effect['type'], { a = 0, y = 0, radius = 0 }): Effect => ({
+  type,
+  color: { r: 0, g: 0, b: 0, a },
+  offset: { x: 0, y },
+  radius,
+  spread: 0,
+  visible: true
+})
+const padding = (top: number, right: number, bottom: number, left: number) => ({
+  paddingTop: top,
+  paddingRight: right,
+  paddingBottom: bottom,
+  paddingLeft: left
+})
 const row = { layoutMode: 'HORIZONTAL' as const }
 
 export const SAMPLES: Sample[] = [
@@ -121,22 +136,8 @@ export const SAMPLES: Sample[] = [
     name: 'drop shadow and layer blur',
     fields: {
       effects: [
-        {
-          type: 'DROP_SHADOW',
-          color: { r: 0, g: 0, b: 0, a: 0.25 },
-          offset: { x: 0, y: 4 },
-          radius: 8,
-          spread: 0,
-          visible: true
-        },
-        {
-          type: 'LAYER_BLUR',
-          color: { r: 0, g: 0, b: 0, a: 0 },
-          offset: { x: 0, y: 0 },
-          radius: 6,
-          spread: 0,
-          visible: true
-        }
+        effect('DROP_SHADOW', { a: 0.25, y: 4, radius: 8 }),
+        effect('LAYER_BLUR', { radius: 6 })
       ]
     }
   },
@@ -162,10 +163,7 @@ export const SAMPLES: Sample[] = [
       primaryAxisAlign: 'SPACE_BETWEEN',
       counterAxisAlign: 'CENTER',
       itemSpacing: 8,
-      paddingTop: 1,
-      paddingRight: 2,
-      paddingBottom: 3,
-      paddingLeft: 4
+      ...padding(1, 2, 3, 4)
     }
   },
   {
@@ -177,10 +175,7 @@ export const SAMPLES: Sample[] = [
       counterAxisAlign: 'MIN',
       itemSpacing: 8,
       counterAxisSpacing: 12,
-      paddingTop: 16,
-      paddingRight: 16,
-      paddingBottom: 16,
-      paddingLeft: 16
+      ...padding(16, 16, 16, 16)
     }
   },
   {
