@@ -22,7 +22,7 @@ export interface DocumentFontFaceStatus extends FaceUsers {
   status: FontFaceStatus
   source: FontLoadedSource | null
   substituteFamily: string | null
-  /** Why the requested face could not be loaded, when the host reported a reason. */
+  /** What the host said kept it from loading, if anything. */
   reason: FontUnavailableReason | null
 }
 
