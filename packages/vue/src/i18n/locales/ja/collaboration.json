@@ -250,6 +250,7 @@
   "clientLinkPublishing": "プロトタイプを送信中…",
   "handoffEntry": "開発者向けに準備",
   "handoffEntryDescription": "画面・コンポーネント・状態・インタラクションと書き出したファイルをまとめた引き継ぎページ。",
+  "handoffPrepare": "準備",
   "handoffTitle": "開発者向けに準備",
   "handoffDescription": "このページの実装に必要なものを、Kalka なしでも読める形で一か所にまとめます。",
   "handoffScreens": "画面",
