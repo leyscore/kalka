@@ -20,6 +20,7 @@ import { createClipboardExportActions } from './clipboard/export'
 import { createClipboardFontActions } from './clipboard/fonts'
 import { copyLayerHandoff, pairCopiedTree, pasteLayerHandoff } from './clipboard/handoff'
 import { deleteIds, recreateSnapshots, restoreDeletedEntries } from './clipboard/history'
+import { followingCopies } from './clipboard/paste/links'
 import type { PasteHistoryOperation } from './clipboard/paste/replace'
 import { replaceTargetsWithCreated, selectedReplacementTargets } from './clipboard/paste/replace'
 import {
@@ -322,10 +323,11 @@ export function createClipboardActions(ctx: EditorContext) {
     for (const dependency of dependencies)
       dependencyRootIds.push(createNodeTree(dependency, ctx.state.currentPageId))
     for (const node of nodes) created.push(createNodeTree(node, pasteTarget))
+    const following = followingCopies(ctx.graph, copiedIds)
     for (const id of copiedIds.values()) {
       const node = ctx.graph.getNode(id)
       if (!node) continue
-      const componentId = node.componentId ? copiedIds.get(node.componentId) : undefined
+      const componentId = following.has(id) ? copiedIds.get(node.componentId ?? '') : undefined
       const instanceOverrides = {
         self: node.instanceOverrides.self,
         descendants: new Map(
