@@ -9,7 +9,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { useFindSession } from '@/app/editor/find/session'
 import { matchSnippet } from '@/app/editor/find/snippet'
 import { closeFind, findState, type FindScope } from '@/app/editor/find/state'
-import { nodeIcon } from '@/app/editor/icons'
+import { layerIcon } from '@/app/editor/icons/layers'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
@@ -323,7 +323,7 @@ function onReplaceKeydown(event: KeyboardEvent) {
           data-test-id="find-result"
           @click="session.goTo(row.index)"
         >
-          <component :is="nodeIcon(row.node)" :class="styles.rowIcon()" aria-hidden="true" />
+          <component :is="layerIcon(row.node)" :class="styles.rowIcon()" aria-hidden="true" />
           <span :class="styles.rowText()"
             >{{ row.snippet.before }}<mark :class="styles.mark()">{{ row.snippet.match }}</mark
             >{{ row.snippet.after }}</span

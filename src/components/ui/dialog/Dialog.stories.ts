@@ -3,6 +3,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import { stage } from '@/components/ui/story'
 
 import AppConfirmationDialog from './AppConfirmationDialog.vue'
 import AppDialog from './AppDialog.vue'
@@ -25,18 +26,18 @@ const page = () => within(document.body)
 
 /** A dialog assembled from its parts: root, header, body and footer. */
 export const Standard: Story = {
-  render: () => ({
-    components: { AppButton, AppDialogRoot, AppDialogHeader, AppDialogBody, AppDialogFooter },
-    setup: () => ({ open: ref(false) }),
-    template: `
+  render: stage(
+    { AppButton, AppDialogRoot, AppDialogHeader, AppDialogBody, AppDialogFooter },
+    `
       <AppButton @click="open = true">Rename page</AppButton>
       <AppDialogRoot v-model:open="open" size="sm">
         <AppDialogHeader heading="Rename page" description="Links to this page keep working." close-label="Close" />
         <AppDialogBody><p class="text-xs text-surface">The new name shows in the pages list and in exports.</p></AppDialogBody>
         <AppDialogFooter><AppButton color="primary" variant="solid" @click="open = false">Done</AppButton></AppDialogFooter>
       </AppDialogRoot>
-    `
-  }),
+    `,
+    () => ({ open: ref(false) })
+  ),
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Rename page' }))
     await expect(page().getByRole('dialog')).toBeVisible()
@@ -47,10 +48,9 @@ export const Standard: Story = {
 
 /** Asking before a step that cannot be undone; cancelling leaves everything as it was. */
 export const Confirmation: Story = {
-  render: () => ({
-    components: { AppButton, AppConfirmationDialog },
-    setup: () => ({ open: ref(false) }),
-    template: `
+  render: stage(
+    { AppButton, AppConfirmationDialog },
+    `
       <AppButton color="error" @click="open = true">Delete page</AppButton>
       <AppConfirmationDialog
         v-model:open="open"
@@ -60,8 +60,9 @@ export const Confirmation: Story = {
         confirm-label="Delete"
         tone="danger"
       />
-    `
-  }),
+    `,
+    () => ({ open: ref(false) })
+  ),
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete page' }))
     await expect(page().getByRole('alertdialog')).toBeVisible()
@@ -72,15 +73,15 @@ export const Confirmation: Story = {
 
 /** `AppDialog` builds the same frame from props and slots. */
 export const SemanticWrapper: Story = {
-  render: () => ({
-    components: { AppButton, AppDialog },
-    setup: () => ({ open: ref(false) }),
-    template: `
+  render: stage(
+    { AppButton, AppDialog },
+    `
       <AppButton @click="open = true">Share prototype</AppButton>
       <AppDialog v-model:open="open" heading="Share prototype" description="Anyone with the link can view it." close-label="Close">
         <p class="text-xs text-surface">The link opens the first frame of the flow.</p>
         <template #footer><AppButton color="primary" variant="solid" @click="open = false">Copy link</AppButton></template>
       </AppDialog>
-    `
-  })
+    `,
+    () => ({ open: ref(false) })
+  )
 }
