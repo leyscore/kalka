@@ -1,0 +1,84 @@
+import { describe, expect, test } from 'bun:test'
+
+import { ref } from 'vue'
+
+import type { Fill } from '@kalka/scene-graph'
+import {
+  fillCategory,
+  fillIsTransparent,
+  fillSwatchBackground,
+  useFill,
+  useGradientStops
+} from '@kalka/vue'
+
+const RED = { r: 1, g: 0, b: 0, a: 1 }
+const GLASS = { r: 0, g: 0, b: 1, a: 0.5 }
+
+const fill = (props: Partial<Fill> = {}): Fill => ({
+  type: 'SOLID',
+  color: RED,
+  opacity: 1,
+  visible: true,
+  ...props
+})
+const toGlass = () =>
+  fill({
+    type: 'GRADIENT_LINEAR',
+    gradientStops: [
+      { color: RED, position: 0 },
+      { color: GLASS, position: 1 }
+    ]
+  })
+
+test.each([
+  ['SOLID', fill(), false, /^rgb/],
+  ['SOLID', fill({ opacity: 0.5 }), true, /^rgb/],
+  ['GRADIENT', toGlass(), true, /^linear-gradient/]
+] as const)('a fill is %s, %p', (category, paint, isTransparent, swatch) => {
+  expect(fillCategory(paint)).toBe(category)
+  expect(fillIsTransparent(paint)).toBe(isTransparent)
+  expect(fillSwatchBackground(paint)).toMatch(swatch)
+})
+
+test('a fill changes kind only if it is of another, and the first one is left as it was', () => {
+  const current = ref(fill())
+  const given: Fill[] = []
+  const kinds = useFill(current, (changed) => given.push(changed))
+  kinds.toSolid()
+  expect(given).toEqual([])
+
+  kinds.toGradient()
+  expect(given).toMatchObject([{ type: 'GRADIENT_LINEAR', gradientStops: [{}, {}] }])
+  expect(current.value).toEqual(fill())
+  current.value = given[0]
+  kinds.toImage()
+  expect(given.map(fillCategory)).toEqual(['GRADIENT', 'IMAGE'])
+})
+
+describe('a stop of a gradient', () => {
+  function editing() {
+    const current = ref(toGlass())
+    const stops = useGradientStops(current, (changed) => {
+      current.value = changed
+    })
+    return { stops, stop: (index: number) => current.value.gradientStops?.[index] }
+  }
+
+  test('keeps its opacity when its color is typed', () => {
+    const { stops, stop } = editing()
+    stops.updateStopColor(1, '00ff00')
+    expect(stop(1)?.color).toEqual({ r: 0, g: 1, b: 0, a: 0.5 })
+  })
+
+  test('stays on the gradient', () => {
+    const { stops, stop } = editing()
+    for (const [typed, position] of [
+      [125, 1],
+      [-5, 0],
+      [40, 0.4]
+    ]) {
+      stops.updateStopPosition(0, typed)
+      expect(stop(0)?.position).toBe(position)
+    }
+  })
+})

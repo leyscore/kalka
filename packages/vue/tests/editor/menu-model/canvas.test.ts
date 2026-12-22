@@ -7,12 +7,13 @@ import type { EditorCommandId } from '@kalka/vue'
 
 import { buildCanvasContextMenu } from '#vue/editor/menu-model/canvas'
 import type { CanvasMenuOptions } from '#vue/editor/menu-model/canvas'
+import type { MenuEntry } from '#vue/editor/menu-model/types'
 
 type CanvasSelection = CanvasMenuOptions['selection']
 
 interface MenuSelection {
   /** What is true of the selection, by the name it has there. */
-  is?: Partial<Record<'isIcon' | 'isInstance', boolean>>
+  is?: Partial<Record<'isIcon' | 'isInstance' | 'canCreateSlot', boolean>>
   selectedCount?: number
   /** The main component of the selected instance was deleted. */
   missingMain?: boolean
@@ -20,10 +21,10 @@ interface MenuSelection {
 
 /** The canvas menu for a selection. Each entry is named by the command it runs. */
 function menu({ is = {}, selectedCount = 1, missingMain = false }: MenuSelection) {
-  const flags = { hasSelection: true, isInstance: false, isIcon: false, ...is }
+  const flags = { hasSelection: true, isInstance: false, isIcon: false }
   const others = { isGroup: false, isComponent: false }
   const allowed = { canCreateComponentSet: false, canCreateSlot: false }
-  const selection = mapValues({ ...flags, ...others, ...allowed }, (on) => ref(on))
+  const selection = mapValues({ ...flags, ...others, ...allowed, ...is }, (on) => ref(on))
   const isOff = (id: EditorCommandId) => id === 'selection.restoreMainComponent' && !missingMain
   return buildCanvasContextMenu({
     selection: { ...selection, selectedCount: ref(selectedCount) } as CanvasSelection,
@@ -88,5 +89,36 @@ describe('canvas menu layout', () => {
       'selection.outlineText',
       'selection.outlineStroke'
     ])
+  })
+})
+
+describe('the canvas menu of one layer', () => {
+  /** A menu in short: its commands without `selection.`, by group, and its submenus by name. */
+  const outline = (entries: MenuEntry[]): string =>
+    entries
+      .map((item) => {
+        if (item.separator) return '|'
+        return item.sub
+          ? `${item.label}(${outline(item.sub)})`
+          : (item.id ?? '').replace('selection.', '')
+      })
+      .join(' ')
+
+  test('has what is used every day first, and the rest in submenus', () => {
+    expect(outline(menu({}))).toBe(
+      [
+        'duplicate delete',
+        'group frameSelection wrapInAutoLayout toggleMask',
+        'Arrange(bringToFront bringForward sendBackward sendToBack | flipHorizontal flipVertical) ' +
+          'Convert(flatten outlineText outlineStroke)',
+        'createComponent',
+        'toggleVisibility toggleLock'
+      ].join(' | ')
+    )
+  })
+
+  test('offers a slot in a main component only', () => {
+    expect(menuIds({ is: { canCreateSlot: true } })).toContain('selection.createSlot')
+    expect(menuIds({})).not.toContain('selection.createSlot')
   })
 })
