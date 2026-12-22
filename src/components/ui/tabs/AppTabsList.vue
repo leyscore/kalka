@@ -1,27 +1,23 @@
 <script setup lang="ts">
 import { injectTabsRootContext, TabsList } from 'reka-ui'
-import { computed, useTemplateRef, type HTMLAttributes } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import { useGlide } from '@/components/ui/motion/useGlide'
-import { useSlotClasses } from '@/components/ui/styles'
 import { glidePills } from '@/theme/motion/glide'
-import { tabs } from '@/theme/tabs/tabs'
+
+import { useTabsPart, type TabsPart } from './part'
 
 const {
   class: className,
   label,
   ui
-} = defineProps<{
-  /** Names the row of tabs for assistive technology. */
-  label: string
-  class?: HTMLAttributes['class']
-  ui?: { list?: string }
-}>()
-const classes = useSlotClasses(
-  tabs,
-  () => ui,
-  () => ({ slot: 'list', class: className })
-)
+} = defineProps<
+  TabsPart<'list'> & {
+    /** Names the row of tabs for assistive technology. */
+    label: string
+  }
+>()
+const classes = useTabsPart('list', () => ({ ui, class: className }))
 
 const list = useTemplateRef<{ $el: HTMLElement }>('list')
 const listElement = computed(() => list.value?.$el ?? null)

@@ -17,12 +17,12 @@ import {
 import { tv } from 'tailwind-variants'
 import { computed, ref } from 'vue'
 
-import { fuzzySearch, useRetainedPopup } from '@kalka/vue'
+import { useRetainedPopup } from '@kalka/vue'
 
 import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme from '@/theme/select/combobox'
 
-import { groupInOrder, type AppComboboxOption } from './options'
+import { groupInOrder, searchOptions, type AppComboboxOption } from './options'
 
 /** Names and codes are searched as typed, without the browser's help. */
 const AS_TYPED = {
@@ -66,10 +66,7 @@ const { portalActive } = useRetainedPopup(open, () => setOpen(false))
 
 const chosen = computed(() => options.find((option) => option.value === value.value))
 const groups = computed(() => {
-  const term = query.value.trim()
-  const found = term
-    ? fuzzySearch(options, ['label', 'value', 'description', 'meta'], term)
-    : options
+  const found = searchOptions(options, ['label', 'value', 'description', 'meta'], query.value)
   return groupInOrder(found.slice(0, resultLimit))
 })
 
