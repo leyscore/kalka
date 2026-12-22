@@ -86,11 +86,11 @@ test('signing in with OpenRouter takes no key to paste, and picks a model for ea
   await next.click()
 
   const design = setup.getByRole('combobox', { name: 'Design agent' })
-  const fast = setup.getByRole('combobox', { name: 'Fast tasks' })
+  const fast = setup.getByRole('combobox', { name: 'Small tasks' })
   const recommended = (await fast.innerText()).trim()
-  expect(recommended).not.toContain('Same as Design')
-  await settings.pick(fast, 'Same as Design')
-  await expect(fast).toContainText('Same as Design')
+  expect(recommended).not.toContain('Same as the agent')
+  await settings.pick(fast, 'Same as the agent')
+  await expect(fast).toContainText('Same as the agent')
   await press(setup, 'Use recommended setup')
   await expect(fast).toHaveText(recommended)
 

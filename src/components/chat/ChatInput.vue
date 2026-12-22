@@ -8,14 +8,12 @@ import { MAX_IMAGE_ATTACHMENTS } from '@/app/ai/attachment/image/types'
 import { selectionAskPending, takeSelectionAsk } from '@/app/ai/chat/ask-selection'
 import { appendReferencedNodeContext } from '@/app/ai/chat/context'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
-import { useAIChat } from '@/app/ai/chat/use'
 import { versionCount } from '@/app/ai/versions/requests'
 import { useInstructionCatalog } from '@/app/document/instructions/catalog'
 import { useEditorStore } from '@/app/editor/active-store'
 import { openSettings } from '@/app/settings/open'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
-import ChatThinkingSelect from '@/components/chat/ChatThinkingSelect.vue'
 import ChatOptions from '@/components/chat/rights/ChatOptions.vue'
 import AttachMenu from '@/components/references/AttachMenu.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
@@ -64,7 +62,6 @@ const versionTexts = useVersionsMessages()
 const classes = slotClasses(chatComposerTheme())
 const store = useEditorStore()
 const { editor, selectedIds } = useSelectionState()
-const { providerID } = useAIChat()
 const instructions = useInstructionCatalog(() => store)
 
 const composer = useTemplateRef<ComposerField>('composer')
@@ -123,10 +120,6 @@ watch(
 )
 
 const agent = useLeadAgent(store)
-/** An installed agent sets its own effort. */
-const setsOwnEffort = computed(
-  () => providerID.value === 'harness:pi' || providerID.value.startsWith('acp:')
-)
 const hint = computed(() => {
   const count = versionCount.value
   return versions && count > 1 ? versionTexts.value.placeholder({ count }) : placeholder
@@ -184,7 +177,6 @@ const hint = computed(() => {
     <template #model>
       <div :class="classes.model">
         <ChatProfileSelect v-bind="agent" />
-        <div v-if="!setsOwnEffort" :class="classes.effort"><ChatThinkingSelect /></div>
       </div>
     </template>
     <template #options><ChatOptions :versions="versions" /></template>

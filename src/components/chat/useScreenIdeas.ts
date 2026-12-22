@@ -27,8 +27,7 @@ export function useScreenIdeas() {
 
   const screen = computed(() => {
     void store.state.sceneVersion
-    const [selected] = store.state.selectedIds
-    const own = selected === undefined ? undefined : screenOf(store.graph, selected)
+    const own = [...store.state.selectedIds].map((id) => screenOf(store.graph, id)).at(0)
     const first = store.graph.getChildren(store.state.currentPageId).find(isScreen)
     const found = own && isScreen(own) ? own : first
     return found ? { id: found.id, name: found.name } : null

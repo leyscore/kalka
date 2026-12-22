@@ -1,10 +1,11 @@
 import { Chat } from '@ai-sdk/vue'
 import type { ChatTransport, UIMessage } from 'ai'
-import { ref, type Ref } from 'vue'
+import { ref, watch, type Ref } from 'vue'
 
-import { ACP_AGENTS, type AIProviderID } from '@kalka/core/constants'
+import { ACP_AGENTS, type ACPAgentID, type AIProviderID } from '@kalka/core/constants'
 import { documentSummary } from '@kalka/core/tools'
 
+import { agentModelName, type AgentChoice } from '@/app/ai/acp/offer'
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/readiness'
 import { createAIModelRuntime, resolveModelConnectionAPIKey } from '@/app/ai/models'
 import type { ResolvedAIModelRole } from '@/app/ai/models/types'
@@ -22,6 +23,7 @@ import type { EditorStore } from '@/app/editor/active-store'
 import type { AgentAccess } from '@/app/settings/preferences/choices'
 import { countUsage } from '@/app/usage'
 
+import { agentOffers, refuseAgentChoice, rememberOffer } from './agent-offers'
 import { endedUnfinished, settleReply } from './ended'
 import { classifyAIChatError, type AIChatFailure } from './failure'
 import { agentAccess } from './preferences'
@@ -43,7 +45,9 @@ export async function createACPTransport(
   onError?: ReportError,
   /** The document the agent works on: the HTML it writes in its reply is drawn there. */
   store?: EditorStore,
-  conversation: string | null = null
+  conversation: string | null = null,
+  /** The model and effort chosen for the agent; without it, the agent keeps its own. */
+  choice?: (agent: ACPAgentID) => AgentChoice
 ) {
   const agentDef = ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID)
   if (!agentDef) throw new Error(`Unknown ACP agent: ${providerID}`)
@@ -51,15 +55,23 @@ export async function createACPTransport(
     import('@/app/ai/acp/transport'),
     import('@tauri-apps/api/path')
   ])
-  // The agent picks its own model and does not say which.
-  const used = { provider: providerID, model: agentDef.name, conversation }
+  const { id, name } = agentDef
+  // An agent that does not say which model it runs is counted under its own name.
+  const used = () => ({
+    provider: providerID,
+    model: agentModelName(agentOffers.value[id]) ?? name,
+    conversation
+  })
   return new ACPChatTransport({
     agentDef,
     cwd: await homeDir(),
     onError,
-    onUsage: (counts) => countUsage({ ...used, ...counts }),
+    onUsage: (counts) => countUsage({ ...used(), ...counts }),
     replyHTML: store && createRunPreview(store).html,
-    documentState: store && (() => JSON.stringify(openDocument(store)))
+    documentState: store && (() => JSON.stringify(openDocument(store))),
+    ...(choice && { choice: () => choice(id) }),
+    onOffer: (offer) => rememberOffer(id, offer),
+    onRefused: (setting) => refuseAgentChoice(id, setting)
   })
 }
 
@@ -121,6 +133,8 @@ interface ChatSessionOptions {
   providerID: Readonly<Ref<AIProviderID>>
   credentialsReady: Promise<void>
   getActiveEditorStore: () => EditorStore
+  /** The model and effort the open conversation gives a coding agent. */
+  agentChoice?: (agent: ACPAgentID) => AgentChoice
   /** Where the latest reply's failure shows; the caller may own it before this module loads. */
   failure?: Ref<AIChatFailure | null>
 }
@@ -135,6 +149,7 @@ export function createChatSessionManager({
   providerID,
   credentialsReady,
   getActiveEditorStore,
+  agentChoice,
   failure = ref<AIChatFailure | null>(null)
 }: ChatSessionOptions) {
   let open: { chat: Chat<UIMessage>; store: EditorStore } | null = null
@@ -143,6 +158,7 @@ export function createChatSessionManager({
   /** What each document's conversation held when another document took over. */
   const keptMessages = new WeakMap<EditorStore, UIMessage[]>()
   let stopAgent: (() => Promise<void>) | null = null
+  let tellAgent: (() => void) | null = null
   let overrideTransport: (() => Transport) | null = null
   /** The provider's own error; the chat itself only reports that a reply failed. */
   let providerError: unknown = null
@@ -156,6 +172,7 @@ export function createChatSessionManager({
   async function releaseAgent(): Promise<void> {
     const stop = stopAgent
     stopAgent = null
+    tellAgent = null
     await stop?.()
   }
 
@@ -164,8 +181,15 @@ export function createChatSessionManager({
     if (isACPProvider.value) {
       await releaseAgent()
       await assertAgentReady('acp')
-      const transport = await createACPTransport(providerID.value, onError, store, sessionId)
+      const transport = await createACPTransport(
+        providerID.value,
+        onError,
+        store,
+        sessionId,
+        agentChoice
+      )
       stopAgent = () => transport.destroy()
+      tellAgent = () => transport.choiceChanged()
       // The agent starts now, before the first message needs it.
       transport.warm()
       return { transport, agentKind: 'acp' as const }
@@ -228,6 +252,13 @@ export function createChatSessionManager({
     })
     return chat
   }
+
+  // Another model or effort needs no other session: the agent changes the one it has.
+  const chosenNow = () => {
+    const agent = ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID.value)
+    return agent && agentChoice?.(agent.id)
+  }
+  watch(chosenNow, () => tellAgent?.())
 
   function markTransportDirty(): void {
     outdated = true

@@ -148,7 +148,7 @@ function send(request: string, typed = request): void {
           <ChatProfileSelect v-bind="agent" />
         </div>
         <AppButton v-else data-test-id="home-connect-ai" @click="openAISetup('connect')">
-          <template #leading><icon-hugeicons-sparkle :class="styles.connect()" /></template>
+          <template #leading><icon-hugeicons-sparkles :class="styles.connect()" /></template>
           {{ welcome.promptConnect }}
         </AppButton>
       </template>
