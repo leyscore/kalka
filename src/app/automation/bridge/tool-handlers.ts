@@ -1,4 +1,4 @@
-import { isPlainObject, omitBy } from 'es-toolkit'
+import { isPlainObject } from 'es-toolkit'
 
 import { ALL_TOOLS, claimWaitingComments, toolChangesDocument } from '@kalka/core/tools'
 
@@ -19,15 +19,7 @@ import {
   type ToolCall,
   type ToolOutcome
 } from '@/app/automation/bridge/tool-run'
-import {
-  noteAgentLook,
-  noteAgentPlan,
-  noteAgentStatus,
-  noteAgentWrites,
-  planReminder,
-  reviewReminder,
-  statusReminder
-} from '@/app/automation/review'
+import { noteAgentLook, noteAgentWrites, reviewReminder } from '@/app/automation/review'
 
 /** A tool call as the MCP server and the CLI send it. */
 interface ToolRequest {
@@ -77,8 +69,6 @@ function withNotes({ target, name, args }: ToolCall, agent: AgentSession, outcom
   const { graph } = target.store
   const { session } = agent
   noteAgentLook(graph, session, name, args, target.pageId)
-  noteAgentStatus(session, name, args)
-  noteAgentPlan(session, name, args)
 
   const { result } = outcome
   if (!isPlainObject(result)) return result
@@ -89,10 +79,6 @@ function withNotes({ target, name, args }: ToolCall, agent: AgentSession, outcom
 
   const written = [...(outcome.activity?.written ?? []), ...resultNodeIds(result)]
   noteAgentWrites(graph, session, written)
-  const reminders = {
-    review: reviewReminder(graph, session),
-    status_note: statusReminder(session),
-    plan_note: planReminder(graph, session, written)
-  }
-  return { ...result, ...comments, ...omitBy(reminders, (reminder) => !reminder) }
+  const review = reviewReminder(graph, session)
+  return { ...result, ...comments, ...(review && { review }) }
 }
