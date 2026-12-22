@@ -11,8 +11,8 @@ export function useChoiceWords() {
     if (choice === 'design') return ai.value.modelRoleUseDesign
     const { providerID, modelID, name } = choice
     const provider = modelProviderName(providerID)
-    if (isOnboardingAgent(providerID)) return `${provider} · ${ai.value.aiSetupAgentModel}`
+    if (isOnboardingAgent(providerID)) return `${provider}: ${ai.value.aiSetupAgentModel}`
     // A server's model has no name yet, or only the server's.
-    return !modelID || name === provider ? provider : `${name} · ${provider}`
+    return !modelID || name === provider ? provider : `${name}, ${provider}`
   }
 }

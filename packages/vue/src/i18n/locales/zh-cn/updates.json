@@ -11,7 +11,7 @@
   "install": "安装更新",
   "installAndRestart": "安装并重新启动",
   "retry": "重试",
-  "downloadProgress": "{percent}% · {downloaded} / {total}",
+  "downloadProgress": "{percent}%，{downloaded} / {total}",
   "downloadProgressUnknown": "已下载 {downloaded}",
   "installing": "正在安装…",
   "installed": "Kalka {version} 已安装",

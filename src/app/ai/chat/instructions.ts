@@ -20,6 +20,7 @@ import {
 import { isStarterText } from '@/app/document/instructions/starter'
 import { skillBody, usedSkills } from '@/app/document/instructions/starter-skills'
 import type { EditorStore } from '@/app/editor/active-store'
+import { referenceLibrariesNote } from '@/app/integrations/mcp/libraries'
 import { isTauri } from '@/app/tauri/env'
 
 /** Enough for the rules, two skills with the catalogue they rely on, and a brief. */
@@ -128,7 +129,10 @@ export async function readProjectInstructions(
       const document = await readDocument(folder ?? '', name)
       if (document) sections.push({ title: `Document ${name}`, text: document.text })
     }
-    if (first) sections.push({ title: CATALOG_TITLE, text: describeCatalog(catalog) })
+    if (first) {
+      sections.push({ title: 'Design references', text: referenceLibrariesNote() })
+      sections.push({ title: CATALOG_TITLE, text: describeCatalog(catalog) })
+    }
     return formatProjectInstructions(sections)
   } catch {
     // Instructions are a help, never a reason for a request to fail.

@@ -1,53 +1,31 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { FigmaAPI } from '@kalka/core/figma-api'
-import { SceneGraph } from '@kalka/scene-graph'
+import { Script } from './helpers/script'
 
-function setup() {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const card = graph.createNode('FRAME', page.id, {
-    name: 'Card',
-    width: 200,
-    height: 100,
-    layoutMode: 'VERTICAL',
-    itemSpacing: 8,
-    style: { width: '50%', 'border-radius': '1rem', cursor: 'pointer' }
-  })
-  const figma = new FigmaAPI(graph)
-  const proxy = figma.getNodeById(card.id)
-  if (!proxy) throw new Error('No proxy')
-  return { card, proxy }
+const WRITTEN = { width: '50%', 'border-radius': '1rem', cursor: 'pointer' }
+
+/** A column whose CSS says more than its fields. */
+function card() {
+  const figma = new Script()
+  const layer = figma.draw('FRAME', { size: [200, 100], layoutMode: 'VERTICAL', itemSpacing: 8 })
+  const node = figma.stored(layer)
+  figma.graph.updateNode(layer.id, { style: WRITTEN })
+  return { layer, written: () => node.style }
 }
 
-describe('the plugin API and a layer’s CSS', () => {
-  test('getCSSAsync gives the CSS the layer is drawn with', async () => {
-    const { proxy } = setup()
-    expect(await proxy.getCSSAsync()).toMatchObject({
-      display: 'flex',
-      'flex-direction': 'column',
-      gap: '8px',
-      width: '50%',
-      'border-radius': '1rem',
-      cursor: 'pointer'
-    })
-  })
+test('getCSSAsync gives the CSS that a layer is drawn with', async () => {
+  const drawn = { display: 'flex', 'flex-direction': 'column', gap: '8px' }
+  expect(await card().layer.getCSSAsync()).toMatchObject({ ...drawn, ...WRITTEN })
+})
 
-  test('setting a field lets the CSS written for it give way, and only that', async () => {
-    const { card, proxy } = setup()
-    proxy.opacity = 0.5
-    expect(card.style).toEqual({ width: '50%', 'border-radius': '1rem', cursor: 'pointer' })
-
-    proxy.cornerRadius = 6
-    expect(card.style).toEqual({ width: '50%', cursor: 'pointer' })
-
-    proxy.resize(320, 100)
-    expect(card.style).toEqual({ cursor: 'pointer' })
-    expect(await proxy.getCSSAsync()).toMatchObject({
-      width: '320px',
-      'border-radius': '6px',
-      opacity: '0.5',
-      cursor: 'pointer'
-    })
-  })
+test('setting a field takes back the CSS written for it, and only that', async () => {
+  const { layer, written } = card()
+  layer.opacity = 0.5
+  expect(written()).toEqual(WRITTEN)
+  layer.cornerRadius = 6
+  expect(written()).toEqual({ width: WRITTEN.width, cursor: WRITTEN.cursor })
+  layer.resize(320, 100)
+  expect(written()).toEqual({ cursor: WRITTEN.cursor })
+  const drawn = { width: '320px', 'border-radius': '6px', opacity: '0.5', cursor: 'pointer' }
+  expect(await layer.getCSSAsync()).toMatchObject(drawn)
 })

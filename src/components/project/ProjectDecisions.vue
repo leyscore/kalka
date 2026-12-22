@@ -74,83 +74,86 @@ function showsChosen(decision: ProjectDecision): boolean {
 <template>
   <section :class="styles.group()" data-test-id="project-decisions">
     <h4 :class="styles.heading()">
-      <icon-hugeicons-task-done-01 class="size-3" />
       {{ m.decisions }}
       <span v-if="decisions.length" :class="styles.count()">{{ decisions.length }}</span>
     </h4>
     <ProjectUndo v-if="removed" :text="m.decisionRemoved" @undo="emit('undo')" />
-    <p v-if="decisions.length === 0" :class="styles.hint()">{{ m.decisionsEmpty }}</p>
-    <article
-      v-for="decision in decisions"
-      :key="decision.id"
-      :class="styles.entry()"
-      data-slot="project-decision"
-    >
-      <div :class="styles.entryHead()">
-        <span :class="styles.entrySource()">{{ SOURCE_LABELS[decision.source] }}</span>
-        <span>
-          <template v-if="decision.by">{{ decision.by }}, </template>
-          <time :datetime="new Date(decision.at).toISOString()">{{ day.format(decision.at) }}</time>
-        </span>
-      </div>
-      <div :class="styles.entryTitle()">{{ decision.title }}</div>
-      <div v-if="showsChosen(decision)" :class="styles.entryLine()">
-        <span :class="styles.entryKey()">{{ m.kept }}</span>
-        <span :class="styles.entryValue()">{{ decision.chosen }}</span>
-      </div>
-      <div v-if="decision.rejected.length" :class="styles.entryLine()">
-        <span :class="styles.entryKey()">{{ m.setAside }}</span>
-        <span :class="styles.entryAside()">{{ decision.rejected.join(', ') }}</span>
-      </div>
-      <div v-if="decision.why || explaining === decision.id" :class="styles.entryLine()">
-        <span :class="styles.entryKey()">{{ m.why }}</span>
-        <ProjectText
-          ref="why"
-          :value="decision.why ?? ''"
-          :label="m.why"
-          :placeholder="m.whyPlaceholder"
-          :class="styles.rowInput()"
-          @commit="emit('explain', decision.id, $event)"
-          @done="explaining = null"
-        />
-      </div>
-      <button
-        v-else
-        type="button"
-        :class="[styles.pill(), styles.addWhy()]"
-        @click="startExplaining(decision.id)"
+    <div :class="styles.card()">
+      <p v-if="decisions.length === 0" :class="styles.hint()">{{ m.decisionsEmpty }}</p>
+      <article
+        v-for="decision in decisions"
+        :key="decision.id"
+        :class="styles.entry()"
+        data-slot="project-decision"
       >
-        <icon-hugeicons-plus-sign class="size-3" />
-        {{ m.addWhy }}
-      </button>
-      <div :class="styles.entryActions()">
-        <IconButton
-          v-if="exists(decision.nodeIds)"
-          :label="m.showArtboard"
-          :class="styles.action()"
-          @click="emit('reveal', decision.nodeIds)"
+        <div :class="styles.entryHead()">
+          <span :class="styles.entrySource()">{{ SOURCE_LABELS[decision.source] }}</span>
+          <span>
+            <template v-if="decision.by">{{ decision.by }}, </template>
+            <time :datetime="new Date(decision.at).toISOString()">{{
+              day.format(decision.at)
+            }}</time>
+          </span>
+        </div>
+        <div :class="styles.entryTitle()">{{ decision.title }}</div>
+        <div v-if="showsChosen(decision)" :class="styles.entryLine()">
+          <span :class="styles.entryKey()">{{ m.kept }}</span>
+          <span :class="styles.entryValue()">{{ decision.chosen }}</span>
+        </div>
+        <div v-if="decision.rejected.length" :class="styles.entryLine()">
+          <span :class="styles.entryKey()">{{ m.setAside }}</span>
+          <span :class="styles.entryAside()">{{ decision.rejected.join(', ') }}</span>
+        </div>
+        <div v-if="decision.why || explaining === decision.id" :class="styles.entryLine()">
+          <span :class="styles.entryKey()">{{ m.why }}</span>
+          <ProjectText
+            ref="why"
+            :value="decision.why ?? ''"
+            :label="m.why"
+            :placeholder="m.whyPlaceholder"
+            :class="styles.rowInput()"
+            @commit="emit('explain', decision.id, $event)"
+            @done="explaining = null"
+          />
+        </div>
+        <button
+          v-else
+          type="button"
+          :class="[styles.pill(), styles.addWhy()]"
+          @click="startExplaining(decision.id)"
         >
-          <icon-hugeicons-arrow-up-right-01 class="size-3" />
-        </IconButton>
-        <IconButton
-          :label="m.removeDecision"
-          :class="styles.action()"
-          @click="emit('remove', decision.id)"
-        >
-          <icon-hugeicons-delete-02 class="size-3" />
-        </IconButton>
-      </div>
-    </article>
-    <form :class="styles.composer()" @submit.prevent="note">
-      <icon-hugeicons-plus-sign class="size-3 shrink-0" />
-      <input
-        v-model="draft"
-        data-test-id="project-decision-input"
-        :aria-label="m.noteDecision"
-        :placeholder="m.noteDecisionPlaceholder"
-        :class="styles.composerInput()"
-      />
-      <button v-if="draft.trim()" type="submit" :class="styles.pill()">{{ m.add }}</button>
-    </form>
+          <icon-hugeicons-plus-sign class="size-3" />
+          {{ m.addWhy }}
+        </button>
+        <div :class="styles.entryActions()">
+          <IconButton
+            v-if="exists(decision.nodeIds)"
+            :label="m.showArtboard"
+            :class="styles.action()"
+            @click="emit('reveal', decision.nodeIds)"
+          >
+            <icon-hugeicons-arrow-up-right-01 class="size-3" />
+          </IconButton>
+          <IconButton
+            :label="m.removeDecision"
+            :class="styles.action()"
+            @click="emit('remove', decision.id)"
+          >
+            <icon-hugeicons-delete-02 class="size-3" />
+          </IconButton>
+        </div>
+      </article>
+      <form :class="styles.composer()" @submit.prevent="note">
+        <icon-hugeicons-plus-sign class="size-3 shrink-0" />
+        <input
+          v-model="draft"
+          data-test-id="project-decision-input"
+          :aria-label="m.noteDecision"
+          :placeholder="m.noteDecisionPlaceholder"
+          :class="styles.composerInput()"
+        />
+        <button v-if="draft.trim()" type="submit" :class="styles.pill()">{{ m.add }}</button>
+      </form>
+    </div>
   </section>
 </template>

@@ -2,7 +2,7 @@
 import { useNow } from '@vueuse/core'
 import { computed, watch } from 'vue'
 
-import { useBriefMessages } from '@kalka/vue'
+import { useAIMessages, useBriefMessages } from '@kalka/vue'
 
 import {
   briefFailure,
@@ -28,6 +28,7 @@ import { briefRecorder } from '@/theme/brief'
  */
 const store = useEditorStore()
 const messages = useBriefMessages()
+const ai = useAIMessages()
 const styles = briefRecorder()
 const session = briefSession()
 const failure = briefFailure()
@@ -69,6 +70,7 @@ watch(failure, (reason) => {
     denied: messages.value.failedDenied,
     'no-speech': messages.value.failedNoSpeech,
     model: messages.value.failedModel,
+    key: ai.value.dictationKeyRefused,
     unavailable: messages.value.failedUnavailable,
     failed: messages.value.failed
   }[reason]

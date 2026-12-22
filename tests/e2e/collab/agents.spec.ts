@@ -22,7 +22,7 @@ test('the agent of a guest shows on their avatar, and is followed until Escape',
   await expect(avatar).toContainText('1')
   await avatar.hover()
   await expect(card.getByText(agent.name)).toBeVisible()
-  await expect(card.getByText('Editing · Checkout')).toBeVisible()
+  await expect(card.getByText('Editing, Checkout')).toBeVisible()
 
   await card.getByRole('button', { name: `Follow ${agent.name}` }).click()
   await expect(followed(host)).toContainText(`Following ${agent.name}`)

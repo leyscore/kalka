@@ -1,4 +1,4 @@
-import { transcribe } from 'ai'
+import { APICallError, transcribe } from 'ai'
 
 import { resolveModelConnectionAPIKey } from '@/app/ai/models/runtime'
 import type { AIModelConnection } from '@/app/ai/models/types'
@@ -6,6 +6,7 @@ import { isTauri } from '@/app/tauri/env'
 import { createTauriFetch } from '@/app/tauri/http'
 
 import { meterStream } from './level'
+import { SpeechKeyError } from './services/transcribe'
 import type { DictationCallbacks, DictationFailure, DictationSession } from './types'
 
 /** OpenAI's fast transcription model; dictation is short, so speed matters more than nuance. */
@@ -80,12 +81,11 @@ export async function startRecordedDictation(
   }
 }
 
-class MissingKeyError extends Error {
-  override name = 'MissingKeyError'
-}
-
 function failureOf(error: unknown): DictationFailure {
-  return error instanceof MissingKeyError ? 'denied' : 'failed'
+  const refused =
+    error instanceof SpeechKeyError ||
+    (APICallError.isInstance(error) && (error.statusCode === 401 || error.statusCode === 403))
+  return refused ? 'key' : 'failed'
 }
 
 /** The OpenAI provider's settings for a connection, through the desktop bridge in the app. */
@@ -107,7 +107,7 @@ async function transcribeRecording(
   lang: string
 ): Promise<string> {
   const apiKey = await resolveModelConnectionAPIKey(connection.id)
-  if (!apiKey) throw new MissingKeyError('The OpenAI connection has no key')
+  if (!apiKey) throw new SpeechKeyError('The OpenAI connection has no key')
   const { createOpenAI } = await import('@ai-sdk/openai')
   const openai = createOpenAI(providerSettings(connection, apiKey))
   // The spoken language helps the model; OpenAI takes it as an ISO 639-1 code.

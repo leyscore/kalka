@@ -70,7 +70,6 @@ describe('parseAIModelSettings', () => {
             id: 'model-a',
             connectionId: 'connection-a',
             maxOutputTokens: 1_000_000,
-            harnessPermissionMode: 'everything',
             capabilities: ['vision', 'tools', 'vision', 'audio']
           }
         ]
@@ -89,7 +88,6 @@ describe('parseAIModelSettings', () => {
       customModelID: '',
       maxOutputTokens: 128_000,
       thinkingLevel: 'default',
-      harnessPermissionMode: undefined,
       capabilities: ['vision', 'tools']
     })
   })
@@ -106,13 +104,27 @@ describe('parseAIModelSettings', () => {
         }
       })
     )
+    // Settings saved before added agents had a model of their own have them follow Design.
     expect(parsed?.assignments).toEqual({
       design: 'model-a',
+      team: 'design',
       review: 'model-b',
       fast: null,
       vision: null
     })
   })
+})
+
+test('added agents take a model that draws, or none', () => {
+  const read = (team: string, capabilities: string[]) =>
+    parseAIModelSettings(
+      settings({
+        models: [profile, { ...profile, id: 'model-b', capabilities }],
+        assignments: { design: 'model-a', team }
+      })
+    )?.assignments.team
+  expect(read('model-b', ['tools'])).toBe('model-b')
+  expect(read('model-b', ['vision'])).toBeNull()
 })
 
 describe('needsServerAddress', () => {

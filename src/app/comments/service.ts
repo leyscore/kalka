@@ -3,6 +3,7 @@ import { computed, ref, toRaw } from 'vue'
 
 import {
   addCommentThread,
+  askCommentAgent,
   commentPosition,
   deleteCommentThread,
   documentComments,
@@ -29,6 +30,7 @@ import { editHandoff } from '@/app/comments/handoff-undo'
 import { watchFrameReviews } from '@/app/comments/reviews'
 import { rootFieldRevision } from '@/app/document/root-revision'
 import type { EditorStore } from '@/app/editor/active-store'
+import { DEFAULT_CALLSIGN } from '@/app/presence/callsigns'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
 import { presenceOf } from '@/app/presence/registry'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
@@ -295,6 +297,8 @@ export function useComments(store: EditorStore) {
     pageThreads,
     openCount,
     openThread,
+    /** What the document's agent is called, to offer it a thread. */
+    agentName: computed(() => builtInAgentName(store) ?? DEFAULT_CALLSIGN),
     position: (thread: CommentThread) => commentPosition(store.graph, thread),
     setPlacing(placing: boolean) {
       state.value = { ...state.value, placing, draft: placing ? state.value.draft : null }
@@ -344,6 +348,12 @@ export function useComments(store: EditorStore) {
         state.value = { ...state.value, openThreadId: null }
       }
       changed()
+    },
+    /** Hands a thread that asks no one to the document's agent, as mentioning it would. */
+    ask(id: string) {
+      const thread = askCommentAgent(store.graph, id, BUILT_IN_AGENT_MENTION)
+      changed()
+      dispatch(thread)
     },
     /** Asks the agent again after it stopped. */
     retry(id: string) {

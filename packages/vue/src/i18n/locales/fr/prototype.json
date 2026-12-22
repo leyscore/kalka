@@ -231,5 +231,6 @@
   "flowMapNoLinks": "Aucun écran ne mène encore à un autre. Reliez les écrans pour dessiner la carte.",
   "flowMapPresent": "Présenter depuis ici",
   "flowMapShow": "Voir sur le canvas",
-  "flowMapOverlay": "S’ouvre par-dessus l’écran"
+  "flowMapOverlay": "S’ouvre par-dessus l’écran",
+  "examples": "Exemples"
 }
