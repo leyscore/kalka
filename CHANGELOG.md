@@ -45,10 +45,6 @@
 
 ### Fixed
 
-- A reply the connection cut in the middle says Cut off under it, also once the conversation is reopened, and the message names the connection instead of the provider settings.
-- A model on your own server, such as Ollama, starts without a key on a computer that has no keyring. Start did nothing there.
-- The choice between Ollama, LM Studio and another server fits in the agent's panel.
-- Stop, New chat and opening another conversation work at once while a connected agent, such as Claude Code, is still starting. They waited for it, up to half a minute.
 - What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
 - With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it.
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
