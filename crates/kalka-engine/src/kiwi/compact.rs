@@ -1,7 +1,7 @@
 //! Copies a few fields of every record of a large Kiwi message into a small one.
 
 use super::buffer::{write_var_uint, ReadResult, Reader};
-use super::schema::{Kind, Schema, Type};
+use super::schema::{Definition, Kind, Schema, Type};
 
 /// What to keep of a message, by the names its schema gives.
 pub struct CompactRequest<'a> {
@@ -14,15 +14,54 @@ pub struct CompactRequest<'a> {
     /// Up to eight groups of field names to look for anywhere inside each record, kept or not,
     /// such as `assetRef`.
     pub watch: &'a [Vec<&'a str>],
+    /// Which records to pick; every one with `None`. Picking leaves the root's other fields
+    /// out, so the answer holds nothing but the picked records.
+    pub only: Option<Only<'a>>,
+}
+
+/// Records whose enum field `field` holds one of the members `values`.
+#[derive(Clone, Copy)]
+pub struct Only<'a> {
+    pub field: &'a str,
+    pub values: &'a [&'a str],
+}
+
+/// [`Only`] by the schema's numbers: the field's position, and the members' values.
+struct Pick {
+    position: usize,
+    values: Vec<u32>,
+}
+
+impl Pick {
+    fn new(schema: &Schema, record: &Definition, only: &Only) -> ReadResult<Pick> {
+        let position = record
+            .fields
+            .iter()
+            .position(|field| field.name == only.field && !field.is_array)
+            .ok_or_else(|| format!("{} has no field {}", record.name, only.field))?;
+        let members = match record.fields[position].ty {
+            Type::Definition(index) if schema.definitions[index].kind == Kind::Enum => {
+                &schema.definitions[index].fields
+            }
+            _ => return Err(format!("{} is not an enum", only.field)),
+        };
+        let values = members
+            .iter()
+            .filter(|member| only.values.contains(&member.name.as_str()))
+            .map(|member| member.id)
+            .collect();
+        Ok(Pick { position, values })
+    }
 }
 
 pub struct Compacted {
-    /// A message of the same schema: every root field as it was, each record with only the kept
-    /// fields, their bytes unchanged.
+    /// A message of the same schema: every root field as it was, unless records were picked, and
+    /// each record with only the kept fields, their bytes unchanged.
     pub message: Vec<u8>,
-    /// Where each record starts in the original message, to read it whole from there.
+    /// Where each record of the answer starts in the original message, to read it whole from there.
     pub starts: Vec<u32>,
-    /// Per record, one bit per watched group: whether the record holds one of its fields.
+    /// Per record of the answer, one bit per watched group: whether the record holds one of its
+    /// fields.
     pub watched: Vec<u8>,
 }
 
@@ -189,6 +228,11 @@ pub fn compact(schema: &Schema, message: &[u8], request: &CompactRequest) -> Rea
         .iter()
         .map(|field| request.keep.contains(&field.name.as_str()))
         .collect();
+    let pick = request
+        .only
+        .as_ref()
+        .map(|only| Pick::new(schema, record, only))
+        .transpose()?;
 
     let mut reader = Reader::new(message);
     let mut out = Vec::with_capacity(message.len() / 8);
@@ -206,19 +250,25 @@ pub fn compact(schema: &Schema, message: &[u8], request: &CompactRequest) -> Rea
         let field = &root.fields[position];
         if position != records_position {
             plan.skip_field(field.ty, field.is_array, &mut reader, &mut ignored)?;
-            out.extend_from_slice(&message[field_start..reader.pos]);
+            if pick.is_none() {
+                out.extend_from_slice(&message[field_start..reader.pos]);
+            }
             continue;
         }
         if !starts.is_empty() {
             return Err(format!("{} appears twice", request.records));
         }
         let count = reader.var_uint()?;
-        write_var_uint(&mut out, id);
-        write_var_uint(&mut out, count);
-        starts.reserve(count as usize);
-        watched.reserve(count as usize);
+        if pick.is_none() {
+            write_var_uint(&mut out, id);
+            write_var_uint(&mut out, count);
+            starts.reserve(count as usize);
+            watched.reserve(count as usize);
+        }
         for _ in 0..count {
-            starts.push(u32::try_from(reader.pos).map_err(|_| "Message over 4 GiB".to_string())?);
+            let start = reader.pos;
+            let out_start = out.len();
+            let mut picked = pick.is_none();
             let mut seen = 0;
             loop {
                 let kept_start = reader.pos;
@@ -230,12 +280,30 @@ pub fn compact(schema: &Schema, message: &[u8], request: &CompactRequest) -> Rea
                 let position = message_field(&record.by_id, id)?;
                 seen |= plan.watched[record_index][position];
                 let field = &record.fields[position];
+                if let Some(pick) = pick.as_ref().filter(|pick| pick.position == position) {
+                    let value = Reader::new(&message[reader.pos..]).var_uint()?;
+                    picked = pick.values.contains(&value);
+                }
                 plan.skip_field(field.ty, field.is_array, &mut reader, &mut seen)?;
                 if kept[position] {
                     out.extend_from_slice(&message[kept_start..reader.pos]);
                 }
             }
+            if !picked {
+                out.truncate(out_start);
+                continue;
+            }
+            starts.push(u32::try_from(start).map_err(|_| "Message over 4 GiB".to_string())?);
             watched.push(seen);
+        }
+        if pick.is_some() {
+            // Only now is the count known; nothing after the records is wanted.
+            let mut head = Vec::new();
+            write_var_uint(&mut head, id);
+            write_var_uint(&mut head, starts.len() as u32);
+            out.splice(0..0, head);
+            out.push(0);
+            break;
         }
     }
     Ok(Compacted {
@@ -395,6 +463,7 @@ mod tests {
                 records: "nodes",
                 keep: &["guid", "name"],
                 watch: &[vec!["assetRef"], vec!["big", "missing"]],
+                only: None,
             },
         )
         .unwrap();
@@ -409,6 +478,41 @@ mod tests {
     }
 
     #[test]
+    fn picks_records_by_an_enum_member() {
+        let schema = sample_schema();
+        let mut message = vec![1, 7, 2, 3];
+        node(&mut message, 1, "one", false);
+        // The second record is of the other kind, the third of none.
+        message.extend_from_slice(&[7, 0, 0]);
+        let other = message.len() - 3;
+        message.push(0);
+        message.extend_from_slice(&[3, 1, 9, 0]);
+        let pick = |values: &'static [&'static str]| {
+            compact(
+                &schema,
+                &message,
+                &CompactRequest {
+                    root: "Root",
+                    records: "nodes",
+                    keep: &["kind"],
+                    watch: &[],
+                    only: Some(Only {
+                        field: "kind",
+                        values,
+                    }),
+                },
+            )
+            .unwrap()
+        };
+
+        let picked = pick(&["A"]);
+        assert_eq!(picked.message, vec![2, 1, 7, 0, 0, 0]);
+        assert_eq!(picked.starts, vec![other as u32]);
+        assert_eq!(pick(&["A", "B"]).starts, vec![4, other as u32]);
+        assert_eq!(pick(&[]).message, vec![2, 0, 0]);
+    }
+
+    #[test]
     fn refuses_what_it_cannot_read() {
         let schema = sample_schema();
         let request = CompactRequest {
@@ -416,6 +520,7 @@ mod tests {
             records: "nodes",
             keep: &["name"],
             watch: &[],
+            only: None,
         };
         // A field ID the schema does not have.
         assert!(compact(&schema, &[9, 0], &request).is_err());
@@ -432,5 +537,14 @@ mod tests {
             ..request
         };
         assert!(compact(&schema, &[0], &wrong_records).is_err());
+        // A field to pick by that is not an enum.
+        let wrong_pick = CompactRequest {
+            only: Some(Only {
+                field: "name",
+                values: &[],
+            }),
+            ..request
+        };
+        assert!(compact(&schema, &[0], &wrong_pick).is_err());
     }
 }

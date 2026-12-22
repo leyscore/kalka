@@ -1,15 +1,4 @@
-import type { DesignDocument, DesignElement, DesignNode } from '@kalka/dom-css'
 import { colorToCSS } from '@kalka/scene-graph/color'
-
-export function findTextElement(nodes: DesignNode[]): DesignElement | undefined {
-  for (const node of nodes) {
-    if (node.type !== 'element') continue
-    if (node.children.some((child) => child.type === 'text')) return node
-    const child = findTextElement(node.children)
-    if (child) return child
-  }
-  return undefined
-}
 
 export const DOM_CSS_COLORS = {
   white: colorToCSS({ r: 1, g: 1, b: 1, a: 1 }),
@@ -25,85 +14,6 @@ export const DOM_CSS_COLORS = {
   slateShadow: colorToCSS({ r: 15 / 255, g: 23 / 255, b: 42 / 255, a: 0.12 }),
   dialogShadow: colorToCSS({ r: 15 / 255, g: 23 / 255, b: 42 / 255, a: 0.16 })
 } as const
-
-export const simpleCardDocument: DesignDocument = {
-  type: 'document',
-  children: [
-    {
-      type: 'element',
-      tagName: 'div',
-      attrs: { class: 'card', 'data-id': 'node-1' },
-      children: [{ type: 'text', text: 'Kalka' }]
-    }
-  ]
-}
-
-export const cssCardHTML = `
-  <article class="card">
-    <h1 class="title">Kalka</h1>
-    <p class="description">Design with code-shaped CSS.</p>
-  </article>
-`
-
-export const cssCardCSS = `
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 24px;
-    width: 320px;
-    height: 180px;
-    border: 1px solid ${DOM_CSS_COLORS.slate200};
-    border-radius: 16px;
-    background: white;
-    box-shadow: 0px 8px 24px 0px ${DOM_CSS_COLORS.slateShadow};
-    color: ${DOM_CSS_COLORS.slate900};
-  }
-  .card .title {
-    font-size: 24px;
-    font-weight: 700;
-    line-height: 32px;
-  }
-  .description {
-    font-size: 14px;
-    line-height: 20px;
-  }
-`
-
-export const computedCardDocument: DesignDocument = {
-  type: 'document',
-  children: [
-    {
-      type: 'element',
-      tagName: 'div',
-      attrs: { class: 'card' },
-      computedStyle: {
-        width: '320px',
-        height: '160px',
-        display: 'flex',
-        'flex-direction': 'column',
-        gap: '12px',
-        padding: '24px',
-        'border-radius': '16px',
-        'background-color': 'rgb(255, 255, 255)'
-      },
-      children: [
-        {
-          type: 'element',
-          tagName: 'h1',
-          attrs: {},
-          computedStyle: {
-            color: 'rgb(17, 24, 39)',
-            'font-size': '24px',
-            'font-weight': '700',
-            'line-height': '32px'
-          },
-          children: [{ type: 'text', text: 'Kalka' }]
-        }
-      ]
-    }
-  ]
-}
 
 export const tailwindCardClasses = [
   'flex',
