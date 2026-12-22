@@ -1,6 +1,7 @@
 export * from './basics'
 export * from './canvas-guides'
 export * from './convert'
+export { FIGMA_RAW_NODE_FIELD_KEYS } from './layer/source'
 export * from './derived-text/build'
 export * from './derived-text/data'
 export * from './derived-text/glyphs'

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { exportFigFile, initCodec, parseFigFile, SceneGraph } from '@kalka/core'
 import { effectiveFigmaRawNodeFields, parseFigBuffer } from '@kalka/fig'
-import { guidToString } from '@kalka/fig/node-change'
+import { guidToString } from '@kalka/kiwi/fig/guid'
 import type { Vector } from '@kalka/scene-graph'
 
 /** The codec types only the fields it writes; raw passthrough metadata is read through these. */
