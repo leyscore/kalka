@@ -79,3 +79,22 @@ describe('edits to an instance inside an instance', () => {
     )
   })
 })
+
+test('a renamed layer in an instance keeps its name when the component is edited', async () => {
+  const { editor, nested, node, editCard } = cardOnPage()
+  const [text] = node(nested.id).childIds
+  editor.renameNode(text, 'Price')
+  editor.renameNode(nested.id, 'Main button')
+  await editCard()
+  expect([node(text).name, node(nested.id).name]).toEqual(['Price', 'Main button'])
+})
+
+test('an instance follows its component again once detaching it is undone', async () => {
+  const { editor, label, inCard, node } = cardOnPage()
+  editor.select([inCard.id])
+  editor.detachInstance(node(inCard.id))
+  editor.undoAction()
+  editor.updateNodeWithUndo(label.id, { text: 'Buy now' })
+  await settle()
+  expect(node(node(inCard.id).childIds[0]).text).toBe('Buy now')
+})
