@@ -1,22 +1,18 @@
 /** What one AI edit did to its page, kept with the chat history for review in the transcript. */
 export interface ToolChange {
   toolCallId: string
+  /** The page, and its outermost layers that were added, removed or changed. */
   pageId: string
-  /** Top-level layers added, removed, or changed. */
   nodeIds: string[]
+  /** Their source around the edit. */
   jsx: Record<'before' | 'after', string>
-  /** Absent while rendering, or when previews are off. */
+  /** Drawn afterwards, and only if Settings asks for pictures. */
   images?: ToolChangeImages
 }
 
-/** Pictures of the changed region, each null when that state had nothing to show. */
-export interface ToolChangeImages extends Record<
-  /** `highlight` is the after image with the pixels that changed marked. */
-  'before' | 'after' | 'highlight',
-  Blob | null
-> {
-  width: number
-  height: number
-  /** Share of the region's pixels that differ, from 0 to 1. */
-  changedRatio: number
-}
+/**
+ * The changed region in pictures, each null when that state had nothing to show. `highlight` is
+ * the one after the edit with the pixels that changed marked, `changedRatio` being their share.
+ */
+export type ToolChangeImages = Record<'before' | 'after' | 'highlight', Blob | null> &
+  Record<'width' | 'height' | 'changedRatio', number>

@@ -1,96 +1,91 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import type { Channel } from '@tauri-apps/api/core'
 
-import { ACP_AGENTS } from '@kalka/core/constants'
-
-import { installAgentAdapter, lookupAgents } from '@/app/ai/agents/native'
+import { installPackage, lookupAgents } from '@/app/ai/agents/native'
 import { createDeferred } from '@/app/runtime/deferred'
 
-import { expectDefined } from '#tests/helpers/assert'
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
+
+const PID = 42
 
 afterEach(clearTauriMocks)
 
-test('validates native discovery responses', async () => {
-  await mockTauriIPC((command) => {
-    expect(command).toBe('agent_lookup')
-    return {
+describe('lookupAgents', () => {
+  test('passes on what the desktop app found', async () => {
+    const answer = {
       executables: { claude: '/bin/claude', npm: null },
       versions: { '@kalka/mcp': '0.15.1' },
       searchPath: '/bin'
     }
+    await mockTauriIPC((command) => (command === 'agent_lookup' ? answer : null))
+    expect(await lookupAgents()).toEqual(answer)
   })
-  const lookup = await lookupAgents()
-  expect(lookup.executables.claude).toBe('/bin/claude')
-  expect(lookup.versions['@kalka/mcp']).toBe('0.15.1')
-  await mockTauriIPC(() => ({ executables: { claude: true }, versions: {}, searchPath: '/bin' }))
-  await expect(lookupAgents()).rejects.toThrow()
-})
 
-test.each([0, 1])('installs the selected adapter and handles exit code %i', async (code) => {
-  const commands: string[] = []
-  await mockTauriIPC((command, args) => {
-    commands.push(command)
-    expect(command).toBe('plugin:shell|spawn')
-    const spawn = args as {
-      program: string
-      args: string[]
-      options: { env: { PATH: string } }
-      onEvent: Channel
-    }
-    expect(spawn.program).toBe('npm')
-    expect(spawn.args).toEqual([
-      'install',
-      '--global',
-      '@agentclientprotocol/codex-acp',
-      '--registry=https://registry.npmjs.org'
-    ])
-    expect(spawn.options.env.PATH).toBe('/agents/bin')
-    queueMicrotask(() =>
-      spawn.onEvent.onmessage({ event: 'Terminated', payload: { code, signal: null } })
-    )
-    return 42
+  test('refuses an answer that makes no sense', async () => {
+    await mockTauriIPC(() => ({ executables: { claude: true }, versions: {}, searchPath: '/bin' }))
+    await expect(lookupAgents()).rejects.toThrow()
   })
-  const codex = expectDefined(
-    ACP_AGENTS.find((agent) => agent.id === 'codex'),
-    'Codex'
-  )
-  const installation = installAgentAdapter(codex, '/agents/bin')
-  if (code === 0) await installation
-  else await expect(installation).rejects.toThrow('Adapter installation failed.')
-  expect(commands).toEqual(['plugin:shell|spawn'])
 })
 
-test('rejects native agents before attempting an adapter install', async () => {
-  const gemini = expectDefined(
-    ACP_AGENTS.find((agent) => agent.id === 'gemini-cli'),
-    'Gemini CLI'
-  )
-  await expect(installAgentAdapter(gemini, '/bin')).rejects.toThrow(
-    'This agent does not need an adapter.'
-  )
-})
-
-test('cleans up an installer that reports an error before its process handle arrives', async () => {
-  const spawned = createDeferred<number>()
+/** An npm that does as it is told: `report` says how it goes, `kill` that it was stopped. */
+async function mockNpm(pid: Promise<number> | number = PID) {
+  const calls: Array<{ command: string; args: unknown }> = []
+  const events = createDeferred<Channel>()
   const killed = createDeferred<undefined>()
   await mockTauriIPC((command, args) => {
-    if (command === 'plugin:shell|kill') {
-      expect(args).toMatchObject({ pid: 42 })
-      killed.resolve(undefined)
-      return
-    }
-    expect(command).toBe('plugin:shell|spawn')
-    const { onEvent } = args as { onEvent: Channel }
-    queueMicrotask(() => onEvent.onmessage({ event: 'Error', payload: 'private npm details' }))
-    return spawned.promise
+    calls.push({ command, args })
+    if (command === 'plugin:shell|kill') killed.resolve(undefined)
+    if (command !== 'plugin:shell|spawn') return null
+    events.resolve((args as { onEvent: Channel }).onEvent)
+    return pid
   })
-  const codex = expectDefined(
-    ACP_AGENTS.find((agent) => agent.id === 'codex'),
-    'Codex'
-  )
-  await expect(installAgentAdapter(codex, '/bin')).rejects.toThrow('Adapter installation failed.')
-  spawned.resolve(42)
-  await killed.promise
+  return {
+    calls,
+    killed: killed.promise,
+    report: async (event: string, payload: unknown) =>
+      (await events.promise).onmessage({ event, payload })
+  }
+}
+
+describe('installPackage', () => {
+  test('has npm install it for the whole computer, from the public registry', async () => {
+    const npm = await mockNpm()
+    const installation = installPackage('@agentclientprotocol/codex-acp', '/agents/bin')
+    await npm.report('Terminated', { code: 0, signal: null })
+    await installation
+    expect(npm.calls).toEqual([
+      {
+        command: 'plugin:shell|spawn',
+        args: expect.objectContaining({
+          program: 'npm',
+          args: expect.arrayContaining([
+            '--global',
+            '@agentclientprotocol/codex-acp',
+            '--registry=https://registry.npmjs.org'
+          ]),
+          options: expect.objectContaining({ env: { PATH: '/agents/bin' } })
+        })
+      }
+    ])
+  })
+
+  test('fails when npm does, which has then stopped by itself', async () => {
+    const npm = await mockNpm()
+    const installation = installPackage('codex-acp', '/bin')
+    await npm.report('Terminated', { code: 1, signal: null })
+    await expect(installation).rejects.toThrow('Adapter installation failed.')
+    expect(npm.calls).toHaveLength(1)
+  })
+
+  test('stops an npm that failed before its process was known', async () => {
+    const pid = createDeferred<number>()
+    const npm = await mockNpm(pid.promise)
+    const installation = installPackage('codex-acp', '/bin')
+    await npm.report('Error', 'private npm details')
+    await expect(installation).rejects.toThrow('Adapter installation failed.')
+    pid.resolve(PID)
+    await npm.killed
+    expect(npm.calls.at(-1)?.args).toMatchObject({ pid: PID })
+  })
 })

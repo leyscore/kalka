@@ -41,14 +41,14 @@ function slowDisk() {
   }
   const current = shallowRef<Conversation | null>(conversation('first'))
   let live: UIMessage[] = []
-  const { flush } = createHistoryPersistence({
-    store: store as ConversationStore,
-    current,
-    messages: shallowRef([]),
-    readOnly: ref(false),
-    content: () => ({ messages: live, interrupted: false }),
-    saved: async () => undefined
-  })
+  const { flush } = createHistoryPersistence(
+    { current, messages: shallowRef([]), readOnly: ref(false) },
+    {
+      store,
+      content: () => ({ messages: live, interrupted: false }),
+      saved: async () => undefined
+    }
+  )
   return {
     written,
     current,

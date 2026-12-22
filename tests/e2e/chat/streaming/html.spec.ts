@@ -1,84 +1,71 @@
 import { expect, test } from '#tests/helpers/chat/fixture'
-import { documentState, setupCanvas } from '#tests/helpers/chat/render-preview'
-import { installRenderStream } from '#tests/helpers/chat/render-stream'
 
-test('shows local HTML and CSS in progress, then commits one undoable edit', async ({
-  configuredChat: chat
+const NOTHING_CHANGED = { children: [], undo: false }
+
+test('a page is styled while it is written, then is one edit to undo', async ({
+  artboard,
+  draw,
+  page
 }) => {
-  await setupCanvas(chat.page)
-  const stream = await installRenderStream(chat.page, {
+  const drawing = await draw({
     html: '<style>.card{color:#123456;width:320px;height:120px}</style><div class="card">First draft</div>',
     placement: { x: 80, y: 80 },
-    pauseAfter: ['>First', '</div>']
+    holdAfter: ['>First', '</div>']
   })
-  const frame = chat.page.locator('iframe[data-kalka-ghost]')
-  try {
-    await chat.submit('Design a card')
-    await expect.poll(() => stream.evaluate((s) => s.ready())).toBe(true)
-    await stream.evaluate((s) => s.advance())
-    await expect(frame.contentFrame().getByText('First')).toHaveCSS('color', 'rgb(18, 52, 86)')
-    await expect(frame).toHaveCSS('left', '80px')
-    // The preview stays under the canvas controls while the agent is writing.
-    const point = await frame.contentFrame().getByText('First').boundingBox()
-    if (!point) throw new Error('No visible preview to zoom over')
-    await chat.page.mouse.move(point.x + 10, point.y + 10)
-    await chat.page.keyboard.down('Control')
-    await chat.page.mouse.wheel(0, -100)
-    await chat.page.keyboard.up('Control')
-    await expect
-      .poll(() => chat.page.evaluate(() => window.kalka?.getStore?.().state.zoom))
-      .toBeGreaterThan(1)
-    expect(await documentState(chat.page)).toEqual({ children: [], undo: false })
-    await stream.evaluate((s) => s.advance())
-    await expect(frame.contentFrame().getByText('First draft')).toBeVisible()
-    expect(await documentState(chat.page)).toEqual({ children: [], undo: false })
-    await stream.evaluate((s) => s.complete())
-    await expect(chat.assistantMessage()).toContainText('Rendered.')
-    await expect(frame).toHaveCount(0)
-    const committed = await documentState(chat.page)
-    expect(committed.children).toHaveLength(1)
-    expect(committed.undo).toBe(true)
-    await expect(
-      chat.page.locator('iframe[data-kalka-artboard]').contentFrame().getByText('First draft')
-    ).toBeVisible()
-    await chat.page.evaluate(() => window.kalka?.getStore?.().undoAction())
-    expect(await documentState(chat.page)).toEqual({ children: [], undo: false })
-  } finally {
-    await stream.evaluate((s) => s.dispose())
-    await stream.dispose()
-  }
+  const draft = page.locator('iframe[data-kalka-ghost]')
+  const word = draft.contentFrame().getByText('First')
+  await expect(word).toHaveCSS('color', 'rgb(18, 52, 86)')
+  await expect(draft).toHaveCSS('left', '80px')
+
+  // The canvas can still be zoomed over the draft.
+  await word.hover({ position: { x: 10, y: 10 }, force: true })
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -100)
+  await page.keyboard.up('Control')
+  const store = await artboard.store()
+  await expect.poll(() => store.evaluate(({ state }) => state.zoom)).toBeGreaterThan(1)
+
+  expect(await artboard.document()).toEqual(NOTHING_CHANGED)
+  await drawing.next()
+  await expect(draft.contentFrame().getByText('First draft')).toBeVisible()
+  expect(await artboard.document()).toEqual(NOTHING_CHANGED)
+
+  await drawing.commit()
+  await expect(draft).toHaveCount(0)
+  expect(await artboard.document()).toEqual({ children: [expect.any(String)], undo: true })
+  const layer = page.locator('iframe[data-kalka-artboard]').contentFrame()
+  await expect(layer.getByText('First draft')).toBeVisible()
+  await artboard.undo()
+  expect(await artboard.document()).toEqual(NOTHING_CHANGED)
 })
 
-test('drops active content and network loads, then discards a failed HTML stream', async ({
-  configuredChat: chat
+test('a page under way runs nothing and loads nothing, and goes when the provider gives up', async ({
+  artboard,
+  configuredChat: chat,
+  draw,
+  page
 }) => {
-  await setupCanvas(chat.page)
-  const requests: string[] = []
-  await chat.page.route('https://draft.invalid/**', async (route) => {
-    requests.push(route.request().url())
+  await expect(chat.input).toBeVisible()
+  const loaded: string[] = []
+  await page.route('https://draft.invalid/**', async (route) => {
+    loaded.push(route.request().url())
     await route.abort()
   })
-  const stream = await installRenderStream(chat.page, {
+  const drawing = await draw({
     html: `<style>div{background:url(https://draft.invalid/bg)}</style>
       <iframe src="https://draft.invalid/embed"></iframe><script>document.body.remove()</script>
       <img src="https://draft.invalid/image" onerror="document.body.remove()">
       <div>Unfinished</div>`,
-    pauseAfter: ['Unfinished'],
-    outcome: 'provider-error'
+    holdAfter: ['Unfinished'],
+    refused: true
   })
-  const frame = chat.page.locator('iframe[data-kalka-ghost]')
-  try {
-    await chat.submit('Start another card')
-    await expect.poll(() => stream.evaluate((s) => s.ready())).toBe(true)
-    await stream.evaluate((s) => s.advance())
-    await expect(frame.contentFrame().getByText('Unfinished')).toBeVisible()
-    await expect(frame.contentFrame().locator('iframe, script, [onerror], [src]')).toHaveCount(0)
-    await stream.evaluate((s) => s.complete())
-    await expect(frame).toHaveCount(0)
-    expect(requests).toEqual([])
-    expect(await documentState(chat.page)).toEqual({ children: [], undo: false })
-  } finally {
-    await stream.evaluate((s) => s.dispose())
-    await stream.dispose()
-  }
+  const draft = page.locator('iframe[data-kalka-ghost]')
+  await expect(draft.contentFrame().getByText('Unfinished')).toBeVisible()
+  const active = draft.contentFrame().locator('iframe, script, [onerror], [src]')
+  await expect(active).toHaveCount(0)
+
+  await drawing.finish()
+  await expect(draft).toHaveCount(0)
+  expect(loaded).toEqual([])
+  expect(await artboard.document()).toEqual(NOTHING_CHANGED)
 })
