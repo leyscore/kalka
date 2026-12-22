@@ -4,5 +4,7 @@
   "documentPageColor": "Eigener Seitenhintergrund",
   "documentPageColorDescription": "Hinter den Artboards die in jeder Seite gespeicherte Hintergrundfarbe anzeigen statt der Arbeitsfläche von Kalka.",
   "instantPreviews": "Sofortvorschauen",
-  "instantPreviewsDescription": "Herausgezoomte Artboards aus dem zeichnen, was der Browser gemalt hat, und ein bereits geöffnetes Dokument schon während des Ladens anzeigen. Nur in der Desktop-App."
+  "instantPreviewsDescription": "Herausgezoomte Artboards aus dem zeichnen, was der Browser gemalt hat, und ein bereits geöffnetes Dokument schon während des Ladens anzeigen. Nur in der Desktop-App.",
+  "compactLayers": "Große Dokumente kompakt halten",
+  "compactLayersDescription": "Ebenen großer Dokumente, die gerade niemand bearbeitet, kompakt speichern: Sie öffnen schneller und brauchen weniger Speicher. Gilt für danach geöffnete Dokumente."
 }

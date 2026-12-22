@@ -1,15 +1,10 @@
-import { useLocalStorage } from '@vueuse/core'
-
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { whenIdle } from '@/app/runtime/idle'
+import { appPreferences } from '@/app/settings/preferences/store'
 
-/**
- * Keeps the layers of large documents that no one edits in the engine's memory instead of as
- * objects, in editors opened after it is turned on. Off until reading a whole document no
- * longer makes every layer's object again.
- */
-const packIdleNodes = useLocalStorage('kalka:pack-idle-nodes', false)
+/** Read when a document opens: one that is open keeps its layers the way it has them. */
+const packsLayers = () => appPreferences.value.rendering.compactLayers
 
 /** Documents with fewer layers gain too little memory to be worth it. */
 const FEWEST_NODES = 2_000
@@ -25,13 +20,13 @@ const IDLE_TIMEOUT_MS = 2_000
  * engine's memory, where most of a large page stays until it is looked at.
  */
 export function packLoadedNodes(graph: SceneGraph): void {
-  if (packIdleNodes.value) graph.enableNodePacking()
+  if (packsLayers()) graph.enableNodePacking()
 }
 
 /** Packs the idle layers of whichever graph `currentGraph` gives, until the result is called. */
 export function startPackingIdleNodes(currentGraph: () => SceneGraph): () => void {
   let cancel: () => void = () => undefined
-  if (!packIdleNodes.value) return cancel
+  if (!packsLayers()) return cancel
   const wait = () => {
     const timer = window.setTimeout(schedule, ROUND_MS)
     cancel = () => window.clearTimeout(timer)

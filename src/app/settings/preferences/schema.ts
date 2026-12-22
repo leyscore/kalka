@@ -109,7 +109,12 @@ const appPreferencesSchema = group({
      * Whether artboards shown as pictures are drawn from what the browser painted, and a
      * document opened before shows its last first view while it is read.
      */
-    instantPreviews: flag(true)
+    instantPreviews: flag(true),
+    /**
+     * Whether the layers of large documents that no one edits stay in the engine's memory
+     * instead of being objects, in documents opened from then on.
+     */
+    compactLayers: flag(true)
   }),
   designCheck: group({
     /** Markers on layers are the person's choice, from the View menu: off until they ask. */
