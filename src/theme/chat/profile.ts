@@ -4,15 +4,15 @@ import { tv } from 'tailwind-variants'
 export const chatProfileTheme = tv({
   slots: {
     trigger:
-      'inline-flex h-7 max-w-full min-w-8 cursor-pointer items-center gap-1 rounded-md border-none bg-transparent px-1.5 text-muted outline-none hover:bg-hover focus-visible:bg-hover data-[state=open]:bg-hover',
+      'inline-flex h-7 max-w-full min-w-8 cursor-pointer items-center gap-1 rounded-md border-none bg-transparent px-1 text-muted outline-none hover:bg-hover focus-visible:bg-hover data-[state=open]:bg-hover @[10rem]:px-1.5',
     // The agent's creature in a small glass tile, as in the sky at the top of the chat.
     triggerTile:
       'hidden size-5 shrink-0 place-items-center rounded-md border border-hairline bg-hover @[10rem]:grid',
     triggerCreature: 'size-3',
-    // In a narrow composer the name stays, since it says what answers; the creature gives way.
+    // In a narrow composer the name stays, since it says what answers; the creature and the arrow give way.
     triggerName: 'min-w-0 truncate text-xs font-medium text-surface',
     triggerMeta: 'hidden min-w-0 truncate text-xs text-muted @[14rem]:inline',
-    triggerChevron: 'size-2.5 shrink-0'
+    triggerChevron: 'hidden size-2.5 shrink-0 @[10rem]:block'
   }
 })
 

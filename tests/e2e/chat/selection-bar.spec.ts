@@ -105,10 +105,11 @@ test('the microphone of the bar opens the request and listens at once', async ({
 }) => {
   // Chromium without a window has no recognizer to start; this one hears nothing.
   await page.evaluate(() => {
+    const nothing = () => undefined
     class SilentRecognition extends EventTarget {
-      start(): void {}
-      stop(): void {}
-      abort(): void {}
+      start = nothing
+      stop = nothing
+      abort = nothing
     }
     Object.defineProperty(window, 'SpeechRecognition', { value: SilentRecognition })
   })
