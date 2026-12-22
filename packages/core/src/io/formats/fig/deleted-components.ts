@@ -2,6 +2,7 @@ import { isEqual, pick, sortBy } from 'es-toolkit'
 
 import {
   cloneInstanceOverrideState,
+  componentDefinition,
   createInstanceOverrideState,
   defineMissingSlot,
   getInstanceOverride,
@@ -311,7 +312,8 @@ function showCopy(graph: SceneGraph, layer: Node, copied: Node): void {
 
 /**
  * Links an instance that stands alone to a component. One that came out of a deleted component,
- * where it was detached, still shows the instance in there.
+ * where it was detached, still shows the instance in there; one made from what an instance shows
+ * of a component inside a deleted one still shows that copy.
  */
 function followChain(graph: SceneGraph, instance: Node): void {
   const visit = (layer: Node) => {
@@ -319,9 +321,10 @@ function followChain(graph: SceneGraph, instance: Node): void {
     if (source?.componentId) graph.updateNode(layer.id, { componentId: source.componentId })
     for (const child of graph.getChildren(layer.id)) visit(child)
   }
+  const isCopy = ({ id }: Node) => componentDefinition(graph, id)?.id !== id
   const seen = new Set<string>()
   let main = graph.getNode(instance.componentId ?? '')
-  while (main?.type === 'INSTANCE' && !seen.has(main.id)) {
+  while (main && isCopy(main) && !seen.has(main.id)) {
     seen.add(main.id)
     visit(instance)
     main = graph.getNode(instance.componentId ?? '')
@@ -370,5 +373,7 @@ export function withDeletedComponents(graph: SceneGraph): SceneGraph {
     for (const [componentId, instances] of groups)
       if (!copy.hasNode(componentId)) rebuildComponent(copy, page.id, componentId, instances)
       else for (const instance of instances) followChain(copy, instance)
+  for (const instance of copy.nodesOfType('INSTANCE'))
+    if (copy.getNode(instance.componentId ?? '')?.type === 'COMPONENT') followChain(copy, instance)
   return copy
 }

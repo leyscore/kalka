@@ -426,7 +426,7 @@ function interpretRoot(
         ? groups.reduce(
             (result, group) =>
               instanceBindings(result, group.assignments, group.rank, group.ownerId),
-            [...componentBindings(source), ...bindings]
+            [...bindings, ...componentBindings(source)]
           )
         : bindings
     const routed = routeToChildren(id, descendant)
