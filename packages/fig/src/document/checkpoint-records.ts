@@ -1,4 +1,4 @@
-import type { FigSessionCheckpoint } from './materialize'
+import type { FigSessionCheckpoint } from './assembly'
 
 /**
  * The layer each record of the file became, by the record's GUID. An instance in a component is

@@ -1,75 +1,69 @@
-import { describe, expect, it, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { expectDefined, getNodeOrThrow } from '#core-tests/helpers/assert'
 import { PROPERTY_CASES, subjectOf } from '#core-tests/helpers/property-cases'
 import { pick } from 'es-toolkit'
 
 import { renderJSX } from '@kalka/core/design-jsx'
 import { sceneNodeToJSX } from '@kalka/design-jsx'
-import { SceneGraph } from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-describe('attribute string round-trip', () => {
-  it.each([
-    // Unescaped, this name would inject `w={999}` into the exported frame.
-    'a" w={999} x="',
-    'Fish &amp; chips',
-    'Back\\slash',
-    'Two\nlines',
-    'Tab\there',
-    'Plain name'
-  ])('keeps the layer name %p', async (name) => {
-    const g = new SceneGraph()
-    const [source] = await renderJSX(g, '<Frame w={10} h={10} />')
-    g.setNodeFieldsRaw(source.id, { name })
-    const [result] = await renderJSX(g, sceneNodeToJSX(source.id, g))
-    expect(getNodeOrThrow(g, result.id)).toMatchObject({ name, width: 10 })
+/** Draws JSX, on the first page unless told otherwise. */
+async function draw(graph: SceneGraph, jsx: string, parentId?: string): Promise<SceneNode> {
+  const [{ id }] = await renderJSX(graph, jsx, parentId === undefined ? {} : { parentId })
+  const node = graph.getNode(id)
+  if (!node) throw new Error(`Nothing was drawn for ${jsx}`)
+  return node
+}
+
+// Words that mean something else in JSX. The first would give the frame another width.
+const WORDS = {
+  'a quote and an attribute': 'a" w={999} x="',
+  'an entity': 'Fish &amp; chips',
+  'a backslash': 'Back\\slash',
+  'two lines': 'Line one\nLine two',
+  'a tab': 'Tab\there',
+  'braces and tags': 'Curly {braces} and <tags>',
+  'spaces around': '  padded  ',
+  'nothing special': 'Plain name'
+}
+
+describe.each(Object.entries(WORDS))('with %s', (_what, words) => {
+  test('a layer has the same name once exported and drawn', async () => {
+    const graph = new SceneGraph()
+    const { id } = graph.createNode('FRAME', graph.getPages()[0].id, { width: 10, name: words })
+    const drawn = await draw(graph, sceneNodeToJSX(id, graph))
+    expect(drawn).toMatchObject({ name: words, width: 10 })
+  })
+
+  test('a text says the same once exported and drawn', async () => {
+    const graph = new SceneGraph()
+    const { id } = graph.createNode('TEXT', graph.getPages()[0].id, { text: words })
+    const drawn = await draw(graph, sceneNodeToJSX(id, graph))
+    expect(drawn.text).toBe(words)
   })
 })
 
-describe('text content round-trip', () => {
-  it.each([
-    'Curly {braces} and <tags>',
-    'Fish &amp; chips',
-    'Line one\nLine two',
-    '  padded  ',
-    'Back\\slash',
-    'Tab\there'
-  ])('keeps the text %p', async (text) => {
-    const g = new SceneGraph()
-    const [source] = await renderJSX(g, '<Text color="#000">Placeholder</Text>')
-    g.setNodeFieldsRaw(source.id, { text })
-    const [result] = await renderJSX(g, sceneNodeToJSX(source.id, g))
-    expect(getNodeOrThrow(g, result.id).text).toBe(text)
-  })
-})
-
-test('size limits are limits, not a width', async () => {
+test('the most a frame can be wide does not make it that wide', async () => {
   const graph = new SceneGraph()
-  const [defaultWidth] = await renderJSX(graph, '<Frame h={10} />')
-  const [limited] = await renderJSX(graph, '<Frame h={10} maxW={400} />')
-  const width = (id: string | undefined) => graph.getNode(expectDefined(id, 'frame'))?.width
-  expect(graph.getNode(expectDefined(limited, 'frame').id)?.maxWidth).toBe(400)
-  expect(width(limited?.id)).toBe(width(defaultWidth?.id))
+  const free = await draw(graph, '<Frame h={10} />')
+  const limited = await draw(graph, '<Frame h={10} maxW={400} />')
+  expect(limited).toMatchObject({ maxWidth: 400, width: free.width })
 })
 
-describe('design JSX export round trip', () => {
-  test.each(PROPERTY_CASES.map((testCase) => [testCase.name, testCase] as const))(
-    '%s',
-    async (_, testCase) => {
+describe('a layer with', () => {
+  test.each(PROPERTY_CASES.map((drawing) => [drawing.name, drawing] as const))(
+    '%s is the same once exported and drawn',
+    async (_name, drawing) => {
       const graph = new SceneGraph()
-      const source = expectDefined(graph.getPages()[0], 'source page')
-      const target = graph.addPage('Rendered')
-      const rootId = testCase.draw(graph, source.id).id
+      const original = drawing.draw(graph, graph.getPages()[0].id).id
+      const jsx = sceneNodeToJSX(original, graph)
 
-      const jsx = sceneNodeToJSX(rootId, graph)
-      const [rendered] = await renderJSX(graph, jsx, { parentId: target.id })
-      const renderedRoot = expectDefined(rendered, 'render result').id
+      const copy = (await draw(graph, jsx, graph.addPage('Copy').id)).id
 
-      const original = subjectOf(graph, rootId)
-      const copy = subjectOf(graph, renderedRoot)
-      expect(pick(copy, testCase.fields)).toEqual(pick(original, testCase.fields))
-      // Everything the export wrote comes back, so exporting the copy changes nothing.
-      expect(sceneNodeToJSX(renderedRoot, graph)).toBe(jsx)
+      const shown = (id: string) => pick(subjectOf(graph, id), drawing.fields)
+      expect(shown(copy)).toEqual(shown(original))
+      // Nor did the export leave out something it would write for the copy.
+      expect(sceneNodeToJSX(copy, graph)).toBe(jsx)
     }
   )
 })

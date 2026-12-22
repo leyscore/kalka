@@ -28,7 +28,8 @@ describe('why a request failed', () => {
     [401, 'API key expired.', 'authentication', false],
     [403, 'Forbidden', 'forbidden', false],
     [404, 'Model not found', 'model-not-found', false],
-    [429, 'Too many requests', 'rate-limit', true]
+    [429, 'Too many requests', 'rate-limit', true],
+    [429, 'You exceeded your current quota.', 'insufficient-credit', true]
   ])('a %d says it: %s', (statusCode, message, reason, retryable) => {
     const failure = classifyAIChatError(refused(statusCode, message))
     expect(failure).toMatchObject({ reason, statusCode, retryable })
@@ -53,6 +54,7 @@ describe('why a request failed', () => {
     ['net::ERR_INCOMPLETE_CHUNKED_ENCODING', 'network'],
     ['The server sent nothing for 300 seconds', 'network'],
     ['Payment required', 'insufficient-credit'],
+    ['You have no credits remaining.', 'insufficient-credit'],
     ['Agent process exited unexpectedly.', 'agent-exited'],
     ['Provider unavailable', 'request-failed']
   ])('without a status its words tell, and are kept: %s', (message, reason) => {
