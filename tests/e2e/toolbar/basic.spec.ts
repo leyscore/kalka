@@ -130,4 +130,17 @@ test('Frame flyout shows Frame and Section items', async () => {
   await option('SECTION').hover()
   await expect(option('SECTION')).toHaveAttribute('data-highlighted', '')
   await expectOption('FRAME', { chosen: true })
+  await closeFlyout()
 })
+
+for (const { group, tool } of [
+  { group: 'RECTANGLE', tool: 'PEN' },
+  { group: 'SELECT', tool: 'HAND' }
+] as const) {
+  test(`${tool} is chosen in the menu of ${group}, whose button then gives it`, async () => {
+    await editor.canvas.pressKey('v')
+    await arrow(group).click()
+    await option(tool).click()
+    await expect(button(tool)).toHaveAttribute('aria-pressed', 'true')
+  })
+}
