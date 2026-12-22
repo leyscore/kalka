@@ -5,153 +5,128 @@ import { componentDependencies, slotContentDependencies } from './component/depe
 import { createResourceResolver } from './resource-reference'
 import { styleDependencies } from './style-dependencies'
 
+type Sources = SourceIndex['sources']
+type Ids = ReadonlySet<string>
+
+/** The records some pages need of a document, and those they need that it does not have. */
 export interface SceneDependencyClosure {
-  /** Live page trees plus explicitly referenced component and slot content trees. */
-  contentIds: ReadonlySet<string>
-  /** Required ownership containers, without automatically including their siblings. */
-  ancestorIds: ReadonlySet<string>
-  /** Referenced records the archive lacks: broken hierarchy or style references. */
-  missingIds: ReadonlySet<string>
-  /** Components instances or defaults reference that Figma has since deleted. */
-  missingComponentIds: ReadonlySet<string>
-  /** Slot content frames instance assignments name that the archive does not contain. */
-  missingSlotContentIds: ReadonlySet<string>
-  externalPreferredKeys: ReadonlySet<string>
+  /** The pages, components, slot contents and styles read, each with all the layers in it. */
+  contentIds: Ids
+  /** What holds them, which is read without the other layers it holds. */
+  ancestorIds: Ids
+  /** Parents that are not in the file, without which nothing says where their layers go. */
+  missingIds: Ids
+  /** Components deleted since, of which instances only keep what they saved. */
+  missingComponentIds: Ids
+  /** Frames that instances fill their slots with and that are not in the file. */
+  missingSlotContentIds: Ids
+  /** The keys of components a property offers from a library the file has no copy of. */
+  externalPreferredKeys: Ids
 }
 
-function validatePageSelection(
-  sources: ReadonlyMap<string, NodeChange>,
-  pageIds?: ReadonlySet<string>
-): void {
-  if (!pageIds) return
-  for (const id of pageIds)
-    if (sources.get(id)?.type !== 'CANVAS') throw new Error(`Unknown page ${id}`)
+interface References {
+  resolve: ReturnType<typeof createResourceResolver>
+  ids: Ids
 }
 
-interface DocumentLookups {
-  resolveReference: ReturnType<typeof createResourceResolver>
-  availableIds: ReadonlySet<string>
+/** Kept by document: a large page is read in many steps, and each collects what it needs. */
+const referencesOf = new WeakMap<readonly NodeChange[], References>()
+
+function documentReferences(changes: readonly NodeChange[], sources: Sources): References {
+  const known = referencesOf.get(changes)
+  if (known) return known
+  const references = { resolve: createResourceResolver(changes), ids: new Set(sources.keys()) }
+  referencesOf.set(changes, references)
+  return references
 }
 
-/** Built once per document: a page loaded a few layers at a time collects many closures. */
-const lookups = new WeakMap<readonly NodeChange[], DocumentLookups>()
-
-function documentLookups(changes: readonly NodeChange[], index: SourceIndex): DocumentLookups {
-  let found = lookups.get(changes)
-  if (!found) {
-    found = {
-      resolveReference: createResourceResolver(changes),
-      availableIds: new Set(index.sources.keys())
-    }
-    lookups.set(changes, found)
+/** The records to start from: the layers asked for, else the pages asked for or every visible one. */
+function startingIds(
+  changes: readonly NodeChange[],
+  sources: Sources,
+  pageIds: Ids | undefined,
+  layerIds: Ids | undefined
+): string[] {
+  const isPage = (id: string | undefined) => sources.get(id ?? '')?.type === 'CANVAS'
+  for (const id of pageIds ?? []) if (!isPage(id)) throw new Error(`Unknown page ${id}`)
+  if (!layerIds) {
+    if (pageIds) return [...pageIds]
+    const visible = changes.filter((change) => change.type === 'CANVAS' && !change.internalOnly)
+    return visible.flatMap((page) => idOf(page) ?? [])
   }
-  return found
-}
-
-/** Roots must be top-level layers of the selected pages. */
-function validateRootSelection(
-  sources: ReadonlyMap<string, NodeChange>,
-  pageIds: ReadonlySet<string> | undefined,
-  rootIds: ReadonlySet<string>
-): void {
-  for (const id of rootIds) {
-    const record = sources.get(id)
-    const pageId = record && parentIdOf(record)
-    if (!pageId || sources.get(pageId)?.type !== 'CANVAS' || (pageIds && !pageIds.has(pageId)))
+  for (const id of layerIds) {
+    const layer = sources.get(id)
+    const page = layer && parentIdOf(layer)
+    if (!page || !isPage(page) || pageIds?.has(page) === false)
       throw new Error(`Not a top-level layer of a selected page: ${id}`)
   }
+  return [...layerIds]
 }
 
-/** Ownership chains above content, stopping where an earlier chain already continues. */
-function collectAncestors(
-  sources: ReadonlyMap<string, NodeChange>,
-  contentIds: ReadonlySet<string>,
-  ancestorIds: Set<string>,
-  missingIds: Set<string>
-): void {
-  for (const id of contentIds) {
-    const visited = new Set<string>([id])
-    let node = sources.get(id)
-    let parent = node ? parentIdOf(node) : undefined
-    while (parent !== undefined) {
-      if (visited.has(parent)) throw new Error(`Cyclic source hierarchy at ${parent}`)
-      visited.add(parent)
-      if (ancestorIds.has(parent)) break
-      ancestorIds.add(parent)
-      node = sources.get(parent)
-      if (!node) {
-        missingIds.add(parent)
-        break
-      }
-      parent = parentIdOf(node)
+/** Everything that holds the given records, and the parents they name that do not exist. */
+function holdersOf(sources: Sources, ids: Iterable<string>) {
+  const ancestorIds = new Set<string>()
+  const missingIds = new Set<string>()
+  for (const id of ids) {
+    const chain = new Set<string>()
+    let current = id
+    // Above a holder found from another record, everything is found already.
+    while (chain.size === 0 || !ancestorIds.has(current)) {
+      if (chain.size > 0) ancestorIds.add(current)
+      chain.add(current)
+      const record = sources.get(current)
+      if (!record) missingIds.add(current)
+      const parent = record && parentIdOf(record)
+      if (parent === undefined) break
+      if (chain.has(parent)) throw new Error(`Cyclic source hierarchy at ${parent}`)
+      current = parent
     }
   }
+  return { ancestorIds, missingIds }
 }
 
-/** Plan reachability without deleting records or expanding unrelated internal siblings. */
+/**
+ * Follows some pages through everything their layers use: components, the content of slots and
+ * styles, wherever the file keeps them. `layerIds` narrows a page to some of its own layers.
+ * Records may be headers, which `whole` reads the rest of.
+ */
 export function collectSceneDependencies(
   changes: readonly NodeChange[],
-  pageIds: ReadonlySet<string> | undefined,
-  index: SourceIndex,
-  /** The whole record for one of `changes`, when they are headers that leave fields out. */
+  pageIds: Ids | undefined,
+  { sources, children }: SourceIndex,
   whole: (record: NodeChange) => NodeChange = (record) => record,
-  /**
-   * Top-level layers of the selected pages to read instead of the pages' whole trees, so a large
-   * page can load a few artboards at a time. Their pages come in as ancestors.
-   */
-  rootIds?: ReadonlySet<string>
+  layerIds?: Ids
 ): SceneDependencyClosure {
-  const { resolveReference, availableIds } = documentLookups(changes, index)
-  const { sources, children } = index
+  const references = documentReferences(changes, sources)
   const contentIds = new Set<string>()
-  const ancestorIds = new Set<string>()
-  const externalPreferredKeys = new Set<string>()
-  const missingIds = new Set<string>()
   const missingComponentIds = new Set<string>()
-  const componentReferences = new Set<string>()
-  const slotContentReferences = new Set<string>()
   const missingSlotContentIds = new Set<string>()
-  validatePageSelection(sources, pageIds)
-  if (rootIds) validateRootSelection(sources, pageIds, rootIds)
-  const pending = rootIds
-    ? [...rootIds]
-    : changes
-        .filter(
-          (node) =>
-            node.type === 'CANVAS' &&
-            (pageIds ? pageIds.has(idOf(node) ?? '') : node.internalOnly !== true)
-        )
-        .flatMap((node) => idOf(node) ?? [])
-  while (pending.length) {
-    const id = pending.pop()
-    if (!id || contentIds.has(id)) continue
-    const node = sources.get(id)
-    if (!node) {
-      if (componentReferences.has(id)) missingComponentIds.add(id)
-      else if (slotContentReferences.has(id)) missingSlotContentIds.add(id)
-      else missingIds.add(id)
-      continue
-    }
+  const externalPreferredKeys = new Set<string>()
+
+  const pending = startingIds(changes, sources, pageIds, layerIds)
+  const follow = (ids: Iterable<string>, missing: Set<string>) => {
+    for (const id of ids)
+      if (sources.has(id)) pending.push(id)
+      else missing.add(id)
+  }
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+    const header = sources.get(id)
+    if (!header || contentIds.has(id)) continue
     contentIds.add(id)
-    const record = whole(node)
-    const components = componentDependencies(record, resolveReference, (key) =>
+    const record = whole(header)
+    for (const child of children.get(id) ?? []) pending.push(idOf(child) ?? '')
+    for (const style of styleDependencies(record, references.resolve, references.ids))
+      pending.push(style)
+    const components = componentDependencies(record, references.resolve, (key) =>
       externalPreferredKeys.add(key)
     )
-    for (const component of components) componentReferences.add(component)
-    const slotContent = slotContentDependencies(record)
-    for (const content of slotContent) slotContentReferences.add(content)
-    pending.push(
-      ...(children.get(id) ?? []).flatMap((child) => idOf(child) ?? []),
-      ...styleDependencies(record, resolveReference, availableIds),
-      ...components,
-      ...slotContent
-    )
+    follow(components, missingComponentIds)
+    follow(slotContentDependencies(record), missingSlotContentIds)
   }
-  collectAncestors(sources, contentIds, ancestorIds, missingIds)
+
   return {
     contentIds,
-    ancestorIds,
-    missingIds,
+    ...holdersOf(sources, contentIds),
     missingComponentIds,
     missingSlotContentIds,
     externalPreferredKeys
