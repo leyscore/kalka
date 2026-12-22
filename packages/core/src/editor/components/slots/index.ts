@@ -12,86 +12,73 @@ import type { EditorContext } from '#core/editor/types'
 import { recordSubtreeEdit } from './history'
 
 type InstanceSlot = Extract<SlotScope, { kind: 'slot' }>
+type WithGraph = Pick<EditorContext, 'graph'>
 
 /**
- * Check every parent a structural edit touches. Returns false when one is a locked part of
- * an instance; otherwise claims each untouched slot first, so the edit lands in content the
- * instance owns. Call it before mutating, inside the edit's undo batch.
+ * Readies the parents a structural edit touches. False when one is a locked part of an instance;
+ * otherwise each slot still showing its component's content is claimed, so that the edit lands in
+ * content the instance owns. Call it before the edit, inside its undo batch.
  */
 export function prepareSlotEdits(ctx: EditorContext, parentIds: Iterable<string>): boolean {
-  const slots = new Map<string, InstanceSlot>()
-  for (const parentId of parentIds) {
-    const scope = slotScope(ctx.graph, parentId)
-    if (scope.kind === 'locked') return false
-    if (scope.kind === 'slot') slots.set(scope.frame.id, scope)
-  }
-  for (const scope of slots.values()) {
-    if (ownsSlotContent(ctx.graph, scope.frame, scope.propertyId)) continue
-    recordSubtreeEdit(ctx, 'Edit slot', scope.instance.id, () => claimSlotContent(ctx.graph, scope))
+  const scopes = Array.from(parentIds, (id) => slotScope(ctx.graph, id))
+  if (scopes.some(({ kind }) => kind === 'locked')) return false
+  for (const scope of scopes) {
+    // Two parents can be in the same slot, which the first of them claims for both.
+    if (scope.kind !== 'slot' || ownsSlotContent(ctx.graph, scope.frame, scope.propertyId)) continue
+    recordSubtreeEdit(ctx, 'Edit slot', [scope.instance.id], () =>
+      claimSlotContent(ctx.graph, scope)
+    )
   }
   return true
 }
 
 /** Whether layers may be added to or removed from this parent at all. */
-export function acceptsChildren(ctx: Pick<EditorContext, 'graph'>, parentId: string): boolean {
-  return slotScope(ctx.graph, parentId).kind !== 'locked'
-}
+export const acceptsChildren = ({ graph }: WithGraph, parentId: string): boolean =>
+  slotScope(graph, parentId).kind !== 'locked'
 
 /** The parent itself, or the nearest one outside the locked part of an instance. */
-export function acceptingParent(ctx: Pick<EditorContext, 'graph'>, parentId: string): string {
-  let id = parentId
-  for (;;) {
-    const scope = slotScope(ctx.graph, id)
-    if (scope.kind !== 'locked' || !scope.instance.parentId) return id
-    id = scope.instance.parentId
-  }
+export function acceptingParent(ctx: WithGraph, parentId: string): string {
+  const scope = slotScope(ctx.graph, parentId)
+  const outside = scope.kind === 'locked' ? scope.instance.parentId : null
+  return outside ? acceptingParent(ctx, outside) : parentId
 }
 
 export function createSlotActions(ctx: EditorContext) {
-  function slotAt(frameId: string): InstanceSlot | undefined {
+  /** Changes what an instance has in a slot, if the frame is one. */
+  function editSlot(
+    label: string,
+    frameId: string,
+    change: (graph: EditorContext['graph'], slot: InstanceSlot) => void
+  ): boolean {
     const scope = slotScope(ctx.graph, frameId)
-    return scope.kind === 'slot' && scope.frame.id === frameId ? scope : undefined
+    if (scope.kind !== 'slot' || scope.frame.id !== frameId) return false
+    recordSubtreeEdit(ctx, label, [scope.instance.id], () => change(ctx.graph, scope))
+    return true
   }
 
-  function resetSlot(frameId: string): void {
-    const scope = slotAt(frameId)
-    if (!scope) return
-    recordSubtreeEdit(ctx, 'Reset slot', scope.instance.id, () =>
-      resetSlotContent(ctx.graph, scope)
-    )
-  }
-
-  function clearSlot(frameId: string): void {
-    const scope = slotAt(frameId)
-    if (!scope) return
-    recordSubtreeEdit(ctx, 'Delete slot contents', scope.instance.id, () =>
-      clearSlotContent(ctx.graph, scope)
-    )
-  }
-
-  /** Append an instance of `componentId` to the slot and select it. */
+  /** Appends an instance of a component to the slot and selects it. */
   function addInstanceToSlot(frameId: string, componentId: string): string | null {
-    const scope = slotAt(frameId)
-    if (!scope || ctx.graph.getNode(componentId)?.type !== 'COMPONENT') return null
-    const previousSelection = new Set(ctx.state.selectedIds)
-    const created: { id: string | null } = { id: null }
-    ctx.undo.runBatch('Add instance', () => {
-      recordSubtreeEdit(ctx, 'Add instance', scope.instance.id, () => {
-        claimSlotContent(ctx.graph, scope)
-        created.id = ctx.graph.createInstance(componentId, frameId)?.id ?? null
+    if (ctx.graph.getNode(componentId)?.type !== 'COMPONENT') return null
+    const label = 'Add instance'
+    const selection = new Set(ctx.state.selectedIds)
+    return ctx.undo.runBatch(label, () => {
+      let added: string | undefined
+      editSlot(label, frameId, (graph, slot) => {
+        claimSlotContent(graph, slot)
+        added = graph.createInstance(componentId, frameId)?.id
       })
-      const id = created.id
-      if (!id) return
+      if (!added) return null
       // Undo removes the new instance, so it must not stay selected.
-      ctx.setSelectedIds(new Set([id]))
-      ctx.undo.push({
-        label: 'Add instance',
-        forward: () => ctx.setSelectedIds(new Set([id])),
-        inverse: () => ctx.setSelectedIds(new Set(previousSelection))
-      })
+      const select = (ids: Iterable<string>) => () => ctx.setSelectedIds(new Set(ids))
+      ctx.undo.execute({ label, forward: select([added]), inverse: select(selection) })
+      return added
     })
-    return created.id
   }
 
-  return { resetSlot, clearSlot, addInstanceToSlot }
+  return {
+    resetSlot: (frameId: string) => void editSlot('Reset slot', frameId, resetSlotContent),
+    clearSlot: (frameId: string) =>
+      void editSlot('Delete slot contents', frameId, clearSlotContent),
+    addInstanceToSlot
+  }
 }

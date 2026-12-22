@@ -1,86 +1,63 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import type { SlotInstanceOption, SlotLimit } from '@kalka/vue'
+import type { SlotLimit } from '@kalka/vue'
 
 import ComponentPropertyTextField from '@/components/properties/component-properties/ComponentPropertyTextField.vue'
+import DemoPanels from '@/components/properties/component-properties/examples/DemoPanels.vue'
+import { useEventLog } from '@/components/properties/component-properties/examples/log'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
 import SlotPropertyRow from '../SlotPropertyRow.vue'
+import { slotComponents } from './components'
 
-const options: SlotInstanceOption[] = [
-  { id: 'item', name: 'List item', preferred: true, source: 'This file' },
-  { id: 'item-icon', name: 'List item / With icon', preferred: true, source: 'This file' },
-  { id: 'divider', name: 'Divider', preferred: false, source: 'This file' },
-  { id: 'button', name: 'Button', preferred: false, source: 'Design system' },
-  { id: 'avatar', name: 'Avatar', preferred: false, source: 'Design system' }
-]
-const brokenLimits: SlotLimit[] = [
-  { kind: 'minimum', count: 1, met: true },
-  { kind: 'maximum', count: 3, met: false },
-  { kind: 'preferred', met: false, offending: 1 }
-]
+const { entries, record } = useEventLog()
 const title = ref('Settings')
-const log = ref<string[]>([])
-const record = (entry: string) => {
-  log.value = [entry, ...log.value].slice(0, 4)
+const options = slotComponents('item', 'item-icon', 'divider', 'button', 'avatar')
+
+function slot(name: string, itemCount: number, ...limits: SlotLimit[]) {
+  const preferredOnly = limits.some((limit) => limit.kind === 'preferred')
+  return { name, itemCount, limits, modified: name !== 'Header', preferredOnly }
 }
+/** From untouched content to every limit broken. */
+const slots = [
+  slot('Header', 2),
+  slot('Body', 3),
+  slot(
+    'Items',
+    5,
+    { kind: 'minimum', count: 1, met: true },
+    { kind: 'maximum', count: 3, met: false },
+    { kind: 'preferred', offending: 1, met: false }
+  ),
+  slot('Actions', 1, { kind: 'maximum', count: 2, met: true }),
+  slot('Footer', 0, { kind: 'minimum', count: 1, met: false })
+]
 </script>
 
 <template>
-  <div class="flex gap-6">
-    <div class="w-[240px] overflow-hidden rounded-lg border border-border bg-panel">
-      <PanelSection label="Component properties" :ui="{ title: 'text-component' }">
-        <div class="flex flex-col gap-1.5">
-          <PanelFieldGroup label="Title">
-            <ComponentPropertyTextField :value="title" label="Title" @update="title = $event" />
-          </PanelFieldGroup>
-          <SlotPropertyRow
-            name="Header"
-            :modified="false"
-            :item-count="2"
-            :options="options"
-            @add="record(`Header: add ${$event}`)"
+  <DemoPanels :entries="entries">
+    <PanelSection label="Component properties" :ui="{ title: 'text-component' }">
+      <div class="flex flex-col gap-1.5">
+        <PanelFieldGroup label="Title">
+          <ComponentPropertyTextField
+            label="Title"
+            :value="title"
+            @update="(text) => (title = text)"
           />
-          <SlotPropertyRow
-            name="Body"
-            :modified="true"
-            :item-count="3"
-            :options="options"
-            @add="record(`Body: add ${$event}`)"
-            @reset="record('Body: reset')"
-            @delete-contents="record('Body: delete contents')"
-          />
-          <SlotPropertyRow
-            name="Items"
-            :modified="true"
-            :item-count="5"
-            :limits="brokenLimits"
-            :options="options"
-            preferred-only
-            @add="record(`Items: add ${$event}`)"
-            @select-layers="record('Items: select layers')"
-          />
-          <SlotPropertyRow
-            name="Actions"
-            :modified="true"
-            :item-count="1"
-            :limits="[{ kind: 'maximum', count: 2, met: true }]"
-            :options="options"
-          />
-          <SlotPropertyRow
-            name="Footer"
-            :modified="true"
-            :item-count="0"
-            :limits="[{ kind: 'minimum', count: 1, met: false }]"
-            :options="options"
-          />
-        </div>
-      </PanelSection>
-    </div>
-    <ol aria-label="Events" class="w-48 text-[11px] text-muted">
-      <li v-for="(entry, index) in log" :key="index">{{ entry }}</li>
-    </ol>
-  </div>
+        </PanelFieldGroup>
+        <SlotPropertyRow
+          v-for="item in slots"
+          :key="item.name"
+          :options="options"
+          :slot="item"
+          @add="(id) => record(`${item.name}: add ${id}`)"
+          @clear="record(`${item.name}: delete contents`)"
+          @reset="record(`${item.name}: reset`)"
+          @select-layers="record(`${item.name}: select layers`)"
+        />
+      </div>
+    </PanelSection>
+  </DemoPanels>
 </template>

@@ -12,7 +12,7 @@ function marquee(from: [number, number], to: [number, number], containerId?: str
   editor.clearSelection()
   handleMarqueeMove(
     editor,
-    { type: 'marquee', startX: from[0], startY: from[1], containerId },
+    { type: 'marquee', start: { x: from[0], y: from[1] }, containerId },
     ...to
   )
   return [...editor.state.selectedIds]
