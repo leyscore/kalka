@@ -1,40 +1,29 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@kalka/core/editor'
-import type { SceneNode } from '@kalka/scene-graph'
+import { setStage, strikeStages } from '#vue-tests/shared/input/stage'
 
-import type { HitTestFns } from '#vue/shared/input/select'
 import { resolveHit } from '#vue/shared/input/select/hit'
 
-let editor: Editor
+afterEach(strikeStages)
 
-afterEach(() => editor.dispose())
-
-function labelHits(
-  hits: Partial<Record<'frame' | 'section' | 'component', SceneNode>>
-): HitTestFns {
-  return {
+// The canvas draws the names of frames first, then those of sections, then those of components.
+test.each([
+  [['frame'], 'frame'],
+  [['frame', 'section'], 'section'],
+  [['frame', 'section', 'component'], 'component']
+])('where the names of %p overlap, a press picks the one in front: %s', (named, front) => {
+  const stage = setStage({
+    frame: ['FRAME', [0, 0, 100, 100]],
+    section: ['SECTION', [0, 0, 100, 100]],
+    component: ['COMPONENT', [0, 0, 100, 100]]
+  })
+  const nameOf = (name: string) => () => (named.includes(name) ? stage.layer(name) : null)
+  const hit = resolveHit(0, 0, stage.editor, {
     hitTestInScope: () => null,
     isInsideContainerBounds: () => false,
-    hitTestFrameTitle: () => hits.frame ?? null,
-    hitTestSectionTitle: () => hits.section ?? null,
-    hitTestComponentLabel: () => hits.component ?? null
-  }
-}
-
-describe('label hits', () => {
-  test('a press on overlapping labels picks the one drawn on top', () => {
-    editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const frame = editor.graph.createNode('FRAME', pageId, { name: 'Frame' })
-    const section = editor.graph.createNode('SECTION', pageId, { name: 'Section' })
-    const component = editor.graph.createNode('COMPONENT', pageId, { name: 'Button' })
-
-    // Labels are drawn frames, then sections, then components.
-    expect(resolveHit(0, 0, editor, labelHits({ frame, section, component }))?.id).toBe(
-      component.id
-    )
-    expect(resolveHit(0, 0, editor, labelHits({ frame, section }))?.id).toBe(section.id)
-    expect(resolveHit(0, 0, editor, labelHits({ frame }))?.id).toBe(frame.id)
+    hitTestFrameTitle: nameOf('frame'),
+    hitTestSectionTitle: nameOf('section'),
+    hitTestComponentLabel: nameOf('component')
   })
+  expect(hit?.name).toBe(front)
 })

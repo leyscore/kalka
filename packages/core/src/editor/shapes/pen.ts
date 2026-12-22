@@ -1,11 +1,10 @@
 import type { VectorSegment } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import type { EditorContext, EditorState } from '#core/editor/types'
+import type { PenPath } from '#core/editor/state/types'
+import type { EditorContext } from '#core/editor/types'
 
 import { createDrawnPath, DRAWN_STROKE, type CreateShape } from './draw-path'
-
-type PenPath = NonNullable<EditorState['penState']>
 
 export interface PenDragOptions {
   /** Leave the point's other handle where it is, as Option/Alt does. */
