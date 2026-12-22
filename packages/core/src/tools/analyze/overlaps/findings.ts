@@ -1,3 +1,5 @@
+import { mapValues, pick } from 'es-toolkit/object'
+
 import type { SceneNode } from '@kalka/scene-graph'
 import { intersectVisualBounds, type VisualBounds } from '@kalka/scene-graph/geometry'
 import type { Rect } from '@kalka/scene-graph/primitives'
@@ -10,34 +12,42 @@ const BACKDROP_SIZE = 5
 const BACKDROP_COVERAGE = 0.85
 const FULL_COVERAGE = 0.98
 
+const ROUNDED = ['x', 'y', 'width', 'height', 'rotation'] as const
+
 const NOWHERE: VisualBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 }
 
-export interface OverlapNodeSummary extends Rect {
-  id: string
-  name: string
-  type: string
-  parentId: string | null
-  rotation: number
-  opacity: number
-  visible: boolean
-  locked: boolean
-}
+type SummaryField =
+  | 'id'
+  | 'name'
+  | 'type'
+  | 'parentId'
+  | 'opacity'
+  | 'visible'
+  | 'locked'
+  | (typeof ROUNDED)[number]
 
-export interface OverlapIntersection extends Rect {
-  area: number
-}
+/** A layer as a finding shows it, its place and size in whole numbers. */
+export type OverlapNodeSummary = Pick<SceneNode, SummaryField>
 
-export interface OverlapItem {
-  category: OverlapCategory
+export type OverlapIntersection = Rect & { area: number }
+
+/** What a finding says about the two layers. */
+interface Verdict extends Record<'message' | 'suggestion', string> {
   severity: OverlapSeverity
-  message: string
-  suggestion: string
-  area: number
-  ratio: number
+  category: OverlapCategory
+}
+
+/** How much of the canvas a finding is about, and between which layers. */
+interface Measures {
   nodeA: OverlapNodeSummary
   nodeB: OverlapNodeSummary
   intersection: OverlapIntersection
+  /** Size of the problem in px², and its share of the area it is judged by. */
+  area: number
+  ratio: number
 }
+
+export type OverlapItem = Verdict & Measures
 
 /** How a child sticks out of a parent that does not clip it, if it does. */
 export function parentOverflow(child: PlacedLayer): OverlapItem | null {
@@ -142,14 +152,14 @@ function coverageSeverity(coverage: number): OverlapSeverity {
   return coverage > 0.08 ? 'minor' : 'info'
 }
 
-/** The numbers of a finding: `area` of the problem, and its ratio to the area it is judged by. */
+/** The numbers of a finding. `reference` is the area that `area` is a share of. */
 function measured(
   first: PlacedLayer,
   second: PlacedLayer,
   shared: VisualBounds,
   area: number,
   reference: number
-): Pick<OverlapItem, 'area' | 'ratio' | 'nodeA' | 'nodeB' | 'intersection'> {
+): Measures {
   return {
     area: Math.round(area),
     ratio: Math.round((area / Math.max(1, reference)) * 1000) / 1000,
@@ -166,19 +176,8 @@ function measured(
 }
 
 function summaryOf(node: SceneNode): OverlapNodeSummary {
-  const { id, name, type, parentId, opacity, visible, locked } = node
   return {
-    id,
-    name,
-    type,
-    parentId,
-    x: Math.round(node.x),
-    y: Math.round(node.y),
-    width: Math.round(node.width),
-    height: Math.round(node.height),
-    rotation: Math.round(node.rotation),
-    opacity,
-    visible,
-    locked
+    ...pick(node, ['id', 'name', 'type', 'parentId', 'opacity', 'visible', 'locked']),
+    ...mapValues(pick(node, [...ROUNDED]), Math.round)
   }
 }

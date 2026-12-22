@@ -24,7 +24,9 @@ export interface DocumentDiff {
 }
 
 function pageIdsByName(graph: SceneGraph): Map<string, string> {
-  return new Map(graph.getPages().map(({ id, name }) => [name, id]))
+  const ids = new Map<string, string>()
+  for (const { id, name } of graph.getPages()) ids.set(name, id)
+  return ids
 }
 
 /**
@@ -35,8 +37,9 @@ function pageIdsByName(graph: SceneGraph): Map<string, string> {
 export function diffDocuments(
   before: SceneGraph,
   after: SceneGraph,
-  { page: only, depth }: DocumentDiffOptions = {}
+  options: DocumentDiffOptions = {}
 ): DocumentDiff {
+  const { page: only, depth } = options
   const [oldPages, newPages] = [pageIdsByName(before), pageIdsByName(after)]
   const pages: PageDiff[] = []
   for (const name of new Set([...oldPages.keys(), ...newPages.keys()])) {

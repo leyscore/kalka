@@ -3,8 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { expectDefined, getNodeOrThrow } from '#core-tests/helpers/assert'
 
 import { SceneGraph } from '@kalka/core'
-import { collectSubtrees } from '#core/editor/history/subtree'
 import { createInstanceOverrideState } from '@kalka/scene-graph'
+
+import { snapshotSubtree } from '#core/editor/history/subtree'
 
 function pageId(graph: SceneGraph): string {
   return graph.getPages()[0].id
@@ -281,7 +282,12 @@ describe('instance child bindings are independent from component', () => {
     if (compChild.source.fig && instanceChild.source.fig) {
       expect(instanceChild.source.fig).not.toBe(compChild.source.fig)
       // Mutating instance source.fig must not affect component
-      graph.setNodeFieldsRaw(instanceChild.id, { source: { ...instanceChild.source, fig: { ...instanceChild.source.fig, rawSize: { x: 999, y: 999 } } } })
+      graph.setNodeFieldsRaw(instanceChild.id, {
+        source: {
+          ...instanceChild.source,
+          fig: { ...instanceChild.source.fig, rawSize: { x: 999, y: 999 } }
+        }
+      })
       expect(compChild.source.fig.rawSize).toEqual({ x: 100, y: 40 })
     }
   })
@@ -333,10 +339,10 @@ describe('set_fill/set_stroke clean up stale bindings', () => {
   })
 })
 
-// ─── collectSubtrees uses structuredClone ──────────────────────────────────
+// ─── snapshotSubtree uses structuredClone ──────────────────────────────────
 
-describe('collectSubtrees deep-copies nodes', () => {
-  test('collectSubtrees does not share boundVariables reference', () => {
+describe('snapshotSubtree deep-copies nodes', () => {
+  test('snapshotSubtree does not share boundVariables reference', () => {
     const graph = new SceneGraph()
     setupColorVars(graph, 'v1')
     const node = graph.createNode('RECTANGLE', pageId(graph), {
@@ -346,9 +352,10 @@ describe('collectSubtrees deep-copies nodes', () => {
     graph.bindVariable(node.id, 'fills/0/color', 'v1')
     const original = getNodeOrThrow(graph, node.id)
 
-    const collected = collectSubtrees(graph, [node.id])
-    expect(collected.length).toBe(1)
-    expect(collected[0].boundVariables).not.toBe(original.boundVariables)
+    const collected = snapshotSubtree(graph, node.id)
+    expect(collected.size).toBe(1)
+    expect(collected.get(node.id)?.boundVariables).toEqual(original.boundVariables)
+    expect(collected.get(node.id)?.boundVariables).not.toBe(original.boundVariables)
   })
 })
 

@@ -1,11 +1,9 @@
-/** Which pairs of layers to look at. */
-export const VALID_OVERLAP_SCOPES = [
+/** Pairs to look at: all, by whether they share a parent, or siblings at one level only. */
+export const VALID_OVERLAP_SCOPES = Object.freeze([
   'all',
-  'same-parent',
-  'cross-parent',
-  'top-level',
-  'inside-parent'
-] as const
+  ...(['same-parent', 'cross-parent'] as const),
+  ...(['top-level', 'inside-parent'] as const)
+] as const)
 export type OverlapScope = (typeof VALID_OVERLAP_SCOPES)[number]
 
 export const VALID_OVERLAP_CATEGORIES = ['sibling-overlap', 'parent-overflow', 'overlay'] as const

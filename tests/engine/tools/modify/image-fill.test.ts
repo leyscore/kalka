@@ -1,119 +1,42 @@
 import { describe, expect, test } from 'bun:test'
 
-import { ALL_TOOLS, FigmaAPI, SceneGraph } from '@kalka/core'
+import { Workbench } from '#tests/helpers/workbench'
 
-import { expectDefined } from '#tests/helpers/assert'
+const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
-const PNG_MAGIC = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-
-function setup() {
-  const graph = new SceneGraph()
-  const figma = new FigmaAPI(graph)
-  return { graph, figma }
+interface Filled {
+  imageHash: string
+  scaleMode: string
 }
 
-describe('set_image_fill tool', () => {
-  const tool = expectDefined(
-    ALL_TOOLS.find((t) => t.name === 'set_image_fill'),
-    'set_image_fill tool'
-  )
+/** Fills a new rectangle with the image. */
+function fill(options: { scale_mode?: string } = {}) {
+  const bench = new Workbench()
+  const id = bench.draw('RECTANGLE')
+  const image_data = PNG_SIGNATURE.toBase64()
+  const answer = bench.run<Filled>('set_image_fill', { id, image_data, ...options })
+  return { bench, answer, fills: bench.layer(id).fills }
+}
 
-  test('sets an IMAGE fill with correct imageHash and scaleMode', () => {
-    const { figma } = setup()
-    const shape = expectDefined(
-      ALL_TOOLS.find((t) => t.name === 'create_shape'),
-      'create_shape tool'
-    )
-    const node = shape.execute(figma, {
-      type: 'RECTANGLE',
-      x: 0,
-      y: 0,
-      width: 100,
-      height: 100
-    }) as { id: string }
-
-    const b64 = PNG_MAGIC.toBase64()
-    const result = tool.execute(figma, { id: node.id, image_data: b64 }) as {
-      id: string
-      imageHash: string
-      scaleMode: string
-    }
-
-    expect(result.imageHash).toBeTruthy()
-    expect(result.scaleMode).toBe('FILL')
-
-    const fills = expectDefined(figma.getNodeById(node.id), 'image-filled node').fills
-    expect(fills).toHaveLength(1)
-    expect(fills[0].type).toBe('IMAGE')
-    expect(fills[0].imageHash).toBe(result.imageHash)
-    expect(fills[0].imageScaleMode).toBe('FILL')
+describe('set_image_fill', () => {
+  test('fills the layer with the image, which it keeps in the document', () => {
+    const { bench, answer, fills } = fill()
+    const { imageHash } = answer
+    expect(imageHash).not.toBeEmpty()
+    expect(fills).toMatchObject([{ type: 'IMAGE', imageHash, imageScaleMode: 'FILL' }])
+    expect(answer.scaleMode).toBe('FILL')
+    expect(bench.graph.images.get(imageHash)).toEqual(PNG_SIGNATURE)
   })
 
-  test('returns error for non-existent node', () => {
-    const { figma } = setup()
-    const result = tool.execute(figma, { id: 'nonexistent', image_data: PNG_MAGIC.toBase64() }) as {
-      error: string
-    }
-    expect(result.error).toContain('not found')
+  test.each(['FILL', 'FIT', 'CROP', 'TILE'])('scales it by %s', (mode) => {
+    const { answer, fills } = fill({ scale_mode: mode })
+    expect(answer.scaleMode).toBe(mode)
+    expect(fills[0].imageScaleMode).toBe(mode as (typeof fills)[0]['imageScaleMode'])
   })
 
-  test('default scale mode is FILL', () => {
-    const { figma } = setup()
-    const shape = expectDefined(
-      ALL_TOOLS.find((t) => t.name === 'create_shape'),
-      'create_shape tool'
-    )
-    const node = shape.execute(figma, { type: 'RECTANGLE', x: 0, y: 0, width: 50, height: 50 }) as {
-      id: string
-    }
-
-    const result = tool.execute(figma, { id: node.id, image_data: PNG_MAGIC.toBase64() }) as {
-      scaleMode: string
-    }
-    expect(result.scaleMode).toBe('FILL')
-  })
-
-  test('all scale modes work', () => {
-    const modes = ['FILL', 'FIT', 'CROP', 'TILE'] as const
-    for (const mode of modes) {
-      const { figma } = setup()
-      const shape = expectDefined(
-        ALL_TOOLS.find((t) => t.name === 'create_shape'),
-        'create_shape tool'
-      )
-      const node = shape.execute(figma, {
-        type: 'RECTANGLE',
-        x: 0,
-        y: 0,
-        width: 50,
-        height: 50
-      }) as { id: string }
-
-      const result = tool.execute(figma, {
-        id: node.id,
-        image_data: PNG_MAGIC.toBase64(),
-        scale_mode: mode
-      }) as { scaleMode: string }
-      expect(result.scaleMode).toBe(mode)
-
-      const fills = expectDefined(figma.getNodeById(node.id), 'image-filled node').fills
-      expect(fills[0].imageScaleMode).toBe(mode)
-    }
-  })
-
-  test('image data is stored in graph.images', () => {
-    const { graph, figma } = setup()
-    const shape = expectDefined(
-      ALL_TOOLS.find((t) => t.name === 'create_shape'),
-      'create_shape tool'
-    )
-    const node = shape.execute(figma, { type: 'RECTANGLE', x: 0, y: 0, width: 50, height: 50 }) as {
-      id: string
-    }
-
-    const result = tool.execute(figma, { id: node.id, image_data: PNG_MAGIC.toBase64() }) as {
-      imageHash: string
-    }
-    expect(graph.images.get(result.imageHash)).toEqual(PNG_MAGIC)
+  test('says when there is no such layer', () => {
+    const image_data = PNG_SIGNATURE.toBase64()
+    const { error } = new Workbench().run('set_image_fill', { id: 'nonexistent', image_data })
+    expect(error).toContain('not found')
   })
 })

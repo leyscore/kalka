@@ -21,15 +21,15 @@ export function acceptWebSockets(
   const silent = new WeakSet<WebSocket>()
 
   wss.on('connection', (ws) => {
+    const client = bridge.connect(ws)
     const heard = () => silent.delete(ws)
     ws.on('pong', heard)
     ws.on('message', (raw) => {
       heard()
-      bridge.handleMessage(Buffer.from(raw as Buffer).toString('utf8'), ws)
+      client.receive(Buffer.from(raw as Buffer).toString('utf8'))
     })
-    ws.on('close', () => bridge.handleClose(ws))
+    ws.on('close', client.leave)
     ws.on('error', () => ws.terminate())
-    bridge.handleConnection(ws)
   })
 
   const heartbeat = setInterval(() => {

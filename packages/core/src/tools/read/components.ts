@@ -4,30 +4,26 @@ import * as v from 'valibot'
 import type { SceneNode } from '@kalka/scene-graph'
 
 import type { FigmaAPI } from '#core/figma-api'
-import { getComponentCatalog } from '#core/tools/component-catalog'
+import {
+  getComponentCatalog,
+  type ComponentCatalogLibraryAsset
+} from '#core/tools/component-catalog'
 import { number, oneOf, text } from '#core/tools/input'
 import { RUN, defineTool } from '#core/tools/schema'
 
-export interface DocumentComponentResult {
-  id: string
-  name: string
-  type: string
-  page: string
+export interface DocumentComponentResult extends Pick<SceneNode, 'id' | 'name' | 'type'> {
   source: 'document'
+  /** Name of the page it is on. */
+  page: string
 }
 
-export interface LibraryComponentResult {
-  libraryId: string
-  libraryName: string
-  revisionId: string
-  assetKey: string
-  name: string
-  type: string
-  description: string
-  source: 'library'
-  enabled: boolean
-  priority: number
-}
+type LibraryAsset = ComponentCatalogLibraryAsset['asset']
+
+export type LibraryComponentResult = Omit<ComponentCatalogLibraryAsset, 'asset'> &
+  Pick<LibraryAsset, 'name' | 'type' | 'description'> & {
+    source: 'library'
+    assetKey: LibraryAsset['key']
+  }
 
 const isComponent = ({ type }: SceneNode) => type === 'COMPONENT' || type === 'COMPONENT_SET'
 
@@ -62,27 +58,26 @@ export async function findLibraryComponents(
   const catalog = getComponentCatalog(figma.graph)
   const offered = (await catalog?.listComponents({ ...filter, enabledOnly: true })) ?? []
   return offered.map(({ asset, ...library }) => ({
-    libraryId: library.libraryId,
-    libraryName: library.libraryName,
-    revisionId: library.revisionId,
-    assetKey: asset.key,
+    ...pick(library, ['libraryId', 'libraryName', 'revisionId', 'enabled', 'priority']),
     ...pick(asset, ['name', 'type', 'description']),
-    source: 'library',
-    enabled: library.enabled,
-    priority: library.priority
+    assetKey: asset.key,
+    source: 'library'
   }))
 }
 
 export const getComponents = defineTool({
   name: 'get_components',
   description:
-    'List reusable components from the document and enabled component libraries, optionally filtered by name.',
+    'List the components there are to reuse: the main components of this document and those of the libraries it has enabled, libraries first.',
   execution: RUN.readAsync,
   input: v.strictObject({
-    name: v.optional(text('Filter by name (case-insensitive substring)')),
-    source: v.optional(oneOf(['all', 'document', 'libraries'], 'Component source'), 'all'),
-    library_id: v.optional(text('Filter library components by library ID')),
-    limit: v.optional(number('Max results (default: 50)', { integer: true, min: 0 }))
+    name: v.optional(text('Only components with this in their name, in any case')),
+    source: v.optional(
+      oneOf(['all', 'document', 'libraries'], 'Where to look (default: all)'),
+      'all'
+    ),
+    library_id: v.optional(text('Of the libraries, look only in the one with this ID')),
+    limit: v.optional(number('How many to return (default: 50)', { integer: true, min: 0 }))
   }),
   async execute(figma, { name, source, library_id: libraryId, limit = 50 }) {
     const wanted = name?.toLowerCase() ?? ''

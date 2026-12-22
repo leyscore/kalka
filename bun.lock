@@ -445,6 +445,7 @@
         "ws": "^8.21.3",
       },
       "devDependencies": {
+        "@modelcontextprotocol/client": "^2.4.0",
         "@types/node": "^25.9.9",
         "@types/ws": "^8.18.1",
       },
