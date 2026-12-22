@@ -46,53 +46,46 @@ export function browserslistQueries(): string[] {
  */
 export const BASELINE_ECMASCRIPT_LIB = 'ES2023'
 
-/**
- * A capability that engines older than the baseline lack, tried before the app loads. `since` is
- * each browser's first version with it: a unit test proves with them that no sentinel asks for
- * more than the baseline, and that every browser has one at it.
- */
+/** The first version of each browser with a capability; a unit test holds it to the baseline. */
+type Since = Readonly<Partial<Record<BaselineBrowser, number>>>
+
+/** A capability that engines older than the baseline lack, tried before the app loads. */
 export interface SupportSentinel {
   readonly name: string
-  readonly since: Readonly<Partial<Record<BaselineBrowser, number>>>
+  readonly since: Since
   readonly test: () => boolean
 }
 
+/** iOS counts its versions as Safari does, and so does Edge as Chrome, but for its first years. */
+function since(chrome: number, firefox: number, safari: number, edge = chrome): Since {
+  return { chrome, edge, firefox, safari, ios: safari }
+}
+
+/** A sentinel for something the engine defines on `owner`, which is read only when tried. */
+function defines(name: string, versions: Since, key: string, owner: () => object): SupportSentinel {
+  return { name, since: versions, test: () => key in owner() }
+}
+
+const page = () => globalThis
+
+/** Between them they reach every browser's baseline exactly, and none asks for more. */
 export const SUPPORT_SENTINELS: readonly SupportSentinel[] = [
-  {
-    name: 'WebAssembly',
-    since: { chrome: 57, edge: 16, firefox: 52, safari: 11, ios: 11 },
-    test: () => 'WebAssembly' in globalThis
-  },
-  {
-    name: 'WebGL 2',
-    since: { chrome: 56, edge: 79, firefox: 51, safari: 15, ios: 15 },
-    test: () => 'WebGL2RenderingContext' in globalThis
-  },
-  {
-    name: 'structuredClone',
-    since: { chrome: 98, edge: 98, firefox: 94, safari: 15.4, ios: 15.4 },
-    test: () => 'structuredClone' in globalThis
-  },
-  {
-    name: 'Array.prototype.toSorted',
-    since: { chrome: 110, edge: 110, firefox: 115, safari: 16, ios: 16 },
-    test: () => 'toSorted' in Array.prototype
-  },
-  {
-    name: 'String.prototype.isWellFormed',
-    since: { chrome: 111, edge: 111, firefox: 119, safari: 16.4, ios: 16.4 },
-    test: () => 'isWellFormed' in String.prototype
-  },
+  defines('WebAssembly', since(57, 52, 11, 16), 'WebAssembly', page),
+  defines('WebGL 2', since(56, 51, 15, 79), 'WebGL2RenderingContext', page),
+  defines('structuredClone', since(98, 94, 15.4), 'structuredClone', page),
+  defines('Array.prototype.toSorted', since(110, 115, 16), 'toSorted', () => Array.prototype),
+  defines(
+    'String.prototype.isWellFormed',
+    since(111, 119, 16.4),
+    'isWellFormed',
+    () => String.prototype
+  ),
   {
     name: 'CSS color-mix()',
-    since: { chrome: 111, edge: 111, firefox: 113, safari: 16.2, ios: 16.2 },
+    since: since(111, 113, 16.2),
     test: () => CSS.supports('color', 'color-mix(in srgb, red, blue)')
   },
-  {
-    name: 'CSS @property',
-    since: { chrome: 85, edge: 85, firefox: 128, safari: 16.4, ios: 16.4 },
-    test: () => 'registerProperty' in CSS
-  }
+  defines('CSS @property', since(85, 128, 16.4), 'registerProperty', () => CSS)
 ]
 
 function passes({ test }: SupportSentinel): boolean {

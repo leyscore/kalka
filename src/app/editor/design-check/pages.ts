@@ -3,151 +3,112 @@ import { computed, ref, shallowRef } from 'vue'
 
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import { countIssues, type DesignIssue, type DesignIssueCounts } from './issues'
+import { countIssues, type DesignIssue } from './issue'
 
-/** Pause after an edit before other pages are checked in the background. */
-const BACKGROUND_DELAY_MS = 800
-/** Pause between two background page checks, which keeps input responsive. */
-const BACKGROUND_STEP_MS = 32
+/** Milliseconds without a check: after an edit, then from one page to the next. */
+const PAUSES = { idle: 800, step: 32 }
 
 export interface PageChecksOptions {
   graph: () => SceneGraph
+  /** The page on screen, which is checked elsewhere. */
   currentPageId: () => string
-  /** Pages a large `.fig` file has not loaded yet; checking them would load them. */
+  /** Whether a large file has yet to load the page, which a check would make it do. */
   isPending: (pageId: string) => boolean
-  /** Whether an interactive edit is under way, which background checks wait out. */
+  /** Whether the user is in the middle of a gesture, which a check would slow down. */
   isBusy: () => boolean
   check: (pageId: string) => DesignIssue[]
-  /** Pauses before checking after an edit, and between pages; tests pass zero. */
-  delays?: { idle: number; step: number }
+  pauses?: typeof PAUSES
 }
 
-/** The page holding a layer, or the page itself. */
-export function pageOf(graph: SceneGraph, nodeId: string | null | undefined): string | null {
-  return nodeId ? (graph.closest(nodeId, (node) => node.type === 'CANVAS')?.id ?? null) : null
+/** The page a layer is on. A page is on itself. */
+export function pageOf(graph: SceneGraph, layerId: string | null | undefined): string | null {
+  if (!layerId) return null
+  return graph.closest(layerId, ({ type }) => type === 'CANVAS')?.id ?? null
 }
 
 /**
- * Keeps every loaded page checked, one page at a time while the editor is idle, so the page list
- * and the Document scope can show issues beyond the current page. The current page is checked
- * live by the session, which reports its results here. Pages not loaded yet are left out.
+ * What is wrong on each page of the document. The page on screen is `report`ed; the others are
+ * checked one by one while the user is idle, and again after they change.
  */
 export function createPageChecks(options: PageChecksOptions) {
+  const { graph, currentPageId, isPending, isBusy, check, pauses = PAUSES } = options
+  /** The last answer for each page, which stands while a change waits to be checked. */
   const results = shallowRef<ReadonlyMap<string, readonly DesignIssue[]>>(new Map())
-  const stale = new Set<string>()
-  const active = ref(false)
-  const { idle = BACKGROUND_DELAY_MS, step: stepDelay = BACKGROUND_STEP_MS } = options.delays ?? {}
-  const delay = ref(idle)
-  const timer = useTimeoutFn(step, delay, { immediate: false })
+  const outdated = new Set<string>()
+  let running = false
 
-  function schedule(wait: number) {
-    if (!active.value) return
-    delay.value = wait
-    timer.start()
+  const pause = ref(pauses.idle)
+  const turn = useTimeoutFn(takeTurn, pause, { immediate: false })
+  function wait(length: keyof typeof PAUSES) {
+    pause.value = pauses[length]
+    turn.start()
   }
 
-  function store(pageId: string, issues: readonly DesignIssue[] | null) {
-    const next = new Map(results.value)
-    if (issues) next.set(pageId, issues)
-    else next.delete(pageId)
-    results.value = next
+  function report(pageId: string, issues: readonly DesignIssue[]) {
+    outdated.delete(pageId)
+    results.value = new Map(results.value).set(pageId, issues)
   }
 
-  function nextPage(): string | null {
-    const graph = options.graph()
-    const current = options.currentPageId()
-    for (const pageId of stale) {
-      if (!graph.getNode(pageId)) {
-        stale.delete(pageId)
-        store(pageId, null)
-        continue
-      }
-      if (pageId !== current && !options.isPending(pageId)) return pageId
-    }
-    return null
+  function forgetDeletedPages() {
+    const deleted = new Set([...outdated].filter((pageId) => !graph().getNode(pageId)))
+    if (deleted.size === 0) return
+    for (const pageId of deleted) outdated.delete(pageId)
+    results.value = new Map([...results.value].filter(([pageId]) => !deleted.has(pageId)))
   }
 
-  function step() {
-    if (!active.value) return
-    if (options.isBusy()) {
-      schedule(idle)
+  function takeTurn() {
+    if (isBusy()) {
+      wait('idle')
       return
     }
-    const pageId = nextPage()
+    forgetDeletedPages()
+    const waiting = [...outdated].filter((id) => id !== currentPageId() && !isPending(id))
+    const pageId = waiting.at(0)
     if (!pageId) return
-    stale.delete(pageId)
-    store(pageId, options.check(pageId))
-    if (nextPage()) schedule(stepDelay)
+    report(pageId, check(pageId))
+    if (waiting.length > 1) wait('step')
   }
 
-  /** The live result for the current page. */
-  function report(pageId: string, issues: readonly DesignIssue[]) {
-    stale.delete(pageId)
-    store(pageId, issues)
-  }
-
-  /** A page changed: its result is out of date until it is checked again. */
+  /** Checks a page again, once the user is idle. */
   function invalidate(pageId: string | null) {
-    if (!pageId) return
-    stale.add(pageId)
-    schedule(idle)
-  }
-
-  /** Rules or the document changed: every page is checked again. */
-  function invalidateAll() {
-    results.value = new Map()
-    stale.clear()
-    for (const page of options.graph().getPages()) stale.add(page.id)
-    schedule(idle)
-  }
-
-  function start() {
-    if (active.value) return
-    active.value = true
-    invalidateAll()
+    if (!running || !pageId) return
+    outdated.add(pageId)
+    wait('idle')
   }
 
   function stop() {
-    active.value = false
-    timer.stop()
-    stale.clear()
+    running = false
+    turn.stop()
+    outdated.clear()
     results.value = new Map()
   }
 
-  /** Errors and warnings per checked page; suggestions stay in the Lint panel. */
-  const counts = computed(() => {
-    const byPage = new Map<string, DesignIssueCounts>()
-    for (const [pageId, issues] of results.value) byPage.set(pageId, countIssues(issues))
-    return byPage
-  })
+  /** Checks every page anew: at first, and after a change of rules or of document. */
+  function restart() {
+    stop()
+    running = true
+    for (const { id } of graph().getPages()) invalidate(id)
+  }
 
-  const unchecked = computed(() =>
-    options
-      .graph()
+  const unchecked = computed(() => {
+    const ids = graph()
       .getPages()
-      .filter((page) => !results.value.has(page.id))
-  )
-  /** Loaded pages waiting for their check. */
-  const queued = computed(() =>
-    unchecked.value.filter((page) => !options.isPending(page.id)).map((page) => page.id)
-  )
-  /** Pages a large file has not loaded yet; they are checked once opened. */
-  const notLoaded = computed(() =>
-    unchecked.value.filter((page) => options.isPending(page.id)).map((page) => page.id)
-  )
+      .map(({ id }) => id)
+    return ids.filter((id) => !results.value.has(id))
+  })
 
   return {
     results,
-    counts,
-    queued,
-    notLoaded,
-    active,
+    counts: computed(
+      () => new Map(Array.from(results.value, ([id, issues]) => [id, countIssues(issues)]))
+    ),
+    /** Pages whose turn is to come. */
+    queued: computed(() => unchecked.value.filter((id) => !isPending(id))),
+    /** Pages that are checked once they are opened. */
+    notLoaded: computed(() => unchecked.value.filter(isPending)),
     report,
     invalidate,
-    invalidateAll,
-    start,
+    restart,
     stop
   }
 }
-
-export type PageChecks = ReturnType<typeof createPageChecks>

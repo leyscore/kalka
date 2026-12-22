@@ -1,55 +1,47 @@
+import { sortBy } from 'es-toolkit/array'
+
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import {
-  compareIssueSeverity,
+  gatherIssues,
+  isProblem,
+  mildness,
   type DesignIssue,
   type DesignIssueSeverity
-} from '@/app/editor/design-check/issues'
+} from './issue'
 
-/** What the Layers panel shows for a layer: its own issues, or issues inside it. */
+/** How a layer is marked in the Layers panel. */
 export interface LayerIssueMark {
-  /** The most severe issue on the layer itself, or inside it when it has none of its own. */
   severity: DesignIssueSeverity
-  /** Errors and warnings on the layer itself. */
+  /** Problems on the layer itself. */
   count: number
-  /** Whether the layer has issues of its own; otherwise they are in its descendants. */
+  /** False when the problems are only on layers inside it. */
   own: boolean
 }
 
-function moreSevere(a: DesignIssueSeverity, b: DesignIssueSeverity): DesignIssueSeverity {
-  return compareIssueSeverity({ severity: a }, { severity: b }) <= 0 ? a : b
-}
-
 /**
- * Marks for the Layers panel, like an IDE marks files and the folders holding them: a layer
- * with errors or warnings is marked with the most severe, and each of its ancestors is marked
- * as containing one. Suggestions are left to the Lint panel, as on the canvas.
+ * Marks the layers that have problems, and those that contain them, the way a code editor marks
+ * a file and its folders. A layer with problems of its own shows those, whatever it contains.
  */
 export function layerIssueMarks(
   issues: readonly DesignIssue[],
   graph: SceneGraph
 ): Map<string, LayerIssueMark> {
+  const worstFirst = gatherIssues(sortBy(issues.filter(isProblem), [mildness]), 'nodeId')
   const marks = new Map<string, LayerIssueMark>()
-  for (const issue of issues) {
-    if (issue.severity === 'info') continue
-    const mark = marks.get(issue.nodeId)
-    marks.set(issue.nodeId, {
-      severity: mark?.own ? moreSevere(mark.severity, issue.severity) : issue.severity,
-      count: (mark?.own ? mark.count : 0) + 1,
-      own: true
+  for (const [layerId, found] of worstFirst) {
+    marks.set(layerId, { severity: found[0].severity, count: found.length, own: true })
+  }
+  for (const [layerId, [{ severity }]] of worstFirst) {
+    const parentId = graph.getNode(layerId)?.parentId
+    if (!parentId) continue
+    // A container marked before has a problem at least as bad, and so do those around it.
+    graph.closest(parentId, ({ id, type }) => {
+      if (type === 'CANVAS') return true
+      const mark = marks.get(id)
+      if (!mark) marks.set(id, { severity, count: 0, own: false })
+      return mark?.own === false
     })
-    let parentId = graph.getNode(issue.nodeId)?.parentId
-    while (parentId) {
-      const parent = graph.getNode(parentId)
-      if (!parent || parent.type === 'CANVAS') break
-      const existing = marks.get(parentId)
-      if (!existing) {
-        marks.set(parentId, { severity: issue.severity, count: 0, own: false })
-      } else if (!existing.own) {
-        existing.severity = moreSevere(existing.severity, issue.severity)
-      }
-      parentId = parent.parentId
-    }
   }
   return marks
 }

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import { AI_DONE_DURATION_MS, AI_PULSE_PERIOD_MS } from '@kalka/core/constants'
+import { AI_DONE_DURATION_MS } from '@kalka/core/constants'
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { aiMarksLayer } from '#vue/canvas/svg-overlay/layers/ai-marks'
+import { aiMarksLayer, PULSE_MS } from '#vue/canvas/svg-overlay/layers/ai-marks'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
 
 function setup() {
@@ -27,8 +27,8 @@ function setup() {
 describe('AI activity marks', () => {
   test('a layer an agent works on pulses around its box', () => {
     const { box, context } = setup()
-    const low = aiMarksLayer(context, { active: [box.id], done: [] }, (AI_PULSE_PERIOD_MS * 3) / 4)
-    const high = aiMarksLayer(context, { active: [box.id], done: [] }, AI_PULSE_PERIOD_MS / 4)
+    const low = aiMarksLayer(context, { active: [box.id], done: [] }, (PULSE_MS * 3) / 4)
+    const high = aiMarksLayer(context, { active: [box.id], done: [] }, PULSE_MS / 4)
     expect(low).toHaveLength(1)
     expect(
       low[0].type === 'rect' && high[0].type === 'rect' && low[0].stroke !== high[0].stroke
@@ -46,8 +46,8 @@ describe('AI activity marks', () => {
     const { box, context } = setup()
     const at = (now: number) =>
       aiMarksLayer(context, { active: [box.id], done: [], still: true }, now)
-    const low = at((AI_PULSE_PERIOD_MS * 3) / 4)
-    const high = at(AI_PULSE_PERIOD_MS / 4)
+    const low = at((PULSE_MS * 3) / 4)
+    const high = at(PULSE_MS / 4)
     expect(
       low[0].type === 'rect' && high[0].type === 'rect' && low[0].stroke === high[0].stroke
     ).toBe(true)

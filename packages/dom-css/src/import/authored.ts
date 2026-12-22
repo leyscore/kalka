@@ -34,6 +34,8 @@ export function authoredOverrides(graph: SceneGraph, node: SceneNode): DesignSty
     if (placed && PLACEMENT_PROPERTIES.has(property)) continue
     if (placed && sharesContainer(property, value)) continue
     if (clippedToText && property === 'background') continue
+    // One width over a border on some sides only would draw the sides that have none.
+    if (node.independentStrokeWeights && property === 'border-width') continue
     if (!sameValue(value, written[property])) kept[property] = value
   }
   return kept

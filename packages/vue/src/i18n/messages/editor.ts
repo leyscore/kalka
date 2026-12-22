@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const editorMessageDefaults = {
+export const editor = {
   toolOptions: params('{tool} options'),
   removeGradientStop: 'Remove gradient stop',
   showUI: params('Show UI ({shortcut})'),
@@ -11,7 +9,6 @@ export const editorMessageDefaults = {
   resetPreview: 'Reset',
   leavePreview: params('Leave preview ({shortcut})'),
   openPreviewWindow: 'Open in a new window',
-  startPreviewWindow: 'Preview in a new window',
   previewWindowBlocked:
     'The browser blocked the preview window. Allow pop-ups for this site, then try again.',
   previewWindowTitle: params('{name} (preview)'),
@@ -29,7 +26,6 @@ export const editorMessageDefaults = {
   moveToolbar: 'Drag to move the toolbar',
   movePanel: 'Drag to move',
   dockPanel: 'Dock',
-  floatPanel: 'Float',
   hidePanel: 'Hide',
   resizePanel: 'Drag to resize',
   resetLayout: 'Reset layout',
@@ -38,5 +34,3 @@ export const editorMessageDefaults = {
   leaveFullCanvas: params('Leave the full-screen canvas ({shortcut})'),
   keepPropertiesOpen: 'Keep the properties open'
 } as const
-
-export const editorMessages = i18n('editor', editorMessageDefaults)
