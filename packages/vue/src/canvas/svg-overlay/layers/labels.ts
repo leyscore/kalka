@@ -21,7 +21,7 @@ import { css, type MeasureText, type OverlayShape } from '#vue/canvas/svg-overla
 
 const TITLE_RADIUS = 5
 
-/** How far a frame's name fades into the canvas while the frame is not selected or hovered. */
+/** Opacity of the name of a frame that is neither selected nor under the pointer. */
 const FRAME_TITLE_MUTED_ALPHA = 0.5
 const SECTION_FALLBACK: Color = { r: 0.37, g: 0.37, b: 0.37, a: 1 }
 
@@ -84,8 +84,8 @@ function labelText(
 }
 
 /**
- * Names above the frames on the page and in sections, as Figma shows them: faded, or in the
- * selection color while the frame is selected or hovered.
+ * Titles of the frames that sit directly on the page or in a section. Selecting or hovering a frame
+ * gives its title the selection color.
  */
 export function frameTitlesLayer(context: LabelContext): OverlayShape[] {
   const { graph, view, overlays, selectedIds } = context

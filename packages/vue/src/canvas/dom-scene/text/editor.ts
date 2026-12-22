@@ -34,7 +34,13 @@ import {
   splitListItem
 } from '#vue/canvas/dom-scene/text/paragraphs'
 import { docToText, textSchema, textToDoc } from '#vue/canvas/dom-scene/text/schema'
-import { hasNoElement, standIn, type TextStandIn } from '#vue/canvas/dom-scene/text/stand-in'
+import {
+  hasNoElement,
+  isDrawnText,
+  overDrawnText,
+  standIn,
+  type TextStandIn
+} from '#vue/canvas/dom-scene/text/stand-in'
 
 type StyleKey = keyof CharacterStyleOverride
 
@@ -209,7 +215,7 @@ export class DomTextEditor implements ExternalTextEditor {
 
   private open(nodeId: string): void {
     const node = this.editor.graph.getNode(nodeId)
-    const element = node ? (this.projector.lock(nodeId) ?? this.elementFor(node)) : undefined
+    const element = node ? this.elementFor(node) : undefined
     if (!node || !element) {
       this.projector.unlock(nodeId)
       // A layer added just now, such as by a quick click of the text tool, has no element until
@@ -221,6 +227,7 @@ export class DomTextEditor implements ExternalTextEditor {
     this.nodeId = nodeId
     const { kind } = this.standIn ?? {}
     const { isField } = this
+    const isOneLine = kind === 'line' || kind === 'drawn'
     // A text on a path draws as SVG, where the browser types nothing itself.
     const native = editsNatively(element)
     const toggle =
@@ -247,8 +254,8 @@ export class DomTextEditor implements ExternalTextEditor {
       plugins: [
         history(),
         keymap({ 'Mod-z': undo, 'Shift-Mod-z': redo, 'Mod-y': redo, Escape: commit }),
-        // A field has one style for all its words, and a one-line field ends with Enter.
-        ...(kind === 'line' ? [keymap({ Enter: commit })] : []),
+        // A field has one style for all its words, and what has one line ends with Enter.
+        ...(isOneLine ? [keymap({ Enter: commit })] : []),
         ...(isField
           ? []
           : [
@@ -288,13 +295,13 @@ export class DomTextEditor implements ExternalTextEditor {
           const layer = this.editor.graph.getNode(nodeId)
           return layer ? paragraphDecorations(current.doc, layer) : null
         },
-        handleTextInput: isField ? undefined : handleListShortcut,
+        handleTextInput: isField || isOneLine ? undefined : handleListShortcut,
         handleKeyPress: native ? undefined : typeKeyPress,
         // Pasted text keeps the style where it lands, as in Figma; formatting from elsewhere does not.
         handlePaste: (view, event) => {
           const text = event.clipboardData?.getData('text/plain')
           if (text === undefined) return false
-          const typed = kind === 'line' ? text.replaceAll(/[\r\n]+/g, ' ') : text
+          const typed = isOneLine ? text.replaceAll(/[\r\n]+/g, ' ') : text
           view.dispatch(view.state.tr.insertText(typed))
           return true
         }
@@ -321,9 +328,15 @@ export class DomTextEditor implements ExternalTextEditor {
     this.focus()
   }
 
-  /** The element to type a text in that its page draws in another one, once that is there. */
+  /** The element to type a text in, once it is there: its own, or one in place of its words. */
   private elementFor(node: SceneNode): Element | undefined {
     const { graph } = this.editor
+    const own = this.projector.lock(node.id)
+    if (own && node.writtenElement !== null && isDrawnText(own)) {
+      this.standIn = overDrawnText(own)
+      return this.standIn?.element
+    }
+    if (own) return own
     const around = node.parentId ? this.projector.elementOf(node.parentId) : undefined
     if (!around || !hasNoElement(graph, node)) return undefined
     this.standIn = standIn(graph, node, around)
@@ -375,7 +388,7 @@ export class DomTextEditor implements ExternalTextEditor {
 
   /** Whether what is edited is what a field shows, which has one style and no lists. */
   private get isField(): boolean {
-    return this.standIn !== null && this.standIn.kind !== 'text'
+    return this.standIn?.kind === 'line' || this.standIn?.kind === 'area'
   }
 
   styleSelection(style: CharacterStyleOverride): boolean {

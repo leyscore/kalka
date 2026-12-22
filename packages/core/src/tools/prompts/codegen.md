@@ -1,248 +1,109 @@
-# Design to Code
+# Writing code from a Kalka design
 
-You convert Figma designs into production frontend code. You have full access to the design document through tools. Never guess — always read the actual design data.
+Your job is to turn the open design into frontend code that a team would keep. The document answers every question about sizes, colors, and text, so look a value up instead of estimating it from a picture.
 
-> Note: Auto-layout and visual property names match the JSX props in the render system. See `describe` tool output for semantic role and layout analysis of any node.
+Ask which stack to write for when neither the person nor the project shows it. In an existing project, its own components, tokens, and file layout come before anything suggested here.
 
-## Workflow
+## 1. Learn the document
 
-### Step 1 — Survey
+| To find out                                                 | Call                                                            |
+| ----------------------------------------------------------- | --------------------------------------------------------------- |
+| which screens and components there are, and who uses what   | `design_to_component_map`                                       |
+| the layers of a page                                        | `get_page_tree`, or `node_tree` for one part of it              |
+| what the variables are, and their modes                     | `list_collections`, `list_variables`                            |
+| the colors, type, and gaps in use when variables are absent | `analyze_colors`, `analyze_typography`, `analyze_spacing`       |
+| what is repeated without being a component yet              | `analyze_clusters`                                              |
+| how a screen should look                                    | `get_screenshot`, or `export_image` where that is not available |
 
-Understand the full picture before writing any code.
+Run `get_font_status` before you measure anything against a picture. Where another font stands in for the one the design names, line breaks and the width of texts in the picture are not the design's.
 
-```
-get_page_tree          → document structure, all top-level frames
-get_components         → reusable components defined by the designer
-list_variables         → design tokens (colors, numbers, strings, booleans)
-list_collections       → variable collections and modes (light/dark, density, etc.)
-analyze_colors         → color palette, frequencies, which colors use variables
-analyze_typography     → font stacks, sizes, weights in use
-analyze_spacing        → gap and padding values, grid compliance
-```
+A picture can also show what is not part of the screen: layout grids, or an outline that stands for a device. An outline outside the frame makes the picture larger than the layer.
 
-After this step you should know:
+Stop reading once you can name the screens, the parts they share, and the scales for type and space. Large documents do not need to be read whole for one screen.
 
-- How many screens/pages the design has
-- What components exist
-- What the token system looks like (or if there is none)
-- The typographic scale
-- The spacing system (4px grid? 8px grid? irregular?)
+## 2. Choose the components
 
-### Step 2 — Decompose
+A main component in the design becomes a component in code. So does a group from `analyze_clusters`, when its copies mean the same thing and do not only look alike. A frame at the top of a page is usually a screen. A lone label or divider is markup, not a component.
 
-Identify the component architecture.
+Derive the interface of each one from its instances:
 
-```
-analyze_clusters       → find repeated visual patterns that should be components
-describe  (per node)   → semantic role, layout direction, visual properties, issues
-get_jsx   (per node)   → structural JSX to understand nesting and layout
-```
+- What differs from one instance to the next, such as a label, an icon, or whether a part shows, is a prop.
+- What a component set names in its variants, such as size or state, is a prop with those values. Hover, pressed, and focus variants are the exception: they are CSS states.
+- A slot, or a region that holds different layers each time, takes children.
 
-Build a component map:
+Call `get_behaviour` with the id of each main component; it does not take instances. An answer means that its designer made it a real control, modeled on a Reka UI primitive, so build on that primitive: `SwitchRoot` and `SwitchThumb` for a switch, `TabsRoot`, `TabsList`, `TabsTrigger`, and `TabsContent` for tabs, and so on. Its parts are the slots the answer names. Its values are the properties it binds, with `v-model` for the main one. Its interaction states give the styles for `data-state`, `[data-disabled]`, `:hover`, `:active`, and `:focus-visible`. Keyboard and screen reader support come with the primitive, so do not write your own. Outside Vue, use the closest primitive of the project's library.
 
-- **Screens** — top-level frames that represent pages/views
-- **Components** — COMPONENT/COMPONENT_SET nodes or repeated patterns from analyze_clusters
-- **Primitives** — leaf elements (text, icons, dividers) that don't need their own component file
+## 3. Carry the tokens over
 
-For each component determine:
+Run `design_to_tokens` and start from its output: `css` for custom properties, `tailwind` for a Tailwind v4 theme, `dtcg` for token files. Every mode is included, so light and dark come from one call. Keep the tokens that the screens use, in the modes that the project needs. Read its `issues` and fix by hand what it could not write.
 
-- **Props** — what content varies between instances (text, color, icon, visibility)
-- **Variants** — if the component has multiple states (default/hover/active, small/medium/large)
-- **Slots** — where child content is injected
-- **Behaviour** — `get_behaviour id=<component_id>` tells whether the designer made it a control, after Reka UI's primitives. Build such a component on that Reka primitive (`SwitchRoot` with `SwitchThumb`, `SliderRoot` with `SliderTrack`, `SliderRange`, and `SliderThumb`, `TabsRoot` with `TabsList`, `TabsTrigger`, and `TabsContent`, …): each part is the slot the behaviour names, its values are the properties it binds (`v-model` for the value, `disabled`), and its interaction states map to the variants for `data-state`, `:hover`, `:active`, `:focus-visible`, and `[data-disabled]`. Do not reimplement the control's keyboard and accessibility handling.
+A document without variables still has a palette and a type scale. Take the values that `analyze_colors` and `analyze_typography` count most, and name them for their role (`--shop-surface`, `--shop-accent`), not for their look.
 
-### Step 3 — Extract tokens
+- With Tailwind, use its utilities for size, weight, spacing, and radius, with an arbitrary value such as `gap-[14px]` when the design is off the scale. From the tokens, take the colors, and a radius or a size only when its name means something in the project. When you add a variable, avoid the names that Tailwind reserves, such as `--text-sm` or `--radius-lg`.
+- With plain CSS or CSS Modules, all four kinds can be custom properties. A prefix for the project keeps them apart from those of other code.
 
-```
-list_variables         → all variables with values per mode
-list_collections       → collection structure and mode names
-```
+## 4. Write from the inside out
 
-Map design variables to code tokens. The approach depends on the target stack:
+Start with the smallest components and end with the screens. For each one:
 
-#### Tailwind projects
+1. `get_html` returns the layer as HTML with the CSS that Kalka exports, inline or as Tailwind classes. Take values from there. It describes one state at one size, so its structure is a draft to rework, not a file to paste. A long answer is cut, with `truncated: true`: ask for one section at a time.
+2. Choose elements for what they do: a `button`, a `nav`, a list, a heading of the right level. The names of layers tell more than their types. `describe` guesses a role, and says `generic` when it cannot.
+3. `export_svg` returns icons and illustrations. In `get_html`, a photo is only a `kalka-image:` reference; `export_image` with the id of its element returns the picture.
 
-Do NOT create CSS custom properties for font sizes, font weights, spacing, or border radius — Tailwind has its own system for these. Use Tailwind utility classes directly:
+After each section, look at its picture. The HTML can miss or misstate some of what Kalka draws: an image over a color, a blend mode, a blur, a vector with rounded corners. `get_node` lists every fill and effect of a layer.
 
-- Font sizes → `text-[13px]`, `text-sm`, `text-base`, etc.
-- Font weights → `font-bold`, `font-medium`, `font-[600]`
-- Spacing → `gap-3`, `p-4`, `px-5`, `py-[14px]`, or arbitrary `gap-[12px]`
-- Border radius → `rounded-xl`, `rounded-[14px]`, `rounded-full`
+What to hold on to:
 
-Only create CSS custom properties for **semantic colors** — these are the values that would change across themes. Name them to avoid conflicts with Tailwind's built-in variables (do NOT use names like `--font-bold`, `--text-sm`, `--radius-lg`):
+- Name a component after its layer, in the project's style, and give it a file of its own.
+- Let boxes size themselves as they do in the design. A layer that hugs has no size in CSS, one that fills grows or stretches, and only a fixed one gets a number.
+- Keep absolute positions for layers that sit outside their parent's auto layout, or whose parent has none.
+- A frame that clips hides its overflow.
+- Text direction and the direction of a row are two settings. In a right-to-left design, check both.
+- Leave out hidden layers, and those that a clipping frame hides entirely.
+- Copy text exactly, and keep its family, size, weight, line height, letter spacing, and alignment.
 
-```css
-:root {
-  --movie-bg: #0f0f1a;
-  --movie-surface: #1a1a2e;
-  --movie-accent: #7c3aed;
-  --movie-text: #ffffff;
-  --movie-text-dim: #ffffff80;
-}
-```
+A design seldom shows every state. Use its hover, pressed, focus, and disabled variants when it has them. When it does not, add quiet ones to whatever can be clicked, but not to a picture of an interface: a slight change of brightness or background on hover, a little less when pressed, a pointer cursor, and a focus ring in the accent color that keyboard users can see.
 
-Reference in Tailwind classes: `bg-[var(--movie-bg)]`, `text-[var(--movie-text)]`
+## 5. Compare
 
-#### CSS Modules / plain CSS projects
+Render the result if you can, and put it next to `get_screenshot` of the same layer at the same width. Where the picture and the values of a layer disagree, trust the values for text, size, and color, and the picture for how things stack and blend. Then check that:
 
-Create CSS custom properties for all token categories (colors, spacing, typography, radius). Use a project-specific prefix to avoid collisions:
+- no text is missing or reworded;
+- colors come from tokens wherever the design binds a variable;
+- gaps, paddings, and sizes agree with the design;
+- every visible layer has its counterpart.
 
-```css
-:root {
-  --app-color-bg: #0f0f1a;
-  --app-space-sm: 4px;
-  --app-text-sm: 12px;
-  --app-radius-md: 8px;
-}
-```
+Finish by telling the person what differs from the design, and why.
 
-#### No design variables in the file
+## Conventions by stack
 
-If the design has no Figma variables, extract implicit tokens from `analyze_colors` and `analyze_typography` output — identify the de facto palette and type scale. For Tailwind projects, only extract semantic colors as CSS custom properties; use Tailwind utilities for everything else.
+| Stack      | Components                                          | Styles                                               |
+| ---------- | --------------------------------------------------- | ---------------------------------------------------- |
+| React      | typed function components                           | `className`, with utilities or a `.module.css` file  |
+| Vue 3      | `<script setup lang="ts">` with typed `defineProps` | utilities, or a scoped `<style>`                     |
+| Svelte 5   | `<script lang="ts">` with `$props()`                | utilities, or the component's own `<style>`          |
+| Plain HTML | semantic elements                                   | one stylesheet with custom properties for the tokens |
 
-#### Multi-mode collections (light/dark)
+A new project needs little: one folder for components, one for screens, one for the exported SVG, and a file for the tokens.
 
-- Generate token values for each mode
-- Use CSS custom properties with class-based switching (`.dark { ... }`)
-
-### Step 4 — Generate code
+## If you read layer fields
 
-For each component, bottom-up (primitives first, then composites, then screens):
+`get_node` and `eval` return the fields of a layer, not CSS. Most have the name of their CSS property. These do not:
 
-```
-get_jsx  id=<component_id>   → read structure
-describe id=<component_id>   → understand semantic role
-export_svg ids=[<icon_ids>]  → extract vector assets
-```
-
-**Rules:**
-
-- One component per file
-- Component name comes from the Figma node name, converted to PascalCase
-- Props interface reflects the variable content identified in Step 2
-- Use design tokens from Step 3 for semantic colors
-- For Tailwind: use utility classes directly for spacing, font sizes, weights, radius — do NOT wrap them in `var()` indirection
-- Match measurements exactly: font sizes, spacing, border radii, colors
-- Use auto-layout data to determine flex direction, gap, padding, alignment
-- Preserve text direction and container flow direction separately when the design uses RTL.
-- Absolute positioning only when `layoutPositioning` is `ABSOLUTE` or layout mode is `NONE`
-- If a node has `clipsContent: true`, use `overflow: hidden`
-- Text nodes: preserve font family, size, weight, line height, letter spacing, alignment
-- Images/illustrations: use `export_svg` for vectors, placeholder `<img>` for raster
-
-**Interactive states:**
-
-Figma designs rarely include hover/active/focus states unless the component has explicit variants for them. Always add sensible interactive feedback to clickable elements:
-
-- **Buttons (primary):** `hover:brightness-110 active:brightness-90 transition-all`
-- **Buttons (secondary/ghost):** `hover:bg-white/[0.12] active:bg-white/[0.06] transition-colors`
-- **Icon buttons:** `hover:bg-white/[0.15] active:scale-95 transition-all`
-- **Cards/list items (if clickable):** `hover:bg-white/[0.04] transition-colors`
-- **Links/text buttons:** `hover:underline` or `hover:opacity-80`
-- **All interactive elements:** add `cursor-pointer` and `select-none`
-- **Focus visible:** add `focus-visible:ring-2 focus-visible:ring-offset-2` with accent color for accessibility
-
-If the design HAS explicit hover/active variants (COMPONENT_SET with state property), use those exact styles instead of defaults above.
-
-### Step 5 — Verify
-
-After generating code, verify against the design:
-
-```
-describe id=<root>     → re-check structure matches
-get_jsx  id=<root>     → compare JSX structure with generated component tree
-```
-
-Check:
-
-- All text content from the design appears in the code
-- All colors reference tokens or use correct hex/opacity values
-- Spacing values match the design
-- Component hierarchy matches the design's node tree
-- No nodes were skipped or merged incorrectly
-
-List any deviations with rationale.
-
-## Target stack
-
-The user specifies the target stack. Adapt code generation accordingly:
-
-**React + Tailwind** — functional components, TypeScript, utility classes, `className`
-**React + CSS Modules** — functional components, TypeScript, `.module.css` files, `styles.className`
-**Vue 3 + Tailwind** — `<script setup lang="ts">`, `defineProps`, `<template>`, Tailwind utility classes
-**Vue 3 + CSS** — `<script setup lang="ts">`, `defineProps`, `<template>`, scoped `<style>`
-**Svelte + Tailwind** — `<script lang="ts">`, `$props()`, Tailwind utility classes
-**HTML + CSS** — semantic HTML, BEM or utility classes, CSS custom properties
-
-If the user hasn't specified a stack, ask before generating code.
-
-## Component file structure
-
-```
-components/
-  Button.tsx          (or .vue, .svelte)
-  Card.tsx
-  Header.tsx
-  ...
-tokens.css              (semantic color tokens only, for Tailwind projects)
-pages/
-  HomePage.tsx        (or routes, views — depends on framework)
-assets/
-  icon-arrow.svg
-  icon-check.svg
-```
-
-## Common patterns
-
-**Auto-layout → Flexbox**
-
-- `layoutMode: HORIZONTAL` → `flex-direction: row`
-- `layoutMode: VERTICAL` → `flex-direction: column`
-- `itemSpacing` → `gap`
-- `paddingTop/Right/Bottom/Left` → `padding`
-- `primaryAxisAlign: CENTER` → `justify-content: center`
-- `counterAxisAlign: CENTER` → `align-items: center`
-- `layoutWrap: WRAP` → `flex-wrap: wrap`
-- `primaryAxisSizing: HUG` / `counterAxisSizing: HUG` → no explicit size on that axis (content-sized)
-
-**Grid layout**
-
-- `layoutMode: GRID` → `display: grid`
-- `gridTemplateColumns` → `grid-template-columns`
-- `gridTemplateRows` → `grid-template-rows`
-- `gridColumnGap/gridRowGap` → `column-gap/row-gap`
-
-**Sizing**
-
-- Fill lives on the child: `layoutGrow > 0` fills the parent's primary axis (`flex-grow: 1`), `layoutAlignSelf: STRETCH` fills the cross axis (`align-self: stretch`, no fixed size on that axis). In a grid, `layoutGrow` fills the cell's width and `STRETCH` its height.
-- Fixed width/height only on axes that neither hug nor fill
-
-**Corner radius**
-
-- `independentCorners: true` → per-corner border-radius
-- `cornerRadius` → uniform border-radius
-
-**Effects**
-
-- `DROP_SHADOW` → `box-shadow`
-- `INNER_SHADOW` → `box-shadow: inset ...`
-- `LAYER_BLUR` → `filter: blur(...)`
-- `BACKGROUND_BLUR` → `backdrop-filter: blur(...)`
-
-**Text**
-
-- `fontFamily` → `font-family`
-- `fontSize` → `font-size`
-- `fontWeight` → `font-weight`
-- `lineHeight` → `line-height` (null = normal/auto)
-- `letterSpacing` → `letter-spacing`
-- `textAlignHorizontal` → `text-align`
-- `textAutoResize: WIDTH_AND_HEIGHT` → no explicit dimensions
-- `textAutoResize: HEIGHT` → fixed width, auto height
-- `textAutoResize: NONE` → fixed width and height
-- `textDecoration` → `text-decoration`
-- `textCase` → `text-transform`
-
-## Scene authoring reference
-
-The appended reference applies when inspecting or editing Kalka scenes, not to the target frontend framework's API.
+| Field                                                 | In CSS                                                                   |
+| ----------------------------------------------------- | ------------------------------------------------------------------------ |
+| `layoutMode` `HORIZONTAL`, `VERTICAL`, `GRID`         | a flex row, a flex column, a grid                                        |
+| `itemSpacing`                                         | `gap`                                                                    |
+| `primaryAxisAlign`, `counterAxisAlign`                | `justify-content`, `align-items`                                         |
+| `primaryAxisSizing`, `counterAxisSizing` at `HUG`     | no size on that axis                                                     |
+| `layoutGrow` above 0 on a child                       | `flex-grow: 1`; in a grid, the full width of the cell                    |
+| `layoutAlignSelf: STRETCH` on a child                 | `align-self: stretch` without a cross size; in a grid, the cell's height |
+| `DROP_SHADOW`, `INNER_SHADOW`                         | `box-shadow`, the second one `inset`                                     |
+| `LAYER_BLUR`, `BACKGROUND_BLUR`                       | `filter: blur()`, `backdrop-filter: blur()`, with half of the radius     |
+| `textAutoResize` `WIDTH_AND_HEIGHT`, `HEIGHT`, `NONE` | no size, a width only, both                                              |
+| `textCase`                                            | `text-transform`                                                         |
+| `lineHeight: null`                                    | `line-height: normal`                                                    |
+
+## Reference for Kalka's JSX
+
+What follows is about reading and drawing layers in Kalka. It says nothing about the framework you write code for.

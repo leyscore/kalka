@@ -16,14 +16,14 @@ function isLockedInTree(id: string, editor: Editor): boolean {
   return editor.graph.closest(id, ({ locked }) => locked) !== undefined
 }
 
-/** Whether nothing selected can move: locked layers, and layers inside locked ones, stay put. */
+/** True when every selected layer is locked, directly or through a parent. */
 export function selectionIsLocked(editor: Editor): boolean {
   return [...editor.state.selectedIds].every((id) => isLockedInTree(id, editor))
 }
 
 /**
- * Whether pressing `hit` should drag the current selection, as in Figma: the hit lies inside a
- * selected layer, or a selected layer under the point lies inside the hit group or boolean.
+ * Decides between dragging the selection and starting a new one. The selection wins when it
+ * contains `hit`, or when `hit` is a group or boolean around a selected layer at that point.
  */
 export function pressesSelection(
   hit: SceneNode,

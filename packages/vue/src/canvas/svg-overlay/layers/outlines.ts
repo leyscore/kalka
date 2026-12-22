@@ -27,7 +27,7 @@ const CODE_FOCUS_TINT = 0.1
 
 type NodeId = string | null | undefined
 
-/** The dashed editing border of each component set without a stroke of its own. */
+/** Component sets are drawn with a dashed frame, unless the designer gave them a stroke. */
 export function componentSetBordersLayer(
   context: OverlayContext,
   labels: Pick<LabelCache, 'getAllComponentSets'>
@@ -66,9 +66,8 @@ function slotAround(graph: SceneGraph, { parentId }: SceneNode): SceneNode | und
 }
 
 /**
- * Dashed pink outlines around the slots of the hovered and selected layers, so content can be
- * placed without hunting, as in Figma: every slot of a component or instance, and the slot a layer
- * sits in. Empty slots are tinted.
+ * Shows where content can go while a layer is hovered or selected: all slots inside a component or
+ * instance, or the one slot around another layer. A slot with nothing in it also gets a tint.
  */
 export function slotOutlinesLayer(context: OverlayContext, hoveredNodeId: NodeId): OverlayShape[] {
   const { graph, selectedIds } = context

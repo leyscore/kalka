@@ -26,8 +26,8 @@ async function isUpdateAvailable(): Promise<boolean> {
   return update !== null
 }
 
-// The main window only learns whether an update exists; the Software Update window checks again
-// for its own handle, then shows the notes and installs.
+// An update found here cannot be passed to another window, so the updater window looks for it again
+// and installs it from there.
 async function runCheck({ silent = false, messages }: UpdateCheckOptions) {
   try {
     if (await isUpdateAvailable()) await openUpdaterWindow(messages.value.windowTitle)

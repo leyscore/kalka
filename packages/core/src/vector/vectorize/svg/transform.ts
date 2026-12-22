@@ -1,8 +1,7 @@
 import svgpath from 'svgpath'
 
+import type { Mat3 } from '@kalka/scene-graph/matrix'
 import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
-
-import { parseSVGDocument } from '#core/io/formats/svg/document'
 
 type SVGPath = ReturnType<typeof svgpath>
 
@@ -27,12 +26,15 @@ export function stretchedViewport(shown: Rect, box: Size): SVGViewport {
   return { shown, scale, margin: { x: 0, y: 0 } }
 }
 
-/** What is shown of an SVG, fitted in the box as its `preserveAspectRatio` attribute asks. */
-export function fittedViewport(svg: string, shown: Rect, box: Size): SVGViewport {
+/** What is shown of an SVG, fitted in the box as a `preserveAspectRatio` attribute asks. */
+export function fittedViewport(
+  ratio: string | null | undefined,
+  shown: Rect,
+  box: Size
+): SVGViewport {
   const stretched = stretchedViewport(shown, box)
   const { x: scaleX, y: scaleY } = stretched.scale
-  const root = parseSVGDocument(svg)?.documentElement
-  const words = (root?.getAttribute('preserveAspectRatio') ?? '').trim().split(/\s+/)
+  const words = (ratio ?? '').trim().split(/\s+/)
   if (words.includes('none')) return stretched
 
   const scale = words.includes('slice') ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY)
@@ -42,6 +44,44 @@ export function fittedViewport(svg: string, shown: Rect, box: Size): SVGViewport
     y: (box.height - shown.height * scale) * shareBefore(alignment.slice(4))
   }
   return { shown, scale: { x: scale, y: scale }, margin }
+}
+
+type ReadAttribute = (name: string) => string | null | undefined
+
+/** The numbers of a `viewBox` that has a size; null for any other. */
+export function viewBoxOf(read: ReadAttribute): Rect | null {
+  const [x, y, width, height] = (read('viewBox') ?? '')
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number)
+  return width > 0 && height > 0 ? { x, y, width, height } : null
+}
+
+/**
+ * The `transform` that does what an `<svg>` in another, or a `<symbol>`, does to what is in it:
+ * it is a box of its own, as large as the one `around` it unless it says, that its `viewBox`
+ * fills. Null where it changes nothing. `use` reads the `<use>` that draws it, whose size goes before its own.
+ */
+export function nestedViewport(
+  own: ReadAttribute,
+  around: Size,
+  use?: ReadAttribute
+): { transform: string | null; size: Size } {
+  const length = (text: string | null | undefined, whole: number, otherwise: number) => {
+    const value = Number.parseFloat(text ?? '')
+    if (!Number.isFinite(value)) return otherwise
+    return text?.trim().endsWith('%') ? (value / 100) * whole : value
+  }
+  const width = length(use?.('width') ?? own('width'), around.width, around.width)
+  const height = length(use?.('height') ?? own('height'), around.height, around.height)
+  const x = length(own('x'), around.width, 0)
+  const y = length(own('y'), around.height, 0)
+  const space = viewBoxOf(own)
+  const move = x === 0 && y === 0 ? null : `translate(${x} ${y})`
+  if (!space) return { transform: move, size: { width, height } }
+  const { scale, margin } = fittedViewport(own('preserveAspectRatio'), space, { width, height })
+  const transform = `translate(${x + margin.x} ${y + margin.y}) scale(${scale.x} ${scale.y}) translate(${-space.x} ${-space.y})`
+  return { transform, size: space }
 }
 
 const intoViewport = (path: SVGPath, { shown, scale, margin }: SVGViewport): SVGPath =>
@@ -86,4 +126,15 @@ export function transformSVGPath(data: string, transform: string | null = null):
     console.warn('Ignoring unsupported SVG transform:', transform, reason)
     return data
   }
+}
+
+/** The matrix from an element's own coordinates, under `transform`, to the box drawn in. */
+export function svgMatrix(transform: string | null, viewport: SVGViewport): Mat3 {
+  // The origin and the ends of both axes, each as a subpath of its own.
+  const data = transformSVGPath('M0 0M1 0M0 1', transform)
+  const starts = subpathStarts(svgpath(mapSVGPathToViewport(data, viewport)))
+  const [origin = { x: 0, y: 0 }, right = { x: 1, y: 0 }, down = { x: 0, y: 1 }] = starts
+  const x = { x: right.x - origin.x, y: right.y - origin.y }
+  const y = { x: down.x - origin.x, y: down.y - origin.y }
+  return [x.x, y.x, origin.x, x.y, y.y, origin.y, 0, 0, 1]
 }

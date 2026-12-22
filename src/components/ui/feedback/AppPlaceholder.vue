@@ -13,7 +13,7 @@ const {
 } = defineProps<{
   label: string
   description?: string
-  /** A heading level when the placeholder stands in for a whole page or view. */
+  /** Choose a heading when nothing else on the page has one. */
   labelAs?: 'p' | 'h1' | 'h2' | 'h3'
   /** Fills and centers in the space it is given. */
   fill?: boolean

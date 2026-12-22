@@ -6,12 +6,12 @@ import { numberSettings, type BehaviourKind, type InteractionState } from '@kalk
 
 type Controls = ReadonlyMap<string, ControlModel>
 
-/** What one control of an island holds while it runs. */
+/** The values a person can change in one running control. */
 export interface ControlState extends Touched {
   booleans: Partial<Record<string, boolean>>
   texts: Partial<Record<string, string>>
   number: number
-  /** The chosen tab, radio, toggle, or accordion item, as its index; '' when none is. */
+  /** Index of the option picked in a group, as text. Empty until one is picked. */
   choice: string
 }
 
@@ -50,7 +50,7 @@ function startState(control: ControlModel): ControlState {
   }
 }
 
-/** The island's controls as they start, by layer path. */
+/** Gives every control its designed values, keyed by the path of its layer. */
 export function createIslandState(controls: Controls) {
   const state = new Map<string, ControlState>()
   for (const control of controls.values()) state.set(control.path, startState(control))
@@ -83,7 +83,7 @@ export function useRunningControls(editor: Editor, rootId: () => string, revisio
   }
 }
 
-/** Whether a control is disabled: its disabled value is on, or it is drawn disabled. */
+/** True when its `disabled` property is set, or when the designer drew it in that state. */
 export function isDisabled(control: ControlModel, state: ControlState): boolean {
   return state.booleans.disabled === true || control.states?.designedDisabled === true
 }
@@ -120,7 +120,9 @@ function drawnAs(control: ControlModel, state: ControlState): InstanceState {
   return drawn
 }
 
-/** How each instance of the island is shown, by layer path, for `resolvePlayState`. */
+/**
+ * Translates control values into the variants and texts `resolvePlayState` applies, keyed by path.
+ */
 export function instanceStates(controls: Controls, state: IslandState): Map<string, InstanceState> {
   const shown = new Map<string, InstanceState>()
   for (const control of controls.values()) {

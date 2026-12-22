@@ -21,6 +21,6 @@ export default parts(
       }
     }
   },
-  // `shape` comes after, so a field's own fill replaces the tint.
+  // Listed last so that it wins over the tint above.
   { accepts: true, shape: 'surface' }
 )

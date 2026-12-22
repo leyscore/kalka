@@ -39,7 +39,7 @@ function designJSXProps({ ruleId, data }: DesignIssue): readonly string[] {
   return RULE_PROPS.get(ruleId) ?? []
 }
 
-/** Tailwind carries every visual value in `className`; names come from `data-name`. */
+/** In Tailwind code only two attributes can be at fault: the name or the classes. */
 function tailwindProps({ ruleId }: DesignIssue): readonly string[] {
   return ruleId === 'no-default-names' ? ['data-name'] : ['className']
 }

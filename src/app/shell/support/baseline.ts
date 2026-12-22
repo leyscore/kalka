@@ -1,17 +1,11 @@
 /**
- * The oldest browser engines Kalka supports: the single source for the Vite `build.target`
- * (syntax lowering), the startup support gate, and the system requirements in the docs.
- *
- * Chrome, Edge and Safari follow Vite's "baseline widely available" default, pinned here so a
- * Vite major cannot move it silently. Firefox is raised to 128, the first with the `@property`
- * that Tailwind CSS 4 needs. The macOS app renders in the system WebKit, which reaches Safari
- * 16.4 with macOS 13.3.
- *
- * Vite lowers syntax but never polyfills APIs, so every built-in the app uses must exist in these
- * versions. Two checks hold it to that: the TypeScript `lib` of the app and of the packages that
- * ship to browsers is pinned to `BASELINE_ECMASCRIPT_LIB`, so a newer built-in such as
- * `Promise.withResolvers` is a type error, and `compat/compat` (browserslist and MDN's
- * compatibility data) rejects the Web APIs these engines lack.
+ * The oldest browsers Kalka runs in. The Vite build target, the check at startup and the documented
+ * system requirements all read this list. Chrome, Edge and Safari match Vite's default target; it
+ * is written out so that a Vite upgrade cannot change it. Firefox needs 128 for `@property`, which
+ * Tailwind CSS 4 relies on. The Mac app uses the system's WebKit, and macOS 13.3 is the first with
+ * 16.4. Vite rewrites syntax only. Missing functions are caught earlier: `BASELINE_ECMASCRIPT_LIB`
+ * limits what TypeScript knows, which makes `Promise.withResolvers` a type error, and the
+ * `compat/compat` lint rule covers Web APIs.
  */
 export const BROWSER_BASELINE = {
   chrome: 111,
@@ -97,7 +91,7 @@ function passes({ test }: SupportSentinel): boolean {
   }
 }
 
-/** Names of the sentinels the current engine fails; empty when it is supported. */
+/** Runs every probe and returns the names of those that failed. */
 export function missingSupportSentinels(
   sentinels: readonly SupportSentinel[] = SUPPORT_SENTINELS
 ): string[] {

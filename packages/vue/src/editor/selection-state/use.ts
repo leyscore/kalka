@@ -34,13 +34,14 @@ export function useSelectionState() {
     isInstance: computed(() => selectedNodeType.value === 'INSTANCE'),
     isComponent: computed(() => selectedNodeType.value === 'COMPONENT'),
     isGroup: computed(() => selectedNodeType.value === 'GROUP'),
-    /** Whether the selection holds an icon, which can be detached into plain artwork. */
+    /** Enables Detach icon. */
     isIcon: useSceneComputed(() => editor.getSelectedNodes().some((layer) => readIcon(layer))),
     canCreateComponentSet: useSceneComputed(() => {
       const ids = [...selectedIds.value]
       return ids.length > 1 && ids.every((id) => editor.graph.getNode(id)?.type === 'COMPONENT')
     }),
-    // A frame of a main component becomes a slot; other sibling layers there are wrapped in one.
+    // Inside a main component, one frame turns into a slot itself; several siblings get a new slot
+    // around them.
     canCreateSlot: useSceneComputed(() => {
       const layers = editor.getSelectedNodes()
       const first = layers.at(0)

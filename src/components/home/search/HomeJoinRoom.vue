@@ -9,7 +9,7 @@ import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import { homeAction } from '@/theme/home/start'
 
-/** "Join room…" on Home: paste a room link or ID to open someone's shared file in a new tab. */
+/** A popover on Home for a room link or a bare room id. */
 const messages = useCollaborationMessages()
 const openRoom = useJoinRoom()
 const { content } = usePopoverUI({ content: 'z-50 flex w-80 flex-col gap-2 p-3' })

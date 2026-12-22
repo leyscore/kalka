@@ -6,6 +6,7 @@ const INITIAL = {
   'fill-opacity': '1',
   'fill-rule': 'nonzero',
   stroke: 'none',
+  'stroke-dasharray': 'none',
   'stroke-linecap': 'butt',
   'stroke-linejoin': 'miter',
   'stroke-opacity': '1',
@@ -64,4 +65,14 @@ export function opacityIn(text: string | null): number {
 /** A fill or stroke as written, or null for `none`. */
 export function paintIn(text: string | null): string | null {
   return text?.trim().toLowerCase() === 'none' ? null : text
+}
+
+/** The dashes and gaps of a stroke; undefined for a solid one, or lengths that say nothing. */
+export function dashesIn(text: string): number[] | undefined {
+  const lengths = text
+    .trim()
+    .split(/[\s,]+/)
+    .map((length) => Number.parseFloat(length))
+  const isDashed = lengths.every((length) => length >= 0) && lengths.some((length) => length > 0)
+  return isDashed ? lengths : undefined
 }

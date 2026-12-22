@@ -73,8 +73,8 @@ export function presenceRows(
 }
 
 /**
- * The people on one page, each with only the agents they run there: collaborators whose cursor is
- * on it, and anyone, you included, whose agents work there.
+ * Limits the room's rows to one page. Someone is listed when their cursor or one of their agents is
+ * there, and only with the agents on that page.
  */
 export function pagePresenceRows(
   self: PresenceSelf,

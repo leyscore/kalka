@@ -43,7 +43,6 @@ export function markedPage(graph: SceneGraph, artboard: SceneNode): string | und
     const own = String(node.writtenElement)
     if (node.writtenElement !== null && !layers.has(own)) layers.set(own, node.id)
   }
-  let wrapped = false
   const code = editWritten(artboard.written, (source) => {
     takeOutWhatRuns(source)
     if (artboard.writtenElement !== null) return
@@ -52,7 +51,6 @@ export function markedPage(graph: SceneGraph, artboard: SceneNode): string | und
       (tag) => nodes.find(({ name, written }) => written && name === tag) ?? []
     )
     if (whole.length > 0) layers.set(String(whole[0].id), artboard.id)
-    else wrapped = true
   })
   const html = writtenMarkup(code, artboard.width)?.replace(MARKED, (_mark, own: string) => {
     const layer = layers.get(own)
@@ -60,5 +58,7 @@ export function markedPage(graph: SceneGraph, artboard: SceneNode): string | und
   })
   if (html === undefined) return undefined
   if (artboard.writtenElement !== null) return `${html}<style>${WRITTEN_BARE_BODY_CSS}</style>`
-  return wrapped ? `<body ${LAYER_MARK}="${artboard.id}">${html}</body>` : html
+  // A page written without a body of its own is given one, which stands for the screen.
+  const hasBody = [...layers.values()].includes(artboard.id)
+  return hasBody ? html : `<body ${LAYER_MARK}="${artboard.id}">${html}</body>`
 }

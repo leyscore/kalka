@@ -31,7 +31,7 @@ async function download(fetcher: typeof fetch): Promise<ModelsDevCatalog | null>
   try {
     const response = await fetcher(CATALOG_URL)
     if (!response.ok) throw new Error(`models.dev answered ${response.status}`)
-    // Checked like the cached copy, so a bad entry falls back instead of crashing the list.
+    // One malformed entry must not break the model picker, so the answer is validated in full.
     return v.parse(v.pipe(v.string(), v.parseJson(), Catalog), await response.text())
   } catch {
     // Expected offline: the lists then show the models Kalka recommends.

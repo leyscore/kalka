@@ -9,6 +9,7 @@ import {
   type WrittenHTML
 } from '@kalka/scene-graph'
 
+import { addDrawing } from '#core/tools/html/drawing'
 import { asOnePage, KEPT_PAGE_CSS, styleSheets } from '#core/tools/html/page-css'
 import { copySubtree } from '#core/tools/html/subtree'
 import { nameTexts } from '#core/tools/html/texts'
@@ -42,7 +43,8 @@ async function read(
     const page = `<style>${WRITTEN_PAGE_CSS}</style>${html}<style>${KEPT_PAGE_CSS}body>div>*{margin:0!important}</style>`
     const read = await htmlToSceneGraph(page, {
       pageName: 'HTML',
-      compute: { windowWidth: width, offline: true }
+      compute: { windowWidth: width, offline: true },
+      addDrawing
     })
     return { read, roots: read.getPages().flatMap((page) => read.getChildren(page.id)) }
   }

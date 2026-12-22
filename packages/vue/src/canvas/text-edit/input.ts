@@ -37,7 +37,7 @@ export function selectTextTo(editor: Editor, cx: number, cy: number) {
 function editTextAt(text: SceneNode, cx: number, cy: number, editor: Editor) {
   editor.select([text.id])
   editor.startTextEditing(text.id)
-  // Text the editor refuses, such as path text without its font, stays selected only.
+  // `startTextEditing` may decline, for instance when a path text's font is missing.
   if (editor.state.editingTextId !== text.id) return
   const edited = editedText(editor, cx, cy)
   if (!edited) return
@@ -76,8 +76,8 @@ export function createTextEditInput(options: TextEditInputOptions) {
   }
 
   /**
-   * Double-clicking the name above a section, frame or component renames it in place and keeps
-   * it selected, as in Figma. A locked layer or a library's read-only component keeps its name.
+   * Starts renaming the section, component or frame whose name is under the point. False when no
+   * name is there, or the layer cannot be renamed.
    */
   function openLabel(cx: number, cy: number): boolean {
     const labels: Array<[CanvasLabelKind, SceneNode | null]> = [
