@@ -109,7 +109,11 @@ export function placeAtMeasure(node: SceneNode, box: LayoutBox, placement: Place
 const TEXT_PROPERTIES = [
   ...['family', 'size', 'style', 'weight'].map((trait) => `font-${trait}`),
   ...['align', 'decoration-line', 'shadow', 'transform'].map((trait) => `text-${trait}`),
-  ...['color', 'direction', 'letter-spacing', 'line-height', 'white-space']
+  'color',
+  'direction',
+  'letter-spacing',
+  'line-height',
+  'white-space'
 ]
 
 /**

@@ -41,12 +41,10 @@ async function exportPhoto(options?: ExportOptions): Promise<Download[]> {
     ]
   })
   const downloads: Download[] = []
-  const actions = createDocumentExportActions(
-    editor,
-    editor.state,
-    new IORegistry(BUILTIN_IO_FORMATS),
-    (data, filename, mime) => downloads.push({ data, filename, mime })
-  )
+  const actions = createDocumentExportActions(editor, {
+    io: new IORegistry(BUILTIN_IO_FORMATS),
+    download: (data, filename, mime) => downloads.push({ data, filename, mime })
+  })
   await actions.exportTargets([
     { target: { scope: 'node', nodeId: photo.id }, formatId: 'html', options }
   ])

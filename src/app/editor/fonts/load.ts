@@ -47,14 +47,9 @@ export function preloadFonts(): void {
   else if (onlineFontsEnabled.value) fontManager.preloadWebFontFamilies()
 }
 
-export async function loadFont(
-  family: string,
-  style = 'Regular',
-  characters = '',
-  signal?: AbortSignal
-): Promise<ArrayBuffer | null> {
+export const loadFont: typeof fontManager.loadFont = (...font) => {
   onDesktop()
-  return fontManager.loadFont(family, style, characters, signal)
+  return fontManager.loadFont(...font)
 }
 
 /** Every family there is to choose from. One installed on the computer counts as such. */

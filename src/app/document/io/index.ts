@@ -22,13 +22,21 @@ import type {
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 
-/** Opening, saving, watching and recovering the document one editor holds. */
-export function createDocumentIOActions(
-  editor: Editor,
-  state: EditorState & { documentName: string; autosaveEnabled: boolean },
-  viewportSize: ViewportSize,
+interface DocumentIOSetup {
+  editor: Editor
+  state: EditorState & Record<'documentName', string> & Record<'autosaveEnabled', boolean>
+  /** The canvas, whose size is filled in as it is measured. */
+  viewportSize: ViewportSize
   preparationController: EditorPreparationController
-) {
+}
+
+/** Opening, saving, watching and recovering the document one editor holds. */
+export function createDocumentIOActions({
+  editor,
+  state,
+  viewportSize,
+  preparationController
+}: DocumentIOSetup) {
   void prefetchFigmaSchema()
 
   const onChangedOutside = createOutsideChangeHandler({

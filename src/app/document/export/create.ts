@@ -1,4 +1,4 @@
-import type { Editor, EditorState } from '@kalka/core/editor'
+import type { Editor } from '@kalka/core/editor'
 import {
   documentFrames,
   findPageId,
@@ -72,16 +72,20 @@ function formatOptions(format: IOFormatAdapter, options: ExportOptions): unknown
   }
 }
 
+interface ExportSetup {
+  /** The formats there are. */
+  io: IORegistry
+  download?: typeof downloadBlob
+}
+
+/** Everything that saves the document, or a part of it, in another format. */
 export function createDocumentExportActions(
   editor: Editor,
-  state: EditorState,
-  io: IORegistry,
-  download: typeof downloadBlob = downloadBlob
+  { io, download = downloadBlob }: ExportSetup
 ) {
-  /**
-   * Renders `nodeIds` on the page that holds them, which need not be the page on screen;
-   * without IDs, renders every layer of `pageId`.
-   */
+  const { state } = editor
+
+  /** A picture of some layers, on whichever page holds them, or of all that `pageId` holds. */
   async function renderExportImage(
     nodeIds: string[],
     scale: number,

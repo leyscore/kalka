@@ -56,7 +56,11 @@ describe('saving a document as a Kalka folder', () => {
     expect(await store.saveKalkaFolderToPath('/work/made.kalka')).toBe(true)
     // It opens in another window's editor the way the folder does from the Finder.
     const reopened = editor()
-    reopened.setDocumentSource('made.kalka', 'kalka', undefined, '/work/made.kalka')
+    reopened.setDocumentSource({
+      fileName: 'made.kalka',
+      format: 'kalka',
+      path: '/work/made.kalka'
+    })
     expect(await reopened.saveFigFile()).toBe(true)
     expect(files.has('/work/made.kalka')).toBe(false)
     expect(files.has('/work/made.kalka/project.json')).toBe(true)

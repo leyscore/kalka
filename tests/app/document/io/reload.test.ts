@@ -33,7 +33,7 @@ describe('reading a document again from where it is saved', () => {
     await writeKalkaFolderFiles('/work/doc', await writeKalkaFolder(documentOnDisk()))
     const store = createEditorStore()
     stores.push(store)
-    store.setDocumentSource('doc.kalka', 'kalka', undefined, '/work/doc')
+    store.setDocumentSource({ fileName: 'doc.kalka', format: 'kalka', path: '/work/doc' })
 
     await store.reloadFromDisk()
     expect(layerNames(store)).toContain('From disk')
@@ -45,7 +45,7 @@ describe('reading a document again from where it is saved', () => {
     files.set('/work/doc.kalka', await writeKalkaArchive(documentOnDisk()))
     const store = createEditorStore()
     stores.push(store)
-    store.setDocumentSource('doc.kalka', 'kalka', undefined, '/work/doc.kalka')
+    store.setDocumentSource({ fileName: 'doc.kalka', format: 'kalka', path: '/work/doc.kalka' })
 
     await store.reloadFromDisk()
     expect(layerNames(store)).toContain('From disk')
@@ -56,7 +56,7 @@ describe('reading a document again from where it is saved', () => {
     files.set('/work/doc.fig', await Bun.file(repoPath('tests/fixtures/circle-text.fig')).bytes())
     const store = createEditorStore()
     stores.push(store)
-    store.setDocumentSource('doc.fig', 'fig', undefined, '/work/doc.fig')
+    store.setDocumentSource({ fileName: 'doc.fig', format: 'fig', path: '/work/doc.fig' })
     const before = layerNames(store)
 
     await store.reloadFromDisk()

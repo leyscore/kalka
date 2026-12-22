@@ -1,3 +1,5 @@
+import { compact } from 'es-toolkit/array'
+
 import { jsx, type SyntaxNode } from '@kalka/emit'
 import type { SceneGraph } from '@kalka/scene-graph'
 
@@ -76,7 +78,7 @@ class JSXPrinter {
 }
 
 /** Pieces of code one after the other, a blank line apart. */
-const asBlocks = (pieces: string[]) => pieces.filter(Boolean).join('\n\n')
+const asBlocks = (pieces: string[]) => compact(pieces).join('\n\n')
 
 function printDocument(document: DesignDocument, options: JSXNameOptions): PrintedJSX {
   const printer = new JSXPrinter(document, options)

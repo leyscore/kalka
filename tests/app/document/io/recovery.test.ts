@@ -71,7 +71,11 @@ describe('document recovery', () => {
   test('keeps a snapshot of a file from a link, which autosave cannot write', async () => {
     const store = createEditorStore()
     stores.push(store)
-    store.setDocumentSource('poster.fig', 'fig', undefined, 'https://example.com/poster.fig')
+    store.setDocumentSource({
+      fileName: 'poster.fig',
+      format: 'fig',
+      path: 'https://example.com/poster.fig'
+    })
     store.state.autosaveEnabled = true
     store.setPageColor({ r: 0.5, g: 0.5, b: 0.5, a: 1 })
     await store.persistRecoveryNow()

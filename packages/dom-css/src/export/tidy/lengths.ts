@@ -10,9 +10,17 @@ const UNIT_MARGIN = 1e-3
 /** Box lengths, which a browser lays out in sixty-fourths of a pixel. */
 const BOX_LENGTH_PROPERTIES: ReadonlySet<string> = new Set([
   ...['', 'min-', 'max-'].flatMap((limit) => [`${limit}width`, `${limit}height`]),
-  ...['gap', 'row-gap', 'column-gap', 'flex-basis'],
-  ...['padding', 'padding-block', 'padding-inline', 'margin'],
-  ...[...SIDES, ...perSide('padding'), ...perSide('margin')]
+  ...SIDES,
+  ...perSide('padding'),
+  ...perSide('margin'),
+  'padding',
+  'padding-block',
+  'padding-inline',
+  'margin',
+  'flex-basis',
+  'gap',
+  'row-gap',
+  'column-gap'
 ])
 
 /** One or more plain pixel lengths, such as `12.5px` or `8px 16px`. */
