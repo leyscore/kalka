@@ -5,7 +5,7 @@ import { app } from 'electron'
 
 import { emit, registerAll, type CallContext } from '../ipc'
 import { writeFileAtomically } from './atomic-write'
-import { watchFileChanges } from './file-watch'
+import { watchFileChanges, watchFolderChanges } from './file-watch'
 
 /** Tauri's `BaseDirectory.AppLocalData`, the only base directory the app uses. */
 const APP_LOCAL_DATA = 15
@@ -103,15 +103,16 @@ export const fsHandlers = {
     await handles.get(id)?.close()
     handles.delete(id)
   },
-  /** Reports changes to the files, at most once per `delayMs`, as Tauri's modify and remove events. */
-  watch(context: CallContext, paths: string[], delayMs: number) {
+  /** Reports changes to the files, or in the folders when `recursive`, at most once per `delayMs`, as Tauri's modify and remove events. */
+  watch(context: CallContext, paths: string[], delayMs: number, recursive: boolean) {
+    const follow = recursive ? watchFolderChanges : watchFileChanges
     const id = nextId++
     const sender = context.sender
     watchers.set(
       id,
       paths.map((path) => {
         const resolved = resolvePath(path, null)
-        return watchFileChanges(resolved, delayMs, (change) => {
+        return follow(resolved, delayMs, (change) => {
           const type =
             change === 'remove' ? { remove: { kind: 'any' } } : { modify: { kind: 'any' } }
           emit(sender, `fs:watch:${id}`, { type, paths: [resolved], attrs: {} })

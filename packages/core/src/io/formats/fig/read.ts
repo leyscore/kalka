@@ -24,6 +24,11 @@ import { openReaderSession } from '#core/kiwi/fig/session/reader'
 export interface ParseFigFileOptions {
   /** How much of the file to load now; the rest loads when it is asked for. All of it if absent. */
   populate?: 'all' | 'first-page' | 'first-layers' | 'none'
+  /**
+   * How many other workers may help convert the layers of a large page, for a graph that packs
+   * its nodes. Each holds the whole file uncompressed.
+   */
+  conversionWorkers?: number
   /** Told the file's pages as soon as they are known, before their layers. */
   onPages?: (pages: readonly FigPageManifestEntry[]) => void
   signal?: AbortSignal
@@ -96,7 +101,7 @@ class FigReader {
   /** Sends the file, and resolves with the document once its layers have all been received. */
   open(
     buffer: ArrayBuffer,
-    { populate, onPages, signal }: ParseFigFileOptions,
+    { populate, conversionWorkers, onPages, signal }: ParseFigFileOptions,
     onLayers: (layers: Extract<FigSessionResponse, { type: 'graph-nodes' }>['nodes']) => void
   ): Promise<GraphResponse> {
     let abort: (() => void) | undefined
@@ -115,7 +120,7 @@ class FigReader {
       type: 'open',
       // A copy is handed over: the caller, and the main thread if this fails, keep the file.
       buffer: buffer.slice(0),
-      options: { populate },
+      options: { populate, conversionWorkers },
       port: this.theirs
     }
     this.worker.postMessage(request, [request.buffer, request.port])

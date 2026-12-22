@@ -49,10 +49,11 @@ export function prepareNodeTransfer(
     id: propertyId(definition.id),
     defaultValue: propertyValue(definition.id, definition.defaultValue)
   }))
-  props.componentPropertyReferences = source.componentPropertyReferences.map((reference) => ({
-    ...reference,
-    propertyId: propertyId(reference.propertyId)
-  }))
+  // A layer copied without the component that defines a property has nothing left to follow.
+  props.componentPropertyReferences = source.componentPropertyReferences.flatMap((reference) => {
+    const newId = references.properties.get(reference.propertyId)
+    return newId ? [{ ...reference, propertyId: newId }] : []
+  })
   props.componentPropertyAssignments = Object.fromEntries(
     Object.entries(source.componentPropertyAssignments).map(([property, value]) => [
       propertyId(property),

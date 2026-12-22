@@ -322,6 +322,14 @@ export class SceneGraph {
     if (this.nodes instanceof PackedNodeMap) return this.nodes.ofType(types)
     return [...this.nodes.values()].filter((node) => types.includes(node.type))
   }
+  /** The ids among `ids`, in that order, of nodes of one of `types`; makes no object of any. */
+  idsOfType(ids: readonly string[], ...types: NodeType[]): string[] {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.idsOfType(types, ids)
+    return ids.filter((id) => {
+      const node = this.nodes.get(id)
+      return !!node && types.includes(node.type)
+    })
+  }
   /**
    * The nodes, in insertion order, where at least one of `fields` differs from what a new node
    * of the type has, such as `nodesSetting('shader')`. Cheaper than filtering every node.

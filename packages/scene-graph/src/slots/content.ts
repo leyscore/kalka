@@ -3,6 +3,7 @@ import { omit } from 'es-toolkit/object'
 import type { SceneGraph } from '../index'
 import { setInstanceOverride, sourceLayerId } from '../instance-overrides'
 import { copyLayersInto } from '../instances/layer-copies'
+import { followMainComponent } from '../instances/standalone'
 import { closestAround, isInstance, layersInside } from '../tree'
 import type { SceneNode } from '../types'
 import { ownsSlotContent, slotPropertyId } from './frames'
@@ -55,8 +56,10 @@ export function claimSlotContent(
   const { instanceOverrides } = instance
   for (const layer of layersInside(graph, frame, (inner) => !isInstance(inner))) {
     instanceOverrides.descendants.delete(layer.id)
-    if (isInstance(layer)) takeOverrides(graph, instance, layer)
-    else graph.updateNode(layer.id, { componentId: null })
+    if (isInstance(layer)) {
+      takeOverrides(graph, instance, layer)
+      followMainComponent(graph, layer)
+    } else graph.updateNode(layer.id, { componentId: null })
   }
   graph.updateNode(instance.id, {
     instanceOverrides,
