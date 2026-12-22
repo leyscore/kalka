@@ -17,7 +17,7 @@ export interface LayoutBox {
 interface Rendered {
   /** Where the browser put it. */
   layoutBox?: LayoutBox
-  /** Whether it only shows once the `<dialog>` it is, or the `<details>` it is in, opens. */
+  /** Whether it only shows once the `<dialog>` or popover it is, or the `<details>` it is in, opens. */
   isClosed?: boolean
 }
 

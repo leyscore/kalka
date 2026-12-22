@@ -8,6 +8,7 @@ import {
   readingWritten,
   writtenArtboard,
   writtenSource,
+  type SceneGraph,
   type SceneNode,
   type WrittenHTML
 } from '@kalka/scene-graph'
@@ -92,6 +93,13 @@ export function createWrittenCodeJournal() {
     )
   }
 
+  /** Notes the SVG a layer holds others in, if one does, and returns it. */
+  function noteDrawingIn(parent: SceneNode): SceneNode | null {
+    const drawing = context && drawingHolding(context.graph, parent.id)
+    if (drawing) noteDrawing(drawing)
+    return drawing
+  }
+
   /** The layer as its code still has it: a gesture that ends publishes what its previews set. */
   function codedLayer(node: SceneNode, previous: Partial<SceneNode>): SceneNode {
     const from = { ...node, ...previous, ...previewed.before(node.id) }
@@ -114,13 +122,9 @@ export function createWrittenCodeJournal() {
     const { graph, undo } = context
     if (graph.isApplyingDerivedLayout || (undo.isReplaying && !graph.isApplyingLayout)) return
     const was = { ...node, ...previous, ...previewed.before(node.id) }
-    const box = pick(was, PLACED)
     if (node.type === 'TEXT') {
-      if ('x' in previous || 'y' in previous || !drawingAround(graph, node)) return
-      if (isEdit(context)) noteFollowers([[node.id, box]])
-      const place = heldPlace(was, node)
-      if (place.x !== node.x || place.y !== node.y)
-        graph.applyDerivedLayoutDuring(() => graph.updateNode(node.id, place))
+      if (!('x' in previous || 'y' in previous) && drawingAround(graph, node))
+        holdText(graph, was, node)
       return
     }
     const isSized = 'width' in previous || 'height' in previous
@@ -132,7 +136,15 @@ export function createWrittenCodeJournal() {
       return coded !== undefined && PLACED.some((field) => coded[field] !== layer[field])
     }
     const layers = fitDrawing(graph, node, was, isPlaced)
-    if (isEdit(context)) noteFollowers([[node.id, box], ...layers])
+    if (isEdit(context)) noteFollowers([[node.id, pick(was, PLACED)], ...layers])
+  }
+
+  /** Keeps a text of an SVG on the point it is placed by. */
+  function holdText(graph: SceneGraph, was: SceneNode, node: SceneNode): void {
+    if (context && isEdit(context)) noteFollowers([[node.id, pick(was, PLACED)]])
+    const place = heldPlace(was, node)
+    if (place.x !== node.x || place.y !== node.y)
+      graph.applyDerivedLayoutDuring(() => graph.updateNode(node.id, place))
   }
 
   /** Shows or hides layers as their code does by itself. */
@@ -146,8 +158,8 @@ export function createWrittenCodeJournal() {
   }
 
   /** Writes what showing or hiding a layer opens or closes; false when it does neither. */
-  function writeDisclosure(node: SceneNode): boolean {
-    const change = context && disclosureChange(context.graph, node)
+  function writeDisclosure(node: SceneNode, changes: Partial<SceneNode>): boolean {
+    const change = context && 'visible' in changes && disclosureChange(context.graph, node)
     if (!change) return false
     const { artboard, element } = change.disclosure
     if (artboard.written)
@@ -185,7 +197,7 @@ export function createWrittenCodeJournal() {
         )
       return
     }
-    const isDisclosed = 'visible' in changes && writeDisclosure(node)
+    const isDisclosed = writeDisclosure(node, changes)
     if (node.writtenElement === null) return
     const artboard = writtenArtboard(graph, node)
     // A layer that has just come in is written whole, as it then is.
@@ -303,23 +315,26 @@ export function createWrittenCodeJournal() {
     const node = graph.getNode(id)
     const parent = node?.parentId ? graph.getNode(node.parentId) : undefined
     if (!node || !parent || node.written) return
-    const drawing = drawingHolding(graph, parent.id)
-    if (drawing) noteDrawing(drawing)
     const oldParent = from ? graph.getNode(from) : undefined
-    const previous = oldParent && writtenArtboard(graph, oldParent)
-    const artboardId = writtenArtboard(graph, parent)?.id
+    const [previousId, artboardId] = [oldParent, parent].map(
+      (layer) => layer && writtenArtboard(graph, layer)?.id
+    )
     // What an SVG draws is written in another way than a page, so it leaves one to go in the other.
-    const inSame = drawing?.id === drawingHolding(graph, from)?.id
-    if (artboardId !== undefined && previous?.id === artboardId && inSame) {
+    const inSame = noteDrawingIn(parent)?.id === drawingHolding(graph, from)?.id
+    if (artboardId !== undefined && previousId === artboardId && inSame) {
       noteMoved(artboardId, node, oldParent)
       return
     }
-    if (previous && node.writtenElement !== null)
-      changesOf(previous.id).gone.add(node.writtenElement)
-    if (artboardId === undefined || copied.has(artboardId)) return
+    if (previousId !== undefined && node.writtenElement !== null)
+      changesOf(previousId).gone.add(node.writtenElement)
+    if (artboardId !== undefined) noteArrived(graph, artboardId, id)
+  }
+
+  function noteArrived(graph: SceneGraph, artboardId: string, id: string): void {
+    if (copied.has(artboardId)) return
     const { arrived } = changesOf(artboardId)
     arrived.add(id)
-    for (const entry of graph.flattenTree(id)) arrived.add(entry.node.id)
+    for (const { node } of graph.flattenTree(id)) arrived.add(node.id)
   }
 
   /** Writes what is not in the code of its artboards yet: what came, went and moved, and SVGs. */

@@ -18,7 +18,7 @@ export interface SerializeHTMLOptions {
 
 /** Attributes that say something without a value, such as `open` on a `<details>`. */
 const FLAGS = new Set(
-  attributeWords('open hidden disabled checked selected readonly required multiple inert')
+  attributeWords('open hidden disabled checked selected readonly required multiple inert popover')
 )
 
 /** The Tailwind utilities that draw an element's own style. */

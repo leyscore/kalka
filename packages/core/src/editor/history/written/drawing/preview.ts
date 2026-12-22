@@ -26,7 +26,7 @@ export function previewDrawing(
   try {
     const before = drawingBefore(graph, root, written, coded)
     patched(() => writeDrawing(graph, root, before, new Map(), { source, svg }))
-    return source.marked(svg, WRITTEN_ELEMENT_ATTR) ?? null
+    return source.marked(svg, WRITTEN_ELEMENT_ATTR)
   } finally {
     source.dispose()
   }

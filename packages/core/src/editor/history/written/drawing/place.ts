@@ -1,3 +1,4 @@
+import { compact } from 'es-toolkit'
 import svgpath from 'svgpath'
 
 import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
@@ -46,7 +47,7 @@ function transformText(code: DrawingCode, was: string, from: Mat3, to: Mat3): st
   const change = Matrix.multiply(to, Matrix.invert(from) ?? Matrix.identity())
   if (isTranslation(change) && rest) {
     const [x, y] = moved ? [Number(moved[1]), Number(moved[2] ?? 0)] : [0, 0]
-    return [translate(x + change[2], y + change[5]), rest].filter(Boolean).join(' ')
+    return compact([translate(x + change[2], y + change[5]), rest]).join(' ')
   }
   if (isRigid(to)) {
     const degrees = (Math.atan2(to[3], to[0]) * 180) / Math.PI
@@ -58,7 +59,7 @@ function transformText(code: DrawingCode, was: string, from: Mat3, to: Mat3): st
     const about = near(center.x) && near(center.y) ? '' : ` ${number(center.x)} ${number(center.y)}`
     const angle = String(Math.round(degrees * 100) / 100)
     const move = translate(lands.x - center.x, lands.y - center.y)
-    return [move, `rotate(${angle}${about})`].filter(Boolean).join(' ')
+    return compact([move, `rotate(${angle}${about})`]).join(' ')
   }
   const [xx, yx, x, xy, yy, y] = to
   const exact = (value: number) => String(Math.round(value * 1e5) / 1e5)

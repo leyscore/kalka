@@ -11,6 +11,7 @@ export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from '.
 export { exportHTMLBundle } from './bundle'
 export { imageDataURL } from './data-url'
 export { escapeAttribute } from './markup-text'
+export { hideOpened, isElementOpen, openElement } from '../runtime/open'
 export { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from '../runtime/sanitize'
 export {
   replaceDataImages,

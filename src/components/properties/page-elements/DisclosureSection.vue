@@ -16,11 +16,12 @@ const { panels } = useI18n()
 const selected = useSceneComputed(() => {
   const [id, ...others] = editor.state.selectedIds
   const disclosure = id === undefined || others.length > 0 ? null : editor.pageDisclosure(id)
-  if (!disclosure) return null
-  const { isOpen, owner, tag } = disclosure
+  // A page has no way to start with a popover open.
+  if (!disclosure || disclosure.kind === 'popover') return null
+  const { isOpen, owner, kind } = disclosure
   // What a closed one holds can't be clicked before something in it is selected.
-  const hidesContent = tag === 'details' && !isOpen && editor.graph.getNode(id)?.visible !== false
-  return { layer: owner.id, isDialog: tag === 'dialog', isOpen, hidesContent }
+  const hidesContent = kind === 'details' && !isOpen && editor.graph.getNode(id)?.visible !== false
+  return { layer: owner.id, isDialog: kind === 'dialog', isOpen, hidesContent }
 })
 const label = computed(() =>
   selected.value?.isDialog ? panels.value.pageDialog : panels.value.pageDetails

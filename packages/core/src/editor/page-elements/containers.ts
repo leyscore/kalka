@@ -24,9 +24,10 @@ const CELLS: ReadonlySet<string> = new Set(['td', 'th'])
 /** Whether all these layers are drawn in the SVG that holds the layer `id`, or is it. */
 function areInSameDrawing(graph: SceneGraph, id: string, layers: readonly string[]): boolean {
   const drawing = drawingHolding(graph, id)
+  if (!drawing) return false
   return layers.every((other) => {
     const parentId = graph.getNode(other)?.parentId ?? null
-    return drawing !== null && drawingHolding(graph, parentId)?.id === drawing.id
+    return drawingHolding(graph, parentId)?.id === drawing.id
   })
 }
 

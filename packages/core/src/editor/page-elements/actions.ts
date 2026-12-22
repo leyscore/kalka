@@ -73,20 +73,20 @@ export function createPageElementActions(
   const pageTable = (ids: Iterable<string> = ctx.state.selectedIds): SelectedTable | null =>
     selectedTable(ctx.graph, ids)
 
-  /** The dialog or `<details>` a layer is, or that shows it; null for any other layer. */
+  /** The dialog, `<details>` or popover a layer is, or that shows it; null for any other layer. */
   function pageDisclosure(id: string): PageDisclosure | null {
     const { graph } = ctx
     const layer = graph.getNode(id)
     if (!layer) return null
     const parent = layer.parentId ? disclosureOf(graph, layer.parentId) : null
     // Its label is all there is to click of a closed one.
-    return disclosureOf(graph, id) ?? (parent?.tag === 'details' ? parent : null)
+    return disclosureOf(graph, id) ?? (parent?.kind === 'details' ? parent : null)
   }
 
   /** Selects what a closed dialog or `<details>` holds, which opens it on the canvas. */
   function selectDisclosed(id: string): void {
     const disclosure = pageDisclosure(id)
-    const [layer] = disclosure ? disclosedLayers(ctx.graph, disclosure) : []
+    const layer = disclosure && disclosedLayers(ctx.graph, disclosure).at(0)
     if (layer) ctx.setSelectedIds(new Set([layer.id]))
     ctx.requestRender()
   }
@@ -112,7 +112,7 @@ export function createPageElementActions(
   /** Has a dialog or a `<details>` of a page start open, or closed. */
   async function setPageDisclosure(id: string, isOpen: boolean): Promise<boolean> {
     const disclosure = pageDisclosure(id)
-    if (!disclosure || disclosure.isOpen === isOpen) return false
+    if (!disclosure || disclosure.kind === 'popover' || disclosure.isOpen === isOpen) return false
     return changePage(disclosure.artboard.id, isOpen ? 'Open' : 'Close', (source) =>
       source.edit({
         op: 'attribute',

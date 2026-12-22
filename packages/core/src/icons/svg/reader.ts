@@ -29,6 +29,9 @@ import { textPieces } from './text'
 /** Elements that only hold what others refer to. Of these, `<use>` can only draw a symbol. */
 const HOLDERS = new Set(['defs', 'clipPath', 'marker', 'mask', 'pattern', 'symbol'])
 
+/** Elements with a box of their own that what is in them is fitted in. */
+const BOXES = new Set(['svg', 'symbol'])
+
 /** How many copies within copies are drawn: a few lines of `<use>` can ask for a billion. */
 const NESTED_COPIES = 100_000
 
@@ -94,12 +97,7 @@ class SVGReader {
 
   #draw(element: Element, around: Surroundings): void {
     const tag = tagOf(element)
-    const use = around.use && reading(around.use)
-    // The root only wraps the markup, which may be a whole SVG.
-    const box =
-      element !== this.#root && (tag === 'symbol' || tag === 'svg')
-        ? nestedViewport(reading(element), around.viewport ?? UNSIZED, use)
-        : null
+    const box = this.#boxOf(element, around)
     // What the outermost SVG does is left to who draws it, for the size it is drawn at.
     const fit = (around.viewport && box?.transform) ?? null
     const own = joinTransforms(around.transform, element.getAttribute('transform'))
@@ -128,13 +126,24 @@ class SVGReader {
 
     // A group is a layer; another container only becomes one to keep its clip or opacity.
     const group = layered('group')
-    const fades = group.elements[group.elements.length - 1].opacity !== 1 && element !== this.#root
-    const isWritten = tag === 'use' && elementIdOf(element) !== undefined
-    const within = tag === 'g' || clip || fades || isWritten ? group : inside
+    const within = clip || this.#isLayer(element) ? group : inside
     if (tag === 'use') this.#follow(element, within)
     else
       for (const child of element.childNodes)
         if (isElement(child) && !HOLDERS.has(tagOf(child))) this.#read(child, within)
+  }
+
+  #isLayer(element: Element): boolean {
+    const tag = tagOf(element)
+    if (tag === 'g' || (tag === 'use' && elementIdOf(element) !== undefined)) return true
+    return element !== this.#root && opacityIn(ownStyle(element)('opacity')) !== 1
+  }
+
+  /** The box of its own that an SVG in another, or a symbol, draws in. */
+  #boxOf(element: Element, { viewport, use }: Surroundings) {
+    // The root only wraps the markup, which may be a whole SVG.
+    if (element === this.#root || !BOXES.has(tagOf(element))) return null
+    return nestedViewport(reading(element), viewport ?? UNSIZED, use && reading(use))
   }
 
   #addPath(d: string | null, around: Surroundings): void {

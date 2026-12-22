@@ -32,7 +32,7 @@ function spans(
       Object.assign({}, ...runs.map((run) => run.style))
     )
     const css = Object.entries({ ...style, ...(color && { fill: color }) })
-      .map(([name, value = '']) => {
+      .map(([name, value]) => {
         const isLength = value.endsWith('px')
         return `${name}:${isLength ? `${length(Number.parseFloat(value))}px` : value}`
       })

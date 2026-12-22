@@ -24,6 +24,7 @@ import { addEveryArtboardFont, offerArtboardFont, offerArtboardFonts } from './f
 import { placeArtboardFrame, setArtboardTokens, type ArtboardFontFace } from './frame'
 import { maskedParentsAround } from './masks'
 import { measureScopes } from './measure-scope'
+import { isLeftOut, OpenedOnCanvas } from './opened'
 import { setArtboardOutlines } from './outlines'
 import type { ArtboardOverview } from './overview'
 import { PatternUsers } from './patterns'
@@ -33,7 +34,6 @@ import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
 import { showWrittenPage, untransformed, writtenPageSize, writtenDrawing } from './written'
 import { WrittenGesture } from './written-gesture'
-import { isLeftOut, OpenedOnCanvas } from './written-opened'
 import { measureTextsBesideElements } from './written-texts'
 
 export type { ProjectorView } from './slots'
@@ -623,8 +623,14 @@ export class DomSceneProjector {
     return true
   }
 
+  /** Draws what changed, with what is worked in open. */
+  draw(): void {
+    if (this.needsFlush) this.flush()
+    this.syncOpened()
+  }
+
   /** Shows the closed dialogs and answers being worked in open, and closes the others again. */
-  syncOpened(): void {
+  private syncOpened(): void {
     for (const id of this.opened.sync(this.graph, (layer) => this.elements.get(layer))) {
       const slot = this.artboards.get(this.artboardIdOf(id) ?? '')
       const node = this.graph.getNode(slot?.id ?? '')

@@ -1,3 +1,4 @@
+import { hideOpened, isElementOpen, openElement } from '@kalka/dom-css/export'
 import { openedElements, type SceneGraph } from '@kalka/scene-graph'
 
 /**
@@ -5,26 +6,26 @@ import { openedElements, type SceneGraph } from '@kalka/scene-graph'
  * alone: the code of their page goes on saying that they start closed.
  */
 export class OpenedOnCanvas {
-  /** The elements given an `open` they do not have in their code, by the id of their layer. */
-  private readonly opened = new Map<string, Element>()
+  /** The elements opened although their code does not say so, by the id of their layer. */
+  private readonly opened = new Map<string, { element: Element; close: () => void }>()
 
   /** Opens and closes what changed since, and returns the layers of those elements. */
   sync(graph: SceneGraph, elementOf: (id: string) => Element | undefined): string[] {
     const changed: string[] = []
     const { owners } = openedElements(graph)
-    for (const [id, element] of this.opened) {
+    for (const [id, { element, close }] of this.opened) {
       // A page drawn again has other elements, all as its code says.
       if (owners.has(id) && elementOf(id) === element) continue
       this.opened.delete(id)
       if (elementOf(id) !== element) continue
-      element.removeAttribute('open')
+      close()
       changed.push(id)
     }
     for (const id of owners) {
       const element = elementOf(id)
-      if (!element || element.hasAttribute('open')) continue
-      element.setAttribute('open', '')
-      this.opened.set(id, element)
+      // Its attributes are as in its code again once an edit in it is drawn.
+      if (!element?.isConnected || isElementOpen(element)) continue
+      this.opened.set(id, { element, close: openElement(element) })
       changed.push(id)
     }
     return changed
@@ -32,14 +33,10 @@ export class OpenedOnCanvas {
 
   /** What `read` finds with the elements inside `root` closed as their code says; null for none. */
   whileClosed<T>(root: Element, read: () => T): T | null {
-    const inside = [...this.opened.values()].filter((element) => root.contains(element))
-    if (inside.length === 0) return null
-    for (const element of inside) element.removeAttribute('open')
-    try {
-      return read()
-    } finally {
-      for (const element of inside) element.setAttribute('open', '')
-    }
+    const inside = [...this.opened.values()].flatMap(({ element }) =>
+      root.contains(element) ? [element] : []
+    )
+    return inside.length > 0 ? hideOpened(inside, read) : null
   }
 
   clear(): void {

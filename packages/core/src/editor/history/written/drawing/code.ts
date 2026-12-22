@@ -26,8 +26,8 @@ const GEOMETRY: ReadonlySet<string> = new Set(
 
 /** The id of what an element draws in its place, as a `<use>` does. */
 const referenceOf = ({ attributes = {} }: HTMLElementNode): string | null => {
-  const href = attributes.href ?? attributes['xlink:href']
-  return href?.startsWith('#') ? href.slice(1) : null
+  const { 'xlink:href': old = '', href = old } = attributes
+  return href.startsWith('#') ? href.slice(1) : null
 }
 
 const DECLARATION = /\s*([^:;]+?)\s*:\s*([^;]*)/g
@@ -51,7 +51,8 @@ function mayMatch(selector: string, { name, attributes = {} }: HTMLElementNode):
       .at(-1) ?? ''
   const tag = /^[\w-]+/.exec(last)?.[0]
   if (tag && tag.toLowerCase() !== name?.toLowerCase()) return false
-  const classes = new Set((attributes.class ?? '').split(/\s+/))
+  const { class: names = '' } = attributes
+  const classes = new Set(names.split(/\s+/))
   const simple = last.replaceAll(/\([^)]*\)?|\[[^\]]*\]?/g, '')
   return Array.from(simple.matchAll(/([.#])([\w-]+)/g)).every(([, kind, word]) =>
     kind === '.' ? classes.has(word) : attributes.id === word

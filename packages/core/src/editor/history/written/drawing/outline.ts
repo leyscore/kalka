@@ -2,6 +2,7 @@ import { isEqual } from 'es-toolkit'
 
 import type { SceneNode, VectorNetwork } from '@kalka/scene-graph'
 import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
+import type { Vector } from '@kalka/scene-graph/primitives'
 import { transformVectorNetwork } from '@kalka/scene-graph/vector-network'
 
 import { svg, type SVGNode } from '#core/io/formats/svg/node'
@@ -13,7 +14,7 @@ function inUnits(node: SceneNode, network: VectorNetwork): VectorNetwork {
     Matrix.scaled(1 / (node.width || 1), 1 / (node.height || 1)),
     network
   )
-  const near = ({ x, y }: { x: number; y: number }) => ({ x: round(x, 3), y: round(y, 3) })
+  const near = ({ x, y }: Vector) => ({ x: round(x, 3), y: round(y, 3) })
   return {
     vertices: vertices.map((vertex) => ({ ...near(vertex) })),
     segments: segments.map(({ start, end, tangentStart, tangentEnd }) => ({

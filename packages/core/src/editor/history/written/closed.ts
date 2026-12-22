@@ -28,9 +28,10 @@ const HIDES_ITSELF = /(?:^|;)\s*display\s*:\s*none/i
 export function disclosureChange(graph: SceneGraph, node: SceneNode): DisclosureChange | null {
   const disclosure = disclosureShowing(graph, node)
   const isOpen = node.visible
-  if (!disclosure || disclosure.isOpen === isOpen) return null
+  // A popover only opens from a script or a button: one that always shows has a style for it.
+  if (!disclosure || disclosure.kind === 'popover' || disclosure.isOpen === isOpen) return null
   // Hiding a part of an open answer leaves the rest.
-  if (!isOpen && disclosure.tag === 'details') return null
+  if (!isOpen && disclosure.kind === 'details') return null
   const { source } = disclosure
   const others = disclosedLayers(graph, disclosure).filter(
     (layer) =>
@@ -70,7 +71,7 @@ export function closedByMove(
     const layer = graph.getNode(id)
     if (!layer?.parentId || arrived.has(layer.parentId)) return []
     const disclosure = disclosureShowing(graph, layer)
-    if (disclosure?.tag === 'dialog') return []
+    if (disclosure && disclosure.kind !== 'details') return []
     if (disclosure) return disclosure.isOpen !== layer.visible && !disclosure.isOpen ? [layer] : []
     const was = moved.get(id)
     const original = originals.get(layer.writtenElement ?? -1)

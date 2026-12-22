@@ -1,14 +1,12 @@
 import type { DesignElement } from '#dom-css/types'
 import { groupBy } from 'es-toolkit'
 
+import { CLOSED, openElement } from '../open'
 import { readElementBoxes } from './boxes'
-
-/** Elements that show what is in them once they have an `open` attribute. */
-const CLOSED = 'dialog:not([open]), details:not([open])'
 
 type Pair = [DesignElement, Element]
 
-/** What a page keeps in a closed `<dialog>` or `<details>`, apart from what it shows. */
+/** What a page keeps in a closed `<dialog>`, `<details>` or popover, apart from what it shows. */
 export interface ClosedContent {
   shown: Pair[]
   /** The elements that are only drawn once those around them open, in document order. */
@@ -24,7 +22,7 @@ const isLabel = (element: Element) =>
 
 /** Whether only a closed element around it keeps this one from being drawn. */
 function closedOwner(rendered: Element): Element | null {
-  if (rendered.localName === 'dialog' && rendered.matches(CLOSED)) return rendered
+  if (rendered.localName !== 'details' && rendered.matches(CLOSED)) return rendered
   const parent = rendered.parentElement
   return parent?.localName === 'details' && parent.matches(CLOSED) && !isLabel(rendered)
     ? parent
@@ -73,7 +71,7 @@ export function* openEach({ shown, hidden, owners }: ClosedContent): Generator<O
     let around: Element | null = rendered
     while (
       around &&
-      (!closed.has(around) || (around === rendered && around.localName !== 'dialog'))
+      (!closed.has(around) || (around === rendered && around.localName === 'details'))
     )
       around = around.parentElement
     return owners.findIndex(([, owner]) => owner === around)
@@ -88,7 +86,7 @@ export function* openEach({ shown, hidden, owners }: ClosedContent): Generator<O
   for (const [at, [element, rendered]] of owners.entries()) {
     const content = byOwner[at] ?? []
     const opened = owners.flatMap(([, owner]) => (owner.contains(rendered) ? [owner] : []))
-    for (const owner of opened) owner.setAttribute('open', '')
+    const close = opened.map(openElement)
     yield {
       content,
       read: (origin) => {
@@ -102,6 +100,6 @@ export function* openEach({ shown, hidden, owners }: ClosedContent): Generator<O
           readElementBoxes(inner, drawn, originIn(drawn.parentElement, origin))
       }
     }
-    for (const owner of opened) owner.removeAttribute('open')
+    for (const closeAgain of close) closeAgain()
   }
 }

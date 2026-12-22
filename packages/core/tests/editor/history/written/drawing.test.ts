@@ -1,65 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
+import { setupDrawing } from '#core-tests/helpers/drawn-page'
 
-import { createEditor } from '@kalka/core/editor'
-import { setKeepsWrittenHTML, writtenSource, type SceneNode } from '@kalka/scene-graph'
+import { setKeepsWrittenHTML, type SceneNode } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
-
-import { addDrawing } from '#core/tools/html/drawing'
-
-/** An editor on a page that is one `<svg>` of 100 by 100 pixels, with the layers it draws. */
-function setup(inside: string, attributes = 'viewBox="0 0 100 100"') {
-  const html = `<main><svg ${attributes}>${inside}</svg></main>`
-  const editor = createEditor()
-  const { graph } = editor
-  setKeepsWrittenHTML(false)
-  const written = { html }
-  const source = expectDefined(writtenSource(written))
-  const elements = source.elements(source.outline()[0].id)
-  const idOf = (tag: string) => expectDefined(elements.find((it) => it.name === tag)).id
-  const artboard = graph.createNode('FRAME', editor.state.currentPageId, {
-    width: 100,
-    height: 100,
-    written,
-    writtenElement: idOf('main')
-  })
-  const svg = graph.createNode('FRAME', artboard.id, {
-    name: 'svg',
-    width: 100,
-    height: 100,
-    writtenElement: idOf('svg')
-  })
-  const markup = source.marked(idOf('svg'), 'data-kalka-element')
-  addDrawing(graph, svg.id, markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'))
-  setKeepsWrittenHTML(true)
-  const code = () => expectDefined(graph.getNode(artboard.id)?.written).html
-  const layer = (name: string, nth = 0): SceneNode =>
-    expectDefined(
-      graph
-        .flattenTree(svg.id)
-        .map(({ node }) => node)
-        .filter((node) => node.name === name || node.text === name)
-        .at(nth)
-    )
-  return {
-    editor,
-    svg,
-    layer,
-    inside: () => code().replace(/^<main><svg[^>]*>|<\/svg><\/main>$/g, ''),
-    /** Makes an edit, tells what the SVG then holds, and checks that undo gives it all back. */
-    edit(change: () => void): string {
-      const was = code()
-      change()
-      const edited = code()
-      editor.undoAction()
-      expect(code()).toBe(was)
-      editor.redoAction()
-      expect(code()).toBe(edited)
-      return edited.replace(/^<main><svg[^>]*>|<\/svg><\/main>$/g, '')
-    }
-  }
-}
 
 const RED = parseColor('#ff0000')
 const solid = (color = RED, opacity = 1) =>
@@ -70,7 +14,7 @@ describe('the shapes of an SVG in a page', () => {
   afterEach(() => setKeepsWrittenHTML(false))
 
   test('moves and resizes a shape by its own numbers', () => {
-    const { editor, layer, edit } = setup(
+    const { editor, layer, edit } = setupDrawing(
       '<rect x="10" y="10" width="20" height="20" rx="4"/><circle cx=50 cy=50 r=10 /><line x1="0" y1="90" x2="40" y2="90" stroke="red"/><polygon points="60,60 80,60 70,80"/>'
     )
     const change = (name: string, changes: Partial<SceneNode>) =>
@@ -85,11 +29,13 @@ describe('the shapes of an SVG in a page', () => {
   })
 
   test('moves a path with one clean transform, and turns it about its middle', () => {
-    const { editor, layer, edit } = setup('<path d="M10 10h20v20h-20z"/>')
+    const { editor, layer, edit } = setupDrawing('<path d="M10 10h20v20h-20z"/>')
     const change = (changes: Partial<SceneNode>) =>
       edit(() => editor.updateNodeWithUndo(layer('path').id, changes, 'Edit'))
     expect(change({ x: 14 })).toBe('<path d="M10 10h20v20h-20z" transform="translate(4)"/>')
-    expect(change({ x: 15, y: 12 })).toBe('<path d="M10 10h20v20h-20z" transform="translate(5 2)"/>')
+    expect(change({ x: 15, y: 12 })).toBe(
+      '<path d="M10 10h20v20h-20z" transform="translate(5 2)"/>'
+    )
     expect(change({ x: 10, y: 10 })).toBe('<path d="M10 10h20v20h-20z"/>')
     expect(change({ rotation: 45 })).toBe(
       '<path d="M10 10h20v20h-20z" transform="rotate(45 20 20)"/>'
@@ -102,7 +48,7 @@ describe('the shapes of an SVG in a page', () => {
   })
 
   test('writes in the units of the viewBox', () => {
-    const { editor, layer, edit } = setup(
+    const { editor, layer, edit } = setupDrawing(
       '<g transform="translate(1 1)"><rect x="1" y="1" width="2" height="2" stroke="blue" stroke-width="1"/></g>',
       'viewBox="0 0 10 10"'
     )
@@ -117,7 +63,7 @@ describe('the shapes of an SVG in a page', () => {
   })
 
   test('a group that moves whole is moved by its transform, a shape in it by its own', () => {
-    const { editor, layer, edit } = setup(
+    const { editor, layer, edit } = setupDrawing(
       '<g id="bars"><rect id="a" width="10" height="10"/><rect id="b" x="20" width="10" height="10"/></g>'
     )
     const bars = layer('bars').id
@@ -131,7 +77,7 @@ describe('the shapes of an SVG in a page', () => {
   })
 
   test('paints with attributes, or the style where that is what counts', () => {
-    const { editor, layer, edit } = setup(
+    const { editor, layer, edit } = setupDrawing(
       '<rect width="9" height="9" fill="blue"/><circle r="9" style="fill: blue"/><path d="M0 0L9 9" stroke="blue"/>'
     )
     const paint = (name: string, changes: Partial<SceneNode>) =>
@@ -146,13 +92,19 @@ describe('the shapes of an SVG in a page', () => {
   })
 
   test('a gradient takes the place of the one the shape had', () => {
-    const { editor, layer, edit } = setup(
+    const { editor, layer, edit } = setupDrawing(
       '<defs><linearGradient id="g"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs><rect width="50" height="50" fill="url(#g)"/><circle cx="70" cy="70" r="9"/>'
     )
     const [fill] = layer('rect').fills
-    const stops = fill.gradientStops?.map((stop, at) => (at ? stop : { ...stop, color: parseColor('#00ff00') }))
+    const stops = fill.gradientStops?.map((stop, at) =>
+      at ? stop : { ...stop, color: parseColor('#00ff00') }
+    )
     const changed = edit(() =>
-      editor.updateNodeWithUndo(layer('rect').id, { fills: [{ ...fill, gradientStops: stops }] }, 'Paint')
+      editor.updateNodeWithUndo(
+        layer('rect').id,
+        { fills: [{ ...fill, gradientStops: stops }] },
+        'Paint'
+      )
     )
     expect(changed).toContain('id="g"')
     expect(changed).toContain('#00FF00')
@@ -166,7 +118,7 @@ describe('the shapes of an SVG in a page', () => {
   })
 
   test('types in a text and sets its type', () => {
-    const { editor, layer, edit } = setup('<text x="10" y="50" font-size="12">Sales</text>')
+    const { editor, layer, edit } = setupDrawing('<text x="10" y="50" font-size="12">Sales</text>')
     const { id } = layer('text')
     const change = (changes: Partial<SceneNode>) =>
       edit(() => editor.updateNodeWithUndo(id, changes, 'Edit'))
@@ -178,7 +130,7 @@ describe('the shapes of an SVG in a page', () => {
   })
 
   test('duplicates, deletes, groups and orders shapes', () => {
-    const { editor, svg, layer, edit, inside } = setup(
+    const { editor, svg, layer, edit, inside } = setupDrawing(
       '<rect id="a" width="10" height="10"/><circle id="b" cx="50" cy="50" r="5"/>'
     )
     const copy = edit(() => {
@@ -199,11 +151,13 @@ describe('the shapes of an SVG in a page', () => {
     const ordered = edit(() => editor.reorderChildWithUndo(layer('a').id, svg.id, 1))
     expect(ordered.indexOf('circle')).toBeLessThan(ordered.indexOf('rect'))
     editor.undoAction()
-    expect(inside()).toBe('<rect id="a" width="10" height="10"/><circle id="b" cx="50" cy="50" r="5"/>')
+    expect(inside()).toBe(
+      '<rect id="a" width="10" height="10"/><circle id="b" cx="50" cy="50" r="5"/>'
+    )
   })
 
   test('an ungrouped shape stays where the group had it', () => {
-    const { editor, layer, edit } = setup(
+    const { editor, layer, edit } = setupDrawing(
       '<g transform="translate(10 20)"><rect width="10" height="10"/><path d="M20 0h5v5z"/></g>'
     )
     editor.select([layer('g').id])
@@ -214,7 +168,7 @@ describe('the shapes of an SVG in a page', () => {
   })
 
   test('shapes follow their SVG as it grows, and its code keeps their numbers', () => {
-    const { editor, svg, layer, edit } = setup(
+    const { editor, svg, layer, edit } = setupDrawing(
       '<g transform="translate(10 0)"><rect width="10" height="10" stroke="red" stroke-width="2"/><circle cx="40" cy="40" r="5"/></g><text x="50" y="50" font-size="10">Hi</text>'
     )
     const place = () => {
@@ -236,7 +190,9 @@ describe('the shapes of an SVG in a page', () => {
   })
 
   test('takes the shapes it draws, and nothing from outside', () => {
-    const { editor, svg, layer } = setup('<rect width="10" height="10"/><g><path d="M0 0h5v5z"/></g>')
+    const { editor, svg, layer } = setupDrawing(
+      '<rect width="10" height="10"/><g><path d="M0 0h5v5z"/></g>'
+    )
     const page = editor.state.currentPageId
     const box = editor.graph.createNode('RECTANGLE', page, { width: 5, height: 5 })
     const [rect, group] = [layer('rect').id, layer('g').id]
@@ -249,7 +205,7 @@ describe('the shapes of an SVG in a page', () => {
   })
 
   test('a turned rectangle keeps its angle, and grows along its own sides', () => {
-    const { editor, layer, edit } = setup(
+    const { editor, layer, edit } = setupDrawing(
       '<g transform="rotate(30 50 50)"><rect x="40" y="40" width="20" height="10"/><path d="M0 0h1v1z"/></g>'
     )
     const rect = layer('rect')
