@@ -14,7 +14,6 @@ import { useTailFollowing } from '@/components/chat/transcript/useTailFollowing'
 import { preloadMarkdownContent } from '@/components/markdown/lazy'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import { slotClasses } from '@/components/ui/styles'
 import { chatTranscriptTheme } from '@/theme/chat/transcript'
 
@@ -39,6 +38,10 @@ const {
   /** The last message failed on an expired sign-in, so it offers Reconnect instead of Retry. */
   reconnect?: boolean
   reconnecting?: boolean
+}>()
+defineSlots<{
+  /** What a conversation that has not begun shows. */
+  empty?(): unknown
 }>()
 const emit = defineEmits<{
   continue: []
@@ -113,14 +116,7 @@ const { atEnd, followTail } = useTailFollowing({
           </AppButton>
         </div>
       </div>
-      <AppPlaceholder
-        v-else
-        data-test-id="chat-empty-state"
-        :ui="{ root: 'h-full' }"
-        :label="t.describeCreateOrChange"
-      >
-        <template #icon><icon-hugeicons-message-circle :class="classes.emptyIcon" /></template>
-      </AppPlaceholder>
+      <div v-else data-test-id="chat-empty-state" :class="classes.empty"><slot name="empty" /></div>
     </ScrollAreaViewport>
     <ScrollAreaScrollbar orientation="vertical" :class="classes.scrollbar">
       <ScrollAreaThumb :class="classes.scrollbarThumb" />

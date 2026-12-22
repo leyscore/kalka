@@ -1,11 +1,8 @@
 {
   "count": "{count} versiones",
-  "countOne": "1 versión",
   "countLabel": "Cuántas versiones escribe el agente",
   "countHint": "Escritas una al lado de otra, cada una en una dirección distinta. Te quedas con la que te guste.",
-  "statesItem": "Estados: vacío, carga, error, texto largo",
-  "statesHint": "Selecciona primero una pantalla",
-  "placeholder": "Describe lo que quieres: se escriben {count} versiones una al lado de otra",
+  "placeholder": "Describe lo que quieres en {count} versiones",
   "makeThree": "Hacer 3 versiones de esto",
   "makeStates": "Crear sus estados: vacío, carga, error, texto largo",
   "versionName": "Versión {letter} ({look})",
