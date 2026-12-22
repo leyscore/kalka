@@ -223,9 +223,13 @@ export interface ClassSheets {
 
 /**
  * The document's classes, so HTML written later that names them lays out and inherits as it will
- * on the canvas.
+ * on the canvas. The page styles the classes in `own` itself: another page's class of the same name
+ * is not the one it means.
  */
-export async function documentClassSheets(graph: SceneGraph): Promise<ClassSheets> {
+export async function documentClassSheets(
+  graph: SceneGraph,
+  own: ReadonlySet<string>
+): Promise<ClassSheets> {
   const sheets: ClassSheets = { written: '', edited: '' }
   const classes = documentCSSClasses(graph)
   if (classes.length === 0) return sheets
@@ -233,8 +237,10 @@ export async function documentClassSheets(graph: SceneGraph): Promise<ClassSheet
   const authored = authoredClasses.get(graph)
   for (const cssClass of classes) {
     const known = authored?.get(cssClass.name)
+    const edited = known !== undefined && !isEqual(known.style, cssClass.style)
+    if (!edited && own.has(cssClass.name)) continue
     const rule = classRule(cssClass, cssClassDeclarations(cssClass), known?.declarations)
-    sheets[known && !isEqual(known.style, cssClass.style) ? 'edited' : 'written'] += `${rule}\n`
+    sheets[edited ? 'edited' : 'written'] += `${rule}\n`
   }
   return sheets
 }

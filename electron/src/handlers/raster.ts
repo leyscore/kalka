@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { BrowserWindow, session } from 'electron'
+import { BrowserWindow, nativeImage, session } from 'electron'
 
 /** Past this many pixels on a side, Chromium cannot capture a page in one piece. */
 const MAX_EDGE = 16_384
@@ -108,6 +108,25 @@ export async function loadSettled(
   await window.webContents.executeJavaScript(SETTLE)
 }
 
+/**
+ * The window's page as a PNG, `width` by `height`. `capturePage` copies the last frame the window
+ * happened to finish, which on a large page or a busy computer can be from before its scale or its
+ * text; the DevTools protocol draws the page as it is now and waits for that frame.
+ */
+async function capturePNG(window: BrowserWindow, width: number, height: number): Promise<Buffer> {
+  const { debugger: devtools } = window.webContents
+  devtools.attach()
+  // Clear behind the page: the page's own rules say what it is drawn on.
+  await devtools.sendCommand('Emulation.setDefaultBackgroundColorOverride', {
+    color: { r: 0, g: 0, b: 0, a: 0 }
+  })
+  const { data } = await devtools.sendCommand('Page.captureScreenshot', {
+    format: 'png',
+    clip: { x: 0, y: 0, width, height, scale: 1 }
+  })
+  return Buffer.from(data, 'base64')
+}
+
 /** Runs `use` on a page given as one HTML string, written to a folder of its own meanwhile. */
 export async function withPageFile<Result>(
   html: string,
@@ -152,9 +171,12 @@ export async function renderPage(request: RenderPageRequest): Promise<Uint8Array
       })
       return new Uint8Array(pdf)
     }
-    let image = await window.webContents.capturePage({ x: 0, y: 0, width, height })
+    const png = await capturePNG(window, width, height)
+    let image = nativeImage.createFromBuffer(png)
     const size = image.getSize()
-    if (size.width !== width || size.height !== height) image = image.resize({ width, height })
+    const exact = size.width === width && size.height === height
+    if (exact && request.format === 'PNG') return new Uint8Array(png)
+    if (!exact) image = image.resize({ width, height })
     const bytes =
       request.format === 'JPG'
         ? image.toJPEG(request.quality ?? DEFAULT_JPEG_QUALITY)
