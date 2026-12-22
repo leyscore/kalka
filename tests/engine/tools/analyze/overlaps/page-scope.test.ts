@@ -1,91 +1,54 @@
 import { describe, expect, test } from 'bun:test'
 
-import { FigmaAPI, SceneGraph } from '@kalka/core'
-import {
-  analyzeOverlaps,
-  computeOverlaps,
-  findPageId,
-  type AnalyzeOverlapsResult
-} from '@kalka/core/tools/analyze/overlaps'
+import type { AnalyzeOverlapsResult } from '@kalka/core/tools/analyze/overlaps'
 
-import { pageId, rect } from './helpers'
+import { Workbench } from '#tests/helpers/workbench'
 
-describe('analyze overlaps page scope', () => {
-  test('default scope limits analysis to a single page', () => {
-    const graph = new SceneGraph()
-    const page1 = pageId(graph)
-    const page2 = graph.addPage('Page 2')
+import { OverlapScene } from './helpers'
 
-    rect(graph, 'A', page1, 0, 0, 100, 100)
-    rect(graph, 'B', page1, 50, 50, 100, 100)
-    rect(graph, 'C', page2.id, 0, 0, 100, 100)
-    rect(graph, 'D', page2.id, 50, 50, 100, 100)
+/** A scene with a second page, and a crossed pair on every page named. */
+function twoPages(crossedOn: Array<'first' | 'second'>, secondName = 'Page 2') {
+  const scene = new OverlapScene()
+  const second = scene.graph.addPage(secondName).id
+  if (crossedOn.includes('first')) scene.cross('First')
+  if (crossedOn.includes('second')) scene.cross('Second', { inside: second })
+  return { scene, second }
+}
 
-    const result = computeOverlaps(graph)
-    expect(result.summary.overlapCount).toBe(1)
-    expect(result.overlaps).toHaveLength(1)
-    expect(
-      result.overlaps.every((o) => {
-        const nodeA = graph.getNode(o.nodeA.id)
-        const nodeB = graph.getNode(o.nodeB.id)
-        if (!nodeA || !nodeB) return false
-        return findPageId(graph, nodeA) === page1 && findPageId(graph, nodeB) === page1
-      })
-    ).toBe(true)
+describe('the page that overlaps are looked for on', () => {
+  const ON_FIRST = ['sibling-overlap: First1, First2']
+  const ON_SECOND = ['sibling-overlap: Second1, Second2']
+
+  test('is the first one, or the one named', () => {
+    const { scene } = twoPages(['first', 'second'])
+    expect(scene.found()).toEqual(ON_FIRST)
+    expect(scene.found({ page: 'Page 1' })).toEqual(ON_FIRST)
+    expect(scene.found({ page: 'Page 2' })).toEqual(ON_SECOND)
   })
 
-  test('missing page name returns an empty result', () => {
-    const graph = new SceneGraph()
-    const page1 = pageId(graph)
-    const page2 = graph.addPage('Page 2')
-
-    rect(graph, 'A', page1, 0, 0, 100, 100)
-    rect(graph, 'B', page1, 50, 50, 100, 100)
-    rect(graph, 'C', page2.id, 0, 0, 100, 100)
-    rect(graph, 'D', page2.id, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph, { page: 'Missing' })
-    expect(result.summary.totalNodes).toBe(0)
-    expect(result.summary.analyzedNodes).toBe(0)
-    expect(result.summary.overlapCount).toBe(0)
-    expect(result.overlaps).toHaveLength(0)
+  test('finds nothing when no page has the name', () => {
+    const { overlaps, summary } = twoPages(['first', 'second']).scene.report({ page: 'Missing' })
+    expect(overlaps).toEqual([])
+    expect(summary.overlapCount).toBe(0)
   })
 
-  test('ToolDef currentPage default uses page ID so duplicate page names do not leak', () => {
-    const graph = new SceneGraph()
-    const page1 = pageId(graph)
-    const page2 = graph.addPage('Page 1')
-
-    rect(graph, 'A', page2.id, 0, 0, 100, 100)
-    rect(graph, 'B', page2.id, 50, 50, 100, 100)
-
-    const api = new FigmaAPI(graph)
-    expect(api.currentPageId).toBe(page1)
-
-    const defaultResult = analyzeOverlaps.execute(api, {}) as AnalyzeOverlapsResult
-    expect(defaultResult.summary.overlapCount).toBe(0)
-    expect(defaultResult.overlaps).toHaveLength(0)
-
-    api.currentPage = api.wrapNode(page2.id)
-    const currentResult = analyzeOverlaps.execute(api, {}) as AnalyzeOverlapsResult
-    expect(currentResult.summary.overlapCount).toBeGreaterThan(0)
+  test('is told apart by id when two share a name', () => {
+    const { scene, second } = twoPages(['second'], 'Page 1')
+    expect(scene.found({ page: 'Page 1' })).toEqual([])
+    expect(scene.found({ page_id: scene.page })).toEqual([])
+    expect(scene.found({ page_id: second })).toEqual(ON_SECOND)
   })
 
-  test('page_id argument disambiguates duplicate page names', () => {
-    const graph = new SceneGraph()
-    const page1 = pageId(graph)
-    const page2 = graph.addPage('Page 1')
+  test('is the current one for the tool, unless it is given another', () => {
+    const { scene, second } = twoPages(['second'])
+    const bench = new Workbench(scene.graph)
+    const count = (args?: { page: string }) =>
+      bench.run<AnalyzeOverlapsResult>('analyze_overlaps', args).summary.overlapCount
 
-    rect(graph, 'A', page2.id, 0, 0, 100, 100)
-    rect(graph, 'B', page2.id, 50, 50, 100, 100)
-
-    const byId = computeOverlaps(graph, { page_id: page2.id })
-    expect(byId.summary.overlapCount).toBe(1)
-
-    const byName = computeOverlaps(graph, { page: 'Page 1' })
-    expect(byName.summary.overlapCount).toBe(0)
-
-    const byFirstPage = computeOverlaps(graph, { page_id: page1 })
-    expect(byFirstPage.summary.overlapCount).toBe(0)
+    expect(bench.figma.currentPageId).toBe(scene.page)
+    expect(count()).toBe(0)
+    expect(count({ page: 'Page 2' })).toBe(1)
+    bench.figma.currentPage = bench.figma.wrapNode(second)
+    expect(count()).toBe(1)
   })
 })
