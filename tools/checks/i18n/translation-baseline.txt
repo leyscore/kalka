@@ -435,7 +435,6 @@ fr:variables.tweaksPresetDefault
 fr:variables.tweaksPresets
 fr:variables.unitAuto
 fr:versions.count
-fr:versions.countOne
 fr:versions.stateName
 fr:versions.versionName
 fr:welcome.jobDesigner

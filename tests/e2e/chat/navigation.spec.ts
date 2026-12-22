@@ -18,5 +18,7 @@ test('without a model the chat leads to Settings, and is ready on the way back',
   await expect(chat.apiKeyInput).toBeHidden()
 
   await chat.configureOpenRouter('sk-or-test-key-12345')
-  await expect(page.getByText('Say what to design, or what to change.')).toBeVisible()
+  await expect(page.locator('[data-slot="chat-ideas"]')).toContainText(
+    'What do you want to create?'
+  )
 })
