@@ -18,7 +18,8 @@ function setup(importedInstance = false) {
     boundVariables: { paddingLeft: alias.id },
     variableBindingScales: { paddingLeft: 0.25 }
   })
-  if (importedInstance) graph.setNodeFieldsRaw(frame.id, { source: { ...frame.source, format: 'fig' } })
+  if (importedInstance)
+    graph.setNodeFieldsRaw(frame.id, { source: { ...frame.source, format: 'fig' } })
   const child = graph.createNode('RECTANGLE', frame.id, { width: 5, height: 5 })
   return { graph, collection, variable, alias, frame, child, editor: createEditor({ graph }) }
 }
