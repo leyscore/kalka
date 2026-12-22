@@ -65,18 +65,17 @@ function readEdits(figma: FigmaAPI, operations: string): Edit[] | ToolFailure {
   return edits
 }
 
-/** Writes CSS declarations onto a layer; the answer names the fields they changed. */
+/** Writes CSS declarations onto a layer, and says whether they changed it. */
 function applyStyles(
   { graph }: FigmaAPI,
   { id }: FigmaNodeProxy,
   styles: Record<string, string>
-): string[] {
+): boolean {
   const node = graph.getNode(id)
-  if (!node) return []
-  const changes = declarationChanges(graph, node, styles)
-  const changed = Object.keys(changes)
-  if (changed.length > 0) graph.updateNode(id, changes)
-  return changed
+  const changes = node ? declarationChanges(graph, node, styles) : {}
+  if (Object.keys(changes).length === 0) return false
+  graph.updateNode(id, changes)
+  return true
 }
 
 export const batchUpdate = defineTool({
@@ -96,7 +95,8 @@ export const batchUpdate = defineTool({
     const edits = readEdits(figma, operations)
     if ('error' in edits) return edits
 
-    const results: Array<{ id: string; updated: string[] }> = []
+    // The caller knows what it asked for: the layers it reached are enough, however many they are.
+    const results: Array<{ id: string }> = []
     const styledPages = new Set<string>()
     for (const { layer, changes } of edits) {
       const { styles, ...properties } = changes
@@ -110,15 +110,10 @@ export const batchUpdate = defineTool({
         auto_resize: 'textAutoResize',
         direction: 'layoutMode'
       })
-      // The caller gets back the names it used, not the properties behind them.
-      const updated = Object.keys(properties)
-      if (styles) {
-        const styled = applyStyles(figma, layer, styles)
-        const pageId = styled.length > 0 ? findPageId(figma.graph, layer.id) : null
-        if (pageId) styledPages.add(pageId)
-        updated.push(...styled)
-      }
-      if (updated.length > 0) results.push({ id: layer.id, updated })
+      const styled = styles !== undefined && applyStyles(figma, layer, styles)
+      const pageId = styled ? findPageId(figma.graph, layer.id) : null
+      if (pageId) styledPages.add(pageId)
+      if (styled || Object.keys(properties).length > 0) results.push({ id: layer.id })
     }
     for (const pageId of styledPages) computeAllLayouts(figma.graph, pageId)
     return { updated: results.length, ...(results.length > 0 && { results }) }

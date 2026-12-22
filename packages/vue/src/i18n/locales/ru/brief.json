@@ -6,7 +6,6 @@
   "recording": "Запись",
   "recordingHint": "Щёлкните по слою, чтобы показать его, и расскажите о нём",
   "showing": "Показано: {names}",
-  "showingPage": "Показана вся страница",
   "moments": {
     "one": "{count} момент",
     "few": "{count} момента",

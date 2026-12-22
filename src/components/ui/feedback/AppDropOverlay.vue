@@ -3,6 +3,7 @@ import { tv } from 'tailwind-variants'
 
 import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme from '@/theme/feedback/drop-overlay'
+import { veilTransition } from '@/theme/motion/styles'
 
 /** The outline and message over a surface while files are dragged across it. */
 const {
@@ -28,12 +29,7 @@ const classes = useSlotClasses(
 </script>
 
 <template>
-  <Transition
-    enter-active-class="transition-opacity duration-150"
-    enter-from-class="opacity-0"
-    leave-active-class="transition-opacity duration-150"
-    leave-to-class="opacity-0"
-  >
+  <Transition v-bind="veilTransition">
     <div v-if="visible" data-slot="drop-overlay" :class="classes.root">
       <span v-if="label" role="status" :class="classes.label">
         <icon-hugeicons-image-plus v-if="accepts" class="size-3.5" />

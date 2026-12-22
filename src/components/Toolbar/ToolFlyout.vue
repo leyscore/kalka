@@ -20,7 +20,7 @@ import {
   type Tool
 } from '@kalka/vue'
 
-import { toolIcons } from '@/app/editor/icons'
+import { toolIcons } from '@/app/editor/icons/tools'
 import { useToolbarPopoverSide } from '@/components/Toolbar/edge'
 import { toolKey, useToolNames } from '@/components/Toolbar/tools'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'

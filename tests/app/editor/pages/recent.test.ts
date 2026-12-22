@@ -1,41 +1,51 @@
 import { expect, test } from 'bun:test'
 
-import { range } from 'es-toolkit'
+import { times } from 'es-toolkit/compat'
+import { effectScope } from 'vue'
 
 import { createEditor } from '@kalka/core/editor'
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { createRecentPages } from '@/app/editor/pages/recent'
+import { useRecentPages } from '@/app/editor/pages/recent'
 
 function setup(pageCount: number) {
   const editor = createEditor()
-  const first = editor.state.currentPageId
-  const ids = [first, ...range(2, pageCount + 1).map((n) => editor.graph.addPage(`P${n}`).id)]
-  return { editor, ids, recent: createRecentPages(editor) }
+  const pages = [
+    editor.state.currentPageId,
+    ...times(pageCount - 1, (index) => editor.graph.addPage(`Page ${index}`).id)
+  ]
+  const scope = effectScope(true)
+  const recent = scope.run(() => useRecentPages(editor))
+  const visit = async (...ids: string[]) => {
+    for (const id of ids) await editor.switchPage(id)
+  }
+  return { editor, pages, visit, scope, recent: () => recent?.value }
 }
 
-test('lists visited pages, most recent first, without repeats', async () => {
-  const { editor, ids, recent } = setup(3)
-  const [a, b, c] = ids
-  await editor.switchPage(b)
-  await editor.switchPage(c)
-  await editor.switchPage(b)
-  expect(recent.ids.value).toEqual([b, c, a])
-  recent.dispose()
+test('goes from the page the document is on back to the first one visited', async () => {
+  const { pages, visit, recent } = setup(3)
+  const [home, shop, blog] = pages
+  expect(recent()).toEqual([home])
+  await visit(shop, blog, shop)
+  expect(recent()).toEqual([shop, blog, home])
 })
 
-test('keeps a bounded history', async () => {
-  const { editor, ids, recent } = setup(12)
-  for (const id of ids) await editor.switchPage(id)
-  expect(recent.ids.value).toHaveLength(8)
-  expect(recent.ids.value[0]).toBe(ids[ids.length - 1])
-  recent.dispose()
+test('forgets the pages visited long ago', async () => {
+  const { pages, visit, recent } = setup(12)
+  await visit(...pages)
+  expect(recent()).toEqual(pages.slice(-8).reverse())
 })
 
-test('starts over when the document is replaced', async () => {
-  const { editor, ids, recent } = setup(2)
-  await editor.switchPage(ids[1])
+test('another document starts over', async () => {
+  const { editor, pages, visit, recent } = setup(2)
+  await visit(pages[1])
   editor.replaceGraph(new SceneGraph())
-  expect(recent.ids.value).toEqual([editor.state.currentPageId])
-  recent.dispose()
+  expect(recent()).toEqual([editor.state.currentPageId])
+})
+
+test('stops listening with its scope', async () => {
+  const { pages, visit, scope, recent } = setup(2)
+  scope.stop()
+  await visit(pages[1])
+  expect(recent()).toEqual([pages[0]])
 })

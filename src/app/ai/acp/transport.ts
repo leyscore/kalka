@@ -15,8 +15,8 @@ import type { ACPAgentDef } from '@kalka/core/constants'
 import { AgentExitedError } from '@/app/ai/agents/exited'
 import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import { runMetadata, stampRunTimes, usageTokens } from '@/app/ai/chat/progress/stats'
-import SYSTEM_PROMPT from '@/app/ai/chat/system-prompt'
 import type { AgentRights } from '@/app/ai/rights/tools'
+import { CONNECTED_AGENT_PROMPT } from '@/app/ai/chat/system-prompt'
 import { recordFailure } from '@/app/diagnostics'
 import { buildACPMCPServers } from '@/app/integrations/mcp'
 import type { TauriChild } from '@/app/tauri/process'
@@ -231,6 +231,8 @@ export interface ACPChatTransportOptions {
    * write its HTML there and name it in write_html, which is how its pages grow on the canvas.
    */
   replyHTML?: ReplyHTMLPreview
+  /** What the document holds as a session starts, so the agent does not spend turns reading it. */
+  documentState?: () => string
 }
 
 /** Runs a chat through a coding agent: one process and one session, started before or by its first message. */
@@ -239,16 +241,19 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   private readonly cwd: string
   private readonly onError?: (error: unknown) => void
   private readonly replyHTML?: ReplyHTMLPreview
+  private readonly documentState?: () => string
   private session: ACPSession | null = null
   /** A session started before the first message, which takes it over. */
   private warming: Promise<ACPSession> | null = null
   private destroying = false
 
-  constructor({ agentDef, cwd = '.', onError, replyHTML }: ACPChatTransportOptions) {
+  constructor(options: ACPChatTransportOptions) {
+    const { agentDef, cwd = '.', onError, replyHTML, documentState } = options
     this.agentDef = agentDef
     this.cwd = cwd
     this.onError = onError
     this.replyHTML = replyHTML
+    this.documentState = documentState
   }
 
   async sendMessages({
@@ -262,11 +267,8 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     const request = messages.findLast(({ role }) => role === 'user')
     const text = request ? messageText(request) : ''
     // A new session hears the conversation so far, so a reopened one continues where it was.
-    const briefing = session.briefed
-      ? []
-      : [SYSTEM_PROMPT, this.replyHTML && REPLY_HTML_GUIDE, earlierConversation(messages)]
     const prompt: ContentBlock[] = [
-      { type: 'text', text: session.briefed ? text : compact([...briefing, text]).join('\n\n') },
+      { type: 'text', text: session.briefed ? text : this.briefing(messages, text) },
       // An agent that reads images gets them as they are; one that does not still gets the text.
       ...(session.readsImages ? imageBlocks(request) : [])
     ]
@@ -287,6 +289,17 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
         this.replyHTML
       )
     )
+  }
+
+  /** The first message of a session: how to work here, what the document holds, and the talk so far. */
+  private briefing(messages: readonly UIMessage[], text: string): string {
+    return compact([
+      CONNECTED_AGENT_PROMPT,
+      this.replyHTML && REPLY_HTML_GUIDE,
+      this.documentState && `# The document now\n\n${this.documentState()}`,
+      earlierConversation(messages),
+      text
+    ]).join('\n\n')
   }
 
   /**
