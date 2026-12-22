@@ -1,66 +1,42 @@
 <script setup lang="ts">
-import { css } from '@codemirror/lang-css'
-import { javascript } from '@codemirror/lang-javascript'
-import { json } from '@codemirror/lang-json'
-import { foldGutter } from '@codemirror/language'
 import { unifiedMergeView } from '@codemirror/merge'
-import { search, searchKeymap } from '@codemirror/search'
-import { EditorState, type Extension } from '@codemirror/state'
-import { EditorView, highlightSpecialChars, keymap } from '@codemirror/view'
 import { useTemplateRef, watch } from 'vue'
 
 import { codeEditorTheme, codeViewerFillTheme, codeViewerTheme } from '@/theme/code/editor'
 
-import { useCodeMirror } from './use-code-mirror'
+import { reading, VIEWER_LANGUAGES } from './setup'
+import { isDark, named, useCodeMirror } from './use-code-mirror'
 
-export type CodeViewerLanguage = 'json' | 'design-jsx' | 'javascript' | 'css'
-
-/** Code to read: highlighted, folding and searchable, alone or as what changed in it. */
-const {
-  code,
-  language,
-  label,
-  original,
-  fill = false
-} = defineProps<{
+/** Code to read, or with `original` a diff from that text to this one. */
+export interface CodeViewerProps {
   code: string
-  language: CodeViewerLanguage
   label: string
-  /** Shows `code` as a unified diff against this text. Read at mount. */
+  language: keyof typeof VIEWER_LANGUAGES
+  /** Taken once, when the viewer mounts. */
   original?: string
-  /** Take the parent's height instead of the 16rem cap. Read at mount. */
-  fill?: boolean
-}>()
-
-const script = () => javascript({ jsx: true, typescript: true })
-const languages: Record<CodeViewerLanguage, () => Extension> = {
-  json,
-  css,
-  javascript: script,
-  'design-jsx': script
 }
 
-const reading: Extension = [
-  EditorState.readOnly.of(true),
-  // The content is already a tab stop; saying so lets checkers see the scroller is reachable.
-  EditorView.contentAttributes.of({ tabindex: '0' }),
-  EditorView.lineWrapping,
-  highlightSpecialChars(),
-  foldGutter(),
-  search({ top: true }),
-  keymap.of(searchKeymap)
-]
+const { code, label, language, original, fill } = defineProps<
+  CodeViewerProps & {
+    /** As tall as its parent rather than 16rem at most. Taken once, too. */
+    fill?: boolean
+  }
+>()
+
+const diff = () =>
+  original === undefined
+    ? []
+    : unifiedMergeView({ original, mergeControls: false, collapseUnchanged: {} })
 
 const view = useCodeMirror(useTemplateRef('host'), {
-  doc: () => code,
-  label: () => label,
-  // Earlier extensions win in CodeMirror, so the fill theme goes before the 16rem cap.
-  theme: (dark) => [fill ? codeViewerFillTheme : [], codeEditorTheme(dark), codeViewerTheme],
-  extensions:
-    original === undefined
-      ? reading
-      : [reading, unifiedMergeView({ original, mergeControls: false, collapseUnchanged: {} })],
-  live: [() => languages[language]()]
+  text: () => code,
+  // CodeMirror takes the first of two rules, so what fills goes before the height cap.
+  extensions: [reading, diff(), fill ? codeViewerFillTheme : []],
+  live: [
+    () => named(label),
+    () => [codeEditorTheme(isDark()), codeViewerTheme],
+    () => VIEWER_LANGUAGES[language]()
+  ]
 })
 
 watch(

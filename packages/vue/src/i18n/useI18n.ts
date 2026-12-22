@@ -5,6 +5,7 @@ import type { Ref } from 'vue'
 import { locale, setLocale, AVAILABLE_LOCALES, LOCALE_LABELS } from '#vue/i18n/locale'
 import type { Locale } from '#vue/i18n/locale'
 import {
+  agentsMessages,
   aiMessages,
   automationMessages,
   briefMessages,
@@ -47,6 +48,7 @@ export function useI18nNamespace<MessagesStore extends Store>(messages: Messages
   return useStore(messages) as Ref<StoreValue<MessagesStore>>
 }
 
+export const useAgentsMessages = () => useI18nNamespace(agentsMessages)
 export const useAIMessages = () => useI18nNamespace(aiMessages)
 export const useAutomationMessages = () => useI18nNamespace(automationMessages)
 export const useBriefMessages = () => useI18nNamespace(briefMessages)

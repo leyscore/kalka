@@ -107,7 +107,7 @@ export function createPageActions(ctx: EditorContext) {
 
   function addPage(name = `Page ${ctx.graph.getPages().length + 1}`): string {
     const page = ctx.graph.addPage(name)
-    setDefaultPageBackground(ctx.graph, page, ctx.state.theme)
+    setDefaultPageBackground(ctx.graph, page, ctx.state.theme ?? 'light')
     return showNewPage('Add page', page.id, pageIndex(page.id))
   }
 

@@ -1,11 +1,14 @@
 import type { RasterExportFormat } from '#core/io/formats/raster'
 
-export type FigmaTransform = [[number, number, number], [number, number, number]]
+type MatrixRow = [number, number, number]
 
-/** Raster export request; `pageId` names the page holding the nodes (default: the current page). */
+export type FigmaTransform = [MatrixRow, MatrixRow]
+
+/** What a raster export may be asked: its pixels per unit, its file, and where the nodes are. */
 export interface ExportImageOptions {
-  scale?: number
+  /** The page holding the nodes; the current page when left out. */
+  pageId?: string
   format?: RasterExportFormat
   quality?: number
-  pageId?: string
+  scale?: number
 }

@@ -148,7 +148,7 @@ fn write_strings(json: &mut Json, values: Value) {
 
 /// `slotSettings`.
 fn write_slot_settings(json: &mut Json, config: &Object) {
-    let flag = |name: &str| config.get(name).and_then(|v| v.boolean()).unwrap_or(false);
+    let flag = |name: &'static str| config.get(name).and_then(|v| v.boolean()).unwrap_or(false);
     json.key("slotSettings").begin_object();
     json.key("allowPreferredValuesOnly")
         .bool(flag("allowPreferredValuesOnly"));

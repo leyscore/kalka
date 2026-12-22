@@ -1,125 +1,109 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import type { BehaviourControl, BehaviourValueControl } from '@kalka/vue'
 
-import type { BehaviourControl } from '@kalka/vue'
+import DemoPanels from '@/components/properties/component-properties/examples/DemoPanels.vue'
+import { useEventLog } from '@/components/properties/component-properties/examples/log'
 
 import BehaviourSection from '../BehaviourSection.vue'
+import type { BehaviourEdits } from '../rows'
 
-const stateProperty = { id: 'state', name: 'State', values: ['On', 'Off'] }
-const sizeProperty = { id: 'size', name: 'Size', values: ['Small', 'Large'] }
-const interactionProperty = {
-  id: 'interaction',
-  name: 'Interaction',
-  values: ['Default', 'Hover', 'Pressed', 'Disabled']
-}
-const thumbSlot = { id: 'thumb', name: 'Thumb', values: [] }
-const trackSlot = { id: 'track', name: 'Track', values: [] }
+/** A property or slot of the demo component; its id is its name in lower case. */
+const property = (name: string, ...values: string[]) => ({ id: name.toLowerCase(), name, values })
 
-const switchComplete = ref<BehaviourControl>({
+const onOff = property('State', 'On', 'Off')
+const size = property('Size', 'Small', 'Large')
+const interaction = property('Interaction', 'Default', 'Hover', 'Pressed', 'Disabled')
+const thumb = property('Thumb')
+const track = property('Track')
+
+/** An optional on/off value nothing is linked to yet. */
+const unlinked = (id: string, options = [onOff]): BehaviourValueControl => ({
+  id,
+  options,
+  propertyId: null,
+  required: false,
+  type: 'boolean'
+})
+const undrawn = (...options: (typeof onOff)[]) => ({ options, propertyId: null, values: {} })
+
+/** Everything linked. */
+const readySwitch: BehaviourControl = {
   kind: 'switch',
   missing: [],
+  parts: [{ id: 'thumb', options: [thumb], propertyId: thumb.id, required: false }],
+  states: {
+    options: [onOff, size, interaction],
+    propertyId: interaction.id,
+    values: { disabled: 'Disabled', hover: 'Hover', pressed: 'Pressed', rest: 'Default' }
+  },
   values: [
     {
       id: 'value',
-      type: 'boolean',
-      required: true,
-      propertyId: 'state',
-      on: 'On',
       off: 'Off',
-      options: [stateProperty, sizeProperty]
+      on: 'On',
+      options: [onOff, size],
+      propertyId: onOff.id,
+      required: true,
+      type: 'boolean'
     },
-    {
-      id: 'disabled',
-      type: 'boolean',
-      required: false,
-      propertyId: null,
-      options: [stateProperty, sizeProperty]
-    }
-  ],
-  parts: [{ id: 'thumb', required: false, propertyId: 'thumb', options: [thumbSlot] }],
-  states: {
-    propertyId: 'interaction',
-    values: { rest: 'Default', hover: 'Hover', pressed: 'Pressed', disabled: 'Disabled' },
-    options: [stateProperty, sizeProperty, interactionProperty]
-  }
-})
-const sliderIncomplete = ref<BehaviourControl>({
+    unlinked('disabled', [onOff, size])
+  ]
+}
+
+/** One needed part is missing and the component has no slot for it. */
+const partialSlider: BehaviourControl = {
   kind: 'slider',
   missing: ['thumb'],
-  values: [
-    { id: 'value', type: 'number', min: 0, max: 100, step: 1, default: 50 },
-    {
-      id: 'disabled',
-      type: 'boolean',
-      required: false,
-      propertyId: null,
-      options: [stateProperty]
-    }
-  ],
   parts: [
-    { id: 'track', required: true, propertyId: 'track', options: [trackSlot] },
-    { id: 'range', required: false, propertyId: null, options: [trackSlot] },
-    { id: 'thumb', required: true, propertyId: null, options: [] }
+    { id: 'track', options: [track], propertyId: track.id, required: true },
+    { id: 'range', options: [track], propertyId: null, required: false },
+    { id: 'thumb', options: [], propertyId: null, required: true }
   ],
-  states: { propertyId: null, values: {}, options: [interactionProperty] }
-})
-/** A plain rectangle made a component and given a Textarea behaviour: nothing to bind yet. */
-const textareaBare = ref<BehaviourControl>({
+  states: undrawn(interaction),
+  values: [
+    { default: 50, id: 'value', max: 100, min: 0, step: 1, type: 'number' },
+    unlinked('disabled')
+  ]
+}
+
+/** A plain rectangle that has just become a text area: there is nothing to link to. */
+const bareTextarea: BehaviourControl = {
   kind: 'textarea',
   missing: ['value'],
-  values: [
-    { id: 'value', type: 'text', required: true, propertyId: null, options: [] },
-    {
-      id: 'filled',
-      type: 'boolean',
-      required: false,
-      propertyId: null,
-      options: []
-    },
-    {
-      id: 'disabled',
-      type: 'boolean',
-      required: false,
-      propertyId: null,
-      options: []
-    }
-  ],
   parts: [],
-  states: { propertyId: null, values: {}, options: [] }
-})
-const log = ref<string[]>([])
-const record = (entry: string) => {
-  log.value = [entry, ...log.value].slice(0, 4)
+  states: undrawn(),
+  values: [
+    { id: 'value', options: [], propertyId: null, required: true, type: 'text' },
+    unlinked('filled', []),
+    unlinked('disabled', [])
+  ]
+}
+
+const { entries, record } = useEventLog()
+const edits: BehaviourEdits = {
+  add: (kind) => record(`add ${kind}`),
+  remove: () => record('remove'),
+  bindPart: (part, slot) => record(`bind ${part} → ${slot}`),
+  bindStates: (id) => record(`states → ${id}`),
+  bindText: (value, id) => record(`text ${value} → ${id}`),
+  bindValue: (value, id) => record(`bind ${value} → ${id}`),
+  createPart: (part, name) => record(`create ${name} slot for ${part}`),
+  createStates: () => record('create states'),
+  createText: (value, name) => record(`create text ${name} for ${value}`),
+  createVariant: (value, name) => record(`create ${name} variants for ${value}`),
+  mapState: (state, value) => record(`${state} → ${value || 'default'}`),
+  mapValue: (value, { off, on }) => record(`map ${value}: ${on}/${off}`),
+  setNumber: (value, { max, min, step }) => record(`${value}: ${min}..${max} by ${step}`)
 }
 </script>
 
 <template>
-  <div class="flex items-start gap-6">
-    <div
-      v-for="(state, index) in [null, textareaBare, switchComplete, sliderIncomplete]"
-      :key="index"
-      class="w-[240px] overflow-hidden rounded-lg border border-border bg-panel"
-    >
-      <BehaviourSection
-        :behaviour="state"
-        @add="record(`add ${$event}`)"
-        @remove="record('remove')"
-        @bind-value="(value, property) => record(`bind ${value} → ${property}`)"
-        @map-value="(value, mapping) => record(`map ${value}: ${mapping.on}/${mapping.off}`)"
-        @set-number="
-          (value, settings) =>
-            record(`${value}: ${settings.min}..${settings.max} by ${settings.step}`)
-        "
-        @bind-part="(part, property) => record(`bind ${part} → ${property}`)"
-        @bind-states="(property) => record(`states → ${property}`)"
-        @map-state="(state, value) => record(`${state} → ${value || 'default'}`)"
-        @create-text="(value, name) => record(`create text ${name} for ${value}`)"
-        @create-variant="(value, name) => record(`create ${name} variants for ${value}`)"
-        @create-part="(part, name) => record(`create ${name} slot for ${part}`)"
-      />
-    </div>
-    <ul class="text-xs text-muted" aria-label="Events">
-      <li v-for="entry in log" :key="entry">{{ entry }}</li>
-    </ul>
-  </div>
+  <DemoPanels :entries="entries">
+    <BehaviourSection
+      v-for="(behaviour, place) in [null, bareTextarea, readySwitch, partialSlider]"
+      :key="place"
+      :behaviour="behaviour"
+      :edits="edits"
+    />
+  </DemoPanels>
 </template>
