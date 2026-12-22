@@ -1,44 +1,43 @@
-import type { SceneNode } from '@kalka/scene-graph'
-
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
-/** Put back a recorded subtree in place of the live one, at the same position. */
-function replaceSubtree(
-  ctx: Pick<EditorContext, 'graph'>,
-  rootId: string,
-  snapshot: Map<string, SceneNode>
+/** Puts a layer and all it holds back as they were, at the place the live one has now. */
+function restoreInPlace(
+  { graph }: EditorContext,
+  id: string,
+  layers: ReturnType<typeof snapshotSubtree>
 ): void {
-  const root = snapshot.get(rootId)
-  const parentId = root?.parentId
-  if (!root || !parentId) return
-  const index = ctx.graph.getNode(parentId)?.childIds.indexOf(rootId) ?? -1
-  ctx.graph.deleteNode(rootId)
-  restoreSubtree(ctx.graph, root, parentId, snapshot)
-  if (index >= 0) ctx.graph.insertChildAt(rootId, parentId, index)
+  const root = layers.get(id)
+  if (!root?.parentId) return
+  const place = graph.getNode(root.parentId)?.childIds.indexOf(id) ?? -1
+  graph.deleteNode(id)
+  restoreSubtree(graph, root, root.parentId, layers)
+  if (place !== -1) graph.insertChildAt(id, root.parentId, place)
 }
 
 /**
- * Run a slot edit as one undo step that restores whole subtrees: an instance whose slot
- * content changes, or a component and its instances when a slot is created or removed. Slot
- * edits unlink and recreate layers, which per-field undo cannot express.
+ * Runs a change to what some layers hold as one undo step that brings all of it back. An
+ * instance whose slot gets its own content, or a component that gets a slot, has layers unlinked
+ * and made again, which undoing field by field cannot express.
  */
 export function recordSubtreeEdit(
   ctx: EditorContext,
   label: string,
-  rootIds: string | readonly string[],
-  mutate: () => void
+  rootIds: readonly string[],
+  change: () => void
 ): void {
-  const roots = typeof rootIds === 'string' ? [rootIds] : rootIds
-  const before = roots.map((id) => snapshotSubtree(ctx.graph, id))
-  mutate()
-  const after = roots.map((id) => snapshotSubtree(ctx.graph, id))
-  const apply = (snapshots: Map<string, SceneNode>[]) => {
-    for (const [index, id] of roots.entries()) replaceSubtree(ctx, id, snapshots[index])
-    for (const id of roots) ctx.runLayoutForNode(id)
+  const capture = () => rootIds.map((id) => ({ id, layers: snapshotSubtree(ctx.graph, id) }))
+  const settle = () => {
+    for (const id of rootIds) ctx.runLayoutForNode(id)
     ctx.requestRender()
   }
-  for (const id of roots) ctx.runLayoutForNode(id)
-  ctx.requestRender()
-  ctx.undo.push({ label, forward: () => apply(after), inverse: () => apply(before) })
+  const restoring = (roots: ReturnType<typeof capture>) => () => {
+    for (const { id, layers } of roots) restoreInPlace(ctx, id, layers)
+    settle()
+  }
+  const before = capture()
+  change()
+  const after = capture()
+  settle()
+  ctx.undo.push({ label, forward: restoring(after), inverse: restoring(before) })
 }
