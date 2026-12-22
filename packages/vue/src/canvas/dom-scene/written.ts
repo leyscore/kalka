@@ -1,10 +1,17 @@
 import {
   animationKeyframesCSS,
+  BARE_BODY_CSS,
+  CLIP_CSS,
+  FRAME_CSS,
+  giveRoom,
   imageDataURL,
   LAYER_ID_ATTR,
+  layersByElement,
   mediaURL,
   offlineCSS,
-  takeOffline
+  STILL_CSS,
+  takeOffline,
+  UNTRANSFORMED_CSS
 } from '@kalka/dom-css/export'
 import {
   WRITTEN_ELEMENT_ATTR,
@@ -22,46 +29,10 @@ import { inertPage, openShadowRoots } from './inert-page'
  * are tied to the elements they stand for, so they are found, selected and measured as others.
  */
 
-/** What another site shows is not in the design; a tint says that something goes there. */
-const EMPTY_EMBED_CSS = ':where(iframe,object){background:rgb(128 128 128/.16)}'
-
-/** The canvas's frame around a page is as tall as the page, so nothing in it scrolls. */
-const FRAME_CSS = `html{overflow:hidden!important;color-scheme:light}${EMPTY_EMBED_CSS}`
-
-/** What moves is shown where it comes to rest. */
-const STILL_CSS =
-  '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}'
-
-/** An artboard that is one element of its page leaves out the box of the `body` around it. */
-const BARE_BODY_CSS =
-  'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;border:0!important}body{padding:0!important}'
-
-/** A page without scripts shows the controls of any clip, asked for or not. */
-const CLIP_CSS = 'video:not([controls])::-webkit-media-controls{display:none!important}'
-
-/** Turns and scales move the boxes layout gave, which are what a layer's place and size are. */
-const UNTRANSFORMED_CSS =
-  '*{transform:none!important;rotate:none!important;scale:none!important;translate:none!important}'
-
 const PAGE_STYLE_ATTR = 'data-kalka-page'
 
 const IMAGE_REFERENCE = /kalka-image:([0-9A-Za-z_-]+)/g
 const IMAGE_ATTRIBUTES = ['src', 'srcset', 'poster', 'href', 'xlink:href', 'style']
-
-function layersByElement(graph: SceneGraph, artboard: SceneNode): Map<string, string> {
-  const layers = new Map<string, string>()
-  const visit = (node: SceneNode) => {
-    // A copy of a layer names the same element; the layer itself comes first.
-    const element = String(node.writtenElement)
-    if (node.writtenElement !== null && !layers.has(element)) layers.set(element, node.id)
-    for (const id of node.childIds) {
-      const child = graph.getNode(id)
-      if (child) visit(child)
-    }
-  }
-  visit(artboard)
-  return layers
-}
 
 /** Changes the text of each style sheet in the page. */
 export function rewriteSheets(page: ParentNode, change: (css: string) => string): void {
@@ -184,38 +155,6 @@ function takeAttributes(from: Element, to: Element): void {
   for (const { name, value } of from.attributes) to.setAttribute(name, value)
 }
 
-/** How wide a window is for an element drawn alone, as when it was read from its page. */
-const LONE_WINDOW = 1440
-
-/** Whether an element is as wide as what is in it, up to the room it has. */
-function hugsContent(element: Element, view: Window): boolean {
-  const { display, float, position } = view.getComputedStyle(element)
-  return (
-    /^(?:inline|table)/.test(display) ||
-    float !== 'none' ||
-    position === 'absolute' ||
-    ('computedStyleMap' in element &&
-      element.computedStyleMap().get('width')?.toString() === 'fit-content')
-  )
-}
-
-/**
- * Gives an element drawn alone the room of a window. Its frame is as wide as the element was, so
- * a button that says more would wrap in it, where on its page it grows. One that follows the
- * width of the room keeps the frame's.
- */
-function giveRoom(doc: Document, root: Element): void {
-  const view = doc.defaultView
-  if (!view || !hugsContent(root, view)) return
-  const at = (width: number) => {
-    doc.body.style.setProperty('width', `${width}px`, 'important')
-    return root.getBoundingClientRect()
-  }
-  const { left } = root.getBoundingClientRect()
-  const follows = at(1e5).width !== at(2e5).width
-  if (follows || at(LONE_WINDOW).left !== left) doc.body.style.removeProperty('width')
-}
-
 /**
  * Shows an artboard's page in its frame's document, in place of what that held, and tells
  * `register` the element of each layer. False when the engine cannot read the page.
@@ -244,15 +183,8 @@ export function showWrittenPage(
     const id = element.getAttribute(LAYER_ID_ATTR)
     if (id) register(id, element)
   }
-  if (written.root !== page.body) giveRoom(doc, written.root)
+  if (written.root !== page.body) giveRoom(written.root)
   return true
-}
-
-/** The size of an artboard that is a whole page: as tall as what is in it. */
-export function writtenPageSize(body: Element, rect: DOMRect): { width: number; height: number } {
-  let bottom = rect.bottom
-  for (const child of body.children) bottom = Math.max(bottom, child.getBoundingClientRect().bottom)
-  return { width: rect.width, height: bottom - rect.top }
 }
 
 /** Runs `read` while nothing in a page is turned, scaled or moved. */

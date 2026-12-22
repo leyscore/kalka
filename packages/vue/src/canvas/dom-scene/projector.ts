@@ -3,7 +3,10 @@ import {
   artboardAttributes,
   elementAttributes,
   measureLayerBoxes,
+  measureTextsBesideElements,
   sceneNodeToDesignDocument,
+  textsInside,
+  writtenPageSize,
   type DesignTokens,
   type DesignElement,
   type DesignNode,
@@ -26,9 +29,8 @@ import { ArtboardSlot } from './slot'
 import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slots'
 import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
-import { showWrittenPage, untransformed, writtenPageSize } from './written'
+import { showWrittenPage, untransformed } from './written'
 import { WrittenGesture } from './written-gesture'
-import { measureTextsBesideElements } from './written-texts'
 
 export type { ProjectorView } from './slots'
 
@@ -732,7 +734,11 @@ export class DomSceneProjector {
     const elementOf = (id: string) => this.elements.get(id)
     return untransformed(
       slot.doc,
-      () => new Map([...read(), ...measureTextsBesideElements(this.graph, artboardId, elementOf)])
+      () =>
+        new Map([
+          ...read(),
+          ...measureTextsBesideElements(textsInside(this.graph, artboardId), elementOf)
+        ])
     )
   }
 

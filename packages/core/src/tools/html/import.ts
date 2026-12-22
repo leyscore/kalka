@@ -17,6 +17,8 @@ import { nameTexts } from '#core/tools/html/texts'
 export interface WrittenImportOptions {
   /** How wide the window of a whole page is; without it, the HTML is a part of one. */
   pageWidth?: number
+  /** How wide the window around a part of a page is. */
+  windowWidth?: number
   /** Names the artboard of a whole page, instead of `Desktop`. */
   name?: string
   /** Calls the import off, which then throws the signal's reason. */
@@ -54,13 +56,13 @@ async function readPage(
 export async function readWrittenImport(
   into: SceneGraph,
   html: string,
-  { pageWidth, name, signal }: WrittenImportOptions = {}
+  { pageWidth, windowWidth = HTML_PAGE_WIDTH, name, signal }: WrittenImportOptions = {}
 ): Promise<CodeReading | null> {
   signal?.throwIfAborted()
   const code = { html: (await withRemoteFiles(into, { html })).html }
   const read = () =>
     pageWidth === undefined
-      ? readCode(into, { width: HTML_PAGE_WIDTH, isElement: true }, code)
+      ? readCode(into, { width: windowWidth, isElement: true }, code)
       : readPage(into, code, pageWidth, name)
   signal?.throwIfAborted()
   let reading = await read()

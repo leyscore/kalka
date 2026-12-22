@@ -17,12 +17,15 @@ export interface ArtboardTarget {
   /** As tall as the page's content when left out. */
   height?: number
 }
+import { fillWindow } from './unmeasured'
 
 export interface ToSceneGraphOptions {
   /** Names the page of the new graph. */
   pageName?: string
   /** Names the artboard that a measured page becomes, instead of `Desktop`. */
   artboardName?: string
+  /** How wide the window is that a page no browser measured fills. */
+  windowWidth?: number
   /** Adds a measured page to this document. Without it, the import makes a graph of its own. */
   into?: ArtboardTarget
   /**
@@ -94,8 +97,15 @@ function growToContent(graph: SceneGraph, pageId: string): void {
 }
 
 /** Adds a root of HTML with no window of its own. */
-function addRoot(graph: SceneGraph, builder: LayerBuilder, pageId: string, node: DesignNode): void {
+function addRoot(
+  graph: SceneGraph,
+  builder: LayerBuilder,
+  { pageId, windowWidth }: { pageId: string; windowWidth: number | undefined },
+  node: DesignNode
+): void {
   const layer = builder.add(pageId, node)
+  if (layer && node.type === 'element' && !node.layoutBox && windowWidth !== undefined)
+    graph.editNodeRaw(layer.id, (draft) => fillWindow(draft, node, windowWidth))
   if (layer?.layoutPositioning !== 'ABSOLUTE' || node.type !== 'element' || !node.layoutBox) return
   // Pinned to any of its frame's edges, it goes where that put it.
   graph.setNodeFieldsRaw(layer.id, { x: node.layoutBox.x, y: node.layoutBox.y })
@@ -128,7 +138,8 @@ export function designDocumentToSceneGraph(
 
   const added = layersAdded(graph, () => {
     if (!viewport) {
-      for (const node of children) addRoot(graph, builder, page.id, node)
+      const root = { pageId: page.id, windowWidth: options.windowWidth }
+      for (const node of children) addRoot(graph, builder, root, node)
       return
     }
     const { width, height, bodyStyle } = viewport

@@ -1,6 +1,7 @@
 import { toUint8Array } from 'js-base64'
 
 import type { MeasuredGeometry, measureLayerBoxes } from './measure'
+import type { WrittenLayout, WrittenPages } from './written'
 
 /** A font face for the page's artboards, its file as Base64. */
 export interface PageFontFace {
@@ -16,6 +17,8 @@ export interface PageArtboard {
   width: number
   height: number
   html: string
+  /** For one kept as the code it was written as, which `html` then is: a page of its own. */
+  written?: WrittenLayout
 }
 
 export interface PageLayoutRequest {
@@ -115,13 +118,16 @@ export function createDocumentLayout(
  * are kept between requests and reused in turn, with the fonts already in them, so a request
  * costs a layout, not a page load.
  *
- * Self-contained: the CLI sends this function's source to the page, `measure` included, and
- * keeps the returned function there between requests.
+ * Self-contained: the CLI sends this function's source to the page, `measure` and
+ * `writtenPages` included, and keeps the returned function there between requests.
  */
 export function createPageLayout(
-  measure: typeof measureLayerBoxes
+  measure: typeof measureLayerBoxes,
+  writtenPages: WrittenPages
 ): (request: PageLayoutRequest) => Promise<PageLayoutResult> {
   const frames: HTMLIFrameElement[] = []
+  /** The head of every frame, which a page written as code puts its own in place of. */
+  let head = ''
   const faces: Array<{ family: string; weight: string; style: string; data: ArrayBuffer }> = []
 
   async function addFace(doc: Document, face: (typeof faces)[number]): Promise<void> {
@@ -147,9 +153,20 @@ export function createPageLayout(
       document.body.append(frame)
     })
     const doc = frame.contentDocument
-    if (doc) await Promise.all(faces.map((face) => addFace(doc, face)))
+    if (doc) {
+      head = doc.head.innerHTML
+      await Promise.all(faces.map((face) => addFace(doc, face)))
+    }
     frames.push(frame)
     return frame
+  }
+
+  /** Makes a frame as it was before it showed a page of its own. */
+  function clear(doc: Document): void {
+    for (const element of [doc.documentElement, doc.body])
+      for (const name of element.getAttributeNames()) element.removeAttribute(name)
+    doc.head.innerHTML = head
+    doc.body.innerHTML = ''
   }
 
   return async (request) => {
@@ -167,15 +184,19 @@ export function createPageLayout(
       })
     )
 
-    const docs: Array<{ id: string; doc: Document }> = []
+    const docs: Array<{ artboard: PageArtboard; doc: Document; root: Element | null }> = []
     for (const [index, artboard] of request.artboards.entries()) {
       const frame = await frameAt(index, request)
       const doc = frame.contentDocument
       if (!doc) continue
       frame.style.width = `${Math.max(1, artboard.width)}px`
       frame.style.height = `${Math.max(1, artboard.height)}px`
-      doc.body.innerHTML = artboard.html
-      docs.push({ id: artboard.id, doc })
+      const { id, html, written } = artboard
+      if (!written) doc.body.innerHTML = html
+      const root = written
+        ? writtenPages.open(doc, request.layerAttr, { id, html, written })
+        : doc.body.firstElementChild
+      docs.push({ artboard, doc, root })
     }
     // Iframes this request does not use let go of what they held.
     for (const frame of frames.slice(request.artboards.length)) {
@@ -190,9 +211,12 @@ export function createPageLayout(
     )
 
     const boxes: PageLayoutResult = []
-    for (const { id, doc } of docs) {
-      const root = doc.body.firstElementChild
-      if (root) boxes.push(...measure(root, id, request.layerAttr))
+    for (const { artboard, doc, root } of docs) {
+      const { id, html, written } = artboard
+      if (root && written)
+        boxes.push(...writtenPages.read(root, request.layerAttr, { id, html, written }))
+      else if (root) boxes.push(...measure(root, id, request.layerAttr))
+      if (written) clear(doc)
     }
     return boxes
   }

@@ -71,6 +71,7 @@
 - HTML that is pasted, opened from a file or a link, or brought in from Claude Design keeps the code it was written with, as pages an agent writes do.
 - A page that uses components of the library keeps its own code around them.
 - An artboard dragged into a page with code becomes part of that code instead of disappearing.
+- `kalka import` and the tools `kalka` runs without the app lay a page out from its code. Boxes with no height were 100 px tall and their content overlapped.
 - `kalka eval`, `kalka tool call` and `kalka diff apply` write their edits into the code of a page, which showed the old code once saved.
 - A section written into an existing page reads every style of that page's code, also after the file was closed and opened again.
 - In a page written as HTML, what you change on the canvas always shows: words typed in a list, a color or a size its styles insist on with `!important` or set in a container query, the width of a link. An embedded page or a chart keeps its room, a shadow root is drawn, and a button written alone grows with its words.
