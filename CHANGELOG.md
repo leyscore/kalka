@@ -54,6 +54,7 @@
 
 ### Fixed
 
+- A list or popover taller than the window scrolls instead of being cut at the edge, so its last entries can be reached on a small or scaled screen.
 - Agents size a design's columns right the first time: their HTML counts padding and borders inside a width and leaves out the browser's margins on headings, so they no longer resize what they just drew.
 - When `batch_update` refuses a sizing, it names the layer and changes nothing.
 - An agent you added that cannot answer says why under its conversation, such as an account out of credit, with a button to try again. The list shows it as stopped instead of ready, and an OpenAI account with nothing left is no longer reported as a rate limit.

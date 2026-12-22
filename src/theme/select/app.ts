@@ -8,7 +8,7 @@ const appSelectTheme = parts(
     indicator: optionCheck,
     item: [selectParts.item, 'py-0 pr-2 pl-6 text-xs'],
     viewport: 'p-0.5',
-    content: selectContent('max-h-56'),
+    content: selectContent('max-h-[min(14rem,var(--reka-popper-available-height))]'),
     value: selectParts.value,
     trigger: [selectParts.trigger, 'w-full pr-2 pl-[9px]']
   },
