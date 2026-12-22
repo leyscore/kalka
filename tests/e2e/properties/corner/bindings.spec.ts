@@ -1,100 +1,89 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { PanelBench } from '#tests/helpers/panel'
 import { propertyField, propertySection } from '#tests/helpers/properties'
 
-const paths = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'] as const
+const CORNERS = [
+  'topLeftRadius',
+  'topRightRadius',
+  'bottomRightRadius',
+  'bottomLeftRadius'
+] as const
+const TOKEN = 'Radius/shared'
+
+/** The same value for each of the four corners. */
+const each = <Value>(value: Value) =>
+  Object.fromEntries(CORNERS.map((corner) => [corner, value])) as Record<
+    (typeof CORNERS)[number],
+    Value
+  >
 
 test('collapsed equivalent corners preserve their shared token through expansion and edits', async ({
   page
 }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  const id = await page.evaluate(() => {
-    const editor = window.kalka?.getStore?.()
-    if (!editor) throw new Error('Editor unavailable')
-    const collection = editor.graph.createCollection('Corners')
-    const variable = editor.graph.createVariable('Radius/shared', 'FLOAT', collection.id, 12)
-    const node = editor.graph.createNode('FRAME', editor.state.currentPageId, {
-      name: 'Shared corner bindings',
-      x: 100,
-      y: 100,
-      width: 160,
-      height: 120,
-      cornerRadius: 0,
-      independentCorners: true,
-      topLeftRadius: 12,
-      topRightRadius: 12,
-      bottomRightRadius: 12,
-      bottomLeftRadius: 12,
-      boundVariables: {
-        topLeftRadius: variable.id,
-        topRightRadius: variable.id,
-        bottomRightRadius: variable.id,
-        bottomLeftRadius: variable.id
-      }
-    })
-    editor.select([node.id])
-    editor.requestRender()
-    return node.id
+  const bench = await new PanelBench(page).open('/')
+  const token = await bench.ask(({ editor, with: name }) => {
+    const { id } = editor.graph.createCollection('Corners')
+    return editor.graph.createVariable(name, 'FLOAT', id, 12).id
+  }, TOKEN)
+  const frame = await bench.inspect({
+    type: 'FRAME',
+    x: 100,
+    y: 100,
+    width: 160,
+    height: 120,
+    cornerRadius: 0,
+    independentCorners: true,
+    ...each(12),
+    boundVariables: each(token)
   })
-  const section = propertySection(page, 'Appearance')
+
+  const appearance = propertySection(page, 'Appearance')
   const field = propertyField(page, 'cornerRadius')
-  await expect(field.getByText('Radius/shared', { exact: true })).toBeVisible()
-  if (process.platform === 'darwin') {
-    await expect(section).toHaveScreenshot('shared-corner-token.png')
-  }
-  const readCorners = () =>
-    page.evaluate(
-      ({ id, paths }) => {
-        const node = window.kalka?.getStore?.().graph.getNode(id)
-        if (!node) throw new Error('Missing fixture')
-        return {
-          values: paths.map((path) => node[path]),
-          bindings: paths.map((path) => node.boundVariables[path] ?? null),
-          independent: node.independentCorners
-        }
-      },
-      { id, paths }
-    )
-  const original = await readCorners()
-  const toggle = section.getByRole('button', { name: 'Independent corner radii' })
-  await toggle.click()
-  for (const path of paths) {
-    await expect(
-      propertyField(page, path).getByText('Radius/shared', { exact: true })
-    ).toBeVisible()
-  }
-  expect(await readCorners()).toEqual(original)
-  await toggle.click()
-  await expect(field.getByText('Radius/shared', { exact: true })).toBeVisible()
-  await field.click({ position: { x: 40, y: 13 } })
   const input = field.getByRole('spinbutton', { name: 'Radius', exact: true })
-  await expect(input).toHaveValue('12')
-  await input.press('Tab')
-  expect(await readCorners()).toEqual(original)
-  await field.click({ position: { x: 40, y: 13 } })
-  await input.fill('18')
-  await input.press('Escape')
-  await expect(field.getByText('Radius/shared', { exact: true })).toBeVisible()
-  expect(await readCorners()).toEqual(original)
-  await field.click({ position: { x: 40, y: 13 } })
-  await input.fill('24')
-  await input.press('Enter')
-  expect(await readCorners()).toEqual({
-    values: [24, 24, 24, 24],
-    bindings: [null, null, null, null],
-    independent: false
-  })
-  await canvas.pressKey('Meta+z')
-  await expect(field.getByText('Radius/shared', { exact: true })).toBeVisible()
-  expect(await readCorners()).toEqual(original)
-  await canvas.pressKey('Meta+Shift+z')
-  expect(await readCorners()).toEqual({
-    values: [24, 24, 24, 24],
-    bindings: [null, null, null, null],
-    independent: false
-  })
-  canvas.assertNoErrors()
+  const separate = appearance.getByRole('button', { name: 'Independent corner radii' })
+  const badge = (of = field) => of.getByText(TOKEN, { exact: true })
+  const corners = async () => {
+    const layer = await bench.read(frame, 'boundVariables', 'independentCorners', ...CORNERS)
+    return CORNERS.map((corner) => ({
+      radius: layer[corner],
+      token: layer.boundVariables[corner],
+      independent: layer.independentCorners
+    }))
+  }
+  const following = CORNERS.map(() => ({ radius: 12, token, independent: true }))
+  const typed = CORNERS.map(() => ({ radius: 24, token: undefined, independent: false }))
+
+  await expect(badge()).toBeVisible()
+  if (process.platform === 'darwin')
+    await expect(appearance).toHaveScreenshot('shared-corner-token.png')
+  expect(await corners()).toEqual(following)
+
+  await separate.click()
+  for (const corner of CORNERS) await expect(badge(propertyField(page, corner))).toBeVisible()
+  expect(await corners()).toEqual(following)
+  await separate.click()
+  await expect(badge()).toBeVisible()
+
+  /** Opens the one field to edit, does as told, and says what the corners are after. */
+  const edit = async (act: () => Promise<void>) => {
+    await field.click({ position: { x: 40, y: 13 } })
+    await act()
+    return corners()
+  }
+  const passThrough = async () => {
+    await expect(input).toHaveValue('12')
+    await input.press('Tab')
+  }
+  expect(await edit(passThrough)).toEqual(following)
+  expect(await edit(() => bench.type(input, '18', 'Escape'))).toEqual(following)
+  await expect(badge()).toBeVisible()
+  expect(await edit(() => bench.type(input, '24'))).toEqual(typed)
+
+  await bench.canvas.undo()
+  await expect(badge()).toBeVisible()
+  expect(await corners()).toEqual(following)
+  await bench.canvas.redo()
+  expect(await corners()).toEqual(typed)
+  bench.canvas.assertNoErrors()
 })

@@ -1,48 +1,36 @@
 <script setup lang="ts">
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
 
-import { useComponentProperties, useSceneComputed, useEditor } from '@kalka/vue'
+import { useComponentProperties, useEditor, useSceneComputed } from '@kalka/vue'
 
 import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
 
-import ComponentPropertyControl from './ComponentPropertyControl.vue'
-import ComponentPropertyRow from './ComponentPropertyRow.vue'
+import InstancePropertyList from './InstancePropertyList.vue'
 
-/** An exposed nested instance's properties, under its name, as Figma groups them. */
+/** The properties of a nested instance its component exposes, folding under its name. */
 const { instanceId, name } = defineProps<{ instanceId: string; name: string }>()
-const editor = useEditor()
-const nested = useSceneComputed(() => {
-  const node = editor.graph.getNode(instanceId)
-  return node ? [node] : []
-})
-const { controls, setValue, setTextValue, flush } = useComponentProperties(() => nested.value)
+
+const { graph } = useEditor()
+const target = useSceneComputed(() => graph.getNode(instanceId))
+const edits = useComponentProperties(() => (target.value ? [target.value] : []))
 </script>
 
 <template>
-  <CollapsibleRoot v-if="controls.length" v-slot="{ open }" default-open>
+  <CollapsibleRoot v-if="edits.controls.value.length > 0" v-slot="{ open }" default-open>
     <CollapsibleTrigger
-      class="flex h-7 w-full items-center gap-1 text-left text-xs text-surface"
       :data-exposed-instance="name"
+      class="flex h-7 w-full items-center gap-1 text-left text-xs text-surface"
     >
       <icon-hugeicons-chevron-right
-        class="size-3 shrink-0 text-muted transition-transform data-[open]:rotate-90 motion-reduce:transition-none"
-        :data-open="open || undefined"
         aria-hidden="true"
+        :data-open="open || undefined"
+        class="size-3 shrink-0 text-muted transition-transform data-[open]:rotate-90 motion-reduce:transition-none"
       />
-      <icon-hugeicons-component class="size-3.5 shrink-0 text-component" aria-hidden="true" />
+      <icon-hugeicons-component aria-hidden="true" class="size-3.5 shrink-0 text-component" />
       <span class="truncate">{{ name }}</span>
     </CollapsibleTrigger>
     <CollapsibleContent :class="collapsibleContentMotion">
-      <div class="flex flex-col gap-1 pl-4">
-        <ComponentPropertyRow v-for="control in controls" :key="control.id" :name="control.name">
-          <ComponentPropertyControl
-            :control="control"
-            @set="setValue"
-            @text="setTextValue"
-            @flush="flush"
-          />
-        </ComponentPropertyRow>
-      </div>
+      <div class="flex flex-col gap-1 pl-4"><InstancePropertyList :edits="edits" /></div>
     </CollapsibleContent>
   </CollapsibleRoot>
 </template>
