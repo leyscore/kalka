@@ -1,12 +1,8 @@
+import { PAINT_BLEND_MODES } from '#core/figma-api/blend-modes'
 import { flag, oneOf } from '#core/tools/input'
 import { layerTool } from '#core/tools/layer-tool'
 
 import { STROKE_ALIGNMENTS } from './paint'
-
-const BLEND_MODES =
-  'NORMAL DARKEN MULTIPLY COLOR_BURN LIGHTEN SCREEN COLOR_DODGE OVERLAY SOFT_LIGHT HARD_LIGHT DIFFERENCE EXCLUSION HUE SATURATION COLOR LUMINOSITY'.split(
-    ' '
-  )
 
 export const setVisible = layerTool({
   name: 'set_visible',
@@ -34,7 +30,7 @@ export const setBlend = layerTool({
   name: 'set_blend',
   description: 'Set blend mode of a node.',
   changes: 'properties',
-  input: { mode: oneOf(BLEND_MODES, 'Blend mode') },
+  input: { mode: oneOf(PAINT_BLEND_MODES, 'Blend mode') },
   run(layer, { id, mode }) {
     layer.blendMode = mode
     return { id, blendMode: mode }

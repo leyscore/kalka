@@ -2,11 +2,7 @@ import { once } from 'es-toolkit'
 
 import { extractFigThumbnailFromReader } from '@kalka/fig'
 
-import {
-  describeDiagnosticError,
-  recordStorageFailure,
-  storageOperationForJob
-} from '@/app/diagnostics'
+import { recordFailure } from '@/app/diagnostics'
 import { errorFacts } from '@/app/runtime/error'
 import {
   localDocuments,
@@ -52,9 +48,9 @@ async function work(job: SyncJob): Promise<void> {
   try {
     await deliver(job, documents)
   } catch (error) {
-    const { errorName, errorCode, retryable } = describeDiagnosticError(error)
-    const operation = storageOperationForJob(job.type)
-    recordStorageFailure({ operation, errorName, errorCode, retryable })
+    // Sending a document's picture is an upload too.
+    const operation = job.type === 'deleteCanvas' ? 'delete' : 'upload'
+    recordFailure('storage.operation.failed', { operation }, error)
     next = afterFailure(job, error)
     const note = failureNote(job, next, error)
     if (note) {

@@ -88,4 +88,19 @@ describe('batch_update', () => {
     })
     expect([rectangle.name, rectangle.opacity]).toEqual(['Rectangle', 1])
   })
+  test('applies CSS styles to several layers in one undoable call', () => {
+    const { figma, editor, undo, rectangle } = setup()
+    const other = figma.createRectangle()
+    const operations = JSON.stringify([
+      { id: rectangle.id, props: { styles: { opacity: '0.4' } } },
+      { id: other.id, props: { name: 'Card', styles: { 'border-radius': '12px' } } }
+    ])
+
+    const result = executeAtomicTool(editor, figma, batchUpdate, { operations })
+    expect(result).toMatchObject({ updated: 2 })
+    expect([rectangle.opacity, other.name, other.cornerRadius]).toEqual([0.4, 'Card', 12])
+
+    undo.undo()
+    expect([rectangle.opacity, other.name, other.cornerRadius]).toEqual([1, 'Rectangle', 0])
+  })
 })

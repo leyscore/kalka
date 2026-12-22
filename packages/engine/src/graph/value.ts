@@ -37,9 +37,16 @@ export interface GraphKeys {
   name(id: number): string
 }
 
+/** Texts up to this long go through a letter at a time; their length takes one byte. */
+const SHORT_TEXT = 48
+
 const textEncoder = new TextEncoder()
 // A leading byte order mark is part of the text, as in the string it came from.
 const textDecoder = new TextDecoder('utf-8', { ignoreBOM: true })
+/** A short text's UTF-16 units while it is read, by length: `apply` takes an array of just them. */
+const shortUnits = Array.from({ length: SHORT_TEXT + 1 }, (_, length) =>
+  Array.from({ length }, () => 0)
+)
 const numberBytes = new Uint8Array(8)
 const numberView = new DataView(numberBytes.buffer)
 
@@ -48,9 +55,6 @@ function varintWidth(value: number): number {
   for (let rest = value; rest >= 0x80; rest = Math.floor(rest / 0x80)) width++
   return width
 }
-
-/** Texts up to this long are written a letter at a time; their length takes one byte. */
-const SHORT_TEXT = 48
 
 /** Half of a surrogate pair on its own, which UTF-8 cannot carry. */
 const LONE_SURROGATE = /\p{Surrogate}/u
@@ -218,13 +222,16 @@ export class ValueWriter {
 /** Reads one value from `bytes` at `start`; throws on bytes that are not a value. */
 export class ValueReader {
   at = 0
+  private readonly view: DataView
 
   constructor(
     private readonly bytes: Uint8Array,
     private readonly keys: GraphKeys,
     /** The file's blobs, which values name by index: each reads as that very `Uint8Array`. */
     private readonly blobs: readonly Uint8Array[] = []
-  ) {}
+  ) {
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  }
 
   varint(): number {
     let value = 0
@@ -245,6 +252,20 @@ export class ValueReader {
     const part = this.bytes.subarray(this.at, end)
     this.at = end
     return part
+  }
+
+  /** A text; a short one of ASCII only without the call decoding takes, as they are many. */
+  private text(): string {
+    const part = this.slice()
+    const { length } = part
+    if (length > SHORT_TEXT) return textDecoder.decode(part)
+    const units = shortUnits[length]
+    for (let index = 0; index < length; index++) {
+      const unit = part[index]
+      if (unit >= 0x80) return textDecoder.decode(part)
+      units[index] = unit
+    }
+    return String.fromCharCode.apply(null, units)
   }
 
   /** Whether the next value is missing; steps over the mark that says so. */
@@ -270,12 +291,12 @@ export class ValueReader {
         return zigzag % 2 === 0 ? zigzag / 2 : -(zigzag + 1) / 2
       }
       case NUMBER: {
-        const view = new DataView(this.bytes.buffer, this.bytes.byteOffset + this.at, 8)
+        const value = this.view.getFloat64(this.at, true)
         this.at += 8
-        return view.getFloat64(0, true)
+        return value
       }
       case STRING:
-        return textDecoder.decode(this.slice())
+        return this.text()
       case BIGINT:
         return BigInt(textDecoder.decode(this.slice()))
       case BYTES:

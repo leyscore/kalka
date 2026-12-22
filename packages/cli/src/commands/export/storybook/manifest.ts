@@ -26,40 +26,40 @@ export function isGeneratedPath(path: string): boolean {
   return OWN_FILE.test(path) || DESIGN_IMAGE.test(path) || SHARED_FILE.test(path)
 }
 
-const StoryOwnerSchema = v.object({ source: v.string(), page: v.string() })
-
-const ManifestSchema = v.object({
+const storyOwner = v.object({ source: v.string(), page: v.string() })
+const generatedPath = v.pipe(
+  v.string(),
+  v.check(isGeneratedPath, 'Expected a path the Storybook export writes.')
+)
+const storyManifest = v.object({
   version: v.literal(1),
-  files: v.record(
-    v.pipe(v.string(), v.check(isGeneratedPath, 'Expected a path the Storybook export writes.')),
-    StoryOwnerSchema
-  )
+  files: v.record(generatedPath, storyOwner)
 })
+const manifestJSON = v.pipe(v.string(), v.parseJson(), storyManifest)
 
-export type StoryOwner = v.InferOutput<typeof StoryOwnerSchema>
-export type StoryManifest = v.InferOutput<typeof ManifestSchema>
+export type StoryOwner = v.InferOutput<typeof storyOwner>
+export type StoryManifest = v.InferOutput<typeof storyManifest>
 
+const isMissing = (error: unknown) =>
+  error instanceof Error && 'code' in error && error.code === 'ENOENT'
+
+/** The manifest of an output folder, with no files in one that was never exported to. */
 export async function readManifest(outputDir: string): Promise<StoryManifest> {
   const path = join(outputDir, MANIFEST_FILE)
-  let text: string
-  try {
-    text = await readFile(path, 'utf8')
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
-      return { version: 1, files: {} }
+  const written = await readFile(path, 'utf8').catch((error: unknown) => {
+    if (isMissing(error)) return null
     throw error
-  }
-  const result = v.safeParse(v.pipe(v.string(), v.parseJson(), ManifestSchema), text)
-  if (!result.success)
-    throw new Error(
-      `${path} is not a valid Kalka stories manifest; remove it together with the stories it listed, then export again.`
-    )
-  return result.output
+  })
+  if (written === null) return { version: 1, files: {} }
+  const { success, output } = v.safeParse(manifestJSON, written)
+  if (success) return output
+  const advice = 'remove it together with the stories it listed, then export again'
+  throw new Error(`${path} is not a valid Kalka stories manifest; ${advice}.`)
 }
 
 /** Written beside the stories and renamed into place, so a failed write keeps the old one. */
 export async function writeManifest(outputDir: string, manifest: StoryManifest): Promise<void> {
-  const path = join(outputDir, MANIFEST_FILE)
-  await writeFile(`${path}.tmp`, `${JSON.stringify(manifest, null, 2)}\n`)
-  await rename(`${path}.tmp`, path)
+  const [finished, draft] = ['', '.tmp'].map((end) => join(outputDir, MANIFEST_FILE + end))
+  await writeFile(draft, `${JSON.stringify(manifest, null, 2)}\n`)
+  await rename(draft, finished)
 }
