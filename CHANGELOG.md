@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Settings are sorted one page per subject (Appearance, Editing, Shortcuts, Models, Agent, MCP, Skills, Usage, Shared storage, Images, Updates and Diagnostics), each saying what it is for, with a sidebar that folds, a path at the top and arrows between the pages you opened. Kalka's skills and your own moved there from the Project panel, which keeps those of the project's folder.
+- Calmer neutral greys in the dark theme and a warm white in the light one, across the editor, Home and Settings.
 - In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
 
 ### Fixed
@@ -16,7 +18,7 @@
 
 ### Added
 
-- When an agent finishes a desktop screen, Kalka adds its tablet and phone versions beside it, with smaller type and padding, a phone navigation that keeps its logo and button, and cards stacked into a column; when it finishes several screens, the buttons and links that name another screen (in English, French, German, Spanish, Italian or Russian) and the logos lead there, and the first screen starts a flow. One notification offers Undo and the flow map; both can be turned off in Settings › Agent.
+- When an agent finishes a desktop screen, Kalka adds its tablet and phone versions beside it, with smaller type and padding, a phone navigation that keeps its logo and button, and cards stacked into a column; when it finishes several screens, the buttons and links that name another screen (in English, French, German, Spanish, Italian or Russian) and the logos lead there, and the first screen starts a flow. One notification offers Undo and the flow map; both can be turned off in Settings › Preferences.
 - The Prototype tab, with nothing selected, links the page's screens in one click, opens a flow map of its screens by clicks from the start with where each button leads, and exports the prototype as one HTML file that plays offline in any browser, on the phone or tablet version that fits the window. A phone version in a preview now follows links to the phone version of the next screen.
 - Ten more live shaders for frames and shapes, from Paper Shaders: Swirl, Noise bands, Metaballs, Light rays, Smoke ring, Glowing border, Neural noise, Waves, Spiral and Dithering, each with its own settings and starting in Kalka's colors. In the presets that draw on a background, the first color is the background.
 - Change the icon set of a whole page or selection in one step: the Icons section lists the sets in use and switches every icon to Lucide, Phosphor, Tabler or any other Iconify set, keeping each icon's size, place and color. Icons with no counterpart stay as they were and are counted, and Undo brings every icon back.
@@ -24,7 +26,7 @@
 - Brief: record a walkthrough from the toolbar. Talk while you click layers; each thing you say is kept with the layers shown at that moment, you fix the transcript in a review card, and the agent gets the brief moment by moment.
 - Automations when a frame is marked ready: ad sizes, translations, a brand check or your own instruction. Set them up from the frame's right-click menu or the Code panel; the agent makes them as drafts beside the frame and never touches the frame itself; without an AI provider, Kalka opens the chat to connect one instead.
 - Client links can follow the file: turn on "Follow the file" and every change is sent to the link, and the open page updates by itself. Copy an embed code or embed link to put the prototype in Notion, a site or a doc.
-- Arrange the editor around the canvas: drag the toolbar by its grip to any edge of the canvas, where it stands vertical on the sides, and make each side panel docked, a floating card you move and resize, or hidden, from the Layout menu in the top bar. **View › Full-screen canvas** (Ctrl+Shift+\\ or ⌘⇧\\) puts the canvas edge to edge, without its rulers, with the editor in islands over it: the rail on the left opens its panel as a card, the properties open while something is selected, and a pin keeps them open. The layout is remembered across documents and windows.
+- Arrange the editor around the canvas: drag the toolbar by its grip to any edge of the canvas, where it stands vertical on the sides, and make each side panel docked, a floating card you move and resize, or hidden, from the Layout menu in the top bar. **View › Full-screen canvas** (Ctrl+Shift+\\ or ⌘⇧\\) puts the canvas edge to edge with the editor in islands over it: the rail on the left opens its panel as a card, the properties open while something is selected, and a pin keeps them open. The layout is remembered across documents and windows.
 - Ask the agent right under the selection: /, Ask AI in the toolbar or Ask the agent about this in the context menu opens a field just below the selected layers, with the model that answers and the microphone. Enter sends the request about those layers without leaving the canvas, where the agent's work shows as it lands; Continue in the chat takes the draft to the conversation. With nothing selected, / still opens the chat.
 - Dictating in that field shows a live wave of your voice, a timer and a green edge while it listens.
 - A design started with + or New design opens on a field that asks what to make: one sentence starts it with the agent, and Start from an empty canvas or Escape puts it away. On the first design, it waits for the tour to end.
@@ -35,8 +37,6 @@
 
 ### Changed
 
-- Settings are sorted one page per subject (Appearance, Editing, Shortcuts, Models, Agent, MCP, Skills, Usage, Shared storage, Images, Updates and Diagnostics), each saying what it is for, with a sidebar that folds, a path at the top and arrows between the pages you opened. Kalka's skills and your own moved there from the Project panel, which keeps those of the project's folder.
-- Calmer neutral greys in the dark theme and a warm white in the light one, across the editor, Home and Settings.
 - A Kalka folder keeps what Kalka does not edit: scripts, styles, links and meta tags, comments, custom elements, templates and SVG drawn by hand, in a page's head or among its layers, are written back as they were, in their place, instead of being dropped when the folder opens. They do not show on the canvas.
 - Saving a Kalka folder leaves alone what did not change: a page whose layers are as the folder had them keeps its file byte for byte, with the comments, spacing and elements written by hand, and so do `styles.css`, the tokens and `project.json`. A file already as saved is not written again, so Git shows only what the save changed. The desktop app and `kalka convert -f folder` into an existing folder both do this.
 
@@ -64,6 +64,7 @@
 - The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
 - Opening and saving a Kalka folder is faster: its pages are parsed by the Rust engine, so a 20,000-layer document opens in about a third of the time and saves in about two thirds.
 - Hovering, clicking and dropping on the canvas of a large document find the layer under the pointer in an index of where layers sit instead of looking through the whole page: on a page of thousands of nested layers, such as a component library, a hover takes about a tenth of a millisecond instead of up to 20.
+- The design check slows large documents less: after an edit on a page of 25,000 layers it takes about 8 milliseconds instead of about 80, and it now also follows an edited heading back to the label above it.
 
 ## 0.2.0 — 2026-12-18
 

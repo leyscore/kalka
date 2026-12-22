@@ -1,40 +1,30 @@
-import { execFileSync } from 'node:child_process'
 import { appendFile } from 'node:fs/promises'
 
-import { classifyPaths } from './policy'
-import { isVerifiedTree } from './verified-tree/status'
+import { checkedOutTree, git, required } from './environment.ts'
+import { scopeOf, type Scope } from './scope.ts'
+import { isVerified } from './verified-tree/status.ts'
 
-const base = process.env.CI_BASE_SHA
-const output = process.env.GITHUB_OUTPUT
-if (!base || !/^[a-f0-9]{40}$/.test(base) || !output)
-  throw new Error('Missing CI base SHA or output file')
-
-// Disable rename detection so both the old and new paths participate in routing.
-const paths = execFileSync('git', ['diff', '--no-renames', '--name-only', '-z', base, 'HEAD'], {
-  maxBuffer: 32 * 1024 * 1024
-})
-  .toString('utf8')
-  .split('\0')
-  .filter(Boolean)
-const scope = (await queuedTreeVerified()) ? 'verified' : classifyPaths(paths)
-await appendFile(output, `scope=${scope}\n`)
-console.log(`Selected ${scope} checks for ${paths.length} changed paths`)
-
-/** In the merge queue, whether the queued commit's tree already passed its pull request's CI. */
-async function queuedTreeVerified(): Promise<boolean> {
-  const { CI_EVENT, CI_HEAD_REF, GITHUB_REPOSITORY, GITHUB_TOKEN } = process.env
-  if (CI_EVENT !== 'merge_group' || !CI_HEAD_REF || !GITHUB_REPOSITORY || !GITHUB_TOKEN) {
-    return false
-  }
-  const tree = execFileSync('git', ['rev-parse', 'HEAD^{tree}']).toString('utf8').trim()
+/** Whether this is a commit of the merge queue with the files that its pull request checked. */
+async function alreadyPassed(): Promise<boolean> {
+  if (process.env.CI_EVENT !== 'merge_group') return false
   try {
-    const access = { repository: GITHUB_REPOSITORY, token: GITHUB_TOKEN }
-    const verified = await isVerifiedTree(access, CI_HEAD_REF, tree)
-    if (verified) console.log(`Tree ${tree} already passed its pull request's CI`)
-    return verified
+    const env = required('CI_HEAD_REF', 'GITHUB_REPOSITORY', 'GITHUB_TOKEN')
+    const repository = { name: env.GITHUB_REPOSITORY, token: env.GITHUB_TOKEN }
+    return await isVerified(repository, env.CI_HEAD_REF, checkedOutTree())
   } catch (error) {
-    // A failed lookup only costs the full run.
+    // Without an answer, the suites simply run once more.
     console.log(`Could not look up a verified tree: ${String(error)}`)
     return false
   }
 }
+
+const { CI_BASE_SHA, GITHUB_OUTPUT } = required('CI_BASE_SHA', 'GITHUB_OUTPUT')
+if (!/^[\da-f]{40}$/.test(CI_BASE_SHA)) throw new Error('CI_BASE_SHA is not a commit')
+
+// Without renames, a file that moves counts at both of its paths.
+const diff = git('diff', '--no-renames', '--name-only', '-z', CI_BASE_SHA, 'HEAD')
+const files = diff.split('\0').filter((file) => file !== '')
+
+const scope: Scope = (await alreadyPassed()) ? 'verified' : scopeOf(files)
+await appendFile(GITHUB_OUTPUT, `scope=${scope}\n`)
+console.log(`Selected ${scope} checks for ${files.length} changed paths`)

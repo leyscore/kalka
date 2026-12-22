@@ -1,146 +1,117 @@
 import { describe, expect, test } from 'bun:test'
 
-import { validateChangelog } from '#release/changelog'
+import { releaseNotes } from '#release/changelog/notes'
+import { changelogErrors } from '#release/changelog/validate'
 
-const validChangelog = `# Changelog
-
-## Unreleased
-
-### Breaking changes
-
-- Replace the old API.
+const RELEASES = `## 1.2.0 — 2026-08-16
 
 ### Added
 
-- Add **rich** release notes.
+- Ship **themes**.
 
 ### Fixed
 
-- Preserve user data.
+- Keep the zoom.
 
-## 1.2.0 — 2026-08-16
+## 1.2.0-beta.1 — 2026-08-01
 
-### Added
-
-- Ship the previous feature.
-
-## 0.1.0-alpha — 2026-03-01
-
-### Added
-
-- Publish the alpha.
+- Try themes.
 `
 
-function errors(source: string): string[] {
-  return validateChangelog(source).errors
-}
+const withPending = (pending: string) => `# Changelog\n\n## Unreleased\n\n${pending}\n\n${RELEASES}`
 
-describe('validateChangelog', () => {
-  test('accepts canonical Unreleased and release sections', () => {
-    expect(errors(validChangelog)).toEqual([])
+describe('the changelog', () => {
+  test('is valid with ordered categories of distinct bullets', () => {
+    const pending = [
+      '### Breaking changes\n\n- Rename the API.',
+      '### Added\n\n- Add **one** page.\n- Add one page.',
+      '### Fixed\n\n- Ship **themes**.'
+    ]
+    expect(changelogErrors(withPending(pending.join('\n\n')))).toEqual([])
+    expect(changelogErrors(withPending(''))).toEqual([])
   })
 
-  test('requires exactly one Unreleased section', () => {
-    expect(errors(validChangelog.replace('## Unreleased', '## 1.3.0 — 2026-09-01'))).toContain(
-      'Expected exactly one "## Unreleased" section; found 0.'
-    )
-    expect(errors(`${validChangelog}\n## Unreleased\n`)).toContain(
-      'Expected exactly one "## Unreleased" section; found 2.'
-    )
+  test('has one Unreleased section', () => {
+    const missing = 'Expected exactly one "## Unreleased" section; found 0.'
+    expect(changelogErrors(RELEASES)).toEqual([missing])
+    expect(changelogErrors(`${withPending('')}\n## Unreleased\n`)).toEqual([
+      missing.replace('0', '2')
+    ])
   })
 
-  test('rejects duplicate, unsupported, empty, and out-of-order categories', () => {
-    const source = `# Changelog
-
-## Unreleased
-
-### Fixed
-
-- Fix one issue.
-
-### Added
-
-- Add one feature.
-
-### Added
-
-### Internal
-
-- Refactor internals.
-
-## 1.0.0 — 2026-01-01
-
-### Added
-
-- Ship version one.
-`
-    const result = errors(source)
-    expect(result.some((error) => error.includes('category "Added" is out of order'))).toBe(true)
-    expect(result.some((error) => error.includes('duplicate Unreleased category "Added"'))).toBe(
-      true
-    )
-    expect(result.some((error) => error.includes('category "Added" is empty'))).toBe(true)
-    expect(
-      result.some((error) => error.includes('unsupported Unreleased category "Internal"'))
-    ).toBe(true)
+  test.each([
+    [
+      'a category out of order',
+      '### Fixed\n\n- A.\n\n### Added\n\n- B.',
+      ['Line 9: Unreleased category "Added" is out of order.']
+    ],
+    [
+      'a category twice',
+      '### Added\n\n- A.\n\n### Added\n\n- B.',
+      ['Line 9: duplicate Unreleased category "Added".']
+    ],
+    [
+      'an empty category',
+      '### Added\n\n### Fixed\n\n- A.',
+      ['Line 5: Unreleased category "Added" is empty.']
+    ],
+    [
+      'a category of its own, and its bullets',
+      '### Internal\n\n- A.',
+      [
+        'Line 5: unsupported Unreleased category "Internal"; use Breaking changes, Added, Changed, Fixed, Performance, Security.',
+        'Line 7: Unreleased bullets must follow an allowed category heading.'
+      ]
+    ],
+    [
+      'a bullet twice, whatever its line breaks',
+      '### Added\n\n- One\n  page.\n\n### Fixed\n\n- One page.',
+      ['Line 12: duplicate Unreleased bullet (first seen on line 7).']
+    ],
+    [
+      'a deeper heading',
+      '### Added\n\n- A.\n\n#### Details\n\n- B.',
+      ['Line 9: Unreleased content may only use level-three category headings.']
+    ],
+    [
+      'bullets without a category',
+      '- A.',
+      ['Line 5: Unreleased bullets must follow an allowed category heading.']
+    ],
+    ['prose', 'Soon.', ['Line 5: unexpected content in Unreleased.']],
+    [
+      'a numbered list',
+      '### Added\n\n1. A.',
+      ['Line 5: Unreleased category "Added" is empty.', 'Line 7: unexpected content in Unreleased.']
+    ]
+  ])('refuses %s', (_case, pending, errors) => {
+    expect(changelogErrors(withPending(pending))).toEqual(errors)
   })
 
-  test('rejects duplicate Unreleased bullets while preserving Markdown distinctions', () => {
-    const source = `# Changelog
+  test.each([
+    ['v1.0.0 - May 1, 2026', 'invalid release heading "v1.0.0 - May 1, 2026"'],
+    ['1.0.0', 'invalid release heading "1.0.0"'],
+    ['1.0.0 — 2026-02-31', 'invalid release date "2026-02-31"'],
+    ['1.0.0 — 2026-13-01', 'invalid release date "2026-13-01"']
+  ])('refuses the release heading %s', (heading, message) => {
+    const [error, ...others] = changelogErrors(`${withPending('')}\n## ${heading}\n`)
+    expect(error).toContain(message)
+    expect(others).toEqual([])
+  })
+})
 
-## Unreleased
-
-### Added
-
-- Add **one** feature.
-- Add **one** feature.
-- Add one feature.
-
-## 1.0.0 — 2026-01-01
-
-### Added
-
-- Add **one** feature.
-`
-    const result = errors(source)
-    expect(result.filter((error) => error.includes('duplicate Unreleased bullet'))).toHaveLength(1)
+describe('release notes', () => {
+  test('are the Markdown under the heading of the version', () => {
+    expect(releaseNotes(RELEASES, '1.2.0')).toBe(
+      '### Added\n\n- Ship **themes**.\n\n### Fixed\n\n- Keep the zoom.\n'
+    )
+    expect(releaseNotes(RELEASES, '1.2.0-beta.1')).toBe('- Try themes.\n')
   })
 
-  test('rejects malformed release headings and impossible dates', () => {
-    const malformed = validChangelog.replace('## 1.2.0 — 2026-08-16', '## v1.2.0 - August 16, 2026')
-    expect(errors(malformed).some((error) => error.includes('invalid release heading'))).toBe(true)
-
-    const impossible = validChangelog.replace('2026-08-16', '2026-02-31')
-    expect(errors(impossible).some((error) => error.includes('invalid release date'))).toBe(true)
-  })
-
-  test('rejects nested headings and uncategorized content inside Unreleased', () => {
-    const nested = validChangelog.replace(
-      '- Add **rich** release notes.',
-      '#### Details\n\n- Add **rich** release notes.'
-    )
-    expect(
-      errors(nested).some((error) =>
-        error.includes('Unreleased content may only use level-three category headings')
-      )
-    ).toBe(true)
-
-    const uncategorized = validChangelog.replace(
-      '## Unreleased\n\n### Breaking changes',
-      '## Unreleased\n\n- Uncategorized.\n\n### Breaking changes'
-    )
-    expect(
-      errors(uncategorized).some((error) =>
-        error.includes('Unreleased bullets must follow an allowed category heading')
-      )
-    ).toBe(true)
-
-    const prose = validChangelog.replace(
-      '## Unreleased\n\n### Breaking changes',
-      '## Unreleased\n\nUnexpected prose.\n\n### Breaking changes'
-    )
-    expect(errors(prose).some((error) => error.includes('unexpected content in Unreleased'))).toBe(
-      true
+  test('must exist', () => {
+    expect(() => releaseNotes(RELEASES, '1.2')).toThrow('Changelog section not found for 1.2')
+    expect(() => releaseNotes('## 2.0.0 — 2026-09-01\n', '2.0.0')).toThrow(
+      'Changelog section is empty for 2.0.0'
     )
   })
 })

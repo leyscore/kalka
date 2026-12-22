@@ -15,118 +15,117 @@ import { DOM_CSS_PLUGIN_ID, IMAGE_SOURCE_URL_KEY, PHOTO_DESCRIPTION_KEY } from '
 import type { DesignElement } from '../types'
 import { photoPlaceholderSVG } from './photo-placeholder'
 
-/** The image hash an `<img src>` names in the graph, for sources that are not data URLs. */
+/** Finds an image the graph already has by the `src` of an `<img>`, giving its hash. */
 export type ImageSourceResolver = (source: string) => string | null
 
-function imageScaleModeFromObjectFit(value: string | undefined): ImageScaleMode | null {
-  if (value === 'contain' || value === 'scale-down') return 'FIT'
-  if (value === 'cover') return 'FILL'
-  return null
-}
+/** The `object-fit`s that show the whole picture; with any other it covers the layer. */
+const SCALE_MODES = new Map<string | undefined, ImageScaleMode>([
+  ['contain', 'FIT'],
+  ['scale-down', 'FIT']
+])
 
-function bytesFromDataURL(value: string | undefined): Uint8Array | null {
-  if (!value?.startsWith('data:')) return null
-  const commaIndex = value.indexOf(',')
-  if (commaIndex === -1) return null
-  const metadata = value.slice(0, commaIndex)
-  const body = value.slice(commaIndex + 1)
-  // Invalid Base64 in imported HTML drops that image instead of the whole import.
-  if (!metadata.endsWith(';base64') || !isValid(body)) return null
-  return toUint8Array(body)
-}
-
-function imageFill(hash: string, style: CSSDeclarations): Fill {
+function imageFill(imageHash: string, style: CSSDeclarations): Fill {
+  const imageScaleMode = SCALE_MODES.get(pickStyle(style, 'object-fit')) ?? 'FILL'
   return {
     type: 'IMAGE',
-    imageHash: hash,
-    imageScaleMode: imageScaleModeFromObjectFit(pickStyle(style, 'object-fit')) ?? 'FILL',
+    imageHash,
+    imageScaleMode,
     color: TRANSPARENT,
     opacity: 1,
     visible: true
   }
 }
 
-/** The image an `<img>` shows becomes the layer's fill: from a data URL, or a file the caller names. */
-function readImage(
-  graph: SceneGraph,
-  node: SceneNode,
-  style: CSSDeclarations,
-  element: DesignElement,
-  resolveImage: ImageSourceResolver | undefined
-): void {
-  if (element.tagName.toLowerCase() !== 'img') return
-  const source = element.attrs.src
-  if ('data-photo' in element.attrs) {
-    const photo = element.attrs['data-photo']
-    node.pluginData = [
-      ...node.pluginData,
-      { pluginId: DOM_CSS_PLUGIN_ID, key: PHOTO_DESCRIPTION_KEY, value: photo }
-    ]
-    // No picture yet, or the placeholder an earlier export wrote: draw it again at today's size.
-    if (!source || source.startsWith('data:image/svg+xml')) {
-      readPhotoPlaceholder(graph, node, style, element, photo)
-      return
-    }
-  }
-  const resolved = source && resolveImage ? resolveImage(source) : null
-  if (resolved) {
-    node.fills = [imageFill(resolved, style)]
-    return
-  }
-  const bytes = bytesFromDataURL(source)
-  if (!bytes) {
-    if (source)
-      node.pluginData = [
-        ...node.pluginData,
-        { pluginId: DOM_CSS_PLUGIN_ID, key: IMAGE_SOURCE_URL_KEY, value: source }
-      ]
-    return
-  }
-  const imageHash = computeImageHash(bytes)
-  graph.images.set(imageHash, bytes)
-  node.fills = [imageFill(imageHash, style)]
+function storeImage(graph: SceneGraph, bytes: Uint8Array): string {
+  const hash = computeImageHash(bytes)
+  graph.images.set(hash, bytes)
+  return hash
 }
 
-/** The stand-in for a photograph still to come, drawn at the size the element measured. */
-function readPhotoPlaceholder(
+/** The fill that draws an SVG file, once stored in the graph. */
+export function svgImageFill(graph: SceneGraph, markup: string): Fill {
+  return imageFill(storeImage(graph, new TextEncoder().encode(markup)), {})
+}
+
+/**
+ * The bytes in a Base64 `data:` URL. Null for any other URL, and for Base64 that is damaged: that
+ * costs an import one picture and not all of it.
+ */
+function embeddedBytes(url: string): Uint8Array | null {
+  const embedded = /^data:[^,]*;base64,/.exec(url)
+  if (!embedded) return null
+  const encoded = url.slice(embedded[0].length)
+  return isValid(encoded) ? toUint8Array(encoded) : null
+}
+
+/** Notes something about an element on its layer, for an export to write back. */
+function remember(layer: SceneNode, key: string, value: string): void {
+  layer.pluginData = [...layer.pluginData, { pluginId: DOM_CSS_PLUGIN_ID, key, value }]
+}
+
+/** Draws what stands in for a photo still to be made, at the size its place has. */
+function drawPhotoPlaceholder(
   graph: SceneGraph,
-  node: SceneNode,
+  layer: SceneNode,
   style: CSSDeclarations,
-  element: DesignElement,
+  { tagName, layoutBox: box }: DesignElement,
   description: string
 ): void {
   const markup = photoPlaceholderSVG({
     description,
-    width: element.layoutBox?.width || undefined,
-    height: element.layoutBox?.height || undefined,
+    width: box?.width || undefined,
+    height: box?.height || undefined,
     ink: parseCSSColor(pickStyle(style, 'color'))
   })
-  node.fills = [svgImageFill(graph, markup)]
-  if (description.trim() && node.name === element.tagName) node.name = description.trim()
+  layer.fills = [svgImageFill(graph, markup)]
+  const name = description.trim()
+  if (name && layer.name === tagName) layer.name = name
 }
 
-/** An SVG file as the image that fills a layer, stored in the graph. */
-export function svgImageFill(graph: SceneGraph, markup: string): Fill {
-  const bytes = new TextEncoder().encode(markup)
-  const imageHash = computeImageHash(bytes)
-  graph.images.set(imageHash, bytes)
-  return imageFill(imageHash, {})
+/**
+ * Fills the layer of an `<img>` with its picture, when that is in the URL or `resolveImage` knows
+ * it. The URL of any other is kept for export. `data-photo` describes a photo to be made: with no
+ * picture there yet, or only the placeholder of an earlier export, one is drawn.
+ */
+function readImage(
+  graph: SceneGraph,
+  layer: SceneNode,
+  style: CSSDeclarations,
+  element: DesignElement,
+  resolveImage: ImageSourceResolver | undefined
+): void {
+  const source = 'src' in element.attrs ? element.attrs.src : ''
+  if ('data-photo' in element.attrs) {
+    const description = element.attrs['data-photo']
+    remember(layer, PHOTO_DESCRIPTION_KEY, description)
+    if (!source || source.startsWith('data:image/svg+xml')) {
+      drawPhotoPlaceholder(graph, layer, style, element, description)
+      return
+    }
+  }
+  if (!source) return
+  const known = resolveImage?.(source)
+  const bytes = known ? null : embeddedBytes(source)
+  const hash = known || (bytes && storeImage(graph, bytes))
+  if (hash) layer.fills = [imageFill(hash, style)]
+  else remember(layer, IMAGE_SOURCE_URL_KEY, source)
 }
 
 export interface ElementStyleContext {
-  /** The element the CSS is on: its measured box scales gradients, an `<img>` carries an image. */
+  /** The element styled. Gradients are scaled to its box, and an `<img>` has its picture. */
   element?: DesignElement
   resolveImage?: ImageSourceResolver
   projected?: ReadContext['projected']
 }
 
-/** A layer's CSS read through the mapping table, then what only the element itself says. */
+/** Reads CSS onto a layer: what the shared mapping knows, and what the element itself adds. */
 export function readElementStyle(
   graph: SceneGraph,
-  node: SceneNode,
+  layer: SceneNode,
   style: CSSDeclarations,
   { element, resolveImage, projected }: ElementStyleContext = {}
 ): void {
-  readLayerStyle(node, style, { box: element?.layoutBox, projected })
-  if (element && node.type !== 'TEXT') readImage(graph, node, style, element, resolveImage)
+  readLayerStyle(layer, style, { box: element?.layoutBox, projected })
+  if (layer.type !== 'TEXT' && element?.tagName.toLowerCase() === 'img')
+    readImage(graph, layer, style, element, resolveImage)
 }

@@ -250,7 +250,7 @@ export function usePresentTriggers(options: {
       const instance = instances.get(key)
       if (!instance) continue
       const graph = instance.graph()
-      for (const node of graph.getAllNodes()) {
+      for (const node of graph.nodesSetting('reactions')) {
         const reaction = node.reactions.find(
           (candidate) =>
             candidate.trigger.type === 'ON_KEY_DOWN' &&

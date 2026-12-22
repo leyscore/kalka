@@ -41,7 +41,7 @@ export function useDelayTimers(run: (reaction: PrototypeReaction, context: Actio
 
   function armFrame(frame: DelayFrame, only?: string) {
     const { graph, rootId, pathOf } = frame
-    for (const node of graph.getAllNodes()) {
+    for (const node of graph.nodesSetting('reactions')) {
       if (node.id !== rootId && !graph.isDescendant(node.id, rootId)) continue
       const reaction = node.reactions.find(
         (candidate) => candidate.trigger.type === 'AFTER_TIMEOUT'

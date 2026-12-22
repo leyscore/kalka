@@ -4,69 +4,71 @@ import type { SceneGraph } from '@kalka/scene-graph'
 import { findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
-/** How wide HTML written onto a page is laid out, in its preview and once written. */
+/** The width that HTML gets on a page, for its preview as well as what is written. */
 export const HTML_PAGE_WIDTH = 1000
 
-/** Placement fields shared by the render tool and its speculative preview. */
+/** Where a tool call asks for design JSX to be rendered, under the names its arguments have. */
 export interface RenderPlacementInput {
+  x?: number
+  y?: number
   parent_id?: string
+  /** A layer to render in place of, which also gives the parent. */
   replace_id?: string
   insert_index?: number
-  x?: number
-  y?: number
 }
 
+/** The same once found in a document. */
 export interface RenderPlacement {
-  parentId: string
   pageId: string
-  replaceId?: string
+  parentId: string
+  /** Among the parent's children. Without one, the roots go last. */
   insertIndex?: number
+  replaceId?: string
   x?: number
   y?: number
 }
 
-function validateInsertIndex(index: number | undefined): void {
-  if (index !== undefined && (!Number.isInteger(index) || index < 0)) {
-    throw new Error('Render insertion index must be a non-negative integer')
-  }
+function findReplaced(graph: SceneGraph, id: string | undefined) {
+  if (!id) return undefined
+  const layer = graph.getNode(id)
+  if (!layer || layer.parentId === null) throw new Error('Render replacement target does not exist')
+  return { layer, parentId: layer.parentId }
 }
 
-/** Resolve before creating nodes: replacement geometry/order must come from the original layout. */
+/**
+ * Finds where to render. This comes before anything is drawn, since a layer that is replaced
+ * passes on the place it has now.
+ */
 export function resolveRenderPlacement(
   graph: SceneGraph,
   input: RenderPlacementInput,
   defaultPageId: string
 ): RenderPlacement {
-  const replacement = input.replace_id ? graph.getNode(input.replace_id) : undefined
-  if (input.replace_id && !replacement?.parentId)
-    throw new Error('Render replacement target does not exist')
-  const parentId = replacement?.parentId ?? input.parent_id ?? defaultPageId
+  const replaced = findReplaced(graph, input.replace_id)
+  const parentId = replaced?.parentId ?? input.parent_id ?? defaultPageId
   const parent = graph.getNode(parentId)
-  const pageId = parent?.type === 'CANVAS' ? parent.id : findPageId(graph, parentId)
+  const pageId = parent?.type === 'CANVAS' ? parentId : findPageId(graph, parentId)
   if (!parent || !pageId) throw new Error('Render parent does not belong to a page')
-  const insertIndex = replacement ? parent.childIds.indexOf(replacement.id) : input.insert_index
-  validateInsertIndex(insertIndex)
-  return {
-    parentId,
-    pageId,
-    replaceId: replacement?.id,
-    insertIndex,
-    x: input.x ?? replacement?.x,
-    y: input.y ?? replacement?.y
-  }
+
+  const insertIndex = replaced ? parent.childIds.indexOf(replaced.layer.id) : input.insert_index
+  const isPosition =
+    insertIndex === undefined || (Number.isInteger(insertIndex) && insertIndex >= 0)
+  if (!isPosition) throw new Error('Render insertion index must be a non-negative integer')
+  const { x = replaced?.layer.x, y = replaced?.layer.y } = input
+  return { pageId, parentId, insertIndex, replaceId: replaced?.layer.id, x, y }
 }
 
-/** Complete hierarchy changes before layout so Fill/Hug and sibling positions use the final order. */
+/**
+ * Moves the rendered roots to their place and removes what they replace, then lays the page out:
+ * only now do the siblings that sizes and positions depend on stand in their final order.
+ */
 export function finishRenderPlacement(
   graph: SceneGraph,
-  results: RenderResult[],
-  placement: RenderPlacement
+  results: readonly RenderResult[],
+  { pageId, parentId, insertIndex, replaceId }: RenderPlacement
 ): void {
-  if (placement.insertIndex !== undefined) {
-    for (const [offset, result] of results.entries()) {
-      graph.reorderChild(result.id, placement.parentId, placement.insertIndex + offset)
-    }
-  }
-  if (placement.replaceId) graph.deleteNode(placement.replaceId)
-  computeAllLayouts(graph, placement.pageId)
+  if (insertIndex !== undefined)
+    results.forEach((root, offset) => graph.reorderChild(root.id, parentId, insertIndex + offset))
+  if (replaceId) graph.deleteNode(replaceId)
+  computeAllLayouts(graph, pageId)
 }

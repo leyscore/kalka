@@ -134,7 +134,7 @@ export function styleTokens(
 ): { tokens: Array<{ path: string[]; token: DesignToken }>; issues: DesignTokenIssue[] } {
   const issues: DesignTokenIssue[] = []
   const entries: Array<{ key: { name: string; token: DesignToken }; path: string[] }> = []
-  for (const style of graph.getAllNodes()) {
+  for (const style of graph.nodesSetting('sharedStyleType')) {
     const { name, sharedStyleType: kind, source } = style
     if (source.id === null || (kind !== 'TEXT' && kind !== 'EFFECT')) continue
     const token = kind === 'TEXT' ? typographyToken(style, references) : shadowToken(style)

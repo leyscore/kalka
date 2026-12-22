@@ -6,7 +6,6 @@ import { AI_PROVIDERS } from '@kalka/core/constants'
 
 import { testProviderConnection } from '@/app/ai/chat/connection-test'
 import { resolveLanguageModelID } from '@/app/ai/chat/model'
-import { normalizeOpenRouterModel } from '@/app/ai/chat/provider-models'
 import { compatibleBaseURL, createAnthropicCompatibleAdapter } from '@/app/ai/providers/compatible'
 import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import { modelProviderAdapter } from '@/app/ai/providers/registry'
@@ -271,34 +270,5 @@ describe('anthropic compatible adapter', () => {
       'anthropic-dangerous-direct-browser-access',
       'true'
     )
-  })
-})
-
-describe('normalizeOpenRouterModel', () => {
-  test('keeps tool-capable OpenRouter models', () => {
-    expect(
-      normalizeOpenRouterModel({
-        id: 'meta-llama/llama-3.3-70b-instruct',
-        name: 'Llama 3.3 70B Instruct',
-        supported_parameters: ['tools'],
-        architecture: { input_modalities: ['text', 'image'] },
-        top_provider: { max_completion_tokens: 32_768 }
-      })
-    ).toEqual({
-      id: 'meta-llama/llama-3.3-70b-instruct',
-      name: 'Llama 3.3 70B Instruct',
-      capabilities: ['tools', 'vision'],
-      recommendedMaxOutputTokens: 32_768
-    })
-  })
-
-  test('skips OpenRouter models without tool support', () => {
-    expect(
-      normalizeOpenRouterModel({
-        id: 'text-only/model',
-        name: 'Text Only',
-        supported_parameters: []
-      })
-    ).toBeNull()
   })
 })

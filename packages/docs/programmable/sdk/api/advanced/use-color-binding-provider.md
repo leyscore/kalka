@@ -19,9 +19,7 @@ import type { BindingTarget } from '@kalka/vue'
 import { useColorBindingProvider } from '@kalka/vue'
 
 const provider = useColorBindingProvider()
-const targets: BindingTarget[] = [
-  { nodeId: 'rectangle-id', path: 'fills/0/color' }
-]
+const targets: BindingTarget[] = [{ nodeId: 'rectangle-id', path: 'fills/0/color' }]
 const value: Color = { r: 0.2, g: 0.5, b: 0.9, a: 1 }
 
 provider.getState(targets)

@@ -1,56 +1,67 @@
-export type JSONPrimitive = null | boolean | number | string
-export type JSONValue = JSONPrimitive | JSONValue[] | { [key: string]: JSONValue }
+/**
+ * The companion's protocol: one JSON message a line, requests on stdin and answers on stdout. A
+ * request gets one `response`; a turn also streams its events under the request's id.
+ */
+export type JSONValue =
+  | null
+  | boolean
+  | number
+  | string
+  | JSONValue[]
+  | { [key: string]: JSONValue }
 
-export const HARNESS_ADAPTER_IDS = ['pi'] as const
-export const HARNESS_SANDBOX_IDS = ['just-bash'] as const
+const ADAPTERS = ['pi'] as const
+const SANDBOXES = ['just-bash'] as const
 
-export type HarnessAdapterID = (typeof HARNESS_ADAPTER_IDS)[number]
-export type HarnessSandboxID = (typeof HARNESS_SANDBOX_IDS)[number]
+export type HarnessAdapterID = (typeof ADAPTERS)[number]
+export type HarnessSandboxID = (typeof SANDBOXES)[number]
 
+/** What a session runs on: the agent, where its tools act, and the model behind it. */
 export interface HarnessSessionConfiguration {
   adapter: HarnessAdapterID
   sandbox: HarnessSandboxID
   model: string
+  instructions?: string
+  /** Settings only the adapter understands. */
   settings?: Record<string, JSONValue>
   mcpServers?: Record<string, Record<string, JSONValue>>
-  instructions?: string
 }
 
 export interface HarnessProviderCapability {
   adapter: HarnessAdapterID
   sandboxes: readonly HarnessSandboxID[]
   structuredOutput: boolean
+  /** Whether a stopped session outlives the companion, or only resumes while it runs. */
   sessionResume: 'live-process' | 'persistent'
   turnContinuation: boolean
 }
 
-export interface HarnessTurnInput {
-  sessionId: string
-  prompt: string
+interface Request<Method extends string, Params> {
+  id: string
+  method: Method
+  params: Params
 }
 
+type ServiceRequest = Omit<
+  Request<'service.capabilities' | 'service.shutdown', unknown>,
+  'params'
+> & { params?: Record<string, never> }
+
 export type HarnessRequest =
-  | {
-      id: string
-      method: 'service.capabilities'
-      params?: Record<string, never>
-    }
-  | {
-      id: string
-      method: 'session.create'
-      params: { sessionId: string; configuration: HarnessSessionConfiguration }
-    }
-  | { id: string; method: 'session.turn'; params: HarnessTurnInput }
-  | { id: string; method: 'session.cancel'; params: { sessionId: string } }
-  | { id: string; method: 'session.stop'; params: { sessionId: string } }
-  | { id: string; method: 'session.destroy'; params: { sessionId: string } }
-  | { id: string; method: 'service.shutdown'; params?: Record<string, never> }
+  | ServiceRequest
+  | Request<'session.create', { sessionId: string; configuration: HarnessSessionConfiguration }>
+  | Request<'session.turn', { sessionId: string; prompt: string }>
+  | Request<'session.cancel' | 'session.stop' | 'session.destroy', { sessionId: string }>
+
+interface ToolUse {
+  toolCallId: string
+  toolName: string
+}
 
 export type HarnessTurnEvent =
-  | { type: 'text-delta'; text: string }
-  | { type: 'reasoning-delta'; text: string }
-  | { type: 'tool-call'; toolCallId: string; toolName: string; input: JSONValue }
-  | { type: 'tool-result'; toolCallId: string; toolName: string; output: JSONValue }
+  | { type: 'text-delta' | 'reasoning-delta'; text: string }
+  | ({ type: 'tool-call'; input: JSONValue } & ToolUse)
+  | ({ type: 'tool-result'; output: JSONValue } & ToolUse)
   | { type: 'finish'; finishReason: string }
   | { type: 'error'; message: string }
 
@@ -58,95 +69,90 @@ export type HarnessSidecarMessage =
   | { type: 'response'; id: string; result?: JSONValue; error?: string }
   | { type: 'turn.event'; id: string; event: HarnessTurnEvent }
 
-export const MAX_PROTOCOL_LINE_BYTES = 1024 * 1024
-export const MAX_PROMPT_LENGTH = 256 * 1024
+export const MAX_PROTOCOL_LINE_BYTES = 2 ** 20
+export const MAX_PROMPT_LENGTH = 2 ** 18
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+type Fields = Partial<Record<string, unknown>>
+
+function readFields(value: unknown, complaint: string): Fields {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    throw new Error(complaint)
+  return { ...value }
 }
 
-function requireString(record: Record<string, unknown>, key: string): string {
-  const value = record[key]
-  if (typeof value !== 'string' || value.length === 0) {
-    throw new Error(`Expected non-empty string at ${key}`)
+function readText(fields: Fields, key: string): string {
+  const text = fields[key]
+  if (typeof text === 'string' && text !== '') return text
+  throw new Error(`Expected non-empty string at ${key}`)
+}
+
+function readChoice<Choice extends string>(
+  value: unknown,
+  choices: readonly Choice[],
+  kind: string
+): Choice {
+  const choice = choices.find((candidate) => candidate === value)
+  if (choice === undefined) throw new Error(`Unknown Harness ${kind}`)
+  return choice
+}
+
+/** Lines arrive as JSON, so what is inside an object needs no look. */
+function readObject(fields: Fields, key: string): Fields | undefined {
+  return fields[key] === undefined
+    ? undefined
+    : readFields(fields[key], `Expected object at ${key}`)
+}
+
+function readConfiguration(value: unknown): HarnessSessionConfiguration {
+  const fields = readFields(value, 'Expected Harness session configuration')
+  const adapter = readChoice(fields.adapter, ADAPTERS, 'adapter')
+  const sandbox = readChoice(fields.sandbox, SANDBOXES, 'sandbox')
+  const mcpServers = readObject(fields, 'mcpServers')
+  const settings = readObject(fields, 'settings')
+  return {
+    adapter,
+    sandbox,
+    model: readText(fields, 'model'),
+    ...(settings && { settings: settings as Record<string, JSONValue> }),
+    ...(mcpServers && {
+      mcpServers: mcpServers as Record<string, Record<string, JSONValue>>
+    }),
+    ...(typeof fields.instructions === 'string' && { instructions: fields.instructions })
   }
-  return value
 }
 
-function isAdapterID(value: unknown): value is HarnessAdapterID {
-  return typeof value === 'string' && HARNESS_ADAPTER_IDS.includes(value as HarnessAdapterID)
-}
-
-function isSandboxID(value: unknown): value is HarnessSandboxID {
-  return typeof value === 'string' && HARNESS_SANDBOX_IDS.includes(value as HarnessSandboxID)
-}
-
-function parseJSONRecord(value: unknown, field: string): Record<string, JSONValue> | undefined {
-  if (value === undefined) return undefined
-  if (!isRecord(value)) throw new Error(`Expected object at ${field}`)
-  try {
-    JSON.stringify(value)
-    return structuredClone(value) as Record<string, JSONValue>
-  } catch {
-    throw new Error(`Expected JSON-compatible object at ${field}`)
-  }
-}
-
-function parseConfiguration(value: unknown): HarnessSessionConfiguration {
-  if (!isRecord(value)) throw new Error('Expected Harness session configuration')
-  if (!isAdapterID(value.adapter)) throw new Error('Unknown Harness adapter')
-  if (!isSandboxID(value.sandbox)) throw new Error('Unknown Harness sandbox')
-  const mcpServers = parseJSONRecord(value.mcpServers, 'mcpServers')
-  const settings = parseJSONRecord(value.settings, 'settings')
-  const configuration: HarnessSessionConfiguration = {
-    adapter: value.adapter,
-    sandbox: value.sandbox,
-    model: requireString(value, 'model')
-  }
-  if (settings) configuration.settings = settings
-  if (mcpServers) {
-    configuration.mcpServers = mcpServers as Record<string, Record<string, JSONValue>>
-  }
-  if (typeof value.instructions === 'string') configuration.instructions = value.instructions
-  return configuration
-}
-
-function parseSessionParams(value: unknown): { sessionId: string } {
-  if (!isRecord(value)) throw new Error('Expected request params')
-  return { sessionId: requireString(value, 'sessionId') }
-}
-
+/** Reads a request line, and throws what is wrong with it in words the host can show. */
 export function parseHarnessRequest(line: string): HarnessRequest {
-  if (Buffer.byteLength(line, 'utf8') > MAX_PROTOCOL_LINE_BYTES) {
+  if (Buffer.byteLength(line) > MAX_PROTOCOL_LINE_BYTES)
     throw new Error('Harness request exceeds the protocol size limit')
-  }
+  const request = readFields(JSON.parse(line), 'Expected a request object')
+  const id = readText(request, 'id')
+  const method = readText(request, 'method')
+  const readParams = () => readFields(request.params, 'Expected request params')
 
-  const parsed: unknown = JSON.parse(line)
-  if (!isRecord(parsed)) throw new Error('Expected a request object')
-  const id = requireString(parsed, 'id')
-  const method = requireString(parsed, 'method')
-
-  if (method === 'service.capabilities' || method === 'service.shutdown') {
-    return { id, method, params: {} }
-  }
-  if (method === 'session.create') {
-    const params = parseSessionParams(parsed.params)
-    if (!isRecord(parsed.params)) throw new Error('Expected request params')
-    return {
-      id,
-      method,
-      params: { ...params, configuration: parseConfiguration(parsed.params.configuration) }
+  switch (method) {
+    case 'service.capabilities':
+    case 'service.shutdown':
+      return { id, method, params: {} }
+    case 'session.create': {
+      const params = readParams()
+      const sessionId = readText(params, 'sessionId')
+      const configuration = readConfiguration(params.configuration)
+      return { id, method, params: { sessionId, configuration } }
     }
+    case 'session.turn': {
+      const params = readParams()
+      const sessionId = readText(params, 'sessionId')
+      const prompt = readText(params, 'prompt')
+      if (prompt.length > MAX_PROMPT_LENGTH)
+        throw new Error('Harness prompt exceeds the size limit')
+      return { id, method, params: { sessionId, prompt } }
+    }
+    case 'session.cancel':
+    case 'session.stop':
+    case 'session.destroy':
+      return { id, method, params: { sessionId: readText(readParams(), 'sessionId') } }
+    default:
+      throw new Error(`Unknown harness method: ${method}`)
   }
-  if (method === 'session.cancel' || method === 'session.stop' || method === 'session.destroy') {
-    return { id, method, params: parseSessionParams(parsed.params) }
-  }
-  if (method === 'session.turn') {
-    if (!isRecord(parsed.params)) throw new Error('Expected request params')
-    const sessionId = requireString(parsed.params, 'sessionId')
-    const prompt = requireString(parsed.params, 'prompt')
-    if (prompt.length > MAX_PROMPT_LENGTH) throw new Error('Harness prompt exceeds the size limit')
-    return { id, method, params: { sessionId, prompt } }
-  }
-  throw new Error(`Unknown harness method: ${method}`)
 }

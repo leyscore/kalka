@@ -109,3 +109,14 @@ test('rejects a property name that more than one property has', async () => {
     'Component property name Title is ambiguous; use one of the IDs: a, b'
   )
 })
+
+test('an instance reads the way its component does unless it says otherwise', async () => {
+  const graph = new SceneGraph()
+  await renderJSX(graph, `<Component name="Row" flex="row" dir="rtl" />`)
+  const [inherited, own] = await renderJSX(
+    graph,
+    `<><Instance of="Row" /><Instance of="Row" dir="ltr" /></>`
+  )
+  expect(graph.getNode(inherited.id)?.layoutDirection).toBe('RTL')
+  expect(graph.getNode(own.id)?.layoutDirection).toBe('LTR')
+})

@@ -1,114 +1,106 @@
 /**
- * A pull request's CI records the tree it verified as a commit status on the PR head. When the
- * merge queue later tests a commit with exactly that tree, nothing has changed since the PR's
- * CI passed, so the queue can rely on it instead of running every check again.
+ * CI writes the tree it checked, which identifies the content of every file, in a status of the
+ * pull request. When the merge queue tests a commit with that same tree, no file changed since,
+ * and the suites do not have to run again.
  */
-export const VERIFIED_TREE_CONTEXT = 'CI verified tree'
+const CONTEXT = 'CI verified tree'
 
-const SHA = /^[a-f0-9]{40}$/
-/** The workflow whose passing pull request runs may vouch for a tree. */
-const CI_WORKFLOW = '.github/workflows/ci.yml'
-const ACTIONS_BOT = 'github-actions[bot]'
+/** The only workflow that can vouch for a tree, and the account its jobs write as. */
+const WORKFLOW = '.github/workflows/ci.yml'
+const WORKFLOW_ACCOUNT = 'github-actions[bot]'
 
-export interface GitHubAccess {
-  repository: string
+const HASH = /^[\da-f]{40}$/
+const QUEUED = /^(?:refs\/heads\/)?gh-readonly-queue\/.+\/pr-(\d+)-[\da-f]{40}$/
+
+export interface Repository {
+  /** Its owner and name, such as `leyscore/kalka`. */
+  name: string
   token: string
-  fetch?: typeof fetch
+  /** Replaces the network in tests. */
+  request?: (request: Request) => Promise<Response>
 }
 
-async function github(
-  access: GitHubAccess,
-  path: string,
-  init: RequestInit = {}
-): Promise<unknown> {
-  const response = await (access.fetch ?? fetch)(
-    `https://api.github.com/repos/${access.repository}${path}`,
-    {
-      ...init,
-      headers: {
-        accept: 'application/vnd.github+json',
-        authorization: `Bearer ${access.token}`,
-        'x-github-api-version': '2022-11-28',
-        ...init.headers
-      }
-    }
+/** GitHub's answers are read without a schema library, as this runs before anything is installed. */
+function at(value: unknown, ...keys: string[]): unknown {
+  return keys.reduce<unknown>(
+    (inner, key) =>
+      typeof inner === 'object' && inner !== null ? Reflect.get(inner, key) : undefined,
+    value
   )
+}
+
+async function ask(repository: Repository, path: string, body?: object): Promise<unknown> {
+  const request = new Request(`https://api.github.com/repos/${repository.name}${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: {
+      accept: 'application/vnd.github+json',
+      authorization: `Bearer ${repository.token}`,
+      'x-github-api-version': '2022-11-28'
+    },
+    body: body && JSON.stringify(body)
+  })
+  const response = await (repository.request ?? fetch)(request)
   if (!response.ok) throw new Error(`GitHub ${path} answered ${response.status}`)
-  const body: unknown = await response.json()
-  return body
+  const answer: unknown = await response.json()
+  return answer
 }
 
-function field(value: unknown, key: string): unknown {
-  return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
+/** The number of the pull request that a branch of the merge queue tests. */
+export function queuedPullRequest(branch: string): string | undefined {
+  return QUEUED.exec(branch)?.[1]
 }
 
-/** The pull request a merge queue branch tests, `gh-readonly-queue/<base>/pr-<number>-<sha>`. */
-export function queuedPullRequest(headRef: string): number | undefined {
-  const match = /^(?:refs\/heads\/)?gh-readonly-queue\/.+\/pr-(\d+)-[a-f0-9]{40}$/.exec(headRef)
-  return match ? Number(match[1]) : undefined
-}
-
-/** Whether the queued pull request's own CI already passed on exactly `tree`. */
-export async function isVerifiedTree(
-  access: GitHubAccess,
-  headRef: string,
-  tree: string
-): Promise<boolean> {
-  const pullRequest = queuedPullRequest(headRef)
-  if (pullRequest === undefined || !SHA.test(tree)) return false
-  const head = field(field(await github(access, `/pulls/${pullRequest}`), 'head'), 'sha')
-  if (typeof head !== 'string' || !SHA.test(head)) return false
-  const statuses = await github(access, `/commits/${head}/statuses?per_page=100`)
-  if (!Array.isArray(statuses)) return false
-  // Newest first: only the latest record for this context counts.
-  const latest = statuses.find((status) => field(status, 'context') === VERIFIED_TREE_CONTEXT)
-  if (field(latest, 'state') !== 'success' || field(latest, 'description') !== tree) return false
-  return vouchedByRun(access, latest, head)
+function runOf(repository: Repository, address: unknown): string | undefined {
+  const runs = `https://github.com/${repository.name}/actions/runs/`
+  if (typeof address !== 'string' || !address.startsWith(runs)) return undefined
+  return /^\d+(?=\/|$)/.exec(address.slice(runs.length))?.[0]
 }
 
 /**
- * A record counts only when GitHub shows it came from a passing CI run on this pull request's
- * head: Actions wrote it, and its target is that run. Anyone with write access can post a status,
- * and another pull request's CI could post one here; neither is such a run.
+ * Whether CI passed on `tree` for the pull request that `branch` of the merge queue tests.
+ * Anyone who can write to the repository can post a status, and so can the CI of another pull
+ * request: only one that names a successful run of the workflow on this very commit counts.
  */
-async function vouchedByRun(access: GitHubAccess, status: unknown, head: string): Promise<boolean> {
-  if (field(field(status, 'creator'), 'login') !== ACTIONS_BOT) return false
-  const target = field(status, 'target_url')
-  const runId = typeof target === 'string' ? runIdFromURL(access.repository, target) : undefined
-  if (runId === undefined) return false
-  const run = await github(access, `/actions/runs/${runId}`)
-  return (
-    field(run, 'path') === CI_WORKFLOW &&
-    field(run, 'event') === 'pull_request' &&
-    field(run, 'conclusion') === 'success' &&
-    field(run, 'head_sha') === head
-  )
+export async function isVerified(
+  repository: Repository,
+  branch: string,
+  tree: string
+): Promise<boolean> {
+  const number = queuedPullRequest(branch)
+  if (number === undefined || !HASH.test(tree)) return false
+  const head = at(await ask(repository, `/pulls/${number}`), 'head', 'sha')
+  if (typeof head !== 'string' || !HASH.test(head)) return false
+
+  const statuses = await ask(repository, `/commits/${head}/statuses?per_page=100`)
+  if (!Array.isArray(statuses)) return false
+  // The newest one comes first and replaces the others.
+  const status: unknown = statuses.find((it) => at(it, 'context') === CONTEXT)
+  if (at(status, 'state') !== 'success' || at(status, 'description') !== tree) return false
+  if (at(status, 'creator', 'login') !== WORKFLOW_ACCOUNT) return false
+
+  const id = runOf(repository, at(status, 'target_url'))
+  if (id === undefined) return false
+  const run = await ask(repository, `/actions/runs/${id}`)
+  const expected = {
+    path: WORKFLOW,
+    event: 'pull_request',
+    conclusion: 'success',
+    head_sha: head
+  }
+  return Object.entries(expected).every(([key, value]) => at(run, key) === value)
 }
 
-/** The run id in `https://github.com/<repository>/actions/runs/<id>`, for this repository only. */
-function runIdFromURL(repository: string, url: string): string | undefined {
-  const prefix = `https://github.com/${repository}/actions/runs/`
-  if (!url.startsWith(prefix)) return undefined
-  const [id] = url.slice(prefix.length).split('/')
-  return id && /^\d+$/.test(id) ? id : undefined
-}
-
-/** Records on the PR head that the CI run `runURL` passed on `tree`. */
-export async function recordVerifiedTree(
-  access: GitHubAccess,
-  head: string,
-  tree: string,
-  runURL: string
+/** Records on the pull request whose last commit is `head` that `run` passed on `tree`. */
+export async function recordVerified(
+  repository: Repository,
+  { head, run, tree }: { head: string; run: string; tree: string }
 ): Promise<void> {
-  if (!SHA.test(head) || !SHA.test(tree)) throw new Error('Invalid head or tree SHA')
-  if (runIdFromURL(access.repository, runURL) === undefined) throw new Error('Invalid run URL')
-  await github(access, `/statuses/${head}`, {
-    method: 'POST',
-    body: JSON.stringify({
-      state: 'success',
-      context: VERIFIED_TREE_CONTEXT,
-      description: tree,
-      target_url: runURL
-    })
+  if (!HASH.test(head) || !HASH.test(tree)) throw new Error('Invalid commit or tree')
+  if (runOf(repository, run) === undefined) throw new Error('Invalid address of the CI run')
+  await ask(repository, `/statuses/${head}`, {
+    state: 'success',
+    context: CONTEXT,
+    description: tree,
+    target_url: run
   })
 }
