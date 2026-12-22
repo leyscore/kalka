@@ -1,122 +1,103 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
+
 import { probeParagraphBuilds } from '#tests/helpers/canvas/text-preparation'
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { expectPicture } from '#tests/helpers/editor/picture'
+import { useEditor } from '#tests/helpers/editor/session'
+import { textLayer } from '#tests/helpers/editor/text'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-test('text case vertical alignment and ending truncation', async () => {
-  const previewId = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const cases = [
-      { label: 'uppercase text', textCase: 'UPPER' as const, vertical: 'TOP' as const },
-      { label: 'centered Title', textCase: 'TITLE' as const, vertical: 'CENTER' as const },
-      { label: 'bottom text', textCase: 'LOWER' as const, vertical: 'BOTTOM' as const }
-    ]
-    for (const [index, item] of cases.entries()) {
+/** Three cards of text with a case and a height of their own, over a text cut at two lines. */
+async function setCards() {
+  const cards = [
+    ['uppercase text', 'UPPER', 'TOP'],
+    ['centered Title', 'TITLE', 'CENTER'],
+    ['bottom text', 'LOWER', 'BOTTOM']
+  ] as const
+  const ids = await editor.arrange([
+    ...cards.flatMap(([text, textCase, textAlignVertical], index) => {
       const x = 70 + index * 240
-      store.graph.createNode('RECTANGLE', pageId, {
-        x,
-        y: 90,
-        width: 200,
-        height: 130,
-        fills: [
-          {
-            type: 'SOLID',
-            color: { r: 0.92, g: 0.94, b: 0.98, a: 1 },
-            opacity: 1,
-            visible: true
-          }
-        ]
-      })
-      store.graph.createNode('TEXT', pageId, {
-        x: x + 12,
-        y: 102,
-        width: 176,
-        height: 106,
-        text: item.label,
-        fontSize: 20,
-        lineHeight: 36,
-        textCase: item.textCase,
-        textAlignVertical: item.vertical
-      })
-    }
-
-    store.graph.createNode('RECTANGLE', pageId, {
-      x: 70,
-      y: 270,
-      width: 300,
-      height: 80,
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 0.98, g: 0.91, b: 0.82, a: 1 },
-          opacity: 1,
-          visible: true
-        }
+      return [
+        { ...box(`Card ${index + 1}`, 200, 130, x, 90), fills: [solidPaint(0.92, 0.94, 0.98)] },
+        textLayer(text, {
+          x: x + 12,
+          y: 102,
+          width: 176,
+          height: 106,
+          fontSize: 20,
+          lineHeight: 36,
+          textCase,
+          textAlignVertical
+        })
       ]
-    })
-    store.graph.createNode('TEXT', pageId, {
-      x: 82,
-      y: 280,
-      width: 276,
-      height: 60,
-      text: 'This paragraph demonstrates a deterministic two-line ending truncation with an ellipsis.',
-      fontSize: 17,
-      lineHeight: 22,
-      textTruncation: 'ENDING',
-      maxLines: 2,
-      textAlignHorizontal: 'JUSTIFIED'
-    })
-
-    const preview = store.graph.createNode('RECTANGLE', pageId, { x: -10000, width: 1, height: 1 })
-    store.clearSelection()
-    store.requestRender()
-    return preview.id
-  })
+    }),
+    { ...box('Note', 300, 80, 70, 270), fills: [solidPaint(0.98, 0.91, 0.82)] },
+    textLayer(
+      'This paragraph demonstrates a deterministic two-line ending truncation with an ellipsis.',
+      {
+        x: 82,
+        y: 280,
+        width: 276,
+        height: 60,
+        fontSize: 17,
+        lineHeight: 22,
+        textTruncation: 'ENDING',
+        maxLines: 2,
+        textAlignHorizontal: 'JUSTIFIED'
+      }
+    ),
+    box('Bystander', 1, 1, -10_000)
+  ])
+  // A font that arrives later would have the texts shaped again.
+  await editor.page.evaluate(
+    (layers) => window.kalka?.getStore?.().loadFontsForNodes(layers),
+    Object.values(ids)
+  )
   await editor.canvas.waitForRender()
-  await editor.page.waitForTimeout(300)
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('typography-depth.png')
+  return ids.Bystander
+}
 
-  // Compare cold and warm text on the same direct-render path, not retained vs direct rasterization.
-  await editor.page.evaluate(async (id) => {
-    const store = window.kalka?.getStore?.()
-    // CanvasKit loads on demand behind the DOM canvas.
-    const renderer = await store?.loadCanvasKit()
-    if (!store || !renderer) throw new Error('Renderer unavailable')
-    renderer.textPreparationCache.clear()
-    store.graph.updateNodePreview(id, { x: -10004 })
-    store.requestRepaint()
-  }, previewId)
+/** Moves a layer that is out of sight, as in a drag, so that the canvas draws everything again. */
+async function redraw(bystander: string, x: number, { forgetText = false } = {}) {
+  await editor.page.evaluate(
+    async ({ bystander, x, forgetText }) => {
+      const store = window.kalka?.getStore?.()
+      // CanvasKit is only there once something asks for it.
+      const renderer = await store?.loadCanvasKit()
+      if (!store || !renderer) throw new Error('Nothing draws the canvas')
+      if (forgetText) renderer.textPreparationCache.clear()
+      store.graph.updateNodePreview(bystander, { x })
+      store.requestRepaint()
+    },
+    { bystander, x, forgetText }
+  )
   await editor.canvas.waitForRender()
-  const reference = await editor.canvas.screenshotCanvasRegion()
-  const preparations = await probeParagraphBuilds(editor.page)
+  return editor.canvas.screenshotCanvasRegion()
+}
+
+test('text has its case, its place in the box and its last line cut short', async () => {
+  await setCards()
+  await expectPicture(editor, 'typography-depth')
+})
+
+test('text already shaped is drawn again as it was, without shaping it anew', async () => {
+  const bystander = await setCards()
+  const shaping = await probeParagraphBuilds(editor.page)
+  const shaped = () => shaping.evaluate((probe) => probe.count())
   try {
-    for (let step = 0; step < 3; step++) {
-      await editor.page.evaluate(
-        ({ id, x }) => {
-          const store = window.kalka?.getStore?.()
-          if (!store) throw new Error('Editor unavailable')
-          store.graph.updateNodePreview(id, { x })
-          store.requestRepaint()
-        },
-        { id: previewId, x: -10001 - step }
-      )
-      await editor.canvas.waitForRender()
+    const shapedAnew = await redraw(bystander, -10_004, { forgetText: true })
+    // What was forgotten is shaped behind the screen, a little later on a busy machine.
+    await expect.poll(shaped).toBeGreaterThan(0)
+    const once = await shaped()
+
+    for (const x of [-10_001, -10_002, -10_003]) {
+      expect((await redraw(bystander, x)).equals(shapedAnew)).toBe(true)
     }
-    const actual = await editor.canvas.screenshotCanvasRegion()
-    if (!actual.equals(reference)) {
-      await test.info().attach('cold-text', { body: reference, contentType: 'image/png' })
-      await test.info().attach('warm-text', { body: actual, contentType: 'image/png' })
-    }
-    expect(actual.equals(reference)).toBe(true)
-    expect(await preparations.evaluate((probe) => probe.count())).toBe(0)
+    expect(await shaped()).toBe(once)
   } finally {
-    try {
-      await preparations.evaluate((probe) => probe.restore())
-    } finally {
-      await preparations.dispose()
-    }
+    await shaping.evaluate((probe) => probe.restore())
+    await shaping.dispose()
   }
 })

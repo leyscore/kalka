@@ -4,8 +4,8 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 import { ChatHarness } from '#tests/helpers/chat/harness'
 
 /**
- * Read when a test runs, not when the file loads: `bun run test` loads this file only to
- * exclude it, and must not fail for lack of a key. `test:real-llm` still fails without one.
+ * The key to talk to a real model with. Asked for inside the tests, because `bun run test` also
+ * loads this file, only to leave it out, on machines that have no key.
  */
 function openRouterKey(): string {
   const apiKey = process.env.OPENROUTER_API_KEY

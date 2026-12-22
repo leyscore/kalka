@@ -1,66 +1,33 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint, strokeWith } from '#tests/helpers/editor/paint'
+import { expectPicture, SHAPES_ONLY } from '#tests/helpers/editor/picture'
+import { useEditor } from '#tests/helpers/editor/session'
 
-async function expectCanvas(name: string) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot(`${name}.png`)
-}
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-test('boolean operations', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const operations = ['UNION', 'SUBTRACT', 'INTERSECT', 'EXCLUDE'] as const
-    const colors = [
-      { r: 0.23, g: 0.51, b: 0.96, a: 1 },
-      { r: 0.96, g: 0.35, b: 0.35, a: 1 },
-      { r: 0.08, g: 0.73, b: 0.73, a: 1 },
-      { r: 0.58, g: 0.27, b: 0.95, a: 1 }
-    ]
+const WAYS = [
+  ['UNION', solidPaint(0.23, 0.51, 0.96)],
+  ['SUBTRACT', solidPaint(0.96, 0.35, 0.35)],
+  ['INTERSECT', solidPaint(0.08, 0.73, 0.73)],
+  ['EXCLUDE', solidPaint(0.58, 0.27, 0.95)]
+] as const
 
-    for (const [index, operation] of operations.entries()) {
-      const group = store.graph.createNode('BOOLEAN_OPERATION', pageId, {
-        name: `${operation} visual`,
-        x: 72 + index * 152,
-        y: 92,
-        width: 124,
-        height: 104,
-        booleanOperation: operation,
-        fills: [{ type: 'SOLID', color: colors[index], visible: true, opacity: 1 }],
-        strokes: [
-          {
-            type: 'SOLID',
-            color: { r: 0.08, g: 0.1, b: 0.18, a: 0.32 },
-            weight: 2,
-            visible: true,
-            opacity: 1,
-            align: 'CENTER'
-          }
-        ]
-      })
-      store.graph.createNode('RECTANGLE', group.id, {
-        name: `${operation} rectangle`,
-        x: 0,
-        y: 18,
-        width: 82,
-        height: 70,
-        cornerRadius: 14
-      })
-      store.graph.createNode('ELLIPSE', group.id, {
-        name: `${operation} ellipse`,
-        x: 42,
-        y: 0,
-        width: 82,
-        height: 104
-      })
-    }
-
-    store.clearSelection()
-    store.requestRender()
-  })
-  await editor.canvas.waitForRender()
-  await expectCanvas('boolean-operations')
+test('a card and a disc join in each of the four ways', async () => {
+  const shade = { r: 0.08, g: 0.1, b: 0.18, a: 0.32 }
+  await editor.arrange(
+    WAYS.map(([booleanOperation, paint], index) => ({
+      ...box(booleanOperation, 124, 104, 72 + index * 152, 92),
+      type: 'BOOLEAN_OPERATION',
+      booleanOperation,
+      fills: [paint],
+      strokes: [strokeWith({ ...paint, color: shade }, 2)],
+      holds: [
+        { ...box('Card', 82, 70, 0, 18), cornerRadius: 14 },
+        { ...box('Disc', 82, 104, 42, 0), type: 'ELLIPSE' }
+      ]
+    }))
+  )
+  await expectPicture(editor, 'boolean-operations', SHAPES_ONLY)
 })

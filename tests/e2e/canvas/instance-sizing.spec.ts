@@ -1,26 +1,26 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import type * as SizingFixture from '#tests/helpers/canvas/instance-sizing'
+import { test } from '@playwright/test'
+
+import type * as SizingScene from '#tests/helpers/canvas/instance-sizing'
+import { expectPicture } from '#tests/helpers/editor/picture'
+import { useEditor } from '#tests/helpers/editor/session'
+import { editorStore } from '#tests/helpers/editor/store'
 
 test.use({ viewport: { width: 900, height: 700 } })
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-test('Fill instances wrap inside narrower parents after component synchronization', async () => {
-  await editor.page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const fixtureURL = '/tests/helpers/canvas/instance-sizing.ts'
-    const { createInstanceSizingScene }: typeof SizingFixture = await import(fixtureURL)
-    const { boardId, componentId } = await createInstanceSizingScene(
-      store.graph,
-      store.state.currentPageId
-    )
-    await store.loadFontsForNodes([boardId, componentId])
-    store.clearSelection()
-    store.zoomToFit()
-    store.requestRender()
+test('a note that fills a column narrower than its component wraps to it', async () => {
+  const store = await editorStore(editor.page)
+  // The scene is built in the page, where the layout engine and its fonts are.
+  await store.evaluate(async (open) => {
+    const path = '/tests/helpers/canvas/instance-sizing.ts'
+    const scene: typeof SizingScene = await import(path)
+    const made = await scene.createInstanceSizingScene(open.graph, open.state.currentPageId)
+    await open.loadFontsForNodes(Object.values(made))
+    open.zoomToFit()
+    open.requestRender()
   })
+  await editor.waitForStillView()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('instance-fill-sizing.png')
+  await expectPicture(editor, 'instance-fill-sizing')
 })
