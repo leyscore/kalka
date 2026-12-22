@@ -1,97 +1,48 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { LayersPanel } from '#tests/helpers/editor/layers-panel'
+import { box } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
 
-async function layerOrder(page: Page, parentId?: string) {
-  return page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getNode(id ?? store.state.currentPageId)?.childIds ?? []
-  }, parentId)
-}
+// The panels stay as wide as a new person has them.
+const editor = useEditor('/')
 
-test('dragging layers reorders scene nodes', async ({ page }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  canvas.errors.length = 0
-  await canvas.clearCanvas()
+test('a row dropped on the top edge of another goes in front of it', async () => {
+  const ids = await editor.arrange(['A', 'B', 'C'].map((name, at) => box(name, 80, 80, at * 120)))
+  const panel = new LayersPanel(editor)
+  await expect(panel.rows).toHaveText(['C', 'B', 'A'])
 
-  const ids = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const first = store.graph.createNode('RECTANGLE', pageId, { name: 'Layer A', x: 0, y: 0 })
-    const second = store.graph.createNode('RECTANGLE', pageId, { name: 'Layer B', x: 120, y: 0 })
-    const third = store.graph.createNode('RECTANGLE', pageId, { name: 'Layer C', x: 240, y: 0 })
-    store.requestRender()
-    return { first: first.id, second: second.id, third: third.id }
+  await panel.carry('C', 'above', 'A', async (over) => {
+    const line = over.locator('[data-slot="drop-indicator"]')
+    await expect(line).toBeVisible()
+    await expect(line).toHaveAttribute('data-drop-position', 'above')
   })
-  await canvas.waitForRender()
 
-  const source = page.locator(`[data-node-id="${ids.third}"]`).getByTestId('layers-item')
-  const target = page.locator(`[data-node-id="${ids.first}"]`).getByTestId('layers-item')
-  await source.dragTo(target, { targetPosition: { x: 20, y: 2 } })
-  await canvas.waitForRender()
-
-  const order = await layerOrder(page)
-
-  // The list runs front to back, as in Figma: dropped above Layer A, Layer C goes in front of it.
-  expect(order).toEqual([ids.first, ids.third, ids.second])
-  // Every layer still paints: moving a layer must not leave its artboard blank.
-  await expect
-    .poll(() =>
-      page.evaluate((wanted) => {
-        const drawn = [...document.querySelectorAll('iframe')].flatMap((frame) => [
-          ...(frame.contentDocument?.querySelectorAll('[data-kalka-id]') ?? [])
-        ])
-        return wanted.filter((id) =>
-          drawn.some((element) => element.getAttribute('data-kalka-id') === id)
-        )
-      }, order)
-    )
-    .toEqual(order)
-  canvas.assertNoErrors()
+  await expect(panel.rows).toHaveText(['B', 'C', 'A'])
+  const order = (await editor.layers()).map(({ id }) => id)
+  expect(order).toEqual([ids.A, ids.C, ids.B])
+  // A layer that moves must still be painted, along with those it passed.
+  for (const id of order) {
+    const painted = editor.page
+      .frameLocator(`iframe[data-kalka-artboard="${id}"]`)
+      .locator(`[data-kalka-id="${id}"]`)
+    await expect(painted).toBeAttached()
+  }
 })
 
-test('dragging a layer into a container expands it and shows the child', async ({ page }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  canvas.errors.length = 0
-  await canvas.clearCanvas()
+test('a row dropped in the middle of a frame goes inside, and the frame unfolds', async () => {
+  const { Frame, Photo } = await editor.arrange([
+    { ...box('Frame', 200, 120), type: 'FRAME' },
+    box('Photo', 80, 80, 240)
+  ])
+  const panel = new LayersPanel(editor)
 
-  const ids = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const frame = store.graph.createNode('FRAME', pageId, {
-      name: 'Drop Frame',
-      x: 0,
-      y: 0,
-      width: 200,
-      height: 120
-    })
-    const rect = store.graph.createNode('RECTANGLE', pageId, {
-      name: 'Child Candidate',
-      x: 240,
-      y: 0,
-      width: 80,
-      height: 80
-    })
-    store.requestRender()
-    return { frame: frame.id, rect: rect.id }
+  await panel.carry('Photo', 'inside', 'Frame', async (over) => {
+    const outline = over.locator('[data-slot="drop-indicator"]')
+    await expect(outline).toBeVisible()
+    await expect(outline).toHaveAttribute('data-drop-position', 'child')
   })
-  await canvas.waitForRender()
 
-  const source = page.locator(`[data-node-id="${ids.rect}"]`).getByTestId('layers-item')
-  const target = page.locator(`[data-node-id="${ids.frame}"]`).getByTestId('layers-item')
-  await source.dragTo(target, { targetPosition: { x: 70, y: 12 } })
-  await canvas.waitForRender()
-
-  await expect(
-    page.locator(`[data-node-id="${ids.rect}"]`).getByTestId('layers-item')
-  ).toBeVisible()
-  expect(await layerOrder(page, ids.frame)).toEqual([ids.rect])
-  canvas.assertNoErrors()
+  await expect(panel.rows).toHaveText(['Frame', 'Photo'])
+  expect((await editor.layer(Frame)).childIds).toEqual([Photo])
 })

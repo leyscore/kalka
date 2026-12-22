@@ -5,7 +5,7 @@ import { useAIMessages } from '@kalka/vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { slotClasses } from '@/components/ui/styles'
-import { chatHeaderField, chatHeaderTheme } from '@/theme/chat/history'
+import { chatHeaderField, chatHeaderTheme } from '@/theme/chat/header'
 
 /** Renames the conversation in place, its current title selected to be typed over. */
 const { current, disabled = false } = defineProps<{ current: string; disabled?: boolean }>()

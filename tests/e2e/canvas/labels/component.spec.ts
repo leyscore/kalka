@@ -1,80 +1,37 @@
-import { test, expect, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { useEditor } from '#tests/helpers/editor/session'
 
-let page: Page
-let canvas: CanvasHelper
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-test.describe.configure({ mode: 'serial' })
-
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/?test&no-chrome&no-rulers')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-})
-
-test.afterAll(async () => {
-  await page.close()
-})
-
-test.beforeEach(async () => {
-  await canvas.clearCanvas()
-})
-
-test('component labels in component sets are hit-tested above the component bounds', async () => {
-  const componentId = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const graph = store.graph
-    const pageId = graph.getPages()[0].id
-    const set = graph.createNode('COMPONENT_SET', pageId, {
-      name: 'Button',
-      x: 100,
-      y: 100,
-      width: 220,
-      height: 120,
+test('the name over a variant is drawn in its set, and picks that variant', async () => {
+  const { Primary } = await editor.arrange([
+    {
+      ...box('Button', 220, 120, 100, 100),
+      type: 'COMPONENT_SET',
       fills: [],
-      strokes: []
-    })
-    const component = graph.createNode('COMPONENT', set.id, {
-      name: 'Primary',
-      x: 20,
-      y: 40,
-      width: 120,
-      height: 40,
-      cornerRadius: 8,
-      fills: [
-        { type: 'SOLID', color: { r: 0.25, g: 0.49, b: 0.95, a: 1 }, opacity: 1, visible: true }
+      strokes: [],
+      holds: [
+        {
+          ...box('Primary', 120, 40, 20, 40),
+          type: 'COMPONENT',
+          cornerRadius: 8,
+          fills: [solidPaint(0.25, 0.49, 0.95)]
+        }
       ]
-    })
-    store.state.zoom = 2
-    store.state.panX = 80
-    store.state.panY = 80
-    store.clearSelection()
-    store.requestRender()
-    return component.id
-  })
-  await canvas.waitForRender()
+    }
+  ])
+  await editor.lookAt({ zoom: 2, panX: 80, panY: 80 })
 
-  const box = await page.getByTestId('canvas-element').boundingBox()
-  if (!box) throw new Error('No canvas')
-
-  const componentTopY = 80 + (100 + 40) * 2
-  const componentLeftX = 80 + (100 + 20) * 2
-  await expect(page).toHaveScreenshot('component-set-member-label.png', {
-    clip: { x: box.x + componentLeftX, y: box.y + componentTopY - 24, width: 240, height: 24 },
+  // The name takes the 24 px of the screen over the variant, whatever the zoom.
+  const { x, y } = await editor.spot(120, 140)
+  await expect(editor.page).toHaveScreenshot('component-set-member-label.png', {
+    clip: { x, y: y - 24, width: 240, height: 24 },
     maxDiffPixels: 0,
     threshold: 0
   })
-  await page.mouse.click(box.x + componentLeftX + 24, box.y + componentTopY - 12)
-  await canvas.waitForRender()
-
-  const selected = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return [...store.state.selectedIds]
-  })
-  expect(selected).toEqual([componentId])
-  canvas.assertNoErrors()
+  await editor.page.mouse.click(x + 24, y - 12)
+  await expect.poll(() => editor.selection()).toEqual([Primary])
 })

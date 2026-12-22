@@ -51,6 +51,25 @@ export const agentTabsTheme = tv({
   }
 })
 
+/** The panel that adds an agent beside the others: its task, its model, its rights. */
+export const addAgentTheme = tv({
+  slots: {
+    panel: 'w-80 max-w-[calc(100vw-1rem)] p-3.5',
+    form: 'flex flex-col gap-3',
+    head: 'flex flex-col gap-0.5',
+    title: 'text-sm font-semibold text-surface',
+    hint: 'text-xs leading-relaxed text-muted',
+    field: 'flex flex-col gap-1.5',
+    label: 'text-xs text-muted',
+    rows: 'flex flex-col gap-1.5',
+    row: 'flex items-center justify-between gap-3',
+    rowLabel: 'shrink-0 text-xs text-surface',
+    select: 'w-auto max-w-44',
+    obstacle: 'text-xs leading-relaxed text-warning-text',
+    foot: 'mt-0.5 flex justify-end gap-2'
+  }
+})
+
 /** The person's automatic agents, at the bottom of the conversations. */
 export const automaticAgentsTheme = tv({
   slots: {

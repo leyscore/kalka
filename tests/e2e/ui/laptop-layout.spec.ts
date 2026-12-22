@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { browserHolding, PREFERENCES } from '#tests/helpers/editor/browser-state'
 
 /** A MacBook Pro 14" at its default scaling, and the smallest common laptop window. */
 const VIEWPORTS = [
@@ -9,7 +10,7 @@ const VIEWPORTS = [
 ]
 const LOCALES = ['en-US', 'fr-FR']
 /** Side panels at their old 10% floor, as a layout dragged narrow on a wider screen saves them. */
-const NARROW_SAVED_LAYOUT = JSON.stringify([10, 80, 10])
+const NARROW_SAVED_LAYOUT = [10, 80, 10]
 /** The width, in CSS pixels, below which a truncated label no longer reads as a name. */
 const MIN_READABLE_WIDTH = 40
 
@@ -129,28 +130,14 @@ for (const locale of LOCALES) {
         viewport,
         locale,
         // The shared state's preferences, plus side panels saved at the old 10% floor.
-        storageState: async ({ baseURL }, use) => {
-          if (!baseURL) throw new Error('Browser test baseURL is required')
-          await use({
-            cookies: [],
-            origins: [
-              {
-                origin: new URL(baseURL).origin,
-                localStorage: [
-                  {
-                    name: 'kalka:preferences:v1',
-                    value: JSON.stringify({
-                      version: 1,
-                      onboarding: { aiSetup: 'done', welcome: 'done', tour: 'done' },
-                      rendering: { canvasBackground: 'document' }
-                    })
-                  },
-                  { name: 'kalka:editor-layout', value: NARROW_SAVED_LAYOUT }
-                ]
-              }
-            ]
-          })
-        }
+        storageState: browserHolding({
+          [PREFERENCES]: {
+            version: 1,
+            onboarding: { aiSetup: 'done', welcome: 'done', tour: 'done' },
+            rendering: { canvasBackground: 'document' }
+          },
+          'kalka:editor-layout': NARROW_SAVED_LAYOUT
+        })
       })
 
       test('a layout saved on a wider screen keeps the side panels readable', async ({ page }) => {
