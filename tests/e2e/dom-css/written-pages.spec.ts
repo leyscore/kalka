@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { drawFromLayers } from '#tests/helpers/written-html'
 
 /** Writes HTML as an agent does, then reads each named layer as its artboard draws it. */
 async function writePage(page: Page, calls: Array<{ html: string; replace_id?: string }>) {
@@ -45,6 +46,7 @@ async function writePage(page: Page, calls: Array<{ html: string; replace_id?: s
 test('a page keeps its variables, its cascade and what it draws before and after elements', async ({
   page
 }) => {
+  await drawFromLayers(page)
   const layers = await writePage(page, [
     {
       html: `<style>
@@ -124,6 +126,7 @@ test('sections without a size push each other down, and one pinned to the bottom
 test('boxes keep the size the page gave them inside padding, borders and transforms', async ({
   page
 }) => {
+  await drawFromLayers(page)
   const layers = await writePage(page, [
     {
       html: `<div data-kalka-name="Root" style="width: 400px; height: 400px; font: 16px/20px Inter">
@@ -160,6 +163,7 @@ test('text is measured in its own font the first time that font is written', asy
 })
 
 test('lists, checkboxes and table rows keep what the browser draws for them', async ({ page }) => {
+  await drawFromLayers(page)
   const layers = await writePage(page, [
     {
       html: `<style>

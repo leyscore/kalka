@@ -41,7 +41,7 @@ describe('exporting a page kept as it was written', () => {
     const { graph, id } = await written(page)
     const { html } = await renderNodesToHTML(graph, [id], { html: 'standalone' })
     const [before, after] = page.split(`<head>\n${STYLE}`)
-    expect(html).toStartWith(`${before}<head>\n<style>:where(body)`)
+    expect(html).toStartWith(`${before}<head>\n<style>:where(html)`)
     expect(html).toEndWith(`${STYLE}${after}`)
   })
 

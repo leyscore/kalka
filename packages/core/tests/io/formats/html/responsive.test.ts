@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { renderNodesToHTML } from '#core/io/formats/html'
-
 import { counterpartIn, createBreakpoint, SceneGraph } from '@kalka/scene-graph'
+
+import { renderNodesToHTML } from '#core/io/formats/html'
 
 describe('HTML export of a page with breakpoints', () => {
   test('each breakpoint writes what it changes below the wider artboard’s width', async () => {
