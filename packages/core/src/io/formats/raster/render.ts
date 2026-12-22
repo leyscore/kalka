@@ -37,7 +37,7 @@ function sizeOf({ minX, minY, maxX, maxY }: VisualBounds): Size {
 }
 
 /** What layers draw, with its size; null when they draw nothing with an area. */
-function drawnArea(graph: SceneGraph, nodeIds: string[]) {
+export function drawnArea(graph: SceneGraph, nodeIds: string[]) {
   const bounds = computeContentBounds(graph, nodeIds)
   const size = bounds && sizeOf(bounds)
   return size && size.width > 0 && size.height > 0 ? { bounds, ...size } : null
