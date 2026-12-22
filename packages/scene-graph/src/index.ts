@@ -16,6 +16,8 @@ export {
   rescaleNodeTreeFrom,
   scaleNodeChanges
 } from './scaling'
+import { pick } from 'es-toolkit'
+
 import { TRANSFORM_FIELDS, SIZE_FIELDS } from './fields/geometry'
 export { TRANSFORM_FIELDS, SIZE_FIELDS } from './fields/geometry'
 import { AUTO_LAYOUT_FIELDS, SIZE_CONSTRAINT_FIELDS } from './fields/layout'
@@ -929,13 +931,15 @@ export class SceneGraph {
       this.keepNodeObject(id)
       changes = fontRelativeChanges(node, changes)
     }
+    let previous: Partial<SceneNode> = {}
     const appliedChanges = updateNodePreview(this, id, changes, (node, applied) => {
+      previous = pick(node, Object.keys(applied) as (keyof SceneNode)[])
       for (const observe of this.previewObservers) observe(node, applied)
     })
     if (!appliedChanges) return
     const changed = this.nodes.get(id)
     if (changed) this.placementChanged(changed, Object.keys(appliedChanges))
-    this.emitter.emit('node:previewUpdated', id, appliedChanges)
+    this.emitter.emit('node:previewUpdated', id, appliedChanges, previous)
   }
 
   updateNode(id: string, changes: Partial<SceneNode>): void {

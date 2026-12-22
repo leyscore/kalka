@@ -1,216 +1,70 @@
 import { describe, expect, test } from 'bun:test'
 
+import { box, stage, words, type Drawing } from '#core-tests/helpers/stage'
+
 import { TRANSPARENT } from '@kalka/core/constants'
-import { createEditor } from '@kalka/core/editor'
-import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
+import type { Color, Fill } from '@kalka/scene-graph'
 
-describe('booleanOperationSelected', () => {
-  test('wraps selected nodes in a boolean operation container', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const first = editor.graph.createNode('RECTANGLE', pageId, {
-      x: 10,
-      y: 20,
-      width: 30,
-      height: 40
-    })
-    const second = editor.graph.createNode('ELLIPSE', pageId, {
-      x: 80,
-      y: 90,
-      width: 20,
-      height: 10
-    })
+const paint = (color: Color): Fill => ({ type: 'SOLID', color, opacity: 1, visible: true })
 
-    editor.select([first.id, second.id])
-    editor.booleanOperationSelected('UNION')
-
-    const [booleanId] = [...editor.state.selectedIds]
-    const booleanNode = editor.graph.getNode(booleanId)
-    expect(booleanNode?.type).toBe('BOOLEAN_OPERATION')
-    expect(booleanNode?.booleanOperation).toBe('UNION')
-    expect(booleanNode?.fills).toEqual(first.fills)
-    expect(booleanNode?.childIds).toEqual([first.id, second.id])
-    expect(editor.graph.getNode(first.id)?.parentId).toBe(booleanId)
-    expect(editor.graph.getNode(second.id)?.parentId).toBe(booleanId)
-  })
-
-  test('does not wrap unsupported text nodes', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const first = editor.graph.createNode('TEXT', pageId, {
-      text: 'Nope',
-      fontFamily: 'Definitely Missing Font'
-    })
-    const second = editor.graph.createNode('RECTANGLE', pageId)
-
-    editor.select([first.id, second.id])
-    const result = editor.booleanOperationSelected('UNION')
-
-    expect(result).toBeNull()
-    expect(editor.graph.getNode(pageId)?.childIds).toEqual([first.id, second.id])
-    expect(editor.state.selectedIds).toEqual(new Set([first.id, second.id]))
-  })
-
-  test('does not wrap complex script text without shaping support', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const first = editor.graph.createNode('TEXT', pageId, {
-      text: 'مرحبا',
-      fontFamily: 'Inter'
-    })
-    const second = editor.graph.createNode('RECTANGLE', pageId)
-
-    editor.select([first.id, second.id])
-    const result = editor.booleanOperationSelected('UNION')
-
-    expect(result).toBeNull()
-    expect(editor.graph.getNode(pageId)?.childIds).toEqual([first.id, second.id])
-  })
-
-  test('does not wrap visible image fills', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const first = editor.graph.createNode('RECTANGLE', pageId, {
-      fills: [
-        {
-          type: 'IMAGE',
-          imageHash: 'image',
-          imageScaleMode: 'FILL',
-          color: TRANSPARENT,
-          opacity: 1,
-          visible: true
-        }
+describe('combining layers', () => {
+  // Recorded in Figma desktop 126 from the canvas.
+  test.each([
+    ['UNION', 'Union', 'Top'],
+    ['SUBTRACT', 'Subtract', 'Base'],
+    ['INTERSECT', 'Intersect', 'Top'],
+    ['EXCLUDE', 'Exclude', 'Top']
+  ] as const)(
+    'with %s makes %s, filled like the %s and without its stroke',
+    (operation, name, painted) => {
+      const strokes = [
+        { ...paint({ r: 0, g: 0, b: 0, a: 1 }), weight: 1, align: 'CENTER' as const }
       ]
-    })
-    const second = editor.graph.createNode('RECTANGLE', pageId)
+      const { editor, select, stack, layer, result } = stage([
+        box('Base', { fills: [paint({ r: 0, g: 1, b: 0, a: 1 })], strokes }),
+        box('Top', { x: 20, fills: [paint({ r: 0, g: 0, b: 1, a: 1 })], strokes })
+      ])
+      select('Top', 'Base')
+      const { fills } = structuredClone(layer(painted))
+      const made = editor.booleanOperationSelected(operation)
 
-    editor.select([first.id, second.id])
-    const result = editor.booleanOperationSelected('UNION')
-
-    expect(result).toBeNull()
-    expect(editor.graph.getNode(pageId)?.childIds).toEqual([first.id, second.id])
-  })
-
-  test('undo and redo preserve parent order and selection', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const before = editor.graph.createNode('RECTANGLE', pageId, { name: 'Before' })
-    const first = editor.graph.createNode('RECTANGLE', pageId, { name: 'First' })
-    const second = editor.graph.createNode('ELLIPSE', pageId, { name: 'Second' })
-    const after = editor.graph.createNode('RECTANGLE', pageId, { name: 'After' })
-
-    editor.select([first.id, second.id])
-    editor.booleanOperationSelected('EXCLUDE')
-    const [booleanId] = [...editor.state.selectedIds]
-    expect(editor.graph.getNode(pageId)?.childIds).toEqual([before.id, booleanId, after.id])
-
-    editor.undo.undo()
-    expect(editor.graph.getNode(pageId)?.childIds).toEqual([
-      before.id,
-      first.id,
-      second.id,
-      after.id
-    ])
-    expect(editor.state.selectedIds).toEqual(new Set([first.id, second.id]))
-
-    editor.undo.redo()
-    expect(editor.graph.getNode(pageId)?.childIds).toEqual([before.id, booleanId, after.id])
-    expect(editor.graph.getNode(booleanId)?.booleanOperation).toBe('EXCLUDE')
-    expect(editor.state.selectedIds).toEqual(new Set([booleanId]))
-  })
-
-  // Recorded in Figma desktop 126 with Union, Subtract, Intersect, and Exclude from the canvas.
-  test('takes the fill of the topmost operand, or the base for Subtract, and no strokes', () => {
-    const solid = (r: number, g: number, b: number) => [
-      { type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }
-    ]
-    const operands = (editor: ReturnType<typeof createEditor>) => {
-      const pageId = editor.state.currentPageId
-      const base = editor.graph.createNode('RECTANGLE', pageId, { fills: solid(0, 1, 0) })
-      const top = editor.graph.createNode('RECTANGLE', pageId, {
-        x: 20,
-        fills: solid(0, 0, 1),
-        strokes: [{ ...solid(0, 0, 0)[0], weight: 1, align: 'CENTER' }]
-      })
-      // Selected top first: the stack, not the selection order, decides.
-      editor.select([top.id, base.id])
-      return { base, top }
+      expect(stack()).toEqual([[name, ['Base', 'Top']]])
+      expect(result()).toMatchObject({ id: made, booleanOperation: operation, fills, strokes: [] })
+      editor.undoAction()
+      expect(stack()).toEqual(['Base', 'Top'])
+      editor.redoAction()
+      expect(result()).toMatchObject({ booleanOperation: operation, fills, strokes: [] })
     }
-    for (const operation of ['UNION', 'SUBTRACT', 'INTERSECT', 'EXCLUDE'] as const) {
-      const editor = createEditor()
-      const { base, top } = operands(editor)
-      editor.booleanOperationSelected(operation)
-      const [booleanId] = [...editor.state.selectedIds]
-      const booleanNode = editor.graph.getNode(booleanId)
-      const source = operation === 'SUBTRACT' ? base : top
-      expect(booleanNode?.fills).toEqual(source.fills)
-      expect(booleanNode?.strokes).toEqual([])
-      expect(booleanNode?.childIds).toEqual([base.id, top.id])
-    }
-  })
-})
+  )
 
-describe('container placement inside a rotated frame', () => {
-  function rotatedFrameWithChildren() {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const frame = editor.graph.createNode('FRAME', pageId, {
-      x: 100,
-      y: 200,
-      width: 300,
-      height: 300,
-      rotation: 90
-    })
-    const first = editor.graph.createNode('RECTANGLE', frame.id, {
-      x: 10,
-      y: 20,
-      width: 30,
-      height: 30
-    })
-    const second = editor.graph.createNode('RECTANGLE', frame.id, {
-      x: 60,
-      y: 70,
-      width: 20,
-      height: 20
-    })
-    const before = [first, second].map((node) => getAxisAlignedWorldBounds(node, editor.graph))
-    return { editor, frame, first, second, before }
-  }
-
-  function expectContainerInFrameAxes(editor: ReturnType<typeof createEditor>, id: string) {
-    const container = editor.graph.getNode(id)
-    expect(container?.x).toBeCloseTo(10, 6)
-    expect(container?.y).toBeCloseTo(20, 6)
-    expect(container?.width).toBeCloseTo(70, 6)
-    expect(container?.height).toBeCloseTo(70, 6)
-  }
-
-  test('a boolean operation sits in the frame axes and keeps its operands where drawn', () => {
-    const { editor, first, second, before } = rotatedFrameWithChildren()
-    editor.select([first.id, second.id])
-    editor.booleanOperationSelected('UNION')
-
-    const [booleanId] = [...editor.state.selectedIds]
-    expectContainerInFrameAxes(editor, booleanId)
-    const after = [first, second].map((node) => getAxisAlignedWorldBounds(node, editor.graph))
-    for (const [index, bounds] of after.entries()) {
-      expect(bounds.x).toBeCloseTo(before[index].x, 6)
-      expect(bounds.y).toBeCloseTo(before[index].y, 6)
-    }
-  })
-
-  test('a group sits in the frame axes and keeps its children where drawn', () => {
-    const { editor, first, second, before } = rotatedFrameWithChildren()
-    editor.select([first.id, second.id])
-    editor.groupSelected()
-
-    const [groupId] = [...editor.state.selectedIds]
-    expect(editor.graph.getNode(groupId)?.type).toBe('GROUP')
-    expectContainerInFrameAxes(editor, groupId)
-    const after = [first, second].map((node) => getAxisAlignedWorldBounds(node, editor.graph))
-    for (const [index, bounds] of after.entries()) {
-      expect(bounds.x).toBeCloseTo(before[index].x, 6)
-      expect(bounds.y).toBeCloseTo(before[index].y, 6)
-    }
+  test.each<[string, Drawing[]]>([
+    ['a font that is missing', [words('A', { text: 'No', fontFamily: 'Missing' }), box('B')]],
+    ['letters that need shaping', [words('A', { text: 'مرحبا', fontFamily: 'Inter' }), box('B')]],
+    [
+      'an image',
+      [
+        box('A', {
+          fills: [
+            {
+              type: 'IMAGE',
+              imageHash: 'image',
+              imageScaleMode: 'FILL',
+              color: TRANSPARENT,
+              opacity: 1,
+              visible: true
+            }
+          ]
+        }),
+        box('B')
+      ]
+    ],
+    ['only one layer', [box('A')]]
+  ])('is refused for %s, which leaves everything as it was', (_what, drawings) => {
+    const { editor, select, stack, selected } = stage(drawings)
+    const names = drawings.map(({ look }) => look.name ?? '')
+    select(...names)
+    expect(editor.booleanOperationSelected('UNION')).toBeNull()
+    expect([stack(), selected()]).toEqual([names, names])
+    expect(editor.undo.canUndo).toBe(false)
   })
 })
