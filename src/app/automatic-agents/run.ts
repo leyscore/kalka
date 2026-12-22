@@ -11,7 +11,7 @@ import {
   isChatWorking,
   joinTeam,
   leaveTeam,
-  MAX_TEAM,
+  maxTeam,
   shownAgent,
   teamOf
 } from '@/app/ai/chat/team'
@@ -51,7 +51,7 @@ export function agentTask(store: EditorStore, agent: AutomaticAgent, frames: rea
 function hasPlace(store: EditorStore, name: string): boolean {
   const known = findTeamAgent(store, name)
   if (known) return !isChatWorking(known.chat.status)
-  return teamOf(store).value.length < MAX_TEAM || idleTeamAgent(store) !== undefined
+  return teamOf(store).value.length < maxTeam() || idleTeamAgent(store) !== undefined
 }
 
 async function runAgent(
@@ -75,7 +75,7 @@ async function runAgent(
     return
   }
 
-  const idle = teamOf(store).value.length >= MAX_TEAM ? idleTeamAgent(store) : undefined
+  const idle = teamOf(store).value.length >= maxTeam() ? idleTeamAgent(store) : undefined
   if (idle) await leaveTeam(store, idle.name)
   const joined = await joinTeam(store, agent.name, {
     onError: reportError,

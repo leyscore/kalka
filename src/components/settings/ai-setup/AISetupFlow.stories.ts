@@ -19,7 +19,13 @@ interface Args {
 /** One model that leads nowhere, which setup replaces with a real one. */
 const FRESH_INSTALL: AIModelSettings = {
   version: 1,
-  assignments: { design: 'model-default', vision: null, review: 'design', fast: 'design' },
+  assignments: {
+    design: 'model-default',
+    team: 'design',
+    vision: null,
+    review: 'design',
+    fast: 'design'
+  },
   models: [
     {
       id: 'model-default',

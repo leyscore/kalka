@@ -24,6 +24,9 @@ export type AgentAccess = (typeof AGENT_ACCESS)[number]
 export const WEB_ACCESS = ['off', 'ask', 'on'] as const
 export type WebAccess = (typeof WEB_ACCESS)[number]
 
+/** How many agents may work in one document at once, the main one included. */
+export const AGENTS_AT_ONCE = [2, 3, 4, 5, 6] as const
+
 /** What shows behind the artboards: Kalka's canvas color, or the page color the document saved. */
 export const CANVAS_BACKGROUNDS = ['kalka', 'document'] as const
 

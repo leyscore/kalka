@@ -141,6 +141,8 @@
   "deleteModelDescription": "Usunąć ten model i jego przypisania ról?",
   "manageModelsAndRoles": "Zarządzaj modelami i rolami…",
   "modelRoleDesign": "Agent projektowy",
+  "modelRoleTeam": "Dodani agenci",
+  "modelRoleTeamDescription": "Agenci pracujący obok głównego",
   "modelRoleReview": "Recenzja",
   "modelRoleFast": "Szybkie zadania",
   "modelRoleVision": "Wizja",

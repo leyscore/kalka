@@ -67,6 +67,7 @@ function settingsFixture(): AIModelSettings {
     ],
     assignments: {
       design: 'model-design',
+      team: 'design',
       review: 'design',
       fast: 'model-fast',
       vision: 'design'
@@ -225,12 +226,19 @@ describe('AI model profiles and role assignments', () => {
       thinkingLevel: 'default',
       capabilities: ['tools']
     })
-    settings.assignments = { design: 'model-acp', review: null, fast: null, vision: null }
+    settings.assignments = {
+      design: 'model-acp',
+      team: null,
+      review: null,
+      fast: null,
+      vision: null
+    }
     replaceAIModelSettings(settings)
 
     setModelRoleAssignment('design', 'model-design')
     expect(aiModelSettings.value.assignments).toEqual({
       design: 'model-design',
+      team: 'design',
       review: 'design',
       fast: 'design',
       vision: 'design'
@@ -240,7 +248,13 @@ describe('AI model profiles and role assignments', () => {
 
   test('a role cleared while the design model could serve it stays cleared', () => {
     const settings = modelSettingsSnapshot()
-    settings.assignments = { design: 'model-fast', review: null, fast: null, vision: null }
+    settings.assignments = {
+      design: 'model-fast',
+      team: 'design',
+      review: null,
+      fast: null,
+      vision: null
+    }
     replaceAIModelSettings(settings)
 
     setModelRoleAssignment('design', 'model-design')

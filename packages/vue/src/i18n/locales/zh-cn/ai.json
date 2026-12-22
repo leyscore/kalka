@@ -141,6 +141,8 @@
   "deleteModelDescription": "删除此模型及其角色分配？",
   "manageModelsAndRoles": "管理模型和角色…",
   "modelRoleDesign": "设计代理",
+  "modelRoleTeam": "添加的智能体",
+  "modelRoleTeamDescription": "与主智能体并行工作的智能体",
   "modelRoleReview": "审查",
   "modelRoleFast": "快速任务",
   "modelRoleVision": "视觉",

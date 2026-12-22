@@ -141,6 +141,8 @@
   "deleteModelDescription": "Удалить эту модель и её назначения ролей?",
   "manageModelsAndRoles": "Управлять моделями и ролями…",
   "modelRoleDesign": "Дизайн-агент",
+  "modelRoleTeam": "Добавленные агенты",
+  "modelRoleTeamDescription": "Агенты, которые работают рядом с основным",
   "modelRoleReview": "Проверка",
   "modelRoleFast": "Быстрые задачи",
   "modelRoleVision": "Зрение",

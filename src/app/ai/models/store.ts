@@ -71,7 +71,7 @@ export function resolveAIModelRole(role: AIModelRole): ResolvedAIModelRole | nul
 }
 
 /** The roles besides Design, in the order Settings lists them. */
-export const TASK_ROLES: readonly OptionalAIModelRole[] = ['review', 'fast', 'vision']
+export const TASK_ROLES: readonly OptionalAIModelRole[] = ['team', 'review', 'fast', 'vision']
 
 function canTake(role: OptionalAIModelRole, profile: AIModelProfile | null): boolean {
   if (!profile) return false

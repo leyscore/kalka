@@ -23,7 +23,7 @@ import {
   isChatWorking,
   joinTeam,
   leaveTeam,
-  MAX_TEAM,
+  maxTeam,
   teamOf,
   type TeamAgent
 } from '@/app/ai/chat/team'
@@ -130,7 +130,7 @@ export async function startReview(
   if (frames.length === 0) return { error: 'nothing' }
   const known = findTeamAgent(store, reviewer)
   if (known && isChatWorking(known.chat.status)) return { error: 'busy' }
-  if (!known && teamOf(store).value.length >= MAX_TEAM) {
+  if (!known && teamOf(store).value.length >= maxTeam()) {
     // An idle named agent leaves its place to the reviewer; with none idle, all places are taken.
     const idle = idleTeamAgent(store)
     if (!idle) return { error: 'busy' }

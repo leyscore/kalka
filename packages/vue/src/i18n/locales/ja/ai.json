@@ -141,6 +141,8 @@
   "deleteModelDescription": "このモデルと役割の割り当てを削除しますか？",
   "manageModelsAndRoles": "モデルとロールを管理…",
   "modelRoleDesign": "デザインエージェント",
+  "modelRoleTeam": "追加したエージェント",
+  "modelRoleTeamDescription": "メインと並んで作業するエージェント",
   "modelRoleReview": "レビュー",
   "modelRoleFast": "高速タスク",
   "modelRoleVision": "ビジョン",
