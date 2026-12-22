@@ -1,456 +1,206 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
+import {
+  at,
+  box,
+  doAndUndo,
+  group,
+  oval,
+  stage,
+  words,
+  type Drawing
+} from '#core-tests/helpers/stage'
+
 import { SkiaRenderer } from '@kalka/core/canvas'
 import { BLACK, TRANSPARENT } from '@kalka/core/constants'
-import { createEditor } from '@kalka/core/editor'
 import { initCanvasKit } from '@kalka/core/io'
 import { fontManager } from '@kalka/core/text'
+import type { Fill, SceneNode, Stroke } from '@kalka/scene-graph'
 
 import { textNodeToOutlineLayout } from '#core/text/outlines'
 
 const cleanups: (() => void)[] = []
 
-// A renderer installs the shared layout text measurer until its editor is disposed; left
-// installed, it measures text in later files without their fonts.
+// A renderer measures text for every editor until its own is closed; left open, it would do so
+// in the files tested after this one, without their fonts.
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup()
 })
 
-async function createEditorWithRenderer() {
-  const ck = await initCanvasKit()
-  const surface = ck.MakeSurface(200, 200)
-  if (!surface) throw new Error('Could not create CanvasKit surface')
-  const renderer = new SkiaRenderer(ck, surface)
-  const editor = createEditor()
-  editor.setCanvasKit(ck, renderer)
+/** A stage that can draw, as flattening asks the renderer for the shape of each layer. */
+async function drawn(...drawings: Drawing[]) {
+  const all = stage(drawings)
+  const { editor, stack, selected } = all
+  const canvasKit = await initCanvasKit()
+  const surface = canvasKit.MakeSurface(200, 200)
+  if (!surface) throw new Error('No surface to draw on')
+  const renderer = new SkiaRenderer(canvasKit, surface)
+  editor.setCanvasKit(canvasKit, renderer)
   cleanups.push(() => {
     editor.dispose()
     renderer.destroy()
   })
-  return { editor }
+  return { ...all, seen: () => [stack(), new Set(selected())] }
 }
 
-async function loadInterRegular() {
-  const data = await Bun.file('public/Inter-Regular.ttf').arrayBuffer()
-  fontManager.markLoaded('Inter', 'Regular', data)
+const FONTS = {
+  Regular: ['Inter', 'public/Inter-Regular.ttf'],
+  Bold: ['Inter', 'public/Inter-Bold.ttf']
+} as const
+
+async function loadInter(): Promise<void> {
+  for (const [style, [family, path]] of Object.entries(FONTS))
+    fontManager.markLoaded(family, style, await Bun.file(path).arrayBuffer())
 }
 
-async function loadInterBold() {
-  const data = await Bun.file('public/Inter-Bold.ttf').arrayBuffer()
-  fontManager.markLoaded('Inter', 'Bold', data)
-}
-
-async function loadNotoSansSC() {
+/** Whether the Chinese font is here: a clone without Git LFS has a pointer in its place. */
+async function loadChinese(): Promise<boolean> {
   const file = Bun.file('tests/fixtures/fonts/NotoSansSC-Regular.ttf')
-  const text = await file.slice(0, 32).text()
-  if (text.startsWith('version ')) return false
-  const data = await file.arrayBuffer()
-  fontManager.markLoaded('Noto Sans SC', 'Regular', data)
+  if ((await file.slice(0, 8).text()) === 'version ') return false
+  fontManager.markLoaded('Noto Sans SC', 'Regular', await file.arrayBuffer())
   fontManager.setCJKFallbackFamily('Noto Sans SC')
   return true
 }
 
-describe('flattenSelected', () => {
-  test('converts selected shapes into a vector path', async () => {
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const first = editor.graph.createNode('RECTANGLE', pageId, {
-      x: 10,
-      y: 20,
-      width: 50,
-      height: 40
-    })
-    const second = editor.graph.createNode('ELLIPSE', pageId, {
-      x: 40,
-      y: 30,
-      width: 50,
-      height: 40
-    })
-
-    editor.select([first.id, second.id])
-    editor.flattenSelected()
-
-    const [vectorId] = [...editor.state.selectedIds]
-    const vector = editor.graph.getNode(vectorId)
-    expect(vector?.type).toBe('VECTOR')
-    expect(vector?.x).toBe(10)
-    expect(vector?.y).toBe(20)
-    expect(vector?.width).toBe(80)
-    expect(vector?.height).toBe(50)
-    expect(vector?.vectorNetwork?.vertices.length).toBeGreaterThan(0)
-    expect(editor.graph.getNode(first.id)).toBeUndefined()
-    expect(editor.graph.getNode(second.id)).toBeUndefined()
+const text = (written: string, look: Partial<SceneNode> = {}) =>
+  words('Text', {
+    ...at(0, 0, 120, 40),
+    text: written,
+    fontFamily: 'Inter',
+    fontWeight: 400,
+    fontSize: 32,
+    ...look
   })
+const line = (weight: number, look: Partial<Stroke> = {}): Stroke => ({
+  type: 'SOLID',
+  color: BLACK,
+  opacity: 1,
+  visible: true,
+  align: 'CENTER',
+  weight,
+  ...look
+})
+const clear: Fill = { type: 'SOLID', color: TRANSPARENT, opacity: 1, visible: true }
+const image: Fill = { ...clear, type: 'IMAGE', imageHash: 'image', imageScaleMode: 'FILL' }
 
-  test('undo puts layers flattened around another one back under and over it', async () => {
-    const { editor } = await createEditorWithRenderer()
-    const page = editor.state.currentPageId
-    const box = { width: 20, height: 20 }
-    const stack = [0, 15, 30].map(
-      (x) => editor.graph.createNode('RECTANGLE', page, { ...box, x }).id
+const points = ({ vectorNetwork }: SceneNode) => vectorNetwork?.vertices.length ?? 0
+
+describe('flattening', () => {
+  test('draws the layers as one vector where the lowest was, and undo unstacks them', async () => {
+    const { editor, select, seen, result } = await drawn(
+      box('Under'),
+      box('A', at(10, 20, 50, 40)),
+      box('Between'),
+      oval('B', at(40, 30, 50, 40)),
+      box('Over')
     )
-    const [lowest, between, top] = stack
-
-    editor.select([top, lowest])
-    editor.flattenSelected()
-    const [vector] = editor.state.selectedIds
-    expect(editor.graph.getNode(page)?.childIds).toEqual([vector, between])
-
-    editor.undoAction()
-    expect(editor.graph.getNode(page)?.childIds).toEqual(stack)
-    editor.redoAction()
-    expect(editor.graph.getNode(page)?.childIds).toEqual([vector, between])
-  })
-
-  test('outlines visible strokes into a vector path', async () => {
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const rect = editor.graph.createNode('RECTANGLE', pageId, {
-      x: 20,
-      y: 30,
-      width: 40,
-      height: 30,
-      fills: [{ type: 'SOLID', color: TRANSPARENT, opacity: 1, visible: true }],
-      strokes: [
-        { type: 'SOLID', color: BLACK, weight: 8, opacity: 1, visible: true, align: 'CENTER' }
-      ]
-    })
-
-    editor.select([rect.id])
-    editor.outlineStrokeSelected()
-
-    const [vectorId] = [...editor.state.selectedIds]
-    const vector = editor.graph.getNode(vectorId)
-    expect(vector?.type).toBe('VECTOR')
-    expect(vector?.name).toBe('Outline stroke')
-    expect(vector?.x).toBe(16)
-    expect(vector?.y).toBe(26)
-    expect(vector?.width).toBe(48)
-    expect(vector?.height).toBe(38)
-    expect(vector?.vectorNetwork?.vertices.length).toBeGreaterThan(0)
-    expect(editor.graph.getNode(rect.id)).toBeUndefined()
-  })
-
-  test('fills the outline with the stroke paint and drops the stroke', async () => {
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const red = { r: 1, g: 0, b: 0, a: 1 }
-    const path = editor.graph.createNode('RECTANGLE', pageId, {
-      width: 40,
-      height: 30,
-      fills: [],
-      strokes: [
-        { type: 'SOLID', color: red, weight: 4, opacity: 0.5, visible: true, align: 'CENTER' }
-      ]
-    })
-
-    editor.select([path.id])
-    editor.outlineStrokeSelected()
-
-    const [vectorId] = [...editor.state.selectedIds]
-    const vector = editor.graph.getNode(vectorId)
-    expect(vector?.strokes).toEqual([])
-    expect(vector?.fills).toEqual([{ type: 'SOLID', color: red, opacity: 0.5, visible: true }])
-  })
-
-  test('outlines stroked descendants inside groups', async () => {
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const rect = editor.graph.createNode('RECTANGLE', pageId, {
-      x: 20,
-      y: 30,
-      width: 40,
-      height: 30,
-      fills: [{ type: 'SOLID', color: TRANSPARENT, opacity: 1, visible: true }],
-      strokes: [
-        { type: 'SOLID', color: BLACK, weight: 8, opacity: 1, visible: true, align: 'CENTER' }
-      ]
-    })
-    editor.select([rect.id])
-    editor.groupSelected()
-
-    editor.outlineStrokeSelected()
-
-    const [vectorId] = [...editor.state.selectedIds]
-    const vector = editor.graph.getNode(vectorId)
-    expect(vector?.type).toBe('VECTOR')
-    expect(vector?.name).toBe('Outline stroke')
-    expect(vector?.vectorNetwork?.vertices.length).toBeGreaterThan(0)
-  })
-
-  test('does not outline fill-only shapes as strokes', async () => {
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const rect = editor.graph.createNode('RECTANGLE', pageId, {
-      x: 20,
-      y: 30,
-      width: 40,
-      height: 30,
-      strokes: []
-    })
-
-    editor.select([rect.id])
-    const result = editor.outlineStrokeSelected()
-
-    expect(result).toBeNull()
-    expect(editor.graph.getNode(rect.id)?.type).toBe('RECTANGLE')
-  })
-
-  test('outlines loaded text through the shared text outline path', async () => {
-    await loadInterRegular()
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const text = editor.graph.createNode('TEXT', pageId, {
-      text: 'Hi',
-      fontFamily: 'Inter',
-      fontWeight: 400,
-      fontSize: 32,
-      width: 80,
-      height: 40
-    })
-
-    editor.select([text.id])
-    editor.outlineTextSelected()
-
-    const [vectorId] = [...editor.state.selectedIds]
-    const vector = editor.graph.getNode(vectorId)
-    expect(vector?.type).toBe('VECTOR')
-    expect(vector?.name).toBe('Outline text')
-    expect(vector?.vectorNetwork?.vertices.length).toBeGreaterThan(0)
-    expect(editor.graph.getNode(text.id)).toBeUndefined()
-  })
-
-  test('flattens loaded text as outlines', async () => {
-    await loadInterRegular()
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const text = editor.graph.createNode('TEXT', pageId, {
-      text: 'Hi',
-      fontFamily: 'Inter',
-      fontWeight: 400,
-      fontSize: 32,
-      width: 80,
-      height: 40
-    })
-
-    editor.select([text.id])
-    editor.flattenSelected()
-
-    const [vectorId] = [...editor.state.selectedIds]
-    const vector = editor.graph.getNode(vectorId)
-    expect(vector?.type).toBe('VECTOR')
-    expect(vector?.vectorNetwork?.vertices.length).toBeGreaterThan(0)
-    expect(editor.graph.getNode(text.id)).toBeUndefined()
-  })
-
-  test('wraps loaded text style runs as outlines', async () => {
-    await loadInterRegular()
-    await loadInterBold()
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const text = editor.graph.createNode('TEXT', pageId, {
-      text: 'Hello world',
-      fontFamily: 'Inter',
-      fontWeight: 400,
-      fontSize: 32,
-      width: 100,
-      height: 100,
-      styleRuns: [{ start: 6, length: 5, style: { fontWeight: 700 } }]
-    })
-
-    const layout = textNodeToOutlineLayout(text)
-
-    expect(layout).not.toBeNull()
-    expect(layout?.height).toBeGreaterThan(40)
-  })
-
-  test('flattens loaded text style runs as outlines', async () => {
-    await loadInterRegular()
-    await loadInterBold()
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const text = editor.graph.createNode('TEXT', pageId, {
-      text: 'Hi',
-      fontFamily: 'Inter',
-      fontWeight: 400,
-      fontSize: 32,
-      width: 80,
-      height: 40,
-      styleRuns: [{ start: 1, length: 1, style: { fontWeight: 700, fontSize: 40 } }]
-    })
-
-    editor.select([text.id])
-    editor.flattenSelected()
-
-    const [vectorId] = [...editor.state.selectedIds]
-    const vector = editor.graph.getNode(vectorId)
-    expect(vector?.type).toBe('VECTOR')
-    expect(vector?.vectorNetwork?.vertices.length).toBeGreaterThan(0)
-  })
-
-  test('flattens mixed Latin and CJK text with loaded fallback outlines', async () => {
-    await loadInterRegular()
-    const hasCJKFallback = await loadNotoSansSC()
-    if (!hasCJKFallback) return
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const text = editor.graph.createNode('TEXT', pageId, {
-      text: 'Hi你',
-      fontFamily: 'Inter',
-      fontWeight: 400,
-      fontSize: 32,
-      width: 120,
-      height: 40
-    })
-
-    editor.select([text.id])
-    editor.flattenSelected()
-
-    const [vectorId] = [...editor.state.selectedIds]
-    const vector = editor.graph.getNode(vectorId)
-    expect(vector?.type).toBe('VECTOR')
-    expect(vector?.vectorNetwork?.vertices.length).toBeGreaterThan(0)
-  })
-
-  test('does not flatten complex script text without shaping support', async () => {
-    await loadInterRegular()
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const text = editor.graph.createNode('TEXT', pageId, {
-      text: 'مرحبا',
-      fontFamily: 'Inter',
-      fontWeight: 400,
-      fontSize: 32,
-      width: 120,
-      height: 40
-    })
-
-    editor.select([text.id])
-    const result = editor.flattenSelected()
-
-    expect(result).toBeNull()
-    expect(editor.graph.getNode(text.id)?.type).toBe('TEXT')
-  })
-
-  test('does not flatten unsupported text nodes', async () => {
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const text = editor.graph.createNode('TEXT', pageId, {
-      text: 'Nope',
-      fontFamily: 'Definitely Missing Font'
-    })
-    const rect = editor.graph.createNode('RECTANGLE', pageId)
-
-    editor.select([text.id, rect.id])
-    const result = editor.flattenSelected()
-
-    expect(result).toBeNull()
-    expect(editor.graph.getNode(pageId)?.childIds).toEqual([text.id, rect.id])
-    expect(editor.state.selectedIds).toEqual(new Set([text.id, rect.id]))
-  })
-
-  test('does not flatten containers with unsupported descendants', async () => {
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const rect = editor.graph.createNode('RECTANGLE', pageId)
-    const image = editor.graph.createNode('RECTANGLE', pageId, {
-      fills: [
-        {
-          type: 'IMAGE',
-          imageHash: 'image',
-          imageScaleMode: 'FILL',
-          color: TRANSPARENT,
-          opacity: 1,
-          visible: true
-        }
-      ]
-    })
-    editor.select([rect.id, image.id])
-    editor.groupSelected()
-    const [groupId] = [...editor.state.selectedIds]
-
-    const result = editor.flattenSelected()
-
-    expect(result).toBeNull()
-    expect(editor.graph.getNode(groupId)?.type).toBe('GROUP')
-  })
-
-  test('flattens visual descendants from groups', async () => {
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const rect = editor.graph.createNode('RECTANGLE', pageId, {
-      x: 10,
-      y: 20,
-      width: 50,
-      height: 40
-    })
-    const ellipse = editor.graph.createNode('ELLIPSE', pageId, {
-      x: 70,
-      y: 20,
-      width: 30,
-      height: 30
-    })
-    editor.select([rect.id, ellipse.id])
-    editor.groupSelected()
-    const [groupId] = [...editor.state.selectedIds]
-
-    editor.flattenSelected()
-
-    const [vectorId] = [...editor.state.selectedIds]
-    const vector = editor.graph.getNode(vectorId)
-    expect(vector?.type).toBe('VECTOR')
-    expect(vector?.vectorNetwork?.vertices.length).toBeGreaterThan(0)
-    expect(editor.graph.getNode(groupId)).toBeUndefined()
-  })
-
-  test('includes stroke-only rectangles as flattenable outlines', async () => {
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const rect = editor.graph.createNode('RECTANGLE', pageId, {
-      x: 10,
-      y: 20,
-      width: 50,
-      height: 40,
-      fills: [],
-      strokes: [
-        { type: 'SOLID', color: BLACK, opacity: 1, visible: true, weight: 8, align: 'CENTER' }
-      ]
-    })
-
-    editor.select([rect.id])
-    editor.flattenSelected()
-
-    const [vectorId] = [...editor.state.selectedIds]
-    const vector = editor.graph.getNode(vectorId)
-    expect(vector?.type).toBe('VECTOR')
-    expect(vector?.width).toBeGreaterThan(50)
-    expect(vector?.height).toBeGreaterThan(40)
-  })
-
-  test('undo and redo restore flattened children and vector', async () => {
-    const { editor } = await createEditorWithRenderer()
-    const pageId = editor.state.currentPageId
-    const before = editor.graph.createNode('RECTANGLE', pageId, { name: 'Before' })
-    const first = editor.graph.createNode('RECTANGLE', pageId, { name: 'First' })
-    const second = editor.graph.createNode('ELLIPSE', pageId, { name: 'Second', x: 50 })
-    const after = editor.graph.createNode('RECTANGLE', pageId, { name: 'After' })
-
-    editor.select([first.id, second.id])
-    editor.flattenSelected()
-    const [vectorId] = [...editor.state.selectedIds]
-    expect(editor.graph.getNode(pageId)?.childIds).toEqual([before.id, vectorId, after.id])
-
-    editor.undo.undo()
-    expect(editor.graph.getNode(pageId)?.childIds).toEqual([
-      before.id,
-      first.id,
-      second.id,
-      after.id
+    select('B', 'A')
+    expect(doAndUndo(editor, seen, () => editor.flattenSelected())).toEqual([
+      ['Under', 'Flatten', 'Between', 'Over'],
+      new Set(['Flatten'])
     ])
-    expect(editor.state.selectedIds).toEqual(new Set([first.id, second.id]))
+    expect(result()).toMatchObject({ type: 'VECTOR', ...at(10, 20, 80, 50) })
+    expect(points(result())).toBeGreaterThan(4)
+  })
 
-    editor.undo.redo()
-    expect(editor.graph.getNode(pageId)?.childIds).toEqual([before.id, vectorId, after.id])
-    expect(editor.graph.getNode(vectorId)?.type).toBe('VECTOR')
+  test.each<[string, Drawing, Partial<SceneNode>]>([
+    [
+      'the layers of a group',
+      group('G', at(10, 20, 90, 40), box('A', at(0, 0, 50, 40)), oval('B', at(60, 0, 30, 30))),
+      at(10, 20, 90, 40)
+    ],
+    [
+      'a line around nothing, with its thickness',
+      box('Line', { ...at(10, 20, 50, 40), fills: [], strokes: [line(8)] }),
+      at(6, 16, 58, 48)
+    ]
+  ])('takes %s', async (_what, drawing, look) => {
+    const { editor, select, result, stack } = await drawn(drawing)
+    select(drawing.look.name ?? '')
+    editor.flattenSelected()
+    expect(stack()).toEqual(['Flatten'])
+    expect(result()).toMatchObject({ type: 'VECTOR', ...look })
+    expect(points(result())).toBeGreaterThan(0)
+  })
+
+  test('takes the letters of each style, in the fonts that are loaded', async () => {
+    await loadInter()
+    const shapes = async (...drawing: Parameters<typeof text>) => {
+      const { editor, select, result } = await drawn(text(...drawing))
+      select('Text')
+      editor.flattenSelected()
+      expect(result().type).toBe('VECTOR')
+      return result()
+    }
+    const plain = await shapes('Hi')
+    const large = { start: 1, length: 1, style: { fontWeight: 700, fontSize: 40 } }
+    const styled = await shapes('Hi', { styleRuns: [large] })
+    expect(points(plain)).toBeGreaterThan(0)
+    expect(styled.height).toBeGreaterThan(plain.height)
+    if (await loadChinese()) expect(points(await shapes('Hi你'))).toBeGreaterThan(points(plain))
+  })
+
+  test.each<[string, Drawing[]]>([
+    ['letters that need shaping', [text('مرحبا'), box('B')]],
+    ['a font that is missing', [text('No', { fontFamily: 'Missing' }), box('B')]],
+    ['a group with an image in it', [group('G', {}, box('A'), box('Photo', { fills: [image] }))]]
+  ])('leaves %s as it was', async (_what, drawings) => {
+    await loadInter()
+    const { editor, select, seen } = await drawn(...drawings)
+    select(...drawings.map(({ look }) => look.name ?? ''))
+    const before = seen()
+    expect(editor.flattenSelected()).toBeNull()
+    expect(seen()).toEqual(before)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+})
+
+describe('outlining', () => {
+  const outlined = (stroke: Stroke) =>
+    box('Line', { ...at(20, 30, 40, 30), fills: [clear], strokes: [stroke] })
+
+  test('a stroke makes a shape of it, filled with its paint', async () => {
+    const color = { r: 1, g: 0, b: 0, a: 1 }
+    const { editor, select, seen, result } = await drawn(outlined(line(8, { color, opacity: 0.5 })))
+    select('Line')
+    const [after] = doAndUndo(editor, seen, () => editor.outlineStrokeSelected())
+    expect(after).toEqual(['Outline stroke'])
+    expect(result()).toMatchObject({
+      type: 'VECTOR',
+      ...at(16, 26, 48, 38),
+      strokes: [],
+      fills: [{ type: 'SOLID', color, opacity: 0.5, visible: true }]
+    })
+    expect(points(result())).toBeGreaterThan(0)
+  })
+
+  test('strokes takes those inside a group, and needs one', async () => {
+    const { editor, select, stack } = await drawn(
+      group('G', at(20, 30, 40, 30), outlined(line(8))),
+      box('Plain', { strokes: [] })
+    )
+    select('Plain')
+    expect(editor.outlineStrokeSelected()).toBeNull()
+    select('G')
+    editor.outlineStrokeSelected()
+    expect(stack()).toEqual(['Outline stroke', 'Plain'])
+  })
+
+  test('text takes text and nothing else', async () => {
+    await loadInter()
+    const { editor, select, stack, result } = await drawn(text('Hi'), box('B'))
+    select('Text', 'B')
+    expect(editor.outlineTextSelected()).toBeNull()
+    select('Text')
+    editor.outlineTextSelected()
+    expect(stack()).toEqual(['Outline text', 'B'])
+    expect(points(result())).toBeGreaterThan(0)
+  })
+
+  test('text wraps where a bolder part of it needs to', async () => {
+    await loadInter()
+    const bold = { start: 6, length: 5, style: { fontWeight: 700 } }
+    const { layer } = stage([text('Hello world', { ...at(0, 0, 100, 100), styleRuns: [bold] })])
+    expect(textNodeToOutlineLayout(layer('Text'))?.height).toBeGreaterThan(40)
   })
 })

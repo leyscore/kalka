@@ -3,8 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { expectDefined, getNodeOrThrow } from '#core-tests/helpers/assert'
 
 import { SceneGraph } from '@kalka/core'
-import { collectSubtrees } from '#core/editor/history/subtree'
 import { createInstanceOverrideState } from '@kalka/scene-graph'
+
+import { collectSubtrees } from '#core/editor/history/subtree'
 
 function pageId(graph: SceneGraph): string {
   return graph.getPages()[0].id
@@ -281,7 +282,12 @@ describe('instance child bindings are independent from component', () => {
     if (compChild.source.fig && instanceChild.source.fig) {
       expect(instanceChild.source.fig).not.toBe(compChild.source.fig)
       // Mutating instance source.fig must not affect component
-      graph.setNodeFieldsRaw(instanceChild.id, { source: { ...instanceChild.source, fig: { ...instanceChild.source.fig, rawSize: { x: 999, y: 999 } } } })
+      graph.setNodeFieldsRaw(instanceChild.id, {
+        source: {
+          ...instanceChild.source,
+          fig: { ...instanceChild.source.fig, rawSize: { x: 999, y: 999 } }
+        }
+      })
       expect(compChild.source.fig.rawSize).toEqual({ x: 100, y: 40 })
     }
   })
