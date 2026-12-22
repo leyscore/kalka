@@ -64,7 +64,7 @@ export function wrapInAutoLayout(ctx: EditorContext, selectedNodes: SceneNode[])
   ctx.undo.push({
     label: 'Wrap in auto layout',
     forward: () => {
-      const f = ctx.graph.createNode('FRAME', parentId, { ...frame, id: frameId })
+      const f = ctx.graph.createNode('FRAME', parentId, { ...frame, childIds: [] })
       for (const id of sortedIds) ctx.graph.reparentNode(id, f.id)
       ctx.graph.insertChildAt(f.id, parentId, index)
       computeLayout(ctx.graph, f.id)

@@ -16,4 +16,6 @@ pub mod source;
 pub mod spatial;
 
 #[cfg(target_arch = "wasm32")]
+mod memory;
+#[cfg(target_arch = "wasm32")]
 mod wasm;
