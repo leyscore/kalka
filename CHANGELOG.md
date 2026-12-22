@@ -2,10 +2,16 @@
 
 ## Unreleased
 
+## 0.2.4 — 2026-12-22
+
 ### Fixed
 
+- On a page with a tablet or phone version, a layer added to a component comes once in its instances, instead of twice with a `.fig` file that no longer saves. What you put in a slot there saves too, and swapping an instance on the phone leaves the wide page's as it is.
 - A document with a text an agent set to cut what does not fit (`TRUNCATE`) can be saved as `.fig`, instead of the whole save failing.
 - An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
+- What an agent creates directly in a slot of an instance, with `create_instance`, `write_html`, `render`, `import_svg` or `insert_icon`, is kept in a `.fig` file: it was gone after reopening, or stopped the file from being saved. The rest of an instance refuses new layers, with a message that says where they can go.
+- Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
+- A text, a font size or a style an agent changes in an instance with `update_node`, `update_styles`, `batch_update` or `set_font_range` stays: it went back to the component's when the component changed, or once a `.fig` file was opened again.
 
 ## 0.2.3 — 2026-12-22
 

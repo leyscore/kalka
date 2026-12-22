@@ -67,6 +67,19 @@ export function assertSlotSettings(
 }
 
 /**
+ * Ready writing new layers into `parentId`: a slot of an instance becomes the instance's own
+ * content first, or a `.fig` file could not hold them. The rest of an instance refuses layers.
+ */
+export function prepareSlotInsert(g: SceneGraph, parentId: string): void {
+  const scope = slotScope(g, parentId)
+  if (scope.kind === 'locked')
+    throw new Error(
+      `Can't add layers to "${parentId}": it is part of an instance, whose layers come from its component. Add them to a slot of the instance, or to the component`
+    )
+  if (scope.kind === 'slot') claimSlotContent(g, scope)
+}
+
+/**
  * Ready a move of `childId` into `parentId` the way Figma's appendChild does: the locked part
  * of an instance refuses it, and a slot on either side becomes the instance's own content.
  */

@@ -1,6 +1,7 @@
 import {
   copiesIn,
   propagateResponsiveChange,
+  readyToRestructure,
   reconcileBreakpoints,
   responsiveArtboards,
   responsivePrimaryOf,
@@ -118,8 +119,10 @@ export function createResponsiveSync(options: ResponsiveSyncOptions) {
     // A layer deleted with its parent goes with that parent's deletion, which accounts for it:
     // the children of a deleted breakpoint artboard leave the primary alone.
     const withParent = parentId !== null && isDetached(current, parentId)
-    if (source && !breakpoint && !withParent && !options.isReplaying() && current.getNode(source))
-      current.deleteNode(source)
+    const original = source ? current.getNode(source) : undefined
+    const isShared = !breakpoint && !withParent && !options.isReplaying()
+    if (isShared && original?.parentId && readyToRestructure(current, [original.parentId]))
+      current.deleteNode(original.id)
     schedule(parentId ? current.getNode(parentId) : undefined)
   }
 
@@ -132,10 +135,15 @@ export function createResponsiveSync(options: ResponsiveSyncOptions) {
     if (node?.responsiveSource && parent && !options.isReplaying()) {
       const sourceParentId = parent.responsiveSource
       const source = current.getNode(node.responsiveSource)
-      if (source && sourceParentId && current.getNode(sourceParentId)) {
+      if (source?.parentId && sourceParentId && current.getNode(sourceParentId)) {
         reconciling = true
         try {
-          current.insertChildAt(source.id, sourceParentId, index ?? parent.childIds.indexOf(nodeId))
+          if (readyToRestructure(current, [source.parentId, sourceParentId]))
+            current.insertChildAt(
+              source.id,
+              sourceParentId,
+              index ?? parent.childIds.indexOf(nodeId)
+            )
         } finally {
           reconciling = false
         }

@@ -5,6 +5,7 @@ import {
   jsxPlacement,
   resolveRenderPlacement
 } from '#core/design-jsx/placement'
+import { prepareSlotInsert } from '#core/figma-api/slots'
 import { toolNumber } from '#core/tools/input'
 import { defineTool } from '#core/tools/schema'
 
@@ -41,6 +42,7 @@ export const render = defineTool({
     const { renderJSX } = designJSXRenderer(figma.icons)
 
     const placement = jsxPlacement(resolveRenderPlacement(figma.graph, args, figma.currentPageId))
+    prepareSlotInsert(figma.graph, placement.parentId)
     const results = await renderJSX(figma.graph, args.jsx, placement)
     finishRenderPlacement(figma.graph, results, placement)
     const result = results[0]

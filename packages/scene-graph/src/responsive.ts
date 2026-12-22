@@ -4,6 +4,8 @@ import type { SceneGraph } from './index'
 import { INSTANCE_SYNC_FIELDS } from './instances/fields'
 import { layoutSizingInParent } from './layout-sizing'
 import type { Vector } from './primitives'
+import { claimSlotContent, slotScope } from './slots/content'
+import { ownsSlotContent } from './slots/frames'
 import type { SceneNode } from './types'
 
 /**
@@ -250,6 +252,24 @@ function linkCopies(graph: SceneGraph, copy: SceneNode, source: SceneNode): void
   })
 }
 
+/**
+ * Readies changing which layers these hold to match another artboard. An instance has the layers
+ * of its component, so nothing is changed there, but in its slots, which it takes over first.
+ */
+export function readyToRestructure(graph: SceneGraph, parentIds: readonly string[]): boolean {
+  const scopes = parentIds.map((id) => slotScope(graph, id))
+  if (scopes.some(({ kind }) => kind === 'locked')) return false
+  for (const scope of scopes) if (scope.kind === 'slot') claimSlotContent(graph, scope)
+  return true
+}
+
+/** Whether a layer's children are there because a component has them. */
+function followsComponent(graph: SceneGraph, parentId: string): boolean {
+  const scope = slotScope(graph, parentId)
+  if (scope.kind === 'slot') return !ownsSlotContent(graph, scope.frame, scope.propertyId)
+  return scope.kind === 'locked'
+}
+
 /** Lays a breakpoint artboard to the right of its group, past the last one. */
 function placement(graph: SceneGraph, primary: SceneNode): Vector {
   const right = Math.max(
@@ -284,6 +304,7 @@ export function createBreakpoint(
 
 /** Clones a primary layer into an artboard of its group, linked to it, at `index`. */
 function mirrorInto(graph: SceneGraph, source: SceneNode, parent: SceneNode, index: number) {
+  if (!readyToRestructure(graph, [parent.id])) return
   const clone = graph.cloneTree(source.id, parent.id)
   if (!clone) return
   linkCopies(graph, clone, source)
@@ -300,7 +321,7 @@ function promote(graph: SceneGraph, primary: SceneNode, node: SceneNode): void {
   const target = parent.responsiveSource ? graph.getNode(parent.responsiveSource) : undefined
   const inPrimary =
     target && (target.id === primary.id || topLevel(graph, target)?.id === primary.id)
-  if (!target || !inPrimary) return
+  if (!target || !inPrimary || !readyToRestructure(graph, [target.id])) return
   const clone = graph.cloneTree(node.id, target.id)
   if (!clone) return
   graph.insertChildAt(clone.id, target.id, parent.childIds.indexOf(node.id))
@@ -312,6 +333,20 @@ function promote(graph: SceneGraph, primary: SceneNode, node: SceneNode): void {
   }
   for (const child of graph.getChildren(clone.id)) unlink(child)
   linkCopies(graph, node, clone)
+}
+
+/**
+ * A layer a component gave to an instance in a breakpoint: the primary's instance was given its
+ * own, which it is linked to when there is one.
+ */
+function linkGiven(graph: SceneGraph, layer: SceneNode, parent: SceneNode): SceneNode | undefined {
+  const { componentId } = layer
+  if (!componentId || !parent.responsiveSource) return undefined
+  const given = graph
+    .getChildren(parent.responsiveSource)
+    .find((child) => child.componentId === componentId)
+  if (given) linkCopies(graph, layer, given)
+  return given
 }
 
 /**
@@ -330,8 +365,13 @@ export function reconcileBreakpoints(graph: SceneGraph, primaryId: string): void
     const seen = new Set<string>()
     const findOrphans = (node: SceneNode) => {
       for (const child of graph.getChildren(node.id)) {
-        if (!child.responsiveSource || seen.has(child.responsiveSource)) orphans.push(child)
-        else {
+        if (!child.responsiveSource || seen.has(child.responsiveSource)) {
+          if (!followsComponent(graph, node.id)) orphans.push(child)
+          else {
+            const given = linkGiven(graph, child, node)
+            if (given) seen.add(given.id)
+          }
+        } else {
           seen.add(child.responsiveSource)
           findOrphans(child)
         }
@@ -346,7 +386,9 @@ export function reconcileBreakpoints(graph: SceneGraph, primaryId: string): void
       const source = graph.getNode(sourceId)
       const inGroup =
         source && (source.id === primaryId || topLevel(graph, source)?.id === primaryId)
-      if (!inGroup && copy.id !== root.id) graph.deleteNode(copy.id)
+      if (inGroup || copy.id === root.id || !copy.parentId) continue
+      if (readyToRestructure(graph, [copy.parentId])) graph.deleteNode(copy.id)
+      else graph.updateNode(copy.id, { responsiveSource: null })
     }
     const align = (source: SceneNode, copy: SceneNode) => {
       const current = copiesIn(graph, root)
@@ -358,7 +400,8 @@ export function reconcileBreakpoints(graph: SceneGraph, primaryId: string): void
           mirrorInto(graph, sourceChild, copy, index)
           return
         }
-        if (childCopy.parentId !== copy.id || copy.childIds[index] !== childCopy.id)
+        const isInPlace = childCopy.parentId === copy.id && copy.childIds[index] === childCopy.id
+        if (!isInPlace && readyToRestructure(graph, [copy.id, childCopy.parentId ?? copy.id]))
           graph.insertChildAt(childCopy.id, copy.id, index)
         align(sourceChild, childCopy)
       })

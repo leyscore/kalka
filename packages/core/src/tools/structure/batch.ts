@@ -7,6 +7,7 @@ import type { FigmaNodeProxy } from '#core/figma-api'
 import { findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 import { toolNumber } from '#core/tools/input'
+import { writeLayer } from '#core/tools/layers'
 import { defineTool, nodeNotFound } from '#core/tools/schema'
 
 const nonNegative = () => toolNumber(v.pipe(v.number(), v.minValue(0)))
@@ -137,7 +138,7 @@ export const batchUpdate = defineTool({
         const changes = graphNode ? declarationChanges(figma.graph, graphNode, styles) : {}
         if (Object.keys(changes).length > 0) {
           changed = true
-          figma.graph.updateNode(node.id, changes)
+          writeLayer(figma.graph, node.id, changes)
           const pageId = findPageId(figma.graph, node.id)
           if (pageId) styledPages.add(pageId)
         }
