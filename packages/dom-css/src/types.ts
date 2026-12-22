@@ -73,6 +73,11 @@ export interface CSSComputeOptions {
    * width. Left out, content renders 1000px wide and keeps its own root.
    */
   viewportWidth?: number
+  /**
+   * How wide the window is that content keeping its own root renders in, which `@media` rules and
+   * viewport units read. 1000px when left out; {@link viewportWidth} sets its own.
+   */
+  windowWidth?: number
 }
 
 export interface CSSRuntime {

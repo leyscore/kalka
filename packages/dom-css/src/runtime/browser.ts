@@ -9,6 +9,7 @@ import type {
   LayoutBox
 } from '../types'
 import { drawnSVG, readFieldText, SVG_NAMESPACE } from './drawn'
+import { fontsLoaded, shareFonts } from './fonts'
 import { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from './sanitize'
 
 export interface BrowserCSSRuntimeOptions {
@@ -212,22 +213,6 @@ const UNTRANSFORMED_CSS =
 /** Marks the measuring page's own stylesheet, which is not the author's. */
 const AT_REST_ATTRIBUTE = 'data-kalka-at-rest'
 
-/** How long measuring waits for the page's web fonts before it goes ahead without them. */
-const FONT_WAIT_MS = 4000
-
-function fontsLoaded(browserDocument: Document): Promise<void> {
-  const view = browserDocument.defaultView
-  if (!view || !('fonts' in browserDocument)) return Promise.resolve()
-  return new Promise((resolve) => {
-    const timer = view.setTimeout(resolve, FONT_WAIT_MS)
-    void browserDocument.fonts.ready.then(() => {
-      view.clearTimeout(timer)
-      resolve()
-      return undefined
-    })
-  })
-}
-
 /** No scrollbar takes room from the page, whatever the system's scrollbars or the page's own. */
 const HIDDEN_SCROLLBAR_CSS =
   'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}'
@@ -257,7 +242,7 @@ async function computeStylesInShadowRoot(
   options: CSSComputeOptions
 ): Promise<DesignDocument> {
   const host = browserDocument.createElement('div')
-  applySandboxHostStyle(host, options.viewportWidth)
+  applySandboxHostStyle(host, options.viewportWidth ?? options.windowWidth)
 
   const shadow = host.attachShadow({ mode: 'open' })
   const style = browserDocument.createElement('style')
@@ -285,7 +270,7 @@ async function computeStylesInIframe(
   options: CSSComputeOptions
 ): Promise<DesignDocument> {
   const iframe = browserDocument.createElement('iframe')
-  applySandboxHostStyle(iframe, options.viewportWidth)
+  applySandboxHostStyle(iframe, options.viewportWidth ?? options.windowWidth)
   browserDocument.body.append(iframe)
 
   try {
@@ -308,6 +293,7 @@ async function computeStylesInIframe(
     atRest.setAttribute(AT_REST_ATTRIBUTE, '')
     atRest.textContent = AT_REST_CSS
     iframeDocument.head.append(style, atRest)
+    shareFonts(browserDocument, iframeDocument)
 
     const content = iframeDocument.createElement('div')
     const { marked, elements } = markedForMeasure(designDocument)
