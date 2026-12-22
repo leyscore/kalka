@@ -56,7 +56,7 @@ const openFig: OpenFile = async (store, { file, handle, path }, load) => {
     ...FIG_ON_CANVAS,
     load,
     bindSource() {
-      store.setDocumentSource(file.name, 'fig', handle, path)
+      store.setDocumentSource({ fileName: file.name, format: 'fig', handle, path })
       if (path) followFigCover(path, store)
     }
   })
@@ -76,7 +76,8 @@ const openOtherFormat: OpenFile = async (store, { file, handle, path }, load) =>
   if (firstPage) computeAllLayouts(graph, firstPage.id)
   await showDocument(store, graph, {
     load,
-    bindSource: () => store.setDocumentSource(file.name, sourceFormat, handle, path)
+    bindSource: () =>
+      store.setDocumentSource({ fileName: file.name, format: sourceFormat, handle, path })
   })
   settlePreview(store, path)
 }

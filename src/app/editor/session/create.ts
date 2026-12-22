@@ -28,7 +28,6 @@ import { createStoreCanvasKit } from './canvaskit'
 import { startPackingIdleNodes } from './idle-nodes'
 import { inScopeOfItsOwn } from './scope'
 import { createAppEditorState, type AppEditorState } from './state'
-import { followWrittenHTMLSetting } from './written-html'
 
 /** Keeps the document's color space in the state, which the interface can follow. */
 function followColorSpace(editor: Editor, state: AppEditorState): void {
@@ -97,14 +96,13 @@ function buildEditorStore(layers?: SceneGraph) {
   const canvasReady = createDeferred<undefined>()
   const canvasKit = createStoreCanvasKit()
   const preparationController = createEditorPreparationController(state)
-  const { disposeDocumentIO, ...documentIO } = createDocumentIOActions(
+  const { disposeDocumentIO, ...documentIO } = createDocumentIOActions({
     editor,
     state,
-    canvasSize,
+    viewportSize: canvasSize,
     preparationController
-  )
+  })
   const designCheck = createDesignCheck(editor, state)
-  followWrittenHTMLSetting()
   const stopPackingIdleNodes = startPackingIdleNodes(() => editor.graph)
 
   const store = lookUpReplaced(
@@ -130,18 +128,16 @@ function buildEditorStore(layers?: SceneGraph) {
       designCheck,
 
       ...documentIO,
-      ...createDocumentExportActions(editor, state, new IORegistry(BUILTIN_IO_FORMATS))
+      ...createDocumentExportActions(editor, { io: new IORegistry(BUILTIN_IO_FORMATS) })
     },
     editor
   )
   canvasKit.attach(store, editor)
 
   onScopeDispose(() => {
-    canvasKit.dispose()
-    designCheck.dispose()
     stopPackingIdleNodes()
     editor.releaseGraphResources()
-    editor.dispose()
+    for (const part of [canvasKit, designCheck, editor]) part.dispose()
     editor.clearPageViewports()
     disposeDocumentIO()
     preparationController.dispose()

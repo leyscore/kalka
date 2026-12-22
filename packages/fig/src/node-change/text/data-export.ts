@@ -1,9 +1,8 @@
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
-import { normalizeFontFamily } from '@kalka/scene-graph'
+import { normalizeFontFamily, weightToFigmaStyle } from '@kalka/scene-graph'
 import type { CharacterStyleOverride, SceneNode } from '@kalka/scene-graph'
 
 import { applyFontFeaturesToKiwi } from '../font/features'
-import { weightToFigmaStyle } from '../font/style'
 import { stringToFigmaAxisTag } from '../font/variations'
 import { fillToKiwiPaint } from '../paint'
 import { exportTextLines } from './lines'

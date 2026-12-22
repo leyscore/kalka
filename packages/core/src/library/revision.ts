@@ -52,8 +52,8 @@ export function extractLibrarySnapshot(
     const parentId = source.getNode(id)?.parentId
     // The layers under another one are copied with it.
     if (parentId && used.has(parentId)) continue
-    copyLibraryTree(source, graph, id, page.id, copied, (node) => ({
-      // A behaviour or other plugin content belongs to the asset; where it came from does not.
+    copyLibraryTree({ graph: source, id }, { graph, id: page.id }, copied, (node) => ({
+      // Keep the behaviour, but not the marks that tie the layer to this document.
       pluginData: contentPluginData(node.pluginData)
     }))
   }
@@ -161,10 +161,10 @@ function copyAssets(
 ): string[] {
   const assets = revision.manifest.assets.filter((asset) => picks(asset.key))
   const copied: CopiedIds = new Map()
-  const page = target.getPages()[0]
+  const page = { graph: target, id: target.getPages()[0].id }
   for (const asset of assets)
-    for (const root of libraryDependencyRoots(revision, asset))
-      copyLibraryTree(revision.graph, target, root.id, page.id, copied)
+    for (const { id } of libraryDependencyRoots(revision, asset))
+      copyLibraryTree({ graph: revision.graph, id }, page, copied)
   relinkCopies(revision.graph, target, copied)
   copyUsedImages(revision.graph, target, copied.keys())
   return assets.flatMap((asset) => copied.get(asset.sourceNodeId) ?? [])

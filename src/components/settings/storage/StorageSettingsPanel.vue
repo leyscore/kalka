@@ -43,9 +43,7 @@ async function openWorkspace(): Promise<void> {
     @cancel="toggle(false)"
   />
   <SettingsPage v-else data-test-id="settings-storage-panel">
-    <SettingsSection>
-      <template #title>{{ settings.storage }}</template>
-      <template #description>{{ provider.description }}</template>
+    <SettingsSection :heading="settings.storage" :description="provider.description">
       <AppActionRow @click="toggle(true)">
         {{ provider.label }}
         <template #description>

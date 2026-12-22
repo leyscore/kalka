@@ -6,8 +6,7 @@ import type { FigmaNodeProxy, FigmaSlotNode } from '@kalka/core/figma-api'
 
 import { box, names, Script } from '../helpers/script'
 
-// Defaults, names, read-back values, limits and refusals were recorded by running the same
-// scripts against a component in live Figma.
+// Every value and error here was read in Figma, with these scripts.
 
 /** Figma's typings only have the slot members on `SlotNode`. */
 const isSlot = (node: FigmaNodeProxy): node is FigmaSlotNode => node.type === 'SLOT'
@@ -49,10 +48,9 @@ describe('a slot in a component', () => {
     expect(Object.keys(component.componentPropertyDefinitions)).toHaveLength(1)
   })
 
-  // Figma returns the copy as a SLOT without references; the typings promise a FrameNode,
-  // and Kalka, whose slots are frames bound to a property, returns that frame. Figma
-  // also moves the copy to the page, so it reads null references; Kalka's clone stays
-  // beside the original, inside the component, where it binds nothing.
+  // Two differences with Figma. It gives back a SLOT, where its typings say frame, and puts it on
+  // the page. In Kalka the clone is a frame next to the original, still in the component, and
+  // drives no property.
   test('is cloned as a plain frame bound to nothing', () => {
     const { component, slot } = card()
     expect(slot.clone()).toMatchObject({ type: 'FRAME', componentPropertyReferences: {} })
@@ -60,7 +58,7 @@ describe('a slot in a component', () => {
   })
 
   test('is made on components only', () => {
-    // Only components declare createSlot; a script can still call it on another node.
+    // TypeScript stops this call, but plain scripts can make it.
     const { figma, component } = card()
     expect(() => Reflect.apply(component.createSlot, figma.draw('FRAME'), [])).toThrow(
       'createSlot() can only be called on components'

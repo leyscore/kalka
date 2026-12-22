@@ -1,49 +1,41 @@
+---
+title: Tech Stack
+description: What Kalka is built with, and why.
+---
+
 # Tech Stack
 
-## Core Technologies
+| For                                | We use                                                                                 |
+| ---------------------------------- | -------------------------------------------------------------------------------------- |
+| Drawing and layout                 | The browser itself: an isolated frame for each artboard, SVG for selection and handles |
+| Desktop                            | Electron, which brings the same Chromium to every system                               |
+| Interface                          | Vue 3 with VueUse, Reka UI for the behavior of controls, Tailwind CSS 4                |
+| Text editing                       | ProseMirror, inside the artboard's page                                                |
+| Heavy computing                    | Rust, as WebAssembly, in `packages/engine`                                             |
+| Raster export and shape operations | CanvasKit, which is Skia as WebAssembly                                                |
+| Reading HTML and CSS               | parse5, `postcss-value-parser`, and the browser's own parser where there is one        |
+| Colors                             | culori                                                                                 |
+| Collaboration                      | Yjs for the document, Trystero for the connection                                      |
+| Agents                             | The MCP SDK behind a Hono server, the AI SDK for the chat                              |
+| Design JSX                         | Sucrase                                                                                |
+| Build                              | Bun workspaces, Vite, tsdown for the packages                                          |
+| Checks                             | TypeScript's Go compiler, oxlint, oxfmt, Steiger for the borders between packages      |
+| Tests                              | Bun for units, Playwright for the app                                                  |
 
-| Layer | Technology | Why |
-|-------|-----------|-----|
-| **Canvas** | Browser DOM and CSS, one sandboxed iframe per artboard | What the canvas shows is the page that ships |
-| **Overlay** | SVG | Selection, guides and handles above the page, crisp at any zoom |
-| **Raster export** | Skia CanvasKit WASM | Thumbnails, boolean geometry and exports outside the desktop app |
-| **UI Framework** | Vue 3 + VueUse | Reactive composition API, excellent TypeScript support |
-| **Components** | Reka UI | Headless, accessible UI primitives (tree, slider, etc.) |
-| **Styling** | Tailwind CSS 4 | Utility-first, fast iteration, dark theme |
-| **Layout** | The browser | The canvas's own iframes, hidden iframes for what it does not show, and the desktop app's render host for the CLI and tests |
-| **Text editing** | ProseMirror | Rich text edited in place inside the artboard's page |
-| **File formats** | Kalka folder (HTML, CSS, JSON); Kiwi binary + Zstd | Folders open in any code editor and diff in Git; `.fig` for Figma files |
-| **Collaboration** | Trystero + Yjs | P2P WebRTC via MQTT signaling, CRDT sync, y-indexeddb persistence |
-| **Color** | culori | Color space conversions (HSV, RGB, hex) |
-| **AI/MCP** | MCP SDK + Hono | Bundled MCP server with HTML tools, stdio + HTTP transports |
-| **JSX Transform** | Sucrase | Lightweight (201 KB) JSX → JS, synchronous, browser-compatible |
-| **Events** | nanoevents | 108 bytes, typed event emitter for SceneGraph mutations |
-| **Desktop** | Electron | The same Chromium on every system, so the canvas renders identically everywhere |
-| **Build** | Vite 7 | Fast HMR, native ES modules |
-| **Testing** | Playwright + bun:test | Visual regression (E2E) + fast unit tests |
-| **Linting** | oxlint | Rust-based, orders of magnitude faster than ESLint |
-| **Formatting** | oxfmt | Rust-based formatter |
-| **Type Checking** | typescript-go (tsgo) | Native Go implementation of TypeScript type checker |
+## Why the page is the canvas
 
-## Why...
+Most design tools draw a picture of an interface, which someone then writes again as a page. The two are never quite the same. In Kalka the browser lays out and paints each layer from the CSS that will ship, so a grid, a font or a blur cannot look one way in the design and another on the site.
 
-### Why draw the canvas with the DOM?
+The price is an element for each layer. [Architecture](./architecture#the-canvas) explains how Kalka keeps that affordable: only artboards near the screen are live, and an edit touches only the elements it changes.
 
-A canvas engine draws a picture of a page that someone then rebuilds in code, and the two drift apart. Kalka lets the browser lay out and paint every layer, so flexbox, grid, fonts, shadows and blurs on the canvas are exactly what ships. The cost is one DOM element per layer: each artboard is its own document, and the projector patches only the layers a change touches.
+## Why there is no layout engine
 
-### Why Electron?
+The browser has one, and it is the one that counts. A second would have to agree with it to the pixel in every case, and would be wrong wherever it did not. What is not on the canvas, such as another page or a file on the command line, is laid out by a hidden frame or by Electron without a window.
 
-A system webview is a different engine on each platform (WebKit on macOS and Linux, Chromium on Windows), so the same design would render differently on each. Electron ships one Chromium everywhere. It also gives the desktop app Chromium's Local Font Access and offscreen page capture, which raster exports use.
+## Why Electron
 
-### Why not React (like the original plan)?
+An app that borrows the system's web view gets WebKit on a Mac and on Linux and Chromium on Windows: three engines, three slightly different designs. Carrying Chromium costs disk space. It gives one result everywhere, access to the fonts installed on the computer, and a way to capture and print pages that never appear on the screen.
 
-The project migrated from React to Vue 3 early in development. Vue's reactivity system and VueUse composables proved more ergonomic for the editor's state management needs.
+## Why some of it is Rust
 
-### Why not a custom layout engine?
-
-The browser already implements CSS layout completely, so the canvas uses it, and so does everything off screen: a second engine would disagree with what the canvas draws.
-
-## Additional Technologies
-
-| Technology | Purpose | Status |
-|-----------|---------|--------|
+Unpacking a large `.fig`, reading its records, parsing pages and finding what is under the pointer are pure computing, and Rust is several times faster at it. Where the work is mostly passing layers to and fro, the crossing costs more than it saves, and the code stays in TypeScript. Measure before moving anything: [Engine Bench](./engine-bench).

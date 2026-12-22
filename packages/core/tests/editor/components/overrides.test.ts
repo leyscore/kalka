@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { getNodeOrThrow } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
 
@@ -19,7 +20,7 @@ function setup() {
     name: 'Box',
     width: 100,
     height: 40,
-    fills: [{ type: 'SOLID', color: RED, opacity: 1, visible: true }]
+    fills: [paintOf(RED)]
   })
   editor.graph.createNode('TEXT', component.id, { name: 'Label', text: 'OK' })
   const instanceId = editor.createInstanceFromComponent(component.id, 300, 0)
@@ -28,7 +29,7 @@ function setup() {
   return { editor, page, component, instanceId, box, label }
 }
 
-const blueFill = [{ type: 'SOLID' as const, color: BLUE, opacity: 1, visible: true }]
+const blueFill = [paintOf(BLUE)]
 
 describe('instance reset', () => {
   test('lists the kinds of change an instance carries, then resets one of them', () => {

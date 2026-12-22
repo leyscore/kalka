@@ -1,98 +1,63 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { UndoManager } from '@kalka/scene-graph'
+import { writtenHistory } from './history'
 
-test('discarding nested batches preserves committed undo/redo without replay or notifications', () => {
-  let changes = 0
-  let replayed = 0
-  const undo = new UndoManager({
-    onChange: () => {
-      changes++
-    }
-  })
-  const noop = () => undefined
-  undo.push({ label: 'First', forward: noop, inverse: noop })
-  undo.push({ label: 'Second', forward: noop, inverse: noop })
+test('dropping open batches leaves the history as it was, and runs none of their steps', () => {
+  let notices = 0
+  const { undo, written, push } = writtenHistory({ onChange: () => notices++ })
+  push('First', 'Second')
   undo.undo()
-  const pending = {
-    label: 'Pending',
-    forward: () => {
-      replayed++
-    },
-    inverse: () => {
-      replayed++
-    }
-  }
+  written.length = 0
+  const before = notices
+
   undo.beginBatch('Outer')
-  undo.push(pending)
+  push('Pending')
   undo.beginBatch('Inner')
-  undo.push(pending)
+  push('Pending too')
   undo.discardBatches()
-  expect(undo.isBatching).toBe(false)
-  expect(replayed).toBe(0)
-  expect(changes).toBe(3)
-  expect(undo.undoLabel).toBe('First')
-  expect(undo.redoLabel).toBe('Second')
+  expect(undo).toMatchObject({ isBatching: false, undoLabel: 'First', redoLabel: 'Second' })
+  expect(written).toEqual([])
+  expect([before, notices]).toEqual([3, 3])
+
+  // There is no batch left to end.
   undo.commitBatch()
   expect(undo.redo()).toBe('Second')
 })
 
-// A picker coalesces its changes into one batch until it goes idle; ⌘Z pressed before that must
-// undo those changes, not the edit before them.
-test('undo commits an edit still being coalesced and undoes it first', () => {
-  const undo = new UndoManager()
-  const values: string[] = []
-  const entry = (label: string) => ({
-    label,
-    forward: () => values.push(`redo ${label}`),
-    inverse: () => values.push(`undo ${label}`)
-  })
-  undo.push(entry('Earlier'))
-  undo.beginBatch('Change fill')
-  undo.push(entry('Picker'))
-  const stop = undo.onBeforeHistory(() => {
-    if (undo.isBatching) undo.commitBatch()
-  })
-
-  expect(undo.undo()).toBe('Change fill')
-  expect(values).toEqual(['undo Picker'])
-  stop()
-  expect(undo.undo()).toBe('Earlier')
-})
-
-// The picker's first change in a document with no history yet must still be undoable.
-test('a pending batch that will settle counts as undoable', () => {
-  const undo = new UndoManager()
-  const noop = () => undefined
-  undo.beginBatch('Change fill')
-  undo.push({ label: 'Picker', forward: noop, inverse: noop })
-  expect(undo.canUndo).toBe(false)
-  undo.onBeforeHistory(() => {
-    if (undo.isBatching) undo.commitBatch()
-  })
-  expect(undo.canUndo).toBe(true)
-  expect(undo.undo()).toBe('Change fill')
-})
-
-// An agent's edit lands while a picker is still coalescing: it is a step of its own, after the
-// picker's changes so far, rather than part of the picker's step.
-test('a step pushed during a settling batch stays its own step, in order', () => {
-  const undo = new UndoManager()
-  const noop = () => undefined
-  const entry = (label: string) => ({ label, forward: noop, inverse: noop })
-  undo.beginBatch('Change fill')
-  undo.push(entry('Picker'))
-  undo.onBeforeHistory(() => {
-    if (!undo.isBatching) return
-    undo.commitBatch()
+// A color picker keeps its changes in one batch until it is left alone for a moment.
+describe('while a picker holds a batch open', () => {
+  test('undo ends the batch and undoes it, rather than the step before', () => {
+    const { undo, written, push, settle } = writtenHistory()
+    push('Earlier')
     undo.beginBatch('Change fill')
+    push('Picker')
+    const stop = settle()
+
+    expect(undo.undo()).toBe('Change fill')
+    expect(written).toEqual(['undo Picker'])
+    stop()
+    expect(undo.undo()).toBe('Earlier')
   })
 
-  undo.pushStep(entry('Agent: set_fill'))
-  undo.push(entry('Picker again'))
+  test('its first change can be undone, once something is there to end the batch', () => {
+    const { undo, push, settle } = writtenHistory()
+    undo.beginBatch('Change fill')
+    push('Picker')
+    expect(undo.canUndo).toBe(false)
+    settle()
+    expect(undo.canUndo).toBe(true)
+    expect(undo.undo()).toBe('Change fill')
+  })
 
-  expect(undo.undo()).toBe('Change fill')
-  expect(undo.undo()).toBe('Agent: set_fill')
-  expect(undo.undo()).toBe('Change fill')
-  expect(undo.canUndo).toBe(false)
+  test('the edit of an agent is a step of its own, between the changes before and after', () => {
+    const { undo, push, step, settle } = writtenHistory()
+    undo.beginBatch('Change fill')
+    push('Picker')
+    settle(() => undo.beginBatch('Change fill'))
+    undo.pushStep(step('Agent'))
+    push('Picker again')
+
+    expect([undo.undo(), undo.undo(), undo.undo()]).toEqual(['Change fill', 'Agent', 'Change fill'])
+    expect(undo.canUndo).toBe(false)
+  })
 })

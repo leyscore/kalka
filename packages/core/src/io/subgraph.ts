@@ -2,14 +2,18 @@ import { pick } from 'es-toolkit'
 
 import { SceneGraph, type SceneNode, variableValueReferences } from '@kalka/scene-graph'
 
+import type { LayersOfPage } from '#core/document-refs'
+
 import type { ExportTarget } from './types'
 
 export interface ExtractOptions {
-  /** Every variant of an instance's set, not only its main component, so it can switch variant. */
+  /**
+   * Takes the whole set of each component shown, for a copy whose instances will change variant.
+   */
   componentSets?: boolean
   /**
-   * Use the source's variables, collections, and images instead of copies, for a read-only view
-   * rebuilt often, such as preview's. A copy may change its tables without touching the source.
+   * Shares images, variables and collections with the source, which is much faster. Only for a copy
+   * that never edits them.
    */
   shareTables?: boolean
 }
@@ -35,7 +39,7 @@ export function findPageId(source: SceneGraph, nodeId: string): string | null {
   return null
 }
 
-/** The page child containing `nodeId`, or the node itself when it is a page child. */
+/** Goes up from a layer to the one that sits directly on the page. */
 export function findPageChildId(source: SceneGraph, nodeId: string): string | null {
   let child = nodeId
   for (const { id, type } of above(source, nodeId)) {
@@ -133,7 +137,7 @@ function copyOf(taken: Taken, { shareTables = false }: ExtractOptions = {}): Sce
       parentId: id === source.rootId ? null : kept,
       childIds: layer.childIds.filter((childId) => taken.has(childId))
     })
-    // Syncing and swapping find an instance through its component's index.
+    // `setNodeRaw` leaves this index alone, and components look their instances up in it.
     if (layer.type === 'INSTANCE' && layer.componentId) {
       const instances = copy.instanceIndex.get(layer.componentId) ?? new Set<string>()
       copy.instanceIndex.set(layer.componentId, instances.add(id))
@@ -179,11 +183,9 @@ function copyTables(source: SceneGraph, copy: SceneGraph): void {
   }
 }
 
-/** Clone `pageId` with only the subtrees of `nodeIds` (none keeps an empty page) and their dependencies. */
+/** A document with the page and nothing on it but the layers named and what those use. */
 export function extractPageContext(
-  source: SceneGraph,
-  pageId: string,
-  nodeIds: string[],
+  { graph: source, pageId, nodeIds }: LayersOfPage,
   options: ExtractOptions = {}
 ): SceneGraph {
   const taken = new Taken(source)

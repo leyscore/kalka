@@ -1,6 +1,5 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 
-import { serializeHTML } from '../export/html'
 import { parseStyleAttribute } from '../import/style-attribute'
 import type { CSSRuntime, DesignElement, DesignNode } from '../types'
 import { computeHeadlessStyles } from './headless-css'
@@ -35,12 +34,10 @@ function readNodes(nodes: readonly DefaultTreeAdapterTypes.ChildNode[]): DesignN
 /** The runtime for the CLI, the MCP server and tests, where no browser lays anything out. */
 export function createHeadlessCSSRuntime(): CSSRuntime {
   return {
-    kind: 'headless',
     parseHTML: (html) => ({
       type: 'document',
       children: readNodes(parseFragment(html).childNodes)
     }),
-    serializeHTML: (document) => serializeHTML(document),
     computeStyles: async (document, cssText) => computeHeadlessStyles(document, cssText)
   }
 }

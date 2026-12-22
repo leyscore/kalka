@@ -16,7 +16,6 @@ export interface DocumentChanges {
   variables: VariableChange[]
 }
 
-/** What differs between two states of a document. */
 export function diffDocument(before: SceneGraph, after: SceneGraph): DocumentChanges {
   return { layers: diffLayers(before, after), variables: diffVariables(before, after) }
 }

@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
-import { setKeepsWrittenHTML } from '@kalka/scene-graph'
+import { readingWritten } from '@kalka/scene-graph'
 
 const PAGE = `<!-- The home page -->
 <style>
@@ -31,13 +32,14 @@ async function setup() {
     )
   // A browser reads the paragraph as one text, which reading without one does not.
   const paragraph = layer((name) => name === 'p')
-  setKeepsWrittenHTML(false)
-  const daily = graph.createNode('TEXT', artboard.id, {
-    text: 'Open daily',
-    styleRuns: [{ start: 5, length: 5, style: { fontWeight: 700 } }],
-    writtenElement: paragraph.writtenElement
-  })
-  setKeepsWrittenHTML(true)
+  readingWritten(graph, () =>
+    graph.createNode('TEXT', artboard.id, {
+      text: 'Open daily',
+      styleRuns: [{ start: 5, length: 5, style: { fontWeight: 700 } }],
+      writtenElement: paragraph.writtenElement
+    })
+  )
+  const daily = layer((_name, text) => text === 'Open daily')
   return {
     editor,
     artboard: artboard.id,
@@ -49,9 +51,6 @@ async function setup() {
 }
 
 describe('edits of a page written as HTML', () => {
-  beforeEach(() => setKeepsWrittenHTML(true))
-  afterEach(() => setKeepsWrittenHTML(false))
-
   test('go into the style of the element, and nothing else changes', async () => {
     const { editor, code, card } = await setup()
     editor.select([card.id])
@@ -59,6 +58,31 @@ describe('edits of a page written as HTML', () => {
     expect(code()).toBe(
       PAGE.replace('style="border-radius: 4px"', 'style="border-radius: 4px; opacity: 0.5"')
     )
+  })
+
+  test('keep what the element is under the pointer', async () => {
+    const { editor, code, card } = await setup()
+    editor.graph.updateNode(card.id, {
+      fills: [paintOf({ r: 0, g: 0, b: 1, a: 1 })]
+    })
+    expect(code()).toContain('.card:hover { background: red !important; }')
+    editor.graph.updateNode(card.id, { opacity: 0.5 })
+    expect(code()?.match(/!important/g)).toHaveLength(1)
+  })
+
+  test('leave a hover that says something else alone, and give one back when undone', async () => {
+    const { editor, code, card } = await setup()
+    editor.select([card.id])
+    editor.setOpacity(0.5)
+    expect(code()).not.toContain('!important')
+    editor.updateNodeWithUndo(card.id, {
+      fills: [paintOf({ r: 0, g: 0, b: 1, a: 1 })]
+    })
+    expect(code()).toContain('!important')
+    editor.undo.undo()
+    expect(code()).not.toContain('!important')
+    editor.undo.undo()
+    expect(code()).toBe(PAGE)
   })
 
   test('are undone to the character, and redone', async () => {

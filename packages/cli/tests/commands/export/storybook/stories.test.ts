@@ -47,7 +47,7 @@ describe('stories in a folder', () => {
     expect(await kalka.print(withImages(file))).toContain('Exported 1 story files')
     const story = await kalka.text('stories/Badge.stories.ts')
     expect(story).toContain("from '@storybook/html-vite'")
-    // Titled by the name of the file; its one page with components adds no level.
+    // A document with a single page of components leaves that page out of the title.
     expect(story).toContain("title: 'library/Badge'")
     const origin = { source: '../library.fig', page: 'Library' }
     expect(await manifest('stories')).toEqual({

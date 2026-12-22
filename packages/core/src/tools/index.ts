@@ -23,6 +23,8 @@ export type {
   ComponentCatalogLibraryAsset
 } from './component-catalog'
 export { ALL_TOOLS, CORE_TOOLS, EXTENDED_TOOLS } from './registry'
+export { editPageCode } from './html/code'
+export { loadRemoteFiles, missingRemoteFiles, setRemoteFileFetch } from './html/remote'
 export { exportImage } from './vector'
 export * from './schema'
 export { NodeNotFoundError, nodeSummary, nodeToResult, requireNode } from './layers'
@@ -62,7 +64,13 @@ export {
 } from './analyze/overlaps/params'
 export { setPexelsAPIKey, setUnsplashAccessKey } from './stock-photo'
 export { importSVG } from './create'
-export { editCSSClass, setHTMLElement } from './html'
+export {
+  editCSSClass,
+  finishesScreen,
+  setHTMLElement,
+  showFinishedScreen,
+  type FinishedScreen
+} from './html'
 export {
   ASK_USER_MAX_SENT_PICTURES,
   askUser,

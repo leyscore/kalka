@@ -5,14 +5,17 @@ import type { UpdateFailureStep } from './messages'
 import type { DownloadProgress } from './progress'
 import { requestRestartApproval } from './restart'
 
+/** Why a macOS copy must be downloaded again: its signature, or where it is kept. */
+export type ManualUpdateReason = 'unsigned' | 'other-volume'
+
 export interface ReleaseInfo extends Pick<Update, 'version' | 'currentVersion'> {
-  /** The release's `CHANGELOG.md` section, as Markdown. */
+  /** Markdown, from the version's section of `CHANGELOG.md`. */
   notes: string
-  /** This copy cannot install updates (an unsigned macOS build): it is downloaded again instead. */
-  manual: boolean
+  /** Why this macOS copy cannot install updates and is downloaded again instead. */
+  manual?: ManualUpdateReason
 }
 
-/** `installed` is on disk (macOS and Linux) and runs once the app restarts. */
+/** After `installed`, on macOS and Linux, the new version starts with the next launch. */
 type ReleaseState = { release: ReleaseInfo } & (
   | { status: 'available' | 'installing' | 'installed' }
   | { status: 'downloading'; progress: DownloadProgress }
@@ -27,16 +30,16 @@ export type UpdaterState =
 export type PendingUpdate = Pick<
   Update,
   'version' | 'currentVersion' | 'body' | 'download' | 'install' | 'close'
-> & { manual?: boolean }
+> & { manual?: ManualUpdateReason }
 
 /** What the session asks of the desktop app. */
 export interface UpdaterBackend {
   check: () => Promise<PendingUpdate | null>
-  /** Asks the editor to close its documents, as Quit does; true once they agreed. */
+  /** False when somebody chose to keep a document open. */
   confirmRestart: () => Promise<boolean>
   relaunch: () => Promise<void>
   closeWindow: () => Promise<void>
-  /** Windows installers quit the app themselves, so documents must close before installing. */
+  /** True on Windows, where confirming has to come before the installer runs. */
   installQuitsApp: boolean
 }
 
@@ -44,10 +47,10 @@ export interface UpdaterSession {
   state: ShallowRef<UpdaterState>
   check: () => Promise<void>
   install: () => Promise<void>
-  /** Stops showing the download; it keeps running and a later install reuses it. */
+  /** Hides the progress only. The download continues, and installing later picks it up. */
   cancel: () => void
   restart: () => Promise<void>
-  /** Repeats the step that failed. */
+  /** Starts again from the step that failed, not from the beginning. */
   retry: () => Promise<void>
   dismiss: () => Promise<void>
 }
@@ -60,7 +63,7 @@ function describeRelease({
   version,
   currentVersion,
   body = '',
-  manual = false
+  manual
 }: PendingUpdate): ReleaseInfo {
   return { version, currentVersion, notes: body.trim(), manual }
 }
@@ -162,8 +165,8 @@ export function createUpdaterSession(backend: UpdaterBackend): UpdaterSession {
 
       step = 'install'
       if (backend.installQuitsApp) {
-        // The installer quits the app, so the editor's documents must agree to close first.
-        // Cancel or Later while the editor was asking wins over a late approval.
+        // On Windows the documents must be closed first. The person may cancel the update while
+        // that question is open, and that decision stands whatever the answer.
         const approved = await backend.confirmRestart()
         if (!isRunning()) return
         if (!approved) {

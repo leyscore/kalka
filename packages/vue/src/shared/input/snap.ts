@@ -30,9 +30,8 @@ export interface ObjectPixelSnapResult {
 }
 
 /**
- * Lands the bounds on whole pixels, as Figma's Snap to pixel grid does at any zoom: a move ends on
- * a whole position and a resized edge on a whole size, even from a fractional start. It shows no
- * guide: rounding is not alignment with anything drawn.
+ * Rounds the top left corner to a whole pixel, at any zoom, as Figma does. No guide is returned,
+ * since nothing on the canvas was aligned with.
  */
 export function computePixelGridSnap({ x, y }: Rect): PixelSnapResult {
   return { delta: { x: Math.round(x) - x, y: Math.round(y) - y }, guides: [] }

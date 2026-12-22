@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { nodeChangeToProps, sceneNodeToKiwi } from '#fig/node-change/index'
+import { nodeChangeToProps, ExportSession, writeLayer } from '#fig/node-change/index'
 
 import { SceneGraph, type StrokeBrush } from '@kalka/scene-graph'
 
@@ -20,7 +20,12 @@ function roundTrip(changes: Parameters<SceneGraph['createNode']>[2]) {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   const node = graph.createNode('VECTOR', page.id, changes)
-  const [nc] = sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])
+  const [nc] = writeLayer(
+    new ExportSession(graph, [], { value: 2 }),
+    node,
+    { sessionID: 1, localID: 1 },
+    0
+  )
   return { nc, props: nodeChangeToProps(nc, []) }
 }
 

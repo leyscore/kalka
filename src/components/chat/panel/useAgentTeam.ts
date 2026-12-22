@@ -4,7 +4,7 @@ import { computed, type Ref } from 'vue'
 
 import { useAIMessages } from '@kalka/vue'
 
-import { sendShowing } from '@/app/ai/chat/presentation'
+import { sendShowing, visibleUserMessageText } from '@/app/ai/chat/presentation'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import {
   findTeamAgent,
@@ -20,6 +20,7 @@ import {
   teamOf,
   workingTeamAgents
 } from '@/app/ai/chat/team'
+import { tellTeammateStopped } from '@/app/ai/chat/teammate-stopped'
 import { runAgentName } from '@/app/ai/tools/run'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
@@ -38,12 +39,20 @@ export interface AgentTab {
   /** Its color, as a CSS color. */
   color: string
   state: AgentFaceState
-  /** What it says it is doing; empty while it has not said. */
+  /** What it says it is doing, else what it was last asked; empty before its first task. */
   note: string
 }
 
 /** Where a message ended up: with a named agent, nowhere, or left for the main chat. */
 export type MessageRoute = 'agent' | 'refused' | 'main'
+
+/** What the person last asked, in their words. */
+function lastRequest(messages: readonly UIMessage[]): string {
+  const asked = messages.findLast(({ role }) => role === 'user')
+  if (!asked) return ''
+  const text = asked.parts.map((part) => (part.type === 'text' ? part.text : '')).join(' ')
+  return visibleUserMessageText(asked.id, text).trim()
+}
 
 /** The document of the open tab; Home has none. */
 export function openDocumentStore() {
@@ -79,7 +88,9 @@ export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
     const present = presenceOf(store).agents.value
     return agentFacesOf(store).flatMap(({ color, conversation, name, state }) => {
       if (!conversation) return []
-      const note = present.find((agent) => agent.name === name)?.note ?? ''
+      const said = present.find((agent) => agent.name === name)?.note
+      const own = conversation.agent ? findTeamAgent(store, conversation.agent)?.chat : chat.value
+      const note = said ?? lastRequest(own?.messages ?? [])
       return [{ name: conversation.agent, label: name, color, state, note }]
     })
   })
@@ -109,7 +120,7 @@ export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
     const store = getActiveEditorStore()
     const joined = await joinTeam(store, assignee, {
       role: 'team',
-      onError: () => toast.error(t.value.chatRequestFailed)
+      onError: () => tellTeammateStopped(store, assignee)
     })
     if ('error' in joined) {
       const full = joined.error === 'full'

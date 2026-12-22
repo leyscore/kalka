@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { createLinter, type PageLint } from '@kalka/core/lint'
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
@@ -7,7 +9,7 @@ const WHITE = { r: 1, g: 1, b: 1, a: 1 }
 const GRAY = { r: 0.85, g: 0.85, b: 0.85, a: 1 }
 
 function solid(color: SceneNode['fills'][number]['color']): SceneNode['fills'] {
-  return [{ type: 'SOLID', visible: true, opacity: 1, color }]
+  return [paintOf(color)]
 }
 
 /** A page of cards holding a light text each, with findings from several rules. */

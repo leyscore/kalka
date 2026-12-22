@@ -3,10 +3,7 @@ import type { SceneGraph } from '@kalka/scene-graph'
 
 import { IS_BROWSER } from '#core/constants/environment'
 import { createNodeReader, deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
-import {
-  registerFigPopulationWorker,
-  registerOriginalArchiveRequest
-} from '#core/kiwi/fig/population/client'
+import { registerFigPopulationWorker } from '#core/kiwi/fig/population/client'
 import {
   localFigArchive,
   registerFigArchive,
@@ -18,6 +15,7 @@ import {
   registerReaderRecovery,
   registerReaderSession
 } from '#core/kiwi/fig/session/document-state'
+import { keepOriginalFigArchive } from '#core/kiwi/fig/session/original-archive'
 import type { FigSessionOpenRequest, FigSessionResponse } from '#core/kiwi/fig/session/protocol'
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
@@ -69,19 +67,16 @@ function parseOnThisThread(buffer: ArrayBuffer, options: ParseFigFileOptions): S
   options.signal?.throwIfAborted()
   const bytes = buffer.slice(0)
   // The archive is needed for as long as the document, and the session only until it is loaded.
-  const info = session.archiveRecordInfo()
+  const archive = localFigArchive(bytes, session.archiveRecordInfo())
   registerReaderSession(bytes, session, diagnostics)
-  keepArchive(
-    graph,
-    localFigArchive(bytes, () => info)
-  )
+  keepArchive(graph, archive)
   return graph
 }
 
 /** Remembers the file a document came from, which saving it writes back with only the edits. */
 function keepArchive(graph: SceneGraph, archive: FigArchiveAccess): void {
   registerFigArchive(graph, archive)
-  registerOriginalArchiveRequest(graph, () => archive.original())
+  keepOriginalFigArchive(graph, () => archive.original())
 }
 
 type GraphResponse = Extract<FigSessionResponse, { type: 'graph' }>
@@ -172,7 +167,7 @@ function keepReading(
   if (!checkpoint || !archiveInfo) throw new Error('Missing reader checkpoint')
   registerReaderRecovery(graph, bytes, checkpoint)
   // Should the worker fail, this thread takes over with its own copy of the file.
-  const archive = workerFigArchive(port, worker, () => localFigArchive(bytes, () => archiveInfo))
-  registerFigPopulationWorker(graph, worker, port, () => archive.dropWorker())
+  const archive = workerFigArchive(port, worker, () => localFigArchive(bytes, archiveInfo))
+  registerFigPopulationWorker(graph, { worker, port, stop: () => archive.dropWorker() })
   keepArchive(graph, archive)
 }

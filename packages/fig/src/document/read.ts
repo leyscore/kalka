@@ -161,7 +161,7 @@ class DocumentReader {
     return structuredClone(record && this.whole(record))
   }
 
-  /** The document's variables and their collections. */
+  /** The records behind variables: each one, and each collection. */
   get resources(): NodeChange[] {
     return structuredClone(this.document.resources().map(this.whole))
   }
@@ -196,7 +196,7 @@ export function createDocumentReader(source: readonly NodeChange[], pageIds?: Id
 
 /** Reads a document from the bytes of its archive, which it holds on to. */
 export function createArchiveDocumentReader(bytes: ArrayBuffer, pageIds?: Ids) {
-  const archive = parseFigBuffer(bytes, undefined, { NodeChange: RECORD_HEADER_FIELDS })
+  const archive = parseFigBuffer(bytes, { headers: { NodeChange: RECORD_HEADER_FIELDS } })
   const { nodeChanges, records: savedRecords, blobs, images } = archive
   const records = recordsInArchive(nodeChanges)
   const plainLayers = once(() =>

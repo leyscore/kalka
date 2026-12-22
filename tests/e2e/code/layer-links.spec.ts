@@ -234,7 +234,7 @@ test('a reorder that cannot move the code still writes layers added with it', as
 
 test('a canvas edit right after replacing all the code survives its preview', async () => {
   await panel.pasteOver(await codeWithCard())
-  // The new code has no links to patch until its preview runs.
+  // Too early for the preview, so no line of the code is known to draw the card.
   await editLayer(editor.page, 'Card', { width: 400 })
 
   await expectCardSize(400, 170)

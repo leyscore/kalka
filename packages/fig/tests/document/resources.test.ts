@@ -1,70 +1,56 @@
 import { expect, test } from 'bun:test'
 
 import { guid } from '#fig-tests/helpers/guid'
+import { documentOf, idOf, layer } from '#fig-tests/helpers/records'
 import { materializeDocument } from '#fig/document/materialize'
 import { createDocumentReader } from '#fig/document/read'
 
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import type { NodeChange, VariableDataEntry } from '@kalka/kiwi/fig/codec'
 
-test('copies archive images into document-owned resources', () => {
-  const bytes = new Uint8Array([1, 2, 3])
-  const { graph } = materializeDocument([], [], { images: new Map([['image-hash', bytes]]) })
-  expect(graph.images.get('image-hash')).toEqual(bytes)
-  bytes[0] = 9
-  expect(graph.images.get('image-hash')?.[0]).toBe(1)
+test('a document has its own copy of the images of the file', () => {
+  const picture = Uint8Array.of(1, 2, 3)
+  const { graph } = materializeDocument([], [], { images: new Map([['picture', picture]]) })
+  picture.fill(9)
+  expect(graph.images.get('picture')).toEqual(Uint8Array.of(1, 2, 3))
 })
 
-test('loads mode values without treating false, zero or empty text as missing', () => {
-  const mode = guid(10)
-  const collection = guid(3)
-  const resources: NodeChange[] = [
-    { guid: collection, type: 'VARIABLE_SET', variableSetModes: [{ id: mode, name: 'Default' }] },
-    ...(['BOOLEAN', 'FLOAT', 'STRING'] as const).map((type, index) => ({
-      guid: guid(4 + index),
-      type: 'VARIABLE' as const,
-      variableResolvedType: type,
-      variableSetID: { guid: collection },
-      variableDataValues: {
-        entries: [
-          {
-            modeID: mode,
-            variableData: {
-              dataType: type,
-              value: {
-                BOOLEAN: { boolValue: false },
-                FLOAT: { floatValue: 0 },
-                STRING: { textValue: '' }
-              }[type]
-            }
-          }
-        ]
-      }
-    }))
+test('variables that are false, zero or empty have that value', () => {
+  const modeID = guid(10)
+  const set = layer('VARIABLE_SET', { variableSetModes: [{ id: modeID, name: 'Default' }] })
+  const values: VariableDataEntry[] = [
+    { dataType: 'BOOLEAN', value: { boolValue: false } },
+    { dataType: 'FLOAT', value: { floatValue: 0 } },
+    { dataType: 'STRING', value: { textValue: '' } }
   ]
-  const { graph } = materializeDocument(resources)
-  expect([...graph.variables.values()].map((variable) => variable.valuesByMode['1:10'])).toEqual([
-    false,
-    0,
-    ''
-  ])
-  expect(graph.variableCollections.get('1:3')?.variableIds).toEqual(['1:4', '1:5', '1:6'])
+  const variables = values.map((variableData) =>
+    layer('VARIABLE', {
+      variableResolvedType: variableData.dataType as NodeChange['variableResolvedType'],
+      variableSetID: { guid: set.record.guid },
+      variableDataValues: { entries: [{ modeID, variableData }] }
+    })
+  )
+  const records = [set, ...variables].map(({ record }) => record)
+  const { graph } = materializeDocument(records)
+  const { variableIds } = graph.variableCollections.get(idOf(set)) ?? {}
+  expect(variableIds).toEqual(variables.map(idOf))
+  const read = variables.map((each) => graph.variables.get(idOf(each))?.valuesByMode['1:10'])
+  expect(read).toEqual([false, 0, ''])
 })
 
-test('keeps variable resources outside scene pages and rejects silent omission', () => {
-  const changes: NodeChange[] = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
-    { guid: guid(3), type: 'VARIABLE_SET', parentIndex: { guid: guid(2), position: '!' } },
-    { guid: guid(4), type: 'VARIABLE', parentIndex: { guid: guid(3), position: '!' } }
-  ]
-  const reader = createDocumentReader(changes)
-  expect(reader.resources.map((node) => node.type)).toEqual(['VARIABLE_SET', 'VARIABLE'])
-  expect(reader.readPage('1:2').children).toEqual([])
-  expect(() => materializeDocument(changes)).toThrow('Unsupported document resource')
-  const reported: NodeChange[] = []
-  const { graph } = materializeDocument(changes, [], {
-    onUnsupportedResource: (node) => reported.push(node)
+test('variables are no layers, even on a page, and none is left out unsaid', () => {
+  // Neither has what it takes to be read.
+  const set = layer('VARIABLE_SET', {}, [layer('VARIABLE')])
+  const page = layer('CANVAS', {}, [set])
+  const records = documentOf([page])
+  const reader = createDocumentReader(records)
+  expect(reader.resources.map(({ type }) => type)).toEqual(['VARIABLE_SET', 'VARIABLE'])
+  expect(reader.readPage(idOf(page)).children).toEqual([])
+
+  expect(() => materializeDocument(records)).toThrow('Unsupported document resource')
+  const refused: unknown[] = []
+  const { graph } = materializeDocument(records, [], {
+    onUnsupportedResource: ({ type }) => void refused.push(type)
   })
-  expect(reported).toHaveLength(2)
-  expect(graph.getChildren(graph.getPages()[0].id)).toEqual([])
+  expect(refused.toSorted()).toEqual(['VARIABLE', 'VARIABLE_SET'])
+  expect(graph.getPages().flatMap(({ childIds }) => childIds)).toEqual([])
 })

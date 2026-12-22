@@ -24,6 +24,7 @@ export const editor = {
   panelFloating: 'Floating',
   panelHidden: 'Hidden',
   moveToolbar: 'Drag to move the toolbar',
+  moreTools: 'More tools',
   movePanel: 'Drag to move',
   dockPanel: 'Dock',
   hidePanel: 'Hide',

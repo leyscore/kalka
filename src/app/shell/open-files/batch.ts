@@ -4,10 +4,7 @@ import { openFileInNewTab } from '@/app/tabs'
 
 import { assertReadable } from './formats'
 
-/**
- * Opens a picked or dropped document in a new tab, rejecting formats Kalka cannot read.
- * A file system handle, when the browser provides one, lets the tab save back to the file.
- */
+/** Throws for a format Kalka cannot read. With a `handle`, saving writes back to the same file. */
 export async function openDesignFile(file: File, handle?: FileSystemFileHandle): Promise<void> {
   assertReadable(file.name)
   await openFileInNewTab(file, handle)

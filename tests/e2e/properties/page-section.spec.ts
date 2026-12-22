@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { CanvasHelper } from '#tests/helpers/canvas'
 import { usePanel } from '#tests/helpers/panel'
 import { propertySection } from '#tests/helpers/properties'
 
@@ -21,4 +22,16 @@ test('page background uses the shared paint field for hex and alpha', async () =
   await bench().type(opacity, '50')
   expect((await channels())[3]).toBe(50)
   bench().canvas.assertNoErrors()
+})
+
+test('a page without icons asks the Internet for no icon set', async ({ page }) => {
+  const asked: string[] = []
+  await page.route('https://api.iconify.design/**', (route) => {
+    asked.push(route.request().url())
+    return route.fulfill({ json: {} })
+  })
+  await page.goto('/?test')
+  await new CanvasHelper(page).waitForInit()
+  await expect(propertySection(page, 'Page')).toBeVisible()
+  expect(asked).toEqual([])
 })

@@ -1,10 +1,15 @@
 import { withThemeByDataAttribute } from '@storybook/addon-themes'
 import type { Preview, StoryContext } from '@storybook/vue3-vite'
+import { configure } from 'storybook/test'
 import { watchEffect } from 'vue'
 
+import { pageMotion } from '../src/app/shell/motion'
 import { useAppTheme } from '../src/app/shell/theme'
 
 import '../src/app.css'
+
+// The attribute the app and the end-to-end tests use.
+configure({ testIdAttribute: 'data-test-id' })
 
 /** Where the docs' own colors, which some stories show, come from in the app. */
 const DOCS_COLORS = {
@@ -43,6 +48,7 @@ export default {
       setup() {
         const app = useAppTheme()
         watchEffect(() => app.setTheme(globals.theme === 'light' ? 'light' : 'dark'))
+        watchEffect(() => (document.documentElement.dataset.motion = pageMotion.value))
         return { docsColors }
       }
     })

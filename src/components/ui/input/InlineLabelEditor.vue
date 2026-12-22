@@ -2,7 +2,7 @@
 import { useDevicePixelRatio } from '@vueuse/core'
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 
-import { SECTION_TITLE_FONT_FAMILY } from '@kalka/core/constants'
+import { SECTION_TITLE } from '@kalka/core/constants'
 
 /**
  * Renames a label in place on the canvas, set in the same type as the label so the text does
@@ -16,12 +16,11 @@ const {
   modelValue: string
   /** The field's accessible name. */
   label: string
-  /** A section title's pill, or a frame's plain name above it. */
   variant?: 'section' | 'name'
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string]; commit: []; cancel: [] }>()
 
-/** The canvas sets section titles in 11px semibold with 6px padding, names in 11px regular. */
+/** Must match the text the canvas draws, or it would change size when editing starts. */
 const TYPE = {
   section: 'px-1.5 text-[11px] font-semibold leading-6',
   name: 'px-0.5 text-[11px] font-normal leading-[18px]'
@@ -36,7 +35,7 @@ const { pixelRatio } = useDevicePixelRatio()
 const face = computed(() =>
   variant === 'section'
     ? {
-        fontFamily: `'${SECTION_TITLE_FONT_FAMILY}', Inter, sans-serif`,
+        fontFamily: `'${SECTION_TITLE.font.family}', Inter, sans-serif`,
         transform: `translateY(${1 / pixelRatio.value}px)`
       }
     : undefined

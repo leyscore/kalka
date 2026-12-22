@@ -2,21 +2,15 @@ import { expect } from 'bun:test'
 
 import { InstancePathError } from '#fig/instance-overrides/occurrence/path'
 import type { InstancePathDiagnostic } from '#fig/instance-overrides/occurrence/types'
+import { attempt } from 'es-toolkit/util'
 
-/**
- * Assert why a path failed to resolve rather than how the message reads. A count of
- * candidates is the contract; the sentence around it is not.
- */
+/** Runs `find`, which must fail to follow a path for `reason`, and gives what the error tells of it. */
 export function expectPathError(
-  run: () => unknown,
+  find: () => unknown,
   reason: InstancePathDiagnostic['reason']
 ): InstancePathDiagnostic {
-  try {
-    run()
-  } catch (error) {
-    if (!(error instanceof InstancePathError)) throw error
-    expect(error.diagnostic.reason).toBe(reason)
-    return error.diagnostic
-  }
-  throw new Error(`Expected an InstancePathError with reason ${reason}`)
+  const failure = attempt<unknown, unknown>(find)[0]
+  if (!(failure instanceof InstancePathError)) throw failure ?? new Error('The path was followed')
+  expect(failure.diagnostic).toMatchObject({ reason })
+  return failure.diagnostic
 }

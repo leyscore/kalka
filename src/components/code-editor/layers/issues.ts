@@ -28,7 +28,7 @@ const layerIssues = StateField.define<ReadonlyMap<string, LayerIssue[]>>({
 function causeOf(state: EditorState, element: LinkedElement, props: readonly string[]) {
   const attributes = tagAt(state, element.name)?.getChildren('JSXAttribute') ?? []
   const byName = new Map(attributes.map((node) => [attributeName(state, node), node]))
-  // `width` for `w` is the same property under another name.
+  // The code may use a longer name, such as `width` instead of `w`.
   const written = props
     .flatMap((prop) => designJSXPropertyNames(prop))
     .find((name) => byName.has(name))
@@ -46,7 +46,7 @@ function issueDiagnostics(state: EditorState): Diagnostic[] {
         return { from, to, severity, message }
       })
   )
-  // Layers repeated from one element, such as a component used twice, report once.
+  // Several layers can come from the same element, each with the same issue.
   return uniqBy(diagnostics, ({ from, to, message }) => `${from}:${to}:${message}`)
 }
 
@@ -65,8 +65,8 @@ function staleDiagnostics(state: EditorState): Diagnostic[] {
 }
 
 /**
- * Underlines code whose layers have design issues, on the attribute that causes them, and code
- * whose layers changed on the canvas since it was written.
+ * Adds two kinds of underline: design issues, placed on the attribute at fault, and code that is
+ * older than its layers.
  */
 export function layerDiagnostics(): Extension {
   return [

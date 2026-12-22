@@ -8,11 +8,19 @@ function parentOf(node: SceneNode | undefined, editor: Editor): SceneNode | unde
   return node?.parentId ? editor.graph.getNode(node.parentId) : undefined
 }
 
-/** The layer that takes what is dropped on `target`: an instance only takes layers in a slot. */
-function acceptingTarget(target: SceneNode | null | undefined, editor: Editor): SceneNode | null {
-  if (!target) return null
-  const accepting = editor.graph.getNode(editor.acceptingParent(target.id))
-  const accepts = accepting && accepting.type !== 'CANVAS' && editor.acceptsChildren(accepting.id)
+/**
+ * The layer that takes what is dropped on `target`, the page when null: an instance only takes
+ * layers in a slot. `ids` are the layers dropped, unless they are new.
+ */
+function acceptingTarget(
+  target: SceneNode | null | undefined,
+  editor: Editor,
+  ids?: readonly string[]
+): SceneNode | null {
+  const { graph, state } = editor
+  const accepting = graph.getNode(editor.acceptingParent(target?.id ?? state.currentPageId, ids))
+  const accepts =
+    accepting && accepting.type !== 'CANVAS' && editor.acceptsChildren(accepting.id, ids)
   return accepts ? accepting : null
 }
 
@@ -29,7 +37,7 @@ export function cycleSafeTarget(
   return safe && safe.type !== 'CANVAS' ? safe : null
 }
 
-/** The frame a dragged layer lands in under the cursor; null is the page. */
+/** Picks the container that would receive the dragged layers, or null to leave them on the page. */
 export function findMoveDropTarget(
   cx: number,
   cy: number,
@@ -44,11 +52,12 @@ export function findMoveDropTarget(
   const componentSetIds = onlyComponents
     ? new Set(moving.flatMap((node) => node?.parentId ?? []))
     : undefined
-  const target = graph.hitTestDropTarget(cx, cy, movingIds, state.currentPageId, {
-    componentSetIds
-  })
+  const target = graph.hitTestDropTarget(
+    { x: cx, y: cy },
+    { scopeId: state.currentPageId, excludeIds: movingIds, componentSetIds }
+  )
   if (target?.type !== 'SECTION' && moving.some((node) => node?.type === 'SECTION')) return null
-  return cycleSafeTarget(acceptingTarget(target, editor), ids, editor)
+  return cycleSafeTarget(acceptingTarget(target, editor, ids), ids, editor)
 }
 
 /** Whether a new layer goes into the one it is drawn over; sections only go into sections. */
@@ -57,16 +66,17 @@ function takesDrawnLayer(target: SceneNode, type: NodeType): boolean {
   return target.type !== 'COMPONENT_SET' && !WRAPPERS.has(target.type)
 }
 
-/** The parent a new layer drawn from this point goes into. */
+/** Picks the container for a layer about to be drawn, skipping those that cannot hold its type. */
 export function findDrawParent(cx: number, cy: number, type: NodeType, editor: Editor): string {
   const { currentPageId } = editor.state
-  let target = editor.graph.hitTestDropTarget(cx, cy, new Set(), currentPageId) ?? undefined
+  let target =
+    editor.graph.hitTestDropTarget({ x: cx, y: cy }, { scopeId: currentPageId }) ?? undefined
   while (target && target.type !== 'CANVAS' && !takesDrawnLayer(target, type))
     target = parentOf(target, editor)
   return acceptingTarget(target, editor)?.id ?? currentPageId
 }
 
-/** The frame or page that holds a layer, looking past the groups it sits in. */
+/** Groups and booleans only wrap their children, so the search goes on above them. */
 function holderOf(id: string, editor: Editor): string {
   let holder = parentOf(editor.graph.getNode(id), editor)
   while (holder?.parentId && WRAPPERS.has(holder.type)) holder = parentOf(holder, editor)
@@ -74,8 +84,8 @@ function holderOf(id: string, editor: Editor): string {
 }
 
 /**
- * Moves dropped layers into the frame under the cursor, or onto the page. A layer that lands in
- * the frame already holding it keeps its group.
+ * Gives the dropped layers their new parent. Layers whose container does not change are skipped,
+ * which leaves their group intact.
  */
 export function reparentDroppedNodes(editor: Editor, ids: string[], targetId: string | null) {
   const target = targetId ?? editor.state.currentPageId

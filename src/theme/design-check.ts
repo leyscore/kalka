@@ -60,7 +60,7 @@ const issueRow = {
     row,
     fills,
     'min-h-10 cursor-default gap-2 py-1 pl-7 text-left text-xs text-surface outline-none',
-    'focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:ring-inset data-missing:opacity-60'
+    'focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:ring-inset data-missing:text-muted data-missing:[&>svg]:opacity-60'
   ],
   rowName: clipped,
   rowIcon: 'size-3 shrink-0 text-muted',
@@ -75,7 +75,7 @@ const issueRow = {
 
 export const designCheck = tv({ slots: { ...panel, ...issueGroup, ...issueRow } })
 
-/** The Layers panel mark: a severity icon on a layer, a dot on a collapsed layer holding issues. */
+/** In the layer list: an icon on the layer at fault, or a dot on a folded parent. */
 export const layerIssueMark = tv(
   parts({
     dot: {
@@ -88,7 +88,7 @@ export const layerIssueMark = tv(
   })
 )
 
-/** The page list badge: the count of errors and warnings, in the most severe color. */
+/** In the page list. It is red as soon as one of the issues counted is an error. */
 export const pageIssueBadge = tv({
   variants: {
     severity: { warning: 'bg-issue-warning text-black', error: 'bg-issue-error text-white' }

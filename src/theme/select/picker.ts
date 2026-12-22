@@ -86,13 +86,13 @@ const appPickerTheme = parts(
     content: {
       base: [
         column,
-        'z-[100] max-h-96 w-64 max-w-[calc(100vw-1rem)] overflow-hidden',
+        'z-[100] max-h-[min(24rem,var(--reka-popper-available-height))] w-64 max-w-[calc(100vw-1rem)] overflow-hidden',
         floatingSurface,
         motionStyles.floating
       ],
       // The grid's height is set, so the picker holds still as results come in and a menu in its
       // search field has room to open.
-      on: { layout: { grid: 'h-96 w-72' } }
+      on: { layout: { grid: 'h-96 w-80' } }
     }
   },
   { density: 'comfortable', layout: 'list' }

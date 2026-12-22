@@ -2,7 +2,6 @@ import { onScopeDispose, watch, type Ref } from 'vue'
 
 import { LAYER_ID_ATTR } from '@kalka/dom-css/export'
 import {
-  keepsWrittenHTML,
   layerPath,
   writtenSource,
   writtenWindowHeight,
@@ -10,6 +9,7 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
+import { playClips } from '#vue/canvas/dom-scene/clips'
 import { writtenPage } from '#vue/canvas/dom-scene/written'
 
 /**
@@ -23,7 +23,7 @@ const HOST_CSS = ':host{all:initial;display:block}'
 
 /** Whether a screen is all there in its code: a clip is held by its layer alone. */
 export function playsFromCode(graph: SceneGraph, screen: SceneNode | undefined): boolean {
-  if (!screen?.written || !keepsWrittenHTML() || !writtenSource(screen.written)) return false
+  if (!screen?.written || !writtenSource(screen.written)) return false
   return [screen, ...graph.flattenTree(screen.id).map(({ node }) => node)].every((node) =>
     node.fills.every((fill) => fill.type !== 'VIDEO')
   )
@@ -71,7 +71,7 @@ function drawPage(
   rem: number
 ): HTMLElement | null {
   const doc = mount.ownerDocument
-  const written = writtenPage(graph, screen, doc, rem)
+  const written = writtenPage(graph, screen, doc, { in: 'presenter', rem })
   if (!written) return null
   const { page, root } = written
   for (const element of page.querySelectorAll(`[${LAYER_ID_ATTR}]`)) {
@@ -108,6 +108,7 @@ function show(graph: SceneGraph, screen: SceneNode, mount: HTMLElement): boolean
       const again = drawPage(graph, screen, mount, rem)
       if (again) settle(again)
     }
+    playClips(mount)
     return true
   } finally {
     size.close()

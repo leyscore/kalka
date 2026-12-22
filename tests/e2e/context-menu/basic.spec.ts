@@ -180,7 +180,7 @@ test('right-click on a frame name selects that frame, as a left click does', asy
   const { Landing } = await editor.arrange([
     { type: 'FRAME', name: 'Landing', x: 300, y: 200, width: 300, height: 200 }
   ])
-  // The name sits just above the frame's top-left corner.
+  // On the name of the frame, 8 px over its top edge.
   await openMenu([312, 192])
   expect(await editor.selection()).toEqual([Landing])
   await expect(item('copy')).toBeEnabled()

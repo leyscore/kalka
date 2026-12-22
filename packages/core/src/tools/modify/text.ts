@@ -4,10 +4,10 @@ import type { CharacterStyleOverride } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 
 import { styleToWeight } from '#core/text/fonts'
-import { applyStyleToRange } from '#core/text/style-runs'
+import { styledRange } from '#core/text/style-runs'
 import { number, oneOf, text } from '#core/tools/input'
 import { layerTool, setLayerProperties } from '#core/tools/layer-tool'
-import { withStoredLayer } from '#core/tools/layers'
+import { withStoredLayer, writeLayer } from '#core/tools/layers'
 import { solidPaint } from '#core/tools/paint'
 
 import { TEXT_RESIZE_MODES, WRITING_DIRECTIONS } from './layout-properties'
@@ -65,10 +65,10 @@ export const setFontRange = layerTool({
       ...(style && /italic/i.test(style) && { italic: true }),
       ...(color && { fills: [solidPaint(parseColor(color))] })
     }
-    return withStoredLayer(figma, id, ({ styleRuns, text: { length } }) => {
-      const restyled = applyStyleToRange(styleRuns, start, end, look, length)
-      figma.graph.updateNode(id, { styleRuns: restyled })
-      return { id, range: { start, end } }
+    return withStoredLayer(figma, id, (layer) => {
+      const range = { start, end }
+      writeLayer(figma.graph, id, { styleRuns: styledRange(layer, range, look) })
+      return { id, range }
     })
   }
 })

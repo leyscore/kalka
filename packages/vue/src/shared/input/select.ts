@@ -61,7 +61,7 @@ function startMarquee(
 
 function startMarqueeHere(press: CanvasPress, context: PressContext) {
   const { graph, state } = context.editor
-  const container = graph.hitTestOpenContainer(press.cx, press.cy, state.currentPageId)
+  const container = graph.hitTestOpenContainer({ x: press.cx, y: press.cy }, state.currentPageId)
   startMarquee(press, context, { containerId: container?.id })
 }
 
@@ -87,7 +87,7 @@ function pressHandle({ cx, cy, event }: CanvasPress, { editor, setDrag }: PressC
 function isOverSelection(hit: SceneNode, { cx, cy }: CanvasPress, { graph, state }: Editor) {
   if (state.selectedIds.has(hit.id)) return false
   return [...state.selectedIds].some(
-    (id) => !graph.isDescendant(hit.id, id) && graph.isPointInNode(id, cx, cy)
+    (id) => !graph.isDescendant(hit.id, id) && graph.isPointInNode(id, { x: cx, y: cy })
   )
 }
 
@@ -112,7 +112,7 @@ function pressLayer(hit: SceneNode, press: CanvasPress, context: PressContext) {
   if (selectionIsLocked(editor)) return
 
   const drag = createSelectionMoveDrag(cx, cy, sx, sy, editor, event.altKey)
-  // A click without dragging still selects a layer inside a selected frame; groups need a double-click.
+  // Whether this press selects something deeper is only known on release, if no drag began.
   if (keepsSelection && !isSelected(hit.id) && (isOver || clickSelectsInside(hit, editor)))
     drag.selectOnClick = hit.id
   setDrag(drag)

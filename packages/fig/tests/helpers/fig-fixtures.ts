@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { join } from 'node:path'
 
 import { writeFigArchive } from '#fig/archive'
 import { deflateSync } from 'fflate'
 
 import {
-  createNodeChangesMessage,
+  nodeChangesMessage,
   encodeMessage,
   getSchemaBytes,
   initCodec,
@@ -16,20 +16,11 @@ import { FIXTURES } from './paths'
 
 export { FIXTURES }
 
-export function readFixtureBytes(name: string): Uint8Array {
-  return readFileSync(resolve(FIXTURES, name))
-}
+export const readFixtureBytes = (name: string): Uint8Array => readFileSync(join(FIXTURES, name))
 
-export function readFixtureArrayBuffer(name: string): ArrayBuffer {
-  const bytes = readFixtureBytes(name)
-  const buffer = bytes.buffer
-  if (buffer instanceof ArrayBuffer) {
-    return buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-  }
-  const copy = new Uint8Array(bytes.byteLength)
-  copy.set(bytes)
-  return copy.buffer
-}
+/** A fixture in a buffer that holds nothing else, as the readers take a file. */
+export const readFixtureArrayBuffer = (name: string): ArrayBuffer =>
+  Uint8Array.from(readFixtureBytes(name)).buffer
 
 /** A `.fig` archive of `records` and the `blobs` they name, as a file read from disk gives it. */
 export async function figArchiveOf(
@@ -37,7 +28,7 @@ export async function figArchiveOf(
   blobs: Uint8Array[] = []
 ): Promise<ArrayBuffer> {
   await initCodec()
-  const message = createNodeChangesMessage(0, 0, records)
+  const message = nodeChangesMessage(records)
   if (blobs.length > 0) message.blobs = blobs.map((bytes) => ({ bytes }))
   const archive = writeFigArchive({
     schemaDeflated: deflateSync(getSchemaBytes()),

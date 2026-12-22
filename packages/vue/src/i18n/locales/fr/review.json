@@ -40,7 +40,7 @@
   "pinLabel": "Remarque {number} de la relecture : {text}",
   "review": "Relecture",
   "allHandled": "Chaque remarque a sa réponse.",
-  "compare": "Comparer",
+  "compare": "Comparer deux artboards",
   "compareHint": "Comparer deux artboards côte à côte, superposés, ou par leurs différences",
   "compareToReference": "Comparer à la référence",
   "sideBySide": "Côte à côte",

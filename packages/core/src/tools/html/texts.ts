@@ -1,3 +1,4 @@
+import type { HTMLSource } from '@kalka/engine'
 import {
   writtenSource,
   type SceneGraph,
@@ -5,18 +6,42 @@ import {
   type WrittenHTML
 } from '@kalka/scene-graph'
 
+const letters = (text: string | undefined) => (text ?? '').replaceAll(/\s+/g, '')
+
+/**
+ * The layers of an element's own texts, in order. A bullet, or what a pseudo-element draws, is a
+ * text of its own among them that no code says, so then only their words tell them apart; none
+ * when they don't.
+ */
+function layersOfTexts(
+  source: HTMLSource,
+  own: readonly number[],
+  loose: readonly SceneNode[]
+): readonly SceneNode[] {
+  if (own.length >= loose.length) return own.length === loose.length ? loose : []
+  const found: SceneNode[] = []
+  let at = 0
+  for (const id of own) {
+    const says = letters(source.element(id)?.text)
+    while (at < loose.length && letters(loose[at].text) !== says) at++
+    if (at === loose.length) return []
+    found.push(loose[at++])
+  }
+  return found
+}
+
 /**
  * Names in the code the texts that stand beside elements, which have no element of their own:
- * what a browser reads tells only the elements apart. Where it shows more or fewer texts than an
- * element holds, such as one a pseudo-element adds, nothing says which is which.
+ * what a browser reads tells only the elements apart.
  */
 export function nameTexts(
   graph: SceneGraph,
   roots: readonly SceneNode[],
   written: WrittenHTML | null
 ): void {
-  const nodes = written && writtenSource(written)?.outline()
-  if (!nodes) return
+  const source = written && writtenSource(written)
+  if (!source) return
+  const nodes = source.outline()
   const texts = new Map<number, number[]>()
   for (const { id, parent, kind } of nodes) {
     if (kind !== 'text' || parent === null) continue
@@ -35,7 +60,8 @@ export function nameTexts(
     const loose = graph
       .getChildren(node.id)
       .filter((child) => child.type === 'TEXT' && child.writtenElement === null)
-    if (!own || own.length !== loose.length) continue
-    for (const [at, text] of loose.entries()) graph.updateNode(text.id, { writtenElement: own[at] })
+    if (!own) continue
+    for (const [at, text] of layersOfTexts(source, own, loose).entries())
+      graph.updateNode(text.id, { writtenElement: own[at] })
   }
 }

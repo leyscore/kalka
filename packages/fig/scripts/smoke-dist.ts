@@ -1,27 +1,18 @@
-export {}
-
-const mod = await import('../dist/index.js')
-const instanceOverrides = await import('../dist/instance-overrides.js')
-const nodeChange = await import('../dist/node-change.js')
-
-if (
-  mod.FIG_PACKAGE_STATUS !== 'document-reader' ||
-  typeof mod.effectiveFigmaRawNodeFields !== 'function' ||
-  typeof mod.parseFigBuffer !== 'function' ||
-  typeof mod.writeFigArchive !== 'function' ||
-  typeof instanceOverrides.interpretInstance !== 'function' ||
-  typeof nodeChange.convertLineHeight !== 'function' ||
-  typeof nodeChange.sceneNodeToKiwi !== 'function'
-) {
-  throw new Error('Expected @kalka/fig archive API exports')
+/** Checks that the built package loads, and that each of its entries has what others import. */
+const entries = {
+  index: ['effectiveFigmaRawNodeFields', 'parseFigBuffer', 'writeFigArchive'],
+  'instance-overrides': ['interpretInstance'],
+  'node-change': ['convertLineHeight', 'writeLayer']
 }
 
-const bytes = mod.writeFigContainer({
-  schemaDeflated: new Uint8Array([1]),
-  dataRaw: new Uint8Array([2])
-})
-const document = mod.readFigContainer(bytes)
-
-if (document.dataRaw[0] !== 2) {
-  throw new Error('Expected @kalka/fig container round-trip')
+for (const [entry, functions] of Object.entries(entries)) {
+  const built: Record<string, unknown> = await import(`../dist/${entry}.js`)
+  const missing = functions.filter((name) => typeof built[name] !== 'function')
+  if (missing.length > 0) throw new Error(`@kalka/fig, ${entry}: no function ${missing.join(', ')}`)
 }
+
+const { readFigContainer, writeFigContainer } = await import('../dist/index.js')
+
+const written = { schemaDeflated: Uint8Array.of(1), dataRaw: Uint8Array.of(2) }
+if (readFigContainer(writeFigContainer(written)).dataRaw[0] !== 2)
+  throw new Error('@kalka/fig does not read back the container it writes')

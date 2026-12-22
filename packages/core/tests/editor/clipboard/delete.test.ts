@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { stacked } from '#core-tests/helpers/sketch'
 import { box, frame, stage } from '#core-tests/helpers/stage'
 
 import { computeAllLayouts } from '@kalka/core/layout'
@@ -11,9 +12,7 @@ describe('deleting', () => {
       frame(
         'Column',
         {
-          layoutMode: 'VERTICAL',
-          primaryAxisSizing: 'FIXED',
-          counterAxisSizing: 'FIXED',
+          ...stacked('VERTICAL', 'FIXED', 'FIXED'),
           width: 300,
           height: 300
         },

@@ -34,7 +34,6 @@ export function createPaintOkHCL(
     (node && read(node, index)?.color) ?? null
 
   function store(node: SceneNode, index: number, patch: Partial<OkHCLColor>, label: string) {
-    // Colours are stored in the document's profile, so both directions use it.
     const { documentColorSpace } = editor.graph
     const current =
       color(node, index) ?? rgbaToOkHCL(node[list][index]?.color ?? BLACK, documentColorSpace)
@@ -55,7 +54,7 @@ export function createPaintOkHCL(
     },
     /** The format picked for the paint's fields, or the one it is stored in. */
     format: (node: SceneNode, index: number): ColorFieldFormat =>
-      formats.get(formatKey(node, index)) ?? (read(node, index) ? 'okhcl' : 'rgb'),
+      formats.get(formatKey(node, index)) ?? (read(node, index) ? 'okhcl' : 'hex'),
     setFormat: (node: SceneNode, index: number, format: ColorFieldFormat) => {
       formats.set(formatKey(node, index), format)
       if (format === 'okhcl') store(node, index, {}, `Update ${kind} color model`)

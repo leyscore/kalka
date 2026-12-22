@@ -1,40 +1,35 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import {
   getTextMeasurer,
   installTextMeasurer,
-  setTextMeasurer,
-  type TextMeasurer
+  setTextMeasurer
 } from '#core/layout/text-measurement'
 
-const measurer =
-  (width: number): TextMeasurer =>
-  () => ({ width, height: 10 })
-
-describe('installTextMeasurer', () => {
-  afterEach(() => setTextMeasurer(null))
-
-  test('falls back to the most recent measurer still installed', () => {
-    const first = measurer(1)
-    const second = measurer(2)
-    const uninstallFirst = installTextMeasurer(first)
-    const uninstallSecond = installTextMeasurer(second)
-    expect(getTextMeasurer()).toBe(second)
-
-    uninstallSecond()
-    expect(getTextMeasurer()).toBe(first)
-    uninstallFirst()
-    expect(getTextMeasurer()).toBeNull()
+/** Installs two ways to measure text, one after the other. */
+function installTwo() {
+  const [older, newer] = [8, 9].map((height) => {
+    const measure = () => ({ width: 0, height })
+    return { measure, uninstall: installTextMeasurer(measure) }
   })
+  expect(getTextMeasurer()).toBe(newer.measure)
+  return { older, newer }
+}
 
-  test('uninstalling an earlier measurer keeps the current one', () => {
-    const first = measurer(1)
-    const second = measurer(2)
-    const uninstallFirst = installTextMeasurer(first)
-    const uninstallSecond = installTextMeasurer(second)
-    uninstallFirst()
-    expect(getTextMeasurer()).toBe(second)
-    uninstallSecond()
-    expect(getTextMeasurer()).toBeNull()
-  })
+afterEach(() => setTextMeasurer(null))
+
+test('text is measured the older way once the newer is gone', () => {
+  const { older, newer } = installTwo()
+  newer.uninstall()
+  expect(getTextMeasurer()).toBe(older.measure)
+  older.uninstall()
+  expect(getTextMeasurer()).toBeNull()
+})
+
+test('text is measured the newer way whether or not the older is still there', () => {
+  const { older, newer } = installTwo()
+  older.uninstall()
+  expect(getTextMeasurer()).toBe(newer.measure)
+  newer.uninstall()
+  expect(getTextMeasurer()).toBeNull()
 })

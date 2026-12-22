@@ -1,4 +1,5 @@
 import { isKalkaFolderPath } from '@/app/document/io/kalka-folder'
+import type { DocumentSource } from '@/app/document/io/open'
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
 import { isTauri } from '@/app/tauri/env'
 
@@ -71,17 +72,8 @@ export function downloadNamed(name: string): PlaceDownload {
   return { kind: 'download', format: formatOf(name), name }
 }
 
-/** What is known of a document that was just opened. */
-export interface OpenedDocument {
-  fileName: string
-  /** The format it was read as: `fig` and `kalka` save back to where they came from. */
-  format: string
-  handle?: FileSystemFileHandle | null
-  path?: string | null
-}
-
 /** Where an opened document saves: back to its file, or a `.fig` download for other formats. */
-export function placeOfOpened(opened: OpenedDocument): DocumentPlace {
+export function placeOfOpened(opened: DocumentSource): DocumentPlace {
   const { fileName, format, handle = null, path = null } = opened
   if (format !== 'fig' && format !== 'kalka')
     return { kind: 'download', format: 'fig', name: fileName.replace(/\.[^.]+$/, '.fig') }

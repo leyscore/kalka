@@ -8,12 +8,16 @@ import { useMenuUI, type MenuUI } from './menu'
  * and gets the menu's `classes`; attributes go to the menu itself.
  */
 defineOptions({ inheritAttrs: false })
-const { ui } = defineProps<{ ui?: MenuUI }>()
+const { modal = true, ui } = defineProps<{
+  /** While open, keeps the pointer from what is behind. */
+  modal?: boolean
+  ui?: MenuUI
+}>()
 const classes = useMenuUI(ui)
 </script>
 
 <template>
-  <ContextMenuRoot>
+  <ContextMenuRoot :modal="modal">
     <ContextMenuTrigger as-child><slot name="area" /></ContextMenuTrigger>
     <ContextMenuPortal>
       <ContextMenuContent v-bind="$attrs" :class="classes.content">

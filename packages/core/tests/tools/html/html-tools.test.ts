@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf, pictureOf } from '#core-tests/helpers/sketch'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
 import { findCSSClass, SceneGraph } from '@kalka/scene-graph'
 import { computeImageHash } from '@kalka/scene-graph/images'
 
-import type { HTMLImageReference } from '#core/tools/html/images'
+import { resolveHTMLImageReferences, type HTMLImageReference } from '#core/tools/html/images'
 
 interface HTMLWithImages {
   html: string
@@ -198,7 +199,7 @@ describe('HTML tools', () => {
       width: 200,
       height: 100,
       opacity: 0.5,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
+      fills: [paintOf({ r: 1, g: 1, b: 1, a: 1 })]
     })
     const result = (await tool('update_styles').execute(figma, {
       id: card.id,
@@ -275,16 +276,7 @@ describe('HTML tools', () => {
       name: 'Photo',
       width: 30,
       height: 20,
-      fills: [
-        {
-          type: 'IMAGE',
-          imageHash: hash,
-          imageScaleMode: 'FILL',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true
-        }
-      ]
+      fills: [pictureOf(hash)]
     })
 
     const result = (await tool('get_html').execute(figma, { id: photo.id })) as HTMLWithImages
@@ -300,6 +292,29 @@ describe('HTML tools', () => {
     })) as { layers: { id: string }[] }
     const copy = expectDefined(graph.getNode(written.layers[0].id), 'copy')
     expect(copy.fills[0]).toMatchObject({ type: 'IMAGE', imageHash: hash })
+  })
+
+  it('get_html names the picture inside a faded background, and the name reads back', async () => {
+    const { graph, figma } = setup()
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0xfb])
+    const hash = computeImageHash(png)
+    graph.images.set(hash, png)
+    const card = graph.createNode('FRAME', graph.getPages()[0].id, {
+      width: 30,
+      height: 20,
+      fills: [
+        { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true },
+        { ...pictureOf(hash), opacity: 0.5 }
+      ]
+    })
+
+    const result = (await tool('get_html').execute(figma, { id: card.id })) as HTMLWithImages
+    expect(result.html).toContain(`kalka-image%3A${hash}`)
+    expect(result.html).not.toContain('base64')
+    expect(result.images).toMatchObject([{ src: `kalka-image:${hash}`, byteLength: 7 }])
+    const whole = resolveHTMLImageReferences(graph, result.html)
+    expect(whole).toContain('data%3Aimage%2Fpng%3Bbase64%2C')
+    expect(whole).not.toContain('kalka-image')
   })
 
   it('write_html keeps every class of its stylesheet, and later HTML naming one is styled by it', async () => {
@@ -362,7 +377,8 @@ describe('HTML tools', () => {
     })) as { layers: { id: string }[] }
     const row = expectDefined(graph.getNode(edited.layers[0].id), 'row')
     expect(row.layoutMode).toBe('HORIZONTAL')
-    expect(graph.getNode(id)).toBeUndefined()
+    // The page's own code is edited, so the layer is still the one it was.
+    expect(row.id).toBe(id)
     const texts = [...graph.getAllNodes()]
       .filter((node) => node.type === 'TEXT')
       .map((node) => node.text)

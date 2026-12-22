@@ -2,11 +2,8 @@ import type { GUID, NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 
 import { isUnsupportedFigFragmentType } from '../node-classification'
-import {
-  materializeDocument,
-  type AssemblyState,
-  type DocumentAssemblyOptions
-} from './materialize'
+import type { AssemblyState, DocumentAssemblyOptions } from './assembly'
+import { materializeDocument } from './materialize'
 
 /** Where layers are put that come without a parent of their own. */
 const FIRST_POSITION = '!'

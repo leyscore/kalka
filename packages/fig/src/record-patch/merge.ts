@@ -5,19 +5,19 @@ import { orderKeyBetween } from '@kalka/scene-graph/order-keys'
 import { patchedRecord, type FigRecordFieldPatch } from './fields'
 
 /**
- * What an edited document changes in the archive it was opened from: the records to write, by
- * GUID, and the records to drop. Records nobody touched stay as the archive saved them.
+ * The difference between a document and the archive it was opened from. A record that is not
+ * mentioned here was not edited, and is saved as it was.
  */
 export interface FigRecordPatch {
-  /** Written in place of the archive's record with the same GUID, or added after the rest. */
+  /** Whole records: one with a GUID the archive has replaces it, any other is new. */
   records: NodeChange[]
   /** Changed fields of records the archive holds, merged into them. */
   fields?: FigRecordFieldPatch[]
-  /** Blobs the records add; their indices continue after the archive's. */
+  /** New blobs, numbered from where those of the archive end. */
   blobs: Uint8Array[]
-  /** Dropped together with every record below them. */
+  /** Records to take out, with all that is in them. */
   removed: GUID[]
-  /** The records hold every variable and collection, so the archive's are dropped. */
+  /** Whether `records` has all the variables there are, which makes those of the archive stale. */
   replaceVariables: boolean
 }
 
@@ -206,7 +206,7 @@ export function mergeRecords<Saved>(
   return changes.replaceVariables ? withVariablesPlaced(ordered, savedPlaces) : ordered
 }
 
-/** Merge a patch into decoded archive records. */
+/** The archive's records after the patch, when they are at hand decoded. */
 export function patchFigRecords(
   archive: readonly NodeChange[],
   changes: RecordChanges

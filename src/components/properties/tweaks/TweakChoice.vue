@@ -1,16 +1,9 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItemIndicator,
-  DropdownMenuPortal,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
+import { DropdownMenuItemIndicator, DropdownMenuRadioGroup, DropdownMenuRadioItem } from 'reka-ui'
 import { computed } from 'vue'
 
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import ButtonMenu from '@/components/ui/menu/ButtonMenu.vue'
+import { menuItem } from '@/components/ui/menu/menu'
 import { tweakPicker } from '@/theme/tweaks'
 
 /**
@@ -27,7 +20,6 @@ const { kind, label, options, modelValue } = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [value: number] }>()
 
 const ui = computed(() => tweakPicker({ changed: modelValue !== 0 }))
-const menuCls = useMenuUI({ content: 'min-w-52' })
 const itemCls = menuItem({ justify: 'start', class: 'relative pl-7' })
 const current = computed(() => options[modelValue] ?? options[0])
 const picked = computed({
@@ -37,8 +29,8 @@ const picked = computed({
 </script>
 
 <template>
-  <DropdownMenuRoot :modal="false">
-    <DropdownMenuTrigger as-child>
+  <ButtonMenu :modal="false" :ui="{ content: 'min-w-52' }">
+    <template #trigger>
       <button
         type="button"
         :class="
@@ -54,23 +46,19 @@ const picked = computed({
           <icon-hugeicons-chevron-down class="size-3 shrink-0" />
         </span>
       </button>
-    </DropdownMenuTrigger>
-    <DropdownMenuPortal>
-      <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menuCls.content">
-        <DropdownMenuRadioGroup v-model="picked">
-          <DropdownMenuRadioItem
-            v-for="(option, index) in options"
-            :key="index"
-            :value="String(index)"
-            :class="itemCls"
-          >
-            <DropdownMenuItemIndicator class="absolute left-2">
-              <icon-hugeicons-check class="size-3.5" />
-            </DropdownMenuItemIndicator>
-            <span :class="ui.option()" :style="{ fontFamily: option.font }">{{ option.name }}</span>
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
+    </template>
+    <DropdownMenuRadioGroup v-model="picked">
+      <DropdownMenuRadioItem
+        v-for="(option, index) in options"
+        :key="index"
+        :value="String(index)"
+        :class="itemCls"
+      >
+        <DropdownMenuItemIndicator class="absolute left-2">
+          <icon-hugeicons-check class="size-3.5" />
+        </DropdownMenuItemIndicator>
+        <span :class="ui.option()" :style="{ fontFamily: option.font }">{{ option.name }}</span>
+      </DropdownMenuRadioItem>
+    </DropdownMenuRadioGroup>
+  </ButtonMenu>
 </template>

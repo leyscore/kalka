@@ -47,19 +47,17 @@ export function encodeAgentPreviewMessages(event: AgentPreviewEvent): Uint8Array
   return messages
 }
 
-/** What a peer sent, or null when it is malformed or too long. */
+/** Peers can send anything, so a message that does not fit the schema is ignored. */
 export function decodeAgentPreview(data: Uint8Array): AgentPreviewEvent | null {
   const message = v.safeParse(messageSchema, new TextDecoder().decode(data))
   return message.success ? message.output : null
 }
 
-/** What draws a call as its input streams; our own agents' calls go through the same one. */
-export interface RemotePreviewController {
-  start(callId: string, signal?: AbortSignal): void
-  delta(callId: string, text: string): void
-  finish(callId: string): void
-  clear(): void
-}
+/** Draws a call as its input streams, the way our own agents' calls are drawn. */
+export type RemotePreviewController = Pick<
+  ReturnType<typeof createCanvasPreview>,
+  'start' | 'delta' | 'finish' | 'clear'
+>
 
 /**
  * Sends what peers' agents build to one preview. A call is known by its peer, agent and own id,
@@ -122,10 +120,7 @@ export function createRemotePreviewRouter(
  */
 export function shareAgentPreviews(
   store: EditorStore,
-  {
-    agentPreview: [send, receive],
-    onPeerLeave
-  }: Pick<CollabRoomConnection, 'agentPreview' | 'onPeerLeave'>,
+  { room, onPeerLeave }: Pick<CollabRoomConnection, 'room' | 'onPeerLeave'>,
   /** What draws the previews, given how to read the page they are for. */
   createController: (pageId: () => string) => RemotePreviewController = (pageId) =>
     createCanvasPreview(store, pageId, { activeTabOnly: false })
@@ -139,7 +134,7 @@ export function shareAgentPreviews(
     }
   )
 
-  receive((data, peerId) => {
+  const send = room.channel('agent-prev', (data, peerId) => {
     const event = stopped ? null : decodeAgentPreview(data)
     if (event) previews.receive(event, peerId)
   })

@@ -8,12 +8,8 @@ import type { SVGVectorizeResult, VectorizedPath } from './svg/to-vectors'
 
 /** Where the frame that replaces an image goes, and how far into the image it starts. */
 export interface VectorFramePlacement {
-  x: number
-  y: number
-  width: number
-  height: number
-  offsetX: number
-  offsetY: number
+  frame: Rect
+  inset: Vector
 }
 
 /** Less room than this around a drawing, in pixels, is not worth cutting. */
@@ -32,16 +28,10 @@ export function resolveVectorFramePlacement(
     content.width < width - SPARE_ROOM ||
     content.height < height - SPARE_ROOM
   if (image.rotation !== 0 || isEmpty || !hasRoom) {
-    return { x, y, width, height, offsetX: 0, offsetY: 0 }
+    return { frame: { x, y, width, height }, inset: { x: 0, y: 0 } }
   }
-  return {
-    x: x + content.x,
-    y: y + content.y,
-    width: content.width,
-    height: content.height,
-    offsetX: content.x,
-    offsetY: content.y
-  }
+  const inset = { x: content.x, y: content.y }
+  return { frame: { ...content, x: x + inset.x, y: y + inset.y }, inset }
 }
 
 /** The same drawing with `origin` as its new origin. */
@@ -54,20 +44,13 @@ function drawnFrom(network: VectorNetwork, origin: Vector): VectorNetwork {
   return { ...network, vertices }
 }
 
-/** A vector of this geometry, in its parent's coordinates and sized to it. */
-export function createPlacedVector(
-  graph: SceneGraph,
-  parentId: string,
-  network: VectorNetwork,
-  props: Partial<SceneNode>
-): SceneNode | null {
-  if (network.vertices.length === 0) return null
+/** What a vector layer drawing this path has: a box as tight as it goes, and the path in it. */
+export function placedVector(network: VectorNetwork): Partial<SceneNode> {
   const box = computeAccurateBounds(network)
-  const vectorNetwork = drawnFrom(network, box)
-  return graph.createNode('VECTOR', parentId, { ...box, vectorNetwork, ...props })
+  return { ...box, vectorNetwork: drawnFrom(network, box) }
 }
 
-/** The paints and stroke line style a vectorized SVG path draws with. */
+/** The look of a traced path, as fields of its layer. */
 export function vectorizedPathPaints({
   fills,
   strokes
@@ -82,13 +65,13 @@ export function createVectorFrameChildren(
   graph: SceneGraph,
   frameId: string,
   { paths }: SVGVectorizeResult,
-  { offsetX, offsetY }: VectorFramePlacement
+  { inset }: VectorFramePlacement
 ): void {
   for (const [index, path] of paths.entries()) {
-    const network = drawnFrom(path.vectorNetwork, { x: offsetX, y: offsetY })
-    createPlacedVector(graph, frameId, network, {
-      name: `path ${index + 1}`,
-      ...vectorizedPathPaints(path)
-    })
+    const network = drawnFrom(path.vectorNetwork, inset)
+    if (network.vertices.length === 0) continue
+    const name = `path ${index + 1}`
+    const paints = vectorizedPathPaints(path)
+    graph.createNode('VECTOR', frameId, { ...placedVector(network), name, ...paints })
   }
 }

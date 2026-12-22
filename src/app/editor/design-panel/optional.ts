@@ -1,7 +1,10 @@
 import {
   behaviourOwner,
   canCreateSlot,
+  elementStates,
   hasComponentUsage,
+  pageElement,
+  pageMoves,
   projectMemoryOf,
   readBehaviour,
   slotPropertyId,
@@ -25,6 +28,7 @@ export const OPTIONAL_SECTIONS = [
   'usage',
   'shader',
   'html',
+  'states',
   'guides'
 ] as const
 
@@ -52,6 +56,8 @@ export function optionalSections(
 ): Record<OptionalSection, SectionUse> {
   const behaving = behaviourOwner(graph, layer)
   const slots = layer.componentPropertyDefinitions.some(({ type }) => type === 'SLOT')
+  const written = pageElement(graph, layer)
+  const moves = layer.written !== null && pageMoves(layer.written)
   const isSlot = slotPropertyId(layer) !== undefined
   return {
     presets: {
@@ -75,6 +81,10 @@ export function optionalSections(
     html: {
       offered: true,
       used: layer.htmlTag !== null || layer.htmlClasses.length > 0
+    },
+    states: {
+      offered: written !== null || moves,
+      used: moves || (written !== null && elementStates(written).length > 0)
     },
     guides: {
       offered: FRAMES.has(layer.type),

@@ -9,9 +9,9 @@ import {
   resolveRenderPlacement,
   stageJSXPreview
 } from '@kalka/core/design-jsx'
+import type { PageRef } from '@kalka/core/io'
 import type { JSXPreviewNode } from '@kalka/design-jsx'
 import { previewHTML } from '@kalka/dom-css/import'
-import type { SceneGraph } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
 import {
@@ -25,11 +25,6 @@ import { hideScenePreview, showScenePreview } from '@/app/presence/canvas-scene'
 import { createPreviewController } from './controller'
 import { previewFocus, trailingCorner, type PreviewFocus } from './focus'
 import { draftCSS, draftFontFaces } from './fonts'
-
-interface PreviewTarget {
-  graph: SceneGraph
-  pageId: string
-}
 
 /** A larger draft waits for the real layers. */
 const MAX_ELEMENTS = 500
@@ -63,19 +58,18 @@ function createDraftFonts() {
 }
 
 export interface CanvasPreviewOptions {
-  /** Told where each shown preview is being built, so the agent can point there. */
-  onFocus?: (focus: PreviewFocus) => void
   /**
-   * Show previews only while this document is the active tab, and drop them when another tab
-   * becomes active, as the chat's own preview does. A room shows its peers' previews whenever
-   * the document's canvas is drawn, which is also true of several documents on one page.
+   * For the chat's own previews: they go as soon as the person looks at another tab. Without it,
+   * as for the previews of peers in a room, they show wherever this document's canvas is drawn.
    */
   activeTabOnly?: boolean
+  /** Hears the place each preview is built at, for the agent's cursor to go there. */
+  onFocus?: (focus: PreviewFocus) => void
 }
 
 /**
- * Bind speculative pictures to this editor. Previews belong to `pageId()`, the run's page:
- * the renderer shows them only while that page is on screen, so page switches hide them.
+ * Shows drafts of unfinished calls on the canvas, without touching the document. They stay tied to
+ * the page the run works on, even if the person looks at another.
  */
 export function createCanvasPreview(
   store: EditorStore,
@@ -90,7 +84,7 @@ export function createCanvasPreview(
 
   const isShown = () => !activeTabOnly || getActiveEditorStoreOrNull() === store
 
-  function isCurrent({ graph, pageId: draftPage }: PreviewTarget): boolean {
+  function isCurrent({ graph, pageId: draftPage }: PageRef): boolean {
     return isShown() && store.graph === graph && graph.getNode(draftPage)?.type === 'CANVAS'
   }
 
@@ -110,7 +104,7 @@ export function createCanvasPreview(
     }
   }
 
-  const controller = createPreviewController<PreviewTarget>({
+  const controller = createPreviewController<PageRef>({
     capture() {
       if (!isShown()) return null
       stopFollowing ??= follow()
@@ -125,7 +119,7 @@ export function createCanvasPreview(
     /** The staged layers as DOM over the DOM scene, under one key per call so updates redraw in place. */
     async build(target, tree, input, signal, callId) {
       if (countElements(tree) > MAX_ELEMENTS) return null
-      const staged = await stageJSXPreview(target.graph, tree, input, target.pageId, signal)
+      const staged = await stageJSXPreview(target, { tree, input }, signal)
       if (!staged) return null
       const { graph, nodeIds, replaceId, insertIndex } = staged
       const focus = previewFocus(staged)

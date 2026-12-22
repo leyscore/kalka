@@ -1,70 +1,73 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { exportFigFile, initCodec, parseFigFile } from '@kalka/core'
+import { add, variantProperty } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 import {
   emptyBehaviour,
   guessInteractionStates,
   missingBindings,
-  readBehaviour
+  readBehaviour,
+  type SceneGraph
 } from '@kalka/scene-graph'
 
-describe('.fig round trip of behaviours', () => {
-  test('bindings follow the GUIDs their component properties get', async () => {
-    await initCodec()
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const set = editor.graph.createNode('COMPONENT_SET', pageId, {
-      name: 'Field',
-      componentPropertyDefinitions: [
-        {
-          id: 'filled',
-          name: 'Filled',
-          type: 'VARIANT',
-          defaultValue: 'No',
-          variantOptions: ['No', 'Yes']
-        },
-        {
-          id: 'interaction',
-          name: 'Interaction',
-          type: 'VARIANT',
-          defaultValue: 'Default',
-          variantOptions: ['Default', 'Focus']
-        },
-        { id: 'value', name: 'Value', type: 'TEXT', defaultValue: 'Email' }
-      ]
-    })
-    for (const filled of ['No', 'Yes'])
-      for (const interaction of ['Default', 'Focus']) {
-        const variant = editor.graph.createNode('COMPONENT', set.id, {
-          name: `Filled=${filled}, Interaction=${interaction}`,
-          componentPropertyValues: { Filled: filled, Interaction: interaction }
-        })
-        editor.graph.createNode('TEXT', variant.id, {
-          text: 'Email',
-          componentPropertyReferences: [{ propertyId: 'value', field: 'TEXT' }]
-        })
-      }
-    editor.setBehaviour(set.id, {
-      ...emptyBehaviour('textField'),
-      texts: { value: { propertyId: 'value' } },
-      booleans: { filled: { propertyId: 'filled', on: 'Yes', off: 'No' } },
-      states: guessInteractionStates('interaction', ['Default', 'Focus'])
-    })
-    expect(
-      missingBindings(editor.graph, set, readBehaviour(set) ?? emptyBehaviour('button'))
-    ).toEqual([])
+import { named, reopen } from './reopen'
 
-    const reopened = await parseFigFile((await exportFigFile(editor.graph)).slice().buffer)
-    const owner = [...reopened.getAllNodes()].find((node) => node.name === 'Field')
-    const behaviour = owner && readBehaviour(owner)
-    if (!owner || !behaviour) throw new Error('Behaviour lost')
-    expect(missingBindings(reopened, owner, behaviour)).toEqual([])
-    const ids = new Map(owner.componentPropertyDefinitions.map((item) => [item.name, item.id]))
-    expect(behaviour.texts.value.propertyId).toBe(ids.get('Value') ?? '')
-    expect(behaviour.booleans.filled.propertyId).toBe(ids.get('Filled') ?? '')
-    expect(behaviour.states?.propertyId).toBe(ids.get('Interaction'))
-    // The document keeps its own ids.
-    expect(readBehaviour(editor.graph.getNode(set.id) ?? set)?.texts.value.propertyId).toBe('value')
+function behaviourOf(graph: SceneGraph, name: string) {
+  const owner = named(graph, name)
+  const behaviour = readBehaviour(owner)
+  if (!behaviour) throw new Error(`"${name}" does nothing`)
+  return { behaviour, missing: missingBindings(graph, owner, behaviour), owner }
+}
+
+// A behaviour names the properties it reads and sets by id, and saving gives them new ones.
+test('a text field still knows its properties once it is saved and opened again', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const states = ['Default', 'Focus']
+  const variants = states.flatMap((state) => [
+    { Filled: 'No', Interaction: state },
+    { Filled: 'Yes', Interaction: state }
+  ])
+  const field = add(graph, 'COMPONENT_SET', 'Field', {
+    componentPropertyDefinitions: [
+      variantProperty('Filled', ['No', 'Yes'], 'filled'),
+      {
+        id: 'interaction',
+        name: 'Interaction',
+        type: 'VARIANT',
+        defaultValue: 'Default',
+        variantOptions: states
+      },
+      { id: 'value', name: 'Value', type: 'TEXT', defaultValue: 'Email' }
+    ]
   })
+  for (const values of variants) {
+    const name = `Filled=${values.Filled}, Interaction=${values.Interaction}`
+    const variant = add(graph, 'COMPONENT', name, { componentPropertyValues: values }, field)
+    const componentPropertyReferences = [{ propertyId: 'value', field: 'TEXT' as const }]
+    add(graph, 'TEXT', 'Text', { text: 'Email', componentPropertyReferences }, variant)
+  }
+  editor.setBehaviour(field.id, {
+    ...emptyBehaviour('textField'),
+    texts: { value: { propertyId: 'value' } },
+    booleans: { filled: { propertyId: 'filled', on: 'Yes', off: 'No' } },
+    states: guessInteractionStates('interaction', states)
+  })
+  expect(behaviourOf(graph, 'Field').missing).toEqual([])
+
+  const { behaviour, missing, owner } = behaviourOf(await reopen(graph), 'Field')
+  expect(missing).toEqual([])
+  const idOf = (property: string) => {
+    const definition = owner.componentPropertyDefinitions.find(({ name }) => name === property)
+    if (!definition) throw new Error(`No property "${property}"`)
+    return definition.id
+  }
+  expect(behaviour).toMatchObject({
+    texts: { value: { propertyId: idOf('Value') } },
+    booleans: { filled: { propertyId: idOf('Filled') } },
+    states: { propertyId: idOf('Interaction') }
+  })
+  // In the document that was saved they have the ids they had.
+  expect(behaviourOf(graph, 'Field').behaviour.texts.value.propertyId).toBe('value')
 })

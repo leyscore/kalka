@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
+import { pickMoreTool } from '#tests/helpers/editor/more-tools'
 import { propertyField } from '#tests/helpers/properties'
 
 /** The only icon set there is in these tests, as Iconify describes one. */
@@ -15,7 +16,7 @@ const TEST_ICONS = {
 
 /** What the app asked of Iconify since the last `forget`. */
 export class IconRequests {
-  /** The set each search was limited to, or null for a search of every set. */
+  /** One entry per search: the icon set asked for, null for all of them. */
   searches: (string | null)[] = []
   /** How many times artwork was downloaded. */
   downloads = 0
@@ -85,7 +86,7 @@ export class IconPicker {
 
 /** Inserts an icon from the toolbar, and waits until the panel is about it. */
 export async function insertIcon(page: Page, name: string): Promise<void> {
-  await page.getByRole('button', { name: 'Insert icon' }).click()
+  await pickMoreTool(page, 'insert-icon')
   await new IconPicker(page, 'Insert icon').pick(name)
   await expect(propertyField(page, 'icon-name')).toContainText(name)
 }

@@ -1,9 +1,19 @@
-import { isEqual, uniq } from 'es-toolkit'
+import { countBy, isEqual, uniq } from 'es-toolkit'
 
+import { cloneNodeProps } from './copy'
 import type { SceneGraph } from './index'
+import {
+  cloneInstanceOverrideState,
+  deleteInstanceOverride,
+  hasInstanceOverride,
+  setInstanceOverride
+} from './instance-overrides'
 import { INSTANCE_SYNC_FIELDS } from './instances/fields'
-import { layoutSizingInParent } from './layout-sizing'
+import { LayerSizing } from './layout-sizing'
 import type { Vector } from './primitives'
+import { claimSlotContent, slotScope } from './slots/content'
+import { instanceSlotFrames, ownsSlotContent, slotPropertyId } from './slots/frames'
+import { isInstance, layersInside } from './tree'
 import type { SceneNode } from './types'
 
 /**
@@ -184,8 +194,8 @@ export function isLayoutResult(
       node.layoutPositioning !== 'ABSOLUTE'
     )
   }
-  if (field === 'width') return layoutSizingInParent(parent, node, 'HORIZONTAL') !== 'FIXED'
-  if (field === 'height') return layoutSizingInParent(parent, node, 'VERTICAL') !== 'FIXED'
+  if (field === 'width') return new LayerSizing(node, parent).on('HORIZONTAL') !== 'FIXED'
+  if (field === 'height') return new LayerSizing(node, parent).on('VERTICAL') !== 'FIXED'
   return false
 }
 
@@ -243,6 +253,57 @@ export function propagateResponsiveChange(
   if (Object.keys(next).length > 0) graph.updateNode(child.id, next)
 }
 
+/**
+ * Passes what an instance notes as its own changes on to its copy one breakpoint narrower, where
+ * the two show the same value. The copy would else go back to its component's, at the next change
+ * of it or once a `.fig` file is opened again.
+ */
+export function propagateInstanceOverrides(graph: SceneGraph, instance: SceneNode): void {
+  const copy = isInstance(instance) ? responsiveChild(graph, instance) : undefined
+  const artboard = topLevel(graph, instance)
+  if (!copy || !isInstance(copy) || !artboard) return
+  const copied = artboard.responsiveSource ? copiesIn(graph, artboard) : undefined
+  const state = cloneInstanceOverrideState(copy.instanceOverrides)
+  let isChanged = false
+  for (const layer of [copy, ...layersInside(graph, copy)]) {
+    const sourceId = layer.responsiveSource ?? ''
+    const followed = copied ? copied.get(sourceId) : graph.getNode(sourceId)
+    if (!followed) continue
+    for (const field of RESPONSIVE_FIELDS) {
+      const isNoted = hasInstanceOverride(
+        instance.instanceOverrides,
+        instance.id,
+        followed.id,
+        field
+      )
+      if (isNoted === hasInstanceOverride(state, copy.id, layer.id, field)) continue
+      if (!isEqual(layer[field], followed[field])) continue
+      if (isNoted) setInstanceOverride(state, copy.id, layer.id, field)
+      else deleteInstanceOverride(state, copy.id, layer.id, field)
+      isChanged = true
+    }
+  }
+  if (isChanged) graph.updateNode(copy.id, { instanceOverrides: state })
+}
+
+/**
+ * Passes a slot an instance took over on to its copy one breakpoint narrower, which would else
+ * still get what the component is given there.
+ */
+export function propagateSlotClaims(graph: SceneGraph, instance: SceneNode): void {
+  const copy = isInstance(instance) ? responsiveChild(graph, instance) : undefined
+  if (!copy || !isInstance(copy)) return
+  const owned = new Set(
+    instanceSlotFrames(graph, instance)
+      .filter((frame) => ownsSlotContent(graph, frame))
+      .map(slotPropertyId)
+  )
+  for (const frame of instanceSlotFrames(graph, copy)) {
+    const scope = slotScope(graph, frame.id)
+    if (scope.kind === 'slot' && owned.has(scope.propertyId)) claimSlotContent(graph, scope)
+  }
+}
+
 function linkCopies(graph: SceneGraph, copy: SceneNode, source: SceneNode): void {
   graph.updateNode(copy.id, { responsiveSource: source.id })
   copy.childIds.forEach((childId, index) => {
@@ -250,6 +311,24 @@ function linkCopies(graph: SceneGraph, copy: SceneNode, source: SceneNode): void
     const sourceChild = graph.getNode(source.childIds[index] ?? '')
     if (child && sourceChild) linkCopies(graph, child, sourceChild)
   })
+}
+
+/**
+ * Readies changing which layers these hold to match another artboard. An instance has the layers
+ * of its component, so nothing is changed there, but in its slots, which it takes over first.
+ */
+export function readyToRestructure(graph: SceneGraph, parentIds: readonly string[]): boolean {
+  const scopes = parentIds.map((id) => slotScope(graph, id))
+  if (scopes.some(({ kind }) => kind === 'locked')) return false
+  for (const scope of scopes) if (scope.kind === 'slot') claimSlotContent(graph, scope)
+  return true
+}
+
+/** Whether a layer's children are there because a component has them. */
+export function followsComponent(graph: SceneGraph, parentId: string): boolean {
+  const scope = slotScope(graph, parentId)
+  if (scope.kind === 'slot') return !ownsSlotContent(graph, scope.frame, scope.propertyId)
+  return scope.kind === 'locked'
 }
 
 /** Lays a breakpoint artboard to the right of its group, past the last one. */
@@ -284,36 +363,169 @@ export function createBreakpoint(
   return graph.getNode(clone.id)
 }
 
-/** Clones a primary layer into an artboard of its group, linked to it, at `index`. */
-function mirrorInto(graph: SceneGraph, source: SceneNode, parent: SceneNode, index: number) {
-  const clone = graph.cloneTree(source.id, parent.id)
-  if (!clone) return
+/**
+ * Puts a layer under a parent at `index`, where it is on the page if the parent is another one.
+ * True when auto layout gave it its position until then, which says nothing of where it goes.
+ */
+export function placeLayer(
+  graph: SceneGraph,
+  layer: SceneNode,
+  parentId: string,
+  index: number
+): boolean {
+  if (!layer.parentId || !readyToRestructure(graph, [layer.parentId, parentId])) return false
+  const wasLaidOut = isLayoutResult(graph, layer, 'x')
+  graph.reparentNode(layer.id, parentId)
+  graph.insertChildAt(layer.id, parentId, index)
+  return wasLaidOut && !isLayoutResult(graph, layer, 'x')
+}
+
+/**
+ * Moves a copy where its source went. It stays where it is on the page, but for a position that
+ * auto layout gave it, or that it already took from the source.
+ */
+function followPlace(
+  graph: SceneGraph,
+  copy: SceneNode,
+  source: SceneNode,
+  parentId: string,
+  index: number
+): void {
+  const { x, y } = source
+  const hasPlace = copy.x === x && copy.y === y
+  if (placeLayer(graph, copy, parentId, index) || hasPlace) graph.updateNode(copy.id, { x, y })
+}
+
+/**
+ * Whether `parentId` is a layer's counterpart in another artboard, or inside it. The layer can't
+ * go there: that counterpart is the same layer, so it would be put inside itself.
+ */
+export function isInCounterpart(graph: SceneGraph, nodeId: string, parentId: string): boolean {
+  const sourceId = graph.getNode(nodeId)?.responsiveSource ?? nodeId
+  const isSame = ({ id, responsiveSource }: SceneNode) => (responsiveSource ?? id) === sourceId
+  return graph.closest(parentId, isSame) !== undefined
+}
+
+/**
+ * A copy moved out of its breakpoint leaves every artboard of the group, as a deleted one does,
+ * and is a new layer where it goes. `from` is the layer it was in. True when it did leave.
+ */
+export function leaveBreakpoint(graph: SceneGraph, copy: SceneNode, from: string | null): boolean {
+  const previous = from ? graph.getNode(from) : undefined
+  // An artboard keeps its link, to be a breakpoint again when it is back on the page.
+  if (!previous || previous.type === 'CANVAS') return false
+  const artboard = isArtboard(graph, previous) ? previous : topLevel(graph, previous)
+  if (!artboard?.responsiveSource || graph.isDescendant(copy.id, artboard.id)) return false
+  const source = graph.getNode(copy.responsiveSource ?? '')
+  for (const layer of [copy, ...layersInside(graph, copy)])
+    if (layer.responsiveSource) graph.updateNode(layer.id, { responsiveSource: null })
+  if (source?.parentId && readyToRestructure(graph, [source.parentId])) graph.deleteNode(source.id)
+  return true
+}
+
+/** A copy of a layer under `parentId` without what is in it. */
+function cloneAlone(graph: SceneGraph, source: SceneNode, parentId: string): SceneNode {
+  const fields = cloneNodeProps(source, null)
+  return graph.createNode(source.type, parentId, {
+    ...fields,
+    source: { ...source.source, id: null, orderKey: null }
+  })
+}
+
+/**
+ * Clones a primary layer into an artboard of its group, linked to it, at `index`. One put around
+ * layers that have their `copies` there already, such as a new group, comes empty, for these.
+ */
+function mirrorInto(
+  graph: SceneGraph,
+  source: SceneNode,
+  parent: SceneNode,
+  index: number,
+  copies: ReadonlyMap<string, SceneNode>
+): SceneNode | undefined {
+  if (!readyToRestructure(graph, [parent.id])) return undefined
+  const isAround =
+    !isInstance(source) && layersInside(graph, source).some(({ id }) => copies.has(id))
+  const clone = isAround
+    ? cloneAlone(graph, source, parent.id)
+    : graph.cloneTree(source.id, parent.id)
+  if (!clone) return undefined
   linkCopies(graph, clone, source)
   graph.insertChildAt(clone.id, parent.id, index)
+  return isAround ? clone : undefined
+}
+
+/** Fits a new layer around the ones it takes from the layer it is in. */
+function fitAround(graph: SceneGraph, layer: SceneNode, inside: readonly SceneNode[]): void {
+  const taken = inside.filter(({ parentId }) => parentId === layer.parentId)
+  if (taken.length === 0) return
+  const x = Math.min(...taken.map((child) => child.x))
+  const y = Math.min(...taken.map((child) => child.y))
+  const width = Math.max(...taken.map((child) => child.x + child.width)) - x
+  const height = Math.max(...taken.map((child) => child.y + child.height)) - y
+  graph.updateNode(layer.id, { x, y, width, height })
 }
 
 /**
  * A layer added inside a breakpoint becomes part of the shared structure: the primary gets a
- * copy of it, in the matching place, and the layer is linked to that copy.
+ * copy of it, in the matching place, and the layer is linked to that copy. One put around layers
+ * the primary has, those with a source in `moved`, is put around these there too.
  */
-function promote(graph: SceneGraph, primary: SceneNode, node: SceneNode): void {
+function promote(
+  graph: SceneGraph,
+  primary: SceneNode,
+  node: SceneNode,
+  moved: ReadonlySet<string>
+): void {
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
   if (!parent) return
   const target = parent.responsiveSource ? graph.getNode(parent.responsiveSource) : undefined
   const inPrimary =
     target && (target.id === primary.id || topLevel(graph, target)?.id === primary.id)
-  if (!target || !inPrimary) return
-  const clone = graph.cloneTree(node.id, target.id)
+  if (!target || !inPrimary || !readyToRestructure(graph, [target.id])) return
+  const isMoved = ({ responsiveSource }: SceneNode) =>
+    responsiveSource !== null && moved.has(responsiveSource)
+  const isAround = !isInstance(node) && layersInside(graph, node).some(isMoved)
+  const clone = isAround ? cloneAlone(graph, node, target.id) : graph.cloneTree(node.id, target.id)
   if (!clone) return
+  const inside = isAround ? graph.getChildren(node.id).filter(isMoved) : []
+  const sources = inside.flatMap(
+    ({ responsiveSource }) => graph.getNode(responsiveSource ?? '') ?? []
+  )
+  fitAround(graph, clone, sources)
   graph.insertChildAt(clone.id, target.id, parent.childIds.indexOf(node.id))
   // The primary's clone is the source; the layer made in the breakpoint links to it.
-  graph.updateNode(clone.id, { responsiveSource: null })
-  const unlink = (copy: SceneNode) => {
-    graph.updateNode(copy.id, { responsiveSource: null })
-    for (const child of graph.getChildren(copy.id)) unlink(child)
-  }
-  for (const child of graph.getChildren(clone.id)) unlink(child)
-  linkCopies(graph, node, clone)
+  for (const layer of [clone, ...layersInside(graph, clone)])
+    graph.updateNode(layer.id, { responsiveSource: null })
+  if (isAround) graph.updateNode(node.id, { responsiveSource: clone.id })
+  else linkCopies(graph, node, clone)
+  for (const [index, source] of sources.entries()) placeLayer(graph, source, clone.id, index)
+}
+
+/**
+ * A layer a component gave to an instance in a breakpoint: the primary's instance was given its
+ * own, which it is linked to when there is one.
+ */
+function linkGiven(graph: SceneGraph, layer: SceneNode, parent: SceneNode): void {
+  const { componentId } = layer
+  if (!componentId || !parent.responsiveSource) return
+  const given = graph
+    .getChildren(parent.responsiveSource)
+    .find((child) => child.componentId === componentId)
+  if (given) linkCopies(graph, layer, given)
+}
+
+/** The primary layers with a single copy in a breakpoint, which is then the same layer, moved or not. */
+function sourcesCopiedOnce(graph: SceneGraph, artboard: SceneNode): Set<string> {
+  const counts = countBy(
+    layersInside(graph, artboard),
+    ({ responsiveSource }) => responsiveSource ?? ''
+  )
+  return new Set(
+    Object.keys(counts).filter(
+      (id) => counts[id] === 1 && graph.isDescendant(id, artboard.responsiveSource ?? '')
+    )
+  )
 }
 
 /**
@@ -326,46 +538,49 @@ export function reconcileBreakpoints(graph: SceneGraph, primaryId: string): void
   const primary = graph.getNode(primaryId)
   if (!primary) return
   for (const { root } of breakpointsOf(graph, primaryId)) {
+    const moved = sourcesCopiedOnce(graph, root)
     // A layer without a source, or a second copy of one (a duplicate made in the breakpoint),
     // is new to the structure.
-    const orphans: SceneNode[] = []
     const seen = new Set<string>()
-    const findOrphans = (node: SceneNode) => {
+    const promoteNew = (node: SceneNode) => {
       for (const child of graph.getChildren(node.id)) {
-        if (!child.responsiveSource || seen.has(child.responsiveSource)) orphans.push(child)
-        else {
-          seen.add(child.responsiveSource)
-          findOrphans(child)
+        const { responsiveSource } = child
+        if (!responsiveSource || seen.has(responsiveSource)) {
+          if (followsComponent(graph, node.id)) linkGiven(graph, child, node)
+          else promote(graph, primary, child, moved)
         }
+        const link = graph.getNode(child.id)?.responsiveSource
+        if (!link) continue
+        seen.add(link)
+        promoteNew(child)
       }
     }
-    findOrphans(root)
-    for (const orphan of orphans) promote(graph, primary, orphan)
+    promoteNew(root)
   }
   for (const { root } of breakpointsOf(graph, primaryId)) {
-    const copies = copiesIn(graph, root)
-    for (const [sourceId, copy] of copies) {
-      const source = graph.getNode(sourceId)
-      const inGroup =
-        source && (source.id === primaryId || topLevel(graph, source)?.id === primaryId)
-      if (!inGroup && copy.id !== root.id) graph.deleteNode(copy.id)
-    }
     const align = (source: SceneNode, copy: SceneNode) => {
       const current = copiesIn(graph, root)
       source.childIds.forEach((childId, index) => {
         const sourceChild = graph.getNode(childId)
         if (!sourceChild) return
-        const childCopy = current.get(childId)
-        if (!childCopy) {
-          mirrorInto(graph, sourceChild, copy, index)
-          return
-        }
+        const childCopy =
+          current.get(childId) ?? mirrorInto(graph, sourceChild, copy, index, current)
+        if (!childCopy) return
         if (childCopy.parentId !== copy.id || copy.childIds[index] !== childCopy.id)
-          graph.insertChildAt(childCopy.id, copy.id, index)
+          followPlace(graph, childCopy, sourceChild, copy.id, index)
         align(sourceChild, childCopy)
       })
     }
     align(primary, root)
+    // Once the others are in place, as a group that is gone may have held some of them.
+    for (const [sourceId, copy] of copiesIn(graph, root)) {
+      const source = graph.getNode(sourceId)
+      const inGroup =
+        source && (source.id === primaryId || topLevel(graph, source)?.id === primaryId)
+      if (inGroup || copy.id === root.id || !copy.parentId || !graph.hasNode(copy.id)) continue
+      if (readyToRestructure(graph, [copy.parentId])) graph.deleteNode(copy.id)
+      else graph.updateNode(copy.id, { responsiveSource: null })
+    }
   }
 }
 

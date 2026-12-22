@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import {
   addCommentThread,
@@ -11,16 +11,13 @@ import {
 
 import { annotateSelection, measureSelection } from '@/app/comments/annotations'
 import { editHandoff } from '@/app/comments/handoff-undo'
-import { createEditorStore } from '@/app/editor/session/create'
 
-const stores: ReturnType<typeof createEditorStore>[] = []
-afterEach(() => {
-  for (const store of stores.splice(0)) store.dispose()
-})
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
+const openDocument = documentsPerTest()
 
 function document() {
-  const store = createEditorStore()
-  stores.push(store)
+  const store = openDocument()
   const page = store.graph.getPages()[0]
   const card = store.graph.createNode('FRAME', page.id, { name: 'Card', width: 200, height: 100 })
   store.select([card.id])

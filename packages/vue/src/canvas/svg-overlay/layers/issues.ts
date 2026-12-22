@@ -4,7 +4,7 @@ import {
   type DesignIssueSeverity,
   type PlacedIssueMarker
 } from '@kalka/core/canvas'
-import { ISSUE_EDGE_ARROW, ISSUE_MARKER_RING_WIDTH } from '@kalka/core/constants'
+import { ISSUE_EDGE_PIN, ISSUE_MARKER } from '@kalka/core/constants'
 import type { Color, Rect } from '@kalka/scene-graph/primitives'
 
 import { box, nodeBox, nodesOf, onNodes, pointIn } from '#vue/canvas/svg-overlay/draw'
@@ -30,7 +30,7 @@ const COLORS: Record<DesignIssueSeverity, Color> = {
   warning: { r: 1, g: 0.702, b: 0.078, a: 1 },
   info: { r: 0.55, g: 0.55, b: 0.55, a: 1 }
 }
-/** Amber needs dark text; red and gray read best with white. */
+/** White is hard to read on the warning color, so its count is drawn in black. */
 const ON_WARNING = css({ r: 0, g: 0, b: 0, a: 0.85 })
 
 export function issueSeverityColor(severity: DesignIssueSeverity): Color {
@@ -82,7 +82,7 @@ export function issueMarkersLayout(
   const edited = [overlays.editingTextId, overlays.nodeEditState?.nodeId]
   return layoutIssueMarkers(graph, markers, {
     pageId,
-    view: { ...view, width, height, insetTop: inset.top, insetLeft: inset.left },
+    view: { ...view, width, height, clear: { x: inset.left, y: inset.top } },
     suppressedIds: new Set(edited.filter((id) => typeof id === 'string')),
     preview: overlays.rotationPreview,
     // Sized by the regular face, so the bold digits keep the room they had.
@@ -98,8 +98,8 @@ function capsule({ x, y, width, height }: Rect, grow: number, fill: string): Ove
 }
 
 /**
- * The chevron an edge pin points with: a triangle from the pill's border toward the issues,
- * outlined in white like the pill so it reads on any canvas.
+ * A small triangle on the pill's edge, aimed at issues outside the view. Its white outline matches
+ * the pill's.
  */
 function edgeArrow({ rect, direction }: PlacedIssueMarker, fill: string): OverlayShape[] {
   if (!direction) return []
@@ -118,17 +118,17 @@ function edgeArrow({ rect, direction }: PlacedIssueMarker, fill: string): Overla
     points: [...at(border + reach, 0), ...at(border - 1, half), ...at(border - 1, -half)],
     fill: paint
   })
-  const ring = ISSUE_MARKER_RING_WIDTH
+  const { ring } = ISSUE_MARKER
   return [
-    triangle(ISSUE_EDGE_ARROW + ring * 2, CHEVRON.half + ring, WHITE),
-    triangle(ISSUE_EDGE_ARROW, CHEVRON.half, fill)
+    triangle(ISSUE_EDGE_PIN.arrow + ring * 2, CHEVRON.half + ring, WHITE),
+    triangle(ISSUE_EDGE_PIN.arrow, CHEVRON.half, fill)
   ]
 }
 
 function markerShapes(marker: PlacedIssueMarker, isHovered: boolean): OverlayShape[] {
   const { rect, severity, count } = marker
   const color = COLORS[severity]
-  const ring = ISSUE_MARKER_RING_WIDTH
+  const { ring } = ISSUE_MARKER
   const under = { ...rect, y: rect.y + SHADOW.drop }
   const halo = capsule(rect, ring + HALO.grow, css(color, HALO.alpha))
   const center = pointIn(rect)
@@ -152,7 +152,9 @@ function markerShapes(marker: PlacedIssueMarker, isHovered: boolean): OverlaySha
   ]
 }
 
-/** Draws placed markers so the first placed, most severe marker ends up on top. */
+/**
+ * Markers arrive most severe first and SVG paints the last on top, so they are drawn in reverse.
+ */
 export function issueLayer(
   _context: OverlayContext,
   markers: readonly PlacedIssueMarker[],

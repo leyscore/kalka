@@ -8,12 +8,20 @@
 mod content;
 pub mod css;
 mod edit;
+mod elements;
 mod lexer;
+mod media;
 mod moved;
+mod outrank;
 mod read;
 mod replace;
 mod request;
+mod rules;
+mod selector;
 mod shown;
+#[cfg(test)]
+mod state_tests;
+mod states;
 #[cfg(test)]
 mod tests;
 

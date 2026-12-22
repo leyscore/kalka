@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { nextTick } from 'vue'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import type { EditorStore } from '@/app/editor/session'
 import { recordLayerActivity } from '@/app/presence/activity'
 import {
   agentWorkEnded,
@@ -15,14 +15,13 @@ import {
 } from '@/app/presence/finished'
 import { addAgent } from '@/app/presence/registry'
 
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
+const openDocument = documentsPerTest()
 let store: EditorStore
 
 beforeEach(() => {
-  store = createEditorStore(new SceneGraph())
-})
-
-afterEach(() => {
-  store.preparationController.dispose()
+  store = openDocument(new SceneGraph())
 })
 
 function screen(name: string) {

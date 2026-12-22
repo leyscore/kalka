@@ -1,20 +1,14 @@
 import { expect, test } from 'bun:test'
 
-import { SceneGraph, findComponentPropertyTarget } from '@kalka/scene-graph'
+import { drivenBy } from '#scene-graph-tests/helpers/properties'
+import { box, component, stage } from '#scene-graph-tests/helpers/stage'
 
-test('component properties follow source identity when instance siblings are reordered', () => {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const component = graph.createNode('COMPONENT', page.id)
-  const source = graph.createNode('RECTANGLE', component.id, {
-    name: 'Target',
-    componentPropertyReferences: [{ propertyId: 'show', field: 'VISIBLE' }]
-  })
-  graph.createNode('RECTANGLE', component.id, { name: 'Other' })
-  const instance = graph.createInstance(component.id, page.id)
-  if (!instance) throw new Error('Missing instance')
-  const target = graph.getChildren(instance.id).find((node) => node.componentId === source.id)
-  if (!target) throw new Error('Missing target')
-  graph.setNodeFieldsRaw(instance.id, { childIds: instance.childIds.toReversed() })
-  expect(findComponentPropertyTarget(graph, instance, 'show')?.node.id).toBe(target.id)
+import { findComponentPropertyTargets } from '@kalka/scene-graph'
+
+test('the layer that a property sets is found wherever it is in the instance', () => {
+  const s = stage(component('Card', {}, box('Shown', drivenBy('show', 'VISIBLE')), box('Other')))
+  const instance = s.instance('Card')
+  const shown = s.within(instance, 'Shown')
+  s.graph.setNodeFieldsRaw(instance.id, { childIds: instance.childIds.toReversed() })
+  expect(findComponentPropertyTargets(s.graph, instance, 'show')[0]?.node).toBe(shown)
 })

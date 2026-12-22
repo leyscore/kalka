@@ -13,35 +13,38 @@ import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import SettingsSwitch from '@/components/settings/layout/SettingsSwitch.vue'
 import PresetNumberField from '@/components/ui/input/PresetNumberField.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { namedChoices } from '@/components/ui/select/choices'
 
 /** While the agent works: when it has to stop, and what the chat shows of it. */
 const { ai, settings } = useI18n()
 const menu = { trigger: 'w-full sm:w-auto sm:max-w-64' }
 
 const choices = computed(() => ({
-  reasoning: [
-    { value: 'collapsed' as const, label: ai.value.reasoningCollapsed },
-    { value: 'while-thinking' as const, label: ai.value.reasoningWhileThinking },
-    { value: 'expanded' as const, label: ai.value.reasoningExpanded }
-  ],
-  previews: [
-    { value: 'off' as const, label: ai.value.changePreviewOff },
-    { value: 'small' as const, label: ai.value.changePreviewSmall },
-    { value: 'medium' as const, label: ai.value.changePreviewMedium },
-    { value: 'large' as const, label: ai.value.changePreviewLarge }
-  ],
-  timeLimits: [
-    { value: 'off' as const, label: ai.value.runTimeLimitOff },
-    { value: '2m' as const, label: ai.value.runTimeLimitTwo },
-    { value: '10m' as const, label: ai.value.runTimeLimitTen }
-  ]
+  reasoning: namedChoices(ai.value, {
+    collapsed: 'reasoningCollapsed',
+    'while-thinking': 'reasoningWhileThinking',
+    expanded: 'reasoningExpanded'
+  }),
+  previews: namedChoices(ai.value, {
+    off: 'changePreviewOff',
+    small: 'changePreviewSmall',
+    medium: 'changePreviewMedium',
+    large: 'changePreviewLarge'
+  }),
+  timeLimits: namedChoices(ai.value, {
+    off: 'runTimeLimitOff',
+    '2m': 'runTimeLimitTwo',
+    '10m': 'runTimeLimitTen'
+  })
 }))
 </script>
 
 <template>
-  <SettingsSection data-test-id="settings-chat-options">
-    <template #title>{{ settings.agentAtWork }}</template>
-    <template #description>{{ settings.agentAtWorkDescription }}</template>
+  <SettingsSection
+    data-test-id="settings-chat-options"
+    :heading="settings.agentAtWork"
+    :description="settings.agentAtWorkDescription"
+  >
     <SettingsGroup>
       <SettingsRow stacked :label="ai.runTimeLimit" :description="ai.runTimeLimitHint">
         <AppSelect

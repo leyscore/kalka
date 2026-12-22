@@ -113,11 +113,10 @@ function setSignIn(value: string): void {
 
 <template>
   <SettingsForm ref="form" :busy="busy" @save="emit('save')" @cancel="emit('cancel')">
-    <SettingsSection>
-      <template #title>
-        {{ draft.id ? automation.editConnection : automation.addServerConnection }}
-      </template>
-      <template #description>{{ automation.connectionEditorDescription }}</template>
+    <SettingsSection
+      :heading="draft.id ? automation.editConnection : automation.addServerConnection"
+      :description="automation.connectionEditorDescription"
+    >
       <fieldset :disabled="busy" :class="settingsFields({ gap: 'tight' })">
         <SettingsTextField
           v-model="draft.name"

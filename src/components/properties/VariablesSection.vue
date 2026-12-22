@@ -22,7 +22,7 @@ const empty = computed(() => variableTotal.value === 0)
 </script>
 
 <template>
-  <PanelSection :label="panels.variables" :empty>
+  <PanelSection :label="panels.variables">
     <template #actions>
       <IconButton :label="panels.openVariables" @click="emit('openDialog')">
         <icon-hugeicons-square-arrow-out-up-right class="size-3.5" />

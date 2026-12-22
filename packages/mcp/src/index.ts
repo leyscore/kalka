@@ -4,6 +4,7 @@ import { answerFlags, orQuit, wholeNumberFromEnv } from '#mcp/command-line'
 import { startServer } from '#mcp/http'
 import { resolveMCPRoot } from '#mcp/root'
 import { readToolPolicyFromEnv } from '#mcp/tool/policy'
+import { parseToolList } from '#mcp/tool/short-list'
 import { resolveCORSOrigins } from '#mcp/transport/origins'
 
 const LONGEST_TIMEOUT_MS = 2_147_483_647
@@ -32,6 +33,7 @@ Environment variables:
   KALKA_MCP_DISABLED_TOOLS   Comma-separated tool names to omit
   KALKA_MCP_SCOPE            "selection" to let clients read only the selected layers
                              (default: "document")
+  KALKA_MCP_TOOL_LIST        "full" to list every tool instead of the ones a design needs
   KALKA_MCP_CORS_ORIGIN      Exact origins allowed to call the server, comma-separated.
                              Defaults to the desktop app origin, since the app
                              webview is the only view that calls this server.
@@ -54,6 +56,7 @@ const options = orQuit(() => {
     enableEval: allowEval,
     disabledTools,
     scope,
+    toolList: parseToolList(process.env.KALKA_MCP_TOOL_LIST),
     mcpRoot: resolveMCPRoot(process.env.KALKA_MCP_ROOT),
     authToken: authTokenFromEnv(),
     corsOrigin: resolveCORSOrigins(process.env.KALKA_MCP_CORS_ORIGIN),

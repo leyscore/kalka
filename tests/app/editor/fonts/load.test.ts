@@ -73,6 +73,6 @@ test('in a browser there are only those of the font manager', async () => {
   expect(await listFonts()).toEqual([])
   const load = stub('loadFont').mockResolvedValue(null)
   const { signal } = new AbortController()
-  await loadFont('Geist', undefined, 'abc', signal)
-  expect(load).toHaveBeenCalledWith('Geist', 'Regular', 'abc', signal)
+  await loadFont('Geist', undefined, { characters: 'abc', signal })
+  expect(load).toHaveBeenCalledWith('Geist', undefined, { characters: 'abc', signal })
 })

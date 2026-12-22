@@ -1,17 +1,11 @@
 <script setup lang="ts">
-import {
-  ContextMenuItem,
-  ContextMenuPortal,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger
-} from 'reka-ui'
+import { ContextMenuItem, ContextMenuSeparator } from 'reka-ui'
 import { computed } from 'vue'
 
 import { editorCommandMetadata, vTestId, type MenuActionNode, type MenuEntry } from '@kalka/vue'
 
 import { menu } from '@/components/ui/menu/menu'
+import SubMenu from '@/components/ui/menu/SubMenu.vue'
 import { slotClasses } from '@/components/ui/styles'
 
 /** The rows of the canvas's context menu, down through its submenus. */
@@ -39,18 +33,17 @@ function itemTestId({ testId, id }: MenuActionNode): string | undefined {
 <template>
   <template v-for="(item, index) in items" :key="index">
     <ContextMenuSeparator v-if="item.separator" :class="ui.separator" />
-    <ContextMenuSub v-else-if="item.sub">
-      <ContextMenuSubTrigger v-test-id="item.testId" :class="ui.item">
-        <span v-if="hasIcons" :class="ui.iconPlace" />
-        <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
-        <icon-hugeicons-chevron-right class="size-3.5 text-muted" />
-      </ContextMenuSubTrigger>
-      <ContextMenuPortal>
-        <ContextMenuSubContent :class="ui.content">
-          <CanvasMenuItems :items="item.sub" />
-        </ContextMenuSubContent>
-      </ContextMenuPortal>
-    </ContextMenuSub>
+    <SubMenu
+      v-else-if="item.sub"
+      :label="item.label"
+      :data-test-id="item.testId"
+      :row="ui.item"
+      :panel="ui.content"
+      arrow="size-3.5"
+    >
+      <template #lead><span v-if="hasIcons" :class="ui.iconPlace" /></template>
+      <CanvasMenuItems :items="item.sub" />
+    </SubMenu>
     <ContextMenuItem
       v-else
       v-test-id="itemTestId(item)"

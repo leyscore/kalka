@@ -1,6 +1,10 @@
 import { pick } from 'es-toolkit/object'
 
-import { createComponentPropertyId, type SceneNode } from '@kalka/scene-graph'
+import {
+  createComponentPropertyId,
+  type ComponentPropertyDefinition,
+  type SceneNode
+} from '@kalka/scene-graph'
 import { buildVariantName } from '@kalka/scene-graph/variant-name'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
@@ -18,14 +22,13 @@ import {
   variantValues
 } from './model'
 
-/** Figma names a set's first variant property `Property 1` and its first value `Default`. */
+/** What a lone component's first variant is named with; Figma uses the same words. */
 const FIRST_PROPERTY = 'Property 1'
 const FIRST_VALUE = 'Default'
 
 /**
- * Make a standalone component the first variant of a new set, as Figma's Add variant does: the
- * set is named after it and padded like Combine as variants, the component keeps its node so its
- * instances follow it, and its own properties move to the set.
+ * Puts a component in a new set, named after it, which gets its properties. The component is the
+ * set's first variant and still the one that its instances show.
  */
 function wrapInVariantSet(ctx: EditorContext, component: SceneNode): string | null {
   const parentId = component.parentId ?? ctx.state.currentPageId
@@ -38,13 +41,13 @@ function wrapInVariantSet(ctx: EditorContext, component: SceneNode): string | nu
     pick(component, ['name', 'componentPropertyValues', 'componentPropertyDefinitions'])
   )
   const setBefore = structuredClone(set.componentPropertyDefinitions)
-  const property = {
+  const property: ComponentPropertyDefinition = {
     id: createComponentPropertyId(),
     name: FIRST_PROPERTY,
     type: 'VARIANT',
     defaultValue: FIRST_VALUE,
     variantOptions: [FIRST_VALUE]
-  } as const
+  }
   const write = (definitions: typeof setBefore, fields: Partial<SceneNode>) => () => {
     ctx.graph.updateNode(set.id, { componentPropertyDefinitions: structuredClone(definitions) })
     ctx.graph.updateNode(component.id, structuredClone(fields))
@@ -52,20 +55,17 @@ function wrapInVariantSet(ctx: EditorContext, component: SceneNode): string | nu
   }
   ctx.undo.execute({
     label: 'Add variant',
-    forward: write(
-      [{ ...property, variantOptions: [FIRST_VALUE] }, ...own.componentPropertyDefinitions],
-      {
-        name: buildVariantName(values),
-        componentPropertyValues: values,
-        componentPropertyDefinitions: []
-      }
-    ),
+    forward: write([property, ...own.componentPropertyDefinitions], {
+      name: buildVariantName(values),
+      componentPropertyValues: values,
+      componentPropertyDefinitions: []
+    }),
     inverse: write(setBefore, own)
   })
   return set.id
 }
 
-/** The first `Variant2`, `Variant3`, … no variant of the property uses yet, as Figma names them. */
+/** A value for the new variant that the property does not have yet. */
 function nextVariantValue(options: readonly string[]): string {
   for (let index = 2; ; index++) {
     const value = `Variant${index}`
@@ -74,10 +74,9 @@ function nextVariantValue(options: readonly string[]): string {
 }
 
 /**
- * Copy `source` after the set's last variant. A set with auto layout places the copy itself; one
- * without, as Figma makes them, gets it 20 below the last variant and grows to hold it. With
- * `nextValue`, the copy takes the next free value of the set's first variant property, as Figma's
- * Add variant does; without, it keeps the source's values for the caller to change.
+ * Adds a copy of a variant to its set, under the others, and makes the set larger for it; auto
+ * layout sees to both itself. `nextValue` gives the copy a new value for the first property.
+ * Without it, the copy has the values of the source, and the caller has to change them.
  */
 function appendVariant(
   ctx: EditorContext,
@@ -101,7 +100,7 @@ function appendVariant(
   const copy = graph.cloneTree(source.id, setId, {
     name: buildVariantName(variantValues(graph, setId, { componentPropertyValues })),
     componentPropertyValues,
-    // A new layer has no geometry a file saved for it; the source's would pin it in place.
+    // The size that a file recorded for the source does not hold for its copy.
     derivedLayout: null,
     x: source.x,
     y: free ? bottom + VARIANT_SET_PADDING : source.y
@@ -111,7 +110,7 @@ function appendVariant(
   const before = structuredClone(
     pick(set, ['componentPropertyDefinitions', 'width', 'height', 'derivedLayout'])
   )
-  // Auto layout sizes the set and places the copy; the stored size is only a starting point.
+  // With auto layout, the set grows by itself once the recorded size is gone.
   const room = free
     ? {
         width: Math.max(set.width, copy.x + copy.width + VARIANT_SET_PADDING),
@@ -150,8 +149,8 @@ function appendVariant(
 }
 
 /**
- * Figma's Add variant. A standalone component becomes a set first; a variant is copied as is,
- * and a set copies its last variant. The copy is selected.
+ * Adds a variant like the component, or like the last one of a set, and selects it. A component in
+ * no set gets one, as in Figma.
  */
 export function addVariant(ctx: EditorContext, nodeId: string): string | undefined {
   const node = ctx.graph.getNode(nodeId)
@@ -167,7 +166,9 @@ export function addVariant(ctx: EditorContext, nodeId: string): string | undefin
   })
 }
 
-/** A copy of a variant with its values, below the set's last variant, for the caller to set. */
+/**
+ * Copies a variant without a value of its own; the caller has to change one, or two variants match.
+ */
 export function duplicateVariant(ctx: EditorContext, variantId: string): string | undefined {
   const variant = ctx.graph.getNode(variantId)
   const set = setOfVariant(ctx.graph, variant)

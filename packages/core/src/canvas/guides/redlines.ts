@@ -2,12 +2,11 @@ import { clamp } from 'es-toolkit/math'
 
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
-import type { CanvasGuide } from '@kalka/scene-graph/guides'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
 import { spanOf, type Axis, type Span } from '#core/canvas/overlays/measurement'
 
-import type { GuideRedline } from './types'
+import type { GuidePreview, GuideRedline } from './types'
 
 function distanceTo(position: number, [start, end]: Span): number {
   return Math.max(start - position, position - end, 0)
@@ -48,12 +47,10 @@ function* shownInside(graph: SceneGraph, parent: SceneNode, deep: boolean): Gene
 export function computeGuideRedline(
   graph: SceneGraph,
   pageId: string,
-  frameId: string,
-  axis: CanvasGuide['axis'],
-  position: number,
+  { ownerId, axis, position }: GuidePreview,
   deep = false
 ): GuideRedline | null {
-  const frame = graph.getNode(frameId)
+  const frame = graph.getNode(ownerId)
   if (frame?.parentId !== pageId) return null
   const bounds = getAxisAlignedWorldBounds(frame, graph)
   if (distanceTo(position, spanOf(bounds, axis)) > 0)

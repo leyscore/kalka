@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { stacked } from '#core-tests/helpers/sketch'
 import { box, component, doAndUndo, stage } from '#core-tests/helpers/stage'
 
 import { computeAllLayouts } from '@kalka/core/layout'
@@ -11,9 +12,7 @@ test('hiding a layer of an instance closes the gap it leaves, now and after the 
     component(
       'Panel',
       {
-        layoutMode: 'VERTICAL',
-        primaryAxisSizing: 'HUG',
-        counterAxisSizing: 'FIXED',
+        ...stacked('VERTICAL', 'HUG', 'FIXED'),
         width: 300,
         height: 1
       },

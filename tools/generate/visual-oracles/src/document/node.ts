@@ -11,9 +11,9 @@ export const CapturedNodeSchema = v.object({
   width: v.number(),
   height: v.number(),
   text: v.nullable(v.string()),
-  /** The source id of the component an instance shows. */
+  /** For an instance: its component, by the id it has in the file. */
   main: v.nullable(v.string()),
-  /** Visible paints as `TYPE r,g,b a%`, which keeps a transparency difference legible. */
+  /** One text per visible paint, `TYPE r,g,b a%`, to be read in a diff. */
   fills: v.array(v.string()),
   strokes: v.array(v.string())
 })

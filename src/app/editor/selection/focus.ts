@@ -1,21 +1,21 @@
 import type { SceneGraph } from '@kalka/scene-graph'
 
+import type { EditorStore } from '@/app/editor/session/create'
+
 type LayerTree = Pick<SceneGraph, 'getChildren' | 'getNode' | 'getPages'>
 
-/** What focusing needs from the editor, so a caller can drive it without a whole store. */
-export interface FocusStore {
+/** What focusing uses of an editor. */
+export interface FocusStore extends Pick<
+  EditorStore,
+  'select' | 'zoomToSelection' | 'loadPageNodes' | 'switchPage'
+> {
   graph: LayerTree
-  state: { currentPageId: string }
-  select: (ids: string[]) => void
-  zoomToSelection: () => void
-  /** Loads a page's layers without showing it; imported pages load them on first visit. */
-  loadPageNodes: (pageId: string) => Promise<void>
-  switchPage: (pageId: string) => Promise<void>
+  state: Pick<EditorStore['state'], 'currentPageId'>
   /** How many page switches have started, which tells when someone else's came in between. */
   pageSwitchCount: () => number
 }
 
-/** `superseded` when the user switched pages while other pages were being searched. */
+/** `superseded` means the person changed page during the search, so nothing was selected. */
 export type FocusByNameResult = 'found' | 'missing' | 'superseded'
 
 /**
@@ -61,25 +61,19 @@ async function showPage(store: FocusStore, pageId: string): Promise<boolean> {
  * Focuses the layers that share the first live one's page, showing that page first: an agent
  * can work on another page than the one on screen.
  */
-export async function focusNodesOnTheirPage(
-  store: FocusStore,
-  ids: readonly string[]
-): Promise<boolean> {
-  const placed = ids.map((id) => ({ id, pageId: pageOf(store.graph, id) }))
-  const pageId = placed.find((layer) => layer.pageId)?.pageId
+export async function focusNodesOnTheirPage(store: FocusStore, ids: readonly string[]) {
+  const pages = new Map(ids.map((id) => [id, pageOf(store.graph, id)]))
+  const pageId = [...pages.values()].find((page) => page !== null)
   if (!pageId) return false
   if (pageId !== store.state.currentPageId && !(await showPage(store, pageId))) return false
-  const together = placed.filter((layer) => layer.pageId === pageId)
-  return focusNodes(
-    store,
-    together.map(({ id }) => id)
-  )
+  const together = ids.filter((id) => pages.get(id) === pageId)
+  return focusNodes(store, together)
 }
 
 /**
- * Focuses every layer with this exact name on the current page, or else on the first other page
- * that has one. Other pages load without being shown, so a miss leaves the view where it was,
- * and a page the user goes to meanwhile wins over the search.
+ * Selects and shows all layers called `name`. The current page is searched first, then the others
+ * in order, up to the first with a match. The view moves only once something is found, and never if
+ * the person has changed page in the meantime.
  */
 export async function focusNodesByName(
   store: FocusStore,

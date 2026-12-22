@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import {
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuItemIndicator,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
+  DropdownMenuSeparator
 } from 'reka-ui'
 import { computed } from 'vue'
 
@@ -28,6 +24,7 @@ import {
 import WorkspaceLayoutChoice from '@/components/editor/WorkspaceLayoutChoice.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
+import ButtonMenu from '@/components/ui/menu/ButtonMenu.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 
 /**
@@ -64,12 +61,12 @@ const sides = computed(
     ] as const
 )
 
-const styles = useMenuUI({ content: 'min-w-56' })
+const { separator } = useMenuUI()
 </script>
 
 <template>
-  <DropdownMenuRoot :modal="false">
-    <DropdownMenuTrigger as-child>
+  <ButtonMenu :modal="false" :offset="6" :ui="{ content: 'min-w-56' }">
+    <template #trigger>
       <IconButton
         data-test-id="workspace-layout-menu"
         side="bottom"
@@ -78,50 +75,46 @@ const styles = useMenuUI({ content: 'min-w-56' })
       >
         <icon-hugeicons-layout-01 class="size-[15px]" />
       </IconButton>
-    </DropdownMenuTrigger>
-    <DropdownMenuPortal>
-      <DropdownMenuContent side="bottom" align="end" :side-offset="6" :class="styles.content">
-        <DropdownMenuCheckboxItem
-          data-test-id="workspace-layout-islands"
-          :model-value="islandsOn"
-          :class="menuItem({ class: 'relative pl-7' })"
-          @update:model-value="toggleIslands(store)"
-        >
-          <DropdownMenuItemIndicator class="absolute left-2">
-            <icon-hugeicons-check class="size-3.5" />
-          </DropdownMenuItemIndicator>
-          {{ menu.fullScreenCanvas }}
-          <AppShortcutText>{{ appMenuShortcutLabel('toggle-islands') }}</AppShortcutText>
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuSeparator :class="styles.separator" />
-        <WorkspaceLayoutChoice
-          name="toolbar"
-          :heading="editor.toolbarPosition"
-          :options="edges"
-          :model-value="workspaceLayout.toolbar"
-          @update:model-value="setToolbarEdge"
-        />
-        <template v-for="{ side, heading } in sides" :key="side">
-          <DropdownMenuSeparator :class="styles.separator" />
-          <!-- Over the full-screen canvas the panels are islands, so their placement waits. -->
-          <WorkspaceLayoutChoice
-            :name="side"
-            :heading="heading"
-            :options="placements"
-            :disabled="islandsOn"
-            :model-value="workspaceLayout[side]"
-            @update:model-value="setPanelPlacement(side, $event)"
-          />
-        </template>
-        <DropdownMenuSeparator :class="styles.separator" />
-        <DropdownMenuItem
-          data-test-id="workspace-layout-reset"
-          :class="menuItem({ justify: 'start', class: 'relative pl-7' })"
-          @select="resetWorkspaceLayout"
-        >
-          {{ editor.resetLayout }}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
+    </template>
+    <DropdownMenuCheckboxItem
+      data-test-id="workspace-layout-islands"
+      :model-value="islandsOn"
+      :class="menuItem({ class: 'relative pl-7' })"
+      @update:model-value="toggleIslands(store)"
+    >
+      <DropdownMenuItemIndicator class="absolute left-2">
+        <icon-hugeicons-check class="size-3.5" />
+      </DropdownMenuItemIndicator>
+      {{ menu.fullScreenCanvas }}
+      <AppShortcutText>{{ appMenuShortcutLabel('toggle-islands') }}</AppShortcutText>
+    </DropdownMenuCheckboxItem>
+    <DropdownMenuSeparator :class="separator" />
+    <WorkspaceLayoutChoice
+      name="toolbar"
+      :heading="editor.toolbarPosition"
+      :options="edges"
+      :model-value="workspaceLayout.toolbar"
+      @update:model-value="setToolbarEdge"
+    />
+    <template v-for="{ side, heading } in sides" :key="side">
+      <DropdownMenuSeparator :class="separator" />
+      <!-- Over the full-screen canvas the panels are islands, so their placement waits. -->
+      <WorkspaceLayoutChoice
+        :name="side"
+        :heading="heading"
+        :options="placements"
+        :disabled="islandsOn"
+        :model-value="workspaceLayout[side]"
+        @update:model-value="setPanelPlacement(side, $event)"
+      />
+    </template>
+    <DropdownMenuSeparator :class="separator" />
+    <DropdownMenuItem
+      data-test-id="workspace-layout-reset"
+      :class="menuItem({ justify: 'start', class: 'relative pl-7' })"
+      @select="resetWorkspaceLayout"
+    >
+      {{ editor.resetLayout }}
+    </DropdownMenuItem>
+  </ButtonMenu>
 </template>

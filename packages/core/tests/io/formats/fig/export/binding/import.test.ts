@@ -1,87 +1,52 @@
 import { expect, test } from 'bun:test'
 
-import { CapturedFigRecords, readFixture } from '#core-tests/helpers/fig/fixtures'
+import { reopenLayer } from '#core-tests/helpers/fig/file'
+import { guid } from '#core-tests/helpers/fig/guid'
+import { modeOf, openNestedBinding, PLACED_SPACE } from '#core-tests/helpers/fig/nested-binding'
 
 import { createEditor } from '@kalka/core/editor'
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { materializeDocument, parseFigBuffer } from '@kalka/fig'
 
-const fixture = readFixture('nested-binding-ownership-records.json', CapturedFigRecords)
-
-test('binding patches keep unrelated inherited fields in their original units', () => {
-  const changes = structuredClone(fixture.nodeChanges)
-  const inner = changes.find((node) => node.guid?.sessionID === 1 && node.guid.localID === 2)
-  if (!inner) throw new Error('Missing component')
-  inner.variableConsumptionMap = {
-    entries: [
-      {
-        variableField: 'STACK_SPACING',
-        variableData: {
-          dataType: 'ALIAS',
-          value: { alias: { guid: { sessionID: 293742, localID: 7 } } }
-        }
+test('each binding of an opened instance counts in the units of what declares it', () => {
+  const alias = { alias: { guid: guid(7, 293742) } }
+  const { nested } = openNestedBinding({
+    changeInner: (record) => {
+      const variableData = { dataType: 'ALIAS', value: alias }
+      record.variableConsumptionMap = {
+        entries: [{ variableField: 'STACK_SPACING', variableData }]
       }
-    ]
-  }
-  const { graph, sources } = materializeDocument(
-    changes,
-    fixture.blobs.map((value) => Uint8Array.fromBase64(value)),
-    { derivedBounds: true }
-  )
-  const rootId = sources.get('293733:8')
-  if (!rootId) throw new Error('Missing owner')
-  const nested = graph.getChildren(rootId)[0]
-  expect(nested.boundVariables.itemSpacing).toBe(nested.boundVariables.paddingLeft)
-  expect(nested.itemSpacing).toBe(3)
-  expect(nested.paddingLeft).toBe(6)
+    }
+  })
+
+  // One variable of 12, bound by the innermost component, and by the placed instance.
+  expect(nested.boundVariables).toMatchObject({
+    itemSpacing: PLACED_SPACE,
+    paddingLeft: PLACED_SPACE
+  })
+  expect(nested).toMatchObject({ itemSpacing: 3, paddingLeft: 6 })
   expect(nested.variableBindingScales).toMatchObject({ itemSpacing: 0.25, paddingLeft: 0.5 })
 })
 
-test('a direct nested binding retains its alias and declaring-owner units', async () => {
-  const { graph, sources } = materializeDocument(
-    fixture.nodeChanges,
-    fixture.blobs.map((value) => Uint8Array.fromBase64(value)),
-    { derivedBounds: true }
-  )
-  const rootId = sources.get('293733:8')
-  const sourceId = sources.get('1:4')
-  if (!rootId || !sourceId) throw new Error('Missing captured sources')
-  const children = graph.getChildren(rootId)
-  expect(children).toHaveLength(1)
-  const nested = children[0]
-  expect(nested.boundVariables.paddingLeft).toBe('293742:7')
+test('a binding of the placed instance follows its variable, and leaves the component alone', async () => {
+  const { graph, placed, nested, template } = openNestedBinding()
+  const siblings = [placed, template].map(({ parentId }) => graph.getChildren(parentId ?? ''))
+  expect(graph.getChildren(placed.id)).toEqual([nested])
+  expect(siblings[1]).toEqual([template])
+  expect(nested).toMatchObject({ paddingLeft: 6, width: 13.5 })
+  expect(nested.boundVariables.paddingLeft).toBe(PLACED_SPACE)
   expect(nested.variableBindingScales.paddingLeft).toBe(0.5)
-  expect(nested.paddingLeft).toBe(6)
-  expect(nested.width).toBe(13.5)
-  const canonicalChildren = graph.getChildren(sourceId)
-  expect(canonicalChildren).toHaveLength(1)
-  const inherited = canonicalChildren[0]
-  expect(inherited?.paddingLeft).toBe(10)
-  const variable = graph.variables.get('293742:7')
-  if (!variable) throw new Error('Missing explicit binding')
-  const mode = graph.getNodeVariableModeId(nested.id, variable.collectionId)
+  expect(template.paddingLeft).toBe(10)
+
   const editor = createEditor({ graph })
-  editor.updateVariableValue(variable.id, mode, 16)
-  expect(nested.paddingLeft).toBe(8)
-  expect(nested.width).toBe(15.5)
-  expect(graph.getNode(rootId)?.width).toBe(35.5)
-  expect(inherited?.paddingLeft).toBe(10)
+  editor.updateVariableValue(PLACED_SPACE, modeOf(graph, nested, PLACED_SPACE), 16)
+
+  expect(nested).toMatchObject({ paddingLeft: 8, width: 15.5 })
+  expect(placed.width).toBe(35.5)
+  expect(template.paddingLeft).toBe(10)
   editor.undo.undo()
   expect(nested.paddingLeft).toBe(6)
-  editor.updateNodeWithUndo(rootId, { name: 'Direct binding round-trip target' })
-  await initCodec()
-  const bytes = await exportFigFile(graph)
-  const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-  const { graph: reopened } = materializeDocument(parsed.nodeChanges, parsed.blobs, {
-    derivedBounds: true
-  })
-  const roots = [...reopened.getAllNodes()].filter(
-    (node) => node.name === 'Direct binding round-trip target'
-  )
-  expect(roots).toHaveLength(1)
-  const restored = reopened.getChildren(roots[0].id)[0]
-  expect(restored.paddingLeft).toBe(6)
-  expect(restored.boundVariables.paddingLeft).toBeDefined()
-  expect(restored.variableBindingScales.paddingLeft).toBe(0.5)
+
+  const { inner } = await reopenLayer(graph, placed)
+  expect(inner.paddingLeft).toBe(6)
+  expect(inner.boundVariables).toHaveProperty('paddingLeft')
+  expect(inner.variableBindingScales.paddingLeft).toBe(0.5)
 })

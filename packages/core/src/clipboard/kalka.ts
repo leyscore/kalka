@@ -13,7 +13,11 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-import type { ClipboardNodeTree, ClipboardSnapshot } from '#core/editor/clipboard/snapshot'
+import type {
+  ClipboardNeeds,
+  ClipboardNodeTree,
+  ClipboardSnapshot
+} from '#core/editor/clipboard/snapshot'
 import { LAYER_TYPES } from '#core/io/formats/kalka/constants'
 
 /**
@@ -25,7 +29,9 @@ const FORMAT = 'kalka/v1'
 /** The first group names the marker: the app was called OpenPencil before it was Kalka. */
 const PAYLOAD = /<!--\((kalka|openpencil)\)(.*?)\(\/\1\)-->/s
 
-export type KalkaClipboardData = Pick<ClipboardSnapshot, 'nodes' | 'images' | 'handoff'>
+/** The layers of a copy and the pictures they show: another document may not have the rest. */
+export type KalkaClipboardData = Pick<ClipboardSnapshot, 'nodes' | 'handoff'> &
+  Pick<ClipboardNeeds, 'images'>
 
 /** Draws a text layer's picture, for one that has none yet. */
 export type TextPictureBuilder = (node: SceneNode) => Uint8Array | null

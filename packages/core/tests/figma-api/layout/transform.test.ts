@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { box, place, rows, Script } from '../helpers/script'
 
-// Recorded with the same scripts in Figma desktop 126: the plugin API turns a node
-// counterclockwise about its top-left corner, and x and y are that corner in the parent.
+// Values read in Figma desktop 126. `x` and `y` are the layer's top-left corner, about which
+// positive angles turn it to the left.
 
 const [cos, sin] = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)]
 

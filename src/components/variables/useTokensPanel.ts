@@ -61,6 +61,10 @@ export function createTokensPanel(compact: Readonly<Ref<boolean>>) {
   /** The one mode a compact list has room for. */
   const shownModeId = ref('')
   const list = shallowRef<TokenListHandle | null>(null)
+  /** Whether a wide panel shows the CSS: names, expressions and the stylesheet. */
+  const codeShown = ref(false)
+  /** Whether a page has its sidebar put away. */
+  const sidebarFolded = ref(false)
 
   /** The token being edited: the only one selected or, when compact, the one opened. */
   const editedRow = computed(() => {
@@ -135,6 +139,8 @@ export function createTokensPanel(compact: Readonly<Ref<boolean>>) {
     detailOpen,
     shownModeId,
     list,
+    codeShown,
+    sidebarFolded,
     editedRow,
     editedTogether,
     open,

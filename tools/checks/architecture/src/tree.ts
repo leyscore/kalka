@@ -48,18 +48,25 @@ const SOURCE_EXTENSIONS = new Set(['.js', '.jsx', '.mjs', '.mts', '.ts', '.tsx',
 
 export const isSourceFile = (path: string): boolean => SOURCE_EXTENSIONS.has(extname(path))
 
+/** Packages that import their own sources as `#name/`, and those whose tests are `#name-tests/`. */
+const WITH_SOURCE_ALIAS = ['cli', 'core', 'fig', 'mcp', 'vue']
+const WITH_TESTS_ALIAS = ['core', 'dom-css', 'fig', 'vue']
+
 /** Where the import aliases lead. */
 const ALIASES: Record<string, string> = {
   '@/': 'src/',
-  '#cli/': 'packages/cli/src/',
-  '#core/': 'packages/core/src/',
-  '#core-tests/': 'packages/core/tests/',
-  '#dom-css-tests/': 'packages/dom-css/tests/',
-  '#fig/': 'packages/fig/src/',
-  '#fig-tests/': 'packages/fig/tests/',
-  '#mcp/': 'packages/mcp/src/',
-  '#vue/': 'packages/vue/src/',
-  '#vue-tests/': 'packages/vue/tests/'
+  ...Object.fromEntries([
+    ...WITH_SOURCE_ALIAS.map((name) => [`#${name}/`, `packages/${name}/src/`]),
+    ...WITH_TESTS_ALIAS.map((name) => [`#${name}-tests/`, `packages/${name}/tests/`])
+  ])
+}
+
+/** The folder whose files may use a package's own alias, which for most is the whole package. */
+export function homeOfAlias(specifier: string): string | undefined {
+  const alias = Object.keys(ALIASES).find((start) => specifier.startsWith(start))
+  if (!alias?.startsWith('#')) return undefined
+  // The tests of the MCP server import its sources by path.
+  return alias === '#mcp/' ? ALIASES[alias] : ALIASES[alias].replace(/src\/$/, '')
 }
 
 /** Static imports and re-exports that start a line, and dynamic imports wherever they are. */

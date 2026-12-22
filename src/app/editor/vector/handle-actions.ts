@@ -71,15 +71,10 @@ export function createVectorEditHandleActions(
     const mode = vertex.handleMirroring ?? 'NONE'
     if (breakMirroring && !(lockDirection && mode === 'NONE')) vertex.handleMirroring = 'NONE'
     else if (mode !== 'NONE') {
-      const opposite = findOppositeHandle(session, vertexIndex, segmentIndex)
+      const opposite = findOppositeHandle(session, { vertexIndex, dragged: segmentIndex })
       if (opposite) {
         const across = session.segments[opposite.segmentIndex]
-        const { x, y } = across[opposite.tangentField]
-        const mirrored = mirrorHandle(
-          applied,
-          mode,
-          mode === 'ANGLE' ? Math.hypot(x, y) : undefined
-        )
+        const mirrored = mirrorHandle(applied, mode, across[opposite.tangentField])
         if (mirrored) across[opposite.tangentField] = mirrored
       }
     }

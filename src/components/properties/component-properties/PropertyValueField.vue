@@ -10,7 +10,7 @@ const { choices, disabled, kind, label, value } = defineProps<{
   kind: ComponentPropertyType
   label: string
   value: string
-  /** The components a swap property can show. */
+  /** What the select offers; text and switch properties leave it empty. */
   choices: { value: string; label: string; disabled?: boolean }[]
   disabled?: boolean
 }>()

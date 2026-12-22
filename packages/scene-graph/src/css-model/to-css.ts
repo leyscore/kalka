@@ -1,5 +1,5 @@
 import { colorToCSS, colorToHex } from '../color'
-import { CSS_BLEND_MODES } from '../css'
+import { cssBlendMode } from '../css'
 import {
   IDENTITY_GRADIENT_TRANSFORM,
   gradientColorAt,
@@ -15,10 +15,11 @@ import {
   type ImageFilters,
   type Stroke
 } from '../types'
+import { diamondGradientToCSS } from './diamond'
 import { effectFilters } from './effects'
 import { type CSSDeclarations, px } from './types'
 
-/** Opaque colors as hex, which Tailwind matches to its palette; translucent ones as `rgba()`. */
+/** Written as hex when it can be, since that is what Tailwind recognizes its own colors by. */
 export function cssColor(color: Color): string {
   return color.a >= 1 ? colorToHex(color) : colorToCSS(color)
 }
@@ -178,16 +179,15 @@ export function fillLayerToCSS(fill: Fill, width: number, height: number): strin
     return `linear-gradient(${color}, ${color})`
   }
   if (fill.type === 'GRADIENT_LINEAR') return linearGradientToCSS(fill, width, height)
-  // CSS has no diamond gradient; a radial one is the nearest.
-  if (fill.type === 'GRADIENT_RADIAL' || fill.type === 'GRADIENT_DIAMOND')
-    return radialGradientToCSS(fill, width, height)
+  if (fill.type === 'GRADIENT_RADIAL') return radialGradientToCSS(fill, width, height)
+  if (fill.type === 'GRADIENT_DIAMOND') return diamondGradientToCSS(fill)
   if (fill.type === 'GRADIENT_ANGULAR') return angularGradientToCSS(fill, width, height)
   return undefined
 }
 
 /** A blend mode CSS can draw, or undefined for normal, pass-through, and the linear modes. */
 export function blendModeToCSS(mode: BlendMode | undefined): string | undefined {
-  return mode ? CSS_BLEND_MODES[mode] : undefined
+  return mode && cssBlendMode(mode)
 }
 
 /**

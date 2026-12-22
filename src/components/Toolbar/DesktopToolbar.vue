@@ -9,7 +9,7 @@ import { setToolbarEdge, TOOLBAR_EDGES, toolbarEdge as edge } from '@/app/shell/
 import { useEdgeDrag } from '@/components/Toolbar/drag'
 import { provideToolbarPopoverSide, TOOLBAR_POPOVER_SIDE } from '@/components/Toolbar/edge'
 import ToolbarTool from '@/components/Toolbar/ToolbarTool.vue'
-import { useToolNames } from '@/components/Toolbar/tools'
+import { toolKey, useToolNames } from '@/components/Toolbar/tools'
 import { useGlide } from '@/components/ui/motion/useGlide'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { glidePills } from '@/theme/motion/glide'
@@ -45,10 +45,11 @@ const { dragging, target, carried, gripListeners } = useEdgeDrag({
   onDrop: setToolbarEdge
 })
 
-/** The tool a button gives and the key of its group. */
+/** The tool a button gives and its key, for those that have one. */
 function tip(tool: EditorToolDef): string {
   const shown = getToolbarToolSelection(tool, activeTool.value, flyoutSelections)
-  return `${nameOf.value(shown)} (${tool.shortcut})`
+  const key = toolKey(shown)
+  return key ? `${nameOf.value(shown)} (${key})` : nameOf.value(shown)
 }
 
 // The active tool's accent pill slides from tool to tool, and a soft one follows the pointer.
@@ -96,7 +97,6 @@ useGlide(barElement, { items, hover: true, pillClass: glidePills.hover })
       <Tip v-for="tool in tools" :key="tool.key" :side="popoverSide" :label="tip(tool)">
         <ToolbarTool :tool="tool" :idle="toolsIdle" />
       </Tip>
-      <!-- Inserting rather than drawing: commands such as placing an icon. -->
       <span aria-hidden="true" :class="styles.separator()" />
       <slot />
     </ToolbarRoot>

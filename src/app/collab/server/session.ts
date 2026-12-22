@@ -46,7 +46,7 @@ export interface ServerSessionOptions extends ServerRoomServices {
   hasDocument: Readonly<Ref<boolean>>
   savedCopyLoaded: Promise<unknown>
   sendUpdate: (update: Uint8Array) => void
-  /** Writes the tab's whole document into the room. */
+  /** Fills an empty room with everything this tab holds. */
   shareDocument: () => void
   /** Sends the variables that changed outside the undo history. */
   sendVariables: () => void

@@ -14,7 +14,7 @@ const FIELDS = {
   VISIBLE: { type: 'BOOLEAN', name: 'layerVisibility' }
 } as const satisfies Record<BindableField, { type: ComponentPropertyType; name: string }>
 
-/** How the selected component layer's field links to a property of its component. */
+/** Lets a field of a layer in a main component be driven by one of the component's properties. */
 export function usePropertyBinding(field: BindableField) {
   const messages = usePanelMessages()
   const { bind, context, definitions, editable, expose, selectOwner } =

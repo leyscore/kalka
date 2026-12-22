@@ -97,8 +97,7 @@ export function reflowPathTextGlyphs(
 export function layoutPathTextFromAdvances(
   data: TextPathData,
   box: Rect,
-  anchor: number,
-  offset: number,
+  { anchor, offset }: { anchor: number; offset: number },
   glyphs: Array<Pick<DerivedTextGlyph, 'commandsBlob' | 'fontSize'> & { advance: number }>
 ): DerivedTextGlyph[] | null {
   const path = sampleTextPath(data, box)

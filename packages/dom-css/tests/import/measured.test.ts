@@ -290,7 +290,7 @@ describe('measured HTML import', () => {
     )
     const [glow] = graph.getChildren(artboard.id)
     expect(glow.cornerRadius).toBe(374.5)
-    expect(glow.effects).toMatchObject([{ type: 'LAYER_BLUR', radius: 150 }])
+    expect(glow.effects).toMatchObject([{ type: 'LAYER_BLUR', radius: 300 }])
   })
 
   test('a padded box keeps the size the browser drew, padding included', () => {
@@ -461,5 +461,39 @@ describe('a measured table', () => {
     ])
     // Each cell hugs its text, so the browser's grid sizes the column by the widest one.
     expect(cells.every((layer) => layer.layoutMode === 'HORIZONTAL')).toBe(true)
+  })
+
+  test('keeps the widths of its columns where its author gave it a width', () => {
+    const wide = (text: string, x: number, width: number) =>
+      element('td', box(x, 0, width, 38), { ...BLOCK, display: 'table-cell' }, [
+        { type: 'text', text, layoutBox: box(x, 9, text.length * 8, 20) }
+      ])
+    const row = element('tr', box(0, 0, 900, 38), { ...BLOCK, display: 'table-row' }, [
+      wide('Invoice', 0, 220.836),
+      wide('Northwind Traders', 220.836, 679.164)
+    ])
+    const table = element('table', box(0, 0, 900, 38), { ...BLOCK, display: 'table' }, [row])
+    const { graph, artboard } = graphOf(measured([{ ...table, inlineStyle: { width: '100%' } }]))
+    const [grid] = graph.getChildren(artboard.id)
+    expect(grid.gridTemplateColumns).toEqual([
+      { sizing: 'FR', value: 220.875 },
+      { sizing: 'FR', value: 679.125 }
+    ])
+  })
+
+  test('what auto layout places has the place it was drawn at before any layout runs', () => {
+    const flex = { ...BLOCK, display: 'flex', 'align-items': 'center', 'line-height': '24px' }
+    const link = element('a', box(100, 50, 224, 44), flex, [
+      element('div', box(114, 62, 20, 20), { ...BLOCK, 'background-color': 'rgb(0, 0, 0)' }),
+      { type: 'text', text: 'Library', layoutBox: box(148, 62.5, 50, 19) }
+    ])
+    const { graph, artboard } = graphOf(measured([link]))
+    const [layer] = graph.getChildren(artboard?.id ?? '')
+    expect(layer?.layoutMode).toBe('HORIZONTAL')
+    const places = graph.getChildren(layer?.id ?? '').map(({ x, y }) => [x, y])
+    expect(places).toEqual([
+      [14, 12],
+      [48, 10]
+    ])
   })
 })

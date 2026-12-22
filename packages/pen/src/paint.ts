@@ -1,5 +1,5 @@
 import type { Effect, SceneNode, Stroke } from '@kalka/scene-graph'
-import { parseColor } from '@kalka/scene-graph/color'
+import { colorToFill, parseColor } from '@kalka/scene-graph/color'
 
 import type { PenEffect, PenNode, PenStroke } from './document'
 import { parseSize } from './size'
@@ -50,10 +50,7 @@ export function strokeFields(stroke: PenStroke, variables: PenVariables): LayerF
   return {
     strokes: [
       {
-        type: 'SOLID',
-        visible: true,
-        color,
-        opacity: color.a,
+        ...colorToFill(color),
         weight,
         align: STROKE_ALIGNS.get(stroke.align) ?? 'CENTER',
         dashPattern: []

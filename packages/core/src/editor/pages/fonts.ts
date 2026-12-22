@@ -31,7 +31,7 @@ export async function loadLayerFonts(
     report(pageName)
     const load = limitAsync(async ([family, style]: [string, string]) => {
       signal?.throwIfAborted()
-      const face = await ctx.loadFont(family, style, characters, signal)
+      const face = await ctx.loadFont(family, style, { characters, signal })
       signal?.throwIfAborted()
       loaded++
       report(`${cssFontFamily(family)} ${style}`)
@@ -52,7 +52,7 @@ export async function loadLayerFonts(
         total: scripts.length
       })
     report(0)
-    const pack = await fontManager.ensureFallbackPack(scripts, characters, signal)
+    const pack = await fontManager.ensureFallbackPack(scripts, { characters, signal })
     signal?.throwIfAborted()
     report(scripts.length)
     return scripts.every((script) => (pack[script]?.length ?? 0) > 0)

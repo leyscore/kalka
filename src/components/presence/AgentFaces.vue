@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { useAIMessages } from '@kalka/vue'
 
+import AddAgent from '@/components/chat/AddAgent.vue'
 import AgentCreature from '@/components/chat/AgentCreature.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -20,7 +21,7 @@ const { faces, open = null } = defineProps<{
   /** The name of the agent whose conversation shows; none when it is closed. */
   open?: string | null
 }>()
-const emit = defineEmits<{ choose: [face: AgentFace]; add: [] }>()
+const emit = defineEmits<{ choose: [face: AgentFace]; added: [name: string] }>()
 defineSlots<{ default?: () => unknown }>()
 
 const t = useAIMessages()
@@ -31,7 +32,8 @@ const statuses = computed<Record<AgentFaceState, string>>(() => ({
   ready: t.value.agentReady,
   working: t.value.agentWorking,
   waiting: t.value.agentWaiting,
-  review: t.value.inboxToReview
+  review: t.value.inboxToReview,
+  stopped: t.value.turnStopped
 }))
 const labelOf = ({ name, state }: AgentFace) => `${name}, ${statuses.value[state]}`
 </script>
@@ -68,13 +70,10 @@ const labelOf = ({ name, state }: AgentFace) => `${name}, ${statuses.value[state
       {{ t.agentWaitsForYou({ agent: waiting.name }) }}
     </button>
     <slot />
-    <IconButton
-      :label="t.addAgent"
-      :class="classes.add"
-      data-test-id="agent-faces-add"
-      @click="emit('add')"
-    >
-      <icon-hugeicons-plus :class="classes.addIcon" />
-    </IconButton>
+    <AddAgent side="top" @added="emit('added', $event)">
+      <IconButton :label="t.addAgent" :class="classes.add" data-test-id="agent-faces-add">
+        <icon-hugeicons-plus :class="classes.addIcon" />
+      </IconButton>
+    </AddAgent>
   </div>
 </template>

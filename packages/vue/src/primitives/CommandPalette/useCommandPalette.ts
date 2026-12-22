@@ -29,7 +29,7 @@ export function useCommandPalette(options: MaybeRefOrGetter<UseCommandPaletteOpt
       results = fuzzySearch(items, ['label', 'description', 'keywords'], query)
     } else {
       results = items.filter((item) => !item.searchOnly)
-      // A step the user opened, like a page list, shows all of its items until they search.
+      // The limit is for the first screen; a list somebody opened on purpose is shown whole.
       if (step) return grouped(shown, results)
     }
     return grouped(shown, results.slice(0, resultLimit))
@@ -56,13 +56,14 @@ export function useCommandPalette(options: MaybeRefOrGetter<UseCommandPaletteOpt
     return true
   }
 
-  /** Runs `item`, or opens its children. Returns whether a command ran. */
+  /** Runs an item and takes the palette back to the start; one with children opens them instead. */
   function select(item: CommandPaletteItem): boolean {
-    if (item.disabled || navigate(item)) return false
-    selectedId.value = item.id
-    item.onSelect?.()
-    close()
-    return true
+    const runs = !item.disabled && !navigate(item)
+    if (runs) {
+      item.onSelect?.()
+      close()
+    }
+    return runs
   }
 
   return {

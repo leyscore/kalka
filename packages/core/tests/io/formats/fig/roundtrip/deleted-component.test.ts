@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { parseFigmaClipboard, buildFigmaClipboardHTML } from '@kalka/core/clipboard'
 import { createEditor } from '@kalka/core/editor'
 import { exportFigFile, parseFigFile } from '@kalka/core/io/formats/fig'
@@ -11,9 +13,7 @@ import {
 } from '@kalka/scene-graph'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
-const solid = (color: typeof RED): SceneNode['fills'] => [
-  { type: 'SOLID', color, opacity: 1, visible: true }
-]
+const solid = (color: typeof RED): SceneNode['fills'] => [paintOf(color)]
 
 async function reopen(graph: SceneGraph): Promise<SceneGraph> {
   const bytes = await exportFigFile(graph)

@@ -33,11 +33,11 @@ import {
 import type { Component } from 'vue'
 
 import {
-  booleanOf,
-  groupOf,
+  drawnOn,
   INPUT_RESET,
   type ControlModel,
-  type ControlRole
+  type ControlRole,
+  type ControlRoles
 } from '@kalka/dom-css/export'
 import { numberSettings, type BehaviourNumberSettings } from '@kalka/scene-graph'
 
@@ -63,7 +63,7 @@ export interface LiveLayer extends ElementChanges {
 }
 
 interface LiveControls {
-  roles: ReadonlyMap<string, ControlRole>
+  roles: ControlRoles
   state: IslandState
 }
 
@@ -244,7 +244,7 @@ const ROOTS: Partial<Record<ControlModel['kind'], (running: Running) => LiveLaye
   })
 }
 
-/** An item of a group: a radio, a toggle, or a collapsible inside an accordion. */
+/** What a radio, toggle or accordion section renders as; its value is its index in the group. */
 function itemLayer({ group, index }: Extract<ControlRole, { type: 'item' }>, item: Running) {
   const props = { value: String(index) }
   const pointer = showsPointer(item.state)
@@ -263,7 +263,7 @@ function progress({ state, range }: Running): number {
 
 /** What opens and closes a collapsible, or an accordion's item, and what it shows. */
 function disclosure(part: string, { control, live }: Running): LiveLayer {
-  const isInAccordion = groupOf(live.roles, control)?.kind === 'accordion'
+  const isInAccordion = live.roles.groupOf(control)?.kind === 'accordion'
   if (part === 'content')
     return { parts: [{ component: isInAccordion ? AccordionContent : CollapsibleContent }] }
   if (part !== 'trigger') return {}
@@ -300,7 +300,7 @@ function partLayer(part: string, control: Running): LiveLayer {
   return control.control.kind === 'collapsible' ? disclosure(part, control) : {}
 }
 
-/** The text layer of a field, as the input it is. */
+/** Swaps a field's text layer for an `input` that keeps its style. */
 function inputLayer(valueId: string, { control, state, off }: Running): LiveLayer {
   const input = { style: INPUT_RESET, empty: true }
   if (control.kind === 'numberField')
@@ -319,7 +319,7 @@ function inputLayer(valueId: string, { control, state, off }: Running): LiveLaye
     props: {
       disabled: off,
       value: state.texts[valueId] ?? '',
-      placeholder: booleanOf(control, 'filled') ? designed : undefined,
+      placeholder: drawnOn(control, 'filled') !== undefined ? designed : undefined,
       onInput({ target }: Event) {
         if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
           state.texts[valueId] = target.value

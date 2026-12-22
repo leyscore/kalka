@@ -28,6 +28,7 @@ import {
 } from './plan'
 import { useOnboardingRoles } from './roles'
 import { useOnboardingSignIn } from './sign-in'
+import { onboardingWay } from './way'
 
 export const AI_SETUP_STEPS = ['goals', 'access', 'connect', 'review'] as const
 export type AISetupStep = (typeof AI_SETUP_STEPS)[number]
@@ -66,6 +67,8 @@ export function useAIOnboarding({ agentsAvailable = IS_TAURI }: AIOnboardingOpti
   const connections = useOnboardingConnections({ plannedModel })
   const signIn = useOnboardingSignIn(connections)
   const agents = useAgentSetup()
+
+  const way = (id: OnboardingAccess) => onboardingWay(id, { ...connections, ...signIn, ...agents })
 
   const step = ref<AISetupStep>('goals')
   /** Agents come and go outside Kalka, so they are looked for on every visit to that step. */
@@ -148,6 +151,9 @@ export function useAIOnboarding({ agentsAvailable = IS_TAURI }: AIOnboardingOpti
     ...connections,
     ...signIn,
     ...agents,
+    /** The ways to connect, one for each that the plan needs. */
+    ways: computed(() => recommended.value.connections.map(way)),
+    way,
     agentsAvailable,
     answers,
     recommended,

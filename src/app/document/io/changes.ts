@@ -6,6 +6,17 @@ import type { UndoEntry } from '@kalka/scene-graph'
 /** Stands for the history of a save whose state was not captured, which history never returns to. */
 const UNKNOWN_HISTORY: UndoEntry = { label: '', forward: () => undefined, inverse: () => undefined }
 
+/** Edits, which a step of the history follows. */
+const CONTENT_EVENTS = [
+  'nodes:loaded',
+  'node:created',
+  'node:deleted',
+  'node:reordered',
+  'node:reparented'
+] as const
+/** Changes that no step follows. A font the document carries is outside the history, as its file. */
+const OUTSIDE_EVENTS = ['graph:replaced', 'fonts:changed'] as const
+
 /**
  * Content-only revisions: viewport repainting, layout, loading a page's layers, and recovery
  * never mark a document changed or saved. Autosave and recovery follow the same revision.
@@ -52,8 +63,8 @@ export function createDocumentChanges(editor: Editor) {
       if (historyRevision < at) outsideRevision = Math.max(outsideRevision, at)
     })
   }
-  // Layout derives sizes and positions from the document; opening a page or loading a font
-  // relays it out without an edit, and an edit that relays it out has already counted.
+  // What a layout moves follows from the document. Either an edit asked for it, and has counted,
+  // or a page was opened or a font came, which changes nothing.
   const updated = () => {
     if (!editor.graph.isApplyingLayout) contentChanged()
   }
@@ -61,16 +72,10 @@ export function createDocumentChanges(editor: Editor) {
     revision.value++
     historyRevision = revision.value
   }
-  const unsubscribers = [
-    editor.onEditorEvent('node:created', contentChanged),
-    editor.onEditorEvent('nodes:loaded', contentChanged),
+  const stops = [
+    ...CONTENT_EVENTS.map((event) => editor.onEditorEvent(event, contentChanged)),
+    ...OUTSIDE_EVENTS.map((event) => editor.onEditorEvent(event, changed)),
     editor.onEditorEvent('node:updated', updated),
-    editor.onEditorEvent('node:deleted', contentChanged),
-    editor.onEditorEvent('node:reparented', contentChanged),
-    editor.onEditorEvent('node:reordered', contentChanged),
-    editor.onEditorEvent('graph:replaced', changed),
-    // A font the document carries is kept outside the history, as its file is.
-    editor.onEditorEvent('fonts:changed', changed),
     editor.onEditorEvent('history:changed', historyChanged)
   ]
 
@@ -98,7 +103,7 @@ export function createDocumentChanges(editor: Editor) {
     },
     markChanged: changed,
     dispose: () => {
-      for (const unsubscribe of unsubscribers) unsubscribe()
+      for (const stop of stops) stop()
     }
   }
 }

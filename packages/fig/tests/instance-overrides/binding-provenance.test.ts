@@ -1,110 +1,62 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { guid } from '#fig-tests/helpers/guid'
+import {
+  assign,
+  define,
+  instanceBeside,
+  tiedTo,
+  written,
+  type Property
+} from '#fig-tests/helpers/occurrences'
+import { instanceOf, layer, override } from '#fig-tests/helpers/records'
 import {
   bindSourceProperties,
   componentBindings,
   instanceBindings,
   type BoundPropertyClaim
 } from '#fig/instance-overrides/bindings/properties'
-import { materializeComponentClosure } from '#fig/instance-overrides/component-closure'
-import { interpretInstance } from '#fig/instance-overrides/interpret'
-import { materializeInstance } from '#fig/instance-overrides/materialize-instance'
-import { mapInstanceSourceChildren } from '#fig/instance-overrides/source-children'
 
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
-import { SceneGraph, hasInstanceOverride } from '@kalka/scene-graph'
+import { hasInstanceOverride } from '@kalka/scene-graph'
 
-test('materialization preserves explicit equal-to-default text', () => {
-  const changes: NodeChange[] = [
-    { guid: guid(1, 3), type: 'SYMBOL' },
-    {
-      guid: guid(2, 3),
-      type: 'TEXT',
-      parentIndex: { guid: guid(1, 3), position: '!' },
-      textData: { characters: 'Default' }
-    },
-    {
-      guid: guid(3, 3),
-      type: 'INSTANCE',
-      symbolData: {
-        symbolID: guid(1, 3),
-        symbolOverrides: [
-          { guidPath: { guids: [guid(2, 3)] }, textData: { characters: 'Default' } }
-        ]
-      }
-    } as NodeChange
-  ]
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const occurrence = interpretInstance(changes, '3:3')
-  const closure = materializeComponentClosure(graph, page.id, changes, occurrence)
-  const ids = new Map([...closure].map(([id, value]) => [id, value.materialized.root.id]))
-  const result = materializeInstance(graph, page.id, occurrence, ids, {
-    sourceChildren: mapInstanceSourceChildren(occurrence, closure)
-  })
-  const component = closure.get('3:1')
-  if (!component) throw new Error('Missing component')
-  graph.updateNode(graph.getChildren(component.materialized.root.id)[0].id, { text: 'Changed' })
-  graph.syncInstances(component.materialized.root.id)
-  expect(graph.getChildren(result.root.id)[0].text).toBe('Default')
+// Setting a layer to what its component has already is still setting it: the layer keeps that when
+// the component changes.
+
+test('text written again as it was stays when the component changes its own', () => {
+  const label = layer('TEXT', written('Save'))
+  const component = layer('SYMBOL', {}, [label])
+  const placed = instanceOf(component, {}, [override([label], written('Save'))])
+  const { graph, componentId, child, source } = instanceBeside(component, placed)
+  graph.updateNode(source.id, { text: 'Send' })
+  graph.syncInstances(componentId)
+  expect(child.text).toBe('Save')
 })
 
-const id = { sessionID: 1, localID: 10 }
+describe('a layer that a property hides from the start', () => {
+  const shown: Property = { id: guid(10, 3), type: 'BOOL', initialValue: { boolValue: false } }
+  const hidden = assign([shown, { boolValue: false }])
 
-for (const assigned of [false, true]) {
-  test(`materialization protects Boolean assignments only (assigned=${assigned})`, () => {
-    const changes = [
-      {
-        guid: guid(1, 2),
-        type: 'SYMBOL',
-        componentPropDefs: [{ id, initialValue: { boolValue: false } }]
-      },
-      {
-        guid: guid(2, 2),
-        type: 'RECTANGLE',
-        parentIndex: { guid: guid(1, 2), position: '!' },
-        componentPropRefs: [{ defID: id, componentPropNodeField: 'VISIBLE' }]
-      },
-      {
-        guid: guid(3, 2),
-        type: 'INSTANCE',
-        symbolData: { symbolID: guid(1, 2) },
-        componentPropAssignments: assigned ? [{ defID: id, value: { boolValue: false } }] : []
-      }
-    ] as NodeChange[]
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const occurrence = interpretInstance(changes, '2:3')
-    const closure = materializeComponentClosure(graph, page.id, changes, occurrence)
-    const ids = new Map([...closure].map(([id, value]) => [id, value.materialized.root.id]))
-    const result = materializeInstance(graph, page.id, occurrence, ids, {
-      sourceChildren: mapInstanceSourceChildren(occurrence, closure)
-    })
-    const child = graph.getChildren(result.root.id)[0]
+  test.each([
+    ['is not the instance’s own doing', {}, false],
+    ['is, once the instance sets that property to the same', hidden, true]
+  ])('%s', (_whose, fields, own) => {
+    const component = layer('SYMBOL', define(shown), [layer('RECTANGLE', tiedTo(shown))])
+    const { graph, child } = instanceBeside(component, instanceOf(component, fields))
     expect(child.visible).toBe(false)
-    expect(hasInstanceOverride(graph, child.id, 'visible')).toBe(assigned)
+    expect(hasInstanceOverride(graph, child.id, 'visible')).toBe(own)
   })
-}
 
-test('distinguishes an equal-to-default Boolean assignment from a component default', () => {
-  const component = {
-    componentPropDefs: [{ id, initialValue: { boolValue: false } }]
-  } as NodeChange
-  const child = {
-    componentPropRefs: [{ defID: id, componentPropNodeField: 'VISIBLE' }]
-  } as NodeChange
-  const defaults = componentBindings(component)
-  const inheritedClaims: BoundPropertyClaim[] = []
-  const assignedClaims: BoundPropertyClaim[] = []
-  const inherited = bindSourceProperties(child, defaults, (claim) => inheritedClaims.push(claim))
-  const assigned = bindSourceProperties(
-    child,
-    instanceBindings(defaults, [{ defID: id, value: { boolValue: false } }]),
-    (claim) => assignedClaims.push(claim)
-  )
-  expect(inherited.visible).toBe(false)
-  expect(assigned.visible).toBe(false)
-  expect(inheritedClaims).toEqual([{ definitionId: id, field: 'visible', origin: 'default' }])
-  expect(assignedClaims).toEqual([{ definitionId: id, field: 'visible', origin: 'assignment' }])
+  test('is told apart by where the value came from', () => {
+    const defaults = componentBindings(define(shown))
+    const originOf = (bindings: typeof defaults) => {
+      const claims: BoundPropertyClaim[] = []
+      const bound = bindSourceProperties(tiedTo(shown), bindings, (claim) => claims.push(claim))
+      expect(bound.visible).toBe(false)
+      return claims
+    }
+    const claim = { definitionId: shown.id, field: 'visible' } as const
+    expect(originOf(defaults)).toEqual([{ ...claim, origin: 'default' }])
+    const assigned = instanceBindings(defaults, hidden.componentPropAssignments)
+    expect(originOf(assigned)).toEqual([{ ...claim, origin: 'assignment' }])
+  })
 })

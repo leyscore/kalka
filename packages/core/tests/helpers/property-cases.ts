@@ -1,345 +1,241 @@
-import type { SceneGraph, Fill, SceneNode, Stroke } from '@kalka/scene-graph'
+import { stacked, edges } from '#core-tests/helpers/sketch'
 
-import { expectDefined } from './assert'
+import type { Effect, Fill, SceneGraph, SceneNode, Stroke } from '@kalka/scene-graph'
+import type { Color } from '@kalka/scene-graph/primitives'
 
-const RED = { r: 1, g: 0, b: 0, a: 1 }
-const BLUE = { r: 0, g: 0, b: 1, a: 1 }
-/** Alphas that survive the two-digit hex of exported colors exactly. */
-const SHADE = { r: 0, g: 0, b: 0, a: 0.2 }
+import { effect, fade, INK, line, RED, solid } from './canvas/stage'
 
-function solidFill(color = RED, fields: Partial<Fill> = {}): Fill {
-  return { type: 'SOLID', color, opacity: color.a, visible: true, ...fields }
-}
+type Fields = Partial<SceneNode>
+type Field = keyof SceneNode
 
-function stroke(fields: Partial<Stroke> = {}): Stroke {
-  return {
-    type: 'SOLID',
-    color: BLUE,
-    weight: 1,
-    opacity: 1,
-    visible: true,
-    align: 'INSIDE',
-    ...fields
-  }
-}
-
-export interface RoundTripCase {
+/** What some fields of a layer hold, for a test to write out and compare with what comes back. */
+export interface PropertyCase {
   name: string
-  /** Builds the exported root under `pageId` and returns the name of the node to compare. */
-  build(graph: SceneGraph, pageId: string): { rootId: string; target: string }
-  fields: (keyof SceneNode)[]
+  /** The fields to compare. */
+  fields: Field[]
+  /** Draws a tree on a page, with one layer called `SUBJECT` that has them; gives its root. */
+  draw(graph: SceneGraph, pageId: string): SceneNode
 }
 
-function frame(graph: SceneGraph, parentId: string, fields: Partial<SceneNode> = {}) {
-  return graph.createNode('FRAME', parentId, { name: 'Root', width: 300, height: 200, ...fields })
+const SUBJECT = 'Subject'
+const SKY: Color = { r: 0, g: 0, b: 1, a: 1 }
+const CLEAR: Color = { r: 0, g: 0, b: 0, a: 0 }
+/** Exported colors have two digits for the alpha: this one is 33 exactly. */
+const SHADE: Color = { r: 0, g: 0, b: 0, a: 0.2 }
+
+const inside = (weight: number, extra: Partial<Stroke> = {}) =>
+  line(SKY, weight, { align: 'INSIDE', ...extra })
+const shadow = (type: Effect['type'], extra: Partial<Effect>) =>
+  effect(type, { color: SHADE, ...extra })
+const blur = (type: Effect['type'], radius: number) => effect(type, { color: CLEAR, radius })
+/** A gradient turned a quarter. */
+const downward: Partial<Fill> = {
+  color: CLEAR,
+  gradientTransform: { m00: 0, m01: 1, m02: 0, m10: -1, m11: 0, m12: 1 }
 }
 
-function child(
-  graph: SceneGraph,
-  parentId: string,
-  type: SceneNode['type'],
-  fields: Partial<SceneNode>
-) {
-  return graph.createNode(type, parentId, { name: 'Target', width: 40, height: 30, ...fields })
-}
+const root = (graph: SceneGraph, pageId: string, fields: Fields = {}) =>
+  graph.createNode('FRAME', pageId, { name: 'Board', width: 300, height: 200, ...fields })
+const layer = (graph: SceneGraph, parent: SceneNode, type: SceneNode['type'], fields: Fields) =>
+  graph.createNode(type, parent.id, { width: 40, height: 30, ...fields })
 
-/** A leaf under a plain frame, compared on `fields`. */
-function leafCase(
-  name: string,
-  type: SceneNode['type'],
-  fields: Partial<SceneNode>,
-  compared = Object.keys(fields) as (keyof SceneNode)[]
-): RoundTripCase {
-  return {
+/** One layer of this type in a plain frame, for each name what it has set. */
+function alone(type: SceneNode['type'], cases: Record<string, Fields>): PropertyCase[] {
+  return Object.entries(cases).map(([name, set]) => ({
     name,
-    build(graph, pageId) {
-      const root = frame(graph, pageId)
-      child(graph, root.id, type, fields)
-      return { rootId: root.id, target: 'Target' }
-    },
-    fields: compared
-  }
+    fields: Object.keys(set) as Field[],
+    draw(graph, pageId) {
+      const board = root(graph, pageId)
+      layer(graph, board, type, { name: SUBJECT, ...set })
+      return board
+    }
+  }))
 }
 
-/**
- * Node properties the JSX export writes, each as a tree to build and the fields of its
- * `target` node that must survive. The export round trip and the diff both run them.
- */
-export const PROPERTY_CASES: RoundTripCase[] = [
-  leafCase('hidden layer', 'RECTANGLE', { visible: false }),
-  leafCase('locked layer', 'RECTANGLE', { locked: true }),
-  leafCase('constraints', 'RECTANGLE', {
+const SHAPES = alone('RECTANGLE', {
+  hidden: { visible: false },
+  locked: { locked: true },
+  'moved and turned': { x: 12, y: 34, rotation: 15 },
+  'opacity and blend mode': { opacity: 0.5, blendMode: 'MULTIPLY' },
+  'held at the right, stretched down': {
     horizontalConstraint: 'MAX',
     verticalConstraint: 'STRETCH'
-  }),
-  leafCase('scale and center constraints', 'RECTANGLE', {
+  },
+  'scaled across, centered down': {
     horizontalConstraint: 'SCALE',
     verticalConstraint: 'CENTER'
-  }),
-  leafCase('size limits', 'FRAME', {
-    minWidth: 20,
-    maxWidth: 400,
-    minHeight: 10,
-    maxHeight: 300
-  }),
-  leafCase('position and rotation', 'RECTANGLE', { x: 12, y: 34, rotation: 15 }),
-  leafCase('opacity and blend mode', 'RECTANGLE', { opacity: 0.5, blendMode: 'MULTIPLY' }),
-  // Figma leaves the uniform radius at 0 when corners differ.
-  leafCase('independent corners and smoothing', 'RECTANGLE', {
-    cornerRadius: 0,
+  },
+  // A layer whose corners differ has no radius of its own in Figma.
+  'four corners and their smoothing': {
     independentCorners: true,
+    cornerRadius: 0,
     topLeftRadius: 4,
     topRightRadius: 8,
-    bottomRightRadius: 12,
     bottomLeftRadius: 16,
+    bottomRightRadius: 12,
     cornerSmoothing: 0.6
-  }),
-  leafCase('single solid fill', 'RECTANGLE', { fills: [solidFill()] }),
-  leafCase('stacked, hidden, and blended fills', 'RECTANGLE', {
-    fills: [
-      solidFill(RED, { visible: false }),
-      solidFill(BLUE, { opacity: 0.5, blendMode: 'SCREEN' })
-    ]
-  }),
-  leafCase('gradient fill with transform', 'RECTANGLE', {
-    fills: [
-      {
-        type: 'GRADIENT_LINEAR',
-        color: { r: 0, g: 0, b: 0, a: 0 },
-        opacity: 1,
-        visible: true,
-        gradientStops: [
-          { color: RED, position: 0 },
-          { color: BLUE, position: 1 }
-        ],
-        gradientTransform: { m00: 0, m01: 1, m02: 0, m10: -1, m11: 0, m12: 1 }
-      }
-    ]
-  }),
-  leafCase('gradient fading to transparent', 'RECTANGLE', {
-    fills: [
-      {
-        type: 'GRADIENT_RADIAL',
-        color: { r: 0, g: 0, b: 0, a: 0 },
-        opacity: 1,
-        visible: true,
-        gradientStops: [
-          { color: SHADE, position: 0 },
-          { color: { r: 0, g: 0, b: 0, a: 0 }, position: 1 }
-        ],
-        gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-      }
-    ]
-  }),
-  leafCase('image fill', 'RECTANGLE', {
-    fills: [
-      {
-        type: 'IMAGE',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        opacity: 1,
-        visible: true,
-        imageHash: 'abc123',
-        imageScaleMode: 'FIT'
-      }
-    ]
-  }),
-  leafCase('single stroke with every option', 'RECTANGLE', {
-    strokes: [
-      stroke({
-        type: 'SOLID',
-        weight: 3,
-        align: 'OUTSIDE',
-        dashPattern: [4, 2],
-        cap: 'ROUND',
-        join: 'BEVEL'
-      })
-    ]
-  }),
-  leafCase('node-level stroke cap and join under a stroke without its own', 'RECTANGLE', {
-    strokes: [stroke({ weight: 2 })],
+  },
+  'a mask by luminance': { isMask: true, maskType: 'LUMINANCE' }
+})
+
+const FILLS = alone('RECTANGLE', {
+  'a color': { fills: [solid(RED)] },
+  'a color made lighter by its fill': { fills: [solid(RED, { opacity: 0.5 })] },
+  'a hidden fill under a blended one': {
+    fills: [solid(RED, { visible: false }), solid(SKY, { opacity: 0.5, blendMode: 'SCREEN' })]
+  },
+  'a turned gradient': { fills: [fade(RED, SKY, downward)] },
+  'a gradient to nothing': {
+    fills: [fade(SHADE, CLEAR, { type: 'GRADIENT_RADIAL', color: CLEAR })]
+  },
+  'a picture': {
+    fills: [solid(INK, { type: 'IMAGE', imageHash: 'abc123', imageScaleMode: 'FIT' })]
+  }
+})
+
+const STROKES = alone('RECTANGLE', {
+  'a stroke with all its options': {
+    strokes: [inside(3, { align: 'OUTSIDE', cap: 'ROUND', join: 'BEVEL', dashPattern: [4, 2] })]
+  },
+  'a stroke made lighter': { strokes: [inside(1, { opacity: 0.5 })] },
+  'a stroke over a hidden one': {
+    strokes: [inside(2), line(RED, 1, { visible: false })]
+  },
+  'a stroke that ends as its layer says': {
+    strokes: [inside(2)],
     strokeCap: 'ROUND',
     strokeJoin: 'BEVEL'
-  }),
-  leafCase('stroke cap that differs from the node cap', 'RECTANGLE', {
-    strokes: [stroke({ cap: 'SQUARE' })],
+  },
+  'a stroke that ends otherwise than its layer says': {
+    strokes: [inside(1, { cap: 'SQUARE' })],
     strokeCap: 'ROUND'
-  }),
-  leafCase('node-level dash pattern under a stroke without its own', 'RECTANGLE', {
-    strokes: [stroke()],
-    dashPattern: [6, 3]
-  }),
-  leafCase('stroke opacity that differs from its colour alpha', 'RECTANGLE', {
-    strokes: [stroke({ opacity: 0.5 })]
-  }),
-  leafCase('fill opacity that differs from its colour alpha', 'RECTANGLE', {
-    fills: [solidFill(RED, { opacity: 0.5 })]
-  }),
-  leafCase('size limits without a fixed width', 'FRAME', {
-    layoutMode: 'VERTICAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG',
+  },
+  'a stroke dashed as its layer says': { strokes: [inside(1)], dashPattern: [6, 3] },
+  'a weight for each side': {
+    strokes: [inside(1)],
+    ...edges(0, 1, 2, 0)
+  }
+})
+
+const EFFECTS = alone('RECTANGLE', {
+  'effects that have a short form': {
+    effects: [shadow('DROP_SHADOW', { offset: { x: 0, y: 4 }, radius: 8 }), blur('LAYER_BLUR', 4)]
+  },
+  'effects that need every option': {
+    effects: [
+      shadow('INNER_SHADOW', { offset: { x: 1, y: 2 }, radius: 3 }),
+      shadow('DROP_SHADOW', { offset: { x: 0, y: 8 }, radius: 16, spread: 4, visible: false }),
+      blur('BACKGROUND_BLUR', 12)
+    ]
+  }
+})
+
+const FRAMES = alone('FRAME', {
+  'clipped content': { clipsContent: true },
+  'limits to its size': { minWidth: 20, maxWidth: 400, minHeight: 10, maxHeight: 300 },
+  'limits to a width its content decides': {
+    ...stacked('VERTICAL'),
     minWidth: 40,
     maxWidth: 400
-  }),
-  leafCase('several strokes, one hidden', 'RECTANGLE', {
-    strokes: [stroke({ weight: 2 }), stroke({ color: RED, align: 'CENTER', visible: false })]
-  }),
-  leafCase('per-side stroke weights', 'RECTANGLE', {
-    strokes: [stroke()],
-    independentStrokeWeights: true,
-    borderTopWeight: 0,
-    borderRightWeight: 1,
-    borderBottomWeight: 2,
-    borderLeftWeight: 0
-  }),
-  leafCase('drop shadow and layer blur shorthands', 'RECTANGLE', {
-    effects: [
-      {
-        type: 'DROP_SHADOW',
-        color: SHADE,
-        offset: { x: 0, y: 4 },
-        radius: 8,
-        spread: 0,
-        visible: true
-      },
-      {
-        type: 'LAYER_BLUR',
-        color: { r: 0, g: 0, b: 0, a: 0 },
-        offset: { x: 0, y: 0 },
-        radius: 4,
-        spread: 0,
-        visible: true
-      }
-    ]
-  }),
-  leafCase('inner shadow, spread, hidden shadow, background blur', 'RECTANGLE', {
-    effects: [
-      {
-        type: 'INNER_SHADOW',
-        color: SHADE,
-        offset: { x: 1, y: 2 },
-        radius: 3,
-        spread: 0,
-        visible: true
-      },
-      {
-        type: 'DROP_SHADOW',
-        color: SHADE,
-        offset: { x: 0, y: 8 },
-        radius: 16,
-        spread: 4,
-        visible: false
-      },
-      {
-        type: 'BACKGROUND_BLUR',
-        color: { r: 0, g: 0, b: 0, a: 0 },
-        offset: { x: 0, y: 0 },
-        radius: 12,
-        spread: 0,
-        visible: true
-      }
-    ]
-  }),
-  leafCase('mask', 'RECTANGLE', { isMask: true, maskType: 'LUMINANCE' }),
-  leafCase('clipping', 'FRAME', { clipsContent: true }),
-  leafCase('star geometry', 'STAR', { pointCount: 7, starInnerRadius: 0.5 }),
-  leafCase('text style', 'TEXT', {
+  }
+})
+
+const TEXTS = alone('TEXT', {
+  'the style of a text': {
     text: 'Hello',
     fontSize: 20,
     fontWeight: 700,
     italic: true,
+    lineHeight: 28,
+    letterSpacing: 1,
+    textCase: 'UPPER',
+    textDecoration: 'UNDERLINE',
     textAlignHorizontal: 'CENTER',
     textAlignVertical: 'BOTTOM',
-    textAutoResize: 'NONE',
-    letterSpacing: 1,
-    lineHeight: 28,
-    textCase: 'UPPER',
-    textDecoration: 'UNDERLINE'
-  }),
-  leafCase('text that wraps at a fixed width', 'TEXT', {
-    text: 'Wrapped',
-    textAutoResize: 'HEIGHT'
-  }),
-  leafCase('text that hugs its content', 'TEXT', {
-    text: 'Hug',
-    textAutoResize: 'WIDTH_AND_HEIGHT'
-  }),
-  leafCase('truncated text', 'TEXT', {
-    text: 'Clipped',
-    textAutoResize: 'TRUNCATE',
-    textTruncation: 'ENDING'
-  }),
+    textAutoResize: 'NONE'
+  },
+  'a text that wraps': { text: 'Wrapped', textAutoResize: 'HEIGHT' },
+  'a text as large as its words': { text: 'Hug', textAutoResize: 'WIDTH_AND_HEIGHT' },
+  'a text cut short': { text: 'Clipped', textAutoResize: 'TRUNCATE', textTruncation: 'ENDING' }
+})
+
+const ROW: Fields = {
+  layoutMode: 'HORIZONTAL',
+  itemSpacing: 12,
+  paddingTop: 4,
+  paddingBottom: 4,
+  paddingLeft: 8,
+  paddingRight: 8,
+  primaryAxisAlign: 'SPACE_BETWEEN',
+  counterAxisAlign: 'CENTER',
+  width: 300,
+  height: 200
+}
+
+/** The properties that take more than a layer to show. */
+const TREES: PropertyCase[] = [
   {
-    name: 'absolute child of an auto-layout frame',
-    build(graph, pageId) {
-      const root = frame(graph, pageId, { layoutMode: 'VERTICAL', itemSpacing: 8 })
-      child(graph, root.id, 'RECTANGLE', { name: 'Flow' })
-      child(graph, root.id, 'RECTANGLE', {
+    name: 'the layout of a row',
+    fields: Object.keys(ROW) as Field[],
+    draw(graph, pageId) {
+      const sizing: Fields = { primaryAxisSizing: 'FIXED', counterAxisSizing: 'FIXED' }
+      const row = root(graph, pageId, { name: SUBJECT, ...ROW, ...sizing })
+      layer(graph, row, 'RECTANGLE', { name: 'Item' })
+      return row
+    }
+  },
+  {
+    name: 'a layer that a column leaves where it is',
+    fields: ['layoutPositioning', 'x', 'y', 'horizontalConstraint'],
+    draw(graph, pageId) {
+      const column = root(graph, pageId, { layoutMode: 'VERTICAL', itemSpacing: 8 })
+      layer(graph, column, 'RECTANGLE', { name: 'Item' })
+      layer(graph, column, 'RECTANGLE', {
+        name: SUBJECT,
         layoutPositioning: 'ABSOLUTE',
+        horizontalConstraint: 'MAX',
         x: 10,
-        y: 20,
-        horizontalConstraint: 'MAX'
+        y: 20
       })
-      return { rootId: root.id, target: 'Target' }
-    },
-    fields: ['layoutPositioning', 'x', 'y', 'horizontalConstraint']
+      return column
+    }
   },
   {
-    name: 'auto layout',
-    build(graph, pageId) {
-      const root = frame(graph, pageId, {
-        layoutMode: 'HORIZONTAL',
-        itemSpacing: 12,
-        paddingTop: 4,
-        paddingRight: 8,
-        paddingBottom: 4,
-        paddingLeft: 8,
-        primaryAxisAlign: 'SPACE_BETWEEN',
-        counterAxisAlign: 'CENTER',
-        primaryAxisSizing: 'FIXED',
-        counterAxisSizing: 'FIXED'
-      })
-      child(graph, root.id, 'RECTANGLE', { name: 'A' })
-      return { rootId: root.id, target: 'Root' }
-    },
-    fields: [
-      'layoutMode',
-      'itemSpacing',
-      'paddingTop',
-      'paddingRight',
-      'paddingBottom',
-      'paddingLeft',
-      'primaryAxisAlign',
-      'counterAxisAlign',
-      'width',
-      'height'
-    ]
-  },
-  {
-    name: 'variable bindings',
-    build(graph, pageId) {
-      const collection = graph.createCollection('Tokens')
-      const brand = graph.createVariable('Brand', 'COLOR', collection.id, RED)
-      const space = graph.createVariable('Space', 'FLOAT', collection.id, 16)
-      const root = frame(graph, pageId, {
+    name: 'the variables of a fill and of a gap',
+    fields: ['boundVariables'],
+    draw(graph, pageId) {
+      const { id: tokens } = graph.createCollection('Tokens')
+      const column = root(graph, pageId, {
+        name: SUBJECT,
         layoutMode: 'VERTICAL',
         itemSpacing: 16,
-        fills: [solidFill()]
+        fills: [solid(RED)]
       })
-      graph.bindVariable(root.id, 'fills/0/color', brand.id)
-      graph.bindVariable(root.id, 'itemSpacing', space.id)
-      return { rootId: root.id, target: 'Root' }
-    },
-    fields: ['boundVariables']
+      const brand = graph.createVariable('Brand', 'COLOR', tokens, RED)
+      const gap = graph.createVariable('Gap', 'FLOAT', tokens, 16)
+      graph.bindVariable(column.id, 'fills/0/color', brand.id)
+      graph.bindVariable(column.id, 'itemSpacing', gap.id)
+      return column
+    }
   }
 ]
 
-export function findByName(graph: SceneGraph, rootId: string, name: string): SceneNode {
-  const root = expectDefined(graph.getNode(rootId), 'rendered root')
-  if (root.name === name) return root
-  for (const childId of root.childIds) {
-    const found = graph.getNode(childId)?.name === name ? graph.getNode(childId) : undefined
-    if (found) return found
-  }
-  throw new Error(`No node named ${name} under ${root.name}`)
+/** The properties that design JSX writes. Its round trip and the patches of a diff share them. */
+export const PROPERTY_CASES: PropertyCase[] = [
+  ...SHAPES,
+  ...FILLS,
+  ...STROKES,
+  ...EFFECTS,
+  ...FRAMES,
+  ...alone('STAR', { 'the points of a star': { pointCount: 7, starInnerRadius: 0.5 } }),
+  ...TEXTS,
+  ...TREES
+]
+
+/** The layer a case is about, in the tree it drew or in a copy of that tree. */
+export function subjectOf(graph: SceneGraph, rootId: string): SceneNode {
+  const layers = [graph.getNode(rootId), ...graph.getChildren(rootId)]
+  const subject = layers.find((node) => node?.name === SUBJECT)
+  if (!subject) throw new Error(`Nothing is called ${SUBJECT} in ${rootId}`)
+  return subject
 }

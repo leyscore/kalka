@@ -35,7 +35,7 @@ const stepLimit = (initial = 50, below = '', disabled = false): StoryObj => ({
 
 /** Shows what the owner holds, to tell a draft from a committed value. */
 const COMMITTED =
-  '<p data-testid="committed" class="text-xs text-muted">Committed value: {{ value }}</p>'
+  '<p data-test-id="committed" class="text-xs text-muted">Committed value: {{ value }}</p>'
 
 export default { title: 'Design System/Inputs/Preset Number' } satisfies Meta
 

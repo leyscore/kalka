@@ -37,7 +37,7 @@ export const review = {
   pinLabel: params('Review note {number}: {text}'),
   review: 'Review',
   allHandled: 'Every note has an answer.',
-  compare: 'Compare',
+  compare: 'Compare two frames',
   compareHint: 'Compare two frames side by side, overlaid, or by their differences',
   compareToReference: 'Compare to the reference',
   sideBySide: 'Side by side',

@@ -34,7 +34,6 @@ export class Visitor {
     await share(this.peer, roomId)
   }
 
-  /** Comes into a room, in a tab of its own. */
   async enter(roomId = ROOM_ID): Promise<void> {
     await connect(this.peer, roomId)
   }
@@ -43,7 +42,7 @@ export class Visitor {
   async pasteLink(link: string): Promise<void> {
     await this.page.getByTestId('collab-share-button').click()
     await this.page.getByTestId('collab-join-input').fill(link)
-    await this.page.getByTestId('collab-join-room-button').click()
+    await this.page.getByRole('button', { name: 'Join', exact: true }).click()
   }
 
   /** Loads the app again, and waits until it shows a document. */
@@ -87,7 +86,7 @@ export class Visitor {
     await expect.poll(() => this.nameOf(id)).toBe(name)
   }
 
-  /** What went wrong in the app so far. */
+  /** Crashes, but for the MCP server that no test starts. */
   errors(): string[] {
     return this.editor.crashes.filter((error) => !error.includes(MCP_SERVER))
   }

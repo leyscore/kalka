@@ -19,18 +19,11 @@ import { computed, ref } from 'vue'
 
 import { useRetainedPopup } from '@kalka/vue'
 
+import { AS_TYPED } from '@/components/ui/input/as-typed'
 import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme from '@/theme/select/combobox'
 
 import { groupInOrder, searchOptions, type AppComboboxOption } from './options'
-
-/** Names and codes are searched as typed, without the browser's help. */
-const AS_TYPED = {
-  spellcheck: 'false',
-  autocapitalize: 'off',
-  autocorrect: 'off',
-  autocomplete: 'off'
-} as const
 
 /**
  * A select with a search field at the top of its list, for long lists such as models. The query
@@ -53,7 +46,7 @@ const {
   placeholder?: string
   emptyLabel?: string
   searchPlaceholder?: string
-  /** How the list lines up with the trigger; `end` for a trigger at the end of a field. */
+  /** Use `end` when the trigger is on the right of a field. */
   align?: 'start' | 'center' | 'end'
   ui?: ThemeUI<typeof theme>
 }>()

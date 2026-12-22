@@ -43,7 +43,7 @@ export interface PiSetupState extends ComputerState {
   defaultModel: string | null
 }
 
-/** A companion as setup presents it. */
+/** State of the MCP server or the Harness on this computer, with its one-click repair. */
 export interface CompanionCheck {
   state: 'missing' | 'outdated' | 'ready'
   installing: boolean
@@ -133,7 +133,7 @@ export function piSetupView(setup: PiSetupState) {
   }
 }
 
-/** What was found of the coding agents and Pi, for guided setup and model settings. */
+/** Joins the scan of this computer with the state of Pi's account, for setup and for Settings. */
 export function useAgentSetup(discovery = agentDiscovery, readPi = readPiAccount) {
   const pi = useAsyncState(() => readPi().catch(() => null), null, {
     immediate: false,
@@ -203,7 +203,7 @@ export function usePiSetup(shown: MaybeRefOrGetter<boolean>, setup = useAgentSet
       return pi?.supported ? pi : undefined
     }),
     refresh: setup.refreshAgents,
-    installHarness: () => setup.installAgent(PI),
-    installMCP: setup.installMCP
+    install: (part: 'agent' | 'mcp') =>
+      part === 'mcp' ? setup.installMCP() : setup.installAgent(PI)
   }
 }

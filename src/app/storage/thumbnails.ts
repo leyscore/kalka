@@ -9,7 +9,7 @@ import {
   APP_DATABASE_NAMES,
   binaryStorage,
   connectAppDatabase,
-  defineAppDatabase,
+  type AppDatabaseDefinition,
   batchedRead,
   deleteFromCursor,
   readStoredBinary,
@@ -39,17 +39,15 @@ interface ThumbnailDatabase extends DBSchema {
   }
 }
 
-const thumbnailDatabase = defineAppDatabase<ThumbnailDatabase>({
+const thumbnailDatabase: AppDatabaseDefinition<ThumbnailDatabase> = {
   name: APP_DATABASE_NAMES.thumbnails,
   version: 1,
-  callbacks: {
-    upgrade(database) {
-      if (database.objectStoreNames.contains('thumbnails')) return
-      const store = database.createObjectStore('thumbnails', { keyPath: 'key' })
-      store.createIndex('usedAt', 'usedAt')
-    }
+  upgrade(database) {
+    if (database.objectStoreNames.contains('thumbnails')) return
+    const store = database.createObjectStore('thumbnails', { keyPath: 'key' })
+    store.createIndex('usedAt', 'usedAt')
   }
-})
+}
 
 /**
  * The canvas's artboard thumbnails, kept in IndexedDB, on disk in the app's profile, at most

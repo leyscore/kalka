@@ -122,7 +122,7 @@ export function createPasteActions(
     const targets = options.replaceSelection ? replaceableSelection(ctx) : []
     const parentId = targets.at(0)?.parentId ?? resolvePasteTarget(ctx)
     if (!prepareSlotEdits(ctx, [parentId])) return null
-    const layers = prepareClipboardImport(figma.nodes, ctx.graph, parentId, figma.blobs)
+    const layers = prepareClipboardImport(figma, { graph: ctx.graph, parentId })
     let listenerError: CommittedGraphEventError | undefined
     try {
       layers.commit()
@@ -157,10 +157,9 @@ export function createPasteActions(
     // Copy properties writes layers for Paste properties only, as in Figma.
     if (snapshot.properties) return
     const created = ctx.undo.runBatch('Paste', () => {
-      const { nodes, componentDependencies } = importClipboardDependenciesWithUndo(ctx, snapshot)
-      const { images, handoff } = snapshot
-      const copied = { nodes, images, components: componentDependencies, handoff }
-      return pasteCopied(copied, cursor, options)
+      const { handoff, needs } = snapshot
+      const layers = importClipboardDependenciesWithUndo(ctx, snapshot)
+      return pasteCopied({ ...layers, images: needs.images, handoff }, cursor, options)
     })
     await loadFontsForNodes(created)
   }

@@ -1,16 +1,23 @@
 import { pick } from 'es-toolkit'
 
-import type {
-  CharacterStyleOverride,
-  SceneNode,
-  TextHyperlink,
-  TextListType,
-  UndoEntry
+import {
+  readingWritten,
+  writtenArtboard,
+  type CharacterStyleOverride,
+  type SceneGraph,
+  type SceneNode,
+  type TextHyperlink,
+  type TextListType,
+  type UndoEntry
 } from '@kalka/scene-graph'
 
+import { wordsPlace } from '#core/editor/history/written/typed'
+import { drawingAround } from '#core/editor/page-elements/drawings'
+import { emptyFieldText } from '#core/editor/page-elements/fields'
 import { weightToStyle } from '#core/text/fonts'
 import { hasGlyphOutlines } from '#core/text/opentype'
 
+import { textAutoResizeChanges } from './text/auto-resize'
 import { pathTextEditChanges } from './text/path-edit'
 import { recordTextEdit } from './text/record'
 import {
@@ -36,7 +43,18 @@ const TOOLS_KEEPING_TEXT_EDIT = new Set(['SELECT', 'HAND'])
  * its font new ones cannot be made, and typing would spoil the lettering it came with.
  */
 const canType = ({ textPathData, fontFamily, fontWeight, italic }: SceneNode) =>
-  !textPathData || hasGlyphOutlines(fontFamily, weightToStyle(fontWeight, italic))
+  !textPathData ||
+  hasGlyphOutlines({ family: fontFamily, style: weightToStyle(fontWeight, italic) })
+
+/**
+ * Whether a layer shows words that the code of its page doesn't say, such as the bullet of a list:
+ * the page would go on drawing them as they are.
+ */
+const isDrawnByPage = (graph: SceneGraph, layer: SceneNode) =>
+  layer.text !== '' &&
+  layer.writtenElement === null &&
+  writtenArtboard(graph, layer) !== null &&
+  wordsPlace(graph, layer) === null
 
 /**
  * Typing in a text layer, in an editor of the page's own when one is installed and otherwise in
@@ -62,7 +80,7 @@ export function createTextActions(ctx: EditorContext, { deleteNodes }: TextActio
   function startTextEditing(id: string) {
     if (ctx.state.editingTextId) commitTextEdit()
     const layer = ctx.graph.getNode(id)
-    if (!layer || !canType(layer)) return
+    if (!layer || !canType(layer) || isDrawnByPage(ctx.graph, layer)) return
     session = startSession(layer)
     creation = layer.text === '' ? ctx.undo.peekUndo() : undefined
     ctx.state.editingTextId = id
@@ -79,12 +97,23 @@ export function createTextActions(ctx: EditorContext, { deleteNodes }: TextActio
 
   /** Ends an edit in the page's editor, which wrote each change to the layer as it was typed. */
   function finishExternal({ typed, lettering }: TextEditSession, layer: SceneNode) {
+    // A field with nothing typed in it shows its placeholder, which its layer then says.
+    const placeholder = layer.text === '' ? emptyFieldText(ctx.graph, layer) : ''
+    if (placeholder)
+      readingWritten(ctx.graph, () => updateTextEditNode(layer.id, { text: placeholder }))
     const now = typedText(layer)
     if (isSameText(typed, now)) return false
-    const fields = ['text', 'styleRuns', 'listLines'] as const
+    const words = ['text', 'styleRuns', 'listLines'] as const
+    // The browser lays every text out but those of an SVG, whose size is worked out here.
+    const isDrawn = drawingAround(ctx.graph, layer) !== null
+    const fields = isDrawn ? ([...words, 'width', 'height'] as const) : words
+    if (isDrawn) {
+      const size = pick(textAutoResizeChanges(layer, pick(now, words)), ['width', 'height'])
+      updateTextEditNode(layer.id, size)
+    }
     recordTextEdit(ctx, layer, {
       before: { ...pick(typed, fields), ...lettering },
-      after: { ...pick(now, fields), ...(lettering && pathLettering(layer)) },
+      after: { ...pick(typedText(layer), fields), ...(lettering && pathLettering(layer)) },
       written: () => ctx.runLayoutForNode(layer.id)
     })
     return true

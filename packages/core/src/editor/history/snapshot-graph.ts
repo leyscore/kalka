@@ -9,9 +9,9 @@ import { applyDocumentChange, type DocumentChange } from './document-change'
 import { pageOfSnapshot, type PageSnapshot } from './snapshot'
 
 /** A graph of its own with one page and `layerIds`, and the document's pictures and variables. */
-function standalone(source: SceneGraph, pageId: string, layerIds: string[] = []): SceneGraph {
+function standalone(source: SceneGraph, pageId: string, nodeIds: string[] = []): SceneGraph {
   const { images, variables, variableCollections } = source
-  return Object.assign(extractPageContext(source, pageId, layerIds), {
+  return Object.assign(extractPageContext({ graph: source, pageId, nodeIds }), {
     images: new Map(images),
     ...structuredClone({ variables, variableCollections })
   })
@@ -31,9 +31,9 @@ export function graphFromPageSnapshot(source: SceneGraph, snapshot: PageSnapshot
 }
 
 /**
- * A standalone copy of the document with the pages a change touched, and the page it ran on, on
- * one side of the change. The source must be as the change left it, as it is right after the
- * edit. Other pages are left empty.
+ * The document as it was before or as it is after a change, in a graph apart. It holds the pages
+ * that the change concerns, and the others without layers. Call it before anything else edits the
+ * source.
  */
 export function graphFromDocumentChange(
   source: SceneGraph,

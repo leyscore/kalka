@@ -1,111 +1,70 @@
 import { expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
+import { idsAlong } from '#core-tests/helpers/fig/records'
+import { add, box } from '#core-tests/helpers/sketch'
 
-import { exportFigFile, FigmaAPI, initCodec, parseFigFile, SceneGraph } from '@kalka/core'
-import { parseFigBuffer } from '@kalka/fig'
-import type { SymbolData } from '@kalka/fig/instance-overrides'
+import { FigmaAPI } from '@kalka/core'
+import { symbolOverridesOf, type SymbolOverride } from '@kalka/fig/instance-overrides'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-/** The Kiwi codec types only `symbolID`; the rest of the symbol payload is read through here. */
-const symbolDataOf = (record: NodeChange): SymbolData | undefined =>
-  record.symbolData as SymbolData | undefined
+import { named, reopen, savedRecords } from '../roundtrip/reopen'
 
-// Captured from Figma's own clipboard encoding of the same edit: a text override inside a
-// nested instance is addressed as [nested instance, the nested component's child], never as
-// the enclosing component's copy of that child, which is not a record in the archive.
-test('an override inside a nested instance addresses the definition child', async () => {
-  await initCodec()
+// An instance names a layer it changes by the way to it: each nested instance to go into, then the
+// layer. Figma, whose clipboard this was read from, knows these by their record in the component
+// they belong to. The copies in the instance have no record, so no path can name them.
+
+/** A card with an instance in it, itself placed on the page. */
+function drawCard() {
   const graph = new SceneGraph()
-  const api = new FigmaAPI(graph)
-  const page = graph.getPages()[0]
-  const badge = graph.createNode('COMPONENT', page.id, { name: 'Badge', width: 40, height: 20 })
-  graph.createNode('TEXT', badge.id, { name: 'count', text: '1', width: 20, height: 16 })
-  const card = graph.createNode('COMPONENT', page.id, { name: 'Card', width: 200, height: 80 })
-  graph.createInstance(badge.id, card.id)
-  const instance = expectDefined(graph.createInstance(card.id, page.id), 'instance')
-  const nestedBadge = expectDefined(graph.getChildren(instance.id)[0], 'nested badge')
-  const count = expectDefined(graph.getChildren(nestedBadge.id)[0], 'nested count')
-  api.wrapNode(count.id).characters = '42'
+  const badge = add(graph, 'COMPONENT', 'Badge', box(0, 0, 40, 20))
+  add(graph, 'TEXT', 'Count', { ...box(0, 0, 20, 16), text: '1' }, badge)
+  const card = add(graph, 'COMPONENT', 'Card', box(0, 100, 200, 80))
+  graph.createInstance(badge.id, card.id, { name: 'Card badge' })
+  const placed = graph.createInstance(card.id, graph.getPages()[0].id, { name: 'Placed' })
+  if (!placed) throw new Error('No instance')
+  return { graph, badgeInside: graph.getChildren(placed.id)[0] }
+}
 
-  const bytes = await exportFigFile(graph)
-  const { nodeChanges } = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-  const ids = new Set(nodeChanges.flatMap((node) => (node.guid ? [guidToString(node.guid)] : [])))
-  const exported = expectDefined(
-    nodeChanges.find(
-      (node) => node.type === 'INSTANCE' && symbolDataOf(node)?.symbolOverrides?.length
-    ),
-    'exported instance'
-  )
-  const claim = expectDefined(
-    symbolDataOf(exported)?.symbolOverrides?.find((override) => override.textData),
-    'text claim'
-  )
-  const path = (claim.guidPath?.guids ?? []).map(guidToString)
-  expect(path).toHaveLength(2)
-  for (const segment of path) expect(ids.has(segment)).toBe(true)
-  const definitionCount = nodeChanges.find((node) => node.type === 'TEXT' && node.name === 'count')
-  expect(path[1]).toBe(guidToString(expectDefined(definitionCount?.guid, 'count guid')))
+function changeSaved(records: NodeChange[], field: keyof SymbolOverride) {
+  const idOf = (name: string) => {
+    const found = records.find((candidate) => candidate.name === name)
+    if (!found?.guid) throw new Error(`"${name}" was not saved`)
+    return guidToString(found.guid)
+  }
+  const placed = records.find(({ name }) => name === 'Placed')
+  const change = (placed ? symbolOverridesOf(placed) : []).find((one) => one[field])
+  return { change, idOf }
+}
 
-  const reopened = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
-  const reopenedInstance = expectDefined(
-    [...reopened.getAllNodes()].find(
-      (node) => node.type === 'INSTANCE' && node.parentId === reopened.getPages()[0].id
-    ),
-    'reopened instance'
-  )
-  const reopenedCount = reopened.getChildren(reopened.getChildren(reopenedInstance.id)[0].id)[0]
-  expect(reopenedCount?.text).toBe('42')
+const firstInside = (graph: SceneGraph, { id }: SceneNode) => graph.getChildren(id)[0]
+
+test('text changed in an instance within an instance is found by its component', async () => {
+  const { graph, badgeInside } = drawCard()
+  const count = firstInside(graph, badgeInside)
+  new FigmaAPI(graph).wrapNode(count.id).characters = '42'
+
+  const { change, idOf } = changeSaved(await savedRecords(graph), 'textData')
+  expect(idsAlong(change?.guidPath)).toEqual([idOf('Card badge'), idOf('Count')])
+
+  const reopened = await reopen(graph)
+  const badge = firstInside(reopened, named(reopened, 'Placed'))
+  expect(firstInside(reopened, badge).text).toBe('42')
 })
 
-test('a swap of a nested instance is addressed by the nested instance record', async () => {
-  await initCodec()
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const dot = graph.createNode('COMPONENT', page.id, { name: 'Dot', width: 16, height: 16 })
-  const star = graph.createNode('COMPONENT', page.id, { name: 'Star', width: 16, height: 16 })
-  const panel = graph.createNode('COMPONENT', page.id, { name: 'Panel', width: 200, height: 80 })
-  const marker = expectDefined(graph.createInstance(dot.id, panel.id), 'marker')
-  graph.updateNode(marker.id, { name: 'marker' })
-  const instance = expectDefined(graph.createInstance(panel.id, page.id), 'instance')
-  const nestedMarker = expectDefined(graph.getChildren(instance.id)[0], 'nested marker')
-  graph.swapInstanceComponent(nestedMarker.id, star.id)
+test('an instance swapped within an instance is found by its record in the component', async () => {
+  const { graph, badgeInside } = drawCard()
+  const star = add(graph, 'COMPONENT', 'Star', box(0, 300, 16, 16))
+  graph.swapInstanceComponent(badgeInside.id, star.id)
 
-  const bytes = await exportFigFile(graph)
-  const { nodeChanges } = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-  const exported = expectDefined(
-    nodeChanges.find(
-      (node) => node.type === 'INSTANCE' && symbolDataOf(node)?.symbolOverrides?.length
-    ),
-    'exported instance'
-  )
-  const swap = expectDefined(
-    symbolDataOf(exported)?.symbolOverrides?.find((override) => override.overriddenSymbolID),
-    'swap claim'
-  )
-  const markerRecord = expectDefined(
-    nodeChanges.find((node) => node.type === 'INSTANCE' && node.name === 'marker'),
-    'marker record'
-  )
-  const starRecord = expectDefined(
-    nodeChanges.find((node) => node.name === 'Star'),
-    'star record'
-  )
-  expect((swap.guidPath?.guids ?? []).map(guidToString)).toEqual([
-    guidToString(expectDefined(markerRecord.guid, 'marker guid'))
-  ])
-  expect(guidToString(expectDefined(swap.overriddenSymbolID, 'replacement'))).toBe(
-    guidToString(expectDefined(starRecord.guid, 'star guid'))
+  const { change, idOf } = changeSaved(await savedRecords(graph), 'overriddenSymbolID')
+  expect(idsAlong(change?.guidPath)).toEqual([idOf('Card badge')])
+  expect(idsAlong({ guids: [change?.overriddenSymbolID ?? { sessionID: 0, localID: 0 }] })).toEqual(
+    [idOf('Star')]
   )
 
-  const reopened = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
-  const reopenedInstance = expectDefined(
-    [...reopened.getAllNodes()].find(
-      (node) => node.type === 'INSTANCE' && node.parentId === reopened.getPages()[0].id
-    ),
-    'reopened instance'
-  )
-  const reopenedMarker = reopened.getChildren(reopenedInstance.id)[0]
-  expect(reopened.getNode(reopenedMarker?.componentId ?? '')?.name).toBe('Star')
+  const reopened = await reopen(graph)
+  const { componentId } = firstInside(reopened, named(reopened, 'Placed'))
+  expect(reopened.getNode(componentId ?? '')?.name).toBe('Star')
 })

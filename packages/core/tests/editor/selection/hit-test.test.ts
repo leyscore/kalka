@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import { drawnStage } from '#core-tests/helpers/canvas/editor'
+import { paintOf } from '#core-tests/helpers/sketch'
 import { at, box, frame, type Drawing } from '#core-tests/helpers/stage'
 
 import { BLACK } from '@kalka/core/constants'
 import type { SceneNode } from '@kalka/scene-graph'
 
 const filled = (name: string, look: Partial<SceneNode>) =>
-  box(name, { fills: [{ type: 'SOLID', color: BLACK, opacity: 1, visible: true }], ...look })
+  box(name, { fills: [paintOf(BLACK)], ...look })
 
 async function pointer(...drawings: Drawing[]) {
   const drawn = await drawnStage(...drawings)

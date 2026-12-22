@@ -37,7 +37,7 @@ export function selectTextTo(editor: Editor, cx: number, cy: number) {
 function editTextAt(text: SceneNode, cx: number, cy: number, editor: Editor) {
   editor.select([text.id])
   editor.startTextEditing(text.id)
-  // Text the editor refuses, such as path text without its font, stays selected only.
+  // `startTextEditing` may decline, for instance when a path text's font is missing.
   if (editor.state.editingTextId !== text.id) return
   const edited = editedText(editor, cx, cy)
   if (!edited) return
@@ -76,8 +76,8 @@ export function createTextEditInput(options: TextEditInputOptions) {
   }
 
   /**
-   * Double-clicking the name above a section, frame or component renames it in place and keeps
-   * it selected, as in Figma. A locked layer or a library's read-only component keeps its name.
+   * Starts renaming the section, component or frame whose name is under the point. False when no
+   * name is there, or the layer cannot be renamed.
    */
   function openLabel(cx: number, cy: number): boolean {
     const labels: Array<[CanvasLabelKind, SceneNode | null]> = [
@@ -85,14 +85,12 @@ export function createTextEditInput(options: TextEditInputOptions) {
       ['component-label', hitFns.hitTestComponentLabel(cx, cy)],
       ['frame-title', hitFns.hitTestFrameTitle(cx, cy)]
     ]
-    for (const [kind, node] of labels) {
-      if (!node) continue
-      editor.select([node.id])
-      if (!node.locked && getNodeEditCapability(editor.graph, node.id).editable)
-        options.renameLabel(kind, node)
-      return true
-    }
-    return false
+    const [kind, layer] = labels.find(([, named]) => named) ?? []
+    if (!kind || !layer) return false
+    editor.select([layer.id])
+    const { editable } = getNodeEditCapability(editor.graph, layer.id)
+    if (editable && !layer.locked) options.renameLabel(kind, layer)
+    return true
   }
 
   /**
@@ -109,12 +107,23 @@ export function createTextEditInput(options: TextEditInputOptions) {
     return stop
   }
 
+  /** Puts a word in an empty form field or table cell and selects it, to type over. */
+  async function fillEmpty(id: string) {
+    const text = await editor.fillEmptyPageElement(id)
+    if (!text || !editor.state.selectedIds.has(id)) return
+    editor.select([text.id])
+    editor.startTextEditing(text.id)
+    if (editor.state.editingTextId !== text.id) return
+    editor.textCaret?.selectAll()
+    editor.requestRender()
+  }
+
   /** Goes one level into the selected container, as a double-click does in Figma. */
   function openContainer({ id }: SceneNode, cx: number, cy: number) {
     const { graph } = editor
     const inside =
-      graph.hitTestSelectable(cx, cy, id, new Set()) ??
-      (graph.isPointInNode(id, cx, cy) ? graph.getNode(id) : null)
+      graph.hitTestSelectable({ x: cx, y: cy }, new Set(), { scopeId: id }) ??
+      (graph.isPointInNode(id, { x: cx, y: cy }) ? graph.getNode(id) : null)
     const hit = inside && stopAtIcon(inside, id)
     editor.enterContainer(id)
     if (hit?.type === 'TEXT') editTextAt(hit, cx, cy, editor)
@@ -144,6 +153,10 @@ export function createTextEditInput(options: TextEditInputOptions) {
     const selected = first && !other ? graph.getNode(first) : undefined
     // The first click of this double-click selected an icon: it stays the icon, as in Figma.
     if (selected && readIcon(selected) && !wasSelectedBefore(selected.id)) return
+    if (selected && editor.isEmptyPageElement(selected.id)) {
+      void fillEmpty(selected.id)
+      return
+    }
     if (selected && !selected.locked && graph.isContainer(selected.id)) {
       openContainer(selected, cx, cy)
       return

@@ -12,7 +12,7 @@ export function domSceneVectorElement(editor: Editor): VectorElementRenderer {
   return createVectorElement({
     booleanPath: (graph, node) => {
       const renderer = editor.renderer
-      return renderer ? booleanOperationOutline(renderer, node, graph) : null
+      return renderer ? booleanOperationOutline({ r: renderer, graph }, node) : null
     }
   })
 }

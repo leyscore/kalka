@@ -39,9 +39,9 @@ export interface ExportStorybookOptions extends StoryScope {
   framework?: StorybookFramework
   /** Repository-relative `.fig`/`.pen` path; adds an `kalka://` design link to stories. */
   linkPath?: string
-  /** Renders a variant to PNG; each story then shows it next to the link as its design. */
+  /** Takes the picture of a variant that its story shows as the design to compare with. */
   renderDesignImage?: (nodeId: string) => Promise<Uint8Array>
-  /** Draws vector layers as inline SVG, from the engine's SVG export. */
+  /** Gives the `<svg>` of a layer that CSS cannot shape. */
   vectorElement?: VectorElementRenderer
   /**
    * Finds the font files the stories' text uses, which ship with them in `fonts/` and load
@@ -57,7 +57,7 @@ export interface ExportStorybookOptions extends StoryScope {
 }
 
 export interface StorybookFile extends ExportHTMLFile {
-  /** Name of the page the file was generated from. */
+  /** The page of the document that it comes from, by name. */
   page: string
 }
 
@@ -271,8 +271,8 @@ class StorybookExport {
 }
 
 /**
- * Generate one CSF3 `.stories.ts` file per component or component set, plus a
- * `<Name>.design/` folder of variant images when `renderDesignImage` is given.
+ * Writes a document's components as Storybook stories, one file for each component or set. With
+ * `renderDesignImage`, the pictures of its variants go in a `.design` folder of the same name.
  */
 export const exportStorybook = (
   graph: SceneGraph,

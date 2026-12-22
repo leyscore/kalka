@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import { useAIMessages, useSettingsMessages } from '@kalka/vue'
 
-import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
+import { agentAccess, agentOwnSkills, webAccess } from '@/app/ai/chat/preferences'
 import { openToolAccessSettings } from '@/app/automation/tool-access/settings/use'
 import { appPreferences, updateWorkflowFocus } from '@/app/settings/preferences/store'
 import { useRightChoices, type RightChoice } from '@/components/chat/rights/choices'
@@ -15,6 +15,7 @@ import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsPage from '@/components/settings/layout/SettingsPage.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
+import SettingsSwitch from '@/components/settings/layout/SettingsSwitch.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import { settingsLine, settingsParts } from '@/theme/settings/layout'
@@ -45,9 +46,10 @@ const focusDescription = computed(
 <template>
   <SettingsPage>
     <div :class="settingsParts()" data-test-id="settings-agent-panel">
-      <SettingsSection>
-        <template #title>{{ settings.agentRights }}</template>
-        <template #description>{{ settings.agentRightsDescription }}</template>
+      <SettingsSection
+        :heading="settings.agentRights"
+        :description="settings.agentRightsDescription"
+      >
         <SettingsGroup>
           <SettingsRow stacked :label="ai.accessHeading" :description="hintOf(access, agentAccess)">
             <AppSelect
@@ -80,18 +82,20 @@ const focusDescription = computed(
               {{ settings.choose }}
             </AppButton>
           </SettingsRow>
+          <SettingsSwitch
+            v-model="agentOwnSkills"
+            :label="settings.agentOwnSkills"
+            :description="settings.agentOwnSkillsDescription"
+            data-test-id="settings-agent-own-skills"
+          />
         </SettingsGroup>
       </SettingsSection>
       <AgentTeamSection />
       <ChatSettingsSection />
-      <SettingsSection>
-        <template #title>{{ settings.agentDone }}</template>
-        <template #description>{{ settings.agentDoneDescription }}</template>
+      <SettingsSection :heading="settings.agentDone" :description="settings.agentDoneDescription">
         <PreferenceToggles :toggles="agentWork()" />
       </SettingsSection>
-      <SettingsSection>
-        <template #title>{{ settings.agentPlace }}</template>
-        <template #description>{{ settings.agentPlaceDescription }}</template>
+      <SettingsSection :heading="settings.agentPlace" :description="settings.agentPlaceDescription">
         <SettingsGroup>
           <div class="flex flex-col gap-3 px-4 py-3">
             <span>

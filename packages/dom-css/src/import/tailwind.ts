@@ -30,7 +30,7 @@ async function readInstalled(id: string): Promise<string> {
 
 /** Compiles the CSS of some utility classes, given one by one or as they stand in markup. */
 export async function compileTailwindCSS(
-  classes: string | Iterable<string>,
+  classes: Iterable<string>,
   { css, base: root, loadStylesheet = readInstalled }: CompileTailwindCSSOptions = {}
 ): Promise<string> {
   const compiler = await compile(entryStylesheet(css), {

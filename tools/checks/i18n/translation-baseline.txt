@@ -57,6 +57,7 @@ de:panels.breakpointTablet
 de:panels.breakpoints
 de:panels.chroma
 de:panels.code
+de:panels.colorFormatHex
 de:panels.colorFormatHsb
 de:panels.colorFormatHsl
 de:panels.colorFormatRgb
@@ -68,6 +69,12 @@ de:panels.componentPropertyName
 de:panels.componentPropertyText
 de:panels.design
 de:panels.export
+de:panels.fieldMax
+de:panels.fieldMin
+de:panels.fieldName
+de:panels.fieldOption
+de:panels.fieldTypeText
+de:panels.fieldTypeURL
 de:panels.frame
 de:panels.framePresetCategoryDesktop
 de:panels.framePresetCategoryFigmaCommunity
@@ -176,7 +183,6 @@ es:ai.turnTokens
 es:automation.authenticationBearer
 es:automation.remoteActivityEntry
 es:automation.statusError
-es:brief.recordBrief
 es:code.editorDesignLabel
 es:code.sourceDesignJSX
 es:code.sourceHTMLCSS
@@ -197,11 +203,13 @@ es:menu.vector
 es:panels.auto
 es:panels.blendModeColor
 es:panels.blendModeNormal
+es:panels.colorFormatHex
 es:panels.colorFormatHsb
 es:panels.colorFormatHsl
 es:panels.colorFormatRgb
 es:panels.compareGroupLayout
 es:panels.compareVariables
+es:panels.fieldTypeColor
 es:panels.framePresetCategoryFigmaCommunity
 es:panels.gridAuto
 es:panels.gridColor
@@ -238,6 +246,7 @@ es:storage.providerBackblaze
 es:storage.providerR2
 es:variableTypes.color
 es:variables.autoMode
+es:variables.page
 es:variables.themeAuto
 es:variables.tweakColor
 es:variables.tweakOriginal
@@ -276,7 +285,6 @@ fr:automation.port
 fr:automation.remoteActivityEntry
 fr:automation.version
 fr:brief.momentLabel
-fr:brief.recordBrief
 fr:brief.sizeStory
 fr:code.editorDesignLabel
 fr:code.sourceDesignJSX
@@ -325,6 +333,7 @@ fr:panels.blendModeSaturation
 fr:panels.breakpoints
 fr:panels.chroma
 fr:panels.code
+fr:panels.colorFormatHex
 fr:panels.colorFormatHsb
 fr:panels.colorFormatHsl
 fr:panels.colorFormatRgb
@@ -340,6 +349,12 @@ fr:panels.dimensions
 fr:panels.direction
 fr:panels.documentation
 fr:panels.export
+fr:panels.fieldMax
+fr:panels.fieldMin
+fr:panels.fieldOption
+fr:panels.fieldOptions
+fr:panels.fieldType
+fr:panels.fieldTypeDate
 fr:panels.folderViewSource
 fr:panels.framePresetCategoryFigmaCommunity
 fr:panels.gridAuto
@@ -428,6 +443,7 @@ fr:variables.condition
 fr:variables.description
 fr:variables.mode
 fr:variables.modes
+fr:variables.page
 fr:variables.themeAuto
 fr:variables.tweakAccent
 fr:variables.tweakOriginal
@@ -456,7 +472,6 @@ it:ai.turnDurationSeconds
 it:automation.authenticationBearer
 it:automation.remoteActivityEntry
 it:automation.serverType
-it:brief.recordBrief
 it:brief.sizeLeaderboard
 it:code.editorDesignLabel
 it:code.sourceDesignJSX
@@ -486,11 +501,17 @@ it:panels.behaviourMin
 it:panels.behaviourStateFocus
 it:panels.behaviourStateHover
 it:panels.breakpointTablet
+it:panels.colorFormatHex
 it:panels.colorFormatHsb
 it:panels.colorFormatHsl
 it:panels.colorFormatRgb
 it:panels.compareGroupLayout
 it:panels.design
+it:panels.fieldMax
+it:panels.fieldMin
+it:panels.fieldTypeFile
+it:panels.fieldTypePassword
+it:panels.fieldTypeURL
 it:panels.framePresetCategoryDesktop
 it:panels.framePresetCategoryFigmaCommunity
 it:panels.framePresetCategorySocialMedia
@@ -561,6 +582,7 @@ ja:diagnostics.categoryAI
 ja:diagnostics.categoryMCP
 ja:diagnostics.durationMs
 ja:panels.ai
+ja:panels.colorFormatHex
 ja:panels.colorFormatHsb
 ja:panels.colorFormatHsl
 ja:panels.colorFormatRgb
@@ -594,7 +616,6 @@ pl:automation.authenticationBearer
 pl:automation.port
 pl:automation.remoteActivityEntry
 pl:brief.momentLabel
-pl:brief.recordBrief
 pl:code.editorDesignLabel
 pl:code.sourceDesignJSX
 pl:code.sourceHTMLCSS
@@ -616,11 +637,14 @@ pl:panels.auto
 pl:panels.behaviourMin
 pl:panels.breakpointTablet
 pl:panels.chroma
+pl:panels.colorFormatHex
 pl:panels.colorFormatHsb
 pl:panels.colorFormatHsl
 pl:panels.colorFormatRgb
 pl:panels.compareGroupLayout
 pl:panels.design
+pl:panels.fieldMin
+pl:panels.fieldTypeURL
 pl:panels.folder
 pl:panels.framePresetCategoryFigmaCommunity
 pl:panels.framePresetCategoryTablet
@@ -685,6 +709,7 @@ ru:collaboration.serverAddressPlaceholder
 ru:diagnostics.categoryMCP
 ru:dictation.modelHint
 ru:panels.ai
+ru:panels.colorFormatHex
 ru:panels.colorFormatHsb
 ru:panels.colorFormatHsl
 ru:panels.colorFormatRgb
@@ -717,6 +742,7 @@ zh-cn:collaboration.serverAddressPlaceholder
 zh-cn:diagnostics.categoryAI
 zh-cn:diagnostics.categoryMCP
 zh-cn:panels.ai
+zh-cn:panels.colorFormatHex
 zh-cn:panels.colorFormatHsb
 zh-cn:panels.colorFormatHsl
 zh-cn:panels.colorFormatRgb

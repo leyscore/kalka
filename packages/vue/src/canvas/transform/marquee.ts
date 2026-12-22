@@ -1,4 +1,5 @@
 import type { Editor } from '@kalka/core/editor'
+import { isShownOnCanvas } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
@@ -27,7 +28,7 @@ function layersIn(marquee: Rect, scopeId: string | null | undefined, editor: Edi
   const { graph, state } = editor
   const taken: string[] = []
   for (const node of graph.getChildren(scopeId ?? state.currentPageId)) {
-    if (!node.visible || node.locked) continue
+    if (!isShownOnCanvas(graph, node) || node.locked) continue
     const takes = !scopeId && graph.isOpenContainer(node.id) ? encloses : overlaps
     if (takes(marquee, getAxisAlignedWorldBounds(node, graph))) taken.push(node.id)
   }

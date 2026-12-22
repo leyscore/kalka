@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { collectAllNodes } from '#core-tests/helpers/fig/traversal'
+import { pictureOf } from '#core-tests/helpers/sketch'
 
 import { exportFigFile, initCodec, parseFigFile, SceneGraph } from '@kalka/core'
 import { computeImageHash } from '@kalka/scene-graph'
@@ -20,16 +21,7 @@ test('images stored under other names are written once, under the SHA-1 of their
       name: `Photo ${index}`,
       width: 40,
       height: 40,
-      fills: [
-        {
-          type: 'IMAGE',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          imageHash: name,
-          imageScaleMode: 'FILL'
-        }
-      ]
+      fills: [pictureOf(name)]
     })
   }
 
@@ -52,17 +44,7 @@ test('a cropped image stays cropped', async () => {
     name: 'Photo',
     width: 40,
     height: 40,
-    fills: [
-      {
-        type: 'IMAGE',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        opacity: 1,
-        visible: true,
-        imageHash: name,
-        imageScaleMode: 'CROP',
-        imageTransform
-      }
-    ]
+    fills: [pictureOf(name, { imageScaleMode: 'CROP', imageTransform })]
   })
 
   const read = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)

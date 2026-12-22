@@ -9,6 +9,7 @@ import { toast } from '@/app/shell/ui'
 import { useTeam, type CreatedInvite } from '@/app/team/store'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import {
+  AppDialogActions,
   AppDialogBody,
   AppDialogFooter,
   AppDialogHeader,
@@ -18,6 +19,7 @@ import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppCopyField from '@/components/ui/input/AppCopyField.vue'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { namedChoices } from '@/components/ui/select/choices'
 
 /**
  * Inviting people to the team: addresses and a role send invitations by email, or, with no
@@ -34,11 +36,13 @@ const busy = ref(false)
 const error = ref('')
 const created = ref<CreatedInvite[]>([])
 
-const roleOptions = computed(() => [
-  { value: 'editor', label: messages.value.serverRoleEditor },
-  { value: 'viewer', label: messages.value.serverRoleViewer },
-  { value: 'admin', label: messages.value.serverRoleAdmin }
-])
+const roleOptions = computed(() =>
+  namedChoices(messages.value, {
+    editor: 'serverRoleEditor',
+    viewer: 'serverRoleViewer',
+    admin: 'serverRoleAdmin'
+  })
+)
 const addresses = computed(() => compact(emails.value.split(/[\s,;]+/)))
 const links = computed(() => created.value.filter((invite) => !invite.emailed))
 
@@ -78,11 +82,7 @@ async function send(): Promise<void> {
         <p class="m-0 text-sm text-surface">{{ messages.inviteLinkReady }}</p>
         <div v-for="invite in links" :key="invite.url" class="flex flex-col gap-1">
           <span v-if="invite.email" class="text-xs text-muted">{{ invite.email }}</span>
-          <AppCopyField
-            :value="invite.url"
-            :copy-label="common.copy"
-            :copied-label="common.copied"
-          />
+          <AppCopyField :value="invite.url" />
         </div>
       </div>
       <form v-else class="flex flex-col gap-4" @submit.prevent="send">
@@ -113,18 +113,14 @@ async function send(): Promise<void> {
       <AppButton v-if="links.length" color="primary" variant="solid" @click="open = false">
         {{ common.done }}
       </AppButton>
-      <template v-else>
-        <AppButton variant="ghost" @click="open = false">{{ common.cancel }}</AppButton>
-        <AppButton
-          color="primary"
-          variant="solid"
-          :loading="busy"
-          data-test-id="team-invite-send"
-          @click="send"
-        >
-          {{ addresses.length ? messages.sendInvites : messages.createInviteLink }}
-        </AppButton>
-      </template>
+      <AppDialogActions
+        v-else
+        size="sm"
+        data-test-id="team-invite-send"
+        :action="addresses.length ? messages.sendInvites : messages.createInviteLink"
+        :busy="busy"
+        @confirm="send"
+      />
     </AppDialogFooter>
   </AppDialogRoot>
 </template>

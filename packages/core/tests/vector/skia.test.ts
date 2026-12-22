@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import type { GeometryPath, VectorNetwork } from '@kalka/scene-graph'
 
 import { regenerateFillGeometry, regionFillGeometry } from '#core/vector/fill-geometry'
@@ -9,9 +11,7 @@ import { curve, line, network, square } from './networks'
 import { drawnPath, recordingCanvasKit as ck } from './skia-double'
 
 const SQUARE_OUTLINE = ['M0,0', 'L10,0', 'L10,10', 'L0,10', 'L0,0', 'Z']
-const RED: GeometryPath['fills'] = [
-  { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
-]
+const RED: GeometryPath['fills'] = [paintOf({ r: 1, g: 0, b: 0, a: 1 })]
 const STORED: GeometryPath = {
   windingRule: 'NONZERO',
   commandsBlob: new Uint8Array([9]),

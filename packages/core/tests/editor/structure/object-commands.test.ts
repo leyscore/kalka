@@ -1,14 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf, stacked } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 import type { Fill } from '@kalka/scene-graph'
 
-const RED: Fill = {
-  type: 'SOLID',
-  color: { r: 1, g: 0, b: 0, a: 1 },
-  opacity: 1,
-  visible: true
-}
+const RED: Fill = paintOf({ r: 1, g: 0, b: 0, a: 1 })
 
 function setup() {
   const editor = createEditor()
@@ -70,9 +67,7 @@ describe('Resize to fit', () => {
   test('makes an auto layout frame hug its layers', () => {
     const { editor, pageId } = setup()
     const frame = editor.graph.createNode('FRAME', pageId, {
-      layoutMode: 'VERTICAL',
-      primaryAxisSizing: 'FIXED',
-      counterAxisSizing: 'FIXED'
+      ...stacked('VERTICAL', 'FIXED', 'FIXED')
     })
     editor.graph.createNode('RECTANGLE', frame.id, {})
     editor.select([frame.id])

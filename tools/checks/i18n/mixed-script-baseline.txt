@@ -301,6 +301,7 @@ ja:review.reviewNeedsModel
 ja:review.sameWidth
 ja:settings.accountDescription
 ja:settings.agentDoneDescription
+ja:settings.agentOwnSkillsDescription
 ja:settings.agentPlace
 ja:settings.aiDescription
 ja:settings.appearanceDescription
@@ -327,11 +328,15 @@ ja:settings.workflowFocusDesignDescription
 ja:shortcuts.askAI
 ja:shortcuts.tabFileAI
 ja:shortcuts.toggleAI
+ja:states.from
+ja:states.otherProperty
+ja:states.upTo
 ja:storage.accessKeyID
 ja:storage.providerS3
 ja:updates.available
 ja:updates.installed
 ja:updates.manualInstall
+ja:updates.manualInstallLocation
 ja:updates.restartFailed
 ja:updates.restartToFinish
 ja:updates.unavailable
@@ -344,6 +349,8 @@ ja:variables.createFirstThemeDescription
 ja:variables.cssName
 ja:variables.expression
 ja:variables.expressionHint
+ja:variables.startFromFileHint
+ja:variables.startFromScreensHint
 ja:versions.mixPlaceholder
 ja:welcome.aiAsk
 ja:welcome.aiNone
@@ -694,6 +701,7 @@ zh-cn:review.reviewNeedsModel
 zh-cn:review.sameWidth
 zh-cn:settings.accountDescription
 zh-cn:settings.agentDoneDescription
+zh-cn:settings.agentOwnSkillsDescription
 zh-cn:settings.agentPlace
 zh-cn:settings.agentsAtOnceDescription
 zh-cn:settings.aiDescription
@@ -719,11 +727,16 @@ zh-cn:settings.workflowFocusDesignDescription
 zh-cn:shortcuts.askAI
 zh-cn:shortcuts.tabFileAI
 zh-cn:shortcuts.toggleAI
+zh-cn:states.between
+zh-cn:states.from
+zh-cn:states.otherProperty
+zh-cn:states.upTo
 zh-cn:storage.accessKeyID
 zh-cn:storage.providerS3
 zh-cn:updates.available
 zh-cn:updates.installed
 zh-cn:updates.manualInstall
+zh-cn:updates.manualInstallLocation
 zh-cn:updates.restartFailed
 zh-cn:updates.restartToFinish
 zh-cn:updates.unavailable
@@ -736,6 +749,8 @@ zh-cn:variables.createFirstThemeDescription
 zh-cn:variables.cssName
 zh-cn:variables.expression
 zh-cn:variables.expressionHint
+zh-cn:variables.startFromFileHint
+zh-cn:variables.startFromScreensHint
 zh-cn:versions.mixPlaceholder
 zh-cn:welcome.aiAsk
 zh-cn:welcome.aiNone

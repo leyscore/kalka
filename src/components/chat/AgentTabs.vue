@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useAIMessages } from '@kalka/vue'
 
 import { maxAgents } from '@/app/ai/chat/team'
+import AddAgent from '@/components/chat/AddAgent.vue'
 import AgentCreature from '@/components/chat/AgentCreature.vue'
 import type { AgentTab } from '@/components/chat/panel/useAgentTeam'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -15,7 +16,7 @@ import { agentTabsTheme } from '@/theme/chat/conversations'
  * something to show. The one chosen has its conversation below.
  */
 const { tabs, selected } = defineProps<{ tabs: readonly AgentTab[]; selected: string | null }>()
-const emit = defineEmits<{ select: [name: string | null]; close: [name: string]; add: [] }>()
+const emit = defineEmits<{ select: [name: string | null]; close: [name: string] }>()
 
 const t = useAIMessages()
 const classes = slotClasses(agentTabsTheme())
@@ -24,7 +25,8 @@ const states = computed<Record<AgentTab['state'], string>>(() => ({
   ready: t.value.agentReady,
   working: t.value.agentWorking,
   waiting: t.value.agentWaiting,
-  review: t.value.inboxToReview
+  review: t.value.inboxToReview,
+  stopped: t.value.turnStopped
 }))
 </script>
 
@@ -39,17 +41,13 @@ const states = computed<Record<AgentTab['state'], string>>(() => ({
         role="status"
         >{{ working }}/{{ maxAgents() }}</span
       >
-      <IconButton size="sm" :label="t.addAgent" data-test-id="chat-add-agent" @click="emit('add')">
-        <icon-hugeicons-plus :class="classes.icon" />
-      </IconButton>
+      <AddAgent>
+        <IconButton size="sm" :label="t.addAgent" data-test-id="chat-add-agent">
+          <icon-hugeicons-plus :class="classes.icon" />
+        </IconButton>
+      </AddAgent>
     </header>
-    <div
-      role="tablist"
-      aria-orientation="vertical"
-      :aria-label="t.agentTabs"
-      :class="classes.list"
-      data-slot="agent-tabs"
-    >
+    <div role="group" :aria-label="t.agentTabs" :class="classes.list" data-slot="agent-tabs">
       <div
         v-for="tab in tabs"
         :key="tab.name ?? ''"
@@ -59,9 +57,8 @@ const states = computed<Record<AgentTab['state'], string>>(() => ({
       >
         <button
           type="button"
-          role="tab"
           :class="classes.tab"
-          :aria-selected="selected === tab.name"
+          :aria-pressed="selected === tab.name"
           :data-agent="tab.name ?? 'main'"
           @click="emit('select', tab.name)"
         >

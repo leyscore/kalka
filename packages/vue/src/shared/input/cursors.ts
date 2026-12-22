@@ -1,5 +1,9 @@
+import pointerCursorSVG from '#vue/shared/assets/pointer-cursor.svg?raw'
 import resizeCursorSVG from '#vue/shared/assets/resize-cursor.svg?raw'
 import rotateCursorSVG from '#vue/shared/assets/rotate-cursor.svg?raw'
+
+/** The arrow over the canvas, the same on every system, its tip on the point it shows. */
+export const POINTER_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(pointerCursorSVG)}") 4 4, default`
 
 /**
  * A CSS cursor drawn from an SVG and turned by whole degrees about `pivot`. Pointer moves over a

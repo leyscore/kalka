@@ -15,7 +15,7 @@ const ARCH = network(
 
 describe('adding a point on a segment', () => {
   test('cuts a line in two, in the order its loop runs', () => {
-    const { network: cut, newVertexIndex } = splitSegmentAt(square(), 1, 0.3)
+    const { network: cut, newVertexIndex } = splitSegmentAt(square(), { segmentIndex: 1, t: 0.3 })
     expect(newVertexIndex).toBe(4)
     expect(cut.vertices[4]).toEqual({ x: 10, y: 3, handleMirroring: 'NONE' })
     expect(cut.segments[1]).toEqual(line(1, 4))
@@ -25,25 +25,25 @@ describe('adding a point on a segment', () => {
 
   test('a loop that runs along the segment backwards meets its parts the other way round', () => {
     const backwards = { ...square(), regions: [{ ...square().regions[0], loops: [[3, 2, 1, 0]] }] }
-    const { network: cut } = splitSegmentAt(backwards, 1, 0.3)
+    const { network: cut } = splitSegmentAt(backwards, { segmentIndex: 1, t: 0.3 })
     expect(cut.regions[0].loops).toEqual([[3, 2, 4, 1, 0]])
   })
 
   test('keeps the shape of a curve and makes the point smooth', () => {
-    const { network: cut, newVertexIndex } = splitSegmentAt(ARCH, 0, 0.4)
+    const { network: cut, newVertexIndex } = splitSegmentAt(ARCH, { segmentIndex: 0, t: 0.4 })
     expect(cut.vertices[newVertexIndex].handleMirroring).toBe('ANGLE_AND_LENGTH')
     expect(computeAccurateBounds(cut).height).toBeCloseTo(30, 9)
     for (const [index] of cut.segments.entries()) {
-      const middle = splitSegmentAt(cut, index, 0.5)
+      const middle = splitSegmentAt(cut, { segmentIndex: index, t: 0.5 })
       const { x, y } = middle.network.vertices[middle.newVertexIndex]
-      expect(nearestPointOnNetwork(x, y, ARCH, 1)?.distance).toBeLessThan(0.05)
+      expect(nearestPointOnNetwork({ x, y }, ARCH, 1)?.distance).toBeLessThan(0.05)
     }
   })
 })
 
 describe('taking a point out', () => {
   test('gives back the curve it was added to', () => {
-    const { network: cut, newVertexIndex } = splitSegmentAt(ARCH, 0, 0.5)
+    const { network: cut, newVertexIndex } = splitSegmentAt(ARCH, { segmentIndex: 0, t: 0.5 })
     const healed = removeVertex(cut, newVertexIndex)
     expect(healed?.vertices).toEqual(ARCH.vertices)
     expect(healed?.segments).toHaveLength(1)
@@ -73,7 +73,9 @@ describe('taking a point out', () => {
       [line(0, 1), line(1, 2)]
     )
     const healed = removeVertex(corner, 1)
-    expect(healed && nearestPointOnNetwork(10, 10, healed, 1)?.distance).toBeLessThan(0.01)
+    expect(healed && nearestPointOnNetwork({ x: 10, y: 10 }, healed, 1)?.distance).toBeLessThan(
+      0.01
+    )
   })
 
   test('at a crossing, the segments that met there go with it', () => {

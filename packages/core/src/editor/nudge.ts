@@ -1,6 +1,9 @@
+import { compact, uniq } from 'es-toolkit'
+
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import { positionsOf, recordStates } from './history/layer-states'
+import { positionsOf, readLayers, recordStates } from './history/layer-states'
+import { movingLayer } from './page-elements/containers'
 import { fitEnclosingGroupsWithUndo } from './structure/group-bounds'
 import type { EditorContext } from './types'
 
@@ -13,37 +16,41 @@ export function createNudgeActions(ctx: EditorContext) {
   const origins = new Map<string, Vector>()
   let pause: ReturnType<typeof setTimeout> | undefined
 
+  /** Records where the run took its layers, with the groups that grew or shrank around them. */
+  function recordRun(before: ReadonlyMap<string, Vector>) {
+    const { graph } = ctx
+    const parentIds = readLayers(graph, before.keys(), ({ parentId }) => parentId).values()
+    recordStates(ctx, 'Nudge', before, positionsOf(graph, before.keys()))
+    fitEnclosingGroupsWithUndo(ctx, compact([...parentIds]))
+  }
+
   /** Ends the run now, recording it. */
   function flushNudge() {
     clearTimeout(pause)
     if (origins.size === 0) return
     const before = new Map(origins)
     origins.clear()
-    const after = positionsOf(ctx.graph, before.keys())
-    const parentIds = [...after.keys()].flatMap((id) => ctx.graph.getNode(id)?.parentId ?? [])
-    // Groups and booleans fit their nudged children, in the same undo step.
-    ctx.undo.runBatch('Nudge', () => {
-      recordStates(ctx, 'Nudge', before, after)
-      fitEnclosingGroupsWithUndo(ctx, parentIds)
-    })
+    ctx.undo.runBatch('Nudge', () => recordRun(before))
     ctx.requestRender()
   }
 
+  /** Moves a layer on from where it is, which the layout of another one can have changed. */
+  function moveOn(id: string, by: Vector) {
+    for (const { x, y } of positionsOf(ctx.graph, [id]).values())
+      ctx.graph.updateNode(id, { x: x + by.x, y: y + by.y })
+    ctx.runLayoutForNode(id)
+  }
+
   function nudgeSelected(dx: number, dy: number) {
-    const ids = [...ctx.state.selectedIds].filter((id) => {
+    const selected = Array.from(ctx.state.selectedIds, (id) => movingLayer(ctx.graph, id))
+    const ids = uniq(selected).filter((id) => {
       const node = ctx.graph.getNode(id)
       return node && !node.locked
     })
     if (ids.length === 0) return
     for (const [id, position] of positionsOf(ctx.graph, ids))
       if (!origins.has(id)) origins.set(id, position)
-    for (const id of ids) {
-      // Read here, as laying out one layer can move the next.
-      const node = ctx.graph.getNode(id)
-      if (!node) continue
-      ctx.graph.updateNode(id, { x: node.x + dx, y: node.y + dy })
-      ctx.runLayoutForNode(id)
-    }
+    for (const id of ids) moveOn(id, { x: dx, y: dy })
     clearTimeout(pause)
     pause = setTimeout(flushNudge, PAUSE_MS)
     ctx.requestRender()

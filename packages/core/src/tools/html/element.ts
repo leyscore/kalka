@@ -4,7 +4,7 @@ import { assignHTMLClasses, HTML_TAGS } from '@kalka/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { nodeIdInput, oneOf } from '#core/tools/input'
-import { notFound } from '#core/tools/layers'
+import { notFound, writeLayer } from '#core/tools/layers'
 import { RUN, defineTool } from '#core/tools/schema'
 
 export const setHTMLElement = defineTool({
@@ -26,7 +26,7 @@ export const setHTMLElement = defineTool({
     const node = figma.graph.getNode(id)
     if (!node) return notFound(id)
     assertNodeEditable(figma.graph, id)
-    if (tag !== undefined) figma.graph.updateNode(id, { htmlTag: tag === 'auto' ? null : tag })
+    if (tag !== undefined) writeLayer(figma.graph, id, { htmlTag: tag === 'auto' ? null : tag })
     if (classes !== undefined) assignHTMLClasses(figma.graph, id, classes)
     const updated = figma.graph.getNode(id) ?? node
     return { id, name: updated.name, tag: updated.htmlTag ?? 'auto', classes: updated.htmlClasses }

@@ -28,15 +28,11 @@ export class LibraryFiles implements LibraryObjectStore {
     return this.#reach().get(path)?.bytes ?? null
   }
 
-  getObjectValue? = async (path: string) => {
-    const { bytes = null, etag = null } = this.#reach().get(path) ?? {}
-    return { bytes, etag }
-  }
+  getRevision? = async (path: string) => this.#reach().get(path) ?? null
 
   async putObject(
     path: string,
-    bytes: Uint8Array,
-    _contentType: string,
+    { bytes }: { bytes: Uint8Array },
     { ifMatch, ifNoneMatch }: { ifMatch?: string; ifNoneMatch?: '*' } = {}
   ): Promise<void> {
     const present = this.#reach().get(path)

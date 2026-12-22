@@ -31,6 +31,14 @@ function rectangle(element: Element): string | null {
   ].join('')
 }
 
+/** The corner radius of a `<rect>`; undefined when its corners are not as round both ways. */
+export function radiusOf(element: Element): number | undefined {
+  const size = Math.min(numberOf(element, 'width'), numberOf(element, 'height'))
+  const rx = numberOf(element, 'rx', numberOf(element, 'ry'))
+  if (numberOf(element, 'ry', rx) !== rx) return undefined
+  return Math.min(Math.max(rx, 0), size / 2)
+}
+
 /** The path through an element's `points`, or null when they are not at least two pairs. */
 function throughPoints(element: Element): string | null {
   const numbers = (element.getAttribute('points') ?? '').trim().split(/[\s,]+/)

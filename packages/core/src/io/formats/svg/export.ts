@@ -28,7 +28,6 @@ function rootElement(
 /** An SVG file of the given layers, cropped to them; null when they draw nothing. */
 export function renderNodesToSVG(
   graph: SceneGraph,
-  _pageId: string,
   nodeIds: string[],
   { xmlDeclaration = true, colorSpace = 'srgb' }: SVGExportOptions = {}
 ): string | null {
@@ -58,9 +57,8 @@ export function renderNodesToSVG(
 }
 
 /**
- * One layer as an `<svg>` element sized to its box, for inlining in HTML where the box already
- * places, turns, mirrors, and fades it: the drawing starts at the layer's origin without its
- * rotation, flips, or opacity.
+ * A layer as SVG to put inside its own HTML box. The box has the position, rotation, flips and
+ * opacity, so the drawing has none of them.
  */
 export function renderNodeSVGElement(
   graph: SceneGraph,
@@ -70,7 +68,7 @@ export function renderNodeSVGElement(
   const drawing = new SVGDrawing(graph, drawLayer, { colorSpace: 'srgb', ...options })
   const layer = drawing.draw(atOrigin(node))
   if (!layer) return null
-  // A straight line has no height or width, but its stroke still needs a viewport to draw in.
+  // An `<svg>` with a side of zero hides even the stroke of a line.
   const width = Math.max(1, round(node.width))
   const height = Math.max(1, round(node.height))
   return rootElement(width, height, {}, drawing, [layer])

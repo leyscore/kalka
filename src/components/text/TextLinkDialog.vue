@@ -8,6 +8,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { setTextLink, textLinkDialog } from '@/app/editor/text/links'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import {
+  AppDialogActions,
   AppDialogBody,
   AppDialogFooter,
   AppDialogHeader,
@@ -70,17 +71,12 @@ function remove() {
       <AppButton v-if="linked" size="md" data-test-id="text-link-remove" @click="remove">
         {{ menu.removeTextLink }}
       </AppButton>
-      <AppButton size="md" @click="open = false">{{ common.cancel }}</AppButton>
-      <AppButton
-        size="md"
-        color="primary"
-        variant="solid"
-        :disabled="!link"
+      <AppDialogActions
         data-test-id="text-link-apply"
-        @click="submit"
-      >
-        {{ common.apply }}
-      </AppButton>
+        :action="common.apply"
+        :disabled="!link"
+        @confirm="submit"
+      />
     </AppDialogFooter>
   </AppDialogRoot>
 </template>

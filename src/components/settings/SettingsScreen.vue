@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { tryOnScopeDispose } from '@vueuse/core'
-import { AlertDialogCancel, DialogDescription, DialogTitle } from 'reka-ui'
+import { DialogDescription, DialogTitle } from 'reka-ui'
 import { computed, useTemplateRef, type Component } from 'vue'
 
 import { useI18n } from '@kalka/vue'
@@ -20,12 +20,7 @@ import { homeSidebarCollapsed, toggleHomeSidebar } from '@/app/shell/sidebar/col
 import ShellFrame from '@/components/shell/ShellFrame.vue'
 import { initialsOf } from '@/components/shell/sidebar'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import {
-  AppAlertDialogRoot,
-  AppDialogFooter,
-  AppDialogHeader,
-  AppDialogRoot
-} from '@/components/ui/dialog'
+import { AppDialogRoot } from '@/components/ui/dialog'
 import AppTabsContent from '@/components/ui/tabs/AppTabsContent.vue'
 import AppTabsRoot from '@/components/ui/tabs/AppTabsRoot.vue'
 import { IS_TAURI } from '@/constants'
@@ -39,6 +34,7 @@ import AppearancePage from './general/AppearancePage.vue'
 import EditingPage from './general/EditingPage.vue'
 import { useSettingsSections } from './layout/sections'
 import SettingsBar from './layout/SettingsBar.vue'
+import SettingsQuestion from './layout/SettingsQuestion.vue'
 import SettingsSidebar from './layout/SettingsSidebar.vue'
 import MCPWorkspacePanel from './mcp/MCPWorkspacePanel.vue'
 import MediaSettingsPanel from './media/MediaSettingsPanel.vue'
@@ -193,19 +189,15 @@ const person = computed(() => {
     </AppTabsRoot>
   </AppDialogRoot>
 
-  <AppAlertDialogRoot :open="confirming" @update:open="!$event && navigation.keepEditing()">
-    <AppDialogHeader
-      :heading="settings.discardChanges"
-      :description="settings.discardChangesDescription"
-      :show-close="false"
-    />
-    <AppDialogFooter>
-      <AlertDialogCancel as-child>
-        <AppButton>{{ settings.keepEditing }}</AppButton>
-      </AlertDialogCancel>
-      <AppButton color="error" variant="solid" @click="navigation.discard">
-        {{ settings.discard }}
-      </AppButton>
-    </AppDialogFooter>
-  </AppAlertDialogRoot>
+  <SettingsQuestion
+    :open="confirming"
+    :heading="settings.discardChanges"
+    :description="settings.discardChangesDescription"
+    :back="settings.keepEditing"
+    @update:open="(open) => open || navigation.keepEditing()"
+  >
+    <AppButton color="error" variant="solid" @click="navigation.discard">
+      {{ settings.discard }}
+    </AppButton>
+  </SettingsQuestion>
 </template>

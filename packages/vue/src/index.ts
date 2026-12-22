@@ -31,7 +31,9 @@ export type {
 } from '#vue/canvas/dom-scene/thumbnails'
 export type { ArtboardOverview } from '#vue/canvas/dom-scene/overview'
 export { DomSceneProjector } from '#vue/canvas/dom-scene/projector'
+export { readClipFrames } from '#vue/canvas/dom-scene/clips'
 export { rasterDocument, type RasterDocument } from '#vue/canvas/dom-scene/raster'
+export { useStatePreview, type PreviewedState } from '#vue/canvas/dom-scene/state-preview'
 export type { DomScenePreview } from '#vue/canvas/dom-scene/ghosts'
 export { MAX_REVEALED_LAYERS, planReveal, revealEnd } from '#vue/canvas/dom-scene/reveal/plan'
 export type { AgentEdit, RevealStep } from '#vue/canvas/dom-scene/reveal/plan'
@@ -91,6 +93,8 @@ export { formatShortcut, shortcutPlatform } from '#vue/editor/commands/shortcut'
 export type { EditorCommandMetadata } from '#vue/editor/commands/types'
 export type { ShortcutPlatform } from '#vue/editor/commands/shortcut'
 export type { EditorCommand, EditorCommandId } from '#vue/editor/commands/use'
+export { usePageTable } from '#vue/editor/page-elements/table-actions'
+export type { PageTableAction } from '#vue/editor/page-elements/table-actions'
 export { useMenuModel } from '#vue/editor/menu-model/use'
 export type { MenuActionNode, MenuEntry, MenuSeparatorNode } from '#vue/editor/menu-model/use'
 
@@ -246,9 +250,7 @@ export type {
   GradientEditorStopSlots
 } from '#vue/primitives/GradientEditor'
 export {
-  buildLayerTreeModel,
   createLayerTreeIndex,
-  indexLayerNodes,
   layerSelectionForTarget,
   LayerTreeItem,
   LayerTreeRoot,
@@ -419,6 +421,7 @@ export {
 } from '#vue/controls/binding-provider'
 export type {
   BindingMutationSource,
+  BindingBatch,
   BindingProvider,
   BindingState,
   BindingTarget,

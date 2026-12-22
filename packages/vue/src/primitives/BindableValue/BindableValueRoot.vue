@@ -80,8 +80,14 @@ const preview = (variableId: string | null) => provider.preview?.(targets, varia
 /** Changes the bindings in one step to undo, once the hovered variable's preview is gone. */
 function rebind(label: string, change: () => void) {
   preview(null)
-  if (provider.runBatch) provider.runBatch(label, change)
-  else change()
+  const batch = provider.startBatch?.(label)
+  try {
+    change()
+  } catch (error) {
+    batch?.drop()
+    throw error
+  }
+  batch?.keep()
 }
 
 function closePicker() {
@@ -129,14 +135,15 @@ const slotProps = computed<BindableValueSlotProps<V>>(() => {
   const first = targets.at(0)
   return {
     state: state.value,
+    stateAttrs: stateAttrs.value,
+    policy,
     bindingId: first && provider.getBindingId(first),
     variable: variable.value,
     resolvedValue: resolvedValue.value,
-    policy,
+    // What the picker shows.
     open: open.value,
-    searchTerm: searchTerm.value,
     variables: variables.value,
-    stateAttrs: stateAttrs.value,
+    searchTerm: searchTerm.value,
     actions
   }
 })

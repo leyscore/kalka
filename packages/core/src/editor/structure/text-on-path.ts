@@ -42,18 +42,16 @@ export function textOnPathFields(
     tValue: 0,
     forward: true
   }
-  const metrics = getGlyphOutlineMetricsSync(
-    text.fontFamily,
-    weightToStyle(text.fontWeight, text.italic),
-    characters,
-    text.fontSize
-  )
+  const metrics = getGlyphOutlineMetricsSync(characters, {
+    family: text.fontFamily,
+    style: weightToStyle(text.fontWeight, text.italic),
+    size: text.fontSize
+  })
   if (!metrics) return null
   const glyphs = layoutPathTextFromAdvances(
     data,
     box,
-    0,
-    0,
+    { anchor: 0, offset: 0 },
     metrics.map((metric) => ({
       commandsBlob: encodePathCommandsBlob(metric.commands, text.fontSize),
       fontSize: text.fontSize,

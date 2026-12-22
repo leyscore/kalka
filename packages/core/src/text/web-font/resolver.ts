@@ -9,9 +9,10 @@ import { knownOpticalSizes, loadGoogleOpticalSizes, type AxisRange } from './goo
 import { ProviderFetch, untilAborted, type WebFontFetch } from './provider-fetch'
 import { createProviderUnifont, type WebFontResolveOptions, type WebUnifont } from './providers'
 import {
-  DEFAULT_WEB_FONT_PROVIDER_SETTINGS,
+  defaultWebFontProviders,
   WEB_FONT_PROVIDER_IDS,
-  type WebFontProviderId
+  type WebFontProviderId,
+  type WebFontProviderSettings
 } from './settings'
 
 export interface ResolvedWebFont {
@@ -32,7 +33,7 @@ const requestKey = ({ provider, family, style, characters }: FontRequest) =>
 
 /** Finds and downloads fonts from the font services that are on. */
 export class WebFontResolver {
-  #settings: Partial<Record<WebFontProviderId, boolean>> = DEFAULT_WEB_FONT_PROVIDER_SETTINGS
+  #settings: WebFontProviderSettings = defaultWebFontProviders()
   readonly #fetch = new ProviderFetch()
   readonly #clients = new Map<WebFontProviderId, Promise<WebUnifont>>()
   readonly #families = new Map<WebFontProviderId, Promise<string[]>>()
@@ -42,7 +43,7 @@ export class WebFontResolver {
   readonly #missing = new Map<string, FontRequest>()
   #opticalSizes: Promise<Map<string, AxisRange>> | null = null
 
-  setEnabled(settings: Partial<Record<WebFontProviderId, boolean>>): void {
+  setEnabled(settings: WebFontProviderSettings): void {
     this.#settings = settings
     this.#missing.clear()
   }
@@ -102,8 +103,7 @@ export class WebFontResolver {
   async fetchFont(
     families: string[],
     style: string,
-    characters = '',
-    signal?: AbortSignal
+    { characters = '', signal }: { characters?: string; signal?: AbortSignal } = {}
   ): Promise<ResolvedWebFont | null> {
     signal?.throwIfAborted()
     if (!this.#reachable) return null

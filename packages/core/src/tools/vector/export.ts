@@ -26,7 +26,7 @@ const exportInputs = {
   )
 }
 
-/** Scale inputs shared by every tool that returns a raster image to a model. */
+/** How a model asks for an image's size, in all the tools that give one. */
 export const rasterScaleInputs = {
   scale: v.optional(
     number('Export scale multiplier before the maximum-edge limit is applied (default: 1)', {
@@ -87,7 +87,7 @@ export const exportSVG = defineTool({
   input: v.strictObject(exportInputs),
   async execute(figma, { ids }) {
     const { renderNodesToSVG } = await import('#core/io/formats/svg')
-    const svg = renderNodesToSVG(figma.graph, figma.currentPageId, exportedIds(figma, ids))
+    const svg = renderNodesToSVG(figma.graph, exportedIds(figma, ids))
     return svg ? { svg } : NOTHING_VISIBLE
   }
 })
@@ -102,7 +102,7 @@ export const exportPDF = defineTool({
   input: v.strictObject(exportInputs),
   async execute(figma, { ids }) {
     const { renderNodesToPDF } = await import('#core/io/formats/pdf')
-    const pdf = await renderNodesToPDF(figma.graph, figma.currentPageId, exportedIds(figma, ids))
+    const pdf = await renderNodesToPDF(figma.graph, exportedIds(figma, ids))
     return pdf?.length ? fileOf('application/pdf', pdf) : NOTHING_VISIBLE
   }
 })

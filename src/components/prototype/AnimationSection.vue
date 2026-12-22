@@ -188,7 +188,7 @@ const hint = computed(() => {
 </script>
 
 <template>
-  <PanelSection :label="m.layerAnimation" :empty="!shown" data-test-id="prototype-animation">
+  <PanelSection :label="m.layerAnimation" data-test-id="prototype-animation">
     <div role="radiogroup" :class="ui.grid()" :aria-label="m.layerAnimation">
       <AnimationTile
         v-for="{ preset, label } in presets"

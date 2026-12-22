@@ -67,6 +67,24 @@ test('double-clicking an auto-layout gap edits it like a padding, as in Figma', 
   await expect.poll(async () => (await stack()).itemSpacing).toBe(8)
 })
 
+test('Escape right after opening closes the value editor and changes nothing', async () => {
+  await openValue(TOP_PADDING)
+  await editor.page.keyboard.press('Escape')
+  await expect(popover()).toHaveCount(0)
+  expect((await stack()).paddingTop).toBe(20)
+  expect(await editor.selection()).toEqual([stackId])
+})
+
+test('Escape while typing a value closes the editor and puts the old value back', async () => {
+  await openValue(TOP_PADDING)
+  await popover().getByRole('spinbutton').click()
+  await popover().getByRole('spinbutton').fill('64')
+  await editor.page.keyboard.press('Escape')
+  await expect(popover()).toHaveCount(0)
+  expect((await stack()).paddingTop).toBe(20)
+  expect(await editor.selection()).toEqual([stackId])
+})
+
 test('clicking the canvas closes the auto-layout padding editor', async () => {
   await openValue(TOP_PADDING)
   await editor.click(80, 80)

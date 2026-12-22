@@ -108,7 +108,7 @@ export class InstalledFonts {
   ): Promise<ArrayBuffer | null> {
     if (!IS_BROWSER || !window.queryLocalFonts || this.access !== 'granted') return null
     try {
-      const font = chooseLocalFontMatch(await window.queryLocalFonts(), family, style)
+      const font = chooseLocalFontMatch(await window.queryLocalFonts(), { family, style })
       if (!font) return null
       const data = await (await font.blob()).arrayBuffer()
       return allowVariable || !isVariableFont(data) ? data : null

@@ -74,11 +74,10 @@ const emit = defineEmits<{
 }>()
 const slots = defineSlots<
   PickerItemSlots & {
-    /** The control that opens the picker. */
     trigger(): VNode[]
-    /** A control at the end of the search field that narrows the list, such as a category. */
+    /** For a filter that belongs to the search, for instance by category. */
     'search-trailing'?(): VNode[]
-    /** Under the list; `highlighted` is the item under the pointer or the keys. */
+    /** Receives the row that Enter would choose, to describe it. */
     footer?(props: { close: () => void; highlighted: AppPickerItem | null }): VNode[]
   }
 >()

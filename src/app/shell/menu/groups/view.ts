@@ -40,7 +40,7 @@ export const VIEW_MENU: AppMenuGroupSchema = {
     }),
     SEPARATOR,
     check('view-rulers', 'Rulers', { message: 'rulers', shortcut: 'SHIFT+R' }),
-    // Figma's View › Pixel grid, shown once zoomed in far enough.
+    // The grid only becomes visible at high zoom, as in Figma.
     check('view-pixel-grid', 'Pixel Grid', { message: 'pixelGrid', shortcut: "SHIFT+'" }),
     // Figma's Windows key; Ctrl+G is Group there, so Ctrl+G is added on the Mac only.
     check('view-layout-grids', 'Layout Grids', {

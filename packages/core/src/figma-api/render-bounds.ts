@@ -9,6 +9,7 @@ import {
   geometryBlobBounds,
   intersectVisualBounds,
   strokeOverflow,
+  strokeTipBounds,
   unionVisualBounds,
   type VisualBounds
 } from '@kalka/scene-graph/geometry'
@@ -57,7 +58,7 @@ function drawsSomething(node: SceneNode): boolean {
   if (node.type === 'TEXT') return isFilled && node.text !== ''
   const hasOutline = node.fillGeometry.length + node.strokeGeometry.length > 0
   if (hasOutline) return true
-  // A vector without a path draws nothing, whatever its paints.
+  // Without points there is no path to paint.
   if (node.type === 'VECTOR' && !node.vectorNetwork?.vertices.length) return false
   return isFilled || node.strokes.some(({ visible }) => visible)
 }
@@ -72,7 +73,11 @@ function paintedBounds(node: SceneNode, scene: SceneGraph): VisualBounds | null 
   const past = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork)
   const stroked = { x: -past, y: -past, width: width + past * 2, height: height + past * 2 }
   const outline = geometryBlobBounds([...node.fillGeometry, ...node.strokeGeometry])
-  const drawn = joined(onCanvas(toCanvas, stroked), outline && onCanvas(toCanvas, outline))
+  const tips = strokeTipBounds(node)
+  const drawn = [outline, tips].reduce(
+    (bounds, more) => joined(bounds, more && onCanvas(toCanvas, more)),
+    onCanvas(toCanvas, stroked)
+  )
   return node.effects.reduce((bounds, effect) => withEffect(bounds, effect, box), drawn)
 }
 
@@ -116,7 +121,7 @@ function renderedBounds(scene: SceneGraph, node: SceneNode): VisualBounds | null
   return shown
 }
 
-/** Return Figma-compatible rendered bounds, or null when the node paints no visible pixels. */
+/** The box around everything a layer paints, on the page; null for a layer that shows nothing. */
 export function computeAbsoluteRenderBounds(scene: SceneGraph, node: SceneNode): Rect | null {
   const shown = renderedBounds(scene, node)
   if (!shown) return null

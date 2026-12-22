@@ -1,482 +1,317 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
-import { isEqual } from 'es-toolkit/predicate'
+import { bufferOf, draw, recordsIn } from '#core-tests/helpers/fig/file'
+import { add, box, color, pictureOf } from '#core-tests/helpers/sketch'
 import { deflateSync } from 'fflate'
 
-import { exportFigFile, initCodec, parseFigFile, SceneGraph } from '@kalka/core'
+import { exportFigFile } from '@kalka/core/io'
 import { populateAllFigPages, populateFigPage } from '@kalka/core/io/formats/fig'
-import { compressFigDataSync, parseFigBuffer } from '@kalka/fig'
+import { writeFigArchive, parseFigBuffer } from '@kalka/fig'
 import { getCompiledSchema, getSchemaBytes, type NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
-import { computeImageHash, getSharedStyles, type SceneNode } from '@kalka/scene-graph'
+import { computeImageHash, getSharedStyles, type SceneGraph } from '@kalka/scene-graph'
 import { cloneNodeProps } from '@kalka/scene-graph/copy'
 
-import { releaseFigArchive } from '#core/kiwi/fig/session/archive'
 import {
   hasPendingReaderPages,
   populateFigInternalPages
 } from '#core/kiwi/fig/session/document-state'
 
+import {
+  drawSample,
+  named,
+  open,
+  recordNamed,
+  recordsChanged,
+  saveEdited,
+  saveEditedWhole
+} from './sample'
+
 setDefaultTimeout(60_000)
 
-test('independent headless branches preserve distinct new GUIDs across patched saves', async () => {
-  const bytes = await fixtureBytes()
-  const first = await open(bytes)
-  const second = await open(bytes)
-  // Imported handles remain usable by headless scripts; only newly authored identities differ.
-  expect(layerNamed(first, 'A').id).toBe(layerNamed(second, 'A').id)
-  const left = first.createNode('RECTANGLE', first.getPages()[0].id, { name: 'Left branch' })
-  const right = second.createNode('RECTANGLE', second.getPages()[0].id, { name: 'Right branch' })
-  expect(left.id).not.toBe(right.id)
-  const savedLeft = await exportFigFile(first)
-  const savedRight = await exportFigFile(second)
-  const leftRecord = parseFigBuffer(Uint8Array.from(savedLeft).buffer).nodeChanges.find(
-    (record) => record.name === left.name
-  )
-  const rightRecord = parseFigBuffer(Uint8Array.from(savedRight).buffer).nodeChanges.find(
-    (record) => record.name === right.name
-  )
-  expect(guidToString(expectDefined(leftRecord?.guid))).toBe(left.id)
-  expect(guidToString(expectDefined(rightRecord?.guid))).toBe(right.id)
-  const reopened = await open(savedLeft)
-  expect(layerNamed(reopened, left.name).source.id).toBe(left.id)
-  // Saving wrote into the archive: the pages not opened stay unpopulated, and every record the
-  // file held, theirs included, is saved under its GUID.
-  expect(hasPendingReaderPages(first)).toBe(true)
-  const saved = recordsOf(savedLeft)
-  expect([...recordsOf(bytes).keys()].filter((guid) => !saved.has(guid))).toEqual([])
-})
+type Edit = (graph: SceneGraph) => void
 
-test('styles added to an opened file are written on the internal canvas, not as layers', async () => {
-  const bytes = await fixtureBytes()
-  const graph = await open(bytes)
-  const page = graph.getPages()[0]
-  const style = graph.createNode('RECTANGLE', page.id, {
-    name: 'Brand',
-    sharedStyleType: 'FILL',
-    internalOnly: true
-  })
-  graph.setNodeFieldsRaw(style.id, { source: { ...style.source, id: 'style:a1b2c3d4e5f6' } })
-  graph.updateNode(layerNamed(graph, 'A').id, { fillStyleId: style.source.id })
-
-  const saved = await exportFigFile(graph)
-  const records = [...recordsOf(saved).values()]
-  const internal = records.find((record) => record.type === 'CANVAS' && record.internalOnly)
-  const definition = records.find((record) => record.name === 'Brand')
-  expect(definition?.parentIndex?.guid).toEqual(expectDefined(internal?.guid))
-  // A style made in Kalka is saved under its own ID, as a new layer is.
-  expect(guidToString(expectDefined(definition?.guid))).toBe(style.id)
-  // The page's layers keep their records: the style takes no place among them.
-  const before = recordsOf(bytes)
-  for (const name of ['Frame', 'Dot']) {
-    const record = records.find((candidate) => candidate.name === name)
-    expect(record).toEqual(before.get(guidToString(expectDefined(record?.guid))))
-  }
-  const reopened = await open(saved)
-  const styled = layerNamed(reopened, 'A')
-  expect(getSharedStyles(reopened, 'fill').find((s) => s.id === styled.fillStyleId)?.name).toBe(
-    'Brand'
-  )
-})
-
-/** A document over three pages: a frame of layers, a component, and a page of its instances. */
-test('an archive whose images Figma cannot read is written whole, every image by its SHA-1', async () => {
-  const graph = await open(await legacyImageArchive())
-  graph.updateNode(layerNamed(graph, 'Photo 0').id, { name: 'Edited' })
-
-  for (const saved of [
-    await exportFigFile(graph),
-    await exportFigFile(await open(await legacyImageArchive()))
-  ]) {
-    const photos = [...recordsOf(saved).values()].filter((record) => record.fillPaints?.length)
-    const parsed = parseFigBuffer(saved.slice().buffer as ArrayBuffer)
-    expect(photos.map((record) => paintImageName(record))).toEqual([PHOTO_NAME, PHOTO_NAME])
-    expect(parsed.images.map(([name]) => name)).toEqual([PHOTO_NAME])
-  }
-})
-
-const PHOTO = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7])
-const PHOTO_NAME = computeImageHash(PHOTO)
-/** A name an image had before images were named by their SHA-1. */
-const LEGACY_NAME = '0123456789abcdef0123456789abcdef01234567'
-
-function paintImageName(record: NodeChange): string | undefined {
-  const hash = record.fillPaints?.[0]?.image?.hash
-  return hash instanceof Uint8Array ? Buffer.from(hash).toString('hex') : undefined
-}
-
-/** Two layers painted with one image that the archive holds under a legacy name. */
-async function legacyImageArchive(): Promise<Uint8Array> {
-  await initCodec()
-  const source = new SceneGraph()
-  source.images.set(PHOTO_NAME, PHOTO)
-  for (const index of [0, 1]) {
-    source.createNode('RECTANGLE', source.getPages()[0].id, {
-      name: `Photo ${index}`,
-      x: index * 50,
-      width: 40,
-      height: 40,
-      fills: [
-        {
-          type: 'IMAGE',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          imageHash: PHOTO_NAME,
-          imageScaleMode: 'FILL'
-        }
-      ]
-    })
-  }
-  const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer as ArrayBuffer)
-  for (const record of parsed.nodeChanges) {
-    const image = record.fillPaints?.[0]?.image
-    if (image) image.hash = Uint8Array.from(Buffer.from(LEGACY_NAME, 'hex'))
-  }
-  const kiwi = getCompiledSchema().encodeMessage({
-    type: 'NODE_CHANGES',
-    sessionID: 0,
-    ackID: 0,
-    nodeChanges: parsed.nodeChanges
-  })
-  return compressFigDataSync(
-    deflateSync(getSchemaBytes()),
-    kiwi,
-    expectDefined(parsed.thumbnailPNG, 'thumbnail'),
-    parsed.metaJSON ?? '{}',
-    [{ name: `images/${LEGACY_NAME}`, data: PHOTO }]
-  )
-}
-
-async function fixtureBytes(): Promise<Uint8Array> {
-  await initCodec()
-  const source = new SceneGraph()
-  const [first] = source.getPages()
-  const frame = source.createNode('FRAME', first.id, { name: 'Frame', width: 200, height: 200 })
-  for (const [index, name] of ['A', 'B', 'C'].entries())
-    source.createNode('RECTANGLE', frame.id, { name, x: index * 30, width: 20, height: 20 })
-  source.createNode('ELLIPSE', first.id, { name: 'Dot', x: 300, width: 10, height: 10 })
-  const library = source.addPage('Library')
-  const component = source.createNode('COMPONENT', library.id, {
-    name: 'Card',
-    width: 100,
-    height: 40
-  })
-  source.createNode('RECTANGLE', component.id, { name: 'Body', width: 100, height: 40 })
-  const used = source.addPage('Used')
-  const overridden = source.createInstance(component.id, used.id)
-  source.createInstance(component.id, used.id, { x: 200 })
-  // An override on the component's layer, which the instance's record addresses by its GUID.
-  const [overriddenBody] = source.getChildren(overridden?.id ?? '')
-  source.updateNode(overriddenBody.id, { opacity: 0.5 })
-  const collection = source.createCollection('Tokens')
-  const brand = source.createVariable('brand', 'COLOR', collection.id, { r: 1, g: 0, b: 0, a: 1 })
-  source.createNode('RECTANGLE', source.addPage('Bound').id, {
-    name: 'Branded',
-    width: 10,
-    height: 10,
-    fills: [
-      {
-        type: 'SOLID',
-        color: { r: 1, g: 0, b: 0, a: 1 },
-        opacity: 1,
-        visible: true,
-        blendMode: 'NORMAL'
-      }
-    ],
-    boundVariables: { 'fills/0/color': brand.id }
-  })
-  return exportFigFile(source)
-}
-
-const open = (bytes: Uint8Array) =>
-  parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'first-page' })
-
-function pageNamed(graph: SceneGraph, name: string): SceneNode {
+const pageNamed = (graph: SceneGraph, name: string) => {
   const page = graph.getPages().find((candidate) => candidate.name === name)
-  if (!page) throw new Error(`Missing page ${name}`)
+  if (!page) throw new Error(`No page "${name}"`)
   return page
 }
 
-function layerNamed(graph: SceneGraph, name: string): SceneNode {
-  const layer = [...graph.getAllNodes()].find((node) => node.name === name)
-  if (!layer) throw new Error(`Missing layer ${name}`)
-  return layer
+/** Reads the page with this name, which opening the file left out. */
+function read(graph: SceneGraph, name: string) {
+  const page = pageNamed(graph, name)
+  populateFigPage(graph, page.id)
+  return graph.getChildren(page.id)
 }
 
-interface LayerShape {
-  name: string
-  type: string
-  bounds: number[]
-  children: LayerShape[]
-}
+describe('saving an edited file', () => {
+  const rename: Edit = (graph) => void graph.updateNode(named(graph, 'B').id, { name: 'Renamed' })
 
-/** What a reopened document shows, independent of the IDs one session gave its layers. */
-async function shapeOf(bytes: Uint8Array): Promise<Record<string, LayerShape[]>> {
-  const graph = await open(bytes)
-  populateAllFigPages(graph)
-  const shape = (node: SceneNode): LayerShape => ({
-    name: node.name,
-    type: node.type,
-    bounds: [node.x, node.y, node.width, node.height].map((value) => Math.round(value * 100)),
-    children: graph.getChildren(node.id).map(shape)
-  })
-  return Object.fromEntries(
-    graph.getPages().map((page) => [page.name, graph.getChildren(page.id).map(shape)])
-  )
-}
+  test('writes the record of the edited layer again, and no other', async () => {
+    const file = await drawSample()
+    const only = { added: [], removed: [], changed: ['Renamed'] }
+    expect(recordsChanged(file, await saveEdited(file, rename))).toEqual(only)
 
-const guidKey = (record: NodeChange) => (record.guid ? guidToString(record.guid) : '')
-
-/** The records of an archive by GUID. */
-function recordsOf(bytes: Uint8Array) {
-  const { nodeChanges } = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-  return new Map(
-    nodeChanges.flatMap((record) => (record.guid ? [[guidToString(record.guid), record]] : []))
-  )
-}
-
-/**
- * Export one edit both ways: writing the changed records into the archive, and the whole
- * document as before. Both must reopen the same.
- */
-async function exportBothWays(edit: (graph: SceneGraph) => void) {
-  const bytes = await fixtureBytes()
-  const patchedGraph = await open(bytes)
-  edit(patchedGraph)
-  const patched = await exportFigFile(patchedGraph)
-  const fullGraph = await open(bytes)
-  edit(fullGraph)
-  releaseFigArchive(fullGraph)
-  const full = await exportFigFile(fullGraph)
-  return { bytes, patched, full }
-}
-
-describe('writing an edited document into its archive', () => {
-  test('rewrites only the record an edit changed', async () => {
-    const { bytes, patched } = await exportBothWays((graph) =>
-      graph.updateNode(layerNamed(graph, 'B').id, { name: 'B renamed' })
-    )
-    const before = recordsOf(bytes)
-    const after = recordsOf(patched)
-    expect([...after.keys()].toSorted()).toEqual([...before.keys()].toSorted())
-    const changed = [...after].filter(([guid, record]) => !isEqual(before.get(guid), record))
-    expect(changed.map(([, record]) => record.name)).toEqual(['B renamed'])
+    // So it does once every page is read, when the decoded file is let go of.
+    const saved = await saveEdited(file, (graph) => {
+      populateAllFigPages(graph)
+      populateFigInternalPages(graph)
+      expect(hasPendingReaderPages(graph)).toBe(false)
+      rename(graph)
+    })
+    expect(recordsChanged(file, saved)).toEqual(only)
   })
 
-  // Kalka keeps CSS no field maps in plugin data; writing only changed fields must carry it.
-  test('keeps the CSS an edit gives a layer, and the rest of its record', async () => {
-    const bytes = await fixtureBytes()
-    const graph = await open(bytes)
-    const layer = layerNamed(graph, 'B')
-    graph.updateNode(layer.id, { style: { ...layer.style, transition: 'opacity 0.2s' } })
-    const saved = await exportFigFile(graph)
-    const before = recordsOf(bytes)
-    const record = [...recordsOf(saved).values()].find((candidate) => candidate.name === 'B')
-    const original = before.get(guidToString(expectDefined(record?.guid)))
-    // Only the plugin data that holds the CSS differs from what the archive saved.
-    const fields = Object.keys({ ...original, ...record }) as (keyof NodeChange)[]
-    const differs = fields.filter((field) => !isEqual(original?.[field], record?.[field]))
-    expect(differs).toEqual(['pluginData'])
-    expect(layerNamed(await open(saved), 'B').style.transition).toBe('opacity 0.2s')
+  // Figma has no field for it, so it goes with the plugin data.
+  test('keeps CSS of a layer that Figma does not know, and all else in its record', async () => {
+    const file = await drawSample()
+    const saved = await saveEdited(file, (graph) => {
+      const { id, style } = named(graph, 'B')
+      graph.updateNode(id, { style: { ...style, transition: 'opacity 0.2s' } })
+    })
+
+    const [id, { pluginData, ...record }] = recordNamed(saved, 'B')
+    const { pluginData: noted, ...before } = recordsIn(file).get(id) ?? {}
+    expect(record).toEqual(before)
+    expect(pluginData).not.toEqual(noted)
+    expect(named(await open(saved), 'B').style.transition).toBe('opacity 0.2s')
   })
 
-  test('still rewrites only the edited record once every page is loaded', async () => {
-    const bytes = await fixtureBytes()
-    const graph = await open(bytes)
-    // Loading the last page releases the decoded reader; the archive keeps serving saves.
+  test('finds the record of a layer that no longer knows where it came from', async () => {
+    const file = await drawSample()
+    // Someone else's copy of a shared document has layers with their ids alone.
+    const saved = await saveEdited(file, (graph) => {
+      const [page] = graph.getPages()
+      for (const { id, source } of [page, ...graph.getChildren(page.id)])
+        graph.updateNode(id, { source: { ...structuredClone(source), id: '' } })
+    })
+
+    const placed = (records: Map<string, NodeChange>) =>
+      new Map([...records].map(([id, { parentIndex }]) => [id, parentIndex]))
+    expect(placed(recordsIn(saved))).toEqual(placed(recordsIn(file)))
+  })
+})
+
+describe('a patched file opens as one written whole does', () => {
+  interface Shown {
+    drawn: unknown[]
+    inside: Shown[]
+  }
+
+  /** The layers of each page, without the ids they were given on opening. */
+  async function shownIn(file: Uint8Array): Promise<Map<string, Shown[]>> {
+    const graph = await open(file)
     populateAllFigPages(graph)
-    populateFigInternalPages(graph)
-    expect(hasPendingReaderPages(graph)).toBe(false)
-    graph.updateNode(layerNamed(graph, 'B').id, { name: 'B renamed' })
-    const before = recordsOf(bytes)
-    const after = recordsOf(await exportFigFile(graph))
-    const changed = [...after].filter(([guid, record]) => !isEqual(before.get(guid), record))
-    expect(changed.map(([, record]) => record.name)).toEqual(['B renamed'])
+    const inside = (id: string): Shown[] =>
+      graph.getChildren(id).map(({ id: child, type, name, ...bounds }) => ({
+        drawn: [type, name, bounds.x, bounds.y, bounds.width, bounds.height].map((value) =>
+          typeof value === 'number' ? Math.round(value * 100) : value
+        ),
+        inside: inside(child)
+      }))
+    return new Map(graph.getPages().map(({ id, name }) => [name, inside(id)]))
+  }
+
+  const edits: Record<string, Edit> = {
+    'a layer is moved': (graph) => void graph.updateNode(named(graph, 'A').id, { x: 120, y: 90 }),
+    'a layer is added between two': (graph) => {
+      const frame = named(graph, 'Frame')
+      const added = add(graph, 'RECTANGLE', 'New', box(0, 0, 5, 5), frame)
+      graph.insertChildAt(added.id, frame.id, 1)
+    },
+    'a layer comes before the others': (graph) =>
+      graph.insertChildAt(named(graph, 'C').id, named(graph, 'Frame').id, 0),
+    'a frame is deleted with its layers': (graph) => graph.deleteNode(named(graph, 'Frame').id),
+    'a frame is deleted once a layer is out of it': (graph) => {
+      graph.reparentNode(named(graph, 'C').id, graph.getPages()[0].id)
+      graph.deleteNode(named(graph, 'Frame').id)
+    },
+    'a layer is pasted, which knows the same record': (graph) => {
+      const props = cloneNodeProps(named(graph, 'Dot'), null)
+      add(graph, 'ELLIPSE', 'Second dot', { ...props, name: 'Second dot', x: 400 })
+    },
+    'a component changes, its instances unread': (graph) => {
+      read(graph, 'Kit')
+      for (const name of ['Body', 'Card']) graph.updateNode(named(graph, name).id, { height: 60 })
+    },
+    'a component loses a layer, its instances unread': (graph) => {
+      read(graph, 'Kit')
+      graph.deleteNode(named(graph, 'Body').id)
+    },
+    'an instance changes a layer of its own': (graph) => {
+      const [instance] = read(graph, 'Screens')
+      graph.updateNode(instance.childIds[0], { opacity: 0.5, name: 'Own body' })
+    },
+    'a page is added': (graph) => void graph.addPage('Added')
+  }
+
+  test.each(Object.entries(edits))('after %s', async (_what, edit) => {
+    const file = await drawSample()
+    const [patched, whole] = await Promise.all([
+      saveEdited(file, edit),
+      saveEditedWhole(file, edit)
+    ])
+    expect(await shownIn(patched)).toEqual(await shownIn(whole))
   })
 
-  const edits: Array<[string, (graph: SceneGraph) => void]> = [
-    ['moving a layer', (graph) => graph.updateNode(layerNamed(graph, 'A').id, { x: 120, y: 90 })],
-    [
-      'adding a layer between siblings',
-      (graph) => {
-        const frame = layerNamed(graph, 'Frame')
-        const added = graph.createNode('RECTANGLE', frame.id, { name: 'New', width: 5, height: 5 })
-        graph.insertChildAt(added.id, frame.id, 1)
-      }
-    ],
-    ['deleting a frame and its layers', (graph) => graph.deleteNode(layerNamed(graph, 'Frame').id)],
-    [
-      'moving a layer out of a frame it then deletes',
-      (graph) => {
-        const page = pageNamed(graph, graph.getPages()[0].name)
-        graph.reparentNode(layerNamed(graph, 'C').id, page.id)
-        graph.deleteNode(layerNamed(graph, 'Frame').id)
-      }
-    ],
-    [
-      'reordering siblings',
-      (graph) => graph.insertChildAt(layerNamed(graph, 'C').id, layerNamed(graph, 'Frame').id, 0)
-    ],
-    [
-      'copying a layer with its source GUID, as a paste does',
-      (graph) => {
-        const dot = layerNamed(graph, 'Dot')
-        graph.createNode(dot.type, graph.getPages()[0].id, {
-          ...cloneNodeProps(dot, null),
-          name: 'Dot copy',
-          x: 400
+  test('with what an edit gave the document itself', async () => {
+    const library = { libraryId: 'ds', revisionId: 'two', enabled: true }
+    const note = { pluginId: 'probe', key: 'note', value: 'kept' }
+    const saved = await saveEdited(await drawSample(), (graph) => {
+      graph.enabledLibraries.set('ds', library)
+      const pluginData = [...(graph.getNode(graph.rootId)?.pluginData ?? []), note]
+      graph.updateNode(graph.rootId, { pluginData })
+    })
+
+    const reopened = await open(saved)
+    expect(reopened.getNode(reopened.rootId)?.pluginData).toContainEqual(note)
+    expect(reopened.enabledLibraries.get('ds')).toEqual(library)
+  })
+})
+
+describe('what a patched file refers to', () => {
+  test('new layers have ids of their own in each copy of a file', async () => {
+    const file = await drawSample()
+    const copies = [await open(file), await open(file)]
+    // Scripts can hold on to the ids of a file, which every copy of it has.
+    const [left, right] = copies.map((graph) => {
+      expect(named(graph, 'A').id).toBe(named(copies[0], 'A').id)
+      return add(graph, 'RECTANGLE', 'Added')
+    })
+    expect(left.id).not.toBe(right.id)
+
+    for (const [index, { id }] of [left, right].entries()) {
+      const saved = await exportFigFile(copies[index])
+      expect(recordNamed(saved, 'Added')[0]).toBe(id)
+      expect(named(await open(saved), 'Added').source.id).toBe(id)
+      // The other pages are in it, though nothing read them.
+      expect(hasPendingReaderPages(copies[index])).toBe(true)
+      expect(recordsChanged(file, saved).removed).toEqual([])
+    }
+  })
+
+  test('a new style is a record of the internal page, and the layers there stay', async () => {
+    const file = await drawSample()
+    let styleId = ''
+    const saved = await saveEdited(file, (graph) => {
+      const style = add(graph, 'RECTANGLE', 'Brand', {
+        sharedStyleType: 'FILL',
+        internalOnly: true
+      })
+      const source = { ...style.source, id: 'style:a1b2c3d4e5f6' }
+      graph.setNodeFieldsRaw(style.id, { source })
+      graph.updateNode(named(graph, 'A').id, { fillStyleId: source.id })
+      styleId = style.id
+    })
+
+    const [id, style] = recordNamed(saved, 'Brand')
+    expect(id).toBe(styleId)
+    const parent = recordsIn(saved).get(
+      guidToString(style.parentIndex?.guid ?? { sessionID: 0, localID: 0 })
+    )
+    expect(parent).toMatchObject({ type: 'CANVAS', internalOnly: true })
+    const { changed } = recordsChanged(file, saved)
+    for (const name of ['Frame', 'Dot']) expect(changed).not.toContain(name)
+    const reopened = await open(saved)
+    const { fillStyleId } = named(reopened, 'A')
+    const styles = getSharedStyles(reopened, 'fill').filter((shared) => shared.id === fillStyleId)
+    expect(styles.map(({ name }) => name)).toEqual(['Brand'])
+  })
+
+  test('a new variable takes no record over, even with an id the file uses', async () => {
+    const file = await drawSample()
+    const [taken] = recordNamed(file, 'Painted')
+    const saved = await saveEdited(file, (graph) => {
+      const [brand] = graph.variables.values()
+      const [tokens] = graph.variableCollections.values()
+      graph.addVariable({ ...structuredClone(brand), id: taken, name: 'added' })
+      tokens.variableIds.push(taken)
+    })
+
+    const kinds = (records: Map<string, NodeChange>) =>
+      [...records].map(([id, { type, name }]) => [id, type, name])
+    expect(kinds(recordsIn(saved))).toEqual(expect.arrayContaining(kinds(recordsIn(file))))
+    expect(recordsChanged(file, saved).added).toEqual(['added'])
+  })
+
+  test('a variable has its new value, and still paints the layers of pages not read', async () => {
+    const blue = color(0, 0, 1)
+    const saved = await saveEdited(await drawSample(), (graph) => {
+      const [{ valuesByMode }] = graph.variables.values()
+      for (const mode of Object.keys(valuesByMode)) valuesByMode[mode] = blue
+    })
+
+    const reopened = await open(saved)
+    expect(reopened.variables.size).toBe(1)
+    const [painted] = read(reopened, 'Themed')
+    const variable = reopened.variables.get(painted.boundVariables['fills/0/color'])
+    expect(variable?.name).toBe('brand')
+    expect(Object.values(variable?.valuesByMode ?? {})[0]).toEqual(blue)
+  })
+
+  test('no instance speaks of a layer its component lost', async () => {
+    const file = await drawSample()
+    const [bodyId, { guid: body }] = recordNamed(file, 'Body')
+    const saved = await saveEdited(file, (graph) => {
+      read(graph, 'Kit')
+      graph.deleteNode(named(graph, 'Body').id)
+    })
+
+    // Instances say where the layers of their component ended up, by the ids of these.
+    const speakOfIt = (records: Map<string, NodeChange>) =>
+      [...records.values()]
+        .filter(({ type }) => type === 'INSTANCE')
+        .map((instance) => JSON.stringify(instance).includes(JSON.stringify(body)))
+    expect(speakOfIt(recordsIn(file))).toEqual([true, true])
+    expect(speakOfIt(recordsIn(saved))).toEqual([false, false])
+    expect(recordsIn(saved).has(bodyId)).toBe(false)
+  })
+})
+
+describe('a file whose images have names Figma cannot read', () => {
+  const PHOTO = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 7, 7, 7)
+  /** Images are named by the SHA-1 of their bytes; they were not always. */
+  const NAME = computeImageHash(PHOTO)
+  const OLD_NAME = '0123456789abcdef0123456789abcdef01234567'
+
+  async function drawOldPhotos(): Promise<Uint8Array> {
+    const file = await draw((graph) => {
+      graph.images.set(NAME, PHOTO)
+      for (const [index, name] of ['Left', 'Right'].entries())
+        add(graph, 'RECTANGLE', name, {
+          ...box(index * 50, 0, 40, 40),
+          fills: [pictureOf(NAME)]
         })
-      }
-    ],
-    [
-      'editing a component whose instances are on a page not loaded yet',
-      (graph) => {
-        populateFigPage(graph, pageNamed(graph, 'Library').id)
-        graph.updateNode(layerNamed(graph, 'Body').id, { height: 60 })
-        graph.updateNode(layerNamed(graph, 'Card').id, { height: 60 })
-      }
-    ],
-    [
-      'overriding a layer inside an instance',
-      (graph) => {
-        const used = pageNamed(graph, 'Used')
-        populateFigPage(graph, used.id)
-        const [instance] = graph.getChildren(used.id)
-        const [body] = graph.getChildren(instance.id)
-        graph.updateNode(body.id, { opacity: 0.5, name: 'Body override' })
-      }
-    ],
-    [
-      'deleting a layer of a component whose instances are on a page not loaded yet',
-      (graph) => {
-        const library = pageNamed(graph, 'Library')
-        populateFigPage(graph, library.id)
-        const [body] = graph.getChildren(layerNamed(graph, 'Card').id)
-        graph.deleteNode(body.id)
-      }
-    ],
-    ['adding a page', (graph) => graph.addPage('Added')]
-  ]
-  for (const [name, edit] of edits) {
-    test(`reopens as the full export does after ${name}`, async () => {
-      const { patched, full } = await exportBothWays(edit)
-      expect(await shapeOf(patched)).toEqual(await shapeOf(full))
+    })
+    const { nodeChanges, thumbnailPNG, metaJSON } = parseFigBuffer(bufferOf(file))
+    for (const { fillPaints } of nodeChanges)
+      for (const { image } of fillPaints ?? []) if (image) image.hash = Uint8Array.fromHex(OLD_NAME)
+    if (!thumbnailPNG) throw new Error('No thumbnail')
+    return writeFigArchive({
+      schemaDeflated: deflateSync(getSchemaBytes()),
+      kiwiData: getCompiledSchema().encodeMessage({
+        type: 'NODE_CHANGES',
+        sessionID: 0,
+        ackID: 0,
+        nodeChanges
+      }),
+      thumbnailPNG,
+      metaJSON: metaJSON ?? '{}',
+      images: [{ name: `images/${OLD_NAME}`, data: PHOTO }]
     })
   }
 
-  test("keeps the document's plugin data an edit sets on it", async () => {
-    const { patched } = await exportBothWays((graph) => {
-      const root = expectDefined(graph.getNode(graph.rootId))
-      graph.updateNode(root.id, {
-        pluginData: [...root.pluginData, { pluginId: 'probe', key: 'note', value: 'kept' }]
-      })
-    })
-    const reopened = await open(patched)
-    expect(reopened.getNode(reopened.rootId)?.pluginData).toContainEqual({
-      pluginId: 'probe',
-      key: 'note',
-      value: 'kept'
-    })
-  })
+  test.each<[string, Edit]>([
+    ['as it was opened', () => undefined],
+    ['edited', (graph) => void graph.updateNode(named(graph, 'Left').id, { name: 'Renamed' })]
+  ])('is saved with them named as it wants, %s', async (_how, edit) => {
+    const saved = await saveEdited(await drawOldPhotos(), edit)
 
-  test('keeps a change to the libraries the document enables', async () => {
-    const binding = { libraryId: 'ds', revisionId: 'two', enabled: true }
-    const { patched } = await exportBothWays((graph) => {
-      graph.enabledLibraries.set('ds', binding)
-    })
-    const reopened = await open(patched)
-    expect(reopened.enabledLibraries.get('ds')).toEqual(binding)
-  })
-
-  test('keeps every archive record its own when a new variable takes an ID it uses', async () => {
-    const bytes = await fixtureBytes()
-    const graph = await open(bytes)
-    // A new ID that happens to equal a layer's record on a page not loaded yet: the record must
-    // stay the layer's.
-    const variableGuid = [...recordsOf(bytes)].find(([, record]) => record.name === 'Branded')?.[0]
-    if (!variableGuid) throw new Error('Expected the Branded layer record')
-    const [collection] = graph.variableCollections.values()
-    const [existing] = graph.variables.values()
-    graph.addVariable({ ...structuredClone(existing), id: variableGuid, name: 'added' })
-    collection.variableIds.push(variableGuid)
-    const patched = await exportFigFile(graph)
-    const before = recordsOf(bytes)
-    const after = recordsOf(patched)
-    for (const [guid, record] of before) {
-      expect(after.get(guid)?.type).toBe(record.type)
-      expect(after.get(guid)?.name).toBe(record.name)
-    }
-    const added = [...after.values()].filter((record) => !before.has(guidKey(record)))
-    expect(added.map((record) => record.name)).toEqual(['added'])
-  })
-
-  test('writes a layer into its own record when something cleared its source id', async () => {
-    const bytes = await fixtureBytes()
-    const graph = await open(bytes)
-    // A room's copy of a layer carries no source metadata; the layer's ID still names its record.
-    const page = graph.getPages()[0]
-    for (const node of [page, ...graph.getChildren(page.id)])
-      graph.updateNode(node.id, { source: { ...structuredClone(node.source), id: '' } })
-    const patched = await exportFigFile(graph)
-    const before = recordsOf(bytes)
-    const after = recordsOf(patched)
-    expect([...after.keys()].toSorted()).toEqual([...before.keys()].toSorted())
-    for (const [guid, record] of before)
-      expect(after.get(guid)?.parentIndex).toEqual(record.parentIndex)
-  })
-
-  test('keeps layers on unopened pages bound to a variable whose value changes', async () => {
-    const { patched } = await exportBothWays((graph) => {
-      const [variable] = graph.variables.values()
-      const [modeId] = Object.keys(variable.valuesByMode)
-      variable.valuesByMode[modeId] = { r: 0, g: 0, b: 1, a: 1 }
-    })
-    const reopened = await open(patched)
-    populateFigPage(reopened, pageNamed(reopened, 'Bound').id)
-    const branded = layerNamed(reopened, 'Branded')
-    const variableId = branded.boundVariables['fills/0/color']
-    expect(reopened.variables.get(variableId)?.name).toBe('brand')
-    expect(Object.values(reopened.variables.get(variableId)?.valuesByMode ?? {})[0]).toEqual({
-      r: 0,
-      g: 0,
-      b: 1,
-      a: 1
-    })
-  })
-
-  test('rewrites instances on unopened pages when their component loses a layer', async () => {
-    const bytes = await fixtureBytes()
-    const graph = await open(bytes)
-    populateFigPage(graph, pageNamed(graph, 'Library').id)
-    const [body] = graph.getChildren(layerNamed(graph, 'Card').id)
-    graph.deleteNode(body.id)
-    const before = recordsOf(bytes)
-    const after = recordsOf(await exportFigFile(graph))
-    const [bodyGuid, bodyRecord] = expectDefined(
-      [...before].find(([, record]) => record.name === 'Body')
+    const { nodeChanges, images } = parseFigBuffer(bufferOf(saved))
+    const painted = nodeChanges.flatMap(({ fillPaints }) =>
+      (fillPaints ?? []).map(({ image }) => image?.hash)
     )
-    const instances = (records: Map<string, NodeChange>) =>
-      [...records.values()].filter((record) => record.type === 'INSTANCE')
-    // Instances address the component's layer by its GUID in their derived geometry.
-    const addressesBody = (record: NodeChange) =>
-      JSON.stringify(record).includes(JSON.stringify(bodyRecord.guid))
-    expect(instances(before).every(addressesBody)).toBe(true)
-    expect(after.has(bodyGuid)).toBe(false)
-    expect(instances(after)).toHaveLength(2)
-    expect(instances(after).some(addressesBody)).toBe(false)
-  })
-
-  test('rewrites the variables when one changes', async () => {
-    const { patched } = await exportBothWays((graph) => {
-      const [variable] = graph.variables.values()
-      const [modeId] = Object.keys(variable.valuesByMode)
-      variable.valuesByMode[modeId] = { r: 0, g: 0, b: 1, a: 1 }
-    })
-    const reopened = await open(patched)
-    const [variable] = reopened.variables.values()
-    expect(Object.values(variable.valuesByMode)[0]).toEqual({ r: 0, g: 0, b: 1, a: 1 })
-    expect(reopened.variables.size).toBe(1)
+    expect(painted).toEqual([Uint8Array.fromHex(NAME), Uint8Array.fromHex(NAME)])
+    expect(images.map(([name]) => name)).toEqual([NAME])
   })
 })

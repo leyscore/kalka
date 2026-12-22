@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { firstPageId } from '#core-tests/helpers/scene'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { createLinter } from '@kalka/core/lint'
 import { SceneGraph } from '@kalka/scene-graph'
@@ -13,7 +14,7 @@ function reported(boundVariables: Record<string, string>): number {
   const { id: collectionId } = graph.createCollection('Colors')
   const { id: ink } = graph.createVariable('ink', 'COLOR', collectionId, INK)
   graph.createNode('RECTANGLE', firstPageId(graph), {
-    fills: [{ type: 'SOLID', color: INK, opacity: 1, visible: true }],
+    fills: [paintOf(INK)],
     boundVariables: Object.fromEntries(Object.keys(boundVariables).map((field) => [field, ink]))
   })
   return createLinter({ preset: 'recommended', rules: ['no-hardcoded-colors'] }).lintGraph(graph)

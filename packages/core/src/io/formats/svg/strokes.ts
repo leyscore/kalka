@@ -19,6 +19,9 @@ import { gradientServer } from './paint/gradient'
 import { round } from './paths'
 import { pointList } from './shapes'
 
+/** The limit SVG cuts pointed corners at when a stroke gives none. */
+const SVG_MITER_LIMIT = 4
+
 /** The stroke a layer draws: its first visible one, painted. */
 export interface LayerStroke {
   stroke: Stroke
@@ -51,8 +54,13 @@ function lineCap(stroke: Stroke, node: SceneNode): string | undefined {
   return cap === 'NONE' || isArrowCap(cap) ? undefined : cap.toLowerCase()
 }
 
-function lineJoin({ join }: Stroke): string | undefined {
-  return join && join !== 'MITER' ? join.toLowerCase() : undefined
+/** How corners are joined, the way the stroke or its layer says; SVG's defaults are left out. */
+function lineJoin({ join }: Stroke, { strokeJoin, strokeMiterLimit }: SceneNode): SVGAttrs {
+  const joined = join ?? strokeJoin
+  if (joined !== 'MITER') return { 'stroke-linejoin': joined.toLowerCase() }
+  if (strokeMiterLimit === SVG_MITER_LIMIT) return {}
+  // SVG takes no limit under 1, which cuts every corner already.
+  return { 'stroke-miterlimit': Math.max(1, round(strokeMiterLimit)) }
 }
 
 function dashes({ dashPattern }: Stroke): string | undefined {
@@ -75,7 +83,7 @@ export function layerStroke(
     'stroke-width': round(stroke.weight),
     'stroke-opacity': opacity,
     'stroke-linecap': lineCap(stroke, node),
-    'stroke-linejoin': lineJoin(stroke),
+    ...lineJoin(stroke, node),
     'stroke-dasharray': dashes(stroke)
   }
   return { stroke, paint, opacity, attrs }
@@ -98,11 +106,11 @@ export function arrowheads(node: SceneNode, { stroke, paint, opacity }: LayerStr
   const { weight } = stroke
   return arrowEnds(node, stroke).flatMap(({ cap, x, y, angle }) => {
     if (cap === 'ARROW_EQUILATERAL') {
-      const points = pointList(equilateralArrowPoints(x, y, angle, weight))
+      const points = pointList(equilateralArrowPoints({ x, y, angle }, weight))
       return [svg('polygon', { points, fill: paint, 'fill-opacity': opacity })]
     }
     const wingPaint = { stroke: paint, 'stroke-width': round(weight), 'stroke-opacity': opacity }
-    return arrowLinesSegments(x, y, angle, weight).map(({ from, to }) => {
+    return arrowLinesSegments({ x, y, angle }, weight).map(({ from, to }) => {
       const ends = { x1: round(from.x), y1: round(from.y), x2: round(to.x), y2: round(to.y) }
       return svg('line', { ...ends, ...wingPaint })
     })

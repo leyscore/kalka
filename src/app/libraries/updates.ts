@@ -109,7 +109,10 @@ export function planGroupUpdate(
   { assetKey, instanceIds }: LibraryAssetInstances
 ): LibraryInstanceUpdate[] {
   materializeLibraryAsset(graph, revision, assetKey)
-  return planOutdatedLibraryInstances(graph, revision, new Set([assetKey]), new Set(instanceIds))
+  return planOutdatedLibraryInstances(graph, revision, {
+    assetKeys: new Set([assetKey]),
+    instanceIds: new Set(instanceIds)
+  })
 }
 
 /** Moves instances to their new components, as one step that Undo takes back. */
@@ -118,14 +121,14 @@ export function moveInstances(
   moves: LibraryInstanceUpdate[],
   label: string
 ): void {
-  const show = (component: 'componentId' | 'previousComponentId') => () => {
+  const show = (component: 'from' | 'to') => () => {
     for (const move of moves) {
       editor.graph.swapInstanceComponent(move.instanceId, move[component])
       reapplyInstanceComponentProperties(editor, move.instanceId)
     }
     editor.requestRender()
   }
-  const forward = show('componentId')
+  const forward = show('to')
   forward()
-  editor.pushUndoEntry({ label, forward, inverse: show('previousComponentId') })
+  editor.pushUndoEntry({ label, forward, inverse: show('from') })
 }

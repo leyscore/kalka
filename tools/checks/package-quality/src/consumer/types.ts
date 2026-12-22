@@ -8,7 +8,7 @@ const APPLICATION = `
 import { createEditor, type Editor } from '@kalka/core'
 import { Frame, type TreeNode } from '@kalka/design-jsx'
 import { htmlToDesignDocument, type DesignDocument } from '@kalka/dom-css'
-import { FIG_PACKAGE_STATUS, type FigContainerDocument } from '@kalka/fig'
+import { parseFigBuffer, type FigContainerDocument } from '@kalka/fig'
 import type { GUID } from '@kalka/kiwi/fig'
 import { buildFigKiwi, FIG_KIWI_DEFAULT_VERSION } from '@kalka/kiwi/fig/container'
 import { parsePenFile, type PenDocument } from '@kalka/pen'
@@ -28,7 +28,7 @@ export const fig: FigContainerDocument = {
 
 export type Made = ReturnType<typeof createEditor> extends Editor ? DesignDocument : never
 export const values = [
-  FIG_PACKAGE_STATUS,
+  parseFigBuffer,
   FIG_KIWI_DEFAULT_VERSION,
   buildFigKiwi,
   htmlToDesignDocument,

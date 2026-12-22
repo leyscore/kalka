@@ -57,11 +57,12 @@ function isOnLabel(
       ? frameLabelPlacement(node, graph, preview)
       : { ...labelTransform(node, graph, preview), width: node.width }
   const at = labelLocalPoint(place, zoom, point)
-  const room = labelLayout(kind, width * zoom, nested)
+  const fits = { screenWidth: width * zoom, inside: nested }
+  const room = labelLayout(kind, fits)
   // Measuring text is slow, and most labels are nowhere near.
   if (!at || !room || at.x < 0 || at.x > width * zoom || at.y < room.bounds.y) return false
   const text = measure(node, room)
-  const box = text && labelLayout(kind, width * zoom, nested, text)?.bounds
+  const box = text && labelLayout(kind, { ...fits, text })?.bounds
   if (!box) return false
   return at.x >= box.x && at.x <= box.x + box.width && at.y <= box.y + box.height
 }

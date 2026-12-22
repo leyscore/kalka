@@ -1,6 +1,8 @@
 import { sceneNodeAttributes, sceneNodeToJSX } from '@kalka/design-jsx'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import type { LayerRef } from '#core/document-refs'
+
 import { stayingPlaces } from './alignment'
 
 /** One edit to a layer tree; a list of them turns the old tree into the new one. */
@@ -34,16 +36,10 @@ interface LayerAddition extends Located {
   index: number
 }
 
-/** A tree to compare: a layer and those below it, in the document that holds them. */
-export interface TreeRoot {
-  graph: SceneGraph
-  id: string
-}
-
 export interface TreeComparison {
   /**
-   * How layers find their counterparts: by ID between two states of one document, or by name
-   * path between copies and files, whose IDs differ.
+   * What makes two layers the same one. Within a document that is the id; copies and other files
+   * have new ids, so there it is the path of names.
    */
   match: 'id' | 'path'
   /** Levels below the roots to compare; every level when left out. */
@@ -52,7 +48,7 @@ export interface TreeComparison {
   ignoreRootName?: boolean
 }
 
-/** Paths are for reading; IDs locate layers, so a name's line breaks can become spaces. */
+/** A path is shown on one line, even when a name has several. */
 function pathTo(parentPath: string, { name }: SceneNode): string {
   return `${parentPath}/${name.replace(/[\r\n]+/g, ' ')}`
 }
@@ -150,7 +146,7 @@ class TreeWalk {
  * The edits that turn the tree `from` into the tree `to`. Each names a layer of `from`, and
  * moves and additions give the place it ends up at. No edits when either root is missing.
  */
-export function treeEdits(from: TreeRoot, to: TreeRoot, options: TreeComparison): TreeEdit[] {
+export function treeEdits(from: LayerRef, to: LayerRef, options: TreeComparison): TreeEdit[] {
   const was = from.graph.getNode(from.id)
   const now = to.graph.getNode(to.id)
   if (!was || !now) return []

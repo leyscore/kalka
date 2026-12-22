@@ -23,7 +23,7 @@ import { movedBlocks, moveOf } from './moves'
 import type { StaleCode } from './stale'
 import { documentTree, openingTagOf, tagNameOf, textOf, type TextRange } from './syntax'
 
-/** A JSX element in the document and the layers it produced. */
+/** Position of an element in the text, with the ids of the layers drawn from it. */
 export interface LinkedElement extends TextRange {
   name: TextRange
   /** The closing tag's name; a self-closing element has none. */
@@ -57,7 +57,7 @@ export const layerLinkConfig = Facet.define<LayerLinkConfig, LayerLinkConfig | n
 export const setLayerLinks = StateEffect.define<LayerLinkSource | null>()
 export const relinks = (effect: StateEffect<unknown>) => effect.is(setLayerLinks)
 
-/** The code now matches these layers as described: the new base of each. */
+/** Sent after the code and the canvas were brought in line, to compare later changes with. */
 export const setLayerBases = StateEffect.define<ReadonlyMap<string, DesignJSXElement>>()
 
 /** Links the elements written into a range of the new document to layers, in element order. */
@@ -65,7 +65,7 @@ export const linkWritten = StateEffect.define<TextRange & { layerIds: readonly s
 
 type WrittenElement = Omit<LinkedElement, 'layerIds' | 'base'>
 
-/** The JSX elements inside a range in pre-order, the order in which exporters write layers. */
+/** A parent comes before its children, which is also how exported layers are ordered. */
 function elementsWithin(state: EditorState, { from, to }: TextRange): WrittenElement[] {
   const elements: WrittenElement[] = []
   documentTree(state).iterate({
@@ -167,7 +167,7 @@ function shiftElement(element: LinkedElement, by: number): LinkedElement {
   }
 }
 
-/** Linked elements, kept in place through edits until the next source replaces them. */
+/** Positions follow the text as it is edited. New source starts the list over. */
 export const linkedElements = StateField.define<LinkedElement[]>({
   create: () => [],
   update(current, { state, changes, docChanged, effects }) {
@@ -198,7 +198,7 @@ export const linkedElements = StateField.define<LinkedElement[]>({
   }
 })
 
-/** The innermost linked element around a position. */
+/** Elements nest, so the last match is the closest one. */
 function linkedElementAt(state: EditorState, pos: number): LinkedElement | null {
   let innermost: LinkedElement | null = null
   for (const element of state.field(linkedElements)) {
@@ -256,7 +256,9 @@ class ActiveElement {
   }
 }
 
-/** Links JSX elements to canvas layers: the element around the cursor marks its layer. */
+/**
+ * Everything the editor needs to connect code with the canvas. Moving the caret highlights a layer.
+ */
 export function layerLinks(config: LayerLinkConfig): Extension {
   return [
     layerLinkConfig.of(config),

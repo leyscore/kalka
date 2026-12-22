@@ -1,13 +1,13 @@
 import { tv } from 'tailwind-variants'
 
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingFit, floatingSurface } from '@/theme/overlay'
 import { row } from '@/theme/vocabulary'
 
-/** The mobile HUD's room pill: the room's state, the people in it, and the list it opens. */
+/** The list behind the room button on phones. */
 export const presencePopover = tv({
   slots: {
-    content: ['z-50 w-60 p-3', floatingSurface, motionStyles.floating],
+    content: ['z-50 w-60 p-3', floatingSurface, floatingFit, motionStyles.floating],
     status: 'mb-2 text-xs text-surface',
     leave: 'mt-3 w-full',
     trigger: 'pr-1.5 pl-3',

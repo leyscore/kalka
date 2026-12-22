@@ -161,6 +161,7 @@ export const panelAppearanceMessages = {
   lastOnTop: 'Last on top',
   alignTextBaseline: 'Align text baseline',
   alignmentInCell: 'Alignment in cell',
+  colorFormatHex: 'Hex',
   colorFormatRgb: 'RGB',
   colorFormatHsl: 'HSL',
   colorFormatHsb: 'HSB',
@@ -277,7 +278,7 @@ export const panelAppearanceMessages = {
   iconsInFile: 'In this file',
   otherIconSets: 'Other',
   iconResultCount: count({ one: '{count} result', many: '{count} results' }),
-  /** More icons match than a search returns. */
+  /** For a search that hit its limit, so the real total is unknown. */
   iconResultCountCapped: params('{count}+ results'),
   noLocalFontsAvailable: 'No local fonts found.',
   localFontsAccessHint: 'Your system’s fonts show in the desktop app, Chrome and Edge.',

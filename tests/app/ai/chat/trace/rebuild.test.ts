@@ -12,7 +12,7 @@ import { aiToolOverrides } from '@/app/ai/tools/preferences'
 
 import { expectDefined } from '#tests/helpers/assert'
 import { openAgentDocument, type AgentDocument } from '#tests/helpers/chat/agent-document'
-import { calls, says, scriptedModel, send } from '#tests/helpers/chat/scripted-model'
+import { calls, says, playedModel, scriptedModel, send } from '#tests/helpers/chat/scripted-model'
 import { memoryTraceStore } from '#tests/helpers/chat/trace-store'
 
 let document: AgentDocument
@@ -42,11 +42,7 @@ async function recordConversation() {
   const recorder = createRunRecorder(store)
   const transport = createToolLoopTransport({
     store: document.store,
-    model: scriptedModel((request) => answers[request]),
-    providerID: 'openai',
-    effectiveModelID: 'test',
-    maxOutputTokens: 100,
-    thinkingLevel: () => 'default',
+    ...playedModel(scriptedModel((request) => answers[request])),
     diagnosticContext: { sessionId: 'conversation', runId: 'run' },
     recorder
   })

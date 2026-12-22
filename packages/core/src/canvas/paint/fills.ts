@@ -1,4 +1,4 @@
-import type { Canvas, Shader } from 'canvaskit-wasm'
+import type { Shader } from 'canvaskit-wasm'
 
 import {
   drawsImage,
@@ -6,11 +6,10 @@ import {
   patternTileCopies,
   patternTileLayout,
   type Fill,
-  type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
 
-import type { SkiaRenderer } from '#core/canvas/renderer'
+import type { Drawing, Studio } from '#core/canvas/drawing'
 import { resolvePaintColor, resolveStopColor } from '#core/canvas/renderer/colors'
 import { drawShape, fillShape, withShape } from '#core/canvas/shape'
 import { renderText } from '#core/canvas/text/draw'
@@ -32,13 +31,13 @@ function drawsColor({ type }: Fill): boolean {
 
 /** What a fill draws with, or null when it draws nothing, such as an image that is missing. */
 function fillCoat(
-  r: SkiaRenderer,
+  studio: Studio,
+  node: SceneNode,
   fill: Fill,
   index: number,
-  node: SceneNode,
-  graph: SceneGraph,
   trail: PatternTrail
 ): Coat | null {
+  const { r, graph } = studio
   let shader: Shader | null = null
   if (drawsGradient(fill)) {
     shader = r.gradients.shader(fill, node, (color, stop) =>
@@ -47,67 +46,60 @@ function fillCoat(
   } else if (drawsImage(fill)) {
     shader = r.images.shader(fill, node, graph.images)
   } else if (fill.type === 'PATTERN') {
-    shader = patternShader(r, fill, node, graph, trail)
+    shader = patternShader(studio, node, fill, trail)
   }
   if (shader) return { color: BLACK, shader }
   if (!drawsColor(fill)) return null
   return { color: resolvePaintColor('fills', fill.color, index, node, graph), shader }
 }
 
-/**
- * Loads the fill brush with each visible fill in turn, bottom first, for `draw` to use. Fills a
- * path brings itself are not `bound`: the layer's variables name the layer's own fills.
- */
+interface FillOptions {
+  /** What to paint in place of the layer's fills. */
+  fills?: readonly Fill[]
+  /** False for fills a path brings itself: the layer's variables name the layer's own fills. */
+  bound?: boolean
+  trail?: PatternTrail
+}
+
+/** Loads the fill brush with each visible fill in turn, bottom first, for `draw` to use. */
 export function paintFills(
-  r: SkiaRenderer,
-  fills: readonly Fill[],
+  studio: Studio,
   node: SceneNode,
-  graph: SceneGraph,
   draw: (fill: Fill) => void,
-  { bound = true, trail = NO_PATTERNS }: { bound?: boolean; trail?: PatternTrail } = {}
+  { fills = node.fills, bound = true, trail = NO_PATTERNS }: FillOptions = {}
 ): void {
+  const { brushes, ck } = studio.r
   for (const [index, fill] of fills.entries()) {
     if (!fill.visible) continue
-    const coat = fillCoat(r, fill, bound ? index : -1, node, graph, trail)
+    const coat = fillCoat(studio, node, fill, bound ? index : -1, trail)
     if (!coat) continue
-    r.brushes.load(coat, fill.opacity, skiaBlend(r.ck, fill.blendMode))
+    brushes.load(coat, fill.opacity, skiaBlend(ck, fill.blendMode))
     try {
       draw(fill)
     } finally {
-      r.brushes.empty()
+      brushes.empty()
     }
   }
 }
 
 /** Fills a vector path by path when some of its paths have fills of their own. */
-function paintPathFills(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  graph: SceneGraph,
-  trail: PatternTrail
-): boolean {
+function paintPathFills(on: Drawing, node: SceneNode, trail: PatternTrail): boolean {
   if (node.type !== 'VECTOR' || !node.fillGeometry.some(({ fills }) => fills?.length)) return false
+  const { r, canvas } = on
   const paths = r.paths.fillGeometry(node) ?? []
   for (const [index, { fills }] of node.fillGeometry.entries()) {
-    const own = fills?.length ? fills : null
+    const bound = !fills?.length
     const draw = () => canvas.drawPath(paths[index], r.brushes.fill)
-    paintFills(r, own ?? node.fills, node, graph, draw, { bound: !own, trail })
+    paintFills(on, node, draw, { fills: bound ? node.fills : fills, bound, trail })
   }
   return true
 }
 
 /** Draws every fill of a layer, or its text in them. */
-export function drawFills(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  graph: SceneGraph,
-  trail: PatternTrail = NO_PATTERNS
-): void {
-  if (paintPathFills(r, canvas, node, graph, trail)) return
-  const paint = (draw: (fill: Fill) => void) =>
-    paintFills(r, node.fills, node, graph, draw, { trail })
+export function drawFills(on: Drawing, node: SceneNode, trail = NO_PATTERNS): void {
+  if (paintPathFills(on, node, trail)) return
+  const { r, canvas } = on
+  const paint = (draw: (fill: Fill) => void) => paintFills(on, node, draw, { trail })
   if (node.type === 'TEXT') {
     paint((fill) => renderText(r, canvas, node, fill))
     return
@@ -120,10 +112,9 @@ export function drawFills(
 
 /** Tiles another layer's own look, without its children or strokes. */
 function patternShader(
-  r: SkiaRenderer,
-  fill: Fill,
+  { r, graph }: Studio,
   node: SceneNode,
-  graph: SceneGraph,
+  fill: Fill,
   trail: PatternTrail
 ): Shader | null {
   const source = patternSource(graph, node, fill)
@@ -137,7 +128,7 @@ function patternShader(
     canvas.save()
     canvas.translate(copy.x, copy.y)
     canvas.scale(layout.scale, layout.scale)
-    drawFills(r, canvas, source, graph, new Set([...trail, source.id]))
+    drawFills({ r, graph, canvas }, source, new Set([...trail, source.id]))
     canvas.restore()
   }
   const picture = recorder.finishRecordingAsPicture()

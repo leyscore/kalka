@@ -2,13 +2,13 @@ import { omit } from 'es-toolkit'
 
 import {
   exportHTMLBundle,
-  sceneNodeToDesignDocument,
+  layerProjection,
   withResponsiveStyles,
   type DesignDocument,
-  type SceneGraphToDesignOptions,
+  type ProjectionOptions,
   type WebFontFaceResolver
 } from '@kalka/dom-css/export'
-import { keepsWrittenHTML, type SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph } from '@kalka/scene-graph'
 
 import type { ExportAsset, HTMLExportOptions } from '#core/io/types'
 import { fontManager } from '#core/text/fonts'
@@ -46,17 +46,13 @@ function writtenCode(
   nodeIds: readonly string[],
   { html, style, sourceIds }: HTMLExportOptions
 ): string | undefined {
-  if (html !== 'standalone' || style === 'tailwind' || sourceIds || !keepsWrittenHTML())
-    return undefined
+  if (html !== 'standalone' || style === 'tailwind' || sourceIds) return undefined
   const written = nodeIds.length === 1 ? graph.getNode(nodeIds[0])?.written : undefined
   return written ? resolveHTMLImageReferences(graph, written.html) : undefined
 }
 
 /** What every layer of a page is written with. */
-type Projection = Pick<
-  SceneGraphToDesignOptions,
-  'includeSourceIds' | 'fontFallbacks' | 'hairlineScale'
->
+type Projection = Pick<ProjectionOptions, 'includeSourceIds' | 'fontFallbacks' | 'hairlineScale'>
 
 /** The given layers as one page. */
 function pageDocument(
@@ -64,14 +60,16 @@ function pageDocument(
   nodeIds: readonly string[],
   projection: Projection
 ): DesignDocument {
-  const layers = nodeIds.map((id) =>
-    unplaced(sceneNodeToDesignDocument(graph, id, { ...projection, vectorElement }))
-  )
-  // Each layer notes the variables it refers to; the page defines all of them once.
-  const tokens = layers.find((layer) => layer.tokens)?.tokens
-  for (const id of layers.flatMap((layer) => [...(layer.tokens?.used ?? [])])) tokens?.used.add(id)
-  const children = layers.flatMap((layer) => layer.children)
-  return { type: 'document', sourceGraph: graph, tokens, children }
+  const project = layerProjection(graph, { ...projection, vectorElement })
+  const layers = nodeIds.map((id) => unplaced(project(id)))
+  // One projection notes the variables of all its layers together, for the page to define once.
+  const tokens = layers.at(0)?.tokens
+  return {
+    type: 'document',
+    sourceGraph: graph,
+    tokens,
+    children: layers.flatMap((layer) => layer.children)
+  }
 }
 
 /** Every character the layers draw, for the font files that hold them. */

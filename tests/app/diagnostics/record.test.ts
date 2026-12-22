@@ -11,7 +11,7 @@ import {
 } from '@/app/diagnostics/events/ai'
 import { durationBucket } from '@/app/diagnostics/events/preparation'
 import { useDiagnosticsSettings } from '@/app/diagnostics/settings'
-import { EDITOR_PREPARATION_KINDS } from '@/app/editor/preparation/types'
+import { PREPARATION_WORDS } from '@/app/editor/preparation/types'
 
 const settings = useDiagnosticsSettings()
 
@@ -131,7 +131,7 @@ describe('a preparation', () => {
 
   test('of any kind is written down, an error when it failed', async () => {
     const ended = { cancellationReason: null, terminalPhase: 'decoding', durationMs: 250 } as const
-    for (const kind of EDITOR_PREPARATION_KINDS) {
+    for (const kind of PREPARATION_WORDS.kind) {
       recordPreparationOutcome({ ...ended, kind, outcome: 'completed', failureCode: null })
     }
     recordPreparationOutcome({
@@ -141,7 +141,7 @@ describe('a preparation', () => {
       failureCode: 'decode-failed'
     })
     const events = await diagnostics.list()
-    expect(events).toHaveLength(EDITOR_PREPARATION_KINDS.length + 1)
+    expect(events).toHaveLength(PREPARATION_WORDS.kind.length + 1)
     const failed = events.filter(({ level }) => level === 'error')
     expect(failed.map(({ attributes }) => attributes)).toEqual([
       {

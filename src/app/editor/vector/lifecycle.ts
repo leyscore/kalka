@@ -11,7 +11,7 @@ import {
 import { getNodeLocalMatrix, getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 
-import type { NodeEditState, VectorEditState } from './types'
+import { untouched, type NodeEditState, type VectorEditState } from './types'
 
 type VectorLayer = SceneNode & { vectorNetwork: VectorNetwork }
 
@@ -94,12 +94,7 @@ export function createVectorEditLifecycle(editor: Editor, state: VectorEditState
       nodeId,
       ...kept,
       ...cloneVectorNetwork(kept.origAbsNetwork),
-      history: [],
-      future: [],
-      selectedVertexIndices: new Set(),
-      selectedHandles: new Set(),
-      draggedHandleInfo: null,
-      hoveredHandleInfo: null
+      ...untouched()
     }
     editor.select([nodeId])
     editor.requestRender()

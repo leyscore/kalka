@@ -28,9 +28,8 @@ const edit = useInlineRename<string>(list.renamePage)
 const reorder = useFlatReorderDrag({ items: () => pages.value, onMove: list.movePage })
 
 const store = useActiveEditorStoreRef()
-/** Who works on each page: people in the room and active agents. */
 const presence = computed(() => store.value && presenceByPage(store.value))
-/** Errors and warnings per page, following the View → Design issues toggle like the markers. */
+/** Hidden along with the canvas markers when View → Design issues is off. */
 const issues = computed(() =>
   appPreferences.value.designCheck.showOnCanvas
     ? store.value?.designCheck.pages.counts.value

@@ -34,9 +34,8 @@ export type { StrokeDraw, StrokeDrawChange } from './stroke-draw'
 export type { DocumentFontInfo, FontSearchResult } from './fonts'
 
 /**
- * What Kalka adds to the Figma Plugin API for scripts, as the `kalka` global next to
- * `figma`: features Figma has no API for, in the same style. It edits the same document as the
- * `figma` it is made for.
+ * The `kalka` global of scripts. It covers what `figma` cannot say, such as behaviours and document
+ * fonts, and works on that global's document.
  */
 export class KalkaAPI {
   constructor(private readonly figma: FigmaAPI) {}
@@ -57,7 +56,7 @@ export class KalkaAPI {
   setBehaviour = (node: NodeRef, spec: BehaviourKind | BehaviourSpec): BehaviourHandle =>
     setBehaviour(this.figma.graph, node, spec)
 
-  /** Turns a frame of a main component into a slot, as Create slot does, and names the slot. */
+  /** Makes a frame a slot of the main component it is in. Gives the slot's name. */
   createSlot = (frame: NodeRef): string => makeSlot(this.figma.graph, frame)
 
   /** The fonts the document carries, saved with it so its text draws the same everywhere. */
