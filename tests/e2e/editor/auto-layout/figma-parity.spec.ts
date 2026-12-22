@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { box, evenPadding, place } from '#tests/helpers/editor/layout'
+import { box, evenPadding, HUGS_BOTH, place } from '#tests/helpers/editor/layout'
 import { useEditor } from '#tests/helpers/editor/session'
 import { textLayer } from '#tests/helpers/editor/text'
 import { propertySection } from '#tests/helpers/properties'
@@ -21,8 +21,7 @@ async function setup(inRow: boolean) {
             name: 'Row',
             ...place(100, 100, 300, 100),
             layoutMode: 'HORIZONTAL',
-            primaryAxisSizing: 'HUG',
-            counterAxisSizing: 'HUG',
+            ...HUGS_BOTH,
             itemSpacing: 16,
             ...evenPadding(20),
             holds: tiles

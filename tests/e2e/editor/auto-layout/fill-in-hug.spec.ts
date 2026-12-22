@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { box, evenPadding, place } from '#tests/helpers/editor/layout'
+import { box, evenPadding, HUGS_BOTH, place } from '#tests/helpers/editor/layout'
 import { useEditor } from '#tests/helpers/editor/session'
 
 const editor = useEditor('/')
@@ -13,7 +13,6 @@ async function fillWidth(id: string) {
 }
 
 test('a layer set to fill a parent that hugs it turns the parent fixed, and stays visible', async () => {
-  const hug = { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' } as const
   const { Card, Row, Middle } = await editor.arrange([
     {
       type: 'FRAME',
@@ -21,7 +20,7 @@ test('a layer set to fill a parent that hugs it turns the parent fixed, and stay
       ...place(100, 100, 400, 300),
       itemSpacing: 16,
       ...evenPadding(20),
-      ...hug,
+      ...HUGS_BOTH,
       layoutMode: 'VERTICAL',
       holds: [
         box('Banner', 360, 60),
@@ -30,7 +29,7 @@ test('a layer set to fill a parent that hugs it turns the parent fixed, and stay
           name: 'Row',
           ...place(0, 0, 260, 40),
           itemSpacing: 10,
-          ...hug,
+          ...HUGS_BOTH,
           layoutMode: 'HORIZONTAL',
           holds: [box('Start', 80, 40), box('Middle', 80, 40), box('End', 80, 40)]
         }

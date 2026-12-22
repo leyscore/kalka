@@ -43,8 +43,14 @@ function menuCommand(page: Page, type: 'copy' | 'cut' | 'paste', on?: string) {
   )
 }
 
-const triedToWrite = () =>
-  clipboard.snapshot().writes.some(({ cmd }) => cmd === 'clipboard.writeHtml')
+/** What the clipboard holds and what was asked of it. The app makes other calls, as to save. */
+function clipboardState() {
+  const { html, text, writes } = clipboard.snapshot()
+  const calls = writes.map(({ cmd }) => cmd).filter((cmd) => cmd.startsWith('clipboard.'))
+  return { html, text, calls }
+}
+
+const triedToWrite = () => clipboardState().calls.includes('clipboard.writeHtml')
 
 test('Tauri copy writes selected design HTML without requiring ClipboardEvent.clipboardData', async ({
   page
@@ -90,7 +96,7 @@ test('Tauri cut keeps the selection when the clipboard write fails', async ({ pa
 })
 
 test('Tauri clipboard events from editable fields keep native text behavior', async ({ page }) => {
-  const untouched = clipboard.snapshot()
+  const untouched = clipboardState()
   await page.evaluate(() => {
     const line = document.createElement('input')
     line.id = 'a-line'
@@ -108,7 +114,7 @@ test('Tauri clipboard events from editable fields keep native text behavior', as
     ['paste', '#rich-words']
   ] as const) {
     await menuCommand(page, command, field)
-    expect(clipboard.snapshot(), `${command} in ${field}`).toEqual(untouched)
+    expect(clipboardState(), `${command} in ${field}`).toEqual(untouched)
   }
   expect(await editor.layers()).toHaveLength(1)
 })
@@ -116,7 +122,7 @@ test('Tauri clipboard events from editable fields keep native text behavior', as
 test('Tauri copy preserves selected document text instead of copying canvas layers', async ({
   page
 }) => {
-  const untouched = clipboard.snapshot()
+  const untouched = clipboardState()
   const marked = await page.evaluate(() => {
     const answer = document.createElement('div')
     Object.assign(answer, {
@@ -131,7 +137,7 @@ test('Tauri copy preserves selected document text instead of copying canvas laye
   expect(marked).toBe('Assistant response')
   await menuCommand(page, 'copy', '#answer')
 
-  expect(clipboard.snapshot()).toEqual(untouched)
+  expect(clipboardState()).toEqual(untouched)
   expect(await editor.selection()).toHaveLength(1)
 })
 

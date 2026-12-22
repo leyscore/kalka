@@ -10,6 +10,9 @@ export function evenPadding(size: number) {
   return { paddingTop: size, paddingRight: size, paddingBottom: size, paddingLeft: size }
 }
 
+/** A frame as big as what it holds, both ways. */
+export const HUGS_BOTH = { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' } as const
+
 /** A grey box, the usual thing to lay out. */
 export function box(name: string, width: number, height: number, x = 0, y = 0): LayerPlan {
   return { type: 'RECTANGLE', name, x, y, width, height }
