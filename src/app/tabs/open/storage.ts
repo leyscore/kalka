@@ -3,15 +3,15 @@ import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import { notificationMessages } from '@/app/i18n/notifications'
 import {
   activeStorageProviderID,
-  createActiveStorageAdapter,
+  connectStorage,
   type StorageDocument,
   type StorageProviderID
 } from '@/app/integrations/storage'
 import { rememberRecentStorageDocument } from '@/app/recent-files'
 import { errorFacts } from '@/app/runtime/error'
 import { toast } from '@/app/shell/ui'
-import { getLocalCanvasStore } from '@/app/storage/local-store'
-import { seedStorageCanvasFromRemote } from '@/app/storage/sync/persist'
+import { localDocuments } from '@/app/storage/documents'
+import { keepDownload } from '@/app/storage/sync'
 
 import { sessionToOpenIn } from '../start'
 import { getTabsSnapshot, showTab, type Tab } from '../strip'
@@ -32,14 +32,14 @@ async function readLocalCopy(
   { id, updatedAt, metadataAuthoritative }: StorageDocument,
   signal: AbortSignal
 ): Promise<Uint8Array | null> {
-  const local = getLocalCanvasStore()
-  const copy = await local.getMeta(id)
+  const local = localDocuments()
+  const copy = await local.find(id)
   signal.throwIfAborted()
   if (!copy?.hasFig) return null
   const outdated =
     copy.syncStatus === 'synced' && metadataAuthoritative && copy.updatedAt < updatedAt
   if (outdated) return null
-  const bytes = await local.readFig(id)
+  const bytes = await local.file(id)
   signal.throwIfAborted()
   return bytes
 }
@@ -49,7 +49,7 @@ async function download(
   { id, name, updatedAt }: StorageDocument,
   load: EditorPreparationHandle
 ): Promise<Uint8Array> {
-  const bytes = await createActiveStorageAdapter(providerId).getDocument(
+  const bytes = await connectStorage(providerId).getDocument(
     id,
     ({ transferredBytes, totalBytes }) =>
       load.update({
@@ -61,7 +61,7 @@ async function download(
       }),
     load.signal
   )
-  await seedStorageCanvasFromRemote({ providerId, canvasId: id, name, updatedAt, figBytes: bytes })
+  await keepDownload({ id, providerId, name, file: bytes }, updatedAt)
   load.signal.throwIfAborted()
   return bytes
 }

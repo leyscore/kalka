@@ -1,4 +1,4 @@
-import { omit } from 'es-toolkit/object'
+import { omit, pick } from 'es-toolkit/object'
 import { toRaw } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
@@ -81,25 +81,30 @@ function keepingOnlyOwnOverrides(
   if (before.size > 0) recordInstanceOverride(editor.graph, nodeId, ownFields)
 }
 
+/** The box and CSS the layer had at the press. */
+function boxBefore({ before }: DragResize) {
+  return { ...pick(before, RECT_FIELDS), style: { ...before.style } }
+}
+
 /** Records the resize of a layer that holds others, with the places it gave them. */
 function commitWithDescendants(
   d: DragResize,
-  children: NonNullable<DragResize['origChildren']>,
+  inside: NonNullable<DragResize['inside']>,
   resized: Partial<SceneNode>,
   editor: Editor
 ) {
   const { graph } = editor
   const placed = new Map<string, Partial<SceneNode>>()
-  for (const id of children.keys()) {
+  for (const id of inside.keys()) {
     const child = graph.getNode(id)
     if (child) placed.set(id, resizedFields(child))
   }
-  const original = { ...d.origRect, style: { ...d.origStyle } }
+  const original = boxBefore(d)
   graph.updateNodePreview(d.nodeId, original)
-  for (const [id, before] of children)
+  for (const [id, before] of inside)
     graph.updateNodePreview(id, { ...before, style: { ...before.style } })
 
-  const changed = RECT_FIELDS.filter((field) => resized[field] !== d.origRect[field])
+  const changed = RECT_FIELDS.filter((field) => resized[field] !== d.before[field])
   keepingOnlyOwnOverrides(editor, d.nodeId, changed, placed.keys(), () =>
     graph.preserveSourceMetadataDuring(() => {
       editor.updateNode(d.nodeId, resized)
@@ -107,25 +112,27 @@ function commitWithDescendants(
     })
   )
   for (const id of [d.nodeId, ...placed.keys()]) forgetImportedGeometry(id, editor)
-  editor.commitGroupResize(d.nodeId, original, children)
+  editor.commitGroupResize(d.nodeId, original, inside)
   editor.requestRepaint()
 }
 
 function commitAlone(d: DragResize, resized: Partial<SceneNode>, editor: Editor) {
-  const box = { ...d.origRect, style: { ...d.origStyle } }
+  const box = boxBefore(d)
   editor.graph.updateNodePreview(d.nodeId, box)
   editor.graph.preserveSourceMetadataDuring(() => editor.updateNode(d.nodeId, resized))
   forgetImportedGeometry(d.nodeId, editor)
+  const { vectorNetwork, fillGeometry, strokeGeometry, derivedTextGlyphs } = d.before
+  const { strokes, textPathData, textPathBox } = d.before
   // Undo only carries what the layer drew, so that undoing a plain box stays light.
   editor.commitResize(d.nodeId, {
     ...box,
-    ...((d.origVectorNetwork || resized.vectorNetwork) && { vectorNetwork: d.origVectorNetwork }),
-    ...(d.origFillGeometry.length > 0 && { fillGeometry: d.origFillGeometry }),
-    ...(d.origStrokeGeometry.length > 0 && { strokeGeometry: d.origStrokeGeometry }),
-    ...(d.origDerivedTextGlyphs?.length && { derivedTextGlyphs: d.origDerivedTextGlyphs }),
-    ...(d.origStrokes.length > 0 && { strokes: d.origStrokes }),
-    ...(d.origTextPathData && { textPathData: d.origTextPathData }),
-    ...(d.origTextPathBox && { textPathBox: d.origTextPathBox })
+    ...((vectorNetwork || resized.vectorNetwork) && { vectorNetwork }),
+    ...(fillGeometry.length > 0 && { fillGeometry }),
+    ...(strokeGeometry.length > 0 && { strokeGeometry }),
+    ...(derivedTextGlyphs?.length && { derivedTextGlyphs }),
+    ...(strokes.length > 0 && { strokes }),
+    ...(textPathData && { textPathData }),
+    ...(textPathBox && { textPathBox })
   })
 }
 
@@ -135,7 +142,7 @@ function commitResizedLayer(d: DragResize, editor: Editor) {
   const node = editor.graph.getNode(d.nodeId)
   if (!node) return
   const resized = resizedFields(node)
-  if (d.origChildren) commitWithDescendants(d, d.origChildren, resized, editor)
+  if (d.inside) commitWithDescendants(d, d.inside, resized, editor)
   else commitAlone(d, resized, editor)
 }
 

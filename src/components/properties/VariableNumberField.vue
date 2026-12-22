@@ -5,20 +5,13 @@ import { BindableValueRoot, useI18n, useNumberBindingProvider } from '@kalka/vue
 import type { NumberBindingPath } from '@kalka/vue'
 
 import NumberField, { type NumberFieldProps } from '@/components/inputs/NumberField.vue'
+import { useVariablePickerTexts } from '@/components/properties/binding/picker-texts'
 import VariableBindingPicker from '@/components/properties/binding/VariableBindingPicker.vue'
 import { BindingPill, useBindingFieldUI } from '@/components/ui/binding'
 
-type FieldProps = Pick<
+type FieldProps = Omit<
   NumberFieldProps,
-  | 'modelValue'
-  | 'min'
-  | 'max'
-  | 'step'
-  | 'icon'
-  | 'label'
-  | 'suffix'
-  | 'sensitivity'
-  | 'placeholder'
+  'bound' | 'disabled' | 'editPolicy' | 'inheritBinding' | 'ui'
 >
 
 /**
@@ -40,7 +33,7 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
-const { panels, common } = useI18n()
+const { panels } = useI18n()
 const attrs = useAttrs()
 const provider = useNumberBindingProvider()
 const { root: boundRoot } = useBindingFieldUI()
@@ -51,6 +44,10 @@ const name = computed(() => {
   const given = attrs['aria-label']
   return typeof given === 'string' ? given : (field.label ?? bindingPath)
 })
+
+const texts = useVariablePickerTexts((messages) =>
+  messages.createNumberVariable({ value: Math.round(number.value) })
+)
 
 /** What the variable's pill says on hover: its name and, once resolved, its value. */
 function boundTooltip(variable: string, value: unknown) {
@@ -90,15 +87,7 @@ function boundTooltip(variable: string, value: unknown) {
       </template>
       <template #suffix>
         <span :class="['flex items-center', $slots['after-variable'] ? '' : 'pr-1']">
-          <VariableBindingPicker
-            :trigger-label="panels.applyVariable"
-            :search-placeholder="common.search"
-            :empty-label="panels.noVariablesFound"
-            :detach-label="panels.detachVariable"
-            :create-label="panels.createNumberVariable({ value: Math.round(number) })"
-            :create-name-placeholder="panels.variableName"
-            :create-submit-label="panels.create"
-          />
+          <VariableBindingPicker v-bind="texts" />
         </span>
         <slot name="after-variable" />
       </template>

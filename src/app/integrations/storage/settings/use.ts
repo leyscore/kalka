@@ -6,10 +6,9 @@ import {
   activeStorageProviderID,
   readStoragePreferences,
   storageCredentialStatuses,
-  storageProviderRegistry,
+  storageProvider,
   writeStoragePreference
 } from '@/app/integrations/storage'
-import type { StorageProviderID } from '@/app/integrations/storage/types'
 import { appCredentialServices } from '@/app/settings/credentials/app'
 import { credentialRef } from '@/app/settings/credentials/reference'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
@@ -17,7 +16,7 @@ import { failureText } from '@/app/settings/failure'
 import { useLatest } from '@/app/settings/latest'
 import type { SettingsSaveResult } from '@/app/settings/save-result'
 import { resumeStorageSync } from '@/app/storage/sync'
-import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
+import { announceWorkspaceChange } from '@/app/storage/workspace/changes'
 
 import { testStorageDraft } from './draft'
 
@@ -30,9 +29,7 @@ const appServices = {
   manager: appCredentialServices.manager,
   test: testStorageDraft,
   resume: resumeStorageSync,
-  changed(providerId: StorageProviderID): void {
-    emitStorageWorkspaceEvent({ providerId, kind: 'changed' })
-  }
+  changed: announceWorkspaceChange
 }
 
 /**
@@ -45,7 +42,7 @@ export function useStorageSettings(
 ) {
   const edit = useLatest()
   const lookup = useLatest()
-  const provider = computed(() => storageProviderRegistry.get(activeStorageProviderID.value))
+  const provider = computed(() => storageProvider(activeStorageProviderID.value))
   const savedPreferences = (): Drafts => ({ ...services.readPreferences(provider.value.id) })
 
   const preferenceDrafts = ref(savedPreferences())
