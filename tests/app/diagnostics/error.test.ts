@@ -1,90 +1,90 @@
 import { describe, expect, test } from 'bun:test'
 
-import { describeDiagnosticError, diagnosticErrorDetails } from '@/app/diagnostics/error'
+import {
+  describeDiagnosticError,
+  diagnosticErrorDetails,
+  isInternalError
+} from '@/app/diagnostics/error'
 
-function errorWith(message: string, stack: string, name = 'TypeError'): Error {
-  const error = new Error(message)
-  error.name = name
-  error.stack = stack
-  return error
+function failure(message: string, facts: Partial<Error> & Record<string, unknown> = {}): Error {
+  return Object.assign(new Error(message), facts)
 }
 
-describe('diagnostic error details', () => {
-  test('keeps a runtime error’s message and stack', () => {
-    const error = errorWith(
-      'Attempting to define property on object that is not extensible.',
-      'TypeError: Attempting to define property\n    at merge (http://localhost:1420/src/app/ai/chat/stream.ts:12:4)'
-    )
-    expect(diagnosticErrorDetails(error)).toMatchObject({
-      errorName: 'TypeError',
-      message: 'Attempting to define property on object that is not extensible.',
-      stack: expect.stringContaining('src/app/ai/chat/stream.ts:12:4')
-    })
-  })
-
-  test('scrubs the message and the stack', () => {
-    const error = errorWith(
-      'fetch https://api.example.com/v1/chat?key=abc123 failed',
-      '    at load (file:///Users/jane/Projects/app/src/x.ts:1:1)'
-    )
-    expect(diagnosticErrorDetails(error)).toMatchObject({
-      message: 'fetch https://api.example.com/v1/chat failed',
-      stack: '    at load (file:///Users/~/Projects/app/src/x.ts:1:1)'
-    })
-  })
-
-  test('drops the message of an AI SDK error, which can quote the prompt, from its stack too', () => {
-    const message = 'Invalid prompt: the user asked for a "secret plan"'
-    const error = errorWith(
-      message,
-      `AI_InvalidPromptError: ${message}\n    at standardize (prompt.ts:4:2)`,
-      'AI_InvalidPromptError'
-    )
-    expect(diagnosticErrorDetails(error)).toMatchObject({
-      errorName: 'AI_InvalidPromptError',
-      message: null,
-      stack: 'AI_InvalidPromptError: [redacted]\n    at standardize (prompt.ts:4:2)'
-    })
-  })
-
-  test('bounds the message and the stack', () => {
-    const lines = Array.from({ length: 60 }, (_, i) => `    at frame${i} (app.ts:${i}:1)`)
-    const details = diagnosticErrorDetails(
-      errorWith('x'.repeat(30) + ' '.repeat(1) + 'y '.repeat(400), lines.join('\n'))
-    )
-    expect(details.message?.length).toBeLessThanOrEqual(500)
-    expect(details.stack?.split('\n')).toHaveLength(25)
-  })
-
-  test('describes thrown values that are not errors', () => {
-    expect(diagnosticErrorDetails('plain failure')).toMatchObject({
-      errorName: 'UnknownError',
-      message: 'plain failure',
-      stack: null
-    })
-  })
-
-  test('keeps the code and message of an ACP agent’s JSON-RPC error', () => {
-    const rpc = { code: -32000, message: 'Authentication required' }
-    expect(describeDiagnosticError(rpc)).toEqual({
-      errorName: 'JSONRPCError',
-      errorCode: '-32000',
-      retryable: false
-    })
-    expect(diagnosticErrorDetails(rpc)).toMatchObject({
-      message: 'Authentication required',
-      stack: null
-    })
-  })
-
-  test('reads the code and message of an Error’s object cause', () => {
-    const error = new Error('The agent did not start', {
-      cause: { code: -32603, message: 'Internal error' }
-    })
-    expect(describeDiagnosticError(error)).toMatchObject({
+describe('the kind of an error', () => {
+  test('is its name and code, never its words', () => {
+    expect(describeDiagnosticError(failure('Plan for Ana', { code: 'ENOENT' }))).toEqual({
       errorName: 'Error',
-      errorCode: '-32603'
+      errorCode: 'ENOENT',
+      retryable: null
     })
-    expect(diagnosticErrorDetails(error).message).toBe('The agent did not start: Internal error')
+    expect(describeDiagnosticError('thrown text')).toEqual({
+      errorName: 'UnknownError',
+      errorCode: null,
+      retryable: null
+    })
   })
+
+  test('is found in what an agent answers, bare or as a cause', () => {
+    const answer = { code: -32603, message: 'Internal error' }
+    expect(describeDiagnosticError(answer).errorName).toBe('JSONRPCError')
+    const wrapped = new Error('No answer', { cause: answer })
+    expect(describeDiagnosticError(wrapped).errorCode).toBe('-32603')
+    expect(diagnosticErrorDetails(wrapped).message).toBe('No answer: Internal error')
+  })
+
+  test.each([
+    [failure('', { status: 429 }), true],
+    [failure('', { status: 503 }), true],
+    [failure('', { status: 404 }), false],
+    [new DOMException('Stopped', 'AbortError'), false],
+    // The agent waits for the person to sign in.
+    [{ code: -32000, message: 'Authentication required' }, false]
+  ])('says whether trying again may help: %#', (error, retryable) => {
+    expect(describeDiagnosticError(error).retryable).toBe(retryable)
+  })
+})
+
+describe('the words of an error', () => {
+  test('are scrubbed, in the message and in the stack', () => {
+    const error = failure('GET https://api.dev/x?key=1 failed', {
+      stack: 'Error\n    at load (/Users/ana/x.ts:1:1)'
+    })
+    expect(diagnosticErrorDetails(error)).toMatchObject({
+      message: 'GET https://api.dev/x failed',
+      stack: 'Error\n    at load (/Users/~/x.ts:1:1)'
+    })
+  })
+
+  test('are left out where they may quote the conversation', () => {
+    const said = 'Invalid prompt: draw a plan for Ana'
+    for (const kind of [{ name: 'AI_InvalidPromptError' }, { responseBody: said }]) {
+      const error = failure(said, { ...kind, stack: `Error: ${said}\n    at ask (chat.ts:4:2)` })
+      expect(diagnosticErrorDetails(error)).toMatchObject({
+        message: null,
+        stack: 'Error: [redacted]\n    at ask (chat.ts:4:2)'
+      })
+    }
+  })
+
+  test('are cut short', () => {
+    const { message, stack } = diagnosticErrorDetails(
+      failure('so '.repeat(400), { stack: '    at frame (app.ts:1:1)\n'.repeat(60) })
+    )
+    expect(message).toHaveLength(500)
+    expect(stack?.split('\n')).toHaveLength(25)
+  })
+
+  test('are there without a stack when something else than an error was thrown', () => {
+    expect(diagnosticErrorDetails('thrown text')).toMatchObject({
+      message: 'thrown text',
+      stack: null
+    })
+    expect(diagnosticErrorDetails(undefined)).toMatchObject({ message: null, stack: null })
+  })
+})
+
+test('a bug is an error JavaScript raised itself', () => {
+  expect(
+    [new TypeError('x'), new RangeError('x'), new Error('x'), 'x'].map(isInternalError)
+  ).toEqual([true, true, false, false])
 })

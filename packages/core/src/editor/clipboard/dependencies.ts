@@ -1,4 +1,4 @@
-import type { SceneNode } from '@kalka/scene-graph'
+import { stylesPageId, type SceneNode } from '@kalka/scene-graph'
 
 import type { EditorContext } from '#core/editor/types'
 
@@ -8,14 +8,15 @@ import { prepareClipboardVariables, renameLayerReferences, type PastedIds } from
 /** A snapshot's layers, ready to be created in the document they are pasted into. */
 type PasteableLayers = Pick<ClipboardSnapshot, 'nodes' | 'componentDependencies'>
 
-/** Copies a style another document defines into the current page, under the id `styleId`. */
+/** Copies a style another document defines into this one, under the id `styleId`. */
 function addStyle(ctx: EditorContext, definition: SceneNode, styleId: string): SceneNode {
-  const { graph, state } = ctx
+  const { graph } = ctx
+  const pageId = stylesPageId(graph)
   return graph.preserveSourceMetadataDuring(() =>
-    graph.createNode(definition.type, state.currentPageId, {
+    graph.createNode(definition.type, pageId, {
       ...structuredClone(definition),
       id: undefined,
-      parentId: state.currentPageId,
+      parentId: pageId,
       childIds: [],
       source: { ...definition.source, id: styleId }
     })
@@ -37,7 +38,7 @@ function importStyles(ctx: EditorContext, definitions: readonly SceneNode[]): Pa
     label: 'Import clipboard styles',
     forward: () =>
       ctx.graph.preserveSourceMetadataDuring(() => {
-        for (const style of added) ctx.graph.createNode(style.type, ctx.state.currentPageId, style)
+        for (const style of added) ctx.graph.createNode(style.type, stylesPageId(ctx.graph), style)
       }),
     inverse: () => {
       for (const { id } of added) ctx.graph.deleteNode(id)

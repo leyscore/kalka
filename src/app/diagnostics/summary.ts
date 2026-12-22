@@ -1,183 +1,138 @@
+import type { diagnosticsMessages } from '@kalka/vue'
+
 import type { EditorPreparationKind } from '@/app/editor/preparation/types'
 
-import type {
-  DiagnosticAttributes,
-  DiagnosticEvent,
-  DiagnosticEventName,
-  DiagnosticValue
-} from './types'
+import { DURATION_BUCKETS, isDiagnosticEventName, type DiagnosticEventName } from './catalog'
+import type { DiagnosticAttributes, DiagnosticEvent } from './types'
 
-export type DiagnosticEventSummary = {
-  id: string
-  category: string
+/** Settings › Diagnostics in the person's language. */
+export type DiagnosticLabels = ReturnType<typeof diagnosticsMessages.get>
+
+/** An event as a row of Settings › Diagnostics, which unfolds to all that was written down. */
+export interface DiagnosticEventSummary extends Pick<
+  DiagnosticEvent,
+  'id' | 'timestamp' | 'category' | 'level'
+> {
   label: string
-  /** A short line under the label, such as a duration or an error message. */
+  /** The line under the label, such as how long it took or why it failed. */
   detail: string | null
-  level: DiagnosticEvent['level']
-  timestamp: number
-  /** Every recorded field, for the expanded row. */
   fields: [name: string, value: string][]
   stack: string | null
 }
 
-/** The diagnostics messages a summary reads; the app's `diagnostics` i18n namespace has them. */
-export interface DiagnosticLabels {
-  chatCompleted: string
-  chatStopped: string
-  chatFailed: string
-  storageFailed: string
-  documentFailed: string
-  acpFailed: string
-  mcpFailed: string
-  modelStep: (values: { model: string }) => string
-  modelStepTokens: (values: { input: string; output: string }) => string
-  toolCompleted: (values: { tool: string }) => string
-  toolFailed: (values: { tool: string }) => string
-  durationMs: (values: { ms: number }) => string
-  runtimeError: (values: { name: string }) => string
-  preparationDocumentOpen: string
-  preparationDocumentReload: string
-  preparationRecoveryRestore: string
-  preparationStorageOpen: string
-  preparationPageSwitch: string
-  preparationFontRetry: string
-  preparationDomImport: string
-  preparationClaudeDesignImport: string
-  preparationDemoLoad: string
-  preparationCompleted: (values: { duration: string }) => string
-  preparationCancelled: (values: { reason: string; duration: string }) => string
-  preparationFailed: (values: { code: string; duration: string }) => string
+/**
+ * The facts of a stored event. An older version may have written it, so none is sure to be there:
+ * each is read as the text to show, null when there is none.
+ */
+function reader(attributes: DiagnosticAttributes) {
+  return (name: string): string | null => attributes[name]?.toString() || null
+}
+type Read = ReturnType<typeof reader>
+
+const UNKNOWN = '?'
+
+/** Why something failed: the error's name and words, or its code when it has neither. */
+function reason(read: Read): string | null {
+  const said = [read('errorName'), read('message')].filter((part) => part !== null)
+  return said.length > 0 ? said.join(': ') : read('errorCode')
 }
 
-function text(value: DiagnosticValue | undefined): string | null {
-  return value === undefined || value === null || value === '' ? null : String(value)
+const PREPARATIONS: Record<EditorPreparationKind, (say: DiagnosticLabels) => string> = {
+  'document-open': (say) => say.preparationDocumentOpen,
+  'document-reload': (say) => say.preparationDocumentReload,
+  'recovery-restore': (say) => say.preparationRecoveryRestore,
+  'storage-open': (say) => say.preparationStorageOpen,
+  'page-switch': (say) => say.preparationPageSwitch,
+  'font-retry': (say) => say.preparationFontRetry,
+  'dom-import': (say) => say.preparationDomImport,
+  'claude-design-import': (say) => say.preparationClaudeDesignImport,
+  'demo-load': (say) => say.preparationDemoLoad
 }
 
-/** `errorName: message`, or whichever of the two was recorded. */
-function errorDetail(attributes: DiagnosticAttributes): string | null {
-  const name = text(attributes.errorName)
-  const message = text(attributes.message)
-  if (name && message) return `${name}: ${message}`
-  return message ?? name ?? text(attributes.errorCode)
+function preparationName(kind: string | null, say: DiagnosticLabels): string {
+  if (kind === null) return UNKNOWN
+  const known = Object.entries(PREPARATIONS).find(([name]) => name === kind)
+  return known ? known[1](say) : kind
 }
 
-type Description = [label: string, detail: string | null]
-type Describe = (attributes: DiagnosticAttributes, labels: DiagnosticLabels) => Description
-
-const PREPARATION_LABELS = {
-  'document-open': 'preparationDocumentOpen',
-  'document-reload': 'preparationDocumentReload',
-  'recovery-restore': 'preparationRecoveryRestore',
-  'storage-open': 'preparationStorageOpen',
-  'page-switch': 'preparationPageSwitch',
-  'font-retry': 'preparationFontRetry',
-  'dom-import': 'preparationDomImport',
-  'claude-design-import': 'preparationClaudeDesignImport',
-  'demo-load': 'preparationDemoLoad'
-} as const satisfies Record<EditorPreparationKind, keyof DiagnosticLabels>
-
-/** Preparation records a duration bucket rather than the exact time. */
-const DURATION_BUCKETS: Record<string, string> = {
-  'under-100ms': '< 100 ms',
-  '100ms-1s': '0.1–1 s',
-  '1s-5s': '1–5 s',
-  '5s-30s': '5–30 s',
-  'over-30s': '> 30 s'
-}
-
-function isPreparationKind(kind: string): kind is EditorPreparationKind {
-  return Object.hasOwn(PREPARATION_LABELS, kind)
-}
-
-function preparationOutcome(attributes: DiagnosticAttributes, labels: DiagnosticLabels): string {
-  const bucket = text(attributes.durationBucket)
-  const duration = (bucket && DURATION_BUCKETS[bucket]) ?? bucket ?? '?'
-  switch (attributes.outcome) {
-    case 'failed':
-      return labels.preparationFailed({ code: text(attributes.failureCode) ?? '?', duration })
-    case 'cancelled':
-      return labels.preparationCancelled({
-        reason: text(attributes.cancellationReason) ?? '?',
-        duration
-      })
-    default:
-      return labels.preparationCompleted({ duration })
+function preparationEnd(read: Read, say: DiagnosticLabels): string {
+  const bucket = read('durationBucket')
+  const duration = DURATION_BUCKETS.find(({ name }) => name === bucket)?.shown ?? bucket ?? UNKNOWN
+  const outcome = read('outcome')
+  if (outcome === 'failed') {
+    return say.preparationFailed({ code: read('failureCode') ?? UNKNOWN, duration })
   }
+  if (outcome === 'cancelled') {
+    return say.preparationCancelled({ reason: read('cancellationReason') ?? UNKNOWN, duration })
+  }
+  return say.preparationCompleted({ duration })
 }
 
-const describePreparation: Describe = (attributes, labels) => {
-  const kind = text(attributes.kind) ?? '?'
-  const label = isPreparationKind(kind) ? labels[PREPARATION_LABELS[kind]] : kind
-  return [label, preparationOutcome(attributes, labels)]
+/** What became of a tool call: how long it took, or what broke in Kalka when it did. */
+function toolEnd(read: Read, say: DiagnosticLabels): string | null {
+  if (read('message')) return reason(read)
+  const took = read('durationMs')
+  return took && say.durationMs({ ms: Math.round(Number(took)) })
 }
 
-/** Typed by event name, so a newly recorded event cannot reach Settings without a label. */
-const DESCRIBE: Record<DiagnosticEventName, Describe> = {
-  'model.step.completed': (attributes, labels) => [
-    labels.modelStep({ model: text(attributes.model) ?? '?' }),
-    labels.modelStepTokens({
-      input: text(attributes.inputTokens) ?? '?',
-      output: text(attributes.outputTokens) ?? '?'
+type Words = Pick<DiagnosticEventSummary, 'label' | 'detail'>
+
+const WORDS: Record<DiagnosticEventName, (read: Read, say: DiagnosticLabels) => Words> = {
+  'model.step.completed': (read, say) => ({
+    label: say.modelStep({ model: read('model') ?? UNKNOWN }),
+    detail: say.modelStepTokens({
+      input: read('inputTokens') ?? UNKNOWN,
+      output: read('outputTokens') ?? UNKNOWN
     })
-  ],
-  'tool.completed': (attributes, labels) => {
-    const tool = text(attributes.tool) ?? '?'
-    const label =
-      attributes.failed === true ? labels.toolFailed({ tool }) : labels.toolCompleted({ tool })
-    const ms = attributes.durationMs
-    const duration = typeof ms === 'number' ? labels.durationMs({ ms: Math.round(ms) }) : null
-    return [label, text(attributes.message) ? errorDetail(attributes) : duration]
+  }),
+  'tool.completed': (read, say) => {
+    const named = read('failed') === 'true' ? say.toolFailed : say.toolCompleted
+    return { label: named({ tool: read('tool') ?? UNKNOWN }), detail: toolEnd(read, say) }
   },
-  'chat.completed': (attributes, labels) => [labels.chatCompleted, text(attributes.finishReason)],
-  'chat.stopped': (_attributes, labels) => [labels.chatStopped, null],
-  'chat.failed': (attributes, labels) => [labels.chatFailed, errorDetail(attributes)],
-  'runtime.error': (attributes, labels) => [
-    labels.runtimeError({ name: text(attributes.errorName) ?? 'Error' }),
-    text(attributes.message)
-  ],
-  'editor.preparation.finished': describePreparation,
-  'storage.operation.failed': (attributes, labels) => [
-    labels.storageFailed,
-    errorDetail(attributes)
-  ],
-  'document.operation.failed': (attributes, labels) => [
-    labels.documentFailed,
-    errorDetail(attributes)
-  ],
-  'acp.transport.failed': (attributes, labels) => [labels.acpFailed, errorDetail(attributes)],
-  'mcp.connection.failed': (attributes, labels) => [labels.mcpFailed, errorDetail(attributes)]
+  'editor.preparation.finished': (read, say) => ({
+    label: preparationName(read('kind'), say),
+    detail: preparationEnd(read, say)
+  }),
+  'runtime.error': (read, say) => ({
+    label: say.runtimeError({ name: read('errorName') ?? 'Error' }),
+    detail: read('message')
+  }),
+  'chat.completed': (read, say) => ({ label: say.chatCompleted, detail: read('finishReason') }),
+  'chat.stopped': (_read, say) => ({ label: say.chatStopped, detail: null }),
+  'chat.failed': (read, say) => ({ label: say.chatFailed, detail: reason(read) }),
+  'document.operation.failed': (read, say) => ({
+    label: say.documentFailed,
+    detail: reason(read)
+  }),
+  'storage.operation.failed': (read, say) => ({ label: say.storageFailed, detail: reason(read) }),
+  'mcp.connection.failed': (read, say) => ({ label: say.mcpFailed, detail: reason(read) }),
+  'acp.transport.failed': (read, say) => ({ label: say.acpFailed, detail: reason(read) })
 }
 
-function isRecordedEventName(name: string): name is DiagnosticEventName {
-  return Object.hasOwn(DESCRIBE, name)
-}
-
-function describe(event: DiagnosticEvent, labels: DiagnosticLabels): Description {
-  // Events stored by an older version may have a name this one no longer records.
-  if (!isRecordedEventName(event.name)) return [event.name, null]
-  return DESCRIBE[event.name](event.attributes, labels)
-}
-
+/** Puts an event into words; one that no version records any more goes by its own name. */
 export function summarizeDiagnosticEvent(
-  event: DiagnosticEvent,
-  labels: DiagnosticLabels
+  { id, timestamp, category, level, name, attributes, durationMs, runId }: DiagnosticEvent,
+  say: DiagnosticLabels
 ): DiagnosticEventSummary {
-  const [label, detail] = describe(event, labels)
-  const { stack, ...rest } = event.attributes
-  const fields = Object.entries(rest).flatMap(([name, value]): [string, string][] => {
-    const shown = text(value)
-    return shown === null ? [] : [[name, shown]]
-  })
-  if (event.durationMs !== undefined) fields.push(['durationMs', String(event.durationMs)])
-  if (event.runId) fields.push(['runId', event.runId])
+  const read = reader(attributes)
+  const words = isDiagnosticEventName(name) ? WORDS[name](read, say) : { label: name, detail: null }
+  const facts = {
+    ...attributes,
+    stack: null,
+    ...(durationMs !== undefined && { durationMs }),
+    runId: runId ?? null
+  }
+  const readFact = reader(facts)
   return {
-    id: event.id,
-    category: event.category,
-    label,
-    detail,
-    level: event.level,
-    timestamp: event.timestamp,
-    fields,
-    stack: text(stack)
+    id,
+    timestamp,
+    category,
+    level,
+    ...words,
+    fields: Object.keys(facts).flatMap((fact) => {
+      const value = readFact(fact)
+      return value === null ? [] : [[fact, value]]
+    }),
+    stack: read('stack')
   }
 }
