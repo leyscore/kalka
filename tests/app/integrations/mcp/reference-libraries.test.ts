@@ -88,7 +88,7 @@ describe('reference libraries', () => {
   })
 
   test('a sign-in shows wherever the libraries are', async () => {
-    const services = { signIn: async () => {}, signedIn: async () => true }
+    const services = { signIn: async () => undefined, signedIn: async () => true }
     const elsewhere = useReferenceLibraries(services)
     await useReferenceLibraries(services).connect(suggestion('mobbin'))
     expect(stateOf(elsewhere, 'mobbin')?.state).toBe('connected')
@@ -113,7 +113,7 @@ describe('what the agent hears about references', () => {
   })
 
   test('the favourite comes first', async () => {
-    const services = { signIn: async () => {}, signedIn: async () => true }
+    const services = { signIn: async () => undefined, signedIn: async () => true }
     const libraries = useReferenceLibraries(services)
     await libraries.connect(suggestion('inspo'))
     await libraries.connect(suggestion('refero'))
