@@ -47,7 +47,8 @@ describeConventions({
       ['packages/core/src/canvas/text/glyphs.ts', 'const hairline = 1 / view.zoom'],
       ['packages/core/src/canvas/paint/strokes.ts', 'const hairline = 1 / view.zoom'],
       ['packages/core/src/canvas/effects/shadows.ts', 'const hairline = 1 / view.zoom'],
-      ['packages/core/src/canvas/shape/index.ts', 'const hairline = 1 / view.zoom']
+      ['packages/core/src/canvas/shape/index.ts', 'const hairline = 1 / view.zoom'],
+      ['packages/core/src/canvas/boolean.ts', 'const hairline = 1 / view.zoom']
     ],
     allows: [
       [SCENE, 'effectRasterScale(view.zoom * view.dpr)'],
@@ -103,7 +104,9 @@ describeConventions({
     ],
     allows: [
       [CORE, 'run(graph)'],
+      ['packages/core/src/canvas/renderer/encode.ts', 'document.createElement(tag)'],
       ['packages/core/src/text/font/browser-faces.ts', 'document.fonts'],
+      ['packages/core/src/text/font/installed.ts', 'run(window)'],
       [APP, 'document.title']
     ]
   },
