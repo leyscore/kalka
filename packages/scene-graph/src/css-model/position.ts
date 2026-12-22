@@ -80,7 +80,7 @@ function centred(offset: number): string {
 
 function writePinned(style: CSSDeclarations, node: SceneNode, parent: SceneNode): void {
   for (const axis of AXES) {
-    const start = round(node[axis.position] - borderInset(parent, axis.start))
+    const start = node[axis.position] - borderInset(parent, axis.start)
     const frame = sizeInsideBorder(parent, axis.size)
     const end = frame - start - node[axis.size]
     const constraint = hugsAxis(parent, axis.size) ? 'MIN' : node[axis.constraint]

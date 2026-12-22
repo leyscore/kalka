@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import { layerStyle } from '#dom-css/export/layer-style'
 
-import { layerStyle } from '../../src/export/layer-style'
+import { SceneGraph } from '@kalka/scene-graph'
 
 test('a side wider than the border its author wrote for all sides stays wider', () => {
   const graph = new SceneGraph()
