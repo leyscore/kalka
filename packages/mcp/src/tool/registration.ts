@@ -42,11 +42,12 @@ import { writeToolOutput } from '#mcp/tool/write-output'
 export type MCPToolSettled = (context: ServerContext) => Promise<void>
 
 export interface RegisterToolsOptions {
-  policy: ToolPolicy
-  /** The folder tools may read and write files in; without one they touch no file. */
-  mcpRoot?: string | null
+  /** How to reach the app, and whom the app sees at work there. */
   sendRPC: RPCSender
   agentSession?: MCPAgentSession
+  /** The folder tools may read and write files in; without one they touch no file. */
+  mcpRoot?: string | null
+  policy: ToolPolicy
   /**
    * Whether the transport can carry a request from the server while a tool call is open, which
    * asking the user (elicitation) or the client's model (sampling) needs. Defaults to true; an HTTP
@@ -263,7 +264,7 @@ async function runCoreTool(
   const answer = async () => {
     const result = reply.result as RPCJSONObject | undefined
     if (result && root !== null && typeof args.path === 'string') {
-      const written = await writeToolOutput(name, result, args.path, root)
+      const written = await writeToolOutput({ name, result }, { path: args.path, root })
       if (written) return ok(written)
     }
     return isFileResult(result)

@@ -64,6 +64,21 @@ describe('a component in the slot of an instance', () => {
     expect(pagesOf(await parseFigFile(await save(graph)))).toEqual(before)
   })
 
+  test('so does one with a component inside such a component', async () => {
+    const { editor, graph, chip, slot } = setup()
+    editor.select([...(graph.getNode(slot)?.childIds ?? [])])
+    editor.createComponentFromSelection()
+    editor.reparentNodes([chip.id], graph.getNode(slot)?.childIds[0] ?? '')
+    const before = pagesOf(graph)
+    expect(before[0]).toContain('COMPONENT Label (TEXT Label, COMPONENT Chip (RECTANGLE Dot))')
+    const saved = await save(graph)
+    expect(pagesOf(await parseFigFile(saved))).toEqual(before)
+
+    const opened = await parseFigFile(saved, { populate: 'none' })
+    for (const { id } of opened.getPages().toReversed()) populateFigPage(opened, id)
+    expect(pagesOf(opened)).toEqual(before)
+  })
+
   test('the component is there whichever page is read first', async () => {
     const { editor, graph, chip, slot } = setup()
     editor.reparentNodes([chip.id], slot)
@@ -71,4 +86,30 @@ describe('a component in the slot of an instance', () => {
     for (const { id } of opened.getPages().toReversed()) populateFigPage(opened, id)
     expect(pagesOf(opened)).toEqual(pagesOf(graph))
   })
+})
+
+test('a slot inside the slot of an instance is written once, with what it holds', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const [page] = graph.getPages()
+  const card = graph.createNode('COMPONENT', page.id, { name: 'Card', width: 200, height: 200 })
+  const body = graph.createNode('FRAME', card.id, { name: 'Body', width: 100, height: 100 })
+  const media = graph.createNode('FRAME', body.id, { name: 'Media', width: 80, height: 80 })
+  for (const { id } of [body, media]) {
+    editor.select([id])
+    editor.createSlot()
+  }
+  const filled = graph.createInstance(card.id, page.id)
+  graph.createInstance(card.id, page.id, { name: 'Empty' })
+  const slot = graph.getNode(filled?.childIds[0] ?? '')
+  editor.createShape('RECTANGLE', 0, 0, 10, 10, slot?.childIds[0])
+  editor.createShape('ELLIPSE', 0, 0, 10, 10, slot?.id)
+  const before = pagesOf(graph)
+  expect(before[0]).toContain(
+    '(FRAME Body (FRAME Media (RECTANGLE Rectangle 1), ELLIPSE Ellipse 1))'
+  )
+
+  const opened = await parseFigFile(await save(graph))
+  expect(pagesOf(opened)).toEqual(before)
+  expect(pagesOf(await parseFigFile(await save(opened)))).toEqual(before)
 })

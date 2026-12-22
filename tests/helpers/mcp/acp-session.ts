@@ -2,40 +2,49 @@ import {
   AgentSideConnection,
   ClientSideConnection,
   PROTOCOL_VERSION,
-  type McpServer
+  type Agent,
+  type McpServer,
+  type Stream
 } from '@agentclientprotocol/sdk'
 
 import { buildACPMCPServers } from '@/app/integrations/mcp'
 
-/** The MCP servers that an agent is told of when the app opens a session with it. */
-export async function captureACPSessionMCPServers(): Promise<McpServer[]> {
-  const [toAgent, toApp] = [new TransformStream(), new TransformStream()]
-  const told = Promise.withResolvers<McpServer[]>()
+/** An agent that opens one session, does nothing in it, and says which servers it came with. */
+class IdleAgent implements Agent {
+  readonly #servers = Promise.withResolvers<McpServer[]>()
+  readonly servers = this.#servers.promise
 
-  const agent = new AgentSideConnection(
-    () => ({
-      initialize: async () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: {} }),
-      newSession: async ({ mcpServers }) => {
-        told.resolve(mcpServers)
-        return { sessionId: 'test-session' }
-      },
-      authenticate: async () => ({}),
-      prompt: async () => ({ stopReason: 'end_turn' }),
-      cancel: async () => undefined
-    }),
-    { readable: toAgent.readable, writable: toApp.writable }
-  )
+  readonly connection: AgentSideConnection
+
+  constructor(stream: Stream) {
+    this.connection = new AgentSideConnection(() => this, stream)
+  }
+
+  initialize = async () => ({ protocolVersion: PROTOCOL_VERSION })
+  authenticate = async () => ({})
+  cancel = async () => undefined
+  prompt = async () => ({ stopReason: 'end_turn' as const })
+
+  async newSession({ mcpServers }: { mcpServers: McpServer[] }) {
+    this.#servers.resolve(mcpServers)
+    return { sessionId: 'idle-session' }
+  }
+}
+
+/** The MCP servers an ACP agent is given, as they arrive over the protocol. */
+export async function captureACPSessionMCPServers(): Promise<McpServer[]> {
+  const mcpServers = await buildACPMCPServers({ authorizationToken: 'built-in-token' })
+  const toAgent = new TransformStream()
+  const toApp = new TransformStream()
+  const agent = new IdleAgent({ readable: toAgent.readable, writable: toApp.writable })
   const app = new ClientSideConnection(
     () => ({
-      sessionUpdate: async () => undefined,
-      requestPermission: async () => ({ outcome: { outcome: 'cancelled' } })
+      requestPermission: async () => ({ outcome: { outcome: 'cancelled' } }),
+      sessionUpdate: async () => undefined
     }),
     { readable: toApp.readable, writable: toAgent.writable }
   )
-
   await app.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
-  const mcpServers = await buildACPMCPServers({ authorizationToken: 'built-in-token' })
   await app.newSession({ cwd: '/tmp', mcpServers })
-  if (agent.signal.aborted) throw new Error('The agent hung up')
-  return told.promise
+  return agent.servers
 }
