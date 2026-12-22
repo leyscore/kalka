@@ -30,15 +30,17 @@ const model = useColorModel({
   color: () => color,
   okhcl: () => okhcl?.okhcl,
   format: () => okhcl?.fieldFormat,
+  defaultFormat: 'hex',
   onUpdate: (next) => emit('update', next),
   onUpdateOkHCL: (patch) => okhcl?.updateOkHCL(patch),
   onFormatChange: (next) => okhcl?.setFieldFormat(next)
 })
-const { format, rekaColor, okhcl: okhclColor, okhclSliderPreview, okhclSliderGradient } = model
+const { format, hex, rekaColor, okhcl: okhclColor, okhclSliderPreview, okhclSliderGradient } = model
 
 const formats = computed(
   () =>
     okhcl?.fieldOptions ?? [
+      { value: 'hex', label: panels.value.colorFormatHex },
       { value: 'rgb', label: panels.value.colorFormatRgb },
       { value: 'hsl', label: panels.value.colorFormatHsl },
       { value: 'hsb', label: panels.value.colorFormatHsb }
@@ -59,6 +61,14 @@ const spaceHint = computed(() => {
   return format.value === 'hsb' ? panels.value.colorHintHsb : null
 })
 const alphaPercent = computed(() => Math.round(color.a * 100))
+
+/** What is no color leaves the field with the one it had. */
+function typeHex(event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return
+  const typed = event.target.value.trim().replace(/^#/, '')
+  if (/^(?:[\da-f]{3}|[\da-f]{6})$/i.test(typed)) model.updateHex(typed)
+  event.target.value = hex.value
+}
 
 /** Figma's eyedropper beside the format: browsers without the EyeDropper API leave it out. */
 const canPick = canPickScreenColor()
@@ -122,18 +132,24 @@ async function pickFromScreen() {
       >
         <icon-hugeicons-color-picker class="size-3.5" />
       </IconButton>
-      <AppSelect
-        data-test-id="color-format-select"
-        :class="ui.formatSelect()"
-        :options="formats"
-        :model-value="format"
-        @update:model-value="model.setFormat"
+      <div :class="ui.formatSelect()">
+        <AppSelect
+          data-test-id="color-format-select"
+          :options="formats"
+          :model-value="format"
+          @update:model-value="model.setFormat"
+        />
+      </div>
+      <input
+        v-if="format === 'hex'"
+        data-test-id="color-hex"
+        :aria-label="panels.colorFormatHex"
+        spellcheck="false"
+        :class="ui.hex()"
+        :value="hex"
+        @change="typeHex"
       />
-    </div>
-
-    <!-- A slider keeps the color space it started with, so each format has its own. -->
-    <template v-if="channels">
-      <div :class="ui.channels()">
+      <div v-else-if="channels" :class="ui.channels()">
         <input
           v-for="{ channel, value, max, set } in channels.inputs"
           :key="channel"
@@ -146,6 +162,10 @@ async function pickFromScreen() {
           @change="set(inputNumberValue($event))"
         />
       </div>
+    </div>
+
+    <!-- A slider keeps the color space it started with, so each format has its own. -->
+    <template v-if="channels">
       <SpaceSlider
         v-for="{ letter, channel, value, max, thumb, set } in channels.ranges"
         :key="`${channels.space}-${channel}`"

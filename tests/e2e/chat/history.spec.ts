@@ -8,8 +8,11 @@ test('conversations are kept apart, found by their words, and renamed', async ({
   await chat.newChat()
   await expect(chat.input).toBeVisible()
   await expect(chat.messages('user')).toHaveCount(0)
-  // There is nothing to do with a conversation that has not begun.
-  await expect(chat.actions).toHaveCount(0)
+  // There is nothing to rename or delete in a conversation that has not begun.
+  await chat.actions.click()
+  await expect(page.getByTestId('chat-follow-agents')).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Rename', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('checkbox', { name: 'All chats' })).toHaveCount(0)
   await chat.ask('Create the second dashboard')
 

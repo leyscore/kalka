@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { computeExportTransform } from '#fig/node-change/basics'
-import { convertFigmaTransformProps } from '#fig/node-change/convert'
+import { placementFields } from '#fig/node-change/layer/placement'
 
 import { SceneGraph } from '@kalka/scene-graph'
 import { getNodeLocalMatrix } from '@kalka/scene-graph/coordinate'
@@ -27,7 +27,7 @@ test.each(LAYERS.flatMap((layer) => TURNS.map((turn) => ({ ...layer, ...turn }))
     const graph = new SceneGraph()
     const layer = graph.createNode(type, graph.getPages()[0].id, { x: 10, y: 20, ...turn })
 
-    const read = convertFigmaTransformProps({
+    const read = placementFields({
       type,
       size: { x: layer.width, y: layer.height },
       transform: computeExportTransform(layer)
@@ -47,7 +47,7 @@ test('draws a rotated line where Figma has it', () => {
   const line = graph.createNode(
     'LINE',
     graph.getPages()[0].id,
-    convertFigmaTransformProps({ type: 'LINE', size: { x: 100, y: 0 }, transform })
+    placementFields({ type: 'LINE', size: { x: 100, y: 0 }, transform })
   )
 
   const [, , x, , , y] = getNodeLocalMatrix(line)

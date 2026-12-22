@@ -52,7 +52,7 @@ export const askButton = tv({
     label: 'whitespace-nowrap group-data-[orientation=vertical]/toolbar:hidden',
     key: [
       'flex h-5 min-w-5 items-center justify-center rounded-[5px] px-1 group-data-[orientation=vertical]/toolbar:hidden',
-      'bg-surface/[0.08] font-mono text-[10px] font-normal text-muted transition-colors group-hover/ask:text-surface'
+      'bg-surface/[0.08] font-mono text-3xs font-normal text-muted transition-colors group-hover/ask:text-surface'
     ]
   }
 })

@@ -1,101 +1,88 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  canCreateInstance,
-  createsComponentCycle,
-  cycleSafeParent,
-  SceneGraph
-} from '@kalka/scene-graph'
+import { canCreateInstance, createsComponentCycle, cycleSafeParent } from '@kalka/scene-graph'
 
-/** Card holds a Footer with an Action instance of Button, which holds an instance of Icon. */
-function setup() {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0].id
-  const icon = graph.createNode('COMPONENT', page, { name: 'Icon' })
-  const button = graph.createNode('COMPONENT', page, { name: 'Button' })
-  const buttonIcon = graph.createInstance(icon.id, button.id, { name: 'Icon' })
-  const card = graph.createNode('COMPONENT', page, { name: 'Card' })
-  const footer = graph.createNode('FRAME', card.id, { name: 'Footer' })
-  const action = graph.createInstance(button.id, footer.id, { name: 'Action' })
-  if (!buttonIcon || !action) throw new Error('instances were not created')
-  return { graph, page, icon, button, card, footer, action }
-}
+import { component, frame, stage, use, variants } from '../helpers/stage'
 
-describe('instance cycles', () => {
-  test('refuses an instance that would contain its own component', () => {
-    const { graph, icon, button, card } = setup()
-    expect(canCreateInstance(graph, icon.id, card.id)).toBe(true)
-    expect(canCreateInstance(graph, card.id, card.id)).toBe(false)
-    // Button holds Icon, so Icon cannot hold Button, directly or through a nested layer.
-    const frame = graph.createNode('FRAME', icon.id, { name: 'Holder' })
-    expect(canCreateInstance(graph, button.id, frame.id)).toBe(false)
+/** A card that shows a button, which shows an icon. */
+const nested = () =>
+  stage(
+    component('Icon', {}, frame('In icon')),
+    component('Button', {}, use('Icon', { name: 'Glyph' })),
+    component('Card', {}, frame('Footer', {}, use('Button', { name: 'Action' })))
+  )
+
+describe('a component cannot show itself', () => {
+  test.each([
+    ['Icon', 'Card', true],
+    ['Card', 'Card', false],
+    ['Button', 'In icon', false]
+  ])('so a new %s in %s is allowed: %p', (made, place, allowed) => {
+    const { graph, id } = nested()
+    expect(canCreateInstance(graph, id(made), id(place))).toBe(allowed)
   })
 
-  test('counts the component of an instance the new one would sit in', () => {
-    const { graph, page, button, card } = setup()
-    const outer = graph.createInstance(card.id, page)
-    const action = outer && graph.getChildren(outer.id).find((node) => node.name === 'Footer')
-    const copy = action && graph.getChildren(action.id).find((node) => node.name === 'Action')
-    if (!copy) throw new Error('Expected the Action copy')
-    // A layer inside a Button, wherever it is shown, cannot become another Button.
-    expect(canCreateInstance(graph, button.id, copy.id)).toBe(false)
-    expect(canCreateInstance(graph, card.id, copy.id)).toBe(false)
+  test('also not inside an instance of it', () => {
+    const s = nested()
+    const action = s.within(s.instance('Card'), 'Footer', 'Action')
+    const allowed = ['Button', 'Card'].map((name) =>
+      canCreateInstance(s.graph, s.id(name), action.id)
+    )
+    expect(allowed).toEqual([false, false])
   })
 
-  test('creating or swapping to an instance that would contain itself does nothing', () => {
-    const { graph, icon, button, card, footer, action } = setup()
-    const before = graph.nodeCount
-    expect(graph.createInstance(card.id, footer.id)).toBeNull()
-    expect(graph.createInstance(button.id, icon.id)).toBeNull()
-    expect(graph.nodeCount).toBe(before)
-
-    graph.swapInstanceComponent(action.id, card.id)
-    expect(action.componentId).toBe(button.id)
-    expect(graph.nodeCount).toBe(before)
+  test('so making or swapping such an instance changes nothing', () => {
+    const { graph, id, layer } = nested()
+    const count = graph.nodeCount
+    expect(graph.createInstance(id('Card'), id('Footer'))).toBeNull()
+    expect(graph.createInstance(id('Button'), id('Icon'))).toBeNull()
+    graph.swapInstanceComponent(id('Action'), id('Card'))
+    expect(layer('Action').componentId).toBe(id('Button'))
+    expect(graph.nodeCount).toBe(count)
   })
 
-  test('a layer holding an instance cannot move into that instance’s component', () => {
-    const { graph, page, icon, button, card } = setup()
-    const holder = graph.createNode('FRAME', page, { name: 'Holder' })
-    graph.createInstance(card.id, holder.id)
-    const inIcon = graph.createNode('FRAME', icon.id, { name: 'Inside icon' })
-    // Card shows a Button, which shows an Icon.
-    expect(createsComponentCycle(graph, holder.id, card.id)).toBe(true)
-    expect(createsComponentCycle(graph, holder.id, inIcon.id)).toBe(true)
-    expect(createsComponentCycle(graph, holder.id, page)).toBe(false)
-    expect(createsComponentCycle(graph, inIcon.id, button.id)).toBe(false)
+  test('so a new instance ignores fields that would make it one', () => {
+    const { graph, id } = nested()
+    const made = graph.createInstance(id('Icon'), id('Footer'), { componentId: id('Card') })
+    expect(made?.componentId).toBe(id('Icon'))
+  })
+})
+
+describe('moving layers', () => {
+  test('makes a cycle if one shows the component it goes to, through any others', () => {
+    const s = nested()
+    s.draw(s.page, frame('Holder', {}, use('Card')))
+    const cycles = (moved: string, to: string) => createsComponentCycle(s.graph, s.id(moved), to)
+    expect(cycles('Holder', s.id('Card'))).toBe(true)
+    expect(cycles('Holder', s.id('In icon'))).toBe(true)
+    expect(cycles('Holder', s.page)).toBe(false)
+    expect(cycles('In icon', s.id('Button'))).toBe(false)
   })
 
-  test('overrides cannot swap in a component that would contain itself', () => {
-    const { graph, icon, card, footer } = setup()
-    const instance = graph.createInstance(icon.id, footer.id, { componentId: card.id })
-    expect(instance?.componentId).toBe(icon.id)
+  test('makes one from an instance to another of its component, also once that is deleted', () => {
+    const s = nested()
+    const [outer, other] = [s.instance('Card'), s.instance('Card')]
+    s.graph.deleteNode(s.id('Card'))
+    expect(createsComponentCycle(s.graph, other.id, s.within(outer, 'Footer').id)).toBe(true)
   })
 
-  test('an instance cannot go into another one of its component once that is deleted', () => {
-    const { graph, page, card } = setup()
-    const outer = graph.createInstance(card.id, page)
-    const other = graph.createInstance(card.id, page)
-    graph.deleteNode(card.id)
-    expect(createsComponentCycle(graph, other?.id ?? '', outer?.childIds[0] ?? '')).toBe(true)
+  test('takes them to the nearest layer around that can hold them all', () => {
+    const { graph, id } = stage(
+      component('Button'),
+      frame('Outer', {}, component('Card', {}, frame('Footer')))
+    )
+    const parentFor = (moved: string) => cycleSafeParent(graph, id('Footer'), [id(moved)])
+    expect(parentFor('Card')).toBe(id('Outer'))
+    expect(parentFor('Button')).toBe(id('Footer'))
   })
 
-  test('climbing out of a variant passes its set, which holds only variants', () => {
-    const { graph, page } = setup()
-    const set = graph.createNode('COMPONENT_SET', page, { name: 'States' })
-    const variant = graph.createNode('COMPONENT', set.id, { name: 'State=Default' })
-    const inner = graph.createNode('FRAME', variant.id, { name: 'Inner' })
-    const instance = graph.createInstance(variant.id, page)
-    if (!instance) throw new Error('no instance')
-    expect(cycleSafeParent(graph, inner.id, [instance.id])).toBe(page)
-    expect(cycleSafeParent(graph, set.id, [graph.createNode('COMPONENT', page).id])).toBe(set.id)
-  })
-
-  test('the safe parent is the nearest ancestor that can hold every layer', () => {
-    const { graph, page, button, card, footer } = setup()
-    const outer = graph.createNode('FRAME', page, { name: 'Outer' })
-    graph.reparentNode(card.id, outer.id)
-    expect(cycleSafeParent(graph, footer.id, [card.id])).toBe(outer.id)
-    expect(cycleSafeParent(graph, footer.id, [button.id])).toBe(footer.id)
+  test('takes them past a component set, which holds nothing but variants', () => {
+    const s = stage(
+      component('Other'),
+      variants('States', {}, component('Default', {}, frame('Inner')))
+    )
+    const parentFor = (from: string, moved: string) => cycleSafeParent(s.graph, s.id(from), [moved])
+    expect(parentFor('Inner', s.instance('Default').id)).toBe(s.page)
+    expect(parentFor('States', s.id('Other'))).toBe(s.id('States'))
   })
 })

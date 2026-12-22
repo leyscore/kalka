@@ -19,6 +19,7 @@ import { CONNECTED_AGENT_PROMPT } from '@/app/ai/chat/system-prompt'
 import type { AgentRights } from '@/app/ai/rights/tools'
 import { recordFailure } from '@/app/diagnostics'
 import { buildACPMCPServers } from '@/app/integrations/mcp'
+import { unlessAborted } from '@/app/runtime/abort'
 import type { TauriChild } from '@/app/tauri/process'
 import type { UsageCount } from '@/app/usage/ledger'
 
@@ -31,10 +32,12 @@ import {
 } from './connection'
 import { agentLaunch } from './launch'
 import { createUpdateMapper } from './map-update'
+import { sessionOffer, type AgentChoice } from './offer'
 import { requestPermissionFromUser } from './permission'
 import { clearReplyHTML, createReplyHTMLReader, type ReplyHTMLPreview } from './reply-html'
 import REPLY_HTML_GUIDE from './reply-html.md?raw'
 import { sessionModeFor, standingAnswer } from './rights'
+import { createAgentSettings, type AgentSettings, type AgentSettingsOptions } from './settings'
 
 /** How much of an earlier conversation a new agent session is given, from its end. */
 const TRANSCRIPT_MAX_CHARS = 16_000
@@ -64,6 +67,8 @@ interface ACPSession extends ACPPromptSession {
   child: TauriChild
   /** Whether the agent said it reads images in a prompt. */
   readsImages: boolean
+  /** The model and effort it works with. */
+  settings: AgentSettings
   /** The agent was told how to work and what was said before it joined. */
   briefed: boolean
 }
@@ -266,6 +271,10 @@ export interface ACPChatTransportOptions {
   replyHTML?: ReplyHTMLPreview
   /** What the document holds as a session starts, so the agent does not spend turns reading it. */
   documentState?: () => string
+  /** The model and effort the person chose for this conversation. */
+  choice?: () => AgentChoice
+  onOffer?: AgentSettingsOptions['onOffer']
+  onRefused?: AgentSettingsOptions['onRefused']
 }
 
 /** Runs a chat through a coding agent: one process and one session, started before or by its first message. */
@@ -276,13 +285,18 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   private readonly onUsage?: ACPPromptSession['onUsage']
   private readonly replyHTML?: ReplyHTMLPreview
   private readonly documentState?: () => string
+  private readonly chosen: Pick<AgentSettingsOptions, 'wanted' | 'onOffer' | 'onRefused'>
   private session: ACPSession | null = null
-  /** A session started before the first message, which takes it over. */
-  private warming: Promise<ACPSession> | null = null
+  /** The session on its way up, whether a message waits for it or not. */
+  private starting: Promise<ACPSession> | null = null
+  /** The agent's process, from the moment it runs. */
+  private child: TauriChild | null = null
   private destroying = false
 
   constructor(options: ACPChatTransportOptions) {
     const { agentDef, cwd = '.', onError, onUsage, replyHTML, documentState } = options
+    const { choice = () => ({}), onOffer, onRefused } = options
+    this.chosen = { wanted: choice, onOffer, onRefused }
     this.agentDef = agentDef
     this.cwd = cwd
     this.onError = onError
@@ -297,8 +311,11 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   }: Parameters<ChatTransport<UIMessage>['sendMessages']>[0]): Promise<
     ReadableStream<UIMessageChunk>
   > {
-    this.session ??= await this.takeSession()
-    const { session } = this
+    const session = this.session ?? (await unlessAborted(this.firstSession(), abortSignal))
+    if (!abortSignal?.aborted) {
+      const ready = whileRunning(session.connection, session.settings.apply())
+      await unlessAborted(ready, abortSignal)
+    }
     const request = messages.findLast(({ role }) => role === 'user')
     const text = request ? messageText(request) : ''
     // A new session hears the conversation so far, so a reopened one continues where it was.
@@ -342,30 +359,43 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
    * connecting its servers takes about half a minute before the model sees a prompt.
    */
   warm(): void {
-    if (this.session || this.warming || this.destroying) return
-    this.warming = this.startSession()
+    if (this.session || this.destroying) return
     // The first message tries again, and its error reaches the chat.
-    this.warming.catch(noop)
+    this.start().catch(noop)
+  }
+
+  /**
+   * The person chose another model or effort. The agent changes at once, so what the new model
+   * offers shows; one that is replying changes before the next message.
+   */
+  choiceChanged(): void {
+    if (this.session && !this.session.onUpdate) void this.session.settings.apply()
   }
 
   async reconnectToStream(): Promise<null> {
     return null
   }
 
+  /** Stops the agent at once, also one that is still starting. */
   async destroy(): Promise<void> {
     this.destroying = true
     if (this.session) this.session.stopping = true
-    const warmed = await this.warming?.catch(() => null)
-    await (this.session ?? warmed)?.child.kill()
     this.session = null
-    this.warming = null
+    await this.child?.kill()
   }
 
-  /** The session started ahead, or a new one when there is none or it failed to start. */
-  private async takeSession(): Promise<ACPSession> {
-    const warmed = await this.warming?.catch(() => null)
-    this.warming = null
-    return warmed ?? this.startSession()
+  /** The session the first message takes: the one started ahead, or another when that failed. */
+  private firstSession(): Promise<ACPSession> {
+    return this.starting ? this.starting.catch(() => this.start()) : this.start()
+  }
+
+  private start(): Promise<ACPSession> {
+    this.starting ??= this.startSession()
+      .then((session) => (this.session = session))
+      .finally(() => {
+        this.starting = null
+      })
+    return this.starting
   }
 
   private async startSession(): Promise<ACPSession> {
@@ -386,17 +416,25 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       client: {
         requestPermission: (request) => requestPermission(request, session?.reply?.signal),
         async sessionUpdate(params) {
+          const { update } = params
+          if (update.sessionUpdate === 'config_option_update') {
+            session?.settings.update(sessionOffer(update))
+          }
           session?.onUpdate?.(params)
         }
       },
       destroying: () => this.destroying,
+      onSpawn: (child) => {
+        this.child = child
+      },
       // The next message starts another one.
       onUnexpectedClose: () => {
         this.session = null
-        this.warming = null
+        this.child = null
       }
     })
-    const { sessionId, modes } = await startStep(agentDef, child, () =>
+    const starting = { agentDef, child, destroying: () => this.destroying }
+    const { sessionId, modes, models, configOptions } = await startStep(starting, () =>
       whileRunning(
         connection,
         connection.newSession({ cwd, mcpServers, ...(meta && { _meta: meta }) })
@@ -404,16 +442,24 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     )
     const modeId = sessionModeFor(agentDef.id, rights.access, modes?.availableModes ?? [])
     if (modeId && modeId !== modes?.currentModeId) {
-      await startStep(agentDef, child, () =>
+      await startStep(starting, () =>
         whileRunning(connection, connection.setSessionMode({ sessionId, modeId }))
       )
     }
+    const settings = createAgentSettings({
+      ...this.chosen,
+      connection,
+      sessionId,
+      offer: sessionOffer({ configOptions, models })
+    })
+    await startStep(starting, () => whileRunning(connection, settings.apply()))
     session = {
       connection,
       sessionId,
       child,
       onUpdate: null,
       onUsage: this.onUsage,
+      settings,
       readsImages: initialized.agentCapabilities?.promptCapabilities?.image === true,
       briefed: false
     }

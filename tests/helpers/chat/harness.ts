@@ -95,7 +95,7 @@ export class ChatHarness {
   // Settings
 
   async openSettings(): Promise<void> {
-    await this.page.getByTestId('chat-access-trigger').click()
+    await this.page.getByTestId('chat-options-trigger').click()
     await this.page.getByTestId('chat-agent-settings').click()
   }
 

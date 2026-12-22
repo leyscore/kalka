@@ -105,7 +105,7 @@ function reset(): void {
     :label="panels.breakpoints"
     data-test-id="breakpoints-section"
   >
-    <div class="flex flex-col gap-2 text-[11px]">
+    <div class="flex flex-col gap-2 text-2xs">
       <template v-if="primary">
         <div
           v-for="breakpoint in breakpoints"

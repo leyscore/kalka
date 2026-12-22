@@ -16,7 +16,7 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 /** While the agent works: when it has to stop, and what the chat shows of it. */
 const { ai, settings } = useI18n()
-const menu = { trigger: 'w-full sm:w-52' }
+const menu = { trigger: 'w-full sm:w-auto sm:max-w-64' }
 
 const choices = computed(() => ({
   reasoning: [

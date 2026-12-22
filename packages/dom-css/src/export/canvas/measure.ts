@@ -1,9 +1,11 @@
-/** A layer's geometry as the browser laid it out, relative to its parent's padding box. */
+/** A layer's geometry as the browser laid it out, relative to its parent's corner. */
 export interface MeasuredGeometry {
   x?: number
   y?: number
   width: number
   height: number
+  /** How wide the border drawn around its parent is there, when it has one: `left` is from inside it. */
+  border?: { left: number; top: number }
 }
 
 /**
@@ -29,9 +31,7 @@ export function measureLayerBoxes(
     _element,
     rect
   ) => ({ width: rect.width, height: rect.height }),
-  scopes?: readonly Element[],
-  /** Whether places are taken from a parent's own corner, as the canvas adds them up, rather than from inside its border. */
-  fromCorner = false
+  scopes?: readonly Element[]
 ): Map<string, MeasuredGeometry> {
   const measured = new Map<string, MeasuredGeometry>()
   const rects = new Map<Element, DOMRect>()
@@ -57,12 +57,18 @@ export function measureLayerBoxes(
   }
   // A flip mirrors the box as a turn does, and a translation moves it: none of these boxes is
   // the layer's position.
-  const rotated = (element: Element) => {
-    let turned = element.closest(TRANSFORMED)
+  const turned = new Map<Element, boolean>()
+  /** Whether the element or one around it is turned, asked once for each: most share the same. */
+  const rotated = (element: Element): boolean => {
+    const known = turned.get(element)
+    if (known !== undefined) return known
+    const parent = element.parentElement
     // `grayscale()` names no transform: the browser says which of these there are.
-    while (turned && !isTransformed(turned))
-      turned = turned.parentElement?.closest(TRANSFORMED) ?? null
-    return turned !== null
+    const isTurned =
+      (parent !== null && rotated(parent)) ||
+      (element.matches(TRANSFORMED) && isTransformed(element))
+    turned.set(element, isTurned)
+    return isTurned
   }
   if (!scopes && !rotated(root)) {
     measured.set(artboardId, sizeOf(artboardId, root, rectOf(root)))
@@ -111,6 +117,25 @@ export function measureLayerBoxes(
     }
     return new DOMRect(rect.left - left, rect.top - top, width, height)
   }
+  const BORDERED = ['border:', 'border-width', 'border-left', 'border-top']
+    .map((property) => `[style*="${property}"]`)
+    .join(', ')
+  const borders = new Map<Element, { left: number; top: number } | undefined>()
+  /** A border's width as drawn, which `clientLeft` rounds. */
+  const borderOf = (element: Element) => {
+    if (borders.has(element)) return borders.get(element)
+    const isBordered =
+      element.clientLeft !== 0 || element.clientTop !== 0 || element.matches(BORDERED)
+    const style = isBordered && element.ownerDocument.defaultView?.getComputedStyle(element)
+    const border = style
+      ? {
+          left: Number.parseFloat(style.borderLeftWidth) || 0,
+          top: Number.parseFloat(style.borderTopWidth) || 0
+        }
+      : undefined
+    borders.set(element, border)
+    return border
+  }
   for (const element of elements) {
     const id = element.getAttribute(layerAttr)
     const parent = element.parentElement?.closest(`[${layerAttr}]`)
@@ -119,9 +144,11 @@ export function measureLayerBoxes(
     const rect = rotated(element) ? untransformedBox(element, drawn) : drawn
     if (!rect) continue
     const box = rectOf(parent)
+    const border = borderOf(parent)
     measured.set(id, {
-      x: rect.left - box.left - (fromCorner ? 0 : parent.clientLeft),
-      y: rect.top - box.top - (fromCorner ? 0 : parent.clientTop),
+      ...(border && { border }),
+      x: rect.left - box.left,
+      y: rect.top - box.top,
       ...sizeOf(id, element, rect)
     })
   }

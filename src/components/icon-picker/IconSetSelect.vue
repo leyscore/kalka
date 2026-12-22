@@ -33,7 +33,7 @@ const options = computed(() => {
 })
 
 const ui = {
-  trigger: 'mr-1 h-5 w-auto max-w-32 shrink-0 border-0 bg-transparent px-1.5 hover:bg-hover',
+  trigger: 'mr-1 h-5 w-auto max-w-28 shrink-0 border-0 bg-transparent px-1.5 hover:bg-hover',
   value: 'text-muted',
   content: 'w-64'
 }

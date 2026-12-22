@@ -3,137 +3,140 @@ import { describe, expect, test } from 'bun:test'
 import { createIconifyAPIClient } from '#core/icons/api'
 import { createIconifyProvider } from '#core/icons/provider'
 
-const SET = {
-  prefix: 'test',
-  width: 24,
-  height: 24,
-  icons: {
-    square: { body: '<path fill="currentColor" d="M2 2h20v20H2z"/>' },
-    wide: { body: '<path fill="currentColor" d="M0 0h32v16H0z"/>', width: 32, height: 16 }
+/** What the fake icon service answers, by path. */
+const ANSWERS: Record<string, unknown> = {
+  '/collections': {
+    shapes: { name: 'Plain Shapes', total: 3, category: 'General', license: { title: 'MIT' } },
+    brands: { name: 'Brands', total: 9, palette: true },
+    old: { name: 'Old Shapes', total: 1, hidden: true }
   },
-  aliases: { box: { parent: 'square' } }
-}
-
-const CATALOGUE = {
-  test: { name: 'Test Icons', total: 3, category: 'General', license: { title: 'MIT' } },
-  logos: { name: 'Logos', total: 9, palette: true },
-  retired: { name: 'Retired', total: 1, hidden: true }
-}
-
-const LIST = {
-  uncategorized: ['square'],
-  categories: { Shapes: ['wide', 'square'], Boxes: ['box'] }
-}
-
-/**
- * A provider over a fake API that serves `SET`, `CATALOGUE`, and `LIST`, counting its requests.
- * `failing` lists paths that answer 500 until removed.
- */
-function setup() {
-  const requests: string[] = []
-  const failing = new Set<string>()
-  const fetcher = async (input: RequestInfo | URL) => {
-    const url = new URL(input instanceof Request ? input.url : input)
-    requests.push(url.pathname + url.search)
-    if (failing.has(url.pathname)) return new Response('', { status: 500 })
-    if (url.pathname === '/collections') return Response.json(CATALOGUE)
-    if (url.pathname === '/collection') return Response.json(LIST)
-    return Response.json(SET)
+  '/collection': {
+    uncategorized: ['square'],
+    categories: { Long: ['banner', 'square'], Containers: ['box'] }
+  },
+  '/shapes.json': {
+    prefix: 'shapes',
+    width: 24,
+    height: 24,
+    icons: {
+      square: { body: '<path fill="currentColor" d="M2 2h20v20H2z"/>' },
+      banner: { body: '<path fill="currentColor" d="M0 0h32v16H0z"/>', width: 32, height: 16 }
+    },
+    aliases: { box: { parent: 'square' } }
   }
-  const provider = createIconifyProvider(
-    createIconifyAPIClient(fetcher as typeof fetch, 'https://icons.test')
-  )
-  return { provider, requests, failing }
 }
 
-describe('Iconify provider', () => {
-  test('previews draw each icon in its own box, with the color left to the page', async () => {
-    const { provider } = setup()
-    const previews = await provider.previews(['test:square', 'test:wide', 'test:box', 'test:gone'])
+/** The icons of the fake service, the requests it got, and the paths where it is down. */
+function open({ down = [] }: { down?: string[] } = {}) {
+  const broken = new Set(down)
+  const asked: string[] = []
+  const answer = async (request: RequestInfo | URL) => {
+    const { pathname, search } = new URL(request instanceof Request ? request.url : request)
+    asked.push(`${pathname}${search}`)
+    return broken.has(pathname)
+      ? new Response(null, { status: 500 })
+      : Response.json(ANSWERS[pathname])
+  }
+  const client = createIconifyAPIClient(answer as typeof fetch, 'https://icons.test')
+  return { icons: createIconifyProvider(client), asked, repair: () => broken.clear() }
+}
 
-    expect([...previews.keys()]).toEqual(['test:square', 'test:wide', 'test:box'])
-    expect(previews.get('test:wide')).toContain('viewBox="0 0 32 16"')
-    expect(previews.get('test:square')).toContain('fill="currentColor"')
-    expect(previews.get('test:box')).toBe(previews.get('test:square'))
-  })
-
-  test('previews and placed icons share one request per set', async () => {
-    const { provider, requests } = setup()
-    await provider.previews(['test:square', 'test:wide'])
-    const icons = await provider.icons(['test:square', 'test:wide'], 48)
-
-    expect(requests).toHaveLength(1)
-    expect(icons.get('test:wide')).toMatchObject({ name: 'wide', width: 48 })
-  })
-
-  test('a long list of names is split over several requests', async () => {
-    const { provider, requests } = setup()
-    const names = Array.from({ length: 250 }, (_, index) => `test:icon-${index}`)
-    await provider.previews(names)
-
-    expect(requests).toHaveLength(3)
-  })
-
-  test('overlapping loads share requests, and a name the set lacks is not asked for again', async () => {
-    const { provider, requests } = setup()
-    await Promise.all([
-      provider.previews(['test:square', 'test:gone']),
-      provider.icons(['test:square'], 24)
+describe('previews', () => {
+  test('are in the box of each icon and leave the color to the page', async () => {
+    const { icons } = open()
+    const found = await icons.previews([
+      'shapes:square',
+      'shapes:banner',
+      'shapes:box',
+      'shapes:unknown'
     ])
-    await provider.previews(['test:gone'])
+    const { 'shapes:square': square, 'shapes:banner': banner, ...rest } = Object.fromEntries(found)
 
-    expect(requests).toHaveLength(1)
+    expect(square).toContain('fill="currentColor"')
+    expect(banner).toContain('viewBox="0 0 32 16"')
+    // Another name for an icon shows that icon, and a name that no icon has shows nothing.
+    expect(rest).toEqual({ 'shapes:box': square })
   })
 
-  test('a failed load is asked for again', async () => {
-    const { provider, requests, failing } = setup()
-    failing.add('/test.json')
-    await expect(provider.previews(['test:square'])).rejects.toThrow('500')
+  test('must say which set an icon is from', async () => {
+    await expect(open().icons.previews(['square'])).rejects.toThrow('prefix:name')
+  })
+})
 
-    failing.clear()
-    expect((await provider.previews(['test:square'])).has('test:square')).toBe(true)
-    expect(requests).toHaveLength(2)
+describe('the service is asked', () => {
+  test('once for the preview and the drawing of the same icons', async () => {
+    const { icons, asked } = open()
+    const names = ['shapes:square', 'shapes:banner']
+    await icons.previews(names)
+    const drawn = await icons.icons(names, 48)
+
+    expect(drawn.get('shapes:banner')).toMatchObject({ name: 'banner', width: 48 })
+    expect(asked).toHaveLength(1)
   })
 
-  test('a name without a set is refused', async () => {
-    const { provider } = setup()
-    await expect(provider.previews(['square'])).rejects.toThrow('prefix:name')
+  test('once by loads that overlap, and never again for an icon it does not have', async () => {
+    const { icons, asked } = open()
+    const previews = icons.previews(['shapes:square', 'shapes:unknown'])
+    await Promise.all([previews, icons.icons(['shapes:square'], 24)])
+    await icons.previews(['shapes:unknown'])
+
+    expect(asked).toHaveLength(1)
   })
 
-  test('the set catalogue leaves out retired sets and is loaded once', async () => {
-    const { provider, requests } = setup()
-    const sets = await provider.collections()
-    await provider.collections()
+  test('for a hundred icons at a time', async () => {
+    const { icons, asked } = open()
+    await icons.previews(Array.from({ length: 250 }, (_, number) => `shapes:shape-${number}`))
 
-    expect(sets).toEqual([
-      {
-        prefix: 'test',
-        name: 'Test Icons',
-        total: 3,
-        category: 'General',
-        license: 'MIT',
-        multicolor: false
-      },
-      { prefix: 'logos', name: 'Logos', total: 9, category: null, license: null, multicolor: true }
-    ])
-    expect(requests).toEqual(['/collections'])
+    expect(asked).toHaveLength(3)
   })
 
-  test('browsing lists every icon in a set once, loose ones first', async () => {
-    const { provider, requests } = setup()
-    const names = await provider.browse('test')
-    await provider.browse('test')
+  test('again for icons it failed to give', async () => {
+    const { icons, asked, repair } = open({ down: ['/shapes.json'] })
+    await expect(icons.previews(['shapes:square'])).rejects.toThrow('500')
 
-    expect(names).toEqual(['test:square', 'test:wide', 'test:box'])
-    expect(requests).toEqual(['/collection?prefix=test'])
+    repair()
+    expect([...(await icons.previews(['shapes:square'])).keys()]).toEqual(['shapes:square'])
+    expect(asked).toHaveLength(2)
   })
 
-  test('a failed catalogue is asked for again', async () => {
-    const { provider, failing } = setup()
-    failing.add('/collections')
-    await expect(provider.collections()).rejects.toThrow('500')
+  test('again for the sets it failed to list', async () => {
+    const { icons, repair } = open({ down: ['/collections'] })
+    await expect(icons.collections()).rejects.toThrow('500')
 
-    failing.clear()
-    expect(await provider.collections()).toHaveLength(2)
+    repair()
+    expect(await icons.collections()).toHaveLength(2)
   })
+})
+
+test('the list of sets has those still in use, and is asked for once', async () => {
+  const { icons, asked } = open()
+  await icons.collections()
+  const [shapes, brands, ...others] = await icons.collections()
+
+  expect(shapes).toEqual({
+    prefix: 'shapes',
+    name: 'Plain Shapes',
+    total: 3,
+    category: 'General',
+    license: 'MIT',
+    multicolor: false
+  })
+  expect(brands).toEqual({
+    prefix: 'brands',
+    name: 'Brands',
+    total: 9,
+    category: null,
+    license: null,
+    multicolor: true
+  })
+  expect(others).toEqual([])
+  expect(asked).toEqual(['/collections'])
+})
+
+test('a set lists each of its icons once, those in no category first', async () => {
+  const { icons, asked } = open()
+  await icons.browse('shapes')
+
+  expect(await icons.browse('shapes')).toEqual(['shapes:square', 'shapes:banner', 'shapes:box'])
+  expect(asked).toEqual(['/collection?prefix=shapes'])
 })

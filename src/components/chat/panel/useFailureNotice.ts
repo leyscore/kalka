@@ -14,6 +14,8 @@ import { openModelProfileSettings } from '@/app/ai/models/settings/request'
 import { openSettings } from '@/app/settings/open'
 import { toast, type ToastAction } from '@/app/shell/ui'
 
+import { failureText } from './failureText'
+
 interface FailureNoticeOptions {
   chat: Readonly<Ref<Chat<UIMessage> | null>>
   /** The status of the conversation on screen. */
@@ -50,18 +52,8 @@ export function useFailureNotice({ chat, regenerate, status }: FailureNoticeOpti
       : t.value.chatAuthenticationFailed
   }
   function explain(reason: AIChatFailureReason): string {
-    const reasons: Record<AIChatFailureReason, string> = {
-      'agent-exited': t.value.chatAgentExited({ agent: modelProviderName(providerID.value) }),
-      authentication: expiredSignIn(),
-      forbidden: t.value.chatForbidden,
-      'insufficient-credit': t.value.chatInsufficientCredit,
-      'model-not-found': t.value.chatModelNotFound,
-      network: t.value.chatNetworkFailed,
-      'output-limit': t.value.chatOutputLimit,
-      'rate-limit': t.value.chatRateLimited,
-      'request-failed': t.value.chatRequestFailed
-    }
-    return reasons[reason]
+    if (reason === 'authentication') return expiredSignIn()
+    return failureText(t.value, reason, modelProviderName(providerID.value))
   }
 
   let shownToast: number | null = null

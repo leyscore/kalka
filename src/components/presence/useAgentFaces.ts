@@ -34,9 +34,12 @@ export function agentFacesOf(store: EditorStore): AgentFace[] {
   if (currentPermission.value) asking.add(lead)
   const toReview = new Set(finishedWork(store).value.map(({ agentName }) => agentName))
 
+  const stopped = new Set(team.filter(({ failure }) => failure.value).map(({ name }) => name))
+
   const stateOf = (name: string, working: boolean): AgentFaceState => {
     if (asking.has(name)) return 'waiting'
     if (working) return 'working'
+    if (stopped.has(name)) return 'stopped'
     return toReview.has(name) ? 'review' : 'ready'
   }
   const atWork = (name: string) =>

@@ -2,51 +2,39 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, setIdSession } from '@kalka/scene-graph'
 
-import { pageId } from './helpers'
+import { Stage } from '../helpers/stage'
 
-function sequence(prefix: string): () => string {
-  let next = 1
-  return () => `${prefix}:${next++}`
+/** Ids counted up from 1 in one session: `7:1`, `7:2`… */
+function counter(session: number) {
+  let last = 0
+  return () => `${session}:${++last}`
 }
 
-describe('SceneGraph ID generator', () => {
-  test('scopes imported allocation through nested work and restores authoring after errors', () => {
-    const graph = new SceneGraph(sequence('7'))
-    const page = pageId(graph)
-    const imported = sequence('12')
-    expect(() =>
-      graph.applyImportedStateDuring(() => {
-        expect(graph.createNode('RECTANGLE', page).id).toBe('12:1')
-        graph.applyImportedStateDuring(() => {
-          expect(graph.createNode('RECTANGLE', page).id).toBe('12:2')
-        })
-        graph.applyImportedStateDuring(() => {
-          expect(graph.createNode('RECTANGLE', page).id).toBe('13:1')
-        }, sequence('13'))
-        expect(graph.createNode('RECTANGLE', page).id).toBe('12:3')
-        throw new Error('Interrupted import')
-      }, imported)
-    ).toThrow('Interrupted import')
-    expect(graph.isApplyingImportedState).toBe(false)
-    expect(graph.createNode('RECTANGLE', page).id).toBe('7:3')
+/** A document whose own ids are `7:1`, and `7:2` for its page. */
+const numbered = () => new Stage([], new SceneGraph(counter(7)))
+
+const make = ({ graph, page }: Stage) => graph.createNode('RECTANGLE', page).id
+
+describe('ids made by a given generator', () => {
+  test('go to all that a document holds', () => {
+    const s = numbered()
+    const { graph } = s
+    expect([graph.rootId, s.page, make(s)]).toEqual(['7:1', '7:2', '7:3'])
+
+    const colors = graph.createCollection('Colors')
+    const primary = graph.createVariable('Primary', 'COLOR', colors.id)
+    expect([colors.id, colors.defaultModeId, primary.id]).toEqual(['7:4', '7:5', '7:6'])
+
+    expect(graph.createMode(colors.id, 'Dark')).toBe('7:7')
+    expect(colors.modes.map(({ modeId }) => modeId)).toEqual(['7:5', '7:7'])
+    expect(primary.valuesByMode).toHaveProperty(['7:7'])
+    expect(graph.createMode('missing', 'Dark')).toBeUndefined()
   })
 
-  test('uses an injected generator for the root, pages, nodes, variables, and collections', () => {
-    const graph = new SceneGraph(sequence('7'))
-
-    expect(graph.rootId).toBe('7:1')
-    expect(pageId(graph)).toBe('7:2')
-    expect(graph.createNode('RECTANGLE', pageId(graph)).id).toBe('7:3')
-    const collection = graph.createCollection('Colors')
-    expect(collection.id).toBe('7:4')
-    expect(collection.defaultModeId).toBe('7:5')
-    expect(graph.createVariable('Primary', 'COLOR', collection.id).id).toBe('7:6')
-  })
-
-  test('skips generated IDs already used by nodes, variables, collections, or modes', () => {
-    const graph = new SceneGraph(sequence('7'))
-    const page = pageId(graph)
-    graph.createNode('RECTANGLE', page, { id: '7:3' })
+  test('step over those that something in the document has', () => {
+    const s = numbered()
+    const { graph } = s
+    graph.createNode('RECTANGLE', s.page, { id: '7:3' })
     graph.addCollection({
       id: '7:4',
       name: 'Imported',
@@ -56,69 +44,21 @@ describe('SceneGraph ID generator', () => {
     })
     graph.addVariable({
       id: '7:6',
-      name: 'Imported color',
-      type: 'COLOR',
+      name: 'Imported',
+      type: 'FLOAT',
       collectionId: '7:4',
-      valuesByMode: { '7:5': { r: 0, g: 0, b: 0, a: 1 } },
+      valuesByMode: { '7:5': 1 },
       description: '',
       hiddenFromPublishing: false
     })
+    expect(make(s)).toBe('7:7')
 
-    expect(graph.createNode('RECTANGLE', page).id).toBe('7:7')
-    expect(graph.createCollection('Fresh').id).toBe('7:8')
+    graph.addMode('7:4', '7:8', 'Added later')
+    expect(graph.createCollection('Made').id).toBe('7:9')
   })
 
-  test('skips IDs of modes added after their collection', () => {
-    const graph = new SceneGraph(sequence('7'))
-    const collection = graph.createCollection('Colors')
-    graph.addMode(collection.id, '7:5', 'Dark')
-
-    expect(graph.createNode('RECTANGLE', pageId(graph)).id).toBe('7:6')
-  })
-
-  test('the default generator counts up in one random session outside the reserved sessions', () => {
-    const graph = new SceneGraph()
-    const [root, page] = [graph.rootId, pageId(graph)].map((id) => id.split(':').map(Number))
-
-    expect(root[0]).toBeGreaterThanOrEqual(2)
-    expect(root[0]).toBeLessThan(2 ** 31)
-    expect(page).toEqual([root[0], root[1] + 1])
-  })
-
-  test('the ID session prefixes every ID minted afterwards', () => {
-    const previous = setIdSession(2_000_000_000)
-    try {
-      const graph = new SceneGraph()
-      const ids = [graph.rootId, pageId(graph), graph.createCollection('Colors').id]
-      for (const id of ids) expect(id).toMatch(/^2000000000:\d+$/)
-    } finally {
-      setIdSession(previous)
-    }
-    expect(new SceneGraph().rootId).toMatch(new RegExp(`^${previous}:\\d+$`))
-  })
-
-  // Figma reads GUID parts as signed 32-bit integers and drops a paste with larger ones.
-  test('rejects an ID session that is not a non-negative 31-bit integer', () => {
-    for (const value of [-1, 1.5, 2 ** 31, 2 ** 32, Number.NaN]) {
-      expect(() => setIdSession(value)).toThrow(RangeError)
-    }
-  })
-
-  test('gives a new collection and its default mode different IDs even if the generator repeats', () => {
-    const ids = ['7:1', '7:2', 'same', 'same', '7:3']
-    const graph = new SceneGraph(() => ids.shift() ?? 'exhausted')
-    const collection = graph.createCollection('Colors')
-    expect(collection.id).toBe('same')
-    expect(collection.defaultModeId).toBe('7:3')
-  })
-
-  test('throws instead of hanging when the generator only returns IDs in use', () => {
-    expect(() => new SceneGraph(() => 'same')).toThrow('only returned IDs that are in use')
-  })
-
-  test('gives a layer the ID asked for, even when its fields carry another', () => {
-    const graph = new SceneGraph(sequence('7'))
-    const page = pageId(graph)
+  test('yield to the one a layer is asked to have, but not to one among its fields', () => {
+    const { graph, page } = numbered()
     const layer = graph.createNodeWithId('8:1', 'RECTANGLE', page, { id: '8:2', width: 50 })
     expect(layer).toMatchObject({ id: '8:1', width: 50 })
     expect(graph.getNode('8:1')).toBe(layer)
@@ -126,22 +66,68 @@ describe('SceneGraph ID generator', () => {
     expect(graph.getChildren(page).map(({ id }) => id)).toEqual(['8:1'])
   })
 
-  test('walks a sequence past more taken IDs than any fixed cap', () => {
-    const graph = new SceneGraph(sequence('9'))
-    const page = pageId(graph)
-    for (let i = 3; i <= 2002; i++) graph.createNodeWithId(`9:${i}`, 'RECTANGLE', page)
-
-    expect(graph.createNode('RECTANGLE', page).id).toBe('9:2003')
+  test('step over any number of them', () => {
+    const s = numbered()
+    for (let taken = 3; taken < 2003; taken++)
+      s.graph.createNodeWithId(`7:${taken}`, 'RECTANGLE', s.page)
+    expect(make(s)).toBe('7:2003')
   })
 
-  test('gives modes added to a collection IDs from the injected generator', () => {
-    const graph = new SceneGraph(sequence('7'))
-    const collection = graph.createCollection('Colors')
-    const variable = graph.createVariable('Primary', 'COLOR', collection.id)
-    const dark = graph.createMode(collection.id, 'Dark')
-    expect(dark).toBe('7:6')
-    expect(collection.modes.map((mode) => mode.modeId)).toEqual(['7:4', '7:6'])
-    expect(Object.keys(variable.valuesByMode)).toContain('7:6')
-    expect(graph.createMode('missing', 'Dark')).toBeUndefined()
+  test('differ within a collection even if the generator repeats itself', () => {
+    const repeating = ['7:1', '7:2', 'twice', 'twice', '7:3'].values()
+    const graph = new SceneGraph(() => repeating.next().value ?? 'no more')
+    expect(graph.createCollection('Colors')).toMatchObject({ id: 'twice', defaultModeId: '7:3' })
+  })
+
+  test('are given up on when the generator only repeats itself', () => {
+    expect(() => new SceneGraph(() => 'same')).toThrow('only returned IDs that are in use')
+  })
+})
+
+test('an import makes ids with its own generator, until it ends or fails', () => {
+  const s = numbered()
+  const { graph } = s
+  const made: string[] = []
+  const note = () => made.push(make(s))
+  const interrupted = () =>
+    graph.applyImportedStateDuring(() => {
+      note()
+      graph.applyImportedStateDuring(note)
+      graph.applyImportedStateDuring(note, counter(13))
+      note()
+      throw new Error('Interrupted')
+    }, counter(12))
+
+  expect(interrupted).toThrow('Interrupted')
+  expect(graph.isApplyingImportedState).toBe(false)
+  note()
+  expect(made).toEqual(['12:1', '12:2', '13:1', '12:3', '7:3'])
+})
+
+describe('ids made without a generator', () => {
+  const partsOf = (id: string) => id.split(':').map(Number)
+
+  test('count up in a session of their own, which is never a reserved one', () => {
+    const { graph, page } = new Stage()
+    const [session, first] = partsOf(graph.rootId)
+    expect(partsOf(page)).toEqual([session, first + 1])
+    expect(session).toBeWithin(2, 2 ** 31)
+  })
+
+  test('are of the session that was set', () => {
+    const before = setIdSession(2_000_000_000)
+    try {
+      const { graph, page } = new Stage()
+      const ids = [graph.rootId, page, graph.createCollection('Colors').id]
+      expect(ids.map((id) => partsOf(id)[0])).toEqual(ids.map(() => 2_000_000_000))
+    } finally {
+      setIdSession(before)
+    }
+    expect(partsOf(new SceneGraph().rootId)[0]).toBe(before)
+  })
+
+  // Figma reads both parts as signed 32-bit integers, and refuses a paste with larger ones.
+  test.each([-1, 1.5, 2 ** 31, 2 ** 32, Number.NaN])('cannot be of session %d', (session) => {
+    expect(() => setIdSession(session)).toThrow(RangeError)
   })
 })

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 
 import { expect, type Locator, type Page } from '@playwright/test'
@@ -9,7 +10,7 @@ import { testPath } from '#tests/helpers/paths'
 const LANDING = 200
 
 /** A file on disk, or one written for the test. */
-type DroppedFile = string | { name: string; text: string }
+type DroppedFile = string | { name: string; text: string } | { name: string; bytes: Uint8Array }
 
 /** The documents open in the window: Home, and one tab for each document beside it. */
 export class OpenDocuments {
@@ -41,7 +42,7 @@ export class OpenDocuments {
   }
 
   async goHome(): Promise<void> {
-    await this.page.getByTestId('tabbar-dashboard').click()
+    await this.page.getByTestId('tabbar-home').click()
     await expect(this.home).toBeVisible()
   }
 
@@ -73,28 +74,7 @@ export class OpenDocuments {
 
   /** Lets a file go over the canvas, as a drag from the desktop does. */
   async drop(file: DroppedFile): Promise<void> {
-    const picker = await this.page.evaluateHandle(() => {
-      const input = document.createElement('input')
-      input.type = 'file'
-      return input
-    })
-    await picker.setInputFiles(
-      typeof file === 'string'
-        ? file
-        : { name: file.name, mimeType: '', buffer: Buffer.from(file.text) }
-    )
-    const canvas = this.page.getByTestId('canvas-element')
-    const { x, y } = await boxOf(canvas)
-    await canvas.evaluate(
-      (target, [{ files }, clientX, clientY]) => {
-        const dataTransfer = new DataTransfer()
-        for (const each of files ?? []) dataTransfer.items.add(each)
-        const drag = { bubbles: true, cancelable: true, clientX, clientY, dataTransfer }
-        for (const moment of ['dragover', 'drop']) target.dispatchEvent(new DragEvent(moment, drag))
-      },
-      [picker, x + LANDING, y + LANDING] as const
-    )
-    await picker.dispose()
+    await dropFiles(this.page, [file])
   }
 
   /** Opens a design of `tests/fixtures` by dropping it on the canvas, until it is ready. */
@@ -108,14 +88,60 @@ export class OpenDocuments {
 
   /** Waits until the document in front has the layers of its open page. */
   async untilReady(): Promise<void> {
-    await expect
-      .poll(() =>
-        this.page.evaluate(() => {
-          const store = window.kalka?.getStore?.()
-          if (!store || store.state.preparation) return 0
-          return store.graph.getChildren(store.state.currentPageId).length
-        })
-      )
-      .toBeGreaterThan(0)
+    // A large file takes a busy machine longer than an expectation waits by itself.
+    await this.page.waitForFunction(() => {
+      const store = window.kalka?.getStore?.()
+      if (!store || store.state.preparation) return false
+      return store.graph.getChildren(store.state.currentPageId).length > 0
+    })
   }
+}
+
+/** Opens a design of `tests/fixtures` in the window, whether or not it shows its tabs. */
+export async function openInWindow(page: Page, file: string): Promise<void> {
+  await page.evaluate((path) => window.kalka?.openFile?.(path), `/tests/fixtures/${file}`)
+  await new OpenDocuments(page).untilReady()
+}
+
+/**
+ * Lets files go together over the canvas, this far from its corner, as a drag from the desktop
+ * does. Says whether the canvas takes them: a browser drops nothing on what lets a drag pass.
+ */
+export async function dropFiles(
+  page: Page,
+  dropped: DroppedFile[],
+  [right, down] = [LANDING, LANDING]
+): Promise<boolean> {
+  const picker = await page.evaluateHandle(() => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.multiple = true
+    return input
+  })
+  await picker.setInputFiles(
+    dropped.map((file) => {
+      const [name, buffer] =
+        typeof file === 'string'
+          ? [basename(file), readFileSync(file)]
+          : [file.name, Buffer.from('text' in file ? file.text : file.bytes)]
+      return { name, mimeType: name.endsWith('.png') ? 'image/png' : '', buffer }
+    })
+  )
+  const canvas = page.getByTestId('canvas-element')
+  const { x, y } = await boxOf(canvas)
+  const taken = await canvas.evaluate(
+    (target, [{ files }, clientX, clientY]) => {
+      const dataTransfer = new DataTransfer()
+      for (const each of files ?? []) dataTransfer.items.add(each)
+      const drag = { bubbles: true, cancelable: true, clientX, clientY, dataTransfer }
+      const moments = ['dragover', 'drop'].map((moment) =>
+        target.dispatchEvent(new DragEvent(moment, drag))
+      )
+      // An event that someone took is reported as cancelled.
+      return !moments[0]
+    },
+    [picker, x + right, y + down] as const
+  )
+  await picker.dispose()
+  return taken
 }

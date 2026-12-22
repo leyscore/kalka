@@ -12,23 +12,18 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { useI18n, type useTypography } from '@kalka/vue'
 
 import IconSegments from '@/components/properties/fields/IconSegments.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
-import AppSelect from '@/components/ui/select/AppSelect.vue'
 
-/** Which way a text reads and where its lines sit in their box. */
+import TextDetails from './TextDetails.vue'
+
+/** Where a text's lines sit in their box, then its less used settings behind a button, as in Figma. */
 const { node, text } = defineProps<{ node: SceneNode; text: ReturnType<typeof useTypography> }>()
 const { panels } = useI18n()
 
-const directions = computed(() => [
-  { value: 'AUTO' as const, label: panels.value.auto },
-  { value: 'LTR' as const, label: 'LTR' },
-  { value: 'RTL' as const, label: 'RTL' }
-])
 const horizontal = computed(() => [
   { value: 'LEFT' as const, label: panels.value.alignLeft, icon: IconLeft },
   { value: 'CENTER' as const, label: panels.value.alignCenterHorizontally, icon: IconCenter },
   { value: 'RIGHT' as const, label: panels.value.alignRight, icon: IconRight },
-  { value: 'JUSTIFIED' as const, label: panels.value.textAlignment, icon: IconJustified }
+  { value: 'JUSTIFIED' as const, label: panels.value.justifyText, icon: IconJustified }
 ])
 const vertical = computed(() => [
   { value: 'TOP' as const, label: panels.value.alignTop, icon: IconTop },
@@ -38,34 +33,22 @@ const vertical = computed(() => [
 </script>
 
 <template>
-  <div class="border-t border-border pt-3">
-    <PanelFieldGroup class="mb-3" :label="panels.direction">
-      <AppSelect
-        :label="panels.direction"
-        :options="directions"
-        :model-value="node.textDirection"
-        @update:model-value="text.setDirection"
-      />
-    </PanelFieldGroup>
-    <PanelFieldGroup class="mb-3" :label="panels.textAlignment">
-      <IconSegments
-        :tips="false"
-        :label="panels.textAlignment"
-        :segments="horizontal"
-        :value="node.textAlignHorizontal"
-        :preview="(side) => text.previewText(side && { textAlignHorizontal: side })"
-        @choose="text.setAlign"
-      />
-    </PanelFieldGroup>
-    <PanelFieldGroup class="mb-3" :label="panels.verticalTextAlignment">
-      <IconSegments
-        :tips="false"
-        :label="panels.verticalTextAlignment"
-        :segments="vertical"
-        :value="node.textAlignVertical"
-        :preview="(side) => text.previewText(side && { textAlignVertical: side })"
-        @choose="text.setVerticalAlign"
-      />
-    </PanelFieldGroup>
-  </div>
+  <TextDetails :node="node" :text="text">
+    <IconSegments
+      class="min-w-0 flex-4"
+      :label="panels.textAlignment"
+      :segments="horizontal"
+      :value="node.textAlignHorizontal"
+      :preview="(side) => text.previewText(side && { textAlignHorizontal: side })"
+      @choose="text.setAlign"
+    />
+    <IconSegments
+      class="min-w-0 flex-3"
+      :label="panels.verticalTextAlignment"
+      :segments="vertical"
+      :value="node.textAlignVertical"
+      :preview="(side) => text.previewText(side && { textAlignVertical: side })"
+      @choose="text.setVerticalAlign"
+    />
+  </TextDetails>
 </template>

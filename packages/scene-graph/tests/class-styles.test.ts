@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import * as v from 'valibot'
+
 import {
   assignHTMLClasses,
   classOverrides,
@@ -14,7 +16,6 @@ import {
   updateClassFromNode,
   type Fill
 } from '@kalka/scene-graph'
-import * as v from 'valibot'
 
 const solid = (r: number, g: number, b: number): Fill[] => [
   { type: 'SOLID', color: { r, g, b, a: 1 }, opacity: 1, visible: true }

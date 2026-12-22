@@ -28,7 +28,8 @@ test('shows smoothing for corner-capable nodes and keeps it with independent rad
   const field = propertyField(page, 'corner-smoothing')
   await canvas.selectTool('frame')
   await canvas.drag(100, 100, 220, 180)
-  await expect(field).toBeVisible()
+  // Smoothing opens with the corners, or shows by itself once a layer has some.
+  await expect(field).toBeHidden()
   await appearance().getByRole('button', { name: 'Independent corner radii' }).click()
   await expect(page.locator('[data-corner-grid]')).toBeVisible()
   await expect(field).toBeVisible()
@@ -42,6 +43,7 @@ test('shows smoothing for corner-capable nodes and keeps it with independent rad
 test('updates normalized smoothing and undoes the committed edit', async () => {
   await bench().canvas.clearCanvas()
   await bench().select(...(await frames(0)))
+  await appearance().getByRole('button', { name: 'Independent corner radii' }).click()
   await bench().type(smoothing(), '75')
   expect(await smoothed()).toEqual([0.75])
   await bench().canvas.undo()

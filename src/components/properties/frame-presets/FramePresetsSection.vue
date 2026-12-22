@@ -11,7 +11,7 @@ const store = useEditorStore()
 
 /** The device most designs are for, unfolded from the start. */
 const [FIRST] = FRAME_PRESET_CATEGORIES
-const ROW = 'flex w-full items-center text-left text-[11px] text-surface hover:bg-hover'
+const ROW = 'flex w-full items-center text-left text-2xs text-surface hover:bg-hover'
 const fold = {
   root: 'border-b border-border',
   header: 'gap-0',
@@ -24,7 +24,7 @@ const fold = {
 <template>
   <section :aria-label="panels.frame">
     <h2
-      class="flex h-10 items-center border-b border-border px-3 text-[11px] font-semibold text-surface"
+      class="flex h-10 items-center border-b border-border px-3 text-2xs font-semibold text-surface"
     >
       {{ panels.frame }}
     </h2>

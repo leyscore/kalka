@@ -1,373 +1,117 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import { type Fill, SceneGraph } from '@kalka/scene-graph'
 
-describe('Variables', () => {
-  function pageId(graph: SceneGraph): string {
-    return graph.getPages()[0]?.id ?? ''
-  }
+import { box, frame, stage } from '../helpers/stage'
+import { addTokens, BLUE, RED, TOKENS } from '../helpers/tokens'
 
-  test('add and resolve color variable', () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'col1',
-      name: 'Colors',
-      modes: [{ modeId: 'm1', name: 'Light' }],
-      defaultModeId: 'm1',
-      variableIds: []
-    })
-    graph.addVariable({
-      id: 'v1',
-      name: 'Primary',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { r: 0, g: 0.5, b: 1, a: 1 } },
-      description: '',
-      hiddenFromPublishing: false
-    })
+const FILL = 'fills/0/color'
 
-    const color = graph.resolveColorVariable('v1')
-    expect(color).toEqual({ r: 0, g: 0.5, b: 1, a: 1 })
+const THEME = ['light', 'dark']
+
+function tokens(
+  ...args: Parameters<typeof addTokens> extends [unknown, ...infer Rest] ? Rest : []
+) {
+  const graph = new SceneGraph()
+  addTokens(graph, ...args)
+  return graph
+}
+
+describe('the value of a variable', () => {
+  test('is the one it has, or that of the variable it stands for', () => {
+    const graph = tokens({ space: [16], blue: [BLUE], primary: [{ aliasId: 'blue' }] })
+    expect(graph.resolveNumberVariable('space')).toBe(16)
+    expect(graph.resolveColorVariable('blue')).toEqual(BLUE)
+    expect(graph.resolveColorVariable('primary')).toEqual(BLUE)
   })
 
-  test('resolve number variable', () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'col1',
-      name: 'Spacing',
-      modes: [{ modeId: 'm1', name: 'Default' }],
-      defaultModeId: 'm1',
-      variableIds: []
-    })
-    graph.addVariable({
-      id: 'v1',
-      name: 'spacing/md',
-      type: 'FLOAT',
-      collectionId: 'col1',
-      valuesByMode: { m1: 16 },
-      description: '',
-      hiddenFromPublishing: false
-    })
-
-    expect(graph.resolveNumberVariable('v1')).toBe(16)
+  test('is missing if it only stands for itself, through others', () => {
+    const graph = tokens({ a: [{ aliasId: 'b' }], b: [{ aliasId: 'a' }] })
+    expect(graph.resolveColorVariable('a')).toBeUndefined()
   })
 
-  test('resolve alias variable', () => {
+  test('is that of the mode in use, or of the default mode if it has none there', () => {
+    const graph = tokens({ both: [RED, BLUE], light: [RED] }, THEME)
+    const values = () => ['both', 'light'].map((id) => graph.resolveColorVariable(id))
+    expect(values()).toEqual([RED, RED])
+    graph.setActiveMode(TOKENS, 'dark')
+    expect(values()).toEqual([BLUE, RED])
+  })
+
+  test('is read in the mode that is asked for, through the variable it stands for', () => {
+    const alias = { aliasId: 'base' }
+    const graph = tokens({ base: [RED, BLUE], alias: [alias, alias] }, THEME)
+    expect(graph.resolveVariable('alias', 'dark')).toEqual(BLUE)
+  })
+
+  test('is that of the mode set on the layer, or on the nearest layer around it', () => {
+    const inMode = (mode: string) => ({ variableModes: { [TOKENS]: mode } })
+    const { graph, id } = stage(
+      frame('Dark', inMode('dark'), box('Inherits'), box('Light', inMode('light')))
+    )
+    addTokens(graph, { color: [RED, BLUE] }, THEME)
+    const valueOn = (name: string) => graph.resolveColorVariableForNode(id(name), 'color')
+    expect(['Inherits', 'Light'].map(valueOn)).toEqual([BLUE, RED])
+  })
+})
+
+test('a layer follows a variable until it is unbound or the variable is removed', () => {
+  const fill: Fill = { type: 'SOLID', color: RED, visible: true, opacity: 1 }
+  const { graph, layer } = stage(box('Box', { fills: [fill] }))
+  addTokens(graph, { red: [RED] })
+  const { id } = layer('Box')
+  const bound = () => layer('Box').boundVariables[FILL]
+
+  graph.bindVariable(id, FILL, 'red')
+  expect(bound()).toBe('red')
+  graph.unbindVariable(id, FILL)
+  expect(bound()).toBeUndefined()
+
+  graph.bindVariable(id, FILL, 'red')
+  graph.removeVariable('red')
+  expect(bound()).toBeUndefined()
+  expect(graph.variables.size).toBe(0)
+})
+
+describe('a mode made the default', () => {
+  /** Makes one mode the default, and gives the modes as they are listed then. */
+  function modesAfter(positions: (string | undefined)[], chosen: string) {
     const graph = new SceneGraph()
+    const [first, ...others] = positions.map((sortPosition, index) => ({
+      modeId: `m${index}`,
+      name: `Mode ${index}`,
+      ...(sortPosition && { sortPosition })
+    }))
     graph.addCollection({
-      id: 'col1',
+      id: TOKENS,
       name: 'Tokens',
-      modes: [{ modeId: 'm1', name: 'Light' }],
-      defaultModeId: 'm1',
+      modes: [first, ...others],
+      defaultModeId: first.modeId,
       variableIds: []
     })
-    graph.addVariable({
-      id: 'v1',
-      name: 'Blue/500',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { r: 0, g: 0, b: 1, a: 1 } },
-      description: '',
-      hiddenFromPublishing: false
-    })
-    graph.addVariable({
-      id: 'v2',
-      name: 'Primary',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { aliasId: 'v1' } },
-      description: '',
-      hiddenFromPublishing: false
-    })
-
-    expect(graph.resolveColorVariable('v2')).toEqual({ r: 0, g: 0, b: 1, a: 1 })
-  })
-
-  test('mode switching changes resolved value', () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'col1',
-      name: 'Theme',
-      modes: [
-        { modeId: 'light', name: 'Light' },
-        { modeId: 'dark', name: 'Dark' }
-      ],
-      defaultModeId: 'light',
-      variableIds: []
-    })
-    graph.addVariable({
-      id: 'v1',
-      name: 'bg',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: {
-        light: { r: 1, g: 1, b: 1, a: 1 },
-        dark: { r: 0, g: 0, b: 0, a: 1 }
-      },
-      description: '',
-      hiddenFromPublishing: false
-    })
-
-    expect(graph.resolveColorVariable('v1')).toEqual({ r: 1, g: 1, b: 1, a: 1 })
-    graph.setActiveMode('col1', 'dark')
-    expect(graph.resolveColorVariable('v1')).toEqual({ r: 0, g: 0, b: 0, a: 1 })
-  })
-
-  test('node variable modes inherit from the nearest ancestor', () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'col1',
-      name: 'Theme',
-      modes: [
-        { modeId: 'light', name: 'Light' },
-        { modeId: 'dark', name: 'Dark' }
-      ],
-      defaultModeId: 'light',
-      variableIds: []
-    })
-    graph.addVariable({
-      id: 'v1',
-      name: 'bg',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: {
-        light: { r: 1, g: 1, b: 1, a: 1 },
-        dark: { r: 0, g: 0, b: 0, a: 1 }
-      },
-      description: '',
-      hiddenFromPublishing: false
-    })
-
-    const page = graph.addPage('Page')
-    const frame = graph.createNode('FRAME', page.id, { variableModes: { col1: 'dark' } })
-    const child = graph.createNode('RECTANGLE', frame.id)
-    const nestedOverride = graph.createNode('RECTANGLE', frame.id, {
-      variableModes: { col1: 'light' }
-    })
-
-    expect(graph.resolveColorVariableForNode(child.id, 'v1')).toEqual({
-      r: 0,
-      g: 0,
-      b: 0,
-      a: 1
-    })
-    expect(graph.resolveColorVariableForNode(nestedOverride.id, 'v1')).toEqual({
-      r: 1,
-      g: 1,
-      b: 1,
-      a: 1
-    })
-  })
-
-  test('missing active mode falls back to default value', () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'col1',
-      name: 'Theme',
-      modes: [
-        { modeId: 'light', name: 'Light' },
-        { modeId: 'dark', name: 'Dark' }
-      ],
-      defaultModeId: 'light',
-      variableIds: []
-    })
-    graph.addVariable({
-      id: 'v1',
-      name: 'bg',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { light: { r: 1, g: 1, b: 1, a: 1 } },
-      description: '',
-      hiddenFromPublishing: false
-    })
-
-    graph.setActiveMode('col1', 'dark')
-    expect(graph.resolveColorVariable('v1')).toEqual({ r: 1, g: 1, b: 1, a: 1 })
-  })
-
-  test('explicit alias resolution preserves source mode', () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'col1',
-      name: 'Theme',
-      modes: [
-        { modeId: 'light', name: 'Light' },
-        { modeId: 'dark', name: 'Dark' }
-      ],
-      defaultModeId: 'light',
-      variableIds: []
-    })
-    graph.addVariable({
-      id: 'base',
-      name: 'base',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: {
-        light: { r: 1, g: 1, b: 1, a: 1 },
-        dark: { r: 0, g: 0, b: 0, a: 1 }
-      },
-      description: '',
-      hiddenFromPublishing: false
-    })
-    graph.addVariable({
-      id: 'alias',
-      name: 'alias',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: {
-        light: { aliasId: 'base' },
-        dark: { aliasId: 'base' }
-      },
-      description: '',
-      hiddenFromPublishing: false
-    })
-
-    expect(graph.resolveVariable('alias', 'dark')).toEqual({ r: 0, g: 0, b: 0, a: 1 })
-  })
-
-  test('bind and unbind variable to node', () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'col1',
-      name: 'Colors',
-      modes: [{ modeId: 'm1', name: 'Light' }],
-      defaultModeId: 'm1',
-      variableIds: []
-    })
-    graph.addVariable({
-      id: 'v1',
-      name: 'Primary',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { r: 1, g: 0, b: 0, a: 1 } },
-      description: '',
-      hiddenFromPublishing: false
-    })
-
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Rect',
-      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
-    })
-
-    graph.bindVariable(node.id, 'fills/0/color', 'v1')
-    expect(node.boundVariables['fills/0/color']).toBe('v1')
-
-    graph.unbindVariable(node.id, 'fills/0/color')
-    expect(node.boundVariables['fills/0/color']).toBeUndefined()
-  })
-
-  test('removing variable cleans up bindings', () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'col1',
-      name: 'Colors',
-      modes: [{ modeId: 'm1', name: 'Default' }],
-      defaultModeId: 'm1',
-      variableIds: []
-    })
-    graph.addVariable({
-      id: 'v1',
-      name: 'Red',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { r: 1, g: 0, b: 0, a: 1 } },
-      description: '',
-      hiddenFromPublishing: false
-    })
-
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Rect',
-      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
-    })
-    graph.bindVariable(node.id, 'fills/0/color', 'v1')
-    expect(node.boundVariables['fills/0/color']).toBe('v1')
-
-    graph.removeVariable('v1')
-    expect(node.boundVariables['fills/0/color']).toBeUndefined()
-    expect(graph.variables.size).toBe(0)
-  })
-
-  test('circular alias does not infinite loop', () => {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'col1',
-      name: 'Test',
-      modes: [{ modeId: 'm1', name: 'Default' }],
-      defaultModeId: 'm1',
-      variableIds: []
-    })
-    graph.addVariable({
-      id: 'v1',
-      name: 'A',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { aliasId: 'v2' } },
-      description: '',
-      hiddenFromPublishing: false
-    })
-    graph.addVariable({
-      id: 'v2',
-      name: 'B',
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { aliasId: 'v1' } },
-      description: '',
-      hiddenFromPublishing: false
-    })
-
-    expect(graph.resolveColorVariable('v1')).toBeUndefined()
-  })
-
-  function collectionWithSortPositions(graph: SceneGraph, sortPositions: string[]): void {
-    graph.addCollection({
-      id: 'col1',
-      name: 'Theme',
-      modes: sortPositions.map((sortPosition, index) => ({
-        modeId: `m${index}`,
-        name: `Mode ${index}`,
-        sortPosition
-      })),
-      defaultModeId: 'm0',
-      variableIds: []
-    })
+    graph.setDefaultMode(TOKENS, chosen)
+    return graph.variableCollections.get(TOKENS)?.modes ?? []
   }
 
-  function listedModes(graph: SceneGraph) {
-    return graph.variableCollections.get('col1')?.modes ?? []
-  }
-
-  test('a new default mode sorts first and the others keep their positions', () => {
-    const graph = new SceneGraph()
-    collectionWithSortPositions(graph, ['a', 'b', 'c'])
-
-    graph.setDefaultMode('col1', 'm2')
-
-    const modes = listedModes(graph)
-    expect(modes.map((mode) => mode.modeId)).toEqual(['m2', 'm0', 'm1'])
-    expect(modes.slice(1).map((mode) => mode.sortPosition)).toEqual(['a', 'b'])
-    expect((modes[0].sortPosition ?? '') < 'a').toBe(true)
+  test('comes first, and the others keep their places', () => {
+    const [chosen, ...others] = modesAfter(['a', 'b', 'c'], 'm2')
+    expect(chosen.modeId).toBe('m2')
+    expect(String(chosen.sortPosition) < 'a').toBe(true)
+    expect(others).toMatchObject([
+      { modeId: 'm0', sortPosition: 'a' },
+      { modeId: 'm1', sortPosition: 'b' }
+    ])
   })
 
-  test('a new default mode sorts first even when no position fits below the old first', () => {
-    const graph = new SceneGraph()
-    collectionWithSortPositions(graph, ['!', '"'])
-
-    graph.setDefaultMode('col1', 'm1')
-
-    const positions = listedModes(graph).map((mode) => mode.sortPosition ?? '')
-    expect(listedModes(graph)[0].modeId).toBe('m1')
-    expect(positions).toEqual(positions.toSorted())
-    expect(new Set(positions).size).toBe(positions.length)
+  test('comes first even if no place is left before the others', () => {
+    const modes = modesAfter(['!', '"'], 'm1')
+    const [first, second] = modes.map(({ sortPosition }) => String(sortPosition))
+    expect(modes[0].modeId).toBe('m1')
+    expect(first < second).toBe(true)
   })
 
-  test('a collection without sort positions does not gain any when its default changes', () => {
-    const graph = new SceneGraph()
-    const collection = graph.createCollection('Theme')
-    graph.addMode(collection.id, 'dark', 'Dark')
-
-    graph.setDefaultMode(collection.id, 'dark')
-
-    const modes = graph.variableCollections.get(collection.id)?.modes ?? []
-    expect(modes.map((mode) => mode.sortPosition)).toEqual([undefined, undefined])
+  test('gets no place in a collection whose modes have none', () => {
+    const modes = modesAfter([undefined, undefined], 'm1')
+    expect(modes.map(({ sortPosition }) => sortPosition)).toEqual([undefined, undefined])
   })
 })

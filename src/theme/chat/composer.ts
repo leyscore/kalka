@@ -1,37 +1,31 @@
 import { tv } from 'tailwind-variants'
 
-/** The chat's field: what the message is about on top, then the text, then who answers and how hard. */
+/** The chat's field: what the message is about on top, then the text, then who answers. */
 export const chatComposerTheme = tv({
   slots: {
     // Alone in the toolbar's place, the field is its own card.
-    root: 'shrink-0 border-t border-border p-2.5 in-data-[slot=canvas-prompt]:border-0 in-data-[slot=canvas-prompt]:p-0 in-data-[slot=chat-card]:border-0 in-data-[slot=home-prompt]:border-0 in-data-[slot=home-prompt]:p-0',
+    root: 'shrink-0 p-2.5 in-data-[slot=canvas-prompt]:p-0 in-data-[slot=home-prompt]:p-0',
     form: 'relative',
-    text: 'block min-h-12 w-full resize-none overflow-y-auto bg-transparent px-3 pt-2.5 pb-1 text-xs leading-relaxed text-surface outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60 in-data-[slot=home-prompt]:min-h-14 in-data-[slot=home-prompt]:px-3.5 in-data-[slot=home-prompt]:pt-3 in-data-[slot=home-prompt]:text-sm',
-    toolIcon: 'size-3.5',
-    // Who answers, how hard, then its rights: a narrow panel drops the effort, which comes back as it widens.
+    text: 'block min-h-14 w-full resize-none overflow-y-auto bg-transparent px-3 pt-2.5 pb-1 text-sm text-surface outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60 in-data-[slot=home-prompt]:min-h-14 in-data-[slot=home-prompt]:px-3.5 in-data-[slot=home-prompt]:pt-3 in-data-[slot=home-prompt]:text-md',
+    toolIcon: 'size-4',
+    // Who answers.
     model: '@container flex min-w-0 items-center gap-1 pr-1',
-    effort: 'hidden min-w-0 @[11rem]:flex',
-    about:
-      '@container flex min-w-0 items-center gap-1.5 rounded-t-xl border-b border-hairline p-1.5',
-    aboutLabel: 'hidden shrink-0 pl-1 text-[11px] text-muted @[19rem]:inline',
-    aboutChips: 'flex min-w-0 flex-1 items-center gap-1 overflow-hidden',
+    about: 'flex min-w-0 flex-wrap items-center gap-1.5 px-2 pt-2',
     aboutChip:
-      'inline-flex h-[22px] max-w-40 min-w-10 items-center gap-1 rounded-md bg-hover px-1.5 text-[11px] font-medium text-surface',
-    aboutChipIcon: 'size-3 shrink-0',
+      'inline-flex h-7 max-w-44 min-w-10 items-center gap-1.5 rounded-lg bg-hover px-2 text-xs font-medium text-surface',
+    aboutOffer:
+      'inline-flex h-7 max-w-44 min-w-10 cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-separator bg-transparent px-2 text-xs text-muted outline-none hover:bg-hover hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus',
+    aboutChipIcon: 'size-3.5 shrink-0',
     aboutChipLabel: 'truncate',
     aboutRemove:
-      '-mr-0.5 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-hover',
-    aboutRemoveIcon: 'size-2.5',
-    point:
-      'inline-flex h-[22px] shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] whitespace-nowrap text-muted hover:bg-hover hover:text-surface disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted data-[state=on]:text-primary',
-    pointIcon: 'size-3 shrink-0',
-    pointLabel: 'hidden @[22rem]:inline',
+      '-mr-1 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-surface',
+    aboutRemoveIcon: 'size-3',
     // The microphone: a quiet icon until it listens, then a small live wave in the accent.
     dictate:
       'data-[state=listening]:bg-accent/15 data-[state=listening]:text-primary data-[state=starting]:text-primary data-[state=preparing]:animate-pulse data-[state=preparing]:text-primary data-[state=transcribing]:animate-pulse data-[state=transcribing]:text-primary',
     // Why dictation stopped: the reason on one line, what to do under it, and a close in the corner.
     dictateProblem:
-      'grid w-full min-w-0 basis-full grid-cols-[auto_1fr_auto] items-start gap-x-2 gap-y-1.5 rounded-lg bg-group py-1.5 ps-2.5 pe-1 text-[11px] leading-snug text-muted',
+      'grid w-full min-w-0 basis-full grid-cols-[auto_1fr_auto] items-start gap-x-2 gap-y-1.5 rounded-lg bg-group py-1.5 ps-2.5 pe-1 text-2xs leading-snug text-muted',
     dictateProblemIcon: 'mt-px size-3.5 shrink-0 text-warning-text',
     dictateProblemText: 'min-w-0 self-center text-surface',
     dictatePrepareIcon: 'mt-px size-3.5 shrink-0 text-link',

@@ -1,125 +1,92 @@
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
-import { runsWithHyperlink, styleToWeight } from '@kalka/scene-graph'
-import type { CharacterStyleOverride, StyleRun, TextHyperlink } from '@kalka/scene-graph'
+import { omitBy } from 'es-toolkit/object'
+
+import type { NodeChange, Paint } from '@kalka/kiwi/fig/codec'
+import {
+  runsWithHyperlink,
+  styleToWeight,
+  type CharacterStyleOverride,
+  type StyleRun,
+  type TextHyperlink
+} from '@kalka/scene-graph'
 
 import { convertFontFeatures } from '../font/features'
 import { convertFontVariations } from '../font/variations'
 import { convertFills } from '../paint'
 import { convertLetterSpacing, convertLineHeight, mapTextDecoration } from '../text/values'
 
-function applyTextDecorationOverride(style: CharacterStyleOverride, override: NodeChange): void {
-  const deco = override.textDecoration
-  if (deco) style.textDecoration = mapTextDecoration(deco)
-  if (override.textDecorationStyle)
-    style.textDecorationStyle =
-      override.textDecorationStyle as CharacterStyleOverride['textDecorationStyle']
-  if (override.textDecorationThickness)
-    style.textDecorationThickness = override.textDecorationThickness.value ?? null
-  if (override.textDecorationSkipInk !== undefined)
-    style.textDecorationSkipInk = override.textDecorationSkipInk
-  if (override.textUnderlineOffset)
-    style.textUnderlineOffset = override.textUnderlineOffset.value ?? null
-  if (override.textDecorationFillPaints) {
-    const decorationFills = convertFills(override.textDecorationFillPaints)
-    if (decorationFills.length > 0) style.textDecorationFills = decorationFills
-  }
+const UNSTYLED = 0
+
+function filled<T>(list: T[]): T[] | undefined {
+  return list.length > 0 ? list : undefined
 }
 
-/** A web link Figma keeps on a text or a style override; links to layers are not kept. */
-function importHyperlink(change: NodeChange): TextHyperlink | undefined {
-  const url = change.hyperlink?.url
-  return url ? { type: 'URL', value: url } : undefined
+/** A measure of a decoration. One without a value is automatic, which a layer says with null. */
+function lengthOf(measure: { value?: number } | undefined): number | null | undefined {
+  return measure ? (measure.value ?? null) : undefined
 }
 
-function convertStyleOverride(
-  override: NodeChange,
-  fallbackFontSize: number | undefined
-): CharacterStyleOverride {
-  const style: CharacterStyleOverride = {}
-  if (override.fontName) {
-    style.fontFamily = override.fontName.family
-    style.fontWeight = styleToWeight(override.fontName.style)
-    style.italic = override.fontName.style.toLowerCase().includes('italic')
-  }
-  if (override.fontSize !== undefined) style.fontSize = override.fontSize
-  const fontVariations = convertFontVariations(override)
-  if (fontVariations.length > 0) style.fontVariations = fontVariations
-  const fontFeatures = convertFontFeatures(override)
-  if (fontFeatures.length > 0) style.fontFeatures = fontFeatures
-  if (override.letterSpacing) {
-    style.letterSpacing = convertLetterSpacing(
-      override.letterSpacing,
-      override.fontSize ?? fallbackFontSize
-    )
-  }
-  if (override.lineHeight) {
-    const lh = convertLineHeight(override.lineHeight, override.fontSize ?? fallbackFontSize)
-    if (lh != null) style.lineHeight = lh
-  }
-  applyTextDecorationOverride(style, override)
-  const hyperlink = importHyperlink(override)
-  if (hyperlink) style.hyperlink = hyperlink
-  if (override.fillPaints) {
-    const fills = convertFills(override.fillPaints)
-    if (fills.length > 0) style.fills = fills
-  }
-  return style
+/** A record's link to a web page. Links to layers are left out. */
+function webLink({ hyperlink }: NodeChange): TextHyperlink | undefined {
+  return hyperlink?.url ? { type: 'URL', value: hyperlink.url } : undefined
 }
 
-function buildStyleMap(
-  table: NodeChange[],
-  fallbackFontSize: number | undefined
-): Map<number, CharacterStyleOverride> {
-  const styleMap = new Map<number, CharacterStyleOverride>()
-  for (const override of table) {
-    const id = override.styleID as number | undefined
-    if (id === undefined) continue
-    const style = convertStyleOverride(override, fallbackFontSize)
-    if (Object.keys(style).length > 0) styleMap.set(id, style)
+/** What a style changes from the rest of its text, whose size relative spacings go by. */
+function readStyle(record: NodeChange, textSize: number | undefined): CharacterStyleOverride {
+  const { fontName, textDecoration } = record
+  const fontSize = record.fontSize ?? textSize
+  const fills = (paints: Paint[] | undefined) => filled(convertFills(paints))
+  const style: CharacterStyleOverride = {
+    fontFamily: fontName?.family,
+    fontWeight: fontName && styleToWeight(fontName.style),
+    italic: fontName && /italic/i.test(fontName.style),
+    fontSize: record.fontSize,
+    fontVariations: filled(convertFontVariations(record)),
+    fontFeatures: filled(convertFontFeatures(record)),
+    letterSpacing: record.letterSpacing && convertLetterSpacing(record.letterSpacing, fontSize),
+    lineHeight: convertLineHeight(record.lineHeight, fontSize) ?? undefined,
+    textDecoration: textDecoration ? mapTextDecoration(textDecoration) : undefined,
+    textDecorationStyle:
+      record.textDecorationStyle as CharacterStyleOverride['textDecorationStyle'],
+    textDecorationThickness: lengthOf(record.textDecorationThickness),
+    textDecorationSkipInk: record.textDecorationSkipInk,
+    textUnderlineOffset: lengthOf(record.textUnderlineOffset),
+    textDecorationFills: fills(record.textDecorationFillPaints),
+    hyperlink: webLink(record),
+    fills: fills(record.fillPaints)
   }
-  return styleMap
+  return omitBy(style, (value) => value === undefined)
 }
 
-function collectStyleRuns(
-  ids: number[],
-  styleMap: Map<number, CharacterStyleOverride>
-): StyleRun[] {
+/** The ranges of a text whose characters have a style, by the number of the style of each. */
+function styledRanges({ textData, fontSize }: NodeChange): StyleRun[] {
+  const { characterStyleIDs = [], styleOverrideTable = [] } = textData ?? {}
+  const styles = new Map<number, CharacterStyleOverride>()
+  for (const record of styleOverrideTable) {
+    const style = readStyle(record, fontSize)
+    const id = record.styleID as number | undefined
+    if (id && Object.keys(style).length > 0) styles.set(id, style)
+  }
   const runs: StyleRun[] = []
-  let currentId = ids[0]
-  let start = 0
-
-  for (let i = 1; i <= ids.length; i++) {
-    if (i === ids.length || ids[i] !== currentId) {
-      if (currentId !== 0) {
-        const style = styleMap.get(currentId)
-        if (style) runs.push({ start, length: i - start, style })
-      }
-      if (i < ids.length) {
-        currentId = ids[i]
-        start = i
-      }
+  if (styles.size === 0) return runs
+  let run: StyleRun | undefined
+  let current = UNSTYLED
+  for (const [start, id] of characterStyleIDs.entries()) {
+    if (id !== current) {
+      const style = styles.get(id)
+      run = style && { start, length: 0, style }
+      if (run) runs.push(run)
+      current = id
     }
+    if (run) run.length++
   }
   return runs
 }
 
-function importOverrideRuns(nc: NodeChange): StyleRun[] {
-  const td = nc.textData
-  if (!td?.characterStyleIDs || !td.styleOverrideTable) return []
-
-  const ids = td.characterStyleIDs
-  if (ids.length === 0 || td.styleOverrideTable.length === 0) return []
-
-  const styleMap = buildStyleMap(td.styleOverrideTable, nc.fontSize)
-  if (styleMap.size === 0) return []
-
-  return collectStyleRuns(ids, styleMap)
-}
-
-export function importStyleRuns(nc: NodeChange): StyleRun[] {
-  const runs = importOverrideRuns(nc)
-  const link = importHyperlink(nc)
-  const length = (nc.textData?.characters ?? '').length
-  // Figma's link on a whole text layer, which Kalka keeps on its characters.
+/** The styled ranges of a text. A link on the whole text is on all its characters. */
+export function importStyleRuns(record: NodeChange): StyleRun[] {
+  const runs = styledRanges(record)
+  const link = webLink(record)
+  // A text can come without its characters.
+  const { length } = record.textData?.characters ?? ''
   return link && length > 0 ? runsWithHyperlink(runs, length, link) : runs
 }

@@ -218,7 +218,7 @@ const changed = computed(() =>
       />
     </div>
     <!-- One quiet button until the screen has tweaks; its tip says what they do. -->
-    <p v-else-if="nothing" class="pt-1 text-[11px] leading-4 text-muted">
+    <p v-else-if="nothing" class="pt-1 text-2xs leading-4 text-muted">
       {{ messages.tweaksNothing }}
     </p>
     <Tip v-else :label="messages.tweaksIntro">

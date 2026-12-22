@@ -11,7 +11,6 @@ import {
 } from '#core/figma-api/page-backgrounds'
 import { iconify } from '#core/icons'
 import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
-import { releaseOriginalFigArchive } from '#core/kiwi/fig/session/original-archive'
 import { createLayoutRunner } from '#core/layout/mutations'
 import { fontManager } from '#core/text/fonts'
 import { registerProjectFont, registerProjectFonts } from '#core/text/project-fonts/register'
@@ -199,7 +198,6 @@ export function createEditor(options: EditorOptions = {}) {
     /** Frees what reading the document's file left in memory. */
     releaseGraphResources() {
       releaseFigPopulationWorker(ctx.graph)
-      releaseOriginalFigArchive(ctx.graph)
     }
   }
 }

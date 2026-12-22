@@ -1,177 +1,122 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { expectPathError } from '#fig-tests/helpers/errors'
 import { guid } from '#fig-tests/helpers/guid'
-import { interpretInstance, resolveOccurrencePath } from '#fig/instance-overrides/interpret'
+import {
+  assign,
+  charactersOf,
+  define,
+  inside,
+  shownBy,
+  swappedFor,
+  tiedTo,
+  written,
+  type Property
+} from '#fig-tests/helpers/occurrences'
+import { idOf, instanceOf, layer, override } from '#fig-tests/helpers/records'
+import type { Layer } from '#fig-tests/helpers/records'
+import { resolveOccurrencePath } from '#fig/instance-overrides/interpret'
+import type { InstanceOccurrence } from '#fig/instance-overrides/occurrence/types'
 
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+/** Every change noted for an instance has to be for a layer that it shows. */
+function expectClaimsToBeFound(shown: InstanceOccurrence) {
+  for (const { path } of shown.propertyClaims)
+    expect(() => resolveOccurrencePath(shown, path)).not.toThrow()
+}
 
-test('a saved swap applies replacement bindings before explicit root and child claims', () => {
-  const property = guid(90)
-  const changes = [
-    { guid: guid(1), type: 'SYMBOL' },
-    {
-      guid: guid(3),
-      type: 'SYMBOL',
-      opacity: 1,
-      componentPropDefs: [
-        { id: property, name: 'Label', type: 'TEXT', initialValue: { textValue: 'Default' } }
-      ]
-    },
-    {
-      guid: guid(4),
-      type: 'TEXT',
-      parentIndex: { guid: guid(3), position: '!' },
-      textData: { characters: 'Default' },
-      componentPropRefs: [{ defID: property, componentPropNodeField: 'TEXT_DATA' }]
-    },
-    { guid: guid(5), type: 'SYMBOL' },
-    {
-      guid: guid(6),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(5), position: '!' },
-      symbolData: { symbolID: guid(1) }
-    },
-    {
-      guid: guid(8),
-      type: 'INSTANCE',
-      symbolData: {
-        symbolID: guid(5),
-        symbolOverrides: [
-          {
-            guidPath: { guids: [guid(6)] },
-            overriddenSymbolID: guid(3),
-            componentPropAssignments: [{ defID: property, value: { textValue: 'Assigned' } }],
-            opacity: 0.4
-          },
-          { guidPath: { guids: [guid(6), guid(4)] }, textData: { characters: 'Explicit' } }
-        ]
-      }
-    }
-  ] as NodeChange[]
-  const result = interpretInstance(changes, '1:8')
-  const swapped = result.children[0]
-  expect(swapped.mainComponentId).toBe('1:3')
-  expect(swapped.properties.opacity).toBe(0.4)
-  expect(swapped.children[0].properties.textData?.characters).toBe('Explicit')
-  expect(swapped.children[0].bindingClaims).toEqual([
-    { definitionId: property, field: 'textData', origin: 'assignment' }
-  ])
-  expect(result.propertyClaims).toEqual([
-    { declaredBy: '1:8', path: [guid(6)], properties: { opacity: 0.4 } },
-    {
-      declaredBy: '1:8',
-      path: [guid(6), guid(4)],
-      properties: { textData: { characters: 'Explicit' } }
-    }
-  ])
-  for (const claim of result.propertyClaims) {
-    expect(() => resolveOccurrencePath(result, claim.path)).not.toThrow()
+describe('a component swapped in', () => {
+  const text = layer('TEXT', written('Original'))
+  const original = layer('SYMBOL', { name: 'Original' }, [text])
+
+  test('has its properties set, then what the instance changes on it and in it', () => {
+    const title: Property = { id: guid(90, 3), type: 'TEXT', initialValue: { textValue: 'Title' } }
+    const heading = layer('TEXT', { ...written('Title'), ...tiedTo(title) })
+    const banner = layer('SYMBOL', { opacity: 1, ...define(title) }, [heading])
+    const slot = instanceOf(original)
+    const card = layer('SYMBOL', {}, [slot])
+    const placed = instanceOf(card, {}, [
+      override([slot], {
+        ...swappedFor(banner),
+        ...assign([title, { textValue: 'Assigned' }]),
+        opacity: 0.4
+      }),
+      override([slot, heading], written('Written'))
+    ])
+    const shown = shownBy(placed, [original, banner, card, placed])
+
+    expect(inside(shown, slot).mainComponentId).toBe(idOf(banner))
+    expect(inside(shown, slot).properties.opacity).toBe(0.4)
+    const inBanner = inside(shown, slot, heading)
+    expect(charactersOf(inBanner)).toBe('Written')
+    expect(inBanner.bindingClaims).toEqual([
+      { definitionId: title.id, field: 'textData', origin: 'assignment' }
+    ])
+    const claim = (path: Layer[], properties: Record<string, unknown>) => ({
+      declaredBy: idOf(placed),
+      path: path.map(({ record }) => record.guid),
+      properties
+    })
+    expect(shown.propertyClaims).toEqual([
+      claim([slot], { opacity: 0.4 }),
+      claim([slot, heading], written('Written'))
+    ])
+    expectClaimsToBeFound(shown)
+  })
+
+  // Seen in Figma with its `swapComponent`. An instance that was renamed keeps its name.
+  test('gives its name to an instance that has none', () => {
+    const replacement = layer('SYMBOL', { name: 'Replacement' })
+    const slot = instanceOf(original, { name: undefined })
+    const card = layer('SYMBOL', {}, [slot])
+    const placed = instanceOf(card, {}, [override([slot], swappedFor(replacement))])
+    const shown = shownBy(placed, [original, replacement, card, placed])
+    expect(inside(shown, slot).properties.name).toBe('Replacement')
+  })
+
+  test('loses what was changed in the one that it replaces', () => {
+    const other = layer('TEXT', written('Replacement'))
+    const replacement = layer('SYMBOL', {}, [other])
+    const slot = instanceOf(original)
+    const card = layer('SYMBOL', {}, [slot])
+    const edited = instanceOf(card, {}, [override([slot, text], written('Edited'))])
+    const swapped = instanceOf(edited, {}, [override([slot], swappedFor(replacement))])
+    const layers = [original, replacement, card, edited, swapped]
+
+    const shown = shownBy(swapped, layers)
+    expect(charactersOf(inside(shown, slot, other))).toBe('Replacement')
+    expect(shown.propertyClaims).toEqual([])
+    expectClaimsToBeFound(shown)
+    expect(shownBy(edited, layers).propertyClaims).toHaveLength(1)
+  })
+})
+
+// So are the lists of the Material 3 kit: an item has its checkbox swapped, and the list is then
+// placed with this item swapped for a variant that has no checkbox.
+describe('a swap in a component that is itself swapped for another', () => {
+  function drawList(swapIn: (checkbox: Layer) => Layer) {
+    const [checkbox, toggle] = [layer('SYMBOL'), layer('SYMBOL')]
+    const trailing = instanceOf(checkbox)
+    const label = layer('TEXT', written('Plain'))
+    const withCheckbox = layer('SYMBOL', {}, [layer('FRAME', {}, [trailing])])
+    const plain = layer('SYMBOL', {}, [label])
+    const item = instanceOf(withCheckbox, {}, [override([swapIn(trailing)], swappedFor(toggle))])
+    const list = layer('SYMBOL', {}, [item])
+    const placed = instanceOf(list, {}, [override([item], swappedFor(plain))])
+    const layers = [checkbox, toggle, withCheckbox, plain, list, placed]
+    return { toggle, plain, label, item, placed, layers }
   }
-})
 
-test('an outer swap retires inherited claims against removed descendants', () => {
-  const changes = [
-    { guid: guid(1), type: 'SYMBOL' },
-    {
-      guid: guid(2),
-      type: 'TEXT',
-      parentIndex: { guid: guid(1), position: '!' },
-      textData: { characters: 'Original' }
-    },
-    { guid: guid(3), type: 'SYMBOL' },
-    {
-      guid: guid(4),
-      type: 'TEXT',
-      parentIndex: { guid: guid(3), position: '!' },
-      textData: { characters: 'Replacement' }
-    },
-    { guid: guid(5), type: 'SYMBOL' },
-    {
-      guid: guid(6),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(5), position: '!' },
-      symbolData: { symbolID: guid(1) }
-    },
-    {
-      guid: guid(7),
-      type: 'INSTANCE',
-      symbolData: {
-        symbolID: guid(5),
-        symbolOverrides: [
-          { guidPath: { guids: [guid(6), guid(2)] }, textData: { characters: 'Old explicit' } }
-        ]
-      }
-    },
-    {
-      guid: guid(8),
-      type: 'INSTANCE',
-      symbolData: {
-        symbolID: guid(7),
-        symbolOverrides: [{ guidPath: { guids: [guid(6)] }, overriddenSymbolID: guid(3) }]
-      }
-    }
-  ] as NodeChange[]
-  const result = interpretInstance(changes, '1:8')
-  expect(result.children[0].children[0].properties.textData?.characters).toBe('Replacement')
-  expect(result.propertyClaims).toEqual([])
-  for (const claim of result.propertyClaims)
-    expect(() => resolveOccurrencePath(result, claim.path)).not.toThrow()
-  expect(interpretInstance(changes, '1:7').propertyClaims).toHaveLength(1)
-})
+  test('is gone with that component, and stays where it is not swapped', () => {
+    const { toggle, plain, label, item, placed, layers } = drawList((trailing) => trailing)
+    const swapped = inside(shownBy(placed, layers), item)
+    expect(swapped.mainComponentId).toBe(idOf(plain))
+    expect(charactersOf(inside(swapped, label))).toBe('Plain')
+    const [frame] = shownBy(item, layers).children
+    expect(frame.children[0].mainComponentId).toBe(idOf(toggle))
+  })
 
-// material3 List: an outer owner swaps a list item to another variant, and the item's own
-// saved swap of a trailing checkbox still addresses the original variant's child.
-test('an outer swap retires an inherited nested swap against the replaced component', () => {
-  const changes = [
-    { guid: guid(1), type: 'SYMBOL', name: 'Checkbox' },
-    { guid: guid(2), type: 'SYMBOL', name: 'Switch' },
-    { guid: guid(10), type: 'SYMBOL', name: 'Item with checkbox' },
-    { guid: guid(11), type: 'FRAME', parentIndex: { guid: guid(10), position: '!' } },
-    {
-      guid: guid(12),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(11), position: '!' },
-      symbolData: { symbolID: guid(1) }
-    },
-    { guid: guid(20), type: 'SYMBOL', name: 'Item without checkbox' },
-    {
-      guid: guid(21),
-      type: 'TEXT',
-      parentIndex: { guid: guid(20), position: '!' },
-      textData: { characters: 'Plain' }
-    },
-    { guid: guid(30), type: 'SYMBOL', name: 'List' },
-    {
-      guid: guid(31),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(30), position: '!' },
-      symbolData: {
-        symbolID: guid(10),
-        symbolOverrides: [{ guidPath: { guids: [guid(12)] }, overriddenSymbolID: guid(2) }]
-      }
-    },
-    {
-      guid: guid(40),
-      type: 'INSTANCE',
-      symbolData: {
-        symbolID: guid(30),
-        symbolOverrides: [{ guidPath: { guids: [guid(31)] }, overriddenSymbolID: guid(20) }]
-      }
-    }
-  ] as NodeChange[]
-  const item = interpretInstance(changes, '1:40').children[0]
-  expect(item.mainComponentId).toBe('1:20')
-  expect(item.children[0].properties.textData?.characters).toBe('Plain')
-  // Without the outer swap the nested swap still applies.
-  expect(interpretInstance(changes, '1:31').children[0].children[0].mainComponentId).toBe('1:2')
-  // A nested swap that never resolved anywhere remains an error.
-  const broken = structuredClone(changes)
-  const inner = broken.find((node) => node.guid?.localID === 31)
-  if (!inner?.symbolData) throw new Error('Missing inner instance')
-  inner.symbolData = {
-    symbolID: guid(10),
-    symbolOverrides: [{ guidPath: { guids: [guid(99)] }, overriddenSymbolID: guid(2) }]
-  } as NodeChange['symbolData']
-  expectPathError(() => interpretInstance(broken, '1:40'), 'missing-target')
+  test('is an error all the same when it was never for a layer of that component', () => {
+    const { placed, layers } = drawList(() => layer('INSTANCE'))
+    expectPathError(() => shownBy(placed, layers), 'missing-target')
+  })
 })

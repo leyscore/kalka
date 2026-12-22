@@ -52,10 +52,14 @@ useEventListener('keydown', (event) => {
 </script>
 
 <template>
+  <!-- Held by its top, so the search stays still while the results under it come and go. -->
   <AppDialogRoot
     v-model:open="open"
     size="md"
-    :ui="{ content: 'w-[min(40rem,94vw)] p-0', overlay: 'bg-black/40' }"
+    :ui="{
+      content: 'top-[15vh] w-[min(40rem,94vw)] translate-y-0 p-0',
+      overlay: 'bg-black/40'
+    }"
   >
     <VisuallyHidden>
       <DialogTitle>{{ messages.paletteAriaLabel }}</DialogTitle>

@@ -64,7 +64,7 @@ function toggleBaseline() {
     </template>
     <div class="flex flex-col gap-3 p-3">
       <div v-for="setting in settings" :key="setting.testId" class="flex flex-col gap-1">
-        <span class="text-[11px] text-muted">{{ setting.label }}</span>
+        <span class="text-2xs text-muted">{{ setting.label }}</span>
         <SegmentedControl
           :data-test-id="setting.testId"
           :model-value="setting.value"

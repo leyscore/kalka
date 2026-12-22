@@ -1,125 +1,122 @@
+import { uniq } from 'es-toolkit/array'
+
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
-import type { Fill, GeometryPath, VectorNetwork } from '@kalka/scene-graph'
+import type { Fill, GeometryPath, VectorNetwork, WindingRule } from '@kalka/scene-graph'
 import { copyFills } from '@kalka/scene-graph/copy'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { convertFills } from '../paint'
 import { decodeVectorNetworkBlob, type StyleOverride } from './network'
 
-/** Scene winding rules name the even-odd case EVENODD; the archive names it ODD. */
+/** An outline in a record, which has its commands among the blobs of the file. */
+interface SavedPath {
+  windingRule?: string
+  commandsBlob?: number
+  styleID?: number
+}
+
+/** The points a vector is edited by, saved at the size it was drawn at. */
+interface SavedVector {
+  vectorNetworkBlob?: number
+  normalizedSize?: Vector
+  styleOverrideTable?: StyleOverride[]
+}
+
+type FillsByStyle = ReadonlyMap<number, Fill[]>
+
+/** Layers call a rule EVENODD that records call ODD. */
 export function toKiwiWindingRule(rule: string | undefined): 'ODD' | 'NONZERO' {
   return rule === 'EVENODD' ? 'ODD' : 'NONZERO'
 }
 
-/** The archive's ODD reads back as the scene's EVENODD. */
-export function fromKiwiWindingRule(rule: string | undefined): 'EVENODD' | 'NONZERO' {
+export function fromKiwiWindingRule(rule: string | undefined): WindingRule {
   return rule === 'ODD' || rule === 'EVENODD' ? 'EVENODD' : 'NONZERO'
 }
 
-export function alignGeometryWindingRules(
-  geometry: GeometryPath[],
-  vectorNetwork: VectorNetwork | null
-): GeometryPath[] {
-  const regions = vectorNetwork?.regions ?? []
-  if (geometry.length === regions.length) {
-    return geometry.map((path, index) => ({
-      ...path,
-      windingRule: regions[index].windingRule
-    }))
-  }
-  if (
-    geometry.length === 1 &&
-    regions.length > 0 &&
-    regions.every((region) => region.windingRule === regions[0].windingRule)
-  ) {
-    return [{ ...geometry[0], windingRule: regions[0].windingRule }]
-  }
-  return geometry
+function blobAt(blobs: readonly Uint8Array[], index: number | undefined): Uint8Array | undefined {
+  return index === undefined ? undefined : blobs[index]
 }
 
-export function resolveVectorNetwork(nc: NodeChange, blobs: Uint8Array[]): VectorNetwork | null {
-  const vectorData = nc.vectorData as
-    | {
-        vectorNetworkBlob?: number
-        normalizedSize?: Vector
-        styleOverrideTable?: StyleOverride[]
-      }
-    | undefined
+/**
+ * Gives outlines the winding rules of the regions they are of. Outlines are saved one for each
+ * region or as one for all, which can take a rule only when the regions agree on it.
+ */
+export function alignGeometryWindingRules(
+  outlines: GeometryPath[],
+  network: VectorNetwork | null
+): GeometryPath[] {
+  const rules = network?.regions.map(({ windingRule }) => windingRule) ?? []
+  const shared = outlines.length === 1 ? uniq(rules) : rules
+  if (shared.length !== outlines.length) return outlines
+  return outlines.map((outline, index) => ({ ...outline, windingRule: shared[index] }))
+}
 
-  if (vectorData?.vectorNetworkBlob === undefined) return null
-  const idx = vectorData.vectorNetworkBlob
-  if (idx < 0 || idx >= blobs.length) return null
+/** How much a vector was stretched along an axis. A straight line has no size across it. */
+function stretch(drawn: number, shown: number): number {
+  return drawn > 0 && shown > 0 ? shown / drawn : 1
+}
 
+function scaleNetwork({ vertices, segments }: VectorNetwork, x: number, y: number): void {
+  const scaled = (vector: Vector): Vector => ({ x: vector.x * x, y: vector.y * y })
+  for (const vertex of vertices) Object.assign(vertex, scaled(vertex))
+  for (const segment of segments) {
+    segment.tangentStart = scaled(segment.tangentStart)
+    segment.tangentEnd = scaled(segment.tangentEnd)
+  }
+}
+
+/** A vector's network at the size of its layer; null without one, or when it can't be read. */
+export function resolveVectorNetwork(
+  { vectorData, size }: NodeChange,
+  blobs: Uint8Array[]
+): VectorNetwork | null {
+  const { vectorNetworkBlob, normalizedSize, styleOverrideTable }: SavedVector = vectorData ?? {}
+  const data = blobAt(blobs, vectorNetworkBlob)
+  if (!data) return null
   try {
-    const network = decodeVectorNetworkBlob(blobs[idx], vectorData.styleOverrideTable)
-
-    const ns = vectorData.normalizedSize
-    const nodeW = nc.size?.x ?? 0
-    const nodeH = nc.size?.y ?? 0
-    // Each axis scales on its own: a straight line has no extent across it to scale.
-    const sx = ns && ns.x > 0 && nodeW > 0 ? nodeW / ns.x : 1
-    const sy = ns && ns.y > 0 && nodeH > 0 ? nodeH / ns.y : 1
-    if (sx !== 1 || sy !== 1) {
-      for (const v of network.vertices) {
-        v.x *= sx
-        v.y *= sy
-      }
-      for (const seg of network.segments) {
-        seg.tangentStart = { x: seg.tangentStart.x * sx, y: seg.tangentStart.y * sy }
-        seg.tangentEnd = { x: seg.tangentEnd.x * sx, y: seg.tangentEnd.y * sy }
-      }
+    const network = decodeVectorNetworkBlob(data, styleOverrideTable)
+    if (normalizedSize && size) {
+      const { x, y } = normalizedSize
+      scaleNetwork(network, stretch(x, size.x), stretch(y, size.y))
     }
-
     return network
   } catch {
     return null
   }
 }
 
-interface KiwiPath {
-  windingRule?: string
-  commandsBlob?: number
-  styleID?: number
+/**
+ * The fills that styles give to regions, by the number of the style. An empty list paints
+ * nothing, while a style that is not here leaves a region the fills of its layer.
+ */
+export function resolveStyleOverrideFills(styles: StyleOverride[] | undefined): FillsByStyle {
+  return new Map(
+    styles?.flatMap(({ styleID, fillPaints }) =>
+      fillPaints ? [[styleID, convertFills(fillPaints)] as const] : []
+    )
+  )
 }
 
-export function resolveStyleOverrideFills(
-  styleOverrideTable: StyleOverride[] | undefined
-): ReadonlyMap<number, Fill[]> {
-  const fillsByStyleId = new Map<number, Fill[]>()
-  for (const override of styleOverrideTable ?? []) {
-    // An empty list is a region filled with nothing, kept apart from one taking the layer's fills.
-    if (override.fillPaints) {
-      fillsByStyleId.set(override.styleID, convertFills(override.fillPaints))
-    }
-  }
-  return fillsByStyleId
+export function resolveVectorStyleOverrideFills({
+  vectorData
+}: Pick<NodeChange, 'vectorData'>): FillsByStyle {
+  return resolveStyleOverrideFills((vectorData as SavedVector | undefined)?.styleOverrideTable)
 }
 
-export function resolveVectorStyleOverrideFills(
-  source: Pick<NodeChange, 'vectorData'>
-): ReadonlyMap<number, Fill[]> {
-  const vectorData = source.vectorData as { styleOverrideTable?: StyleOverride[] } | undefined
-  return resolveStyleOverrideFills(vectorData?.styleOverrideTable)
-}
-
+/** The outlines of a record that have commands. */
 export function resolveGeometryPaths(
-  paths: KiwiPath[] | undefined,
+  paths: SavedPath[] | undefined,
   blobs: Uint8Array[],
-  fillsByStyleId?: ReadonlyMap<number, Fill[]>
+  fillsByStyle?: FillsByStyle
 ): GeometryPath[] {
-  if (!paths || paths.length === 0) return []
-  const result: GeometryPath[] = []
-  for (const p of paths) {
-    if (p.commandsBlob === undefined || p.commandsBlob < 0 || p.commandsBlob >= blobs.length)
-      continue
-    const blob = blobs[p.commandsBlob]
-    if (blob.length === 0) continue
-    const fills = p.styleID ? fillsByStyleId?.get(p.styleID) : undefined
-    result.push({
-      windingRule: fromKiwiWindingRule(p.windingRule),
-      commandsBlob: blob,
-      fills: fills ? copyFills(fills) : undefined
-    })
-  }
-  return result
+  return (paths ?? []).flatMap(({ windingRule, commandsBlob, styleID }) => {
+    const commands = blobAt(blobs, commandsBlob)
+    if (!commands?.length) return []
+    const fills = styleID ? fillsByStyle?.get(styleID) : undefined
+    return {
+      windingRule: fromKiwiWindingRule(windingRule),
+      commandsBlob: commands,
+      fills: fills && copyFills(fills)
+    }
+  })
 }

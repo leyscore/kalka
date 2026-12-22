@@ -1,88 +1,88 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
+
 import { clickDepthDriver } from '#tests/helpers/canvas/click-depth-driver'
+import { pointAt, stateOf } from '#tests/helpers/editor/gesture'
+import { useEditor, type Point } from '#tests/helpers/editor/session'
 
-// Matches Figma desktop 126 with the same pointer input: the gaps and padding of a top-level auto
-// layout frame select, highlight, and drag it, while those of a plain top-level frame are background.
+// As in Figma desktop 126: the gaps and the padding of an auto layout frame on the page belong to
+// it. Those of a plain frame are background.
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
-
+const editor = useEditor('/?test&no-chrome&no-rulers')
 const scene = clickDepthDriver(() => editor.page)
 
-test('hovering and clicking the empty area of a top-level auto layout frame selects it', async () => {
-  const { auto } = await scene.cards()
+const hovered = () => stateOf(editor, 'hoveredNodeId')
+const further = ({ x, y }: Point): Point => ({ x: x + 60, y: y + 40 })
+
+/** The two cards of the scene, and a point of each where they hold nothing. */
+async function cards() {
+  const { auto, plain } = await scene.cards()
   await editor.canvas.waitForRender()
-  const gap = await scene.at(auto, 100, 200)
+  return {
+    auto,
+    plain,
+    gap: await scene.at(auto, 100, 200),
+    empty: await scene.at(plain, 100, 200)
+  }
+}
 
-  await editor.canvas.hover(gap.x, gap.y)
-  await expect.poll(async () => (await scene.state()).hovered).toBe(auto)
-
-  await editor.canvas.click(gap.x, gap.y)
-  await expect.poll(async () => (await scene.state()).selected).toEqual([auto])
-  editor.canvas.assertNoErrors()
-})
-
-test('a click on a layer in a top-level auto layout frame still selects the layer', async () => {
-  const { auto } = await scene.cards()
-  await editor.canvas.waitForRender()
-  const button = await scene.at(auto, 100, 108)
-  const [, buttonId] = await scene.children(auto)
-
-  await editor.canvas.click(button.x, button.y)
-  await expect.poll(async () => (await scene.state()).selected).toEqual([buttonId])
-  editor.canvas.assertNoErrors()
-})
-
-test('dragging the empty area of a top-level auto layout frame moves it', async () => {
-  const { auto } = await scene.cards()
-  await editor.canvas.waitForRender()
-  const gap = await scene.at(auto, 100, 200)
-
-  await editor.canvas.drag(gap.x, gap.y, gap.x + 60, gap.y + 40)
-  await expect.poll(() => scene.position(auto)).toEqual({ x: 160, y: 140 })
-  expect((await scene.state()).selected).toEqual([auto])
-  editor.canvas.assertNoErrors()
-})
-
-test('the empty area of a plain top-level frame stays background', async () => {
-  const { plain } = await scene.cards()
-  await editor.canvas.waitForRender()
-  const gap = await scene.at(plain, 100, 200)
-
-  await editor.canvas.hover(gap.x, gap.y)
-  expect((await scene.state()).hovered).toBeNull()
-
-  await editor.canvas.click(gap.x, gap.y)
-  expect((await scene.state()).selected).toEqual([])
-
-  await editor.canvas.drag(gap.x, gap.y, gap.x + 60, gap.y + 40)
-  expect(await scene.position(plain)).toEqual({ x: 400, y: 100 })
-  editor.canvas.assertNoErrors()
-})
-
-test('repeated clicks at one point reach deeper layers, one level at a time', async () => {
+/** The layers of the nested scene, and the middle of the deepest one. */
+async function nested() {
   const ids = await scene.nestedBoard()
   await editor.canvas.waitForRender()
-  const point = await scene.at(ids.label, 20, 20)
+  return { ...ids, middle: await scene.at(ids.label, 20, 20) }
+}
 
-  for (const expected of [ids.grid, ids.cell, ids.label]) {
-    await editor.canvas.click(point.x, point.y)
-    await expect.poll(async () => (await scene.state()).selected).toEqual([expected])
-    // Apart enough not to count as a double-click, which goes one level deeper by itself.
+test('the gap of an auto layout frame answers for the frame: hover, click and drag', async () => {
+  const { auto, gap } = await cards()
+  await pointAt(editor, gap)
+  await expect.poll(hovered).toBe(auto)
+
+  await editor.click(gap.x, gap.y)
+  await expect.poll(() => editor.selection()).toEqual([auto])
+
+  await editor.press('Escape')
+  await editor.drag(gap, further(gap))
+  await expect.poll(() => scene.position(auto)).toEqual({ x: 160, y: 140 })
+  expect(await editor.selection()).toEqual([auto])
+})
+
+test('a button in an auto layout frame is picked over its frame', async () => {
+  const { auto } = await cards()
+  const [, button] = await scene.children(auto)
+  const { x, y } = await scene.at(auto, 100, 108)
+  await editor.click(x, y)
+  await expect.poll(() => editor.selection()).toEqual([button])
+})
+
+test('the empty part of a plain frame is background: it is not hovered, picked or moved', async () => {
+  const { plain, empty } = await cards()
+  await pointAt(editor, empty)
+  await editor.canvas.waitForRender()
+  expect(await hovered()).toBeNull()
+
+  await editor.click(empty.x, empty.y)
+  expect(await editor.selection()).toEqual([])
+
+  await editor.drag(empty, further(empty))
+  expect(await scene.position(plain)).toEqual({ x: 400, y: 100 })
+})
+
+test('clicking the same point again goes one layer deeper each time', async () => {
+  const { grid, cell, label, middle } = await nested()
+  for (const next of [grid, cell, label]) {
+    await editor.click(middle.x, middle.y)
+    await expect.poll(() => editor.selection()).toEqual([next])
+    // Two clicks closer than this are a double-click, which goes a layer deeper by itself.
     await editor.page.waitForTimeout(600)
   }
-  editor.canvas.assertNoErrors()
 })
 
-test('holding Cmd hovers the deepest layer, the one a Cmd-click selects', async () => {
-  const ids = await scene.nestedBoard()
-  await editor.canvas.waitForRender()
-  const point = await scene.at(ids.label, 20, 20)
-
-  await editor.canvas.hover(point.x, point.y)
-  await expect.poll(async () => (await scene.state()).hovered).toBe(ids.grid)
+test('Cmd shows the deepest layer under the pointer for as long as it is held', async () => {
+  const { grid, label, middle } = await nested()
+  await pointAt(editor, middle)
+  await expect.poll(hovered).toBe(grid)
   await editor.page.keyboard.down('Meta')
-  await expect.poll(async () => (await scene.state()).hovered).toBe(ids.label)
+  await expect.poll(hovered).toBe(label)
   await editor.page.keyboard.up('Meta')
-  await expect.poll(async () => (await scene.state()).hovered).toBe(ids.grid)
-  editor.canvas.assertNoErrors()
+  await expect.poll(hovered).toBe(grid)
 })

@@ -1,17 +1,17 @@
-import { groupBy, uniq } from 'es-toolkit'
+import { groupBy, partition, uniq } from 'es-toolkit'
 import { effectScope, shallowRef, watch, type ShallowRef } from 'vue'
 
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import type { EditorStore } from '@/app/editor/active-store'
 
-import { layersWrittenSince } from './activity'
+import { takeWrittenLayers } from './activity'
 import { ownAgentColor, presenceOf } from './registry'
 import type { AgentPresence } from './types'
 
 /**
  * What one of our agents finished on one page and the person has not looked at yet: the
- * top-level layers it wrote during the reply that just ended. The canvas marks them as done and
+ * top-level layers it wrote until its work ended. The canvas marks them as done and
  * the agents' inbox lists them to review, until the person selects them or dismisses them.
  */
 export interface FinishedWork {
@@ -32,8 +32,8 @@ export const MAX_FINISHED_LAYERS = 12
 
 interface Finishes {
   work: ShallowRef<FinishedWork[]>
-  /** When each of our agents last went from rest to work. */
-  started: Map<string, number>
+  /** Layers of agents that turned out to be still at work, to finish again with what follows. */
+  reopened: Map<string, string[]>
 }
 
 const finishesByStore = new WeakMap<EditorStore, Finishes>()
@@ -62,65 +62,13 @@ function without(work: FinishedWork[], ids: ReadonlySet<string>): FinishedWork[]
   return changed ? next : work
 }
 
-/**
- * An agent's presence changed from `before` to `after`: starting work notes the time, and
- * coming to rest records the layers it wrote since, one entry per page.
- */
-function trackFinish(
-  store: EditorStore,
-  finishes: Finishes,
-  before: AgentPresence | undefined,
-  after: AgentPresence,
-  now: number
-): void {
-  const resting = !before || before.status === 'idle'
-  if (resting && after.status !== 'idle') {
-    finishes.started.set(after.id, now)
-    return
-  }
-  if (resting || after.status !== 'idle') return
-  const since = finishes.started.get(after.id)
-  finishes.started.delete(after.id)
-  if (since === undefined) return
-  const roots = uniq(
-    layersWrittenSince(store, after.id, since).flatMap((id) => topLevelOf(store, id) ?? [])
-  )
-  if (roots.length === 0) return
-  const pages = groupBy(roots, (root) => root.pageId)
-  const fresh = Object.entries(pages).map(([pageId, entries]) => ({
-    id: `finished-${++counter}`,
-    agentId: after.id,
-    agentName: after.name,
-    color: ownAgentColor(store, after),
-    pageId,
-    nodeIds: uniq(entries.map((entry) => entry.id)).slice(-MAX_FINISHED_LAYERS),
-    at: now
-  }))
-  const finished = new Set(fresh.flatMap((entry) => entry.nodeIds))
-  finishes.work.value = [...without(finishes.work.value, finished), ...fresh].slice(
-    -MAX_FINISHED_WORK
-  )
-}
-
 function finishesOf(store: EditorStore): Finishes {
   const existing = finishesByStore.get(store)
   if (existing) return existing
-  const finishes: Finishes = { work: shallowRef([]), started: new Map() }
+  const finishes: Finishes = { work: shallowRef([]), reopened: new Map() }
   finishesByStore.set(store, finishes)
   // Detached: the store outlives the component that first asked, and its own scope ends with it.
   effectScope(true).run(() => {
-    watch(
-      presenceOf(store).agents,
-      (agents, previous) => {
-        const now = Date.now()
-        const before = new Map(previous.map((agent) => [agent.id, agent]))
-        for (const agent of agents) {
-          const earlier = before.get(agent.id)
-          if (earlier !== agent) trackFinish(store, finishes, earlier, agent, now)
-        }
-      },
-      { flush: 'sync' }
-    )
     // Selecting finished layers is looking at them: they leave the list to review.
     watch(
       () => store.state.selectedIds,
@@ -128,6 +76,43 @@ function finishesOf(store: EditorStore): Finishes {
     )
   })
   return finishes
+}
+
+/**
+ * An agent's work is over: the layers it wrote since it last finished wait to be reviewed, one
+ * entry per page. Whoever runs the agent says so, since an agent at rest may only be thinking.
+ */
+export function agentWorkEnded(store: EditorStore, { id: agentId }: Pick<AgentPresence, 'id'>) {
+  const agent = presenceOf(store).agents.value.find((present) => present.id === agentId)
+  if (!agent) return
+  const { work, reopened } = finishesOf(store)
+  const layers = [...(reopened.get(agentId) ?? []), ...takeWrittenLayers(store, agentId)]
+  reopened.delete(agentId)
+  const roots = layers.flatMap((id) => topLevelOf(store, id) ?? [])
+  if (roots.length === 0) return
+  const fresh = Object.entries(groupBy(roots, (root) => root.pageId)).map(([pageId, entries]) => ({
+    id: `finished-${++counter}`,
+    agentId,
+    agentName: agent.name,
+    color: ownAgentColor(store, agent),
+    pageId,
+    nodeIds: uniq(entries.map((entry) => entry.id)).slice(-MAX_FINISHED_LAYERS),
+    at: Date.now()
+  }))
+  const finished = new Set(fresh.flatMap((entry) => entry.nodeIds))
+  work.value = [...without(work.value, finished), ...fresh].slice(-MAX_FINISHED_WORK)
+}
+
+/** An agent thought to be done edits again: what it finished waits until it really ends. */
+export function agentWorkResumed(store: EditorStore, { id: agentId }: Pick<AgentPresence, 'id'>) {
+  const { work, reopened } = finishesOf(store)
+  const [again, others] = partition(work.value, (entry) => entry.agentId === agentId)
+  if (again.length === 0) return
+  reopened.set(
+    agentId,
+    again.flatMap((entry) => entry.nodeIds)
+  )
+  work.value = others
 }
 
 /** Work our agents finished and the person has not reviewed yet, oldest first. */

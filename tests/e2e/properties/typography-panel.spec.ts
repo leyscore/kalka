@@ -21,7 +21,8 @@ inBothThemes((theme) => {
       .poll(() => bench.read(text, 'textAlignHorizontal'))
       .toEqual({ textAlignHorizontal: 'CENTER' })
 
-    await typography.getByRole('switch', { name: 'Standard ligatures', exact: true }).click()
+    await typography.getByRole('button', { name: 'More text settings' }).click()
+    await page.getByRole('switch', { name: 'Standard ligatures', exact: true }).click()
     const features = async () => (await bench.read(text, 'fontFeatures')).fontFeatures
     await expect.poll(features).toContainEqual({ tag: 'LIGA', enabled: false })
   })

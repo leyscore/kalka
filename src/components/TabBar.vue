@@ -15,7 +15,7 @@ import { IS_TAURI } from '@/constants'
 import tabBarTheme from '@/theme/tab-bar'
 
 /**
- * The Dashboard and the open designs beside it. The bar is always there, in the browser as in the
+ * Home and the open designs beside it. The bar is always there, in the browser as in the
  * desktop app, where on its own it is the window's title bar.
  */
 const { embedded = false, renaming = false } = defineProps<{
@@ -35,7 +35,7 @@ const classes = useSlotClasses(
 )
 
 const designs = computed(() => allTabs.value.filter(({ isHome }) => !isHome))
-const onDashboard = computed(() => allTabs.value.some(({ isHome, isActive }) => isHome && isActive))
+const onHome = computed(() => allTabs.value.some(({ isHome, isActive }) => isHome && isActive))
 
 const row = useTemplateRef<HTMLElement>('row')
 const { overflowStart, overflowEnd, scrollTowardHidden } = useTabRow(row, { handedOver: embedded })
@@ -55,17 +55,19 @@ function newDesign({ currentTarget }: MouseEvent): void {
     :class="classes.root"
     @update:model-value="(id) => switchTab(String(id))"
   >
-    <button
-      type="button"
-      data-test-id="tabbar-dashboard"
-      :data-active="onDashboard || undefined"
-      :aria-current="onDashboard ? 'page' : undefined"
-      :class="classes.dashboard"
-      @click="showNewTab"
-    >
-      <icon-hugeicons-dashboard-square-01 aria-hidden="true" :class="classes.icon" />
-      <span>{{ files.dashboard }}</span>
-    </button>
+    <Tip side="bottom" :label="files.homePlace">
+      <button
+        type="button"
+        data-test-id="tabbar-home"
+        :aria-label="files.homePlace"
+        :data-active="onHome || undefined"
+        :aria-current="onHome ? 'page' : undefined"
+        :class="classes.home"
+        @click="showNewTab"
+      >
+        <icon-hugeicons-home-01 aria-hidden="true" :class="classes.newIcon" />
+      </button>
+    </Tip>
     <div
       ref="row"
       :data-overflow-start="overflowStart || undefined"

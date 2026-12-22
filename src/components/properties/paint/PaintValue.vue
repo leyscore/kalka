@@ -32,7 +32,7 @@ const { hex, updateHex } = useColorModel({
   />
   <input
     v-else
-    class="min-w-0 flex-1 border-none bg-transparent font-mono text-[11px] text-surface outline-none"
+    class="min-w-0 flex-1 border-none bg-transparent font-mono text-2xs text-surface outline-none"
     data-property="color-hex"
     maxlength="6"
     :aria-label="label"

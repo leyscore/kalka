@@ -1,10 +1,22 @@
 {
   "title": "キーボードショートカット",
-  "description": "使用したことのあるショートカットは強調表示されます。",
+  "description": "使ったことのあるショートカットにはチェックが付きます。",
   "filter": "ショートカットを絞り込む",
   "noMatches": "この検索に一致するショートカットはありません。",
   "used": "使用済み",
   "help": "ヘルプ",
+  "keyboard": "キーボード",
+  "space": "スペース",
+  "pressKey": "キーを押すかクリックすると、その働きが表示されます。",
+  "showing": {
+    "many": "{count} 件のショートカット"
+  },
+  "clearKeys": "すべて表示",
+  "or": "または",
+  "families": "ショートカットの分類",
+  "tabAll": "すべて",
+  "tabTextShapes": "テキストと図形",
+  "tabFileAI": "ファイルとAI",
   "categoryTools": "ツール",
   "categoryView": "表示",
   "categoryZoom": "ズーム",

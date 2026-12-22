@@ -110,13 +110,13 @@ function interactionTarget(target: { kind: string; id?: string; url?: string }, 
           :data-kind="tile.key"
         >
           <span class="text-lg font-semibold text-surface tabular-nums">{{ tile.value }}</span>
-          <span class="text-[11px] text-muted">{{ tile.label }}</span>
+          <span class="text-2xs text-muted">{{ tile.label }}</span>
         </li>
       </ul>
 
       <div class="grid max-h-56 grid-cols-2 gap-x-4 gap-y-3 overflow-y-auto text-xs">
         <section>
-          <h3 class="mb-1 text-[11px] font-medium text-muted">{{ messages.handoffScreens }}</h3>
+          <h3 class="mb-1 text-2xs font-medium text-muted">{{ messages.handoffScreens }}</h3>
           <ul class="flex flex-col gap-0.5">
             <li v-for="screen in summary.screens" :key="screen.id" class="flex gap-2 text-surface">
               <span class="min-w-0 flex-1 truncate">{{ screen.name }}</span>
@@ -125,7 +125,7 @@ function interactionTarget(target: { kind: string; id?: string; url?: string }, 
           </ul>
         </section>
         <section>
-          <h3 class="mb-1 text-[11px] font-medium text-muted">{{ messages.handoffComponents }}</h3>
+          <h3 class="mb-1 text-2xs font-medium text-muted">{{ messages.handoffComponents }}</h3>
           <p v-if="summary.components.length === 0" class="text-muted">
             {{ messages.handoffPageNone }}
           </p>
@@ -141,7 +141,7 @@ function interactionTarget(target: { kind: string; id?: string; url?: string }, 
                 <span
                   v-for="state in component.states"
                   :key="state"
-                  class="rounded bg-panel-field px-1.5 py-px text-[10px] text-muted"
+                  class="rounded bg-panel-field px-1.5 py-px text-3xs text-muted"
                 >
                   {{ state }}
                 </span>
@@ -150,7 +150,7 @@ function interactionTarget(target: { kind: string; id?: string; url?: string }, 
           </ul>
         </section>
         <section class="col-span-2">
-          <h3 class="mb-1 text-[11px] font-medium text-muted">
+          <h3 class="mb-1 text-2xs font-medium text-muted">
             {{ messages.handoffInteractions }}
           </h3>
           <p v-if="summary.interactions.length === 0" class="text-muted">
@@ -176,7 +176,7 @@ function interactionTarget(target: { kind: string; id?: string; url?: string }, 
         <div v-if="handoff.target.value === 'folder'" class="flex items-center gap-3">
           <div class="min-w-0 flex-1">
             <p class="text-xs font-medium text-surface">{{ messages.handoffWrite }}</p>
-            <p class="text-[11px] text-muted">{{ messages.handoffWriteDescription }}</p>
+            <p class="text-2xs text-muted">{{ messages.handoffWriteDescription }}</p>
           </div>
           <AppButton
             color="primary"
@@ -192,7 +192,7 @@ function interactionTarget(target: { kind: string; id?: string; url?: string }, 
         <div class="flex items-center gap-3">
           <div class="min-w-0 flex-1">
             <p class="text-xs font-medium text-surface">{{ messages.handoffDownload }}</p>
-            <p class="text-[11px] text-muted">{{ messages.handoffDownloadDescription }}</p>
+            <p class="text-2xs text-muted">{{ messages.handoffDownloadDescription }}</p>
           </div>
           <AppButton
             :color="handoff.target.value === 'folder' ? 'neutral' : 'primary'"
@@ -210,7 +210,7 @@ function interactionTarget(target: { kind: string; id?: string; url?: string }, 
           <div class="flex items-center gap-3">
             <div class="min-w-0 flex-1">
               <p class="text-xs font-medium text-surface">{{ messages.handoffPullRequest }}</p>
-              <p class="text-[11px] text-muted">
+              <p class="text-2xs text-muted">
                 {{
                   handoff.remote.value
                     ? messages.handoffPullRequestDescription

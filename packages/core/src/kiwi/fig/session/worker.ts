@@ -1,204 +1,169 @@
-import {
-  SERIALIZED_NODE_CHUNK,
-  serializeSceneGraph,
-  type SerializedSceneGraph
-} from '#core/kiwi/fig/parse/transfer'
+import type { FigArchiveRecordInfo } from '@kalka/fig'
+
+import { SERIALIZED_NODE_CHUNK, serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import { figPopulationDeltaTransferList } from '#core/kiwi/fig/population/delta'
-import { createFigArchiveOperations } from '#core/kiwi/fig/session/archive'
+import { answerFigArchive, openFigArchive, type FigArchive } from '#core/kiwi/fig/session/archive'
 import type {
   FigSessionOpenRequest,
+  FigSessionPopulateRequest,
   FigSessionRequest,
   FigSessionResponse
 } from '#core/kiwi/fig/session/protocol'
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
-let session: ReturnType<typeof openReaderSession> | undefined
-let archive: ReturnType<typeof createFigArchiveOperations> | undefined
-let port: MessagePort | undefined
+type Reader = ReturnType<typeof openReaderSession>
 
-/** How often a page load reports that it is still advancing. */
+/** How often a load that goes on says so. */
 const PROGRESS_INTERVAL_MS = 1000
 
-function respond(message: FigSessionResponse, transfer: Transferable[] = []): void {
-  port?.postMessage(message, transfer)
-}
+/** Between two parts of the layers, for the app to draw a frame. */
+const PART_GAP_MS = 8
 
-/** What the page loads asked for so far do, one after the other. */
-let loads = Promise.resolve()
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms)
+  })
 
-function queueLoad(load: () => void | Promise<void>): Promise<void> {
-  const loaded = loads.then(load)
-  loads = loaded.catch(() => undefined)
-  return loaded
-}
+const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-/** Drops the reader, and the workers that convert layers for it. */
-function dropSession(): void {
-  session?.dispose()
-  session = undefined
-}
-
-type PopulateRequest = Extract<FigSessionRequest, { type: 'populate' }>
-
-async function populate(request: PopulateRequest): Promise<void> {
-  const { requestId, pageId } = request
-  const step = request.step === true
-  const packs = request.packs === true
-  let reportedAt = performance.now()
-  const onProgress = () => {
+/** Calls `say` when called, but not within `interval` ms of the last time, or of the start. */
+function every(interval: number, say: () => void): () => void {
+  let last = performance.now()
+  return () => {
     const now = performance.now()
-    if (now - reportedAt < PROGRESS_INTERVAL_MS) return
-    reportedAt = now
-    respond({ type: 'population-progress', requestId })
+    if (now - last < interval) return
+    last = now
+    say()
   }
-  if (packs) await session?.whenConverted(pageId, !step, onProgress)
-  if (!session) throw new Error('FIG session has no retained reader')
-  const result = session.populate(pageId, onProgress, step, packs)
-  respond(
-    {
-      type: 'population-result',
-      requestId,
-      baseRevision: request.baseRevision,
-      ...result
-    },
-    figPopulationDeltaTransferList(result.delta)
-  )
-  // With every page loaded the reader has nothing left to do; letting it go frees most of the
-  // worker's memory. A later request for a hidden page falls back to the main thread.
-  if (session.complete()) dropSession()
-  else if (step && !result.pageComplete) {
-    // Read the next step while the main thread shows this one; a request that comes meanwhile
-    // waits for it, and takes it along.
-    const pending = session
+}
+
+/** Reads one file for a document of the app, and holds it until the document closes. */
+class FigFileServer {
+  readonly #port: MessagePort
+  /** Loads the pages that are left, for as long as there are any and the app wants them. */
+  #reader: Reader | undefined
+  #archive: FigArchive | undefined
+  /** The last of the loads asked for, which go one after the other. */
+  #lastLoad: Promise<unknown> = Promise.resolve()
+
+  constructor(port: MessagePort) {
+    this.#port = port
+    port.onmessage = ({ data }: MessageEvent<FigSessionRequest>) => this.#handle(data)
+    port.start()
+  }
+
+  #say(message: FigSessionResponse, transfer: Transferable[] = []): void {
+    this.#port.postMessage(message, transfer)
+  }
+
+  async open(buffer: ArrayBuffer, options: FigSessionOpenRequest['options'] = {}): Promise<void> {
+    const { populate = 'all', conversionWorkers } = options
+    try {
+      // The reader uses up what it is given, and the app sends the file only once.
+      const kept = buffer.slice(0)
+      const reader = openReaderSession(buffer, populate, conversionWorkers)
+      const archiveInfo = reader.session.archiveRecordInfo()
+      this.#archive = openFigArchive(kept, archiveInfo)
+      this.#say({ type: 'page-manifest', pages: reader.pages })
+      if (populate !== 'all' && !reader.complete()) this.#reader = reader
+      await this.#send(reader, archiveInfo)
+    } catch (error) {
+      this.#say({ type: 'graph', error: wordsOf(error) })
+      return
+    }
+    await this.#inTurn(() => this.#reader?.convertFirstPage())
+  }
+
+  /**
+   * Sends the document with its layers ahead of it, in parts: all of them in one message would
+   * freeze the app for most of a second while it takes in a large document.
+   */
+  async #send({ graph, checkpoint }: Reader, archiveInfo: FigArchiveRecordInfo): Promise<void> {
+    const { nodes, ...around } = serializeSceneGraph(graph)
+    // Taken together with the layers: pages asked for meanwhile are sent after the document.
+    const reached = checkpoint()
+    for (let sent = 0; sent < nodes.length; sent += SERIALIZED_NODE_CHUNK) {
+      this.#say({ type: 'graph-nodes', nodes: nodes.slice(sent, sent + SERIALIZED_NODE_CHUNK) })
+      await wait(PART_GAP_MS)
+    }
+    this.#say({
+      type: 'graph',
+      graph: { ...around, nodes: [] },
+      checkpoint: reached,
+      archiveInfo
+    })
+  }
+
+  #handle(request: FigSessionRequest): void {
+    if (request.type === 'archive') return this.#answer(request)
+    if (request.type === 'retire') return this.#dropReader()
+    if (request.type === 'dispose') return this.#close()
+    const { requestId } = request
+    this.#inTurn(() => this.#load(request)).catch((error: unknown) => {
+      this.#say({ type: 'population-error', requestId, error: wordsOf(error) })
+    })
+  }
+
+  #answer({ requestId, question }: Extract<FigSessionRequest, { type: 'archive' }>): void {
+    const type = 'archive-answer'
+    try {
+      if (!this.#archive) throw new Error('FIG session has no original archive')
+      const answer = answerFigArchive(this.#archive, question)
+      // Bytes made for the answer are handed over; the kept file is not among them.
+      const bytes = answer instanceof Uint8Array ? [answer.buffer] : []
+      this.#say({ type, requestId, answer }, bytes)
+    } catch (error) {
+      this.#say({ type, requestId, error: wordsOf(error) })
+    }
+  }
+
+  #inTurn(load: () => void | Promise<void>): Promise<void> {
+    const loading = this.#lastLoad.then(load)
+    this.#lastLoad = loading.catch(() => undefined)
+    return loading
+  }
+
+  async #load(request: FigSessionPopulateRequest): Promise<void> {
+    const { requestId, pageId, step = false, packs = false } = request
+    const progress = every(PROGRESS_INTERVAL_MS, () =>
+      this.#say({ type: 'population-progress', requestId })
+    )
+    if (packs) await this.#reader?.whenConverted(pageId, !step, progress)
+    const reader = this.#reader
+    if (!reader) throw new Error('FIG session has no retained reader')
+    const loaded = reader.populate(pageId, progress, step, packs)
+    this.#say(
+      { type: 'population-result', requestId, ...loaded },
+      figPopulationDeltaTransferList(loaded.delta)
+    )
+    // Without pages left, the records it holds, most of this worker's memory, serve no one.
+    if (reader.complete()) this.#dropReader()
+    else if (step && !loaded.pageComplete) this.#readAhead(reader, pageId, packs)
+  }
+
+  /** Reads the next step while the app shows this one. A page asked for by then takes it along. */
+  #readAhead(reader: Reader, pageId: string, packs: boolean): void {
     setTimeout(() => {
-      void queueLoad(() => {
-        if (session === pending) pending.prepareNextStep(pageId, packs)
+      void this.#inTurn(() => {
+        if (this.#reader === reader) reader.prepareNextStep(pageId, packs)
       })
     }, 0)
   }
-}
 
-type ArchiveRequest = Extract<
-  FigSessionRequest,
-  { type: 'original-archive' | 'archive-info' | 'component-pages' | 'patch-archive' }
->
-
-function answerArchiveRequest(request: ArchiveRequest): void {
-  const { requestId } = request
-  try {
-    if (!archive) throw new Error('FIG session has no original archive')
-    if (request.type === 'original-archive') {
-      const bytes = archive.original()
-      port?.postMessage({ type: 'original-archive-result', requestId, bytes }, [bytes.buffer])
-    } else if (request.type === 'archive-info') {
-      respond({ type: 'archive-info-result', requestId, info: archive.info() })
-    } else if (request.type === 'component-pages') {
-      const pageIds = archive.componentPages(request.componentIds)
-      respond({ type: 'component-pages-result', requestId, pageIds })
-    } else {
-      const bytes = archive.patch(request.patch, request.input)
-      port?.postMessage({ type: 'patch-archive-result', requestId, bytes }, [bytes.buffer])
-    }
-  } catch (error) {
-    respond({
-      type: 'archive-error',
-      requestId,
-      error: error instanceof Error ? error.message : String(error)
-    })
+  #dropReader(): void {
+    this.#reader?.dispose()
+    this.#reader = undefined
   }
-}
 
-function handleRequest(request: FigSessionRequest): void {
-  if (
-    request.type === 'original-archive' ||
-    request.type === 'archive-info' ||
-    request.type === 'component-pages' ||
-    request.type === 'patch-archive'
-  ) {
-    answerArchiveRequest(request)
-    return
-  }
-  if (request.type === 'dispose') {
-    dropSession()
-    archive = undefined
-    respond({ type: 'disposed' })
-    port?.close()
-    port = undefined
+  #close(): void {
+    this.#dropReader()
+    this.#archive = undefined
+    this.#say({ type: 'disposed' })
+    this.#port.close()
     self.close()
-    return
   }
-  if (request.type === 'cancel') return
-  if (request.type === 'retire') {
-    dropSession()
-    return
-  }
-  queueLoad(() => populate(request)).catch((error: unknown) => {
-    respond({
-      type: 'population-error',
-      requestId: request.requestId,
-      error: error instanceof Error ? error.message : String(error)
-    })
-  })
 }
 
-type GraphMessage = Extract<FigSessionResponse, { type: 'graph' }>
-
-/** The wait between two parts of the layers, which lets the receiving thread draw a frame. */
-const NODE_PART_GAP_MS = 8
-
-/**
- * Sends the graph with its layers ahead of it, in parts. One message with all of them took the
- * receiving thread most of a second to read on a large document, with the app frozen meanwhile.
- */
-async function sendGraph(
-  serialized: SerializedSceneGraph,
-  checkpoint: GraphMessage['checkpoint'],
-  archiveInfo: GraphMessage['archiveInfo']
-): Promise<void> {
-  for (let start = 0; start < serialized.nodes.length; start += SERIALIZED_NODE_CHUNK) {
-    respond({
-      type: 'graph-nodes',
-      nodes: serialized.nodes.slice(start, start + SERIALIZED_NODE_CHUNK)
-    })
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, NODE_PART_GAP_MS)
-    })
-  }
-  respond({ type: 'graph', graph: { ...serialized, nodes: [] }, checkpoint, archiveInfo })
-}
-
-/** Sends the document, then starts on the rest of its first page. */
-async function open(
-  opened: ReturnType<typeof openReaderSession>,
-  archiveInfo: GraphMessage['archiveInfo']
-): Promise<void> {
-  try {
-    await sendGraph(serializeSceneGraph(opened.graph), opened.checkpoint(), archiveInfo)
-  } catch (error) {
-    respond({ type: 'graph', error: error instanceof Error ? error.message : String(error) })
-    return
-  }
-  await queueLoad(() => session?.convertFirstPage())
-}
-
-self.onmessage = (event: MessageEvent<FigSessionOpenRequest>) => {
-  const request = event.data
-  port = request.port
-  port.onmessage = (message: MessageEvent<FigSessionRequest>) => handleRequest(message.data)
-  port.start()
-  // The worker copies the archive itself, so the main thread sends the file once.
-  const archiveBytes = request.buffer.slice(0)
-  try {
-    const { populate, conversionWorkers } = request.options ?? {}
-    const opened = openReaderSession(request.buffer, populate, conversionWorkers)
-    const archiveInfo = opened.session.archiveRecordInfo()
-    archive = createFigArchiveOperations(archiveBytes, () => archiveInfo)
-    respond({ type: 'page-manifest', pages: opened.pages })
-    const lazy = populate !== undefined && populate !== 'all'
-    // A document already whole, such as one with a single page, keeps no reader.
-    session = lazy && !opened.complete() ? opened : undefined
-    void open(opened, archiveInfo)
-  } catch (error) {
-    respond({ type: 'graph', error: error instanceof Error ? error.message : String(error) })
-  }
+self.onmessage = ({ data }: MessageEvent<FigSessionOpenRequest>) => {
+  void new FigFileServer(data.port).open(data.buffer, data.options)
 }
