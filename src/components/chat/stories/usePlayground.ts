@@ -1,5 +1,5 @@
 import type { UIMessage } from 'ai'
-import { computed, ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 
 import { conversations, reply, request, text } from './fixtures'
 import { useSampleAttachments } from './useSampleAttachments'
@@ -20,7 +20,8 @@ function settled(part: UIMessage['parts'][number]): UIMessage['parts'][number] {
 
 /** Conversations kept in the story: every request gets the same answer and nothing is saved. */
 export function usePlayground(initialId: string) {
-  const chats = ref(conversations())
+  // Named, as Vue cannot work out the type of the parts of a message through a ref.
+  const chats = ref<unknown>(conversations()) as Ref<ReturnType<typeof conversations>>
   const openId = ref(initialId)
   const notice = ref('')
   const profile = ref('balanced')

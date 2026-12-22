@@ -64,6 +64,7 @@ export * from './behaviours/model'
 export * from './behaviours/spec'
 export * from './copy'
 export * from './image-filters'
+export { doubleBlurRadii } from './older-blurs'
 export {
   createDefaultNode,
   defaultStrokeAlign,

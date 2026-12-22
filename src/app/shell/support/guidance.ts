@@ -113,22 +113,18 @@ function errorDetails(error: unknown): string[] {
   return [summary, ...frames.filter((frame) => frame.trim()).slice(0, STACK_FRAMES)]
 }
 
-function bootFailureHint({ host, os }: SupportEnvironment): string {
-  if (host === 'browser') return REQUIREMENTS
-  if (os === 'macos') {
-    return 'Kalka renders with the WebKit engine that ships with macOS. If this Mac has pending macOS or Safari updates, install them first.'
-  }
-  return 'Kalka renders with the system WebView engine. If your operating system has pending updates, install them first.'
-}
+/** The desktop app comes with its own engine, so nothing on the computer needs an update for it. */
+const bootFailureHint = ({ host }: SupportEnvironment): string =>
+  host === 'browser' ? REQUIREMENTS : 'Install the latest version of Kalka, which may fix it.'
 
 /** What to show and suggest when the app threw an error before it could draw. */
 export function bootFailureNotice(env: SupportEnvironment, error: unknown): SupportNotice {
   const advice = {
     heading: "Kalka couldn't start",
     paragraphs: [
-      'Something failed while the app was loading, so nothing could be shown.',
+      'An error stopped Kalka before it could open.',
       bootFailureHint(env),
-      'If it keeps happening, report the problem and include the details below.'
+      'If it happens again, report the problem. The details below tell us where it went wrong.'
     ]
   }
   return compose(env, advice, { issue: 'bug: app fails to start', facts: errorDetails(error) })

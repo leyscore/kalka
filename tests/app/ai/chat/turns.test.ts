@@ -54,7 +54,7 @@ const editByHand = () =>
  */
 class WideningChat implements ChatInstance {
   readonly status = 'ready'
-  readonly #messages = ref<UIMessage[]>([])
+  readonly #messages = ref<unknown>([]) as Ref<UIMessage[]>
   /** The next request fails before any answer, as with a bad key or no network. */
   refuseNext = false
   #replies = 0

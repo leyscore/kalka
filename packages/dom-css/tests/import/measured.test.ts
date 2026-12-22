@@ -290,7 +290,7 @@ describe('measured HTML import', () => {
     )
     const [glow] = graph.getChildren(artboard.id)
     expect(glow.cornerRadius).toBe(374.5)
-    expect(glow.effects).toMatchObject([{ type: 'LAYER_BLUR', radius: 150 }])
+    expect(glow.effects).toMatchObject([{ type: 'LAYER_BLUR', radius: 300 }])
   })
 
   test('a padded box keeps the size the browser drew, padding included', () => {
