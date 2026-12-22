@@ -204,7 +204,6 @@ export const panelDocumentMessages = {
   compareProperties: 'Properties to take',
   compareTakeGroup: params('Take {group}'),
   versionsServerBranchUpdate: 'Update from main',
-  versionsServerBranchUpdated: 'The branch has the changes you chose from the main file.',
   versionsServerBranchOlder: 'This branch comes from an older server: merge it instead.',
   versionsBeforeRestoreAt: params('Before restoring the version of {time}'),
   versionsRestoredAt: params('Restored the version of {time}.'),

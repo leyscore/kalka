@@ -31,5 +31,5 @@ test('a conversation with an image keeps saving in a private WebKit context', as
       )
     })
   await expect.poll(storedTexts).toContain('And a caption below it')
-  await expect(chat.page.getByText(/Chat history could not be saved/)).toHaveCount(0)
+  await expect(chat.page.getByText(/couldn’t save the chat history/)).toHaveCount(0)
 })

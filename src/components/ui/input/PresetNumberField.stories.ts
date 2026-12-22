@@ -6,9 +6,9 @@ import { stage } from '@/components/ui/story'
 
 import PresetNumberField from './PresetNumberField.vue'
 
-const LABEL = 'Maximum steps per message'
+const LABEL = 'Steps allowed per message'
 const CUSTOM = 'Custom…'
-const RANGE = 'Enter a whole number from 1 to 1000.'
+const RANGE = 'Pick a whole number between 1 and 1000.'
 
 /** The field in a panel starting from `initial`, with `below` able to read and set its `value`. */
 const stepLimit = (initial = 50, below = '', disabled = false): StoryObj => ({

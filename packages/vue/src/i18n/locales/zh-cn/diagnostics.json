@@ -6,7 +6,6 @@
   "usageOutputTokens": "输出令牌",
   "usageByModel": "按模型",
   "usageNoData": "暂无使用数据。",
-  "usageNotReported": "未报告",
   "usageCacheNote": "仅当提供商报告缓存值时才会显示。",
   "localDiagnostics": "本地诊断",
   "localDiagnosticsDescription": "在此设备上保留最近的技术事件。",
