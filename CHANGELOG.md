@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2 — 2026-12-22
+
 ### Changed
 
 - Agents design a screen in far fewer steps and tokens, in the app and from any MCP client. What an agent reads before drawing is seven times shorter and comes with the state of the document, `get_screenshot` returns the lint and the layers with the picture, results are compact, and the longer guides are read by topic with `get_design_guide` when the work needs one.
