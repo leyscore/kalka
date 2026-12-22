@@ -1,10 +1,10 @@
 import type { CanvasKit, Surface } from 'canvaskit-wasm'
 
+import { initCanvasKit } from '@kalka/core/io'
 import type { Effect, Fill, NodeType, SceneNode, Stroke } from '@kalka/scene-graph'
 import { SceneGraph } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
-import { initCanvasKit } from '@kalka/core/io'
 import { SkiaRenderer } from '#core/canvas/renderer'
 
 export const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
@@ -14,6 +14,13 @@ export const INK: Color = { r: 0, g: 0, b: 0, a: 1 }
 
 export function solid(color: Color, extra: Partial<Fill> = {}): Fill {
   return { type: 'SOLID', color, opacity: 1, visible: true, ...extra }
+}
+
+/** A gradient from the left edge to the right, unless `extra` turns it. */
+export function fade(from: Color, to: Color, extra: Partial<Fill> = {}): Fill {
+  const gradientStops = [from, to].map((color, position) => ({ color, position }))
+  const gradientTransform = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+  return { ...solid(INK), type: 'GRADIENT_LINEAR', gradientStops, gradientTransform, ...extra }
 }
 
 export function line(color: Color, weight: number, extra: Partial<Stroke> = {}): Stroke {
