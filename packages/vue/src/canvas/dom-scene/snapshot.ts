@@ -4,12 +4,14 @@ import {
   sceneNodeToDesignDocument,
   type VectorElementRenderer
 } from '@kalka/dom-css/export'
-import type { SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { Size } from '@kalka/scene-graph/primitives'
 
 import { buildNode, patchAttributes } from './build'
-import { artboardFrameBox, type ArtboardFontFace } from './frame'
+import { artboardFrameBox, type ArtboardFontFace, type ArtboardFrameBox } from './frame'
 import { fontFaceCSS } from './raster'
 import { SNAPSHOT_MAX_PIXELS } from './tiers'
+import { rewriteSheets, writtenPage } from './written'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const XHTML_NS = 'http://www.w3.org/1999/xhtml'
@@ -55,6 +57,57 @@ export interface SnapshotImage {
   /** Its size in device pixels. */
   width: number
   height: number
+  /**
+   * The size of the window the page in it is laid out for, when that is not its size in pixels:
+   * the `@media` rules and viewport units of a page drawn from its code read it.
+   */
+  window?: { width: number; height: number }
+}
+
+/** The size of an SVG image's own root font, which `rem` reads there instead of the page's. */
+const ROOT_FONT_SIZE = /(?:^|[},\s])(?:html|:root)[^{}]*\{[^{}]*?font-size:\s*([^;}!]+)/
+
+/** The `html` element of a page an artboard was written as, to embed in an SVG image. */
+function writtenHTML(
+  { graph, fonts }: SnapshotSource,
+  node: SceneNode,
+  box: ArtboardFrameBox,
+  embedded: EmbeddedFonts,
+  owner: Document
+): { html: Element; fontSize: string | undefined } | null {
+  const page = writtenPage(graph, node, owner)?.page
+  if (!page) return null
+  const html = page.documentElement
+  const { ink } = box
+  html.style.cssText += `;display:block;box-sizing:border-box;width:${box.width}px;height:${box.height}px;padding:${ink.top}px ${ink.right}px ${ink.bottom}px ${ink.left}px`
+  let fontSize: string | undefined
+  rewriteSheets(page, (css) => {
+    fontSize = ROOT_FONT_SIZE.exec(css)?.[1] ?? fontSize
+    // Inside the image the root is the SVG, so the page's own is only its `html`.
+    return css.replaceAll(':root', 'html')
+  })
+  const markup = html.outerHTML
+  const faces = page.createElement('style')
+  faces.textContent = fonts
+    .filter((face) => markup.includes(face.family))
+    .map((face) => embedded.ruleFor(face))
+    .join('')
+  page.head.append(faces)
+  return { html, fontSize }
+}
+
+/** Wraps an XHTML `html` element of a box's size in an SVG image. */
+function svgAround(doc: Document, html: Element, box: ArtboardFrameBox, size: Size): SVGElement {
+  const svg = doc.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('width', String(size.width))
+  svg.setAttribute('height', String(size.height))
+  svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`)
+  const foreign = doc.createElementNS(SVG_NS, 'foreignObject')
+  foreign.setAttribute('width', String(box.width))
+  foreign.setAttribute('height', String(box.height))
+  foreign.append(html)
+  svg.append(foreign)
+  return svg
 }
 
 /**
@@ -72,6 +125,22 @@ export function snapshotImage(
   const { graph, nodeId } = source
   const node = graph.getNode(nodeId)
   if (!node) return null
+  const box = artboardFrameBox(graph, node)
+  const width = Math.max(1, Math.round(box.width * scale))
+  const height = Math.max(1, Math.round(box.height * scale))
+  const doc = ownerDocument.implementation.createHTMLDocument('')
+  const written = node.written ? writtenHTML(source, node, box, fonts, ownerDocument) : null
+  if (written) {
+    const svg = svgAround(doc, written.html, box, box)
+    if (written.fontSize) svg.style.fontSize = written.fontSize
+    const { width: windowWidth, height: windowHeight } = box
+    return {
+      svg: new XMLSerializer().serializeToString(svg),
+      width,
+      height,
+      window: { width: windowWidth, height: windowHeight }
+    }
+  }
   const projected = sceneNodeToDesignDocument(graph, nodeId, {
     includeSourceIds: false,
     tokens: false,
@@ -80,8 +149,6 @@ export function snapshotImage(
     fontFallbacks: source.fontFallbacks
   }).children.at(0)
   if (projected?.type !== 'element') return null
-  const box = artboardFrameBox(graph, node)
-  const doc = ownerDocument.implementation.createHTMLDocument('')
   const built = buildNode(doc, projected)
   if (!(built instanceof Element)) return null
   patchAttributes(built, artboardAttributes(node, projected))
@@ -101,17 +168,7 @@ export function snapshotImage(
   head.append(style)
   html.append(head, body)
 
-  const width = Math.max(1, Math.round(box.width * scale))
-  const height = Math.max(1, Math.round(box.height * scale))
-  const svg = doc.createElementNS(SVG_NS, 'svg')
-  svg.setAttribute('width', String(width))
-  svg.setAttribute('height', String(height))
-  svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`)
-  const foreign = doc.createElementNS(SVG_NS, 'foreignObject')
-  foreign.setAttribute('width', String(box.width))
-  foreign.setAttribute('height', String(box.height))
-  foreign.append(html)
-  svg.append(foreign)
+  const svg = svgAround(doc, html, box, { width, height })
   return { svg: new XMLSerializer().serializeToString(svg), width, height }
 }
 
@@ -127,11 +184,21 @@ function fontKey(source: string): string {
 }
 
 async function decodedImage(url: string, image: SnapshotImage): Promise<HTMLImageElement> {
-  const element = new Image(image.width, image.height)
+  const { width, height } = image.window ?? image
+  const element = new Image(width, height)
   element.decoding = 'async'
   element.src = url
   await element.decode()
   return element
+}
+
+/** An image drawn at another size than its own, sharp: an SVG has no pixels of its own. */
+function scaled(element: HTMLImageElement, { width, height }: SnapshotImage): HTMLCanvasElement {
+  const canvas = element.ownerDocument.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  canvas.getContext('2d')?.drawImage(element, 0, 0, width, height)
+  return canvas
 }
 
 /** Draws a snapshot image into a bitmap; null when the browser could not. */
@@ -150,7 +217,7 @@ export async function rasterizeSnapshot(image: SnapshotImage): Promise<ImageBitm
       for (const font of fonts) loadedFonts.add(font)
       element = await decodedImage(url, image)
     }
-    return await createImageBitmap(element)
+    return await createImageBitmap(image.window ? scaled(element, image) : element)
   } catch {
     return null
   } finally {

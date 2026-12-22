@@ -71,7 +71,10 @@ export function recordToolChange(
   if (!states) return null
   for (const pageId of uniq([documentChange.pageId, ...documentChange.pageIds])) {
     // The same JSX diff `diff_jsx` returns decides which layers changed.
-    const layers = diffPageLayersJSX(states.beforeGraph, states.afterGraph, pageId)
+    const layers = diffPageLayersJSX(
+      { before: states.beforeGraph, after: states.afterGraph },
+      pageId
+    )
     if (layers.length === 0) continue
     const source = (state: 'before' | 'after') =>
       layers.flatMap((layer) => layer[state] || []).join('\n\n')

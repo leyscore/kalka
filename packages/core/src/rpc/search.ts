@@ -7,12 +7,13 @@ import type { RPCCommand, RPCFailure } from './command'
 import { boxOf, layersInside, sizeOf, type PlacedLayer, type SizedLayer } from './layers'
 
 export interface FindArgs {
+  /** How many layers to return; 100 when not said. */
+  limit?: number
+  /** Name of the page to search; every page when left out. */
+  page?: string
+  type?: string
   /** Part of the layer's name, in any case. */
   name?: string
-  type?: string
-  /** The page's name; every page when left out. */
-  page?: string
-  limit?: number
 }
 
 export type FindNodeResult = SizedLayer

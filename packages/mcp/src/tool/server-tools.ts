@@ -72,8 +72,8 @@ const filePath = (about: string) => v.pipe(v.string(), v.minLength(1), v.descrip
 
 /** The arguments that name the document and page a call is for. */
 export const targetInput = {
-  document_id: v.optional(described('Optional Kalka document/tab ID to target')),
-  page_id: v.optional(described('Optional page ID to target within the document'))
+  document_id: v.optional(described('ID of the document to work on (default: the one in front)')),
+  page_id: v.optional(described('ID of the page to work on (default: the one that is open)'))
 }
 
 /** `facts` as the result, with the document the app ran the command on. */
@@ -94,6 +94,24 @@ const historyTool = (name: 'undo' | 'redo', description: string): ServerTool =>
     }
   })
 
+interface TabToolSpec extends Pick<ServerTool, 'name' | 'description' | 'effect' | 'capabilities'> {
+  path: v.GenericSchema<string | undefined>
+  /** The answer once the app has done it. */
+  done: RPCJSONObject
+}
+
+/** A tool that opens a tab, for a file inside the server's root. */
+const tabTool = ({ path, done, ...spec }: TabToolSpec): ServerTool =>
+  serverTool({
+    ...spec,
+    availability: 'filesystem',
+    input: { path, ...targetInput },
+    async run(args, { send, target, file }) {
+      const realPath = (await file(args.path))?.realPath
+      return report(done, await send(spec.name, { ...target, path: realPath }))
+    }
+  })
+
 /** A command of the app that only reads, whose result is the answer. */
 const lookupTool = (spec: Pick<ServerTool, 'name' | 'description' | 'capabilities'>): ServerTool =>
   serverTool({
@@ -103,28 +121,27 @@ const lookupTool = (spec: Pick<ServerTool, 'name' | 'description' | 'capabilitie
     run: async (_args, { send }) => ok((await send(spec.name)).result ?? {})
   })
 
-const SAVES =
-  'Save the current document to disk as a .fig file, or a .kalka file for a path ending in .kalka.'
+const SAVES = 'Save the document: as .fig, or in the .kalka format when the path ends in .kalka.'
 
 /** In the order clients list them, after Core's tools. */
 export const SERVER_TOOLS: readonly ServerTool[] = [
   lookupTool({
     name: 'list_documents',
     description:
-      'List open Kalka documents/tabs with their IDs, file paths, current pages, and pages.',
+      'List the documents open in Kalka, one for each tab: ID, file, pages, and the page that is open.',
     capabilities: ['document:read']
   }),
   serverTool({
     name: 'save_file',
-    description: `${SAVES} An optional path must stay inside the configured MCP root.`,
+    description: `${SAVES} A path must be inside the MCP root.`,
     describe: (hasRoot) =>
       hasRoot
-        ? `${SAVES} If path is provided, it must be inside the configured MCP root.`
-        : `${SAVES} Uses the existing file path if available, otherwise prompts for a location.`,
+        ? `${SAVES} Without a path it goes where it was; a path must be inside the MCP root.`
+        : `${SAVES} It goes where it was, or the user is asked where when it was never saved.`,
     effect: 'write',
     capabilities: ['document:read', 'filesystem:write'],
     input: {
-      path: v.optional(filePath('Path for the .fig file, absolute or relative to the MCP root')),
+      path: v.optional(filePath('Where to save it, absolute or relative to the MCP root')),
       ...targetInput
     },
     async run(args, { send, target, file }) {
@@ -133,57 +150,38 @@ export const SERVER_TOOLS: readonly ServerTool[] = [
       return report({ saved: true, path: path?.resolved }, reply)
     }
   }),
-  serverTool({
+  tabTool({
     name: 'open_file',
-    description: 'Open a .fig or .pen file from inside the configured MCP root.',
+    description: 'Open a design file (.fig or .pen) in a new tab. It must be inside the MCP root.',
     effect: 'read',
-    availability: 'filesystem',
     capabilities: ['filesystem:read', 'document:read'],
-    input: {
-      path: filePath('Path to the design file, absolute or relative to the MCP root'),
-      ...targetInput
-    },
-    async run(args, { send, target, file }) {
-      const path = await file(args.path)
-      return report({ opened: true }, await send('open_file', { ...target, path: path?.realPath }))
-    }
+    path: filePath('The file, absolute or relative to the MCP root'),
+    done: { opened: true }
   }),
-  serverTool({
+  tabTool({
     name: 'new_document',
     description:
-      'Create a new empty document with an optional save path inside the configured MCP root.',
+      'Start an empty document in a new tab. With a path, inside the MCP root, it is saved there too.',
     effect: 'write',
-    availability: 'filesystem',
     capabilities: ['document:write', 'filesystem:write'],
-    input: {
-      path: v.optional(filePath('Path for the new file, absolute or relative to the MCP root')),
-      ...targetInput
-    },
-    async run(args, { send, target, file }) {
-      const path = await file(args.path)
-      const reply = await send('new_document', { ...target, path: path?.realPath })
-      return report({ created: true }, reply)
-    }
+    path: v.optional(filePath('Where to save it, absolute or relative to the MCP root')),
+    done: { created: true }
   }),
   serverTool({
     name: 'close_file',
     description:
-      'Close an open document tab. With unsaved changes it fails unless unsaved is "save" or "discard"; it never prompts in the app.',
+      'Close the tab of a document. The user is not asked anything in the app, so when changes would be lost it refuses, until unsaved says to save or discard them.',
     effect: 'write',
     capabilities: ['document:write', 'filesystem:write'],
     input: {
       unsaved: v.optional(
         v.pipe(
           v.picklist(['error', 'save', 'discard']),
-          v.description(
-            'What to do with unsaved changes: "error" (default) fails, "save" saves first, "discard" drops them'
-          )
+          v.description('Changes that are not saved: save them, discard them, or refuse (error)')
         )
       ),
       ...targetInput,
-      path: v.optional(
-        filePath('With unsaved "save": .fig path for a document never saved, inside the MCP root')
-      )
+      path: v.optional(filePath('Where to save a document that never was, inside the MCP root'))
     },
     async run(args, { send, target, file, session }) {
       const path = await file(args.path)
@@ -193,11 +191,7 @@ export const SERVER_TOOLS: readonly ServerTool[] = [
         if (!decision.proceed) return decision.result
         unsaved = decision.args.unsaved
       }
-      const reply = await send('close_file', {
-        ...target,
-        unsaved,
-        path: path?.realPath
-      })
+      const reply = await send('close_file', { ...target, unsaved, path: path?.realPath })
       const closed = isJSONObject(reply.result) && reply.result.closed === true
       return report({ closed }, reply)
     }
@@ -205,44 +199,44 @@ export const SERVER_TOOLS: readonly ServerTool[] = [
   serverTool({
     name: 'activate_document',
     description:
-      'Bring an open document tab to the front in the app, optionally switching it to a page.',
+      'Show a document in the app, by bringing its tab to the front, and one of its pages if you like.',
     effect: 'read',
     capabilities: ['document:read'],
-    input: { ...targetInput, document_id: described('Document/tab ID from list_documents') },
+    input: { ...targetInput, document_id: described('ID of the document, from list_documents') },
     run: async (_args, { send, target }) =>
       report({ activated: true }, await send('activate_document', { ...target }))
   }),
   historyTool(
     'undo',
-    "Undo the newest change made through MCP or the CLI in a document. Fails if the newest change was made in the editor, so the user's work is never reverted."
+    "Take back the last change an agent or the CLI made to a document. It fails when the user has changed something since, and never undoes the user's own work."
   ),
   historyTool(
     'redo',
-    'Redo the newest change undone through MCP or the CLI. Fails if the newest undone change was made in the editor.'
+    'Bring back the change that undo has just taken back. It fails when the last thing undone was a change of the user.'
   ),
   lookupTool({
     name: 'get_settings',
     description:
-      'Read app settings: appearance (theme, language, animations), snapping, canvas rendering, recovery, AI chat (follow agents, reasoning display, step limit), AI model and thinking level, Code panel, and design check preferences.',
+      'Read the settings of the app: looks, language and animations; snapping, canvas and recovery; the Code panel and design checks; the AI model, how hard it thinks, and how the chat behaves.',
     capabilities: ['settings:read']
   }),
   lookupTool({
     name: 'list_settings',
     description:
-      'List every setting update_settings accepts, by dotted key, with its current value and accepted values (model profiles by ID with their names).',
+      'List the settings that update_settings can change, as dotted keys, each with its value now and the values it can take. Model profiles are given by ID, with their names.',
     capabilities: ['settings:read']
   }),
   serverTool({
     name: 'update_settings',
     description:
-      'Change app settings live with a partial object shaped like get_settings output. Returns the applied patch. ai.designModel picks one of the configured model profiles; credentials, model connections, MCP connections, storage, and tool access are not exposed.',
+      'Change settings of the app; the change shows at once. Send only what changes, nested as get_settings returns it, and get it back when it is done. ai.designModel takes the ID of a model profile. Keys, connections, storage and what tools may do can only be changed by the user.',
     effect: 'write',
     capabilities: ['settings:write'],
     input: {
       settings: v.pipe(
         v.record(v.string(), v.unknown()),
         v.description(
-          'Partial settings, e.g. {"appearance":{"theme":"light"},"chat":{"followAgents":false},"ai":{"thinkingLevel":"high"}}. Unknown keys and invalid values are rejected.'
+          'The settings to change, such as {"appearance":{"theme":"dark"},"ai":{"thinkingLevel":"low"}}. A key or value that does not exist is refused.'
         )
       )
     },
@@ -264,7 +258,7 @@ export const SERVER_TOOLS: readonly ServerTool[] = [
   }),
   serverTool({
     name: 'get_codegen_prompt',
-    description: 'Get design-to-code generation guidelines. Call before generating frontend code.',
+    description: 'Read how to turn a design into good frontend code. Do so before you write any.',
     effect: 'read',
     capabilities: [],
     input: {},
