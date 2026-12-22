@@ -197,7 +197,8 @@ const noCoreBrowserGlobals = {
       '/packages/core/src/constants.ts',
       '/packages/core/src/editor/create.ts',
       '/packages/core/src/canvas/renderer/encode.ts',
-      '/packages/core/src/text/fonts.ts',
+      '/packages/core/src/text/font/browser-faces.ts',
+      '/packages/core/src/text/font/installed.ts',
       '/packages/core/src/profiler/render-profiler.ts',
       '/packages/core/src/figma-api/viewport.ts'
     ]
