@@ -38,8 +38,8 @@ export function useMessageInbox(
     const prompt = takeQueuedChatPrompt(store)
     if (!prompt) return
     await store.canvasReady
-    const { displayText = prompt.text, nodes = [], text: modelText } = prompt
-    const message = { displayText, images: [], modelText, nodes }
+    const { displayText = prompt.text, images = [], nodes = [], text: modelText } = prompt
+    const message = { displayText, images, modelText, nodes }
     if (!prompt.draft) return send(message)
     draft = message
     placeDraft()

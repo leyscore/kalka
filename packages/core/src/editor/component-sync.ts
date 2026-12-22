@@ -2,111 +2,82 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { computeAllLayouts } from '#core/layout'
 
-const isComponent = (node: SceneNode) => node.type === 'COMPONENT'
+const isComponent = ({ type }: SceneNode) => type === 'COMPONENT'
+const isPage = ({ type }: SceneNode) => type === 'CANVAS'
 
-function componentSyncOrder(graph: SceneGraph, seeds: Set<string>): string[] {
-  const dependents = new Map<string, Set<string>>()
-  const discover = (id: string): void => {
-    if (dependents.has(id)) return
-    const parents = new Set<string>()
-    dependents.set(id, parents)
-    for (const instance of graph.getInstances(id)) {
-      const parent = instance.parentId ? graph.closest(instance.parentId, isComponent) : undefined
-      if (parent) parents.add(parent.id)
+/**
+ * The components to bring instances in step with, after these ones were edited: those, and every
+ * component drawn with an instance of one already there. Each comes before the components that
+ * hold its instances, which copy it as it has become.
+ */
+function componentsToSync(graph: SceneGraph, edited: Iterable<string>): string[] {
+  const holdersFirst: string[] = []
+  const reached = new Map<string, 'open' | 'done'>()
+  const reach = (id: string) => {
+    if (reached.get(id) === 'open') throw new Error('Cyclic component synchronization dependency')
+    if (reached.has(id)) return
+    reached.set(id, 'open')
+    for (const { parentId } of graph.getInstances(id)) {
+      const holder = parentId ? graph.closest(parentId, isComponent) : undefined
+      if (holder) reach(holder.id)
     }
-    for (const parent of parents) discover(parent)
+    reached.set(id, 'done')
+    holdersFirst.push(id)
   }
-  for (const id of seeds) discover(id)
-  const result: string[] = []
-  const active = new Set<string>()
-  const visited = new Set<string>()
-  const visit = (id: string): void => {
-    if (active.has(id)) throw new Error('Cyclic component synchronization dependency')
-    if (visited.has(id)) return
-    active.add(id)
-    for (const parent of dependents.get(id) ?? []) visit(parent)
-    active.delete(id)
-    visited.add(id)
-    result.push(id)
-  }
-  for (const id of seeds) visit(id)
-  return result.reverse()
-}
-
-type ComputeLayouts = (graph: SceneGraph, scopeId?: string) => void
-
-/** Pages are `CANVAS` nodes; layout recomputation is scoped to them. */
-function pageIdOf(graph: SceneGraph, nodeId: string): string | null {
-  return graph.closest(nodeId, (node) => node.type === 'CANVAS')?.id ?? null
+  for (const id of edited) reach(id)
+  return holdersFirst.reverse()
 }
 
 /**
- * Only the pages that actually changed need layout work: the edited subtrees, the components
- * they belong to, and every instance of those components, which may sit on another page.
+ * Follows edits to components: once the edit under way is over, every instance of the components
+ * it touched, directly or through another component, is brought in step, and the pages where any
+ * of them is are laid out again. The other pages are left alone.
  */
-function affectedPageIds(
-  graph: SceneGraph,
-  editedIds: Iterable<string>,
-  componentIds: Iterable<string>
-): Set<string> {
-  const pageIds = new Set<string>()
-  const addPageOf = (nodeId: string) => {
-    const pageId = pageIdOf(graph, nodeId)
-    if (pageId) pageIds.add(pageId)
-  }
-
-  for (const id of editedIds) addPageOf(id)
-  for (const componentId of componentIds) {
-    addPageOf(componentId)
-    for (const instance of graph.getInstances(componentId)) addPageOf(instance.id)
-  }
-  return pageIds
-}
-
 export function createComponentSyncScheduler(
   getGraph: () => SceneGraph,
   requestRender: () => void,
-  computeLayouts: ComputeLayouts = computeAllLayouts
+  computeLayouts: (graph: SceneGraph, pageId?: string) => void = computeAllLayouts
 ) {
-  let pendingComponentSync: Set<string> | null = null
-  let isFlushingComponentSync = false
+  const edited = new Set<string>()
+  let isSyncing = false
 
-  function flushComponentSync() {
-    const ids = pendingComponentSync
-    if (!ids) return
-    pendingComponentSync = null
-    isFlushingComponentSync = true
+  function sync(layerIds: string[]) {
+    const graph = getGraph()
+    const components = new Set(layerIds.flatMap((id) => graph.closest(id, isComponent)?.id ?? []))
+    if (components.size === 0) return
+    graph.syncInstancesTogether(componentsToSync(graph, components))
+
+    const instances = [...components].flatMap((id) => [
+      id,
+      ...Array.from(graph.getInstances(id), (instance) => instance.id)
+    ])
+    const pages = new Set(
+      [...layerIds, ...instances].flatMap((id) => graph.closest(id, isPage)?.id ?? [])
+    )
+    if (pages.size === 0) computeLayouts(graph)
+    for (const pageId of pages) computeLayouts(graph, pageId)
+    requestRender()
+  }
+
+  function flush() {
+    const layerIds = [...edited]
+    edited.clear()
+    isSyncing = true
     try {
-      const graph = getGraph()
-      const componentIds = new Set<string>()
-      for (const id of ids) {
-        const component = graph.closest(id, isComponent)
-        if (component) componentIds.add(component.id)
-      }
-      graph.syncInstancesTogether(componentSyncOrder(graph, componentIds))
-      if (componentIds.size > 0) {
-        const pageIds = affectedPageIds(graph, ids, componentIds)
-        if (pageIds.size === 0) computeLayouts(graph)
-        else for (const pageId of pageIds) computeLayouts(graph, pageId)
-        requestRender()
-      }
+      sync(layerIds)
     } finally {
-      isFlushingComponentSync = false
+      isSyncing = false
     }
   }
 
   function scheduleComponentSync(nodeId: string) {
-    // Import/materialization has already resolved component overrides. These updates
-    // are not authored component edits and must not reset instances to their defaults.
-    // Layout's own writes are results, not edits: it lays out the instances too, and the edit
-    // that made it run has already scheduled its sync.
-    const graph = getGraph()
-    if (isFlushingComponentSync || graph.isApplyingImportedState || graph.isApplyingLayout) return
-    if (!pendingComponentSync) {
-      pendingComponentSync = new Set()
-      queueMicrotask(flushComponentSync)
-    }
-    pendingComponentSync.add(nodeId)
+    // An imported document has its instances resolved already: they must not go back to their
+    // component's values. What layout writes is a result and not an edit; it lays the instances
+    // out too, and the edit that made it run has scheduled its own sync.
+    const { isApplyingImportedState, isApplyingLayout } = getGraph()
+    if (isSyncing || isApplyingImportedState || isApplyingLayout) return
+    if (edited.size === 0) queueMicrotask(flush)
+    edited.add(nodeId)
   }
 
   return { scheduleComponentSync }

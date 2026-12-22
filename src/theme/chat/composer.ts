@@ -3,9 +3,10 @@ import { tv } from 'tailwind-variants'
 /** The chat's field: what the message is about on top, then the text, then who answers and how hard. */
 export const chatComposerTheme = tv({
   slots: {
-    root: 'shrink-0 border-t border-border p-2.5',
+    // Alone in the toolbar's place, the field is its own card.
+    root: 'shrink-0 border-t border-border p-2.5 in-data-[slot=canvas-prompt]:border-0 in-data-[slot=canvas-prompt]:p-0 in-data-[slot=chat-card]:border-0 in-data-[slot=home-prompt]:border-0 in-data-[slot=home-prompt]:p-0',
     form: 'relative',
-    text: 'block min-h-12 w-full resize-none overflow-y-auto bg-transparent px-3 pt-2.5 pb-1 text-xs leading-relaxed text-surface outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60',
+    text: 'block min-h-12 w-full resize-none overflow-y-auto bg-transparent px-3 pt-2.5 pb-1 text-xs leading-relaxed text-surface outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60 in-data-[slot=home-prompt]:min-h-14 in-data-[slot=home-prompt]:px-3.5 in-data-[slot=home-prompt]:pt-3 in-data-[slot=home-prompt]:text-sm',
     toolIcon: 'size-3.5',
     attachIcon: 'size-4',
     // Who answers, then how hard: a narrow panel keeps the agent, and the effort comes back as it widens.
@@ -27,7 +28,7 @@ export const chatComposerTheme = tv({
     point:
       'inline-flex h-[22px] shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] whitespace-nowrap text-muted hover:bg-hover hover:text-surface disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted data-[state=on]:text-primary',
     pointIcon: 'size-3 shrink-0',
-    pointLabel: 'hidden @[14rem]:inline',
+    pointLabel: 'hidden @[22rem]:inline',
     // The microphone: a quiet icon until it listens, then a small live wave in the accent.
     dictate:
       'data-[state=listening]:bg-accent/15 data-[state=listening]:text-primary data-[state=starting]:text-primary data-[state=preparing]:animate-pulse data-[state=preparing]:text-primary data-[state=transcribing]:animate-pulse data-[state=transcribing]:text-primary',
