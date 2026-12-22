@@ -1,11 +1,3 @@
-import { defineComponentMetaLoader } from '#docs/sdk/component-meta'
+import { primitive } from '#docs/sdk/component-meta'
 
-const sources = [
-  'packages/vue/src/primitives/PropertyList/PropertyListRoot.vue',
-  'packages/vue/src/primitives/PropertyList/PropertyListItem.vue',
-  'packages/vue/src/primitives/PropertyList/PropertyListAdd.vue',
-  'packages/vue/src/primitives/PropertyList/PropertyListRemove.vue',
-  'packages/vue/src/primitives/PropertyList/PropertyListVisibility.vue'
-]
-
-export default defineComponentMetaLoader(sources)
+export default primitive('PropertyList', ['Root', 'Item', 'Add', 'Remove', 'Visibility'])

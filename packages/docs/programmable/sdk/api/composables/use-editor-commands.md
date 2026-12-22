@@ -32,7 +32,7 @@ const editMenu = [
   menuItem('edit.undo', '⌘Z'),
   menuItem('edit.redo', '⇧⌘Z'),
   { separator: true },
-  menuItem('selection.delete'),
+  menuItem('selection.delete')
 ]
 ```
 
@@ -50,9 +50,9 @@ runCommand('selection.duplicate')
 ```ts
 const { otherPages, moveSelectionToPage } = useEditorCommands()
 
-const items = otherPages.value.map(page => ({
+const items = otherPages.value.map((page) => ({
   label: page.name,
-  action: () => moveSelectionToPage(page.id),
+  action: () => moveSelectionToPage(page.id)
 }))
 ```
 

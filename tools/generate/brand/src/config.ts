@@ -1,80 +1,46 @@
-import { fileURLToPath } from 'node:url'
-
-import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools/workspace'
-
-export const repositoryRoot = await resolveWorkspaceRoot(fileURLToPath(import.meta.url))
-export const targets = ['web', 'docs', 'desktop'] as const
-export type BrandTarget = (typeof targets)[number]
-
-export const brand = {
-  /** Kalka blue: the app tile. */
-  background: '#2F5BEA',
-  /** Paper: the K on the tile, and on dark surfaces. */
+export const BRAND = {
+  /** The Kalka blue of the tile. */
+  blue: '#2F5BEA',
+  /** The K on the tile, and on dark surfaces. */
   paper: '#EFEFEC',
-  /** Ink: monochrome artwork on light surfaces. */
+  /** The K in a single color on light surfaces. */
   ink: '#121214',
-  tileInset: 64,
-  /** 22% of the tile, as in the brand kit. */
-  tileRadius: 225,
-  /** The K spans 72% of the tile in the brand kit. */
-  appScale: 0.72,
-  tileScale: 0.72,
+  /** The radius of the corners of the tile, as a part of its side: 22% in the brand kit. */
+  tileRadius: 225 / 1024,
+  /** The part of the tile that the K spans, and less of it where the platform may crop. */
+  markScale: 0.72,
   maskableScale: 0.54
-} as const
-
-export const webFiles = [
-  'brand/favicon.svg',
-  'brand/favicon-96x96.png',
-  'favicon.ico',
-  'apple-touch-icon.png',
-  'brand/app-icon.svg',
-  'brand/app-icon-1024.png',
-  'brand/mark.svg',
-  'brand/mark-dark.svg',
-  'brand/mark-micro.svg',
-  'brand/mark-micro-dark.svg',
-  'brand/mark-mono.svg',
-  'brand/mark-mono-dark.svg'
-] as const
-
-export const pwaFiles = [
-  'brand/pwa-192.png',
-  'brand/pwa-512.png',
-  'brand/pwa-maskable-512.png'
-] as const
-
-export const desktopFiles = [
-  '32x32.png',
-  '128x128.png',
-  '128x128@2x.png',
-  'icon.png',
-  'icon.icns',
-  'icon.ico',
-  'Square30x30Logo.png',
-  'Square44x44Logo.png',
-  'Square71x71Logo.png',
-  'Square89x89Logo.png',
-  'Square107x107Logo.png',
-  'Square142x142Logo.png',
-  'Square150x150Logo.png',
-  'Square284x284Logo.png',
-  'Square310x310Logo.png',
-  'StoreLogo.png'
-] as const
-
-export function targetDirectory(target: BrandTarget): string {
-  switch (target) {
-    case 'web':
-      return 'public'
-    case 'docs':
-      return 'packages/docs/public'
-    case 'desktop':
-      return 'desktop/icons'
-  }
 }
 
-export function targetFiles(target: BrandTarget): readonly string[] {
-  if (target === 'desktop') return desktopFiles
-  if (target === 'web') return [...webFiles, ...pwaFiles]
-  return webFiles
+/** An icon: `svg`, `ico`, or the side of a square PNG in pixels. */
+type Format = number | 'ico' | 'svg'
+
+const SITE_ICONS: Record<string, Format> = {
+  'favicon.ico': 'ico',
+  'apple-touch-icon.png': 180,
+  'brand/favicon.svg': 'svg',
+  'brand/favicon-96x96.png': 96,
+  'brand/app-icon.svg': 'svg',
+  'brand/app-icon-1024.png': 1024,
+  'brand/mark.svg': 'svg',
+  'brand/mark-dark.svg': 'svg',
+  'brand/mark-mono.svg': 'svg',
+  'brand/mark-mono-dark.svg': 'svg',
+  'brand/mark-micro.svg': 'svg',
+  'brand/mark-micro-dark.svg': 'svg'
 }
+
+/** Icons of the app when it is installed from a browser, which the documentation is not. */
+const INSTALLED_ICONS: Record<string, Format> = {
+  'brand/pwa-192.png': 192,
+  'brand/pwa-512.png': 512,
+  'brand/pwa-maskable-512.png': 512
+}
+
+/** Where icons go, and which. */
+export const TARGETS = {
+  web: { folder: 'public', icons: { ...SITE_ICONS, ...INSTALLED_ICONS } },
+  docs: { folder: 'packages/docs/public', icons: SITE_ICONS }
+}
+export type BrandTarget = keyof typeof TARGETS
+export const TARGET_NAMES = ['web', 'docs'] as const satisfies readonly BrandTarget[]

@@ -33,7 +33,7 @@ const {
   formatOptions,
   addSetting,
   updateScale,
-  updateFormat,
+  updateFormat
 } = useExport()
 ```
 

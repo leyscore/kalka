@@ -1,20 +1,25 @@
-export async function measurePhase<T>(
-  name: string,
-  operation: () => Promise<T>,
-  report: (message: string) => void = console.log
-): Promise<T> {
-  const started = performance.now()
-  let outcome = 'failed'
-  try {
-    const result = await operation()
-    outcome = 'completed'
-    return result
-  } finally {
+/** Runs a phase of a check and prints how long it took, whether it passed or not. */
+export async function timed<Result>(
+  phase: string,
+  work: () => Promise<Result>,
+  print: (line: string) => void = console.log
+): Promise<Result> {
+  const start = performance.now()
+  const stop = (outcome: string) => {
+    const seconds = ((performance.now() - start) / 1000).toFixed(2)
     try {
-      report(
-        `[package-quality] ${name}: ${outcome} in ${((performance.now() - started) / 1000).toFixed(2)}s`
-      )
-      // oxlint-disable-next-line kalka/no-silent-catch -- Reporting must not change the phase outcome.
+      print(`[package-quality] ${phase}: ${outcome} in ${seconds}s`)
+      // oxlint-disable-next-line kalka/no-silent-catch -- A lost line must not fail the check.
     } catch {}
   }
+  return work().then(
+    (result) => {
+      stop('completed')
+      return result
+    },
+    (error: unknown) => {
+      stop('failed')
+      throw error
+    }
+  )
 }

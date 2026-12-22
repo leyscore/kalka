@@ -30,7 +30,7 @@ const color = ref<Color>({ r: 0.2, g: 0.5, b: 0.9, a: 1 })
   <ColorPickerRoot
     :color="color"
     @update="color = $event"
-    @open-change="open => console.log(open)"
+    @open-change="(open) => console.log(open)"
     @cancel="console.log('cancel')"
   >
     <template #trigger="{ style }">
