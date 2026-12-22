@@ -1,44 +1,37 @@
 import { describe, expect, test } from 'bun:test'
 
+import { draw, frame, size, solid, words } from '#dom-css-tests/drawing'
 import { exportHTMLBundle, sceneNodeToDesignDocument } from '#dom-css/export/index'
 import { createHeadlessCSSRuntime } from '#dom-css/index'
 import { compact } from 'es-toolkit/array'
 
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-const INK = [
-  { type: 'SOLID' as const, color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
-]
+const INK = [solid(0, 0, 0)]
+const ROW: Partial<SceneNode> = {
+  ...size(400, 40),
+  layoutMode: 'HORIZONTAL',
+  primaryAxisSizing: 'FIXED',
+  counterAxisSizing: 'FIXED'
+}
 
 /** A toolbar of buttons styled alike at different widths, and a title of its own. */
 function toolbar(): { graph: SceneGraph; bar: SceneNode } {
-  const graph = new SceneGraph()
-  const bar = graph.createNode('FRAME', graph.getPages()[0].id, {
-    name: 'Toolbar',
-    width: 400,
-    height: 40,
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'FIXED',
-    counterAxisSizing: 'FIXED',
-    itemSpacing: 8,
-    // A class of the user's own, which generated names leave alone.
-    htmlClasses: ['button']
-  })
-  for (const width of [64, 72])
-    graph.createNode('FRAME', bar.id, {
-      name: 'Button',
-      width,
-      height: 32,
+  const button = (width: number) =>
+    frame('Button', {
+      ...ROW,
+      ...size(width, 32),
       fills: INK,
       cornerRadius: 6,
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: 'FIXED',
-      counterAxisSizing: 'FIXED',
       paddingLeft: 12,
       paddingRight: 12
     })
-  graph.createNode('TEXT', bar.id, { name: 'Title', text: 'Title', fontSize: 18 })
-  return { graph, bar }
+  // Its class is one of the user's own, which generated names leave alone.
+  const own = { htmlClasses: ['button'], itemSpacing: 8 }
+  const title = words('Title', 'Title', { fontSize: 18 })
+  const graph = new SceneGraph()
+  const sketch = frame('Toolbar', { ...ROW, ...own }, button(64), button(72), title)
+  return { graph, bar: draw(graph, graph.getPages()[0].id, sketch) }
 }
 
 async function fragment(options: { shareStyles?: boolean } = {}) {
@@ -103,29 +96,10 @@ describe('styles layers share', () => {
 
   test('layers named apart share a class named after what they share, not after the first', async () => {
     const graph = new SceneGraph()
-    const row = graph.createNode('FRAME', graph.getPages()[0].id, {
-      name: 'Header',
-      width: 400,
-      height: 40,
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: 'FIXED',
-      counterAxisSizing: 'FIXED'
-    })
-    graph.createNode('FRAME', row.id, {
-      name: 'Logo',
-      width: 40,
-      height: 40,
-      fills: INK,
-      cornerRadius: 6,
-      htmlClasses: ['logo']
-    })
-    graph.createNode('FRAME', row.id, {
-      name: 'Menu',
-      width: 80,
-      height: 40,
-      fills: INK,
-      cornerRadius: 6
-    })
+    const look = { fills: INK, cornerRadius: 6 }
+    const logo = frame('Logo', { ...size(40, 40), ...look, htmlClasses: ['logo'] })
+    const header = frame('Header', ROW, logo, frame('Menu', { ...size(80, 40), ...look }))
+    const row = draw(graph, graph.getPages()[0].id, header)
     const document = sceneNodeToDesignDocument(graph, row.id, { includeSourceIds: false })
     const { files } = await exportHTMLBundle(document, { html: 'standalone' })
     const html = String(files[0]?.content)

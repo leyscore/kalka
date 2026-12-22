@@ -28,6 +28,10 @@
 - Two pages of a document that use the same class name for different things no longer mix their styles when an agent writes the second.
 - A page an agent writes without saying where goes beside the ones already there, instead of on top of them.
 - A skewed layer keeps its width instead of growing each time the page is laid out, a rotated layer no longer pushes its neighbors away, and a layer pinned to the right or bottom of a frame with a border sits where it should.
+- The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
+- A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
+- Publishing a library from a second document no longer starts with the ID of the first.
+- Pages and HTML brought in with a recent Chrome keep what they align to the bottom or the right.
 - A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
 - A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
 - Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.
