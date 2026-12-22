@@ -88,8 +88,7 @@ export function decodeFigKiwiCanvas(
   }
 
   const codec = compileSchema(schema, headers)
-  const compacted =
-    headers && decodeCompactedHeaders(schema, schemaBytes, dataRaw, headers, codec)
+  const compacted = headers && decodeCompactedHeaders(schema, schemaBytes, dataRaw, headers, codec)
   const { nodeChanges, blobs = [] } =
     compacted?.message ??
     (codec.decodeMessage?.(dataRaw) as Partial<FigmaMessage> | undefined) ??
