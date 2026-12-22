@@ -50,6 +50,18 @@ async function fontsReady(page: Document): Promise<void> {
   if (view && 'fonts' in page) await atMost(FONT_PATIENCE_MS, view, page.fonts.ready)
 }
 
+/** Gives a frame the faces the app loaded, for the text set in them. */
+function shareFonts(from: Document, to: Document): void {
+  if (!('fonts' in from) || !('fonts' in to)) return
+  for (const face of from.fonts) {
+    if (face.status !== 'loaded') continue
+    try {
+      to.fonts.add(face)
+      // oxlint-disable-next-line kalka/no-silent-catch -- A face a stylesheet declares belongs to its own document.
+    } catch {}
+  }
+}
+
 /** Puts a host far to the left of the page: laid out, but not seen and not in the way. */
 function hideFromView(host: HTMLElement, width = DEFAULT_WIDTH): void {
   const style = {
@@ -88,12 +100,15 @@ function contentElement(page: Document, html: string): HTMLElement {
  * Puts content in a box the size of the layer it is written into, for absolute roots to be placed
  * in, and gives it the text styles of that layer. Without a layer, it stays on its own.
  */
-function contained(content: HTMLElement, container: Scene['container']): HTMLElement {
+function contained(
+  content: HTMLElement,
+  { container, width: windowWidth = DEFAULT_WIDTH }: Pick<Scene, 'container' | 'width'>
+): HTMLElement {
   if (!container) return content
   const { width, height, style } = container
   for (const [property, value] of Object.entries(style)) content.style.setProperty(property, value)
   // Roots in the flow have the room they have without a layer.
-  content.style.width = `${DEFAULT_WIDTH}px`
+  content.style.width = `${windowWidth}px`
   const box = content.ownerDocument.createElement('div')
   box.style.cssText = `position:relative;width:${width}px;height:${height}px`
   box.append(content)
@@ -121,7 +136,7 @@ export const inShadowRoot: Stage = async (page, { html, cssText, width, containe
   hideFromView(host, width)
   const content = contentElement(page, html)
   const shadow = host.attachShadow({ mode: 'open' })
-  shadow.append(styleElement(page, cssText), contained(content, container))
+  shadow.append(styleElement(page, cssText), contained(content, { container, width }))
   page.body.append(host)
   try {
     await nextFrame(page)
@@ -148,8 +163,9 @@ export const inFrame: Stage = async (page, { html, cssText, width, container }, 
     const atRest = styleElement(inside, AT_REST_CSS)
     atRest.setAttribute(MEASURING_SHEET, '')
     inside.head.append(styleElement(inside, cssText), atRest)
+    shareFonts(page, inside)
     const content = contentElement(inside, html)
-    inside.body.append(contained(content, container))
+    inside.body.append(contained(content, { container, width }))
 
     // A fallback font sizes boxes and wraps lines as the page never does. Fonts only start to
     // load once some text needs them, so this has it laid out before waiting.

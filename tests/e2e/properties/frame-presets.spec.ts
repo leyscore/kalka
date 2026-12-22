@@ -1,69 +1,57 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { getSelectedNode } from '#tests/helpers/store'
+import { expect, test } from '@playwright/test'
+
+import { usePanel } from '#tests/helpers/panel'
+import { propertySection } from '#tests/helpers/properties'
 import { toolbarToolTestId } from '#tests/helpers/test-ids'
 
-const editor = useEditorSetup()
+const bench = usePanel()
 
-test('creates and resizes a frame with presets', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('kalka store not available')
-    const id = store.createShape('RECTANGLE', 100, 100, 80, 80)
-    store.select([id])
-  })
+const AIR = { type: 'FRAME', name: 'iPhone Air', width: 420, height: 912 }
+const DESKTOP = { ...AIR, width: 1440, height: 1024 }
 
-  await editor.canvas.pressKey('f')
-  await expect(editor.page.getByRole('region', { name: 'Frame' })).toBeVisible()
-  await expect(editor.page.getByRole('button', { name: 'iPhone Air 420 × 912' })).toBeVisible()
-  await expect(editor.page.getByRole('button', { name: 'iPad mini 8.3 744 × 1133' })).toBeHidden()
+/** The one selected layer. */
+async function selected() {
+  const layers = await bench().readAll('selection', 'type', 'name', 'width', 'height')
+  expect(layers).toHaveLength(1)
+  return layers[0]
+}
 
-  await editor.page.getByRole('button', { name: 'Tablet', exact: true }).click()
-  await expect(editor.page.getByRole('button', { name: 'iPad mini 8.3 744 × 1133' })).toBeVisible()
+async function undoThenRedo(before: Partial<typeof AIR>, after: typeof AIR) {
+  await bench().canvas.undo()
+  expect(await selected()).toMatchObject(before)
+  await bench().canvas.redo()
+  expect(await selected()).toEqual(after)
+}
 
-  await editor.page.getByRole('button', { name: 'iPhone Air 420 × 912' }).click()
-  await editor.canvas.waitForRender()
+test('the frame tool offers screen sizes, and one of them makes a frame', async () => {
+  const { canvas, page } = bench()
+  await bench().shape('RECTANGLE', [100, 100, 80, 80])
+  await canvas.selectTool('frame')
+  await expect(propertySection(page, 'Frame')).toBeVisible()
 
-  let frame = await getSelectedNode(editor.page)
-  expect(frame).toMatchObject({ type: 'FRAME', name: 'iPhone Air', width: 420, height: 912 })
-  await expect(editor.page.getByTestId(toolbarToolTestId('SELECT'))).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  )
+  const phone = page.getByRole('button', { name: 'iPhone Air 420 × 912' })
+  const tablet = page.getByRole('button', { name: 'iPad mini 8.3 744 × 1133' })
+  await expect(phone).toBeVisible()
+  await expect(tablet).toBeHidden()
+  await page.getByRole('button', { name: 'Tablet', exact: true }).click()
+  await expect(tablet).toBeVisible()
 
-  await editor.canvas.undo()
-  expect(await getSelectedNode(editor.page)).toMatchObject({ type: 'RECTANGLE' })
+  await phone.click()
+  await canvas.waitForRender()
+  expect(await selected()).toEqual(AIR)
+  const pointer = page.getByTestId(toolbarToolTestId('SELECT'))
+  await expect(pointer).toHaveAttribute('aria-pressed', 'true')
+  await undoThenRedo({ type: 'RECTANGLE' }, AIR)
+})
 
-  await editor.canvas.redo()
-  expect(await getSelectedNode(editor.page)).toMatchObject({
-    type: 'FRAME',
-    name: 'iPhone Air',
-    width: 420,
-    height: 912
-  })
-
-  const framePreset = editor.page.getByRole('combobox', { name: 'Frame preset' })
-  await framePreset.click()
-  await expect(editor.page.getByRole('option', { name: 'Wireframe', exact: true })).toHaveCount(0)
-  await editor.page.getByRole('option', { name: 'Desktop', exact: true }).click()
-  await editor.canvas.waitForRender()
-
-  frame = await getSelectedNode(editor.page)
-  expect(frame).toMatchObject({ type: 'FRAME', name: 'iPhone Air', width: 1440, height: 1024 })
-  await expect(framePreset).toContainText('Desktop')
-
-  await editor.canvas.undo()
-  expect(await getSelectedNode(editor.page)).toMatchObject({
-    type: 'FRAME',
-    name: 'iPhone Air',
-    width: 420,
-    height: 912
-  })
-
-  await editor.canvas.redo()
-  expect(await getSelectedNode(editor.page)).toMatchObject({
-    type: 'FRAME',
-    name: 'iPhone Air',
-    width: 1440,
-    height: 1024
-  })
+test('a frame takes another screen size and keeps its name', async () => {
+  const { page } = bench()
+  const sizes = page.getByRole('combobox', { name: 'Frame preset' })
+  await sizes.click()
+  await expect(page.getByRole('option', { name: 'Desktop', exact: true })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Wireframe', exact: true })).toHaveCount(0)
+  await page.getByRole('option', { name: 'Desktop', exact: true }).click()
+  await expect(sizes).toContainText('Desktop')
+  expect(await selected()).toEqual(DESKTOP)
+  await undoThenRedo(AIR, DESKTOP)
 })

@@ -22,7 +22,7 @@ export interface DocumentFontFaceStatus extends FaceUsers {
   status: FontFaceStatus
   source: FontLoadedSource | null
   substituteFamily: string | null
-  /** Why the requested face could not be loaded, when the host reported a reason. */
+  /** What the host said kept it from loading, if anything. */
   reason: FontUnavailableReason | null
 }
 
@@ -46,6 +46,20 @@ interface NodeFaces {
 const FACE_FIELDS = ['type', 'name', 'fontFamily', 'fontWeight', 'italic', 'styleRuns'] as const
 
 type FaceFields = NodeFields<(typeof FACE_FIELDS)[number]>
+
+/** The faces of the texts in one face throughout, as most are, kept while many are read. */
+type PlainFaces = Map<string, Omit<NodeFaces, 'name'>>
+
+function readFaces(node: FaceFields, interVersion: InterVersion, plain: PlainFaces): NodeFaces {
+  if (node.styleRuns.length > 0) return nodeFaces(node, interVersion)
+  const named = `${node.fontFamily}\0${node.fontWeight}\0${node.italic}`
+  let known = plain.get(named)
+  if (!known) {
+    known = nodeFaces(node, interVersion)
+    plain.set(named, known)
+  }
+  return { name: node.name, faces: known.faces, key: known.key }
+}
 
 function nodeFaces(node: FaceFields, interVersion: InterVersion): NodeFaces {
   const faces = collectNodeFontFaces(node, interVersion)
@@ -164,8 +178,9 @@ export class PageFontUses {
     }
     const texts = nodes.filter((node) => node.type === 'TEXT' && isOnPage(node.parentId))
     const ids = texts.map(({ id }) => id)
+    const plain: PlainFaces = new Map()
     for (const node of this.graph.readNodeFields(ids, FACE_FIELDS))
-      this.#texts.set(node.id, nodeFaces(node, this.graph.interVersion))
+      this.#texts.set(node.id, readFaces(node, this.graph.interVersion, plain))
     return ids.length > 0
   }
 

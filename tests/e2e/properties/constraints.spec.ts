@@ -1,159 +1,99 @@
-import { expect, test } from '@playwright/test'
+import { expect, test as base } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import type { ConstraintType } from '@kalka/scene-graph'
+
+import { expectDefined } from '#tests/helpers/assert'
+import { PanelBench } from '#tests/helpers/panel'
 import { propertySection } from '#tests/helpers/properties'
 
-test.beforeEach(async ({ page }) => {
-  await page.goto('/?test&no-rulers')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-})
+/** A 100 × 100 frame with a layer in its top left corner, selected, and one pinned right. */
+interface Pinned {
+  bench: PanelBench
+  frame: string
+  corner: string
+  pinned: string
+}
 
-async function createConstrainedChildren(page: Parameters<typeof propertySection>[0]) {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const frame = store.graph.createNode('FRAME', store.state.currentPageId, {
-      name: 'Constraint frame',
+const test = base.extend<{ scene: Pinned }>({
+  scene: async ({ page }, use) => {
+    const bench = await new PanelBench(page).open('/?test&no-rulers')
+    const child = { type: 'RECTANGLE' as const, width: 20, height: 20 }
+    const [frame] = await bench.sketch({
+      type: 'FRAME',
       x: 100,
       y: 100,
       width: 100,
-      height: 100
+      height: 100,
+      children: [
+        { ...child, x: 10, y: 10 },
+        { ...child, x: 70, y: 70, horizontalConstraint: 'MAX' }
+      ]
     })
-    const first = store.graph.createNode('RECTANGLE', frame.id, {
-      name: 'First child',
-      x: 10,
-      y: 10,
-      width: 20,
-      height: 20
+    const [corner, pinned] = (await bench.read(frame, 'childIds')).childIds
+    await bench.select(corner)
+    await use({ bench, frame, corner, pinned })
+  }
+})
+
+const constraints = ({ bench }: Pinned) => propertySection(bench.page, 'Constraints')
+const horizontal = (scene: Pinned) =>
+  constraints(scene).getByRole('combobox', { name: 'Horizontal constraint' })
+
+/** Waits for how the two layers follow the frame's width. */
+async function expectFollowing(
+  { bench, corner, pinned }: Pinned,
+  ...expected: [ConstraintType, ConstraintType]
+) {
+  await expect
+    .poll(async () => {
+      const layers = await bench.readAll([corner, pinned], 'horizontalConstraint')
+      return layers.map((layer) => layer.horizontalConstraint)
     })
-    const second = store.graph.createNode('RECTANGLE', frame.id, {
-      name: 'Second child',
-      x: 70,
-      y: 70,
-      width: 20,
-      height: 20,
-      horizontalConstraint: 'MAX'
-    })
-    store.select([first.id])
-    return { frameId: frame.id, firstId: first.id, secondId: second.id }
-  })
+    .toEqual(expected)
 }
 
-test('shows constraints only for eligible frame children', async ({ page }) => {
-  const ids = await createConstrainedChildren(page)
-  const section = propertySection(page, 'Constraints')
-  await expect(section).toBeVisible()
-
-  await page.evaluate((frameId) => window.kalka?.getStore?.()?.select([frameId]), ids.frameId)
-  await expect(section).toBeHidden()
+test('shows constraints only for eligible frame children', async ({ scene }) => {
+  await expect(constraints(scene)).toBeVisible()
+  await scene.bench.select(scene.frame)
+  await expect(constraints(scene)).toBeHidden()
 })
 
-test('pin diagram and selects update constraint state', async ({ page }) => {
-  const ids = await createConstrainedChildren(page)
-  const section = propertySection(page, 'Constraints')
-  const left = section.getByRole('button', { name: 'Left', exact: true })
-  const right = section.getByRole('button', { name: 'Right', exact: true })
-  await expect(left).toHaveAttribute('aria-pressed', 'true')
-
-  await right.click()
-  await expect
-    .poll(() =>
-      page.evaluate(
-        (id) => window.kalka?.getStore?.()?.graph.getNode(id)?.horizontalConstraint,
-        ids.firstId
-      )
-    )
-    .toBe('MAX')
-
-  await left.click({ modifiers: ['Shift'] })
-  await expect
-    .poll(() =>
-      page.evaluate(
-        (id) => window.kalka?.getStore?.()?.graph.getNode(id)?.horizontalConstraint,
-        ids.firstId
-      )
-    )
-    .toBe('STRETCH')
-
-  await section.getByRole('combobox', { name: 'Horizontal constraint' }).click()
-  await page.getByRole('option', { name: 'Scale', exact: true }).click()
-  await expect
-    .poll(() =>
-      page.evaluate(
-        (id) => window.kalka?.getStore?.()?.graph.getNode(id)?.horizontalConstraint,
-        ids.firstId
-      )
-    )
-    .toBe('SCALE')
+test('pin diagram and selects update constraint state', async ({ scene }) => {
+  const pin = (name: string) => constraints(scene).getByRole('button', { name, exact: true })
+  await expect(pin('Left')).toHaveAttribute('aria-pressed', 'true')
+  await pin('Right').click()
+  await expectFollowing(scene, 'MAX', 'MAX')
+  // Shift adds the side to the one already pinned.
+  await pin('Left').click({ modifiers: ['Shift'] })
+  await expectFollowing(scene, 'STRETCH', 'MAX')
+  await scene.bench.choose(horizontal(scene), 'Scale')
+  await expectFollowing(scene, 'SCALE', 'MAX')
 })
 
-test('multi-selection constraint changes undo in one step', async ({ page }) => {
-  const ids = await createConstrainedChildren(page)
-  await page.evaluate(
-    ({ firstId, secondId }) => window.kalka?.getStore?.()?.select([firstId, secondId]),
-    ids
-  )
-  const section = propertySection(page, 'Constraints')
-  const horizontal = section.getByRole('combobox', { name: 'Horizontal constraint' })
-  await expect(horizontal).toContainText('Mixed')
-  await horizontal.click()
-  await page.getByRole('option', { name: 'Center', exact: true }).click()
-
-  await expect
-    .poll(() =>
-      page.evaluate(({ firstId, secondId }) => {
-        const graph = window.kalka?.getStore?.()?.graph
-        return [
-          graph?.getNode(firstId)?.horizontalConstraint,
-          graph?.getNode(secondId)?.horizontalConstraint
-        ]
-      }, ids)
-    )
-    .toEqual(['CENTER', 'CENTER'])
-
-  await page.keyboard.press('Meta+z')
-  await expect
-    .poll(() =>
-      page.evaluate(({ firstId, secondId }) => {
-        const graph = window.kalka?.getStore?.()?.graph
-        return [
-          graph?.getNode(firstId)?.horizontalConstraint,
-          graph?.getNode(secondId)?.horizontalConstraint
-        ]
-      }, ids)
-    )
-    .toEqual(['MIN', 'MAX'])
+test('multi-selection constraint changes undo in one step', async ({ scene }) => {
+  await scene.bench.select(scene.corner, scene.pinned)
+  await expect(horizontal(scene)).toContainText('Mixed')
+  await scene.bench.choose(horizontal(scene), 'Center')
+  await expectFollowing(scene, 'CENTER', 'CENTER')
+  await scene.bench.canvas.undo()
+  await expectFollowing(scene, 'MIN', 'MAX')
 })
 
-test('resizing a frame applies child constraints', async ({ page }) => {
-  const ids = await createConstrainedChildren(page)
-  await page.evaluate((frameId) => window.kalka?.getStore?.()?.select([frameId]), ids.frameId)
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForRender()
-
-  const handle = await page.evaluate((frameId) => {
-    const store = window.kalka?.getStore?.()
-    const frame = store?.graph.getNode(frameId)
-    if (!store || !frame) throw new Error('Frame not found')
-    const position = store.graph.getAbsolutePosition(frameId)
-    return {
-      x: (position.x + frame.width) * store.state.zoom + store.state.panX,
-      y: (position.y + frame.height) * store.state.zoom + store.state.panY
-    }
-  }, ids.frameId)
-  const box = await page.getByTestId('canvas-element').boundingBox()
-  if (!box) throw new Error('Canvas not found')
-
-  await page.mouse.move(box.x + handle.x, box.y + handle.y)
+test('resizing a frame applies child constraints', async ({ scene }) => {
+  const { bench, frame, pinned } = scene
+  const { page } = bench
+  await bench.select(frame)
+  // Its bottom right corner, on the canvas.
+  const corner = await bench.ask(({ editor, with: id }) => {
+    const { x, y } = editor.graph.getAbsolutePosition(id)
+    const { panX, panY, zoom } = editor.state
+    return { x: (x + 100) * zoom + panX, y: (y + 100) * zoom + panY }
+  }, frame)
+  const canvas = expectDefined(await page.getByTestId('canvas-element').boundingBox(), 'canvas')
+  const grip = { x: canvas.x + corner.x, y: canvas.y + corner.y }
+  await page.mouse.move(grip.x, grip.y)
   await page.mouse.down()
-  await page.mouse.move(box.x + handle.x + 100, box.y + handle.y, { steps: 8 })
+  await page.mouse.move(grip.x + 100, grip.y, { steps: 8 })
   await page.mouse.up()
-  await canvas.waitForRender()
-
-  await expect
-    .poll(() =>
-      page.evaluate((id) => window.kalka?.getStore?.()?.graph.getNode(id)?.x, ids.secondId)
-    )
-    .toBeGreaterThan(150)
+  await expect.poll(async () => (await bench.read(pinned, 'x')).x).toBeGreaterThan(150)
 })

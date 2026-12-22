@@ -1,10 +1,12 @@
 import { pick } from 'es-toolkit/object'
+import { isEqual } from 'es-toolkit/predicate'
 
-import type { LayoutMode, SceneNode } from '@kalka/scene-graph'
+import type { LayoutMode, SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@kalka/scene-graph/coordinate'
 
 import { computeLayout } from '#core/layout'
 
+import { overrideEdit } from './history/override-edit'
 import { flowOrder, inferredCounterAlign, inferredFlow, inferredSpacing } from './layout-inference'
 import type { EditorContext } from './types'
 
@@ -14,25 +16,34 @@ export function createLayoutModeActions(ctx: EditorContext) {
     if (!node) return
 
     const previous = captureLayoutState(node)
+    // Turning the layout off again leaves layers where it put them, so undo needs their old places.
+    const places = node.layoutMode === 'NONE' ? layerPlaces(ctx.graph, id) : null
     const updates = layoutModeUpdates(ctx, node, id, mode)
 
+    const override = overrideEdit(ctx.graph, id, Object.keys(updates))
+
     ctx.graph.updateNode(id, updates)
+    override.mark()
     if (mode !== 'NONE') computeLayout(ctx.graph, id)
     ctx.runLayoutForNode(id)
 
     const updated = ctx.graph.getNode(id)
     if (!updated) return
     const finalState = pickState(updated, Object.keys(previous) as (keyof SceneNode)[])
+    const moved = places ? changedPlaces(ctx.graph, places) : new Map<string, LayerPlace>()
 
     ctx.undo.push({
       label: mode === 'NONE' ? 'Remove auto layout' : 'Add auto layout',
       forward: () => {
         ctx.graph.updateNode(id, finalState)
+        override.mark()
         if (mode !== 'NONE') computeLayout(ctx.graph, id)
         ctx.runLayoutForNode(id)
       },
       inverse: () => {
         ctx.graph.updateNode(id, previous)
+        override.forget()
+        for (const [layerId, place] of moved) ctx.graph.updateNode(layerId, place)
         ctx.runLayoutForNode(id)
       }
     })
@@ -79,10 +90,31 @@ function flowChildren(ctx: EditorContext, node: SceneNode): SceneNode[] {
   return ctx.graph.getChildren(node.id).filter((child) => child.layoutPositioning !== 'ABSOLUTE')
 }
 
+type LayerPlace = Pick<SceneNode, 'x' | 'y' | 'width' | 'height'>
+
+/** Where every layer inside `id` sits, and its size. */
+function layerPlaces(graph: SceneGraph, id: string, places = new Map<string, LayerPlace>()) {
+  for (const layer of graph.getChildren(id)) {
+    places.set(layer.id, pick(layer, ['x', 'y', 'width', 'height']))
+    layerPlaces(graph, layer.id, places)
+  }
+  return places
+}
+
+function changedPlaces(graph: SceneGraph, places: Map<string, LayerPlace>) {
+  const changed = new Map<string, LayerPlace>()
+  for (const [id, place] of places) {
+    const layer = graph.getNode(id)
+    if (layer && !isEqual(place, pick(layer, ['x', 'y', 'width', 'height']))) changed.set(id, place)
+  }
+  return changed
+}
+
 function captureLayoutState(node: SceneNode): Partial<SceneNode> {
   return {
     layoutMode: node.layoutMode,
     itemSpacing: node.itemSpacing,
+    counterAxisSpacing: node.counterAxisSpacing,
     paddingTop: node.paddingTop,
     paddingRight: node.paddingRight,
     paddingBottom: node.paddingBottom,

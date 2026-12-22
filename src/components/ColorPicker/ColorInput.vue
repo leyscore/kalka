@@ -1,56 +1,43 @@
 <script setup lang="ts">
-import { useAttrs } from 'vue'
-
 import type { Color } from '@kalka/scene-graph/primitives'
 import { ColorInputRoot, inputValue, selectTarget } from '@kalka/vue'
 import type { OkHCLControls } from '@kalka/vue'
 
-import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
+import { colorField } from '@/theme/color-picker'
 
+import ColorPicker from './ColorPicker.vue'
+
+/** A color on one line: its picker and its hex code, which can be typed when `editable`. */
 defineOptions({ inheritAttrs: false })
-
-const attrs = useAttrs()
-
 const {
-  editable = false,
   color,
+  editable = false,
   okhcl = null
-} = defineProps<{
-  color: Color
-  editable?: boolean
-  okhcl?: OkHCLControls | null
-}>()
+} = defineProps<{ color: Color; editable?: boolean; okhcl?: OkHCLControls | null }>()
 const emit = defineEmits<{ update: [color: Color]; openChange: [open: boolean] }>()
+
+const ui = colorField()
 </script>
 
 <template>
-  <ColorInputRoot
-    :color="color"
-    :editable="editable"
-    :okhcl="okhcl"
-    @update="emit('update', $event)"
-  >
-    <template #default="{ editable: isEditable, hex, actions, okhcl: okhclControls }">
-      <div v-bind="attrs" class="flex items-center gap-1.5">
-        <ColorPicker
-          :color="color"
-          :okhcl="okhclControls"
-          @update="actions.updateColor($event)"
-          @open-change="emit('openChange', $event)"
-        />
-        <input
-          v-if="isEditable"
-          data-test-id="color-hex-input"
-          class="min-w-0 flex-1 border-none bg-transparent font-mono text-xs text-surface outline-none"
-          :value="hex"
-          maxlength="6"
-          @focus="selectTarget($event)"
-          @change="actions.updateFromHex(inputValue($event))"
-        />
-        <span v-else class="min-w-0 flex-1 truncate font-mono text-xs text-muted">
-          {{ hex }}
-        </span>
-      </div>
-    </template>
+  <ColorInputRoot v-slot="{ hex, actions }" :color @update="emit('update', $event)">
+    <div v-bind="$attrs" :class="ui.row()">
+      <ColorPicker
+        :color
+        :okhcl
+        @update="actions.updateColor"
+        @open-change="emit('openChange', $event)"
+      />
+      <input
+        v-if="editable"
+        :value="hex"
+        :class="ui.input()"
+        maxlength="6"
+        data-test-id="color-hex-input"
+        @focus="selectTarget"
+        @change="actions.updateFromHex(inputValue($event))"
+      />
+      <span v-else :class="ui.text()">{{ hex }}</span>
+    </div>
   </ColorInputRoot>
 </template>

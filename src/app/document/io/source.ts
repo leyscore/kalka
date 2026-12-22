@@ -38,11 +38,12 @@ import {
 import { createDocumentRecovery } from '@/app/document/recovery'
 import { isRecoveryKeptElsewhere } from '@/app/document/recovery/kept-elsewhere'
 import { recoveryEnabled } from '@/app/document/recovery/preferences'
+import { writeSnapshotFile } from '@/app/document/recovery/snapshot-file'
 import { restorableFilePath } from '@/app/document/recovery/source-path'
 import { notificationMessages } from '@/app/i18n/notifications'
 import type { StorageDocumentBinding, StorageProviderID } from '@/app/integrations/storage/types'
+import { randomUUID } from '@/app/runtime/uuid'
 import { toast } from '@/app/shell/ui'
-import { createCanvasId } from '@/app/storage/id'
 import { IS_TAURI } from '@/constants'
 
 type DocumentSourceState = EditorState & {
@@ -132,12 +133,14 @@ export function createDocumentSourceActions({
   function buildRecoveryFigFile() {
     // Skia draws the thumbnail a draft's card on Home shows, when something already loaded it.
     const renderer = getRenderer()
-    return exportFigFile(editor.graph, {
-      ck: renderer?.ck,
-      renderer: renderer ?? undefined,
-      pageId: state.currentPageId,
-      documentName: state.documentName
-    })
+    return writeSnapshotFile(editor.graph, () =>
+      exportFigFile(editor.graph, {
+        ck: renderer?.ck,
+        renderer: renderer ?? undefined,
+        pageId: state.currentPageId,
+        documentName: state.documentName
+      })
+    )
   }
 
   const recovery = createDocumentRecovery({
@@ -333,7 +336,7 @@ export function createDocumentSourceActions({
       setFilePath(null)
       setDownloadName(`${state.documentName}.fig`)
       setSourceFormat('fig')
-      setStorageBinding({ providerId, documentId: createCanvasId() })
+      setStorageBinding({ providerId, documentId: randomUUID() })
     })
     if (saved) {
       setSourceIdentity({ handle: null, path: null })

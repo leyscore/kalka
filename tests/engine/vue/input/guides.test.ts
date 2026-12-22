@@ -9,7 +9,7 @@ import type { DragState } from '#vue/shared/input/types'
 
 import { expectDefined } from '#tests/helpers/assert'
 
-function setup() {
+function setup(rulersShown?: () => boolean) {
   const editor = createEditor()
   Object.assign(editor.state, { showRulers: true })
   let drag: DragState | null = null
@@ -23,7 +23,8 @@ function setup() {
     setDrag: (next) => {
       drag = next
     },
-    setCursor: () => undefined
+    setCursor: () => undefined,
+    rulersShown
   })
   return { editor, input, getDrag: () => drag }
 }
@@ -36,6 +37,13 @@ describe('guide canvas input', () => {
     expect(drag?.type).toBe('guide')
     if (drag?.type === 'guide') input.finish(drag)
     expect(editor.graph.getNode(editor.state.currentPageId)?.guides).toEqual([])
+  })
+
+  test('leaves the edges to the canvas while its rulers are hidden', () => {
+    const { input, getDrag } = setup(() => false)
+    expect(input.updateHover(100, 5)).toBeNull()
+    expect(input.tryStartFromRuler(100, 5, 100, 5)).toBe(false)
+    expect(getDrag()).toBeNull()
   })
 
   test('publishes live preview after the drag threshold and commits on release', () => {

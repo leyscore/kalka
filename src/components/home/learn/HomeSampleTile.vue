@@ -27,23 +27,7 @@ async function seeCode(): Promise<void> {
 
 <template>
   <div data-slot="document-entry" :class="sampleTile.root">
-    <button
-      type="button"
-      :aria-label="welcome.openSample"
-      :class="sampleTile.label"
-      @click="startWithSample"
-    >
-      <span :class="sampleTile.name">{{ welcome.learnBasics }}</span>
-      <span :class="sampleTile.metadata">{{ welcome.sampleFile }}</span>
-    </button>
     <div :class="sampleTile.panel">
-      <!-- The brand's quarter shapes, as on the sample file. -->
-      <span :class="sampleTile.shapes" aria-hidden="true">
-        <span class="rounded-br-full bg-brand-paper" />
-        <span />
-        <span />
-        <span class="rounded-tl-full bg-brand-sky" />
-      </span>
       <button type="button" :class="sampleTile.step" @click="takeTour">
         <icon-hugeicons-arrow-right-01 class="size-3.5" />{{ welcome.learnTour }}
       </button>
@@ -54,5 +38,14 @@ async function seeCode(): Promise<void> {
         <icon-hugeicons-ai-magic class="size-3.5" />{{ welcome.learnClaude }}
       </button>
     </div>
+    <button
+      type="button"
+      :aria-label="welcome.openSample"
+      :class="sampleTile.label"
+      @click="startWithSample"
+    >
+      <span :class="sampleTile.name">{{ welcome.learnBasics }}</span>
+      <span :class="sampleTile.metadata">{{ welcome.sampleFile }}</span>
+    </button>
   </div>
 </template>

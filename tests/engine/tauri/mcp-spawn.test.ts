@@ -78,6 +78,45 @@ describe('MCP health probe diagnostics', () => {
 })
 
 describe('Tauri MCP spawning', () => {
+  test('joins a server that runs, and forgets its token once it leaves it', async () => {
+    installTauriMockWindow()
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { platform: 'Linux x86_64' }
+    })
+    let discovery = DISCOVERY_JSON
+    const probe = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(
+        fetchStub(async () =>
+          Response.json({ status: 'ok', version: '0.0.0-test', authRequired: true })
+        )
+      )
+    await mockTauriIPC((cmd) => {
+      if (cmd === 'plugin:path|resolve_directory') return '/mock/home'
+      if (cmd === 'plugin:fs|exists') return true
+      if (cmd === 'plugin:fs|read_text_file') return new TextEncoder().encode(discovery)
+      return null
+    })
+    const sentToken = () => new Headers(probe.mock.lastCall?.[1]?.headers).get('authorization')
+
+    const joined = await spawnMCPIfNeeded()
+    expect(joined).toMatchObject({ authToken: 'discovery-token', managed: false })
+    await readAutomationHealth()
+    expect(sentToken()).toBe('Bearer discovery-token')
+
+    expect(await joined?.isThere?.()).toBe(true)
+    // Another server took its place: first with its file still to write, then with its own token.
+    discovery = ''
+    expect(await joined?.isThere?.()).toBe(true)
+    discovery = DISCOVERY_JSON.replace('discovery-token', 'next-token')
+    expect(await joined?.isThere?.()).toBe(false)
+
+    await joined?.disconnect()
+    await readAutomationHealth()
+    expect(sentToken()).toBeNull()
+  })
+
   test('retains an early startup failure for MCP-dependent features', async () => {
     installTauriMockWindow()
     Object.assign(globalThis.window, { location: { origin: 'tauri://localhost' } })

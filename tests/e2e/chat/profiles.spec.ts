@@ -10,7 +10,7 @@ test('Design profile selector exposes provider and capabilities', async ({
 }) => {
   await chat.profileTrigger.click()
 
-  await expect(chat.page.getByText('Design agent', { exact: true })).toBeVisible()
+  await expect(chat.page.getByText('Pebble', { exact: true })).toBeVisible()
   await expect(chat.page.getByRole('option', { name: /Claude Sonnet/ })).toContainText('OpenRouter')
   await expect(chat.page.getByLabel('Supports image input')).toBeVisible()
   await expect(chat.page.getByRole('button', { name: 'Manage models and roles…' })).toBeVisible()
@@ -20,6 +20,7 @@ test('OpenRouter accepts a custom model ID from Settings', async ({ configuredCh
   const customModel = 'meta-llama/llama-3.3-70b-instruct'
   await chat.page.getByTestId('chat-options-trigger').click()
   await chat.page.getByTestId('provider-settings-trigger').click()
+  await chat.page.getByTestId('settings-section-ai').click()
   await chat.page.locator('[data-model-id]').first().click()
   await chat.page.getByLabel('Model ID').click()
   // The catalog replaces the fallback list once it loads; pick only after it has settled.
@@ -36,6 +37,7 @@ test('OpenRouter accepts a custom model ID from Settings', async ({ configuredCh
 test('Get API key links to the provider key page', async ({ configuredChat: chat }) => {
   await chat.page.getByTestId('chat-options-trigger').click()
   await chat.page.getByTestId('provider-settings-trigger').click()
+  await chat.page.getByTestId('settings-section-ai').click()
   await chat.page.locator('[data-model-id]').first().click()
 
   await expect(chat.page.getByRole('link', { name: 'Get API key' })).toHaveAttribute(
@@ -89,6 +91,7 @@ test('a key replaced in Settings is used when asking again', async ({ page }) =>
   await expect(toast.getByRole('button', { name: 'Reconnect' })).toBeVisible()
   await page.getByTestId('chat-options-trigger').click()
   await page.getByTestId('provider-settings-trigger').click()
+  await page.getByTestId('settings-section-ai').click()
   await page.locator('[data-model-id]').first().click()
   await chat.apiKeyInput.fill('sk-or-valid')
   await page.getByRole('button', { name: 'Save model' }).click()

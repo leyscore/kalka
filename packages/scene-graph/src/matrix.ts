@@ -1,115 +1,98 @@
 import type { Vector } from './primitives'
 
+/**
+ * A transform as three rows of three numbers, one after the other, as CanvasKit stores them. A
+ * point is a column on its right: the first two columns turn, scale and skew, the third moves.
+ */
 export type Mat3 = number[]
 
-const identity = (): Mat3 => [1, 0, 0, 0, 1, 0, 0, 0, 1]
+function identity(): Mat3 {
+  return [1, 0, 0, 0, 1, 0, 0, 0, 1]
+}
 
-const multiply2 = (m1: Mat3, m2: Mat3): Mat3 => {
-  // row-major general 3x3 multiply: out = m1 * m2
+/** One number of a product: a row of the outer transform against a column of the inner one. */
+function cell(outer: Mat3, row: number, inner: Mat3, column: number): number {
+  const start = row * 3
+  return (
+    outer[start] * inner[column] +
+    outer[start + 1] * inner[column + 3] +
+    outer[start + 2] * inner[column + 6]
+  )
+}
+
+function compose(outer: Mat3, inner: Mat3): Mat3 {
   return [
-    m1[0] * m2[0] + m1[1] * m2[3] + m1[2] * m2[6],
-    m1[0] * m2[1] + m1[1] * m2[4] + m1[2] * m2[7],
-    m1[0] * m2[2] + m1[1] * m2[5] + m1[2] * m2[8],
-
-    m1[3] * m2[0] + m1[4] * m2[3] + m1[5] * m2[6],
-    m1[3] * m2[1] + m1[4] * m2[4] + m1[5] * m2[7],
-    m1[3] * m2[2] + m1[4] * m2[5] + m1[5] * m2[8],
-
-    m1[6] * m2[0] + m1[7] * m2[3] + m1[8] * m2[6],
-    m1[6] * m2[1] + m1[7] * m2[4] + m1[8] * m2[7],
-    m1[6] * m2[2] + m1[7] * m2[5] + m1[8] * m2[8]
+    cell(outer, 0, inner, 0),
+    cell(outer, 0, inner, 1),
+    cell(outer, 0, inner, 2),
+    cell(outer, 1, inner, 0),
+    cell(outer, 1, inner, 1),
+    cell(outer, 1, inner, 2),
+    cell(outer, 2, inner, 0),
+    cell(outer, 2, inner, 1),
+    cell(outer, 2, inner, 2)
   ]
 }
 
-const multiply = (...ms: Mat3[]): Mat3 => {
-  if (ms.length === 0) return identity()
-  let out = ms[0].slice() as Mat3
-  for (let i = 1; i < ms.length; i++) out = multiply2(out, ms[i])
-  return out
+/** The transforms as one, always a new matrix. The last one applies to a point first. */
+function multiply(...transforms: Mat3[]): Mat3 {
+  const [outermost, ...inner] = transforms
+  if (transforms.length === 0) return identity()
+  return inner.length === 0 ? [...outermost] : inner.reduce(compose, outermost)
 }
 
-const translated = (dx: number, dy: number): Mat3 => [1, 0, dx, 0, 1, dy, 0, 0, 1]
+function translated(dx: number, dy: number): Mat3 {
+  return [1, 0, dx, 0, 1, dy, 0, 0, 1]
+}
 
-const rotated = (radians: number, px = 0, py = 0): Mat3 => {
-  const s = Math.sin(radians)
-  const c = Math.cos(radians)
-  // exactly like ck.Matrix.rotated
-  return [
-    c,
-    -s,
-    s * py + (1 - c) * px,
+/** A turn about a pivot, clockwise on screen. */
+function rotated(radians: number, pivotX = 0, pivotY = 0): Mat3 {
+  const sin = Math.sin(radians)
+  const cos = Math.cos(radians)
+  const x = sin * pivotY + (1 - cos) * pivotX
+  const y = -sin * pivotX + (1 - cos) * pivotY
+  return [cos, -sin, x, sin, cos, y, 0, 0, 1]
+}
 
-    s,
-    c,
-    -s * px + (1 - c) * py,
+/** A resize that leaves the pivot in place. */
+function scaled(scaleX: number, scaleY: number, pivotX = 0, pivotY = 0): Mat3 {
+  return [scaleX, 0, pivotX - scaleX * pivotX, 0, scaleY, pivotY - scaleY * pivotY, 0, 0, 1]
+}
 
-    0,
-    0,
-    1
+/** The transform that undoes this one, or null when it flattens everything onto a line. */
+function invert(matrix: Mat3): Mat3 | null {
+  const [a, b, c, d, e, f, g, h, i] = matrix
+  const determinant = a * e * i + b * f * g + c * d * h - c * e * g - b * d * i - a * f * h
+  if (!determinant) return null
+  const cofactors = [
+    e * i - f * h,
+    c * h - b * i,
+    b * f - c * e,
+    f * g - d * i,
+    a * i - c * g,
+    c * d - a * f,
+    d * h - e * g,
+    b * g - a * h,
+    a * e - b * d
   ]
+  return cofactors.map((cofactor) => cofactor / determinant)
 }
 
-const scaled = (sx: number, sy: number, px = 0, py = 0): Mat3 => {
-  // match ck.Matrix.scaled
-  return [
-    sx,
-    0,
-    px - sx * px,
-
-    0,
-    sy,
-    py - sy * py,
-
-    0,
-    0,
-    1
-  ]
+function mapPoint(matrix: Mat3, { x, y }: Vector): Vector {
+  const [a, b, c, d, e, f, g, h, i] = matrix
+  const depth = g * x + h * y + i
+  return { x: (a * x + b * y + c) / depth, y: (d * x + e * y + f) / depth }
 }
 
-const invert = (m: Mat3): Mat3 | null => {
-  // match ck.Matrix.invert (Sarrus)
-  const det =
-    m[0] * m[4] * m[8] +
-    m[1] * m[5] * m[6] +
-    m[2] * m[3] * m[7] -
-    m[2] * m[4] * m[6] -
-    m[1] * m[3] * m[8] -
-    m[0] * m[5] * m[7]
-  if (!det) return null
-
-  return [
-    (m[4] * m[8] - m[5] * m[7]) / det,
-    (m[2] * m[7] - m[1] * m[8]) / det,
-    (m[1] * m[5] - m[2] * m[4]) / det,
-
-    (m[5] * m[6] - m[3] * m[8]) / det,
-    (m[0] * m[8] - m[2] * m[6]) / det,
-    (m[2] * m[3] - m[0] * m[5]) / det,
-
-    (m[3] * m[7] - m[4] * m[6]) / det,
-    (m[1] * m[6] - m[0] * m[7]) / det,
-    (m[0] * m[4] - m[1] * m[3]) / det
-  ]
-}
-
-const mapPoints = (matrix: Mat3, ptArr: number[]): number[] => {
-  if (ptArr.length % 2) throw new Error('mapPoints requires even length [x,y,...].')
-  const out = ptArr.slice()
-  for (let i = 0; i < out.length; i += 2) {
-    const x = out[i]
-    const y = out[i + 1]
-    const denom = matrix[6] * x + matrix[7] * y + matrix[8]
-    const xTrans = matrix[0] * x + matrix[1] * y + matrix[2]
-    const yTrans = matrix[3] * x + matrix[4] * y + matrix[5]
-    out[i] = xTrans / denom
-    out[i + 1] = yTrans / denom
+/** Maps points given as `x, y, x, y, …`, and gives them back the same way. */
+function mapPoints(matrix: Mat3, coordinates: number[]): number[] {
+  if (coordinates.length % 2 !== 0) throw new Error('mapPoints needs a y for every x')
+  const mapped: number[] = []
+  for (let index = 0; index < coordinates.length; index += 2) {
+    const { x, y } = mapPoint(matrix, { x: coordinates[index], y: coordinates[index + 1] })
+    mapped.push(x, y)
   }
-  return out
-}
-
-const mapPoint = (m: Mat3, p: Vector): Vector => {
-  const arr = mapPoints(m, [p.x, p.y])
-  return { x: arr[0], y: arr[1] }
+  return mapped
 }
 
 const Matrix = { identity, multiply, translated, rotated, scaled, invert, mapPoints, mapPoint }

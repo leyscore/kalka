@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { tv } from 'tailwind-variants'
+import { computed } from 'vue'
+import IconGradient from '~icons/hugeicons/blend'
+import IconImage from '~icons/hugeicons/image-01'
+import IconSolid from '~icons/hugeicons/square'
+import IconVideo from '~icons/hugeicons/video-01'
 
 import type { Fill } from '@kalka/scene-graph'
 import {
@@ -8,36 +12,38 @@ import {
   FillRoot,
   useI18n,
   usePrototypeMessages,
-  useRetainedPopup
+  useRetainedPopup,
+  vTestId
 } from '@kalka/vue'
 import type { OkHCLControls } from '@kalka/vue'
 
 import ColorPickerPanel from '@/components/color-picker-panel/ColorPickerPanel.vue'
-import { useCanvasGradientHandles } from '@/components/fill-picker/canvas-gradient'
-import GradientEditor from '@/components/fill-picker/GradientEditor.vue'
-import ImageFillPicker from '@/components/fill-picker/ImageFillPicker.vue'
-import VideoFillPicker from '@/components/fill-picker/VideoFillPicker.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
-import fillPickerTheme from '@/theme/fill-picker'
+import { fillPicker } from '@/theme/fill-picker'
 
-const fillPicker = tv(fillPickerTheme)
+import { useCanvasGradientHandles } from './canvas-gradient'
+import GradientEditor from './GradientEditor.vue'
+import ImageFillPicker from './ImageFillPicker.vue'
+import VideoFillPicker from './VideoFillPicker.vue'
 
-function tabClass(active: boolean) {
-  return fillPicker({ active }).tab()
-}
+const KINDS = [
+  { id: 'solid', category: 'SOLID', action: 'toSolid', icon: IconSolid },
+  { id: 'gradient', category: 'GRADIENT', action: 'toGradient', icon: IconGradient },
+  { id: 'image', category: 'IMAGE', action: 'toImage', icon: IconImage },
+  { id: 'video', category: 'VIDEO', action: 'toVideo', icon: IconVideo }
+] as const
 
+/** A paint's swatch, which opens the editor of its kind: a color, a gradient, an image, a video. */
 const {
   fill,
   okhcl = null,
-  swatchBackground,
   paint,
   index
 } = defineProps<{
   fill: Fill
   okhcl?: OkHCLControls | null
-  swatchBackground?: string
   /** Names the trigger for a paint that is not a fill, such as a stroke. */
   label?: string
   /** Where the paint sits on the selection, which shows a gradient's handles on the canvas. */
@@ -51,19 +57,29 @@ const emit = defineEmits<{
   /** A gradient handle is dragged on the canvas: the picker's edits so far end their undo step. */
   settle: []
 }>()
-const { open: popupOpen, portalActive } = useRetainedPopup(undefined, () => {
+
+const { panels } = useI18n()
+const prototype = usePrototypeMessages()
+const popover = usePopoverUI({ content: 'w-60 p-2' })
+const ui = fillPicker()
+
+const { open, portalActive } = useRetainedPopup(undefined, () => {
   emit('cancel')
   emit('openChange', false)
 })
 const { activeStop, keepOpen } = useCanvasGradientHandles({
-  open: popupOpen,
+  open,
   fill: () => fill,
   target: () => (paint && index !== undefined ? { paint, index } : null),
   onDragStart: () => emit('settle')
 })
-const cls = usePopoverUI({ content: 'w-60 p-2' })
-const { panels } = useI18n()
-const prototype = usePrototypeMessages()
+
+const kindNames = computed(() => ({
+  solid: panels.value.solid,
+  gradient: panels.value.linearGradient,
+  image: panels.value.image,
+  video: prototype.value.video
+}))
 
 /** Escape closes the picker and keeps the paint, as in Figma; the selection stays. */
 function closeFromEscape(event: KeyboardEvent) {
@@ -74,101 +90,61 @@ function closeFromEscape(event: KeyboardEvent) {
 </script>
 
 <template>
-  <FillRoot :fill="fill" @update="emit('update', $event)" v-slot="root">
-    <PopoverRoot v-model:open="popupOpen" @update:open="emit('openChange', $event)">
+  <FillRoot v-slot="{ fill: shown, category, actions }" :fill @update="emit('update', $event)">
+    <PopoverRoot v-model:open="open" @update:open="emit('openChange', $event)">
       <PopoverTrigger as-child>
         <button
           type="button"
-          :aria-label="label ?? panels.fill"
           data-test-id="fill-picker-swatch"
-          class="size-4 shrink-0 cursor-pointer rounded-sm border-0 bg-transparent p-0"
+          :aria-label="label ?? panels.fill"
+          :class="ui.trigger()"
         >
-          <FillSwatch :fill="fill" class="size-full" v-slot="swatch">
-            <span
-              class="pointer-events-none absolute inset-0"
-              :style="{ background: swatchBackground ?? swatch.background }"
-            />
+          <FillSwatch v-slot="{ background }" :fill :class="ui.swatch()">
+            <span :class="ui.swatchColor()" :style="{ background }" />
           </FillSwatch>
         </button>
       </PopoverTrigger>
 
       <PopoverPortal v-if="portalActive">
         <PopoverContent
-          :class="cls.content"
-          :side-offset="4"
-          side="left"
           data-picker-content
+          side="left"
+          :side-offset="4"
+          :class="popover.content"
           @escape-key-down="closeFromEscape"
           @interact-outside="keepOpen"
         >
-          <div class="mb-2 flex items-center gap-0.5">
-            <Tip :label="panels.solid">
+          <div :class="ui.kinds()">
+            <Tip v-for="kind in KINDS" :key="kind.id" :label="kindNames[kind.id]">
               <button
-                :data-active="root.category === 'SOLID' || undefined"
-                :class="tabClass(root.category === 'SOLID')"
-                data-test-id="fill-picker-tab-solid"
-                @click="root.actions.toSolid"
+                v-test-id="`fill-picker-tab-${kind.id}`"
+                :data-active="kind.category === category || undefined"
+                :class="ui.kind()"
+                @click="actions[kind.action]"
               >
-                <icon-hugeicons-square class="size-3.5" />
-              </button>
-            </Tip>
-            <Tip :label="panels.linearGradient">
-              <button
-                :data-active="root.category === 'GRADIENT' || undefined"
-                :class="tabClass(root.category === 'GRADIENT')"
-                data-test-id="fill-picker-tab-gradient"
-                @click="root.actions.toGradient"
-              >
-                <icon-hugeicons-blend class="size-3.5" />
-              </button>
-            </Tip>
-            <Tip :label="panels.image">
-              <button
-                :data-active="root.category === 'IMAGE' || undefined"
-                :class="tabClass(root.category === 'IMAGE')"
-                data-test-id="fill-picker-tab-image"
-                @click="root.actions.toImage"
-              >
-                <icon-hugeicons-image-01 class="size-3.5" />
-              </button>
-            </Tip>
-            <Tip :label="prototype.video">
-              <button
-                :data-active="root.category === 'VIDEO' || undefined"
-                :class="tabClass(root.category === 'VIDEO')"
-                data-test-id="fill-picker-tab-video"
-                @click="root.actions.toVideo"
-              >
-                <icon-hugeicons-video-01 class="size-3.5" />
+                <component :is="kind.icon" class="size-3.5" />
               </button>
             </Tip>
           </div>
 
           <ColorPickerPanel
-            v-if="root.category === 'SOLID'"
-            :color="root.fill.color"
-            :okhcl="okhcl"
-            @update="emit('update', applySolidFillColor(root.fill, $event))"
+            v-if="category === 'SOLID'"
+            :color="shown.color"
+            :okhcl
+            @update="emit('update', applySolidFillColor(shown, $event))"
           />
-
           <GradientEditor
-            v-if="root.category === 'GRADIENT'"
+            v-else-if="category === 'GRADIENT'"
             v-model:active-stop="activeStop"
-            :fill="root.fill"
+            :fill="shown"
             @update="emit('update', $event)"
           />
-
           <ImageFillPicker
-            v-if="root.category === 'IMAGE'"
-            :fill="root.fill"
+            v-else-if="category === 'IMAGE'"
+            :fill="shown"
             @update="emit('update', $event)"
           />
-
-          <VideoFillPicker
-            v-if="root.category === 'VIDEO'"
-            :fill="root.fill"
-            @update="emit('update', $event)"
-          />
+          <VideoFillPicker v-else :fill="shown" @update="emit('update', $event)" />
         </PopoverContent>
       </PopoverPortal>
     </PopoverRoot>

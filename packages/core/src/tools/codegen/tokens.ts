@@ -44,6 +44,13 @@ export async function exportTokenStylesheet(
   }
 }
 
+/** The document's variables and styles as W3C design token files. */
+export async function exportTokenFiles(graph: SceneGraph) {
+  const tokens = await import('#core/io/formats/design-tokens')
+  const { files, issues } = tokens.exportDesignTokens(graph)
+  return { files, issues: issues.map(tokens.designTokenIssueMessage) }
+}
+
 export const designToTokens = defineTool({
   name: 'design_to_tokens',
   description:
@@ -61,12 +68,7 @@ export const designToTokens = defineTool({
     type: v.optional(oneOf(['COLOR', 'FLOAT', 'STRING', 'BOOLEAN'], 'Filter by variable type'))
   }),
   execute: async (figma, args) => {
-    if (args.format === 'dtcg') {
-      const { designTokenIssueMessage, exportDesignTokens } =
-        await import('#core/io/formats/design-tokens')
-      const { files, issues } = exportDesignTokens(figma.graph)
-      return { files, issues: issues.map(designTokenIssueMessage) }
-    }
+    if (args.format === 'dtcg') return exportTokenFiles(figma.graph)
     const { css, tokenCount, issues } = await exportTokenStylesheet(figma.graph, {
       ...args,
       format: args.format

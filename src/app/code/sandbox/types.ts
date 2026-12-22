@@ -1,54 +1,37 @@
 import type { DesignJSXProgram } from '@kalka/design-jsx'
 
-export const DESIGN_JSX_MAX_SOURCE_BYTES = 256_000
-export const DESIGN_JSX_MAX_OUTPUT_BYTES = 2_000_000
-export const DESIGN_JSX_MAX_ELEMENTS = 5_000
-export const DESIGN_JSX_MAX_DEPTH = 100
-export const DESIGN_JSX_MAX_ARRAY_LENGTH = 5_000
-export const DESIGN_JSX_MAX_OBJECT_KEYS = 1_000
-export const DESIGN_JSX_MAX_STRING_LENGTH = 100_000
-export const DESIGN_JSX_DEFAULT_TIMEOUT_MS = 1_000
-export const DESIGN_JSX_DEFAULT_READY_TIMEOUT_MS = 5_000
-
-export type DesignJSXValidationLimits = {
-  outputBytes: number
-  elements: number
-  depth: number
-  arrayLength: number
-  objectKeys: number
-  stringLength: number
+/** How much a program may be and make, and how long it may take. */
+const DEFAULT_LIMITS = {
+  sourceBytes: 256_000,
+  outputBytes: 2_000_000,
+  elements: 5_000,
+  depth: 100,
+  arrayLength: 5_000,
+  objectKeys: 1_000,
+  stringLength: 100_000,
+  /** For the sandbox's page to load, in ms. */
+  readyTimeoutMs: 5_000,
+  /** For the program to run, in ms. */
+  timeoutMs: 1_000
 }
 
-export type DesignJSXSandboxLimits = {
-  sourceBytes?: number
-  outputBytes?: number
-  elements?: number
-  depth?: number
-  arrayLength?: number
-  objectKeys?: number
-  stringLength?: number
-  timeoutMs?: number
-  readyTimeoutMs?: number
+type SandboxLimits = typeof DEFAULT_LIMITS
+export type DesignJSXSandboxLimits = Partial<SandboxLimits>
+export type DesignJSXValidationLimits = Omit<
+  SandboxLimits,
+  'sourceBytes' | 'readyTimeoutMs' | 'timeoutMs'
+>
+
+export function resolveDesignJSXLimits(limits: DesignJSXSandboxLimits = {}): SandboxLimits {
+  return { ...DEFAULT_LIMITS, ...limits }
 }
 
-export function resolveDesignJSXValidationLimits(
-  limits: DesignJSXSandboxLimits
-): DesignJSXValidationLimits {
-  return {
-    outputBytes: limits.outputBytes ?? DESIGN_JSX_MAX_OUTPUT_BYTES,
-    elements: limits.elements ?? DESIGN_JSX_MAX_ELEMENTS,
-    depth: limits.depth ?? DESIGN_JSX_MAX_DEPTH,
-    arrayLength: limits.arrayLength ?? DESIGN_JSX_MAX_ARRAY_LENGTH,
-    objectKeys: limits.objectKeys ?? DESIGN_JSX_MAX_OBJECT_KEYS,
-    stringLength: limits.stringLength ?? DESIGN_JSX_MAX_STRING_LENGTH
-  }
-}
-
-export type DesignJSXHelperDescriptor = {
+/** A helper call as the sandbox sends it, such as `solid('#f00')`: made for real by the app. */
+export interface DesignJSXHelperCall {
   __kalkaHelper: string
   args: unknown[]
 }
 
 export type DesignJSXSandboxResult =
-  | { ok: true; roots: unknown[]; lineOffsets: DesignJSXProgram['lineOffsets'] }
+  | ({ ok: true; roots: unknown[] } & Pick<DesignJSXProgram, 'lineOffsets'>)
   | { ok: false; error: string }

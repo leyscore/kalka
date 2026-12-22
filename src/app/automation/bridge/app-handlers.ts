@@ -1,4 +1,4 @@
-import type { AutomationTarget } from '@/app/automation/bridge/target'
+import { isUnknownRecord, type AutomationTarget } from '@/app/automation/bridge/target'
 import { isAutomationUndoLabel } from '@/app/automation/execution/editor'
 import {
   listAutomationSettings,
@@ -7,57 +7,52 @@ import {
 } from '@/app/settings/automation'
 import { switchTab } from '@/app/tabs'
 
-export async function handleActivateDocument(
-  target: AutomationTarget,
-  _args: unknown
-): Promise<unknown> {
-  switchTab(target.documentId)
-  if (target.store.state.currentPageId !== target.pageId) {
-    await target.store.switchPage(target.pageId)
+/** Brings a document to the front, on the target's page. */
+export async function activateDocument({ store, documentId, pageId }: AutomationTarget) {
+  switchTab(documentId)
+  if (pageId !== store.state.currentPageId) await store.switchPage(pageId)
+  return { activated: true }
+}
+
+type Direction = 'undo' | 'redo'
+
+/** The change on top of a document's history in one direction, and how to take that step. */
+function nextStep(store: AutomationTarget['store'], direction: Direction) {
+  const { canUndo, canRedo, undoLabel, redoLabel } = store.undo
+  return direction === 'undo'
+    ? { ready: canUndo, label: undoLabel, what: 'last change', take: store.undoAction }
+    : { ready: canRedo, label: redoLabel, what: 'last undone change', take: store.redoAction }
+}
+
+/**
+ * Takes one step through the history. People in the editor share it, so a client steps only over
+ * changes that clients made, and only while they are on top.
+ */
+const step =
+  (direction: Direction) =>
+  ({ store }: AutomationTarget) => {
+    if (store.state.nodeEditState) {
+      throw new Error('The document is in vector edit mode; finish editing in the app first')
+    }
+    const { ready, label, what, take } = nextStep(store, direction)
+    if (!ready) return { applied: false, label: null }
+    if (isAutomationUndoLabel(label)) {
+      take()
+      return { applied: true, label }
+    }
+    const change = label ? `${what} ("${label}")` : what
+    const reason = 'was made in the editor, not through automation'
+    throw new Error(`The ${change} ${reason}; ${direction} it there`)
   }
-  return { ok: true, result: { activated: true } }
-}
 
-type HistoryDirection = 'undo' | 'redo'
+export const undo = step('undo')
+export const redo = step('redo')
 
-// The history is shared with the person in the editor, so automation steps back only
-// through its own changes, and only while they are on top.
-function stepHistory(target: AutomationTarget, direction: HistoryDirection) {
-  const store = target.store
-  if (store.state.nodeEditState) {
-    throw new Error('The document is in vector edit mode; finish editing in the app first')
-  }
-  const available = direction === 'undo' ? store.undo.canUndo : store.undo.canRedo
-  if (!available) return { applied: false, label: null }
-  const label = direction === 'undo' ? store.undo.undoLabel : store.undo.redoLabel
-  if (!isAutomationUndoLabel(label)) {
-    const change = direction === 'undo' ? 'last change' : 'last undone change'
-    throw new Error(
-      `The ${change}${label ? ` ("${label}")` : ''} was made in the editor, not through automation; ${direction} it there`
-    )
-  }
-  if (direction === 'undo') store.undoAction()
-  else store.redoAction()
-  return { applied: true, label }
-}
+export const readSettings = () => ({ settings: readAutomationSettings() })
+export const settingsCatalog = () => ({ settings: listAutomationSettings() })
 
-export async function handleUndo(target: AutomationTarget, _args: unknown): Promise<unknown> {
-  return { ok: true, result: stepHistory(target, 'undo') }
-}
-
-export async function handleRedo(target: AutomationTarget, _args: unknown): Promise<unknown> {
-  return { ok: true, result: stepHistory(target, 'redo') }
-}
-
-export function handleGetSettings(): unknown {
-  return { ok: true, result: { settings: readAutomationSettings() } }
-}
-
-export function handleListSettings(): unknown {
-  return { ok: true, result: { settings: listAutomationSettings() } }
-}
-
-export function handleUpdateSettings(args: unknown): unknown {
-  const settings = (args as { settings?: unknown } | undefined)?.settings
-  return { ok: true, result: { settings: updateAutomationSettings(settings ?? {}) } }
+/** Changes the settings `args` holds and gives them all as they are then. */
+export const writeSettings = (args: unknown) => {
+  const { settings = {} } = isUnknownRecord(args) ? args : {}
+  return { settings: updateAutomationSettings(settings ?? {}) }
 }

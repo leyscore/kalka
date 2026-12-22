@@ -3,7 +3,7 @@ import { exportFigFile } from '@kalka/core/io/formats/fig'
 import { getRecoveryStore } from '@/app/document/recovery'
 import type { DraftDocument } from '@/app/home/drafts'
 import { rememberRecentFile } from '@/app/recent-files'
-import { createCanvasId } from '@/app/storage/id'
+import { randomUUID } from '@/app/runtime/uuid'
 import { getTabsSnapshot } from '@/app/tabs'
 
 /** The name Figma gives a duplicated file: its own with " copy" after it. */
@@ -24,7 +24,7 @@ export async function duplicateDraft(draft: DraftDocument): Promise<boolean> {
     // Drawn with Skia, so the copy's card on Home shows the document too.
     const renderer = await tab.store.loadCanvasKit()
     await store.write({
-      id: createCanvasId(),
+      id: randomUUID(),
       documentName: name,
       figBytes: await exportFigFile(graph, {
         ck: renderer?.ck,
@@ -39,7 +39,7 @@ export async function duplicateDraft(draft: DraftDocument): Promise<boolean> {
   const snapshot = await store.read(draft.snapshotId)
   if (!snapshot) return false
   await store.write({
-    id: createCanvasId(),
+    id: randomUUID(),
     documentName: duplicateName(snapshot.documentName),
     figBytes: snapshot.figBytes
   })

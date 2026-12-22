@@ -4,6 +4,7 @@ import { watch } from 'vue'
 import {
   DEFAULT_WEB_FONT_PROVIDER_SETTINGS,
   WEB_FONT_PROVIDER_IDS,
+  clearTextPictures,
   collectGraphFontRequirements,
   fontManager,
   missingGraphFontScripts,
@@ -166,10 +167,9 @@ export async function ensureGraphFonts(
   fontManager.blockNodesUntilFontsResolve(nodeIds)
   try {
     const generationBefore = fontManager.generation()
-    const fontKeys = fontManager.collectFontKeys(graph, nodeIds)
     const requirements = collectGraphFontRequirements(graph, nodeIds)
-    const { characters } = requirements
-    await Promise.all(fontKeys.map(([family, style]) => loadFont(family, style, characters)))
+    const { characters, faces } = requirements
+    await Promise.all(faces.map(([family, style]) => loadFont(family, style, characters)))
     const fallbackScripts = missingGraphFontScripts(requirements, {
       treatUnknownCoverageAsMissing: IS_TAURI
     })
@@ -186,16 +186,6 @@ export async function ensureGraphFonts(
     fontManager.unblockNodes(nodeIds)
     renderer?.invalidateAllPictures()
   }
-}
-
-function clearTextPictures(graph: SceneGraph, nodeIds: string[]): void {
-  const clear = (id: string) => {
-    const node = graph.getNode(id)
-    if (!node) return
-    if (node.type === 'TEXT') graph.setNodeFieldsRaw(id, { textPicture: null })
-    for (const childId of node.childIds) clear(childId)
-  }
-  for (const id of nodeIds) clear(id)
 }
 
 type NativeFontLoadError = { code?: 'not-found' | 'unsupported-format' | 'failed' }

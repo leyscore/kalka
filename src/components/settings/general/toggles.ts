@@ -18,7 +18,7 @@ export interface PreferenceToggle {
   set: (on: boolean) => void
 }
 
-/** The on/off preferences of Settings › Preferences that come several to a group. */
+/** The on/off preferences of Settings that come several to a group. */
 export function usePreferenceToggles() {
   const { settings } = useI18n()
   const snap = (what: keyof SnappingPreferences) => ({

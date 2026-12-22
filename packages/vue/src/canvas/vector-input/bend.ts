@@ -78,23 +78,22 @@ export function handleBendHandleMove(
   event: MouseEvent,
   editor: Editor
 ) {
-  const dx = cx - d.startX
-  const dy = cy - d.startY
+  const dx = cx - d.start.x
+  const dy = cy - d.start.y
   if (Math.hypot(dx, dy) < BEND_START) return
-  d.lockedMode ??= event.altKey ? 'independent' : 'symmetric'
-  if (d.dragSamples.length < AIMING_MOVES) d.dragSamples.push({ x: cx, y: cy })
-  if (!d.target && d.dragSamples.length === AIMING_MOVES) {
+  d.alone ??= event.altKey
+  if (d.aim.length < AIMING_MOVES) d.aim.push({ x: cx, y: cy })
+  if (!d.target && d.aim.length === AIMING_MOVES) {
     const state = getNodeEditState(editor)
-    d.target = state && aimedHandle(state, d.vertexIndex, d.dragSamples)
+    d.target = state && aimedHandle(state, d.vertexIndex, d.aim)
   }
   if (!d.target) return
   const { segmentIndex, tangentField } = d.target
-  const alone = d.lockedMode === 'independent'
   nodeEditMethods(editor).nodeEditBendHandle?.(
     d.vertexIndex,
     dx,
     dy,
-    alone,
+    d.alone,
     segmentIndex,
     tangentField
   )

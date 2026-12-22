@@ -4,63 +4,63 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 
 import type { AIProviderID } from '@kalka/core/constants'
 
+import { isAgentProviderID } from '@/app/ai/models/provider'
 import {
   compatibleBaseURL,
   createAnthropicCompatibleAdapter,
-  createOpenAICompatibleAdapter
+  createOpenAICompatibleAdapter,
+  requestedModelID
 } from '@/app/ai/providers/compatible'
 import { kalkaAIAdapter } from '@/app/ai/providers/kalka/adapter'
-import type { ModelProviderAdapter } from '@/app/ai/providers/types'
+import type { ModelConfig, ModelProviderAdapter } from '@/app/ai/providers/types'
 
 type DirectProviderID = Exclude<AIProviderID, `acp:${string}` | `harness:${string}`>
 
-const MODEL_PROVIDER_ADAPTERS = {
+const openRouter: ModelProviderAdapter = {
+  create(config, { fetch }) {
+    const provider = createOpenRouter({
+      apiKey: config.apiKey,
+      fetch,
+      // How OpenRouter names the app in the person's activity.
+      headers: {
+        'HTTP-Referer': 'https://github.com/leyscore/kalka',
+        'X-OpenRouter-Title': 'Kalka'
+      }
+    })
+    return provider(requestedModelID(config))
+  }
+}
+
+const enteredAddress = ({ customBaseURL }: ModelConfig) => compatibleBaseURL(customBaseURL)
+
+const ADAPTERS: Record<DirectProviderID, ModelProviderAdapter> = {
   kalka: kalkaAIAdapter,
-  openrouter: {
-    create(config, runtime) {
-      const provider = createOpenRouter({
-        apiKey: config.apiKey,
-        fetch: runtime.fetch,
-        headers: {
-          'X-OpenRouter-Title': 'Kalka',
-          'HTTP-Referer': 'https://github.com/leyscore/kalka'
-        }
-      })
-      return provider(config.customModelID.trim() || config.modelID)
-    }
-  },
+  openrouter: openRouter,
   anthropic: createAnthropicCompatibleAdapter(),
   openai: createOpenAICompatibleAdapter(),
   google: {
-    create(config, runtime) {
-      return createGoogleGenerativeAI({ apiKey: config.apiKey, fetch: runtime.fetch })(
-        config.modelID
-      )
-    }
+    create: ({ apiKey, modelID }, { fetch }) => createGoogleGenerativeAI({ apiKey, fetch })(modelID)
   },
   deepseek: {
-    create(config, runtime) {
-      return createDeepSeek({ apiKey: config.apiKey, fetch: runtime.fetch })(config.modelID)
-    }
+    create: ({ apiKey, modelID }, { fetch }) => createDeepSeek({ apiKey, fetch })(modelID)
   },
   zai: createAnthropicCompatibleAdapter({ baseURL: 'https://api.z.ai/api/anthropic' }),
-  minimax: createOpenAICompatibleAdapter({ baseURL: 'https://api.minimax.io/v1', mode: 'chat' }),
+  minimax: createOpenAICompatibleAdapter({ baseURL: 'https://api.minimax.io/v1', api: 'chat' }),
   'openai-compatible': createOpenAICompatibleAdapter({
-    baseURL: (config) => compatibleBaseURL(config.customBaseURL),
-    mode: 'configurable'
+    baseURL: enteredAddress,
+    api: 'as-configured'
   }),
-  'anthropic-compatible': createAnthropicCompatibleAdapter({
-    baseURL: (config) => compatibleBaseURL(config.customBaseURL)
-  })
-} satisfies Record<DirectProviderID, ModelProviderAdapter>
-
-function isDirectProviderID(providerID: AIProviderID): providerID is DirectProviderID {
-  return !providerID.startsWith('acp:') && providerID !== 'harness:pi'
+  'anthropic-compatible': createAnthropicCompatibleAdapter({ baseURL: enteredAddress })
 }
 
+function isDirect(providerID: AIProviderID): providerID is DirectProviderID {
+  return !isAgentProviderID(providerID)
+}
+
+/** How the app calls a provider's models itself; agents are talked to instead. */
 export function modelProviderAdapter(providerID: AIProviderID): ModelProviderAdapter {
-  if (!isDirectProviderID(providerID)) {
+  if (!isDirect(providerID)) {
     throw new Error('ACP providers and Harness agents do not use direct API models')
   }
-  return MODEL_PROVIDER_ADAPTERS[providerID]
+  return ADAPTERS[providerID]
 }

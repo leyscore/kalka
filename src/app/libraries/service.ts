@@ -5,7 +5,7 @@ import {
   materializeLibraryAsset,
   ensureLibraryAssetKeys,
   libraryUpdateImpact,
-  libraryAssetKeyForComponent,
+  libraryAssetForComponent,
   planOutdatedLibraryInstances,
   planLibraryInstanceUpdates,
   summarizeLibraryUpdate,
@@ -280,7 +280,7 @@ export class LibraryService implements ComponentCatalog {
       instance?.type === 'INSTANCE' && instance.componentId
         ? editor.graph.getNode(instance.componentId)
         : null
-    const identity = component?.librarySource?.identity
+    const identity = component && libraryAssetForComponent(editor.graph, component.id)
     if (!identity) return
     const summary = this.#summaries.value.find((item) => item.libraryId === identity.libraryId)
     if (!summary || summary.latestRevisionId === identity.revisionId) return
@@ -310,13 +310,12 @@ export class LibraryService implements ComponentCatalog {
       const instancesByAsset = new Map<string, string[]>()
       for (const node of editor.graph.nodesOfType('INSTANCE')) {
         if (!node.componentId) continue
-        const component = editor.graph.getNode(node.componentId)
-        const identity = component?.librarySource?.identity
-        if (!component || identity?.libraryId !== summary.libraryId) continue
+        const identity = libraryAssetForComponent(editor.graph, node.componentId)
+        if (identity?.libraryId !== summary.libraryId) continue
         if (identity.revisionId === summary.latestRevisionId) continue
-        const assetKey = libraryAssetKeyForComponent(editor.graph, component.id)
-        const latestAsset = assetKey ? assets.get(assetKey) : undefined
-        if (!assetKey || !latestAsset) continue
+        const { assetKey } = identity
+        const latestAsset = assets.get(assetKey)
+        if (!latestAsset) continue
         let previousAssets = previousAssetsByRevision.get(identity.revisionId)
         if (!previousAssets) {
           const previous = await this.#getRevision(summary.libraryId, identity.revisionId)
@@ -445,6 +444,7 @@ export class LibraryService implements ComponentCatalog {
   }> {
     const publication = readSourceLibraryPublication(editor.graph)
     if (!publication) return { publication: null, changes: [] }
+    ensureLibraryAssetKeys(editor.graph)
     const previous = await this.#getRevision(publication.libraryId, publication.revisionId)
     const { changes } = await discoverPublishableLibraryChanges(previous, editor.graph)
     return { publication, changes }
@@ -462,6 +462,7 @@ export class LibraryService implements ComponentCatalog {
     const publication = readSourceLibraryPublication(editor.graph)
     let revision: ComponentLibraryRevision
     if (publication) {
+      ensureLibraryAssetKeys(editor.graph)
       const previous = await this.#getRevision(publication.libraryId, publication.revisionId)
       revision = await createSelectiveLibraryRevision({
         previous,
@@ -485,13 +486,13 @@ export class LibraryService implements ComponentCatalog {
         name: input.name,
         graph: editor.graph,
         description: input.description,
-        assetNodeIds: [...editor.graph.getAllNodes()]
+        assetNodeIds: editor.graph
+          .readNodeFields(editor.graph.nodeIds(), ['componentKey'])
           .filter(
-            (node) =>
-              input.selectedAssetKeys.has(node.id) ||
-              input.selectedAssetKeys.has(node.componentKey ?? '')
+            ({ id, componentKey }) =>
+              input.selectedAssetKeys.has(id) || input.selectedAssetKeys.has(componentKey ?? '')
           )
-          .map((node) => node.id)
+          .map(({ id }) => id)
       })
     }
     writeSourceLibraryPublication(editor.graph, {

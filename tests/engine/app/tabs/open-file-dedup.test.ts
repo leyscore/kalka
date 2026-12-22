@@ -170,8 +170,9 @@ describe('openFileInNewTab deduplication', () => {
     showNewTab()
 
     expect(tabCount()).toBe(initialCount + (initialHomeCount === 0 ? 1 : 0))
+    // Another test file may have left Home tabs in this process: none is added to them.
     expect(getTabsSnapshot().filter((tab) => tab.kind === 'home')).toHaveLength(
-      Math.max(initialHomeCount, 1)
+      Math.max(1, initialHomeCount)
     )
   })
 

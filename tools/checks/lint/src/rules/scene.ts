@@ -1,6 +1,6 @@
 import { files, matching, not, under } from '#lint/paths.ts'
 import { rule, type RuleSet } from '#lint/rule.ts'
-import { ancestors, isNamed, propertyOf } from '#lint/syntax/members.ts'
+import { ancestors, isNamed, propertyOf, stringValue } from '#lint/syntax/members.ts'
 import type { ESTree } from '@oxlint/plugins'
 
 /** Arrays the scene graph has typed copy helpers for, which keep shared references intact. */
@@ -46,6 +46,33 @@ function setsEffectResolution(node: ESTree.Node): boolean {
       return true
   }
   return false
+}
+
+/** Array methods that look through layers for some of them. */
+const SEARCHES = new Set(['every', 'filter', 'find', 'some'])
+
+function readsEveryNode(node: ESTree.Node): boolean {
+  return node.type === 'CallExpression' && propertyOf(node.callee) === 'getAllNodes'
+}
+
+/** Whether a loop starts by keeping only the layers of one type. */
+function wantsOneType({ body, left }: ESTree.ForOfStatement): boolean {
+  const first = body.type === 'BlockStatement' ? body.body[0] : body
+  if (first?.type !== 'IfStatement' || left.type !== 'VariableDeclaration') return false
+  let { test } = first
+  while (test.type === 'LogicalExpression') test = test.left
+  if (test.type !== 'BinaryExpression') return false
+  const { id } = left.declarations[0]
+  const { consequent } = first
+  const branch = consequent.type === 'BlockStatement' ? consequent.body[0] : consequent
+  const skips = branch?.type === 'ContinueStatement'
+  return (
+    test.operator === (skips ? '!==' : '===') &&
+    id.type === 'Identifier' &&
+    test.left.type === 'MemberExpression' &&
+    propertyOf(test.left) === 'type' &&
+    isNamed(test.left.object, id.name)
+  )
 }
 
 export const sceneRules: RuleSet = {
@@ -104,6 +131,48 @@ export const sceneRules: RuleSet = {
     })
   }),
 
+  'no-searching-every-node': rule({
+    about: 'Layers are found by the graph, which knows them without making their objects.',
+    message:
+      'Find layers with nodesOfType(), nodesSetting() or nodesNamed(), or read a few fields with readNodeFields(): getAllNodes() makes an object of every layer kept in the engine.',
+    files: not(matching(/\/tests\//)),
+    visit: ({ flag }) => ({
+      ForOfStatement(loop) {
+        if (readsEveryNode(loop.right) && wantsOneType(loop)) flag(loop.right)
+      },
+      CallExpression({ callee }) {
+        if (callee.type !== 'MemberExpression' || !SEARCHES.has(propertyOf(callee) ?? '')) return
+        const { object } = callee
+        if (object.type !== 'ArrayExpression') return
+        for (const item of object.elements)
+          if (item?.type === 'SpreadElement' && readsEveryNode(item.argument)) flag(item)
+      }
+    })
+  }),
+
+  'no-created-without-loaded': rule({
+    about: 'Layers that load together come in one nodes:loaded event, not as created ones.',
+    message:
+      "Listen to 'nodes:loaded' as well: the layers of a page that is still loading never come through 'node:created'.",
+    visit: ({ flag }) => {
+      const created: ESTree.Node[] = []
+      let hearsLoaded = false
+      return {
+        Literal(literal) {
+          hearsLoaded ||= literal.value === 'nodes:loaded'
+        },
+        CallExpression({ callee, arguments: [event] }) {
+          const name = callee.type === 'Identifier' ? callee.name : propertyOf(callee)
+          if (name !== 'onEditorEvent' && name !== 'useEditorEvent') return
+          if (stringValue(event) === 'node:created') created.push(event)
+        },
+        'Program:exit'() {
+          if (!hearsLoaded) for (const event of created) flag(event)
+        }
+      }
+    }
+  }),
+
   'no-zoom-in-scene-drawing': rule({
     about: 'Document content is drawn once and scaled, so its drawing code never reads the zoom.',
     message:
@@ -122,7 +191,7 @@ export const sceneRules: RuleSet = {
   'no-hardcoded-color-constants': rule({
     about: 'Black and transparent are named constants.',
     message: 'Use the named color constant.',
-    files: (path) => !under('tests')(path) && !files('packages/core/src/constants.ts')(path),
+    files: not(under('tests')),
     visit: ({ flag }) => ({
       ObjectExpression(object) {
         const entries = literalEntries(object)
