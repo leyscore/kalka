@@ -1,133 +1,153 @@
-import { isEqual } from 'es-toolkit'
+import { isEqual, pick } from 'es-toolkit'
 
 import type { SceneGraph } from './index'
 import { relockNode, writingNodes } from './node-lock'
-import type { SceneNode } from './types'
+import type { SceneNode, Variable, VariableCollection } from './types'
 
-/** Capture rollback state without changing graph or surviving object identities. */
-export function captureGraphCheckpoint(graph: SceneGraph) {
-  const nodeRefs = graph.copyNodeMap()
-  const variableRefs = new Map(graph.variables)
-  const collectionRefs = new Map(graph.variableCollections)
-  const snapshot = structuredClone({
-    nodes: nodeRefs,
-    variables: graph.variables,
-    variableCollections: graph.variableCollections,
-    activeMode: graph.activeMode,
-    instanceIndex: graph.instanceIndex,
-    enabledLibraries: graph.enabledLibraries,
-    rootId: graph.rootId,
-    figKiwiVersion: graph.figKiwiVersion,
-    figSchemaDeflated: graph.figSchemaDeflated,
-    documentColorSpace: graph.documentColorSpace,
-    thumbnailNodeId: graph.thumbnailNodeId,
-    interVersion: graph.interVersion
-  })
-  // Atomic property tools cannot edit assets. Retain existing buffers, not copies of every bitmap.
-  const images = new Map(graph.images)
+/** What a graph says of the document apart from its layers and variables. */
+const DOCUMENT_FIELDS = [
+  'rootId',
+  'figKiwiVersion',
+  'figSchemaDeflated',
+  'documentColorSpace',
+  'thumbnailNodeId',
+  'interVersion',
+  'activeMode',
+  'instanceIndex',
+  'enabledLibraries'
+] as const satisfies readonly (keyof SceneGraph)[]
 
-  function assertPropertiesOnly() {
-    if (snapshot.nodes.size !== graph.nodeCount || snapshot.variables.size !== graph.variables.size)
+type DocumentField = (typeof DOCUMENT_FIELDS)[number]
+
+const NODE_IDENTITY: readonly (keyof SceneNode)[] = [
+  'id',
+  'type',
+  'parentId',
+  'componentId',
+  'childIds'
+]
+const VARIABLE_IDENTITY: readonly (keyof Variable)[] = ['id', 'collectionId', 'type']
+
+function documentOf(graph: SceneGraph): Pick<SceneGraph, DocumentField> {
+  return pick(graph, [...DOCUMENT_FIELDS])
+}
+
+function refill<K, V>(map: Map<K, V>, entries: Iterable<[K, V]>): void {
+  map.clear()
+  for (const [key, value] of entries) map.set(key, value)
+}
+
+/** Objects by id with a copy of each, to give the same objects back what they held. */
+class SavedObjects<T extends object> {
+  readonly copies: Map<string, T>
+  private readonly objects: Map<string, T>
+
+  constructor(objects: ReadonlyMap<string, T>) {
+    this.objects = new Map(objects)
+    this.copies = structuredClone(this.objects)
+  }
+
+  get size(): number {
+    return this.objects.size
+  }
+
+  /** Whether `find` still gives each object, and none of `fields` has changed in them. */
+  isKept(find: (id: string) => T | undefined, fields: readonly (keyof T)[]): boolean {
+    for (const [id, copy] of this.copies) {
+      const object = find(id)
+      if (!object || object !== this.objects.get(id)) return false
+      if (fields.some((field) => !isEqual(object[field], copy[field]))) return false
+    }
+    return true
+  }
+
+  putBack(): Map<string, T> {
+    for (const [id, object] of this.objects) {
+      const held = { ...structuredClone(this.copies.get(id)) }
+      writingNodes(() => {
+        for (const field of Object.keys(object))
+          if (!(field in held)) Reflect.deleteProperty(object, field)
+        Object.assign(object, held)
+      })
+      relockNode(object)
+    }
+    return new Map(this.objects)
+  }
+}
+
+/** All that a document holds at one time, to go back to when a tool fails halfway. */
+class GraphCheckpoint {
+  private readonly savedNodes: SavedObjects<SceneNode>
+  private readonly savedVariables: SavedObjects<Variable>
+  private readonly savedCollections: SavedObjects<VariableCollection>
+  private readonly document: Pick<SceneGraph, DocumentField>
+  /** The images themselves: nothing writes in one, and copies of them all would be heavy. */
+  private readonly images: Map<string, Uint8Array>
+
+  constructor(private readonly graph: SceneGraph) {
+    this.savedNodes = new SavedObjects(graph.copyNodeMap())
+    this.savedVariables = new SavedObjects(graph.variables)
+    this.savedCollections = new SavedObjects(graph.variableCollections)
+    this.document = structuredClone(documentOf(graph))
+    this.images = new Map(graph.images)
+  }
+
+  /** Copies of the layers as they were. */
+  get nodes(): Map<string, SceneNode> {
+    return this.savedNodes.copies
+  }
+
+  /** Copies of the variables as they were. */
+  get variables(): Map<string, Variable> {
+    return this.savedVariables.copies
+  }
+
+  /** Throws if more has changed than what layers and variables are like. */
+  assertPropertiesOnly(): void {
+    const { graph, savedNodes, savedVariables } = this
+    if (graph.nodeCount !== savedNodes.size || graph.variables.size !== savedVariables.size)
       throw new Error('Atomic tools must not create or remove nodes or variables')
-    for (const [id, before] of snapshot.nodes) {
-      const after = graph.getNode(id)
-      if (
-        !after ||
-        after !== nodeRefs.get(id) ||
-        before.id !== after.id ||
-        before.type !== after.type ||
-        before.parentId !== after.parentId ||
-        before.componentId !== after.componentId ||
-        !isEqual(before.childIds, after.childIds)
-      ) {
-        throw new Error('Atomic tools must not change node hierarchy or identity')
-      }
-    }
-    for (const [id, before] of snapshot.variables) {
-      const after = graph.variables.get(id)
-      if (
-        !after ||
-        after !== variableRefs.get(id) ||
-        before.id !== after.id ||
-        before.collectionId !== after.collectionId ||
-        before.type !== after.type
-      )
-        throw new Error('Atomic tools must not change variable identity')
-    }
-    assertDocumentUnchanged()
-  }
+    if (!savedNodes.isKept((id) => graph.getNode(id), NODE_IDENTITY))
+      throw new Error('Atomic tools must not change node hierarchy or identity')
+    if (!savedVariables.isKept((id) => graph.variables.get(id), VARIABLE_IDENTITY))
+      throw new Error('Atomic tools must not change variable identity')
 
-  function assertDocumentUnchanged() {
-    if (
-      !isEqual(snapshot.variableCollections, graph.variableCollections) ||
-      !isEqual(snapshot.activeMode, graph.activeMode) ||
-      !isEqual(snapshot.instanceIndex, graph.instanceIndex) ||
-      !isEqual(snapshot.enabledLibraries, graph.enabledLibraries) ||
-      images.size !== graph.images.size ||
-      [...images].some(([id, bytes]) => graph.images.get(id) !== bytes) ||
-      graph.rootId !== snapshot.rootId ||
-      graph.documentColorSpace !== snapshot.documentColorSpace ||
-      graph.thumbnailNodeId !== snapshot.thumbnailNodeId ||
-      graph.interVersion !== snapshot.interVersion ||
-      graph.figKiwiVersion !== snapshot.figKiwiVersion ||
-      !isEqual(graph.figSchemaDeflated, snapshot.figSchemaDeflated)
-    ) {
+    const hasSameImages =
+      graph.images.size === this.images.size &&
+      [...this.images].every(([hash, bytes]) => graph.images.get(hash) === bytes)
+    const isSameDocument =
+      isEqual(this.savedCollections.copies, graph.variableCollections) &&
+      isEqual(this.document, documentOf(graph))
+    if (!hasSameImages || !isSameDocument)
       throw new Error('Atomic tools must not change collections, assets or document metadata')
-    }
   }
 
-  function restore() {
-    const failedNodes = graph.copyNodeMap()
-    const restoredNodes = new Map<string, SceneNode>()
-    restoreObjects(restoredNodes, snapshot.nodes, nodeRefs)
-    graph.replaceNodes(restoredNodes)
-    restoreObjects(graph.variables, snapshot.variables, variableRefs)
-    restoreObjects(graph.variableCollections, snapshot.variableCollections, collectionRefs)
-    restoreMap(graph.activeMode, structuredClone(snapshot.activeMode))
-    restoreMap(graph.instanceIndex, structuredClone(snapshot.instanceIndex))
-    restoreMap(graph.enabledLibraries, structuredClone(snapshot.enabledLibraries))
-    restoreMap(graph.images, images)
-    graph.rootId = snapshot.rootId
-    graph.figKiwiVersion = snapshot.figKiwiVersion
-    graph.figSchemaDeflated = structuredClone(snapshot.figSchemaDeflated)
-    graph.documentColorSpace = snapshot.documentColorSpace
-    graph.thumbnailNodeId = snapshot.thumbnailNodeId
-    graph.interVersion = snapshot.interVersion
+  restore(): void {
+    const { graph } = this
+    const failed = graph.copyNodeMap()
+    graph.replaceNodes(this.savedNodes.putBack())
+    refill(graph.variables, this.savedVariables.putBack())
+    refill(graph.variableCollections, this.savedCollections.putBack())
+    refill(graph.images, this.images)
+    const { activeMode, instanceIndex, enabledLibraries, ...fields } = structuredClone(
+      this.document
+    )
+    refill(graph.activeMode, activeMode)
+    refill(graph.instanceIndex, instanceIndex)
+    refill(graph.enabledLibraries, enabledLibraries)
+    Object.assign(graph, fields)
     graph.clearAbsPosCache()
-    // Notify consumers only after the complete hierarchy and indexes have been restored.
-    for (const [id, node] of failedNodes) {
-      if (!graph.hasNode(id)) graph.emitter.emit('node:deleted', id, node.parentId)
-    }
+
+    // Only now that all is in place, since listeners read other layers than the one they hear of.
+    for (const [id, { parentId }] of failed)
+      if (!graph.hasNode(id)) graph.emitter.emit('node:deleted', id, parentId)
     for (const [id, node] of graph.nodeEntries()) {
-      if (failedNodes.has(id)) graph.emitter.emit('node:updated', id, node, {})
+      if (failed.has(id)) graph.emitter.emit('node:updated', id, node, {})
       else graph.emitter.emit('node:created', node)
     }
   }
-
-  return { nodes: snapshot.nodes, variables: snapshot.variables, assertPropertiesOnly, restore }
 }
 
-function restoreObjects<T extends object>(
-  target: Map<string, T>,
-  snapshot: Map<string, T>,
-  refs: Map<string, T>
-) {
-  target.clear()
-  for (const [id, saved] of snapshot) {
-    const original = refs.get(id)
-    if (!original) throw new Error(`Missing checkpoint reference: ${id}`)
-    writingNodes(() => {
-      for (const key of Object.keys(original) as (keyof T)[]) {
-        if (!(key in saved)) Reflect.deleteProperty(original, key)
-      }
-      Object.assign(original, structuredClone(saved))
-    })
-    relockNode(original)
-    target.set(id, original)
-  }
-}
-
-function restoreMap<K, V>(target: Map<K, V>, saved: Map<K, V>) {
-  target.clear()
-  for (const [key, value] of saved) target.set(key, value)
+export function captureGraphCheckpoint(graph: SceneGraph): GraphCheckpoint {
+  return new GraphCheckpoint(graph)
 }
