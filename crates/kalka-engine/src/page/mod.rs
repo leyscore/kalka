@@ -1,9 +1,9 @@
 //! Reading a Kalka folder's pages: each page's HTML parsed as a browser parses it, with html5ever,
 //! and handed to JavaScript in one answer shaped as the layer reader walks it.
 
-mod markup;
+pub(crate) mod markup;
 mod style;
-mod tree;
+pub(crate) mod tree;
 
 use html5ever::interface::QualName;
 use html5ever::tendril::TendrilSink;

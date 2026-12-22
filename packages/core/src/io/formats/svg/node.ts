@@ -38,31 +38,31 @@ function escaped(value: string, special: RegExp): string {
 const inAttribute = (value: string | number) => escaped(String(value), /[&<"]/g)
 const inText = (value: string) => escaped(value, /[&<>]/g)
 
-/** Adds a node's lines to `lines`, two spaces deeper than what holds it. */
-function writeLines(node: SVGNode | string, indent: string, lines: string[]): void {
-  if (typeof node === 'string') {
-    lines.push(indent + inText(node))
-    return
-  }
-  let opening = `${indent}<${node.tag}`
-  for (const [name, value] of Object.entries(node.attrs)) {
-    opening += ` ${name}="${inAttribute(value)}"`
-  }
+function openingTag({ tag, attrs }: SVGNode): string {
+  const written = Object.entries(attrs).map(([name, value]) => ` ${name}="${inAttribute(value)}"`)
+  return `<${tag}${written.join('')}`
+}
 
-  const first = node.children.at(0)
-  if (first === undefined) {
-    lines.push(`${opening}/>`)
+/** Text and what is inside it, on one line: a line break there would be drawn as a space. */
+function inline(node: SVGNode | string): string {
+  if (typeof node === 'string') return inText(node)
+  return `${openingTag(node)}>${node.children.map(inline).join('')}</${node.tag}>`
+}
+
+/** Adds an element's lines to `lines`, two spaces deeper than what holds it. */
+function writeLines(node: SVGNode, indent: string, lines: string[]): void {
+  if (node.children.length === 0) {
+    lines.push(`${indent}${openingTag(node)}/>`)
     return
   }
-  const closing = `</${node.tag}>`
-  // Text alone stays on its element's line, since a line break around it would be drawn.
-  if (typeof first === 'string' && node.children.length === 1) {
-    lines.push(`${opening}>${inText(first)}${closing}`)
+  const elements = node.children.filter((child) => typeof child !== 'string')
+  if (node.tag === 'text' || elements.length < node.children.length) {
+    lines.push(indent + inline(node))
     return
   }
-  lines.push(`${opening}>`)
-  for (const child of node.children) writeLines(child, `${indent}  `, lines)
-  lines.push(indent + closing)
+  lines.push(`${indent}${openingTag(node)}>`)
+  for (const child of elements) writeLines(child, `${indent}  `, lines)
+  lines.push(`${indent}</${node.tag}>`)
 }
 
 /** An element as markup, one element to a line, starting `indent` levels in. */
