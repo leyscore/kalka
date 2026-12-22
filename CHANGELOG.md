@@ -60,6 +60,7 @@
 
 ### Fixed
 
+- Text that was too pale is easier to read: hidden layers and slots in the light theme, the file counts of Home, deleted layers in the design check, the name of a code block's language, and the message shown while you drag a file over a field.
 - A table with a width of its own keeps the widths of its columns once saved as a .fig and opened again.
 - Dragging an edge of the selected layer resizes it anywhere along the edge, not only in the middle, where a page in auto layout changed its padding instead. The padding is still dragged from further inside.
 - Making a page written as HTML taller no longer makes it narrower when its code counts padding outside its width.

@@ -60,7 +60,7 @@ const issueRow = {
     row,
     fills,
     'min-h-10 cursor-default gap-2 py-1 pl-7 text-left text-xs text-surface outline-none',
-    'focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:ring-inset data-missing:opacity-60'
+    'focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:ring-inset data-missing:text-muted data-missing:[&>svg]:opacity-60'
   ],
   rowName: clipped,
   rowIcon: 'size-3 shrink-0 text-muted',
