@@ -251,13 +251,12 @@ export {
   type IconSearchResult,
   type PlaceIconOptions
 } from './icons'
-export { exportFigFile, compressFigData, compressFigDataSync } from './io/formats/fig/export'
+export { exportFigFile } from './io/formats/fig/export'
 export {
   FIG_KIWI_DEFAULT_VERSION,
   buildFigKiwi,
   parseFigKiwiChunks,
   decompressFigKiwiDataAsync,
-  sceneNodeToKiwi,
   mapToFigmaType
 } from './kiwi/fig/node-change/serialize'
 export { fractionalPosition } from '@kalka/scene-graph/order-keys'
@@ -290,7 +289,7 @@ export {
   getSchemaBytes,
   isCodecReady,
   peekMessageType,
-  createNodeChangesMessage,
+  nodeChangesMessage,
   createNodeChange,
   parseVariableId,
   type NodeChange,

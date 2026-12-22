@@ -7,7 +7,7 @@ export default parts(
     label: {
       base: [row, 'gap-1.5 text-xs font-medium'],
       on: {
-        accepts: { true: 'text-accent', false: 'text-muted' },
+        accepts: { true: 'text-accent-text', false: 'text-muted' },
         shape: { surface: 'rounded-md bg-float px-2 py-1 shadow-sm backdrop-blur-xl' }
       }
     },

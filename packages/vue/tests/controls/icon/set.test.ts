@@ -1,39 +1,27 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createApp, effectScope, shallowReactive } from 'vue'
+import { liveEditor } from '#vue-tests/helpers/live-editor'
 
-import { createDefaultEditorState, createEditor } from '@kalka/core/editor'
-import { SceneGraph, withIcon, type SceneNode } from '@kalka/scene-graph'
+import { withIcon, type SceneNode } from '@kalka/scene-graph'
 
 import { useIconSet } from '#vue/controls/icon/set'
-import { EDITOR_KEY } from '#vue/editor/context'
 
 function setup() {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const state = shallowReactive(createDefaultEditorState(page.id))
-  const editor = createEditor({ graph, state })
-  const app = createApp({ render: () => null })
-  app.provide(EDITOR_KEY, editor)
-  const scope = effectScope()
-  const iconSet = app.runWithContext(() => scope.run(() => useIconSet()))
-  if (!iconSet) throw new Error('The icon set did not start')
-  const dispose = () => {
-    scope.stop()
-    editor.dispose()
-  }
+  const { editor, graph, page, inside, close } = liveEditor()
+  const { state } = editor
+  const iconSet = inside(useIconSet)
   const icon = (parentId: string, name: string) => {
     const frame = graph.createNode('FRAME', parentId, { name })
     editor.updateNode(frame.id, { pluginData: withIcon(frame, { name }) })
     return frame
   }
   const names = () => iconSet.icons.value.map((node: SceneNode) => node.name)
-  return { graph, page, state, editor, iconSet, icon, names, dispose }
+  return { graph, page, state, editor, iconSet, icon, names, close }
 }
 
 describe('icon set scope', () => {
   test('follows icons added, swapped, moved and deleted, and ignores other edits', () => {
-    const { graph, page, state, editor, iconSet, icon, names, dispose } = setup()
+    const { graph, page, state, editor, iconSet, icon, names, close } = setup()
     try {
       const card = graph.createNode('FRAME', page.id, { name: 'Card' })
       const other = graph.createNode('FRAME', page.id, { name: 'Other' })
@@ -84,7 +72,7 @@ describe('icon set scope', () => {
       editor.updateNode(dog.id, { pluginData: withIcon(dog, null) })
       expect(names()).toEqual([])
     } finally {
-      dispose()
+      close()
     }
   })
 })

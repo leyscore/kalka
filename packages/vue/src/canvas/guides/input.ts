@@ -4,17 +4,20 @@ import { computeGuideRedline, hitTestGuides } from '@kalka/core/canvas'
 import type { Editor } from '@kalka/core/editor'
 
 import { RULER_THICKNESS } from '#vue/canvas/svg-overlay/look'
+import type { canvasToLocalPoint } from '#vue/shared/input/geometry'
 import { startsDrag } from '#vue/shared/input/press'
 import type { DragGuide, DragState } from '#vue/shared/input/types'
 
 type Axis = DragGuide['axis']
 
 interface GuideInputOptions {
-  canvasRef: Ref<HTMLCanvasElement | null>
   editor: Editor
-  canvasToLocal: (cx: number, cy: number, scopeId: string) => { lx: number; ly: number }
-  setDrag: (drag: DragState) => void
+  canvasRef: Ref<HTMLCanvasElement | null>
+  /** A point of the canvas in the axes of a layer. */
+  canvasToLocal: (cx: number, cy: number, layerId: string) => ReturnType<typeof canvasToLocalPoint>
+  /** Shows a cursor in place of the tool's, or gives it back. */
   setCursor: (cursor: string | null) => void
+  setDrag: (drag: DragState) => void
   /** Whether the canvas draws its rulers now; without them, its edges are plain canvas. */
   rulersShown?: () => boolean
 }
@@ -54,7 +57,7 @@ export function createGuideInput(options: GuideInputOptions) {
   /** The frame or component under a point, which a guide dropped there belongs to, or the page. */
   function ownerAt(cx: number, cy: number): string {
     const { graph, state } = editor
-    let node = graph.hitTestDeep(cx, cy, state.currentPageId) ?? undefined
+    let node = graph.hitTestDeep({ x: cx, y: cy }, { scopeId: state.currentPageId }) ?? undefined
     while (node && node.type !== 'FRAME' && node.type !== 'COMPONENT')
       node = graph.getNode(node.parentId ?? '')
     return node?.id ?? state.currentPageId

@@ -67,15 +67,6 @@ export function resolveComponentPropertyValue(graph: SceneGraph, value: string):
   return found ?? null
 }
 
-/** The first of the layers that a property sets. */
-export function findComponentPropertyTarget(
-  graph: SceneGraph,
-  instance: SceneNode,
-  propertyId: string
-): ComponentPropertyTarget | null {
-  return findComponentPropertyTargets(graph, instance, propertyId).at(0) ?? null
-}
-
 /** The layers of an instance that a property sets. Throws when a source has two copies in it. */
 export function findComponentPropertyTargets(
   graph: SceneGraph,

@@ -47,8 +47,7 @@ async function save(): Promise<void> {
 
 <template>
   <SettingsForm :busy="busy" @save="save" @cancel="emit('done')">
-    <SettingsSection class="gap-5">
-      <template #title>{{ about.title }}</template>
+    <SettingsSection class="gap-5" :heading="about.title">
       <fieldset :disabled="busy" :class="settingsFields({ gap: 'column' })">
         <label v-if="vector" :class="settingsFields({ gap: 'label' })">
           {{ media.vectorizeProvider }}

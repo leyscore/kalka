@@ -11,7 +11,7 @@ import AISetupConnection from './AISetupConnection.vue'
 
 /** Connects what the plan needs, after pointing out the goals it cannot reach. */
 const { setup } = defineProps<{ setup: ReturnType<typeof useAIOnboarding> }>()
-const { answers, busy, gaps, hasDesign, recommended } = setup
+const { answers, busy, gaps, hasDesign, ways } = setup
 const ai = useAIMessages()
 
 /** OpenRouter can fill a gap, and be taken out again. Without a design model setup stops here. */
@@ -49,31 +49,16 @@ const gap = computed(() => {
     </template>
   </AppAlert>
   <AppAlert
-    v-if="hasDesign && recommended.connections.length === 0"
+    v-if="hasDesign && ways.length === 0"
     tone="success"
     :heading="ai.aiSetupAlreadyConnected"
   />
   <AISetupConnection
-    v-for="way in recommended.connections"
-    :key="way"
-    :provider-i-d="way"
-    :recommended="!answers.access.includes(way)"
-    :state="setup.connection(way)"
-    :has-saved-key="setup.hasSavedKey(way)"
-    :sign-in-status="setup.signInStatus(way)"
-    :agent-setup="setup.agentSetup(way)"
-    :pi-setup="setup.piSetup(way)"
-    :server-vision="answers.serverVision ?? false"
-    :disabled="busy"
-    @update="setup.updateConnection(way, $event)"
-    @server-vision="answers.serverVision = $event"
-    @test="setup.testConnection(way)"
-    @sign-in="setup.signIn(way)"
-    @reopen-sign-in="setup.reopenSignIn(way)"
-    @cancel-sign-in="setup.cancelSignIn(way)"
-    @sign-out="setup.signOut(way)"
-    @check-agent="setup.refreshAgents()"
-    @install-agent="setup.installAgent(way)"
-    @install-mcp="setup.installMCP()"
+    v-for="way in ways"
+    :key="way.id"
+    v-model:server-vision="answers.serverVision"
+    :way="way"
+    :recommended="!answers.access.includes(way.id)"
+    :busy="busy"
   />
 </template>

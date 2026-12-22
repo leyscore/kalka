@@ -24,34 +24,38 @@ export const StateMatrix: StoryObj = {
     const button = (name: string) => canvas.getByRole('button', { name })
 
     await step('a section stays open when its title is clicked, as in Figma', async () => {
-      await userEvent.click(canvas.getByText('Layer', { exact: true }))
-      await expect(canvas.getByText('Section content')).toBeVisible()
-    })
-
-    await step('an empty section offers its first item', async () => {
-      await userEvent.click(button('Add first effect'))
-      await expect(canvas.getByText('Drop shadow')).toBeVisible()
+      await userEvent.click(canvas.getByText('Shape', { exact: true }))
+      await expect(button('Wide')).toBeVisible()
     })
 
     await step('one segment is on, by pointer or keyboard', async () => {
-      await userEvent.click(button('center'))
-      await expect(button('center')).toHaveAttribute('data-state', 'on')
+      await userEvent.click(button('Wide'))
+      await expect(button('Wide')).toHaveAttribute('data-state', 'on')
       await userEvent.keyboard('{ArrowRight}{Enter}')
-      await expect(button('right')).toHaveAttribute('data-state', 'on')
+      await expect(button('Tall')).toHaveAttribute('data-state', 'on')
+      await expect(button('Wide')).toHaveAttribute('data-state', 'off')
     })
 
     await step('segments can also be plain actions', async () => {
-      await userEvent.click(button('rotate-90'))
-      await expect(canvas.getByText('Action: rotate-90')).toBeVisible()
+      await userEvent.click(button('Turn right'))
+      await expect(canvas.getByText('Turned 90°')).toBeVisible()
     })
 
-    await step('a list shows, hides and adds items', async () => {
-      const second = canvas.getByText('Fill 2').closest('[data-slot="item"]')
-      await expect(second).toHaveAttribute('data-hidden')
+    await step('a list hides, shows, adds and removes items', async () => {
+      const paint = canvas.getByText('Paint 2').closest('[data-slot="item"]')
+      await userEvent.click(canvas.getAllByRole('button', { name: 'Hide' })[0])
+      await expect(paint).toHaveAttribute('data-hidden')
       await userEvent.click(button('Show'))
-      await expect(second).not.toHaveAttribute('data-hidden')
-      await userEvent.click(button('Add fill'))
-      await expect(canvas.getByText('Fill 3')).toBeVisible()
+      await expect(paint).not.toHaveAttribute('data-hidden')
+      await userEvent.click(button('Paint over'))
+      await expect(canvas.getByText('Paint 3')).toBeVisible()
+      await userEvent.click(canvas.getAllByRole('button', { name: 'Delete' })[0])
+      await expect(canvas.queryByText('Paint 3')).toBeNull()
+    })
+
+    await step('an empty section offers its first item', async () => {
+      await userEvent.click(button('Cast a shadow'))
+      await expect(canvas.getByText('Soft')).toBeVisible()
     })
   }
 }

@@ -9,6 +9,7 @@ import { dataFillDialog, fillWithData } from '@/app/editor/sample-data/data'
 import { useDataSource } from '@/app/editor/sample-data/use-source'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import {
+  AppDialogActions,
   AppDialogBody,
   AppDialogFooter,
   AppDialogHeader,
@@ -180,17 +181,13 @@ function fill() {
       </template>
     </AppDialogBody>
     <AppDialogFooter>
-      <AppButton size="md" variant="soft" @click="isOpen = false">{{ common.cancel }}</AppButton>
-      <AppButton
-        size="md"
-        color="primary"
-        variant="solid"
-        :disabled="!canFill"
+      <AppDialogActions
+        cancel-variant="soft"
         data-test-id="data-fill-apply"
-        @click="fill"
-      >
-        {{ m.dataFill }}
-      </AppButton>
+        :action="m.dataFill"
+        :disabled="!canFill"
+        @confirm="fill"
+      />
     </AppDialogFooter>
   </AppDialogRoot>
 </template>

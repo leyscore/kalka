@@ -2,6 +2,8 @@
 import { useClipboard } from '@vueuse/core'
 import { tv } from 'tailwind-variants'
 
+import { useCommonMessages } from '@kalka/vue'
+
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme from '@/theme/input/copy-field'
@@ -9,12 +11,13 @@ import theme from '@/theme/input/copy-field'
 /** Text to copy, such as a command or an address, with a copy button that briefly confirms. */
 const { look = 'command', ui } = defineProps<{
   value: string
-  /** What the button says, and what it says for a moment after copying. */
-  copyLabel: string
-  copiedLabel: string
+  /** Other words for the button than Copy, and than what it says for a moment afterwards. */
+  copyLabel?: string
+  copiedLabel?: string
   look?: keyof (typeof theme)['variants']['look']
   ui?: ThemeUI<typeof theme>
 }>()
+const common = useCommonMessages()
 const copyField = tv(theme)
 const classes = useSlotClasses(
   () => copyField({ look: look }),
@@ -28,7 +31,7 @@ const { copy, copied } = useClipboard({ copiedDuring: 1500 })
     <code :class="classes.value">{{ value }}</code>
     <IconButton
       data-slot="copy-field-button"
-      :label="copied ? copiedLabel : copyLabel"
+      :label="copied ? (copiedLabel ?? common.copied) : (copyLabel ?? common.copy)"
       :class="classes.copy"
       @click="copy(value)"
     >

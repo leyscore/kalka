@@ -10,7 +10,10 @@ type Point = readonly [x: number, y: number]
 function targets(sketches: Sketch[], points: Point[], dragged: string[] = []) {
   const { graph, page, id } = stage(...sketches)
   const moved = new Set(dragged.map(id))
-  return points.map(([x, y]) => graph.hitTestDropTarget(x, y, moved, page)?.name ?? null)
+  return points.map(
+    ([x, y]) =>
+      graph.hitTestDropTarget({ x, y }, { scopeId: page, excludeIds: moved })?.name ?? null
+  )
 }
 
 const SIZE = at(0, 0, 200)
@@ -125,11 +128,12 @@ describe('a dropped layer', () => {
     )
     const drop = (x: number, y: number, set?: string) =>
       graph.hitTestDropTarget(
-        x,
-        y,
-        new Set([id('Dragged')]),
-        page,
-        set === undefined ? undefined : { componentSetIds: new Set([set]) }
+        { x, y },
+        {
+          scopeId: page,
+          excludeIds: new Set([id('Dragged')]),
+          ...(set === undefined ? undefined : { componentSetIds: new Set([set]) })
+        }
       )?.name ?? null
     expect([drop(150, 50, id('Set')), drop(250, 150, id('Set'))]).toEqual(['Set', 'Set'])
     expect(drop(150, 50, page)).toBeNull()
@@ -139,6 +143,6 @@ describe('a dropped layer', () => {
 
 test('a point is in a turned layer only if it is in the shape itself', () => {
   const { graph, id } = stage(frame('Diamond', { ...SIZE, rotation: 45 }))
-  expect(graph.isPointInNode(id('Diamond'), 100, 100)).toBe(true)
-  expect(graph.isPointInNode(id('Diamond'), 5, 5)).toBe(false)
+  expect(graph.isPointInNode(id('Diamond'), { x: 100, y: 100 })).toBe(true)
+  expect(graph.isPointInNode(id('Diamond'), { x: 5, y: 5 })).toBe(false)
 })

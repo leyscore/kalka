@@ -72,9 +72,11 @@ export function useCanvasIssueMarkers(
 
   const leave = () => hover(null)
   useEventListener(canvasRef, 'mouseleave', leave)
-  onScopeDispose(editor.onEditorEvent('viewport:changed', leave))
-  onScopeDispose(editor.onEditorEvent('page:changed', leave))
+  const stops = (['viewport:changed', 'page:changed'] as const).map((event) =>
+    editor.onEditorEvent(event, leave)
+  )
   onScopeDispose(() => {
+    for (const stop of stops) stop()
     if (hoveredMarker.value) editor.setHoveredIssueMarker(null)
   })
 

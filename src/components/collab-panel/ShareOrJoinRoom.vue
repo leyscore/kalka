@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import SubmitField from '@/components/ui/input/SubmitField.vue'
 import { slotClasses } from '@/components/ui/styles'
 import { sharePanel } from '@/theme/collaboration/share'
 
@@ -16,17 +15,6 @@ import SharePermission from './SharePermission.vue'
  */
 const panel = useCollabPanelContext()
 const classes = slotClasses(sharePanel())
-const PROBLEM_ID = 'collab-join-error'
-
-const joinField = computed(() => {
-  const invite = panel.messages.pasteRoomLinkOrId
-  return {
-    placeholder: invite,
-    'aria-label': invite,
-    'aria-invalid': panel.joinError,
-    'aria-describedby': panel.joinError ? PROBLEM_ID : undefined
-  }
-})
 </script>
 
 <template>
@@ -75,32 +63,16 @@ const joinField = computed(() => {
 
   <section :class="classes.section">
     <p :class="classes.lead">{{ panel.messages.orJoinRoom }}</p>
-    <div :class="classes.field">
-      <AppInput
-        v-model="panel.joinInput"
-        v-bind="joinField"
-        class="min-w-0 flex-1"
-        :state="panel.joinError ? 'invalid' : 'idle'"
-        data-test-id="collab-join-input"
-        @enter="panel.join"
-      />
-      <AppButton
-        variant="soft"
-        :disabled="panel.joinInput.trim() === ''"
-        data-test-id="collab-join-room-button"
-        @click="panel.join"
-      >
-        {{ panel.messages.join }}
-      </AppButton>
-    </div>
-    <p
-      v-if="panel.joinError"
-      :id="PROBLEM_ID"
-      role="alert"
-      :class="classes.problem"
-      data-test-id="collab-join-error"
-    >
-      {{ panel.messages.invalidRoomLink }}
-    </p>
+    <SubmitField
+      v-model="panel.joinInput"
+      look="soft"
+      data-test-id="collab-join-input"
+      :action="panel.messages.join"
+      :placeholder="panel.messages.pasteRoomLinkOrId"
+      :aria-label="panel.messages.pasteRoomLinkOrId"
+      :problem="panel.joinError ? panel.messages.invalidRoomLink : undefined"
+      :problem-class="classes.problem"
+      @submit="panel.join"
+    />
   </section>
 </template>

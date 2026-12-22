@@ -44,9 +44,10 @@ export function findMoveDropTarget(
   const componentSetIds = onlyComponents
     ? new Set(moving.flatMap((node) => node?.parentId ?? []))
     : undefined
-  const target = graph.hitTestDropTarget(cx, cy, movingIds, state.currentPageId, {
-    componentSetIds
-  })
+  const target = graph.hitTestDropTarget(
+    { x: cx, y: cy },
+    { scopeId: state.currentPageId, excludeIds: movingIds, componentSetIds }
+  )
   if (target?.type !== 'SECTION' && moving.some((node) => node?.type === 'SECTION')) return null
   return cycleSafeTarget(acceptingTarget(target, editor), ids, editor)
 }
@@ -60,7 +61,8 @@ function takesDrawnLayer(target: SceneNode, type: NodeType): boolean {
 /** The parent a new layer drawn from this point goes into. */
 export function findDrawParent(cx: number, cy: number, type: NodeType, editor: Editor): string {
   const { currentPageId } = editor.state
-  let target = editor.graph.hitTestDropTarget(cx, cy, new Set(), currentPageId) ?? undefined
+  let target =
+    editor.graph.hitTestDropTarget({ x: cx, y: cy }, { scopeId: currentPageId }) ?? undefined
   while (target && target.type !== 'CANVAS' && !takesDrawnLayer(target, type))
     target = parentOf(target, editor)
   return acceptingTarget(target, editor)?.id ?? currentPageId

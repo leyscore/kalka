@@ -11,7 +11,7 @@ export {
   getSchemaBytes,
   isCodecReady,
   peekMessageType,
-  createNodeChangesMessage,
+  nodeChangesMessage,
   createNodeChange,
   parseVariableId,
   type NodeChange,

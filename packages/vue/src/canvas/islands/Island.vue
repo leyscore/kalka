@@ -9,16 +9,18 @@ import { useShadowContainer } from '#vue/canvas/islands/shadow'
 import { useRunningControls } from '#vue/canvas/islands/state'
 import { useEditor } from '#vue/editor/context'
 
-/**
- * One live island: a top-level layer that holds controls, rendered as DOM in its own shadow
- * root, with each control running as its Reka UI component. The design's variants draw the
- * controls' states; the document never changes.
- */
-const { rootId, revision } = defineProps<{
+interface IslandProps {
+  /** The top-level layer shown, one that holds controls. */
   rootId: string
   /** Changing it starts every control again as designed. */
   revision: number
-}>()
+}
+
+/**
+ * A layer of the page that works: its controls run as Reka UI components, in a shadow root, and
+ * wear the variant drawn for the state each is in. Nothing done to them reaches the document.
+ */
+const { rootId, revision } = defineProps<IslandProps>()
 
 const editor = useEditor()
 const container = useShadowContainer(useTemplateRef<HTMLElement>('host'))

@@ -35,8 +35,8 @@ const states: Record<string, State> = {
 }
 
 function layer(name: string, look: Partial<LayerNode> = {}): LayerNode {
-  const shape = { type: 'RECTANGLE', layoutMode: 'NONE', visible: true, locked: false }
-  return { id: name, name, ...shape, ...look }
+  const plain = { visible: true, locked: false } as const
+  return { id: name, name, type: 'RECTANGLE', layoutMode: 'NONE', ...plain, ...look }
 }
 
 const edit = {

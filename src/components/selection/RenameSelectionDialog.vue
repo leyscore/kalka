@@ -7,6 +7,7 @@ import { useI18n } from '@kalka/vue'
 import { useEditorStore } from '@/app/editor/active-store'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import {
+  AppDialogActions,
   AppDialogBody,
   AppDialogFooter,
   AppDialogHeader,
@@ -133,12 +134,7 @@ function submit() {
       </div>
     </AppDialogBody>
     <AppDialogFooter>
-      <AppButton size="md" @click="store.state.renameSelectionOpen = false">
-        {{ common.cancel }}
-      </AppButton>
-      <AppButton size="md" color="primary" variant="solid" :disabled="!canRename" @click="submit">
-        {{ rename.title }}
-      </AppButton>
+      <AppDialogActions :action="rename.title" :disabled="!canRename" @confirm="submit" />
     </AppDialogFooter>
   </AppDialogRoot>
 </template>

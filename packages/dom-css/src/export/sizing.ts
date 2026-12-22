@@ -1,8 +1,8 @@
 import {
   getNodeWorldBounds,
-  layoutSizingInParent,
   type SceneGraph,
-  type SceneNode
+  type SceneNode,
+  LayerSizing
 } from '@kalka/scene-graph'
 import { hugs } from '@kalka/scene-graph/css-model'
 
@@ -56,7 +56,7 @@ function withUnhuggableAxisFixed(graph: SceneGraph, node: SceneNode): SceneNode 
   if (!isStack(node) || node.counterAxisSizing !== 'HUG') return node
   const across = node.layoutMode === 'HORIZONTAL' ? 'VERTICAL' : 'HORIZONTAL'
   const flow = inFlow(graph, node)
-  const fills = (child: SceneNode) => layoutSizingInParent(node, child, across) === 'FILL'
+  const fills = (child: SceneNode) => new LayerSizing(child, node).on(across) === 'FILL'
   if (flow.length === 0 || !flow.every(fills)) return node
   return { ...node, counterAxisSizing: 'FIXED' }
 }
@@ -173,7 +173,7 @@ function sizeOnceTurned(node: SceneNode, parent: SceneNode): DesignStyleDeclarat
     ['width', 'HORIZONTAL'],
     ['height', 'VERTICAL']
   ] as const) {
-    if (layoutSizingInParent(parent, node, axis) !== 'FILL') continue
+    if (new LayerSizing(node, parent).on(axis) !== 'FILL') continue
     if (node[side] > 0) style[side] = `${round(node[side])}px`
     if (parent.layoutMode !== axis) continue
     style['flex-grow'] = '0'

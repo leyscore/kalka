@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { nodeChangeToProps, sceneNodeToKiwi } from '#fig/node-change/index'
+import { nodeChangeToProps, ExportSession, writeLayer } from '#fig/node-change/index'
 
 import { getCompiledSchema, initCodec, type NodeChange } from '@kalka/kiwi/fig/codec'
 import { SceneGraph } from '@kalka/scene-graph'
@@ -11,7 +11,12 @@ function vectorMaskRecord() {
     isMask: true,
     maskType: 'VECTOR'
   })
-  return sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])[0]
+  return writeLayer(
+    new ExportSession(graph, [], { value: 2 }),
+    node,
+    { sessionID: 1, localID: 1 },
+    0
+  )[0]
 }
 
 describe('Figma vector mask type', () => {
