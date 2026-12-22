@@ -35,6 +35,7 @@ import {
   type DocumentPayload,
   type DocumentSourceAccess
 } from '@/app/document/io/types'
+import { documentPlace } from '@/app/document/io/write'
 import { createDocumentRecovery } from '@/app/document/recovery'
 import { isRecoveryKeptElsewhere } from '@/app/document/recovery/kept-elsewhere'
 import { recoveryEnabled } from '@/app/document/recovery/preferences'
@@ -191,8 +192,9 @@ export function createDocumentSourceActions({
     hasWritableSource: () => !!getFileHandle() || !!getFilePath() || !!getStorageBinding(),
     saveCurrentDocument: async (version) => {
       const revision = changes.capture()
+      const place = documentPlace({ getFilePath, getFileHandle, getStorageBinding })
       const data = await buildDocumentFile()
-      if (await writeFile(data, version)) changes.markSaved(revision)
+      if (await writeFile(data, version, place)) changes.markSaved(revision)
     },
     onFailure: reportAutosaveFailure
   })

@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and opening a Kalka folder while it is being saved waits for the save.
 - `@media` rules and viewport units in HTML an agent writes read the width of the screen being written, instead of the editor window. A page of one element keeps the background its `body` paints, and an SVG symbol takes the color of the icon that uses it instead of turning black.
 - Publishing a library a second time in the same session shows its ID as already set and only what changed since, and publishing another document no longer starts with the ID of the first.
 - Pages and HTML brought in with a recent Chrome keep what they align to the bottom or the right.
