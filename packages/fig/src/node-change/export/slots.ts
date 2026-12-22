@@ -1,108 +1,89 @@
-import { DEFAULT_SLOT_CONTENT } from '#fig/instance-overrides/types'
+import { DEFAULT_SLOT_CONTENT, type ComponentPropAssignment } from '#fig/instance-overrides/types'
+import { omit } from 'es-toolkit/object'
 
 import {
   ownsSlotContent,
   slotPropertyId,
   type ComponentPropertyDefinition,
+  type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
 import type { GUID } from '@kalka/scene-graph/primitives'
 
-import type { KiwiNodeChange, SceneNodeToKiwiContext } from './context'
+import type { ExportSession, KiwiNodeChange } from './session'
 
-function slotContentValue(guid: GUID) {
-  return {
-    value: { slotContentIdValue: { guid } },
-    dataType: 'SLOT_CONTENT_ID',
-    resolvedDataType: 'SLOT_CONTENT_ID'
-  }
+const SLOT_CONTENT = 'SLOT_CONTENT_ID'
+
+/** Writes a layer and those in it, as the given child of the record of that GUID. */
+export type LayerWriter = (
+  session: ExportSession,
+  layer: SceneNode,
+  parent: GUID,
+  index: number
+) => KiwiNodeChange[]
+
+function contentValue(guid: GUID) {
+  const value = { slotContentIdValue: { guid } }
+  return { value, dataType: SLOT_CONTENT, resolvedDataType: SLOT_CONTENT }
 }
 
-/** Slot-specific fields of a `SLOT` property definition record. */
-export function slotDefinitionFields(
-  definition: ComponentPropertyDefinition
-): Record<string, unknown> {
-  const fields: Record<string, unknown> = {
-    varValue: slotContentValue({ ...DEFAULT_SLOT_CONTENT })
-  }
-  const settings = definition.slotSettings
-  if (!settings) return fields
-  const config: Record<string, unknown> = {
-    stretchChildOnInsert: settings.stretchChildOnInsert,
-    displayByDefault: settings.displayEmptyByDefault,
-    allowPreferredValuesOnly: settings.allowPreferredValuesOnly
-  }
-  if (settings.minChildren !== undefined) config.minChildren = settings.minChildren
-  if (settings.maxChildren !== undefined) config.maxChildren = settings.maxChildren
-  fields.slotPropConfig = config
-  return fields
+/** What defines a slot among a component's properties: it holds the component's own content. */
+export function slotDefinition({ slotSettings }: ComponentPropertyDefinition) {
+  const varValue = contentValue({ ...DEFAULT_SLOT_CONTENT })
+  if (!slotSettings) return { varValue }
+  const { displayEmptyByDefault: displayByDefault, ...settings } = slotSettings
+  return { varValue, slotPropConfig: { ...settings, displayByDefault } }
 }
 
-/** The frame in this instance whose children are its content for a slot property. */
-function ownedSlotFrame(
-  context: SceneNodeToKiwiContext,
-  instance: SceneNode,
-  propertyId: string
-): SceneNode | undefined {
-  const visit = (node: SceneNode): SceneNode | undefined => {
-    for (const child of context.graph.getChildren(node.id)) {
-      if (slotPropertyId(child) === propertyId && ownsSlotContent(context.graph, child))
-        return child
-      // A nested instance's slots are assigned by that instance, not this one.
-      if (child.type === 'INSTANCE') continue
-      const found = visit(child)
-      if (found) return found
-    }
-    return undefined
+/** The frame an instance filled a slot of its own with; nested instances fill theirs themselves. */
+function filledSlot(graph: SceneGraph, parent: SceneNode, property: string): SceneNode | undefined {
+  for (const layer of graph.getChildren(parent.id)) {
+    if (slotPropertyId(layer) === property && ownsSlotContent(graph, layer)) return layer
+    const inside = layer.type === 'INSTANCE' ? undefined : filledSlot(graph, layer, property)
+    if (inside) return inside
   }
-  return visit(instance)
+  return undefined
+}
+
+interface ParameterMap {
+  entries?: Array<{ variableField?: string }>
+}
+
+/** Marks a frame's record as content: what made the frame a slot of the component is left out. */
+function asContent(record: KiwiNodeChange): KiwiNodeChange {
+  const { entries = [] } = (record.parameterConsumptionMap ?? {}) as ParameterMap
+  const others = entries.filter((entry) => entry.variableField !== SLOT_CONTENT)
+  const content: KiwiNodeChange = {
+    ...omit(record, ['componentPropRefs', 'parameterConsumptionMap']),
+    isSlotContent: true
+  }
+  if (others.length > 0) content.parameterConsumptionMap = { entries: others }
+  return content
 }
 
 /**
- * Figma keeps an instance's slot content as a frame on the internal canvas, marked as slot
- * content, and assigns the slot property that frame's GUID. Its records go to
- * `context.slotContentRecords`, which the caller parents under its internal canvas; without
- * that sink the assignment is not written and the instance shows the component's content.
+ * Fills a slot property of an instance: Figma gives it the GUID of a frame on the internal
+ * canvas. Undefined for a slot that keeps the component's content, or when the caller has nowhere
+ * to put the frame.
  */
-export function slotContentAssignment(
-  context: SceneNodeToKiwiContext,
+export function slotAssignment(
+  session: ExportSession,
   instance: SceneNode,
-  propertyId: string,
-  defID: GUID,
-  localIdCounter: { value: number }
-) {
-  const sink = context.slotContentRecords
-  const frame = ownedSlotFrame(context, instance, propertyId)
-  if (!sink || !frame) return null
-  const records = context.sceneNodeToKiwi(
-    frame,
-    { ...DEFAULT_SLOT_CONTENT },
-    0,
-    localIdCounter,
-    context
-  )
-  const root = records.at(0)
-  if (!root?.guid) return null
-  markSlotContent(root)
-  sink.push(...records)
-  return { defID, varValue: slotContentValue(root.guid) }
-}
-
-/** A content frame holds the content; the binding that made its source a slot stays behind. */
-function markSlotContent(record: KiwiNodeChange): void {
-  record.isSlotContent = true
-  Reflect.deleteProperty(record, 'componentPropRefs')
-  const parameters = record.parameterConsumptionMap as
-    | { entries?: Array<{ variableField?: string }> }
-    | undefined
-  const entries = parameters?.entries?.filter((entry) => entry.variableField !== 'SLOT_CONTENT_ID')
-  if (entries?.length) record.parameterConsumptionMap = { entries }
-  else Reflect.deleteProperty(record, 'parameterConsumptionMap')
+  property: string,
+  writeLayer: LayerWriter
+): ComponentPropAssignment | undefined {
+  const defID = session.propertyGuid(property)
+  const frame = session.slotContent && filledSlot(session.graph, instance, property)
+  if (!frame) return undefined
+  const [root, ...inside] = writeLayer(session, frame, { ...DEFAULT_SLOT_CONTENT }, 0)
+  if (!root.guid) return undefined
+  session.slotContent.push(asContent(root), ...inside)
+  return { defID, varValue: contentValue(root.guid) }
 }
 
 /**
- * Parent the slot content frames among `records` under `canvas` (the internal canvas, or a
- * clipboard's dependency canvas), numbering from `firstIndex` after what is already there.
+ * Puts the slot contents among records on a canvas, the internal one or that of a clipboard's
+ * dependencies, after the `firstIndex` layers it has.
  */
 export function placeSlotContent(
   records: readonly KiwiNodeChange[],
@@ -110,8 +91,9 @@ export function placeSlotContent(
   firstIndex: number,
   position: (index: number) => string
 ): void {
-  let index = firstIndex
-  for (const record of records)
-    if (record.isSlotContent === true)
-      record.parentIndex = { guid: canvas, position: position(index++) }
+  records
+    .filter((record) => record.isSlotContent === true)
+    .forEach((record, index) => {
+      record.parentIndex = { guid: canvas, position: position(firstIndex + index) }
+    })
 }
