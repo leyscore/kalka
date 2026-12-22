@@ -203,8 +203,14 @@ pub fn place(record: &Record) -> Place {
         let m01 = if flip_x { sin } else { -sin };
         let m10 = sin;
         let m11 = cos;
-        x = t02 - center_x + m00 * center_x + m01 * center_y;
-        y = t12 - center_y + m10 * center_x + m11 * center_y;
+        if record.text("type") == Some("LINE") {
+            // A line rotates around where it starts.
+            x = t02 - if flip_x { width } else { 0.0 };
+            y = t12;
+        } else {
+            x = t02 - center_x + m00 * center_x + m01 * center_y;
+            y = t12 - center_y + m10 * center_x + m11 * center_y;
+        }
     }
     Place {
         x,

@@ -113,19 +113,14 @@ async function callApp<T>(body: string): Promise<RPCResponse<T>> {
 }
 
 /** Runs a command in the app, and tells which document it ran on. */
-export async function rpcResponse<T = unknown>(
-  command: string,
-  args: unknown = {}
-): Promise<RPCResponse<T>> {
+export function rpcResponse<T>(command: string, args: unknown = {}): Promise<RPCResponse<T>> {
   const body = JSON.stringify({ command, args })
-  try {
-    return await callApp<T>(body)
-  } catch (error) {
+  return callApp<T>(body).catch((error: unknown) => {
     if (!(error instanceof StaleTokenError) && !nobodyListens(error)) throw error
     // The app may have restarted: read again where it listens, and try once more.
     app = null
     return callApp<T>(body)
-  }
+  })
 }
 
 /** Runs a command in the app. */

@@ -53,3 +53,19 @@ test('a line height in pixels stays as the text sets it', () => {
   )
   expect(props.lineHeight).toBe(16.25)
 })
+
+const asSet: NodeChange['pluginData'] = [{ pluginID: 'kalka', key: 'lineHeight', value: 'AS_SET' }]
+
+test('a line height Kalka marked is the one the text sets, whatever its lines measure', () => {
+  // One line of 44px and 15px characters set 48px apart measures 59px.
+  const mixed = { ...autoText, pluginData: asSet, derivedTextData: lines(1, 59, 59) }
+  const read = (lineHeight: NodeChange['lineHeight']) =>
+    nodeChangeToProps({ ...mixed, lineHeight }, []).lineHeight
+  expect(read({ value: 48, units: 'PIXELS' })).toBe(48)
+  expect(read(undefined)).toBeNull()
+  expect(read({ value: 100, units: 'PERCENT' })).toBeNull()
+})
+
+test('Auto stays Auto when no layout was saved with the text', () => {
+  expect(nodeChangeToProps({ ...autoText, derivedTextData: undefined }, []).lineHeight).toBeNull()
+})
