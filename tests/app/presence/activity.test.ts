@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
+import { pixelAvatarGrid } from '@/app/collab/avatar/pixel'
 import type { RemotePeer } from '@/app/collab/types'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import {
@@ -230,9 +231,22 @@ describe('the marks the canvas draws', () => {
     setPeers(store, peer ? [peer] : [])
     const marks = workingMarks(store, pageId())
     expect(marks).toEqual([
-      { nodeId: hero.frame.id, agentId: fern.id, name: fern.name, color: expect.any(Object) },
+      {
+        nodeId: hero.frame.id,
+        agentId: fern.id,
+        name: fern.name,
+        color: expect.any(Object),
+        creature: pixelAvatarGrid(fern.name)
+      },
       // An agent at work carries a loader where it builds now; a resting one does not.
-      { nodeId: footer.frame.id, agentId: 'peer-agent', name: 'Moss', color, busy: true }
+      {
+        nodeId: footer.frame.id,
+        agentId: 'peer-agent',
+        name: 'Moss',
+        color,
+        creature: pixelAvatarGrid('Moss'),
+        busy: true
+      }
     ])
     // The same list while nothing changed, so the overlay does not redraw for it.
     expect(workingMarks(store, pageId())).toBe(marks)
