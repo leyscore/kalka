@@ -1,8 +1,6 @@
-import {
-  IMAGE_ATTACHMENT_MAX_EDGE,
-  shrinkingScale,
-  type Size
-} from '@/app/ai/attachment/image/scale'
+import type { Size } from '@kalka/scene-graph/primitives'
+
+import { IMAGE_ATTACHMENT_MAX_EDGE, shrinkingScale } from '@/app/ai/attachment/image/scale'
 import {
   isImageAttachmentMediaType,
   type ImageAttachmentMediaType,
