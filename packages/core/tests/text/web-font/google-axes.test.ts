@@ -5,7 +5,13 @@ import { fontsourceVariableURL } from '#core/text/web-fonts'
 
 const metadata = {
   familyMetadataList: [
-    { family: 'Bricolage Grotesque', axes: [{ tag: 'opsz', min: 12, max: 96 }, { tag: 'wght', min: 200, max: 800 }] },
+    {
+      family: 'Bricolage Grotesque',
+      axes: [
+        { tag: 'opsz', min: 12, max: 96 },
+        { tag: 'wght', min: 200, max: 800 }
+      ]
+    },
     { family: 'Geist', axes: [{ tag: 'wght', min: 100, max: 900 }] },
     { family: 'Roboto Slab' }
   ]

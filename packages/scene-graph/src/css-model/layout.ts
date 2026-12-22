@@ -1,4 +1,5 @@
 import { parseCSSNumber } from '../css'
+import { GAPS, GRID_GAPS, PADDINGS as PADDING_FIELDS } from '../fields/families'
 import { turningPoint } from '../geometry'
 import { layoutSizingInParent } from '../layout-sizing'
 import { stacksFirstOnTop } from '../stacking'
@@ -235,16 +236,11 @@ export const container: PropertyFamily = {
     'counterAxisAlign',
     'layoutWrap',
     'counterAxisAlignContent',
-    'itemSpacing',
-    'counterAxisSpacing',
-    'paddingTop',
-    'paddingRight',
-    'paddingBottom',
-    'paddingLeft',
+    ...GAPS,
+    ...PADDING_FIELDS,
     'gridTemplateColumns',
     'gridTemplateRows',
-    'gridColumnGap',
-    'gridRowGap'
+    ...GRID_GAPS
   ],
   properties: [
     'display',

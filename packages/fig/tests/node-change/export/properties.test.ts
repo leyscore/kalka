@@ -4,7 +4,8 @@ import { componentPropDefsOf, componentPropRefsOf } from '#fig-tests/helpers/com
 import {
   buildComponentPropIndex,
   mapToFigmaType,
-  sceneNodeToKiwi,
+  ExportSession,
+  writeLayer,
   type SceneNodeToKiwiOptions
 } from '#fig/node-change/index'
 
@@ -20,7 +21,7 @@ function draw(options: SceneNodeToKiwiOptions = {}) {
   const nextId = { value: 2 }
   const component = (fields: Partial<SceneNode>) => graph.createNode('COMPONENT', pageId, fields)
   const write = (node: SceneNode): NodeChange[] =>
-    sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, nextId, graph, [], options)
+    writeLayer(new ExportSession(graph, [], nextId, options), node, { sessionID: 1, localID: 1 }, 0)
   return { graph, pageId, component, write }
 }
 

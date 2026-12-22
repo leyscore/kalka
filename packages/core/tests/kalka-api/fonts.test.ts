@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
+import { fakeFontCatalogue } from '#core-tests/helpers/font-catalogue'
+
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { fontManager } from '@kalka/core/text'
 import { compileScript, CORE_TOOLS } from '@kalka/core/tools'
 import { SceneGraph } from '@kalka/scene-graph'
-
-import { fakeFontCatalogue } from '#core-tests/helpers/font-catalogue'
 
 const CATALOGUE = [
   { id: 'fraunces', family: 'Fraunces', variable: true },

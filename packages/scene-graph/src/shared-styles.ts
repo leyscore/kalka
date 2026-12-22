@@ -32,9 +32,6 @@ const STYLE_USES: Record<SharedStyleKind, StyleUse> = {
 }
 const STYLE_KINDS = Object.keys(STYLE_USES) as SharedStyleKind[]
 
-/** The fields that link a layer to its shared styles. */
-export const STYLE_LINK_FIELDS = STYLE_KINDS.map((kind) => STYLE_USES[kind].link)
-
 export function sharedStyleRefKey(kind: SharedStyleKind): StyleLinkField {
   return STYLE_USES[kind].link
 }

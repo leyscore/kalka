@@ -113,7 +113,10 @@ describe('inserting a Fresh component', () => {
     })
     expect(result).toMatchObject({ properties: { Kind: 'Accent' } })
     expect(
-      await insertLibraryComponent.execute(figma, { library_id: FRESH_LIBRARY_ID, asset_key: 'nope' })
+      await insertLibraryComponent.execute(figma, {
+        library_id: FRESH_LIBRARY_ID,
+        asset_key: 'nope'
+      })
     ).toMatchObject({ error: expect.stringContaining('nope') })
     expect([...graph.getAllNodes()].some((node) => node.type === 'INSTANCE')).toBe(true)
   })

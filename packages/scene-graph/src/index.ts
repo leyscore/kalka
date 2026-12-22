@@ -24,6 +24,7 @@ export { SIZE_CONSTRAINT_FIELDS, SIZE_FIELDS, TRANSFORM_FIELDS } from './fields/
 import { AUTO_LAYOUT_FIELDS } from './fields/layout'
 export { AUTO_LAYOUT_FIELDS } from './fields/layout'
 export { childIdsTopFirst, stacksFirstOnTop } from './stacking'
+export { PADDINGS, STYLE_LINK_FIELDS } from './fields/families'
 export { CORNER_FIELDS, PAINT_FIELDS, STROKE_FIELDS } from './fields/appearance'
 export {
   TEXT_METRIC_FIELDS,

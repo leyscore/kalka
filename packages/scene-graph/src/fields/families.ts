@@ -19,6 +19,11 @@ export const GAPS = [
 ] as const satisfies readonly (keyof SceneNode)[]
 export const GRID_GAPS = ['gridColumnGap', 'gridRowGap'] as const
 
+/** The fields that link a layer to its shared styles. */
+export const STYLE_LINK_FIELDS = (['fill', 'stroke', 'text', 'effect', 'grid'] as const).map(
+  (kind) => `${kind}StyleId` as const
+)
+
 /** The font a text is set in. */
 export const FONT_FIELDS = ['fontFamily', 'fontWeight', 'italic', 'fontSize'] as const
 /** What the font is asked for beyond its letters. */

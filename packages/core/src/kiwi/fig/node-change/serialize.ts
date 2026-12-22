@@ -1,5 +1,6 @@
 export {
   buildFigKiwi,
+  ExportSession,
   decompressFigKiwiDataAsync,
   FIG_KIWI_DEFAULT_VERSION,
   makeCanvasNodeChange,
@@ -7,7 +8,7 @@ export {
   mapToFigmaType,
   parseFigKiwiChunks,
   safeColor,
-  sceneNodeToKiwi,
+  writeLayer,
   type KiwiNodeChange,
   type SceneNodeToKiwiOptions
 } from '@kalka/fig/node-change'

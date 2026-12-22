@@ -1,3 +1,4 @@
+import { compact } from 'es-toolkit/array'
 import { clamp } from 'es-toolkit/math'
 import { invert } from 'es-toolkit/object'
 import { constantCase } from 'es-toolkit/string'
@@ -11,6 +12,7 @@ import { guidToString } from '@kalka/kiwi/fig/guid'
 import {
   EFFECT_BINDING_PROPERTIES,
   isNumericVariableBindingField,
+  PADDINGS,
   type EffectBindingProperty,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -56,6 +58,8 @@ const BOUND_FIELDS = [
   'fontFamily'
 ]
 
+const CORNERS = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
+
 /** The fields records name otherwise than Kalka, and not only by the case, as in `MIN_WIDTH`. */
 const RENAMED: Partial<Record<string, string>> = {
   x: 'X_POSITION',
@@ -63,14 +67,10 @@ const RENAMED: Partial<Record<string, string>> = {
   text: 'TEXT_DATA',
   itemSpacing: 'STACK_SPACING',
   counterAxisSpacing: 'STACK_COUNTER_SPACING',
-  paddingTop: 'STACK_PADDING_TOP',
-  paddingRight: 'STACK_PADDING_RIGHT',
-  paddingBottom: 'STACK_PADDING_BOTTOM',
-  paddingLeft: 'STACK_PADDING_LEFT',
-  topLeftRadius: 'RECTANGLE_TOP_LEFT_CORNER_RADIUS',
-  topRightRadius: 'RECTANGLE_TOP_RIGHT_CORNER_RADIUS',
-  bottomLeftRadius: 'RECTANGLE_BOTTOM_LEFT_CORNER_RADIUS',
-  bottomRightRadius: 'RECTANGLE_BOTTOM_RIGHT_CORNER_RADIUS'
+  ...Object.fromEntries(PADDINGS.map((field) => [field, `STACK_${constantCase(field)}`])),
+  ...Object.fromEntries(
+    CORNERS.map((corner) => [`${corner}Radius`, `RECTANGLE_${constantCase(corner)}_CORNER_RADIUS`])
+  )
 }
 
 /** The name records give each of those fields. */
@@ -159,11 +159,8 @@ export function numericBindingUnit(field: string, distanceScale: number): number
   return field === 'rotation' ? 1 : distanceScale
 }
 
-export interface ResolvedVariableConsumption {
-  field: string
-  variableId: string
-  multiplier: number
-}
+/** A binding as the layer has it: its field, the variable, and what the number is multiplied by. */
+type ResolvedVariableConsumption = Record<'field' | 'variableId', string> & { multiplier: number }
 
 /** The layer's field an entry binds, to what variable, or undefined if it binds none. */
 export function resolveVariableConsumptionEntry({
@@ -184,13 +181,12 @@ export function resolveVariableConsumptionEntry({
 export function sourceVariableBindingScales(
   source: VariableConsumptionSource
 ): Record<string, number> {
-  const scales: Record<string, number> = {}
-  for (const entry of variableConsumptionEntries(source)) {
-    const { field, multiplier } = resolveVariableConsumptionEntry(entry) ?? {}
-    if (field && multiplier !== undefined && isNumericVariableBindingField(field))
-      scales[field] = multiplier * numericBindingUnit(field, 1)
-  }
-  return scales
+  const bindings = compact(variableConsumptionEntries(source).map(resolveVariableConsumptionEntry))
+  return Object.fromEntries(
+    bindings
+      .filter(({ field }) => isNumericVariableBindingField(field))
+      .map(({ field, multiplier }) => [field, multiplier * numericBindingUnit(field, 1)])
+  )
 }
 
 /**

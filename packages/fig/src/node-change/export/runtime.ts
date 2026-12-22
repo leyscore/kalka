@@ -1,12 +1,7 @@
-import type { SceneNode } from '@kalka/scene-graph'
+import type { DerivedTextBuildContext } from '../derived-text/build'
 
-import type { ShapedText } from '../derived-text/build'
-
-/** Engine services the `.fig` writer needs but cannot provide without a text shaper. */
-export interface FigNodeChangeExportRuntime {
-  /** Lay the node's text out at its width as the renderer draws it, or `null` when it cannot. */
-  shapeText(node: SceneNode): ShapedText | null
-}
+/** What the `.fig` writer asks of the renderer: a text laid out as it draws it, if it can. */
+export type FigNodeChangeExportRuntime = Pick<DerivedTextBuildContext, 'shapeText'>
 
 export const EMPTY_EXPORT_RUNTIME: FigNodeChangeExportRuntime = {
   shapeText: () => null

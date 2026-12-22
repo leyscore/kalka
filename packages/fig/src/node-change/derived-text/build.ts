@@ -7,7 +7,6 @@ import type { CharacterStyleOverride, DerivedTextGlyph, SceneNode } from '@kalka
 import { bytesToHex } from '../bytes'
 import { weightToFigmaStyle } from '../font/style'
 import { bakeGlyphScale, encodePathCommandsBlob, type OutlineCommand } from '../path/commands'
-import { buildDerivedTextData } from './data'
 
 type FigmaTextLayout = NonNullable<NodeChange['derivedTextData']>
 type Baseline = NonNullable<FigmaTextLayout['baselines']>[number]
@@ -17,14 +16,11 @@ type GlyphRecord = NonNullable<FigmaTextLayout['glyphs']>[number]
  * One shaped glyph in node space: `x`/`y` sit on its baseline, and `commands` are its outline in
  * pixels at `fontSize`, or `null` when the shaper could not tell which font drew it.
  */
-export interface ShapedTextGlyph {
-  x: number
-  y: number
-  fontSize: number
+export interface ShapedTextGlyph
+  extends
+    Pick<DerivedTextGlyph, 'x' | 'y' | 'fontSize'>,
+    Required<Pick<DerivedTextGlyph, 'firstCharacter' | 'advance'>> {
   commands: OutlineCommand[] | null
-  firstCharacter: number
-  /** Horizontal advance in pixels. */
-  advance: number
 }
 
 /** Text laid out at the node's width, as the renderer draws it. */
@@ -187,19 +183,29 @@ function shape(node: SceneNode, context: DerivedTextBuildContext): ShapedText | 
 }
 
 /**
- * The `derivedTextData` a text node is written with. Glyphs the node already has (from Figma,
- * or placed along a path) are kept; other text is shaped at the node's width. Text that cannot
- * be shaped gets no glyphs, so readers lay it out themselves instead of drawing a guess.
+ * The glyphs of a text and the lines they sit on. A text keeps those it has, which come from Figma
+ * or were placed along a path, and any other is shaped at its width. When that fails there are
+ * none, so that readers lay the text out themselves instead of drawing a guess.
  */
+function textLines(node: SceneNode, context: DerivedTextBuildContext): FigmaTextLines {
+  if (node.derivedTextGlyphs?.length) return keptLines(node, context)
+  const shaped = shape(node, context)
+  if (shaped) return shapedLines(shaped, context)
+  return { glyphs: [], baselines: [], logicalIndexToCharacterOffsetMap: [] }
+}
+
+const NOT_TRUNCATED = { truncationStartIndex: -1, truncatedHeight: -1 }
+
+/** The `derivedTextData` a text node is written with. */
 export function buildNodeDerivedTextData(
   node: SceneNode,
   context: DerivedTextBuildContext
 ): NodeChange['derivedTextData'] {
-  let lines: FigmaTextLines = { glyphs: [], baselines: [], logicalIndexToCharacterOffsetMap: [] }
-  if (node.derivedTextGlyphs?.length) lines = keptLines(node, context)
-  else {
-    const shaped = shape(node, context)
-    if (shaped) lines = shapedLines(shaped, context)
+  return {
+    ...textLines(node, context),
+    fontMetaData: fontsOf(node, context.digestMap),
+    layoutSize: { x: node.width, y: node.height },
+    derivedLines: [{ directionality: 'LTR' }],
+    ...NOT_TRUNCATED
   }
-  return buildDerivedTextData({ node, ...lines, fontMetaData: fontsOf(node, context.digestMap) })
 }

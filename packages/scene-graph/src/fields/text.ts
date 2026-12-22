@@ -40,7 +40,8 @@ export const TEXT_DECORATION_FIELDS = [
   )
 ] as const satisfies Fields
 
-const SPACING_FIELDS = (['lineHeight', 'letterSpacing'] as const).flatMap(
+/** Line height and letter spacing, each with the unit it was set in. */
+export const SPACING_FIELDS = (['lineHeight', 'letterSpacing'] as const).flatMap(
   (spacing) => [spacing, `${spacing}Unit`] as const
 )
 

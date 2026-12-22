@@ -137,7 +137,10 @@ describe('expandDesignComponent', () => {
         Page: dc(
           '<section><sc-for list="{{people}}" as="p"><dc-import name="Badge" person="{{p}}" size="large" hint-size="100px,40px"></dc-import></sc-for></section>'
         ),
-        Badge: dc('<span class="{{size}}">{{who}}</span>', '{"size":{"editor":"enum","default":"small"}}')
+        Badge: dc(
+          '<span class="{{size}}">{{who}}</span>',
+          '{"size":{"editor":"enum","default":"small"}}'
+        )
       },
       (name, props) => {
         if (name === 'Page') return { people: [{ name: 'Ada' }, { name: 'Lin' }] }
@@ -157,7 +160,9 @@ describe('expandDesignComponent', () => {
   test('keeps the placeholder box of an import it cannot draw', async () => {
     const { expand } = expander(
       {
-        Loop: dc('<dc-import name="Loop" hint-size="200,50%"></dc-import><dc-import name="Nowhere"></dc-import>')
+        Loop: dc(
+          '<dc-import name="Loop" hint-size="200,50%"></dc-import><dc-import name="Nowhere"></dc-import>'
+        )
       },
       () => ({})
     )

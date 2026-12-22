@@ -18,10 +18,9 @@ export interface UndoManagerOptions {
 /** Which way a step is played: `inverse` to undo it, `forward` to do it again. */
 type Direction = 'inverse' | 'forward'
 
-interface UndoBatch {
-  label: string
+/** What the edits of one step are recorded in until it is over. */
+interface UndoBatch extends Pick<UndoEntry, 'label' | 'coalesceKey'> {
   entries: UndoEntry[]
-  coalesceKey?: string
 }
 
 /** How many edits undo keeps by default. */

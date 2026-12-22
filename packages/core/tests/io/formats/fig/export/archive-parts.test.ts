@@ -2,9 +2,10 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { unzipSync } from 'fflate'
 
-import { compressFigDataSync, FigmaAPI } from '@kalka/core'
+import { FigmaAPI } from '@kalka/core'
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
 import { initCodec } from '@kalka/core/kiwi'
+import { writeFigArchive } from '@kalka/fig'
 import { SceneGraph } from '@kalka/scene-graph'
 
 beforeAll(initCodec)
@@ -18,15 +19,7 @@ describe('the parts of a file', () => {
     images: [{ name: 'images/photo', data: Uint8Array.of(0xff, 0xd8) }],
     figKiwiVersion: 77
   }
-  const here = () =>
-    compressFigDataSync(
-      parts.schemaDeflated,
-      parts.kiwiData,
-      parts.thumbnailPNG,
-      parts.metaJSON,
-      parts.images,
-      parts.figKiwiVersion
-    )
+  const here = () => writeFigArchive(parts)
   const inWorker = () => {
     const url = import.meta.resolve('#core/io/formats/fig/export-worker')
     const worker = new Worker(url, { type: 'module' })

@@ -1,6 +1,7 @@
 import { without } from 'es-toolkit/array'
 
 import { CORNER_FIELDS, PAINT_FIELDS, STROKE_FIELDS } from '../fields/appearance'
+import { STYLE_LINK_FIELDS } from '../fields/families'
 import { SIZE_CONSTRAINT_FIELDS, SIZE_FIELDS, TRANSFORM_FIELDS } from '../fields/geometry'
 import { AUTO_LAYOUT_FIELDS } from '../fields/layout'
 import { TEXT_STYLE_FIELDS } from '../fields/text'
@@ -52,11 +53,7 @@ export const INSTANCE_SYNC_PROPS: (keyof SceneNode)[] = [
   'boundVariables',
   'variableModes',
   // The shared styles in use, beside the values that they give.
-  'fillStyleId',
-  'strokeStyleId',
-  'textStyleId',
-  'effectStyleId',
-  'gridStyleId'
+  ...STYLE_LINK_FIELDS
 ]
 
 /** What a layer in an instance takes too, but not the instance, which has a place of its own. */

@@ -1,6 +1,6 @@
 import type { DocumentAssemblyOptions } from '#fig/document/assembly'
 import { materializeDocument } from '#fig/document/materialize'
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { ExportSession, writeLayer } from '#fig/node-change/index'
 
 import type { GUID, NodeChange, Paint } from '@kalka/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
@@ -118,7 +118,17 @@ export function recordFor(
 export function recordsOf(graph: SceneGraph, id: string): NodeChange[] {
   const node = graph.getNode(id)
   if (!node) throw new Error(`No layer ${id}`)
-  return sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, { value: 100 }, graph, [], {
-    fontDigestMap: new Map()
-  })
+  return writeLayer(
+    new ExportSession(
+      graph,
+      [],
+      { value: 100 },
+      {
+        fontDigestMap: new Map()
+      }
+    ),
+    node,
+    { sessionID: 1, localID: 1 },
+    0
+  )
 }

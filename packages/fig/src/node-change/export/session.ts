@@ -98,7 +98,10 @@ function styleNames(graph: SceneGraph): StyleNames {
  */
 const interactionsWritten = new WeakMap<Map<string, GUID>, Set<string>>()
 
-/** The writing of a layer and those in it: where they go, and what each GUID, style and blob is. */
+/**
+ * The writing of a layer and those in it: where they go, and what each GUID, style and blob is.
+ * The options hold what the records of one file share, so pass the same ones for all its layers.
+ */
 export class ExportSession {
   readonly digests: Map<string, Uint8Array> | undefined
   readonly glyphBlobs: Map<string, number>
@@ -127,7 +130,7 @@ export class ExportSession {
     readonly graph: SceneGraph,
     readonly blobs: Uint8Array[],
     private readonly nextLocalId: { value: number },
-    options: SceneNodeToKiwiOptions
+    options: SceneNodeToKiwiOptions = {}
   ) {
     this.digests = options.fontDigestMap
     this.glyphBlobs = options.glyphBlobMap ?? new Map()

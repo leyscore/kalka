@@ -12,8 +12,10 @@ export {
   customAnnotationCategoriesOf,
   exportAnnotationCategories
 } from './handoff-categories'
+export { writeLayer } from './export/layer'
 export {
   buildComponentPropIndex,
+  ExportSession,
   parseGuidOrNull,
   type KiwiNodeChange,
   type SceneNodeToKiwiOptions

@@ -11,7 +11,9 @@ function list() {
   const pageId = editor.state.currentPageId
   const { graph } = editor
   const root = graph.createNode('FRAME', pageId, { name: 'List' })
-  const rows = ['One', 'Two', 'Three'].map((name) => graph.createNode('RECTANGLE', root.id, { name }))
+  const rows = ['One', 'Two', 'Three'].map((name) =>
+    graph.createNode('RECTANGLE', root.id, { name })
+  )
   const snapshot = editor.snapshotPage(pageId)
   const editsOf = (options: TreeComparison) => {
     const start = graphFromPageSnapshot(graph, snapshot) as SceneGraph

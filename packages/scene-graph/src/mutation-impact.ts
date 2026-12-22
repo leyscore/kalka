@@ -3,13 +3,7 @@ import { uniq } from 'es-toolkit'
 import type { SceneGraph } from './index'
 
 /** The layers that edits touched, and the parents that lost or gained one of them. */
-export interface SceneMutationImpact {
-  changedNodeIds: Set<string>
-  previousParentIds: Set<string>
-  currentParentIds: Set<string>
-  createdNodeIds: Set<string>
-  deletedNodeIds: Set<string>
-}
+export type SceneMutationImpact = ReturnType<typeof createSceneMutationImpact>
 
 export type MutationImpactListener = (impact: SceneMutationImpact) => void
 
@@ -18,7 +12,7 @@ export interface CollectedSceneMutation<T> {
   impact: SceneMutationImpact
 }
 
-export function createSceneMutationImpact(): SceneMutationImpact {
+export function createSceneMutationImpact() {
   const none = () => new Set<string>()
   return {
     changedNodeIds: none(),
