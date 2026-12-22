@@ -8,6 +8,7 @@ export {
   createFigDocumentSession,
   type DocumentAssemblyOptions
 } from './document/materialize'
+export type { DocumentPage } from './document/read'
 export {
   openPlainLayers,
   type PlainLayerGroup,

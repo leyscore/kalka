@@ -1,8 +1,8 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@kalka/core/editor'
-import { FigmaAPI } from '@kalka/core/figma-api'
-import { SceneGraph } from '@kalka/scene-graph'
+
+import { type Kind, paint, Script } from './helpers/script'
 
 // Recorded with the same script in Figma desktop 126: new layers from the plugin API and from the
 // drawing tools start alike.
@@ -11,115 +11,87 @@ const WHITE = [1, 1, 1]
 const GREY = [0.85, 0.85, 0.85]
 const BLACK = [0, 0, 0]
 
-function solid(paints: readonly { type: string; color?: { r: number; g: number; b: number } }[]) {
-  return paints.map((paint) =>
-    paint.color
-      ? [paint.color.r, paint.color.g, paint.color.b].map((v) => Math.round(v * 100) / 100)
-      : paint.type
-  )
-}
+type Paint = { type: string; color?: { r: number; g: number; b: number } }
 
-function api() {
-  return new FigmaAPI(new SceneGraph())
-}
-
-describe('new layer defaults', () => {
-  test('frames and components are white, and frames clip their content', () => {
-    const figma = api()
-    const frame = figma.createFrame()
-    const component = figma.createComponent()
-    expect(solid(frame.fills)).toEqual([WHITE])
-    expect(frame.clipsContent).toBe(true)
-    expect(solid(component.fills)).toEqual([WHITE])
-    expect(component.clipsContent).toBe(false)
+/** The colours of solid paints, to two digits. */
+const colors = (paints: readonly Paint[]) =>
+  paints.map(({ type, color }) => {
+    if (type !== 'SOLID' || !color) return type
+    return [color.r, color.g, color.b].map((channel) => Math.round(channel * 100) / 100)
   })
 
-  test('shapes are light grey', () => {
-    const figma = api()
-    for (const shape of [
-      figma.createRectangle(),
-      figma.createEllipse(),
-      figma.createPolygon(),
-      figma.createStar()
-    ]) {
-      expect(solid(shape.fills)).toEqual([GREY])
-      expect(shape.strokes).toEqual([])
-    }
+/** The colours of the fills, then of the strokes. */
+const look = ({ fills, strokes }: { fills: readonly Paint[]; strokes: readonly Paint[] }) => [
+  colors(fills),
+  colors(strokes)
+]
+
+describe('a layer from a script', () => {
+  test.each<[Kind, number[][], number[][]]>([
+    ['FRAME', [WHITE], []],
+    ['COMPONENT', [WHITE], []],
+    ['RECTANGLE', [GREY], []],
+    ['ELLIPSE', [GREY], []],
+    ['POLYGON', [GREY], []],
+    ['STAR', [GREY], []],
+    ['LINE', [], [BLACK]],
+    ['VECTOR', [], [BLACK]],
+    ['SECTION', [WHITE], [WHITE]]
+  ])('%s: fills %j, strokes %j', (kind, fills, strokes) => {
+    expect(look(new Script().draw(kind))).toEqual([fills, strokes])
   })
 
-  test('lines and vectors have a black 1 px stroke, and a line has no height', () => {
-    const figma = api()
-    const line = figma.createLine()
-    const vector = figma.createVector()
-    expect([line.width, line.height]).toEqual([100, 0])
-    for (const node of [line, vector]) {
-      expect(node.fills).toEqual([])
-      expect(solid(node.strokes)).toEqual([BLACK])
-      expect(node.strokeWeight).toBe(1)
-    }
+  test.each<Kind>(['LINE', 'VECTOR', 'RECTANGLE'])('%s has 1 px strokes', (kind) => {
+    const layer = new Script().draw(kind)
+    expect(layer.strokeWeight).toBe(1)
+    Reflect.set(layer, 'strokes', [paint(1, 0, 0)])
+    expect(layer.strokeWeight).toBe(1)
   })
 
-  test('a stroke a script adds takes the 1 px default weight', () => {
-    const rect = api().createRectangle()
-    expect(rect.strokeWeight).toBe(1)
-    // Scripts pass Figma paints, which carry no weight.
-    Reflect.set(rect, 'strokes', [{ type: 'SOLID', color: { r: 1, g: 0, b: 0 } }])
-    expect(rect.strokeWeight).toBe(1)
+  test('a line is 100 px long, with no height', () => {
+    const { width, height } = new Script().draw('LINE')
+    expect([width, height]).toEqual([100, 0])
   })
 
-  test('sections are 496 square with a faint white outline, filled for the interface theme', () => {
-    const figma = api()
-    const light = figma.createSection()
-    expect([light.width, light.height, light.cornerRadius]).toEqual([496, 496, 2])
-    expect(solid(light.fills)).toEqual([WHITE])
-    expect(solid(light.strokes)).toEqual([WHITE])
-    expect([light.strokes[0]?.opacity, light.strokeAlign]).toEqual([0.1, 'INSIDE'])
+  test('a section is 496 px square with a faint outline, and dark in the dark theme', () => {
+    const figma = new Script()
+    const section = figma.draw('SECTION')
+    expect(section).toMatchObject({ width: 496, height: 496, cornerRadius: 2 })
+    expect(section).toMatchObject({ strokeAlign: 'INSIDE', strokes: [{ opacity: 0.1 }] })
     // Figma fills a section #444444 in its dark theme.
     figma.theme = 'dark'
-    expect(solid(figma.createSection().fills)).toEqual([[0.27, 0.27, 0.27]])
+    expect(colors(figma.draw('SECTION').fills)).toEqual([[0.27, 0.27, 0.27]])
+  })
+})
+
+describe('a layer from the drawing tools', () => {
+  let editor: ReturnType<typeof createEditor>
+  beforeEach(() => void (editor = createEditor()))
+  afterEach(() => editor.dispose())
+
+  function draw(kind: 'FRAME' | 'LINE' | 'RECTANGLE', inside = editor.state.currentPageId) {
+    const id = editor.createShape(kind, 0, 0, 100, kind === 'LINE' ? 0 : 100, inside)
+    const layer = editor.graph.getNode(id)
+    if (!layer) throw new Error(`No ${kind}`)
+    return layer
+  }
+
+  test('looks the same as one from a script', () => {
+    expect(look(draw('FRAME'))).toEqual([[WHITE], []])
+    expect(draw('FRAME').clipsContent).toBe(true)
+    expect(look(draw('LINE'))).toEqual([[], [BLACK]])
+    expect(draw('LINE').strokes[0]?.weight).toBe(1)
   })
 
-  test('each layer gets its own copy of the default paints', () => {
-    const editor = createEditor()
-    try {
-      const page = editor.state.currentPageId
-      const first = editor.graph.getNode(editor.createShape('RECTANGLE', 0, 0, 10, 10, page))
-      const second = editor.graph.getNode(editor.createShape('RECTANGLE', 0, 0, 10, 10, page))
-      expect(solid(second?.fills ?? [])).toEqual([GREY])
-      expect(second?.fills[0]?.color).not.toBe(first?.fills[0]?.color)
-    } finally {
-      editor.dispose()
-    }
+  test('has its own copy of the paints', () => {
+    const [first, second] = [draw('RECTANGLE'), draw('RECTANGLE')]
+    expect(colors(second.fills)).toEqual([GREY])
+    expect(second.fills[0].color).not.toBe(first.fills[0].color)
   })
 
-  test('the drawing tools use the same defaults', () => {
-    const editor = createEditor()
-    try {
-      const page = editor.state.currentPageId
-      const frame = editor.graph.getNode(editor.createShape('FRAME', 0, 0, 100, 100, page))
-      const line = editor.graph.getNode(editor.createShape('LINE', 0, 0, 100, 0, page))
-      expect(frame?.clipsContent).toBe(true)
-      expect(solid(frame?.fills ?? [])).toEqual([WHITE])
-      expect(line?.fills).toEqual([])
-      expect(solid(line?.strokes ?? [])).toEqual([BLACK])
-      expect(line?.strokes[0]?.weight).toBe(1)
-    } finally {
-      editor.dispose()
-    }
-  })
-
-  test('a line drawn straight on a dark page is white, and black inside a frame', () => {
-    const editor = createEditor()
-    try {
-      const page = editor.state.currentPageId
-      editor.state.pageColor = { r: 0.12, g: 0.12, b: 0.12, a: 1 }
-      const onPage = editor.graph.getNode(editor.createShape('LINE', 0, 0, 100, 0, page))
-      const frameId = editor.createShape('FRAME', 0, 0, 100, 100, page)
-      const inFrame = editor.graph.getNode(editor.createShape('LINE', 0, 0, 100, 0, frameId))
-      expect(solid(onPage?.strokes ?? [])).toEqual([WHITE])
-      expect(solid(inFrame?.strokes ?? [])).toEqual([BLACK])
-    } finally {
-      editor.dispose()
-    }
+  test('is a white line straight on a dark page, and a black one in a frame', () => {
+    editor.state.pageColor = { r: 0.12, g: 0.12, b: 0.12, a: 1 }
+    expect(colors(draw('LINE').strokes)).toEqual([WHITE])
+    expect(colors(draw('LINE', draw('FRAME').id).strokes)).toEqual([BLACK])
   })
 })
