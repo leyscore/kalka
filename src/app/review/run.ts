@@ -27,7 +27,7 @@ import {
   teamOf,
   type TeamAgent
 } from '@/app/ai/chat/team'
-import type { AgentToolset } from '@/app/ai/chat/transports'
+import type { AgentToolset } from '@/app/ai/chat/tool-loop'
 import { BUILT_IN_AGENT_MENTION, currentPersonName } from '@/app/comments/service'
 import type { EditorStore } from '@/app/editor/active-store'
 import { layerActivity } from '@/app/presence/activity'

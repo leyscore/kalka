@@ -40,7 +40,7 @@ export type FontResolutionSettled = (
   nodeIds: readonly string[]
 ) => void
 
-/** `progressed` follows each candidate that did not load while later candidates are still tried. */
+/** What just happened to a demand; `progressed` when it moves on to its next candidate. */
 export type FontResolutionEvent = 'started' | 'progressed' | 'settled' | 'reset'
 
 export type FontResolutionListener = (

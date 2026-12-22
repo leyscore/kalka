@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { needsServerAddress, parseAIModelSettings } from '@/app/ai/models/store'
+import { needsServerAddress, parseAIModelSettings } from '@/app/ai/models'
 import type { AIModelConnection } from '@/app/ai/models/types'
 
 const connection = {

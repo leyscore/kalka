@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test'
 import { simulateReadableStream, type UIMessage } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 
-import { createToolLoopTransport } from '@/app/ai/chat/transports'
+import { createToolLoopTransport } from '@/app/ai/chat/tool-loop'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import { createEditorStore } from '@/app/editor/session/create'
 

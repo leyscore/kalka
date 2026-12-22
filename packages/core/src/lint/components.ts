@@ -89,8 +89,8 @@ export class ComponentCatalog {
     this.listedCount = this.graph.nodeCount
     let same = true
     const order = before.keys()
-    for (const layer of this.graph.getAllNodes()) {
-      if (layer.type !== 'COMPONENT' || layer.childIds.length === 0) continue
+    for (const layer of this.graph.nodesOfType('COMPONENT')) {
+      if (layer.childIds.length === 0) continue
       const known = before.get(layer.id)
       const entry: CatalogEntry = { id: layer.id, name: layer.name, outline: outline(layer) }
       same &&= order.next().value === entry.id

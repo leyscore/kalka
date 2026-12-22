@@ -18,27 +18,11 @@ import {
   type AgentLookup
 } from './native'
 
-const MCP_EXECUTABLE = 'kalka-mcp-http'
-
-export type DetectedAgent = {
+export interface DetectedAgent {
   definition: ACPAgentDef
   cliPath: string | null
   adapterPath: string | null
   status: 'available' | 'needs-adapter' | 'not-installed'
-}
-
-export function detectedAgents(lookup: AgentLookup): DetectedAgent[] {
-  return ACP_AGENTS.map((definition) => {
-    const cliPath = lookup.executables[definition.cliCommand ?? definition.command] ?? null
-    const adapterPath = lookup.executables[definition.command] ?? null
-    const unavailableStatus = cliPath ? 'needs-adapter' : 'not-installed'
-    return {
-      definition,
-      cliPath,
-      adapterPath,
-      status: adapterPath ? 'available' : unavailableStatus
-    }
-  })
 }
 
 /** What went wrong in the last lookup or installation. */
@@ -50,6 +34,46 @@ export type DiscoveryError =
   | 'canvas-start'
   | 'harness-install'
 
+/** A program of Kalka's own that agents need next to the app. */
+interface Companion {
+  executable: string
+  packageName: string
+  installTarget: string
+}
+
+const MCP_SERVER: Companion = {
+  executable: 'kalka-mcp-http',
+  packageName: MCP_PACKAGE_NAME,
+  installTarget: MCP_INSTALL_TARGET
+}
+const HARNESS: Companion = {
+  executable: HARNESS_EXECUTABLE,
+  packageName: HARNESS_PACKAGE,
+  installTarget: HARNESS_INSTALL_TARGET
+}
+
+/** How a companion was found: what it is, and the command that installs or updates it by hand. */
+function companionStatus(lookup: AgentLookup | null, companion: Companion) {
+  const path = lookup?.executables[companion.executable]
+  const available = Boolean(path)
+  return {
+    available,
+    outdated: available && isOutdatedCompanion(lookup?.versions[companion.packageName]),
+    command: globalInstallCommand(companion.installTarget, path)
+  }
+}
+
+export function detectedAgents({ executables }: AgentLookup): DetectedAgent[] {
+  return ACP_AGENTS.map((definition) => {
+    const adapterPath = executables[definition.command] ?? null
+    const cliPath = executables[definition.cliCommand ?? definition.command] ?? null
+    let status: DetectedAgent['status'] = cliPath ? 'needs-adapter' : 'not-installed'
+    if (adapterPath) status = 'available'
+    return { definition, cliPath, adapterPath, status }
+  })
+}
+
+/** Finds the coding agents and companions on this computer, and installs what is missing. */
 export function createAgentDiscovery(options: {
   enabled: boolean
   lookup: () => Promise<AgentLookup>
@@ -58,164 +82,150 @@ export function createAgentDiscovery(options: {
   restartBridge?: () => Promise<void>
   installHarness?: (searchPath: string) => Promise<void>
 }) {
-  const snapshot = shallowRef<AgentLookup | null>(null)
+  const found = shallowRef<AgentLookup | null>(null)
   const scanning = ref(false)
   const installing = ref<ACPAgentID | 'canvas' | 'harness' | null>(null)
   const error = ref<DiscoveryError | null>(null)
-  let pending: Promise<void> | null = null
-  const agents = computed(() => (snapshot.value ? detectedAgents(snapshot.value) : []))
-  const availableAgents = computed(() =>
-    agents.value.filter((agent) => agent.status === 'available')
-  )
-  const npmAvailable = computed(() => Boolean(snapshot.value?.executables.npm))
-  /** A lookup has finished, so a later rescan can keep showing its results. */
-  const checked = computed(() => snapshot.value !== null)
-  // Checks read through functions so they see the snapshot of a rescan that just finished.
-  function hasBundledBridge(): boolean {
-    return snapshot.value?.bundledMCP === true
-  }
-  function hasBridge(): boolean {
-    return hasBundledBridge() || Boolean(snapshot.value?.executables[MCP_EXECUTABLE])
-  }
-  /** An installed MCP server whose version does not match the app; the bundled one always does. */
-  function bridgeOutdated(): boolean {
-    if (hasBundledBridge()) return false
-    return hasBridge() && isOutdatedCompanion(snapshot.value?.versions[MCP_PACKAGE_NAME])
-  }
-  function hasHarness(): boolean {
-    return Boolean(snapshot.value?.executables[HARNESS_EXECUTABLE])
-  }
-  function harnessOutdated(): boolean {
-    return hasHarness() && isOutdatedCompanion(snapshot.value?.versions[HARNESS_PACKAGE])
-  }
-  const canvasBridgeAvailable = computed(hasBridge)
-  /** The app's own MCP server, which agents reach without installing anything. */
-  const canvasBridgeBundled = computed(hasBundledBridge)
-  const canvasBridgeOutdated = computed(bridgeOutdated)
-  /** The Harness companion that runs Pi. */
-  const harnessAvailable = computed(hasHarness)
-  const harnessOutdatedVersion = computed(harnessOutdated)
-  /** Commands to install or update a companion by hand, for the package manager that has it. */
-  const canvasBridgeCommand = computed(() =>
-    globalInstallCommand(MCP_INSTALL_TARGET, snapshot.value?.executables[MCP_EXECUTABLE])
-  )
-  const harnessCommand = computed(() =>
-    globalInstallCommand(HARNESS_INSTALL_TARGET, snapshot.value?.executables[HARNESS_EXECUTABLE])
-  )
+  let scan: Promise<void> | null = null
 
-  function refresh(force = false): Promise<void> {
-    if (!options.enabled) return Promise.resolve()
-    if (pending) return force ? pending.then(() => refresh()) : pending
+  const agents = computed(() => (found.value ? detectedAgents(found.value) : []))
+  const npmAvailable = computed(() => Boolean(found.value?.executables.npm))
+  const harness = computed(() => companionStatus(found.value, HARNESS))
+  const bridge = computed(() => {
+    const status = companionStatus(found.value, MCP_SERVER)
+    const bundled = found.value?.bundledMCP === true
+    // The server the app ships always matches it, whatever else is installed.
+    return bundled
+      ? { ...status, bundled, available: true, outdated: false }
+      : { ...status, bundled }
+  })
+
+  function agentStatus(id: ACPAgentID) {
+    return agents.value.find(({ definition }) => definition.id === id)?.status
+  }
+
+  async function runScan(): Promise<void> {
     scanning.value = true
     error.value = null
-    pending = options
-      .lookup()
-      .then((result) => {
-        snapshot.value = result
-        return undefined
-      })
-      .catch(() => {
-        error.value = 'lookup'
-      })
-      .finally(() => {
-        scanning.value = false
-        pending = null
-      })
-    return pending
+    try {
+      found.value = await options.lookup()
+    } catch {
+      error.value = 'lookup'
+    } finally {
+      scanning.value = false
+    }
+  }
+
+  /** Looks again. A scan under way answers too, unless `force` needs one that starts now. */
+  function refresh(force = false): Promise<void> {
+    if (!options.enabled) return Promise.resolve()
+    if (scan) return force ? scan.then(() => refresh()) : scan
+    scan = runScan().finally(() => {
+      scan = null
+    })
+    return scan
+  }
+
+  /** Runs one installation at a time; `steps` answers what went wrong, `failure` when it throws. */
+  async function runInstall(
+    target: ACPAgentID | 'canvas' | 'harness',
+    failure: DiscoveryError,
+    steps: () => Promise<DiscoveryError | null>
+  ): Promise<void> {
+    installing.value = target
+    error.value = null
+    try {
+      const problem = await steps()
+      if (problem) error.value = problem
+    } catch {
+      error.value = failure
+    } finally {
+      installing.value = null
+    }
+  }
+
+  /** Where npm looks for programs, when an installation may start; names npm when it is missing. */
+  function installPath(): string | null {
+    if (npmAvailable.value) return found.value?.searchPath ?? null
+    error.value = 'npm'
+    return null
   }
 
   async function install(id: ACPAgentID): Promise<void> {
-    if (!options.enabled || installing.value) return
-    const agent = agents.value.find((candidate) => candidate.definition.id === id)
-    if (!agent?.definition.adapterPackage || agent.status !== 'needs-adapter') return
-    if (!snapshot.value || !npmAvailable.value) {
-      error.value = 'npm'
-      return
-    }
-    installing.value = id
-    error.value = null
-    try {
-      await options.install(agent.definition, snapshot.value.searchPath)
+    if (!options.enabled || installing.value || agentStatus(id) !== 'needs-adapter') return
+    const agent = ACP_AGENTS.find((definition) => definition.id === id)
+    if (!agent?.adapterPackage) return
+    const searchPath = installPath()
+    if (searchPath === null) return
+    await runInstall(id, 'install', async () => {
+      await options.install(agent, searchPath)
       await refresh(true)
-      if (
-        agents.value.find((candidate) => candidate.definition.id === id)?.status !== 'available'
-      ) {
-        error.value = 'install'
-      }
+      return agentStatus(id) === 'available' ? null : 'install'
+    })
+  }
+
+  const bridgeReady = () => bridge.value.available && !bridge.value.outdated
+  const harnessReady = () => harness.value.available && !harness.value.outdated
+
+  async function startBridge(): Promise<DiscoveryError | null> {
+    try {
+      await options.restartBridge?.()
+      return null
     } catch {
-      error.value = 'install'
-    } finally {
-      installing.value = null
+      return 'canvas-start'
     }
   }
 
   async function setupCanvasBridge(): Promise<void> {
-    if (!options.enabled || installing.value || !snapshot.value) return
-    let installed = hasBridge() && !bridgeOutdated()
-    if (!installed && !npmAvailable.value) {
-      error.value = 'npm'
+    if (!options.enabled || installing.value || !found.value) return
+    if (bridgeReady()) {
+      await runInstall('canvas', 'canvas-start', startBridge)
       return
     }
-    installing.value = 'canvas'
-    error.value = null
-    try {
-      if (!installed) {
-        if (!options.installBridge) throw new Error('Canvas bridge setup is unavailable.')
-        await options.installBridge(snapshot.value.searchPath)
-        await refresh(true)
-        if (!hasBridge() || bridgeOutdated())
-          throw new Error('A matching MCP server was not found.')
-        installed = true
-      }
-      await options.restartBridge?.()
-    } catch {
-      error.value = installed ? 'canvas-start' : 'canvas-install'
-    } finally {
-      installing.value = null
-    }
+    const searchPath = installPath()
+    if (searchPath === null) return
+    await runInstall('canvas', 'canvas-install', async () => {
+      if (!options.installBridge) return 'canvas-install'
+      await options.installBridge(searchPath)
+      await refresh(true)
+      return bridgeReady() ? startBridge() : 'canvas-install'
+    })
   }
 
   async function setupHarness(): Promise<void> {
-    if (!options.enabled || installing.value || !snapshot.value) return
-    if (hasHarness() && !harnessOutdated()) return
-    if (!npmAvailable.value) {
-      error.value = 'npm'
-      return
-    }
-    installing.value = 'harness'
-    error.value = null
-    try {
-      if (!options.installHarness) throw new Error('Harness companion setup is unavailable.')
-      await options.installHarness(snapshot.value.searchPath)
+    if (!options.enabled || installing.value || !found.value || harnessReady()) return
+    const searchPath = installPath()
+    if (searchPath === null) return
+    await runInstall('harness', 'harness-install', async () => {
+      if (!options.installHarness) return 'harness-install'
+      await options.installHarness(searchPath)
       await refresh(true)
-      if (!hasHarness() || harnessOutdated()) error.value = 'harness-install'
-    } catch {
-      error.value = 'harness-install'
-    } finally {
-      installing.value = null
-    }
+      return harnessReady() ? null : 'harness-install'
+    })
   }
 
   return {
     supported: options.enabled,
-    agents,
-    availableAgents,
+    /** A lookup has finished, so a later rescan can keep showing its results. */
+    checked: computed(() => found.value !== null),
     scanning,
-    checked,
     installing,
     error,
     npmAvailable,
-    canvasBridgeAvailable,
-    canvasBridgeBundled,
-    canvasBridgeOutdated,
-    canvasBridgeCommand,
-    harnessAvailable,
-    harnessOutdated: harnessOutdatedVersion,
-    harnessCommand,
-    setupCanvasBridge,
-    setupHarness,
+    agents,
+    availableAgents: computed(() => agents.value.filter(({ status }) => status === 'available')),
+    canvasBridgeAvailable: computed(() => bridge.value.available),
+    /** The app's own MCP server, which agents reach without installing anything. */
+    canvasBridgeBundled: computed(() => bridge.value.bundled),
+    canvasBridgeOutdated: computed(() => bridge.value.outdated),
+    canvasBridgeCommand: computed(() => bridge.value.command),
+    harnessAvailable: computed(() => harness.value.available),
+    harnessOutdated: computed(() => harness.value.outdated),
+    harnessCommand: computed(() => harness.value.command),
     refresh,
-    install
+    install,
+    setupCanvasBridge,
+    setupHarness
   }
 }
 
