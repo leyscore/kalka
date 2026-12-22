@@ -40,6 +40,14 @@ function worksNow({ state }: EditorStore, shortcut: ShortcutDefinition): boolean
   return !state.viewOnly || Boolean(shortcut.viewing)
 }
 
+/**
+ * Whether a shortcut undoes or redoes. Outside a field, the browser would answer these keys by
+ * taking back what was typed last in one, even a field already left, and so edit the document.
+ */
+function isHistoryKey({ id }: ShortcutDefinition): boolean {
+  return id === 'edit.undo' || id === 'edit.redo'
+}
+
 /** Whether a key belongs to what is in front of the canvas or in focus: a menu, a field, a button. */
 function isTaken(
   event: KeyboardEvent,
@@ -81,7 +89,10 @@ export function bindShortcuts(context: ShortcutContext, isTyping: () => boolean)
         continue
       }
       onCanvas[keys] = (event) => {
-        if (isTaken(event, store, shortcut, isTyping) || !worksNow(store, shortcut)) return
+        if (isTaken(event, store, shortcut, isTyping) || !worksNow(store, shortcut)) {
+          if (isHistoryKey(shortcut) && !isEditing(event)) event.preventDefault()
+          return
+        }
         press(shortcut, event)
       }
     }

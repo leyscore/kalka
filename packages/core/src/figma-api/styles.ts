@@ -60,14 +60,6 @@ const VALUE_PROPERTIES: Record<FigmaStyleType, ReadonlyArray<readonly [string, s
   ].map((name) => [name, name] as const)
 }
 
-const STYLE_FIELDS: Record<SharedStyleKind, string> = {
-  fill: 'fillStyleId',
-  stroke: 'strokeStyleId',
-  text: 'textStyleId',
-  effect: 'effectStyleId',
-  grid: 'gridStyleId'
-}
-
 interface StyleHost {
   readonly graph: SceneGraph
   readonly currentPageId: string
@@ -184,7 +176,7 @@ function consumers(host: StyleHost, style: SceneNode): Array<{ node: object; fie
   const fields = new Map<string, string[]>()
   for (const kind of sharedStyleKindsForType(type)) {
     for (const consumer of sharedStyleConsumers(host.graph, kind, styleId)) {
-      fields.set(consumer.id, [...(fields.get(consumer.id) ?? []), STYLE_FIELDS[kind]])
+      fields.set(consumer.id, [...(fields.get(consumer.id) ?? []), sharedStyleRefKey(kind)])
     }
   }
   return [...fields].map(([id, linked]) => ({ node: host.wrapNode(id), fields: linked }))

@@ -3,10 +3,14 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { getRecoveryStore } from '@/app/document/recovery/store'
 import { createEditorStore } from '@/app/editor/session'
 
+import { memoryFileSystem } from '#tests/helpers/tauri/memory-fs'
+import { clearTauriMocks } from '#tests/helpers/tauri/mocks'
+
 const stores: ReturnType<typeof createEditorStore>[] = []
 afterEach(async () => {
   for (const store of stores.splice(0)) store.preparationController.dispose()
   await getRecoveryStore().clear()
+  await clearTauriMocks()
 })
 
 async function snapshotIds(): Promise<string[]> {
@@ -54,6 +58,7 @@ describe('document recovery', () => {
   })
 
   test('leaves a saved file to autosave when autosave is on', async () => {
+    await memoryFileSystem()
     const store = createEditorStore()
     stores.push(store)
     store.setPlannedFilePath('/documents/poster.fig')
@@ -61,6 +66,16 @@ describe('document recovery', () => {
     store.setPageColor({ r: 0.5, g: 0.5, b: 0.5, a: 1 })
     await store.persistRecoveryNow()
     expect(await snapshotIds()).not.toContain(store.getRecoveryId())
+  })
+
+  test('keeps a snapshot of a file from a link, which autosave cannot write', async () => {
+    const store = createEditorStore()
+    stores.push(store)
+    store.setDocumentSource('poster.fig', 'fig', undefined, 'https://example.com/poster.fig')
+    store.state.autosaveEnabled = true
+    store.setPageColor({ r: 0.5, g: 0.5, b: 0.5, a: 1 })
+    await store.persistRecoveryNow()
+    expect(await snapshotIds()).toContain(store.getRecoveryId())
   })
 
   test('has nothing to recover once the document is marked saved', async () => {

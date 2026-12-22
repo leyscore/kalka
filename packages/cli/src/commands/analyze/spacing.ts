@@ -2,10 +2,11 @@ import type { AnalyzeSpacingResult } from '@kalka/core/rpc'
 
 import { documentCommand } from '#cli/document-command'
 import { histogram, kv, summary } from '#cli/format'
+import { option } from '#cli/options'
 import { heading } from '#cli/output'
 
 const options = {
-  grid: { type: 'string', description: 'Base grid size to check against', default: '8' }
+  grid: option('Base grid size to check against', { default: '8' })
 } as const
 
 const VALUES_SHOWN = 15

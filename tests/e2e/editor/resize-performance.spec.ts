@@ -1,56 +1,36 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { place } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { useEditor } from '#tests/helpers/editor/session'
+import { textLayer } from '#tests/helpers/editor/text'
 import { measureInteraction } from '#tests/helpers/performance/interaction'
 
-test('resizing uses repaint-only previews until mouseup', async ({ page }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  canvas.errors.length = 0
-  await canvas.clearCanvas()
+const editor = useEditor('/')
 
-  const id = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.state.zoom = 1
-    store.state.panX = 0
-    store.state.panY = 0
-    const node = store.graph.createNode('FRAME', store.state.currentPageId, {
-      name: 'Resizable Card',
-      x: 100,
-      y: 100,
-      width: 240,
-      height: 140,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
-    })
-    for (let i = 0; i < 12; i++) {
-      store.graph.createNode('TEXT', node.id, {
-        name: `Label ${i}`,
-        text: `Label ${i}`,
-        x: 16,
-        y: 16 + i * 18,
-        width: 160,
-        height: 16
-      })
+test('resizing uses repaint-only previews until mouseup', async () => {
+  const { Card } = await editor.arrange([
+    {
+      type: 'FRAME',
+      name: 'Card',
+      ...place(100, 100, 240, 140),
+      fills: [solidPaint(1, 1, 1)],
+      holds: Array.from({ length: 12 }, (_, row) =>
+        textLayer(`Label ${row}`, { x: 16, y: 16 + row * 18, width: 160, height: 16 })
+      )
     }
-    store.select([node.id])
-    store.requestRender()
-    return node.id
-  })
-  await canvas.waitForRender()
+  ])
+  await editor.select(Card)
 
-  const counters = await measureInteraction(page, () => canvas.drag(340, 240, 420, 290, 12), id)
-  const node = await page.evaluate((nodeId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getNode(nodeId)
-  }, id)
-
-  expect(counters?.storeUpdateCount).toBeLessThanOrEqual(1)
-  expect(counters?.graphUpdateCount).toBeLessThanOrEqual(1)
-  expect(counters?.repaintCount).toBeGreaterThan(0)
-  expect(node?.width).toBeGreaterThan(240)
-  expect(node?.height).toBeGreaterThan(140)
-  canvas.assertNoErrors()
+  const work = await measureInteraction(
+    editor.page,
+    () => editor.drag({ x: 340, y: 240 }, { x: 420, y: 290 }, 12),
+    Card
+  )
+  expect(work.storeUpdateCount).toBeLessThanOrEqual(1)
+  expect(work.graphUpdateCount).toBeLessThanOrEqual(1)
+  expect(work.repaintCount).toBeGreaterThan(0)
+  const { width, height } = await editor.layer(Card)
+  expect(width).toBeCloseTo(320, 0)
+  expect(height).toBeCloseTo(190, 0)
 })
