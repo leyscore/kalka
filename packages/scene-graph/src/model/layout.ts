@@ -50,13 +50,15 @@ export interface LayoutGrid {
 type Side = 'Top' | 'Right' | 'Bottom' | 'Left'
 type Extent = 'Width' | 'Height'
 
-/** What each side of a layer, or each of its axes, has of its own. */
-interface SideFields
-  extends
-    Record<`padding${Side}` | `border${Side}Weight`, number>,
-    Record<`${'min' | 'max'}${Extent}`, number | null>,
-    Record<`${'horizontal' | 'vertical'}Constraint`, ConstraintType>,
-    Record<`${'primary' | 'counter'}AxisSizing`, AxisSizingMode> {}
+/**
+ * What each side of a layer, or each of its axes, has of its own. They are mapped types since Vue,
+ * which reads the props of a component from them, does not know `Record`.
+ */
+type SideFields = { [Field in `padding${Side}` | `border${Side}Weight`]: number } & {
+  [Field in `${'min' | 'max'}${Extent}`]: number | null
+} & { [Field in `${'horizontal' | 'vertical'}Constraint`]: ConstraintType } & {
+  [Field in `${'primary' | 'counter'}AxisSizing`]: AxisSizingMode
+}
 
 export interface LayoutFields extends SideFields {
   layoutMode: LayoutMode

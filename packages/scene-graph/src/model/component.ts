@@ -52,15 +52,17 @@ export interface SymbolLink {
 }
 
 /** The keys a published asset and its copies are found again by, null for what isn't published. */
-type PublicationKeys = Record<
-  | 'publishId'
-  | 'publishedVersion'
-  | 'componentKey'
-  | 'sourceLibraryKey'
-  | 'sharedSymbolVersion'
-  | 'overrideKey',
-  string | null
->
+type PublicationKeys = {
+  [
+    Field in
+      | 'publishId'
+      | 'publishedVersion'
+      | 'componentKey'
+      | 'sourceLibraryKey'
+      | 'sharedSymbolVersion'
+      | 'overrideKey'
+  ]: string | null
+}
 
 /** The fields of components, their instances and the layers in them. */
 export interface ComponentFields extends PublicationKeys {

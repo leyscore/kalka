@@ -78,7 +78,11 @@ interface PlacementFields extends Rect {
 
 type CornerName = `${'top' | 'bottom'}${'Left' | 'Right'}`
 
-interface ShapeFields extends Record<'cornerRadius' | `${CornerName}Radius`, number> {
+// Vue reads the props of a component from these types, and it knows mapped types but not `Record`.
+type CornerRadii = { [Field in 'cornerRadius' | `${CornerName}Radius`]: number }
+type StyleLinks = { [Field in `${SharedStyleKind}StyleId`]: string | null }
+
+interface ShapeFields extends CornerRadii {
   /** Whether each corner has its own radius, rather than `cornerRadius`. */
   independentCorners: boolean
   /** From a circle's arc at 0 to a squircle at 1. */
@@ -115,7 +119,7 @@ interface StrokeFields {
   strokeBrush: StrokeBrush | null
 }
 
-interface LookFields extends StrokeFields, Record<`${SharedStyleKind}StyleId`, string | null> {
+interface LookFields extends StrokeFields, StyleLinks {
   visible: boolean
   opacity: number
   blendMode: BlendMode

@@ -21,7 +21,7 @@ export type BlendMode =
   | ComponentMode
 type DarkeningMode = 'DARKEN' | 'MULTIPLY' | 'COLOR_BURN'
 type LighteningMode = 'LIGHTEN' | 'SCREEN' | 'COLOR_DODGE'
-type ContrastMode = 'OVERLAY' | `${'SOFT' | 'HARD'}_LIGHT`
+type ContrastMode = 'OVERLAY' | 'SOFT_LIGHT' | 'HARD_LIGHT'
 type ComponentMode = 'HUE' | 'SATURATION' | 'COLOR' | 'LUMINOSITY'
 
 export type ImageScaleMode = 'FILL' | 'FIT' | 'CROP' | 'TILE'
