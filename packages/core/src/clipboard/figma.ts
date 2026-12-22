@@ -20,7 +20,7 @@ import { withFigExportRuntime } from '#core/canvas/text/shape'
 import { FigIdentities } from '#core/io/formats/fig/identities'
 import { variableRecords } from '#core/io/formats/fig/variables'
 import {
-  buildFontDigestMap,
+  settleFontDigestMap,
   makeCanvasNodeChange,
   makeDocumentNodeChange,
   sceneNodeToKiwi
@@ -89,7 +89,7 @@ async function clipboardRecords(
   graph: SceneGraph,
   runtime: FigNodeChangeExportRuntime
 ): Promise<ClipboardRecords> {
-  const fontDigestMap = await buildFontDigestMap(graph)
+  const fontDigestMap = await settleFontDigestMap(graph)
   const styles = graph.nodesSetting('sharedStyleType')
   const ids = new FigIdentities(graph, { firstLocalId: FIRST_LAYER_ID })
   ids.assignVariables()

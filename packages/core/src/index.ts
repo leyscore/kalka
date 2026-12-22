@@ -272,7 +272,6 @@ export {
   buildFigKiwi,
   parseFigKiwiChunks,
   decompressFigKiwiDataAsync,
-  buildFontDigestMap,
   sceneNodeToKiwi,
   mapToFigmaType
 } from './kiwi/fig/node-change/serialize'

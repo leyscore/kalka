@@ -24,10 +24,7 @@ export interface IconData {
 }
 
 /** The box an icon is drawn in; an icon without one has its set's. */
-interface IconBox {
-  width?: number
-  height?: number
-}
+type IconBox = Partial<Size>
 
 export interface IconifyIconEntry extends IconBox {
   /** The markup inside the icon's `<svg>`. */
