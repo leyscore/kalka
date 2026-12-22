@@ -156,7 +156,7 @@ const CASES: Record<string, (doc: Cards) => void> = {
   },
   'a component whose layers all moved out first': (doc) => {
     const { graph, card, pageId } = doc
-    for (const id of [...card.childIds]) graph.reparentNode(id, pageId)
+    for (const { id } of graph.getChildren(card.id)) graph.reparentNode(id, pageId)
     remove(doc, card.id)
   },
   'a component along with the one inside it': (doc) => {
