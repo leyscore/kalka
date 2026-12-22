@@ -23,6 +23,7 @@ export type {
   ComponentCatalogLibraryAsset
 } from './component-catalog'
 export { ALL_TOOLS, CORE_TOOLS, EXTENDED_TOOLS } from './registry'
+export { editPageCode } from './html/code'
 export { exportImage } from './vector'
 export * from './schema'
 export { NodeNotFoundError, nodeSummary, nodeToResult, requireNode } from './layers'
