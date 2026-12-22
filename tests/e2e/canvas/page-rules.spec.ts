@@ -1,20 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
-
-/** What pages say in ways an edit of a layer has to win over, keep, or leave room for. */
-async function write(page: Page, html: string) {
-  await page.route('https://api.iconify.design/**', (route) => route.fulfill({ json: {} }))
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await page.evaluate(
-    (html) => window.kalka?.test?.automation?.('tool', { name: 'write_html', args: { html } }),
-    html
-  )
-  await canvas.waitForRender()
-}
+import { writePage } from '#tests/helpers/written-html'
 
 const inPage = (page: Page, selector: string) =>
   page.frameLocator('iframe[data-kalka-artboard]').locator(selector)
@@ -62,7 +49,7 @@ function startTyping(page: Page, text: string) {
 test('words typed in the items of a list go into the page, and its bullets are its own', async ({
   page
 }) => {
-  await write(
+  await writePage(
     page,
     `<style>.plain { list-style: none } .plain li::before { content: "-"; margin-right: 8px }</style>
      <main style="width:400px"><ul><li>Rye</li></ul><ul class="plain"><li>Oat</li></ul></main>`
@@ -83,7 +70,7 @@ test('words typed in the items of a list go into the page, and its bullets are i
 })
 
 test('an edit shows whatever the rules of the page say of the element', async ({ page }) => {
-  await write(
+  await writePage(
     page,
     `<style>
       .loud { width: 200px !important; opacity: .9 !important }
@@ -108,7 +95,7 @@ test('an edit shows whatever the rules of the page say of the element', async ({
 })
 
 test('a link in no line of text of its own takes the width it is given', async ({ page }) => {
-  await write(
+  await writePage(
     page,
     '<main style="width:400px"><a style="padding:8px;background:#eee">Go</a></main>'
   )
@@ -118,7 +105,7 @@ test('a link in no line of text of its own takes the width it is given', async (
 })
 
 test('what a page embeds keeps its room and loads nothing', async ({ page }) => {
-  await write(
+  await writePage(
     page,
     `<main style="width:400px"><iframe id="map" src="https://example.com/map" width="320" height="180"
       style="display:block;border:0"></iframe><canvas id="chart" width="200" height="100"
@@ -135,7 +122,7 @@ test('what a page embeds keeps its room and loads nothing', async ({ page }) => 
 test('a shadow root is drawn, and typing beside it keeps its code', async ({ page }) => {
   const shadow =
     '<template shadowrootmode="open"><style>p { height: 40px; margin: 0 }</style><p>In</p><slot></slot></template>'
-  await write(page, `<main style="width:400px"><div class="host">${shadow}Light</div></main>`)
+  await writePage(page, `<main style="width:400px"><div class="host">${shadow}Light</div></main>`)
   await expect(inPage(page, '.host p')).toHaveCSS('height', '40px')
   await startTyping(page, 'Light')
   await expect(inPage(page, '.ProseMirror')).toBeFocused()
@@ -146,7 +133,7 @@ test('a shadow root is drawn, and typing beside it keeps its code', async ({ pag
 })
 
 test('an element written alone grows with its words, on one line', async ({ page }) => {
-  await write(page, '<button style="padding:12px 20px;font:600 16px Inter">Buy</button>')
+  await writePage(page, '<button style="padding:12px 20px;font:600 16px Inter">Buy</button>')
   const size = () =>
     page.evaluate(() => {
       const store = window.kalka?.getStore?.()
