@@ -15,6 +15,7 @@
 
 ### Changed
 
+- The welcome is a conversation with Pebble: one question at a time with room around it, your last answer above, and an answer picked goes on by itself. It ends on your first design, written, said, or started from an idea or a site's link.
 - Share is laid out in clear steps: the link to copy, how others will see you (with **Change** beside it), a room to join, the public link and the handoff to developers. In a preview, the bar is under the screen, **View as** shows its choices side by side, and **Share** is one click away.
 - The welcome shows the app as it is now: beside each question, an agent designs the site of a furniture workshop in a calm conversation, without the blue banner and bubbles. Its questions have more room and larger text, and the voice step leads to OpenAI, ElevenLabs or Groq.
 - Labels across the app read as plain words, with a comma or a colon where a middle dot stood.

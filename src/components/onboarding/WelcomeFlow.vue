@@ -1,24 +1,10 @@
 <script setup lang="ts">
-import { DialogContent, DialogDescription, DialogRoot, DialogTitle } from 'reka-ui'
-import {
-  computed,
-  nextTick,
-  onMounted,
-  ref,
-  useTemplateRef,
-  watch,
-  type Component,
-  type ComponentPublicInstance
-} from 'vue'
-import IconClaudeCode from '~icons/ai/claudecode-color'
-import IconCodex from '~icons/ai/codex-color'
-import IconGeminiCLI from '~icons/ai/geminicli-color'
+import { DialogContent, DialogRoot } from 'reka-ui'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 
-import { ACP_AGENTS } from '@kalka/core/constants'
 import { useI18n } from '@kalka/vue'
 
 import { agentDiscovery } from '@/app/ai/agents/discovery'
-import { aiModelSettings } from '@/app/ai/models/store'
 import { useCollabIdentity } from '@/app/collab/identity'
 import { useWelcomeIdeas } from '@/app/onboarding/ideas'
 import { useWelcomeVoice } from '@/app/onboarding/voice'
@@ -28,163 +14,54 @@ import {
   connectAgentFromWelcome,
   nextWelcomeStep,
   previousWelcomeStep,
-  WELCOME_QUESTIONS,
+  WELCOME_STEPS,
   welcomeMounted,
   welcomeOpen,
   welcomeStep,
   welcomeStepIndex,
   type WelcomeStep
 } from '@/app/onboarding/welcome'
-import {
-  appPreferences,
-  ONBOARDING_JOBS,
-  ONBOARDING_TEAM_SIZES,
-  updateOnboardingProfile,
-  type OnboardingJob,
-  ONBOARDING_SOURCES,
-  type OnboardingSource,
-  type OnboardingTeamSize
-} from '@/app/settings/preferences/store'
 import { animationsEnabled } from '@/app/shell/motion'
+import ChatComposer from '@/components/chat/ChatComposer.vue'
 import { SPEECH_MODEL_NAMES, useSpeechModelWords } from '@/components/dictation/models'
 import LibraryList from '@/components/references/LibraryList.vue'
-import Tip from '@/components/ui/overlay/Tip.vue'
 import { welcomeScreen } from '@/theme/onboarding'
 
 import { loopTab } from './focus-loop'
 import WelcomeScene from './scene/WelcomeScene.vue'
+import { useWelcomeAgents } from './useWelcomeAgents'
+import { useWelcomeAnswers } from './useWelcomeAnswers'
+import WelcomeFirstDesign from './WelcomeFirstDesign.vue'
 import WelcomeIntro from './WelcomeIntro.vue'
-import WelcomeReady from './WelcomeReady.vue'
+import WelcomeQuestion from './WelcomeQuestion.vue'
 import WelcomeStepClaude from './WelcomeStepClaude.vue'
 
+/**
+ * The welcome is a conversation with Pebble: one question at a time, the last answer above it,
+ * and beside them the page Pebble is drawing. Picking an answer goes on by itself.
+ */
 const { welcome, locale } = useI18n()
 const identity = useCollabIdentity()
 const ui = welcomeScreen()
 const nameInput = useTemplateRef<HTMLInputElement>('nameInput')
 const name = ref(identity.hasChosenName.value ? identity.name.value : '')
-const profile = computed(() => appPreferences.value.onboarding.profile)
-/** The step the illustration plays: the last question's, while the ready screen covers it. */
-const sceneStep = ref<WelcomeStep>(welcomeStep.value === 'ready' ? 'start' : welcomeStep.value)
-watch(welcomeStep, (step) => {
-  if (step !== 'ready') sceneStep.value = step
-})
 const shownName = computed(() => name.value.trim() || identity.guestName)
 
-const stepIndex = computed(() => welcomeStepIndex(welcomeStep.value))
-/** The step the progress shows: the MCP screen belongs to the AI step. */
-const progressStep = computed(() =>
-  welcomeStep.value === 'claude'
-    ? welcomeStepIndex('ai') + 1
-    : Math.min(stepIndex.value + 1, WELCOME_QUESTIONS)
+const { profile, questions, answer } = useWelcomeAnswers()
+const { agents, connected, found } = useWelcomeAgents()
+
+/** Where the conversation stands; the MCP screen belongs to the AI question. */
+const position = computed(() =>
+  welcomeStepIndex(welcomeStep.value === 'claude' ? 'ai' : welcomeStep.value)
 )
 const progress = computed(() =>
-  welcome.value.stepOf({ current: progressStep.value, total: WELCOME_QUESTIONS })
+  welcome.value.stepOf({ current: position.value + 1, total: WELCOME_STEPS.length })
 )
-
-const jobs = computed(() => {
-  const w = welcome.value
-  const labels: Record<OnboardingJob, string> = {
-    designer: w.jobDesigner,
-    developer: w.jobDeveloper,
-    product: w.jobProduct,
-    founder: w.jobFounder,
-    marketing: w.jobMarketing,
-    student: w.jobStudent,
-    other: w.jobOther
-  }
-  return ONBOARDING_JOBS.map((id) => ({ id, label: labels[id] }))
-})
-const teamSizes = computed(() => {
-  const w = welcome.value
-  const labels: Record<OnboardingTeamSize, string> = {
-    solo: w.teamSolo,
-    small: w.teamSmall,
-    medium: w.teamMedium,
-    large: w.teamLarge,
-    larger: w.teamLarger
-  }
-  return ONBOARDING_TEAM_SIZES.map((id) => ({ id, label: labels[id] }))
-})
-const sources = computed(() => {
-  const w = welcome.value
-  const labels: Record<OnboardingSource, string> = {
-    search: w.sourceSearch,
-    x: w.sourceX,
-    linkedin: w.sourceLinkedin,
-    youtube: w.sourceYoutube,
-    github: w.sourceGithub,
-    producthunt: w.sourceProducthunt,
-    friend: w.sourceFriend,
-    ai: w.sourceAi,
-    other: w.sourceOther
-  }
-  return ONBOARDING_SOURCES.map((id) => ({ id, label: labels[id] }))
-})
-const teamLabel = computed(
-  () => teamSizes.value.find((size) => size.id === profile.value.teamSize)?.label ?? null
+const filled = computed(
+  () => `${Math.max(8, (position.value / (WELCOME_STEPS.length - 1)) * 100)}%`
 )
-const jobLabel = computed(() => jobs.value.find((job) => job.id === profile.value.job)?.label)
-
-/** A second click on the chosen answer takes it back: every answer stays optional. */
-function pickJob(job: OnboardingJob): void {
-  updateOnboardingProfile({ job: profile.value.job === job ? null : job })
-}
-function pickTeamSize(teamSize: OnboardingTeamSize): void {
-  updateOnboardingProfile({ teamSize: profile.value.teamSize === teamSize ? null : teamSize })
-}
-function pickSource(source: OnboardingSource): void {
-  updateOnboardingProfile({ source: profile.value.source === source ? null : source })
-}
-
-// ---- Agents
-
-/** Each agent's own logo, in its colours, before its name. */
-const AGENT_LOGOS: Record<string, Component> = {
-  'claude-code': IconClaudeCode,
-  codex: IconCodex,
-  'gemini-cli': IconGeminiCLI
-}
-type AgentState = 'connected' | 'ready' | 'setup' | 'missing' | 'looking' | 'desktop'
-
-/** What the welcome knows of each agent this computer could run. */
-const agents = computed(() => {
-  const w = welcome.value
-  const found = new Map(agentDiscovery.agents.value.map((agent) => [agent.definition.id, agent]))
-  const connected = new Set(aiModelSettings.value.connections.map((item) => item.providerID))
-  return ACP_AGENTS.map((definition) => {
-    let state: AgentState = 'desktop'
-    if (connected.has(`acp:${definition.id}`)) state = 'connected'
-    else if (agentDiscovery.supported) {
-      const agent = found.get(definition.id)
-      if (!agentDiscovery.checked.value || !agent) state = 'looking'
-      else if (agent.status === 'available') state = 'ready'
-      else if (agent.status === 'needs-adapter') state = 'setup'
-      else state = 'missing'
-    }
-    const status = {
-      connected: w.agentReady,
-      looking: w.agentLooking,
-      ready: w.agentReady,
-      setup: w.agentSetup,
-      missing: w.agentMissing,
-      desktop: w.agentDesktop
-    }[state]
-    return {
-      id: definition.id,
-      label: definition.name,
-      status,
-      state,
-      logo: AGENT_LOGOS[definition.id] ?? null
-    }
-  })
-})
-const connectedAgents = computed(() => agents.value.filter((agent) => agent.state === 'connected'))
-
-// ---- References
 
 const ideas = useWelcomeIdeas()
-
-// ---- Voice
 
 const language = computed(() => locale.value)
 const voiceStep = useWelcomeVoice(language)
@@ -220,6 +97,54 @@ function moveChoice(offset: number): void {
   const next = list[(index + offset + list.length) % list.length]
   if (next) chosen.value = next.id
 }
+
+// ---- The conversation
+
+/** The question about the person this step asks, if it is one of those. */
+const choice = computed(() => {
+  const step = welcomeStep.value
+  return step === 'about' || step === 'team' || step === 'source' ? step : null
+})
+
+/** What Pebble asks at each step, and the sentence under it. */
+const asked = computed<{ ask: string; more: string | null }>(() => {
+  const w = welcome.value
+  const known = name.value.trim()
+  const says: Record<WelcomeStep, [ask: string, more: string | null]> = {
+    start: [w.helloTitle, w.helloIntro],
+    about: [known ? w.jobAskNamed({ name: known }) : w.jobLabel, w.answersStay],
+    team: [w.teamAsk, null],
+    source: [w.sourceLabel, w.sourceIntro],
+    ai: [w.aiAsk, found.value ? w.aiFound : w.aiNone],
+    claude: [w.claudeTitle, w.claudeIntro],
+    ideas: [w.ideasAsk, w.ideasMore],
+    voice: [w.voiceTitle, voiceIntro.value],
+    ready: [w.readyAsk, downloading.value ? w.readyDownloading : w.readyMore]
+  }
+  const [ask, more] = says[welcomeStep.value]
+  return { ask, more }
+})
+
+/** What the person answered at each step; null when they said nothing. */
+function answered(step: WelcomeStep | null): string | null {
+  switch (step) {
+    case 'start':
+      return name.value.trim() || null
+    case 'about':
+    case 'team':
+    case 'source':
+      return answer(step)
+    case 'ai':
+      return connected.value.map(({ label }) => label).join(', ') || null
+    case 'ideas':
+      return ideas.names.value.join(', ') || null
+    default:
+      return null
+  }
+}
+const said = computed(() =>
+  welcomeStep.value === 'claude' ? null : answered(previousWelcomeStep(welcomeStep.value))
+)
 
 // ---- Steps
 
@@ -258,8 +183,10 @@ function proceed(): void {
   else if (welcomeStep.value === 'ideas') keepIdeasAndNext()
   else next()
 }
-/** The steps that connect something, which can wait. */
-const canWait = computed(() => ['ai', 'ideas', 'voice'].includes(welcomeStep.value))
+/** What can wait: connecting something, and a question left without an answer. */
+const canWait = computed(() =>
+  choice.value ? !answer(choice.value) : ['ai', 'ideas', 'voice'].includes(welcomeStep.value)
+)
 
 function finish(): void {
   keepAnswers()
@@ -277,6 +204,12 @@ function showMCP(): void {
   welcomeStep.value = 'claude'
 }
 
+/** An answer picked goes on to the next question, as in any conversation. */
+function pick(choose: () => void): void {
+  choose()
+  next()
+}
+
 /** The name is the first thing to fill in, not the skip link that comes first in the page. */
 function focusName(event: Event): void {
   if (!nameInput.value) return
@@ -291,16 +224,11 @@ watch(welcomeOpen, (open) => {
 
 // Each new step starts at its title, for keyboards and screen readers alike.
 const column = useTemplateRef<HTMLElement>('column')
-const readyScreen = useTemplateRef<ComponentPublicInstance>('readyScreen')
-/** Set once Start is pressed: the screen opens and the app shows through. */
-const leaving = ref(false)
 watch(welcomeStep, async (step) => {
   if (step === 'voice') void voiceStep.look()
   if (step === 'start') return
   await nextTick()
-  const shown =
-    step === 'ready' ? (readyScreen.value?.$el as HTMLElement | undefined) : column.value
-  shown?.querySelector<HTMLElement>('h2')?.focus()
+  column.value?.querySelector<HTMLElement>('h2')?.focus()
 })
 
 function onOpenChange(open: boolean): void {
@@ -317,7 +245,6 @@ watch(
   welcomeOpen,
   (open) => {
     intro.value = open && welcomeStep.value === 'start' && animationsEnabled.value
-    if (open) leaving.value = false
     if (open && agentDiscovery.supported) void agentDiscovery.refresh()
     if (open && welcomeStep.value === 'voice') void voiceStep.look()
   },
@@ -330,159 +257,72 @@ watch(
   <DialogRoot :open="welcomeOpen" :modal="false" @update:open="onOpenChange">
     <DialogContent
       :class="ui.root()"
-      :data-leaving="leaving"
       data-test-id="welcome"
       @open-auto-focus="focusName"
       @keydown.tab.capture="loopTab"
       @interact-outside.prevent
     >
-      <WelcomeScene
-        v-show="!leaving"
-        :inert="welcomeStep === 'ready'"
-        :step="sceneStep"
-        :name="shownName"
-        :agents="agents.map((agent) => ({ name: agent.label, logo: agent.logo }))"
-        :job="jobLabel"
-        :team="teamLabel"
-        :team-size="profile.teamSize"
-      />
+      <div ref="column" :key="welcomeStep" :class="ui.column()">
+        <div :class="ui.top()">
+          <div :class="ui.progress()" role="img" :aria-label="progress">
+            <span :class="ui.progressFill()" :style="{ width: filled }" />
+          </div>
+          <button
+            v-if="welcomeStep !== 'ready'"
+            type="button"
+            :class="ui.skip()"
+            data-test-id="welcome-skip"
+            @click="finish"
+          >
+            {{ welcome.skipSetup }}
+          </button>
+        </div>
 
-      <Transition
-        :leave-active-class="welcomeStep === 'ready' ? ui.columnLeave() : undefined"
-        :leave-to-class="welcomeStep === 'ready' ? ui.columnGone() : undefined"
-        :css="welcomeStep === 'ready'"
-      >
-        <div v-if="welcomeStep !== 'ready'" ref="column" :key="welcomeStep" :class="ui.column()">
-          <div :class="ui.top()">
-            <div
-              v-if="WELCOME_QUESTIONS > 1"
-              :class="ui.progress()"
-              role="img"
-              :aria-label="progress"
+        <WelcomeQuestion :ask="asked.ask" :more="asked.more" :said="said">
+          <form v-if="welcomeStep === 'start'" :class="ui.name()" @submit.prevent="next">
+            <input
+              ref="nameInput"
+              v-model="name"
+              type="text"
+              name="given-name"
+              autocomplete="given-name"
+              maxlength="40"
+              :aria-label="welcome.namePlaceholder"
+              :placeholder="welcome.namePlaceholder"
+              :class="ui.input()"
+              data-test-id="welcome-name"
+            />
+            <button
+              type="submit"
+              :class="ui.send()"
+              :aria-label="welcome.continue"
+              data-test-id="welcome-next"
             >
-              <span
-                v-for="index in WELCOME_QUESTIONS"
-                :key="index"
-                :class="ui.progressStep()"
-                :data-done="index <= progressStep"
-              />
-            </div>
-            <span v-if="WELCOME_QUESTIONS > 1" :class="ui.progressText()" aria-hidden="true">{{
-              welcome.tourStep({ current: progressStep, total: WELCOME_QUESTIONS })
-            }}</span>
-            <button type="button" :class="ui.skip()" data-test-id="welcome-skip" @click="finish">
-              {{ welcome.skipSetup }}
+              <icon-hugeicons-arrow-up-02 :class="ui.sendIcon()" />
+            </button>
+          </form>
+
+          <div
+            v-else-if="choice"
+            :class="ui.chips()"
+            role="group"
+            :aria-label="asked.ask"
+            data-test-id="welcome-choices"
+          >
+            <button
+              v-for="option in questions[choice]"
+              :key="option.id"
+              type="button"
+              :class="ui.chip()"
+              :data-selected="option.chosen"
+              :aria-pressed="option.chosen"
+              @click="pick(option.pick)"
+            >
+              {{ option.label }}
             </button>
           </div>
 
-          <form v-if="welcomeStep === 'start'" class="contents" @submit.prevent="next">
-            <div :class="ui.heading()">
-              <DialogTitle :class="ui.title()">{{ welcome.heroTitle }}</DialogTitle>
-              <DialogDescription :class="ui.intro()">{{ welcome.intro }}</DialogDescription>
-            </div>
-            <div :class="ui.field()">
-              <label for="welcome-name" :class="ui.label()">{{ welcome.nameLabel }}</label>
-              <input
-                id="welcome-name"
-                ref="nameInput"
-                v-model="name"
-                type="text"
-                name="given-name"
-                autocomplete="given-name"
-                maxlength="40"
-                :placeholder="welcome.namePlaceholder"
-                :class="ui.input()"
-                data-test-id="welcome-name"
-              />
-              <p :class="ui.hint()">{{ welcome.nameHint }}</p>
-            </div>
-            <div :class="ui.nav()" data-bottom="true">
-              <button
-                type="submit"
-                :class="ui.primary()"
-                data-alone="true"
-                data-test-id="welcome-next"
-              >
-                {{ nextWelcomeStep('start') ? welcome.continue : welcome.startDesigning }}
-              </button>
-            </div>
-          </form>
-
-          <template v-else-if="welcomeStep === 'about'">
-            <div :class="ui.heading()">
-              <DialogTitle tabindex="-1" :class="ui.title()">
-                {{
-                  name.trim() ? welcome.aboutGreeting({ name: name.trim() }) : welcome.aboutTitle
-                }}
-              </DialogTitle>
-              <DialogDescription :class="ui.intro({ class: ui.shortIntro() })">
-                {{ welcome.aboutIntro }}
-              </DialogDescription>
-            </div>
-            <div :class="ui.group()" role="group" aria-labelledby="welcome-job">
-              <span id="welcome-job" :class="ui.label()">{{ welcome.jobLabel }}</span>
-              <div :class="ui.chips()">
-                <button
-                  v-for="job in jobs"
-                  :key="job.id"
-                  type="button"
-                  :class="ui.chip()"
-                  :data-selected="profile.job === job.id"
-                  :aria-pressed="profile.job === job.id"
-                  @click="pickJob(job.id)"
-                >
-                  {{ job.label }}
-                </button>
-              </div>
-            </div>
-            <div :class="ui.group()" role="group" aria-labelledby="welcome-team">
-              <span id="welcome-team" :class="ui.label()">{{ welcome.teamSizeLabel }}</span>
-              <div :class="ui.chips()" data-columns="3">
-                <button
-                  v-for="size in teamSizes"
-                  :key="size.id"
-                  type="button"
-                  :class="ui.chip()"
-                  :data-selected="profile.teamSize === size.id"
-                  :aria-pressed="profile.teamSize === size.id"
-                  @click="pickTeamSize(size.id)"
-                >
-                  {{ size.label }}
-                </button>
-              </div>
-            </div>
-          </template>
-
-          <template v-else-if="welcomeStep === 'source'">
-            <div :class="ui.heading()">
-              <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.sourceLabel }}</DialogTitle>
-              <DialogDescription :class="ui.intro()">{{ welcome.sourceIntro }}</DialogDescription>
-            </div>
-            <div
-              :class="ui.chips()"
-              role="group"
-              :aria-label="welcome.sourceLabel"
-              data-test-id="welcome-sources"
-            >
-              <button
-                v-for="source in sources"
-                :key="source.id"
-                type="button"
-                :class="ui.chip()"
-                :data-selected="profile.source === source.id"
-                :aria-pressed="profile.source === source.id"
-                @click="pickSource(source.id)"
-              >
-                {{ source.label }}
-              </button>
-            </div>
-          </template>
-
           <template v-else-if="welcomeStep === 'ai'">
-            <div :class="ui.heading()">
-              <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.aiTitle }}</DialogTitle>
-              <DialogDescription :class="ui.intro()">{{ welcome.aiIntro }}</DialogDescription>
-            </div>
             <ul :class="ui.options()" data-test-id="welcome-agents">
               <li
                 v-for="agent in agents"
@@ -531,10 +371,6 @@ watch(
           </template>
 
           <template v-else-if="welcomeStep === 'ideas'">
-            <div :class="ui.heading()">
-              <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.ideasTitle }}</DialogTitle>
-              <DialogDescription :class="ui.intro()">{{ welcome.ideasIntro }}</DialogDescription>
-            </div>
             <div :class="ui.rows()" data-test-id="welcome-libraries">
               <LibraryList
                 :libraries="ideas.libraries.value"
@@ -546,20 +382,9 @@ watch(
             <p :class="ui.hint()">{{ welcome.ideasHint }}</p>
           </template>
 
-          <template v-else-if="welcomeStep === 'claude'">
-            <div :class="ui.heading()">
-              <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.claudeTitle }}</DialogTitle>
-              <DialogDescription :class="ui.intro()">{{ welcome.claudeIntro }}</DialogDescription>
-            </div>
-            <div :class="ui.claude()"><WelcomeStepClaude /></div>
-          </template>
+          <WelcomeStepClaude v-else-if="welcomeStep === 'claude'" />
 
           <template v-else-if="welcomeStep === 'voice'">
-            <div :class="ui.heading()">
-              <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.voiceTitle }}</DialogTitle>
-              <DialogDescription :class="ui.intro()">{{ voiceIntro }}</DialogDescription>
-            </div>
-
             <div
               v-if="voice.kind === 'choose'"
               role="radiogroup"
@@ -644,66 +469,70 @@ watch(
               <kbd :class="ui.key()">{{ welcome.spaceKey }}</kbd>
               {{ welcome.voiceTry }}
             </p>
+            <!-- The chat's real field, where holding Space dictates. -->
+            <div v-if="voice.kind !== 'choose'" :class="ui.composer()" data-slot="home-prompt">
+              <ChatComposer status="ready" :placeholder="welcome.scenePlaceholder" />
+            </div>
           </template>
 
-          <div v-if="welcomeStep !== 'start'" :class="ui.nav()" data-bottom="true">
-            <Tip :label="welcome.back">
-              <button
-                type="button"
-                :class="ui.back()"
-                :aria-label="welcome.back"
-                data-test-id="welcome-back"
-                @click="welcomeStep === 'claude' ? (welcomeStep = 'ai') : back()"
-              >
-                <icon-hugeicons-arrow-left-01 class="size-4" />
-              </button>
-            </Tip>
-            <template v-if="welcomeStep === 'voice' && voice.kind === 'choose'">
-              <button type="button" :class="ui.later()" data-test-id="welcome-later" @click="next">
-                {{ welcome.aiLater }}
-              </button>
-              <button
-                type="button"
-                :class="ui.primary()"
-                data-test-id="welcome-download"
-                @click="downloadAndNext"
-              >
-                {{ welcome.voiceDownload({ model: SPEECH_MODEL_NAMES[chosen ?? 'parakeet'] }) }}
-              </button>
-            </template>
-            <template v-else>
-              <button
-                v-if="canWait"
-                type="button"
-                :class="ui.later()"
-                data-test-id="welcome-later"
-                @click="next"
-              >
-                {{ welcome.aiLater }}
-              </button>
-              <button
-                type="button"
-                :class="ui.primary()"
-                :data-alone="!canWait"
-                data-test-id="welcome-next"
-                @click="proceed"
-              >
-                {{ welcome.continue }}
-              </button>
-            </template>
-          </div>
+          <WelcomeFirstDesign v-else @start="finish" />
+        </WelcomeQuestion>
+
+        <div v-if="welcomeStep !== 'start'" :class="ui.nav()">
+          <button type="button" :class="ui.back()" data-test-id="welcome-back" @click="back">
+            <icon-hugeicons-arrow-left-01 :class="ui.backIcon()" />
+            {{ welcome.back }}
+          </button>
+          <button
+            v-if="welcomeStep === 'ready'"
+            type="button"
+            :class="ui.later()"
+            data-test-id="welcome-finish"
+            @click="finish"
+          >
+            {{ welcome.readyHome }}
+          </button>
+          <template v-else-if="welcomeStep === 'voice' && voice.kind === 'choose'">
+            <button type="button" :class="ui.later()" data-test-id="welcome-later" @click="next">
+              {{ welcome.aiLater }}
+            </button>
+            <button
+              type="button"
+              :class="ui.primary()"
+              data-test-id="welcome-download"
+              @click="downloadAndNext"
+            >
+              {{ welcome.voiceDownload({ model: SPEECH_MODEL_NAMES[chosen ?? 'parakeet'] }) }}
+            </button>
+          </template>
+          <template v-else>
+            <button
+              v-if="canWait"
+              type="button"
+              :class="ui.later()"
+              data-test-id="welcome-later"
+              @click="next"
+            >
+              {{ welcome.aiLater }}
+            </button>
+            <button
+              v-if="!choice || !canWait"
+              type="button"
+              :class="ui.primary()"
+              data-test-id="welcome-next"
+              @click="proceed"
+            >
+              {{ welcome.continue }}
+            </button>
+          </template>
         </div>
-      </Transition>
-      <!-- The last screen spreads from where the form stands; starting opens it onto the app. -->
-      <WelcomeReady
-        v-if="welcomeStep === 'ready'"
-        ref="readyScreen"
-        :name="name.trim()"
-        :downloading
-        :agent="connectedAgents[0]?.label ?? null"
-        :library="ideas.names.value[0] ?? null"
-        @opening="leaving = true"
-        @start="finish"
+      </div>
+
+      <WelcomeScene
+        :step="welcomeStep"
+        :name="shownName"
+        :agents="agents.map((agent) => agent.label)"
+        :team-size="profile.teamSize"
       />
     </DialogContent>
   </DialogRoot>

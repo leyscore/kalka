@@ -1,78 +1,62 @@
 <script setup lang="ts">
-import { compact } from 'es-toolkit'
-import { computed, useTemplateRef, type Component } from 'vue'
+import { computed } from 'vue'
 
 import { colorToCSS } from '@kalka/scene-graph/color'
-import { useI18n } from '@kalka/vue'
 
 import { useCollabIdentity } from '@/app/collab/identity'
 import type { WelcomeStep } from '@/app/onboarding/welcome'
 import { DEFAULT_CALLSIGN } from '@/app/presence/callsigns'
 import type { OnboardingTeamSize } from '@/app/settings/preferences/store'
-import BrandMark from '@/components/brand/BrandMark.vue'
-import AgentCreature from '@/components/chat/AgentCreature.vue'
-import ChatComposer from '@/components/chat/ChatComposer.vue'
 import { PEER_COLORS } from '@/constants'
 import { welcomeScene } from '@/theme/onboarding'
 
 import { useSceneClock } from './useSceneClock'
 import WelcomeCursor from './WelcomeCursor.vue'
 import WelcomeFoundScreens from './WelcomeFoundScreens.vue'
-import WelcomeHeard from './WelcomeHeard.vue'
 import WelcomeSite from './WelcomeSite.vue'
 
 /**
- * The welcome's illustration: a corner of Kalka, its agent's conversation beside the canvas,
- * playing what each step talks about on the page of a furniture workshop. The page is written
- * section by section, its title turns green, several agents share it, screens are found, a photo
- * grows as asked by voice. On the voice step the field is the chat's real one, where holding
- * Space dictates.
+ * Beside the conversation, what comes of it: the page of a furniture workshop, on the
+ * kalka.design sky, and whoever works on it. The page is written section by section, teammates
+ * join, its title turns green, several agents share it, screens are found, a photo grows.
  */
 const {
   step,
   name,
   agents,
-  job = null,
-  team = null,
   teamSize = null
 } = defineProps<{
   step: WelcomeStep
   /** The person's name as typed so far, or their placeholder name. */
   name: string
   /** The agents Kalka works with, which the AI step shows at work together. */
-  agents: { name: string; logo: Component | null }[]
-  job?: string | null
-  team?: string | null
+  agents: string[]
   teamSize?: OnboardingTeamSize | null
 }>()
 
-const { welcome } = useI18n()
 const ui = welcomeScene()
 /** Kalka's own agent, in the terracotta of the mark it wears, then the others beside it. */
 const AGENT_COLORS = ['#c4602f', '#5b5bd6', '#2b6fd6'] as const
-/** The model the field names, as an example of who answers. */
-const MODEL = 'Opus 5.6'
 
-type View = 'build' | 'about' | 'edit' | 'agents' | 'ideas' | 'voice'
+type View = 'build' | 'team' | 'edit' | 'agents' | 'ideas' | 'voice'
 const VIEWS: Partial<Record<WelcomeStep, View>> = {
-  about: 'about',
+  team: 'team',
   source: 'edit',
   ai: 'agents',
+  claude: 'agents',
   ideas: 'ideas',
   voice: 'voice'
 }
 const view = computed<View>(() => VIEWS[step] ?? 'build')
 
-// ---- The story's clock
-
 /** How long each story lasts before it plays again, and the moment that tells it when still. */
 const STORIES: Record<View, { loop: number; still: number }> = {
-  build: { loop: 10_000, still: 7000 },
-  about: { loop: 9600, still: 0 },
+  build: { loop: 14_000, still: 7000 },
+  team: { loop: 9600, still: 0 },
   edit: { loop: 7500, still: 5000 },
-  agents: { loop: 9600, still: 0 },
+  agents: { loop: 9600, still: 5000 },
   ideas: { loop: 8000, still: 7000 },
-  voice: { loop: 9500, still: 7500 }
+  voice: { loop: 7500, still: 5000 }
 }
 const time = useSceneClock(
   view,
@@ -84,7 +68,7 @@ const reached = (story: View, moment: number) => view.value === story && time.va
 
 /** The page's sections, each written in its turn. */
 const SECTIONS = 4
-const FIRST_SECTION = 1500
+const FIRST_SECTION = 500
 const SECTION = 1100
 const BUILT = FIRST_SECTION + SECTIONS * SECTION
 const sections = computed(() => {
@@ -93,73 +77,9 @@ const sections = computed(() => {
 })
 
 const EDITED = 2000
-const FOUND = 1700
+const FOUND = 1200
 const PICKED = 3600
-/** The words are heard one by one, sent, then the photo grows. */
-const HEARD = 700
-const WORD = 380
-const spoken = computed(() => welcome.value.sceneVoice.split(' '))
-const sent = computed(() => HEARD + spoken.value.length * WORD + 700)
-const enlarged = computed(() => reached('voice', sent.value + 1000))
-
-// ---- The conversation
-
-interface Line {
-  id: string
-  /** Said by the person rather than by the agent. */
-  own?: boolean
-  text: string
-}
-
-/** Each story's lines, with the moment each one is said. */
-const lines = computed<Line[]>(() => {
-  const say = welcome.value
-  const answer = compact([job, team]).join(', ')
-  const stories: Record<View, [number, Line][]> = {
-    build: [
-      [400, { id: 'prompt', own: true, text: say.scenePrompt }],
-      [1000, { id: 'reply', text: say.sceneReply }],
-      [BUILT + 300, { id: 'done', text: say.sceneDone }]
-    ],
-    about: [
-      [0, { id: 'ask', text: say.sceneAsk({ name }) }],
-      ...(answer ? [[0, { id: 'answer', own: true, text: answer }] as [number, Line]] : [])
-    ],
-    edit: [
-      [600, { id: 'edit', own: true, text: say.sceneEdit }],
-      [EDITED + 500, { id: 'edited', text: say.sceneEdited }]
-    ],
-    agents: [[0, { id: 'agents', text: say.sceneAgents }]],
-    ideas: [
-      [500, { id: 'idea', own: true, text: say.sceneIdea }],
-      [FOUND, { id: 'found', text: say.sceneFound }]
-    ],
-    voice: [
-      [0, { id: 'listening', text: say.sceneListening }],
-      [sent.value, { id: 'said', own: true, text: say.sceneVoice }],
-      [sent.value + 1400, { id: 'voiced', text: say.sceneVoiced }]
-    ]
-  }
-  return stories[view.value].flatMap(([moment, line]) => (time.value >= moment ? [line] : []))
-})
-
-const field = useTemplateRef('field')
-/** The words the story dictates, which leave the field to the person's own. */
-const heard = computed(() => {
-  if (!reached('voice', HEARD) || time.value >= sent.value || field.value?.draft()) return null
-  return spoken.value.slice(0, Math.floor((time.value - HEARD) / WORD) + 1).join(' ')
-})
-
-/** The agents at work together: the last one waits for its screen to be looked at. */
-const crew = computed(() =>
-  agents.slice(0, AGENT_COLORS.length).map((agent, index, all) => ({
-    ...agent,
-    color: AGENT_COLORS[index] ?? AGENT_COLORS[0],
-    note: index === all.length - 1 ? welcome.value.sceneToReview : welcome.value.sceneDrawing
-  }))
-)
-
-// ---- Who is on the canvas
+const ENLARGED = 2200
 
 const identity = useCollabIdentity()
 /** Teammates the about step shows beside the person, as many as their team allows. */
@@ -231,9 +151,11 @@ const cursors = computed<SceneCursor[]>(() => {
   switch (view.value) {
     case 'build': {
       const writing = WRITING[sections.value - 1]
-      return writing && time.value < BUILT + 900 ? [you, pebble(writing)] : [you]
+      return writing && time.value < BUILT + 900
+        ? [you, pebble(writing)]
+        : [you, pebble([190, 392])]
     }
-    case 'about': {
+    case 'team': {
       const count = teamSize ? TEAM_COUNT[teamSize] : 0
       const colors = TEAM_COLORS.filter((color) => color !== you.color)
       const mates = TEAMMATES.slice(0, count).map((mate, index) => ({
@@ -248,82 +170,43 @@ const cursors = computed<SceneCursor[]>(() => {
     case 'edit':
       return reached('edit', 1000) ? [you, pebble([240, 204])] : [you]
     case 'agents':
-      return crew.value.map((agent, index) => ({
-        id: agent.name,
-        name: agent.name,
-        color: agent.color,
+      return agents.slice(0, AGENT_COLORS.length).map((agent, index) => ({
+        id: agent,
+        name: agent,
+        color: AGENT_COLORS[index] ?? AGENT_COLORS[0],
         agent: true,
         at: place(index)
       }))
     case 'ideas':
       return [you, pebble(drift([260, 330], [230, 360], 2600))]
     case 'voice':
-      return reached('voice', sent.value) ? [you, pebble([170, 330])] : [you]
+      return reached('voice', ENLARGED - 900) ? [you, pebble([170, 330])] : [you]
   }
 })
 </script>
 
 <template>
-  <div :class="ui.root()" :aria-hidden="step !== 'voice'">
-    <span :class="ui.brand()" aria-hidden="true">
-      <BrandMark variant="micro" appearance="dark" decorative :class="ui.brandMark()" />
-      Kalka
-    </span>
-
-    <!-- A corner of the app: the agent's conversation beside the canvas, past the picture's edge. -->
-    <div :class="ui.window()" :inert="step !== 'voice'">
-      <div :class="ui.panel()" data-slot="chat-card">
-        <div :class="ui.agent()" aria-hidden="true">
-          <AgentCreature :seed="DEFAULT_CALLSIGN" :class="ui.creature()" />
-          <span :class="ui.agentName()">{{ DEFAULT_CALLSIGN }}</span>
-          <icon-hugeicons-clock-01 :class="ui.agentTool()" />
-          <icon-hugeicons-add-01 :class="ui.agentTool()" />
-        </div>
-        <div :class="ui.messages()" aria-hidden="true">
-          <p v-for="line in lines" :key="line.id" :class="ui.line()" :data-own="line.own">
-            {{ line.text }}
-          </p>
-          <ul v-if="view === 'agents'" :class="ui.crew()">
-            <li v-for="agent in crew" :key="agent.name" :class="ui.member()">
-              <component :is="agent.logo" v-if="agent.logo" :class="ui.memberLogo()" />
-              <span :class="ui.memberName()">{{ agent.name }}</span>
-              <span :class="ui.memberNote()">{{ agent.note }}</span>
-            </li>
-          </ul>
-          <WelcomeFoundScreens v-if="reached('ideas', FOUND)" :chosen="time >= PICKED" />
-        </div>
-        <ChatComposer
-          ref="field"
-          status="ready"
-          :placeholder="heard ? ' ' : welcome.scenePlaceholder"
-        >
-          <template v-if="heard" #about><WelcomeHeard :words="heard" /></template>
-          <template #leading>
-            <icon-hugeicons-image-add-02 :class="ui.fieldTool()" aria-hidden="true" />
-          </template>
-          <template #model>
-            <span :class="ui.model()" aria-hidden="true">{{ MODEL }}</span>
-          </template>
-        </ChatComposer>
+  <div :class="ui.root()" inert aria-hidden="true">
+    <div :class="ui.stage()">
+      <div :class="ui.page()">
+        <WelcomeSite
+          :shown="sections"
+          :green="reached('edit', EDITED) || reached('agents', EDITED)"
+          :enlarged="reached('voice', ENLARGED)"
+        />
+        <WelcomeCursor
+          v-for="cursor in cursors"
+          :key="cursor.id"
+          :name="cursor.name"
+          :color="cursor.color"
+          :agent="cursor.agent"
+          :x="cursor.at[0]"
+          :y="cursor.at[1]"
+        />
       </div>
-
-      <div :class="ui.canvas()" aria-hidden="true">
-        <div :class="ui.stage()">
-          <span :class="ui.frameName()">{{ welcome.sceneFile }}</span>
-          <div :class="ui.page()">
-            <WelcomeSite :shown="sections" :green="reached('edit', EDITED)" :enlarged="enlarged" />
-            <WelcomeCursor
-              v-for="cursor in cursors"
-              :key="cursor.id"
-              :name="cursor.name"
-              :color="cursor.color"
-              :agent="cursor.agent"
-              :x="cursor.at[0]"
-              :y="cursor.at[1]"
-            />
-          </div>
-        </div>
-      </div>
+    </div>
+    <div v-if="reached('ideas', FOUND)" :class="ui.found()">
+      <WelcomeFoundScreens :chosen="time >= PICKED" />
     </div>
   </div>
 </template>

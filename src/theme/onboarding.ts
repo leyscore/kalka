@@ -1,111 +1,83 @@
 import { tv } from 'tailwind-variants'
 
 /**
- * The welcome, full screen: the illustration on the left, the question on the right with its
- * progress, its choices and one action. On a narrow window the illustration steps aside.
+ * The welcome, full screen: the conversation with Pebble on the left, one question at a time in
+ * the middle of its room, and what they draw on the right. On a narrow window the picture steps
+ * aside.
  */
 export const welcomeScreen = tv({
   slots: {
-    root: 'fixed inset-0 z-[45] grid data-[leaving=true]:bg-transparent grid-cols-[minmax(0,2fr)_minmax(400px,1fr)] bg-page p-2.5 text-surface outline-none animate-in fade-in duration-300 max-md:grid-cols-1 motion-reduce:animate-none',
+    root: 'fixed inset-0 z-[45] grid grid-cols-[minmax(0,1.24fr)_minmax(0,1fr)] bg-page p-2.5 text-surface outline-none animate-in fade-in duration-300 max-md:grid-cols-1 motion-reduce:animate-none',
     column:
-      'flex min-h-0 flex-col gap-[clamp(16px,2.9vh,26px)] overflow-y-auto px-[clamp(24px,2.8vw,56px)] pt-[clamp(18px,3.3vh,30px)] pb-3 [&>*]:shrink-0 animate-in fade-in duration-500 ease-out motion-reduce:animate-none [&_h2]:outline-none',
-    top: 'mb-[clamp(0px,2vh,18px)] flex items-center gap-3.5',
-    progress: 'flex w-28 shrink-0 items-center gap-1.5',
-    progressStep:
-      'h-[3px] flex-1 rounded-full bg-surface/15 transition-colors duration-300 data-[done=true]:bg-panel-focus motion-reduce:transition-none',
-    progressText: 'text-[13px] whitespace-nowrap text-muted tabular-nums',
-    skip: 'ml-auto h-8 cursor-pointer rounded-lg px-2.5 text-[13px] whitespace-nowrap text-muted transition-colors outline-none hover:bg-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
-    heading: 'flex flex-col gap-3',
+      'flex min-h-0 min-w-0 flex-col overflow-y-auto px-[clamp(20px,4.2vw,72px)] pt-5 pb-4 animate-in fade-in slide-in-from-bottom-2 duration-500 ease-out motion-reduce:animate-none [&_h2]:outline-none',
+    top: 'flex h-8 shrink-0 items-center',
+    progress: 'h-1 w-[170px] overflow-hidden rounded-full bg-surface/15',
+    progressFill: 'block h-full rounded-full bg-panel-focus',
+    skip: '-mr-2.5 ml-auto h-8 cursor-pointer rounded-lg px-2.5 text-sm whitespace-nowrap text-muted transition-colors outline-none hover:bg-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
+    turn: 'my-auto flex w-full max-w-[640px] shrink-0 flex-col gap-[22px] self-center py-6',
+    said: 'max-w-[80%] self-end rounded-[14px] bg-surface/[0.1] px-4 py-2.5 text-[15px] text-surface',
+    question: 'flex gap-[18px]',
+    pebble: 'size-[46px] text-[#D97757]',
+    words: 'flex min-w-0 flex-col gap-2.5',
     title:
-      'font-display text-[clamp(26px,2.3vw,32px)] leading-[1.1] font-bold tracking-[-0.02em] text-balance text-surface',
-    /** Said again by the scene beside it, so short windows can do without it. */
-    shortIntro: '[@media(max-height:780px)]:hidden',
-    intro: 'max-w-[460px] text-[15px] leading-relaxed text-pretty text-muted',
-    field: 'flex flex-col gap-2',
-    label: 'text-sm font-medium text-surface',
+      'font-display text-[clamp(28px,3.1vw,42px)] leading-[1.08] font-semibold tracking-[-0.03em] text-balance text-surface',
+    intro: 'max-w-[460px] text-base leading-normal text-pretty text-muted',
+    /** Answers line up with Pebble's words. */
+    answer: 'flex min-w-0 flex-col gap-4 pl-16 max-sm:pl-0',
+    name: 'flex h-[60px] items-center gap-2 rounded-[14px] border-2 border-separator bg-group pr-2 pl-5 transition-colors focus-within:border-accent',
     input:
-      'h-[42px] w-full rounded-lg bg-group px-3.5 text-[15px] text-surface shadow-[inset_0_0_0_1px_var(--color-separator)] transition-shadow outline-none placeholder:text-muted focus:shadow-[inset_0_0_0_1.5px_var(--color-accent)]',
-    hint: 'text-[13px] leading-relaxed text-muted',
-    group: 'flex flex-col gap-3',
-    chips: 'grid max-w-[560px] grid-cols-2 gap-1.5 data-[columns="3"]:grid-cols-3',
-    chip: 'min-h-[38px] min-w-0 cursor-pointer rounded-lg px-3 py-1.5 text-left leading-tight hyphens-auto text-sm text-surface shadow-[inset_0_0_0_1px_var(--color-separator)] transition-colors outline-none hover:bg-surface/[0.07] focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:bg-accent/15 data-[selected=true]:shadow-[inset_0_0_0_1px_var(--color-accent)]',
+      'h-full min-w-0 flex-1 bg-transparent text-[19px] text-surface outline-none placeholder:text-muted',
+    send: 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-[10px] bg-accent text-white transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-group',
+    sendIcon: 'size-5',
+    hint: 'text-sm leading-relaxed text-muted',
+    chips: 'flex flex-wrap gap-2.5',
+    chip: 'min-h-[50px] max-w-full cursor-pointer rounded-[14px] border border-separator bg-group px-5 py-2 text-left text-base leading-tight font-medium text-surface transition-colors outline-none hover:bg-surface/[0.1] focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:border-accent data-[selected=true]:bg-accent/20',
+    /** The chat's own field, at the size of the other answers. */
+    composer: 'text-left',
     /** One rounded group of lines, as in Settings. */
-    rows: 'flex max-w-[560px] flex-col divide-y divide-hairline rounded-xl border border-hairline bg-group',
-    options:
-      'flex max-w-[560px] flex-col divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-group',
+    rows: 'flex flex-col divide-y divide-hairline rounded-[14px] border border-hairline bg-group',
+    options: 'flex flex-col gap-2.5',
     option:
-      'flex w-full items-center gap-3.5 px-3.5 py-3 text-left transition-colors outline-none data-[dim=true]:opacity-55 [&[role=radio]]:data-[selected=true]:bg-accent/10 [&[role=radio]]:cursor-pointer [&[role=radio]]:hover:bg-surface/[0.07] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50',
+      'flex min-h-[68px] w-full items-center gap-4 rounded-[14px] border border-separator bg-group px-[18px] py-2.5 text-left transition-colors outline-none data-[dim=true]:opacity-55 [&[role=radio]]:cursor-pointer [&[role=radio]]:hover:bg-surface/[0.1] [&[role=radio]]:data-[selected=true]:border-accent [&[role=radio]]:data-[selected=true]:bg-accent/15 focus-visible:ring-2 focus-visible:ring-accent/50',
     /** A connection that works: a dot and a word, as in Settings. */
-    works: 'flex shrink-0 items-center gap-1.5 text-[13px] text-success',
+    works: 'flex shrink-0 items-center gap-1.5 text-sm text-success',
     worksDot: 'size-1.5 rounded-full bg-current',
-    optionLogo: 'size-7 shrink-0',
+    optionLogo: 'size-[30px] shrink-0',
     optionText: 'flex min-w-0 flex-1 flex-col gap-0.5',
-    optionTitle: 'flex items-center gap-2 text-sm font-medium text-surface',
-    optionHint: 'text-[13px] text-muted',
-    optionMeta: 'shrink-0 font-mono text-[13px] text-muted',
+    optionTitle: 'flex items-center gap-2 text-base font-medium text-surface',
+    optionHint: 'text-sm text-muted',
+    optionMeta: 'shrink-0 font-mono text-sm text-muted',
     badge: 'rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-link',
     radio:
       'size-5 shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_var(--color-hairline)] data-[selected=true]:grid data-[selected=true]:place-items-center data-[selected=true]:bg-accent data-[selected=true]:text-white data-[selected=true]:shadow-none',
     connect:
-      'h-8 shrink-0 cursor-pointer rounded-lg border border-separator px-3 text-[13px] font-medium text-surface transition-colors outline-none hover:bg-surface/[0.14] focus-visible:ring-2 focus-visible:ring-accent/50',
-    status: 'shrink-0 text-[13px] text-muted',
+      'h-[38px] shrink-0 cursor-pointer rounded-[10px] bg-accent px-4 text-[15px] font-medium text-white transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-group',
     optionIcon:
       'grid size-[34px] shrink-0 place-items-center rounded-lg bg-surface/[0.08] text-surface',
-    tryIt: 'flex max-w-[560px] items-center gap-3 text-sm text-muted',
-    key: 'shrink-0 rounded-md border border-separator bg-panel-field px-2.5 py-1 text-[13px] font-medium text-surface',
+    tryIt: 'flex items-center gap-3 text-[15px] text-muted',
+    key: 'shrink-0 rounded-md border border-separator bg-panel-field px-2.5 py-1 text-sm font-medium text-surface',
     links: 'flex flex-wrap gap-5',
-    link: 'w-fit cursor-pointer text-sm text-link underline-offset-4 outline-none hover:underline focus-visible:underline',
-    /** The form's dark side, spreading over the whole window for the ready screen. */
-    columnLeave: 'relative z-30 transition-opacity duration-300 motion-reduce:transition-none',
-    columnGone: 'opacity-0',
-    nav: 'flex max-w-[560px] items-center gap-2 pt-2 data-[bottom=true]:mt-auto',
-    back: 'grid size-9 cursor-pointer place-items-center rounded-lg text-surface transition-colors outline-none hover:bg-surface/[0.12] focus-visible:ring-2 focus-visible:ring-accent/50',
+    link: 'w-fit cursor-pointer text-[15px] text-link underline-offset-4 outline-none hover:underline focus-visible:underline',
+    nav: 'flex h-11 shrink-0 items-center gap-2',
+    back: '-ml-2 mr-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm text-muted transition-colors outline-none hover:bg-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
+    backIcon: 'size-4',
     later:
-      'ml-auto h-9 cursor-pointer rounded-lg border border-separator bg-panel-field px-3.5 text-sm font-medium text-surface transition-colors outline-none hover:bg-panel-field-hover focus-visible:ring-2 focus-visible:ring-accent/50',
+      'h-11 cursor-pointer rounded-xl px-4 text-[15px] font-medium whitespace-nowrap text-muted transition-colors outline-none hover:bg-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
     primary:
-      'h-9 cursor-pointer data-[alone=true]:ml-auto rounded-lg bg-accent px-3.5 text-sm font-medium whitespace-nowrap text-white transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-panel',
-    claude: 'flex flex-col gap-4'
+      'h-11 cursor-pointer rounded-xl bg-accent px-5 text-[15px] font-medium whitespace-nowrap text-white transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-page'
   }
 })
 
-/**
- * The welcome's illustration: a corner of the app on the kalka.design sky, a calm conversation
- * beside the canvas. The canvas shows its page smaller or larger as the picture has room.
- */
+/** The welcome's picture: a page on the kalka.design sky, larger as the picture has room. */
 export const welcomeScene = tv({
   slots: {
-    root: 'relative isolate min-h-0 overflow-hidden rounded-2xl bg-linear-to-b from-[#071B6B] via-[#2F5BEA] via-58% to-[#CFDCFC] max-md:hidden',
-    brand:
-      'absolute top-5 left-6 z-10 flex items-center gap-2 text-[15px] font-semibold text-white',
-    brandMark: 'h-5 w-auto',
-    window:
-      'absolute top-[clamp(56px,9.5%,96px)] right-0 bottom-0 left-[clamp(24px,5%,44px)] flex overflow-hidden rounded-tl-2xl bg-canvas shadow-[0_24px_60px_rgb(2_8_42/0.38)] animate-in fade-in slide-in-from-bottom-2 duration-500 motion-reduce:animate-none',
-    panel:
-      'flex w-[318px] shrink-0 flex-col border-r border-hairline bg-panel px-1 pb-1 text-sm leading-normal text-surface',
-    agent: 'flex shrink-0 items-center gap-2.5 px-2.5 pt-3 font-semibold',
-    creature: 'size-[26px] text-[#D97757]',
-    agentName: 'min-w-0 flex-1 truncate',
-    agentTool: 'size-4 shrink-0',
-    messages: 'flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-hidden px-2.5 pt-4 pb-1',
-    line: 'shrink-0 animate-in fade-in slide-in-from-bottom-1 duration-300 data-[own=true]:ml-[34px] data-[own=true]:self-end data-[own=true]:rounded-xl data-[own=true]:bg-surface/[0.12] data-[own=true]:px-3 data-[own=true]:py-2 motion-reduce:animate-none',
-    crew: 'flex shrink-0 flex-col gap-0.5',
-    member: 'flex items-center gap-2.5 rounded-[9px] p-2 first:bg-surface/[0.12]',
-    memberLogo: 'size-5 shrink-0',
-    memberName: 'min-w-0 flex-1 truncate font-medium',
-    memberNote: 'shrink-0 text-[13px] text-muted',
-    fieldTool: 'mx-1 size-4 text-surface',
-    model: 'px-1 text-xs font-medium whitespace-nowrap text-surface',
-    /** What the field hears: green as sound going in, over the field's own line. */
-    heard: 'flex w-full min-w-0 flex-col gap-2 px-3 pt-3',
-    heardWords: 'text-xs text-surface',
-    sound: 'flex h-8 items-center gap-[3px]',
-    soundBar:
-      'min-w-0 flex-1 rounded-[2px] bg-[#3FA873] motion-safe:animate-dictate-wave motion-reduce:animate-none',
-    canvas: '@container min-w-0 flex-1 overflow-hidden',
+    root: '@container relative isolate min-h-0 overflow-hidden rounded-2xl bg-linear-to-b from-[#071B6B] via-[#2F5BEA] via-58% to-[#CFDCFC] max-md:hidden',
     stage:
-      'px-11 pt-7 [--stage:0.66] [zoom:var(--stage)] @min-[400px]:[--stage:0.82] @min-[520px]:[--stage:1] @min-[860px]:[--stage:1.2] @min-[1200px]:[--stage:1.5]',
-    frameName: 'mb-2 block text-xs text-muted [zoom:calc(1/var(--stage))]',
+      'absolute top-[clamp(44px,9.5%,96px)] left-[clamp(28px,8%,72px)] overflow-hidden rounded-tl-xl shadow-[0_24px_60px_rgb(2_8_42/0.38)] [--stage:0.82] [zoom:var(--stage)] @min-[480px]:[--stage:0.95] @min-[620px]:[--stage:1.15] @min-[860px]:[--stage:1.5]',
     page: 'relative w-[640px]',
+    /** Screens an agent found, over the page's lower corner. */
+    found:
+      'absolute right-6 bottom-6 w-[300px] rounded-2xl border border-hairline bg-panel p-2 shadow-(--shell-shadow)',
     cursor:
       'pointer-events-none absolute top-0 left-0 flex flex-col items-start drop-shadow-[0_6px_14px_rgb(0_0_0/0.25)] transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
     /** People and agents keep their size whatever the page's, as on the canvas. */
@@ -145,25 +117,6 @@ export const welcomeIntro = tv({
     cover: 'fixed inset-0 z-[60] bg-[#171B3E]',
     root: 'fixed inset-0 z-[60] isolate cursor-default overflow-hidden bg-[#171B3E] will-change-transform',
     film: 'absolute inset-0 size-full object-cover'
-  }
-})
-
-/** The welcome's last screen: a dark wedge between two sides in the panels' tone. */
-export const welcomeReady = tv({
-  slots: {
-    root: 'absolute inset-0 z-20 overflow-hidden bg-canvas [&_h2]:outline-none',
-    side: 'absolute inset-0 bg-page data-[side=left]:[clip-path:polygon(0_0,50%_100%,0_100%)] data-[side=right]:[clip-path:polygon(100%_0,100%_100%,50%_100%)]',
-    line: 'absolute top-0 h-px overflow-hidden bg-surface/20 shadow-[0_0_6px_color-mix(in_srgb,var(--color-surface)_25%,transparent)] data-[side=left]:left-0 data-[side=left]:origin-left data-[side=right]:right-0 data-[side=right]:origin-right',
-    light:
-      'absolute inset-0 bg-linear-to-r from-transparent via-surface to-transparent bg-size-[30%_100%] bg-no-repeat motion-reduce:hidden',
-    content:
-      'absolute top-[30%] left-1/2 flex -translate-x-1/2 flex-col items-center gap-6 text-center',
-    mark: 'size-14',
-    title:
-      'font-display text-[clamp(30px,3.3vw,44px)] leading-[1.05] font-bold tracking-[-0.025em] text-balance text-surface',
-    text: 'max-w-[380px] text-[15px] leading-relaxed text-pretty text-muted',
-    start:
-      'h-9 cursor-pointer rounded-lg bg-accent px-4 text-sm font-medium whitespace-nowrap text-white transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas'
   }
 })
 
