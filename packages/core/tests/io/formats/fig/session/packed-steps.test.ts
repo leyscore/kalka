@@ -33,14 +33,14 @@ function expectSame(packed: SceneGraph, plain: SceneGraph): void {
 }
 
 /** A page of frames, some plain and some tied to a component, then a page of one text. */
-async function mixedDocument(): Promise<ArrayBuffer> {
+async function mixedDocument(frames = 60): Promise<ArrayBuffer> {
   await initCodec()
   const graph = new SceneGraph()
   graph.interVersion = '3.19'
   const page = graph.getPages()[0].id
   const component = graph.createNode('COMPONENT', page, { name: 'Button' })
   graph.createNode('TEXT', component.id, { name: 'Label', text: 'Go' })
-  for (let index = 0; index < 60; index++) {
+  for (let index = 0; index < frames; index++) {
     const frame = graph.createNode('FRAME', page, { name: `Frame ${index}`, x: index * 200 })
     if (index % 3 === 0) graph.createInstance(component.id, frame.id)
     for (let child = 0; child < 100; child++)
@@ -62,6 +62,28 @@ test('layers read packed are the ones read as objects', async () => {
   expect(packed.packed).toBeGreaterThan(1_000)
   expect(packed.opened.graph.nodeCount).toBeLessThan(plain.opened.graph.nodeCount)
 }, 30_000)
+
+test.each([true, false])(
+  'layers other workers convert are the ones read here, by steps: %p',
+  async (step) => {
+    const file = await mixedDocument(150)
+    const opened = openReaderSession(file.slice(), 'first-layers', 2)
+    const graph = deserializeSceneGraph(structuredClone(serializeSceneGraph(opened.graph)))
+    graph.enableNodePacking()
+    opened.convertFirstPage()
+    for (const page of opened.graph.getPages(true))
+      for (let whole = false; !whole;) {
+        await opened.whenConverted(page.id, !step)
+        const { delta, pageComplete } = opened.populate(page.id, undefined, step, true)
+        applyFigPopulationDelta(graph, structuredClone(delta))
+        whole = pageComplete
+        if (!whole) opened.prepareNextStep(page.id, true)
+      }
+    opened.dispose()
+    expectSame(graph, load(file, false, 'first-layers').graph)
+  },
+  30_000
+)
 
 for (const name of ['slots.fig', 'circle-text.fig', 'variable-override-precedence.fig'])
   test(`${name} loads the same packed`, () => {

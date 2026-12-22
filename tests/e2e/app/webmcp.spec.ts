@@ -1,100 +1,108 @@
-import { test, expect } from '@playwright/test'
+import { expect, test, type CDPSession } from '@playwright/test'
 import * as v from 'valibot'
 
-const pageResult = v.object({
+import { openEditor } from '#tests/helpers/editor/session'
+import { SettingsDesk } from '#tests/helpers/editor/settings'
+
+const Answer = v.object({
   ok: v.literal(true),
   result: v.object({ id: v.string(), name: v.string() })
 })
+
+interface Reply {
+  status: string
+  output: unknown
+}
+
+/** An agent of the browser itself, which finds the tools a page offers and calls them. */
+class BrowserAgent {
+  /** The frame that offers each tool. */
+  readonly tools = new Map<string, string>()
+  private readonly replies = new Map<string, Reply>()
+
+  constructor(private readonly session: CDPSession) {
+    session.on('WebMCP.toolsAdded', ({ tools }) => {
+      for (const { name, frameId } of tools) this.tools.set(name, frameId)
+    })
+    session.on('WebMCP.toolResponded', ({ invocationId, status, output }) => {
+      this.replies.set(invocationId, { status, output })
+    })
+  }
+
+  /** Calls a tool and returns how it ended. */
+  async call(toolName: string, input: Record<string, string> = {}): Promise<Reply> {
+    await expect.poll(() => [...this.tools.keys()]).toContain(toolName)
+    const frameId = this.tools.get(toolName) ?? ''
+    const { invocationId } = await this.session.send('WebMCP.invokeTool', {
+      frameId,
+      toolName,
+      input
+    })
+    await expect.poll(() => this.replies.has(invocationId)).toBe(true)
+    return this.replies.get(invocationId) ?? { status: 'Lost', output: null }
+  }
+
+  /** Reads a page or a layer with a tool. */
+  async read(toolName: string, input?: Record<string, string>) {
+    const { status, output } = await this.call(toolName, input)
+    expect(status).toBe('Completed')
+    return v.parse(Answer, typeof output === 'string' ? JSON.parse(output) : output).result
+  }
+
+  async rename(id: string, name: string): Promise<void> {
+    expect((await this.call('update_node', { id, name })).status).toBe('Completed')
+  }
+}
 
 test.use({
   launchOptions: { args: ['--enable-blink-features=WebMCP', '--enable-unsafe-swiftshader'] }
 })
 
-test('native WebMCP discovery, editing, validation and undo', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'Native WebMCP requires a supporting Chromium build')
-  await page.goto('/?test')
-  await expect(page.getByRole('button', { name: 'Add page', exact: true })).toBeVisible()
-  test.skip(
-    !(await page.evaluate(() => Boolean(document.modelContext))),
-    'Browser lacks document.modelContext'
-  )
+test('an agent of the browser gets tools once allowed, and its edits can be undone', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium has WebMCP')
+  const editor = await openEditor(page)
+  const offered = await page.evaluate(() => Boolean(document.modelContext))
+  test.skip(!offered, 'This browser has no document.modelContext')
 
-  const cdp = await page.context().newCDPSession(page)
-  const frames = new Map<string, string>()
-  const responses = new Map<string, { status: string; output: unknown }>()
-  cdp.on('WebMCP.toolsAdded', ({ tools }) => {
-    for (const tool of tools) frames.set(tool.name, tool.frameId)
-  })
-  cdp.on('WebMCP.toolResponded', (response) => {
-    responses.set(response.invocationId, { status: response.status, output: response.output })
-  })
+  const session = await page.context().newCDPSession(page)
+  const agent = new BrowserAgent(session)
+  await session.send('WebMCP.enable')
+  const settings = new SettingsDesk(editor)
+  await settings.open('MCP')
+  const access = settings.choice('Browser agent access')
+  await expect(access).toHaveText('Off')
+  expect(agent.tools.size).toBe(0)
 
-  async function invoke(name: string, input: Record<string, string> = {}) {
-    await expect.poll(() => frames.has(name)).toBe(true)
-    const frameId = frames.get(name)
-    if (!frameId) throw new Error(`Missing native WebMCP tool ${name}`)
-    const { invocationId } = await cdp.send('WebMCP.invokeTool', { frameId, toolName: name, input })
-    await expect.poll(() => responses.has(invocationId)).toBe(true)
-    const response = responses.get(invocationId)
-    if (!response) throw new Error('Missing tool response')
-    return {
-      status: response.status,
-      output:
-        typeof response.output === 'string'
-          ? (JSON.parse(response.output) as unknown)
-          : response.output
-    }
-  }
+  await settings.pick(access, 'Edit')
+  await settings.leave()
+  const first = await agent.read('get_current_page')
+  // Neither running code nor writing files comes with leave to edit.
+  expect([...agent.tools.keys()]).toContain('update_node')
+  expect(agent.tools.has('eval')).toBe(false)
+  expect(agent.tools.has('save_file')).toBe(false)
 
-  try {
-    await cdp.send('WebMCP.enable')
-    expect(frames.size).toBe(0)
-    await page.getByTestId('app-settings-trigger').click()
-    await page.getByTestId('settings-section-mcp').click()
-    const access = page.getByRole('combobox', { name: 'Browser agent access' })
-    await expect(access).toHaveText('Off')
-    await access.click()
-    await page.getByRole('option', { name: 'Edit', exact: true }).click()
-    await page.getByTestId('app-settings-back').click()
-    await expect.poll(() => frames.has('update_node')).toBe(true)
-    expect(frames.has('eval')).toBe(false)
-    expect(frames.has('save_file')).toBe(false)
-    const current = await invoke('get_current_page')
-    expect(current.status).toBe('Completed')
-    const original = v.parse(pageResult, current.output).result
-    expect(
-      (await invoke('update_node', { id: original.id, name: 'Browser agent page' })).status
-    ).toBe('Completed')
-    await expect(
-      page.getByRole('button', { name: 'Browser agent page', exact: true })
-    ).toBeVisible()
-    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
-    await page.keyboard.press(`${modifier}+z`)
-    expect(v.parse(pageResult, (await invoke('get_current_page')).output).result.name).toBe(
-      original.name
-    )
-    await page.keyboard.press(`${modifier}+Shift+z`)
-    expect(v.parse(pageResult, (await invoke('get_current_page')).output).result.name).toBe(
-      'Browser agent page'
-    )
-    expect((await invoke('update_node', { name: 'Missing id' })).status).toBe('Error')
-    expect(v.parse(pageResult, (await invoke('get_current_page')).output).result.name).toBe(
-      'Browser agent page'
-    )
-    await page.getByRole('button', { name: 'Add page', exact: true }).click()
-    const secondPage = v.parse(pageResult, (await invoke('get_current_page')).output).result
-    expect(secondPage.id).not.toBe(original.id)
-    expect((await invoke('update_node', { id: original.id, name: 'Other page edit' })).status).toBe(
-      'Completed'
-    )
-    await page.keyboard.press(`${modifier}+z`)
-    expect(v.parse(pageResult, (await invoke('get_current_page')).output).result.id).toBe(
-      secondPage.id
-    )
-    expect(
-      v.parse(pageResult, (await invoke('get_node', { id: original.id })).output).result.name
-    ).toBe('Browser agent page')
-  } finally {
-    await cdp.detach()
-  }
+  await agent.rename(first.id, 'Renamed by an agent')
+  await expect(page.getByRole('button', { name: 'Renamed by an agent', exact: true })).toBeVisible()
+  await editor.press('Mod+z')
+  expect(await agent.read('get_current_page')).toEqual(first)
+  await editor.press('Mod+Shift+z')
+  const renamed = { ...first, name: 'Renamed by an agent' }
+  expect(await agent.read('get_current_page')).toEqual(renamed)
+
+  // A call that names no layer changes nothing.
+  expect((await agent.call('update_node', { name: 'Nobody' })).status).toBe('Error')
+  expect(await agent.read('get_current_page')).toEqual(renamed)
+
+  // An edit of another page is undone from where the person is, without taking them there.
+  await page.getByRole('button', { name: 'Add page', exact: true }).click()
+  const second = await agent.read('get_current_page')
+  expect(second.id).not.toBe(first.id)
+  await agent.rename(first.id, 'Renamed from afar')
+  await editor.press('Mod+z')
+  expect((await agent.read('get_current_page')).id).toBe(second.id)
+  expect((await agent.read('get_node', { id: first.id })).name).toBe('Renamed by an agent')
+  await session.detach()
 })
