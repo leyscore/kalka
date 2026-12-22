@@ -1,45 +1,27 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup()
+import { useEditor } from '#tests/helpers/editor/session'
+import { wear } from '#tests/helpers/editor/theme'
 
-test('rulers follow the active theme', async () => {
-  const { page } = editor
+const editor = useEditor('/')
 
-  const readState = () =>
-    page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      const style = getComputedStyle(document.documentElement)
-      return {
-        cssTheme: document.documentElement.dataset.theme ?? 'dark',
-        cssRulerBg: style.getPropertyValue('--color-ruler-bg').trim(),
-        storeRulerBg: store?.state.rulerTheme?.background ?? null
-      }
-    })
+/** The background of the rulers, as the page's styles have it and as the canvas paints it. */
+function rulers() {
+  return editor.page.evaluate(() => ({
+    token: getComputedStyle(document.documentElement).getPropertyValue('--color-ruler-bg').trim(),
+    painted: window.kalka?.getStore?.().state.rulerTheme?.background ?? null
+  }))
+}
 
-  // Baseline: dark theme
-  const dark = await readState()
-  expect(dark.cssTheme).toBe('dark')
+test('the rulers of the canvas change color with the theme', async () => {
+  await wear(editor.page, 'dark')
+  const dark = await rulers()
+  expect(dark.painted).not.toBeNull()
 
-  // Switch to light via the app's theme API (module state, not raw localStorage,
-  // so the watcher applies it and pushes the ruler theme to the active editor).
-  await page.evaluate(async () => {
-    const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
-    themeModule.useAppTheme().setTheme('light')
-  })
-  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
+  await wear(editor.page, 'light')
+  await expect.poll(async () => (await rulers()).painted).not.toEqual(dark.painted)
+  expect((await rulers()).token).not.toBe(dark.token)
 
-  const light = await readState()
-  expect(light.cssTheme).toBe('light')
-  // Canvas ruler theme must track the light tokens, not stay on the dark fallback.
-  expect(light.cssRulerBg).not.toBe(dark.cssRulerBg)
-  expect(light.storeRulerBg).not.toBeNull()
-
-  // Restore dark so later specs are unaffected.
-  await page.evaluate(async () => {
-    const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
-    themeModule.useAppTheme().setTheme('dark')
-  })
-  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+  await wear(editor.page, 'dark')
+  await expect.poll(rulers).toEqual(dark)
 })

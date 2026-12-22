@@ -113,10 +113,10 @@ test('reverses a path and offsets it from the Vector menu', async () => {
   await dialog.getByRole('spinbutton').fill('8')
   await dialog.getByRole('button', { name: 'Apply' }).click()
   await expect(dialog).toBeHidden()
-  await expect.poll(async () => (await selectedLayers())[0]?.type).toBe('VECTOR')
-  const [offset] = await selectedLayers()
   // An open path becomes the outline around it, 8 px out on every side.
-  expect(offset.x).toBeLessThan(200)
+  await expect.poll(async () => (await selectedLayers())[0]?.x).toBeLessThan(200)
+  const [offset] = await selectedLayers()
+  expect(offset.type).toBe('VECTOR')
   expect(offset.width).toBeGreaterThan(210)
 })
 

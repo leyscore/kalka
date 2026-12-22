@@ -1,55 +1,56 @@
-import { test, expect, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { boxOf } from '#tests/helpers/editor/session'
 
-export function useEditorSetup(url = '/') {
-  let page: Page
-  let canvas: CanvasHelper
+export { expect, test }
 
-  test.describe.configure({ mode: 'serial' })
+/** The editor a spec file opens before its first test. */
+class SharedEditor {
+  #canvas: CanvasHelper | undefined
 
-  test.beforeAll(async ({ browser }) => {
-    page = await browser.newPage()
+  get canvas(): CanvasHelper {
+    if (!this.#canvas) throw new Error('The editor opens once the first test starts')
+    return this.#canvas
+  }
+
+  get page(): Page {
+    return this.canvas.page
+  }
+
+  async open(page: Page, url: string): Promise<void> {
     await page.goto(url)
-    canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
-  })
+    this.#canvas = new CanvasHelper(page)
+    await this.#canvas.waitForInit()
+  }
 
-  test.afterAll(async () => {
-    if (page) await page.close()
-  })
-
-  return {
-    get page() {
-      return page
-    },
-    get canvas() {
-      return canvas
-    }
+  async close(): Promise<void> {
+    await this.#canvas?.page.close()
   }
 }
 
-export function useEditorSetupWithClear(url = '/') {
-  const ctx = useEditorSetup(url)
-
-  test.beforeEach(async () => {
-    await ctx.canvas.clearCanvas()
-  })
-
-  return ctx
+/** One editor for every test of a file, which run in order and find what the last one left. */
+export function useEditorSetup(url = '/'): SharedEditor {
+  const editor = new SharedEditor()
+  test.describe.configure({ mode: 'serial' })
+  test.beforeAll(async ({ browser }) => editor.open(await browser.newPage(), url))
+  test.afterAll(() => editor.close())
+  return editor
 }
 
-export async function expectInViewport(page: Page, locator: Locator) {
-  const box = await locator.boundingBox()
-  if (!box) throw new Error('Expected visible element to have a bounding box')
-
-  const viewport = page.viewportSize()
-  if (!viewport) throw new Error('Expected page to have a viewport')
-
-  expect(box.x).toBeGreaterThanOrEqual(0)
-  expect(box.y).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
-  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height)
+/** The same, with every layer of the page deleted before each test. */
+export function useEditorSetupWithClear(url = '/'): SharedEditor {
+  const editor = useEditorSetup(url)
+  test.beforeEach(() => editor.canvas.clearCanvas())
+  return editor
 }
 
-export { test, expect }
+/** Checks that no edge of an element is out of the window. */
+export async function expectInViewport(page: Page, locator: Locator): Promise<void> {
+  const { x, y, width, height } = await boxOf(locator)
+  const screen = page.viewportSize()
+  if (!screen) throw new Error('The window has no size')
+  expect(Math.min(x, y)).toBeGreaterThanOrEqual(0)
+  expect(x + width).toBeLessThanOrEqual(screen.width)
+  expect(y + height).toBeLessThanOrEqual(screen.height)
+}
