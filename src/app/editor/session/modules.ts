@@ -13,6 +13,7 @@ import { createMobileClipboardActions } from '@/app/editor/mobile-clipboard'
 import { createPenActions } from '@/app/editor/pen'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { createProfilerActions } from '@/app/editor/profiler'
+import { startPackingIdleNodes } from '@/app/editor/session/idle-nodes'
 import type { AppEditorState } from '@/app/editor/session/types'
 import { createVectorEditActions } from '@/app/editor/vector'
 
@@ -71,6 +72,7 @@ export function createEditorStoreModules(
   const mobileClipboard = createMobileClipboardActions(editor)
   const profiler = createProfilerActions()
   const designCheck = createDesignCheck(editor, state)
+  const stopPackingIdleNodes = startPackingIdleNodes(() => editor.graph)
 
   return {
     ...flash,
@@ -107,6 +109,7 @@ export function createEditorStoreModules(
     designCheck,
     dispose: () => {
       designCheck.dispose()
+      stopPackingIdleNodes()
       editor.releaseGraphResources()
       editor.dispose()
       editor.clearPageViewports()
