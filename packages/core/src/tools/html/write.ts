@@ -12,6 +12,7 @@ import {
 import {
   finishRenderPlacement,
   HTML_PAGE_WIDTH,
+  inheritedTextStyle,
   resolveRenderPlacement
 } from '#core/design-jsx/placement'
 import {
@@ -139,10 +140,19 @@ export const writeHTML = defineTool({
     const classSheet = await documentClassSheet(figma.graph)
     const graph = figma.graph
     const placement = resolveRenderPlacement(graph, args, figma.currentPageId)
+    const parent = graph.getNode(placement.parentId)
+    const container =
+      parent && parent.type !== 'CANVAS'
+        ? {
+            width: parent.width,
+            height: parent.height,
+            style: inheritedTextStyle(graph, parent.id)
+          }
+        : undefined
     const importHTML = async (source: string) => {
       const imported = await htmlToSceneGraph(
         classSheet ? `<style>${classSheet}</style>${source}` : source,
-        { pageName: 'HTML' }
+        { pageName: 'HTML', compute: { container } }
       )
       return {
         imported,

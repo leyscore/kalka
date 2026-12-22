@@ -36,6 +36,9 @@ const NOT_HELD: Record<CSSClassKind, string> = {
 /** A corner radius written as a percentage. */
 const PERCENT_RADIUS = /^border(?:-\w+-\w+)?-radius:.*%/
 
+/** A paint that takes the color of the text around each layer, which a class cannot know. */
+const CURRENT_COLOR = /\bcurrentcolor\b/i
+
 const BORDER_PROPERTY = /^border(?!.*radius)/
 const BORDER_FIELDS = ['strokes', 'strokeWeight', 'strokeAlign', 'dashPattern'] as const
 
@@ -102,6 +105,14 @@ export interface ClassFromCSS {
   ignored: Record<string, string>
 }
 
+/** Why a class of `kind` cannot hold a declaration, whatever the layers; null when it may. */
+function whyNotHeld(kind: CSSClassKind, property: string, value: string): string | null {
+  if (!CLASS_PROPERTIES[kind].test(property)) return NOT_HELD[kind]
+  if (CURRENT_COLOR.test(value) && property !== 'color')
+    return "currentColor is each layer's own text color: set it on each layer"
+  return null
+}
+
 /** A class of `kind` holding what `declarations` set, read by the CSS engine. */
 export async function cssClassFromDeclarations(
   name: string,
@@ -113,8 +124,9 @@ export async function cssClassFromDeclarations(
   const kept: Record<string, string> = {}
   const fontSize = pixelFontSize(declarations)
   for (const [property, value] of Object.entries(declarations)) {
-    if (!CLASS_PROPERTIES[kind].test(property)) {
-      ignored[property] = NOT_HELD[kind]
+    const notHeld = whyNotHeld(kind, property, value)
+    if (notHeld) {
+      ignored[property] = notHeld
       continue
     }
     if (PERCENT_RADIUS.test(`${property}:${value}`)) {

@@ -43,7 +43,9 @@ function findReplaced(graph: SceneGraph, reference: string | undefined, pageId: 
     graph.getNode(reference) ??
     graph.flattenTree(pageId).findLast(({ node }) => isPlaceholder(node, reference))?.node
   if (!layer || layer.parentId === null)
-    throw new Error(`No layer has the id "${reference}", and no empty layer has that name, to replace`)
+    throw new Error(
+      `No layer has the id "${reference}", and no empty layer has that name, to replace`
+    )
   return { layer, parentId: layer.parentId }
 }
 
