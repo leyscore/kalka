@@ -1,109 +1,102 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, type Page } from '@playwright/test'
 
-test('a draft closes without asking and recovery keeps it', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL })
-  const page = await context.newPage()
+import { EditorSession } from '#tests/helpers/editor/session'
+
+// Each story reloads the app, so it opens a browser context and storage of its own.
+
+const recoveryDialog = (page: Page) =>
+  page.getByRole('alertdialog', { name: 'Recover unsaved work' })
+
+/** Draws a rectangle in a new document and gives it a name to find it by later. */
+async function drawNamed(page: Page, name: string) {
+  const editor = new EditorSession(page)
   await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await editor.canvas.waitForInit()
+  const { id } = await editor.draw('r', 320, 220, 240, 140)
+  await editor.press('Mod+r')
+  await expect(page.getByTestId('layers-item-input')).toBeFocused()
+  await editor.press('Mod+a')
+  await page.keyboard.type(name)
+  await editor.press('Enter')
+  await expect.poll(async () => (await editor.layer(id)).name).toBe(name)
+  return editor
+}
 
-  await page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = store.createShape('RECTANGLE', 120, 120, 240, 140)
-    await store.persistRecoveryNow()
-    store.updateNode(id, { name: 'Retained recovery rectangle' })
-    await store.persistRecoveryNow()
-  })
+/** Writes the recovery copy now instead of after its pause. */
+async function keepRecoveryCopy(page: Page) {
+  await page.evaluate(() => window.kalka?.getStore?.()?.persistRecoveryNow())
+}
 
-  await page.keyboard.press('ControlOrMeta+t')
-  await expect(page.getByTestId('recent-files-home')).toBeVisible()
-  await expect(page.getByTestId('tabbar-tab')).toHaveCount(1)
-  // As in Figma, closing a draft's tab asks nothing: the draft stays on Home.
-  await page.locator('[data-slot="tab-item"]').first().getByTestId('tabbar-close').click()
-  await expect(page.getByTestId('tabbar-tab')).toHaveCount(0)
-  await expect(page.getByRole('alertdialog', { name: /Save changes to/ })).toHaveCount(0)
-  await expect(page.getByTestId('recent-files-home').getByTestId('home-draft')).toHaveCount(1)
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const request = indexedDB.open('kalka-recovery')
-        const database = await new Promise<IDBDatabase>((resolve, reject) => {
-          request.onsuccess = () => resolve(request.result)
-          request.onerror = () => reject(request.error)
-        })
-        const transaction = database.transaction('meta')
-        const countRequest = transaction.objectStore('meta').count()
-        return new Promise<number>((resolve, reject) => {
-          countRequest.onsuccess = () => resolve(countRequest.result)
-          countRequest.onerror = () => reject(countRequest.error)
-        })
+/** Reloads and leaves the page although the browser warns of unsaved work. */
+async function reloadAnyway(page: Page) {
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.reload()
+}
+
+function recoveryCopies(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const opening = indexedDB.open('kalka-recovery')
+        opening.onerror = () => reject(opening.error)
+        opening.onsuccess = () => {
+          const counting = opening.result.transaction('meta').objectStore('meta').count()
+          counting.onerror = () => reject(counting.error)
+          counting.onsuccess = () => {
+            opening.result.close()
+            resolve(counting.result)
+          }
+        }
       })
-    )
-    .toBe(1)
+  )
+}
 
-  page.once('dialog', (dialog) => dialog.accept())
-  await page.reload()
-  await expect(page.getByRole('alertdialog', { name: 'Recover unsaved work' })).toBeVisible()
-  await page.getByRole('button', { name: 'Restore' }).click()
+test('a draft closes without asking and recovery keeps it', async ({ page }) => {
+  test.setTimeout(45_000)
+  const editor = await drawNamed(page, 'Retained recovery rectangle')
+  await keepRecoveryCopy(page)
+
+  await editor.press('Mod+t')
+  const home = page.getByTestId('recent-files-home')
+  await expect(home).toBeVisible()
+  await expect(page.getByTestId('tabbar-tab')).toHaveCount(1)
+
+  // As in Figma, closing a draft's tab asks nothing: the draft stays on Home.
+  await page.getByTestId('tabbar-close').first().click()
+  await expect(page.getByTestId('tabbar-tab')).toHaveCount(0)
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(home.getByTestId('home-draft')).toHaveCount(1)
+  await expect.poll(() => recoveryCopies(page)).toBe(1)
+
+  await reloadAnyway(page)
+  await recoveryDialog(page).getByRole('button', { name: 'Restore' }).click()
   await expect(page.getByText('Retained recovery rectangle')).toBeVisible()
-
-  await context.close()
 })
 
-test('a document discarded from the recovery dialog can be put back', async ({
-  browser,
-  baseURL
-}) => {
-  const context = await browser.newContext({ baseURL })
-  const page = await context.newPage()
-  await page.goto('/')
-  await new CanvasHelper(page).waitForInit()
-  await page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.createShape('RECTANGLE', 120, 120, 240, 140)
-    await store.persistRecoveryNow()
-  })
+test('a document discarded from the recovery dialog can be put back', async ({ page }) => {
+  test.setTimeout(45_000)
+  await drawNamed(page, 'Thrown away by mistake')
+  await keepRecoveryCopy(page)
+  await reloadAnyway(page)
 
-  page.once('dialog', (dialog) => dialog.accept())
-  await page.reload()
-  const recovery = page.getByRole('alertdialog', { name: 'Recover unsaved work' })
-  await recovery.getByRole('button', { name: 'Discard' }).click()
-  // The dialog stays with an Undo instead of losing the document on one click.
-  await recovery.getByRole('button', { name: 'Undo' }).click()
-  await recovery.getByRole('button', { name: 'Close', exact: true }).click()
+  // Discard leaves an Undo in the dialog instead of losing the document on one click.
+  const dialog = recoveryDialog(page)
+  await dialog.getByRole('button', { name: 'Discard' }).click()
+  await expect(dialog.getByRole('button', { name: 'Restore' })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Undo' }).click()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
 
-  page.once('dialog', (dialog) => dialog.accept())
-  await page.reload()
-  await expect(
-    page.getByRole('alertdialog', { name: 'Recover unsaved work' }).getByRole('button', {
-      name: 'Restore'
-    })
-  ).toHaveCount(1)
-  await context.close()
+  await reloadAnyway(page)
+  await dialog.getByRole('button', { name: 'Restore' }).click()
+  await expect(page.getByText('Thrown away by mistake')).toBeVisible()
 })
 
-test('a reload a moment after an edit still offers it back', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL })
-  const page = await context.newPage()
-  await page.goto('/')
-  await new CanvasHelper(page).waitForInit()
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = store.createShape('RECTANGLE', 120, 120, 240, 140)
-    store.updateNode(id, { name: 'Rectangle drawn just before a reload' })
-  })
-
-  // As when a dev server or the user reloads while still at work.
-  await page.waitForTimeout(1500)
-  page.once('dialog', (dialog) => dialog.accept())
-  await page.reload()
-  await expect(page.getByRole('alertdialog', { name: 'Recover unsaved work' })).toBeVisible()
-  await page.getByRole('button', { name: 'Restore' }).click()
+test('a reload a moment after an edit still offers it back', async ({ page }) => {
+  test.setTimeout(45_000)
+  await drawNamed(page, 'Rectangle drawn just before a reload')
+  // Nothing asks for the copy: it has to be there a moment after the last edit.
+  await page.waitForTimeout(1_500)
+  await reloadAnyway(page)
+  await recoveryDialog(page).getByRole('button', { name: 'Restore' }).click()
   await expect(page.getByText('Rectangle drawn just before a reload')).toBeVisible()
-
-  await context.close()
 })
