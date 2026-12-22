@@ -17,12 +17,7 @@ import { isJSONObject, type RPCJSONObject, type RPCSender } from '#mcp/json'
 import { fail, ok, type MCPResult } from '#mcp/result'
 import { toolAnnotations } from '#mcp/tool/annotations'
 import { confirmCoreTool, type CallTarget, type DecisionSession } from '#mcp/tool/decisions'
-import {
-  withFileOutputHint,
-  withoutOutputPath,
-  writeToolOutput,
-  writesFiles
-} from '#mcp/tool/file-output'
+import { withFileOutputHint, withoutOutputPath, writesFiles } from '#mcp/tool/file-output'
 import { clientCan, type ClientRequestKind } from '#mcp/tool/interaction/client'
 import {
   describeCoreTool,
@@ -42,6 +37,7 @@ import {
 import { resolveSafePath } from '#mcp/tool/safe-path'
 import { SELECTION_SCOPE_FILE_OUTPUT_ERROR } from '#mcp/tool/scope'
 import { targetInput, type AppReply, type ServerTool } from '#mcp/tool/server-tools'
+import { writeToolOutput } from '#mcp/tool/write-output'
 
 export type MCPToolSettled = (context: ServerContext) => Promise<void>
 
