@@ -7,102 +7,97 @@ import {
   DropdownMenuTrigger
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { onDeactivated, ref, watch } from 'vue'
+import { onDeactivated, ref, useTemplateRef, watch } from 'vue'
 
 import { normalizeDecimalComma, useRetainedPopup } from '@kalka/vue'
 
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import Tip from '@/components/ui/overlay/Tip.vue'
+import { exportScale } from '@/theme/export'
 import inputTheme from '@/theme/input/input'
 
-interface ExportScaleInputProps {
+/** An export scale such as 2x, typed freely or picked among the usual ones. */
+defineOptions({ inheritAttrs: false })
+const { presets, clamp, label } = defineProps<{
   presets: readonly number[]
+  /** Holds a typed scale to what an export can draw. */
   clamp: (scale: number) => number
   label?: string
-}
+}>()
+const scale = defineModel<number>({ required: true })
 
-defineOptions({ inheritAttrs: false })
-
-const { presets, clamp, label } = defineProps<ExportScaleInputProps>()
-
-const modelValue = defineModel<number>({ required: true })
+const ui = exportScale()
+const inputClass = tv(inputTheme)({ size: 'sm', class: ui.input() })
+const menu = useMenuUI({ content: ui.menu() })
+const itemClass = menuItem({ justify: 'between' })
 
 const { open, portalActive } = useRetainedPopup()
-const inputRef = ref<HTMLInputElement | null>(null)
+const input = useTemplateRef('input')
+
+/** What the field reads: the scale until something is typed, which Enter or leaving it settles. */
 const text = ref('')
-onDeactivated(() => {
-  text.value = `${modelValue.value}x`
-})
-
-// Keep the editable text in sync with the committed scale (e.g. 1.5 -> "1.5x").
-watch(modelValue, (value) => (text.value = `${value}x`), { immediate: true })
-
-const inputClass = tv(inputTheme)({
-  size: 'sm',
-  class: 'min-w-0 flex-1 rounded-none border-0 bg-transparent focus:border-transparent'
-})
-const menuCls = useMenuUI({ content: 'min-w-[7rem]' })
-const itemCls = menuItem({ justify: 'between' })
+const showScale = () => {
+  text.value = `${scale.value}x`
+}
+watch(scale, showScale, { immediate: true })
+onDeactivated(showScale)
 
 function commit() {
-  const parsed = Number.parseFloat(normalizeDecimalComma(text.value).replace(/[^0-9.]/g, ''))
-  if (portalActive.value && Number.isFinite(parsed) && parsed > 0) modelValue.value = clamp(parsed)
-  // Reformat from the resulting value: normalizes "9" -> "9x", reverts invalid
-  // input, and reflects clamping (e.g. "9999999" -> "1024x").
-  text.value = `${modelValue.value}x`
+  const typed = Number.parseFloat(normalizeDecimalComma(text.value).replace(/[^\d.]/g, ''))
+  // Leaving the field because its panel closes is not an edit.
+  if (typed > 0 && Number.isFinite(typed) && portalActive.value) scale.value = clamp(typed)
+  showScale()
 }
 
-function pick(scale: number) {
-  modelValue.value = scale
+function revert() {
+  showScale()
+  input.value?.blur()
+}
+
+function pick(preset: number) {
+  scale.value = preset
   open.value = false
-}
-
-function isActive(scale: number) {
-  return Math.abs(modelValue.value - scale) < 1e-9
 }
 </script>
 
 <template>
-  <Tip :label="label" :disabled="!label">
-    <div
-      class="flex min-w-0 flex-1 overflow-hidden rounded border border-border bg-input focus-within:border-panel-focus"
-    >
+  <Tip :label :disabled="!label">
+    <div :class="ui.root()">
       <input
-        ref="inputRef"
+        ref="input"
         v-model="text"
         v-bind="$attrs"
         type="text"
-        :aria-label="label"
-        :class="inputClass"
         autocomplete="off"
         autocorrect="off"
         autocapitalize="off"
         spellcheck="false"
-        @focus="inputRef?.select()"
+        :aria-label="label"
+        :class="inputClass"
+        @focus="input?.select()"
         @blur="commit"
-        @keydown.enter.prevent="inputRef?.blur()"
-        @keydown.escape.prevent="((text = `${modelValue}x`), inputRef?.blur())"
+        @keydown.enter.prevent="input?.blur()"
+        @keydown.escape.prevent="revert"
       />
       <DropdownMenuRoot v-model:open="open">
         <DropdownMenuTrigger as-child>
-          <button
-            type="button"
-            :aria-label="label"
-            class="flex shrink-0 cursor-pointer items-center border-l border-border px-1.5 text-surface hover:bg-hover"
-          >
+          <button type="button" :aria-label="label" :class="ui.trigger()">
             <icon-hugeicons-chevron-down class="size-3 text-muted" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuPortal v-if="portalActive">
-          <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menuCls.content">
+          <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menu.content">
             <DropdownMenuItem
-              v-for="scale in presets"
-              :key="scale"
-              :class="itemCls"
-              @select="pick(scale)"
+              v-for="preset in presets"
+              :key="preset"
+              :class="itemClass"
+              @select="pick(preset)"
             >
-              <span>{{ scale }}x</span>
-              <icon-hugeicons-check v-if="isActive(scale)" class="size-3 text-primary" />
+              <span>{{ preset }}x</span>
+              <icon-hugeicons-check
+                v-if="Math.abs(scale - preset) < 1e-9"
+                class="size-3 text-primary"
+              />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenuPortal>
