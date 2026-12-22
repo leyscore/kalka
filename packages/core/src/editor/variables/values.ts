@@ -16,10 +16,10 @@ const TOKEN_FIELDS = [
   'hiddenFromPublishing'
 ] as const satisfies readonly (keyof Variable)[]
 
-/** What a variable means as a design token beyond its values: how CSS and code read it. */
+/** The fields of a variable besides its name and its values. */
 export type VariableTokenFields = Pick<Variable, (typeof TOKEN_FIELDS)[number]>
 
-/** A mode's value with the CSS expression written for it, which the value must keep matching. */
+/** What a mode holds: a value, and the CSS it was written as if that says more. */
 interface ModeEntry {
   value: VariableValue | undefined
   expression: TokenExpression | undefined
@@ -97,8 +97,8 @@ export function createVariableValueActions(
   }
 
   /**
-   * Sets one mode's value. Calls that share a `coalesceKey`, such as the steps of one color picker
-   * drag, undo together.
+   * Changes what a variable is worth in one mode. Give the calls of one drag the same `coalesceKey`
+   * to undo them at once.
    */
   function updateVariableValue(
     id: string,
@@ -106,7 +106,7 @@ export function createVariableValueActions(
     value: VariableValue,
     coalesceKey?: string
   ) {
-    // A number keeps its expression, which records the number it stands for; anything else drops it.
+    // An expression only survives beside a number, whose new value it then notes.
     setValues('Update variable value', [{ id, modeId, value }], coalesceKey, (kept, next) =>
       kept && typeof next === 'number' ? { ...kept, resolved: next } : undefined
     )
@@ -120,11 +120,11 @@ export function createVariableValueActions(
     setValues('Update variable values', updates, coalesceKey, () => undefined)
   }
 
-  /** Change token fields in one undo step; a field set to `undefined` is cleared. */
+  /** Merges `patch` into the token fields. Pass `undefined` to empty one. */
   function updateVariableToken(id: string, patch: Partial<VariableTokenFields>) {
     const variable = ctx.graph.variables.get(id)
     if (!variable) return
-    // Every token field, unset ones included, so undo also clears what was added.
+    // Fields without a value count too, or undo would leave them filled.
     const unset: Partial<VariableTokenFields> = Object.fromEntries(
       TOKEN_FIELDS.map((field) => [field, undefined])
     )

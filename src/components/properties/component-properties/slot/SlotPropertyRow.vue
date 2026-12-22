@@ -6,8 +6,8 @@ import IconReset from '~icons/hugeicons/rotate-ccw'
 
 import { usePanelMessages, type SlotInstanceOption, type SlotPropertyControl } from '@kalka/vue'
 
+import type { MenuAction } from '@/components/menu-rows/rows'
 import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
-import type { MenuAction } from '@/components/properties/panel/actions'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import { panelFieldBase } from '@/theme/panel/field'

@@ -4,8 +4,8 @@ import { computed } from 'vue'
 import { useCollabInjected } from '@/app/collab/context'
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { renameAgent } from '@/app/presence/registry'
-import type { FollowTarget } from '@/app/presence/types'
 import { useLiveClientLink } from '@/app/prototype/share/live'
+import { providePeopleActions } from '@/components/presence/follow'
 import { presenceRows } from '@/components/presence/rows'
 import { usePresenceSelf } from '@/components/presence/self'
 
@@ -20,16 +20,16 @@ const store = useActiveEditorStoreRef()
 const self = usePresenceSelf()
 
 const people = computed(() =>
-  presenceRows(self.value, panel.state.peers, (pageId) => store.value?.graph.getNode(pageId)?.name)
+  presenceRows(self.value, panel.room.peers, (pageId) => store.value?.graph.getNode(pageId)?.name)
 )
 
-function follow(target: FollowTarget | null): void {
-  collab?.follow(target)
-}
-
-function rename(agentId: string, name: string): void {
-  if (store.value) renameAgent(store.value, agentId, name)
-}
+providePeopleActions({
+  following: computed(() => collab?.following.value ?? null),
+  follow: (target) => collab?.follow(target),
+  rename(agentId, name) {
+    if (store.value) renameAgent(store.value, agentId, name)
+  }
+})
 
 // The file's client link follows it for as long as it is open, not only while Share is.
 useLiveClientLink(
@@ -43,11 +43,8 @@ useLiveClientLink(
   <div class="flex w-full items-center justify-end gap-2">
     <PresenceAvatars
       :rows="people"
-      :following="collab?.following.value ?? null"
-      :connected="panel.state.status === 'live'"
-      :in-room="panel.state.inRoom"
-      @follow="follow"
-      @rename="rename"
+      :connected="panel.room.status === 'live'"
+      :in-room="panel.room.roomId !== null"
       @leave="panel.leave"
     />
     <div class="flex-1" />

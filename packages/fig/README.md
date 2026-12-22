@@ -1,46 +1,31 @@
 # @kalka/fig
 
-`.fig` file-format package for Kalka.
+Reads `.fig` files into Kalka's scene graph, and writes them back.
 
-The package owns the outer `.fig` archive boundary and is the staged home for Figma-specific
-SceneGraph conversion policy. Production SceneGraph read/write remains available through
-`@kalka/core/io` while conversion modules move behind this package's public API.
+```ts
+import { createFigDocumentSession, parseFigBuffer } from '@kalka/fig'
 
-Current ownership:
+// The records of a file, as Figma saved them.
+const { nodeChanges, blobs, images } = parseFigBuffer(bytes)
 
-- Complete `.fig` archive parsing through `parseFigBuffer()`
-- `.fig` archive assembly through `writeFigArchive()`
-- Canvas payload and image resource handling
-- `readFigContainer()` / `writeFigContainer()` helpers for raw `fig-kiwi` payloads
-- `.fig` source and archive result types
-- NodeChange-to-SceneGraph property conversion, including styles, plugin metadata, text, paint, vector, and font policy, through `@kalka/fig/node-change`
-- Component-property, symbol-override, derived-symbol-data, and instance synchronization policy through `@kalka/fig/instance-overrides`
-- Effective raw-metadata precedence and invalidation over SceneGraph's format-neutral edited-field tracking
-- SceneGraph-to-`NodeChange` export conversion with an explicit text-shaping runtime service for saved glyphs
-- Package-local archive, conversion, instance, export, and dist smoke tests
-
-## Architecture documentation
-
-Start with [the package docs](./docs/README.md) for the source model, instance evaluation,
-materialization, document sessions, export, and validation contracts.
-
-Planned ownership:
-
-- Oracle-backed `.fig` fixtures
-
-Non-goals:
-
-- Generic Kiwi schema/runtime internals — use `@kalka/kiwi`
-- Format-neutral IO registration, export targeting, CanvasKit thumbnails, or browser workers — use
-  `@kalka/core/io`
-- Editor actions, renderer behavior, Vue/app UI, CLI formatting, or MCP transport
-
-This follows the existing `@kalka/pen` pattern: a format package owns its source model/parser
-and SceneGraph policy, while core registers it in the shared IO system.
-
-## Checks
-
-```sh
-cd packages/fig
-bun run check
+// A document, whose pages are read when they are asked for.
+const session = createFigDocumentSession(bytes)
+session.loadPage(session.pages[0].id)
+session.graph.getPages()
 ```
+
+| Import                          | For                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------ |
+| `@kalka/fig`                    | archives, documents, patches of an archive, what Figma cannot show       |
+| `@kalka/fig/node-change`        | one record to a layer and back: paints, text, vectors, styles, variables |
+| `@kalka/fig/instance-overrides` | what an instance shows, and how it is linked to its component            |
+| `@kalka/fig/clipboard`          | what Figma puts on the clipboard                                         |
+
+By default a file that names a missing layer or component is an error. Files from Figma often do:
+pass functions such as `onMissingComponent` to be told instead, and go on.
+
+Most programs want `@kalka/core/io`, which adds what this package leaves out: workers, fonts, text
+shaping, thumbnails, and saving only what changed. The Kiwi format itself is in `@kalka/kiwi`.
+
+How it works is in [docs](./docs/README.md). `bun run check` in this folder runs the types, the
+tests and a try of the built package.

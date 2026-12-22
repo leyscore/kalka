@@ -29,7 +29,10 @@ function fieldsOf<T extends object>(record: T, names: (keyof T)[]): FieldsState<
   return { values: structuredClone(pick(record, held)), missing }
 }
 
-/** Compares two states of one record field by field; null when nothing but `skip` differs. */
+/**
+ * The fields that changed from one state of a record to the other, or null for none. Fields in
+ * `skip` do not count.
+ */
 export function diffFields<T extends object>(
   previous: T,
   current: T,

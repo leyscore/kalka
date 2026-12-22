@@ -14,7 +14,7 @@ import HomeServerDocuments from '@/components/home/server/HomeServerDocuments.vu
 import HomeServerNotifications from '@/components/home/server/HomeServerNotifications.vue'
 import HomeServerTrash from '@/components/home/server/HomeServerTrash.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
+import ViewSwitch from '@/components/ui/select/ViewSwitch.vue'
 import { filesHeading, storageChip } from '@/theme/home/start'
 
 import HomeRecentFiles from './HomeRecentFiles.vue'
@@ -28,7 +28,7 @@ import { useStorageFiles } from './useStorageFiles'
  */
 const { place } = defineProps<{ place: 'home' | 'files' }>()
 
-const { panels, storage, files, common, settings, collaboration } = useI18n()
+const { storage, files, common, settings, collaboration } = useI18n()
 const { isMobile } = useViewportKind()
 const view = useLocalStorage<'grid' | 'list'>('kalka:home-files-view', 'grid')
 const query = ref('')
@@ -106,21 +106,7 @@ const ACTION = 'size-10 sm:size-8'
         >
           <icon-hugeicons-delete-02 class="size-3.5" />
         </IconButton>
-        <SegmentedControl
-          v-model="view"
-          required
-          :label="files.recentFiles"
-          :size="isMobile ? 'touch' : 'md'"
-          :options="[
-            { value: 'grid', label: panels.gridView },
-            { value: 'list', label: panels.listView }
-          ]"
-        >
-          <template #option="{ option }">
-            <icon-hugeicons-layout-grid v-if="option.value === 'grid'" class="size-3.5" />
-            <icon-hugeicons-list v-else class="size-3.5" />
-          </template>
-        </SegmentedControl>
+        <ViewSwitch v-model="view" :label="files.recentFiles" :size="isMobile ? 'touch' : 'md'" />
         <HomeSearchField
           v-model="query"
           :takes-focus="place === 'files' || aiHidden"

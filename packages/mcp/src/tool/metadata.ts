@@ -56,7 +56,7 @@ const CHAT_KINDS = ['acp', 'harness'] as const
 export const MCP_AGENT_KINDS = ['mcp', ...CHAT_KINDS] as const
 export type MCPAgentKind = (typeof MCP_AGENT_KINDS)[number]
 
-/** The session tool calls come from, so the app can show the client as an agent at work. */
+/** What the app needs to show who is working in the document. */
 export interface MCPAgentSession {
   kind: MCPAgentKind
   /** The client reaches Kalka through a Kalka server's relay, from outside this computer. */

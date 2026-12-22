@@ -104,7 +104,7 @@ export function startCodeEdit(store: EditorStore): CodeEdit {
       })
       rendered.push(id)
     }
-    const reconciled = reconcileRenderedLayers(store.graph, rootIds, rendered)
+    const reconciled = reconcileRenderedLayers(store.graph, { existing: rootIds, rendered })
     if (firstIndex >= 0)
       for (const [index, id] of reconciled.rootIds.entries())
         store.graph.insertChildAt(id, parentId, firstIndex + index)

@@ -1,9 +1,9 @@
 import type { JoinCollabRoom } from '@/app/collab/transport'
-import type { CollabActionReceiver } from '@/app/collab/transport/types'
+import type { ReceiveMessage } from '@/app/collab/transport/types'
 
 /** Someone in a room: what they do with messages, by kind, and when others come and go. */
 class Member {
-  readonly receivers = new Map<string, CollabActionReceiver>()
+  readonly receivers = new Map<string, ReceiveMessage>()
   readonly greet: ((peerId: string) => void)[] = []
   readonly farewell: ((peerId: string) => void)[] = []
 
@@ -39,16 +39,16 @@ export function createMemoryRooms(): { join: JoinCollabRoom; settle: () => Promi
       signalingConnected: () => true,
       onPeerJoin: (meet) => void me.greet.push(meet),
       onPeerLeave: (part) => void me.farewell.push(part),
-      makeAction: (kind) => [
-        (data, onlyTo) => {
+      channel: (kind, receive) => {
+        if (receive) me.receivers.set(kind, receive)
+        return (data, onlyTo) => {
           const recipients = others().filter(({ id }) => !onlyTo || id === onlyTo)
           for (const { receivers } of recipients) {
             const message = data.slice()
             queueMicrotask(() => receivers.get(kind)?.(message, me.id))
           }
-        },
-        (receive) => void me.receivers.set(kind, receive)
-      ],
+        }
+      },
       leave: async () => {
         room.delete(me)
         for (const { farewell } of room) farewell.forEach((part) => part(me.id))

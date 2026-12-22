@@ -3,7 +3,7 @@ import { createEditorStore } from '@/app/editor/session/create'
 import {
   addAgent,
   follow,
-  followedLabel,
+  followedBy,
   presenceOf,
   setPeers,
   type AgentHandle
@@ -66,7 +66,7 @@ export function openDocument() {
       if (!target) return null
       return target.kind === 'agent' ? target.agentId : target.clientId
     },
-    label: () => followedLabel(store),
+    label: () => followedBy(store),
     /** The point in the middle of the view, which is 1920 × 1080 in tests. */
     center() {
       const { panX, panY, zoom } = store.state

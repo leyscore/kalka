@@ -3,7 +3,7 @@ import type { LibraryAssetSource } from './library'
 
 export type ComponentPropertyType = 'VARIANT' | 'TEXT' | 'BOOLEAN' | 'INSTANCE_SWAP' | 'SLOT'
 
-/** `SLOT_CONTENT` marks a frame whose children are the slot's content. */
+/** What a property can act on. With `SLOT_CONTENT`, the layer is a slot and it is what it holds. */
 export type ComponentPropertyReferenceField = 'VISIBLE' | 'TEXT' | 'INSTANCE_SWAP' | 'SLOT_CONTENT'
 
 /** What a property of the component around a layer sets on the layer. */
@@ -12,18 +12,20 @@ export interface ComponentPropertyReference {
   propertyId: string
 }
 
-/** Guidance for a slot property; Figma reports a breach but still accepts the content. */
+/**
+ * Advice to whoever fills a slot: like Figma, Kalka points out what goes against it and lets it be.
+ */
 export interface SlotSettings
   extends
     Partial<Record<'minChildren' | 'maxChildren', number>>,
     Record<'allowPreferredValuesOnly' | 'displayEmptyByDefault', boolean> {
-  /** Content added to the slot fills its counter axis. */
+  /** Whether a layer put in the slot is stretched across it. */
   stretchChildOnInsert: boolean
 }
 
 /**
- * For a `SLOT` property, an instance assignment (whatever its value) means the instance owns
- * that slot's content: the slot frame's children in the instance, which component sync keeps.
+ * A property that a component offers to its instances. For a `SLOT`, an instance that has any value
+ * at all has content of its own, which updates of the component leave alone.
  */
 export interface ComponentPropertyDefinition {
   id: string
@@ -83,11 +85,11 @@ export interface ComponentFields extends PublicationKeys {
   /** The component an instance is one of; on a layer in it, the layer that it copies. */
   componentId: string | null
   instanceOverrides: InstanceOverrideState
-  /** Explicit coordinate scale relative to the containing component definition. */
+  /** How much larger than in its component this copy of the layer is. */
   componentScale: number
   /**
-   * On an instance inside a component: its properties show on instances of that component,
-   * as Figma's `isExposedInstance`.
+   * Whether an instance placed in a component lets the instances of that component set its
+   * properties, as "Expose properties" does in Figma.
    */
   isExposedInstance: boolean
 }

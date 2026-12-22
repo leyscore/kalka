@@ -1,20 +1,16 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect } from 'storybook/test'
 
-import type { PagePresenceEntry } from '@/app/presence/registry'
+import type { Figure } from '@/app/presence/room'
 
 import { colors } from './examples/room'
 import PresenceMarkers from './PresenceMarkers.vue'
 
 interface Args {
-  entries: PagePresenceEntry[]
+  entries: Figure[]
 }
 
-function entry(
-  kind: PagePresenceEntry['kind'],
-  name: string,
-  owner: keyof typeof colors
-): PagePresenceEntry {
+function entry(kind: Figure['kind'], name: string, owner: keyof typeof colors): Figure {
   return { kind, name, color: colors[owner], id: `${kind}:${name}` }
 }
 

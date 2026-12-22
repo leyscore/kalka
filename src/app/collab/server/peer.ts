@@ -48,10 +48,6 @@ export function bindServerPeer({
   onLoaded,
   onPending
 }: ServerPeerOptions) {
-  const [, onLoad] = room.makeAction(SERVER_LOAD)
-  const [, onCompact] = room.makeAction(SERVER_COMPACT)
-  const [sendSnapshot] = room.makeAction(SERVER_SNAPSHOT)
-  const [, onPendingVersion] = room.makeAction(SERVER_PENDING)
   let snapshotParts: Uint8Array[] = []
   let updates: Uint8Array[] = []
   let disposed = false
@@ -82,7 +78,7 @@ export function bindServerPeer({
           if (document.visibilityState === 'hidden' && saveTimer !== undefined) saveNow()
         })
 
-  onLoad((data, peerId) => {
+  room.channel(SERVER_LOAD, (data, peerId) => {
     if (peerId !== SERVER_PEER || data.length === 0) return
     const kind = data[0]
     const body = data.subarray(1)
@@ -116,11 +112,12 @@ export function bindServerPeer({
     }
   })
 
-  onPendingVersion((data, peerId) => {
+  room.channel(SERVER_PENDING, (data, peerId) => {
     if (peerId === SERVER_PEER && data.length > 0) onPending?.(decoder.decode(data))
   })
 
-  onCompact((data, peerId) => {
+  const sendSnapshot = room.channel(SERVER_SNAPSHOT)
+  room.channel(SERVER_COMPACT, (data, peerId) => {
     const seq = decodeU32(data)
     if (peerId !== SERVER_PEER || seq === null || !canEdit()) return
     sendSnapshot(encodeU32(seq, deflateSync(Y.encodeStateAsUpdateV2(ydoc))), SERVER_PEER)

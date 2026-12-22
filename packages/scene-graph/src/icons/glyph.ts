@@ -3,7 +3,6 @@ import { omit } from 'es-toolkit/object'
 import type { Fill, SceneNode, Stroke, VectorNetwork } from '../types'
 import { readIcon, readIconTint } from './model'
 
-/** What reading an icon's paths needs of a graph. */
 interface IconGraph {
   getChildren(id: string): SceneNode[]
 }

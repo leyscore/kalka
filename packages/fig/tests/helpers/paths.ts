@@ -10,5 +10,5 @@ export function workspaceRoot(folder = dirname(fileURLToPath(import.meta.url))):
   return workspaceRoot(above)
 }
 
-/** Shared archives live outside the package; this is the only path that reaches them. */
+/** The files the tests of every package read. */
 export const FIXTURES = join(workspaceRoot(), 'tests/fixtures')

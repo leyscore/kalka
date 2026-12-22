@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { DropdownMenuItem, DropdownMenuSeparator } from 'reka-ui'
+import { computed } from 'vue'
 
 import type { SharedStyleKind } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
+import MenuRows from '@/components/menu-rows/MenuRows.vue'
+import type { MenuActionGroup } from '@/components/menu-rows/rows'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import ButtonMenu from '@/components/ui/menu/ButtonMenu.vue'
-import { menuItem } from '@/components/ui/menu/menu'
 import { useAfterClose } from '@/components/ui/menu/useAfterClose'
 
 /** What can be done to a style of the Local styles list. */
@@ -24,9 +25,24 @@ const emit = defineEmits<{
 }>()
 
 const { panels } = useI18n()
-const row = menuItem({ justify: 'start' })
 /** Renaming opens a field, which the menu would take the keyboard from as it closes. */
 const { after, closed } = useAfterClose()
+
+const groups = computed((): MenuActionGroup[] => {
+  const t = panels.value
+  const id = (action: string) => `${kind}-style-${action}`
+  return [
+    {
+      actions: [
+        { id: id('rename'), label: t.renameStyle, run: () => after(() => emit('rename')) },
+        { id: id('duplicate'), label: t.duplicateStyle, run: () => emit('duplicate') },
+        { id: id('up'), label: t.moveStyleUp, disabled: first, run: () => emit('move', 'up') },
+        { id: id('down'), label: t.moveStyleDown, disabled: last, run: () => emit('move', 'down') }
+      ]
+    },
+    { actions: [{ id: id('delete'), label: t.deleteStyle, run: () => emit('remove') }] }
+  ]
+})
 </script>
 
 <template>
@@ -45,27 +61,6 @@ const { after, closed } = useAfterClose()
         <icon-hugeicons-more-horizontal class="size-3.5" />
       </IconButton>
     </template>
-    <template #default="{ classes }">
-      <DropdownMenuItem :class="row" @select="after(() => emit('rename'))">
-        {{ panels.renameStyle }}
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        :class="row"
-        :data-test-id="`${kind}-style-duplicate`"
-        @select="emit('duplicate')"
-      >
-        {{ panels.duplicateStyle }}
-      </DropdownMenuItem>
-      <DropdownMenuItem :class="row" :disabled="first" @select="emit('move', 'up')">
-        {{ panels.moveStyleUp }}
-      </DropdownMenuItem>
-      <DropdownMenuItem :class="row" :disabled="last" @select="emit('move', 'down')">
-        {{ panels.moveStyleDown }}
-      </DropdownMenuItem>
-      <DropdownMenuSeparator :class="classes.separator" />
-      <DropdownMenuItem :class="row" @select="emit('remove')">
-        {{ panels.deleteStyle }}
-      </DropdownMenuItem>
-    </template>
+    <MenuRows :groups="groups" />
   </ButtonMenu>
 </template>

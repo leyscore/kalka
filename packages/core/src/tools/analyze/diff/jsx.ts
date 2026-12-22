@@ -31,7 +31,7 @@ export interface LayerJSXChange {
   patch: string
 }
 
-/** Two states of one document. */
+/** What to compare: a document earlier and now. */
 export interface GraphStates {
   before: SceneGraph
   after: SceneGraph

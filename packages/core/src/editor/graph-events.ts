@@ -64,9 +64,8 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
   let isRenderQueued = false
 
   /**
-   * A layout pass or a page's layers loading updates many layers at once, and each render
-   * request bumps reactive versions; the batch asks for one render after it, before the next
-   * frame draws.
+   * Asks for a render. While a layout or a page load is writing layers, many requests become one,
+   * made right after.
    */
   function requestRender() {
     const { isApplyingLayout, isApplyingImportedState } = getGraph()

@@ -4,8 +4,7 @@ import { createEditor } from '@kalka/core/editor'
 
 import { type Kind, paint, Script } from './helpers/script'
 
-// Recorded with the same script in Figma desktop 126: new layers from the plugin API and from the
-// drawing tools start alike.
+// Values read in Figma desktop 126. The drawing tools gave the same as the plugin API.
 
 const WHITE = [1, 1, 1]
 const GREY = [0.85, 0.85, 0.85]
@@ -58,7 +57,7 @@ describe('a layer from a script', () => {
     const section = figma.draw('SECTION')
     expect(section).toMatchObject({ width: 496, height: 496, cornerRadius: 2 })
     expect(section).toMatchObject({ strokeAlign: 'INSIDE', strokes: [{ opacity: 0.1 }] })
-    // Figma fills a section #444444 in its dark theme.
+    // #444444, as in Figma.
     figma.theme = 'dark'
     expect(colors(figma.draw('SECTION').fills)).toEqual([[0.27, 0.27, 0.27]])
   })

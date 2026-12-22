@@ -10,9 +10,7 @@ import {
   jsxToDesignDocument,
   jsxToSceneGraph,
   sceneGraphToDesignDocument,
-  serializeHTML,
-  tailwindHTMLToSceneGraph,
-  tailwindJSXToSceneGraph
+  serializeHTML
 } from '#dom-css/index'
 
 import { elementAt, layerAt } from '../layers'
@@ -213,16 +211,14 @@ describe('Tailwind classes', () => {
   })
 
   test('style the layers of HTML and of JSX alike', async () => {
-    const classes = column.split(' ')
-    const html = await tailwindHTMLToSceneGraph(
+    const options = { tailwind: { classes: column }, runtime }
+    const html = await htmlToSceneGraph(
       `<article class="${column}"><h1>Trips</h1></article>`,
-      classes,
-      { runtime }
+      options
     )
-    const written = await tailwindJSXToSceneGraph(
+    const written = await jsxToSceneGraph(
       jsx('article', { class: column, children: jsx('h1', { children: 'Trips' }) }),
-      classes,
-      { runtime }
+      options
     )
 
     expect(layerAt(html, 0)).toMatchObject(columnFields)
@@ -233,11 +229,10 @@ describe('Tailwind classes', () => {
     const bar = 'flex h-12 w-96 items-center justify-between rounded-xl'
     const pill = 'inline-flex h-6 items-center justify-center'
     const field = 'h-10 w-80 rounded-md border border-slate-300 px-3'
-    const graph = await tailwindHTMLToSceneGraph(
+    const graph = await htmlToSceneGraph(
       `<nav class="${bar}"><b>Trips</b><span class="${pill}">New</span></nav>
        <input class="${field}" value="Lisbon">`,
-      [bar, pill, field].join(' ').split(' '),
-      { runtime }
+      { tailwind: { classes: [bar, pill, field] }, runtime }
     )
 
     expect(layerAt(graph, 0)).toMatchObject({

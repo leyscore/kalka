@@ -1,10 +1,11 @@
 import { shallowRef, type ShallowRef } from 'vue'
 
+import type { PresenceCursor } from '@kalka/core/canvas'
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import type { RemotePeer } from '@/app/collab/types'
 
-import type { AgentPresence } from './types'
+import type { AgentPresence, FollowTarget } from './types'
 
 /** Agents outside a room have no person's color to take, so they show in kalka.design's orange. */
 const LONE_AGENT_COLOR: Color = { r: 0.851, g: 0.467, b: 0.341, a: 1 }
@@ -20,13 +21,10 @@ export interface DocumentRoom {
   readonly ownerColor: ShallowRef<Color | null>
 }
 
-/** An agent beside the collaborator who runs it, who is null for one of ours. */
-export interface RoomAgent {
-  agent: AgentPresence
-  owner: RemotePeer | null
-}
-
-export type RoomMember = ({ kind: 'agent' } & RoomAgent) | { kind: 'person'; person: RemotePeer }
+/** A collaborator, or an agent beside the collaborator who runs it: null for one of ours. */
+export type RoomMember =
+  | { kind: 'person'; person: RemotePeer }
+  | { kind: 'agent'; agent: AgentPresence; owner: RemotePeer | null }
 
 export function createDocumentRoom(): DocumentRoom {
   return {
@@ -49,19 +47,18 @@ export function findOwnAgent(room: DocumentRoom, agentId: string): AgentPresence
   return room.agents.value.find((agent) => agent.id === agentId)
 }
 
-/** The agent with this id. Ours win, so no peer can stand in for one by reusing its id. */
-export function findRoomAgent(room: DocumentRoom, agentId: string): RoomAgent | undefined {
-  const own = findOwnAgent(room, agentId)
-  if (own) return { agent: own, owner: null }
-  for (const owner of room.peers.value) {
-    const agent = owner.agents.find((candidate) => candidate.id === agentId)
-    if (agent) return { agent, owner }
+/** Whom a target names. Our agents win, so no peer can stand in for one by reusing its id. */
+export function findMember(room: DocumentRoom, target: FollowTarget): RoomMember | undefined {
+  if (target.kind === 'agent') {
+    const own = findOwnAgent(room, target.agentId)
+    if (own) return { kind: 'agent', agent: own, owner: null }
+  }
+  for (const member of roomMembers(room)) {
+    if (member.kind === 'person') {
+      if (target.kind === 'person' && member.person.clientId === target.clientId) return member
+    } else if (target.kind === 'agent' && member.agent.id === target.agentId) return member
   }
   return undefined
-}
-
-export function findPerson(room: DocumentRoom, clientId: number): RemotePeer | undefined {
-  return room.peers.value.find((person) => person.clientId === clientId)
 }
 
 /** What our agents show in unless they have a color of their own. */
@@ -89,6 +86,21 @@ export function colorsShown(room: DocumentRoom): Color[] {
     )
   }
   return shown
+}
+
+/** How someone shows on the canvas and in lists. Two can share a name, but never an id. */
+export interface Figure extends Pick<PresenceCursor, 'kind' | 'name' | 'color'> {
+  id: string
+}
+
+export function figureOf(room: DocumentRoom, member: RoomMember): Figure {
+  if (member.kind === 'person') {
+    const { clientId, name, color } = member.person
+    return { kind: 'person', id: `person:${clientId}`, name, color }
+  }
+  const { id, name } = member.agent
+  const color = roomAgentColor(room, member.agent, member.owner)
+  return { kind: 'agent', id: `agent:${id}`, name, color }
 }
 
 export function isAtWork(agent: AgentPresence): boolean {

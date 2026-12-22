@@ -1,4 +1,4 @@
-import { parse, type CSSStyleDeclarationLike } from '@acemir/cssom'
+import { parse } from '@acemir/cssom'
 
 import type { DesignStyleDeclaration } from '../types'
 
@@ -7,9 +7,9 @@ export function parseStyleAttribute(
   written: string | undefined
 ): DesignStyleDeclaration | undefined {
   if (!written) return undefined
-  const [rule] = parse(`*{${written}}`).cssRules
-  if (typeof rule !== 'object' || rule === null || !('style' in rule)) return undefined
-  const declared = rule.style as CSSStyleDeclarationLike
+  const rule = parse(`*{${written}}`).cssRules.at(0)
+  if (!rule || !('style' in rule)) return undefined
+  const { style: declared } = rule as CSSStyleRule
   const style: DesignStyleDeclaration = {}
   for (const property of Array.from(declared)) {
     const value = declared.getPropertyValue(property)

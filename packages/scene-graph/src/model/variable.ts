@@ -41,7 +41,7 @@ const TYPE_SCOPES = [
   'PARAGRAPH_INDENT'
 ] as const
 
-/** Property pickers a variable is offered in, as Figma names them. */
+/** Where Figma can be told to offer a variable, and nowhere else. */
 export const VARIABLE_SCOPES = [
   'ALL_SCOPES',
   ...FILL_SCOPES,
@@ -63,16 +63,16 @@ export type VariableScope = (typeof VARIABLE_SCOPES)[number]
 export const CODE_SYNTAX_PLATFORMS = ['WEB', 'ANDROID', 'iOS'] as const
 export type CodeSyntaxPlatform = (typeof CODE_SYNTAX_PLATFORMS)[number]
 
-/** Lengths stay in canvas pixels in the document and convert only when written as CSS. */
+/** Both are stored as pixels; `rem` only matters in the CSS that is written. */
 const LENGTH_UNITS = ['px', 'rem'] as const
-/** The CSS unit a numeric token is written in. All but lengths store the number as written. */
+/** What follows a number variable in CSS. Other than for a length, the number is not converted. */
 export const TOKEN_UNITS = ['none', ...LENGTH_UNITS, '%', 'ms', 's', 'deg'] as const
 export type TokenUnit = (typeof TOKEN_UNITS)[number]
 
 /** A mode's value that only CSS can say, such as a `clamp()`. */
 export interface TokenExpression {
   css: string
-  /** The number the canvas drew for it. */
+  /** What the CSS came to in the canvas, for the layers that need a number. */
   resolved: number
 }
 
@@ -111,8 +111,8 @@ export interface VariableCollectionMode {
   modeId: string
   name: string
   /**
-   * Where the mode applies in CSS: a selector (`[data-theme="dark"]`, `.compact`) or an
-   * at-rule prelude (`@media (max-width: 640px)`). Absent means the default for its axis.
+   * When CSS uses the mode: under a selector such as `.compact`, or an at-rule such as `@media
+   * (max-width: 640px)`. Without one, the collection's attribute decides.
    */
   condition?: string
   /** Where Figma lists the mode, as the file saved it; Figma orders a collection's modes by it. */
@@ -125,11 +125,11 @@ export interface VariableCollection extends Published {
   name: string
   variableIds: string[]
   defaultModeId: string
-  /** The default mode comes first, as in Figma. */
+  /** In Figma's order, where the first one is the default. */
   modes: VariableCollectionMode[]
   /**
-   * The attribute that switches a mode with no condition of its own, `data-theme` for
-   * `[data-theme="dark"]`. Absent means one named after the collection.
+   * The HTML attribute that chooses between modes without a condition, such as `data-theme`.
+   * Without one, it is made from the collection's name.
    */
   modeAttribute?: string
   pluginData?: PluginDataEntry[]

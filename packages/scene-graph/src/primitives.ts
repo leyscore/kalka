@@ -17,7 +17,6 @@ export interface Size {
   height: number
 }
 
-/** A box by its top left corner. */
 export interface Rect extends Vector, Size {}
 
 /** An affine transform, row by row; the last row, always 0 0 1, is left out. */

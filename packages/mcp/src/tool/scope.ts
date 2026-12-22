@@ -34,11 +34,11 @@ export function parseToolScope(value = ''): MCPToolScope {
   throw new Error('KALKA_MCP_SCOPE must be "document" or "selection"')
 }
 
-/** The narrower of the scopes, so a client never offers more than the server it talks to. */
+/** The strictest of these scopes: one of them limited to the selection limits the whole. */
 export const narrowestScope = (...scopes: MCPToolScope[]): MCPToolScope =>
   scopes.find((scope) => scope !== 'document') ?? 'document'
 
-/** Why a selection-scoped call cannot write files, such as an export with a `path`. */
+/** The answer to an export that names a `path` when only the selection is shared. */
 export const SELECTION_SCOPE_FILE_OUTPUT_ERROR =
   'Writing files is unavailable while Kalka shares only the selection; omit path'
 

@@ -4,9 +4,8 @@ import { hasBehaviour, type SceneGraph, type SceneNode } from '@kalka/scene-grap
 const isDefinition = ({ type }: SceneNode) => type === 'COMPONENT' || type === 'COMPONENT_SET'
 
 /**
- * The layers a previewing canvas runs as live islands: each top-level layer of the page that
- * holds an instance with a behaviour, so the controls inside it and the layout around them run
- * as real components. The canvas leaves them to the islands.
+ * The top-level layers with something to play with in them. A preview mounts each as real
+ * components, whole, so that its layout reacts too, and the canvas skips it.
  */
 export function playIslandRoots(graph: SceneGraph, pageId: string): string[] {
   const runs = (node: SceneNode): boolean =>

@@ -61,19 +61,20 @@ export function componentPropertySources(graph: SceneGraph, ownerId: string, pro
   )
 }
 
-/** Whether another property that instances of the component show beside this one has the name. */
+/** Whether instances of the component show another property beside this one under its name. */
 export function isPropertyNameTaken(
   graph: SceneGraph,
   owner: SceneNode,
-  name: string,
-  except?: string
+  wanted: Partial<Pick<ComponentPropertyDefinition, 'id' | 'name'>>
 ): boolean {
   const variants =
     owner.type === 'COMPONENT_SET'
       ? graph.getChildren(owner.id).filter(({ type }) => type === 'COMPONENT')
       : []
   return [owner, setAround(graph, owner), ...variants].some((scope) =>
-    scope?.componentPropertyDefinitions.some(({ id, name: used }) => id !== except && used === name)
+    scope?.componentPropertyDefinitions.some(
+      ({ id, name }) => id !== wanted.id && name === wanted.name
+    )
   )
 }
 

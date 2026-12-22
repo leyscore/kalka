@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertDialogCancel, AlertDialogDescription } from 'reka-ui'
+import { AlertDialogDescription } from 'reka-ui'
 
 import { useI18n } from '@kalka/vue'
 
@@ -72,10 +72,6 @@ function choicesFor({ discarded }: KeptDocument): Choice[] {
         </li>
       </ul>
     </AppDialogBody>
-    <AppDialogFooter>
-      <AlertDialogCancel as-child>
-        <AppButton color="neutral" variant="ghost">{{ common.close }}</AppButton>
-      </AlertDialogCancel>
-    </AppDialogFooter>
+    <AppAlertDialogFooter variant="ghost" :back="common.close" />
   </AppAlertDialogRoot>
 </template>

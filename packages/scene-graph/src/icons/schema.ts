@@ -1,15 +1,15 @@
 import * as v from 'valibot'
 
-/** An icon's name in its set, `prefix:name`, as Iconify names icons. */
+/** Names as Iconify writes them: the set, a colon, the icon. */
 export const ICON_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*:[a-z0-9]+(?:[-_][a-z0-9]+)*$/
 
 export const iconSchema = v.object({
   name: v.pipe(v.string(), v.regex(ICON_NAME)),
-  /** A fingerprint of the glyph as placed, to tell when its paths were edited; see `iconGlyph`. */
+  /** What `iconGlyph` gave when the icon was placed, to compare with what it gives now. */
   glyph: v.optional(v.string())
 })
 
-/** An icon a frame draws. */
+/** What a frame remembers of the icon in it. */
 export type Icon = v.InferOutput<typeof iconSchema>
 
 export const ICON_PAINTS = ['fill', 'stroke'] as const

@@ -1,6 +1,6 @@
 import { computed, type ComputedRef } from 'vue'
 
-import { useCollabInjected } from '@/app/collab/context'
+import { useRoomView } from '@/app/collab/context'
 import { serverAccount } from '@/app/collab/server/account'
 import { isServerRoom } from '@/app/collab/server/documents'
 
@@ -11,10 +11,10 @@ import { isServerRoom } from '@/app/collab/server/documents'
  * nobody in one is read-only.
  */
 export function useDocumentViewOnly(): ComputedRef<boolean> {
-  const collab = useCollabInjected()
+  const room = useRoomView()
   return computed(() => {
-    const state = collab?.state.value
-    if (!state?.roomId || !isServerRoom(state.roomId)) return false
-    return (state.serverRole ?? serverAccount.value?.user.role) === 'viewer'
+    const { roomId, serverRole } = room.value
+    if (roomId === null || !isServerRoom(roomId)) return false
+    return (serverRole ?? serverAccount.value?.user.role) === 'viewer'
   })
 }

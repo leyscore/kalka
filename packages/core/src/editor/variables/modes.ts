@@ -13,7 +13,7 @@ export function createVariableModeActions(
   ctx: EditorContext,
   { edit, refreshVariables, changeVariable, changeCollection }: VariableEdits
 ) {
-  /** Every variable in a collection: a change to its modes can reach them all. */
+  /** All the variables that a collection's modes give values to. */
   const reachOf = (collectionId: string) => (): BindingScope => ({
     variables: [...(ctx.graph.variableCollections.get(collectionId)?.variableIds ?? [])]
   })
@@ -114,7 +114,9 @@ export function createVariableModeActions(
     refreshVariables(reachOf(collectionId)())
   }
 
-  /** The selector or query a mode applies under; an empty condition restores the default. */
+  /**
+   * Sets when CSS switches to a mode, as a selector or a media query. Empty means the usual one.
+   */
   function setModeCondition(collectionId: string, modeId: string, condition: string | undefined) {
     const mode = modeOf(collectionId, modeId)
     const next = condition?.trim() || undefined
@@ -128,8 +130,8 @@ export function createVariableModeActions(
   }
 
   /**
-   * Name the attribute manual modes are switched by; an empty name restores the default, and a
-   * name no stylesheet can select on leaves the current one.
+   * Changes the HTML attribute that picks a mode by hand. Empty means the usual one; a name that
+   * CSS cannot select is refused.
    */
   function setModeAttribute(collectionId: string, name: string | undefined) {
     const collection = ctx.graph.variableCollections.get(collectionId)

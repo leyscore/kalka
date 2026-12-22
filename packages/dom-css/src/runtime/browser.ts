@@ -1,6 +1,8 @@
-import { serializeHTML } from '../export/html'
+import { WRITTEN_ELEMENT_ATTR } from '@kalka/scene-graph'
+
 import { parseStyleDeclarations } from '../import/declarations'
 import type { CSSRuntime, DesignElement, DesignNode } from '../types'
+import { EMBED_TAGS, heldTag, isLoadingAttribute } from './embeds'
 import { measureDocument } from './measure'
 import { inFrame, inShadowRoot } from './measure/stage'
 import { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from './sanitize'
@@ -31,8 +33,10 @@ export function parseInert(page: Document, html: string, caller: string): Docume
   return new Parser().parseFromString(html, 'text/html')
 }
 
-function readAttributes({ attributes }: Element): DesignElement['attrs'] {
-  const safe = Array.from(attributes).filter(({ name, value }) => isSafeAttribute(name, value))
+function readAttributes({ attributes }: Element, isEmbed: boolean): DesignElement['attrs'] {
+  const safe = Array.from(attributes).filter(
+    ({ name, value }) => isSafeAttribute(name, value) && !(isEmbed && isLoadingAttribute(name))
+  )
   return Object.fromEntries(safe.map(({ name, value }) => [name, value]))
 }
 
@@ -46,15 +50,17 @@ function readNodes(nodes: Iterable<Node>): DesignNode[] {
       read.push({ type: 'text', text: node.nodeValue })
     if (!isElement(node)) continue
     const tagName = node.tagName.toLowerCase()
-    if (UNSAFE_OR_HIDDEN_TAGS.has(tagName)) continue
+    // Only a page kept as it was written draws the room of what it embeds.
+    const isEmbed = EMBED_TAGS.has(tagName) && node.hasAttribute(WRITTEN_ELEMENT_ATTR)
+    if (UNSAFE_OR_HIDDEN_TAGS.has(tagName) && !isEmbed) continue
     // Read as written, since `element.style` gives nothing for a shorthand with a variable in it:
     // the paint of `background: var(--glass)` would be lost.
     const style = parseStyleDeclarations(node.getAttribute('style') ?? undefined)
     read.push({
       type: 'element',
-      tagName,
-      attrs: readAttributes(node),
-      children: readNodes(node.childNodes),
+      tagName: isEmbed ? heldTag(tagName) : tagName,
+      attrs: readAttributes(node, isEmbed),
+      children: isEmbed ? [] : readNodes(node.childNodes),
       inlineStyle: Object.keys(style).length > 0 ? style : undefined
     })
   }
@@ -70,12 +76,10 @@ export function createBrowserCSSRuntime({
 }: BrowserCSSRuntimeOptions = {}): CSSRuntime {
   const page = requirePage(given, RUNTIME)
   return {
-    kind: 'browser',
     parseHTML: (html) => ({
       type: 'document',
       children: readNodes(parseInert(page, html, RUNTIME).body.childNodes)
     }),
-    serializeHTML,
     computeStyles: (document, cssText = '', options = {}) =>
       measureDocument(page, STAGES[sandbox], document, { cssText, options })
   }

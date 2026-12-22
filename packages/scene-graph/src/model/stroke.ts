@@ -3,7 +3,7 @@ import type { Fill } from './paint'
 export type StrokeCap = 'NONE' | 'ROUND' | 'SQUARE' | `ARROW_${'LINES' | 'EQUILATERAL'}`
 export type StrokeJoin = 'MITER' | 'BEVEL' | 'ROUND'
 
-/** A paint with the geometry that decides where it is drawn. */
+/** What an outline is painted with, how thick it is and on which side of the edge. */
 export interface Stroke extends Fill {
   align: 'INSIDE' | 'CENTER' | 'OUTSIDE'
   weight: number

@@ -1,17 +1,17 @@
 import { compact, sum } from 'es-toolkit'
 
-export type SplitDirection = 'horizontal' | 'vertical'
+/** Panes side by side, or one over the other. */
+interface Split {
+  type: 'split'
+  id: string
+  direction: 'horizontal' | 'vertical'
+  /** Each child's share of the room, in percent. */
+  sizes: number[]
+  children: CanvasSplitNode[]
+}
 
-/** A pane, or panes side by side or one over the other, each with its share in percent. */
-export type CanvasSplitNode =
-  | { type: 'pane'; paneId: string }
-  | {
-      type: 'split'
-      id: string
-      direction: SplitDirection
-      children: CanvasSplitNode[]
-      sizes: number[]
-    }
+export type SplitDirection = Split['direction']
+export type CanvasSplitNode = Split | { type: 'pane'; paneId: string }
 
 /** The panes of a split view, in reading order. */
 export function panesIn(node: CanvasSplitNode): string[] {

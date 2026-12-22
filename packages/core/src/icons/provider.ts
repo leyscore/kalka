@@ -12,32 +12,28 @@ import type {
 } from './types'
 
 export interface IconSearchOptions {
-  /** Only icons from this set, such as `lucide`. */
+  /** Looks in this set alone, by its short name (`lucide`). */
   prefix?: string
   limit?: number
 }
 
 /**
- * Where icons come from: their search, their paths, and their previews. Hosts pass one to the
- * renderer, tools, and the app, so another source, such as a bundled or self-hosted set, can
- * stand in for Iconify. A provider owns its cache.
+ * A source of icons. Kalka ships with Iconify, and a host can hand over another, for example a
+ * company's own set. Whatever is worth caching, the source caches.
  */
 export interface IconProvider {
-  /** The icon sets to choose from, for filtering a search or browsing one set. */
+  /** The sets it has. */
   collections(): Promise<IconCollection[]>
-  /** Every icon in the set `prefix`, as `prefix:name`, for browsing without a query. */
+  /** Full names of all the icons of a set. */
   browse(prefix: string): Promise<string[]>
   search(query: string, options?: IconSearchOptions): Promise<IconSearchResult>
-  /** Each named icon at `size`, by name; names the source lacks are left out. */
+  /** The drawings of some icons. An unknown name is missing from the result. */
   icons(names: readonly string[], size: number): Promise<Map<string, IconData>>
-  /**
-   * Each named icon as SVG markup for pickers to show, painted in `currentColor` where the icon
-   * takes its color; names the source lacks are left out.
-   */
+  /** The same icons as SVG text to show in a list. What can be recolored uses `currentColor`. */
   previews(names: readonly string[]): Promise<Map<string, string>>
 }
 
-/** `prefix:name` split, or null when the name has no set. */
+/** Cuts a full name into its set and its icon; null when it lacks either. */
 export function parseIconName(name: string): { prefix: string; iconName: string } | null {
   const [, prefix, iconName] = /^([^:]+):(.+)$/s.exec(name) ?? []
   return prefix ? { prefix, iconName } : null
@@ -81,12 +77,12 @@ class Answers<T> {
   }
 }
 
-/** Names per request, so the query string of a long list stays well within URL limits. */
+/** A longer list is cut into several requests, or its URL would be refused. */
 const NAMES_PER_REQUEST = 100
 
 /**
- * Icons from the Iconify API, fetched one request per set and cached by name, so search
- * previews and placed icons share what was loaded.
+ * Iconify's public API as a source of icons. Each set is asked in its own request, and what arrives
+ * is kept, so an icon seen in a search is placed without another one.
  */
 export function createIconifyProvider(client = createIconifyAPIClient()): IconProvider {
   /** Each icon asked for so far, or null for one that its set lacks. */

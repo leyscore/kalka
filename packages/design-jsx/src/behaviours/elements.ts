@@ -9,7 +9,7 @@ type NumberRange = Partial<Record<'min' | 'max' | 'step' | 'defaultValue', numbe
 
 /** What a frame takes, with what a root says about its behaviour. */
 export interface RekaProps extends BaseProps, ValueBindings, NumberRange {
-  /** Names the variant property that draws rest, hover, pressed, focus, and disabled. */
+  /** The property whose variants show the control hovered, pressed, focused or disabled. */
   states?: string
   /** In a group's root: the component or component set this item is an instance of. */
   of?: string

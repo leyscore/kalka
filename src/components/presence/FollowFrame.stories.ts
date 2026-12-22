@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn } from 'storybook/test'
 
-import type { FollowedLabel } from '@/app/presence/following'
+import type { Followed } from '@/app/presence/following'
 
 import { colors, on } from './examples/room'
 import FollowFrame from './FollowFrame.vue'
 
 interface Args {
-  followed: FollowedLabel
+  followed: Followed
   onStop: () => void
 }
 
@@ -22,7 +22,7 @@ export default meta
 const byChoice = { color: colors.ana, auto: false }
 
 export const FollowingAPerson: StoryObj<Args> = {
-  args: { followed: { ...byChoice, kind: 'person', name: 'Ana' } },
+  args: { followed: { ...byChoice, kind: 'person', id: 'person:1', name: 'Ana' } },
   async play({ args, canvas, userEvent }) {
     await expect(canvas.getByRole('status')).toHaveTextContent('Following Ana')
     await userEvent.click(canvas.getByRole('button', { name: 'Stop following' }))
@@ -31,5 +31,5 @@ export const FollowingAPerson: StoryObj<Args> = {
 }
 
 export const FollowingTheirAgent: StoryObj<Args> = {
-  args: { followed: { ...byChoice, kind: 'agent', name: 'Orbit', owner: 'Ana' } }
+  args: { followed: { ...byChoice, kind: 'agent', id: 'agent:orbit', name: 'Orbit', owner: 'Ana' } }
 }

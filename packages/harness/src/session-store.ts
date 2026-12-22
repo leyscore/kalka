@@ -9,9 +9,11 @@ const MAX_STATE_BYTES = 2 ** 20
 const SESSION_ID = /^[a-z\d][\w.-]{0,127}$/i
 
 export interface ResumeStateStore {
-  load(sessionId: string): Promise<HarnessResumeState | undefined>
-  save(sessionId: string, state: HarnessResumeState): Promise<void>
-  remove(sessionId: string): Promise<void>
+  /** The state of a session, if one is kept. */
+  load(id: string): Promise<HarnessResumeState | undefined>
+  /** Keeps a state in place of the session's last one. */
+  save(id: string, state: HarnessResumeState): Promise<void>
+  remove(id: string): Promise<void>
 }
 
 function isResumeState(value: unknown): value is HarnessResumeState {

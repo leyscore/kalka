@@ -3,7 +3,7 @@ import type { MockLanguageModelV4 } from 'ai/test'
 import { createToolLoopTransport } from '@/app/ai/chat/tool-loop'
 
 import { heldModel, type HeldScenario } from '../held-model'
-import { calls, says, scriptedModel } from '../scripted-model'
+import { calls, says, playedModel, scriptedModel } from '../scripted-model'
 import { answerWith, openEditor } from './bridge'
 
 /** The app's own tool loop over `model`: tools run and edit the document as in the real app. */
@@ -12,11 +12,7 @@ function runTools(model: MockLanguageModelV4): void {
   answerWith(() =>
     createToolLoopTransport({
       store,
-      model,
-      providerID: 'openai',
-      effectiveModelID: 'scripted',
-      maxOutputTokens: 4096,
-      thinkingLevel: () => 'default'
+      ...playedModel(model)
     })
   )
 }

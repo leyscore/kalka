@@ -108,7 +108,7 @@ export async function stateStylesToCSS(styles: StateStyles): Promise<StateStyles
   const sheet = new cssom.CSSStyleSheet()
   for (const { selector, style } of sortBy(rules, ['depth'])) {
     const at = sheet.insertRule(`${selector} {}`, sheet.cssRules.length)
-    const target = sheet.cssRules[at].style
+    const { style: target } = sheet.cssRules[at] as CSSStyleRule
     for (const property of Object.keys(style)) target.setProperty(property, style[property])
   }
   const document: DesignDocument = {

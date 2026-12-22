@@ -54,17 +54,10 @@ export interface DesignElement extends Rendered {
 
 export type DesignNode = DesignElement | DesignText
 
-export interface DesignStyleSheet {
-  type: 'stylesheet'
-  cssText: string
-  href?: string
-}
-
 /** A design in the terms of the DOM, halfway between layers and markup in either direction. */
 export interface DesignDocument {
   type: 'document'
   children: DesignNode[]
-  stylesheets?: DesignStyleSheet[]
   /** The window it was rendered in as a whole page, and the style of its body there. */
   viewport?: { width: number; height: number; bodyStyle: DesignStyleDeclaration }
   /** The document an export is made from. */
@@ -95,9 +88,7 @@ export interface CSSComputeOptions {
 
 /** Something that knows CSS: the browser, or what stands in for it elsewhere. */
 export interface CSSRuntime {
-  readonly kind: 'browser' | 'headless'
   parseHTML(html: string): DesignDocument
-  serializeHTML(document: DesignDocument): string
   /** A copy of the document with `computedStyle` filled in, and boxes where there is a layout. */
   computeStyles(
     document: DesignDocument,

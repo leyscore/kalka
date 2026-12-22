@@ -174,12 +174,12 @@ export function useStorageSettings(
     const secrets = { ...credentialDrafts.value }
     operation.value = 'test'
     try {
-      const result = await services.test(
-        provider.value.id,
-        { ...preferenceDrafts.value },
+      const result = await services.test({
+        providerID: provider.value.id,
+        preferences: { ...preferenceDrafts.value },
         secrets,
-        [...removed.value].filter((id) => !secrets[id]?.trim())
-      )
+        cleared: [...removed.value].filter((id) => !secrets[id]?.trim())
+      })
       return wanted() ? result : null
     } catch (cause) {
       return wanted() ? { ok: false as const, message: failureText(cause) } : null

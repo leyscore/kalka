@@ -3,7 +3,7 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import type { JSXAttributeSource } from '../source/attributes'
 import { iconProps } from './icons'
-import { LAYER_TAGS, layerProps, PropSheet } from './props'
+import { layerProps, layerTag, PropSheet } from './props'
 import { RekaNames } from './reka'
 import { ExportSource } from './source'
 import { attribute, type JSXProp } from './value'
@@ -60,7 +60,7 @@ class ElementWriter {
     if (this.reka.isImplied(layer)) return this.writeChildren(layer, depth)
 
     const icon = iconProps(this.source.graph, layer)
-    const tag = icon ? 'Icon' : (this.reka.tagOf(layer) ?? LAYER_TAGS[layer.type])
+    const tag = icon ? 'Icon' : (this.reka.tagOf(layer) ?? layerTag(layer))
     if (!tag) return []
     this.layerIds.push(layer.id)
     if (icon) return [jsx.element(tag, written(sheetOf(icon)), [], depth)]
@@ -96,12 +96,9 @@ function attributeSources(graph: SceneGraph, layer: SceneNode): JSXAttributeSour
  * The attributes a layer is written with, each on one line, and what a text layer says as
  * `text`. Null for a layer that JSX has no element for.
  */
-export function sceneNodeAttributes(
-  nodeId: string,
-  graph: SceneGraph
-): JSXAttributeSource[] | null {
+export function sceneNodeAttributes(nodeId: string, graph: SceneGraph) {
   const layer = graph.getNode(nodeId)
-  if (!layer || !LAYER_TAGS[layer.type]) return null
+  if (!layer || !layerTag(layer)) return null
   const attributes = attributeSources(graph, layer)
   if (layer.type === 'TEXT')
     attributes.push({ name: 'text', source: onOneLine(attribute('text', layer.text)) })
@@ -111,7 +108,7 @@ export function sceneNodeAttributes(
 /** One layer as an element, without the elements inside it. Null when JSX has none for it. */
 export function designJSXElement(nodeId: string, graph: SceneGraph): DesignJSXElement | null {
   const layer = graph.getNode(nodeId)
-  const tag = layer && LAYER_TAGS[layer.type]
+  const tag = layer && layerTag(layer)
   if (!tag) return null
   const attributes = Object.fromEntries(
     attributeSources(graph, layer).map(({ name, source }) => [name, source])
@@ -120,7 +117,7 @@ export function designJSXElement(nodeId: string, graph: SceneGraph): DesignJSXEl
     const text = layer.text ? jsx.printJSX(jsx.text(layer.text)) : null
     return { tag, attributes, text, childIds: [] }
   }
-  const children = graph.getChildren(layer.id).filter((child) => LAYER_TAGS[child.type])
+  const children = graph.getChildren(layer.id).filter((child) => layerTag(child))
   return { tag, attributes, text: null, childIds: children.map((child) => child.id) }
 }
 

@@ -73,7 +73,7 @@ export interface AnalyzeOverlapsResult {
   }
 }
 
-/** The page that holds a layer, or the layer itself when it is a page. */
+/** Goes up to the page; a page is its own. */
 export function findPageId(graph: SceneGraph, node: SceneNode): string | null {
   let current: SceneNode | undefined = node
   while (current && current.type !== 'CANVAS') {

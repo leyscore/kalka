@@ -1,6 +1,6 @@
 import { pickBy } from 'es-toolkit'
 
-import type { HTMLSource } from '@kalka/engine'
+import type { HTMLRoom, HTMLSource } from '@kalka/engine'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { styleEdits } from '@kalka/scene-graph/css-model'
 
@@ -49,11 +49,14 @@ export function writeTyped(
   { element, isField }: WordsPlace,
   before: SceneNode,
   after: SceneNode,
-  parent: SceneNode | undefined
+  parent: SceneNode | undefined,
+  room: HTMLRoom
 ): void {
   const styles = pickBy(styleEdits(before, after, parent), (_, name) => INHERITED.test(name))
-  for (const [name, value] of Object.entries(styles))
+  for (const [name, value] of Object.entries(styles)) {
     source.edit({ op: 'style', id: element, name, value: value ?? null })
+    source.edit({ op: 'outrank', id: element, name, ...room })
+  }
   if (isField) typeInField(source, element, before.text, after.text)
   else writeWords(source, element, before, after)
 }
