@@ -111,6 +111,16 @@ describe('sceneNodeToJSX', () => {
     expect(jsx).toContain('dir="rtl"')
   })
 
+  test('a frame set left to right says so, for the right-to-left frame around it', () => {
+    const graph = makeGraph()
+    const row = { layoutMode: 'HORIZONTAL', width: 400, height: 100 } as const
+    const outer = graph.createNode('FRAME', pageId(graph), { ...row, layoutDirection: 'RTL' })
+    graph.createNode('FRAME', outer.id, { ...row, layoutDirection: 'LTR' })
+    graph.createNode('FRAME', outer.id, row)
+    const directions = [...sceneNodeToJSX(outer.id, graph).matchAll(/dir="(\w+)"/g)]
+    expect(directions.map(([, direction]) => direction)).toEqual(['rtl', 'ltr'])
+  })
+
   test('frame with children', () => {
     const graph = makeGraph()
     const frame = graph.createNode('FRAME', pageId(graph), {

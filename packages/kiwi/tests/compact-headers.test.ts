@@ -49,7 +49,11 @@ function decodeBoth(message: Uint8Array) {
   const codec = compileSchema(figmaSchema, HEADERS)
   const decodeMessage = codec.decodeMessage as (bytes: Uint8Array) => { nodeChanges: object[] }
   const compacted = decodeCompactedHeaders(figmaSchema, getSchemaBytes(), message, HEADERS, codec)
-  return { compacted, plain: decodeMessage(message) }
+  return {
+    compacted: compacted?.message,
+    records: compacted?.records,
+    plain: decodeMessage(message)
+  }
 }
 
 afterEach(() => setEngineEnabled(true))
@@ -73,6 +77,22 @@ describe('headers from the engine', () => {
     const headers = decodeBoth(message).compacted?.nodeChanges ?? []
 
     expect(headers.map(mayHoldAssetReferences)).toEqual([false, true])
+  })
+
+  test('say where each record is, and which are layers on their own', () => {
+    const styled = {
+      ...record(4, 'Styled'),
+      styleIdForFill: { guid: { sessionID: 1, localID: 9 } }
+    }
+    const message = encoded([record(2, 'First'), boundToLibrary(3), styled])
+
+    const { records, plain } = decodeBoth(message)
+
+    expect([0, 1, 2].map((index) => records?.standsAlone(index))).toEqual([true, false, false])
+    const starts = [0, 1, 2].map((index) => records?.start(index) ?? 0)
+    expect(starts).toEqual(starts.toSorted((left, right) => left - right))
+    expect(records?.message).toBe(message)
+    expect(plain.nodeChanges).toHaveLength(3)
   })
 
   test('leave the decoding to JavaScript without the engine or for other headers', () => {

@@ -1,0 +1,21 @@
+name: PR closed
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+# The group CI gives a pull request: joining it stops the checks still running for one that has
+# merged or closed, whose result nobody waits for.
+concurrency:
+  group: ci-refs/pull/${{ github.event.pull_request.number }}/merge
+  cancel-in-progress: true
+
+jobs:
+  stop-checks:
+    name: Stop checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo 'Stopped the checks still running for this pull request.'

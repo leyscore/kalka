@@ -2,114 +2,94 @@ import * as v from 'valibot'
 
 import { parseToolArgs } from '@kalka/core/tools'
 
-import {
-  resolveAutomationTarget,
-  responseWithTarget,
-  type AutomationTarget
-} from '@/app/automation/bridge/target'
-import { resolveBrowserFileURL } from '@/app/document/io/browser'
+import { resolveAutomationTarget, type AutomationTarget } from '@/app/automation/bridge/target'
+import { resolveBrowserFileURL } from '@/app/document/io/web/body'
 import { openBrowserFileFromURL } from '@/app/shell/menu/files'
 import { openFileFromPath } from '@/app/shell/menu/use'
 import { closeTab, createTab, getActiveStore, getTabById } from '@/app/tabs'
 import { isTauri } from '@/app/tauri/env'
 
-const saveArgsSchema = v.object({ path: v.optional(v.string()) })
-
-const closeArgsSchema = v.object({
-  path: v.optional(v.string()),
+const destination = v.object({ path: v.optional(v.string()) })
+const closing = v.object({
+  ...destination.entries,
+  /** What becomes of changes that are not in the file yet. */
   unsaved: v.optional(v.picklist(['error', 'save', 'discard']), 'error')
 })
 
-const SAVED_EXTENSIONS = ['.fig', '.kalka']
-
-/**
- * A save writes a `.fig` file, or a `.kalka` one for a path ending in it. `open_file` reads any
- * other extension, such as `.pen`, as another format, so a save there is refused before a byte is
- * written, and the error names the path to retry with.
- */
-function assertSaveDestination(path: string): void {
-  const lower = path.toLowerCase()
-  if (SAVED_EXTENSIONS.some((extension) => lower.endsWith(extension))) return
-  const figPath = path.replace(/(\.[^./\\]*)?$/, '.fig')
-  throw new Error(
-    `Cannot save to "${path}": only .fig and .kalka files can be saved. Save to "${figPath}" instead.`
-  )
+/** Makes the folders a file will be in; only the desktop app writes to a path. */
+export async function ensureTauriParentDirectory(path: string): Promise<void> {
+  if (!isTauri()) return
+  const paths = import('@tauri-apps/api/path')
+  const { mkdir } = await import('@tauri-apps/plugin-fs')
+  const folder = await (await paths).dirname(path)
+  if (folder !== path) await mkdir(folder, { recursive: true })
 }
 
-// Automation never opens the Save dialog: nobody may be there to answer it.
-async function saveWithoutPrompt(store: AutomationTarget['store'], path?: string): Promise<void> {
-  const name = store.state.documentName
-  if (!path && !store.hasWritableSource()) {
+/**
+ * Refuses a path the app would not save as a design. `open_file` reads other extensions, such as
+ * `.pen`, as other formats, so this comes before a byte is written, and names the path to use.
+ */
+function requireDesignPath(path: string): void {
+  if (/\.(fig|kalka)$/i.test(path)) return
+  const instead = path.replace(/(\.[^./\\]*)?$/, '.fig')
+  const rule = 'only .fig and .kalka files can be saved'
+  throw new Error(`Cannot save to "${path}": ${rule}. Save to "${instead}" instead.`)
+}
+
+/** Saves to `path`, or to the document's own file; never through a dialog nobody may answer. */
+async function save(store: AutomationTarget['store'], path?: string): Promise<void> {
+  const { documentName: name } = store.state
+  if (path) {
+    requireDesignPath(path)
+    await ensureTauriParentDirectory(path)
+  } else if (!store.hasWritableSource()) {
     throw new Error(`"${name}" has not been saved to a file yet; pass a path to save it`)
   }
-  if (path) assertSaveDestination(path)
-  if (path) await ensureTauriParentDirectory(path)
-  // A failed save to a new path leaves the document with the source it had.
-  const saved = path ? await store.saveFigFileToPath(path) : await store.saveFigFile()
+  // When a save to a new path fails, the document stays with the file it had.
+  const saved = await (path ? store.saveFigFileToPath(path) : store.saveFigFile())
   if (!saved) throw new Error(`Could not save "${name}"`)
 }
 
-export async function handleSaveFile(target: AutomationTarget, args: unknown): Promise<unknown> {
-  const { path } = parseToolArgs('save_file', saveArgsSchema, args)
-  await saveWithoutPrompt(target.store, path)
-  return { ok: true, result: { saved: true } }
+export async function saveDocument({ store }: AutomationTarget, args: unknown) {
+  await save(store, parseToolArgs('save_file', destination, args).path)
+  return { saved: true }
 }
 
-export async function ensureTauriParentDirectory(path: string): Promise<void> {
-  if (!isTauri()) return
-  const [{ dirname }, { mkdir }] = await Promise.all([
-    import('@tauri-apps/api/path'),
-    import('@tauri-apps/plugin-fs')
-  ])
-  const dir = await dirname(path)
-  if (dir === path) return
-  await mkdir(dir, { recursive: true })
-}
-
-export async function handleCloseFile(target: AutomationTarget, args: unknown): Promise<unknown> {
-  const { path, unsaved } = parseToolArgs('close_file', closeArgsSchema, args)
-  const store = target.store
-  if (store.hasUnsavedChanges()) {
+export async function closeDocument({ store, documentId }: AutomationTarget, args: unknown) {
+  const { path, unsaved } = parseToolArgs('close_file', closing, args)
+  if (unsaved !== 'discard' && store.hasUnsavedChanges()) {
     if (unsaved === 'error') {
-      throw new Error(
-        `"${store.state.documentName}" has unsaved changes. ` +
-          'Save or discard them: CLI --save or --discard, MCP unsaved "save" or "discard"'
-      )
+      const choices = 'CLI --save or --discard, MCP unsaved "save" or "discard"'
+      const problem = `"${store.state.documentName}" has unsaved changes`
+      throw new Error(`${problem}. Save or discard them: ${choices}`)
     }
-    if (unsaved === 'save') await saveWithoutPrompt(store, path)
+    await save(store, path)
   }
-  await closeTab(target.documentId, unsaved === 'discard' ? 'discard' : 'save')
-  return { ok: true, result: { closed: getTabById(target.documentId) === undefined } }
+  await closeTab(documentId, unsaved === 'discard' ? 'discard' : 'save')
+  return { closed: !getTabById(documentId) }
 }
 
-export async function handleNewDocument(
-  _target: AutomationTarget,
-  args: unknown
-): Promise<unknown> {
-  const { path } = parseToolArgs('new_document', saveArgsSchema, args)
-  const tab = createTab()
+/** Opens an empty document, saved at once when `args` has a path. */
+export async function newDocument(args: unknown) {
+  const { path } = parseToolArgs('new_document', destination, args)
+  const { id, store } = createTab()
   if (path) {
-    try {
-      await saveWithoutPrompt(tab.store, path)
-    } catch (error) {
-      await closeTab(tab.id, 'discard')
+    await save(store, path).catch(async (error: unknown) => {
+      await closeTab(id, 'discard')
       throw error
-    }
+    })
   }
-  const target = resolveAutomationTarget(tab.store, { document_id: tab.id })
-  return responseWithTarget({ ok: true, result: { created: true } }, target)
+  const target = resolveAutomationTarget(store, { document_id: id })
+  return { target, result: { created: true } }
 }
 
-export async function handleOpenFile(_target: AutomationTarget, args: unknown): Promise<unknown> {
-  const path = (args as { path?: string }).path
+/**
+ * Opens a file and brings it to the front. In a browser the path is an address, fetched with the
+ * limits and checks of any link: a client is not trusted more than one.
+ */
+export async function openDocument(args: unknown) {
+  const { path } = args as { path?: string }
   if (!path) throw new Error('Missing "path" in args')
-  if (isTauri()) {
-    await openFileFromPath(path)
-  } else {
-    // Same fetch, cap and format check as every other browser open: an automation client
-    // is not more trusted than a link.
-    await openBrowserFileFromURL(resolveBrowserFileURL(path))
-  }
-  const target = resolveAutomationTarget(getActiveStore(), undefined)
-  return responseWithTarget({ ok: true, result: { opened: true } }, target)
+  await (isTauri() ? openFileFromPath(path) : openBrowserFileFromURL(resolveBrowserFileURL(path)))
+  return { target: resolveAutomationTarget(getActiveStore()), result: { opened: true } }
 }

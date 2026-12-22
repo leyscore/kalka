@@ -1,6 +1,7 @@
 //! Reading `.fig` documents: Figma's records turned into Kalka's layers.
 
 pub mod convert;
+pub mod reader;
 
 use crate::graph::{Keys, Store, NONE};
 use crate::json::Json;

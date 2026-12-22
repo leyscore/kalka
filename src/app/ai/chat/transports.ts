@@ -10,8 +10,12 @@ import type { ResolvedAIModelRole } from '@/app/ai/models/types'
 import { restAgents } from '@/app/automation/agents'
 import { builtInAgentName } from '@/app/comments/service'
 import { diagnosticErrorDetails } from '@/app/diagnostics'
-import { recordChatCompleted, recordChatFailed, recordChatStopped } from '@/app/diagnostics/events'
-import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
+import {
+  recordChatCompleted,
+  recordChatFailed,
+  recordChatStopped,
+  type AIDiagnosticContext
+} from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
 
 import { endedUnfinished, settleReply } from './ended'

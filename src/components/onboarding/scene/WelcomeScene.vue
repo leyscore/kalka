@@ -389,7 +389,9 @@ const tabs = computed(() =>
   cast.value.slice(0, 3).map((agent, index) => ({
     name: index === 0 ? null : agent.name,
     label: agent.name,
-    working: working.value
+    color: AGENT_COLORS[index % AGENT_COLORS.length] ?? AGENT_COLOR,
+    state: working.value ? ('working' as const) : ('ready' as const),
+    note: ''
   }))
 )
 </script>

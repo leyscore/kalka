@@ -3,10 +3,11 @@ import type { TreeNodeResult, TreeResult } from '@kalka/core/rpc'
 import { optionalNumber } from '#cli/args'
 import { documentCommand } from '#cli/document-command'
 import { layerTitle, tree, type TreeNode } from '#cli/format'
+import { option } from '#cli/options'
 
 const options = {
-  page: { type: 'string', description: 'Page name (default: first page)' },
-  depth: { type: 'string', description: 'Max depth (default: unlimited)' }
+  page: option('Page name (default: first page)'),
+  depth: option('Max depth (default: unlimited)')
 } as const
 
 /** A layer and the layers inside it, `depth` levels down. */

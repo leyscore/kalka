@@ -84,10 +84,10 @@ export async function measureTextHeadlessly(): Promise<void> {
 /** A Figma API on a document outside the app, which draws and reads images with CanvasKit. */
 export async function createHeadlessFigma(graph: SceneGraph): Promise<FigmaAPI> {
   const figma = new FigmaAPI(graph)
-  figma.exportImage = (nodeIds, options) =>
-    headlessRenderNodes(graph, options.pageId ?? figma.currentPageId, nodeIds, options)
-  figma.rasterCodec = createCanvasKitRasterCodec(await initCanvasKit())
-  return figma
+  const rasterCodec = createCanvasKitRasterCodec(await initCanvasKit())
+  const exportImage: FigmaAPI['exportImage'] = (layers, options) =>
+    headlessRenderNodes(graph, options.pageId ?? figma.currentPageId, layers, options)
+  return Object.assign(figma, { rasterCodec, exportImage })
 }
 
 /** The named page, or the first page without a name. */
