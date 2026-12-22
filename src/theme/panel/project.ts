@@ -67,9 +67,9 @@ export const projectKnowledgeLine = tv({
   slots: {
     // The line's width is the chat's, so a narrow chat keeps the counts and drops “Kalka knows:”.
     frame: '@container/knowledge mx-3 mt-2 flex min-w-0 shrink-0',
-    root: 'flex h-6 max-w-full min-w-0 cursor-pointer items-center gap-1.5 overflow-hidden rounded-full bg-group px-2.5 text-2xs text-muted outline-none hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus',
+    root: 'flex min-h-6 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-xl bg-group px-2.5 py-1 text-left text-2xs text-muted outline-none hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus',
     icon: 'size-3 shrink-0',
-    text: 'min-w-0 truncate',
+    text: 'min-w-0 text-pretty',
     prefix: 'hidden @[18rem]/knowledge:inline',
     strong: 'text-surface'
   }
