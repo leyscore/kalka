@@ -15,13 +15,13 @@ class WorkerLine {
   })
   readonly #channel = new MessageChannel()
   #answers: FigSessionResponse[] = []
-  #arrived = Promise.withResolvers<void>()
+  #arrived = Promise.withResolvers<boolean>()
 
   constructor(buffer: ArrayBuffer, populate: 'first-page' | 'none') {
     const { port1, port2 } = this.#channel
     port1.onmessage = ({ data }) => {
       this.#answers.push(data)
-      this.#arrived.resolve()
+      this.#arrived.resolve(true)
       this.#arrived = Promise.withResolvers()
     }
     this.#worker.postMessage({ type: 'open', buffer, options: { populate }, port: port2 }, [port2])

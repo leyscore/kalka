@@ -33,9 +33,9 @@ function variable(
 }
 
 function theVariable(graph: SceneGraph, name: string): Variable {
-  const [found, ...others] = [...graph.variables.values()].filter((each) => each.name === name)
-  if (!found || others.length > 0) throw new Error(`There is not one variable named ${name}`)
-  return found
+  const named = [...graph.variables.values()].filter((each) => each.name === name)
+  if (named.length !== 1) throw new Error(`There is not one variable named ${name}`)
+  return named[0]
 }
 
 describe('a variable', () => {
