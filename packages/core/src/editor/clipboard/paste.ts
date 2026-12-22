@@ -2,6 +2,7 @@ import {
   CommittedGraphEventError,
   cycleSafeParent,
   releaseCopiedSlots,
+  renewCopiedProperties,
   type CommentThread,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -92,8 +93,10 @@ export function createPasteActions(
     const made = new Map<string, string>()
     const dependencies = createComponents(components, made)
     const created = nodes.map((tree) => createCopiedTree(ctx.graph, tree, parentId, made))
-    for (const id of created) releaseCopiedSlots(ctx.graph, id)
     linkCopies(ctx.graph, made)
+    const roots = [...components, ...nodes].flatMap(({ id }) => made.get(id) ?? [])
+    renewCopiedProperties(ctx.graph, roots)
+    for (const id of created) releaseCopiedSlots(ctx.graph, id)
     // A component can have changed since the copy. Clipboard HTML does not say which document the
     // components are from, so it may name an unrelated one here.
     if (copied.components) for (const id of made.values()) ctx.graph.syncInstance(id)

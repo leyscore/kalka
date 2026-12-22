@@ -75,6 +75,7 @@
   "turnReverted": "已撤销更改",
   "turnPartlyUndone": "已撤销 {total} 项更改中的 {undone} 项",
   "turnStopped": "已停止",
+  "turnCutOff": "已中断",
   "restoreTurn": "恢复更改",
   "regenerate": "重新生成",
   "revertAndRegenerate": "撤销并重新生成",
