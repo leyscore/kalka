@@ -126,7 +126,7 @@ test('keeps the run and its preview on their page while the user views another',
 
     // Away from the run's page: the chat says where it works, and the page list marks it.
     const location = chat.page.getByTestId('chat-run-location')
-    await expect(location).toContainText('is busy on “Page 1”')
+    await expect(location).toContainText('is working on “Page 1”')
     // The conversation and the page list share the left panel.
     await chat.page.getByTestId('left-panel-layers-tab').click()
     await expect(
