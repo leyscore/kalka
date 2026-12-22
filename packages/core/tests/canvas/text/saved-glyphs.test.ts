@@ -79,9 +79,7 @@ describe('the glyphs saved with a text', () => {
       expect(stage.renderer.nodeFontReadiness(text)).toBe('ready')
       return exported(stage, [text]).drawing
     })
-    for (const drawing of [missing, loaded])
-      expect(drawing.count(([, , , a]) => a === 255)).toBeGreaterThan(350)
-    expect(loaded.inkBox()).toHaveLength(4)
+    for (const drawing of [missing, loaded]) expect(drawing.inkBox()).toEqual([40, 30, 60, 50])
   })
 })
 
@@ -106,6 +104,18 @@ describe('the lines under saved glyphs', () => {
     const none = { start: 2, length: 3, style: { textDecoration: 'NONE' as const } }
     expect(under(await drawText({ ...underlined, styleRuns: [none] }))).toEqual([true, false])
     expect(under(await drawText({ ...underlined, textDecoration: 'NONE' }))).toEqual([false, false])
+  })
+
+  test('run from the first letter to the end of the last one, however stretched', async () => {
+    const drawing = await drawText({
+      ...underlined,
+      derivedTextGlyphs: [
+        square(4, 12, 10, { advance: 10 }),
+        square(20, 12, 10, { advance: 10, scaleX: 2 })
+      ]
+    })
+    const inked = (x: number) => [15, 16].some((y) => drawing.alpha(x, y) > 0)
+    expect([2, 5, 17, 38, 42].map(inked)).toEqual([false, true, true, true, false])
   })
 
   test('have the color of the run they are under', async () => {

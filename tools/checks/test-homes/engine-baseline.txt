@@ -265,10 +265,6 @@ tests/engine/mcp/webmcp-settings.test.ts
 tests/engine/mcp/webmcp.test.ts
 tests/engine/render/canvas/gradient.test.ts
 tests/engine/render/canvas/image-fill.test.ts
-tests/engine/render/canvas/label-cache.test.ts
-tests/engine/render/canvas/layout-grids.test.ts
-tests/engine/render/canvas/painted-text.test.ts
-tests/engine/render/canvas/variable-modes.test.ts
 tests/engine/tauri/acp-transport.test.ts
 tests/engine/tauri/automation-files.test.ts
 tests/engine/tauri/command.test.ts

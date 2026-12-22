@@ -248,7 +248,6 @@
     "knip": "6.20.0",
     "mdast": "^3.0.0",
     "mdast-util-from-markdown": "^2.0.3",
-    "mitata": "^1.0.34",
     "oxfmt": "^0.67.0",
     "oxlint": "1.57.0",
     "oxlint-tsgolint": "^0.16.0",
