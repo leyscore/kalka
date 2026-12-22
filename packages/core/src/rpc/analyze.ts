@@ -12,7 +12,7 @@ import {
   type AnalyzeOverlapsResult
 } from '#core/tools/analyze/overlaps'
 import { tally } from '#core/tools/analyze/tally'
-import { usedStyles, type TypographyStyle } from '#core/tools/analyze/typography'
+import { usedStyles } from '#core/tools/analyze/typography'
 import { nodeSummary } from '#core/tools/layers'
 
 import type { RPCCommand } from './command'

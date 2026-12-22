@@ -10,11 +10,12 @@ import { defineTool, RUN } from '#core/tools/schema'
 import { analysisLimitInput } from './input'
 
 export interface TypographyStyle {
-  family: string
-  size: number
-  weight: number
-  lineHeight: string
+  /** How many text layers use it. */
   count: number
+  family: string
+  weight: number
+  size: number
+  lineHeight: string
 }
 
 /** The styles in use, the most frequent first, with line heights as `writeLineHeight` puts them. */

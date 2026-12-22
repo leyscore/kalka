@@ -5,6 +5,7 @@ import type { RPCCommand } from './command'
 import { nodeCommand } from './layer'
 import { layersToNameCommand } from './naming'
 import * as overview from './overview'
+import type { PageItem } from './overview'
 import * as search from './search'
 import * as variables from './variables'
 
@@ -17,17 +18,20 @@ export type * from './naming'
 export type * from './search'
 export type * from './variables'
 
+type NamedPage = Pick<PageItem, 'id' | 'name'>
+
 /** An open document of the app, as the app lists them to the CLI and the MCP server. */
 export type AutomationDocumentSummary = {
   id: string
   name: string
+  /** The file it was opened from or saved to. */
   path?: string
-  active: boolean
-  /** Whether the document has changes not saved to its file. */
+  /** Whether it has changes that file does not. */
   unsaved: boolean
-  current_page_id: string
-  current_page_name: string
-  pages: Array<{ id: string; name: string }>
+  active: boolean
+  pages: NamedPage[]
+  current_page_id: NamedPage['id']
+  current_page_name: NamedPage['name']
 }
 
 export const ALL_RPC_COMMANDS = [

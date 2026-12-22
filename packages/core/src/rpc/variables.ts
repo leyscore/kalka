@@ -82,41 +82,35 @@ export interface TokensArgs extends VariablesArgs {
 }
 
 const KINDS = ['COLOR', 'FLOAT', 'STRING', 'BOOLEAN'] as const satisfies readonly VariableType[]
-const STYLESHEETS = ['css', 'tailwind'] as const
 
-/** The entry of `known` a person wrote as `given`, or an error that lists `choices`. */
-function choose<Known extends string>(
-  given: string,
-  known: readonly Known[],
-  what: string,
-  choices: string
-): Known {
-  const found = known.find((candidate) => candidate === given)
-  if (found) return found
-  throw new Error(`Unknown ${what}: ${choices}`)
+function kindOf(written: string): VariableType {
+  const kind = KINDS.find((known) => known === written.toUpperCase())
+  if (kind) return kind
+  throw new Error(`Unknown variable type: ${written}. Use ${KINDS.join(', ')}.`)
+}
+
+/** The format of a token stylesheet; the third one, `dtcg`, writes files instead. */
+function stylesheetFormat(written: string): 'css' | 'tailwind' {
+  if (written === 'css' || written === 'tailwind') return written
+  throw new Error(`Unknown token format: ${written}. Use css, tailwind, or dtcg.`)
 }
 
 export const tokensCommand: RPCCommand<TokensArgs, TokensResult> = {
   name: 'tokens',
-  execute(graph, { collection, format = '', type = '' }) {
+  execute(graph, { collection, format, type }) {
     if (format === 'dtcg') {
-      return exportTokenFiles(graph).then((written) => ({
+      const tokenCount = graph.variables.size
+      return exportTokenFiles(graph).then(({ files, issues }) => ({
         css: '',
-        tokenCount: graph.variables.size,
-        ...written
+        tokenCount,
+        issues,
+        files
       }))
     }
     return exportTokenStylesheet(graph, {
-      format: choose(
-        format || 'css',
-        STYLESHEETS,
-        'token format',
-        `${format}. Use css, tailwind, or dtcg.`
-      ),
+      format: stylesheetFormat(format || 'css'),
       collection,
-      type: type
-        ? choose(type.toUpperCase(), KINDS, 'variable type', `${type}. Use ${KINDS.join(', ')}.`)
-        : undefined
+      type: type ? kindOf(type) : undefined
     })
   }
 }
