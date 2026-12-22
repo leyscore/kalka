@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- A `.fig` file saves again after you move several layers out of a component, then delete it, and an instance keeps its layers when its component was deleted along with one inside it.
+
 ## 0.2.3 — 2026-12-22
 
 ### Fixed

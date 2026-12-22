@@ -153,6 +153,19 @@ const CASES: Record<string, (doc: Cards) => void> = {
   'a component whose layer moved out first': (doc) => {
     doc.graph.reparentNode(layer(doc, doc.card, 0), doc.pageId)
     remove(doc, doc.card.id)
+  },
+  'a component whose layers all moved out first': (doc) => {
+    const { graph, card, pageId } = doc
+    for (const id of [...card.childIds]) graph.reparentNode(id, pageId)
+    remove(doc, card.id)
+  },
+  'a component along with the one inside it': (doc) => {
+    const { graph, pageId, button } = doc
+    const kit = graph.createNode('COMPONENT', pageId, { name: 'Kit', width: 400, height: 90 })
+    graph.createInstance(button.id, pageId, { x: 1600 })
+    graph.reparentNode(button.id, kit.id)
+    graph.createInstance(kit.id, pageId, { x: 2000 })
+    remove(doc, kit.id)
   }
 }
 
