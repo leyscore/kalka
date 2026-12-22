@@ -81,6 +81,11 @@ export interface CSSComputeOptions {
    * Without it the content is a fragment, in a box 1000px wide, and stays one.
    */
   viewportWidth?: number
+  /**
+   * How wide the window is that content keeping its own root renders in, which `@media` rules and
+   * viewport units read. 1000px when left out; {@link viewportWidth} sets its own.
+   */
+  windowWidth?: number
 }
 
 /** Something that knows CSS: the browser, or what stands in for it elsewhere. */
