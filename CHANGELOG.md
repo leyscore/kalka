@@ -31,6 +31,7 @@
 - When Kalka stops loading in the browser, as when one of its files never arrives, the opening screen says so after about 12 seconds and offers to reload, instead of staying blue without a word.
 - A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
 - A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
+- Turned lines and shapes placed freely in an auto layout stay where they are: they slid by a fraction of a pixel each time the canvas drew them, several pixels after a few zooms.
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
 - Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
