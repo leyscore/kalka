@@ -1,5 +1,4 @@
 {
-  "toolAccessDescription": "Skonfiguruj narzędzia projektowe osobno dla wbudowanej AI i lokalnego serwera MCP.",
   "toolAccessTarget": "Skonfiguruj dostęp do narzędzi dla",
   "builtInAI": "Wbudowana AI",
   "localMCP": "Lokalny MCP",
@@ -63,7 +62,6 @@
   "rootDirectoryDescription": "Narzędzia plikowe są ograniczone do tego folderu. Uruchom serwer MCP ponownie, aby zastosować zmiany.",
   "tools": "Dostępne narzędzia",
   "toolsEnabled": "Włączono {enabled} z {total}",
-  "enableAllTools": "Włącz wszystkie",
   "searchTools": "Szukaj narzędzi",
   "readOnlyTools": "Narzędzia tylko do odczytu",
   "sideEffectTools": "Narzędzia z efektami ubocznymi",

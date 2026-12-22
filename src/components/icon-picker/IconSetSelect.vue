@@ -5,7 +5,8 @@ import type { IconCollection } from '@kalka/core/icons'
 import { usePanelMessages } from '@kalka/vue'
 
 import { formatNumber } from '@/app/i18n/number'
-import AppCombobox, { type AppComboboxOption } from '@/components/ui/select/AppCombobox.vue'
+import AppCombobox from '@/components/ui/select/AppCombobox.vue'
+import type { AppComboboxOption } from '@/components/ui/select/options'
 
 /** Narrows the icon picker to one set, named by prefix; null is every set. */
 const { sets, loading } = defineProps<{ sets: readonly IconCollection[]; loading: boolean }>()

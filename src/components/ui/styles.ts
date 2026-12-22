@@ -1,6 +1,6 @@
 import { mapValues } from 'es-toolkit/object'
 import type { ClassValue } from 'tailwind-variants'
-import { computed, normalizeClass, type ComputedRef } from 'vue'
+import { computed, normalizeClass, type ComputedRef, type HTMLAttributes } from 'vue'
 
 /**
  * One part of a themed component, as a `tv()` theme with slots returns it once its variants are
@@ -14,6 +14,12 @@ export type SlotStyles = Record<string, SlotStyle>
 export type ThemeUI<Theme extends { slots: Record<string, unknown> }> = Partial<
   Record<Extract<keyof Theme['slots'], string>, string>
 >
+
+/** What a themed component takes to be restyled: classes for its outer part, or for any by name. */
+export interface Restyled<Theme extends { slots: Record<string, unknown> }> {
+  class?: HTMLAttributes['class']
+  ui?: ThemeUI<Theme>
+}
 
 /** Extra classes for the parts of an already resolved theme. */
 export type SlotOverrides<Styles extends SlotStyles> = Partial<Record<keyof Styles, ClassValue>>

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { toolIcons } from '@/app/editor/icons'
+import { toolIcons } from '@/app/editor/icons/tools'
 import { feedbackTransition } from '@/theme/motion/styles'
 
 const store = useEditorStore()

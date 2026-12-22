@@ -1,9 +1,7 @@
 import { count, params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 /** Labels of the Prototype tab, its interactions and the presenter, with Figma's names. */
-export const prototypeMessageDefaults = {
+export const prototype = {
   design: 'Design',
   prototypeTab: 'Prototype',
   interactions: 'Interactions',
@@ -239,5 +237,3 @@ export const prototypeMessageDefaults = {
     'Loops forever. Repeat the content once inside the layer so the loop has no gap.',
   animationCustom: 'This layer plays its own CSS animation. Pick a preset to replace it.'
 } as const
-
-export const prototypeMessages = i18n('prototype', prototypeMessageDefaults)

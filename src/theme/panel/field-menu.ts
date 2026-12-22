@@ -1,25 +1,23 @@
-import selectTheme from '../select/select'
+import { parts } from '../parts'
+import { selectParts } from '../select/select'
+import { noteText, optionCheck, row } from '../vocabulary'
 
 /** The menu at the end of a property's field, such as Fixed, Hug and Fill beside a width. */
-const fieldMenuTheme = {
-  slots: {
-    trigger:
-      'flex shrink-0 cursor-pointer items-center gap-0.5 self-stretch px-1 text-[10px] text-muted outline-none data-[state=open]:text-foreground',
-    content: [selectTheme.slots.content, 'p-0.5'],
+export default parts(
+  {
+    trigger: [
+      row,
+      noteText,
+      'shrink-0 cursor-pointer gap-0.5 self-stretch px-1 text-muted outline-none data-[state=open]:text-foreground'
+    ],
+    item: {
+      base: [selectParts.item, 'rounded py-1.5 text-xs'],
+      /** Whether the rows keep room for the check mark of the current choice. */
+      on: { checks: { true: 'pr-2 pl-6', false: 'px-2' } }
+    },
+    indicator: optionCheck,
     viewport: 'p-0.5',
-    item: [selectTheme.slots.item, 'rounded py-1.5 text-xs'],
-    indicator: 'absolute left-1.5 inline-flex items-center justify-center'
+    content: [selectParts.content, 'p-0.5']
   },
-  variants: {
-    /** Whether the rows keep room for the check mark of the current choice. */
-    checks: {
-      true: { item: 'pr-2 pl-6' },
-      false: { item: 'px-2' }
-    }
-  },
-  defaultVariants: {
-    checks: true
-  }
-}
-
-export default fieldMenuTheme
+  { checks: true }
+)
