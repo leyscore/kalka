@@ -9,6 +9,7 @@ import {
   ownsSlotContent,
   recordInstanceOverride,
   setInstanceOverride,
+  slotPropertyId,
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -65,18 +66,19 @@ function layersBySource(graph: SceneGraph, instance: Node): LayersBySource {
   const visit = (parent: Node) => {
     for (const child of graph.getChildren(parent.id)) {
       const source = sourceIdOf(instance, child)
-      if (!source || ownsSlotContent(graph, child)) continue
+      if (!source) continue
       layers.set(source, child)
-      if (child.type !== 'INSTANCE') visit(child)
+      if (child.type !== 'INSTANCE' && !ownsSlotContent(graph, child)) visit(child)
     }
   }
   visit(instance)
   return layers
 }
 
-/** How many fields an instance changed, those of the instances inside it included. */
-function overrideCount(graph: SceneGraph, { instanceOverrides, childIds }: Node): number {
-  let count = instanceOverrides.self.size
+/** How much an instance changed, those inside it included: fields, and properties such as slots. */
+function overrideCount(graph: SceneGraph, instance: Node): number {
+  const { instanceOverrides, componentPropertyAssignments, childIds } = instance
+  let count = instanceOverrides.self.size + Object.keys(componentPropertyAssignments).length
   for (const fields of instanceOverrides.descendants.values()) count += fields.size
   for (const id of childIds) {
     const child = graph.getNode(id)
@@ -118,6 +120,17 @@ function orphansByComponent(graph: SceneGraph): Map<string, Node[]> {
     else groups.set(node.componentId, [node])
   }
   return groups
+}
+
+/** Gives a component made again the slot property a layer of it holds the content of. */
+function defineSlot(graph: SceneGraph, component: Node, layer: Node): void {
+  const id = slotPropertyId(layer)
+  const definitions = component.componentPropertyDefinitions
+  if (!id || definitions.some((definition) => definition.id === id)) return
+  const slot = { id, name: layer.name, type: 'SLOT', defaultValue: '' } as const
+  graph.updateNode(component.id, {
+    componentPropertyDefinitions: [...definitions, { ...slot, preferredValues: [] }]
+  })
 }
 
 /**
@@ -167,7 +180,7 @@ function rebuildComponent(
   const addLayers = (parent: Node, targetId: string, shown?: Node) => {
     for (const child of graph.getChildren(parent.id)) {
       const source = sourceIdOf(model, child)
-      if (!source || ownsSlotContent(graph, child)) continue
+      if (!source) continue
       const shownId = shown?.childIds.at(parent.childIds.indexOf(child.id))
       const main = child.componentId === source ? undefined : mainOf(child)
       const nested = child.type === 'INSTANCE' && !shown ? (main ?? copyAsComponent(child)) : null
@@ -179,6 +192,9 @@ function rebuildComponent(
         componentId: nested?.id ?? shownId ?? null
       })
       if (layer.id !== source) moved.set(source, layer.id)
+      if (!shown) defineSlot(graph, component, layer)
+      // What the slot held in the component went with it; what it holds now is the instance's.
+      if (ownsSlotContent(graph, child)) continue
       if (nested && nested === main) followMain(child, layer, main)
       else addLayers(child, layer.id, nested ?? (shownId ? graph.getNode(shownId) : undefined))
     }
@@ -262,6 +278,7 @@ function unlink(graph: SceneGraph, component: Node): void {
   const visit = (node: Node) => {
     const instanceOverrides = createInstanceOverrideState()
     graph.updateNode(node.id, { componentId: null, instanceOverrides })
+    if (node.id !== component.id) defineSlot(graph, component, node)
     for (const child of graph.getChildren(node.id)) if (child.type !== 'INSTANCE') visit(child)
   }
   visit(component)
