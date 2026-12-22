@@ -63,6 +63,8 @@
   "missingFontTitle": "1 police n’est pas enregistrée avec ce document",
   "missingFontsTitle": "{count} polices ne sont pas enregistrées avec ce document",
   "missingFontsDescription": "Ajoutez-les pour que le design s’affiche exactement comme prévu, hors ligne et pour votre équipe.",
+  "showMissingFonts": "Afficher les polices",
+  "hideMissingFonts": "Masquer les polices",
   "addMissingFont": "Ajouter la police",
   "addMissingFonts": "Ajouter les polices",
   "addingFonts": "Ajout des polices…",

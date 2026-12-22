@@ -26,6 +26,9 @@
 - The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
 - Opening and saving a Kalka folder is faster: its pages are parsed by the Rust engine, so a 20,000-layer document opens in about a third of the time and saves in about two thirds.
 - Hovering, clicking and dropping on the canvas of a large document find the layer under the pointer in an index of where layers sit instead of looking through the whole page: on a page of thousands of nested layers, such as a component library, a hover takes about a tenth of a millisecond instead of up to 20.
+- The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
+- Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
+- Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
 
 ## 0.2.1 — 2026-12-21
 

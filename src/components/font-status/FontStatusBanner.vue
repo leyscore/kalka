@@ -31,8 +31,14 @@ const issueKey = (issue: Issue) => `${issue.family}:${issue.style}`
  * The faces the user set aside. The notice stays hidden until a face outside them goes missing,
  * so a known substitution never sits over the design for the whole session.
  */
-const dismissed = ref<ReadonlySet<string>>(new Set())
-const visible = computed(() => issues.value.some((issue) => !dismissed.value.has(issueKey(issue))))
+const dismissed = missing.dismissedFaces
+const visible = computed(() =>
+  issues.value.some(
+    // Putting the download offer away sets its families aside too, not only the offer.
+    (issue) =>
+      !missing.addable.value.includes(issue.family) && !dismissed.value.has(issueKey(issue))
+  )
+)
 
 function dismiss() {
   dismissed.value = new Set(issues.value.map(issueKey))
@@ -51,6 +57,9 @@ function pick(issue: Issue, family: string) {
 
 async function addMissing() {
   if (await missing.addAll()) toast.info(fonts.value.missingFontsAdded)
+  // The prompt shows a failure itself, unless it was put away while the fonts downloaded.
+  else if (missing.offered.value.length === 0 && missing.failed.value)
+    toast.error(missing.failed.value)
 }
 
 function replace(issue: Issue) {
@@ -133,7 +142,7 @@ function replace(issue: Issue) {
 
     <div
       v-if="expanded"
-      class="grid gap-1 border-t border-hairline px-3 py-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1"
+      class="grid max-h-60 gap-1 overflow-y-auto overscroll-contain border-t border-hairline px-3 py-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1"
     >
       <div
         v-for="issue in issues"
