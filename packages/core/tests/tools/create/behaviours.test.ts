@@ -1,58 +1,42 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { FigmaAPI } from '@kalka/core/figma-api'
-import { ALL_TOOLS } from '@kalka/core/tools'
-import { SceneGraph } from '@kalka/scene-graph'
+import { Agent } from '#core-tests/helpers/agent'
 
-function tool(name: string) {
-  const found = ALL_TOOLS.find((item) => item.name === name)
-  if (!found) throw new Error(`No tool ${name}`)
-  return (figma: FigmaAPI, args: Record<string, unknown>) => found.execute(figma, args)
-}
-const createSlot = { execute: tool('create_slot') }
-const setBehaviour = { execute: tool('set_behaviour') }
-const getBehaviour = { execute: tool('get_behaviour') }
-
-/** A component with a Checked BOOLEAN property and a Box frame, as an agent finds it. */
-function checkbox() {
-  const graph = new SceneGraph()
-  const figma = new FigmaAPI(graph)
-  const component = figma.createComponent()
-  component.name = 'Checkbox'
-  component.addComponentProperty('Checked', 'BOOLEAN', false)
-  const box = figma.createFrame()
-  box.name = 'Box'
-  component.appendChild(box)
-  return { figma, component, box }
+/** An agent before a component with a property, `Ticked`, and a frame, `Mark`. */
+function atCheckbox() {
+  const agent = new Agent()
+  const component = agent.figma.createComponent()
+  component.addComponentProperty('Ticked', 'BOOLEAN', false)
+  const mark = agent.figma.createFrame()
+  mark.name = 'Mark'
+  component.appendChild(mark)
+  const { id } = component
+  return {
+    agent,
+    mark,
+    set: (behaviour: object | null) => agent.run('set_behaviour', { id, behaviour }),
+    get: () => agent.run('get_behaviour', { id })
+  }
 }
 
-describe('behaviour tools', () => {
-  test('an agent makes a slot, binds a behaviour by name, and reads it back', () => {
-    const { figma, component, box } = checkbox()
-    expect(createSlot.execute(figma, { id: box.id })).toEqual({ slot: 'Box' })
-    expect(
-      setBehaviour.execute(figma, {
-        id: component.id,
-        behaviour: { kind: 'checkbox', values: { value: 'Checked' }, parts: { indicator: 'Box' } }
-      })
-    ).toMatchObject({ kind: 'checkbox', parts: { indicator: 'Box' }, missing: [] })
-    expect(getBehaviour.execute(figma, { id: component.id })).toMatchObject({
-      values: { value: 'Checked' }
-    })
-    expect(setBehaviour.execute(figma, { id: component.id, behaviour: null })).toEqual({ ok: true })
-    expect(getBehaviour.execute(figma, { id: component.id })).toEqual({ behaviour: null })
-  })
+test('an agent makes a component work, by the names it sees, and undoes it', () => {
+  const { agent, mark, set, get } = atCheckbox()
+  const checkbox = { kind: 'checkbox', values: { value: 'Ticked' }, parts: { indicator: 'Mark' } }
 
-  test('mistakes come back as errors naming what exists, and kinds are listed without an ID', () => {
-    const { figma, component } = checkbox()
-    expect(
-      setBehaviour.execute(figma, {
-        id: component.id,
-        behaviour: { kind: 'checkbox', values: { value: 'State' } }
-      })
-    ).toEqual({
-      error: 'value needs a VARIANT or BOOLEAN property named "State"; the component has "Checked"'
-    })
-    expect(JSON.stringify(getBehaviour.execute(figma, {}))).toContain('"kind":"accordion"')
+  expect(agent.run('create_slot', { id: mark.id })).toEqual({ slot: 'Mark' })
+  expect(set(checkbox)).toMatchObject({ ...checkbox, missing: [] })
+  expect(get()).toMatchObject(checkbox)
+
+  expect(set(null)).toEqual({ ok: true })
+  expect(get()).toEqual({ behaviour: null })
+})
+
+test('an agent that names a property wrong is told those there are', () => {
+  expect(atCheckbox().set({ kind: 'checkbox', values: { value: 'Done' } })).toEqual({
+    error: 'value needs a VARIANT or BOOLEAN property named "Done"; the component has "Ticked"'
   })
+})
+
+test('an agent can ask what a component could do', () => {
+  expect(JSON.stringify(new Agent().run('get_behaviour'))).toContain('"kind":"accordion"')
 })

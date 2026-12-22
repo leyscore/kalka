@@ -1,36 +1,31 @@
 import { expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
+import { add, box } from '#core-tests/helpers/sketch'
 
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { parseFigBuffer } from '@kalka/fig'
 import { symbolDataOf } from '@kalka/fig/instance-overrides'
-import { SceneGraph, setInstanceOverride, rescaleNodeTree } from '@kalka/scene-graph'
+import { rescaleNodeTree, SceneGraph, setInstanceOverride } from '@kalka/scene-graph'
 
-test('serializes self size claims against the instance main component', async () => {
-  await initCodec()
+import { savedRecords } from '../roundtrip/reopen'
+
+test('a scaled instance says what size and padding it has before it is scaled', async () => {
   const graph = new SceneGraph()
-  const component = graph.createNode('COMPONENT', graph.getPages()[0].id, {
-    width: 100,
-    height: 100
-  })
-  const instance = graph.createInstance(component.id, graph.getPages()[0].id)
-  if (!instance) throw new Error('Missing instance')
-  rescaleNodeTree(graph, instance.id, 0.5)
-  graph.updateNode(instance.id, { width: 16, height: 16, paddingLeft: 10 })
-  setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, 'width', 16)
-  setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, 'paddingLeft', 10)
-  setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, 'height', 16)
-  const bytes = await exportFigFile(graph)
-  const { nodeChanges } = parseFigBuffer(bytes.buffer as ArrayBuffer)
-  const exported = nodeChanges.find((node) => node.type === 'INSTANCE')
-  const symbol = exported ? symbolDataOf(exported) : undefined
-  if (!symbol) throw new Error('Missing exported symbol')
-  expect(exported?.size).toEqual({ x: 16, y: 16 })
-  expect(symbol.uniformScaleFactor).toBe(0.5)
-  expect(symbol.symbolOverrides).toContainEqual({
-    guidPath: { guids: [expectDefined(symbol.symbolID)] },
+  const component = add(graph, 'COMPONENT', 'Icon', box(0, 0, 100, 100))
+  const placed = graph.createInstance(component.id, graph.getPages()[0].id)
+  if (!placed) throw new Error('No instance')
+  rescaleNodeTree(graph, placed.id, 0.5)
+  const own = { width: 16, height: 16, paddingLeft: 10 }
+  graph.updateNode(placed.id, own)
+  for (const field of ['width', 'height', 'paddingLeft'] as const)
+    setInstanceOverride(placed.instanceOverrides, placed.id, placed.id, field, own[field])
+
+  const saved = (await savedRecords(graph)).find(({ type }) => type === 'INSTANCE')
+  const symbol = saved && symbolDataOf(saved)
+  expect(saved?.size).toEqual({ x: 16, y: 16 })
+  expect(symbol?.uniformScaleFactor).toBe(0.5)
+  // The change is to the instance itself, which goes by the id of its component.
+  const guidPath = { guids: [symbol?.symbolID] }
+  expect<unknown[]>(symbol?.symbolOverrides ?? []).toContainEqual({
+    guidPath,
     size: { x: 32, y: 32 },
     stackHorizontalPadding: 20
   })

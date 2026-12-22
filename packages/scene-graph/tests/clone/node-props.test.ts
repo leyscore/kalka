@@ -1,261 +1,110 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph, getInstanceOverride, setInstanceOverride, type SceneNode } from '@kalka/scene-graph'
+import {
+  type Fill,
+  getInstanceOverride,
+  type SceneNode,
+  setInstanceOverride
+} from '@kalka/scene-graph'
 import { cloneNodeProps } from '@kalka/scene-graph/copy'
 
-import { expectDefined, getNodeOrThrow } from '../helpers/assert'
+import { getNodeOrThrow } from '../helpers/assert'
+import { box, component, stage } from '../helpers/stage'
 
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
+const paint = (r: number): Fill => ({
+  type: 'SOLID',
+  color: { r, g: 0, b: 0, a: 1 },
+  opacity: 1,
+  visible: true
+})
+
+const still = { x: 0, y: 0 }
+
+/** A layer with a value in every field that holds an object, as an import could make it. */
+const RICH: Partial<SceneNode> = {
+  fills: [paint(1)],
+  boundVariables: { 'fills/0/color': 'v1' },
+  instanceOverrides: { self: new Map(), descendants: new Map() },
+  vectorNetwork: {
+    vertices: [still, { x: 100, y: 50 }],
+    segments: [{ start: 0, end: 1, tangentStart: still, tangentEnd: still }],
+    regions: [{ windingRule: 'NONZERO', loops: [[0]] }]
+  },
+  source: {
+    format: 'fig',
+    id: '1:42',
+    orderKey: 'a',
+    editedFields: [],
+    fig: {
+      rawSize: { x: 100, y: 40 },
+      rawTransform: null,
+      rawNodeFields: { nested: { kept: true } },
+      layout: null,
+      symbolOverrides: [],
+      componentPropAssignments: [],
+      derivedSymbolData: [],
+      derivedSymbolDataLayoutVersion: 1,
+      uniformScaleFactor: 1
+    }
+  },
+  textPicture: new Uint8Array([1, 2, 3]),
+  derivedTextGlyphs: [{ commandsBlob: new Uint8Array([4, 5]), x: 0, y: 0, fontSize: 12 }],
+  gridPosition: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 }
 }
 
-describe('cloneNodeProps deep-copies vectorNetwork', () => {
-  test('cloned vectorNetwork is not the same reference as original', () => {
-    const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Vector',
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 0 },
-          { x: 100, y: 0 }
-        ],
-        segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
-        regions: [{ windingRule: 'NONZERO', loops: [[0, 1]] }]
-      }
-    })
-    const original = getNodeOrThrow(graph, node.id)
-    const clone = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
-    const clonedNode = getNodeOrThrow(graph, clone.id)
+/** The paths to the objects that two values share. */
+function shared(a: unknown, b: unknown, path = ''): string[] {
+  if (typeof a !== 'object' || a === null) return []
+  if (a === b) return [path]
+  const inB = new Map<string, unknown>(typeof b === 'object' && b ? Object.entries(b) : [])
+  return Object.entries(a).flatMap(([key, value]) => shared(value, inB.get(key), `${path}/${key}`))
+}
 
-    expect(clonedNode.vectorNetwork).not.toBe(original.vectorNetwork)
-    if (original.vectorNetwork && clonedNode.vectorNetwork) {
-      expect(clonedNode.vectorNetwork.vertices).not.toBe(original.vectorNetwork.vertices)
-      expect(clonedNode.vectorNetwork.segments).not.toBe(original.vectorNetwork.segments)
-      expect(clonedNode.vectorNetwork.regions).not.toBe(original.vectorNetwork.regions)
-    }
+describe('a copied layer', () => {
+  test('has equal fields, and shares no object with the original at any depth', () => {
+    const s = stage(box('Rich', RICH))
+    const original = s.layer('Rich')
+    const { id: _, parentId: __, childIds: ___, ...copy } = cloneNodeProps(original, null)
+
+    expect(shared(copy, original)).toEqual([])
+    const { vectorNetwork, textPicture, derivedTextGlyphs, fills, gridPosition } = original
+    expect(copy).toMatchObject({ fills, vectorNetwork, derivedTextGlyphs, gridPosition })
+    expect(copy.textPicture).toEqual(textPicture)
+    expect(copy.source?.fig.rawNodeFields).toEqual({ nested: { kept: true } })
   })
 
-  test('mutating clone vectorNetwork does not affect original', () => {
-    const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Vector',
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 0 },
-          { x: 100, y: 50 }
-        ],
-        segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
-        regions: []
-      }
-    })
-    const original = getNodeOrThrow(graph, node.id)
-    const clone = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
-    const clonedNode = getNodeOrThrow(graph, clone.id)
-
-    expect(clonedNode.vectorNetwork).toEqual(original.vectorNetwork)
-    expect(clonedNode.vectorNetwork?.vertices).not.toBe(original.vectorNetwork?.vertices)
-    expect(clonedNode.vectorNetwork?.vertices[0]).not.toBe(original.vectorNetwork?.vertices[0])
-  })
-})
-
-describe('cloneNodeProps deep-copies textPicture and derivedTextGlyphs', () => {
-  test('cloned textPicture is not the same reference as original', () => {
-    const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
-      name: 'Text',
-      text: 'Hello',
-      fontSize: 14,
-      fontFamily: 'Inter',
-      textPicture: new Uint8Array([1, 2, 3, 4])
-    })
-    const original = getNodeOrThrow(graph, node.id)
-    const clone = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
-    const clonedNode = getNodeOrThrow(graph, clone.id)
-
-    expect(clonedNode.textPicture).not.toBe(original.textPicture)
-    if (original.textPicture && clonedNode.textPicture) {
-      clonedNode.textPicture[0] = 99
-      expect(original.textPicture[0]).toBe(1)
-    }
-  })
-
-  test('cloned derivedTextGlyphs is not the same reference as original', () => {
-    const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
-      name: 'Text',
-      text: 'Hi',
-      fontSize: 14,
-      fontFamily: 'Inter',
-      derivedTextGlyphs: [
-        { commandsBlob: new Uint8Array([10, 20]), x: 0, y: 0, fontSize: 14 },
-        { commandsBlob: new Uint8Array([30, 40]), x: 10, y: 0, fontSize: 14 }
-      ]
-    })
-    const original = getNodeOrThrow(graph, node.id)
-    const clone = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
-    const clonedNode = getNodeOrThrow(graph, clone.id)
-
-    expect(clonedNode.derivedTextGlyphs).not.toBe(original.derivedTextGlyphs)
-    if (original.derivedTextGlyphs && clonedNode.derivedTextGlyphs) {
-      expect(clonedNode.derivedTextGlyphs[0]).not.toBe(original.derivedTextGlyphs[0])
-      expect(clonedNode.derivedTextGlyphs[0].commandsBlob).not.toBe(
-        original.derivedTextGlyphs[0].commandsBlob
-      )
-      clonedNode.derivedTextGlyphs[0].commandsBlob[0] = 99
-      expect(original.derivedTextGlyphs[0].commandsBlob[0]).toBe(10)
-    }
-  })
-})
-
-describe('cloneNodeProps deep-copies overrides values', () => {
-  test('mutating clone overrides does not affect original', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const component = graph.createNode('COMPONENT', page, { name: 'Comp', width: 100, height: 40 })
-    graph.createNode('RECTANGLE', component.id, {
-      name: 'Bg',
-      width: 100,
-      height: 40,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
-    })
-
-    const instance = expectDefined(graph.createInstance(component.id, page), 'instance')
-    if (!instance) throw new Error('instance failed')
-    const instanceChild = graph.getChildren(instance.id)[0]
-    setInstanceOverride(instance.instanceOverrides, instance.id, instanceChild.id, 'fills', [
-      { type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, visible: true, opacity: 1 }
-    ])
-
-    const clone = expectDefined(graph.cloneTree(instance.id, page), 'clone')
-    if (!clone) throw new Error('clone failed')
-    const clonedInstance = getNodeOrThrow(graph, clone.id)
-    const cloneOverrideVal = getInstanceOverride(
-      clonedInstance.instanceOverrides,
-      clonedInstance.id,
-      instanceChild.id,
-      'fills'
-    ) as Array<{
-      color: { r: number }
-    }>
-    if (cloneOverrideVal) cloneOverrideVal[0].color.r = 0.5
-
-    const origOverrideVal = getInstanceOverride(
-      instance.instanceOverrides,
-      instance.id,
-      instanceChild.id,
-      'fills'
-    ) as Array<{ color: { r: number } }>
-
-    if (origOverrideVal) expect(origOverrideVal[0].color.r).toBe(0)
-  })
-})
-
-describe('cloneNodeProps fig import mode', () => {
-  test('shares immutable payloads while resetting provenance and mutable maps', () => {
-    const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Imported component child',
-      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }],
-      boundVariables: { 'fills/0/color': 'v1' },
-      source: {
-        format: 'fig',
-        id: 'fig-source',
-        orderKey: 'a',
-        editedFields: [],
-        fig: {
-          rawSize: { x: 100, y: 40 },
-          rawTransform: null,
-          rawNodeFields: { derivedTextData: { large: true } },
-          layout: null,
-          symbolOverrides: [],
-          componentPropAssignments: [],
-          derivedSymbolData: [],
-          derivedSymbolDataLayoutVersion: null,
-          uniformScaleFactor: null
-        }
-      }
-    })
-
-    const cloneProps = cloneNodeProps(node, node.id, 'fig-import')
-
-    expect(cloneProps.fills).toBe(node.fills)
-    expect(cloneProps.boundVariables).not.toBe(node.boundVariables)
-    expect(cloneProps.source?.format).toBeNull()
-    expect(cloneProps.source?.fig.rawNodeFields).toEqual({})
-  })
-})
-
-describe('cloneNodeProps coverage guard', () => {
-  test('cloneNodeProps does not crash when array fields are undefined', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const node = graph.createNode('RECTANGLE', page, { name: 'Rect' })
-    const raw = getNodeOrThrow(graph, node.id)
-    const patch: Partial<
-      Pick<
-        SceneNode,
-        | 'componentPropertyDefinitions'
-        | 'symbolLinks'
-        | 'exportSettings'
-        | 'pluginData'
-        | 'pluginRelaunchData'
-      >
-    > = {
+  test('is made of a layer that lacks some lists', () => {
+    const s = stage(box('Bare'))
+    s.graph.setNodeFieldsRaw(s.id('Bare'), {
       componentPropertyDefinitions: undefined,
       symbolLinks: undefined,
       exportSettings: undefined,
       pluginData: undefined,
       pluginRelaunchData: undefined
-    }
-    graph.setNodeFieldsRaw(raw.id, patch)
-    expect(() => graph.cloneTree(node.id, page)).not.toThrow()
-  })
-
-  test('cloneNodeProps does not share mutable object fields by default', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const node = graph.createNode('RECTANGLE', page, {
-      name: 'Rich node',
-      boundVariables: { 'fills/0/color': 'v1' },
-      instanceOverrides: { self: new Map(), descendants: new Map() },
-      vectorNetwork: {
-        vertices: [{ x: 0, y: 0 }],
-        segments: [{ start: 0, end: 0, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
-        regions: [{ windingRule: 'NONZERO', loops: [[0]] }]
-      },
-      source: {
-        format: 'fig',
-        id: 'source-node',
-        orderKey: 'a',
-        editedFields: [],
-        fig: {
-          rawSize: { x: 1, y: 2 },
-          rawTransform: null,
-          rawNodeFields: { nested: { survives: true } },
-          layout: null,
-          symbolOverrides: [],
-          componentPropAssignments: [],
-          derivedSymbolData: [],
-          derivedSymbolDataLayoutVersion: 1,
-          uniformScaleFactor: 1
-        }
-      },
-      textPicture: new Uint8Array([1, 2, 3]),
-      derivedTextGlyphs: [{ commandsBlob: new Uint8Array([4, 5]), x: 0, y: 0, fontSize: 12 }],
-      gridPosition: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 }
     })
-
-    const cloneProps = cloneNodeProps(node, null)
-    for (const [key, value] of Object.entries(node) as Array<[keyof SceneNode, unknown]>) {
-      if (key === 'id' || key === 'parentId' || key === 'childIds') continue
-      if (value && typeof value === 'object') {
-        expect(cloneProps[key], `field ${String(key)} should be copied`).not.toBe(value)
-      }
-    }
-
-    const clonedNestedRaw = cloneProps.source?.fig.rawNodeFields.nested as { survives: boolean }
-    clonedNestedRaw.survives = false
-    const originalNestedRaw = node.source.fig.rawNodeFields.nested as { survives: boolean }
-    expect(originalNestedRaw.survives).toBe(true)
+    expect(s.graph.cloneTree(s.id('Bare'), s.page)?.name).toBe('Bare')
   })
+
+  test('made while a file opens shares what never changes, and has no source', () => {
+    const original = stage(box('Rich', RICH)).layer('Rich')
+    const copy = cloneNodeProps(original, original.id, 'fig-import')
+    expect(copy.fills).toBe(original.fills)
+    expect(copy.boundVariables).toEqual(original.boundVariables)
+    expect(copy.boundVariables).not.toBe(original.boundVariables)
+    expect(copy.source).toMatchObject({ format: null, fig: { rawNodeFields: {} } })
+  })
+})
+
+test('a copied instance has values of its own for what it changed', () => {
+  const s = stage(component('Button', {}, box('Fill', { fills: [paint(1)] })))
+  const instance = s.instance('Button')
+  const [{ id: changed }] = s.graph.getChildren(instance.id)
+  setInstanceOverride(instance.instanceOverrides, instance.id, changed, 'fills', [paint(0.2)])
+
+  const copy = getNodeOrThrow(s.graph, s.graph.cloneTree(instance.id, s.page)?.id ?? '')
+  const valueIn = ({ instanceOverrides, id }: SceneNode, layer: string) =>
+    getInstanceOverride(instanceOverrides, id, layer, 'fills')
+  const own = [changed, ...copy.childIds].map((id) => valueIn(copy, id)).find(Boolean)
+  expect(own).toEqual([paint(0.2)])
+  expect(shared(own, valueIn(instance, changed))).toEqual([])
 })

@@ -81,7 +81,7 @@ function present(startId: string) {
       </AppButton>
     </div>
   </PanelSection>
-  <PanelSection :label="m.flows" :empty="flows.length === 0">
+  <PanelSection :label="m.flows">
     <p v-if="flows.length === 0" :class="theme.note()">{{ m.noFlows }}</p>
     <div
       v-for="flow in flows"

@@ -6,8 +6,7 @@ import { useI18n } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { useDocumentShortcuts } from '@/app/shell/keyboard/document'
-import { isEditing } from '@/app/shell/keyboard/focus'
-import IconButton from '@/components/ui/button/IconButton.vue'
+import { hasOpenLayer, isEditing } from '@/app/shell/keyboard/focus'
 import DocumentTokensPanel from '@/components/variables/DocumentTokensPanel.vue'
 
 /**
@@ -17,7 +16,7 @@ import DocumentTokensPanel from '@/components/variables/DocumentTokensPanel.vue'
 const { open } = defineProps<{ open: boolean }>()
 
 const { state } = useEditorStore()
-const { variables: messages, common } = useI18n()
+const { variables: messages } = useI18n()
 const page = useTemplateRef('page')
 const undoOrRedo = useDocumentShortcuts()
 
@@ -42,8 +41,9 @@ function isOurs({ target }: KeyboardEvent) {
 useEventListener(document, 'keydown', (event) => {
   if (!open || !isOurs(event)) return
   undoOrRedo(event)
-  // A menu closes on Escape first, and a field gives up its edit.
-  if (event.key !== 'Escape' || event.defaultPrevented || isEditing(event)) return
+  // A menu or a popover closes on Escape first, and a field gives up its edit.
+  if (event.key !== 'Escape' || event.defaultPrevented) return
+  if (isEditing(event) || hasOpenLayer()) return
   event.preventDefault()
   close()
 })
@@ -53,14 +53,10 @@ useEventListener(document, 'keydown', (event) => {
   <section
     ref="page"
     tabindex="-1"
-    class="flex min-h-0 min-w-0 flex-col overflow-hidden panel-float outline-none"
+    class="flex min-h-0 min-w-0 flex-col overflow-hidden bg-canvas outline-none"
     :aria-label="messages.localVariables"
     data-test-id="variables-page"
   >
-    <DocumentTokensPanel>
-      <IconButton :label="common.close" data-test-id="variables-page-close" @click="close">
-        <icon-hugeicons-cancel-01 class="size-3.5" />
-      </IconButton>
-    </DocumentTokensPanel>
+    <DocumentTokensPanel page @close="close" />
   </section>
 </template>

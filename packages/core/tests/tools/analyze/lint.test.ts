@@ -1,73 +1,49 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { getNodeOrThrow } from '#core-tests/helpers/assert'
+import { Agent } from '#core-tests/helpers/agent'
 
-import { FigmaAPI } from '@kalka/core'
-import { ALL_TOOLS } from '@kalka/core/tools'
-import { SceneGraph } from '@kalka/scene-graph'
+const rules = ['pixel-perfect', 'consistent-radius']
 
-function tool(name: string) {
-  const def = ALL_TOOLS.find((candidate) => candidate.name === name)
-  if (!def) throw new Error(`Missing tool ${name}`)
-  return def
-}
-
-function setup() {
-  const graph = new SceneGraph()
-  const figma = new FigmaAPI(graph)
-  const pageId = graph.getPages()[0].id
-  const card = graph.createNode('FRAME', pageId, {
-    name: 'Card',
+/** A document with a card between two pixels, which is safe to fix, and with an odd radius. */
+function drawCard() {
+  const agent = new Agent()
+  const { id } = agent.graph.createNode('FRAME', agent.pageId, {
     x: 0.5,
     width: 200,
     height: 100,
     cornerRadius: 10
   })
-  return { graph, figma, card }
+  return { agent, id }
 }
 
-describe('lint tool', () => {
-  test('lists findings of the current page with their fixes, without changing it', () => {
-    const { graph, figma, card } = setup()
-
-    const result = tool('lint').execute(figma, { rules: ['pixel-perfect', 'consistent-radius'] })
-
-    expect(result).toMatchObject({ info: 2, fixable: 1 })
-    expect(result).toHaveProperty('issues', [
-      expect.objectContaining({
-        rule: 'pixel-perfect',
-        node_id: card.id,
-        fix: { kind: 'set', changes: { x: 1 } }
-      }),
-      expect.objectContaining({
+test('an agent is told what is wrong and what would fix it, which changes nothing', () => {
+  const { agent, id } = drawCard()
+  expect(agent.run('lint', { rules })).toMatchObject({
+    info: 2,
+    fixable: 1,
+    issues: [
+      { rule: 'pixel-perfect', node_id: id, fix: { kind: 'set', changes: { x: 1 } } },
+      {
         rule: 'consistent-radius',
+        node_id: id,
         suggestions: [{ kind: 'set', changes: { cornerRadius: 12 } }]
-      })
-    ])
-    expect(getNodeOrThrow(graph, card.id).x).toBe(0.5)
+      }
+    ]
   })
-
-  test('rejects unknown rules', () => {
-    const { figma } = setup()
-    expect(() => tool('lint').execute(figma, { rules: ['no-such-rule'] })).toThrow()
-  })
+  expect(agent.layer(id)).toMatchObject({ x: 0.5, cornerRadius: 10 })
 })
 
-describe('lint_fix tool', () => {
-  test('applies safe fixes, and suggestions only when asked', () => {
-    const { graph, figma, card } = setup()
-    const rules = ['pixel-perfect', 'consistent-radius']
+test('an agent makes the safe fixes, and the others when it says so', () => {
+  const { agent, id } = drawCard()
+  const left = (info: number) => ({ applied: 1, remaining: { errors: 0, warnings: 0, info } })
 
-    expect(tool('lint_fix').execute(figma, { rules })).toEqual({
-      applied: 1,
-      remaining: { errors: 0, warnings: 0, info: 1 }
-    })
-    expect(getNodeOrThrow(graph, card.id)).toMatchObject({ x: 1, cornerRadius: 10 })
+  expect(agent.run('lint_fix', { rules })).toEqual(left(1))
+  expect(agent.layer(id)).toMatchObject({ x: 1, cornerRadius: 10 })
 
-    expect(tool('lint_fix').execute(figma, { rules, suggestions: true })).toEqual({
-      applied: 1,
-      remaining: { errors: 0, warnings: 0, info: 0 }
-    })
-    expect(getNodeOrThrow(graph, card.id).cornerRadius).toBe(12)
-  })
+  expect(agent.run('lint_fix', { rules, suggestions: true })).toEqual(left(0))
+  expect(agent.layer(id)).toMatchObject({ x: 1, cornerRadius: 12 })
+})
+
+test('an agent cannot check a rule that does not exist', () => {
+  expect(() => new Agent().run('lint', { rules: ['be-nice'] })).toThrow()
 })

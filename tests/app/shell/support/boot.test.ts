@@ -1,15 +1,27 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { ErrorCodes, h, nextTick, onMounted, type Component } from 'vue'
+import { createRenderer, ErrorCodes, h, nextTick, onMounted, type Component } from 'vue'
 
 import { isFatalBootErrorInfo, observeBootErrors } from '@/app/shell/support/boot'
-
-import { createTestRenderer, hostNode } from '#tests/helpers/vue/renderer'
 
 const FAILURE = new Error('Broken')
 const fail = () => {
   throw FAILURE
 }
+
+/** Runs components without showing them. */
+const nowhere = createRenderer<object, object>({
+  createElement: () => ({}),
+  createText: () => ({}),
+  createComment: () => ({}),
+  insert: () => undefined,
+  remove: () => undefined,
+  setText: () => undefined,
+  setElementText: () => undefined,
+  parentNode: () => null,
+  nextSibling: () => null,
+  patchProp: () => undefined
+})
 
 test.each([
   ['setup function', ErrorCodes.SETUP_FUNCTION, true],
@@ -35,10 +47,10 @@ describe('while the app starts', () => {
 
   /** Mounts an app being watched, and gives what the watch found. */
   async function start(root: Component, own?: () => void) {
-    const app = createTestRenderer().createApp(root)
+    const app = nowhere.createApp(root)
     app.config.errorHandler = own
     const watch = observeBootErrors(app)
-    app.mount(hostNode())
+    app.mount({})
     await nextTick()
     const found = watch.stop()
     expect(app.config.errorHandler).toBe(own)

@@ -4,11 +4,10 @@ import {
   contentPluginData,
   KALKA_PLUGIN_DATA,
   KALKA_PLUGIN_ID,
+  type PluginDataEntry,
   readAllPluginData,
   readPluginData,
-  SceneGraph,
-  withPluginData,
-  type PluginDataEntry
+  withPluginData
 } from '@kalka/scene-graph'
 import {
   clearNodeFillOkHCL,
@@ -17,78 +16,77 @@ import {
   setNodeStrokeOkHCL
 } from '@kalka/scene-graph/color'
 
+import { box, stage } from '../helpers/stage'
+import { RED } from '../helpers/tokens'
+
 const { exportSettings, okhcl, textDirection } = KALKA_PLUGIN_DATA
-const OTHER_PLUGIN: PluginDataEntry = { pluginId: 'other-plugin', key: 'okhcl', value: 'theirs' }
 
-function entry(key: string, value: string): PluginDataEntry {
-  return { pluginId: KALKA_PLUGIN_ID, key, value }
-}
+const ours = (key: string, value: string): PluginDataEntry => ({
+  pluginId: KALKA_PLUGIN_ID,
+  key,
+  value
+})
+const [LTR, RTL] = ['LTR', 'RTL'].map((value) => ours('textDirection', value))
+/** What another plugin saved under a key that Kalka has too. */
+const THEIRS: PluginDataEntry = { pluginId: 'other', key: 'okhcl', value: 'theirs' }
 
-describe('Kalka plugin data', () => {
-  test('keeps content and other plugins’ entries as a node’s content', () => {
-    const entries = [
-      OTHER_PLUGIN,
-      entry('textDirection', 'RTL'),
-      entry('librarySource', '{}'),
-      entry('okhcl', '[]')
-    ]
-    expect(contentPluginData(entries)).toEqual([entry('okhcl', '[]'), OTHER_PLUGIN])
+test('each field that Kalka saves in a layer has a key of its own', () => {
+  const keys = Object.values(KALKA_PLUGIN_DATA).map(({ key }) => key)
+  expect(keys).toEqual([...new Set(keys)])
+})
+
+test('what is part of the design is told from what Kalka only notes', () => {
+  const colors = ours('okhcl', '[]')
+  const saved = [THEIRS, RTL, ours('librarySource', '{}'), colors]
+  expect(contentPluginData(saved)).toEqual([colors, THEIRS])
+})
+
+describe('a saved field', () => {
+  test('is read if Kalka saved it', () => {
+    expect(readPluginData([RTL], textDirection)).toBe('RTL')
+    expect(readPluginData([{ ...RTL, pluginId: 'other' }], textDirection)).toBeUndefined()
   })
 
-  test('gives every field its own key', () => {
-    const keys = Object.values(KALKA_PLUGIN_DATA).map((field) => field.key)
-    expect(new Set(keys).size).toBe(keys.length)
-  })
-
-  test('reads a value that is not JSON or has the wrong shape as missing', () => {
-    for (const value of ['{not json', '{"scale":2}', '[{"scale":2,"format":"gif"}]']) {
-      expect(readPluginData([entry('exportSettings', value)], exportSettings)).toBeUndefined()
+  test.each(['{not json', '{"scale":2}', '[{"scale":2,"format":"gif"}]'])(
+    'is missing if it is broken, as %s is for export settings',
+    (value) => {
+      expect(readPluginData([ours('exportSettings', value)], exportSettings)).toBeUndefined()
     }
-    expect(readPluginData([entry('textDirection', 'SIDEWAYS')], textDirection)).toBeUndefined()
-    expect(readPluginData([entry('textDirection', 'RTL')], textDirection)).toBe('RTL')
+  )
+
+  test('is missing if it has an unknown value', () => {
+    const sideways = ours('textDirection', 'SIDEWAYS')
+    expect(readPluginData([sideways], textDirection)).toBeUndefined()
   })
 
-  test('ignores the same key written by another plugin', () => {
-    const entries = [{ ...entry('textDirection', 'RTL'), pluginId: 'other-plugin' }]
-    expect(readPluginData(entries, textDirection)).toBeUndefined()
-  })
-
-  test('replaces its own entry and keeps everything else', () => {
+  test('is replaced or removed without touching the others', () => {
     const settings = [{ scale: 2, format: 'png' as const }]
-    const entries = withPluginData(
-      [entry('exportSettings', '[]'), OTHER_PLUGIN, entry('textDirection', 'LTR')],
-      exportSettings,
-      settings
-    )
-    expect(entries).toEqual([
-      OTHER_PLUGIN,
-      entry('textDirection', 'LTR'),
-      entry('exportSettings', JSON.stringify(settings))
-    ])
-    expect(readPluginData(entries, exportSettings)).toEqual(settings)
-    expect(withPluginData(entries, exportSettings, undefined)).toEqual(entries.slice(0, 2))
+    const saved = [ours('exportSettings', '[]'), THEIRS, LTR]
+    const replaced = withPluginData(saved, exportSettings, settings)
+    expect(replaced).toEqual([THEIRS, LTR, ours('exportSettings', JSON.stringify(settings))])
+    expect(readPluginData(replaced, exportSettings)).toEqual(settings)
+    expect(withPluginData(replaced, exportSettings, undefined)).toEqual([THEIRS, LTR])
   })
+})
 
-  test('picking an OkHCL color keeps the node’s other plugin data', () => {
-    const graph = new SceneGraph()
-    const paint = { type: 'SOLID' as const, visible: true, opacity: 1, color: { r: 1, g: 0, b: 0, a: 1 } }
-    const node = graph.createNode('FRAME', graph.getPages()[0].id, {
+test('choosing and clearing OkHCL colors leaves the rest of what a layer has saved', () => {
+  const others = [THEIRS, ours('exportSettings', '[{"scale":1,"format":"png"}]')]
+  const paint = { type: 'SOLID', color: RED, visible: true, opacity: 1 } as const
+  const { graph, layer } = stage(
+    box('Box', {
       fills: [paint],
-      strokes: [{ ...paint, weight: 1, align: 'INSIDE' as const }],
-      pluginData: [OTHER_PLUGIN, entry('exportSettings', '[{"scale":1,"format":"png"}]')]
+      strokes: [{ ...paint, weight: 1, align: 'INSIDE' }],
+      pluginData: others
     })
-    const color = { h: 30, c: 0.1, l: 0.6, a: 1 }
+  )
+  const node = layer('Box')
+  const color = { h: 30, c: 0.1, l: 0.6, a: 1 }
+  graph.updateNode(node.id, setNodeFillOkHCL(node, 0, color))
+  graph.updateNode(node.id, setNodeStrokeOkHCL(node, 0, color))
+  graph.updateNode(node.id, clearNodeFillOkHCL(node, 0))
 
-    graph.updateNode(node.id, setNodeFillOkHCL(node, 0, color))
-    graph.updateNode(node.id, setNodeStrokeOkHCL(node, 0, color))
-    graph.updateNode(node.id, clearNodeFillOkHCL(node, 0))
-
-    const pluginData = graph.getNode(node.id)?.pluginData ?? []
-    expect(pluginData.slice(0, 2)).toEqual([
-      OTHER_PLUGIN,
-      entry('exportSettings', '[{"scale":1,"format":"png"}]')
-    ])
-    expect(readAllPluginData(pluginData, okhcl).map(({ kind }) => kind)).toEqual(['stroke'])
-    expect(getNodeOkHCLPayloads({ ...node, pluginData })).toHaveLength(1)
-  })
+  const { pluginData } = layer('Box')
+  expect(pluginData.slice(0, others.length)).toEqual(others)
+  expect(readAllPluginData(pluginData, okhcl)).toMatchObject([{ kind: 'stroke' }])
+  expect(getNodeOkHCLPayloads(layer('Box'))).toHaveLength(1)
 })
