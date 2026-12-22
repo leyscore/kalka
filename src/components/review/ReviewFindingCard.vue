@@ -29,7 +29,7 @@ const reply = computed(() => (finding.messages.length > 1 ? finding.messages.at(
   >
     <header class="flex items-center gap-2">
       <span
-        class="flex size-5 shrink-0 items-center justify-center rounded-full bg-component text-[10px] font-semibold text-white tabular-nums data-[severity=blocking]:bg-issue-error data-[severity=important]:bg-issue-warning"
+        class="flex size-5 shrink-0 items-center justify-center rounded-full bg-component text-3xs font-semibold text-white tabular-nums data-[severity=blocking]:bg-issue-error data-[severity=important]:bg-issue-warning"
         :data-severity="finding.review.severity"
         aria-hidden="true"
         >{{ finding.review.number }}</span
@@ -37,7 +37,7 @@ const reply = computed(() => (finding.messages.length > 1 ? finding.messages.at(
       <span class="font-medium">{{ severity }}</span>
       <span
         v-if="status !== 'open'"
-        class="rounded-full bg-surface/[0.07] px-1.5 py-0.5 text-[10px] text-muted data-[status=fixed]:text-success"
+        class="rounded-full bg-surface/[0.07] px-1.5 py-0.5 text-3xs text-muted data-[status=fixed]:text-success"
         :data-status="status"
         >{{ texts[status] }}</span
       >

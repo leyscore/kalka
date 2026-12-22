@@ -245,7 +245,7 @@ const fraction = (value: number) => Math.max(0, Math.min(1, value / 100))
           />
         </Tip>
       </div>
-      <label class="flex items-center gap-2 text-[11px]">
+      <label class="flex items-center gap-2 text-2xs">
         <AppCheckbox
           :model-value="effect.clipToShape ?? true"
           :ariaLabelledby="clipId"

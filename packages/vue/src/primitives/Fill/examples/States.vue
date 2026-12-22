@@ -62,7 +62,7 @@ const percent = (value: number) => `${Math.round(value * 100)}%`
     class="w-full max-w-[560px] space-y-5 rounded-lg border border-[var(--vp-c-divider)] bg-[var(--vp-c-bg-soft)] p-5 text-[var(--vp-c-text-1)]"
   >
     <section>
-      <h3 class="mb-2 text-sm font-semibold">Fill swatches</h3>
+      <h3 class="mb-2 text-md font-semibold">Fill swatches</h3>
       <div class="flex flex-wrap gap-4">
         <FillSwatch
           v-for="{ fill, label } in swatches"
@@ -92,7 +92,7 @@ const percent = (value: number) => `${Math.round(value * 100)}%`
     </section>
 
     <section>
-      <h3 class="mb-2 text-sm font-semibold">Fill state</h3>
+      <h3 class="mb-2 text-md font-semibold">Fill state</h3>
       <FillRoot v-slot="{ actions }" :fill="editable" @update="editable = $event">
         <div class="flex items-center gap-2">
           <FillSwatch
@@ -120,7 +120,7 @@ const percent = (value: number) => `${Math.round(value * 100)}%`
     </section>
 
     <section>
-      <h3 class="mb-2 text-sm font-semibold">OkHCL channel</h3>
+      <h3 class="mb-2 text-md font-semibold">OkHCL channel</h3>
       <ChannelSliderRoot
         v-slot="{ value }"
         v-model="chroma"

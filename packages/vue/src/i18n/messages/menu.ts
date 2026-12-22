@@ -4,7 +4,9 @@ export const menu = {
   view: 'View',
   object: 'Object',
   arrange: 'Arrange',
-  convert: 'Convert',
+  arrangeAndMask: 'Arrange and mask',
+  withAI: 'With AI',
+  forDev: 'For developers',
   text: 'Text',
 
   new: 'New',

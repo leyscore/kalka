@@ -25,7 +25,7 @@ const { open, initialSection, updateCount, openManager } = useLibraryEntry(
     <icon-hugeicons-library class="size-3.5" />
     <span
       v-if="updateCount"
-      class="absolute top-0.5 right-0.5 min-w-2.5 rounded-full bg-accent px-0.5 text-center text-[10px] leading-2.5 text-white"
+      class="absolute top-0.5 right-0.5 min-w-2.5 rounded-full bg-accent px-0.5 text-center text-3xs leading-2.5 text-white"
     >
       {{ updateCount }}
     </span>

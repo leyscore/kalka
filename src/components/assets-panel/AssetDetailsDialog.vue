@@ -73,20 +73,31 @@ const kind = computed(() =>
         </AssetFact>
         <AssetFact v-if="asset.libraryKey" :heading="panels.assetLibraryBadge" class="mb-4">
           <p data-test-id="asset-details-library" :class="classes.libraryKey">
-            {{ asset.libraryKey }}
+            {{ own ? asset.libraryKey : asset.shelf.name }}
           </p>
         </AssetFact>
-        <AssetFact v-if="own?.docsURL" :heading="panels.documentation" class="mb-4">
+        <!-- Kalka's own library links to the work a component was made from, which its author is owed. -->
+        <AssetFact
+          v-if="asset.link"
+          :heading="asset.madeFrom ? panels.assetMadeFrom : panels.documentation"
+          class="mb-4"
+        >
           <AppButton
             color="primary"
             variant="link"
             size="xs"
             data-test-id="asset-details-docs"
             class="mt-1"
-            @click="openExternalLink(own.docsURL)"
+            @click="openExternalLink(asset.link.uri)"
           >
-            <icon-hugeicons-book-open-01 class="size-3" />
-            {{ panels.openDocs }}
+            <template v-if="asset.madeFrom">
+              {{ asset.madeFrom }}
+              <icon-hugeicons-arrow-up-right-01 class="size-3" />
+            </template>
+            <template v-else>
+              <icon-hugeicons-book-open-01 class="size-3" />
+              {{ panels.openDocs }}
+            </template>
           </AppButton>
         </AssetFact>
         <AssetFact v-if="own?.variants.properties.length" :heading="panels.properties">

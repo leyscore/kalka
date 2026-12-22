@@ -119,7 +119,7 @@ function add() {
             :options="colorOptions"
             :label="messages.categoryColor"
             data-test-id="annotation-category-color"
-            :ui="{ trigger: 'h-6 w-24 text-[11px]' }"
+            :ui="{ trigger: 'h-6 w-24 text-2xs' }"
             @update:model-value="recolor(category.id, $event)"
           />
           <IconButton

@@ -6,7 +6,7 @@ import { tv } from 'tailwind-variants'
  */
 export const chatProgressTheme = tv({
   slots: {
-    root: 'mx-2.5 mt-1 rounded-xl bg-group px-2.5 py-2 text-[11px] text-muted',
+    root: 'mx-2.5 mt-1 rounded-xl bg-group px-2.5 py-2 text-2xs text-muted',
     head: 'flex min-w-0 items-center gap-2',
     star: 'size-3 shrink-0 bg-link mask-sky-star motion-safe:animate-star-glow',
     activity: 'min-w-0 flex-1 truncate font-medium text-surface',
@@ -39,10 +39,10 @@ export const chatProgressTheme = tv({
  */
 export const agentWidgetTheme = tv({
   slots: {
-    root: 'group relative m-2 flex h-[calc(100dvh-1rem)] flex-col justify-center gap-1.5 rounded-2xl bg-float px-3.5 text-[11px] text-muted shadow-(--float-shadow) backdrop-blur-xl select-none [-webkit-app-region:drag]',
+    root: 'group relative m-2 flex h-[calc(100dvh-1rem)] flex-col justify-center gap-1.5 rounded-2xl bg-float px-3.5 text-2xs text-muted shadow-(--float-shadow) backdrop-blur-xl select-none [-webkit-app-region:drag]',
     head: 'flex min-w-0 items-center gap-2',
     star: 'size-3.5 shrink-0 bg-link mask-sky-star motion-safe:animate-star-glow',
-    title: 'min-w-0 flex-1 truncate text-[12px] font-medium text-surface',
+    title: 'min-w-0 flex-1 truncate text-xs font-medium text-surface',
     detail: 'ms-1.5 font-normal text-muted',
     clock:
       'shrink-0 tabular-nums transition-opacity group-hover:opacity-0 data-[soon=true]:text-warning-text',

@@ -36,7 +36,7 @@ const modelPicker = (options = MODELS, disabled = false): StoryObj => ({
     { AppCombobox },
     `<div class="w-80 bg-app p-6 text-surface">
       <AppCombobox v-model="chosen" v-bind="picker" />
-      <p class="mt-3 font-mono text-[10px] text-muted">{{ chosen }}</p>
+      <p class="mt-3 font-mono text-3xs text-muted">{{ chosen }}</p>
     </div>`,
     () => ({
       chosen: ref(MODELS[0].value),

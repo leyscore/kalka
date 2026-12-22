@@ -17,6 +17,6 @@ export const mobileDrawer = tv({
       'px-4 group-data-[side=right]/side:px-3 data-[state=active]:text-primary'
     ],
     panel: 'h-full data-[state=inactive]:hidden',
-    layersTitle: 'shrink-0 border-t border-hairline px-3.5 py-2 text-[11px] text-muted'
+    layersTitle: 'shrink-0 border-t border-hairline px-3.5 py-2 text-2xs text-muted'
   }
 })
