@@ -1,3 +1,6 @@
+import { isEqual } from 'es-toolkit'
+
+import type { HTMLSource } from '@kalka/engine'
 import {
   editWritten,
   isReadingWritten,
@@ -14,6 +17,13 @@ import type { EditorContext } from '#core/editor/types'
 
 import { writeStructure, type StructureChanges } from './written-structure'
 import { writeWords } from './written-words'
+
+/** The element to style for `id`: itself, or one put around it when it is a text. */
+function styleable(source: HTMLSource, id: number): number {
+  const known = new Map(source.outline().map((node) => [node.id, node.kind]))
+  if (known.get(id) !== 'text' || source.edit({ op: 'wrap', id })) return id
+  return source.outline().find((node) => !known.has(node.id) && node.kind === 'element')?.id ?? id
+}
 
 /**
  * Writes the edits of layers into the code of the page they were written as, which is what the
@@ -68,13 +78,22 @@ export function createWrittenCodeJournal() {
     // A gesture that ends publishes fields its previews already set.
     const from = { ...node, ...previous, ...previewed.before(id) }
     previewed.forget(id)
-    const element = node.writtenElement
     const styles = Object.entries(styleEdits(from, node, parent))
+    const dressed = styles.length > 0 || !isEqual(from.styleRuns, node.styleRuns)
+    let element = node.writtenElement
     const written = editWritten(artboard.written, (source) => {
+      if (dressed) element = styleable(source, element)
       for (const [name, value] of styles) source.edit({ op: 'style', id: element, name, value })
       if (node.type === 'TEXT') writeWords(source, element, from, node)
     })
+    if (element !== node.writtenElement) setElement(id, element)
     setCode(artboard, written)
+  }
+
+  function setElement(id: string, element: number | null): void {
+    const graph = context?.graph
+    if (!elements.has(id)) elements.set(id, graph?.getNode(id)?.writtenElement ?? null)
+    graph?.updateNode(id, { writtenElement: element })
   }
 
   function setCode(artboard: SceneNode, written: WrittenHTML): void {
@@ -153,11 +172,7 @@ export function createWrittenCodeJournal() {
       const written = editWritten(artboard.written, (source) => {
         given = writeStructure(graph, source, artboard, changes)
       })
-      for (const [layerId, element] of given) {
-        if (!elements.has(layerId))
-          elements.set(layerId, graph.getNode(layerId)?.writtenElement ?? null)
-        graph.updateNode(layerId, { writtenElement: element })
-      }
+      for (const [layerId, element] of given) setElement(layerId, element)
       setCode(artboard, written)
     }
   }

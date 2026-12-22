@@ -90,12 +90,13 @@ impl Source {
     }
 
     /// The id of each node in document order, the id of its parent (its own for the document)
-    /// and what it is: 0 for text and the rest, 1 for an element, 2 for the `<body>`.
+    /// and what it is: 1 for an element, 2 for the `<body>`, 3 for text that shows, 0 for the rest.
     pub fn outline(&self) -> impl Iterator<Item = [u32; 3]> + '_ {
         self.nodes.iter().map(|node| {
             let kind = match &node.kind {
                 NodeKind::Element { name, .. } if name == "body" => 2,
                 NodeKind::Element { .. } => 1,
+                NodeKind::Text(text) if !text.trim_ascii().is_empty() => 3,
                 _ => 0,
             };
             let parent = node.parent.map_or(node.id, |parent| self.nodes[parent].id);

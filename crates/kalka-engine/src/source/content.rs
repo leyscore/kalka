@@ -165,6 +165,24 @@ impl Source {
         })
     }
 
+    /// Puts a run of text, without the white space around it, in a `<span>` that can be styled.
+    pub fn wrap(&mut self, id: u32) -> Result<(), Refusal> {
+        let index = self.index_of(id).ok_or(Refusal::NotFound)?;
+        let node = &self.nodes[index];
+        let NodeKind::Text(_) = node.kind else {
+            return Err(Refusal::NotFound);
+        };
+        let range = node.range.clone().ok_or(Refusal::NotWritten)?;
+        let text = self.text[range.clone()].trim_ascii();
+        let start = range.start + self.text[range].find(text).unwrap_or(0);
+        let splice = Splice {
+            range: start..start + text.len(),
+            with: format!("<span>{text}</span>"),
+        };
+        let elements = self.elements();
+        self.change(splice, &[id], |next| next.elements() == elements + 1)
+    }
+
     fn elements(&self) -> usize {
         self.nodes
             .iter()
@@ -224,12 +242,15 @@ impl Source {
     /// The characters of an element, as a browser shows them when white space collapses.
     fn seen(&self, index: usize, collapse: bool) -> Vec<Seen> {
         let mut seen = Vec::new();
-        self.see(index, collapse, &mut seen);
+        match self.nodes[index].kind {
+            NodeKind::Text(_) => self.see(&[index], collapse, &mut seen),
+            _ => self.see(&self.nodes[index].children, collapse, &mut seen),
+        }
         seen
     }
 
-    fn see(&self, index: usize, collapse: bool, seen: &mut Vec<Seen>) {
-        for &child in &self.nodes[index].children {
+    fn see(&self, nodes: &[usize], collapse: bool, seen: &mut Vec<Seen>) {
+        for &child in nodes {
             match &self.nodes[child].kind {
                 NodeKind::Text(text) => {
                     for (at, character) in text.char_indices() {
@@ -257,7 +278,7 @@ impl Source {
                         range: None,
                     });
                 }
-                NodeKind::Element { .. } => self.see(child, collapse, seen),
+                NodeKind::Element { .. } => self.see(&self.nodes[child].children, collapse, seen),
                 NodeKind::Root | NodeKind::Comment(_) => {}
             }
         }
@@ -331,6 +352,10 @@ impl Source {
         after.replace_range(rewrite.range.clone(), &rewrite.with);
         if !after.is_empty() {
             return self.set_text(rewrite.node, &after);
+        }
+        // A text that says nothing is no longer there to type in.
+        if rewrite.node == within {
+            return Err(Refusal::Misread);
         }
         let mut emptied = index;
         while let Some(parent) = self.nodes[emptied].parent {

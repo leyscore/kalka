@@ -81,6 +81,7 @@ impl Source {
                 &styles(request)?,
             ),
             "content" => self.set_content(id, text(request, "html")?),
+            "wrap" => self.wrap(id),
             "insert" => self.insert_before(id, next(request)?, text(request, "html")?),
             "move" => self.relocate(id, index(request, "parent")?, next(request)?),
             "copy" => self.copy(id, index(request, "parent")?, next(request)?),

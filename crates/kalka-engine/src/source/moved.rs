@@ -1,6 +1,15 @@
 //! Elements put somewhere else in the page: written, moved or copied before another.
 
-use super::{NodeKind, Refusal, Source};
+use super::{Node, NodeKind, Refusal, Source};
+
+/// Whether a node is more than the line break before one.
+fn shows(node: &Node) -> bool {
+    match &node.kind {
+        NodeKind::Element { .. } => true,
+        NodeKind::Text(text) => !text.trim_ascii().is_empty(),
+        _ => false,
+    }
+}
 
 impl Source {
     /// Writes `html` in an element before `next`, one of its children or something in one, or
@@ -34,7 +43,7 @@ impl Source {
         let written = moved
             .nodes
             .iter()
-            .position(|node| node.id >= first && matches!(node.kind, NodeKind::Element { .. }))
+            .position(|node| node.id >= first && shows(node))
             .ok_or(Refusal::Misread)?;
         let written = moved.subtree(written);
         if written.len() != ids.len() {

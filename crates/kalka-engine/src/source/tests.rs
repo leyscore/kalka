@@ -607,3 +607,24 @@ fn a_page_shown_in_another_window_keeps_its_own() {
         "<style k=\"3\">h1 { width: 200px; margin: 20px; gap: min(40px, 3em) }</style><h1 k=\"6\">a</h1>"
     );
 }
+
+#[test]
+fn a_text_beside_elements_is_typed_in_moved_and_wrapped() {
+    let mut source = Source::new("<p><i>a</i> loose &amp; free <b>c</b></p>");
+    let text = |source: &Source| source.outline().filter(|node| node[2] == 3).nth(1).unwrap()[0];
+    let id = text(&source);
+    source.retype(id, "loose & free", "loose & easy").unwrap();
+    assert_eq!(source.text(), "<p><i>a</i> loose &amp; easy <b>c</b></p>");
+    assert_eq!(text(&source), id);
+    source.wrap(id).unwrap();
+    assert_eq!(
+        source.text(),
+        "<p><i>a</i> <span>loose &amp; easy</span> <b>c</b></p>"
+    );
+    let mut source = Source::new("<ul>\n  <li>a</li>\n  one\n</ul><p><b>two</b></p>");
+    let id = text(&source);
+    let p = id_of(&source, "p", 0);
+    source.relocate(id, p, None).unwrap();
+    let parent = source.nodes()[source.index_of(id).unwrap()].parent.unwrap();
+    assert_eq!(source.nodes()[parent].id, p);
+}

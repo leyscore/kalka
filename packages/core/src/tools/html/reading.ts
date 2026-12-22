@@ -10,6 +10,7 @@ import {
 
 import { asOnePage, BARE_BOX_CSS, KEPT_CODE_FONT, styleSheets } from '#core/tools/html/page-css'
 import { copySubtree } from '#core/tools/html/subtree'
+import { nameTexts } from '#core/tools/html/texts'
 
 /** What a browser makes of a page's code. */
 interface Reading {
@@ -43,7 +44,9 @@ async function read(
   let page = await importHTML(artboard.writtenElement === null ? whole() : markup)
   if (page.roots.length > 1) page = await importHTML(whole())
   const root = page.roots.at(0)
-  return root ? { graph: page.read, root } : null
+  if (!root) return null
+  nameTexts(page.read, [root], code)
+  return { graph: page.read, root }
 }
 
 /** Brings the layers of an artboard from one reading of its code to the next. */

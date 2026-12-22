@@ -21,6 +21,8 @@ export type HTMLEdit =
    * characters.
    */
   | { op: 'dress'; id: number; was: string; start: number; end: number; styles: LetterStyle[] }
+  /** Puts a text in a `<span>` of its own, which can be styled. */
+  | { op: 'wrap'; id: number }
   /** Writes an element's content again. */
   | { op: 'content'; id: number; html: string }
   /**
@@ -37,9 +39,9 @@ export type HTMLEdit =
   | { op: 'move' | 'copy'; id: number; parent: number; before: number | null }
   | { op: 'remove'; id: number }
 
-const NODE_KINDS = ['other', 'element', 'body'] as const
+const NODE_KINDS = ['other', 'element', 'body', 'text'] as const
 
-/** A node of a page: an element, the `<body>` among them, or `other` for a text or comment. */
+/** A node of a page: an element, the `<body>` among them, a text that shows, or `other`. */
 export interface HTMLNode {
   id: number
   /** The element it is in; null for the document. */

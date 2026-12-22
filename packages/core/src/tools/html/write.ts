@@ -41,6 +41,7 @@ import {
   variablesInScope
 } from '#core/tools/html/page-css'
 import { copySubtree } from '#core/tools/html/subtree'
+import { nameTexts } from '#core/tools/html/texts'
 import { keptCode } from '#core/tools/html/written'
 import { insertIndexInput, number, text } from '#core/tools/input'
 import { RUN, defineTool } from '#core/tools/schema'
@@ -137,6 +138,23 @@ async function writeInCode(
   return layers
 }
 
+/** {@link writeInCode} and what the tool then answers; null when it wrote nothing. */
+async function inPageCode(
+  graph: SceneGraph,
+  html: string,
+  placement: RenderPlacement,
+  read: { html: string; variables: CSSDeclarations }
+) {
+  const layers = await writeInCode(graph, html, placement)
+  if (!layers) return null
+  const ignored = await registerClasses(graph, read.html, layers, read.variables)
+  computeAllLayouts(graph, placement.pageId)
+  return {
+    layers: layers.map(({ id, name, type }) => ({ id, name, type })),
+    ...(!isEmptyObject(ignored) && { class_css_not_kept: ignored })
+  }
+}
+
 export const writeHTML = defineTool({
   name: 'write_html',
   description:
@@ -175,19 +193,13 @@ export const writeHTML = defineTool({
     let width = windowWidth(graph, placement.parentId)
     const onPage = placement.parentId === placement.pageId
     const placesInstances = placeholders.html !== written.html
-    const inCode = placesInstances ? null : await writeInCode(graph, written.html, placement)
-    if (inCode) {
-      const ignored = await registerClasses(graph, html, inCode, {
-        ...inherited,
-        ...page.variables
-      })
-      computeAllLayouts(graph, placement.pageId)
-      return {
-        layers: inCode.map(({ id, name, type }) => ({ id, name, type })),
-        ...(!isEmptyObject(ignored) && { class_css_not_kept: ignored }),
-        ...(written.decoded && { note: ESCAPED_HTML_NOTE })
-      }
-    }
+    const inCode = placesInstances
+      ? null
+      : await inPageCode(graph, written.html, placement, {
+          html,
+          variables: { ...inherited, ...page.variables }
+        })
+    if (inCode) return { ...inCode, ...(written.decoded && { note: ESCAPED_HTML_NOTE }) }
     const code = onPage && !placesInstances ? await keptCode(graph, written.html, classSheet) : null
     const font = code ? KEPT_CODE_FONT : ''
     const sheet = `<style>${font}${rootRule(inherited)}${classSheet}</style>`
@@ -217,6 +229,7 @@ export const writeHTML = defineTool({
       width = Math.max(1, Math.round(roots[0].width))
       ;({ imported, roots } = await importHTML(markup()))
     }
+    nameTexts(imported, roots, code)
     for (const [hash, bytes] of imported.images) graph.images.set(hash, bytes)
     const results: RenderResult[] = roots.map((root, index) => {
       const created = copySubtree(imported, root, graph, placement.parentId)

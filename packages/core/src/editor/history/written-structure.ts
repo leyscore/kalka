@@ -15,6 +15,19 @@ export interface StructureChanges {
   moved: Set<string>
 }
 
+/** Elements the browser gives no margin of its own. */
+const BARE_TAGS = new Set(['div', 'span', 'section', 'header', 'footer', 'main', 'nav', 'article'])
+
+/** What a new element has to say so that the browser and the page draw it as the layer is. */
+function neutral(tag: string, style: Readonly<Record<string, string>>): Record<string, string> {
+  // Pages count padding in or out of a size as they please; a layer's holds it.
+  const holds = Object.keys(style).some((name) => /^(?:padding|border(?!-radius))/.test(name))
+  return {
+    ...(holds && { 'box-sizing': 'border-box' }),
+    ...(!BARE_TAGS.has(tag) && { margin: '0' })
+  }
+}
+
 /** Elements by id, with where each stands in the page. */
 class Outline {
   private readonly places = new Map<number, HTMLNode & { at: number }>()
@@ -36,6 +49,10 @@ class Outline {
   }
 
   /** An element's id and those of all in it, in document order. */
+  isText(id: number): boolean {
+    return this.places.get(id)?.kind === 'text'
+  }
+
   subtree(id: number): number[] {
     return this.nodes
       .filter((node) => node.id === id || this.contains(id, node.id))
@@ -98,7 +115,7 @@ class StructureWriter {
   /** The element just written and all in it, without the line break before it. */
   private added(known: Outline): HTMLNode[] {
     const added = this.outline().nodes.filter((node) => !known.has(node.id))
-    const first = added.findIndex((node) => node.kind !== 'other')
+    const first = added.findIndex((node) => node.kind !== 'other' && node.kind !== 'text')
     return first === -1 ? [] : added.slice(first)
   }
 
@@ -158,6 +175,8 @@ class StructureWriter {
     const from = original.writtenElement
     if (from === null) return null
     const known = this.outline()
+    // A copy of a text beside elements would run into it, so it is written in one of its own.
+    if (known.isText(from)) return null
     if (this.source.edit({ op: 'copy', id: from, parent, before })) return null
     const written = this.added(known)
     const copies = new Map(known.subtree(from).map((id, at) => [id, written.at(at)?.id ?? null]))
@@ -194,10 +213,9 @@ class StructureWriter {
     }).children.at(0)
     if (node?.type !== 'element') return null
     const known = this.outline()
-    // Pages count padding in or out of a size as they please; a layer's holds it.
     const element = {
       ...node,
-      inlineStyle: { 'box-sizing': 'border-box', margin: '0', ...node.inlineStyle }
+      inlineStyle: { ...neutral(node.tagName, node.inlineStyle ?? {}), ...node.inlineStyle }
     }
     const html = (tagName: string) => serializeNode({ ...element, tagName })
     // A box is not allowed among the words of a paragraph, where a `span` drawn as one is.

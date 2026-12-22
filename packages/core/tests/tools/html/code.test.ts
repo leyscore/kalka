@@ -138,4 +138,25 @@ describe('agents on a page kept as it was written', () => {
     expect(code()).toContain('opacity: 0.5')
     expect(named('card').opacity).toBe(0.5)
   })
+
+  test('has the texts beside elements among its layers', async () => {
+    const { graph, run, code, layers } = await setup()
+    await run('write_html', { html: '<div><i>a</i> loose words <b>c</b></div>' })
+    const artboard = expectDefined(graph.getChildren(graph.getPages()[0].id).at(-1))
+    const own = () => graph.getNode(artboard.id)?.written?.html
+    const loose = expectDefined(
+      graph.flattenTree(artboard.id).find(({ node }) => node.text.includes('loose'))
+    ).node
+    graph.updateNode(loose.id, { text: loose.text.replace('words', 'letters') })
+    expect(own()).toBe('<div><i>a</i> loose letters <b>c</b></div>')
+    graph.updateNode(loose.id, { opacity: 0.5 })
+    expect(own()).toBe(
+      '<div><i>a</i> <span style="opacity: 0.5;">loose letters</span> <b>c</b></div>'
+    )
+    graph.deleteNode(loose.id)
+    await Promise.resolve()
+    expect(own()).not.toContain('loose')
+    expect(code()).toBe(PAGE)
+    expect(layers().length).toBeGreaterThan(0)
+  })
 })
