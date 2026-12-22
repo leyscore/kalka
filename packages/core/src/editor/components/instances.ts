@@ -1,4 +1,6 @@
-import { canCreateInstance, cloneInstanceOverrideState } from '@kalka/scene-graph'
+import { pick } from 'es-toolkit'
+
+import { canCreateInstance, instanceDetachment } from '@kalka/scene-graph'
 import type { SceneNode, Vector } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
@@ -115,29 +117,31 @@ export function createComponentInstanceActions(ctx: EditorContext) {
     return ctx.undo.runBatch('Create instance', () => createInstance(componentId, x, y, parentId))
   }
 
-  function detachInstance(selectedNode: SceneNode | undefined) {
-    if (selectedNode?.type !== 'INSTANCE') return
-
-    const prevComponentId = selectedNode.componentId
-    const previousOverrides = cloneInstanceOverrideState(selectedNode.instanceOverrides)
-
-    ctx.graph.detachInstance(selectedNode.id)
-    ctx.setSelectedIds(new Set([selectedNode.id]))
-
-    ctx.undo.push({
+  /** Detaches an instance, and those it sits in, keeping every layer as it shows. */
+  function detachInstance(instance: SceneNode | undefined) {
+    if (instance?.type !== 'INSTANCE') return
+    const { id } = instance
+    const after = instanceDetachment(ctx.graph, id)
+    const before = new Map<string, Partial<SceneNode>>()
+    for (const layerId of after.keys()) {
+      const layer = ctx.graph.getNode(layerId)
+      if (layer)
+        before.set(
+          layerId,
+          structuredClone(pick(layer, ['type', 'componentId', 'instanceOverrides']))
+        )
+    }
+    const apply = (changes: ReadonlyMap<string, Partial<SceneNode>>) => {
+      for (const [layerId, fields] of changes)
+        ctx.graph.updateNode(layerId, structuredClone(fields))
+      ctx.requestRender()
+    }
+    ctx.undo.execute({
       label: 'Detach instance',
-      forward: () => {
-        ctx.graph.detachInstance(selectedNode.id)
-        ctx.requestRender()
-      },
-      inverse: () => {
-        ctx.graph.updateNode(selectedNode.id, {
-          type: 'INSTANCE',
-          componentId: prevComponentId,
-          instanceOverrides: cloneInstanceOverrideState(previousOverrides)
-        })
-      }
+      forward: () => apply(after),
+      inverse: () => apply(before)
     })
+    ctx.setSelectedIds(new Set([id]))
   }
 
   return { createInstanceFromComponent, detachInstance }

@@ -37,6 +37,7 @@ export * from './components/properties'
 export * from './components/variants'
 export * from './slots/frames'
 export { instanceMainComponent } from './instances/main-component'
+export { instanceDetachment } from './instances/standalone'
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './instances/cycles'
 export {
   exposableInstances,
@@ -720,6 +721,17 @@ export class SceneGraph {
     return given
   }
 
+  /** Moves a layer in `instanceIndex` for a change to its component, or to or from an instance. */
+  private reindexInstance(node: SceneNode, changes: Partial<SceneNode>): void {
+    const { type, componentId } = { ...node, ...changes }
+    if (type === node.type && componentId === node.componentId) return
+    if (node.type === 'INSTANCE' && node.componentId)
+      this.instanceIndex.get(node.componentId)?.delete(node.id)
+    if (type !== 'INSTANCE' || !componentId) return
+    const instances = this.instanceIndex.get(componentId) ?? new Set()
+    this.instanceIndex.set(componentId, instances.add(node.id))
+  }
+
   private applyNodeChanges(
     node: SceneNode,
     changes: Partial<SceneNode>,
@@ -737,21 +749,7 @@ export class SceneGraph {
     // Fills, strokes, effects, plugin data changes do NOT affect absolute position.
     const affectsLayout = Object.keys(changes).some((k) => SceneGraph.LAYOUT_AFFECTING_KEYS.has(k))
     if (affectsLayout) this.absPosCache.clear()
-    if (
-      node.type === 'INSTANCE' &&
-      'componentId' in changes &&
-      changes.componentId !== node.componentId
-    ) {
-      if (node.componentId) this.instanceIndex.get(node.componentId)?.delete(id)
-      if (changes.componentId) {
-        let set = this.instanceIndex.get(changes.componentId)
-        if (!set) {
-          set = new Set()
-          this.instanceIndex.set(changes.componentId, set)
-        }
-        set.add(id)
-      }
-    }
+    this.reindexInstance(node, changes)
     if (node.type === 'TEXT') invalidateTextCaches(node, changes)
     if (this.sourceMetadataPreservationDepth === 0 && !this.isApplyingLayout) {
       markSourceFieldsEdited(node, Object.keys(changes))

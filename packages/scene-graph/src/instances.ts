@@ -1,7 +1,6 @@
 import type { SceneGraph, SceneNode } from './'
 import type { NodeCloneMode } from './copy'
 import {
-  clearInstanceOverrides,
   getInstanceOverride,
   hasInstanceOverride as hasNodeInstanceOverride,
   setInstanceOverride
@@ -14,6 +13,7 @@ import {
 } from './instances/copies'
 import { canCreateInstance } from './instances/cycles'
 import { INSTANCE_OVERRIDE_FIELDS, INSTANCE_SYNC_PROPS } from './instances/fields'
+import { instanceDetachment } from './instances/standalone'
 import {
   bindingProtection,
   cloneChildrenWithMapping,
@@ -208,15 +208,9 @@ function syncInstancesOf(
   }
 }
 
+/** Turns an instance, and those it sits in, into frames that keep what they show. */
 export function detachInstance(graph: SceneGraph, instanceId: string): void {
-  const node = graph.nodes.get(instanceId)
-  if (node?.type !== 'INSTANCE') return
-  if (node.componentId) {
-    graph.instanceIndex.get(node.componentId)?.delete(instanceId)
-  }
-  node.type = 'FRAME'
-  node.componentId = null
-  clearInstanceOverrides(node.instanceOverrides)
+  for (const [id, changes] of instanceDetachment(graph, instanceId)) graph.updateNode(id, changes)
 }
 
 export function getMainComponent(graph: SceneGraph, instanceId: string): SceneNode | undefined {
