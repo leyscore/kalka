@@ -14,8 +14,10 @@ import type { UndoEntry } from '@kalka/scene-graph/undo'
 
 import type { EditorContext } from '#core/editor/types'
 
+import { elementStyles } from './cells'
 import { inlineStyleOf, styleable } from './element'
 import { writeStructure, type LayerBefore, type StructureChanges } from './structure'
+import { eraseTyped, wordsPlace, writeTyped, type WordsPlace } from './typed'
 import { writeWords } from './words'
 
 /**
@@ -30,6 +32,8 @@ export function createWrittenCodeJournal() {
   const restructured = new Map<string, StructureChanges>()
   /** Each layer about to change as it is until then, which one deleted no longer tells. */
   const leaving = new Map<string, LayerBefore & { element: number; artboardId: string }>()
+  /** Text layers about to change whose words another element holds, and what they said. */
+  const typed = new Map<string, { place: WordsPlace; text: string }>()
   /** Artboards made just now with their code, which has their layers already. */
   const copied = new Set<string>()
   /** The elements layers had before the edit being made. */
@@ -54,7 +58,14 @@ export function createWrittenCodeJournal() {
   ): void {
     if (!context || !keepsWrittenHTML() || !isEdit(context)) return
     const node = context.graph.getNode(id)
-    if (node && node.writtenElement !== null) previewed.changed(node, previous)
+    if (node && (node.writtenElement !== null || typed.has(id))) previewed.changed(node, previous)
+  }
+
+  /** The layer as its code still has it: a gesture that ends publishes what its previews set. */
+  function codedLayer(node: SceneNode, previous: Partial<SceneNode>): SceneNode {
+    const from = { ...node, ...previous, ...previewed.before(node.id) }
+    previewed.forget(node.id)
+    return from
   }
 
   function onUpdated(id: string, changes: Partial<SceneNode>, previous: Partial<SceneNode>): void {
@@ -63,22 +74,39 @@ export function createWrittenCodeJournal() {
     if (!isEdit(context)) return
     const { graph } = context
     const node = graph.getNode(id)
-    if (!node || node.writtenElement === null) return
+    if (!node) return
+    const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+    const place = typed.get(id)?.place
+    if (place) {
+      const from = codedLayer(node, previous)
+      typed.delete(id)
+      const { written } = place.artboard
+      if (written)
+        setCode(
+          place.artboard,
+          editWritten(written, (source) => writeTyped(source, place, from, node, parent))
+        )
+      return
+    }
+    if (node.writtenElement === null) return
     const artboard = writtenArtboard(graph, node)
     // A layer that has just come in is written whole, as it then is.
     if (!artboard?.written || restructured.get(artboard.id)?.arrived.has(id)) return
-    const parent = node.parentId ? graph.getNode(node.parentId) : undefined
-    // A gesture that ends publishes fields its previews already set.
-    const from = { ...node, ...previous, ...previewed.before(id) }
-    previewed.forget(id)
+    const from = codedLayer(node, previous)
     let element = node.writtenElement
     const written = editWritten(artboard.written, (source) => {
       const moved = from.x !== node.x || from.y !== node.y
       const inline = moved ? inlineStyleOf(source, element) : ''
-      const styles = Object.entries(pageStyleEdits(from, node, parent, inline))
+      const edits = pageStyleEdits(from, node, parent, inline)
+      const styles = Object.entries(elementStyles(source.element(element)?.name, edits, node))
       const dressed = styles.length > 0 || !isEqual(from.styleRuns, node.styleRuns)
       if (dressed) element = styleable(source, element)
-      for (const [name, value] of styles) source.edit({ op: 'style', id: element, name, value })
+      const { width } = artboard
+      for (const [name, value] of styles) {
+        source.edit({ op: 'style', id: element, name, value })
+        // A button painted anew still changes under the pointer.
+        source.edit({ op: 'outrank', id: element, name, width })
+      }
       if (node.type === 'TEXT') writeWords(source, element, from, node)
     })
     if (element !== node.writtenElement) setElement(id, element)
@@ -109,7 +137,13 @@ export function createWrittenCodeJournal() {
   }
 
   function onWillChange(node: SceneNode): void {
-    if (!context || node.writtenElement === null || !keepsWrittenHTML() || !isEdit(context)) return
+    if (!context || !keepsWrittenHTML() || !isEdit(context)) return
+    if (node.type === 'TEXT' && !typed.has(node.id)) {
+      const place = wordsPlace(context.graph, node)
+      if (typed.size === 0) queueMicrotask(() => typed.clear())
+      if (place) typed.set(node.id, { place, text: node.text })
+    }
+    if (node.writtenElement === null) return
     const artboard = writtenArtboard(context.graph, node)
     if (!artboard) return
     if (leaving.size === 0) queueMicrotask(() => leaving.clear())
@@ -139,6 +173,17 @@ export function createWrittenCodeJournal() {
 
   function onDeleted(id: string): void {
     if (!context || !keepsWrittenHTML() || !isEdit(context)) return
+    const words = typed.get(id)
+    typed.delete(id)
+    if (words) {
+      const artboard = context.graph.getNode(words.place.artboard.id)
+      if (artboard?.written)
+        setCode(
+          artboard,
+          editWritten(artboard.written, (source) => eraseTyped(source, words.place, words.text))
+        )
+      return
+    }
     const left = leaving.get(id)
     if (left && context.graph.getNode(left.artboardId))
       changesOf(left.artboardId).gone.add(left.element)
@@ -193,6 +238,7 @@ export function createWrittenCodeJournal() {
     before.clear()
     elements.clear()
     leaving.clear()
+    typed.clear()
   }
 
   function observe(): void {

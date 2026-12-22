@@ -1,7 +1,7 @@
 import { tv } from 'tailwind-variants'
 
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingFit, floatingSurface } from '@/theme/overlay'
 import { clipped, focusRing, labelText, row } from '@/theme/vocabulary'
 
 const LINE = [row, 'h-7 min-w-0 gap-2']
@@ -26,7 +26,7 @@ export const presenceList = tv({
 /** The floating card such a list opens in, with a heading when it is about one page. */
 export const presenceCard = tv({
   slots: {
-    root: ['z-50 w-60 p-2', floatingSurface, motionStyles.floating],
+    root: ['z-50 w-60 p-2', floatingSurface, floatingFit, motionStyles.floating],
     heading: 'mb-2 flex items-center gap-2 border-b border-border px-1 pb-2',
     title: 'text-xs text-muted'
   }

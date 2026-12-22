@@ -216,6 +216,8 @@ export function createViewportActions(ctx: EditorContext) {
   }
 
   return {
+    /** The size of the canvas on screen. */
+    getViewportSize: () => ctx.getViewportSize(),
     zoomToAdjacentFrame,
     revealNodes,
     screenToCanvas,

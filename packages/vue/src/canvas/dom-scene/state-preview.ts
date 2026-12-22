@@ -1,0 +1,136 @@
+import { groupBy, uniq } from 'es-toolkit'
+import { onScopeDispose, watch, type Ref } from 'vue'
+
+import { fontManager } from '@kalka/core/text'
+import {
+  editWritten,
+  writtenWindowHeight,
+  type SceneGraph,
+  type SceneNode,
+  type StateCase,
+  type WrittenHTML
+} from '@kalka/scene-graph'
+
+import { addEveryArtboardFont, offerArtboardFonts } from './fonts'
+import { createArtboardFrame } from './frame'
+import { rewriteSheets, writtenPage, writtenPageSize } from './written'
+
+/** A page to show as it is in one of its states, which the canvas never shows by itself. */
+export interface PreviewedState {
+  graph: SceneGraph
+  artboard: SceneNode
+  /** The code to show, which may be a value still being picked. */
+  written: WrittenHTML
+  when: Pick<StateCase, 'states'>
+  /** The window's width. */
+  width: number
+}
+
+const STATE_ATTR = 'data-kalka-state'
+
+/** Pseudo-classes that hold for the elements around the one they are asked of. */
+const SHARED_STATES = new Set(['hover', 'active', 'focus-within'])
+
+/** Has a rule for `:hover` apply to an element said to be under the pointer. */
+function answerStates(css: string, names: Iterable<string>): string {
+  let answered = css
+  for (const name of names) {
+    // Neither the class `md\:hover` nor the question `(hover:hover)` is the state.
+    const asked = new RegExp(`(?<!\\\\|hover):${name}(?![-\\w(])`, 'gi')
+    answered = answered.replace(asked, `:is(:${name},[${STATE_ATTR}~="${name}"])`)
+  }
+  return answered
+}
+
+function markStates(page: Document, names: ReadonlySet<string>): void {
+  for (const element of page.querySelectorAll(`[${STATE_ATTR}]`)) {
+    const shared = (element.getAttribute(STATE_ATTR) ?? '')
+      .split(' ')
+      .filter((name) => names.has(name) && SHARED_STATES.has(name))
+    for (let around = element.parentElement; around; around = around.parentElement) {
+      const own = around.getAttribute(STATE_ATTR)?.split(' ') ?? []
+      if (shared.length > 0) around.setAttribute(STATE_ATTR, uniq([...own, ...shared]).join(' '))
+    }
+  }
+}
+
+/** The page of a state, its elements marked as being in it. */
+export function statePage(
+  { graph, artboard, written, when, width }: PreviewedState,
+  owner: Document
+): Document | null {
+  const byElement = groupBy(when.states, ({ element }) => element)
+  const marked = editWritten(written, (source) => {
+    for (const [id, states] of Object.entries(byElement)) {
+      const value = states.map(({ name }) => name).join(' ')
+      source.edit({ op: 'attribute', id: Number(id), name: STATE_ATTR, value })
+    }
+  })
+  const shown = writtenPage(graph, { ...artboard, written: marked, width }, owner)
+  if (!shown) return null
+  const names = new Set(when.states.map(({ name }) => name))
+  markStates(shown.page, names)
+  rewriteSheets(shown.page, (css) => answerStates(css, names))
+  return shown.page
+}
+
+/** Shows a page in the state `previewed` names inside `host`, and nothing while it names none. */
+export function useStatePreview(
+  host: Readonly<Ref<HTMLElement | null>>,
+  previewed: () => PreviewedState | null,
+  /** Told how tall the page is in that window. */
+  onHeight: (height: number) => void
+): void {
+  let frame: HTMLIFrameElement | null = null
+  let isLoaded = false
+
+  function draw(): void {
+    const state = previewed()
+    const doc = frame?.contentDocument
+    if (!frame || !isLoaded || !doc || !state) return
+    const page = statePage(state, doc)
+    if (!page) return
+    frame.style.width = `${state.width}px`
+    frame.style.height = `${writtenWindowHeight(state.width)}px`
+    doc.documentElement.replaceWith(doc.adoptNode(page.documentElement))
+    const { height } = writtenPageSize(doc.body, doc.body.getBoundingClientRect())
+    frame.style.height = `${height}px`
+    onHeight(height)
+  }
+
+  function open(element: HTMLElement): void {
+    const opened = createArtboardFrame(element.ownerDocument, '')
+    // Only what draws the artboard itself is found as its frame.
+    delete opened.dataset.kalkaArtboard
+    opened.addEventListener('load', () => {
+      const doc = opened.contentDocument
+      const state = previewed()
+      if (opened !== frame || !doc || !state) return
+      isLoaded = true
+      offerArtboardFonts(doc, fontManager.browserFacesFor(state.graph.interVersion))
+      addEveryArtboardFont(doc)
+      draw()
+      // Letters take another width once their font is there.
+      void doc.fonts.ready.then(() => (opened === frame ? draw() : undefined))
+    })
+    frame = opened
+    element.append(opened)
+  }
+
+  function close(): void {
+    frame?.remove()
+    frame = null
+    isLoaded = false
+  }
+
+  watch(
+    [host, () => previewed() !== null],
+    ([element, isShown]) => {
+      close()
+      if (element && isShown) open(element)
+    },
+    { flush: 'post', immediate: true }
+  )
+  watch(previewed, draw, { flush: 'post' })
+  onScopeDispose(close)
+}

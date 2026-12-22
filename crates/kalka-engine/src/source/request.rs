@@ -1,5 +1,6 @@
 //! Edits asked for as JSON, `{ op, id, … }`, the form they come in from JavaScript.
 
+use super::states::NewState;
 use super::{LetterStyle, Refusal, Source};
 use crate::json_parse::{self, JsonValue};
 
@@ -35,6 +36,20 @@ fn index(request: &JsonValue, key: &str) -> Result<u32, String> {
         .filter(|number| number.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(number))
         .map(|number| number as u32)
         .ok_or_else(|| format!("An edit of a page has no number for `{key}`"))
+}
+
+fn optional<'a>(request: &'a JsonValue, key: &str) -> Result<Option<&'a str>, String> {
+    match request.get(key) {
+        None | Some(JsonValue::Null) => Ok(None),
+        _ => text(request, key).map(Some),
+    }
+}
+
+fn width(request: &JsonValue) -> Result<f64, String> {
+    request
+        .get("width")
+        .and_then(JsonValue::number)
+        .ok_or_else(|| "An edit of a page has no `width`".into())
 }
 
 /// The element to write before, or none to write after the last one.
@@ -87,6 +102,31 @@ impl Source {
             "copy" => self.copy(id, index(request, "parent")?, next(request)?),
             "replace" => self.replace(id, text(request, "html")?),
             "remove" => self.remove(id),
+            "rule" => self.set_rule(id, text(request, "name")?, value(request)?),
+            "add-rule" => self.add_rule(
+                id,
+                text(request, "selector")?,
+                text(request, "name")?,
+                text(request, "value")?,
+            ),
+            "state" => self.say(
+                id,
+                index(request, "rule")? as usize,
+                text(request, "name")?,
+                value(request)?,
+            ),
+            "add-state" => self.add_state(
+                id,
+                &NewState {
+                    media: optional(request, "media")?,
+                    state: optional(request, "state")?,
+                    pseudo: optional(request, "pseudo")?,
+                },
+                text(request, "name")?,
+                text(request, "value")?,
+            ),
+            "remove-rule" => self.remove_rule(id as usize, index(request, "part")? as usize),
+            "outrank" => self.outrank(id, text(request, "name")?, width(request)?),
             other => return Err(format!("A page has no edit `{other}`")),
         })
     }

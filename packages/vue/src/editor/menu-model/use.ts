@@ -7,8 +7,9 @@ import { useEditor } from '#vue/editor/context'
 import { buildCanvasContextMenu } from '#vue/editor/menu-model/canvas'
 import { joinSections } from '#vue/editor/menu-model/sections'
 import type { MenuEntry } from '#vue/editor/menu-model/types'
+import { usePageTable } from '#vue/editor/page-elements/table-actions'
 import { useSelectionState } from '#vue/editor/selection-state/use'
-import { menuMessages } from '#vue/i18n'
+import { menuMessages, panelMessages } from '#vue/i18n'
 
 export type { MenuActionNode, MenuEntry, MenuSeparatorNode } from '#vue/editor/menu-model/types'
 
@@ -46,6 +47,8 @@ export function useMenuModel() {
   const selection = useSelectionState()
   const { menuItem, otherPages, moveSelectionToPage } = useEditorCommands()
   const messages = useStore(menuMessages)
+  const panels = useStore(panelMessages)
+  const table = usePageTable()
 
   function appMenuGroup(name: keyof typeof APP_MENU): { label: string; items: MenuEntry[] } {
     const sections = APP_MENU[name].map((ids) => ids.map((id) => menuItem(id)))
@@ -65,7 +68,8 @@ export function useMenuModel() {
         commandMenuItem: menuItem,
         otherPages: otherPages.value,
         moveSelectionToPage,
-        t: messages.value
+        table: table.value,
+        t: { ...messages.value, table: panels.value.table }
       })
     ),
     selectionLabelMenu: computed(() => {

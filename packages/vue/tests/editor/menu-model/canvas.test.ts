@@ -17,10 +17,12 @@ interface MenuSelection {
   selectedCount?: number
   /** The main component of the selected instance was deleted. */
   missingMain?: boolean
+  /** The table the layer is a cell of. */
+  table?: CanvasMenuOptions['table']
 }
 
 /** The canvas menu for a selection. Each entry is named by the command it runs. */
-function menu({ is = {}, selectedCount = 1, missingMain = false }: MenuSelection) {
+function menu({ is = {}, selectedCount = 1, missingMain = false, table = null }: MenuSelection) {
   const flags = { hasSelection: true, isInstance: false, isIcon: false }
   const others = { isGroup: false, isComponent: false }
   const allowed = { canCreateComponentSet: false, canCreateSlot: false }
@@ -38,7 +40,8 @@ function menu({ is = {}, selectedCount = 1, missingMain = false }: MenuSelection
     }),
     otherPages: [],
     moveSelectionToPage: (pageId: string) => pageId,
-    t: { moveToPage: 'Move to page', arrangeAndMask: 'Arrange' }
+    table,
+    t: { moveToPage: 'Move to page', arrangeAndMask: 'Arrange', table: 'Table' }
   })
 }
 
@@ -92,6 +95,28 @@ describe('the canvas menu of one layer', () => {
         'toggleVisibility toggleLock'
       ].join(' | ')
     )
+  })
+
+  test('has the rows and columns of a table in a submenu', () => {
+    const action = (id: string) => ({
+      id,
+      kind: 'after' as const,
+      label: id,
+      disabled: false,
+      run: () => undefined
+    })
+    const table = {
+      rows: [action('row-below'), action('row-delete')],
+      columns: [action('column-after')],
+      column: null,
+      edit: () => undefined
+    }
+    const tables = (entries: MenuEntry[]) =>
+      entries.flatMap((item) => (!item.separator && item.label === 'Table' ? [item.sub] : []))
+    const [rows] = tables(menu({ table }))
+    const names = rows?.map((item) => (item.separator ? '|' : item.label))
+    expect(names).toEqual(['row-below', 'row-delete', '|', 'column-after'])
+    expect(tables(menu({}))).toEqual([])
   })
 
   test('offers a slot in a main component only', () => {

@@ -90,6 +90,10 @@ The assistant can verify its work visually. With `export_image`, on by default, 
 
 **Stop** ends a reply at once. A tool call already running finishes, and its edit counts as part of the reply; calls still waiting for their turn change nothing. The reply is marked *Stopped*, its reasoning and any unfinished calls stop showing as running, and your next message tells the assistant whether those calls changed the document.
 
+## Skills and helper agents of your coding agent {#own-skills}
+
+Claude Code and Codex come with the skills installed on your computer and can start agents of their own. Their descriptions go to the model at every step, and a design uses none, so Kalka leaves them out of its chat; files, Git and the terminal stay. Turn on **Skills and helper agents from this computer** in **Settings → Agent** to bring them back in new chats. Codex may still start its own agents, depending on the model.
+
 ## Undoing the assistant's edits
 
 Each tool call that changes the document is one step in Edit → Undo. Undoing it with <kbd>⌘</kbd><kbd>Z</kbd> marks the call *Undone* in the chat. A reply with only some edits undone says how many; one with all of them undone is dimmed and marked *Changes reverted*. Redo removes the marks. The marks are saved with the conversation.

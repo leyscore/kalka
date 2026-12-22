@@ -33,6 +33,25 @@ function isBuiltIn(server: McpServer): server is Extract<McpServer, { type: 'htt
 const CODEX_WEB_SEARCH = { off: 'disabled', ask: 'cached', on: 'live' } as const
 
 /**
+ * Codex without its skills list and, on the models that let these flags decide, the agents it
+ * starts. `agents.enabled` would settle it for every model, but Codex before 0.145 reads it as a
+ * role and refuses to start.
+ */
+const CODEX_WITHOUT_EXTRAS = {
+  skills: { include_instructions: false },
+  features: { multi_agent: false, multi_agent_v2: false }
+}
+
+/**
+ * What a coding agent brings from the person's own setup beside its files, Git and terminal: their
+ * skills and the agents it starts. Every one is described to the model at each of its calls, and a
+ * design uses none, so they stay out until the person asks for them.
+ */
+export interface AgentExtras {
+  ownSkills: boolean
+}
+
+/**
  * Hands Kalka's own server to Codex through its config instead of ACP, so its tools run without
  * an approval each. Codex otherwise asks before every tool that changes the document, and with
  * Auto-review on, each question is a model call of two to three seconds before the edit lands:
@@ -40,10 +59,15 @@ const CODEX_WEB_SEARCH = { off: 'disabled', ask: 'cached', on: 'live' } as const
  * history. Only a config entry can carry `default_tools_approval_mode`; the adapter rebuilds the
  * entries it receives over ACP from their URL and headers.
  */
-function codexLaunch(servers: McpServer[], { web }: AgentRights): AgentLaunch {
+function codexLaunch(
+  servers: McpServer[],
+  { web }: AgentRights,
+  { ownSkills }: AgentExtras
+): AgentLaunch {
   const builtIn = servers.find(isBuiltIn)
   const config = {
     web_search: CODEX_WEB_SEARCH[web],
+    ...(!ownSkills && CODEX_WITHOUT_EXTRAS),
     ...(builtIn && {
       mcp_servers: {
         [CODEX_BUILT_IN_SERVER_NAME]: {
@@ -60,6 +84,16 @@ function codexLaunch(servers: McpServer[], { web }: AgentRights): AgentLaunch {
   }
 }
 
+/** Claude Code's own tools that start agents and workflows or belong to skills. */
+const CLAUDE_EXTRA_TOOLS = [
+  'Agent',
+  'ListAgents',
+  'Workflow',
+  'Skill',
+  'ScheduleWakeup',
+  'ReportFindings'
+]
+
 /** Claude Code's own tools that go online, and the ones that only look at files. */
 const CLAUDE_WEB_TOOLS = ['WebFetch', 'WebSearch']
 const CLAUDE_READING_TOOLS = ['Read', 'Glob', 'Grep']
@@ -69,14 +103,24 @@ const CLAUDE_READING_TOOLS = ['Read', 'Glob', 'Grep']
  * for the same reason as Codex; other servers keep the person's own rules. Where it only looks it
  * gets no other built-in tool and none of the person's other servers, whatever their rules say.
  */
-function claudeCodeLaunch(servers: McpServer[], { access, web }: AgentRights): AgentLaunch {
+function claudeCodeLaunch(
+  servers: McpServer[],
+  { access, web }: AgentRights,
+  { ownSkills }: AgentExtras
+): AgentLaunch {
   const allowedTools = [
     ...(servers.some(isBuiltIn) ? [`mcp__${BUILT_IN_MCP_SERVER_NAME}__*`] : []),
     ...(web === 'on' ? CLAUDE_WEB_TOOLS : [])
   ]
+  const disallowedTools = [
+    ...(web === 'off' ? CLAUDE_WEB_TOOLS : []),
+    ...(ownSkills ? [] : CLAUDE_EXTRA_TOOLS)
+  ]
   const options = {
     allowedTools,
-    ...(web === 'off' && { disallowedTools: CLAUDE_WEB_TOOLS }),
+    ...(disallowedTools.length > 0 && { disallowedTools }),
+    // An empty list hides them from the model; one the person types with a slash still runs.
+    ...(!ownSkills && { skills: [] }),
     ...(access === 'read' && {
       tools: [...CLAUDE_READING_TOOLS, ...CLAUDE_WEB_TOOLS],
       strictMcpConfig: true
@@ -85,13 +129,14 @@ function claudeCodeLaunch(servers: McpServer[], { access, web }: AgentRights): A
   return { env: {}, mcpServers: servers, meta: { claudeCode: { options } } }
 }
 
-/** How Kalka starts the agent `id` with `servers`, for what the person allows it. */
+/** How Kalka starts the agent `id` with `servers`, for what the person allows it and `extras` of theirs. */
 export function agentLaunch(
   id: ACPAgentID,
   servers: McpServer[],
-  rights: AgentRights
+  rights: AgentRights,
+  extras: AgentExtras
 ): AgentLaunch {
-  if (id === 'codex') return codexLaunch(servers, rights)
-  if (id === 'claude-code') return claudeCodeLaunch(servers, rights)
+  if (id === 'codex') return codexLaunch(servers, rights, extras)
+  if (id === 'claude-code') return claudeCodeLaunch(servers, rights, extras)
   return { env: {}, mcpServers: servers }
 }

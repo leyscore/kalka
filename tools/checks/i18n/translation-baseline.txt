@@ -69,6 +69,12 @@ de:panels.componentPropertyName
 de:panels.componentPropertyText
 de:panels.design
 de:panels.export
+de:panels.fieldMax
+de:panels.fieldMin
+de:panels.fieldName
+de:panels.fieldOption
+de:panels.fieldTypeText
+de:panels.fieldTypeURL
 de:panels.frame
 de:panels.framePresetCategoryDesktop
 de:panels.framePresetCategoryFigmaCommunity
@@ -177,7 +183,6 @@ es:ai.turnTokens
 es:automation.authenticationBearer
 es:automation.remoteActivityEntry
 es:automation.statusError
-es:brief.recordBrief
 es:code.editorDesignLabel
 es:code.sourceDesignJSX
 es:code.sourceHTMLCSS
@@ -204,6 +209,7 @@ es:panels.colorFormatHsl
 es:panels.colorFormatRgb
 es:panels.compareGroupLayout
 es:panels.compareVariables
+es:panels.fieldTypeColor
 es:panels.framePresetCategoryFigmaCommunity
 es:panels.gridAuto
 es:panels.gridColor
@@ -279,7 +285,6 @@ fr:automation.port
 fr:automation.remoteActivityEntry
 fr:automation.version
 fr:brief.momentLabel
-fr:brief.recordBrief
 fr:brief.sizeStory
 fr:code.editorDesignLabel
 fr:code.sourceDesignJSX
@@ -344,6 +349,12 @@ fr:panels.dimensions
 fr:panels.direction
 fr:panels.documentation
 fr:panels.export
+fr:panels.fieldMax
+fr:panels.fieldMin
+fr:panels.fieldOption
+fr:panels.fieldOptions
+fr:panels.fieldType
+fr:panels.fieldTypeDate
 fr:panels.folderViewSource
 fr:panels.framePresetCategoryFigmaCommunity
 fr:panels.gridAuto
@@ -461,7 +472,6 @@ it:ai.turnDurationSeconds
 it:automation.authenticationBearer
 it:automation.remoteActivityEntry
 it:automation.serverType
-it:brief.recordBrief
 it:brief.sizeLeaderboard
 it:code.editorDesignLabel
 it:code.sourceDesignJSX
@@ -497,6 +507,11 @@ it:panels.colorFormatHsl
 it:panels.colorFormatRgb
 it:panels.compareGroupLayout
 it:panels.design
+it:panels.fieldMax
+it:panels.fieldMin
+it:panels.fieldTypeFile
+it:panels.fieldTypePassword
+it:panels.fieldTypeURL
 it:panels.framePresetCategoryDesktop
 it:panels.framePresetCategoryFigmaCommunity
 it:panels.framePresetCategorySocialMedia
@@ -601,7 +616,6 @@ pl:automation.authenticationBearer
 pl:automation.port
 pl:automation.remoteActivityEntry
 pl:brief.momentLabel
-pl:brief.recordBrief
 pl:code.editorDesignLabel
 pl:code.sourceDesignJSX
 pl:code.sourceHTMLCSS
@@ -629,6 +643,8 @@ pl:panels.colorFormatHsl
 pl:panels.colorFormatRgb
 pl:panels.compareGroupLayout
 pl:panels.design
+pl:panels.fieldMin
+pl:panels.fieldTypeURL
 pl:panels.folder
 pl:panels.framePresetCategoryFigmaCommunity
 pl:panels.framePresetCategoryTablet

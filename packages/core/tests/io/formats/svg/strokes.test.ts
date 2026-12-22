@@ -108,6 +108,57 @@ describe('SVG export strokes', () => {
     }
   })
 
+  test('corners are cut at the miter limit of the layer', () => {
+    const star = (fields: Partial<SceneNode>) =>
+      exportLayer('STAR', {
+        width: 50,
+        height: 50,
+        strokes: [gradientStroke('SOLID')],
+        ...fields
+      }).one('polygon').attrs
+    expect(star({})['stroke-miterlimit']).toBeUndefined()
+    expect(star({ strokeMiterLimit: 12 })['stroke-miterlimit']).toBe(12)
+    expect(star({ strokeMiterLimit: 0 })['stroke-miterlimit']).toBe(1)
+    const round = star({ strokeJoin: 'ROUND', strokeMiterLimit: 12 })
+    expect(round['stroke-linejoin']).toBe('round')
+    expect(round['stroke-miterlimit']).toBeUndefined()
+  })
+
+  test('a segment beside a closed shape is stroked, and not filled', () => {
+    const straight = { x: 0, y: 0 }
+    const joins = [
+      [0, 1],
+      [1, 2],
+      [2, 0],
+      [3, 4]
+    ]
+    const doc = exportLayer('VECTOR', {
+      width: 60,
+      height: 20,
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, visible: true, opacity: 1 }],
+      strokes: [gradientStroke('SOLID')],
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 20, y: 0 },
+          { x: 20, y: 20 },
+          { x: 40, y: 10 },
+          { x: 60, y: 10 }
+        ],
+        segments: joins.map(([start, end]) => ({
+          start,
+          end,
+          tangentStart: straight,
+          tangentEnd: straight
+        })),
+        regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }]
+      }
+    })
+    const [closed, loose] = doc.all('path')
+    expect(closed.attrs).toMatchObject({ d: 'M0 0L20 0L20 20L0 0Z', fill: '#0000FF' })
+    expect(loose.attrs).toMatchObject({ d: 'M40 10L60 10', fill: 'none', stroke: '#000000' })
+  })
+
   test('arrow caps draw arrowheads in the stroke paint at both open ends', () => {
     const doc = exportLayer('VECTOR', {
       width: 100,

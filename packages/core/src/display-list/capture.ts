@@ -64,7 +64,8 @@ export const DISPLAY_LIST_STYLES = [
   'object-fit',
   'object-position',
   'font-variation-settings',
-  'font-feature-settings'
+  'font-feature-settings',
+  'border-shape'
 ] as const
 
 export type StyleName = (typeof DISPLAY_LIST_STYLES)[number]

@@ -90,7 +90,9 @@ export async function executeWithDocumentUndo<T>(
   label: string,
   run: () => Promise<T>,
   /** Told what the edit changed, also when it failed, as soon as it is recorded. */
-  onChange?: (change: DocumentChange) => void
+  onChange?: (change: DocumentChange) => void,
+  /** Undo and redo leave these selected, as for an edit made in the panel, rather than nothing. */
+  selected?: ReadonlySet<string>
 ): Promise<T> {
   // One recorded change at a time per document, so two agents' steps never hold each other's edits.
   const release = await documentEditLock(toRaw(store))()
@@ -102,10 +104,14 @@ export async function executeWithDocumentUndo<T>(
       const change = finishChange()
       // Read-only scripts and no-op edits must not leave empty steps in the user's history.
       if (!isEmptyDocumentChange(change)) {
+        const restore = (side: 'before' | 'after') => {
+          store.restoreDocumentChange(change, side)
+          if (selected) store.select([...selected])
+        }
         store.pushUndoStep({
           label,
-          forward: () => store.restoreDocumentChange(change, 'after'),
-          inverse: () => store.restoreDocumentChange(change, 'before')
+          forward: () => restore('after'),
+          inverse: () => restore('before')
         })
       }
       onChange?.(change)

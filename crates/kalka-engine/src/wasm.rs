@@ -767,6 +767,14 @@ pub unsafe extern "C" fn engine_source_marked(
     }))
 }
 
+/// `Source::tell`, as JSON; `alone` is a flag, 0 for an element with all in it.
+#[no_mangle]
+pub extern "C" fn engine_source_elements(handle: u32, id: u32, alone: u32) -> u32 {
+    finish(with_source(handle, |source| {
+        Ok(source.tell(id, alone != 0).into_bytes())
+    }))
+}
+
 /// `Source::edit`; the result is empty, or names why the page refused the edit.
 ///
 /// # Safety
@@ -780,5 +788,23 @@ pub unsafe extern "C" fn engine_source_edit(handle: u32, ptr: *const u8, len: us
                 Err(refusal) => refusal.name().into(),
             })
         })
+    }))
+}
+
+/// `Source::rules`, as JSON.
+#[no_mangle]
+pub extern "C" fn engine_source_states(handle: u32, id: u32) -> u32 {
+    finish(with_source(handle, |source| {
+        source
+            .states(id)
+            .map(String::into_bytes)
+            .ok_or_else(|| format!("The page has no element {id}"))
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_source_rules(handle: u32) -> u32 {
+    finish(with_source(handle, |source| {
+        Ok(source.rules().into_bytes())
     }))
 }

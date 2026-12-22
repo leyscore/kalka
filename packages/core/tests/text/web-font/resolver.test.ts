@@ -51,6 +51,32 @@ describe('a font request that is no longer wanted', () => {
   })
 })
 
+test('a font comes while the list of another service is still on its way', async () => {
+  const resolver = new WebFontResolver()
+  resolver.setEnabled({ google: true, fontsource: true })
+  const listAsked = Promise.withResolvers<undefined>()
+  const list = Promise.withResolvers<Response>()
+  const file = 'https://fonts.gstatic.com/lora.ttf'
+  const lora = { family: 'Lora', fonts: { 400: {} }, axes: [] }
+  const css = `/* latin */ @font-face { font-family: 'Lora'; font-weight: 400; src: url(${file}) format('truetype'); }`
+  resolver.setRemoteFetch(async (url) => {
+    const { hostname } = new URL(url)
+    if (hostname === 'api.fontsource.org') {
+      listAsked.resolve(undefined)
+      return list.promise.then((response) => response.clone())
+    }
+    if (hostname === 'fonts.google.com') return Response.json({ familyMetadataList: [lora] })
+    if (hostname === 'fonts.googleapis.com') return new Response(css)
+    return new Response(url === file ? 'glyphs' : null, { status: url === file ? 200 : 404 })
+  })
+  const listing = resolver.listFamilies('fontsource')
+  await listAsked.promise
+  const font = await Promise.race([resolver.fetchFont(['Lora'], 'Regular'), Bun.sleep(1000)])
+  list.resolve(Response.json([]))
+  await listing
+  expect(font).toMatchObject({ provider: 'google' })
+})
+
 test('only requests to font services take their route', async () => {
   const { resolver, requests, asked, answer } = waitingResolver()
   const appFetch = globalThis.fetch
