@@ -1,11 +1,10 @@
 import { uniqBy } from 'es-toolkit/array'
 
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
-import { normalizeFontFamily, weightToStyle } from '@kalka/scene-graph'
+import { normalizeFontFamily, weightToFigmaStyle, weightToStyle } from '@kalka/scene-graph'
 import type { CharacterStyleOverride, DerivedTextGlyph, SceneNode } from '@kalka/scene-graph'
 
 import { bytesToHex } from '../bytes'
-import { weightToFigmaStyle } from '../font/style'
 import { bakeGlyphScale, encodePathCommandsBlob, type OutlineCommand } from '../path/commands'
 
 type FigmaTextLayout = NonNullable<NodeChange['derivedTextData']>

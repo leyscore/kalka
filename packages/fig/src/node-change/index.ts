@@ -22,7 +22,6 @@ export {
 } from './export/session'
 export { placeSlotContent } from './export/slots'
 export * from './font/features'
-export * from './font/style'
 export * from './font/variations'
 export * from './images'
 export * from './paint'
