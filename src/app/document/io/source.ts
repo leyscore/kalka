@@ -41,8 +41,8 @@ import { recoveryEnabled } from '@/app/document/recovery/preferences'
 import { restorableFilePath } from '@/app/document/recovery/source-path'
 import { notificationMessages } from '@/app/i18n/notifications'
 import type { StorageDocumentBinding, StorageProviderID } from '@/app/integrations/storage/types'
-import { toast } from '@/app/shell/ui'
 import { randomUUID } from '@/app/runtime/uuid'
+import { toast } from '@/app/shell/ui'
 import { IS_TAURI } from '@/constants'
 
 type DocumentSourceState = EditorState & {
