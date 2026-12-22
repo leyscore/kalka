@@ -1,17 +1,11 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { tokenValidator } from '#dom-css/tokens/cssom-validator'
 
-describe('token names', () => {
-  test.each(['color-primary', 'spacing_4', '2xl', 'text-type-title'])('%s is a name', (name) => {
-    expect(tokenValidator.name(name)).toBe(true)
-  })
-
-  // The headless parser also keeps `--a;b`; browsers, where names are typed, drop it.
-  test.each(['', '--', '-x', 'a b', 'a:b', 'a,b', 'a/b', 'a(b', 'a}b', 'a{b'])(
-    '%p is not',
-    (name) => {
-      expect(tokenValidator.name(name)).toBe(false)
-    }
-  )
+// Browsers, where names are typed, refuse `a;b` too, but the parser used without one takes it.
+test.each([
+  [true, ['color-primary', 'spacing_4', '2xl', 'text-type-title']],
+  [false, ['', '--', '-x', 'a b', 'a:b', 'a,b', 'a/b', 'a(b', 'a}b', 'a{b']]
+])('answers %p to whether each of %j can name a token', (isName, names) => {
+  expect(names.filter((name) => tokenValidator.name(name) !== isName)).toEqual([])
 })

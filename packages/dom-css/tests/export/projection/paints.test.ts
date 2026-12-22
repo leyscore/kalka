@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { gradient as sweep } from '#dom-css-tests/drawing'
+
 import {
   sceneNodeToDesignDocument,
   type DesignElement,
@@ -15,22 +17,7 @@ function element(node: DesignNode | undefined): DesignElement {
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
 
-function gradient(
-  type: Fill['type'],
-  transform: Partial<NonNullable<Fill['gradientTransform']>> = {}
-): Fill {
-  return {
-    type,
-    color: RED,
-    opacity: 1,
-    visible: true,
-    gradientStops: [
-      { color: RED, position: 0 },
-      { color: BLUE, position: 1 }
-    ],
-    gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0, ...transform }
-  }
-}
+const gradient = (type: Fill['type'], transform = {}) => sweep(type, [RED, BLUE], transform)
 
 function project(fills: Fill[], extra: Record<string, unknown> = {}) {
   const graph = new SceneGraph()

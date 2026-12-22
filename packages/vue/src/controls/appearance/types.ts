@@ -1,7 +1,4 @@
-export type CornerRadiusKey =
-  | 'topLeftRadius'
-  | 'topRightRadius'
-  | 'bottomRightRadius'
-  | 'bottomLeftRadius'
+import type { CornerRadiusKey } from '#vue/shared/corners'
 
+export type { CornerRadiusKey }
 export type CornerGeometryKey = CornerRadiusKey | 'cornerSmoothing'

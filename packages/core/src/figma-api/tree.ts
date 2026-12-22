@@ -1,4 +1,4 @@
-import { createsComponentCycle, slotPropertyId, type SceneNode } from '@kalka/scene-graph'
+import { createsComponentCycle, type SceneNode } from '@kalka/scene-graph'
 
 import type { LayerHandle } from './layer'
 import type { FigmaNodeProxy } from './proxy'
@@ -57,11 +57,6 @@ export function duplicate(layer: LayerHandle): SceneNode {
   const { scene, id, node, host } = layer
   const copy = scene.cloneTree(id, prepareSlotCopy(scene, node, host.currentPageId))
   if (!copy) throw new Error(`Failed to clone node ${id}`)
-  // A slot's copy is a plain frame: the slot binding belongs to the original alone.
-  if (slotPropertyId(copy)) {
-    const kept = copy.componentPropertyReferences.filter(({ field }) => field !== 'SLOT_CONTENT')
-    scene.updateNode(copy.id, { componentPropertyReferences: kept })
-  }
   return copy
 }
 
