@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
 
 import { createEditor } from '@kalka/core/editor'
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
-import { setKeepsWrittenHTML, type SceneNode } from '@kalka/scene-graph'
+import { readingWritten, type SceneNode } from '@kalka/scene-graph'
 
 /** An editor on a page written as `html`, and its code and layers by tag. */
 async function setup(html: string) {
@@ -35,9 +35,6 @@ const RYE = '<tr><td>Rye</td><td>4</td></tr>'
 const OAT = '<tr><td>Oat</td><td>5</td></tr>'
 
 describe('elements of a page written as HTML', () => {
-  beforeEach(() => setKeepsWrittenHTML(true))
-  afterEach(() => setKeepsWrittenHTML(false))
-
   test('a field takes attributes, a value and a tick', async () => {
     const { editor, code, layer } = await setup('<input name=city placeholder="Your city">')
     const { id } = layer('input')
@@ -58,11 +55,12 @@ describe('elements of a page written as HTML', () => {
     )
     // A browser reads what a field shows as a text in it, which reading without one does not.
     const type = (field: SceneNode, was: string, now: string) => {
-      setKeepsWrittenHTML(false)
-      for (const { id } of editor.graph.getChildren(field.id)) editor.graph.deleteNode(id)
-      const text = editor.graph.createNode('TEXT', field.id, { text: was })
-      setKeepsWrittenHTML(true)
-      editor.graph.updateNode(text.id, { text: now })
+      let text = ''
+      readingWritten(editor.graph, () => {
+        for (const { id } of editor.graph.getChildren(field.id)) editor.graph.deleteNode(id)
+        text = editor.graph.createNode('TEXT', field.id, { text: was }).id
+      })
+      editor.graph.updateNode(text, { text: now })
     }
     type(layer('input'), 'City', 'Town')
     type(layer('input', 1), 'Lyon', 'Paris & co')

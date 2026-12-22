@@ -10,7 +10,7 @@ const options = {
   depth: option('Max depth (default: unlimited)')
 } as const
 
-/** A layer and the layers inside it, `depth` levels down. */
+/** One branch of the printed tree, cut off below `depth`. */
 function branch(layer: TreeNodeResult, depth: number): TreeNode {
   const header = layerTitle(layer)
   if (!layer.children || depth <= 0) return { header }

@@ -14,7 +14,7 @@ export const documentArg = {
 /** Which document to work on, and how to print. A command puts its own options in between. */
 export const appOptions = { ...appTargetOptions, ...jsonOption } as const
 
-/** `--write` and `--output`, for commands that change a document file. */
+/** What a command that edits a document can do with the result. */
 export const writeOptions = {
   write: flag('Write changes back to the input file or Kalka folder', { alias: 'w' }),
   output: option('Write to a different file: .fig, .kalka, or a folder for a Kalka folder', {

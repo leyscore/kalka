@@ -26,7 +26,7 @@ export function isUnsupportedFigFragmentType(type: string | undefined): boolean 
   return UNSUPPORTED_FRAGMENT_TYPES.has(type ?? '')
 }
 
-/** Clipboard bounds exclude containers, resources, and unsupported scene records. */
+/** Whether a pasted record is something to see, and so counts for where the paste lands. */
 export function isFigClipboardVisualType(type: string | undefined): boolean {
   return !!type && !CONTAINER_AND_RESOURCE_TYPES.has(type) && !isUnsupportedFigFragmentType(type)
 }

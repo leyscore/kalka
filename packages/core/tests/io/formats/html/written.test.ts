@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { renderNodesToHTML } from '@kalka/core/io'
 import { ALL_TOOLS } from '@kalka/core/tools'
-import { SceneGraph, setKeepsWrittenHTML } from '@kalka/scene-graph'
+import { SceneGraph } from '@kalka/scene-graph'
 
 const PIXEL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
@@ -25,9 +25,6 @@ async function written(html: string) {
 }
 
 describe('exporting a page kept as it was written', () => {
-  beforeEach(() => setKeepsWrittenHTML(true))
-  afterEach(() => setKeepsWrittenHTML(false))
-
   test('gives its code, character for character, in a page of its own', async () => {
     const { graph, id } = await written(`${STYLE}\n${BODY}`)
     const { html } = await renderNodesToHTML(graph, [id], { html: 'standalone', pretty: true })

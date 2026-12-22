@@ -202,7 +202,7 @@ async function writeInCode(
   const classSheet = written + edited
   const kept = pageCode.includes(classSheet) ? '' : classSheet
   const code = await keptCode(graph, html, kept)
-  const layers = code && (await writeCode(graph, place, code.html))
+  const layers = await writeCode(graph, place, code.html)
   if (layers?.length === 1 && !replaceId && (x !== undefined || y !== undefined))
     graph.updateNode(layers[0].id, { x: x ?? layers[0].x, y: y ?? layers[0].y })
   return layers

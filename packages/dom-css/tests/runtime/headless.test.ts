@@ -21,10 +21,10 @@ describe('without a browser', () => {
   const headless = createHeadlessCSSRuntime()
 
   test('the runtime chosen is the headless one', () => {
-    const chosen = createCSSRuntime()
+    // The one of browsers needs a page, and throws here.
+    const { parseHTML } = createCSSRuntime()
 
-    expect(chosen.kind).toBe('headless')
-    expect(chosen.serializeHTML(chosen.parseHTML('<i class="tag" data-id="n1">New</i>'))).toBe(
+    expect(serializeHTML(parseHTML('<i class="tag" data-id="n1">New</i>'))).toBe(
       '<i class="tag" data-id="n1">New</i>'
     )
   })

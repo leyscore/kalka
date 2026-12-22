@@ -5,13 +5,13 @@ import { computed } from 'vue'
 import { colorToCSS, readableForeground } from '@kalka/scene-graph/color'
 import { useCollaborationMessages } from '@kalka/vue'
 
-import type { FollowedLabel } from '@/app/presence/following'
+import type { Followed } from '@/app/presence/following'
 import { isEditing } from '@/app/shell/keyboard/focus'
 import { slotClasses } from '@/components/ui/styles'
 import { followFrame } from '@/theme/collaboration/presence'
 
 /** Says whose view this canvas follows, in their color, until you stop. */
-const { followed } = defineProps<{ followed: FollowedLabel }>()
+const { followed } = defineProps<{ followed: Followed }>()
 const emit = defineEmits<{ stop: [] }>()
 
 const messages = useCollaborationMessages()

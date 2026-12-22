@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 
 import { missingRemoteFiles } from '@kalka/core/tools'
-import { keepsWrittenHTML, writtenArtboard } from '@kalka/scene-graph'
+import { writtenArtboard } from '@kalka/scene-graph'
 import { useSceneComputed, useStateMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
@@ -23,7 +23,7 @@ const isLoading = ref(false)
 const missing = useSceneComputed(() => {
   const [id, ...others] = store.state.selectedIds
   const layer = id && others.length === 0 ? store.graph.getNode(id) : undefined
-  const artboard = layer && keepsWrittenHTML() ? writtenArtboard(store.graph, layer) : null
+  const artboard = layer ? writtenArtboard(store.graph, layer) : null
   const sites = artboard?.written ? missingRemoteFiles(store.graph, artboard.written) : []
   return artboard && sites.length > 0 ? { artboardId: artboard.id, sites: sites.join(', ') } : null
 })

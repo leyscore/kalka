@@ -50,7 +50,7 @@ export default defineCommand({
     )
     if (args.json) return printJSON(tokens)
 
-    // The stylesheet alone goes to stdout, so it can be redirected.
+    // Messages go to stderr, which leaves stdout to the CSS.
     if (tokens.files) await writeTokenFiles(tokens.files, args.out)
     else if (tokens.tokenCount === 0) return console.error('No variables found.')
     else process.stdout.write(tokens.css)

@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
 
 import { applyPersona, personaAvailable, resolvePlayState } from '@kalka/core/editor'
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
-import { SceneGraph, setKeepsWrittenHTML, type SceneNode } from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 const PAGE = `<style>
   body { background: white }
@@ -25,9 +25,6 @@ async function written() {
 const codeOf = (graph: SceneGraph, { id }: SceneNode) => graph.getNode(id)?.written?.html
 
 describe('presenting a page kept as it was written', () => {
-  beforeEach(() => setKeepsWrittenHTML(true))
-  afterEach(() => setKeepsWrittenHTML(false))
-
   test('a persona changes the code of the copy it is shown, and no other', async () => {
     const { graph, screen } = await written()
     const text = expectDefined(graph.flattenTree(screen.id).find(({ node }) => node.text === 'Ann Lee'))

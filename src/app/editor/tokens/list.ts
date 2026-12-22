@@ -3,8 +3,7 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import {
   collectionVariables,
-  defaultModeCondition,
-  modeAttribute,
+  modeSwitch,
   tokenNumberToCSS,
   variableCSSNames,
   variableUnit
@@ -166,13 +165,13 @@ export function manualModeSelector(
   modeId: string
 ): string | undefined {
   const mode = modeId === collection.defaultModeId ? undefined : modeOf(collection, modeId)
-  return mode && defaultModeCondition(collection, mode)
+  return mode && modeSwitch(collection, mode).selector
 }
 
 /** The attribute that turns such a mode on, as it is typed in HTML: `data-theme="dark"`. */
 export function modeAttributeText(collection: VariableCollection, modeId: string): string {
   const mode = modeOf(collection, modeId)
   if (!mode) return ''
-  const attribute = modeAttribute(collection, mode)
-  return `${attribute.name}="${attribute.value}"`
+  const { attribute, value } = modeSwitch(collection, mode)
+  return `${attribute}="${value}"`
 }

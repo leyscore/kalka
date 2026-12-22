@@ -4,17 +4,11 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 import type { EditorStore } from '@/app/editor/active-store'
 import { animationsEnabled } from '@/app/shell/motion'
 
-import {
-  CURSOR_GLIDE_MS,
-  FOLLOW_GLIDE_MS,
-  glideAt,
-  glideProgress,
-  retarget,
-  type Glide
-} from './motion'
+import { GLIDE_MS, glideAt, glideProgress, retarget, type Glide } from './motion'
+import type { Figure } from './room'
 
-/** `id` ties a cursor to its previous position, which it glides from. */
-export type TrackedCursor = PresenceCursor & { id: string }
+/** Its owner's id ties a cursor to where it was, which it glides from. */
+export type TrackedCursor = PresenceCursor & Figure
 
 type MoveView = (x: number, y: number, zoom: number) => void
 
@@ -99,7 +93,7 @@ export function showCursors(store: EditorStore, cursors: readonly TrackedCursor[
   stage.paths = new Map(
     cursors.map((cursor) => [
       cursor.id,
-      retarget(previous?.get(cursor.id), { x: cursor.x, y: cursor.y }, now, CURSOR_GLIDE_MS)
+      retarget(previous?.get(cursor.id), { x: cursor.x, y: cursor.y }, now, GLIDE_MS.cursor)
     ])
   )
   step(store, stage, now)
@@ -132,7 +126,7 @@ export function glideViewTo(
   const zoomNow = store.state.zoom
   if (from.x === target.x && from.y === target.y && zoomNow === zoom) return
   stage.view = {
-    path: { from, to: target, start: now, duration: FOLLOW_GLIDE_MS },
+    path: { from, to: target, start: now, duration: GLIDE_MS.view },
     zoom: { from: zoomNow, to: zoom },
     move
   }

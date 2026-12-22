@@ -52,8 +52,7 @@ async function openBucket(runtime: StorageProviderRuntime): Promise<S3Bucket> {
     endpoint: required('endpoint'),
     bucket: required('bucket'),
     region: preferences.region,
-    accessKeyId,
-    secretAccessKey
+    keys: { accessKeyId, secretAccessKey }
   })
 }
 
@@ -77,8 +76,8 @@ function libraryObjects(open: () => Promise<S3Bucket>): LibraryObjectStore {
   return {
     listObjects: async (prefix) => (await open()).list(prefix),
     getObject: async (key) => (await open()).read(key),
-    getObjectValue: async (key) => (await open()).readRevision(key),
-    async putObject(key, bytes, contentType, conditions) {
+    getRevision: async (key) => (await open()).readRevision(key),
+    async putObject(key, { bytes, contentType }, conditions) {
       const bucket = await open()
       try {
         await bucket.write(key, bytes, contentType, { conditions })

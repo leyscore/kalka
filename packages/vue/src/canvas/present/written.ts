@@ -2,7 +2,6 @@ import { onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 
 import { HTML_TAG_RESET_CSS, LAYER_ID_ATTR } from '@kalka/dom-css/export'
 import {
-  keepsWrittenHTML,
   layerPath,
   writtenSource,
   writtenWindowHeight,
@@ -29,7 +28,7 @@ const HOST_CSS = `:host{all:initial;display:block}[${LIVE_ATTR}]{*,*::before,*::
 
 /** Whether a screen has code to be played from. */
 export function playsFromCode(screen: SceneNode | undefined): boolean {
-  return !!screen?.written && keepsWrittenHTML() && !!writtenSource(screen.written)
+  return !!screen?.written && !!writtenSource(screen.written)
 }
 
 /** A screen to play, with the graph its layers are in. */

@@ -1,37 +1,29 @@
 import type { EditorStore } from '@/app/editor/active-store'
 
+/** What an edit can do to a layer. */
+const EFFECTS = [
+  /** Created, or with changed properties: its own fields are written. */
+  'changed',
+  /** Created, moved or reordered: its parent entry and order key are written. */
+  'placed',
+  /** Its child list was set directly, as a rollback does. */
+  'reordered',
+  /** Other layers left it. */
+  'previousParents',
+  'deleted'
+] as const
+
 /** The layers one local edit touched, by what it did to them. */
-export interface LocalEdit {
-  /** Created, or with changed properties: their own fields are written. */
-  changed: Set<string>
-  /** Created, moved or reordered: their parent entry and order key are written. */
-  placed: Set<string>
-  /** Parents whose child list was set directly, as a rollback does. */
-  reordered: Set<string>
-  /** Parents that layers left. */
-  previousParents: Set<string>
-  deleted: Set<string>
-}
+export type LocalEdit = Record<(typeof EFFECTS)[number], Set<string>>
 
 export function createLocalEdit(changed: Iterable<string> = []): LocalEdit {
-  return {
-    changed: new Set(changed),
-    placed: new Set(),
-    reordered: new Set(),
-    previousParents: new Set(),
-    deleted: new Set()
-  }
+  const none = Object.fromEntries(EFFECTS.map((effect) => [effect, new Set<string>()]))
+  return { ...(none as LocalEdit), changed: new Set(changed) }
 }
 
 /** Every layer an edit touched in any way. */
 export function touchedLayers(edit: LocalEdit): Set<string> {
-  return new Set([
-    ...edit.changed,
-    ...edit.placed,
-    ...edit.deleted,
-    ...edit.reordered,
-    ...edit.previousParents
-  ])
+  return new Set(EFFECTS.flatMap((effect) => [...edit[effect]]))
 }
 
 /**

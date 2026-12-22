@@ -1,7 +1,7 @@
 import type { S3Client } from '@aws-sdk/client-s3'
 
 import type {
-  LibraryObjectValue,
+  LibraryObjectRevision,
   LibraryObjectWriteOptions,
   StorageTransferProgress
 } from '../types'
@@ -11,12 +11,11 @@ import type * as S3SDK from './sdk'
 
 /** Where a bucket is, and the keys that open it. */
 export interface S3Address {
-  endpoint: string
   bucket: string
-  accessKeyId: string
-  secretAccessKey: string
+  endpoint: string
   /** Read from the endpoint when it is not given. */
   region?: string
+  keys: Record<'accessKeyId' | 'secretAccessKey', string>
 }
 
 export interface S3Object {
@@ -25,6 +24,11 @@ export interface S3Object {
 }
 
 type OnProgress = (progress: StorageTransferProgress) => void
+
+interface ReadOptions extends Pick<StorageTransferProgress, 'totalBytes'> {
+  onProgress: OnProgress
+  signal?: AbortSignal
+}
 
 interface GetOptions {
   range?: string
@@ -63,9 +67,7 @@ async function orNull<Output>(request: Promise<Output>): Promise<Output | null> 
 /** Reads a reply piece by piece, saying how far it is; stopped, it keeps nothing. */
 export async function readStream(
   stream: ReadableStream<Uint8Array<ArrayBuffer>>,
-  totalBytes: number | null,
-  onProgress: OnProgress,
-  signal?: AbortSignal
+  { totalBytes, onProgress, signal }: ReadOptions
 ): Promise<Uint8Array> {
   signal?.throwIfAborted()
   const pieces: Uint8Array<ArrayBuffer>[] = []
@@ -130,7 +132,7 @@ export class S3Bucket {
   }
 
   async read(key: string): Promise<Uint8Array | null> {
-    return (await this.readRevision(key)).bytes
+    return (await this.readRevision(key))?.bytes ?? null
   }
 
   /** Reads an object that may be large. */
@@ -142,20 +144,18 @@ export class S3Bucket {
     const reply = await this.#get(key, { signal, send: storageDownload })
     if (!reply?.Body) return null
     return onProgress
-      ? readStream(
-          reply.Body.transformToWebStream(),
-          reply.ContentLength || null,
+      ? readStream(reply.Body.transformToWebStream(), {
+          totalBytes: reply.ContentLength || null,
           onProgress,
           signal
-        )
+        })
       : reply.Body.transformToByteArray()
   }
 
-  async readRevision(key: string): Promise<LibraryObjectValue> {
+  async readRevision(key: string): Promise<LibraryObjectRevision | null> {
     const reply = await this.#get(key)
-    return reply?.Body
-      ? { bytes: await reply.Body.transformToByteArray(), etag: reply.ETag ?? null }
-      : { bytes: null, etag: null }
+    if (!reply?.Body) return null
+    return { bytes: await reply.Body.transformToByteArray(), etag: reply.ETag ?? null }
   }
 
   /** The bytes from `start` up to, not including, `end`. */

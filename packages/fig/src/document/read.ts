@@ -161,7 +161,7 @@ class DocumentReader {
     return structuredClone(record && this.whole(record))
   }
 
-  /** The document's variables and their collections. */
+  /** The records behind variables: each one, and each collection. */
   get resources(): NodeChange[] {
     return structuredClone(this.document.resources().map(this.whole))
   }

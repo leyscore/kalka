@@ -22,7 +22,7 @@ async function desktopPolicy(): Promise<string> {
 
 const ToolReply = v.object({ ok: v.literal(true), result: v.unknown() })
 
-/** A tool call as the MCP bridge delivers it from an outside client's session. */
+/** Runs a tool for Claude Code, connected over MCP. */
 async function callAsAgent(page: Page, name: string, args: Record<string, unknown>) {
   const reply = await page.evaluate(
     (call) =>

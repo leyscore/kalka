@@ -2,7 +2,7 @@ import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 
 import { useCollaborationMessages } from '@kalka/vue'
 
-import { useCollabState } from '@/app/collab/context'
+import { useRoomView } from '@/app/collab/context'
 import { serverAccount, serverSessionExpired } from '@/app/collab/server/account'
 import type { ServerDocument, ServerLinkRole } from '@/app/collab/server/api'
 import {
@@ -17,7 +17,7 @@ import { toast } from '@/app/shell/ui'
 
 /** The Kalka server's side of the Share panel: the file on screen there, and who may change it. */
 export function useServerFile(panelOpen: Readonly<Ref<boolean>>) {
-  const room = useCollabState()
+  const room = useRoomView()
   const store = useActiveEditorStoreRef()
   const messages = useCollaborationMessages()
 

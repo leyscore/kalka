@@ -1,8 +1,10 @@
-// SceneGraph → HTML and JSX without the CSS runtimes, so browsers can bundle it.
+// Everything here also runs in a browser: what needs a CSS runtime is exported elsewhere.
 export {
   sceneGraphToDesignDocument,
   layerProjection,
   sceneNodeToDesignDocument,
+  type EngineDrawing,
+  type ProjectionOptions,
   type SceneGraphToDesignOptions,
   type VectorElementRenderer
 } from './projection'
@@ -52,8 +54,7 @@ export {
 export {
   designDocumentToTailwindJSX,
   sceneNodesToTailwindJSX,
-  sceneNodesToTailwindJSXWithLayers,
-  type TailwindJSXWithLayers
+  sceneNodesToTailwindJSXWithLayers
 } from './tailwind-jsx'
 export {
   ALL_ANIMATION_KEYFRAMES_CSS,

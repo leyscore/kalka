@@ -1,4 +1,4 @@
-import { keepsWrittenHTML, readingWritten, type SceneGraph } from '@kalka/scene-graph'
+import { readingWritten, type SceneGraph } from '@kalka/scene-graph'
 
 import { createWrittenCodeJournal } from '#core/editor/history/written/code'
 
@@ -7,10 +7,6 @@ import { createWrittenCodeJournal } from '#core/editor/history/written/code'
  * they were written as, as an edit would: a prototype plays such a page from its code.
  */
 export function changingWritten(graph: SceneGraph, change: () => void): void {
-  if (!keepsWrittenHTML()) {
-    change()
-    return
-  }
   const journal = createWrittenCodeJournal()
   const stop = journal.follow(graph)
   try {
@@ -25,14 +21,11 @@ const DARK_CSS = /prefers-color-scheme\s*:\s*dark|light-dark\(/i
 
 /** Whether a page of the document was written with colors of its own for the dark. */
 export function hasWrittenDark(graph: SceneGraph): boolean {
-  return (
-    keepsWrittenHTML() &&
-    graph
-      .getPages()
-      .some(({ id }) =>
-        graph.getChildren(id).some(({ written }) => written && DARK_CSS.test(written.html))
-      )
-  )
+  return graph
+    .getPages()
+    .some(({ id }) =>
+      graph.getChildren(id).some(({ written }) => written && DARK_CSS.test(written.html))
+    )
 }
 
 /**
@@ -45,7 +38,7 @@ export function narrowWritten(
   size: { width: number; height: number }
 ): boolean {
   const screen = graph.getNode(screenId)
-  if (!screen?.written || !keepsWrittenHTML()) return false
+  if (!screen?.written) return false
   if (screen.width > size.width) readingWritten(graph, () => graph.updateNode(screenId, size))
   return true
 }

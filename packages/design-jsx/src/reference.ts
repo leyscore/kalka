@@ -6,7 +6,7 @@ import {
   DESIGN_JSX_SUPPORTED_PROPERTY_NAMES
 } from './schema'
 
-export { AUTHORING_EXAMPLES, type AuthoringExample } from './reference/examples'
+export { AUTHORING_EXAMPLES } from './reference/examples'
 
 function inventory(title: string, names: readonly string[]): string {
   return `**${title}:** ${names.map((name) => `\`${name}\``).join(', ')}.`

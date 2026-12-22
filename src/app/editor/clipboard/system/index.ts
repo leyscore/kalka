@@ -40,7 +40,7 @@ export function clipboardOn(device: ClipboardDevice): SystemClipboard {
         const contents = await device.read()
         const layers = designHTML(contents)
         if (layers === null) return await pasteSVGText(store, contents?.text ?? '', cursorPos)
-        await pasteClipboardHTML(store, layers, cursorPos)
+        await pasteClipboardHTML(store, layers, { at: cursorPos })
         return true
       } catch (error) {
         console.warn('[Clipboard] Could not paste:', error)

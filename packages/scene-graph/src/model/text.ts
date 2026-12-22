@@ -118,8 +118,8 @@ export interface DerivedTextGlyph extends Vector {
   /** In radians, as Figma's glyphs; none for text on a straight line. */
   rotation?: number
   /**
-   * Horizontal advance in pixels at `fontSize`, before `scaleX`, when the shaping source gave
-   * one; where the glyph ends, so decorations stop at the text rather than the layer's edge.
+   * How far the next glyph is, at `fontSize` and before `scaleX`, if the file or the shaper said.
+   * An underline needs it to end with the last letter.
    */
   advance?: number
   /**

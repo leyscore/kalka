@@ -27,17 +27,16 @@ export function fitDemoPagesOnFirstVisit(
   pageIds: string[],
   fit: () => void = () => fitDemoFirstScreen(store)
 ) {
-  const pending = new Set(pageIds)
-  const unbindPage = store.onEditorEvent('page:changed', (pageId) => {
-    if (!pending.delete(pageId)) return
-    fit()
-    if (pending.size === 0) dispose()
-  })
-  const unbindGraph = store.onEditorEvent('graph:replaced', dispose)
-
-  function dispose() {
-    unbindPage()
-    unbindGraph()
+  const unvisited = new Set(pageIds)
+  const stops = [
+    store.onEditorEvent('graph:replaced', stop),
+    store.onEditorEvent('page:changed', (visited) => {
+      if (unvisited.delete(visited)) fit()
+      if (unvisited.size === 0) stop()
+    })
+  ]
+  function stop() {
+    for (const unsubscribe of stops) unsubscribe()
   }
-  return dispose
+  return stop
 }

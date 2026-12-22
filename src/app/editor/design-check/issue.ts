@@ -18,9 +18,8 @@ export interface DesignIssue extends LintMessage {
   pageId: string
 }
 
-export interface RuleIssues {
-  ruleId: string
-  severity: DesignIssueSeverity
+/** All that one rule found, which is as severe as its first finding. */
+export interface RuleIssues extends Pick<DesignIssue, 'ruleId' | 'severity'> {
   issues: DesignIssue[]
 }
 

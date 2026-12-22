@@ -89,7 +89,7 @@ describe('path data as a vector network', () => {
   })
 
   test('a ring keeps an open outer square out of its fill unless asked to', () => {
-    // An open outer square around a closed inner square, as filled icon sets often draw a ring.
+    // Two squares, of which only the inner one is closed: many icon sets draw a ring this way.
     const ring = 'M0 0h24v24H0M6 6v12h12V6z'
     const inner = [3, 4, 5, 6]
     expect(parseSVGPath(ring).regions.map(({ loops }) => loops)).toEqual([[inner]])

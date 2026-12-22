@@ -1,11 +1,6 @@
 import * as v from 'valibot'
 
-import {
-  EDITOR_PREPARATION_CANCEL_REASONS,
-  EDITOR_PREPARATION_FAILURE_CODES,
-  EDITOR_PREPARATION_KINDS,
-  EDITOR_PREPARATION_PHASES
-} from '@/app/editor/preparation/types'
+import { PREPARATION_WORDS } from '@/app/editor/preparation/types'
 
 import type { DiagnosticAttributes, DiagnosticCategory, DiagnosticLevel } from './types'
 
@@ -101,11 +96,11 @@ export const DIAGNOSTIC_EVENTS = {
     category: 'document',
     level: 'info',
     attributes: v.object({
-      kind: v.picklist(EDITOR_PREPARATION_KINDS),
+      kind: v.picklist(PREPARATION_WORDS.kind),
       outcome: v.picklist(['completed', 'cancelled', 'failed']),
-      cancellationReason: v.nullable(v.picklist(EDITOR_PREPARATION_CANCEL_REASONS)),
-      failureCode: v.nullable(v.picklist(EDITOR_PREPARATION_FAILURE_CODES)),
-      terminalPhase: v.picklist(EDITOR_PREPARATION_PHASES),
+      cancellationReason: v.nullable(v.picklist(PREPARATION_WORDS.cancelled)),
+      failureCode: v.nullable(v.picklist(PREPARATION_WORDS.failed)),
+      terminalPhase: v.picklist(PREPARATION_WORDS.phase),
       durationBucket: v.picklist(DURATION_BUCKETS.map(({ name }) => name))
     })
   },

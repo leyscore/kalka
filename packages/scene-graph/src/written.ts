@@ -150,17 +150,3 @@ export const WRITTEN_PAGE_CSS = `:where(html){font-family:${DEFAULT_FONT_FAMILY}
 /** An artboard that is one element of its page leaves out the box of the `body` around it. */
 export const WRITTEN_BARE_BODY_CSS =
   'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;border:0!important}body{padding:0!important}'
-
-let keeps = false
-
-/**
- * Turns on keeping the code of the pages written into a design, which then draws them. Off until
- * every edit of a layer is written into that code.
- */
-export function setKeepsWrittenHTML(value: boolean): void {
-  keeps = value
-}
-
-export function keepsWrittenHTML(): boolean {
-  return keeps
-}

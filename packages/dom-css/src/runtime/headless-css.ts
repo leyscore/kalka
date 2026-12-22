@@ -1,4 +1,4 @@
-import { parse, type CSSStyleDeclarationLike, type CSSStyleRuleLike } from '@acemir/cssom'
+import { parse } from '@acemir/cssom'
 
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '../types'
 import { parseSelector, SelectorIndex, subjectOf, type Subject } from './selectors'
@@ -11,16 +11,16 @@ const INHERITED = ['color', 'font-family', 'font-size', 'font-weight', 'line-hei
 const REM = 16
 
 /** The style rules of a sheet in order, those of conditional blocks taken to apply. */
-function* styleRules(rules: readonly unknown[]): Generator<CSSStyleRuleLike> {
+function* styleRules(rules: readonly CSSRule[]): Generator<CSSStyleRule> {
+  const setsStyle = (rule: CSSRule): rule is CSSStyleRule =>
+    'selectorText' in rule && 'style' in rule
   for (const rule of rules) {
-    if (typeof rule !== 'object' || rule === null) continue
-    if ('selectorText' in rule && 'style' in rule && typeof rule.selectorText === 'string')
-      yield rule as CSSStyleRuleLike
+    if (setsStyle(rule)) yield rule
     else if ('cssRules' in rule && Array.isArray(rule.cssRules)) yield* styleRules(rule.cssRules)
   }
 }
 
-const selectorsOf = ({ selectorText }: CSSStyleRuleLike) =>
+const selectorsOf = ({ selectorText }: CSSStyleRule) =>
   selectorText.split(',').map((selector) => selector.trim())
 
 /** Works out `calc(4px * 2)`, the one form Tailwind's spacing scale comes in. */
@@ -34,7 +34,7 @@ function multiply(value: string): string {
 
 /** A rule's declarations with its variables put in; one left with nothing is not declared. */
 function readStyle(
-  style: CSSStyleDeclarationLike,
+  style: CSSStyleDeclaration,
   variables: DesignStyleDeclaration
 ): DesignStyleDeclaration {
   const read: DesignStyleDeclaration = {}
@@ -107,12 +107,11 @@ function withStyle(
 }
 
 /**
- * Gives a document's elements the styles its own sheets and `cssText` set. This is for where there
+ * Gives a document's elements the styles that `cssText` sets. This is for where there
  * is no browser: it knows tags, ids and classes, variables of `:root`, and inheritance for text,
  * and computes no layout.
  */
 export function computeHeadlessStyles(document: DesignDocument, cssText = ''): DesignDocument {
-  const sheets = [...(document.stylesheets ?? []).map((sheet) => sheet.cssText), cssText]
-  const cascade = new Cascade(sheets.join('\n'))
+  const cascade = new Cascade(cssText)
   return { ...document, children: document.children.map((node) => withStyle(node, cascade, null)) }
 }

@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path'
 
 import { CONTENT_SECURITY_POLICY, SANDBOX_CONTENT_SECURITY_POLICY, SANDBOX_PATH } from '../src/csp'
 
-/** The workspace root, found by its lockfile. */
 function workspaceRoot(): string {
   let dir = import.meta.dir
   while (!existsSync(join(dir, 'bun.lock'))) {
