@@ -4,6 +4,8 @@ import { computed, normalizeClass, type HTMLAttributes } from 'vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { hudButton } from '@/theme/mobile/hud-button'
 
+/** A glass button floating over a phone's canvas; its label is its name, and its text by default. */
+defineOptions({ inheritAttrs: false })
 const {
   label,
   iconOnly = false,
@@ -15,8 +17,11 @@ const {
   disabled?: boolean
   class?: HTMLAttributes['class']
 }>()
-defineOptions({ inheritAttrs: false })
-const styles = computed(() => hudButton({ iconOnly }))
+
+const ui = computed(() => {
+  const { base, icon } = hudButton({ iconOnly })
+  return { base: base({ class: normalizeClass(className) }), icon: icon() }
+})
 </script>
 
 <template>
@@ -26,7 +31,7 @@ const styles = computed(() => hudButton({ iconOnly }))
     :disabled="disabled"
     size="md"
     shape="pill"
-    :ui="{ base: styles.base({ class: normalizeClass(className) }), icon: styles.icon() }"
+    :ui="ui"
   >
     <template v-if="$slots.leading" #leading><slot name="leading" /></template>
     <slot>{{ label }}</slot>

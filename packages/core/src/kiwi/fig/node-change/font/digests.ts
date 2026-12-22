@@ -27,8 +27,7 @@ async function getFontDigest(family: string, style: string): Promise<Uint8Array 
 /** Every `family|style` the document's text uses, read synchronously. */
 function documentFontKeys(graph: SceneGraph): Set<string> {
   const fontKeys = new Set<string>()
-  for (const node of graph.getAllNodes()) {
-    if (node.type !== 'TEXT') continue
+  for (const node of graph.nodesOfType('TEXT')) {
     const baseStyle = weightToStyle(node.fontWeight, node.italic)
     fontKeys.add(`${node.fontFamily}|${baseStyle}`)
     for (const run of node.styleRuns) {

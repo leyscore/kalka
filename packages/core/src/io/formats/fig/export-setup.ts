@@ -207,7 +207,12 @@ export function layerSourceGuids(graph: SceneGraph): Set<string> {
 
 export function collectComponentPropertyIds(graph: SceneGraph): string[] {
   const ids = new Set<string>()
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.nodesSetting(
+    'componentPropertyDefinitions',
+    'componentPropertyReferences',
+    'componentPropertyAssignments',
+    'variantPropSpecs'
+  )) {
     for (const definition of node.componentPropertyDefinitions) ids.add(definition.id)
     for (const reference of node.componentPropertyReferences) ids.add(reference.propertyId)
     for (const propertyId of Object.keys(node.componentPropertyAssignments)) ids.add(propertyId)
@@ -247,7 +252,7 @@ function renamedBehaviourPluginData(
     return guid ? `${guid.sessionID}:${guid.localID}` : propertyId
   }
   const renamed = new Map<string, PluginDataEntry[]>()
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.nodesSetting('pluginData')) {
     const behaviour = readBehaviour(node)
     if (behaviour)
       renamed.set(node.id, withBehaviour(node, renameBehaviourProperties(behaviour, rename)))
@@ -339,8 +344,10 @@ function buildCanvasEntries(
     canvasEntries.push({ page, canvasGuid, canvasNc })
   }
 
-  const hasSharedStyles = [...graph.getAllNodes()].some((node) => node.sharedStyleType !== null)
-  const hasSlotContent = [...graph.getAllNodes()].some((node) => ownsSlotContent(graph, node))
+  const hasSharedStyles = graph.nodesSetting('sharedStyleType').length > 0
+  const hasSlotContent = graph
+    .nodesSetting('componentPropertyReferences')
+    .some((node) => ownsSlotContent(graph, node))
   if (
     (graph.variableCollections.size > 0 || hasSharedStyles || hasSlotContent) &&
     internalCanvasGuid === null

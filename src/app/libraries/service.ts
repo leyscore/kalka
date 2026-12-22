@@ -229,13 +229,11 @@ export class LibraryService implements ComponentCatalog {
     const applyRevision = () => {
       const existingNodeIds = new Set(editor.graph.nodeIds())
       for (const asset of updatable) materializeLibraryAsset(editor.graph, latest, asset.key)
-      createdRootIds = [...editor.graph.getAllNodes()]
-        .filter((node) => {
-          if (existingNodeIds.has(node.id)) return false
-          const parent = node.parentId ? editor.graph.getNode(node.parentId) : undefined
-          return !parent || existingNodeIds.has(parent.id)
-        })
-        .map((node) => node.id)
+      createdRootIds = [...editor.graph.nodeIds()].filter((id) => {
+        if (existingNodeIds.has(id)) return false
+        const parentId = editor.graph.getNode(id)?.parentId
+        return !parentId || !editor.graph.hasNode(parentId) || existingNodeIds.has(parentId)
+      })
       appliedPlans = planLibraryInstanceUpdates(
         editor.graph,
         libraryId,
@@ -310,8 +308,8 @@ export class LibraryService implements ComponentCatalog {
       const assets = new Map(latest.manifest.assets.map((asset) => [asset.key, asset]))
       const previousAssetsByRevision = new Map<string, Map<string, string>>()
       const instancesByAsset = new Map<string, string[]>()
-      for (const node of editor.graph.getAllNodes()) {
-        if (node.type !== 'INSTANCE' || !node.componentId) continue
+      for (const node of editor.graph.nodesOfType('INSTANCE')) {
+        if (!node.componentId) continue
         const component = editor.graph.getNode(node.componentId)
         const identity = component?.librarySource?.identity
         if (!component || identity?.libraryId !== summary.libraryId) continue

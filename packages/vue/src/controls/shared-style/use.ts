@@ -39,6 +39,7 @@ export function useSharedStyles(kind: SharedStyleKind) {
   useEditorEvent('node:created', (node) => {
     if (node.sharedStyleType) refresh()
   })
+  useEditorEvent('nodes:loaded', refresh)
   useEditorEvent('node:deleted', (id) => {
     if (isStyle(id)) refresh()
   })

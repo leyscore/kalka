@@ -34,6 +34,7 @@ const SELECTION_EVENTS = [
   'graph:replaced',
   'page:changed',
   'node:created',
+  'nodes:loaded',
   'node:deleted',
   'node:reparented',
   'node:reordered'

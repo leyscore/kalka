@@ -20,6 +20,14 @@ const STEP = 100
 /** How long a page that is never idle may put a step off. */
 const IDLE_TIMEOUT_MS = 2_000
 
+/**
+ * Has a document whose layers are still to come in from its file take them straight into the
+ * engine's memory, where most of a large page stays until it is looked at.
+ */
+export function packLoadedNodes(graph: SceneGraph): void {
+  if (packIdleNodes.value) graph.enableNodePacking()
+}
+
 /** Packs the idle layers of whichever graph `currentGraph` gives, until the result is called. */
 export function startPackingIdleNodes(currentGraph: () => SceneGraph): () => void {
   let cancel: () => void = () => undefined

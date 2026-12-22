@@ -40,8 +40,20 @@ const LABEL_FIELDS = ['type', 'visible', 'pluginData'] satisfies (keyof SceneNod
 
 function findLabels(graph: SceneGraph, pageId: string): PageLabels {
   const labels = noLabels()
+  // The labelled layers and what holds them: nothing else below a section or a page needs a look.
+  const paths = new Set<string>()
+  for (const { id } of graph.nodesOfType('SECTION', 'COMPONENT', 'COMPONENT_SET'))
+    graph.closest(id, (node) => {
+      if (paths.has(node.id)) return true
+      paths.add(node.id)
+      return false
+    })
   const visit = (parent: SceneNode, nested: boolean) => {
+    // Frames are titled on a page and in a section; without a page, every page of the document.
+    const looksAtAll =
+      parent.type === 'CANVAS' || parent.type === 'SECTION' || parent.id === graph.rootId
     for (const nodeId of parent.childIds) {
+      if (!looksAtAll && !paths.has(nodeId)) continue
       const node = graph.getNode(nodeId)
       if (!node?.visible) continue
       const { type } = node
@@ -51,7 +63,7 @@ function findLabels(graph: SceneGraph, pageId: string): PageLabels {
       if (component && NAMES_COMPONENTS.has(parent.type))
         labels.component.push({ nodeId, nested: false })
       if (hasFrameTitle(node, parent.type)) labels.frame.push({ nodeId, nested: false })
-      visit(node, nested || type === 'SECTION')
+      if (paths.has(nodeId) || type === 'CANVAS') visit(node, nested || type === 'SECTION')
     }
   }
   const page = graph.getNode(pageId)
@@ -61,7 +73,7 @@ function findLabels(graph: SceneGraph, pageId: string): PageLabels {
 
 /**
  * The page's sections, components, component sets and titled frames. They are found by walking
- * the page once and again only after an edit that adds, removes, moves, hides or retypes a
+ * to them once and again only after an edit that adds, removes, moves, hides or retypes a
  * layer, so moving or editing layers costs nothing here.
  */
 export class LabelCache {

@@ -15,7 +15,7 @@ export function linkComponentPropertyValues(
 ): void {
   const definitions = definitionTypes ?? new Map<string, string>()
   if (!definitionTypes)
-    for (const node of graph.getAllNodes())
+    for (const node of graph.nodesSetting('componentPropertyDefinitions'))
       for (const definition of node.componentPropertyDefinitions)
         definitions.set(definition.id, definition.type)
   // Linked values replace the definitions and assignments rather than writing into them: a layer
