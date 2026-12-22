@@ -1,64 +1,55 @@
 <script setup lang="ts">
-import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
-
 import { useI18n } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { FRAME_PRESET_CATEGORIES, type FramePreset } from '@/app/editor/frame-presets'
-import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
+import { FRAME_PRESET_CATEGORIES } from '@/app/editor/frame-presets'
+import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
 
-const store = useEditorStore()
+/** Shown while the frame tool is chosen: screen sizes by device, a click away from the canvas. */
 const { panels } = useI18n()
+const store = useEditorStore()
 
-function createFrame(preset: FramePreset) {
-  store.createFrameFromPreset(preset)
+/** The device most designs are for, unfolded from the start. */
+const FIRST = 'phone'
+const ROW = 'flex w-full items-center text-left text-[11px] text-surface hover:bg-hover'
+const fold = {
+  root: 'border-b border-border',
+  header: 'gap-0',
+  trigger: `${ROW} h-9 gap-1.5 px-3`,
+  icon: 'size-3',
+  label: 'flex-1 truncate'
 }
 </script>
 
 <template>
   <section :aria-label="panels.frame">
-    <div class="flex h-10 items-center border-b border-border px-3">
-      <span role="heading" aria-level="2" class="text-[11px] font-semibold text-surface">
-        {{ panels.frame }}
-      </span>
-    </div>
-
-    <CollapsibleRoot
-      v-for="category in FRAME_PRESET_CATEGORIES"
-      :key="category.id"
-      v-slot="{ open }"
-      :default-open="category.id === 'phone'"
-      class="border-b border-border"
+    <h2
+      class="flex h-10 items-center border-b border-border px-3 text-[11px] font-semibold text-surface"
     >
-      <CollapsibleTrigger
-        class="flex h-9 w-full items-center gap-1.5 px-3 text-left text-[11px] text-surface hover:bg-hover"
-      >
-        <icon-hugeicons-chevron-right
-          class="size-3 shrink-0 transition-transform data-[open]:rotate-90"
-          :data-open="open || undefined"
-          aria-hidden="true"
-        />
-        <span class="min-w-0 flex-1 truncate">{{ panels[category.labelKey] }}</span>
-      </CollapsibleTrigger>
-
-      <CollapsibleContent :class="collapsibleContentMotion">
-        <!-- Padding stays inside the animated wrapper so it cannot snap. -->
-        <div class="pb-1.5">
+      {{ panels.frame }}
+    </h2>
+    <AppCollapsible
+      v-for="{ id, labelKey, presets } in FRAME_PRESET_CATEGORIES"
+      :key="id"
+      :open="id === FIRST"
+      :label="panels[labelKey]"
+      :ui="fold"
+    >
+      <ul class="pb-1.5">
+        <li v-for="preset in presets" :key="preset.id">
           <button
-            v-for="preset in category.presets"
-            :key="preset.id"
             type="button"
+            :class="[ROW, 'h-7 gap-2 px-7']"
             :data-frame-preset="preset.id"
-            class="flex h-7 w-full items-center gap-2 px-7 text-left text-[11px] text-surface hover:bg-hover"
-            @click="createFrame(preset)"
+            @click="store.createFrameFromPreset(preset)"
           >
-            <span class="min-w-0 flex-1 truncate">{{ preset.name }}</span>
-            <span class="shrink-0 tabular-nums text-muted">
+            <span class="flex-1 truncate">{{ preset.name }}</span>
+            <span class="shrink-0 text-muted tabular-nums">
               {{ preset.width }} × {{ preset.height }}
             </span>
           </button>
-        </div>
-      </CollapsibleContent>
-    </CollapsibleRoot>
+        </li>
+      </ul>
+    </AppCollapsible>
   </section>
 </template>

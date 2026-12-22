@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import { confirmAppExit } from '@/app/document/close/exit'
+import { exitApproval } from '@/app/document/close/exit'
 import { useSubscriptions } from '@/app/runtime/listen'
 import { isTauri } from '@/app/tauri/env'
 
@@ -10,7 +10,7 @@ import { UPDATER_WINDOW_LABEL } from './window'
 /** Whether the documents may close; a prompt that fails keeps them. */
 async function mayClose(): Promise<boolean> {
   try {
-    return await confirmAppExit()
+    return await exitApproval.confirm()
   } catch (error) {
     console.error('[Updater] Could not ask about unsaved documents', error)
     return false

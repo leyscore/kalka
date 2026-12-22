@@ -29,6 +29,7 @@ import {
 import { planComponentConstruction } from './components'
 import { DecodedMap } from './decoded-map'
 import { collectSceneDependencies } from './dependency-closure'
+import { createPlainLayerReader, type PlainLayerReader } from './plain-layers'
 import { inheritComponentPropertyDefinitions, inheritFromAncestors } from './property-inheritance'
 
 /** Indexed source document. Resources remain separate from scene occurrences. */
@@ -57,14 +58,29 @@ export const RECORD_HEADER_FIELDS = [
 /** Parse into exclusively owned records; callers never receive the mutable source index. */
 export function createArchiveDocumentReader(bytes: ArrayBuffer, pageIds?: ReadonlySet<string>) {
   const parsed = parseFigBuffer(bytes, undefined, { NodeChange: RECORD_HEADER_FIELDS })
+  const records = archiveRecords(parsed.nodeChanges)
+  let plainLayers: PlainLayerReader | null | undefined
   return {
     figKiwiVersion: parsed.figKiwiVersion,
     figSchemaDeflated: parsed.figSchemaDeflated,
-    reader: createScopedReader(archiveRecords(parsed.nodeChanges), pageIds),
+    reader: createScopedReader(records, pageIds),
     blobs: parsed.blobs,
     images: parsed.images,
     /** The fonts the document carries, which Kalka keeps under `kalka/fonts/`. */
     fonts: readProjectFontFiles(new Map(parsed.kalkaFiles)),
+    /** Reads layers that need only their own record, opened when first asked for. */
+    get plainLayers(): PlainLayerReader | null {
+      plainLayers ??=
+        (parsed.records &&
+          createPlainLayerReader(
+            parsed.nodeChanges,
+            parsed.records,
+            parsed.blobs,
+            records.index
+          )) ??
+        null
+      return plainLayers
+    },
     /** The archive's record headers, which carry the identities patching numbers from. */
     records: parsed.nodeChanges
   }
@@ -373,6 +389,10 @@ function createScopedReader(
     },
     get sourceRecords() {
       return structuredClone(changes.map(whole))
+    },
+    /** Where a record sits among its siblings in the file, if it says so. */
+    orderKeyOf(id: string): string | null {
+      return index.sources.get(id)?.parentIndex?.position ?? null
     },
     /** Every live record's GUID, on every page, read or not. */
     get recordIds(): ReadonlySet<string> {

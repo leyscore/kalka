@@ -1,148 +1,123 @@
 import * as v from 'valibot'
 
-import { IS_TAURI } from '@kalka/core/constants'
+import { isTauri } from '@/app/tauri/env'
 
-const APP_CACHE_DIR = 'cache/v1'
-const STORAGE_PREFIX = 'kalka:cache:v1:'
+/** Changing it leaves behind everything cached so far. */
+const VERSION = 'v1'
 
-const textEncoder = new TextEncoder()
-const textDecoder = new TextDecoder()
-
-function isTauriRuntime() {
-  return IS_TAURI || ('window' in globalThis && '__TAURI_INTERNALS__' in window)
+/** Where cached things are kept, by names whose `/` make folders. */
+interface CacheStore {
+  /** The entry, or null when there is none to read. */
+  read(key: string): Promise<Uint8Array | string | null>
+  write(key: string, content: Uint8Array | string): Promise<void>
+  /** Everything whose name starts with `key`. */
+  clear(key: string): Promise<void>
 }
 
-function isStorageAvailable() {
-  return 'window' in globalThis && !!window.localStorage
-}
-
-function cachePath(key: string) {
-  return `${APP_CACHE_DIR}/${key.split('/').map(encodeURIComponent).join('/')}`
-}
-
-function cacheDirectoryPath(key: string) {
-  const segments = key.split('/').slice(0, -1)
-  return segments.length > 0
-    ? `${APP_CACHE_DIR}/${segments.map(encodeURIComponent).join('/')}`
-    : APP_CACHE_DIR
-}
-
-function storageKey(key: string) {
-  return `${STORAGE_PREFIX}${key}`
-}
-
-function removeStorageEntriesWithPrefix(prefix: string): void {
-  if (!isStorageAvailable()) return
-  for (let i = window.localStorage.length - 1; i >= 0; i--) {
-    const key = window.localStorage.key(i)
-    if (key?.startsWith(storageKey(prefix))) window.localStorage.removeItem(key)
+/** Files in the app's own folder, which a page in the desktop app reads through its main process. */
+const files: CacheStore = (() => {
+  const load = async () => {
+    const fs = await import('@tauri-apps/plugin-fs')
+    return { fs, options: { baseDir: fs.BaseDirectory.AppLocalData } }
   }
-}
+  const pathOf = (...names: string[]) =>
+    ['cache', VERSION, ...names.map(encodeURIComponent)].join('/')
+  return {
+    async read(key) {
+      const { fs, options } = await load()
+      try {
+        return await fs.readFile(pathOf(...key.split('/')), options)
+      } catch {
+        // Nothing kept yet, or a file that cannot be read: both are fetched again.
+        return null
+      }
+    },
+    async write(key, content) {
+      const { fs, options } = await load()
+      const names = key.split('/')
+      await fs.mkdir(pathOf(...names.slice(0, -1)), { ...options, recursive: true })
+      const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content
+      await fs.writeFile(pathOf(...names), bytes, options)
+    },
+    async clear(key) {
+      const { fs, options } = await load()
+      try {
+        await fs.remove(pathOf(...key.split('/')), { ...options, recursive: true })
+      } catch (error) {
+        console.warn(`Could not clear the cache of "${key}":`, error)
+      }
+    }
+  }
+})()
+
+/** A browser's local storage. It is small and holds only text, so bytes are not kept there. */
+const webStorage: CacheStore = (() => {
+  const prefix = `kalka:cache:${VERSION}:`
+  // Tests and scripts run without a window.
+  const storage = (): Storage | undefined =>
+    'window' in globalThis ? window.localStorage : undefined
+  return {
+    read: async (key) => storage()?.getItem(prefix + key) ?? null,
+    async write(key, content) {
+      if (typeof content === 'string') storage()?.setItem(prefix + key, content)
+    },
+    async clear(key) {
+      const kept = storage()
+      if (!kept) return
+      const names = Array.from({ length: kept.length }, (_, index) => kept.key(index))
+      for (const name of names) if (name?.startsWith(prefix + key)) kept.removeItem(name)
+    }
+  }
+})()
+
+const store = () => (isTauri() ? files : webStorage)
 
 export async function readCacheText(key: string): Promise<string | null> {
-  if (isTauriRuntime()) {
-    try {
-      const { BaseDirectory, readFile } = await import('@tauri-apps/plugin-fs')
-      return textDecoder.decode(
-        await readFile(cachePath(key), { baseDir: BaseDirectory.AppLocalData })
-      )
-    } catch {
-      return null
-    }
-  }
-
-  if (!isStorageAvailable()) return null
-  return window.localStorage.getItem(storageKey(key))
+  const content = await store().read(key)
+  return content instanceof Uint8Array ? new TextDecoder().decode(content) : content
 }
 
-export async function writeCacheText(key: string, value: string): Promise<void> {
-  if (isTauriRuntime()) {
-    const { BaseDirectory, mkdir, writeFile } = await import('@tauri-apps/plugin-fs')
-    await mkdir(cacheDirectoryPath(key), { baseDir: BaseDirectory.AppLocalData, recursive: true })
-    await writeFile(cachePath(key), textEncoder.encode(value), {
-      baseDir: BaseDirectory.AppLocalData
-    })
-    return
-  }
-
-  if (!isStorageAvailable()) return
-  window.localStorage.setItem(storageKey(key), value)
+export function writeCacheText(key: string, value: string): Promise<void> {
+  return store().write(key, value)
 }
 
-export async function removeCacheEntry(key: string): Promise<void> {
-  if (isTauriRuntime()) {
-    try {
-      const { BaseDirectory, remove } = await import('@tauri-apps/plugin-fs')
-      await remove(cachePath(key), { baseDir: BaseDirectory.AppLocalData })
-    } catch (error) {
-      console.warn(`Cache delete skipped for "${key}":`, error)
-    }
-    return
-  }
-
-  if (!isStorageAvailable()) return
-  window.localStorage.removeItem(storageKey(key))
-}
-
+/** Bytes written by `writeCacheBytes`; never any in a browser, which keeps none. */
 export async function readCacheBytes(key: string): Promise<ArrayBuffer | null> {
-  if (!isTauriRuntime()) return null
-
-  try {
-    const { BaseDirectory, readFile } = await import('@tauri-apps/plugin-fs')
-    const data = await readFile(cachePath(key), { baseDir: BaseDirectory.AppLocalData })
-    return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
-  } catch {
-    return null
-  }
+  const content = await store().read(key)
+  // A copy, because a file's bytes can be a view into a larger buffer.
+  return content instanceof Uint8Array ? new Uint8Array(content).buffer : null
 }
 
-export async function writeCacheBytes(key: string, value: ArrayBuffer): Promise<void> {
-  if (!isTauriRuntime()) return
-
-  const { BaseDirectory, mkdir, writeFile } = await import('@tauri-apps/plugin-fs')
-  await mkdir(cacheDirectoryPath(key), { baseDir: BaseDirectory.AppLocalData, recursive: true })
-  await writeFile(cachePath(key), new Uint8Array(value), { baseDir: BaseDirectory.AppLocalData })
+export function writeCacheBytes(key: string, value: ArrayBuffer): Promise<void> {
+  return store().write(key, new Uint8Array(value))
 }
 
-export async function removeCachePrefix(prefix: string): Promise<void> {
-  if (isTauriRuntime()) {
-    try {
-      const { BaseDirectory, remove } = await import('@tauri-apps/plugin-fs')
-      await remove(cachePath(prefix), { baseDir: BaseDirectory.AppLocalData, recursive: true })
-    } catch (error) {
-      console.warn(`Cache prefix delete skipped for "${prefix}":`, error)
-    }
-    return
-  }
-
-  removeStorageEntriesWithPrefix(prefix)
+export function removeCachePrefix(prefix: string): Promise<void> {
+  return store().clear(prefix)
 }
 
-const CacheEnvelopeJSON = v.pipe(
+/** What wraps a JSON value: when it was written, for readers that want a recent one. */
+const EnvelopeSchema = v.pipe(
   v.string(),
   v.parseJson(),
   v.object({ updatedAt: v.number(), value: v.unknown() })
 )
 
-/**
- * Read a JSON value written by `writeCacheJSON`. A missing, expired, malformed or
- * mismatched entry reads as null, so callers refetch instead of trusting stale shapes.
- */
-export async function readCacheJSON<TSchema extends v.GenericSchema>(
-  key: string,
-  schema: TSchema,
-  maxAgeMs?: number
-): Promise<v.InferOutput<TSchema> | null> {
-  const raw = await readCacheText(key)
-  if (!raw) return null
-
-  const envelope = v.safeParse(CacheEnvelopeJSON, raw)
-  if (!envelope.success) return null
-  if (maxAgeMs !== undefined && Date.now() - envelope.output.updatedAt > maxAgeMs) return null
-  const value = v.safeParse(schema, envelope.output.value)
-  return value.success ? value.output : null
+export function writeCacheJSON(key: string, value: unknown): Promise<void> {
+  return writeCacheText(key, JSON.stringify({ updatedAt: Date.now(), value }))
 }
 
-export async function writeCacheJSON(key: string, value: unknown): Promise<void> {
-  await writeCacheText(key, JSON.stringify({ updatedAt: Date.now(), value }))
+/**
+ * A value `writeCacheJSON` kept, if it is at most `maxAgeMs` old and still of the shape asked
+ * for; otherwise null, so that it is fetched again.
+ */
+export async function readCacheJSON<Schema extends v.GenericSchema>(
+  key: string,
+  schema: Schema,
+  maxAgeMs = Infinity
+): Promise<v.InferOutput<Schema> | null> {
+  const entry = v.safeParse(EnvelopeSchema, await readCacheText(key))
+  if (!entry.success || Date.now() - entry.output.updatedAt > maxAgeMs) return null
+  const { success, output } = v.safeParse(schema, entry.output.value)
+  return success ? output : null
 }

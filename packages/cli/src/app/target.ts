@@ -1,18 +1,14 @@
+import { option } from '#cli/options'
 /** The document and page that the running app chose for a command. */
-export interface AppTarget {
-  documentId: string
-  documentName: string
+export interface AppTarget extends Record<
+  'documentId' | 'documentName' | 'pageId' | 'pageName',
+  string
+> {
+  /** The document's file, once it has one. */
   path?: string
-  pageId: string
-  pageName: string
 }
 
-const targetOption = (what: string) =>
-  ({
-    type: 'string',
-    description: `Target ${what} ID when connected to the running app`,
-    required: false
-  }) as const
+const targetOption = (what: string) => option(`Target ${what} ID when connected to the running app`)
 
 export const appTargetOptions = {
   'document-id': targetOption('Kalka document/tab'),

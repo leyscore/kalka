@@ -4,12 +4,12 @@ import { useEditorCommands } from '@kalka/vue'
 import BooleanOperationsControl from '@/components/properties/BooleanOperationsControl.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 
-const { showBooleanOperations = false } = defineProps<{
-  showBooleanOperations?: boolean
-}>()
-
+/** What the header offers on the selection as a whole: combining its shapes, and masking. */
+const { showBooleanOperations = false } = defineProps<{ showBooleanOperations?: boolean }>()
 const { getCommand, runCommand } = useEditorCommands()
-const maskCommand = getCommand('selection.toggleMask')
+
+const MASK = 'selection.toggleMask'
+const mask = getCommand(MASK)
 </script>
 
 <template>
@@ -18,10 +18,10 @@ const maskCommand = getCommand('selection.toggleMask')
   <div class="ml-auto flex items-center gap-1">
     <BooleanOperationsControl v-if="showBooleanOperations" />
     <IconButton
-      :label="maskCommand.label"
-      :disabled="!maskCommand.enabled.value"
       data-test-id="selection-toggle-mask"
-      @click="runCommand('selection.toggleMask')"
+      :disabled="!mask.enabled.value"
+      :label="mask.label"
+      @click="runCommand(MASK)"
     >
       <icon-hugeicons-shapes class="size-3.5" />
     </IconButton>

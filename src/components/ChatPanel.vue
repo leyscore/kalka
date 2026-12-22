@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { Chat } from '@ai-sdk/vue'
 import type { UIMessage } from 'ai'
-import { computed, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue'
 
 import { useAIMessages, useReviewMessages } from '@kalka/vue'
 
+import { inviteAgent } from '@/app/ai/chat/invite'
 import { useDesktopRunStatus } from '@/app/ai/chat/progress/desktop'
 import { useRunTimeLimit } from '@/app/ai/chat/progress/enforce'
 import { useRunProgress } from '@/app/ai/chat/progress/live'
@@ -19,6 +20,8 @@ import { useAIChat } from '@/app/ai/chat/use'
 import { openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
 import { didHitStepLimit } from '@/app/ai/tools'
 import { useVersionRequests } from '@/app/ai/versions/use'
+import { startAutomaticAgents } from '@/app/automatic-agents/run'
+import type { AutomaticAgent } from '@/app/automatic-agents/settings'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
 import { requestReview } from '@/app/review/use'
@@ -37,6 +40,7 @@ import ChatTranscript from '@/components/chat/ChatTranscript.vue'
 import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
 import ReferenceLibraries from '@/components/chat/connect/ReferenceLibraries.vue'
 import FollowAgentsToggle from '@/components/chat/FollowAgentsToggle.vue'
+import ConversationList from '@/components/chat/header/ConversationList.vue'
 import { releaseImages } from '@/components/chat/input/useImageDrafts'
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
 import ChatCardHeader from '@/components/chat/panel/ChatCardHeader.vue'
@@ -129,6 +133,31 @@ async function send(message: ChatSubmission) {
 }
 useMessageInbox(composer, send)
 
+/** The list of conversations, over the one on screen until another is chosen. */
+const listing = ref(false)
+async function closeList() {
+  listing.value = false
+  await nextTick()
+  panel.value?.querySelector<HTMLElement>('[data-slot="open-conversations"]')?.focus()
+}
+function fromList(change: () => unknown) {
+  void change()
+  void closeList()
+}
+function runAgent(agent: AutomaticAgent) {
+  listing.value = false
+  startAutomaticAgents(getActiveEditorStore(), [agent])
+}
+
+/** Another agent joins: the main chat's field waits for its first task. */
+function addAgent() {
+  agents.show(null)
+  inviteAgent(
+    getActiveEditorStore(),
+    tabs.value.map(({ label }) => label)
+  )
+}
+
 function stop() {
   if (teammate.value) void teammate.value.chat.stop()
   else submission.stop()
@@ -173,110 +202,130 @@ useRunTimeLimit(() => {
 
 <template>
   <div ref="panel" data-test-id="chat-panel" :class="classes.root">
-    <ChatCardHeader
-      v-if="card && banner"
-      :name="banner.name"
-      :color="banner.color"
-      :state="banner.state"
-      :status="banner.status"
-      :leaves="teammate !== undefined"
-      @close="emit('close')"
-      @leave="teammate && agents.close(teammate.name)"
-    />
-    <!-- A named agent's conversation lasts as long as it does: there is none to choose from. -->
-    <ChatHistory
-      v-if="!card || !teammate"
-      :plain="card"
-      :conversations="conversation.conversations.value"
-      :disabled="history.busy.value"
-      :saved="conversation.saved.value"
+    <ConversationList
+      v-if="listing && !card"
+      :rows="conversation.conversations.value"
       :selected-id="history.current.value?.id"
-      @create="conversation.create"
-      @delete="conversation.remove"
-      @rename="conversation.rename"
-      @save-trace="saveTrace"
-      @select="conversation.open"
-    >
-      <template #actions><FollowAgentsToggle /></template>
-      <ChatAgentBanner v-if="banner && !card" v-bind="banner" @show="followAgent" />
-    </ChatHistory>
-    <p v-if="history.storageError.value" role="alert" :class="classes.failure">
-      {{ t.chatStorageFailed }}
-    </p>
-    <ConnectAgent v-if="!isConfigured" />
-    <AgentTabs
-      v-if="tabs.length && !card"
-      :selected="teammate?.name ?? null"
-      :tabs="tabs"
-      @close="agents.close"
-      @select="agents.show"
+      :state="banner?.state"
+      :disabled="history.busy.value"
+      @select="fromList(() => conversation.open($event))"
+      @create="fromList(conversation.create)"
+      @close="closeList"
+      @run-agent="runAgent"
     />
-
-    <template v-if="messages.length || isConfigured">
-      <ProjectKnowledgeLine />
-      <p
-        v-if="status === 'ready' && history.current.value?.interrupted"
-        role="status"
-        :class="classes.note"
+    <!-- Under the list, the conversation keeps its draft and its reply but takes no key. -->
+    <div :class="classes.conversation" :inert="listing && !card">
+      <ChatCardHeader
+        v-if="card && banner"
+        :name="banner.name"
+        :color="banner.color"
+        :state="banner.state"
+        :status="banner.status"
+        :leaves="teammate !== undefined"
+        @close="emit('close')"
+        @leave="teammate && agents.close(teammate.name)"
+      />
+      <!-- A named agent's conversation lasts as long as it does: there is none to choose from. -->
+      <ChatHistory
+        v-if="!card || !teammate"
+        :plain="card"
+        :conversations="conversation.conversations.value"
+        :disabled="history.busy.value"
+        :saved="conversation.saved.value"
+        :selected-id="history.current.value?.id"
+        @create="conversation.create"
+        @list="listing = true"
+        @delete="conversation.remove"
+        @rename="conversation.rename"
+        @save-trace="saveTrace"
+        @select="conversation.open"
       >
-        {{ t.chatInterrupted }}
+        <template #actions><FollowAgentsToggle /></template>
+        <ChatAgentBanner
+          v-if="banner && !card && !tabs.length"
+          v-bind="banner"
+          @show="followAgent"
+        />
+      </ChatHistory>
+      <p v-if="history.storageError.value" role="alert" :class="classes.failure">
+        {{ t.chatStorageFailed }}
       </p>
-      <ChatTranscript
-        :interactive="chat !== null && !teammate && !submission.busy.value"
-        :messages="messages"
-        :nodes-live="!history.readOnly.value"
-        :reconnect="signInExpired"
-        :reconnecting="reconnecting"
-        :show-continue="canContinue"
-        :status="status"
-        @continue="continueReply"
-        @edit="submission.resend"
-        @reconnect="failure.reconnect"
-        @regenerate="submission.regenerate"
-        @restore="submission.restore"
-        @revert="submission.revert"
-        @review="requestReview(getActiveEditorStore(), reviewTexts)"
+      <ConnectAgent v-if="!isConfigured" />
+      <AgentTabs
+        v-if="tabs.length && !card"
+        :selected="teammate?.name ?? null"
+        :tabs="tabs"
+        @add="addAgent"
+        @close="agents.close"
+        @select="agents.show"
       />
-      <p v-if="heldByAgent" role="status" :class="classes.note">{{ t.chatAgentReadOnly }}</p>
-      <p v-if="history.readOnly.value" role="status" :class="classes.note">
-        {{ t.chatReadOnly }}
-      </p>
-      <ChatReconnectNotice
-        v-if="reconnectOffer"
-        :busy="reconnecting || submission.busy.value"
-        :notice="reconnectOffer"
-        @dismiss="failure.dismiss"
-        @reconnect="failure.reconnect"
-        @resend="failure.resend"
-      />
-      <AgentQuestions />
-      <ChatRunLocation
-        v-if="runLocation"
-        :agent="runLocation.agent"
-        :page="runLocation.page"
-        @open="runLocation.open"
-      />
-      <ChatRunProgress
-        v-if="progress.running"
-        :floatable="floatable"
-        :floating="floating"
-        :progress="progress"
-        @float="toggleFloating"
-      />
-      <PermissionCard v-if="card" />
-      <ACPPermissionDialog v-else />
-      <ChatInput
-        v-if="canWrite"
-        ref="composer"
-        :disabled="history.busy.value || submission.busy.value"
-        :dragging="dragging"
-        :status="status"
-        :versions="!teammate"
-        @error="toast.error"
-        @stop="stop"
-        @submit="send"
-      />
-    </template>
+
+      <template v-if="messages.length || isConfigured">
+        <ProjectKnowledgeLine />
+        <p
+          v-if="status === 'ready' && history.current.value?.interrupted"
+          role="status"
+          :class="classes.note"
+        >
+          {{ t.chatInterrupted }}
+        </p>
+        <ChatTranscript
+          :interactive="chat !== null && !teammate && !submission.busy.value"
+          :messages="messages"
+          :nodes-live="!history.readOnly.value"
+          :reconnect="signInExpired"
+          :reconnecting="reconnecting"
+          :show-continue="canContinue"
+          :status="status"
+          @continue="continueReply"
+          @edit="submission.resend"
+          @reconnect="failure.reconnect"
+          @regenerate="submission.regenerate"
+          @restore="submission.restore"
+          @revert="submission.revert"
+          @review="requestReview(getActiveEditorStore(), reviewTexts)"
+        />
+        <p v-if="heldByAgent" role="status" :class="classes.note">{{ t.chatAgentReadOnly }}</p>
+        <p v-if="history.readOnly.value" role="status" :class="classes.note">
+          {{ t.chatReadOnly }}
+        </p>
+        <ChatReconnectNotice
+          v-if="reconnectOffer"
+          :busy="reconnecting || submission.busy.value"
+          :notice="reconnectOffer"
+          @dismiss="failure.dismiss"
+          @reconnect="failure.reconnect"
+          @resend="failure.resend"
+        />
+        <AgentQuestions />
+        <ChatRunLocation
+          v-if="runLocation"
+          :agent="runLocation.agent"
+          :page="runLocation.page"
+          @open="runLocation.open"
+        />
+        <ChatRunProgress
+          v-if="progress.running"
+          :floatable="floatable"
+          :floating="floating"
+          :progress="progress"
+          @float="toggleFloating"
+        />
+        <PermissionCard v-if="card" />
+        <ACPPermissionDialog v-else />
+        <ChatInput
+          v-if="canWrite"
+          ref="composer"
+          :disabled="history.busy.value || submission.busy.value"
+          :dragging="dragging"
+          :status="status"
+          :versions="!teammate"
+          @error="toast.error"
+          @stop="stop"
+          @submit="send"
+        />
+      </template>
+    </div>
 
     <!-- Floats over the window's corner, so it never pushes the chat. -->
     <Teleport to="body">
