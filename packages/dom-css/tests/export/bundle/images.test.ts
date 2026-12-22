@@ -85,6 +85,18 @@ describe('HTML bundle images', () => {
     ])
   })
 
+  test('one whose Base64 is broken stays where it is written', async () => {
+    const src = 'data:image/png;base64,A!QID'
+    const picture = { type: 'element' as const, tagName: 'img', attrs: { src }, children: [] }
+    const { files, entrypoint } = await exportHTMLBundle(
+      { type: 'document', children: [picture] },
+      { html: 'standalone', assets: 'external' }
+    )
+
+    expect(files.filter(({ path }) => path.includes('/images/'))).toEqual([])
+    expect(text(files.find(({ path }) => path === entrypoint)?.content)).toContain(src)
+  })
+
   test('a standalone page links background images from its stylesheet folder', async () => {
     const document = pictures({ gif: GIF }, [imageFill('gif', { imageScaleMode: 'TILE' })])
     const { files } = await exportHTMLBundle(document, {

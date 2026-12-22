@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { browserHTMLToSceneGraph, type JSXElementProps } from '#dom-css/browser'
 import {
   compileTailwindCSS,
   createHeadlessCSSRuntime,
@@ -119,6 +120,60 @@ describe('a page and its stylesheet', () => {
   })
 })
 
+describe('a page on its own', () => {
+  test('is styled by the stylesheets in it, which are no layers', async () => {
+    const graph = await htmlToSceneGraph(
+      `<!doctype html>
+      <html>
+        <head><style>.fee { display: flex; gap: 10px; width: 280px; padding: 20px; }</style></head>
+        <body><p class="fee"><b>12 euros</b></p></body>
+      </html>`,
+      { runtime }
+    )
+
+    expect(graph.getChildren(layerAt(graph).id)).toHaveLength(1)
+    expect(layerAt(graph, 0)).toMatchObject({
+      type: 'FRAME',
+      name: 'fee',
+      width: 280,
+      itemSpacing: 10,
+      paddingLeft: 20
+    })
+  })
+
+  test('has a text layer for each line, named after all of it, and hidden as it is', async () => {
+    const title = 'Des sites qui se construisent seuls, page après page'
+    const graph = await htmlToSceneGraph(
+      `<div><h1>${title}</h1><p style="visibility: hidden">Later</p></div>`,
+      { runtime }
+    )
+
+    expect(graph.nodesOfType('TEXT').map(({ name, visible }) => ({ name, visible }))).toEqual([
+      { name: title, visible: true },
+      { name: 'Later', visible: false }
+    ])
+  })
+
+  test('has round layers whole, whether or not their size is one in pixels', async () => {
+    const graph = await htmlToSceneGraph(
+      ['inset:0', 'padding:40px', 'width:64px;height:64px']
+        .map((size) => `<button style="${size};border-radius:50%;background:teal"></button>`)
+        .join('')
+    )
+
+    expect([0, 1, 2].map((index) => layerAt(graph, index).cornerRadius)).toEqual([9999, 9999, 32])
+  })
+
+  test('is not even read once the caller has given up', async () => {
+    const signal = AbortSignal.abort()
+
+    await expect(browserHTMLToSceneGraph('<p>Late</p>', { signal })).rejects.toHaveProperty(
+      'name',
+      'AbortError'
+    )
+  })
+})
+
 describe('Tailwind classes', () => {
   const column = 'flex flex-col gap-3 w-72 h-44 p-6 rounded-xl bg-white'
   const columnFields = {
@@ -136,6 +191,13 @@ describe('Tailwind classes', () => {
     const css = await compileTailwindCSS(column.split(' '))
 
     for (const part of ['.flex', '.w-72', '.p-6', '--spacing']) expect(css).toContain(part)
+  })
+
+  test('come with the CSS of the caller', async () => {
+    const css = await compileTailwindCSS(['w-72'], { css: '.total { color: teal; }' })
+
+    expect(css).toMatch(/\.total\s*\{\s*color: teal;/)
+    expect(css).toContain('.w-72')
   })
 
   test('are resolved to pixels', async () => {
@@ -219,6 +281,27 @@ describe('JSX', () => {
       inlineStyle: { 'min-width': '280px' },
       children: [{ tagName: 'h1' }]
     })
+  })
+
+  test('calls the components in it, and takes a style written as CSS', async () => {
+    const Total = ({ children }: JSXElementProps) => jsx('h1', { class: 'total', children })
+    const document = await jsxToDesignDocument(
+      jsx('article', {
+        'data-id': 'r1',
+        children: [
+          jsx(Total, { children: '42 euros' }),
+          jsx('p', { style: 'font-size: 14px; line-height: 20px', children: 'Paid.' })
+        ]
+      })
+    )
+
+    expect(elementAt(document, 0).attrs).toEqual({ 'data-id': 'r1' })
+    expect(elementAt(document, 0, 0)).toMatchObject({ tagName: 'h1', attrs: { class: 'total' } })
+    expect(elementAt(document, 0, 1).inlineStyle).toEqual({
+      'font-size': '14px',
+      'line-height': '20px'
+    })
+    expect(serializeHTML(document)).toContain('Paid.')
   })
 
   test('is styled by a stylesheet on its way to layers', async () => {

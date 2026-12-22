@@ -1,4 +1,9 @@
-import { createInstanceOverrideState, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import {
+  createInstanceOverrideState,
+  recordNestedSwap,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 
 /** Space Figma leaves between a restored main component and the layers beside it. */
@@ -78,6 +83,7 @@ export function restoreMainComponent(graph: SceneGraph, instanceId: string): str
 
   const others = graph.getInstances(deletedId).filter((node) => node.id !== instance.id)
   const { mapped, orphans } = relinkLayers(graph, instance, component)
+  recordNestedSwap(graph, instance, component.id)
   graph.updateNode(instance.id, {
     componentId: component.id,
     instanceOverrides: createInstanceOverrideState()
@@ -91,6 +97,7 @@ export function restoreMainComponent(graph: SceneGraph, instanceId: string): str
       }
     }
     visit(other)
+    recordNestedSwap(graph, other, component.id)
     graph.updateNode(other.id, { componentId: component.id })
   }
   // Every instance follows the component by now, so the layers that show an orphan change with it.
