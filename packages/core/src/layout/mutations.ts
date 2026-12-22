@@ -48,7 +48,7 @@ export function createLayoutRunner(getGraph: () => SceneGraph) {
     }
   }
 
-  /** Lays out what an edit touched; returns whether there was anything to lay out. */
+  /** Runs layout around the layers of an edit; false when there were none. */
   const runLayoutForImpact = (impact: SceneMutationImpact): boolean => {
     const outermost = outermostChanged(getGraph(), impact)
     for (const id of outermost) runLayoutForNode(id)

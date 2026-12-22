@@ -160,7 +160,7 @@ function propertiesAround({ scene, node }: LayerHandle): Definition[] {
 
 const FOLLOWERS: ReadonlySet<NodeType> = new Set(['COMPONENT', 'FRAME', 'INSTANCE', 'TEXT'])
 
-/** A copy inside an instance is exposed when its source in the component is. */
+/** Whether an instance is exposed, itself or as the copy of one that is. */
 function isExposed({ scene, node }: LayerHandle): boolean {
   if (node.type !== 'INSTANCE') return false
   if (node.isExposedInstance) return true
@@ -224,7 +224,7 @@ export const componentProperties = {
       })
     }
   },
-  /** What an instance sets its component's properties to. */
+  /** The values an instance has for its component's properties, defaults included. */
   componentProperties: {
     get(layer): Record<string, FigmaPropertyValue> {
       const { scene, node } = layer

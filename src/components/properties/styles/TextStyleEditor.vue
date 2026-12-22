@@ -13,6 +13,7 @@ import LineHeightField from '@/components/properties/typography/LineHeightField.
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { namedChoices } from '@/components/ui/select/choices'
 
 import StyleNameField from './StyleNameField.vue'
 
@@ -30,12 +31,14 @@ const weights = Object.entries(FONT_WEIGHT_NAMES).map(([weight, label]) => ({
   value: Number(weight),
   label
 }))
-const textCases = computed<Array<{ value: SceneNode['textCase']; label: string }>>(() => [
-  { value: 'ORIGINAL', label: panels.value.textCaseOriginal },
-  { value: 'UPPER', label: panels.value.textCaseUpper },
-  { value: 'LOWER', label: panels.value.textCaseLower },
-  { value: 'TITLE', label: panels.value.textCaseTitle }
-])
+const textCases = computed(() =>
+  namedChoices(panels.value, {
+    ORIGINAL: 'textCaseOriginal',
+    UPPER: 'textCaseUpper',
+    LOWER: 'textCaseLower',
+    TITLE: 'textCaseTitle'
+  })
+)
 
 function change(changes: Partial<SceneNode>) {
   editor.updateTextStyle(definition.id, changes)

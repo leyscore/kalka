@@ -98,6 +98,11 @@ describe('layer animations', () => {
       expect(page).not.toContain('@keyframes kalka-slide')
     }
     expect(animationKeyframesCSS('color: red')).toBe('')
+
+    const written = '<p style="animation: kalka-blur 700ms both">Bread</p>'
+    const { files } = await exportHTMLBundle(document, { written, fonts: 'none' })
+    expect(String(files[0]?.content)).toContain('@keyframes kalka-blur')
+    expect(String(files[0]?.content)).toContain(written)
   })
 })
 

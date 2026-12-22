@@ -59,7 +59,7 @@ type Entry<Group extends BindingGroup> = NonNullable<BehaviourSpec[Group]>[strin
  * change at once.
  */
 export class BehaviourHandle {
-  /** `id` is the component or component set that keeps the behaviour. */
+  /** `id` names the owner: a set, or a component without one. */
   constructor(
     private readonly graph: SceneGraph,
     readonly id: string
@@ -87,7 +87,7 @@ export class BehaviourHandle {
     return missingBindings(this.graph, ...this.now())
   }
 
-  /** The name of the variant property that draws interaction states; null when there is none. */
+  /** Which variant property holds hover, pressed and the like, by name; null for none. */
   get states(): string | null {
     const { states = null } = this.spec
     return typeof states === 'object' ? (states?.property ?? null) : states || null

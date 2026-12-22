@@ -38,9 +38,9 @@ import {
 } from './transform'
 
 export interface VectorizedClip {
-  /** The `<clipPath>` element's `id`. */
+  /** What the SVG calls it. */
   id: string
-  /** One network per clip shape. */
+  /** Its shapes; what is in any of them shows. */
   shapes: VectorNetwork[]
 }
 
@@ -68,7 +68,7 @@ export interface VectorizedText extends Surrounded, Pick<SVGTextInfo, 'pathIndex
 export interface SVGVectorizeResult {
   paths: VectorizedPath[]
   texts: VectorizedText[]
-  /** Tight bounds of path geometry in the target coordinate space. */
+  /** The box that the paths fill, once scaled. */
   contentBounds: Rect
 }
 
@@ -122,7 +122,7 @@ function drawPath(path: IconPathInfo, drawing: Drawing): { path: VectorizedPath;
   const solid = solidFillsOf(path, defaultColor)
   const data = mapSVGPathToViewport(transformSVGPath(path.d, transform), viewport)
   const vectorNetwork = parseSVGPath(data, path.fillRule, {
-    // A stroke would also trace the edge that closes an open subpath in the fill.
+    // Open paths are closed for the fill only when no stroke would follow that edge.
     includeOpenRegions: solid.length > 0 && strokes.length === 0
   })
   const box = computeAccurateBounds(vectorNetwork)

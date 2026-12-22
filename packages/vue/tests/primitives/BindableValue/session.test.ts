@@ -53,9 +53,10 @@ function setup(state: BindingState, policy: BoundEditPolicy, extra: object = {})
 }
 
 const batched = (calls: () => string[]) => ({
-  beginBatch: (label: string) => calls().push(`begin ${label}`),
-  commitBatch: () => calls().push('commit'),
-  rollbackBatch: () => calls().push('rollback')
+  startBatch: (label: string) => {
+    calls().push(`start ${label}`)
+    return { keep: () => calls().push('keep'), drop: () => calls().push('drop') }
+  }
 })
 
 describe('an edit of a bound value', () => {
@@ -91,7 +92,7 @@ describe('an edit of a bound value', () => {
     session.cancel()
     session.begin()
     session.commit()
-    expect(noted).toEqual(['begin Edit width', 'rollback', 'begin Edit width', 'commit'])
+    expect(noted).toEqual(['start Edit width', 'drop', 'start Edit width', 'keep'])
     expect(calls).toEqual(['unbind card', 'unbind card'])
   })
 

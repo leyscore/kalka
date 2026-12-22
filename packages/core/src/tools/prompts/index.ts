@@ -19,8 +19,8 @@ import swissGrid from './styles/swiss-grid.md?raw'
 import warmOrganic from './styles/warm-organic.md?raw'
 
 /**
- * Keep frontend-code generation instructions distinct from scene-authoring syntax. The
- * reference is joined verbatim: dedenting it would flatten its indented code examples.
+ * Two prompts: one teaches the JSX that draws layers, the other how to write code from them. The
+ * reference goes in untouched, since `dedent` would break the indentation of its examples.
  */
 export const CODEGEN_PROMPT = [codegen.trim(), JSX_REFERENCE].join('\n\n')
 

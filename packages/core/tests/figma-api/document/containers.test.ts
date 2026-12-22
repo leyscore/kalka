@@ -194,8 +194,8 @@ describe('a group fits its layers', () => {
   })
 })
 
-// Recorded with the same script in Figma desktop 126: a boolean operation takes the box of its
-// result, and an empty result keeps its operands' box. Measuring needs a renderer.
+// Values read in Figma desktop 126. A boolean is as large as its result, or as its operands when
+// nothing is left. That takes a renderer to measure.
 describe('with a renderer', () => {
   let renderer: SkiaRenderer
   let surface: Surface | null

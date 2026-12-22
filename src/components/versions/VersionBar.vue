@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, ref } from 'vue'
 
 import { useVersionsMessages } from '@kalka/vue'
@@ -20,6 +19,7 @@ import {
 } from '@/app/ai/versions/set'
 import { useEditorStore } from '@/app/editor/active-store'
 import { toast } from '@/app/shell/ui'
+import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { versionBarTheme } from '@/theme/chat/versions'
 
@@ -221,56 +221,55 @@ function handleMixKey(event: KeyboardEvent, set: VersionSet) {
         >
           {{ t.keepAll }}
         </button>
-        <PopoverRoot
+        <AppPopover
           v-if="bar.frames.length >= 2"
           :open="mixOpen === bar.set.id"
+          :surface="ui.mix()"
           @update:open="openMix(bar.set, $event)"
         >
-          <PopoverTrigger :class="[ui.button(), ui.secondary()]" data-slot="version-mix">
-            <icon-hugeicons-shuffle class="size-3.5" aria-hidden="true" />
-            {{ t.mix }}
-          </PopoverTrigger>
-          <PopoverPortal>
-            <PopoverContent side="bottom" :side-offset="8" :class="ui.mix()">
-              <p :class="ui.mixTitle()">{{ t.mixTitle }}</p>
-              <div class="flex flex-col gap-1.5">
-                <span :class="ui.mixLabel()">{{ t.mixPick }}</span>
-                <div :class="ui.mixChips()">
-                  <button
-                    v-for="frame in bar.frames"
-                    :key="frame.id"
-                    type="button"
-                    :class="ui.mixChip()"
-                    :aria-pressed="mixPicked.includes(frame.id)"
-                    :data-state="mixPicked.includes(frame.id) ? 'on' : 'off'"
-                    @click="togglePick(frame.id)"
-                  >
-                    {{ frame.label }}
-                  </button>
-                </div>
-              </div>
-              <label class="flex flex-col gap-1.5">
-                <span :class="ui.mixLabel()">{{ t.mixWish }}</span>
-                <textarea
-                  v-model="mixWish"
-                  :class="ui.mixField()"
-                  :placeholder="t.mixPlaceholder"
-                  data-slot="version-mix-wish"
-                  @keydown="handleMixKey($event, bar.set)"
-                />
-              </label>
+          <template #trigger>
+            <button type="button" :class="[ui.button(), ui.secondary()]" data-slot="version-mix">
+              <icon-hugeicons-shuffle class="size-3.5" aria-hidden="true" />
+              {{ t.mix }}
+            </button>
+          </template>
+          <p :class="ui.mixTitle()">{{ t.mixTitle }}</p>
+          <div class="flex flex-col gap-1.5">
+            <span :class="ui.mixLabel()">{{ t.mixPick }}</span>
+            <div :class="ui.mixChips()">
               <button
+                v-for="frame in bar.frames"
+                :key="frame.id"
                 type="button"
-                :class="ui.mixSend()"
-                :disabled="!canMix"
-                data-slot="version-mix-send"
-                @click="sendMix(bar.set)"
+                :class="ui.mixChip()"
+                :aria-pressed="mixPicked.includes(frame.id)"
+                :data-state="mixPicked.includes(frame.id) ? 'on' : 'off'"
+                @click="togglePick(frame.id)"
               >
-                {{ t.mixSend }}
+                {{ frame.label }}
               </button>
-            </PopoverContent>
-          </PopoverPortal>
-        </PopoverRoot>
+            </div>
+          </div>
+          <label class="flex flex-col gap-1.5">
+            <span :class="ui.mixLabel()">{{ t.mixWish }}</span>
+            <textarea
+              v-model="mixWish"
+              :class="ui.mixField()"
+              :placeholder="t.mixPlaceholder"
+              data-slot="version-mix-wish"
+              @keydown="handleMixKey($event, bar.set)"
+            />
+          </label>
+          <button
+            type="button"
+            :class="ui.mixSend()"
+            :disabled="!canMix"
+            data-slot="version-mix-send"
+            @click="sendMix(bar.set)"
+          >
+            {{ t.mixSend }}
+          </button>
+        </AppPopover>
         <Tip :label="t.dismiss">
           <button
             type="button"

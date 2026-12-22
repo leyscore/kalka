@@ -104,7 +104,7 @@ export function collectVariantOptions(graph: SceneGraph, setId: string): Map<str
   )
 }
 
-/** Declared values stay available even before a component uses them. */
+/** A value can be offered before any variant has it. */
 export function getVariantOptions(graph: SceneGraph, setId: string, propertyId: string): string[] {
   const property = getVariantDefinitions(graph, setId).find(({ id }) => id === propertyId)
   if (!property) return []

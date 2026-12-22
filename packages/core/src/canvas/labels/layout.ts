@@ -35,7 +35,6 @@ export interface LabelLayout extends LabelFont {
   kind: LabelKind
   /** How wide the text can be before it is cut short. */
   maxTextWidth: number
-  /** The top left of the text. */
   text: Vector
 }
 
@@ -119,7 +118,7 @@ function nameLayout(
 export const labelLayout = (kind: LabelKind, room: LabelRoom): LabelLayout | null =>
   kind === 'section' ? titleLayout(room) : nameLayout(kind, room)
 
-/** How far, in screen pixels, a label can reach outside the layer it names. */
+/** The furthest a label goes past its layer's box, in screen pixels. */
 const REACH = Math.max(
   SECTION_TITLE.gap + SECTION_TITLE.height,
   ...Object.values(NAMES).map(({ gap, fontSize }) => gap + fontSize)

@@ -3,17 +3,14 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuItemIndicator,
-  DropdownMenuPortal,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger
+  DropdownMenuSeparator
 } from 'reka-ui'
 
 import type { MenuEntry } from '@kalka/vue'
 
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
+import SubMenu from '@/components/ui/menu/SubMenu.vue'
 
 /** The rows of one of the app's menus, down through its submenus. */
 const { items } = defineProps<{ items: MenuEntry[] }>()
@@ -24,17 +21,16 @@ const ui = useMenuUI({ content: 'min-w-44' })
 <template>
   <template v-for="(item, index) in items" :key="index">
     <DropdownMenuSeparator v-if="item.separator" :class="ui.separator" />
-    <DropdownMenuSub v-else-if="item.sub?.length">
-      <DropdownMenuSubTrigger :class="ui.item" :disabled="item.disabled">
-        <span class="flex-1">{{ item.label }}</span>
-        <icon-hugeicons-chevron-right class="size-3 text-muted" />
-      </DropdownMenuSubTrigger>
-      <DropdownMenuPortal>
-        <DropdownMenuSubContent :side-offset="4" :collision-padding="8" :class="ui.content">
-          <AppMenuItems :items="item.sub" />
-        </DropdownMenuSubContent>
-      </DropdownMenuPortal>
-    </DropdownMenuSub>
+    <SubMenu
+      v-else-if="item.sub?.length"
+      :label="item.label"
+      :disabled="item.disabled"
+      :row="ui.item"
+      :panel="ui.content"
+      :gap="4"
+    >
+      <AppMenuItems :items="item.sub" />
+    </SubMenu>
     <DropdownMenuCheckboxItem
       v-else-if="item.onCheckedChange"
       :model-value="item.checked"

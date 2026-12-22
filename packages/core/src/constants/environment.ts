@@ -3,8 +3,8 @@ export const IS_TAURI = IS_BROWSER && '__TAURI_INTERNALS__' in window
 
 export const AUTOMATION_HTTP_PORT = 7600
 /**
- * Request header the app's own ACP and Pi harness chats send to the MCP server, so their sessions
- * show as those agents rather than as an outside MCP client.
+ * Set on MCP requests by Kalka's own chats, over ACP or Pi. The server then lists the session under
+ * that agent's name.
  */
 export const MCP_AGENT_HEADER = 'x-kalka-agent'
 /**

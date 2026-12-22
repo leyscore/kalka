@@ -39,12 +39,12 @@ export function parseSVGSize(markup: string, fallback: Size = { width: 24, heigh
   return { width, height }
 }
 
-/** The root `<svg>` element's `id`. */
+/** The name an SVG gives itself. */
 export function svgRootId(markup: string): string | null {
   return rootOf(markup)?.getAttribute('id') || null
 }
 
-/** Whether text is an SVG document, such as markup copied from a code editor or Figma's Copy as SVG. */
+/** Tells SVG from other text that people paste. */
 export function isSVGMarkup(text: string): boolean {
   return /^<svg[\s>]/i.test(stripXMLProlog(text)) && rootOf(text) !== null
 }

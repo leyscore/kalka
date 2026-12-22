@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { LocalFontAccessState } from '@kalka/core/text'
-import { DEFAULT_WEB_FONT_PROVIDER_SETTINGS } from '@kalka/core/text'
+import { defaultWebFontProviders } from '@kalka/core/text'
 
 import { useFontSettings } from '@/components/font-settings/use'
 
@@ -30,7 +30,7 @@ function fontSettings() {
       act(() => (app.kept = { count: 3, byteLength: 3 * MB, updatedAt: null })),
     clearDownloadedFontCache: () => act(() => (app.kept = NOTHING)),
     onlineFontsEnabled: { value: true },
-    fontProviderSettings: { value: { ...DEFAULT_WEB_FONT_PROVIDER_SETTINGS } }
+    fontProviderSettings: { value: defaultWebFontProviders() }
   })
   const shown = () => {
     const { cacheCount, cacheSize, cacheUpdatedLabel } = settings

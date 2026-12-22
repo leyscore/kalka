@@ -2,6 +2,7 @@
 // portal, overlay and frame themselves.
 export { default as AppDialog } from './AppDialog.vue'
 export { default as AppDialogRoot } from './AppDialogRoot.vue'
+export { default as AppAlertDialogFooter } from './AppAlertDialogFooter.vue'
 export { default as AppAlertDialogRoot } from './AppAlertDialogRoot.vue'
 export { default as AppAlertDialogHeading } from './AppAlertDialogHeading.vue'
 export { default as AppConfirmationDialog } from './AppConfirmationDialog.vue'
