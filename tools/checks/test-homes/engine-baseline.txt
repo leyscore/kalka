@@ -127,10 +127,6 @@ tests/engine/color/solid-commit.test.ts
 tests/engine/core/cache/resource.test.ts
 tests/engine/core/editor/text/path-edit.test.ts
 tests/engine/core/editor/text/start-editing-gate.test.ts
-tests/engine/dom-css/conversion.test.ts
-tests/engine/dom-css/jsx.test.ts
-tests/engine/dom-css/runtime.test.ts
-tests/engine/dom-css/tailwind.test.ts
 tests/engine/figma/api/absolute/position.test.ts
 tests/engine/figma/api/auto-layout/basic.test.ts
 tests/engine/figma/api/auto-layout/extras.test.ts
