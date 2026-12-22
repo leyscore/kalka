@@ -1,5 +1,7 @@
 import { HTMLSource } from '@kalka/engine'
 
+import type { CSSDeclarations } from './types'
+
 /**
  * HTML and CSS an artboard was written as, kept as it was. It is the design: the artboard's
  * layers are what a browser makes of it. Replace the object whole, never change it in place.
@@ -40,6 +42,32 @@ export function writtenSource(written: WrittenHTML): HTMLSource | undefined {
  */
 export function writtenMarkup(written: WrittenHTML, width: number): string | undefined {
   return writtenSource(written)?.shown(WRITTEN_ELEMENT_ATTR, writtenWindowHeight(width))
+}
+
+/**
+ * The code with an element's `style` and, when given, its text changed, everything else left as
+ * it was written; the same object when nothing changes or the page refuses it.
+ */
+export function editWritten(
+  written: WrittenHTML,
+  element: number,
+  style: CSSDeclarations,
+  text?: string
+): WrittenHTML {
+  const source = HTMLSource.create(written.html)
+  if (!source) return written
+  for (const [name, value] of Object.entries(style))
+    source.edit({ op: 'style', id: element, name, value })
+  // An element that holds nothing but text is followed by that text.
+  if (text !== undefined) source.edit({ op: 'text', id: element + 1, value: text })
+  const html = source.text
+  if (html === written.html) {
+    source.dispose()
+    return written
+  }
+  const edited = { html }
+  sources.set(edited, source)
+  return edited
 }
 
 let keeps = false

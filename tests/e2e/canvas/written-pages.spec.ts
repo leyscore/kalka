@@ -123,3 +123,41 @@ test('a page as tall as its window keeps the height of a window', async ({ page 
   expect(await height()).toBe(1200)
   canvas.assertNoErrors()
 })
+
+test('an edit of a layer is written into the page and drawn from it', async ({ page }) => {
+  const canvas = await write(
+    page,
+    `<style>.card { width: 300px; padding: 20px; background: #eee } .card:hover { opacity: 1 }</style>
+     <main style="width:800px"><div class="card"><p>Open</p></div><p>After</p></main>`
+  )
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const edit = () =>
+    page.evaluate(() => {
+      const store = window.kalka?.getStore?.()
+      const card =
+        store && [...store.graph.getAllNodes()].find((node) => node.htmlClasses.includes('card'))
+      if (!store || !card) return
+      store.select([card.id])
+      store.setOpacity(0.5)
+      store.updateNodeWithUndo(card.id, { width: 500 }, 'Resize')
+    })
+  const code = () =>
+    page.evaluate(() => {
+      const graph = window.kalka?.getStore?.().graph
+      return graph && [...graph.getAllNodes()].find((node) => node.written)?.written?.html
+    })
+  const written = await code()
+  await edit()
+  await expect.poll(() => drawn(page, '.card', 'opacity')).toBe('0.5')
+  await expect.poll(() => drawn(page, '.card', 'width')).toBe('500px')
+  expect(await code()).toContain('.card:hover { opacity: 1 }')
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+
+  await page.evaluate(() => {
+    window.kalka?.getStore?.().undo.undo()
+    window.kalka?.getStore?.().undo.undo()
+  })
+  expect(await code()).toBe(written)
+  await expect.poll(() => drawn(page, '.card', 'opacity')).toBe('1')
+  canvas.assertNoErrors()
+})

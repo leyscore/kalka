@@ -43,6 +43,7 @@ import { createGraphReadActions } from './graph-reads'
 import { createGuideActions } from './guides'
 import { createSelectionJournal } from './history/selection'
 import { createStyleJournal } from './history/style-journal'
+import { createWrittenCodeJournal } from './history/written-code'
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
 import { createNodeActions } from './nodes'
@@ -83,9 +84,11 @@ export function createEditor(options?: EditorOptions) {
   const skipInitialGraphSetup = options?.skipInitialGraphSetup ?? false
   const styleJournal = createStyleJournal()
   const selectionJournal = createSelectionJournal()
+  const writtenCode = createWrittenCodeJournal()
   const undo = new UndoManager({
     onChange: () => emitEditorEvent('history:changed'),
-    onRecord: (entry) => selectionJournal.onRecord(styleJournal.onRecord(entry))
+    onRecord: (entry) =>
+      writtenCode.onRecord(selectionJournal.onRecord(styleJournal.onRecord(entry)))
   })
   const _loadFont = options?.loadFont ?? fontManager.loadFont.bind(fontManager)
   const _getViewportSize =
@@ -284,6 +287,7 @@ export function createEditor(options?: EditorOptions) {
   }
   styleJournal.bind(ctx)
   selectionJournal.bind(ctx)
+  writtenCode.bind(ctx)
 
   // Assemble domain modules
   const viewport = createViewportActions(ctx)
