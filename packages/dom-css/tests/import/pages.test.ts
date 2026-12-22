@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { browserHTMLToSceneGraph } from '#dom-css/browser'
+import { browserHTMLToSceneGraph, type JSXElementProps } from '#dom-css/browser'
 import {
   compileTailwindCSS,
   createHeadlessCSSRuntime,
@@ -274,7 +274,7 @@ describe('JSX', () => {
   })
 
   test('calls the components in it, and takes a style written as CSS', async () => {
-    const Total = ({ children }: { children?: string }) => jsx('h1', { class: 'total', children })
+    const Total = ({ children }: JSXElementProps) => jsx('h1', { class: 'total', children })
     const document = await jsxToDesignDocument(
       jsx('article', {
         'data-id': 'r1',

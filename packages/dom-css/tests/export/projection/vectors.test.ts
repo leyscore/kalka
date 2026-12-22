@@ -12,20 +12,12 @@ const card = frame(
 )
 
 /** Stands in for the SVG export of the engine: one line, whatever the layer. */
-const vectorElement: VectorElementRenderer = (_, { width, height }) => ({
-  type: 'element',
-  tagName: 'svg',
-  attrs: { viewBox: `0 0 ${width} ${height}` },
-  inlineStyle: { overflow: 'visible' },
-  children: [
-    {
-      type: 'element',
-      tagName: 'path',
-      attrs: { d: 'M0 0L40 40', 'fill-rule': 'evenodd' },
-      children: []
-    }
-  ]
-})
+const vectorElement: VectorElementRenderer = (_, { width, height }) => {
+  const path = { d: 'M0 0L40 40', 'fill-rule': 'evenodd' }
+  const children = [{ type: 'element' as const, tagName: 'path', attrs: path, children: [] }]
+  const attrs = { viewBox: `0 0 ${width} ${height}` }
+  return { type: 'element', tagName: 'svg', attrs, inlineStyle: { overflow: 'visible' }, children }
+}
 
 test('a shape is the SVG that the caller draws, with the box of the layer', () => {
   const drawn = exported(card, { vectorElement }).at('Star')
@@ -44,7 +36,7 @@ test('a shape is the SVG that the caller draws, with the box of the layer', () =
     }
   })
   // The path has the color. A background would paint the box around the star.
-  expect(Object.keys(drawn.inlineStyle ?? {}).join()).not.toContain('background')
+  expect(Object.keys(drawn.inlineStyle ?? {}).join(' ')).not.toContain('background')
 })
 
 test('a shape is a box when the caller draws none', () => {

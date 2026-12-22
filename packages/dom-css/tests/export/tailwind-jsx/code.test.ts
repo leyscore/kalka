@@ -98,7 +98,7 @@ describe('the list of layers', () => {
 
     const { code: written, layerIds } = sceneNodesToTailwindJSXWithLayers(graph, ids, NAMED)
     expect(namesIn(written)).toEqual(['Card', 'Title', 'Swatch', 'Badge'])
-    expect(layerIds.map((id) => graph.getNode(id)?.name)).toEqual(namesIn(written))
+    expect(layerIds.map((id) => graph.getNode(id ?? '')?.name)).toEqual(namesIn(written))
     expect(written).toBe(sceneNodesToTailwindJSX(graph, ids, NAMED))
   })
 
@@ -109,7 +109,7 @@ describe('the list of layers', () => {
     const card = draw(graph, page, frame('Card', size(80, 40), ...inside))
     const { code: written, layerIds } = sceneNodesToTailwindJSXWithLayers(graph, [card.id])
     expect(written.match(/<\w/g)).toHaveLength(2)
-    expect(layerIds.map((id) => graph.getNode(id)?.name)).toEqual(['Card', 'Title'])
+    expect(layerIds.map((id) => graph.getNode(id ?? '')?.name)).toEqual(['Card', 'Title'])
   })
 })
 

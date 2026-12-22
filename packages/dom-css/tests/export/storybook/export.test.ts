@@ -90,6 +90,12 @@ function library(pages: Record<string, Sketch[]>): SceneGraph {
   return graph
 }
 
+function pageNamed(graph: SceneGraph, name: string): SceneNode {
+  const page = graph.getPages().find((each) => each.name === name)
+  if (!page) throw new Error(`There is no page ${name}`)
+  return page
+}
+
 function addPage(graph: SceneGraph, name: string, ...sketches: Sketch[]): SceneNode {
   const page = graph.addPage(name)
   for (const sketch of sketches) draw(graph, page.id, sketch)
@@ -131,8 +137,8 @@ describe('the stories of a component set', () => {
       look: () => [size(80, 40)]
     })
     const text = (await exportHTML(graph)).text('Button.stories.ts')
-    const order = /__namedExportsOrder = (\[[^\]]*\])/.exec(text)?.[1]
-    ORDER
+    const names = Array.from(text.matchAll(/^export const (\w+)/gm), ([, name]) => name)
+    expect(names).toEqual(['Default', 'Medium', 'Large'])
   })
 
   test('have tags to hide a page by, or all but one story of a component', async () => {
@@ -189,7 +195,7 @@ describe('the files of a library', () => {
         component('Badge', size(32, 16))
       ]
     })
-    const [page] = graph.getPages().filter(({ name }) => name === 'Icons')
+    const page = pageNamed(graph, 'Icons')
     const files = await exportHTML(graph, { pageId: page.id })
     expect(files.paths).toEqual(['Badge.stories.ts', 'Icon.stories.ts'])
     const icon = await files.stories('Icon')
@@ -236,13 +242,13 @@ describe('the files of a library', () => {
       'Other/Card'
     ])
     // Exporting one page alone writes over the files of that page, and not of another.
-    const [other] = graph.getPages().filter(({ name }) => name === 'Other')
+    const other = pageNamed(graph, 'Other')
     expect((await exportHTML(graph, { pageId: other.id })).paths).toEqual(['Card4.stories.ts'])
   })
 
   test('are what the plan of the caller asks for', async () => {
     const graph = buttons()
-    const [page] = graph.getPages().filter(({ name }) => name === 'Library')
+    const page = pageNamed(graph, 'Library')
     for (const name of ['Badge', 'Internal']) draw(graph, page.id, component(name, size(10, 10)))
     const files = await exportHTML(graph, {
       renderDesignImage: async () => new Uint8Array([1]),

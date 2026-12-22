@@ -26,9 +26,9 @@ export interface Generated {
   /** What the module of the component has to render. */
   component: unknown
   stories: Stories
-  html(props?: Props): Promise<string>
+  html: (props?: Props) => Promise<string>
   /** The same, with bold text in a slot of the component. */
-  htmlWith(slot: string, bold: string): Promise<string>
+  htmlWith: (slot: string, bold: string) => Promise<string>
 }
 
 /** An app of one framework, where generated components find the packages that they import. */

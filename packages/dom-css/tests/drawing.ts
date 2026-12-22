@@ -1,4 +1,4 @@
-import { SceneGraph, type Fill, type SceneNode, type Stroke } from '@kalka/scene-graph'
+import type { Color, Fill, SceneGraph, SceneNode, Stroke } from '@kalka/scene-graph'
 
 type Fields = Partial<SceneNode>
 
@@ -58,4 +58,22 @@ export function solid(r: number, g: number, b: number, a = 1): Fill {
 /** A line of this weight in one color, drawn inside the edge of a layer. */
 export function line(weight: number, { color, opacity }: Fill): Stroke {
   return { type: 'SOLID', color, opacity, weight, visible: true, align: 'INSIDE' }
+}
+
+type Transform = NonNullable<Fill['gradientTransform']>
+
+/** A paint that goes from the first color to the last, straight across the layer. */
+export function gradient(
+  type: Fill['type'],
+  colors: Color[],
+  transform: Partial<Transform> = {}
+): Fill {
+  const across = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+  const last = colors.length - 1
+  return {
+    ...solid(0, 0, 0),
+    type,
+    gradientStops: colors.map((color, index) => ({ color, position: index / last })),
+    gradientTransform: Object.assign(across, transform)
+  }
 }

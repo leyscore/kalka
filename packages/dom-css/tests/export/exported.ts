@@ -15,7 +15,7 @@ export interface Exported {
   node: SceneNode
   element: DesignElement
   /** The element of the layer with this name. */
-  at(name: string): DesignElement
+  at: (name: string) => DesignElement
 }
 
 function elementsIn(node: DesignNode): DesignElement[] {

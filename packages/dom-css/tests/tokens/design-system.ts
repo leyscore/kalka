@@ -1,12 +1,6 @@
 import { solid } from '#dom-css-tests/drawing'
 
-import {
-  SceneGraph,
-  type SceneNode,
-  type Variable,
-  type VariableAlias,
-  type VariableValue
-} from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode, type Variable, type VariableValue } from '@kalka/scene-graph'
 
 export const COLOR = {
   blue500: { r: 0.23, g: 0.51, b: 0.96, a: 1 },
@@ -15,7 +9,7 @@ export const COLOR = {
   ink: { r: 0.07, g: 0.09, b: 0.15, a: 1 }
 }
 
-export const alias = (aliasId: string): VariableAlias => ({ aliasId })
+export const alias = (aliasId: string): VariableValue => ({ aliasId })
 
 /** A variable: its name, its value in each mode of the collection, and what else it says. */
 export type Token = [name: string, values: VariableValue[], more?: Partial<Variable>]
