@@ -1,43 +1,23 @@
 import { watch } from 'vue'
 
 import { useEditorCommands } from '@kalka/vue'
-import type { EditorCommandId } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { openFind } from '@/app/editor/find/state'
-import { clearRecentFiles, forgetRecentFile, recentLocalFileAt } from '@/app/recent-files'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { useEditorWindows } from '@/app/shell/editor-windows/list'
-import { moveActiveTabToNewWindow } from '@/app/shell/editor-windows/move'
-import { openShortcutsHelp } from '@/app/shell/keyboard/help'
+import { createEditorMenuActions } from '@/app/shell/menu/actions'
 import { changedChecks, menuChecks } from '@/app/shell/menu/checked'
-import { createSharedEditorMenuActions } from '@/app/shell/menu/editor-actions'
-import {
-  importClaudeDesignDialog,
-  openFileDialog,
-  openFileFromPath,
-  openFolderDialog,
-  saveAsFolderDialog
-} from '@/app/shell/menu/files'
 import { useNativeMenuEvents } from '@/app/shell/menu/native-events'
-import { OPEN_RECENT_EVENT_PREFIX, watchRecentFilesMenu } from '@/app/shell/menu/recent-files'
-import { APP_MENU_SCHEMA, type AppMenuEntry } from '@/app/shell/menu/schema'
-import { createSelectionMenuActions } from '@/app/shell/menu/selection-actions'
-import { SHELL_MENU_IDS } from '@/app/shell/menu/shell'
-import { useAppTheme } from '@/app/shell/theme'
-import { saveDocumentToStorage } from '@/app/storage/workspace/save'
-import { createTab, closeTab, activeTab } from '@/app/tabs'
-import { reopenClosedTab } from '@/app/tabs/reopen'
+import { runRecentFilesItem, watchRecentFilesMenu } from '@/app/shell/menu/recent-files'
+import { APP_MENU_ITEMS } from '@/app/shell/menu/schema'
+import { getAppTheme } from '@/app/shell/theme'
 import { isTauri } from '@/app/tauri/env'
 
-function commandMenuIds(entries: readonly AppMenuEntry[]): EditorCommandId[] {
-  return entries.flatMap((entry) => {
-    if (entry.type === 'separator') return []
-    return [...(entry.command ? [entry.command] : []), ...commandMenuIds(entry.sub ?? [])]
-  })
+async function showNativeCheck(id: string, checked: boolean): Promise<void> {
+  const { invoke } = await import('@tauri-apps/api/core')
+  // An item the native menu leaves out, such as a development one, has nothing to show.
+  await invoke('set_native_menu_checked', { id, checked }).catch(() => undefined)
 }
-
-const store = useEditorStore()
 
 /**
  * Keeps the native menu's check items showing what they control. The native menu starts them
@@ -48,95 +28,34 @@ export function watchNativeMenuChecks(read: () => Record<string, boolean>): void
   watch(
     read,
     (next, shown) => {
-      for (const [id, checked] of changedChecks(next, shown)) {
-        void import('@tauri-apps/api/core')
-          .then(({ invoke }) => invoke('set_native_menu_checked', { id, checked }))
-          // An item the native menu leaves out, such as a development one, has nothing to show.
-          .catch(() => undefined)
-      }
+      for (const [id, checked] of changedChecks(next, shown)) void showNativeCheck(id, checked)
     },
     { immediate: true, deep: true }
   )
 }
-const COMMAND_MENU_IDS = new Set<EditorCommandId>(
-  APP_MENU_SCHEMA.flatMap((group) => commandMenuIds(group.items))
-)
 
+/** Connects the native menu bar to the open editor. Desktop only; the shell's items are elsewhere. */
 export function useEditorMenu() {
   if (!isTauri()) return
+  const store = useEditorStore()
+  const { runCommand } = useEditorCommands()
+  const actions = createEditorMenuActions(store)
 
   watchRecentFilesMenu()
   useEditorWindows()
-
-  const { theme, setTheme } = useAppTheme()
   watchNativeMenuChecks(() =>
     menuChecks({
       state: store.state,
-      theme: theme.value,
+      theme: getAppTheme(),
       designIssuesOnCanvas: appPreferences.value.designCheck.showOnCanvas
     })
   )
-  const { runCommand } = useEditorCommands()
-
-  const actions: Partial<Record<string, () => void>> = {
-    new: () => createTab(),
-    open: () => void openFileDialog(),
-    'open-folder': () => void openFolderDialog(),
-    'import-claude-design': () => void importClaudeDesignDialog(),
-    'save-as-folder': () => void saveAsFolderDialog(store),
-    close: () => {
-      if (activeTab.value) void closeTab(activeTab.value.id)
-    },
-    'reopen-closed-tab': () => void reopenClosedTab(),
-    save: () => void store.saveFigFile(),
-    'save-as': () => void store.saveFigFileAs(),
-    'save-to-storage': () => void saveDocumentToStorage(store),
-    'export-selection': () => {
-      if (store.state.selectedIds.size > 0) void store.exportSelection(1, 'png')
-    },
-    'export-png': () => {
-      if (store.state.selectedIds.size > 0) void store.exportSelection(1, 'png')
-    },
-    'export-svg': () => {
-      if (store.state.selectedIds.size > 0) void store.exportSelection(1, 'svg')
-    },
-    'export-pptx': () => {
-      if (store.state.selectedIds.size > 0) void store.exportSelection(1, 'pptx')
-    },
-    'export-fig': () => {
-      if (store.state.selectedIds.size > 0) void store.exportSelection(1, 'fig')
-    },
-    autosave: () => {
-      store.state.autosaveEnabled = !store.state.autosaveEnabled
-    },
-    find: openFind,
-    'keyboard-shortcuts': openShortcutsHelp,
-    'move-tab-to-new-window': moveActiveTabToNewWindow,
-    ...createSelectionMenuActions(store),
-    ...createSharedEditorMenuActions(setTheme)
-  }
 
   useNativeMenuEvents((id) => {
-    if (id === 'clear-recent-files') {
-      void clearRecentFiles()
-      return
-    }
-    if (id.startsWith(OPEN_RECENT_EVENT_PREFIX)) {
-      const index = Number(id.slice(OPEN_RECENT_EVENT_PREFIX.length))
-      const path = Number.isInteger(index) ? recentLocalFileAt(index) : null
-      if (path) {
-        void openFileFromPath(path).catch((error) => {
-          forgetRecentFile(path)
-          console.warn('[Recent files] Failed to open file', error)
-        })
-      }
-      return
-    }
-    if (SHELL_MENU_IDS.has(id)) return
-    if (COMMAND_MENU_IDS.has(id as EditorCommandId)) {
-      runCommand(id as EditorCommandId)
-      return
-    }
-    actions[id]?.()
+    if (runRecentFilesItem(id)) return
+    const item = APP_MENU_ITEMS.get(id)
+    if (item?.handler === 'shell') return
+    if (item?.command) runCommand(item.command)
+    else actions[id]?.()
   })
 }

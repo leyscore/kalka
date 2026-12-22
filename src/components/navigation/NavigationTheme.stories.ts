@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, within } from 'storybook/test'
+import { expect } from 'storybook/test'
 
 import NavigationStates from './examples/States.vue'
 
@@ -19,20 +19,24 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** Every state a row or a tab can be in marks itself, which the theme's classes select on. */
+const MARKS: [label: string, attribute: string, value?: string][] = [
+  ['Active', 'data-active'],
+  ['Active tab', 'data-active'],
+  ['Dragging', 'data-dragging'],
+  ['Drop before', 'data-drop-position', 'before']
+]
+
 export const Dark: Story = {
   globals: { theme: 'dark' },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByLabelText('Active')).toHaveAttribute('data-active')
-    await expect(canvas.getByLabelText('Dragging')).toHaveAttribute('data-dragging')
-    await expect(canvas.getByLabelText('Drop before')).toHaveAttribute(
-      'data-drop-position',
-      'before'
-    )
-    await expect(canvas.getByLabelText('Active tab')).toHaveAttribute('data-active')
+  async play({ canvas }) {
+    for (const [label, attribute, value] of MARKS) {
+      const element = canvas.getByLabelText(label)
+      await (value === undefined
+        ? expect(element).toHaveAttribute(attribute)
+        : expect(element).toHaveAttribute(attribute, value))
+    }
   }
 }
 
-export const Light: Story = {
-  globals: { theme: 'light' }
-}
+export const Light: Story = { globals: { theme: 'light' } }
