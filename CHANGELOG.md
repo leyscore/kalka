@@ -4,10 +4,24 @@
 
 ### Added
 
+- Select a screen and a bar under it offers what comes next: say what should change, make 3 versions, write its empty, loading, error or long text state, make its phone version, fill it with examples, have it reviewed or comment on it.
+- Screens an agent finds for you, in Mobbin for instance, show in large over the canvas: touch those that speak to you, then let the agent take inspiration from them or look for others.
+- An automatic agent can have its own model and its own Internet access. One that has a model reached with your key works on its own even when the chat uses Claude Code or Codex.
+- Settings › Agent says how many agents work at the same time in a file, from two to six, and which model the ones you add use. Until you change it, three work at once, on the Design model.
+- The welcome asks where your agent finds its ideas: Inspo, free and without an account, is switched on, and Mobbin or Refero connect with yours. It wears the new colors, and an API key can be used from its AI step.
 - Automatic agents: hand over what comes back, such as reading over, translating or making other sizes. Give an agent a name, which gives it its face, say when it works (when a frame is marked ready, on request or every morning), what it does, and whether it may draw or only look. Make one from Home or from the bottom of the conversations, where a play button starts it on the open document; each works beside the main chat in its own conversation.
+- The Attach button of the chat and of Home adds an image or a website, and shows where the agent looks for references: Inspo, Mobbin or Refero, connected in a click and switched on or off. Settings › MCP starts with them, with the one to look in first, and Home reminds you of them until you choose.
+- Under the chat field, choose what the agent does without asking (look only, ask first, auto or full access) and whether it goes online. The same two choices are in Settings › Agent, which also covers Pi, whose own permission setting is gone.
 
 ### Changed
 
+- Labels across the app read as plain words, with a comma or a colon where a middle dot stood.
+- The editor's panels are easier to read: Comments goes from seven tabs to three, with who wrote, Reply, Ask Pebble and Resolve on each comment and what agents changed right below; versions restore in one press; Lint names each fix in words and can apply them all; Project keeps each part in its own card. The open panel's icon is grey, so color stays with your design.
+- Settings › Models is sorted by provider: each connection shows whether it works and opens on its models, the model of every task is in sight, and any other provider is one search and one key away. Adding one no longer changes the model that designs.
+- Settings › Dictation is a page of its own: pick what turns your voice into text, keep it on this computer or send it to OpenAI, ElevenLabs or Groq with your key, download a better model, and try a sentence.
+- Settings › Usage shows what the AI cost and used: today, over 7 or 30 days, with a bar per day, then model by model and conversation by conversation, for one file or all of them. The cost comes from the agent when it gives one, or from each model's public price; it says so when neither is known.
+- When an agent asks before doing something, the question sits in its conversation instead of covering the design, and says what it wants: the command, the site or the file. Tools of the MCP servers you connected ask too, unless their server says they only read.
+- The gear under the chat field is gone: the agent's settings, with the time limit, open from the menu of what it does without asking.
 - Large documents open about twice as fast and take far less memory: the layers no one is editing stay in a compact form until they are looked at. Turn it off with Compact large documents in Settings.
 - The rest of a large page opened from a `.fig` file comes in sooner on a computer with several cores, which now read its layers side by side.
 - Agents design a screen in far fewer steps and tokens, in the app and from any MCP client. What an agent reads before drawing is seven times shorter and comes with the state of the document, `get_screenshot` returns the lint and the layers with the picture, results are compact, and the longer guides are read by topic with `get_design_guide` when the work needs one.
@@ -16,7 +30,7 @@
 - The chat's conversations open as a list over the panel, each with a face, its title and when it last changed, instead of a small menu. Several agents at work show one under the other, each with its creature, what it is doing and whether it waits on you.
 - Settings are sorted one page per subject (Appearance, Editing, Shortcuts, Models, Agent, MCP, Skills, Usage, Shared storage, Images, Updates and Diagnostics), each saying what it is for, with a sidebar that folds, a path at the top and arrows between the pages you opened. Kalka's skills and your own moved there from the Project panel, which keeps those of the project's folder.
 - Calmer neutral greys in the dark theme and a warm white in the light one, across the editor, Home and Settings.
-- The full-screen canvas keeps only what you use: each agent is a small face at the bottom left whose conversation opens above it, Ask AI takes the place of the tools while you write, properties come with a selection, a small bar under a selected screen asks the agent, makes 3 versions or comments, rulers stay out of the way, and one button at the top leaves it.
+- The full-screen canvas keeps only what you use: each agent is a small face at the bottom left whose conversation opens above it, Ask AI takes the place of the tools while you write, properties come with a selection, rulers stay out of the way, and one button at the top leaves it.
 - Home opens on one question, in the middle of the page: the request to the agent is now the chat's own field, with images, the model, up to three versions and the microphone. Paste a link there and choose to copy the page, get its design system or take inspiration from it. The sizes sit in a tidy grid, recent files show their name and how long ago you opened them under the picture, and the sidebar and the page are one panel, as in Settings.
 - In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
 

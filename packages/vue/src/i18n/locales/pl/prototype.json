@@ -232,5 +232,6 @@
   "flowMapNoLinks": "Żaden ekran nie prowadzi jeszcze do innego. Połącz ekrany, by narysować mapę.",
   "flowMapPresent": "Prezentuj stąd",
   "flowMapShow": "Pokaż na płótnie",
-  "flowMapOverlay": "Otwiera się nad ekranem"
+  "flowMapOverlay": "Otwiera się nad ekranem",
+  "examples": "Przykłady"
 }

@@ -97,7 +97,7 @@ const status = computed(() => {
 })
 
 function origin(name: string): string {
-  return compact([search.setName(name), licenseOf(name)]).join(' · ')
+  return compact([search.setName(name), licenseOf(name)]).join(', ')
 }
 
 function pick(name: string) {

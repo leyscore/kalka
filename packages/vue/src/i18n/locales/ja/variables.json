@@ -124,7 +124,7 @@
   "importSkipTarget": "読み込まない",
   "importAddMissing": "まだないトークンを追加する",
   "importStyles": "テキストスタイルとエフェクトスタイルを作成 ({count})",
-  "importSummary": "追加 {added} · 更新 {updated} · スキップ {skipped}",
+  "importSummary": "追加 {added}、更新 {updated}、スキップ {skipped}",
   "importSkippedTitle": "スキップ",
   "importReasonUnsupportedType": "型に対応する変数やスタイルがない",
   "importReasonInvalidValue": "値を読み取れない",

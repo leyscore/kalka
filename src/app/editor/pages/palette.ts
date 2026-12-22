@@ -26,7 +26,7 @@ function pageEntries(store: EditorStore) {
     return {
       id: `page:${id}`,
       label: name,
-      description: compact([note, people?.join(', ')]).join(' · ') || undefined,
+      description: compact([note, people?.join(', ')]).join(', ') || undefined,
       icon: IconFile,
       onSelect: () => void store.switchPage(id)
     }

@@ -104,7 +104,7 @@ export function useAIOnboarding({ agentsAvailable = IS_TAURI }: AIOnboardingOpti
   const saveResult = ref<SettingsSaveResult | null>(null)
 
   /** Saves the models, then their keys. Without its key a model is there, but does not work yet. */
-  async function save(): Promise<SettingsSaveResult> {
+  async function save(keepRoles: boolean): Promise<SettingsSaveResult> {
     // Closing setup forgets the keys, so they are taken down before anything has to be waited for.
     const entries = plan.value.connections.map((providerID) => {
       const { apiKey, customBaseURL, customModelID } = connections.connection(providerID)
@@ -121,6 +121,7 @@ export function useAIOnboarding({ agentsAvailable = IS_TAURI }: AIOnboardingOpti
         details,
         createId: () => crypto.randomUUID()
       })
+      if (keepRoles) settings.assignments = modelSettingsSnapshot().assignments
       replaceAIModelSettings(settings)
       modelsSaved = true
       for (const { providerID, key } of entries) {
@@ -137,11 +138,12 @@ export function useAIOnboarding({ agentsAvailable = IS_TAURI }: AIOnboardingOpti
     }
   }
 
-  async function apply(): Promise<SettingsSaveResult> {
+  /** `keepRoles` adds the models and leaves who does what as it is. */
+  async function apply({ keepRoles = false } = {}): Promise<SettingsSaveResult> {
     if (busy.value) return 'failed'
     busy.value = true
     saveResult.value = null
-    const result = await save()
+    const result = await save(keepRoles)
     saveResult.value = result
     busy.value = false
     return result

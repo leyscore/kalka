@@ -8,7 +8,7 @@ test("an avatar counts its person's agents and lists them on hover", async ({ pa
   const ana = page.getByRole('button', { name: 'Follow Ana' })
   await expect(ana).toContainText('2')
   await ana.hover()
-  const card = page.getByText('Thinking · Cover')
+  const card = page.getByText('Thinking, Cover')
   await expect(card).toBeVisible()
   await expect(page.getByRole('button', { name: 'Follow Orbit' })).toBeVisible()
 })

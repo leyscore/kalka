@@ -40,7 +40,7 @@
   "copyLink": "リンクをコピー",
   "linkCopied": "コピーしました",
   "leave": "退出",
-  "statusLive": "ライブ · {count}人",
+  "statusLive": "ライブ、{count}人",
   "statusAlone": "参加者はあなただけです。他の人が参加すると変更が同期されます",
   "leftRoomTitle": "このルームから退出しました",
   "leftRoomDescription": "これはローカルのコピーです。残すには保存してください。",

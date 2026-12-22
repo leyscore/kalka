@@ -36,7 +36,7 @@ export function useIconSets({ set, sets, failed, query }: ReturnType<typeof useI
   /** The current set in a line: its name, license and size. */
   const summary = computed(() => {
     const info = set.value === null ? undefined : byPrefix.value.get(set.value)
-    return info && compact([info.name, info.license, formatNumber(info.total)]).join(' · ')
+    return info && compact([info.name, info.license, formatNumber(info.total)]).join(', ')
   })
   const licenseOf = (icon: string) => byPrefix.value.get(iconPrefix(icon))?.license
 

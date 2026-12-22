@@ -16,11 +16,8 @@ export const referenceLibrariesTheme = tv({
     creature: 'size-7',
     thread: 'w-7 border-t border-dotted border-label/70',
     badges: 'flex gap-1.5',
-    badge:
-      'grid size-[30px] place-items-center overflow-hidden rounded-lg border border-(--chat-tile-edge) shadow-(--chat-tile-shadow) data-[library=inspo]:bg-[#F4F1EC] data-[library=mobbin]:bg-black data-[library=mobbin]:p-1 data-[library=refero]:bg-white data-[library=refero]:p-1',
-    rowLogo:
-      'grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg shadow-[0_0_0_1px_var(--color-float-border)] data-[library=inspo]:bg-[#F4F1EC] data-[library=mobbin]:bg-black data-[library=mobbin]:p-1 data-[library=refero]:bg-white data-[library=refero]:p-1',
-    logo: 'size-full object-contain',
+    badge: 'size-[30px] rounded-lg border border-(--chat-tile-edge) shadow-(--chat-tile-shadow)',
+    rowMark: 'size-8 rounded-lg shadow-[0_0_0_1px_var(--color-float-border)]',
     body: 'flex flex-col gap-3 px-4 pt-3 pb-4',
     title:
       'font-display text-[19px] leading-tight font-semibold tracking-[-0.01em] text-balance text-surface',
