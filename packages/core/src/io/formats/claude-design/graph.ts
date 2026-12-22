@@ -95,7 +95,7 @@ export function createClaudeDesignGraph(project: ClaudeDesignProject): ClaudeDes
     const bundle = readDesignTokens(project.tokenFiles)
     if (bundle.collections.length > 0) {
       const plan = planTokenImport(graph, bundle, defaultTokenImportOptions(graph, bundle))
-      importTokensIntoGraph(graph, first.id, plan)
+      importTokensIntoGraph(graph, plan)
     }
   }
   return { graph, pageOf }

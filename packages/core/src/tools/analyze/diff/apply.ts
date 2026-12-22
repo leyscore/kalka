@@ -8,7 +8,7 @@ import {
   checkEdits,
   messageOf,
   type CheckedEdit,
-  type EditResult,
+  type PatchedLayer,
   type LayerUpdate,
   type Placement
 } from './check'
@@ -77,7 +77,7 @@ export async function applyEdits(
   figma: FigmaAPI,
   edits: readonly TreeEdit[],
   { dryRun, force }: ApplyOptions
-): Promise<EditResult[]> {
+): Promise<PatchedLayer[]> {
   const { graph } = figma
   const checked = checkEdits(graph, edits, force)
   const results = checked.map(({ result }) => result)

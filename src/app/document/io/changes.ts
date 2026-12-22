@@ -81,6 +81,10 @@ export function createDocumentChanges(editor: Editor) {
 
   return {
     hasUnsavedChanges: () => dirty.value,
+    /** The revision of the document as it is, and of its last saved state. */
+    revision: () => revision.value,
+    savedRevision: () => savedRevision.value,
+    /** The revision as it is, for `markSaved` once a save of it ends. */
     capture,
     markSaved: (version = capture()) => {
       // A save of an earlier state that ends last does not take back a later save's state.
