@@ -234,4 +234,17 @@ describe('layer type menu', () => {
     editor.convertLayerType(outer.id, 'FRAME')
     expect(editor.graph.getNode(outer.id)?.type).toBe('SECTION')
   })
+
+  test('only frames, groups and sections switch type', () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const component = editor.graph.createNode('COMPONENT', page)
+    const text = editor.graph.createNode('TEXT', component.id)
+    for (const type of ['FRAME', 'GROUP', 'SECTION'] as const) {
+      editor.convertLayerType(text.id, type)
+      editor.convertLayerType(component.id, type)
+    }
+    expect(editor.graph.getNode(text.id)?.type).toBe('TEXT')
+    expect(editor.graph.getNode(component.id)?.type).toBe('COMPONENT')
+  })
 })

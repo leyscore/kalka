@@ -39,7 +39,7 @@ export * from './images'
 export * from './components/properties'
 export * from './components/variants'
 export * from './slots/frames'
-export { instanceMainComponent } from './instances/main-component'
+export { componentDefinition, instanceMainComponent } from './instances/main-component'
 export { instanceDetachment, linkToMainComponents } from './instances/standalone'
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './instances/cycles'
 export {
@@ -50,6 +50,7 @@ export {
 } from './components/exposure'
 export * from './slots/content'
 export * from './slots/authoring'
+export { renewCopiedProperties } from './components/copied-properties'
 export * from './slots/limits'
 export * from './behaviours/kinds'
 export * from './icons/schema'
@@ -115,6 +116,7 @@ import type { ProjectFont } from './fonts'
 import * as HitTest from './hit-test'
 import { LayerIndex } from './spatial'
 export type { DropTargetOptions } from './hit-test'
+import { renewCopiedProperties } from './components/copied-properties'
 import * as Instances from './instances'
 import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
@@ -1251,7 +1253,11 @@ export class SceneGraph {
     // Copies point at one another, as a paste's do: an instance at a component cloned with it,
     // as Figma's clone does, and its override records at its copies' new ids.
     remapCopiedReferences(this, ids)
-    if (clone) releaseCopiedSlots(this, clone.id)
+    // An instance cloned as a component takes over the slots it shows.
+    if (clone && clone.type === this.getNode(sourceId)?.type) {
+      renewCopiedProperties(this, [clone.id])
+      releaseCopiedSlots(this, clone.id)
+    }
     return clone
   }
 

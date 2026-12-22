@@ -2,18 +2,18 @@ import {
   applyComponentPropertyValue,
   componentPropertyDefinitions,
   findComponentPropertyTargets,
-  resolveComponentPropertyValue,
-  setInstanceOverride
+  resolveComponentPropertyValue
 } from '@kalka/scene-graph'
-import type {
-  ComponentPropertyDefinition,
-  ComponentPropertyTarget,
-  SceneNode
-} from '@kalka/scene-graph'
+import type { ComponentPropertyDefinition, ComponentPropertyTarget } from '@kalka/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { LAYER_FIELDS } from '#core/editor/components/authoring/fields'
-import { readLayerFields, writeLayerFields } from '#core/editor/components/layer-fields'
+import {
+  readLayerFields,
+  recordLayerFields,
+  writeLayerFields
+} from '#core/editor/components/layer-fields'
+import { recordSubtreeEdit } from '#core/editor/components/slots/history'
 import { textAutoResizeChanges } from '#core/editor/text/auto-resize'
 import type { EditorContext } from '#core/editor/types'
 
@@ -37,16 +37,18 @@ export function measurePropertyText(
   }
 }
 
-/** Gives an instance its value for a property. False when the value names no component to show. */
+/** What an instance keeps of the values it was given. */
+const GIVEN_FIELDS = ['componentPropertyAssignments', 'instanceOverrides'] as const
+
+/** Gives an instance its value for a property. */
 function giveValue(
   ctx: WithGraph,
   instanceId: string,
   definition: ComponentPropertyDefinition,
   value: string
-): boolean {
-  const given = applyComponentPropertyValue(ctx.graph, instanceId, definition, value)
+): void {
+  applyComponentPropertyValue(ctx.graph, instanceId, definition, value)
   measurePropertyText(ctx, instanceId, definition)
-  return given !== null || definition.type !== 'INSTANCE_SWAP'
 }
 
 /** Gives an instance its values again, for the layers it has just got from another component. */
@@ -61,29 +63,18 @@ export function reapplyInstanceComponentProperties(ctx: WithGraph, instanceId: s
 }
 
 /** What a layer of an instance shows for the property that drives it. */
-function shownValue({ field, node, source }: ComponentPropertyTarget): string {
-  if (field === 'SLOT_CONTENT' || field === 'INSTANCE_SWAP')
-    return source.componentId ?? node.componentId ?? ''
-  return LAYER_FIELDS[field].read(node)
+function shownValue({ field, node }: ComponentPropertyTarget): string {
+  return field === 'SLOT_CONTENT' ? '' : LAYER_FIELDS[field].read(node)
 }
 
 /** Makes a layer show again what it did, without making that the instance's own value. */
 function showAgain(
-  ctx: EditorContext,
-  instance: SceneNode,
-  { field, node, source }: ComponentPropertyTarget,
+  { graph }: WithGraph,
+  { field, node }: ComponentPropertyTarget,
   value: string
 ): void {
-  const { graph } = ctx
   if (field === 'VISIBLE') graph.updateNode(node.id, { visible: value === 'true' })
   if (field === 'TEXT' && node.type === 'TEXT') graph.updateNode(node.id, { text: value })
-  if (field !== 'INSTANCE_SWAP' || node.type !== 'INSTANCE') return
-  const component = resolveComponentPropertyValue(graph, value)
-  if (!component) return
-  graph.swapInstanceComponent(node.id, component.id)
-  const { instanceOverrides } = instance
-  setInstanceOverride(instanceOverrides, instance.id, node.id, 'sourceComponentId', source.id)
-  graph.updateNode(instance.id, { instanceOverrides })
 }
 
 export function createComponentPropertyActions(
@@ -126,19 +117,29 @@ export function createComponentPropertyActions(
       switchVariant(instanceId, definition.name, value)
       return
     }
+    const label = `Change ${definition.name}`
+    if (definition.type === 'INSTANCE_SWAP') {
+      if (!resolveComponentPropertyValue(ctx.graph, value)) return
+      const swapped = findComponentPropertyTargets(ctx.graph, instance, propertyId).map(
+        ({ node }) => node.id
+      )
+      // A swap makes the layers of a nested instance again. Undo has to bring back the ones there
+      // were, as only those still follow the main component.
+      ctx.undo.runBatch(label, () =>
+        recordLayerFields(ctx, label, [instanceId], GIVEN_FIELDS, () =>
+          recordSubtreeEdit(ctx, label, swapped, () =>
+            giveValue(ctx, instanceId, definition, value)
+          )
+        )
+      )
+      ctx.runLayoutForNode(instanceId)
+      return
+    }
 
-    const before = readLayerFields(
-      ctx.graph,
-      [instanceId],
-      ['componentPropertyAssignments', 'instanceOverrides']
-    )
+    const before = readLayerFields(ctx.graph, [instanceId], GIVEN_FIELDS)
     // A property can drive several layers; undo brings each one back to what it showed.
-    const assigned = instance.componentPropertyAssignments[propertyId]
-    const swapped = definition.type === 'INSTANCE_SWAP' && assigned ? swapId(ctx, assigned) : null
-    const shown = findComponentPropertyTargets(ctx.graph, instance, propertyId).map(
-      (target) => swapped ?? shownValue(target)
-    )
-    if (!giveValue(ctx, instanceId, definition, value)) return
+    const shown = findComponentPropertyTargets(ctx.graph, instance, propertyId).map(shownValue)
+    giveValue(ctx, instanceId, definition, value)
 
     const settle = () => {
       ctx.runLayoutForNode(instanceId)
@@ -146,7 +147,7 @@ export function createComponentPropertyActions(
     }
     settle()
     ctx.undo.push({
-      label: `Change ${definition.name}`,
+      label,
       forward: () => {
         giveValue(ctx, instanceId, definition, value)
         settle()
@@ -156,8 +157,7 @@ export function createComponentPropertyActions(
         if (!live) return
         const targets = findComponentPropertyTargets(ctx.graph, live, propertyId)
         writeLayerFields(ctx.graph, before)
-        for (const [index, target] of targets.entries())
-          showAgain(ctx, live, target, shown[index] ?? '')
+        for (const [index, target] of targets.entries()) showAgain(ctx, target, shown[index] ?? '')
         measurePropertyText(ctx, instanceId, definition)
         settle()
       }
