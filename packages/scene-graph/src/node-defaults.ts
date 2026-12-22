@@ -77,6 +77,8 @@ export function createDefaultNode(
     htmlTag: null,
     htmlClasses: [],
     keptHTML: [],
+    written: null,
+    writtenElement: null,
     cssClasses: [],
     comments: [],
     frameReviews: [],
