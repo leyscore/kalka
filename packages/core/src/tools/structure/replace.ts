@@ -6,11 +6,11 @@ import { defineTool, RUN } from '#core/tools/schema'
 
 export const nodeReplaceWith = defineTool({
   name: 'node_replace_with',
-  description: 'Replace a node with JSX content.',
+  description: 'Swap a layer for a new one written in JSX, in the same place.',
   execution: RUN.editAsync,
   input: v.strictObject({
-    id: text('Node ID to replace'),
-    jsx: text('JSX string for the replacement')
+    id: text('ID of the layer to swap'),
+    jsx: text('JSX of the new layer, as the render tool takes it')
   }),
   async execute(figma, { id, jsx }) {
     const replaced = figma.getNodeById(id)

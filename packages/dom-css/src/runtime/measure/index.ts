@@ -118,7 +118,8 @@ export async function measureDocument(
     html: serializeHTML(measured),
     cssText,
     width: width ?? windowWidth,
-    container
+    container,
+    fragment: width === undefined
   }
   return stage(page, scene, (content) => {
     readPage(elements, content, options)

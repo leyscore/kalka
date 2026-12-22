@@ -1,33 +1,34 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '#tests/helpers/editor/settings'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
-
-test('Appearance groups theme and animation controls and uses the persisted app theme', async ({
-  page
+test('the theme is chosen beside the animations, is kept, and Auto follows the system', async ({
+  page,
+  settings
 }) => {
-  await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await page.getByTestId('app-settings-trigger').click()
+  const app = page.locator('html')
   const appearance = page.getByTestId('settings-appearance-panel')
-  await expect(appearance.getByRole('combobox', { name: 'Animations', exact: true })).toBeVisible()
-  const theme = appearance.getByRole('radiogroup', { name: 'Theme', exact: true })
-  await theme.getByRole('radio', { name: 'Light', exact: true }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await expect(page.locator('html')).toHaveAttribute('data-theme-setting', 'light')
-  await page.reload()
-  await canvas.waitForInit()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  // Settings has an address, so a reload reopens it.
-  await expect(page.getByTestId('app-settings')).toBeVisible()
-  await expect(theme.getByRole('radio', { name: 'Light', exact: true })).toBeChecked()
-  await theme.getByRole('radio', { name: 'Dark', exact: true }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await theme.getByRole('radio', { name: 'Auto', exact: true }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme-setting', 'auto')
-  await page.emulateMedia({ colorScheme: 'light' })
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  const theme = (name: string) =>
+    appearance
+      .getByRole('radiogroup', { name: 'Theme', exact: true })
+      .getByRole('radio', { name, exact: true })
   await page.emulateMedia({ colorScheme: 'dark' })
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await settings.open()
+  await expect(appearance.getByRole('combobox', { name: 'Animations', exact: true })).toBeVisible()
+
+  await theme('Light').click()
+  await expect(app).toHaveAttribute('data-theme', 'light')
+  await expect(app).toHaveAttribute('data-theme-setting', 'light')
+
+  await settings.reload()
+  await expect(app).toHaveAttribute('data-theme', 'light')
+  await expect(theme('Light')).toBeChecked()
+
+  await theme('Dark').click()
+  await expect(app).toHaveAttribute('data-theme', 'dark')
+
+  await theme('Auto').click()
+  await expect(app).toHaveAttribute('data-theme-setting', 'auto')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expect(app).toHaveAttribute('data-theme', colorScheme)
+  }
 })
