@@ -1,10 +1,12 @@
 import type { Tool } from '@kalka/core/editor'
 
+import { POINTER_CURSOR } from '#vue/shared/input/cursors'
+
 /** The tools that do not draw; every other tool draws, with a crosshair. */
 const NON_DRAWING_CURSORS: Partial<Record<Tool, string>> = {
-  SELECT: 'default',
-  SCALE: 'default',
-  SHAPE_BUILDER: 'default',
+  SELECT: POINTER_CURSOR,
+  SCALE: POINTER_CURSOR,
+  SHAPE_BUILDER: POINTER_CURSOR,
   HAND: 'grab',
   TEXT: 'text'
 }

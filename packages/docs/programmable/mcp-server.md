@@ -19,6 +19,12 @@ Use **Settings → MCP → Tool access** (select **Local MCP**) to search and to
 
 Restart the MCP server, then reconnect stdio clients, to apply changes. For an externally managed server, restart its owning process. The list reflects the tools discovered from the server; disabling a dedicated tool does not prevent an enabled script tool from performing the same operation. These switches are not a sandbox and do not configure remote MCP servers or WebMCP.
 
+## The short tool list {#short-tool-list}
+
+A client sends the description of every tool it lists to its model, at each step of its work. So a coding agent on your computer gets a short list: the tools that draw, show, read and change a design, and two that reach the rest. `find_tools` searches the other tools by words and returns their descriptions and arguments; `run_tool` runs one by its name. Your tool access settings and the selection scope apply to both.
+
+Set `KALKA_MCP_TOOL_LIST=full` in the client's or the server's environment to list every tool, for a script that calls them by name or a client that searches tools itself. The chat inside Kalka and agents connected through a remote link always have the full list.
+
 ## Show agents the selection only {#selection-scope}
 
 Turn on **Show agents the selection only** in **Settings → MCP → Local server** to let MCP clients read only the layers you select. Clients then get `get_selection`, `get_node`, `get_page_tree`, `get_metadata`, `get_variable_defs`, `find_nodes`, `describe`, and `export_image`, and no tools that edit, open files, list documents, or change settings. Every node a call names must be a selected layer or inside one; `describe`, `export_image`, `get_metadata`, and `get_variable_defs` read the selection when given no IDs, `find_nodes` searches only the selection unless its `root_id` names a layer inside it, and `get_page_tree` needs a `root_id` from the selection. `export_image` returns the image but cannot write it to a file. With nothing selected, calls fail and ask the user to select layers.
@@ -170,7 +176,7 @@ Each MCP session shows in the app as an agent with a callsign, like the built-in
 
 While an agent builds, the layers it writes keep a dashed outline in its color with its callsign, so the user sees what is still in progress. The app also remembers, for each layer, which agent last read it and which last wrote it; this is presence, never saved in the document or its undo history. Only the outermost layers a call creates are marked, plus existing layers the call names and changes; a parent that only grows to fit new children is not.
 
-The marks go when the agent calls `finish_working_on_nodes`, after a minute without a tool call from it, when its session ends, and for the built-in chat when its reply ends. New layers an agent creates stay hidden until they animate in, so they never show and then vanish; with **Settings → Agent → Reduce agent animations**, animations turned off, or the system's reduced motion, they show at once.
+The marks go when the agent calls `finish_working_on_nodes` or writes with `write_html` and `done: true`, which also returns the picture of the finished screen, its lint and its layers, after a minute without a tool call from it, when its session ends, and for the built-in chat when its reply ends. New layers an agent creates stay hidden until they animate in, so they never show and then vanish; with **Settings → Agent → Reduce agent animations**, animations turned off, or the system's reduced motion, they show at once.
 
 Agents work best in small visual groups: one `write_html` or `render` call per section (page shell, header, hero, each section, footer) rather than a whole page in one call, so the user watches the design take shape and can stop it early. The server's instructions ask agents to do this.
 
@@ -188,7 +194,7 @@ Every tool call that runs on a document ends its result with one more text block
 
 ### Files tools return {#returned-files}
 
-`get_screenshot`, `export_image`, `export_pdf` and `diff_visual` return a file. By default it comes inline, an image as MCP image content that clients such as Claude Code show, and a PDF as an embedded resource, followed by a `resource_link` to a copy on the server and a text block with the metadata (`width`, `height`, `byteLength`, and the `url` and `expiresAt` of the copy).
+`get_screenshot`, `write_html` with `done: true`, `export_image`, `export_pdf` and `diff_visual` return a file. By default it comes inline, an image as MCP image content that clients such as Claude Code show, and a PDF as an embedded resource, followed by a `resource_link` to a copy on the server and a text block with the metadata (`width`, `height`, `byteLength`, and the `url` and `expiresAt` of the copy).
 
 Pass `delivery: "url"` to get only the link and the metadata. The response stays small, and files larger than the inline limit of about 900 KB of base64 still come back; with the default delivery such a file also comes back as a link only, with a note, instead of failing. An agent can fetch the URL with any HTTP client, such as `curl`, to save the file or hand it to code.
 
@@ -425,7 +431,7 @@ Changes apply live in the open app. Settings tools never expose credentials, mod
 |------|-------------|
 | `viewport_get` | Get current viewport position and zoom level |
 | `viewport_set` | Set viewport position and zoom |
-| `viewport_zoom_to_fit` | Zoom viewport to fit specified nodes |
+| `viewport_zoom_to_fit` | Zoom viewport out until the specified nodes fit |
 
 ### Variables
 

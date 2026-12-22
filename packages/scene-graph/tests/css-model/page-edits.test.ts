@@ -37,6 +37,26 @@ describe('edits of a layer drawn by its element', () => {
     expect(pageStyleEdits(card, moved({ opacity: 0.5 }), frame, '')).toEqual({ opacity: '0.5' })
   })
 
+  test('a side its code gives in pixels keeps its size when the other one is dragged', () => {
+    const taller = moved({ height: 90 })
+    const sized = { height: '90px', 'box-sizing': 'border-box' }
+    const inline = 'width: 60px; padding: 0 20px'
+    expect(pageStyleEdits(card, taller, frame, inline)).toEqual({ ...sized, width: '100px' })
+    expect(pageStyleEdits(card, taller, frame, 'max-width: 60px; width: 50%')).toEqual(sized)
+    const wider = { width: '130px', 'box-sizing': 'border-box' }
+    expect(pageStyleEdits(card, moved({ width: 130 }), frame, 'height: 20px')).toEqual({
+      ...wider,
+      height: '60px'
+    })
+    expect(pageStyleEdits(card, moved({ width: 130 }), frame, '')).toEqual(wider)
+  })
+
+  test('an artboard keeps its width whatever rule gives it', () => {
+    const artboard = { ...frame, written: { html: '<main></main>' } }
+    const edits = pageStyleEdits(artboard, { ...artboard, height: 300 }, page, '')
+    expect(edits).toEqual({ height: '300px', width: '600px', 'box-sizing': 'border-box' })
+  })
+
   test('only a frame without auto layout leaves a layer to the page', () => {
     const stack = graph.createNode('FRAME', page.id, { layoutMode: 'VERTICAL' })
     expect(laidOutByPage(card, frame, '')).toBe(true)

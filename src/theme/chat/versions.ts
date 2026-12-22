@@ -1,6 +1,6 @@
 import { tv } from 'tailwind-variants'
 
-import { floatingSurface } from '@/theme/overlay'
+import { floatingFit, floatingSurface } from '@/theme/overlay'
 
 /** The bar under versions on the canvas. */
 export const versionBarTheme = tv({
@@ -25,7 +25,7 @@ export const versionBarTheme = tv({
     close:
       'grid size-7 place-items-center rounded-full text-muted outline-none hover:bg-hover hover:text-surface',
     closeIcon: 'size-3.5',
-    mix: [floatingSurface, 'z-50 flex w-72 flex-col gap-3 p-3'],
+    mix: [floatingSurface, floatingFit, 'z-50 flex w-72 flex-col gap-3 p-3'],
     mixTitle: 'text-xs font-medium text-surface',
     mixLabel: 'text-2xs text-muted',
     mixChips: 'flex flex-wrap gap-1.5',

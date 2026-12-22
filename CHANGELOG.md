@@ -4,6 +4,7 @@
 
 ### Added
 
+- A layer of a page written as HTML shows its hover, focus and pressed looks, its changes on a tablet or a phone, and what is drawn before and after its content in a “States and screens” section of the Design panel. Opening one shows the page that way on the canvas, and adding, changing or removing a property edits the page's own CSS. A layer painted anew keeps its hover.
 - Pages an agent writes are drawn from their own HTML and CSS, kept as it was written: hovers, media queries, pseudo-elements and flowing layouts work as in a browser, layers edit that code, and it is what you export.
 - Add an agent beside the others from the chat or the full-screen canvas: say what it should do and choose its model, its rights and its Internet access. The list of agents says what each was asked, and a screen an agent finished is outlined in its color.
 - Choose the model and the thinking level of Claude Code, Codex or Gemini CLI from the chat: one menu lists the models your agent offers, with a search, beside how hard the model thinks. Each conversation keeps its own choice, a new one starts on the latest, and Settings › Models shows it for the Design agent.
@@ -18,9 +19,14 @@
 
 ### Changed
 
+- The pointer over the canvas is Kalka's own arrow, the same on Mac, Windows and Linux, and the move tool wears it in the toolbar.
+- The toolbar goes from ten tools to seven, in the same places as in Figma, beside Ask AI: move, frame, shapes, pen, text, comment and More tools. The hand is in the move menu; inserting an icon, comparing two frames and recording a brief are under More tools. The pen wears a nib. Every shortcut stays the same.
+- Agents use fewer tokens. The write that completes a screen returns its picture, its problems and its layers, so an agent no longer spends a step on looking. A coding agent connected to Kalka from your computer gets a short list of tools and searches for the others; set `KALKA_MCP_TOOL_LIST=full` to list them all.
+- The skills and helper agents of Claude Code and Codex stay out of Kalka's chat, where they weighed on every reply. Settings › Agent brings them back; files, Git and the terminal work as before.
 - Variables are easier to read: collections and their groups on the left, values drawn as what they are (a color, a bar, a corner, letters) in cards, and settings only when something is selected. Click the top of a column to rename a mode or say when it applies; CSS names and the stylesheet wait behind **Show the code**. An empty document offers to find variables in your screens, import a file, or start from scratch.
 - The welcome is a conversation with Pebble: one question at a time with room around it, your last answer above, and an answer picked goes on by itself. It ends on your first design, written, said, or started from an idea or a site's link. Beside it, an agent builds the site of a furniture workshop, with real photographs, that your answers change.
 - The editor sits in one rounded sheet, with a wider layers panel, the chosen layer in full blue and a magnifier beside Layers. The bar under a screen has a microphone. Settings › Models shows which coding agents are ready, and Settings › MCP shows each app with its logo.
+- The assets tab of the editor wears the four diamonds of components instead of a puzzle piece, which looked like a plugin.
 - The color picker opens on the hex code, with the eyedropper, the format and its values on one line.
 - The Typography section shows the font, its marks and both alignments; paragraph, list, direction, truncation and ligature settings open from the button beside the alignments, as in Figma.
 - The command palette is as tall as what it lists and stays in place while you type, with one cross instead of two. The icon search has room for its words.
@@ -53,14 +59,21 @@
 
 ### Fixed
 
+- Dragging an edge of the selected layer resizes it anywhere along the edge, not only in the middle, where a page in auto layout changed its padding instead. The padding is still dragged from further inside.
+- Making a page written as HTML taller no longer makes it narrower when its code counts padding outside its width.
+- Draw corner smoothing on the canvas, in Present and in PNG, SVG and HTML exports, as Figma does.
+- A list or popover taller than the window scrolls instead of being cut at the edge, so its last entries can be reached on a small or scaled screen.
 - Agents size a design's columns right the first time: their HTML counts padding and borders inside a width and leaves out the browser's margins on headings, so they no longer resize what they just drew.
 - When `batch_update` refuses a sizing, it names the layer and changes nothing.
+- When an agent changes the zoom, brings layers into view or selects layers, the canvas shows it; before, the agent was told it had worked and nothing moved.
+- A web font chosen just after Kalka opens no longer waits for the lists of every font service, and a font still on its way no longer replaces one chosen after it.
 - An agent you added that cannot answer says why under its conversation, such as an account out of credit, with a button to try again. The list shows it as stopped instead of ready, and an OpenAI account with nothing left is no longer reported as a rate limit.
 - Escape closes the value editor of an auto layout padding or gap right after you double-click it on the canvas; it used to stay open until you clicked in its field.
 - Screen readers name the close button of every dialog, tell which line a checkbox belongs to in the assistant's replies, and read the sections of Settings in order.
 - Opening a design with no icons no longer asks the Internet for the list of icon sets.
 - On macOS, a copy of Kalka kept outside the startup disk, such as on an external drive, offers the new version as a download instead of replacing itself: when macOS refused to write the new version there, the old one was already gone.
 - What is placed freely in a frame with a border stays where it is. In some frames it slid away by itself, and went on sliding in a `.fig` opened again.
+- Draw diamond gradients as diamonds on the canvas and in exported HTML, instead of as radial ones.
 - An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
 - What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
 - Undoing right after the arrow keys moved a layer undoes that move. It undid the step before it, which could take away the page just drawn.
@@ -97,6 +110,13 @@
 - What an instance puts in a slot that belongs to a component inside its component is there again when a `.fig` file is opened, files already saved included. An instance made from a component inside a deleted one keeps its layers in a `.fig` file.
 - A `.fig` file saves again after you move several layers out of a component, then delete it, and an instance keeps its layers when its component was deleted along with one inside it.
 - A frame turned into a group in a component becomes one in its instances too, and layers an instance takes from its component can no longer change type, be combined or be flattened there, which left `.fig` files that did not save or open. In a slot they still can.
+- Making a component from a slot wraps it, so instances keep what they have in the slot, and a component can no longer be placed in its own copy inside an instance, which a `.fig` file could not hold.
+- What an agent creates directly in a slot of an instance, with `create_instance`, `write_html`, `render`, `import_svg` or `insert_icon`, is kept in a `.fig` file: it was gone after reopening, or stopped the file from being saved. The rest of an instance refuses new layers, with a message that says where they can go.
+- On a page with a tablet or phone version, a layer added to a component comes once in its instances, instead of twice with a `.fig` file that no longer saves, and instances keep following a component whose slot changes. Grouping layers, wrapping them in auto layout, or moving one from a version to another no longer doubles them, and undo and redo bring every version back as it was.
+- What an agent changes on a layer inside an instance stays when the component changes and in a `.fig` file. Agents can no longer ungroup or move out the layers an instance has from its component, which stopped the file from saving, or ungroup a text, which deleted it.
+- A duplicated button from inside an instance follows its own component, and an instance can no longer go into another one of the same component once that component is deleted, which stopped the `.fig` file from saving.
+- Edit a component while a `.fig` file is still loading its other pages: those pages open and the document saves, even when a layer their instances changed was deleted or moved. Before, such a page stayed closed and saving failed. A small edit no longer shifts layers on the pages loaded after it.
+- Pointed corners of a stroke follow their miter limit, on the canvas and in SVG and HTML, and the points of a star or the square ends of a slanted line are no longer cut off at the edge of their layer. An open line drawn beside a closed shape in the same vector shows again.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Moving, duplicating or adding thousands of layers on one page is many times faster: each one had the editor look through the whole page for tablet and phone versions.
 - Publishing a library from a second document no longer starts with the ID of the first.

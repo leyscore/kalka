@@ -38,7 +38,7 @@
   "pinLabel": "レビュー指摘 {number}: {text}",
   "review": "レビュー",
   "allHandled": "すべての指摘に対応しました。",
-  "compare": "比較",
+  "compare": "2 つのフレームを比較",
   "compareHint": "2 つのフレームを並べて、重ねて、または差分で比較",
   "compareToReference": "参照と比較",
   "sideBySide": "並べる",

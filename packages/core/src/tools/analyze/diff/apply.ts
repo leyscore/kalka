@@ -1,8 +1,9 @@
 import { groupBy, sortBy } from 'es-toolkit/array'
 
-import { recordInstanceOverride, type SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph } from '@kalka/scene-graph'
 
 import type { FigmaAPI } from '#core/figma-api'
+import { writeLayer } from '#core/tools/layers'
 
 import {
   checkEdits,
@@ -22,8 +23,7 @@ export interface ApplyOptions {
 }
 
 function updateLayer(graph: SceneGraph, id: string, { fields, bind, unbind }: LayerUpdate): void {
-  graph.updateNode(id, fields)
-  recordInstanceOverride(graph, id, Object.keys(fields))
+  writeLayer(graph, id, fields)
   for (const field of unbind) graph.unbindVariable(id, field)
   for (const [field, variableId] of bind) graph.bindVariable(id, field, variableId)
 }

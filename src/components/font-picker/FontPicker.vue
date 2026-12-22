@@ -42,10 +42,11 @@ const ui: FontPickerUI = {
   trigger: select.trigger,
   item: select.item,
   content: usePopoverUI({
-    content: 'w-[var(--reka-combobox-trigger-width)] min-w-56 overflow-hidden p-0'
+    content: 'flex w-[var(--reka-combobox-trigger-width)] min-w-56 flex-col overflow-hidden p-0'
   }).content,
+  viewport: 'max-h-72 min-h-0 overflow-y-auto',
   search:
-    'w-full border-b border-border bg-transparent px-3 py-2 text-md text-surface outline-none placeholder:text-muted',
+    'w-full shrink-0 border-b border-border bg-transparent px-3 py-2 text-md text-surface outline-none placeholder:text-muted',
   empty: 'px-2 py-3 text-center text-xs text-muted',
   emptyAction: 'mt-2 rounded bg-accent px-2 py-1 text-xs font-medium text-white disabled:opacity-50'
 }

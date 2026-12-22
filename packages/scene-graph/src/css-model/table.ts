@@ -5,6 +5,7 @@
  */
 import type { SceneNode } from '../types'
 import { blendMode, clipsContent, cornerRadii, effects, opacity, textShadow } from './appearance'
+import { smoothCorners } from './corners'
 import { container, direction, layoutChild, textDirection } from './layout'
 import { fills, image, shaderFallback, textFills } from './paint'
 import { expandBorderShorthands } from './paint-from-css'
@@ -27,6 +28,7 @@ export const BOX_PROPERTIES: readonly PropertyFamily[] = [
   opacity,
   blendMode,
   cornerRadii,
+  smoothCorners,
   clipsContent,
   layoutChild,
   direction,

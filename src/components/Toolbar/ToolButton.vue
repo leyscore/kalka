@@ -20,7 +20,7 @@ const {
   mobile?: boolean
   ui?: ToolbarUI
 }>()
-const emit = defineEmits<{ click: [] }>()
+const emit = defineEmits<{ click: [event: MouseEvent] }>()
 
 const toolbar = tv(theme)
 const classes = useSlotClasses(
@@ -36,7 +36,7 @@ const classes = useSlotClasses(
     :data-active="active || undefined"
     :data-mobile="mobile || undefined"
     :class="classes.button"
-    @click="emit('click')"
+    @click="emit('click', $event)"
   >
     <component :is="icon" :class="classes.icon" />
     <slot />

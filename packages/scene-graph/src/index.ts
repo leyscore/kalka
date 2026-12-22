@@ -16,7 +16,8 @@ export {
   rescaleNodeTreeFrom,
   scaleNodeChanges
 } from './scaling'
-import { pick } from 'es-toolkit'
+import { omitBy, pick } from 'es-toolkit/object'
+import { isUndefined } from 'es-toolkit/predicate'
 
 import { TRANSFORM_FIELDS, SIZE_FIELDS } from './fields/geometry'
 export { TRANSFORM_FIELDS, SIZE_FIELDS } from './fields/geometry'
@@ -118,6 +119,7 @@ import { LayerIndex } from './spatial'
 export type { DropTargetOptions } from './hit-test'
 import { renewCopiedProperties } from './components/copied-properties'
 import * as Instances from './instances'
+import { followMainComponents } from './instances/standalone'
 import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
 import { editableCopy, isLockingNodeWrites, lockNode, relockNode, writingNodes } from './node-lock'
@@ -141,6 +143,7 @@ import { remapCopiedReferences } from './transfer/copied'
 import * as Variables from './variables'
 import { VariableMethods } from './variables/methods'
 import { normalizeVectorNetwork } from './vector-network'
+import { WorkInProgress } from './work-in-progress'
 
 export type { GUID, Color, Size, Vector } from './primitives'
 export * from './types'
@@ -211,17 +214,6 @@ export function generateId(): string {
   return `${idSession}:${nextLocalID++}`
 }
 
-function stripUndefinedProps<T extends object>(obj: T): T {
-  const result = {} as T
-  for (const key of Object.keys(obj) as (keyof T)[]) {
-    const val = obj[key]
-    if (val !== undefined) {
-      result[key] = val
-    }
-  }
-  return result
-}
-
 /** A new list without `id`, since undo steps and views can hold the old one. */
 function without(ids: readonly string[], id: string): string[] {
   return ids.filter((other) => other !== id)
@@ -261,14 +253,10 @@ export class SceneGraph extends VariableMethods {
    * serializes the graph's own fields must not loop through it.
    */
   declare readonly layerIndex: LayerIndex
-  private previewMutationDepth = 0
-  private previewObservers: NodePreviewObserver[] = []
+  private readonly work = new WorkInProgress()
+  private previewObservers: readonly NodePreviewObserver[] = []
   private readonly changeObservers = new Set<NodeChangeObserver>()
-  private sourceMetadataPreservationDepth = 0
-  private importedStateApplicationDepth = 0
   private importedIdGenerator: (() => string) | undefined
-  private layoutMutationDepth = 0
-  private derivedLayoutDepth = 0
   positionPreviewVersion = 0
   instanceIndex = new Map<string, Set<string>>()
 
@@ -601,22 +589,23 @@ export class SceneGraph extends VariableMethods {
     return { x, y, width, height }
   }
   /**
-   * An ID no entity uses; `issued` also excludes IDs handed out earlier in the same creation.
-   * A generator that returns more taken IDs than the graph holds must be repeating itself, so
-   * it counts as exhausted then; a fixed cap would reject a sequence walking past a large import.
+   * An ID that nothing in the document has, nor `issued`, which holds those given out for things
+   * the document gets later and takes this one too. Each ID in use can come up once, as for a
+   * sequence that walks past a large import; a generator that gives more of them repeats itself.
    */
   private generateEntityId(issued?: Set<string>): string {
-    let limit = Infinity
-    for (let attempt = 0; attempt < limit; attempt++) {
-      const id = (this.importedIdGenerator ?? this.idGenerator)()
-      if (this.isEntityIdTaken(id) || issued?.has(id)) {
-        if (limit === Infinity) limit = this.entityIdCount() + (issued?.size ?? 0) + 1
-        continue
-      }
-      issued?.add(id)
-      return id
+    const mint = this.importedIdGenerator ?? this.idGenerator
+    const isFree = (id: string) => !this.isEntityIdTaken(id) && !issued?.has(id)
+    let id = mint()
+    if (!isFree(id)) {
+      let triesLeft = this.entityIdCount() + (issued?.size ?? 0)
+      do {
+        if (triesLeft-- === 0) throw new Error('The ID generator only returned IDs that are in use')
+        id = mint()
+      } while (!isFree(id))
     }
-    throw new Error('The ID generator only returned IDs that are in use')
+    issued?.add(id)
+    return id
   }
   private entityIdCount(): number {
     let count = this.nodes.size + this.variables.size + this.variableCollections.size
@@ -690,11 +679,10 @@ export class SceneGraph extends VariableMethods {
     overrides: Partial<SceneNode> = {}
   ): Readonly<SceneNode> {
     const node = createDefaultNode(() => this.generateEntityId(), type, overrides)
-    const parent = this.nodes.get(parentId)
-    this.willChangeNode(parent)
-    if (parent) this.appendChildId(parent, node.id)
-    return this.registerNode(node, parentId)
+    return this.addLastIn(parentId, node)
   }
+
+  /** Makes a layer under a known id, which its parent may list already, as a file's does. */
   createNodeWithId(
     id: string,
     type: NodeType,
@@ -703,12 +691,7 @@ export class SceneGraph extends VariableMethods {
   ): Readonly<SceneNode> {
     const node = createDefaultNode(() => id, type, overrides)
     node.id = id
-    const parent = parentId ? this.nodes.get(parentId) : undefined
-    if (parent && !parent.childIds.includes(id)) {
-      this.willChangeNode(parent)
-      this.appendChildId(parent, id)
-    }
-    return this.registerNode(node, parentId)
+    return this.addListed(parentId, node)
   }
 
   /**
@@ -718,8 +701,18 @@ export class SceneGraph extends VariableMethods {
    */
   adoptNode(node: SceneNode, parentId: string): Readonly<SceneNode> {
     if (!node.id) node.id = this.generateEntityId()
-    const parent = this.nodes.get(parentId)
-    if (parent && !parent.childIds.includes(node.id)) {
+    return this.addListed(parentId, node)
+  }
+
+  /** Adds a layer to a parent that may list it already, and then keeps its place. */
+  private addListed(parentId: string | null, node: SceneNode): SceneNode {
+    const listed = parentId !== null && this.nodes.get(parentId)?.childIds.includes(node.id)
+    return listed ? this.registerNode(node, parentId) : this.addLastIn(parentId, node)
+  }
+
+  private addLastIn(parentId: string | null, node: SceneNode): SceneNode {
+    const parent = parentId === null ? undefined : this.nodes.get(parentId)
+    if (parent) {
       this.willChangeNode(parent)
       this.appendChildId(parent, node.id)
     }
@@ -764,42 +757,34 @@ export class SceneGraph extends VariableMethods {
     ...SIZE_CONSTRAINT_FIELDS
   ])
 
+  /** Has `updateNode` only preview what it is asked in `fn`; `beforeUpdate` hears of each first. */
   runPreviewUpdates(fn: () => void, beforeUpdate?: NodePreviewObserver): void {
-    this.previewMutationDepth++
-    if (beforeUpdate) this.previewObservers.push(beforeUpdate)
+    const outerObservers = this.previewObservers
+    if (beforeUpdate) this.previewObservers = [...outerObservers, beforeUpdate]
     try {
-      fn()
+      this.work.during('preview', fn)
     } finally {
-      if (beforeUpdate) this.previewObservers.pop()
-      this.previewMutationDepth--
+      this.previewObservers = outerObservers
     }
   }
+
+  /** What `fn` changes keeps what its layers remember of the file they came from. */
   preserveSourceMetadataDuring<T>(fn: () => T): T {
-    this.sourceMetadataPreservationDepth++
-    try {
-      return fn()
-    } finally {
-      this.sourceMetadataPreservationDepth--
-    }
-  }
-  get isPreservingSourceMetadata(): boolean {
-    return this.sourceMetadataPreservationDepth > 0
+    return this.work.during('keeping-source', fn)
   }
 
+  /**
+   * Brings in what a file holds, which is no edit of it. New entities get their ids from
+   * `idGenerator`, or from that of the import this one is a part of.
+   */
   applyImportedStateDuring<T>(fn: () => T, idGenerator?: () => string): T {
-    const previousGenerator = this.importedIdGenerator
-    this.importedIdGenerator = idGenerator ?? previousGenerator
-    this.importedStateApplicationDepth++
+    const outerGenerator = this.importedIdGenerator
+    if (idGenerator) this.importedIdGenerator = idGenerator
     try {
-      return this.preserveSourceMetadataDuring(fn)
+      return this.work.during('import', () => this.preserveSourceMetadataDuring(fn))
     } finally {
-      this.importedStateApplicationDepth--
-      this.importedIdGenerator = previousGenerator
+      this.importedIdGenerator = outerGenerator
     }
-  }
-
-  get isApplyingImportedState(): boolean {
-    return this.importedStateApplicationDepth > 0
   }
 
   /**
@@ -807,29 +792,30 @@ export class SceneGraph extends VariableMethods {
    * arrive. What this writes derives from the document; an edit's own layout is not this.
    */
   applyDerivedLayoutDuring(fn: () => void): void {
-    this.derivedLayoutDepth++
-    try {
-      fn()
-    } finally {
-      this.derivedLayoutDepth--
-    }
+    this.work.during('derived-layout', fn)
+  }
+
+  /** Writes what layout measured after an edit. */
+  withLayoutMutations(fn: () => void): void {
+    this.work.during('layout', fn)
+  }
+
+  get isPreservingSourceMetadata(): boolean {
+    return this.work.includes('keeping-source')
+  }
+
+  get isApplyingImportedState(): boolean {
+    return this.work.includes('import')
   }
 
   get isApplyingDerivedLayout(): boolean {
-    return this.derivedLayoutDepth > 0
+    return this.work.includes('derived-layout')
   }
 
-  withLayoutMutations(fn: () => void): void {
-    this.layoutMutationDepth++
-    try {
-      fn()
-    } finally {
-      this.layoutMutationDepth--
-    }
-  }
   get isApplyingLayout(): boolean {
-    return this.layoutMutationDepth > 0
+    return this.work.includes('layout')
   }
+
   updateNodePositionPreview(id: string, x: number, y: number): void {
     this.updateNodePreview(id, { x, y })
   }
@@ -852,14 +838,14 @@ export class SceneGraph extends VariableMethods {
   }
 
   updateNode(id: string, changes: Partial<SceneNode>): void {
-    if (this.previewMutationDepth > 0) {
+    if (this.work.includes('preview')) {
       this.updateNodePreview(id, changes)
       return
     }
 
     const node = this.nodes.get(id)
     if (!node) return
-    changes = styleDetachmentChanges(node, stripUndefinedProps(changes))
+    changes = styleDetachmentChanges(node, omitBy(changes, isUndefined))
     this.applyNodeChanges(node, fontRelativeChanges(node, changes))
   }
 
@@ -889,43 +875,39 @@ export class SceneGraph extends VariableMethods {
     changes: Partial<SceneNode>,
     absent: readonly (keyof SceneNode)[] = []
   ): void {
-    const { id } = node
     this.willChangeNode(node)
-    // Include removed keys in cache invalidation and update notifications.
-    if (absent.length) {
-      changes = { ...changes }
-      for (const key of absent) Reflect.set(changes, key, undefined)
-    }
+    const asked = { ...changes }
+    // A field taken off the layer counts as changed, and listeners hear of it as undefined.
+    for (const field of absent) asked[field] = undefined
+    this.forgetWhatFollows(node, asked)
 
-    // Only clear absPosCache when layout-affecting properties change.
-    // Fills, strokes, effects, plugin data changes do NOT affect absolute position.
-    const affectsLayout = Object.keys(changes).some((k) => SceneGraph.LAYOUT_AFFECTING_KEYS.has(k))
-    if (affectsLayout) this.absPosCache.clear()
-    this.placementChanged(node, Object.keys(changes))
-    if ('componentId' in changes || 'type' in changes) this.reindexInstance(node, changes)
-    this.noteResponsiveSource(changes)
-    const keys = Object.keys(changes)
-    writingNodes(() => {
-      if (node.type === 'TEXT') invalidateTextCaches(node, changes)
-      if (this.sourceMetadataPreservationDepth === 0 && !this.isApplyingLayout) {
-        markSourceFieldsEdited(node, keys)
-      }
-    })
-    if (changes.vectorNetwork) {
-      changes = { ...changes, vectorNetwork: normalizeVectorNetwork(changes.vectorNetwork) }
-    }
-    changes = this.styleGivingWay(node, changes)
+    if (asked.vectorNetwork) asked.vectorNetwork = normalizeVectorNetwork(asked.vectorNetwork)
+    const written = this.styleGivingWay(node, asked)
     const previous: Partial<SceneNode> = {}
-    for (const key of Object.keys(changes)) Reflect.set(previous, key, Reflect.get(node, key))
-    const applied = changes
+    for (const field of Object.keys(written)) Reflect.set(previous, field, Reflect.get(node, field))
     writingNodes(() => {
-      Object.assign(node, applied)
-      if (applied.fills) removeStaleBindings(node, 'fills', applied)
-      if (applied.strokes) removeStaleBindings(node, 'strokes', applied)
-      for (const key of absent) Reflect.deleteProperty(node, key)
+      Object.assign(node, written)
+      for (const paints of ['fills', 'strokes'] as const) {
+        if (written[paints]) removeStaleBindings(node, paints, written)
+      }
+      for (const field of absent) Reflect.deleteProperty(node, field)
     })
     relockNode(node)
-    this.emitter.emit('node:updated', id, changes, previous)
+    this.emitter.emit('node:updated', node.id, written, previous)
+  }
+
+  /** Drops or updates all that was worked out from the fields of a layer about to change. */
+  private forgetWhatFollows(node: SceneNode, changes: Partial<SceneNode>): void {
+    const fields = Object.keys(changes)
+    if (fields.some((field) => SceneGraph.LAYOUT_AFFECTING_KEYS.has(field))) this.clearAbsPosCache()
+    this.placementChanged(node, fields)
+    if ('componentId' in changes || 'type' in changes) this.reindexInstance(node, changes)
+    this.noteResponsiveSource(changes)
+    const isEdit = !this.isPreservingSourceMetadata && !this.isApplyingLayout
+    writingNodes(() => {
+      if (node.type === 'TEXT') invalidateTextCaches(node, changes)
+      if (isEdit) markSourceFieldsEdited(node, fields)
+    })
   }
 
   private appendChildId(parent: SceneNode, childId: string): void {
@@ -936,31 +918,16 @@ export class SceneGraph extends VariableMethods {
     })
   }
 
-  /** Puts `child` under `parent` at `index` of its child list. */
-  private insertChildIdAt(parent: SceneNode, child: SceneNode, index: number): void {
-    writingNodes(() => {
-      const childIds = editableCopy(parent.childIds)
-      childIds.splice(index, 0, child.id)
-      parent.childIds = childIds
-      child.parentId = parent.id
-    })
-  }
-
+  /** Moves a layer to the end of another parent, drawn where it was. */
   reparentNode(nodeId: string, newParentId: string): void {
-    const node = this.nodes.get(nodeId)
-    if (!node || nodeId === this.rootId) return
-    if (this.isDescendant(newParentId, nodeId)) return
-
-    const oldParent = node.parentId ? this.nodes.get(node.parentId) : undefined
+    const node = nodeId === this.rootId ? undefined : this.nodes.get(nodeId)
     const newParent = this.nodes.get(newParentId)
-    if (!newParent) return
-    if (node.parentId === newParentId) return
-
-    const oldParentId = node.parentId
-    this.willChangeNode(node)
-    this.willChangeNode(oldParent)
-    this.willChangeNode(newParent)
-    this.absPosCache.clear()
+    if (!node || !newParent || node.parentId === newParentId) return
+    if (this.isDescendant(newParentId, nodeId)) return
+    const { parentId: oldParentId } = node
+    const oldParent = oldParentId ? this.nodes.get(oldParentId) : undefined
+    for (const changing of [node, oldParent, newParent]) this.willChangeNode(changing)
+    this.clearAbsPosCache()
     this.layerIndex.moved(nodeId)
 
     // The layer stays where it is drawn, so its place in the new parent makes up for the move.
@@ -986,87 +953,57 @@ export class SceneGraph extends VariableMethods {
     return getParentWorldMatrix(parent, this)
   }
 
+  /** Puts a layer at `insertIndex` among the others of a parent, or last when that is past them. */
   reorderChild(nodeId: string, parentId: string, insertIndex: number): void {
-    const node = this.nodes.get(nodeId)
-    if (!node) return
-
-    const previousParentId = node.parentId
-    const oldParent = previousParentId ? this.nodes.get(previousParentId) : undefined
-    const newParent = this.nodes.get(parentId)
-    if (!newParent || this.isDescendant(parentId, nodeId)) return
-    this.willChangeNode(node)
-    this.willChangeNode(oldParent)
-    this.willChangeNode(newParent)
-
-    // Remove from old parent
-    if (oldParent) {
-      writingNodes(() => {
-        oldParent.childIds = oldParent.childIds.filter((cid) => cid !== nodeId)
-      })
-    }
-
-    // If same parent, adjust index since we removed the item
-    let idx = insertIndex
-    if (
-      oldParent === newParent &&
-      idx > (!oldParent.childIds.includes(nodeId) ? idx : oldParent.childIds.length)
-    ) {
-      // Already removed above, no adjustment needed
-    }
-
-    this.absPosCache.clear()
-    this.layerIndex.moved(nodeId)
-    idx = Math.min(idx, newParent.childIds.length)
-    this.insertChildIdAt(newParent, node, idx)
-
-    this.emitter.emit('node:reordered', nodeId, parentId, idx, previousParentId)
+    const siblings = this.nodes.get(parentId)?.childIds ?? []
+    const last = siblings.includes(nodeId) ? siblings.length - 1 : siblings.length
+    this.placeChild(nodeId, parentId, Math.min(insertIndex, last))
   }
 
   insertChildAt(childId: string, parentId: string, index: number): void {
-    const node = this.nodes.get(childId)
-    const newParent = this.nodes.get(parentId)
-    if (!node || !newParent || childId === parentId || this.isDescendant(parentId, childId)) return
-    const previousParentId = node.parentId
-    const oldParent = previousParentId ? this.nodes.get(previousParentId) : undefined
-    this.willChangeNode(node)
-    this.willChangeNode(oldParent)
-    this.willChangeNode(newParent)
-    writingNodes(() => {
-      if (oldParent) {
-        oldParent.childIds = oldParent.childIds.filter((id) => id !== childId)
-      }
-      newParent.childIds = newParent.childIds.filter((id) => id !== childId)
-    })
-    this.insertChildIdAt(newParent, node, index)
-    this.clearAbsPosCache()
-    this.layerIndex.moved(childId)
-    this.emitter.emit('node:reordered', childId, parentId, index, previousParentId)
+    this.placeChild(childId, parentId, index)
   }
 
-  deleteNode(id: string): void {
+  /** Takes a layer out of its parent and puts it in one at `index`, with its fields as they are. */
+  private placeChild(id: string, parentId: string, index: number): void {
     const node = this.nodes.get(id)
-    if (!node || id === this.rootId) return
-    this.willChangeNode(node)
+    const parent = this.nodes.get(parentId)
+    if (!node || !parent || this.isDescendant(parentId, id)) return
+    const { parentId: previousParentId } = node
+    const previousParent = previousParentId ? this.nodes.get(previousParentId) : undefined
+    for (const changing of [node, previousParent, parent]) this.willChangeNode(changing)
 
-    const parent = node.parentId ? this.nodes.get(node.parentId) : undefined
+    writingNodes(() => {
+      if (previousParent) previousParent.childIds = without(previousParent.childIds, id)
+      const siblings = without(parent.childIds, id)
+      siblings.splice(index, 0, id)
+      parent.childIds = siblings
+      node.parentId = parentId
+    })
+    this.clearAbsPosCache()
+    this.layerIndex.moved(id)
+    this.emitter.emit('node:reordered', id, parentId, index, previousParentId)
+  }
+
+  /** Deletes a layer and all in it, the layers inside before it. */
+  deleteNode(id: string): void {
+    const node = id === this.rootId ? undefined : this.nodes.get(id)
+    if (!node) return
+    const { parentId, type, componentId } = node
+    const parent = parentId ? this.nodes.get(parentId) : undefined
+    for (const changing of [node, parent]) this.willChangeNode(changing)
     if (parent) {
-      this.willChangeNode(parent)
       writingNodes(() => {
         parent.childIds = without(parent.childIds, id)
       })
     }
+    // Each layer deleted gives this one a new list, so the one gone through stays whole.
+    for (const childId of node.childIds) this.deleteNode(childId)
 
-    // Each layer deleted leaves the list, so this goes through a copy of it.
-    for (const childId of node.childIds.slice()) {
-      this.deleteNode(childId)
-    }
-
-    if (node.type === 'INSTANCE' && node.componentId) {
-      this.instanceIndex.get(node.componentId)?.delete(id)
-    }
+    if (type === 'INSTANCE' && componentId) this.instanceIndex.get(componentId)?.delete(id)
     this.nodes.delete(id)
     this.layerIndex.moved(id)
-    this.emitter.emit('node:deleted', id, node.parentId)
+    this.emitter.emit('node:deleted', id, parentId)
   }
 
   hitTest(px: number, py: number, scopeId?: string): SceneNode | null {
@@ -1131,6 +1068,7 @@ export class SceneGraph extends VariableMethods {
       renewCopiedProperties(this, [clone.id])
       releaseCopiedSlots(this, clone.id)
     }
+    if (clone) followMainComponents(this, clone)
     return clone
   }
 
@@ -1249,5 +1187,6 @@ export * from './prototype-expression-text'
 export * from './fonts'
 export * from './html-element'
 export * from './written'
+export * from './written-states'
 export * from './responsive'
 export * from './shader'
