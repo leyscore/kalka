@@ -262,6 +262,18 @@ export class GraphStore {
     )
   }
 
+  /**
+   * The slots of the layers with the text `text` somewhere in `field`, at any depth. A few more
+   * may be among them, so look at what each holds.
+   */
+  slotsHolding(field: string, text: string): number[] {
+    const key = this.key(field)
+    const length = writeText(this.engine, text)
+    return slotList(
+      takeResult(this.engine, this.engine.engine_graph_slots_holding(this.handle, key, length))
+    )
+  }
+
   parent(slot: number): number | undefined {
     const parent = this.engine.engine_graph_parent(this.handle, slot) >>> 0
     return parent === NONE ? undefined : parent

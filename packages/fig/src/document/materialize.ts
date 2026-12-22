@@ -4,6 +4,7 @@ import {
   FIGMA_INTER_VERSION,
   generateId,
   KALKA_PLUGIN_DATA,
+  type PackedLayers,
   SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -95,6 +96,8 @@ export interface AssemblyState {
    * statuses its layers' records bring in; null for a file Kalka wrote, which keeps its own.
    */
   handoffCategories?: ReturnType<typeof annotationCategoriesOf> | null
+  /** Where the file saved a layer among its siblings, for the layers `packLayers` read. */
+  savedOrderKey?: (id: string) => string | null
 }
 
 export interface FigSessionCheckpoint {
@@ -236,6 +239,40 @@ export function createFigDocumentSession(
           for (const id of layers) loadedLayers.delete(id)
         }
       })
+    },
+    /**
+     * Reads the next top-level layers of a page that need only their own records straight into
+     * packed layers, until those and the ones it leaves out hold about `limit` layers. They are
+     * for another graph: here only their page lists them, and they count as loaded. The ones left
+     * out are for `loadLayers`.
+     */
+    packLayers(pageId: string, limit = Infinity): { packed?: PackedLayers; left: string[] } {
+      const { graph } = state
+      const graphPageId = state.sources.get(pageId)
+      const page = graphPageId ? graph.getNode(graphPageId) : undefined
+      const pending = this.pendingLayerIds(pageId)
+      if (!page || edits.edited || !archive.plainLayers) return { left: pending }
+      const { packed, taken, left } = archive.plainLayers.read(
+        pageId,
+        page.id,
+        pending,
+        limit,
+        (id) => state.sources.has(id) || graph.isEntityIdTaken(id)
+      )
+      if (!packed) return { left }
+      state.savedOrderKey ??= (id) => archive.reader.orderKeyOf(id)
+      const added = new Set(taken)
+      const childIds = mergeSavedOrder(
+        graph,
+        page.childIds,
+        taken,
+        { has: (id) => !added.has(id) },
+        state.savedOrderKey
+      )
+      graph.applyImportedStateDuring(() => graph.updateNode(page.id, { childIds }))
+      for (const id of packed.ids) state.sources.set(id, id)
+      for (const id of taken) loadedLayers.add(id)
+      return { packed, left }
     },
     get loadedPageIds(): ReadonlySet<string> {
       return new Set(loaded)
@@ -457,12 +494,17 @@ function mergeSavedOrder(
   graph: SceneGraph,
   current: readonly string[],
   saved: readonly string[],
-  existing: Pick<ReadonlySet<string>, 'has'>
+  existing: Pick<ReadonlySet<string>, 'has'>,
+  /** The order key of a layer the graph does not have, because it was read packed. */
+  savedOrderKey: (id: string) => string | null = () => null
 ): string[] {
   const savedIds = new Set(saved)
   const held = current.filter((id) => existing.has(id))
   if (held.length === 0) return [...savedIds, ...current.filter((id) => !savedIds.has(id))]
-  const keyOf = (id: string) => graph.getNode(id)?.source.orderKey ?? null
+  const keyOf = (id: string) => {
+    const node = graph.getNode(id)
+    return node ? node.source.orderKey : savedOrderKey(id)
+  }
   const heldIds = new Set(held)
   const anchors = held
     .flatMap((id) => {
@@ -671,7 +713,13 @@ function materializePass(
     const parent = graph.getNode(parentId)
     if (parent)
       graph.setNodeFieldsRaw(parentId, {
-        childIds: mergeSavedOrder(graph, parent.childIds, ordered, existingNodeIds)
+        childIds: mergeSavedOrder(
+          graph,
+          parent.childIds,
+          ordered,
+          existingNodeIds,
+          state.savedOrderKey
+        )
       })
   }
   for (const page of pages) populateInstances(page)

@@ -167,10 +167,9 @@ export async function ensureGraphFonts(
   fontManager.blockNodesUntilFontsResolve(nodeIds)
   try {
     const generationBefore = fontManager.generation()
-    const fontKeys = fontManager.collectFontKeys(graph, nodeIds)
     const requirements = collectGraphFontRequirements(graph, nodeIds)
-    const { characters } = requirements
-    await Promise.all(fontKeys.map(([family, style]) => loadFont(family, style, characters)))
+    const { characters, faces } = requirements
+    await Promise.all(faces.map(([family, style]) => loadFont(family, style, characters)))
     const fallbackScripts = missingGraphFontScripts(requirements, {
       treatUnknownCoverageAsMissing: IS_TAURI
     })
