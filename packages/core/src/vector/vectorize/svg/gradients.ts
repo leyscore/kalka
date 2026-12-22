@@ -36,6 +36,28 @@ interface MarkupElement {
   getElementsByTagName(name: string): ArrayLike<MarkupElement>
 }
 
+/** A gradient with all it takes from those its `href` leads to, up to one that it already is. */
+function withTemplates(
+  gradient: MarkupElement,
+  byId: ReadonlyMap<string | null, MarkupElement>
+): MarkupElement {
+  const chain = new Set<MarkupElement>()
+  let next: MarkupElement | undefined = gradient
+  while (next && !chain.has(next)) {
+    chain.add(next)
+    const href: string | null = next.getAttribute('href') ?? next.getAttribute('xlink:href')
+    next = href?.trim().startsWith('#') ? byId.get(href.trim().slice(1)) : undefined
+  }
+  const sources = [...chain]
+  return {
+    getAttribute: (name) =>
+      sources.map((source) => source.getAttribute(name)).find((value) => value !== null) ?? null,
+    getElementsByTagName: (name) =>
+      sources.map((source) => source.getElementsByTagName(name)).find(({ length }) => length > 0) ??
+      []
+  }
+}
+
 /** A number or a percentage, or `fallback` for anything else. */
 function lengthOf(element: MarkupElement, attribute: string, fallback: number): number {
   const value = element.getAttribute(attribute)?.trim() ?? ''
@@ -76,22 +98,33 @@ function circlePoints(circle: MarkupElement): SVGGradient['points'] {
 export function parseSVGGradients(svg: string): SVGGradients {
   const gradients = new Map<string, SVGGradient>()
   const root: MarkupElement | null = parseSVGDocument(svg)?.documentElement ?? null
-  const read = (tag: string, type: SVGGradient['type'], pointsOf: typeof linePoints) => {
-    for (const element of Array.from(root?.getElementsByTagName(tag) ?? [])) {
+  const elementsOf = (tag: string) => Array.from(root?.getElementsByTagName(tag) ?? [])
+  const lines = elementsOf('linearGradient')
+  const circles = elementsOf('radialGradient')
+  const byId = new Map(
+    [...lines, ...circles].map((element) => [element.getAttribute('id'), element])
+  )
+  const read = (
+    elements: MarkupElement[],
+    type: SVGGradient['type'],
+    pointsOf: typeof linePoints
+  ) => {
+    for (const element of elements) {
       const id = element.getAttribute('id')
       if (!id) continue
-      const isRelativeToBox = element.getAttribute('gradientUnits') !== 'userSpaceOnUse'
+      const gradient = withTemplates(element, byId)
+      const isRelativeToBox = gradient.getAttribute('gradientUnits') !== 'userSpaceOnUse'
       gradients.set(id, {
         type,
         isRelativeToBox,
-        transform: element.getAttribute('gradientTransform'),
-        stops: stopsOf(element),
-        points: pointsOf(element, isRelativeToBox)
+        transform: gradient.getAttribute('gradientTransform'),
+        stops: stopsOf(gradient),
+        points: pointsOf(gradient, isRelativeToBox)
       })
     }
   }
-  read('linearGradient', 'GRADIENT_LINEAR', linePoints)
-  read('radialGradient', 'GRADIENT_RADIAL', circlePoints)
+  read(lines, 'GRADIENT_LINEAR', linePoints)
+  read(circles, 'GRADIENT_RADIAL', circlePoints)
   return gradients
 }
 

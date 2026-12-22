@@ -123,7 +123,6 @@ tests/engine/hit-test/basic.test.ts
 tests/engine/hit-test/scope.test.ts
 tests/engine/icons/api.test.ts
 tests/engine/icons/iconify.test.ts
-tests/engine/icons/svg.test.ts
 tests/engine/io/fig/export/auto-layout.test.ts
 tests/engine/io/fig/export/boolean-operation.test.ts
 tests/engine/io/fig/export/component-properties.test.ts

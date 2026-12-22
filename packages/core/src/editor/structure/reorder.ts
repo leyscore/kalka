@@ -2,6 +2,7 @@ import { pick } from 'es-toolkit'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { prepareSlotEdits } from '#core/editor/components/slots'
+import { canMoveInto } from '#core/editor/structure/moves'
 import type { EditorContext } from '#core/editor/types'
 import { computeLayout } from '#core/layout'
 
@@ -28,7 +29,7 @@ export function createStructureReorderActions(ctx: EditorContext) {
     if (!parent || parent.layoutMode === 'NONE') return
 
     const node = ctx.graph.getNode(nodeId)
-    if (!node) return
+    if (!node || !canMoveInto(ctx.graph, nodeId, parentId)) return
     const origParentId = node.parentId ?? ctx.state.currentPageId
     const origX = node.x
     const origY = node.y
@@ -58,12 +59,13 @@ export function createStructureReorderActions(ctx: EditorContext) {
   /**
    * Moves a layer to `insertIndex` among a parent's children. Into another parent it keeps its
    * place on the canvas, as in Figma, whose layers panel moves a layer out of a frame where it is.
+   * A move `canMoveInto` refuses does nothing.
    */
   function reorderChildWithUndo(nodeId: string, newParentId: string, insertIndex: number) {
     assertNodeEditable(ctx.graph, nodeId)
     assertNodeEditable(ctx.graph, newParentId)
     const node = ctx.graph.getNode(nodeId)
-    if (!node) return
+    if (!node || !canMoveInto(ctx.graph, nodeId, newParentId)) return
     const origParentId = node.parentId ?? ctx.state.currentPageId
     if (!prepareSlotEdits(ctx, [origParentId, newParentId])) return
     const origIndex = ctx.graph.getNode(origParentId)?.childIds.indexOf(nodeId) ?? 0
