@@ -14,9 +14,9 @@ import {
   type SlotSettings
 } from '@kalka/scene-graph'
 
-import type { NodeProxyInternals, ProxyThis } from './accessor-utils'
-import { assertProxyEditable, graph, nodeId, raw } from './accessor-utils'
-import type { NodeProxyHost } from './proxy'
+import type { LayerHandle } from './layer'
+import type { MethodTable, PropertyTable } from './property'
+import type { FigmaNodeProxy } from './proxy'
 
 /** Figma's slot limits, where an unset count reads as null. */
 export interface FigmaSlotSettings {
@@ -99,56 +99,52 @@ export function prepareSlotRemoval(g: SceneGraph, nodeId: string): void {
   if (scope.kind === 'slot') claimSlotContent(g, scope)
 }
 
-function host(target: ProxyThis, internals: NodeProxyInternals): NodeProxyHost {
-  return target[internals.api] as NodeProxyHost
+/** The slot of an instance a layer is the frame of. */
+function instanceSlot({ scene, id }: LayerHandle) {
+  const scope = slotScope(scene, id)
+  return scope.kind === 'slot' && scope.frame.id === id ? scope : undefined
 }
 
-/** The instance slot a proxy is, if it is the frame of one. */
-function instanceSlot(target: ProxyThis, internals: NodeProxyInternals) {
-  const scope = slotScope(graph(target, internals), nodeId(target, internals))
-  return scope.kind === 'slot' && scope.frame.id === nodeId(target, internals) ? scope : undefined
-}
-
-/** `ComponentNode.createSlot` and the `SlotNode` members Figma's plugin API defines. */
-export function installSlotAccessors(prototype: object, internals: NodeProxyInternals): void {
-  Object.defineProperties(prototype, {
-    createSlot: {
-      // Figma appends a 100×100 frame named Slot, Slot 2, … and a SLOT property of that name.
-      value(this: ProxyThis) {
-        const component = raw(this, internals)
-        if (component.type !== 'COMPONENT')
-          throw new Error('createSlot() can only be called on components')
-        assertProxyEditable(this, internals)
-        const g = graph(this, internals)
-        const frame = g.createNode('FRAME', component.id, { name: 'Slot' })
-        const definition = createSlotProperty(g, frame.id, createComponentPropertyId())
-        if (!definition) throw new Error('Failed to create slot')
-        g.updateNode(frame.id, { name: definition.name })
-        return host(this, internals).wrapNode(frame.id)
-      }
-    },
-    resetSlot: {
-      value(this: ProxyThis) {
-        if (!slotPropertyId(raw(this, internals)))
-          throw new Error('resetSlot() can only be called on slots')
-        assertProxyEditable(this, internals)
-        const scope = instanceSlot(this, internals)
-        if (scope) resetSlotContent(graph(this, internals), scope)
-      }
-    },
-    limitViolations: {
-      // Figma measures limits only where an instance shows the slot; a main component's slot
-      // reports none.
-      get(this: ProxyThis): SlotLimitViolation[] {
-        const scope = instanceSlot(this, internals)
-        if (!scope) return []
-        const g = graph(this, internals)
-        const definition = componentPropertyDefinitions(g, scope.instance).find(
-          (item) => item.id === scope.propertyId
-        )
-        if (!definition) return []
-        return slotLimitViolations(g, definition, g.getChildren(scope.frame.id))
-      }
+/** What Figma's `SlotNode` adds. */
+export const slotProperties = {
+  // Figma measures limits only where an instance shows the slot; a main component's slot
+  // reports none.
+  limitViolations: {
+    get(layer): SlotLimitViolation[] {
+      const slot = instanceSlot(layer)
+      if (!slot) return []
+      const { scene } = layer
+      const definition = componentPropertyDefinitions(scene, slot.instance).find(
+        ({ id }) => id === slot.propertyId
+      )
+      if (!definition) return []
+      return slotLimitViolations(scene, definition, scene.getChildren(slot.frame.id))
     }
-  })
-}
+  }
+} satisfies PropertyTable
+
+export const slotMethods = {
+  /**
+   * `ComponentNode.createSlot`: Figma appends a 100×100 frame named Slot, Slot 2, … and a SLOT
+   * property of that name.
+   */
+  createSlot(layer): FigmaNodeProxy {
+    const { scene, node: component } = layer
+    if (component.type !== 'COMPONENT') {
+      throw new Error('createSlot() can only be called on components')
+    }
+    layer.requireEditable()
+    const frame = scene.createNode('FRAME', component.id, { name: 'Slot' })
+    const property = createSlotProperty(scene, frame.id, createComponentPropertyId())
+    if (!property) throw new Error('Failed to create slot')
+    scene.updateNode(frame.id, { name: property.name })
+    return layer.host.wrapNode(frame.id)
+  },
+  /** `SlotNode.resetSlot`: shows the component's default content again. */
+  resetSlot(layer): void {
+    if (!slotPropertyId(layer.node)) throw new Error('resetSlot() can only be called on slots')
+    layer.requireEditable()
+    const slot = instanceSlot(layer)
+    if (slot) resetSlotContent(layer.scene, slot)
+  }
+} satisfies MethodTable

@@ -1,28 +1,20 @@
+import { omit } from 'es-toolkit/object'
+
 import {
   EFFECT_BINDING_PROPERTIES,
   effectBindingField,
-  parseEffectBindingField,
-  type SceneGraph
+  parseEffectBindingField
 } from '@kalka/scene-graph'
 
-import {
-  nodeId,
-  raw,
-  updateNode,
-  type NodeProxyInternals,
-  type ProxyThis
-} from '#core/figma-api/accessor-utils'
 import { effectBindingIds } from '#core/figma-api/effects'
+import type { LayerHandle } from '#core/figma-api/layer'
+import type { MethodTable, PropertyTable } from '#core/figma-api/property'
 import {
   aliasedVariableId,
   variableAlias,
   type FigmaVariableAlias
 } from '#core/figma-api/variables'
 import { reconcileVariableLayouts } from '#core/layout/variables'
-
-function graph(target: ProxyThis, internals: NodeProxyInternals): SceneGraph {
-  return target[internals.graph] as SceneGraph
-}
 
 /** Figma's names for the node fields Kalka stores under another name. */
 const KALKA_BINDING_FIELDS: Readonly<Record<string, string>> = {
@@ -75,14 +67,12 @@ function paintVariableId(paint: object | undefined): string | null {
  * paints made with `figma.variables.setBoundVariableForPaint`, and unbinds the rest.
  */
 export function applyPaintBindings(
-  target: ProxyThis,
-  internals: NodeProxyInternals,
+  layer: LayerHandle,
   key: PaintKey,
   paints: readonly object[]
 ): void {
-  const scene = graph(target, internals)
-  const id = nodeId(target, internals)
-  const bound = raw(target, internals).boundVariables
+  const { scene, id } = layer
+  const bound = layer.node.boundVariables
   let changed = false
   for (const field of Object.keys(bound)) {
     const match = field.match(PAINT_BINDING)
@@ -95,7 +85,7 @@ export function applyPaintBindings(
   paints.forEach((paint, index) => {
     const variableId = paintVariableId(paint)
     const field = `${key}/${index}/color`
-    if (!variableId || raw(target, internals).boundVariables[field] === variableId) return
+    if (!variableId || layer.node.boundVariables[field] === variableId) return
     scene.bindVariable(id, field, variableId)
     changed = true
   })
@@ -107,16 +97,11 @@ export function applyPaintBindings(
  * Figma does on assigning effects made with `figma.variables.setBoundVariableForEffect`, and
  * unbinds the rest.
  */
-export function applyEffectBindings(
-  target: ProxyThis,
-  internals: NodeProxyInternals,
-  effects: readonly object[]
-): void {
-  const scene = graph(target, internals)
-  const id = nodeId(target, internals)
+export function applyEffectBindings(layer: LayerHandle, effects: readonly object[]): void {
+  const { scene, id } = layer
   const wanted = effects.map(effectBindingIds)
   let changed = false
-  for (const [field, variableId] of Object.entries(raw(target, internals).boundVariables)) {
+  for (const [field, variableId] of Object.entries(layer.node.boundVariables)) {
     const binding = parseEffectBindingField(field)
     if (!binding || wanted[binding.index]?.[binding.property] === variableId) continue
     scene.unbindVariable(id, field)
@@ -126,7 +111,7 @@ export function applyEffectBindings(
     for (const property of EFFECT_BINDING_PROPERTIES) {
       const variableId = ids[property]
       const field = effectBindingField(index, property)
-      if (!variableId || raw(target, internals).boundVariables[field] === variableId) continue
+      if (!variableId || layer.node.boundVariables[field] === variableId) continue
       scene.bindVariable(id, field, variableId)
       changed = true
     }
@@ -153,70 +138,63 @@ function figmaBoundVariables(
   return result
 }
 
-export function installVariableModeNodeProxyAccessors(
-  prototype: object,
-  internals: NodeProxyInternals
-): void {
-  Object.defineProperties(prototype, {
-    explicitVariableModes: {
-      get(this: ProxyThis): Readonly<Record<string, string>> {
-        return Object.freeze({ ...raw(this, internals).variableModes })
-      }
-    },
-    resolvedVariableModes: {
-      get(this: ProxyThis): Readonly<Record<string, string>> {
-        const sceneGraph = graph(this, internals)
-        const node = raw(this, internals)
-        const modes: Record<string, string> = {}
-        for (const collectionId of sceneGraph.variableCollections.keys()) {
-          const modeId = sceneGraph.getNodeVariableModeId(node.id, collectionId)
-          if (modeId) modes[collectionId] = modeId
-        }
-        return Object.freeze(modes)
-      }
-    },
-    boundVariables: {
-      get(this: ProxyThis) {
-        return Object.freeze(figmaBoundVariables(raw(this, internals).boundVariables))
-      }
-    },
-    setBoundVariable: {
-      value(this: ProxyThis, field: string, variable: { readonly id: string } | null): void {
-        const scene = graph(this, internals)
-        const id = nodeId(this, internals)
-        const kalkaField = KALKA_BINDING_FIELDS[field] ?? field
-        try {
-          if (variable) scene.bindVariable(id, kalkaField, variable.id)
-          else scene.unbindVariable(id, kalkaField)
-        } catch (error) {
-          throw new Error(
-            `in setBoundVariable: ${error instanceof Error ? error.message : String(error)}`
-          )
-        }
-        reconcileVariableLayouts(scene, { subtrees: [id] })
-      }
-    },
-    setExplicitVariableModeForCollection: {
-      value(this: ProxyThis, collection: { readonly id: string } | string, modeId: string): void {
-        const scene = graph(this, internals)
-        const collectionId = typeof collection === 'string' ? collection : collection.id
-        const known = scene.variableCollections.get(collectionId)
-        if (!known) throw new Error(`Variable collection "${collectionId}" not found`)
-        if (!known.modes.some((mode) => mode.modeId === modeId)) {
-          throw new Error(`Invalid modeId "${modeId}" for the collection ${known.name}`)
-        }
-        const variableModes = { ...raw(this, internals).variableModes, [collectionId]: modeId }
-        updateNode(this, internals, { variableModes })
-        reconcileVariableLayouts(scene, { subtrees: [nodeId(this, internals)] })
-      }
-    },
-    clearExplicitVariableModeForCollection: {
-      value(this: ProxyThis, collection: { readonly id: string } | string): void {
-        const collectionId = typeof collection === 'string' ? collection : collection.id
-        const { [collectionId]: _cleared, ...variableModes } = raw(this, internals).variableModes
-        updateNode(this, internals, { variableModes })
-        reconcileVariableLayouts(graph(this, internals), { subtrees: [nodeId(this, internals)] })
-      }
+const relayOut = ({ scene, id }: LayerHandle) => reconcileVariableLayouts(scene, { subtrees: [id] })
+
+export const variableProperties = {
+  boundVariables: {
+    get: ({ node }): Readonly<Record<string, FigmaVariableAlias | readonly FigmaVariableAlias[]>> =>
+      Object.freeze(figmaBoundVariables(node.boundVariables))
+  },
+  /** The mode set on this layer itself, by collection. */
+  explicitVariableModes: {
+    get: ({ node }): Readonly<Record<string, string>> => Object.freeze({ ...node.variableModes })
+  },
+  /** The mode in effect here for every collection that has one. */
+  resolvedVariableModes: {
+    get({ scene, node }): Readonly<Record<string, string>> {
+      const modes = [...scene.variableCollections.keys()].map(
+        (collection) => [collection, scene.getNodeVariableModeId(node.id, collection)] as const
+      )
+      return Object.freeze(
+        Object.fromEntries(
+          modes.flatMap(([collection, mode]) => (mode ? [[collection, mode]] : []))
+        )
+      )
     }
-  })
-}
+  }
+} satisfies PropertyTable
+
+/** A variable or a collection as scripts pass it: Figma's object, or for a collection its ID. */
+type Named = { readonly id: string }
+
+const collectionIdOf = (collection: Named | string): string =>
+  typeof collection === 'string' ? collection : collection.id
+
+export const variableMethods = {
+  setBoundVariable(layer, field: string, variable: Named | null): void {
+    const { scene, id } = layer
+    const stored = KALKA_BINDING_FIELDS[field] ?? field
+    try {
+      if (variable) scene.bindVariable(id, stored, variable.id)
+      else scene.unbindVariable(id, stored)
+    } catch (refusal) {
+      const reason = refusal instanceof Error ? refusal.message : String(refusal)
+      throw new Error(`in setBoundVariable: ${reason}`)
+    }
+    relayOut(layer)
+  },
+  setExplicitVariableModeForCollection(layer, given: Named | string, modeId: string): void {
+    const id = collectionIdOf(given)
+    const collection = layer.scene.variableCollections.get(id)
+    if (!collection) throw new Error(`Variable collection "${id}" not found`)
+    if (!collection.modes.some((mode) => mode.modeId === modeId)) {
+      throw new Error(`Invalid modeId "${modeId}" for the collection ${collection.name}`)
+    }
+    layer.change({ variableModes: { ...layer.node.variableModes, [id]: modeId } })
+    relayOut(layer)
+  },
+  clearExplicitVariableModeForCollection(layer, given: Named | string): void {
+    layer.change({ variableModes: omit(layer.node.variableModes, [collectionIdOf(given)]) })
+    relayOut(layer)
+  }
+} satisfies MethodTable

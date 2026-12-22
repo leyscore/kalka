@@ -1,84 +1,95 @@
+import { pick } from 'es-toolkit/object'
+
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-import type { NodeProxyHost } from './proxy'
+type JSONObject = Record<string, unknown>
 
-function resolveBindings(graph: SceneGraph, node: SceneNode): Record<string, unknown> | undefined {
-  const keys = Object.keys(node.boundVariables)
-  if (keys.length === 0) return undefined
-  const result: Record<string, unknown> = {}
-  for (const [field, varId] of Object.entries(node.boundVariables)) {
-    const variable = graph.variables.get(varId)
-    result[field] = {
-      variableId: varId,
-      variableName: variable?.name ?? varId,
-      resolvedValue: variable ? graph.resolveVariable(varId) : undefined
-    }
+const IDENTITY = ['id', 'type', 'name', 'x', 'y', 'width', 'height'] as const
+
+const TYPOGRAPHY = [
+  'fontFamily',
+  'fontSize',
+  'fontWeight',
+  'italic',
+  'textAlignHorizontal',
+  'textAlignVertical',
+  'textAutoResize',
+  'textDirection'
+] as const
+
+/** The fields `names` of a layer that hold something else than `usual`. */
+function unusual(node: SceneNode, usual: Partial<Record<keyof SceneNode, unknown>>): JSONObject {
+  const fields = Object.entries(usual).map(([name, value]) => {
+    const current: unknown = Reflect.get(node, name)
+    return { name, current, isUsual: (current ?? null) === value }
+  })
+  return Object.fromEntries(
+    fields.flatMap(({ name, current, isUsual }) => (isUsual ? [] : [[name, current]]))
+  )
+}
+
+/** The lists `names` of a layer that are not empty. */
+function filled(node: SceneNode, ...names: Array<'effects' | 'fills' | 'strokes'>): JSONObject {
+  return Object.fromEntries(
+    names.flatMap((name) => (node[name].length > 0 ? [[name, node[name]]] : []))
+  )
+}
+
+function typography(node: SceneNode): JSONObject {
+  return {
+    ...pick(node, TYPOGRAPHY),
+    ...unusual(node, {
+      lineHeight: null,
+      letterSpacing: 0,
+      textCase: 'ORIGINAL',
+      textDecoration: 'NONE',
+      maxLines: null
+    })
   }
-  return result
 }
 
-function appendTextProps(obj: Record<string, unknown>, n: SceneNode): void {
-  obj.fontFamily = n.fontFamily
-  obj.fontSize = n.fontSize
-  obj.fontWeight = n.fontWeight
-  obj.italic = n.italic
-  obj.textAlignHorizontal = n.textAlignHorizontal
-  obj.textAlignVertical = n.textAlignVertical
-  obj.textAutoResize = n.textAutoResize
-  obj.textDirection = n.textDirection
-  if (n.lineHeight != null) obj.lineHeight = n.lineHeight
-  if (n.letterSpacing !== 0) obj.letterSpacing = n.letterSpacing
-  if (n.textCase !== 'ORIGINAL') obj.textCase = n.textCase
-  if (n.textDecoration !== 'NONE') obj.textDecoration = n.textDecoration
-  if (n.maxLines != null) obj.maxLines = n.maxLines
+/** The variable behind each bound field, with the value it has in its default mode. */
+function bindings(scene: SceneGraph, { boundVariables }: SceneNode): JSONObject {
+  const bound = Object.entries(boundVariables).map(([field, variableId]) => {
+    const variable = scene.variables.get(variableId)
+    const variableName = variable?.name ?? variableId
+    const resolvedValue = variable && scene.resolveVariable(variableId)
+    return [field, { variableId, variableName, resolvedValue }]
+  })
+  return bound.length > 0 ? { boundVariables: Object.fromEntries(bound) } : {}
 }
 
-export function nodeProxyToJSON(
-  graph: SceneGraph,
-  api: NodeProxyHost,
-  nodeId: string,
+/**
+ * A layer as plain data, leaving out what has its usual value. Layers deeper than `maxDepth`
+ * below the first are only counted; without it the whole tree is there.
+ */
+export function layerJSON(
+  scene: SceneGraph,
+  layerId: string,
   maxDepth?: number,
-  currentDepth = 0
-): Record<string, unknown> {
-  const n = graph.getNode(nodeId)
-  if (!n) return { id: nodeId, removed: true }
+  depth = 0
+): JSONObject {
+  const node = scene.getNode(layerId)
+  if (!node) return { id: layerId, removed: true }
 
-  const obj: Record<string, unknown> = {
-    id: n.id,
-    type: n.type,
-    name: n.name,
-    x: n.x,
-    y: n.y,
-    width: n.width,
-    height: n.height
+  const { id, type, cornerRadius } = node
+  const { layoutMode, layoutDirection, itemSpacing } = node
+  const inside = scene.getChildren(id)
+  const tooDeep = maxDepth !== undefined && depth >= maxDepth
+  const children = tooDeep
+    ? { childCount: inside.length }
+    : { children: inside.map((child) => layerJSON(scene, child.id, maxDepth, depth + 1)) }
+
+  return {
+    ...pick(node, IDENTITY),
+    ...filled(node, 'fills', 'strokes', 'effects'),
+    ...unusual(node, { opacity: 1 }),
+    ...(cornerRadius > 0 && { cornerRadius }),
+    ...(!node.visible && { visible: false }),
+    ...(node.text && { characters: node.text }),
+    ...(type === 'TEXT' && typography(node)),
+    ...(layoutMode !== 'NONE' && { layoutMode, layoutDirection, itemSpacing }),
+    ...bindings(scene, node),
+    ...(inside.length > 0 && children)
   }
-  if (n.fills.length > 0) obj.fills = n.fills
-  if (n.strokes.length > 0) obj.strokes = n.strokes
-  if (n.effects.length > 0) obj.effects = n.effects
-  if (n.opacity !== 1) obj.opacity = n.opacity
-  if (n.cornerRadius > 0) obj.cornerRadius = n.cornerRadius
-  if (!n.visible) obj.visible = false
-  if (n.text) obj.characters = n.text
-  if (n.type === 'TEXT') {
-    appendTextProps(obj, n)
-  }
-  if (n.layoutMode !== 'NONE') {
-    obj.layoutMode = n.layoutMode
-    obj.layoutDirection = n.layoutDirection
-    obj.itemSpacing = n.itemSpacing
-  }
-  // Include variable bindings with resolved values
-  const bindings = resolveBindings(graph, n)
-  if (bindings) obj.boundVariables = bindings
-  const children = graph.getChildren(nodeId)
-  if (children.length > 0) {
-    if (maxDepth !== undefined && currentDepth >= maxDepth) {
-      obj.childCount = children.length
-    } else {
-      obj.children = children.map((child) =>
-        api.wrapNode(child.id).toJSON(maxDepth, currentDepth + 1)
-      )
-    }
-  }
-  return obj
 }
