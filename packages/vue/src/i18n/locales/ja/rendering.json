@@ -4,5 +4,7 @@
   "documentPageColor": "ページ固有の背景",
   "documentPageColorDescription": "Kalka のキャンバスの代わりに、各ページに保存された背景色をアートボードの後ろに表示します。",
   "instantPreviews": "インスタントプレビュー",
-  "instantPreviewsDescription": "縮小表示のアートボードをブラウザーが描いた内容から描画し、以前開いたドキュメントを読み込み中にも表示します。デスクトップアプリのみ。"
+  "instantPreviewsDescription": "縮小表示のアートボードをブラウザーが描いた内容から描画し、以前開いたドキュメントを読み込み中にも表示します。デスクトップアプリのみ。",
+  "compactLayers": "大きなドキュメントをコンパクトに保持",
+  "compactLayersDescription": "編集していない大きなドキュメントのレイヤーをコンパクトな形で保持し、速く開いてメモリ使用量を減らします。次に開くドキュメントから適用されます。"
 }
