@@ -1,18 +1,9 @@
-export type { Schema, Definition, Field } from './schema'
-export { ByteBuffer } from './bb'
-export {
-  adoptHeader,
-  compileSchemaRuntime as compileSchema,
-  decodeWhole,
-  type HeaderFields
-} from './interpreter'
-export { decodeBinarySchema, encodeBinarySchema } from './binary'
-export { parseSchema } from './parser'
+export * from './checks'
+export { ByteBuffer, plainBytes } from './byte-buffer'
+export { encodeBinarySchema, decodeBinarySchema } from './binary'
+export { adoptHeaders, compileSchema, decodeWhole, type RuntimeCodec } from './codec'
+export type { HeaderFields } from './read'
+export { SchemaError, type Field, type Definition, type Schema } from './schema'
 export { createSchemaSkipper, type SchemaSkipper } from './skip'
-export {
-  validateSchema,
-  expectFieldNumber,
-  expectEnumValue,
-  findDefinition,
-  findField
-} from './validate'
+export { parseSchema } from './text'
+export type { RuntimeMessage, RuntimeValue } from './values'
