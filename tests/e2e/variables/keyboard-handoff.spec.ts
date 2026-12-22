@@ -81,7 +81,7 @@ test('the CSS of a preset condition can be written by hand', async () => {
   }
   const css = mode.getByRole('textbox', { name: 'Compact: Condition' })
 
-  await pick('Screen is narrower than')
+  await pick('Screen narrower than')
   await expect(css).toHaveCount(0)
   await pick('Custom')
   await expect(css).toHaveValue('@media (max-width: 640px)')
@@ -89,7 +89,7 @@ test('the CSS of a preset condition can be written by hand', async () => {
   await css.fill('@media (max-width: 40rem)')
   await css.press('Enter')
   await expect(css).toHaveValue('@media (max-width: 40rem)')
-  await pick('Screen is wider than')
+  await pick('Screen wider than')
   await expect(mode.getByTestId('variables-mode-css')).toHaveText('@media (min-width: 640px)')
   editor.canvas.assertNoErrors()
 })

@@ -36,8 +36,8 @@ export const LimitsPopover: StoryObj = {
   async play({ canvasElement }) {
     await userEvent.click(inSlot(canvasElement, 'Items').getByText('3 limits'))
     const card = within(await screen.findByRole('dialog', { name: 'Slot limits' }))
-    await expect(await card.findByText('At most 3 layers')).toBeVisible()
-    await expect(card.getByText('1 layer is not preferred')).toBeVisible()
+    await expect(await card.findByText('Takes 3 layers or fewer')).toBeVisible()
+    await expect(card.getByText('1 layer is outside the preferred ones')).toBeVisible()
   }
 }
 

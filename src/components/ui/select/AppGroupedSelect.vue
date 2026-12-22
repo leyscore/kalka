@@ -1,15 +1,12 @@
 <script setup lang="ts" generic="T extends string | number">
 import {
-  SelectContent,
   SelectGroup,
   SelectItem,
   SelectItemText,
   SelectLabel,
-  SelectPortal,
   SelectRoot,
   SelectSeparator,
-  SelectTrigger,
-  SelectViewport
+  SelectTrigger
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 
@@ -17,6 +14,8 @@ import { useRetainedPopup } from '@kalka/vue'
 
 import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme, { type AppGroupedSelectTheme } from '@/theme/select/grouped'
+
+import SelectList from './SelectList.vue'
 
 interface Choice<Value> {
   value: Value
@@ -42,25 +41,21 @@ const { open, portalActive } = useRetainedPopup()
       <slot name="value">{{ displayValue }}</slot>
       <icon-hugeicons-chevron-down class="size-2.5 shrink-0 text-muted" />
     </SelectTrigger>
-    <SelectPortal v-if="portalActive">
-      <SelectContent position="popper" :side-offset="4" :class="classes.content">
-        <SelectViewport :class="classes.viewport">
-          <template v-for="(group, index) in groups" :key="index">
-            <SelectSeparator v-if="index > 0" :class="classes.separator" />
-            <SelectGroup>
-              <SelectLabel v-if="group.label" :class="classes.label">{{ group.label }}</SelectLabel>
-              <SelectItem
-                v-for="choice in group.items"
-                :key="String(choice.value)"
-                :value="choice.value"
-                :class="classes.item"
-              >
-                <SelectItemText>{{ choice.label }}</SelectItemText>
-              </SelectItem>
-            </SelectGroup>
-          </template>
-        </SelectViewport>
-      </SelectContent>
-    </SelectPortal>
+    <SelectList :active="portalActive" :classes="classes" :gap="4">
+      <template v-for="(group, index) in groups" :key="index">
+        <SelectSeparator v-if="index > 0" :class="classes.separator" />
+        <SelectGroup>
+          <SelectLabel v-if="group.label" :class="classes.label">{{ group.label }}</SelectLabel>
+          <SelectItem
+            v-for="choice in group.items"
+            :key="String(choice.value)"
+            :value="choice.value"
+            :class="classes.item"
+          >
+            <SelectItemText>{{ choice.label }}</SelectItemText>
+          </SelectItem>
+        </SelectGroup>
+      </template>
+    </SelectList>
   </SelectRoot>
 </template>

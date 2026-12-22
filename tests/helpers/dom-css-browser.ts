@@ -71,13 +71,13 @@ async function importedHTML(
 
 type ImportedDocument = Awaited<ReturnType<typeof importedHTML>>
 
-/** The box and the auto layout of the only layer of the page. */
+/** The box, the auto layout and the kept CSS of the only layer of the page. */
 const onlyLayer = (document: ImportedDocument) =>
   document.evaluate((graph) => {
     const [layer] = graph.getChildren(graph.getPages()[0].id)
     if (!layer) return null
-    const { type, width, height, layoutMode, itemSpacing, paddingLeft } = layer
-    return { type, width, height, layoutMode, itemSpacing, paddingLeft }
+    const { type, width, height, layoutMode, itemSpacing, paddingLeft, cornerRadius, style } = layer
+    return { type, width, height, layoutMode, itemSpacing, paddingLeft, cornerRadius, style }
   })
 
 export const publicBrowserHTMLSceneGraph = async (page: Page, html: string, cssText = '') =>

@@ -15,15 +15,20 @@ import {
 import type { EditorContext } from '#core/editor/types'
 import { computeAllLayouts } from '#core/layout'
 
-import { diffFields, OUTSIDE_HISTORY_FIELDS, type FieldChanges } from './diff'
+import {
+  diffFields,
+  OUTSIDE_HISTORY_FIELDS,
+  withFields,
+  withoutFields,
+  type FieldChanges,
+  type Side
+} from './diff'
 import { liveNodes, type NodeLookup } from './lookup'
 
-type Side = 'before' | 'after'
-
 /**
- * The fields an edit changed on a layer that exists on both sides. Source metadata is compared
- * a level down and its `.fig` payload a level below that, so marking a field edited keeps that
- * change rather than the layer's whole `.fig` record.
+ * What an edit changed on a layer that is there on both sides. The note of what a `.fig` file held
+ * is compared on its own, and the payload in it on its own again: marking a field edited then
+ * records that mark, not the layer's whole `.fig` record.
  */
 interface LayerUpdate {
   id: string
@@ -32,39 +37,32 @@ interface LayerUpdate {
   fig: FieldChanges<FigmaSourcePayload> | null
 }
 
-/** A parent's children in one state, listed parents first. */
-interface ChildList {
-  id: string
-  childIds: string[]
-}
+/** The layers a parent holds. */
+type ChildList = Pick<SceneNode, 'id' | 'childIds'>
 
-/** A variable or collection on each side of an edit; `null` on the side it does not exist. */
-interface RecordChange<T> {
-  id: string
-  before: T | null
-  after: T | null
-}
+/** A variable or collection on each side of an edit, null where there is none. */
+type RecordChange<T> = Record<Side, T | null> & { id: string }
 
 /**
- * What one edit did to the document: copies of only the layers, variables, and collections it
- * created, deleted, or changed, on any page, so an undo step costs what the edit touched rather
- * than a copy of the document.
+ * What one edit did to the document, on any page. It holds copies of the layers, variables and
+ * collections the edit touched and nothing else, so an undo step costs what the edit cost and not
+ * the size of the document. Lists of layers have parents before what they hold.
  */
 export interface DocumentChange {
   /** The page the edit ran on, which a review of it shows. */
   pageId: string
-  /** Pages whose layers the edit changed, laid out again when it is undone or redone. */
+  /** The pages it changed layers of, laid out again on undo and redo. */
   pageIds: string[]
-  /** Layers as the edit left them, parents first. */
+  /** The layers it made, as it left them. */
   created: SceneNode[]
-  /** Layers as they were before the edit removed them, parents first. */
+  /** The layers it removed, as they were. */
   deleted: SceneNode[]
-  /** Fields the edit changed on layers that exist in both states, children aside. */
+  /** The other layers it changed, but for what they hold. */
   updated: LayerUpdate[]
-  /** Child lists that differ between the states, each side's parents first. */
+  /** The parents that hold other layers, or the same in another order. */
   children: Record<Side, ChildList[]>
-  variables: RecordChange<Variable>[]
   collections: RecordChange<VariableCollection>[]
+  variables: RecordChange<Variable>[]
 }
 
 /** Fields compared on their own, or never: child lists, source metadata, comments and reviews. */
@@ -76,34 +74,27 @@ const NESTED_FIELDS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
 ])
 const SOURCE_PAYLOAD: ReadonlySet<keyof SourceMetadata> = new Set(['fig'])
 
-function diffLayer(id: string, previous: SceneNode, current: SceneNode): LayerUpdate | null {
-  const update: LayerUpdate = {
+/** The update, or null when all three of its parts are. */
+const unlessEmpty = (update: LayerUpdate): LayerUpdate | null =>
+  update.fields || update.source || update.fig ? update : null
+
+const diffLayer = (id: string, previous: SceneNode, current: SceneNode) =>
+  unlessEmpty({
     id,
-    fields: diffFields(id, previous, current, NESTED_FIELDS),
-    source: diffFields(id, previous.source, current.source, SOURCE_PAYLOAD),
-    fig: diffFields(id, previous.source.fig, current.source.fig)
-  }
-  return update.fields || update.source || update.fig ? update : null
-}
+    fields: diffFields(previous, current, NESTED_FIELDS),
+    source: diffFields(previous.source, current.source, SOURCE_PAYLOAD),
+    fig: diffFields(previous.source.fig, current.source.fig)
+  })
 
-function withChanges<T extends object>(value: T, changes: FieldChanges<T> | null, side: Side): T {
-  if (!changes) return value
-  const result = { ...value, ...structuredClone(changes[side]) }
-  for (const key of changes.absent[side]) Reflect.deleteProperty(result, key)
-  return result
-}
-
-function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void {
-  const node = graph.getNode(update.id)
-  if (!node) return
-  const changes: Partial<SceneNode> = update.fields ? structuredClone(update.fields[side]) : {}
-  if (update.source || update.fig) {
-    changes.source = {
-      ...withChanges(node.source, update.source, side),
-      fig: withChanges(node.source.fig, update.fig, side)
-    }
+function restoreLayer(graph: SceneGraph, { id, fields, source, fig }: LayerUpdate, side: Side) {
+  const layer = graph.getNode(id)
+  if (!layer) return
+  const changes = structuredClone(fields?.[side].values ?? {})
+  if (source || fig) {
+    const payload = withFields(layer.source.fig, fig?.[side])
+    changes.source = { ...withFields(layer.source, source?.[side]), fig: payload }
   }
-  graph.restoreNodeProperties(update.id, changes, update.fields?.absent[side] ?? [])
+  graph.restoreNodeProperties(id, changes, fields?.[side].missing ?? [])
 }
 
 /**
@@ -179,13 +170,14 @@ function recordLayer(
   }
 }
 
-function diffRecords<T>(previous: Map<string, T>, current: Map<string, T>): RecordChange<T>[] {
-  const ids = new Set([...previous.keys(), ...current.keys()])
-  return [...ids].flatMap((id) => {
-    const before = previous.get(id) ?? null
-    const after = current.get(id) ?? null
-    return isEqual(before, after) ? [] : [{ id, before, after: structuredClone(after) }]
-  })
+function diffRecords<T>(past: ReadonlyMap<string, T>, live: ReadonlyMap<string, T>) {
+  const changes: RecordChange<T>[] = []
+  for (const id of new Set([...past.keys(), ...live.keys()])) {
+    const before = past.get(id) ?? null
+    const after = live.get(id) ?? null
+    if (!isEqual(before, after)) changes.push({ id, before, after: structuredClone(after) })
+  }
+  return changes
 }
 
 /** Restores records in place where they exist, as views may hold them, as atomic tools do. */
@@ -310,39 +302,20 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
  */
 export function withoutLayerFields(
   change: DocumentChange,
-  nodeId: string,
+  layerId: string,
   fields: ReadonlySet<PropertyKey>
 ): DocumentChange {
   const updated = change.updated.flatMap((update) => {
-    if (update.id !== nodeId || !update.fields) return [update]
-    const { before, after, absent } = update.fields
-    const keep = (side: Partial<SceneNode>) =>
-      Object.fromEntries(Object.entries(side).filter(([key]) => !fields.has(key)))
-    const kept = {
-      id: update.fields.id,
-      before: keep(before),
-      after: keep(after),
-      absent: {
-        before: absent.before.filter((key) => !fields.has(key)),
-        after: absent.after.filter((key) => !fields.has(key))
-      }
-    }
-    const next = { ...update, fields: Object.keys(kept.after).length > 0 ? kept : null }
-    return next.fields || next.source || next.fig ? [next] : []
+    if (update.id !== layerId || !update.fields) return [update]
+    return unlessEmpty({ ...update, fields: withoutFields(update.fields, fields) }) ?? []
   })
   return { ...change, updated }
 }
 
 export function isEmptyDocumentChange(change: DocumentChange): boolean {
-  return (
-    change.created.length === 0 &&
-    change.deleted.length === 0 &&
-    change.updated.length === 0 &&
-    change.children.before.length === 0 &&
-    change.children.after.length === 0 &&
-    change.variables.length === 0 &&
-    change.collections.length === 0
-  )
+  const { created, deleted, updated, children, variables, collections } = change
+  const parts = [created, deleted, updated, ...Object.values(children), variables, collections]
+  return parts.every((part) => part.length === 0)
 }
 
 /**
