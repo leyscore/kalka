@@ -11,7 +11,7 @@ export const workspacePill = tv({
     /** What the choices after it are about. */
     lead: 'ml-1 shrink-0 text-xs text-muted',
     badge:
-      'ml-1 flex h-5 items-center gap-1 rounded bg-accent/15 px-1.5 text-[10px] font-medium text-primary'
+      'ml-1 flex h-5 items-center gap-1 rounded bg-accent/15 px-1.5 text-3xs font-medium text-primary'
   },
   variants: {
     mode: {

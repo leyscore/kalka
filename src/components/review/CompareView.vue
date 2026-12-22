@@ -141,7 +141,7 @@ function heightShare(height: number): string {
             <span class="truncate">{{ nameOf(side.id) }}</span>
             <span
               v-if="references.has(side.id)"
-              class="rounded-full bg-surface/[0.07] px-1.5 py-0.5 text-[10px] text-surface"
+              class="rounded-full bg-surface/[0.07] px-1.5 py-0.5 text-3xs text-surface"
               >{{ texts.reference }}</span
             >
           </figcaption>
@@ -184,7 +184,7 @@ function heightShare(height: number): string {
       </div>
     </div>
     <p
-      class="mb-2 flex shrink-0 justify-center gap-3 text-[11px] text-muted tabular-nums"
+      class="mb-2 flex shrink-0 justify-center gap-3 text-2xs text-muted tabular-nums"
       role="status"
       data-slot="compare-status"
     >

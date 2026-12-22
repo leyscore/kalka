@@ -116,6 +116,6 @@ function addLookup(lookup: string) {
       :options="lookups"
       @update:model-value="addLookup"
     />
-    <p v-if="problem" role="alert" class="text-[11px] text-error">{{ problem }}</p>
+    <p v-if="problem" role="alert" class="text-2xs text-error">{{ problem }}</p>
   </div>
 </template>

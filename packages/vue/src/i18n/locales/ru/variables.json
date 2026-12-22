@@ -2,6 +2,7 @@
   "createCollection": "Создать коллекцию",
   "theme": "Тема",
   "themeAuto": "Авто",
+  "themeLikePage": "как у страницы",
   "themeOf": "Тема {collection}",
   "createTheme": "Создать тему",
   "createThemeDescription": "Выберите цвет для каждого имени. Тема добавится в файл и сразу будет показана.",

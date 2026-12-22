@@ -67,7 +67,7 @@ const lacking = computed(() => {
         </span>
         <span
           v-if="!lacking"
-          class="flex h-5 shrink-0 items-center gap-1 rounded bg-panel-field px-1.5 text-[10px] text-muted"
+          class="flex h-5 shrink-0 items-center gap-1 rounded bg-panel-field px-1.5 text-3xs text-muted"
         >
           <icon-hugeicons-check class="size-3 text-success" />
           {{ panels.behaviourComplete }}
@@ -77,7 +77,7 @@ const lacking = computed(() => {
         v-if="lacking"
         data-property="behaviour-missing"
         role="status"
-        class="flex items-start gap-1.5 rounded bg-issue-warning/10 px-1.5 py-1 text-[11px] leading-4 text-issue-warning"
+        class="flex items-start gap-1.5 rounded bg-issue-warning/10 px-1.5 py-1 text-2xs leading-4 text-issue-warning"
       >
         <SeverityIcon class="mt-0.5 shrink-0" severity="warning" />
         {{ lacking }}
@@ -91,7 +91,7 @@ const lacking = computed(() => {
         v-model:open="unfolded"
         data-property="behaviour-more"
         :label="panels.behaviourMoreOptions"
-        :ui="{ icon: 'size-3', trigger: 'text-[11px] text-muted hover:text-surface' }"
+        :ui="{ icon: 'size-3', trigger: 'text-2xs text-muted hover:text-surface' }"
       >
         <div class="flex flex-col gap-2 pt-2">
           <BehaviourRow v-for="row in rows.more" :key="row.id" :row="row" />

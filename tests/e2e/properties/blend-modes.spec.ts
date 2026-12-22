@@ -26,6 +26,13 @@ const bench = usePanel('/', async (opened) => {
 const section = (name: string) => propertySection(bench().page, name)
 const blend = (name: string, mode: string) =>
   bench().choose(section(name).getByRole('combobox', { name: 'Blend mode' }), mode)
+/** A fill keeps its blend mode in its picker, until it has one of its own. */
+async function blendFill(mode: string) {
+  const { page } = bench()
+  await section('Fill').getByTestId('fill-picker-swatch').click()
+  await bench().choose(page.getByTestId('fill-picker-blend-mode'), mode)
+  await page.keyboard.press('Escape')
+}
 const fillBlends = async (ids = pair) =>
   (await bench().readAll(ids, 'fills')).map(({ fills }) => fills[0].blendMode)
 
@@ -35,7 +42,7 @@ test('edits fill and effect blend modes after detaching their styles, with undo'
   // An applied style stands in for its paints, as in Figma: detaching it shows them to edit.
   await page.getByTestId('fill-style-detach').click()
   expect(await bench().read(first, 'fillStyleId')).toEqual({ fillStyleId: null })
-  await blend('Fill', 'Multiply')
+  await blendFill('Multiply')
   expect(await fillBlends([first])).toEqual(['MULTIPLY'])
   await canvas.undo()
   expect(await fillBlends([first])).toEqual(['NORMAL'])
@@ -52,7 +59,7 @@ test('edits fill and effect blend modes after detaching their styles, with undo'
 test('batches fill blend modes across a compatible selection', async () => {
   await bench().set(pair[1], { fillStyleId: null })
   await bench().select(...pair)
-  await blend('Fill', 'Overlay')
+  await blendFill('Overlay')
   expect(await fillBlends()).toEqual(['OVERLAY', 'OVERLAY'])
   await bench().canvas.undo()
   expect(await fillBlends()).toEqual(['NORMAL', 'NORMAL'])

@@ -26,7 +26,7 @@ const meta = {
   render: (args) => ({
     components: { ShellSidebar },
     setup: () => ({ args }),
-    template: `<div class="flex h-[560px] w-[236px]"><ShellSidebar v-bind="args" /></div>`
+    template: `<div class="flex h-[560px] w-[252px]"><ShellSidebar v-bind="args" /></div>`
   })
 } satisfies Meta<ShellSidebarProps>
 

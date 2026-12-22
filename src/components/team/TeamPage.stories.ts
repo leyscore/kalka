@@ -21,8 +21,8 @@ const meta = {
       <TeamPage :heading="args.heading" :description="args.description">
         <template #actions><AppButton color="primary" variant="solid">Invite people</AppButton></template>
         <SettingsGroup>
-          <div class="px-4 py-3 text-[13px]">Ada Lovelace</div>
-          <div class="px-4 py-3 text-[13px]">Grace Hopper</div>
+          <div class="px-4 py-3 text-sm">Ada Lovelace</div>
+          <div class="px-4 py-3 text-sm">Grace Hopper</div>
         </SettingsGroup>
       </TeamPage>
     </div>`

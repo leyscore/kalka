@@ -26,7 +26,7 @@ const swatch = computed(() => (type === 'FILL' ? styleSwatchFill(definition) : n
     <span class="min-w-0 flex-1 truncate text-surface" :style="textStylePreviewStyle(definition)">{{
       label
     }}</span>
-    <span class="shrink-0 text-[11px] text-muted tabular-nums">
+    <span class="shrink-0 text-2xs text-muted tabular-nums">
       {{ textStyleSummary(definition, panels.auto) }}
     </span>
   </template>

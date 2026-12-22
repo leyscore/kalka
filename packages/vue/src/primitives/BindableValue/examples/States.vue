@@ -55,7 +55,7 @@ const fields = ref<PolicyExample[]>([
   >
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div v-for="field in fields" :key="field.policy">
-        <p class="mb-1 text-[11px] text-[var(--vp-c-text-2)]">{{ field.title }}</p>
+        <p class="mb-1 text-2xs text-[var(--vp-c-text-2)]">{{ field.title }}</p>
         <BindableValueRoot
           v-slot="{ stateAttrs }"
           :targets="[widthOf(field.policy)]"
@@ -81,7 +81,7 @@ const fields = ref<PolicyExample[]>([
       </div>
 
       <div>
-        <p class="mb-1 text-[11px] text-[var(--vp-c-text-2)]">Mixed bindings</p>
+        <p class="mb-1 text-2xs text-[var(--vp-c-text-2)]">Mixed bindings</p>
         <BindableValueRoot
           v-slot="{ state, stateAttrs }"
           :targets="[widthOf('mixed-a'), widthOf('mixed-b')]"

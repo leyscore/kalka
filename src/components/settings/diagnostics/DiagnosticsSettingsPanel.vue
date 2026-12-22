@@ -84,7 +84,7 @@ async function clear(): Promise<void> {
       </SettingsRow>
     </SettingsGroup>
     <DiagnosticsEventList :refresh-stats="refreshStats" />
-    <div class="flex items-center justify-between text-[11px] text-muted">
+    <div class="flex items-center justify-between text-2xs text-muted">
       <span>{{ messages.eventCount({ count, size: kilobytes }) }}</span>
       <div class="flex items-center gap-1.5">
         <AppButton size="xs" @click="report.copy">

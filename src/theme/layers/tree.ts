@@ -78,7 +78,7 @@ export const layerRenameRow = tv({
 /** The class or tag a layer has in the page's HTML, beside its name. */
 export const layerElementMark = tv({
   base: [
-    'max-w-[45%] shrink-0 truncate rounded bg-track px-1 font-mono text-[10px] leading-4 font-normal',
+    'max-w-[45%] shrink-0 truncate rounded bg-track px-1 font-mono text-3xs leading-4 font-normal',
     'text-faint data-[kind=class]:text-link group-data-selected/row:text-current'
   ]
 })

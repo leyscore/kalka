@@ -6,7 +6,7 @@ export const actionRow = tv({
     leading: 'flex shrink-0 items-center justify-center text-muted',
     body: 'min-w-0 flex-1',
     label: 'block truncate text-xs font-medium text-surface',
-    description: 'block text-[11px] break-words text-muted',
+    description: 'block text-2xs break-words text-muted',
     trailing: 'flex shrink-0 items-center gap-1 text-muted'
   }
 })

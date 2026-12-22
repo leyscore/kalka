@@ -56,7 +56,7 @@ onMounted(() => libraries.refresh(editor))
 
     <div class="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
       <section v-for="shelf in shelves" :key="shelf.id" class="mb-3">
-        <h2 class="mb-1 px-1 text-[11px] text-muted">{{ shelf.name }}</h2>
+        <h2 class="mb-1 px-1 text-2xs text-muted">{{ shelf.name }}</h2>
         <div :class="view === 'grid' ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-0.5'">
           <AssetMenu
             v-for="asset in shelf.assets"

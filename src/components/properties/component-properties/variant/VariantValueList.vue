@@ -89,14 +89,14 @@ function handOver(value: string, heir: string) {
         </IconButton>
       </div>
       <div v-if="leaving?.value === value" class="flex flex-col gap-1 pl-5">
-        <span class="text-[11px] text-muted">{{ panels.moveVariantsTo({ value }) }}</span>
+        <span class="text-2xs text-muted">{{ panels.moveVariantsTo({ value }) }}</span>
         <AppSelect
           model-value=""
           :label="panels.moveVariantsTo({ value })"
           :options="heirs(value)"
           @update:model-value="(heir) => handOver(value, heir)"
         />
-        <span v-if="leaving.clash" role="alert" class="text-[11px] text-issue-warning">
+        <span v-if="leaving.clash" role="alert" class="text-2xs text-issue-warning">
           {{ panels.duplicateVariantValues }}
         </span>
       </div>

@@ -59,14 +59,18 @@ test('context menu shows expected items', async () => {
   // One layer has nothing to be joined with.
   await expect(item('boolean-union')).toHaveCount(0)
 
-  // Stacking order and flips open from Arrange, shape conversions from Convert.
+  // Stacking order, flips and shape conversions share one submenu.
   await expect(item('bring-to-front')).toHaveCount(0)
   await item('arrange').click({ force: true })
-  for (const command of ['bring-to-front', 'send-to-back', 'flip-horizontal']) {
-    await expect(item(command), command).toBeVisible()
-  }
-  await item('convert').click({ force: true })
-  for (const command of ['flatten', 'outline-text', 'outline-stroke']) {
+  const arranging = [
+    'bring-to-front',
+    'send-to-back',
+    'flip-horizontal',
+    'flatten',
+    'outline-text',
+    'outline-stroke'
+  ]
+  for (const command of arranging) {
     await expect(item(command), command).toBeVisible()
   }
 })
@@ -141,7 +145,7 @@ test('create component via context menu', async () => {
 test('outline stroke is disabled for fill-only shapes', async () => {
   await editor.arrange([CARD])
   await openMenu()
-  await item('convert').click({ force: true })
+  await item('arrange').click({ force: true })
   await expect(item('flatten')).toBeEnabled()
   await expect(item('outline-stroke')).toHaveAttribute('data-disabled', '')
 })

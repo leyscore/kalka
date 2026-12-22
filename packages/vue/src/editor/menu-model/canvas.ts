@@ -9,20 +9,19 @@ export interface CanvasMenuOptions {
   /** The document's pages but the one shown, which the selection can move to. */
   otherPages: readonly { id: string; name: string }[]
   moveSelectionToPage: (pageId: string) => void
-  t: Record<'moveToPage' | 'arrange' | 'convert', string>
+  t: Record<'moveToPage' | 'arrangeAndMask', string>
 }
 
-/** Commands that wait in a submenu, being used less, so the menu itself stays short. */
+/** Commands that wait in one submenu, being used less, so the menu itself stays short. */
 const ARRANGE_SECTIONS: readonly (readonly EditorCommandId[])[] = [
+  ['selection.frameSelection', 'selection.toggleMask'],
   [
     'selection.bringToFront',
     'selection.bringForward',
     'selection.sendBackward',
     'selection.sendToBack'
   ],
-  ['selection.flipHorizontal', 'selection.flipVertical']
-]
-const CONVERT_SECTIONS: readonly (readonly EditorCommandId[])[] = [
+  ['selection.flipHorizontal', 'selection.flipVertical'],
   ['selection.flatten', 'selection.outlineText', 'selection.outlineStroke']
 ]
 
@@ -60,41 +59,35 @@ export function buildCanvasContextMenu(options: CanvasMenuOptions): MenuEntry[] 
   const items = (ids: readonly EditorCommandId[]): MenuEntry[] =>
     ids.map((id) => commandMenuItem(id))
 
-  const submenus: MenuEntry[] = []
-  if (selection.hasSelection.value) {
-    submenus.push(
-      {
-        label: t.arrange,
-        testId: 'context-arrange',
-        sub: joinSections(ARRANGE_SECTIONS.map(items))
-      },
-      {
-        label: t.convert,
-        testId: 'context-convert',
-        sub: joinSections(CONVERT_SECTIONS.map(items))
-      }
-    )
-    if (otherPages.length > 0)
-      submenus.push({
-        label: t.moveToPage,
-        sub: otherPages.map(({ id, name }) => ({
-          label: name,
-          action: () => moveSelectionToPage(id)
-        }))
-      })
+  const pages: MenuEntry[] =
+    otherPages.length > 0
+      ? [
+          {
+            label: t.moveToPage,
+            sub: otherPages.map(({ id, name }) => ({
+              label: name,
+              action: () => moveSelectionToPage(id)
+            }))
+          }
+        ]
+      : []
+  const arrange: MenuEntry = {
+    label: t.arrangeAndMask,
+    testId: 'context-arrange',
+    sub: joinSections([...ARRANGE_SECTIONS.map(items), pages])
   }
 
   return joinSections([
     items(['selection.duplicate', 'selection.delete']),
-    items([
-      'selection.group',
-      'selection.frameSelection',
-      ...(selection.isGroup.value ? (['selection.ungroup'] as const) : []),
-      'selection.wrapInAutoLayout',
-      'selection.toggleMask'
-    ]),
-    submenus,
-    items(componentCommands(options)),
+    [
+      ...items([
+        ...componentCommands(options),
+        'selection.wrapInAutoLayout',
+        'selection.group',
+        ...(selection.isGroup.value ? (['selection.ungroup'] as const) : [])
+      ]),
+      ...(selection.hasSelection.value ? [arrange] : [])
+    ],
     items(['selection.toggleVisibility', 'selection.toggleLock'])
   ])
 }

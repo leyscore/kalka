@@ -8,7 +8,7 @@ export const usagePage = tv({
     choices: 'flex flex-wrap items-center gap-2',
     panel: 'overflow-hidden rounded-xl border border-hairline bg-group',
     part: 'flex flex-col gap-2.5',
-    heading: 'px-0.5 text-[13px] font-semibold text-surface',
+    heading: 'px-0.5 text-sm font-semibold text-surface',
     note: 'px-0.5 text-xs text-muted'
   }
 })
@@ -19,7 +19,7 @@ export const usageTotals = tv({
     total: 'flex min-w-0 flex-col gap-0.5 px-4 py-3.5',
     name: 'text-xs text-muted',
     value: 'm-0 text-xl font-semibold text-surface',
-    hint: 'm-0 text-[11px] leading-snug text-muted'
+    hint: 'm-0 text-2xs leading-snug text-muted'
   }
 })
 
@@ -31,7 +31,7 @@ export const usageChart = tv({
     // The whole column answers the pointer, however short its bar.
     day: 'group flex min-w-0 flex-1 items-end',
     bar: 'block w-full rounded-t-[4px] bg-link/80 transition-colors group-hover:bg-link',
-    ends: 'mt-1.5 flex justify-between text-[11px] text-muted'
+    ends: 'mt-1.5 flex justify-between text-2xs text-muted'
   }
 })
 
@@ -39,7 +39,7 @@ export const usageChart = tv({
 export const usageTable = tv({
   slots: {
     root: 'overflow-x-auto rounded-xl border border-hairline bg-group',
-    table: 'w-full min-w-[34rem] border-collapse text-[13px]',
+    table: 'w-full min-w-[34rem] border-collapse text-sm',
     head: 'border-b border-hairline px-4 py-2 text-right text-xs font-normal text-muted first:text-left',
     row: 'border-b border-hairline last:border-0',
     subject: 'max-w-56 px-4 py-2.5 text-left font-normal',

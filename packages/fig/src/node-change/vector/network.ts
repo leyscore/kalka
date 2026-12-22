@@ -1,15 +1,32 @@
+import { isEmptyObject } from 'es-toolkit/predicate'
+
 import type { Paint } from '@kalka/kiwi/fig/codec'
 import type {
   HandleMirroring,
   VectorNetwork,
   VectorRegion,
   VectorSegment,
-  VectorVertex,
-  WindingRule
+  VectorVertex
 } from '@kalka/scene-graph'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { convertFills } from '../paint'
 
+/**
+ * Figma's vector network blob is a run of 32-bit little-endian words, integers and floats:
+ * - how many vertices, segments and regions there are;
+ * - for each vertex, its style and position;
+ * - for each segment, a style (always 0 here), then each end's vertex and tangent;
+ * - for each region, its style and winding rule in one word, and its loops, each a count
+ *   followed by the segments it goes along.
+ * Styles are entries of the table saved beside the blob, 0 being none.
+ */
+const WORD = 4
+const COUNT_WORDS = 3
+const VERTEX_WORDS = 3
+const SEGMENT_WORDS = 7
+
+/** An entry of a vector's style table: what sets a vertex apart, or fills a region. */
 export interface StyleOverride {
   styleID: number
   handleMirroring?: string
@@ -19,202 +36,172 @@ export interface StyleOverride {
   fillPaints?: Paint[]
 }
 
+type VertexStyle = Pick<
+  StyleOverride,
+  'handleMirroring' | 'strokeCap' | 'strokeJoin' | 'cornerRadius'
+>
+
+/** Reads a blob word after word, and throws at its end. */
+class WordReader {
+  private at = 0
+  private readonly view: DataView
+
+  constructor(blob: Uint8Array) {
+    this.view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength)
+  }
+
+  integer(): number {
+    const value = this.view.getUint32(this.at, true)
+    this.at += WORD
+    return value
+  }
+
+  point(): Vector {
+    const x = this.view.getFloat32(this.at, true)
+    const y = this.view.getFloat32(this.at + WORD, true)
+    this.at += 2 * WORD
+    return { x, y }
+  }
+
+  /** `count` items, made one by one: a damaged count runs into the blob's end, not out of memory. */
+  list<T>(count: number, item: () => T): T[] {
+    const items: T[] = []
+    while (items.length < count) items.push(item())
+    return items
+  }
+}
+
+class WordWriter {
+  readonly bytes: Uint8Array
+  private at = 0
+  private readonly view: DataView
+
+  constructor(words: number) {
+    this.bytes = new Uint8Array(words * WORD)
+    this.view = new DataView(this.bytes.buffer)
+  }
+
+  integer(value: number): void {
+    this.view.setUint32(this.at, value, true)
+    this.at += WORD
+  }
+
+  point({ x, y }: Vector): void {
+    this.view.setFloat32(this.at, x, true)
+    this.view.setFloat32(this.at + WORD, y, true)
+    this.at += 2 * WORD
+  }
+}
+
+function readVertex(blob: WordReader, styles: ReadonlyMap<number, StyleOverride>): VectorVertex {
+  const { handleMirroring, strokeCap, strokeJoin, cornerRadius } = styles.get(blob.integer()) ?? {}
+  const vertex: VectorVertex = {
+    ...blob.point(),
+    handleMirroring: (handleMirroring ?? 'NONE') as HandleMirroring
+  }
+  if (strokeCap) vertex.strokeCap = strokeCap
+  if (strokeJoin) vertex.strokeJoin = strokeJoin
+  if (cornerRadius !== undefined) vertex.cornerRadius = cornerRadius
+  return vertex
+}
+
+function readSegment(blob: WordReader): VectorSegment {
+  blob.integer()
+  const start = blob.integer()
+  const tangentStart = blob.point()
+  const end = blob.integer()
+  return { start, end, tangentStart, tangentEnd: blob.point() }
+}
+
+/** A region's lowest bit is its winding rule, and the others its style, which holds its paints. */
+function readRegion(blob: WordReader, styles: ReadonlyMap<number, StyleOverride>): VectorRegion {
+  const word = blob.integer()
+  const loops = blob.list(blob.integer(), () => blob.list(blob.integer(), () => blob.integer()))
+  const region: VectorRegion = { windingRule: word % 2 === 1 ? 'NONZERO' : 'EVENODD', loops }
+  const paints = styles.get(word >>> 1)?.fillPaints
+  return paints ? { ...region, fills: convertFills(paints) } : region
+}
+
 export function decodeVectorNetworkBlob(
   data: Uint8Array,
-  styleOverrideTable?: StyleOverride[]
+  styleOverrideTable: StyleOverride[] = []
 ): VectorNetwork {
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
-  let offset = 0
-
-  const vertexCount = view.getUint32(offset, true)
-  offset += 4
-  const segmentCount = view.getUint32(offset, true)
-  offset += 4
-  const regionCount = view.getUint32(offset, true)
-  offset += 4
-
-  const styles = new Map<number, StyleOverride>()
-  for (const entry of styleOverrideTable ?? []) styles.set(entry.styleID, entry)
-
-  const vertices: VectorVertex[] = []
-  for (let index = 0; index < vertexCount; index++) {
-    const styleIndex = view.getUint32(offset, true)
-    offset += 4
-    const x = view.getFloat32(offset, true)
-    offset += 4
-    const y = view.getFloat32(offset, true)
-    offset += 4
-    const style = styles.get(styleIndex)
-    const vertex: VectorVertex = {
-      x,
-      y,
-      handleMirroring: (style?.handleMirroring as HandleMirroring | undefined) ?? 'NONE'
-    }
-    if (style?.strokeCap) vertex.strokeCap = style.strokeCap
-    if (style?.strokeJoin) vertex.strokeJoin = style.strokeJoin
-    if (style?.cornerRadius !== undefined) vertex.cornerRadius = style.cornerRadius
-    vertices.push(vertex)
+  const styles = new Map(styleOverrideTable.map((style) => [style.styleID, style]))
+  const blob = new WordReader(data)
+  const [vertices, segments, regions] = blob.list(COUNT_WORDS, () => blob.integer())
+  return {
+    vertices: blob.list(vertices, () => readVertex(blob, styles)),
+    segments: blob.list(segments, () => readSegment(blob)),
+    regions: blob.list(regions, () => readRegion(blob, styles))
   }
-
-  const segments: VectorSegment[] = []
-  for (let index = 0; index < segmentCount; index++) {
-    offset += 4
-    const start = view.getUint32(offset, true)
-    offset += 4
-    const tangentStartX = view.getFloat32(offset, true)
-    offset += 4
-    const tangentStartY = view.getFloat32(offset, true)
-    offset += 4
-    const end = view.getUint32(offset, true)
-    offset += 4
-    const tangentEndX = view.getFloat32(offset, true)
-    offset += 4
-    const tangentEndY = view.getFloat32(offset, true)
-    offset += 4
-    segments.push({
-      start,
-      end,
-      tangentStart: { x: tangentStartX, y: tangentStartY },
-      tangentEnd: { x: tangentEndX, y: tangentEndY }
-    })
-  }
-
-  const regions: VectorRegion[] = []
-  for (let index = 0; index < regionCount; index++) {
-    // The low bit is the winding rule; the rest is the region's style ID, which names its fill.
-    const word = view.getUint32(offset, true)
-    const windingRule: WindingRule = (word & 1) === 1 ? 'NONZERO' : 'EVENODD'
-    const regionPaints = styles.get(word >>> 1)?.fillPaints
-    offset += 4
-    const loopCount = view.getUint32(offset, true)
-    offset += 4
-    const loops: number[][] = []
-    for (let loopIndex = 0; loopIndex < loopCount; loopIndex++) {
-      const segmentIndexCount = view.getUint32(offset, true)
-      offset += 4
-      const loop: number[] = []
-      for (let segmentIndex = 0; segmentIndex < segmentIndexCount; segmentIndex++) {
-        loop.push(view.getUint32(offset, true))
-        offset += 4
-      }
-      loops.push(loop)
-    }
-    const region: VectorRegion = { windingRule, loops }
-    if (regionPaints) region.fills = convertFills(regionPaints)
-    regions.push(region)
-  }
-
-  return { vertices, segments, regions }
 }
 
-function vertexStyleKey(vertex: VectorVertex): string {
-  return [
-    vertex.handleMirroring ?? 'NONE',
-    vertex.strokeCap ?? '',
-    vertex.strokeJoin ?? '',
-    vertex.cornerRadius ?? ''
-  ].join('|')
+/** What a vertex has of its own, or undefined for a plain one, which needs no style. */
+function vertexStyle(vertex: VectorVertex): VertexStyle | undefined {
+  const { handleMirroring = 'NONE', strokeCap, strokeJoin, cornerRadius } = vertex
+  const style: VertexStyle = {}
+  if (handleMirroring !== 'NONE') style.handleMirroring = handleMirroring
+  if (strokeCap) style.strokeCap = strokeCap
+  if (strokeJoin) style.strokeJoin = strokeJoin
+  if (cornerRadius !== undefined) style.cornerRadius = cornerRadius
+  return isEmptyObject(style) ? undefined : style
 }
 
+/** The styles a network's vertices use, each once, and the ID of each by its content. */
 export function buildStyleOverrideTable(network: VectorNetwork): {
   table: StyleOverride[]
   styleToId: Map<string, number>
 } {
-  const styleToId = new Map<string, number>()
   const table: StyleOverride[] = []
-  let nextId = 1
+  const styleToId = new Map<string, number>()
   for (const vertex of network.vertices) {
-    const mirroring = vertex.handleMirroring ?? 'NONE'
-    if (
-      mirroring === 'NONE' &&
-      !vertex.strokeCap &&
-      !vertex.strokeJoin &&
-      vertex.cornerRadius === undefined
-    )
-      continue
-    const key = vertexStyleKey(vertex)
-    if (styleToId.has(key)) continue
-    styleToId.set(key, nextId)
-    const entry: StyleOverride = { styleID: nextId }
-    if (mirroring !== 'NONE') entry.handleMirroring = mirroring
-    if (vertex.strokeCap) entry.strokeCap = vertex.strokeCap
-    if (vertex.strokeJoin) entry.strokeJoin = vertex.strokeJoin
-    if (vertex.cornerRadius !== undefined) entry.cornerRadius = vertex.cornerRadius
-    table.push(entry)
-    nextId++
+    const style = vertexStyle(vertex)
+    const content = JSON.stringify(style)
+    if (!style || styleToId.has(content)) continue
+    const styleID = table.length + 1
+    styleToId.set(content, styleID)
+    table.push({ styleID, ...style })
   }
   return { table, styleToId }
 }
 
 /**
- * Encodes a network as Figma's vector network blob. `regionStyleIds[i]` names the style override
- * that fills region `i`; Figma rebuilds a region's fill from it when the vector is edited.
+ * Writes a network as a blob, with the vertex styles of `buildStyleOverrideTable`. `regionStyleIds`
+ * holds the style that fills each region, from which Figma paints it again once it is edited.
  */
 export function encodeVectorNetworkBlob(
-  network: VectorNetwork,
-  styleToId?: Map<string, number>,
-  regionStyleIds?: readonly number[]
+  { vertices, segments, regions }: VectorNetwork,
+  styleToId: ReadonlyMap<string, number> = new Map(),
+  regionStyleIds: readonly number[] = []
 ): Uint8Array {
-  let regionBytes = 0
-  for (const region of network.regions) {
-    regionBytes += 8
-    for (const loop of region.loops) regionBytes += 4 + loop.length * 4
+  let words = COUNT_WORDS + vertices.length * VERTEX_WORDS + segments.length * SEGMENT_WORDS
+  for (const { loops } of regions) {
+    words += 2
+    for (const loop of loops) words += 1 + loop.length
   }
 
-  const buffer = new ArrayBuffer(
-    12 + network.vertices.length * 12 + network.segments.length * 28 + regionBytes
-  )
-  const view = new DataView(buffer)
-  let offset = 0
-  view.setUint32(offset, network.vertices.length, true)
-  offset += 4
-  view.setUint32(offset, network.segments.length, true)
-  offset += 4
-  view.setUint32(offset, network.regions.length, true)
-  offset += 4
-
-  for (const vertex of network.vertices) {
-    view.setUint32(offset, styleToId?.get(vertexStyleKey(vertex)) ?? 0, true)
-    offset += 4
-    view.setFloat32(offset, vertex.x, true)
-    offset += 4
-    view.setFloat32(offset, vertex.y, true)
-    offset += 4
+  const blob = new WordWriter(words)
+  for (const items of [vertices, segments, regions]) blob.integer(items.length)
+  for (const vertex of vertices) {
+    const style = styleToId.size > 0 ? vertexStyle(vertex) : undefined
+    blob.integer((style && styleToId.get(JSON.stringify(style))) ?? 0)
+    blob.point(vertex)
   }
-
-  for (const segment of network.segments) {
-    view.setUint32(offset, 0, true)
-    offset += 4
-    view.setUint32(offset, segment.start, true)
-    offset += 4
-    view.setFloat32(offset, segment.tangentStart.x, true)
-    offset += 4
-    view.setFloat32(offset, segment.tangentStart.y, true)
-    offset += 4
-    view.setUint32(offset, segment.end, true)
-    offset += 4
-    view.setFloat32(offset, segment.tangentEnd.x, true)
-    offset += 4
-    view.setFloat32(offset, segment.tangentEnd.y, true)
-    offset += 4
+  for (const { start, end, tangentStart, tangentEnd } of segments) {
+    blob.integer(0)
+    blob.integer(start)
+    blob.point(tangentStart)
+    blob.integer(end)
+    blob.point(tangentEnd)
   }
-
-  for (const [index, region] of network.regions.entries()) {
-    // The low bit is the winding rule; the rest is the region's style ID.
-    const styleID = regionStyleIds?.[index] ?? 0
-    view.setUint32(offset, (styleID << 1) | (region.windingRule === 'EVENODD' ? 0 : 1), true)
-    offset += 4
-    view.setUint32(offset, region.loops.length, true)
-    offset += 4
-    for (const loop of region.loops) {
-      view.setUint32(offset, loop.length, true)
-      offset += 4
-      for (const segmentIndex of loop) {
-        view.setUint32(offset, segmentIndex, true)
-        offset += 4
-      }
+  for (const [index, { windingRule, loops }] of regions.entries()) {
+    const style = regionStyleIds.at(index) ?? 0
+    blob.integer(style * 2 + (windingRule === 'EVENODD' ? 0 : 1))
+    blob.integer(loops.length)
+    for (const loop of loops) {
+      blob.integer(loop.length)
+      for (const segment of loop) blob.integer(segment)
     }
   }
-
-  return new Uint8Array(buffer)
+  return blob.bytes
 }

@@ -11,7 +11,7 @@ export const chatRightsTheme = tv({
     icon: 'size-3.5',
     words: 'flex min-w-0 flex-1 flex-col gap-0.5',
     label: 'text-xs font-medium text-surface',
-    hint: 'text-[11px] leading-snug whitespace-normal text-muted',
+    hint: 'text-2xs leading-snug whitespace-normal text-muted',
     mark: 'mt-1 shrink-0 text-link',
     more: 'gap-2.5',
     moreIcon: 'mx-1.5 size-3.5 shrink-0 text-muted'

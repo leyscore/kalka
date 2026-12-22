@@ -124,7 +124,7 @@ export function createHomeTab(): Tab {
   return addTab('home', createEditorStore())
 }
 
-/** The plus of the shortcuts and the Dashboard button: the one Home tab, opened if there is none. */
+/** The plus of the shortcuts and the Home button: the one Home tab, opened if there is none. */
 export function showNewTab(): void {
   const home = strip.value.find(({ kind }) => kind === 'home')
   if (home) showTab(home)

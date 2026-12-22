@@ -50,7 +50,7 @@ const nameOf = (weight: number) => FONT_WEIGHT_NAMES[weight] ?? ''
         <span class="ms-1 opacity-75">{{ fonts.unsupportedFormatShort }}</span>
       </Tip>
     </span>
-    <span class="shrink-0 text-[10px] opacity-75">{{ layers }}</span>
+    <span class="shrink-0 text-3xs opacity-75">{{ layers }}</span>
 
     <template v-if="picked">
       <AppSelect

@@ -77,7 +77,7 @@ test('a table is set like the text around it and can only be copied', async ({
   const reply = chat.assistantMessage()
   const cell = reply.getByRole('cell', { name: 'Free', exact: true })
   await expect(cell).toHaveCSS('font-weight', '400')
-  await expect(cell).toHaveCSS('font-size', '11px')
+  await expect(cell).toHaveCSS('font-size', '12px')
   await expect(reply.locator('[data-stream-markdown="table-controls"] button')).toHaveCount(1)
   // A link comes without the icon of its site, which that site would be asked for.
   await expect(reply.getByRole('link', { name: 'the guide' })).toBeVisible()
