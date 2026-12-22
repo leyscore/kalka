@@ -1,7 +1,7 @@
 import { expect, test } from '#tests/helpers/chat/fixture'
 
 test('there is nothing to send until something is written', async ({ configuredChat: chat }) => {
-  await expect(chat.sendButton).toBeDisabled()
+  await expect(chat.sendButton).toHaveCount(0)
   await chat.input.fill('Make a red rectangle')
   await expect(chat.sendButton).toBeEnabled()
 })
