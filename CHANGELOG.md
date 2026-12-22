@@ -8,6 +8,8 @@
 - `write_html` names layers from `data-kalka-name`, and `replace_id` also takes the name of an empty placeholder, so an agent sends a frame and all its sections in one go.
 - Tablet and phone versions are added on their own only once you turn them on in Settings › Preferences: an agent asked for one screen now leaves one screen.
 - In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
+- Settings are sorted one page per subject (Appearance, Editing, Shortcuts, Models, Agent, MCP, Skills, Usage, Shared storage, Images, Updates and Diagnostics), each saying what it is for, with a sidebar that folds, a path at the top and arrows between the pages you opened. Kalka's skills and your own moved there from the Project panel, which keeps those of the project's folder.
+- Calmer neutral greys in the dark theme and a warm white in the light one, across the editor, Home and Settings.
 
 ### Fixed
 
@@ -21,9 +23,16 @@
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
 - Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
+- Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
+- Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
+- Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
+- A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
+- A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
 - Converting a document to another color space keeps the opacity of its fills and strokes, and converts gradients on part of a text too.
 - Arrow keys pressed right after selecting another layer move it in a step that Undo takes back.
 - HTML an agent writes keeps the colors its `:root` variables name, its page background and its SVG symbols: buttons, footers and drawings no longer turn blank or black once the page is written. `@media` rules and viewport units read the width of the screen being written, instead of the editor window.
+- Redoing a drawn frame or section, or Wrap in auto layout, brings its layers back once each, instead of doubled or missing.
+- Undoing the removal of a variable collection shows the mode the document was showing, such as Dark, instead of the default one.
 - Variables: Rename and New group… in a row's menu leave the field ready to type in, a mode can go from a ready-made condition to Custom CSS, and changing a number's unit updates the number shown beside it.
 - Renaming a style in Local styles, from its menu or with a double click, always leaves its name selected and ready to type over, instead of only the first time.
 - Undoing a path drawn with the pen, then redoing it, brings back the path with its points, fill and stroke, instead of an empty layer.

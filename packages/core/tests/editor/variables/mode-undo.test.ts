@@ -39,3 +39,23 @@ describe('undoing the removal of a mode', () => {
     expect(getNodeOrThrow(editor.graph, card.id).fills[0].color).toEqual({ r: 0, g: 0, b: 1, a: 1 })
   })
 })
+
+describe('undoing the removal of a collection', () => {
+  test('shows the mode the document was showing, not the default', () => {
+    const editor = createEditor()
+    const collection = editor.graph.createCollection('Theme')
+    const space = editor.graph.createVariable('Space', 'FLOAT', collection.id, 8)
+    const compact = editor.addMode(collection.id, 'Compact')
+    if (!compact) throw new Error('No mode')
+    editor.updateVariableValue(space.id, compact, 4)
+    editor.setActiveMode(collection.id, compact)
+
+    editor.removeCollection(collection.id)
+    expect(editor.getVariable(space.id)).toBeUndefined()
+
+    editor.undoAction()
+    expect(editor.graph.activeMode.get(collection.id)).toBe(compact)
+    expect(editor.resolveNumberVariable(space.id)).toBe(4)
+    editor.dispose()
+  })
+})
