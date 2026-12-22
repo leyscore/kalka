@@ -1,59 +1,44 @@
 import { useStore } from '@nanostores/vue'
 import { computed } from 'vue'
 
-import { createEditorCommandActions } from '#vue/editor/commands/actions'
-import { createEditorCommandMap } from '#vue/editor/commands/definitions'
-import { useEditor } from '#vue/editor/context'
+import { bindCommands, commandActions } from '#vue/editor/commands/actions'
+import type { CommandTarget } from '#vue/editor/commands/spec'
 import { useSelectionCapabilities } from '#vue/editor/selection-capabilities/use'
-import { useSelectionState } from '#vue/editor/selection-state/use'
 import { commandMessages } from '#vue/i18n'
 import { usePageList } from '#vue/primitives/PageList/usePageList'
 
-export type {
-  EditorCommand,
-  EditorCommandId,
-  EditorCommandMenuEntry,
-  EditorCommandMenuItem,
-  EditorCommandMenuSeparator
-} from './types'
+export type { EditorCommand, EditorCommandId } from '#vue/editor/commands/types'
 
 /**
- * Builds a command-oriented interface on top of the current editor.
- *
- * Use this composable when building menus, toolbars, keyboard handlers, or
- * any other UI that should talk in terms of commands instead of raw editor
- * method calls.
+ * The editor's commands, for menus, toolbars and keyboard handlers: what each is called, whether
+ * the selection allows it, and how to run it.
  */
 export function useEditorCommands() {
-  const editor = useEditor()
-  const selection = useSelectionState()
+  const { editor, pages, currentPageId } = usePageList()
   const capabilities = useSelectionCapabilities()
-  const { pages } = usePageList()
+  const messages = useStore(commandMessages)
 
-  const t = useStore(commandMessages)
+  const otherPages = computed(() => pages.value.filter(({ id }) => id !== currentPageId.value))
 
-  const otherPages = computed(() =>
-    pages.value.filter((page) => page.id !== editor.state.currentPageId)
-  )
-
-  function moveSelectionToPage(pageId: string) {
-    if (!capabilities.canMoveToPage.value) return
-    editor.moveToPage(pageId)
+  function moveSelectionToPage(pageId: string): void {
+    if (capabilities.canMoveToPage.value) editor.moveToPage(pageId)
   }
 
-  let opacityTarget: { value: number; coalesceKey?: string } = { value: 1 }
-  function setOpacityTarget(value: number, coalesceKey?: string) {
-    opacityTarget = coalesceKey ? { value, coalesceKey } : { value }
+  let opacity: ReturnType<CommandTarget['opacity']> = { value: 1 }
+  /** Sets what the opacity command applies next; steps that share a key undo together. */
+  function setOpacityTarget(value: number, coalesceKey?: string): void {
+    opacity = { value, coalesceKey }
   }
 
-  const commands = createEditorCommandMap({
-    editor,
-    selection,
+  const commands = bindCommands({
+    target: {
+      editor,
+      otherPages: () => otherPages.value,
+      moveSelectionToPage,
+      opacity: () => opacity
+    },
     capabilities,
-    messages: t,
-    otherPages,
-    moveSelectionToPage,
-    getOpacityTarget: () => opacityTarget
+    messages
   })
 
   return {
@@ -61,6 +46,6 @@ export function useEditorCommands() {
     otherPages,
     moveSelectionToPage,
     setOpacityTarget,
-    ...createEditorCommandActions(commands)
+    ...commandActions(commands)
   }
 }

@@ -41,8 +41,8 @@ A panel that is costly to update and answers the same change as the canvas calls
 
 ## Commands, menus, i18n
 
-- Commands use `packages/vue/src/editor/commands/registry.ts` for shortcuts, bindings, and menu IDs. Store portable tokens (`MOD+D`) and format them at render time; labels and translations never contain shortcuts.
-- Canvas menu structure lives in `packages/vue/src/editor/menu-model/canvas.ts`; the app's `CanvasMenu.vue` renders it.
+- A command is one row of `packages/vue/src/editor/commands/catalog/`: its label key, the capability it needs, what it runs, its shortcut and its canvas menu test id. The id type, `EDITOR_COMMAND_METADATA` and `useEditorCommands()` derive from it. Shortcuts are portable tokens (`MOD+D`), formatted at render time and turned into key bindings by `commands/shortcut.ts`; labels and translations never contain shortcuts.
+- The canvas menu lives in `packages/vue/src/editor/menu-model/canvas.ts`, the menu bar in `menu-model/app.ts`; the app's `CanvasMenu.vue` renders the first.
 - `useEditorEvent(event, handler)` in `packages/vue/src/editor/events/use.ts` wraps the editor event bus.
 - i18n uses narrow product-domain catalogs under `packages/vue/src/i18n/messages/` with matching locale files. Inspect existing domains instead of adding generic UI/component namespaces; prefer narrow `use*Messages()` composables over aggregate `useI18n()`. `bun run check:i18n` enforces structure, placeholder parity, and reviewed translation baselines; remove stale baseline identities when fixing existing debt.
 

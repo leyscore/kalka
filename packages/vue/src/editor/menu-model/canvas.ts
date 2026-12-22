@@ -1,182 +1,100 @@
 import type { EditorCommandId } from '#vue/editor/commands/types'
 import type { useEditorCommands } from '#vue/editor/commands/use'
-import type { MenuActionNode, MenuEntry, MenuSeparatorNode } from '#vue/editor/menu-model/types'
+import { commandItems, menuSections, type CommandMenuItem } from '#vue/editor/menu-model/sections'
+import type { MenuActionNode, MenuEntry } from '#vue/editor/menu-model/types'
 import type { useSelectionState } from '#vue/editor/selection-state/use'
 
-type CommandMenuItem = ReturnType<typeof useEditorCommands>['menuItem']
-type SelectionState = ReturnType<typeof useSelectionState>
+type EditorCommands = ReturnType<typeof useEditorCommands>
 
-type CanvasMenuCommand =
-  | EditorCommandId
-  | 'selection.componentAction'
-  | 'selection.componentSetAction'
-  | 'selection.instanceActions'
-  | 'selection.iconActions'
-  | 'selection.ungroupWhenGroup'
-  | 'selection.moveToPageWhenAvailable'
-
-/** A run of commands folded into one submenu, so the menu stays short. */
-type CanvasMenuSubmenu = {
-  sub: 'arrange' | 'convert'
-  groups: readonly (readonly CanvasMenuCommand[])[]
-}
-
-type CanvasMenuGroup = readonly (CanvasMenuCommand | CanvasMenuSubmenu)[]
-
-type CanvasMenuTranslations = {
-  moveToPage: string
-  arrange: string
-  convert: string
-}
-
-export type CanvasMenuOptions = {
+export interface CanvasMenuOptions {
   commandMenuItem: CommandMenuItem
-  otherPages: ReturnType<typeof useEditorCommands>['otherPages']['value']
-  moveSelectionToPage: ReturnType<typeof useEditorCommands>['moveSelectionToPage']
-  selection: SelectionState
-  t: CanvasMenuTranslations
+  otherPages: EditorCommands['otherPages']['value']
+  moveSelectionToPage: EditorCommands['moveSelectionToPage']
+  selection: ReturnType<typeof useSelectionState>
+  t: Record<'moveToPage' | 'arrange' | 'convert', string>
+}
+
+/** The commands for components, instances and icons that fit what is selected. */
+function componentCommands({ commandMenuItem, selection }: CanvasMenuOptions): EditorCommandId[] {
+  const ids: EditorCommandId[] = [
+    selection.isComponent.value ? 'selection.createInstance' : 'selection.createComponent'
+  ]
+  if (selection.selectedCount.value > 1) ids.push('selection.createMultipleComponents')
+  if (selection.canCreateSlot.value) ids.push('selection.createSlot')
+  if (selection.canCreateComponentSet.value) ids.push('selection.createComponentSet')
+  if (selection.isInstance.value) {
+    // Once its main component is deleted, an instance has no main to go to, update or follow.
+    const isOrphan = !commandMenuItem('selection.restoreMainComponent').disabled
+    if (isOrphan) ids.push('selection.restoreMainComponent')
+    else
+      ids.push(
+        'selection.goToMainComponent',
+        'selection.pushChangesToMainComponent',
+        'selection.resetAllChanges'
+      )
+    ids.push('selection.detachInstance')
+  }
+  if (selection.isIcon.value) ids.push('selection.detachIcon')
+  return ids
 }
 
 /**
- * Everyday actions stay in the menu itself; stacking order, flips and the shape conversions,
- * which are used less often, open from two submenus.
+ * The submenus: stacking order and flips, conversions to paths, and the document's other pages.
+ * They keep what is used less often out of the menu itself, and need a selection.
  */
-const CANVAS_MENU_GROUPS = [
-  ['selection.duplicate', 'selection.delete'],
-  [
-    'selection.group',
-    'selection.frameSelection',
-    'selection.ungroupWhenGroup',
-    'selection.wrapInAutoLayout',
-    'selection.toggleMask'
-  ],
-  [
+function submenus({
+  commandMenuItem,
+  otherPages,
+  moveSelectionToPage,
+  selection,
+  t
+}: CanvasMenuOptions): MenuActionNode[] {
+  if (!selection.hasSelection.value) return []
+  const items = commandItems(commandMenuItem)
+  const menus: MenuActionNode[] = [
     {
-      sub: 'arrange',
-      groups: [
-        [
+      label: t.arrange,
+      testId: 'context-arrange',
+      sub: menuSections([
+        items(
           'selection.bringToFront',
           'selection.bringForward',
           'selection.sendBackward',
           'selection.sendToBack'
-        ],
-        ['selection.flipHorizontal', 'selection.flipVertical']
-      ]
+        ),
+        items('selection.flipHorizontal', 'selection.flipVertical')
+      ])
     },
     {
-      sub: 'convert',
-      groups: [['selection.flatten', 'selection.outlineText', 'selection.outlineStroke']]
-    },
-    'selection.moveToPageWhenAvailable'
-  ],
-  [
-    'selection.componentAction',
-    'selection.componentSetAction',
-    'selection.instanceActions',
-    'selection.iconActions'
-  ],
-  ['selection.toggleVisibility', 'selection.toggleLock']
-] satisfies readonly CanvasMenuGroup[]
-
-const SUBMENU_TEST_IDS = { arrange: 'context-arrange', convert: 'context-convert' } as const
-
-function separator(): MenuSeparatorNode {
-  return { separator: true }
-}
-
-function moveToPageItem({ otherPages, moveSelectionToPage, selection, t }: CanvasMenuOptions) {
-  if (!selection.hasSelection.value || otherPages.length === 0) return []
-  const sub = otherPages.map((page) => ({
-    label: page.name,
-    action: () => moveSelectionToPage(page.id)
-  }))
-  return [{ label: t.moveToPage, sub } satisfies MenuActionNode]
-}
-
-function componentItems({ commandMenuItem, selection }: CanvasMenuOptions): MenuEntry[] {
-  return [
-    selection.isComponent.value
-      ? commandMenuItem('selection.createInstance')
-      : commandMenuItem('selection.createComponent'),
-    ...(selection.selectedCount.value >= 2
-      ? [commandMenuItem('selection.createMultipleComponents')]
-      : []),
-    ...(selection.canCreateSlot.value ? [commandMenuItem('selection.createSlot')] : [])
+      label: t.convert,
+      testId: 'context-convert',
+      sub: items('selection.flatten', 'selection.outlineText', 'selection.outlineStroke')
+    }
   ]
+  if (otherPages.length > 0)
+    menus.push({
+      label: t.moveToPage,
+      sub: otherPages.map(({ id, name }) => ({
+        label: name,
+        action: () => moveSelectionToPage(id)
+      }))
+    })
+  return menus
 }
 
-function componentSetItems({ commandMenuItem, selection }: CanvasMenuOptions): MenuEntry[] {
-  return selection.canCreateComponentSet.value
-    ? [commandMenuItem('selection.createComponentSet')]
-    : []
-}
-
-function instanceItems({ commandMenuItem, selection }: CanvasMenuOptions): MenuEntry[] {
-  if (!selection.isInstance.value) return []
-  // An instance whose main component was deleted can only bring it back.
-  if (commandMenuItem('selection.restoreMainComponent').disabled !== true)
-    return [
-      commandMenuItem('selection.restoreMainComponent'),
-      commandMenuItem('selection.detachInstance')
-    ]
-  return [
-    commandMenuItem('selection.goToMainComponent'),
-    commandMenuItem('selection.pushChangesToMainComponent'),
-    commandMenuItem('selection.resetAllChanges'),
-    commandMenuItem('selection.detachInstance')
-  ]
-}
-
-function iconItems({ commandMenuItem, selection }: CanvasMenuOptions): MenuEntry[] {
-  return selection.isIcon.value ? [commandMenuItem('selection.detachIcon')] : []
-}
-
-function conditionalCommand(command: CanvasMenuCommand, options: CanvasMenuOptions): MenuEntry[] {
-  switch (command) {
-    case 'selection.moveToPageWhenAvailable':
-      return moveToPageItem(options)
-    case 'selection.componentAction':
-      return componentItems(options)
-    case 'selection.componentSetAction':
-      return componentSetItems(options)
-    case 'selection.instanceActions':
-      return instanceItems(options)
-    case 'selection.iconActions':
-      return iconItems(options)
-    case 'selection.ungroupWhenGroup':
-      return options.selection.isGroup.value ? [options.commandMenuItem('selection.ungroup')] : []
-    default:
-      return [options.commandMenuItem(command)]
-  }
-}
-
-function joinGroups(groups: MenuEntry[][]): MenuEntry[] {
-  const entries: MenuEntry[] = []
-  for (const group of groups) {
-    if (group.length === 0) continue
-    if (entries.length > 0) entries.push(separator())
-    entries.push(...group)
-  }
-  return entries
-}
-
-function submenu(item: CanvasMenuSubmenu, options: CanvasMenuOptions): MenuEntry[] {
-  const sub = joinGroups(
-    item.groups.map((group) => group.flatMap((command) => conditionalCommand(command, options)))
-  )
-  if (!options.selection.hasSelection.value || sub.length === 0) return []
-  return [{ label: options.t[item.sub], testId: SUBMENU_TEST_IDS[item.sub], sub }]
-}
-
+/** The menu a right click on the canvas opens, for the layers that are selected. */
 export function buildCanvasContextMenu(options: CanvasMenuOptions): MenuEntry[] {
-  const entries: MenuEntry[] = []
-  for (const group of CANVAS_MENU_GROUPS) {
-    const groupEntries = group.flatMap((command) =>
-      typeof command === 'string' ? conditionalCommand(command, options) : submenu(command, options)
-    )
-    if (groupEntries.length === 0) continue
-    if (entries.length > 0) entries.push(separator())
-    entries.push(...groupEntries)
-  }
-  return entries
+  const { commandMenuItem, selection } = options
+  const items = commandItems(commandMenuItem)
+  return menuSections([
+    items('selection.duplicate', 'selection.delete'),
+    [
+      ...items('selection.group', 'selection.frameSelection'),
+      ...(selection.isGroup.value ? items('selection.ungroup') : []),
+      ...items('selection.wrapInAutoLayout', 'selection.toggleMask')
+    ],
+    submenus(options),
+    items(...componentCommands(options)),
+    items('selection.toggleVisibility', 'selection.toggleLock')
+  ])
 }

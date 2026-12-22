@@ -1,89 +1,23 @@
-import type { Component, ComputedRef } from 'vue'
+import type { ComputedRef } from 'vue'
 
-export type EditorCommandId =
-  | 'edit.undo'
-  | 'edit.redo'
-  | 'selection.selectAll'
-  | 'selection.selectInverse'
-  | 'selection.duplicate'
-  | 'selection.delete'
-  | 'selection.group'
-  | 'selection.frameSelection'
-  | 'selection.ungroup'
-  | 'selection.createComponent'
-  | 'selection.createComponentSet'
-  | 'selection.createInstance'
-  | 'selection.detachInstance'
-  | 'selection.detachIcon'
-  | 'selection.goToMainComponent'
-  | 'selection.createMultipleComponents'
-  | 'selection.resetAllChanges'
-  | 'selection.pushChangesToMainComponent'
-  | 'selection.restoreMainComponent'
-  | 'selection.selectMatchingLayers'
-  | 'selection.selectSameFill'
-  | 'selection.selectSameStroke'
-  | 'selection.selectSameEffect'
-  | 'selection.selectSameText'
-  | 'selection.selectSameFont'
-  | 'selection.selectSameInstance'
-  | 'selection.selectSameProperties'
-  | 'selection.createSlot'
-  | 'selection.wrapInAutoLayout'
-  | 'selection.toggleMask'
-  | 'selection.bringForward'
-  | 'selection.bringToFront'
-  | 'selection.sendBackward'
-  | 'selection.sendToBack'
-  | 'selection.toggleVisibility'
-  | 'selection.toggleLock'
-  | 'selection.flipHorizontal'
-  | 'selection.flipVertical'
-  | 'selection.distributeHorizontal'
-  | 'selection.distributeVertical'
-  | 'selection.tidyUp'
-  | 'selection.booleanUnion'
-  | 'selection.booleanSubtract'
-  | 'selection.booleanIntersect'
-  | 'selection.booleanExclude'
-  | 'selection.flatten'
-  | 'selection.outlineText'
-  | 'selection.outlineStroke'
-  | 'selection.moveToPage'
-  | 'selection.removeFrame'
-  | 'selection.resizeToFit'
-  | 'selection.rotate180'
-  | 'selection.rotateLeft'
-  | 'selection.rotateRight'
-  | 'selection.swapFillAndStroke'
-  | 'selection.removeFill'
-  | 'selection.removeStroke'
-  | 'selection.hideOtherLayers'
-  | 'selection.setOpacity'
-  | 'view.zoom100'
-  | 'view.zoomFit'
-  | 'view.zoomSelection'
+import type { EditorCommandId } from '#vue/editor/commands/catalog'
 
+export type { EditorCommandId }
+
+/** A command bound to the current editor. */
 export interface EditorCommand {
   id: EditorCommandId
-  label: string
+  /** Its name in the current language; read it where it renders, so it follows the language. */
+  readonly label: string
   enabled: ComputedRef<boolean>
   run: () => void
 }
 
+/** A command as a menu renders it: its label, its keys as this platform writes them, its state. */
 export interface EditorCommandMenuItem {
-  id?: EditorCommandId
+  id: EditorCommandId
   label: string
   shortcut?: string
-  action?: () => void
-  disabled?: boolean
-  checked?: boolean
-  onCheckedChange?: (checked: boolean) => void
-  icon?: Component
+  readonly disabled: boolean
+  action: () => void
 }
-
-export interface EditorCommandMenuSeparator {
-  separator: true
-}
-
-export type EditorCommandMenuEntry = EditorCommandMenuItem | EditorCommandMenuSeparator
