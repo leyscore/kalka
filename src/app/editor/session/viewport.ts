@@ -1,4 +1,4 @@
-import type { ViewportSize } from '@/app/document/io/types'
+import type { ViewportSize } from '@/app/document/io/viewport'
 import { IS_BROWSER } from '@/constants'
 
 /** The canvas's size once it is measured; until then, the window's, or a desktop size. */
