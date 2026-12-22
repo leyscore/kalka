@@ -8,6 +8,8 @@ const editor = useEditorSetup()
 let panel: CodePanel
 
 test.beforeEach(async () => {
+  // What the test before drew would come back as unsaved work to recover, over the editor.
+  await (await editorStore(editor.page)).evaluate((document) => document.discardRecovery())
   await editor.page.reload()
   await editor.canvas.waitForInit()
   panel = new CodePanel(editor.page)
