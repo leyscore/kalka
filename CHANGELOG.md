@@ -17,6 +17,9 @@
 
 ### Fixed
 
+- A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
+- A frame set left to right inside a right-to-left one is laid out left to right.
+- Importing HTML without a browser, as the CLI and the MCP server do, reads a `gap` written for rows and columns at once.
 - Saving a page with thousands of layers directly on it takes under a second instead of eight.
 - A stroke's weight, alignment and dashes, and Clip content, changed inside an instance are kept in .fig files instead of going back to the component's.
 - Save works on a document opened from a link in the browser: it downloads a copy, where it did nothing before, and recovery keeps your edits until then.
