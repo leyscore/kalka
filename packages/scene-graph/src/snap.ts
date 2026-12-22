@@ -1,5 +1,5 @@
 import type { SceneNode } from './'
-import { Extent, rotatedBBox } from './geometry'
+import { Extent, rotatedBBox, turnedLayerBox } from './geometry'
 import type { Rect } from './primitives'
 
 const DEFAULT_SNAP_THRESHOLD = 5
@@ -20,9 +20,7 @@ export interface SnapResult {
 
 type Edges = ReturnType<typeof rotatedBBox>
 
-function edgesOf({ x, y, width, height, rotation }: SceneNode): Edges {
-  return rotatedBBox(x, y, width, height, rotation)
-}
+const edgesOf = (layer: SceneNode): Edges => turnedLayerBox(layer, layer)
 
 /** How far to move for each pair of edges, or both centers, to meet on an axis. */
 function alignments(moving: Edges, target: Edges, axis: SnapGuide['axis']) {
