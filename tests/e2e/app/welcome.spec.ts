@@ -18,6 +18,8 @@ test('in the browser the welcome asks for a name, a role and a source, then ends
   await expect(welcome).toBeVisible()
   await expect(page).toHaveURL(/\/welcome$/)
 
+  // The illustration plays what each step is about, on a site like any other.
+  await expect(welcome.getByText('Atelier Nord')).toBeVisible()
   await welcome.getByTestId('welcome-name').fill('Ada')
   await welcome.getByTestId('welcome-next').click()
   await expect(welcome.getByRole('heading', { level: 2 })).toHaveText('Nice to meet you, Ada')
@@ -27,6 +29,7 @@ test('in the browser the welcome asks for a name, a role and a source, then ends
   await welcome.getByTestId('welcome-sources').getByRole('button', { name: 'GitHub' }).click()
   await welcome.getByTestId('welcome-next').click()
   await expect(welcome.getByTestId('welcome-agents')).toBeVisible()
+  await expect(welcome.getByText('Three agents, each on its own screens.')).toBeVisible()
   await welcome.getByTestId('welcome-later').click()
 
   // The free library stands switched on, and Continue connects it.

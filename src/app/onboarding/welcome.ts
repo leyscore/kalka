@@ -2,6 +2,7 @@ import { until } from '@vueuse/core'
 import { ref } from 'vue'
 
 import { offerAISetupOnFirstRun, openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
+import { openSettings, settingsOpen } from '@/app/settings/open'
 import { appPreferences, updateOnboarding } from '@/app/settings/preferences/store'
 import { holdBootSplash } from '@/app/shell/support/splash'
 import { IS_TAURI } from '@/constants'
@@ -78,6 +79,14 @@ export function setWelcomeAside(): void {
 /** Opens the short setup that connects an agent or a provider's key, over the welcome. */
 export function connectAgentFromWelcome(): void {
   openAISetup('connect')
+}
+
+/** Opens dictation's settings in the welcome's place, then comes back to the voice step. */
+export function chooseVoiceFromWelcome(): void {
+  openSettings('dictation')
+  void until(settingsOpen)
+    .toBe(false)
+    .then(() => openWelcome('voice'))
 }
 
 /** A fresh install sees the welcome; someone who already went through it may still get the AI offer. */

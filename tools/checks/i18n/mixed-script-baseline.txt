@@ -372,7 +372,7 @@ ja:welcome.presetSocial
 ja:welcome.privacy
 ja:welcome.promptConnect
 ja:welcome.promptPlaceholderSetup
-ja:welcome.scenePrompt
+ja:welcome.readyWithBoth
 ja:welcome.sceneReply
 ja:welcome.sourceAi
 ja:welcome.sourceLabel
@@ -389,6 +389,7 @@ ja:welcome.tourHistoryBody
 ja:welcome.tourToolbarBody
 ja:welcome.useKey
 ja:welcome.voiceInstalledIntro
+ja:welcome.voiceOtherHint
 ja:welcome.voiceSystemDownload
 ja:welcome.voiceSystemIntro
 ja:welcome.voiceSystemName
@@ -766,7 +767,7 @@ zh-cn:welcome.pasteHTMLHint
 zh-cn:welcome.privacy
 zh-cn:welcome.promptConnect
 zh-cn:welcome.promptPlaceholderSetup
-zh-cn:welcome.scenePrompt
+zh-cn:welcome.readyWithBoth
 zh-cn:welcome.sceneReply
 zh-cn:welcome.sourceAi
 zh-cn:welcome.sourceLabel
@@ -783,6 +784,7 @@ zh-cn:welcome.tourHistoryBody
 zh-cn:welcome.tourToolbarBody
 zh-cn:welcome.useKey
 zh-cn:welcome.voiceInstalledIntro
+zh-cn:welcome.voiceOtherHint
 zh-cn:welcome.voiceSystemDownload
 zh-cn:welcome.voiceSystemIntro
 zh-cn:welcome.voiceSystemName

@@ -13,13 +13,6 @@ import {
 import IconClaudeCode from '~icons/ai/claudecode-color'
 import IconCodex from '~icons/ai/codex-color'
 import IconGeminiCLI from '~icons/ai/geminicli-color'
-import IconMarketing from '~icons/hugeicons/megaphone-01'
-import IconOther from '~icons/hugeicons/more-horizontal'
-import IconStudent from '~icons/hugeicons/mortarboard-01'
-import IconProduct from '~icons/hugeicons/package'
-import IconDesigner from '~icons/hugeicons/pen-tool-03'
-import IconFounder from '~icons/hugeicons/rocket-01'
-import IconDeveloper from '~icons/hugeicons/source-code'
 
 import { ACP_AGENTS } from '@kalka/core/constants'
 import { useI18n } from '@kalka/vue'
@@ -30,6 +23,7 @@ import { useCollabIdentity } from '@/app/collab/identity'
 import { useWelcomeIdeas } from '@/app/onboarding/ideas'
 import { useWelcomeVoice } from '@/app/onboarding/voice'
 import {
+  chooseVoiceFromWelcome,
   closeWelcome,
   connectAgentFromWelcome,
   nextWelcomeStep,
@@ -41,7 +35,6 @@ import {
   welcomeStepIndex,
   type WelcomeStep
 } from '@/app/onboarding/welcome'
-import { DEFAULT_CALLSIGN } from '@/app/presence/callsigns'
 import {
   appPreferences,
   ONBOARDING_JOBS,
@@ -88,15 +81,6 @@ const progress = computed(() =>
   welcome.value.stepOf({ current: progressStep.value, total: WELCOME_QUESTIONS })
 )
 
-const JOB_ICONS: Record<OnboardingJob, Component> = {
-  designer: IconDesigner,
-  developer: IconDeveloper,
-  product: IconProduct,
-  founder: IconFounder,
-  marketing: IconMarketing,
-  student: IconStudent,
-  other: IconOther
-}
 const jobs = computed(() => {
   const w = welcome.value
   const labels: Record<OnboardingJob, string> = {
@@ -108,7 +92,7 @@ const jobs = computed(() => {
     student: w.jobStudent,
     other: w.jobOther
   }
-  return ONBOARDING_JOBS.map((id) => ({ id, label: labels[id], icon: JOB_ICONS[id] }))
+  return ONBOARDING_JOBS.map((id) => ({ id, label: labels[id] }))
 })
 const teamSizes = computed(() => {
   const w = welcome.value
@@ -136,9 +120,6 @@ const sources = computed(() => {
   }
   return ONBOARDING_SOURCES.map((id) => ({ id, label: labels[id] }))
 })
-const sourceLabel = computed(
-  () => sources.value.find((source) => source.id === profile.value.source)?.label ?? null
-)
 const teamLabel = computed(
   () => teamSizes.value.find((size) => size.id === profile.value.teamSize)?.label ?? null
 )
@@ -198,13 +179,6 @@ const agents = computed(() => {
   })
 })
 const connectedAgents = computed(() => agents.value.filter((agent) => agent.state === 'connected'))
-/** The agent the illustration shows: the one connected or found first, or Kalka's own. */
-const sceneAgent = computed(() => {
-  const agent =
-    connectedAgents.value[0] ??
-    agents.value.find((item) => item.state === 'ready' || item.state === 'setup')
-  return agent ? { name: agent.label, logo: agent.logo } : { name: DEFAULT_CALLSIGN, logo: null }
-})
 
 // ---- References
 
@@ -292,6 +266,12 @@ function finish(): void {
   closeWelcome()
 }
 
+/** Dictation's own settings, over the welcome, which waits on this step until they close. */
+function chooseVoice(): void {
+  keepAnswers()
+  chooseVoiceFromWelcome()
+}
+
 function showMCP(): void {
   keepAnswers()
   welcomeStep.value = 'claude'
@@ -331,12 +311,12 @@ onMounted(() => {
   welcomeMounted.value = true
 })
 
-/** The opening plays once per launch of the welcome, unless motion is reduced. */
+/** The opening plays as the welcome starts, unless motion is reduced; not on coming back to a step. */
 const intro = ref(false)
 watch(
   welcomeOpen,
   (open) => {
-    intro.value = open && animationsEnabled.value
+    intro.value = open && welcomeStep.value === 'start' && animationsEnabled.value
     if (open) leaving.value = false
     if (open && agentDiscovery.supported) void agentDiscovery.refresh()
     if (open && welcomeStep.value === 'voice') void voiceStep.look()
@@ -361,12 +341,10 @@ watch(
         :inert="welcomeStep === 'ready'"
         :step="sceneStep"
         :name="shownName"
-        :agent="sceneAgent"
         :agents="agents.map((agent) => ({ name: agent.label, logo: agent.logo }))"
         :job="jobLabel"
         :team="teamLabel"
         :team-size="profile.teamSize"
-        :source="sourceLabel"
       />
 
       <Transition
@@ -390,7 +368,7 @@ watch(
               />
             </div>
             <span v-if="WELCOME_QUESTIONS > 1" :class="ui.progressText()" aria-hidden="true">{{
-              progress
+              welcome.tourStep({ current: progressStep, total: WELCOME_QUESTIONS })
             }}</span>
             <button type="button" :class="ui.skip()" data-test-id="welcome-skip" @click="finish">
               {{ welcome.skipSetup }}
@@ -418,7 +396,7 @@ watch(
               />
               <p :class="ui.hint()">{{ welcome.nameHint }}</p>
             </div>
-            <div :class="ui.nav()">
+            <div :class="ui.nav()" data-bottom="true">
               <button
                 type="submit"
                 :class="ui.primary()"
@@ -443,21 +421,17 @@ watch(
             </div>
             <div :class="ui.group()" role="group" aria-labelledby="welcome-job">
               <span id="welcome-job" :class="ui.label()">{{ welcome.jobLabel }}</span>
-              <div :class="ui.tiles()">
+              <div :class="ui.chips()">
                 <button
                   v-for="job in jobs"
                   :key="job.id"
                   type="button"
-                  :class="ui.tile()"
+                  :class="ui.chip()"
                   :data-selected="profile.job === job.id"
                   :aria-pressed="profile.job === job.id"
                   @click="pickJob(job.id)"
                 >
-                  <span v-if="profile.job === job.id" :class="ui.check({ class: ui.tileCheck() })">
-                    <icon-hugeicons-tick-02 class="size-3" />
-                  </span>
-                  <component :is="job.icon" v-else :class="ui.tileIcon()" aria-hidden="true" />
-                  <span>{{ job.label }}</span>
+                  {{ job.label }}
                 </button>
               </div>
             </div>
@@ -624,28 +598,47 @@ watch(
               </button>
             </div>
 
-            <div
+            <ul
               v-else-if="voice.kind === 'system' || voice.kind === 'installed'"
-              :class="ui.found()"
+              :class="ui.options()"
               data-test-id="welcome-voice-found"
             >
-              <span :class="ui.foundIcon()"><icon-hugeicons-mic-01 class="size-4" /></span>
-              <span :class="ui.optionText()">
-                <span :class="ui.optionTitle()">
-                  {{ voice.kind === 'system' ? welcome.voiceSystemName : voice.model }}
+              <li :class="ui.option()">
+                <span :class="ui.optionIcon()"><icon-hugeicons-mic-01 class="size-4" /></span>
+                <span :class="ui.optionText()">
+                  <span :class="ui.optionTitle()">
+                    {{ voice.kind === 'system' ? welcome.voiceSystemName : voice.model }}
+                  </span>
+                  <span :class="ui.optionHint()">
+                    {{
+                      voice.kind === 'installed'
+                        ? welcome.voiceInstalledFrom({ app: voice.app })
+                        : voice.installed
+                          ? welcome.voiceSystemReady
+                          : welcome.voiceSystemDownload
+                    }}
+                  </span>
                 </span>
-                <span :class="ui.optionHint()">
-                  {{
-                    voice.kind === 'installed'
-                      ? welcome.voiceInstalledFrom({ app: voice.app })
-                      : voice.installed
-                        ? welcome.voiceSystemReady
-                        : welcome.voiceSystemDownload
-                  }}
+                <span v-if="voice.kind === 'installed' || voice.installed" :class="ui.works()">
+                  <span :class="ui.worksDot()" />{{ welcome.voiceReady }}
                 </span>
-              </span>
-              <span :class="ui.foundCheck()"><icon-hugeicons-tick-02 class="size-3" /></span>
-            </div>
+              </li>
+              <li :class="ui.option()">
+                <span :class="ui.optionIcon()"><icon-hugeicons-plug-01 class="size-4" /></span>
+                <span :class="ui.optionText()">
+                  <span :class="ui.optionTitle()">{{ welcome.voiceOther }}</span>
+                  <span :class="ui.optionHint()">{{ welcome.voiceOtherHint }}</span>
+                </span>
+                <button
+                  type="button"
+                  :class="ui.connect()"
+                  data-test-id="welcome-voice-other"
+                  @click="chooseVoice"
+                >
+                  {{ welcome.voiceOtherChoose }}
+                </button>
+              </li>
+            </ul>
 
             <p v-if="voice.kind !== 'choose'" :class="ui.tryIt()">
               <kbd :class="ui.key()">{{ welcome.spaceKey }}</kbd>
