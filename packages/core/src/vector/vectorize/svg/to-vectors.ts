@@ -18,7 +18,7 @@ import { createPathStroke } from '#core/icons/path-style'
 import { extractSVGContent } from '#core/icons/svg'
 import type { IconPathInfo, SVGElementLayer, SVGTextPiece, SVGTextRun } from '#core/icons/types'
 import { parseSVGSize, parseSVGViewBox } from '#core/io/formats/svg/metadata'
-import { computeAccurateBounds } from '#core/vector/curve-math'
+import { computeAccurateBounds } from '#core/vector/segment'
 
 import { parseSVGGradients, resolveGradientFill } from './gradients'
 import {

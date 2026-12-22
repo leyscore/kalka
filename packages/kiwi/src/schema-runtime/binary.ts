@@ -1,102 +1,83 @@
-import { ByteBuffer } from './bb'
-import { Schema, Field, Definition, DefinitionKind } from './schema'
+import { ByteBuffer } from './byte-buffer'
+import {
+  DEFINITION_KINDS,
+  isNativeType,
+  NATIVE_TYPES,
+  quoted,
+  SchemaError,
+  typeOf,
+  type Definition,
+  type Field,
+  type Schema
+} from './schema'
 
-let types: (string | null)[] = ['bool', 'byte', 'int', 'uint', 'float', 'string', 'int64', 'uint64']
-let kinds: DefinitionKind[] = ['ENUM', 'STRUCT', 'MESSAGE']
+/** A schema read from bytes has no text for its names to stand in. */
+const NOWHERE = { line: 0, column: 0 }
 
+/**
+ * The type a number stands for: a definition by its place in the schema, or, as the complement
+ * of its place in the list, a native type.
+ */
+function typeNamed(code: number, names: readonly string[]): string {
+  const name = code < 0 ? NATIVE_TYPES.at(~code) : names.at(code)
+  if (name === undefined) throw new Error(`Invalid type ${code}`)
+  return name
+}
+
+/** Reads the binary form of a schema, which a `.fig` file carries for its own message. */
 export function decodeBinarySchema(buffer: Uint8Array | ByteBuffer): Schema {
-  let bb = buffer instanceof ByteBuffer ? buffer : new ByteBuffer(buffer)
-  let definitionCount = bb.readVarUint()
-  let definitions: Definition[] = []
-
-  // Read in the schema
-  for (let i = 0; i < definitionCount; i++) {
-    let definitionName = bb.readString()
-    let kind = bb.readByte()
-    let fieldCount = bb.readVarUint()
-    let fields: Field[] = []
-
-    for (let j = 0; j < fieldCount; j++) {
-      let fieldName = bb.readString()
-      let type = bb.readVarInt()
-      let isArray = !!(bb.readByte() & 1)
-      let value = bb.readVarUint()
-
-      fields.push({
-        name: fieldName,
-        line: 0,
-        column: 0,
-        type: kinds[kind] === 'ENUM' ? null : (type as any),
-        isArray: isArray,
-        isDeprecated: false,
-        value: value
-      })
-    }
-
-    definitions.push({
-      name: definitionName,
-      line: 0,
-      column: 0,
-      kind: kinds[kind],
-      fields: fields
-    })
+  const source = buffer instanceof ByteBuffer ? buffer : new ByteBuffer(buffer)
+  // A field can name a definition that comes later, so types are named once all are read.
+  const coded: Array<[field: Field, code: number]> = []
+  const readField = (inEnum: boolean): Field => {
+    const name = source.readString()
+    const code = source.readVarInt()
+    const isArray = (source.readByte() & 1) === 1
+    const value = source.readVarUint()
+    const field: Field = { ...NOWHERE, name, type: null, isArray, isDeprecated: false, value }
+    if (!inEnum) coded.push([field, code])
+    return field
   }
 
-  // Bind type names afterwards
-  for (let i = 0; i < definitionCount; i++) {
-    let fields = definitions[i].fields
-    for (let j = 0; j < fields.length; j++) {
-      let field = fields[j]
-      let type = field.type as any as number | null
-
-      if (type !== null && type < 0) {
-        if (~type >= types.length) {
-          throw new Error('Invalid type ' + type)
-        }
-        field.type = types[~type]
-      } else {
-        if (type !== null && type >= definitions.length) {
-          throw new Error('Invalid type ' + type)
-        }
-        field.type = type === null ? null : definitions[type].name
-      }
-    }
+  const definitions: Definition[] = []
+  for (let left = source.readVarUint(); left > 0; left--) {
+    const name = source.readString()
+    const kind = DEFINITION_KINDS[source.readByte()]
+    const fields: Field[] = []
+    for (let more = source.readVarUint(); more > 0; more--) fields.push(readField(kind === 'ENUM'))
+    definitions.push({ ...NOWHERE, name, kind, fields })
   }
 
-  return {
-    package: null,
-    definitions: definitions
-  }
+  const names = definitions.map((definition) => definition.name)
+  for (const [field, code] of coded) field.type = typeNamed(code, names)
+  return { package: null, definitions }
 }
 
 export function encodeBinarySchema(schema: Schema): Uint8Array {
-  let bb = new ByteBuffer()
-  let definitions = schema.definitions
-  let definitionIndex: { [name: string]: number } = {}
-
-  bb.writeVarUint(definitions.length)
-
-  for (let i = 0; i < definitions.length; i++) {
-    definitionIndex[definitions[i].name] = i
+  const target = new ByteBuffer()
+  const places = new Map(schema.definitions.map(({ name }, place) => [name, place]))
+  const codeOf = (field: Field, inEnum: boolean): number => {
+    // An enum's members have no type; readers ignore the number written for them.
+    if (inEnum) return 0
+    const type = typeOf(field)
+    if (isNativeType(type)) return ~NATIVE_TYPES.indexOf(type)
+    const place = places.get(type)
+    if (place === undefined)
+      throw new SchemaError(`Invalid type ${quoted(type)} for field ${quoted(field.name)}`, field)
+    return place
   }
 
-  for (let i = 0; i < definitions.length; i++) {
-    let definition = definitions[i]
-
-    bb.writeString(definition.name)
-    bb.writeByte(kinds.indexOf(definition.kind))
-    bb.writeVarUint(definition.fields.length)
-
-    for (let j = 0; j < definition.fields.length; j++) {
-      let field = definition.fields[j]
-      let type = types.indexOf(field.type)
-
-      bb.writeString(field.name)
-      bb.writeVarInt(type === -1 ? definitionIndex[field.type!] : ~type)
-      bb.writeByte(field.isArray ? 1 : 0)
-      bb.writeVarUint(field.value)
+  target.writeVarUint(schema.definitions.length)
+  for (const { name, kind, fields } of schema.definitions) {
+    target.writeString(name)
+    target.writeByte(DEFINITION_KINDS.indexOf(kind))
+    target.writeVarUint(fields.length)
+    for (const field of fields) {
+      target.writeString(field.name)
+      target.writeVarInt(codeOf(field, kind === 'ENUM'))
+      target.writeByte(Number(field.isArray))
+      target.writeVarUint(field.value)
     }
   }
-
-  return bb.toUint8Array()
+  return target.toUint8Array()
 }

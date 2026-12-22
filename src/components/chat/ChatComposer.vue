@@ -103,6 +103,8 @@ function onKeyup(event: KeyboardEvent) {
 
 defineExpose({
   focus: () => element.value?.focus(),
+  /** What is typed and not sent. */
+  draft: () => text.value,
   /** Puts an unsent message back unless something was typed since; returns whether it did. */
   restoreDraft(message: string): boolean {
     if (text.value.trim()) return false

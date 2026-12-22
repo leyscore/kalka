@@ -23,8 +23,8 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 import type { LayerHandle } from '#core/figma-api/layer'
 import type { MethodTable, PropertyTable, Writable } from '#core/figma-api/property'
 import { geometryBlobToSVGPath, vectorNetworkToSVGPaths } from '#core/io/formats/svg/paths'
-import { computeAccurateBounds } from '#core/vector/curve-math'
 import { regenerateFillGeometry } from '#core/vector/fill-geometry'
+import { computeAccurateBounds } from '#core/vector/segment'
 
 import { MIXED } from './look'
 
