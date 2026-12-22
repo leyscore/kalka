@@ -56,8 +56,9 @@ test('a save is kept here with its picture, then uploaded', async () => {
   const row = await untilStatus('saved', 'synced')
   expect(row.lastSyncedAt).not.toBeNull()
   expect(server.objects.get('kalka_storage/canvases/saved.fig')).toEqual(file)
+  // Once for the save, once for the upload, which is told just after it is noted.
+  for (let tries = 0; tries < 100 && changed.length < 2; tries++) await Bun.sleep(1)
   stop()
-  // Once for the save, once for the upload.
   expect(changed).toEqual([providerId, providerId])
 })
 
