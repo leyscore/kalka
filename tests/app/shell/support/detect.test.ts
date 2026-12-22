@@ -1,80 +1,69 @@
 import { describe, expect, test } from 'bun:test'
 
-import { baselineBrowserFor, describeEnvironment, parseUserAgent } from '@/app/shell/support/detect'
+import { baselineBrowserFor, describeEnvironment } from '@/app/shell/support/detect'
 
-const MAC_SAFARI =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.3 Safari/605.1.15'
-const MAC_WKWEBVIEW =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
-const WINDOWS_CHROME =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/105.0.0.0 Safari/537.36'
-const WINDOWS_EDGE =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36 Edg/109.0.1518.78'
-const LINUX_OPERA =
-  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 OPR/94.0.0.0'
-const LINUX_FIREFOX = 'Mozilla/5.0 (X11; Linux x86_64; rv:115.0) Gecko/20100101 Firefox/115.0'
-const IPHONE_CHROME =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 16_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/110.0.5481.83 Mobile/15E148 Safari/604.1'
-const IPAD_DESKTOP_SAFARI =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.1 Safari/605.1.15'
+const webkit = (system: string, rest = '') =>
+  `Mozilla/5.0 (${system}) AppleWebKit/605.1.15 (KHTML, like Gecko)${rest}`
+const chromium = (system: string, major: number, fork = '') =>
+  `Mozilla/5.0 (${system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36${fork}`
 
-describe('user agent detection', () => {
-  test.each<[string, ReturnType<typeof parseUserAgent>]>([
-    [MAC_SAFARI, { os: 'macos', browser: 'safari', browserVersion: 16.3 }],
-    [MAC_WKWEBVIEW, { os: 'macos', browser: 'safari', browserVersion: undefined }],
-    [WINDOWS_CHROME, { os: 'windows', browser: 'chrome', browserVersion: 105 }],
-    [WINDOWS_EDGE, { os: 'windows', browser: 'edge', browserVersion: 109 }],
-    [LINUX_OPERA, { os: 'linux', browser: 'opera', browserVersion: 108 }],
-    [LINUX_FIREFOX, { os: 'linux', browser: 'firefox', browserVersion: 115 }],
-    [IPHONE_CHROME, { os: 'ios', browser: 'safari', browserVersion: 16.3 }],
-    ['curl/8.0', { os: 'unknown', browser: 'unknown', browserVersion: undefined }]
-  ])('parses %s', (userAgent, expected) => {
-    expect(parseUserAgent(userAgent)).toEqual(expected)
-  })
+const MAC = 'Macintosh; Intel Mac OS X 10_15_7'
+const WINDOWS = 'Windows NT 10.0; Win64; x64'
+const LINUX = 'X11; Linux x86_64'
+const FIREFOX = `Mozilla/5.0 (${LINUX}; rv:121.0) Gecko/20100101 Firefox/121.0`
 
-  test('recognises iPadOS behind a desktop-class Macintosh user agent', () => {
-    expect(parseUserAgent(IPAD_DESKTOP_SAFARI, 5)).toEqual({
-      os: 'ios',
-      browser: 'safari',
-      browserVersion: 16.1
-    })
-  })
+/** Each browser as it names itself, and the system, browser, version and baseline read from it. */
+const BROWSERS = [
+  [webkit(MAC, ' Version/17.2 Safari/605.1.15'), 'macos', 'safari', 17.2, 'safari'],
+  // The Mac app's WebView names no version.
+  [webkit(MAC), 'macos', 'safari', undefined, 'safari'],
+  [chromium(WINDOWS, 118), 'windows', 'chrome', 118, 'chrome'],
+  [chromium(WINDOWS, 118, ' Edg/118.0.2088.46'), 'windows', 'edge', 118, 'edge'],
+  // Opera's own number says nothing of its engine; the Chrome it is built on does.
+  [chromium(LINUX, 118, ' OPR/104.0.0.0'), 'linux', 'opera', 118, 'chrome'],
+  [chromium('Linux; Android 14; Pixel 8', 118), 'android', 'chrome', 118, 'chrome'],
+  [FIREFOX, 'linux', 'firefox', 121, 'firefox'],
+  // Chrome on an iPhone is the system's WebKit, whatever number it gives itself.
+  [
+    webkit('iPhone; CPU iPhone OS 17_1 like Mac OS X', ' CriOS/119.0 Mobile/15E148 Safari/604.1'),
+    ...(['ios', 'safari', 17.1, 'ios'] as const)
+  ],
+  ['curl/8.4', 'unknown', 'unknown', undefined, undefined]
+] as const
 
-  test('prefers the desktop shell facts over the WebView user agent', () => {
-    const env = describeEnvironment(
-      { userAgent: MAC_WKWEBVIEW, maxTouchPoints: 0 },
-      { platform: 'macos', osVersion: '13.7.8', webviewVersion: '18615.1.26.11.23' }
+test.each(BROWSERS)('%s', (userAgent, os, browser, browserVersion, baseline) => {
+  const environment = describeEnvironment({ userAgent, maxTouchPoints: 0 })
+  expect(environment).toEqual({ host: 'browser', os, browser, browserVersion, userAgent })
+  expect(baselineBrowserFor(environment)).toBe(baseline)
+})
+
+test('an iPad that calls itself a Mac is told by its touch screen', () => {
+  const userAgent = webkit(MAC, ' Version/17.2 Safari/605.1.15')
+  const environment = describeEnvironment({ userAgent, maxTouchPoints: 5 })
+  expect(environment).toMatchObject({ os: 'ios', browserVersion: 17.2 })
+})
+
+describe('the desktop app', () => {
+  const desktopOn = (userAgent: string, platform: string) =>
+    describeEnvironment(
+      { userAgent, maxTouchPoints: 0 },
+      { platform, osVersion: '14.1', webviewVersion: '19616' }
     )
-    expect(env).toEqual({
+
+  test('knows its system better than the page does', () => {
+    expect(desktopOn(webkit(MAC), 'macos')).toEqual({
       host: 'desktop',
       os: 'macos',
-      osVersion: '13.7.8',
+      osVersion: '14.1',
       browser: 'safari',
       browserVersion: undefined,
-      webviewVersion: '18615.1.26.11.23',
-      userAgent: MAC_WKWEBVIEW
+      webviewVersion: '19616',
+      userAgent: webkit(MAC)
     })
+    expect(desktopOn(webkit(MAC), 'windows').os).toBe('windows')
   })
 
-  test('keeps the user agent operating system when the shell cannot name one', () => {
-    const env = describeEnvironment(
-      { userAgent: LINUX_FIREFOX, maxTouchPoints: 0 },
-      { platform: 'unknown' }
-    )
-    expect(env.host).toBe('desktop')
-    expect(env.os).toBe('linux')
-  })
-
-  test.each<[string, ReturnType<typeof baselineBrowserFor>]>([
-    [WINDOWS_CHROME, 'chrome'],
-    [LINUX_OPERA, 'chrome'],
-    [WINDOWS_EDGE, 'edge'],
-    [LINUX_FIREFOX, 'firefox'],
-    [MAC_SAFARI, 'safari'],
-    [IPHONE_CHROME, 'ios'],
-    ['curl/8.0', undefined]
-  ])('maps %s to its baseline entry', (userAgent, expected) => {
-    const env = describeEnvironment({ userAgent, maxTouchPoints: 0 })
-    expect(baselineBrowserFor(env)).toBe(expected)
+  test('believes the page when it has no name for its system', () => {
+    expect(desktopOn(webkit(LINUX), 'plan9')).toMatchObject({ host: 'desktop', os: 'linux' })
   })
 })

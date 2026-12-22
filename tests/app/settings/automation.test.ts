@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import { get, set } from 'es-toolkit/compat'
 import { toRaw } from 'vue'
 
 import { allRules } from '@kalka/core/lint'
@@ -14,198 +15,158 @@ import {
 } from '@/app/ai/models'
 import {
   listAutomationSettings,
-  readAutomationSettings,
-  updateAutomationSettings
+  readAutomationSettings as read,
+  updateAutomationSettings as update
 } from '@/app/settings/automation'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { getAppTheme, setAppTheme } from '@/app/shell/theme'
 
-let previousPreferences: typeof appPreferences.value
-let previousTheme: ReturnType<typeof getAppTheme>
-let previousLocale: ReturnType<typeof locale.get>
-let previousModels: AIModelSettings
+type ProviderID = AIModelSettings['connections'][number]['providerID']
 
-function modelProfile(id: `model-${string}`, name: string, connectionId: string) {
-  return {
-    id,
-    name,
-    connectionId,
-    modelID: 'model',
-    customModelID: '',
-    maxOutputTokens: 8192,
-    thinkingLevel: 'default' as const,
-    capabilities: ['tools' as const]
-  }
+/** The models someone set up, each a name and the service it runs on. */
+function setUpModels(models: [name: string, providerID: ProviderID][]) {
+  replaceAIModelSettings({
+    version: 1,
+    connections: models.map(([, providerID], index) => ({
+      id: `link-${index}`,
+      providerID,
+      customBaseURL: 'https://private.example.test/v1',
+      customAPIType: 'completions',
+      credentialProfileId: `sealed-${index}`
+    })),
+    models: models.map(([name], index) => ({
+      id: `model-${index}`,
+      name,
+      connectionId: `link-${index}`,
+      modelID: 'any',
+      customModelID: '',
+      maxOutputTokens: 4096,
+      thinkingLevel: 'default',
+      capabilities: ['tools']
+    })),
+    assignments: { design: 'model-0', team: 'design', review: null, fast: null, vision: null }
+  })
 }
 
-function connection(id: string, providerID: AIModelSettings['connections'][number]['providerID']) {
-  return {
-    id,
-    providerID,
-    customBaseURL: 'https://models.example.test/v1',
-    customAPIType: 'completions' as const,
-    credentialProfileId: `${id}-credential`
-  }
-}
-
-const modelsFixture: AIModelSettings = {
-  version: 1,
-  connections: [
-    connection('connection-api', 'anthropic'),
-    connection('connection-acp', 'acp:codex')
-  ],
-  models: [
-    modelProfile('model-main', 'Main', 'connection-api'),
-    modelProfile('model-second', 'Second', 'connection-api'),
-    modelProfile('model-agent', 'Agent', 'connection-acp')
-  ],
-  assignments: { design: 'model-main', team: 'design', review: null, fast: null, vision: null }
-}
-
+let putBack: () => void
 beforeEach(() => {
-  previousPreferences = structuredClone(toRaw(appPreferences.value))
-  previousTheme = getAppTheme()
-  previousLocale = locale.get()
-  previousModels = modelSettingsSnapshot()
-  replaceAIModelSettings(modelsFixture)
+  const preferences = structuredClone(toRaw(appPreferences.value))
+  const [theme, language, models] = [getAppTheme(), locale.get(), modelSettingsSnapshot()]
+  const thinking = chatThinkingLevel.value
+  putBack = () => {
+    appPreferences.value = preferences
+    setAppTheme(theme)
+    setLocale(language)
+    replaceAIModelSettings(models)
+    chatThinkingLevel.value = thinking
+  }
+  setUpModels([
+    ['Main', 'anthropic'],
+    ['Second', 'anthropic'],
+    ['Agent', 'acp:codex'],
+    ['Twin', 'anthropic'],
+    ['twin ', 'anthropic']
+  ])
 })
+afterEach(() => putBack())
 
-afterEach(() => {
-  appPreferences.value = previousPreferences
-  setAppTheme(previousTheme)
-  setLocale(previousLocale)
-  replaceAIModelSettings(previousModels)
-})
-
-test('reads appearance from the theme and locale stores alongside app preferences', () => {
-  setAppTheme('light')
-  setLocale('de')
-  const settings = readAutomationSettings()
-  expect(settings.appearance).toEqual({
-    theme: 'light',
-    language: 'de',
-    animations: appPreferences.value.appearance.animations,
-    reduceAgentAnimations: appPreferences.value.appearance.reduceAgentAnimations
-  })
-  expect(settings.editing).toEqual(appPreferences.value.editing)
-  expect(settings).not.toHaveProperty('version')
-})
-
-test('applies a nested partial update and keeps sibling settings', () => {
-  const before = readAutomationSettings()
-  const after = updateAutomationSettings({
-    appearance: { theme: 'auto' },
-    editing: { snapping: { pixelGrid: !before.editing.snapping.pixelGrid } },
-    chat: { maxAgentSteps: 120 }
+describe('a client reads', () => {
+  test('the theme and the language with the other preferences', () => {
+    setAppTheme('light')
+    setLocale('de')
+    const { appearance, editing } = appPreferences.value
+    const settings = read()
+    expect(settings.appearance).toEqual({ theme: 'light', language: 'de', ...appearance })
+    expect(settings.editing).toEqual(editing)
+    expect(settings).not.toHaveProperty('version')
   })
 
-  expect(after.appearance).toEqual({ ...before.appearance, theme: 'auto' })
-  expect(after.editing.snapping).toEqual({
-    ...before.editing.snapping,
-    pixelGrid: !before.editing.snapping.pixelGrid
-  })
-  expect(after.chat).toEqual({ ...before.chat, maxAgentSteps: 120 })
-  expect(after.recovery).toEqual(before.recovery)
-  expect(appPreferences.value.chat.maxAgentSteps).toBe(120)
-  expect(getAppTheme()).toBe('auto')
-})
+  test('a list of all it may change, each with its value and what it takes', () => {
+    const listed = Object.fromEntries(listAutomationSettings().map((entry) => [entry.key, entry]))
+    expect(listed['chat.followAgents'].type).toBe('boolean')
+    expect(listed['chat.maxAgentSteps'].type).toBe('integer')
+    const ids = ['model-0', 'model-1', 'model-2', 'model-3', 'model-4']
+    expect(listed['ai.designModel']).toMatchObject({ type: 'choice', value: ids[0], values: ids })
+    expect(listed['ai.designModel'].labels).toMatchObject({ 'model-1': 'Second' })
 
-test('changes design check settings and lists them', () => {
-  const rule = Object.keys(allRules)[0]
-  const after = updateAutomationSettings({
-    designCheck: { preset: 'strict', disabledRules: [rule], showOnCanvas: false }
-  })
-  expect(after.designCheck).toEqual({
-    preset: 'strict',
-    disabledRules: [rule],
-    showOnCanvas: false
-  })
-  expect(appPreferences.value.designCheck.disabledRules).toEqual([rule])
-})
-
-test.each([
-  [{ appearance: { theme: 'sepia' } }, 'appearance.theme'],
-  [{ chat: { maxAgentSteps: 0 } }, 'chat.maxAgentSteps'],
-  [{ editing: { snapping: { grid: true } } }, 'editing.snapping.grid'],
-  [{ credentials: {} }, 'credentials'],
-  [{ ai: { apiKey: 'sk-test' } }, 'ai.apiKey'],
-  [{ ai: { connections: [] } }, 'ai.connections'],
-  [{ mcp: { enabled: true } }, 'mcp'],
-  [{ toolAccess: { eval: true } }, 'toolAccess'],
-  [{ onboarding: { aiSetup: 'done' } }, 'onboarding'],
-  [{ ai: { thinkingLevel: 'maximum' } }, 'ai.thinkingLevel'],
-  [{ ai: { designModel: 'Nonexistent' } }, 'ai.designModel'],
-  [{ ai: { designModel: 'model-agent', thinkingLevel: 'high' } }, 'ai.thinkingLevel'],
-  [{ chat: { followAgents: 'yes' } }, 'chat.followAgents'],
-  [{ designCheck: { disabledRules: ['not-a-rule'] } }, 'designCheck.disabledRules.0']
-])('rejects %p without changing anything', (patch, path) => {
-  const before = readAutomationSettings()
-  expect(() => updateAutomationSettings(patch)).toThrow(`Invalid settings at "${path}"`)
-  expect(readAutomationSettings()).toEqual(before)
-})
-
-test('changes the chat, canvas, and Code panel preferences agents asked for', () => {
-  const after = updateAutomationSettings({
-    chat: { followAgents: false },
-    rendering: { canvasBackground: 'document' },
-    code: { defaultSource: 'tailwind-jsx' }
-  })
-  expect(after.chat.followAgents).toBe(false)
-  expect(appPreferences.value.chat.followAgents).toBe(false)
-  expect(appPreferences.value.rendering.canvasBackground).toBe('document')
-  expect(appPreferences.value.code.defaultSource).toBe('tailwind-jsx')
-})
-
-test('picks the Design model among configured profiles by ID or name', () => {
-  expect(readAutomationSettings().ai.designModel).toBe('model-main')
-  expect(updateAutomationSettings({ ai: { designModel: 'second' } }).ai.designModel).toBe(
-    'model-second'
-  )
-  expect(aiModelSettings.value.assignments.design).toBe('model-second')
-  updateAutomationSettings({ ai: { designModel: 'model-main' } })
-  expect(aiModelSettings.value.assignments.design).toBe('model-main')
-})
-
-test('sets the thinking level for the Design profile and the next chat message', () => {
-  const after = updateAutomationSettings({
-    ai: { designModel: 'model-second', thinkingLevel: 'high' }
-  })
-  expect(after.ai).toEqual({ designModel: 'model-second', thinkingLevel: 'high' })
-  expect(chatThinkingLevel.value).toBe('high')
-  expect(
-    aiModelSettings.value.models.find((model) => model.id === 'model-second')?.thinkingLevel
-  ).toBe('high')
-})
-
-test('lists every settable key with its value, and none that hold secrets', () => {
-  const entries = listAutomationSettings()
-  const byKey = new Map(entries.map((entry) => [entry.key, entry]))
-
-  for (const entry of entries) {
-    let value: unknown = readAutomationSettings()
-    for (const part of entry.key.split('.')) {
-      value = typeof value === 'object' && value !== null ? Reflect.get(value, part) : undefined
+    const settings = read()
+    for (const { key, value } of Object.values(listed)) {
+      expect(value).toEqual(get(settings, key))
+      // What is listed can be sent back as it is.
+      update(set({}, key, value))
     }
-    expect(entry.value).toEqual(value)
-    expect(entry.key).not.toMatch(/key|token|secret|credential|password|url|connection/i)
-  }
-  expect(byKey.get('chat.followAgents')).toMatchObject({ type: 'boolean' })
-  expect(byKey.get('chat.maxAgentSteps')).toMatchObject({ type: 'integer' })
-  expect(byKey.get('ai.designModel')).toEqual({
-    key: 'ai.designModel',
-    value: 'model-main',
-    type: 'choice',
-    values: ['model-main', 'model-second', 'model-agent'],
-    labels: { 'model-main': 'Main', 'model-second': 'Second', 'model-agent': 'Agent' }
+    expect(read()).toEqual(settings)
   })
-  expect(JSON.stringify(entries)).not.toContain('example.test')
-  expect(JSON.stringify(entries)).not.toContain('-credential')
 
-  // Every listed value is accepted back unchanged.
-  for (const entry of entries) {
-    const patch = entry.key
-      .split('.')
-      .reduceRight<unknown>((inner, part) => ({ [part]: inner }), entry.value)
-    expect(() => updateAutomationSettings(patch)).not.toThrow()
-  }
+  test('nothing secret, nor where to find it', () => {
+    const listed = listAutomationSettings()
+    expect(JSON.stringify(listed)).not.toMatch(/example\.test|sealed-/)
+    const secret = /key|token|secret|credential|password|url|connection/i
+    expect(listed.filter(({ key }) => secret.test(key))).toEqual([])
+  })
+})
+
+describe('a client changes', () => {
+  test.each<[key: string, value: unknown]>([
+    ['appearance.theme', 'light'],
+    ['appearance.theme', 'auto'],
+    ['appearance.language', 'fr'],
+    ['editing.snapping.pixelGrid', true],
+    ['editing.snapping.pixelGrid', false],
+    ['chat.maxAgentSteps', 120],
+    ['chat.followAgents', false],
+    ['rendering.canvasBackground', 'document'],
+    ['code.defaultSource', 'tailwind-jsx'],
+    ['designCheck.preset', 'strict'],
+    ['designCheck.showOnCanvas', false],
+    ['designCheck.disabledRules', Object.keys(allRules).slice(0, 2)]
+  ])('%s to %p, and nothing beside it', (key, value) => {
+    const expected = set(read(), key, value)
+    expect(update(set({}, key, value))).toEqual(expected)
+    expect(read()).toEqual(expected)
+    const inApp = { theme: getAppTheme(), language: locale.get() }
+    expect(get({ ...appPreferences.value, appearance: inApp }, key)).toEqual(value)
+  })
+
+  test('the model that designs, by its ID or its name', () => {
+    const designing = () => aiModelSettings.value.assignments.design
+    expect(update({ ai: { designModel: ' second' } }).ai.designModel).toBe('model-1')
+    expect(designing()).toBe('model-1')
+    update({ ai: { designModel: 'model-3' } })
+    expect(designing()).toBe('model-3')
+  })
+
+  test('how much that model thinks, from the next message on', () => {
+    const ai = { designModel: 'model-1', thinkingLevel: 'high' }
+    expect(update({ ai }).ai).toEqual(ai as never)
+    expect(chatThinkingLevel.value).toBe('high')
+    const levels = aiModelSettings.value.models.map(({ thinkingLevel }) => thinkingLevel)
+    expect(levels.slice(0, 2)).toEqual(['default', 'high'])
+  })
+})
+
+test.each<[key: string, value: unknown, refused?: string]>([
+  ['appearance.theme', 'sepia'],
+  ['chat.maxAgentSteps', 0],
+  ['chat.followAgents', 'yes'],
+  ['editing.snapping.grid', true],
+  ['designCheck.disabledRules', ['not-a-rule'], 'designCheck.disabledRules.0'],
+  ['ai.thinkingLevel', 'maximum'],
+  ['ai.designModel', 'Nobody'],
+  // Two have this name, so it does not say which.
+  ['ai.designModel', 'Twin'],
+  // An agent of its own decides how much it thinks.
+  ['ai', { designModel: 'model-2', thinkingLevel: 'high' }, 'ai.thinkingLevel'],
+  // None of these is for a client to change.
+  ['ai.apiKey', 'sk-test'],
+  ['ai.connections', []],
+  ['credentials', {}],
+  ['mcp.enabled', true, 'mcp'],
+  ['toolAccess.eval', true, 'toolAccess'],
+  ['onboarding.aiSetup', 'done', 'onboarding']
+])('%s cannot be %p, and what came with it is not changed either', (key, value, refused = key) => {
+  const before = read()
+  const patch = set({ recovery: { enabled: !before.recovery.enabled } }, key, value)
+  expect(() => update(patch)).toThrow(`Invalid settings at "${refused}"`)
+  expect(read()).toEqual(before)
 })

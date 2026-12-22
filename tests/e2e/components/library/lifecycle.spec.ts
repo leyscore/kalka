@@ -67,6 +67,21 @@ test('preserves source publication identity across FIG save and reopen', async (
   editor.expectNoCrash()
 })
 
+test('a document never published starts without the library ID of the last one', async ({
+  page
+}) => {
+  const { editor, desk } = await openDesk(page)
+  await editor.arrange([{ type: 'COMPONENT', name: 'Badge', ...place(0, 0, 40, 20) }])
+  await desk.publishAs('badges', 'Badges')
+  await desk.startDocument()
+  await editor.arrange([{ type: 'COMPONENT', name: 'Chip', ...place(0, 0, 40, 20) }])
+
+  await desk.openPublish()
+  await expect(desk.publishDialog.getByLabel('Library ID')).toBeEnabled()
+  await expect(desk.publishDialog.getByLabel('Library ID')).toHaveValue('')
+  editor.expectNoCrash()
+})
+
 test('publishes, consumes, saves, and reopens a multidimensional library instance offline', async ({
   page
 }) => {
