@@ -1,23 +1,34 @@
-import { isEqual } from 'es-toolkit'
+import { isEqual, pick } from 'es-toolkit'
 
 import {
   editWritten,
   isReadingWritten,
   PreviewedLayers,
+  readingWritten,
   writtenArtboard,
+  writtenSource,
+  type SceneGraph,
   type SceneNode,
   type WrittenHTML
 } from '@kalka/scene-graph'
 import { pageStyleEdits } from '@kalka/scene-graph/css-model'
 import type { UndoEntry } from '@kalka/scene-graph/undo'
 
+import { drawingAround, drawingHolding } from '#core/editor/page-elements/drawings'
 import type { EditorContext } from '#core/editor/types'
 
 import { elementStyles } from './cells'
+import { closedByMove, disclosureChange, writeOpen } from './closed'
+import { drawingBefore, writeDrawing, type AddedLayers, type DrawingBefore } from './drawing'
+import { followCopies } from './drawing/copies'
+import { fitDrawing } from './drawing/fit'
+import { heldPlace } from './drawing/text'
 import { inlineStyleOf, roomAround, styleable } from './element'
 import { writeStructure, type LayerBefore, type StructureChanges } from './structure'
 import { eraseTyped, wordsPlace, writeTyped, type WordsPlace } from './typed'
 import { writeWords } from './words'
+
+const PLACED = ['x', 'y', 'width', 'height'] as const
 
 /**
  * Writes the edits of layers into the code of the page they were written as, which is what the
@@ -33,6 +44,10 @@ export function createWrittenCodeJournal() {
   const leaving = new Map<string, LayerBefore & { element: number; artboardId: string }>()
   /** Text layers about to change whose words another element holds, and what they said. */
   const typed = new Map<string, { place: WordsPlace; text: string }>()
+  /** SVGs with edits not in their code yet, by the id of their layer, as they were until then. */
+  const drawings = new Map<string, DrawingBefore>()
+  /** Layers of SVGs that followed the edit being made, as they were before it. */
+  const followers = new Map<string, Partial<SceneNode>>()
   /** Artboards made just now with their code, which has their layers already. */
   const copied = new Set<string>()
   /** The elements layers had before the edit being made. */
@@ -60,6 +75,30 @@ export function createWrittenCodeJournal() {
     if (node && (node.writtenElement !== null || typed.has(id))) previewed.changed(node, previous)
   }
 
+  /** Notes the SVG a layer is drawn in as it is until this edit, which is written once it ends. */
+  function noteDrawing(root: SceneNode, id?: string, previous?: Partial<SceneNode>): void {
+    if (!context || drawings.has(root.id)) return
+    const { graph } = context
+    const written = writtenArtboard(graph, root)?.written
+    if (!written) return
+    if (drawings.size === 0) queueMicrotask(writeEdits)
+    drawings.set(
+      root.id,
+      drawingBefore(graph, root, written, (node) => ({
+        ...node,
+        ...(node.id === id && previous),
+        ...previewed.before(node.id)
+      }))
+    )
+  }
+
+  /** Notes the SVG a layer holds others in, if one does, and returns it. */
+  function noteDrawingIn(parent: SceneNode): SceneNode | null {
+    const drawing = context && drawingHolding(context.graph, parent.id)
+    if (drawing) noteDrawing(drawing)
+    return drawing
+  }
+
   /** The layer as its code still has it: a gesture that ends publishes what its previews set. */
   function codedLayer(node: SceneNode, previous: Partial<SceneNode>): SceneNode {
     const from = { ...node, ...previous, ...previewed.before(node.id) }
@@ -67,12 +106,82 @@ export function createWrittenCodeJournal() {
     return from
   }
 
+  /** Notes layers that an edit of others moves, as they were, for its undo to put them back. */
+  function noteFollowers(layers: Iterable<readonly [string, Partial<SceneNode>]>): void {
+    for (const [id, was] of layers) followers.set(id, { ...was, ...followers.get(id) })
+  }
+
+  /**
+   * Keeps what an SVG draws where the browser does when an edit, or the layout of its page,
+   * changes something else: its shapes follow its size, and a text stays on the point it is
+   * placed by. A step that is undone puts back both, unless layout then measures them anew.
+   */
+  function followDrawing(node: SceneNode, previous: Partial<SceneNode>): void {
+    if (!context || node.writtenElement === null || isReadingWritten(context.graph)) return
+    const { graph, undo } = context
+    if (graph.isApplyingDerivedLayout || (undo.isReplaying && !graph.isApplyingLayout)) return
+    const was = { ...node, ...previous, ...previewed.before(node.id) }
+    if (node.type === 'TEXT') {
+      if (!('x' in previous || 'y' in previous) && drawingAround(graph, node))
+        holdText(graph, was, node)
+      return
+    }
+    const isSized = 'width' in previous || 'height' in previous
+    if (!isSized || node.type !== 'FRAME' || node.childIds.length === 0) return
+    if (drawingHolding(graph, node.id) !== node) return
+    const known = drawings.get(node.id)?.layers
+    const isPlaced = (layer: SceneNode) => {
+      const coded = known?.get(layer.id)
+      return coded !== undefined && PLACED.some((field) => coded[field] !== layer[field])
+    }
+    const layers = fitDrawing(graph, node, was, isPlaced)
+    if (isEdit(context)) noteFollowers([[node.id, pick(was, PLACED)], ...layers])
+  }
+
+  /** Keeps a text of an SVG on the point it is placed by. */
+  function holdText(graph: SceneGraph, was: SceneNode, node: SceneNode): void {
+    if (context && isEdit(context)) noteFollowers([[node.id, pick(was, PLACED)]])
+    const place = heldPlace(was, node)
+    if (place.x !== node.x || place.y !== node.y)
+      graph.applyDerivedLayoutDuring(() => graph.updateNode(node.id, place))
+  }
+
+  /** Shows or hides layers as their code does by itself. */
+  function setVisible(layers: readonly SceneNode[], visible: boolean): void {
+    const graph = context?.graph
+    if (!graph) return
+    noteFollowers(layers.map((layer) => [layer.id, { visible: layer.visible }] as const))
+    readingWritten(graph, () => {
+      for (const { id } of layers) graph.updateNode(id, { visible })
+    })
+  }
+
+  /** Writes what showing or hiding a layer opens or closes; false when it does neither. */
+  function writeDisclosure(node: SceneNode, changes: Partial<SceneNode>): boolean {
+    const change = context && 'visible' in changes && disclosureChange(context.graph, node)
+    if (!change) return false
+    const { artboard, element } = change.disclosure
+    if (artboard.written)
+      setCode(
+        artboard,
+        editWritten(artboard.written, (source) => writeOpen(source, element, change.isOpen))
+      )
+    setVisible(change.others, change.isOpen)
+    return true
+  }
+
   function onUpdated(id: string, changes: Partial<SceneNode>, previous: Partial<SceneNode>): void {
     if (!context || 'written' in changes || 'writtenElement' in changes) return
-    if (!isEdit(context)) return
     const { graph } = context
     const node = graph.getNode(id)
-    if (!node) return
+    if (node) followDrawing(node, previous)
+    if (!node || !isEdit(context)) return
+    const drawing = drawingAround(graph, node)
+    if (drawing) {
+      noteDrawing(drawing, id, previous)
+      previewed.forget(id)
+      return
+    }
     const parent = node.parentId ? graph.getNode(node.parentId) : undefined
     const place = typed.get(id)?.place
     if (place) {
@@ -95,11 +204,13 @@ export function createWrittenCodeJournal() {
         )
       return
     }
+    const isDisclosed = writeDisclosure(node, changes)
     if (node.writtenElement === null) return
     const artboard = writtenArtboard(graph, node)
     // A layer that has just come in is written whole, as it then is.
     if (!artboard?.written || restructured.get(artboard.id)?.arrived.has(id)) return
     const from = codedLayer(node, previous)
+    if (isDisclosed) from.visible = node.visible
     let element = node.writtenElement
     const written = editWritten(artboard.written, (source) => {
       const moved = from.x !== node.x || from.y !== node.y
@@ -146,14 +257,16 @@ export function createWrittenCodeJournal() {
       changes = { gone: new Set(), arrived: new Set(), moved: new Map() }
       restructured.set(artboardId, changes)
       // Most edits record a step, which writes the changes; those of a script may not.
-      queueMicrotask(writeRestructured)
+      queueMicrotask(writeEdits)
     }
     return changes
   }
 
   function onWillChange(node: SceneNode): void {
     if (!context || !isEdit(context)) return
-    if (node.type === 'TEXT' && !typed.has(node.id)) {
+    const drawing = drawingAround(context.graph, node)
+    if (drawing) noteDrawing(drawing)
+    if (node.type === 'TEXT' && !drawing && !typed.has(node.id)) {
       const place = wordsPlace(context.graph, node)
       if (typed.size === 0) queueMicrotask(() => typed.clear())
       if (place) typed.set(node.id, { place, text: node.text })
@@ -183,6 +296,8 @@ export function createWrittenCodeJournal() {
       return
     }
     const artboard = writtenArtboard(context.graph, node)
+    const drawing = drawingAround(context.graph, node)
+    if (drawing) noteDrawing(drawing)
     if (artboard && !copied.has(artboard.id)) changesOf(artboard.id).arrived.add(node.id)
   }
 
@@ -216,23 +331,60 @@ export function createWrittenCodeJournal() {
     const parent = node?.parentId ? graph.getNode(node.parentId) : undefined
     if (!node || !parent || node.written) return
     const oldParent = from ? graph.getNode(from) : undefined
-    const previous = oldParent && writtenArtboard(graph, oldParent)
-    const artboardId = writtenArtboard(graph, parent)?.id
-    if (artboardId !== undefined && previous?.id === artboardId) {
+    const [previousId, artboardId] = [oldParent, parent].map(
+      (layer) => layer && writtenArtboard(graph, layer)?.id
+    )
+    // What an SVG draws is written in another way than a page, so it leaves one to go in the other.
+    const inSame = noteDrawingIn(parent)?.id === drawingHolding(graph, from)?.id
+    if (artboardId !== undefined && previousId === artboardId && inSame) {
       noteMoved(artboardId, node, oldParent)
       return
     }
-    if (previous && node.writtenElement !== null)
-      changesOf(previous.id).gone.add(node.writtenElement)
-    if (artboardId === undefined || copied.has(artboardId)) return
-    const { arrived } = changesOf(artboardId)
-    arrived.add(id)
-    for (const entry of graph.flattenTree(id)) arrived.add(entry.node.id)
+    if (previousId !== undefined && node.writtenElement !== null)
+      changesOf(previousId).gone.add(node.writtenElement)
+    if (artboardId !== undefined) noteArrived(graph, artboardId, id)
   }
 
-  /** Writes what came, went and moved into the code of its artboards. */
-  function writeRestructured(): void {
-    if (!context || restructured.size === 0) return
+  function noteArrived(graph: SceneGraph, artboardId: string, id: string): void {
+    if (copied.has(artboardId)) return
+    const { arrived } = changesOf(artboardId)
+    arrived.add(id)
+    for (const { node } of graph.flattenTree(id)) arrived.add(node.id)
+  }
+
+  /** Writes what is not in the code of its artboards yet: what came, went and moved, and SVGs. */
+  function writeEdits(): void {
+    const added = writeRestructured()
+    if (!context || drawings.size === 0) return
+    const { graph } = context
+    const pending = [...drawings]
+    drawings.clear()
+    for (const [id, drawn] of pending) {
+      const root = graph.getNode(id)
+      const artboard = root && writtenArtboard(graph, root)
+      const svg = root?.writtenElement ?? null
+      if (!root || !artboard?.written || svg === null) continue
+      const written = editWritten(artboard.written, (source) =>
+        writeDrawing(graph, root, drawn, added, { source, svg })
+      )
+      setCode(artboard, written)
+      const source = writtenSource(written)
+      if (!source) continue
+      readingWritten(graph, () =>
+        followCopies(artboard.id, root, {
+          graph,
+          before: drawn,
+          tagOf: (element) => source.element(element)?.name,
+          note: (layer, was) => noteFollowers([[layer.id, was]])
+        })
+      )
+    }
+  }
+
+  /** Writes what came, went and moved, and returns the layers that came. */
+  function writeRestructured(): AddedLayers {
+    const added = new Map<string, string | null>()
+    if (!context || restructured.size === 0) return added
     const { graph } = context
     const pending = [...restructured]
     restructured.clear()
@@ -240,13 +392,21 @@ export function createWrittenCodeJournal() {
     for (const [id, changes] of pending) {
       const artboard = graph.getNode(id)
       if (!artboard?.written) continue
+      for (const layer of closedByMove(graph, artboard, changes)) {
+        setVisible([layer], !layer.visible)
+        const was = changes.moved.get(layer.id)
+        const shown = graph.getNode(layer.id)
+        if (was && shown)
+          changes.moved.set(layer.id, { ...was, layer: { ...was.layer, visible: shown.visible } })
+      }
       let given: ReadonlyMap<string, number | null> = new Map()
       const written = editWritten(artboard.written, (source) => {
-        given = writeStructure(graph, source, artboard, changes)
+        given = writeStructure(graph, source, artboard, changes, added)
       })
       for (const [layerId, element] of given) setElement(layerId, element)
       setCode(artboard, written)
     }
+    return added
   }
 
   function forgetEdit(): void {
@@ -254,6 +414,7 @@ export function createWrittenCodeJournal() {
     elements.clear()
     leaving.clear()
     typed.clear()
+    followers.clear()
   }
 
   function observe(): void {
@@ -267,8 +428,8 @@ export function createWrittenCodeJournal() {
   }
 
   function onRecord(entry: UndoEntry): UndoEntry {
-    writeRestructured()
-    if (before.size === 0 || !context) return entry
+    writeEdits()
+    if ((before.size === 0 && followers.size === 0) || !context) return entry
     const { graph } = context
     const codes = [...before].map(([id, code]) => ({
       id,
@@ -280,12 +441,19 @@ export function createWrittenCodeJournal() {
       element,
       edited: graph.getNode(id)?.writtenElement ?? null
     }))
+    const followed = [...followers].flatMap(([id, was]) => {
+      const node = graph.getNode(id)
+      const after = node && pick(node, Object.keys(was) as (keyof SceneNode)[])
+      return after ? [{ id, was, after }] : []
+    })
     forgetEdit()
     const restore = (side: 'code' | 'edited') => {
       for (const layer of layers)
         context?.graph.updateNode(layer.id, {
           writtenElement: side === 'code' ? layer.element : layer.edited
         })
+      for (const { id, was, after } of followed)
+        context?.graph.updateNode(id, side === 'code' ? was : after)
       for (const code of codes) context?.graph.updateNode(code.id, { written: code[side] })
     }
     return {
@@ -314,6 +482,7 @@ export function createWrittenCodeJournal() {
     ctx.onEditorEvent('graph:replaced', () => {
       forgetEdit()
       restructured.clear()
+      drawings.clear()
       previewed.clear()
       observe()
     })

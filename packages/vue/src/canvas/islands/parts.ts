@@ -244,7 +244,7 @@ const ROOTS: Partial<Record<ControlModel['kind'], (running: Running) => LiveLaye
   })
 }
 
-/** An item of a group: a radio, a toggle, or a collapsible inside an accordion. */
+/** What a radio, toggle or accordion section renders as; its value is its index in the group. */
 function itemLayer({ group, index }: Extract<ControlRole, { type: 'item' }>, item: Running) {
   const props = { value: String(index) }
   const pointer = showsPointer(item.state)
@@ -300,7 +300,7 @@ function partLayer(part: string, control: Running): LiveLayer {
   return control.control.kind === 'collapsible' ? disclosure(part, control) : {}
 }
 
-/** The text layer of a field, as the input it is. */
+/** Swaps a field's text layer for an `input` that keeps its style. */
 function inputLayer(valueId: string, { control, state, off }: Running): LiveLayer {
   const input = { style: INPUT_RESET, empty: true }
   if (control.kind === 'numberField')

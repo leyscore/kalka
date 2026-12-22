@@ -69,8 +69,8 @@ export function createAnthropicCompatibleAdapter(
     create(config, { fetch }) {
       const provider = createAnthropic({
         ...serverOptions(server, config, fetch),
-        // Anthropic omits CORS headers unless the caller opts in, so browser requests fail with
-        // an opaque "failed to fetch". The desktop app's requests are not subject to CORS.
+        // Anthropic answers browsers only when this header is sent; without it the request fails
+        // with no reason given. The desktop app has no such limit.
         headers: IS_TAURI ? undefined : { 'anthropic-dangerous-direct-browser-access': 'true' }
       })
       return provider(requestedModelID(config))

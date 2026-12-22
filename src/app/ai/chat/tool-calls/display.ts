@@ -47,7 +47,7 @@ function headline(text: string): string {
   return line.length <= SUMMARY_LENGTH ? line : `${line.slice(0, SUMMARY_LENGTH - 1)}…`
 }
 
-/** The element and name a JSX source opens with, such as `Frame “Pricing”`. */
+/** Names a JSX call after its root, as in `Frame “Pricing”`. */
 function jsxHeadline(jsx: string): string {
   // The root's opening tag may still be streaming in. Only its own attributes are read: a
   // child's name must not label the root.
@@ -57,7 +57,10 @@ function jsxHeadline(jsx: string): string {
   return name ? `${root.element} “${headline(name)}”` : root.element
 }
 
-/** A one-line description of what a call does, read from its (possibly partial) input. */
+/**
+ * Explains a call in a few words under its title. The input may still be arriving, so any field can
+ * be missing.
+ */
 export function toolSummary(part: ToolCallPart): string {
   const input = inputOf(part)
   const { jsx, code, ids } = input
@@ -79,7 +82,10 @@ function* layerIds(value: unknown): Generator<string> {
   }
 }
 
-/** Nodes a call targeted or produced, for chips that bring them into view. */
+/**
+ * Collects layer ids from both the input and the answer; the card offers each as a chip that
+ * selects it.
+ */
 export function toolNodeIds(part: ToolCallPart): string[] {
   const input = inputOf(part)
   const answer = answerOf(part)
@@ -96,7 +102,7 @@ export function toolErrorText(part: ToolCallPart): string | null {
   return outputFailure(answerOf(part))?.message ?? null
 }
 
-/** An image the tool returned for the model, such as `export_image`, as a data URL. */
+/** A picture in the answer, such as the one from `export_image`, ready for an `img`. */
 export function toolImage(part: ToolCallPart): string | null {
   const { base64, mimeType } = answerOf(part)
   if (typeof base64 !== 'string' || typeof mimeType !== 'string') return null
@@ -104,7 +110,9 @@ export function toolImage(part: ToolCallPart): string | null {
   return readable ? `data:${mimeType};base64,${base64}` : null
 }
 
-/** Output with large binary payloads elided, for display as JSON. */
+/**
+ * The answer as the card prints it. Base64 images would fill the page, so only their size is told.
+ */
 export function displayedToolOutput(part: ToolCallPart): unknown {
   if (part.state !== 'output-available') return undefined
   const { base64, images } = answerOf(part)
@@ -153,7 +161,9 @@ function isBlank(part: ChatMessagePart): boolean {
   return (part.type === 'text' || part.type === 'reasoning') && !part.text.trim()
 }
 
-/** Consecutive tool calls form one group, so a long run can collapse into a single row. */
+/**
+ * Splits a reply into texts, reasoning and runs of tool calls; a run is shown as one foldable row.
+ */
 export function groupMessageParts(parts: readonly ChatMessagePart[]): MessagePartGroup[] {
   const groups: MessagePartGroup[] = []
   for (const [index, part] of parts.entries()) {

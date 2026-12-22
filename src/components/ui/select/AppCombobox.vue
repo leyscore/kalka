@@ -46,7 +46,7 @@ const {
   placeholder?: string
   emptyLabel?: string
   searchPlaceholder?: string
-  /** How the list lines up with the trigger; `end` for a trigger at the end of a field. */
+  /** Use `end` when the trigger is on the right of a field. */
   align?: 'start' | 'center' | 'end'
   ui?: ThemeUI<typeof theme>
 }>()

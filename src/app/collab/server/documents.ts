@@ -112,7 +112,7 @@ export const serverTransport = serverRoomJoiner(async (roomId) => {
   return ticket
 })
 
-/** Opens a server document in a tab of its own, or switches to the tab already showing it. */
+/** If a tab already has the document open, that tab is shown instead of a second one. */
 export function openServerDocument(
   document: Pick<ServerDocument, 'id' | 'name'>
 ): RoomSession | null {

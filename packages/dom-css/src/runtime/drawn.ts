@@ -20,7 +20,10 @@ const SVG_PAINT_PROPERTIES = [
   'opacity',
   'font-family',
   'font-size',
-  'font-weight'
+  'font-style',
+  'font-weight',
+  'letter-spacing',
+  'text-anchor'
 ]
 
 /** Those of them a shape does not take from the element around it. */
@@ -76,6 +79,40 @@ function embeddedFontFaces(svg: Element, view: Window & typeof globalThis): stri
   return kept.length > 0 ? kept.map((face) => face.cssText).join('\n') : undefined
 }
 
+/** What the elements under one refer to by id: what a `<use>` draws, a gradient, a clip. */
+function referencesIn(root: Element): string[] {
+  return [root, ...root.querySelectorAll('*')].flatMap((element) =>
+    Array.from(element.attributes).flatMap(({ localName, value }) => {
+      if (localName === 'href') return value.startsWith('#') ? [value.slice(1)] : []
+      return Array.from(value.matchAll(/url\(\s*["']?#([^"')\s]+)/g), ([, id = '']) => id)
+    })
+  )
+}
+
+/** What an SVG draws from others of the page, such as the icons of a sprite or its gradients. */
+function referencedOutside(svg: Element): Element[] {
+  const found = new Set<Element>()
+  const wanted = referencesIn(svg)
+  for (let id = wanted.pop(); id !== undefined; id = wanted.pop()) {
+    const target = svg.ownerDocument.getElementById(id)
+    if (!target || target.namespaceURI !== SVG_NAMESPACE) continue
+    // One that holds the drawing would hold a copy of itself.
+    if (svg.contains(target) || target.contains(svg) || found.has(target)) continue
+    found.add(target)
+    wanted.push(...referencesIn(target))
+  }
+  return [...found]
+}
+
+/** The elements under one, each with the one in its place under a copy. */
+function pairsInside(source: Element, copy: Element): { source: Element; copy: Element }[] {
+  const copies = copy.querySelectorAll('*')
+  return Array.from(source.querySelectorAll('*'), (element, index) => ({
+    source: element,
+    copy: copies[index]
+  }))
+}
+
 /**
  * An inline SVG as a standalone file that draws as the page drew it: every shape carries its
  * computed paint where it is not inherited, and the root its measured size and none of the
@@ -86,11 +123,14 @@ export function drawnSVG(svg: Element, box: LayoutBox): string | undefined {
   if (!view) return undefined
   const clone = svg.cloneNode(true)
   if (!(clone instanceof view.Element)) return undefined
-  const sources = [svg, ...svg.querySelectorAll('*')]
-  const copies = [clone, ...clone.querySelectorAll('*')]
-  for (const [index, source] of sources.entries()) {
-    const copy = copies.at(index)
-    if (!copy) continue
+  const borrowed = referencedOutside(svg).map((source) => ({
+    source,
+    copy: source.cloneNode(true)
+  }))
+  const pairs = [{ source: svg, copy: clone }, ...borrowed].flatMap(({ source, copy }) =>
+    copy instanceof view.Element ? [{ source, copy }, ...pairsInside(source, copy)] : []
+  )
+  for (const { source, copy } of pairs) {
     const computed = view.getComputedStyle(source)
     const around =
       source === svg || !source.parentElement ? null : view.getComputedStyle(source.parentElement)
@@ -107,6 +147,11 @@ export function drawnSVG(svg: Element, box: LayoutBox): string | undefined {
     // The root's own style places and animates it on the page; the layer does that now.
     const own = copy === clone ? '' : (copy.getAttribute('style') ?? '')
     copy.setAttribute('style', own ? `${own};${paint}` : paint)
+  }
+  if (borrowed.length > 0) {
+    const definitions = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'defs')
+    definitions.append(...borrowed.map(({ copy }) => copy))
+    clone.prepend(definitions)
   }
   const fonts = embeddedFontFaces(svg, view)
   if (fonts) {

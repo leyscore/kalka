@@ -161,7 +161,7 @@ export function commitResizePreview(drag: DragResize, editor: Editor) {
     commitResizedLayer(d, editor)
     return
   }
-  // A section resized over layers takes in the ones it now covers.
+  // Sections adopt whatever ends up inside their new bounds.
   editor.undo.runBatch('Resize', () => {
     commitResizedLayer(d, editor)
     editor.adoptCoveredLayers(d.nodeId)

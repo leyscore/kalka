@@ -17,10 +17,10 @@ import type { ToolChange, ToolChangeImages } from './types'
 
 type PreviewSize = Exclude<ChangePreviewSize, 'off'>
 
-/** Longest stored image edge, in pixels, for each preview size. */
+/** Pixels on the longer side. */
 const MAX_EDGE: Record<PreviewSize, number> = { small: 240, medium: 480, large: 960 }
 
-/** Context kept around the changed layers, in document units. */
+/** Canvas units left visible on every side of the change. */
 const MARGIN = 16
 
 /** The layers to picture, on their page, and how large. */
@@ -55,7 +55,7 @@ export async function renderToolChangeImages(
   graphs: Record<'before' | 'after', SceneGraph>,
   { pageId, nodeIds, size }: ChangedLayers
 ): Promise<ToolChangeImages | null> {
-  // Let the tool result reach the model before rendering.
+  // Drawing takes a while, and the model is waiting for the result of its call.
   await promiseTimeout(0)
   const bounds = changedBounds([graphs.before, graphs.after], nodeIds)
   const renderer = bounds && (await store.loadCanvasKit())

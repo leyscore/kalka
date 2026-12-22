@@ -12,7 +12,7 @@ const MAX_CHIPS = 8
 export interface ToolNode {
   id: string
   label: string
-  /** Whether the layer is still in the open document, so it can be shown. */
+  /** False once the layer was deleted, which disables its chip. */
   present: boolean
 }
 
@@ -23,7 +23,7 @@ export function useToolNodes(ids: () => readonly string[]) {
 
   const nodes = computed(() => {
     const graph = live() ? editor.value?.graph : undefined
-    // The graph is not reactive; the scene version changes with every edit to it.
+    // Vue does not track the graph, so this makes the names follow edits.
     void editor.value?.state.sceneVersion
     return ids()
       .slice(0, MAX_CHIPS)

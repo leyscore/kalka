@@ -898,5 +898,9 @@
   "tableColumnRight": "Spalte nach rechts",
   "tableColumnDelete": "Spalte löschen",
   "tableColumnWidth": "Spaltenbreite",
-  "tableColumnAlignment": "Spaltenausrichtung"
+  "tableColumnAlignment": "Spaltenausrichtung",
+  "pageDialog": "Dialogfenster",
+  "pageDetails": "Ausklappbarer Inhalt",
+  "pageStartsOpen": "Beim Laden der Seite geöffnet",
+  "pageShowContent": "Inhalt anzeigen"
 }

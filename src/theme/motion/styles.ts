@@ -22,7 +22,7 @@ function comingFrom(hidden: string, movement: string) {
   }
 }
 
-/** One view replacing another in place, such as an inspector switching to another item. */
+/** For content that is replaced where it stands. It only fades. */
 export const swapTransition = comingFrom(
   'opacity-0',
   'transition-opacity duration-150 motion-reduce:transition-none'
@@ -31,7 +31,7 @@ export const swapTransition = comingFrom(
 /** A layer appearing over a surface and lifting off it, such as where files would drop. */
 export const veilTransition = comingFrom('opacity-0', 'transition-opacity duration-150')
 
-/** A detail view sliding in over its list and back out the way it came. */
+/** For a page opened from a list. It comes in from the right and leaves the same way. */
 export const drillInTransition = comingFrom(
   'translate-x-3 opacity-0 motion-reduce:translate-x-0',
   'transition-[opacity,translate] duration-150 motion-reduce:transition-none'
