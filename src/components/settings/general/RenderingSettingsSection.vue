@@ -4,6 +4,7 @@ import { useI18n } from '@kalka/vue'
 import {
   appPreferences,
   updateCanvasBackground,
+  updateCompactLayers,
   updateInstantPreviews
 } from '@/app/settings/preferences/store'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
@@ -43,6 +44,17 @@ const { rendering } = useI18n()
           :label="rendering.instantPreviews"
           data-test-id="settings-instant-previews"
           @update:model-value="updateInstantPreviews"
+        />
+      </SettingsRow>
+      <SettingsRow
+        :label="rendering.compactLayers"
+        :description="rendering.compactLayersDescription"
+      >
+        <AppSwitch
+          :model-value="appPreferences.rendering.compactLayers"
+          :label="rendering.compactLayers"
+          data-test-id="settings-compact-layers"
+          @update:model-value="updateCompactLayers"
         />
       </SettingsRow>
     </SettingsGroup>

@@ -1,16 +1,18 @@
-import { PEN_CLOSE_THRESHOLD } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { createPenDrag } from '#vue/canvas/pen/drag'
 import type { DragPen } from '#vue/shared/input/types'
 
+/** A click this close to the first vertex, in screen pixels, closes the path. */
+const CLOSING_REACH = 8
+
 /** The first point of the path being drawn, when it is close enough to close the path on. */
 function closingPoint(editor: Editor, cx: number, cy: number): Vector | null {
   const { penState } = editor.state
   if (!penState || penState.vertices.length <= 2) return null
   const [first] = penState.vertices
-  return Math.hypot(cx - first.x, cy - first.y) < PEN_CLOSE_THRESHOLD ? first : null
+  return Math.hypot(cx - first.x, cy - first.y) < CLOSING_REACH ? first : null
 }
 
 /** A press of the Pen tool: closes the path on its first point, or adds one to it. */

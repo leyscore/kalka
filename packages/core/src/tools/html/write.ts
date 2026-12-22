@@ -8,6 +8,7 @@ import {
   cssClassKind,
   findCSSClass,
   setCSSClass,
+  writtenMarkup,
   type CSSDeclarations,
   type SceneGraph,
   type SceneNode
@@ -30,6 +31,7 @@ import { recordDesignStyle, styleComment, type DesignStyle } from '#core/tools/h
 import { ESCAPED_HTML_NOTE, unescapedHTML } from '#core/tools/html/escaped'
 import { instancePlaceholders, swapInstancePlaceholders } from '#core/tools/html/instances'
 import {
+  BARE_BOX_CSS,
   BARE_PAGE_CSS,
   inlineCSS,
   pageBackground,
@@ -37,6 +39,7 @@ import {
   styleSheets,
   variablesInScope
 } from '#core/tools/html/page-css'
+import { keptCode } from '#core/tools/html/written'
 import { insertIndexInput, number, text } from '#core/tools/input'
 import { RUN, defineTool } from '#core/tools/schema'
 
@@ -193,11 +196,22 @@ export const writeHTML = defineTool({
     const placement = resolveRenderPlacement(graph, args, figma.currentPageId)
     const page = parsePageRules(styleSheets(html))
     const inherited = variablesInScope(graph, placement.parentId)
-    const sheet = `<style>${rootRule(inherited)}${classSheet}</style>`
     const container = containerOf(graph, placement.parentId)
     let width = windowWidth(graph, placement.parentId)
+    const onPage = placement.parentId === placement.pageId
+    const placesInstances = placeholders.html !== written.html
+    const code = onPage && !placesInstances ? await keptCode(graph, written.html, classSheet) : null
+    // Kept code is drawn by the browser alone, whose own font its text falls back to.
+    const font = code ? 'html{font-family:initial}' : ''
+    const sheet = `<style>${font}${rootRule(inherited)}${classSheet}</style>`
+    // Kept code is read as it is shown, so each layer knows the element it stands for.
+    const markup = () => {
+      const shown = code ? writtenMarkup(code, width) : undefined
+      return shown === undefined ? html : resolveHTMLImageReferences(graph, shown)
+    }
+    const bare = code ? BARE_BOX_CSS : BARE_PAGE_CSS
     const importHTML = async (source: string) => {
-      const imported = await htmlToSceneGraph(`${sheet}${source}<style>${BARE_PAGE_CSS}</style>`, {
+      const imported = await htmlToSceneGraph(`${sheet}${source}<style>${bare}</style>`, {
         pageName: 'HTML',
         compute: { windowWidth: width, container }
       })
@@ -206,19 +220,19 @@ export const writeHTML = defineTool({
         roots: imported.getPages().flatMap((page) => imported.getChildren(page.id))
       }
     }
-    let { imported, roots } = await importHTML(html)
+    let { imported, roots } = await importHTML(markup())
     if (roots.length === 0) return { error: 'The HTML has no visible elements' }
-    const onPage = placement.parentId === placement.pageId
     const wrapped = onPage && roots.length > 1
-    if (wrapped) ({ imported, roots } = await importHTML(asOnePage(html, page)))
+    if (wrapped) ({ imported, roots } = await importHTML(asOnePage(markup(), page)))
     else if (onPage && roots[0].width !== width && WINDOW_CSS.test(html)) {
       // A screen written at its own width, such as a phone's, is the window its CSS reads.
       width = Math.max(1, Math.round(roots[0].width))
-      ;({ imported, roots } = await importHTML(html))
+      ;({ imported, roots } = await importHTML(markup()))
     }
     for (const [hash, bytes] of imported.images) graph.images.set(hash, bytes)
     const results: RenderResult[] = roots.map((root, index) => {
       const created = copySubtree(imported, root, graph, placement.parentId)
+      if (code) graph.updateNode(created.id, { written: code })
       if (wrapped) graph.updateNode(created.id, { name: 'Page' })
       else definePageVariables(graph, created.id, page.variables)
       if (onPage && !wrapped) paintPageBackground(graph, created.id, pageBackground(page))
