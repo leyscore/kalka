@@ -6,8 +6,10 @@ import { duplicateDocument } from '@/app/document/io/duplicate'
 import { revertToSaved } from '@/app/document/io/revert'
 import { requestNamedVersion } from '@/app/document/versions/save-request'
 import type { EditorStore } from '@/app/editor/active-store'
-import { pasteOverSelection } from '@/app/editor/clipboard/paste-over'
-import { pasteClipboardToReplace } from '@/app/editor/clipboard/paste-to-replace'
+import {
+  pasteClipboardToReplace,
+  pasteOverSelection
+} from '@/app/editor/clipboard/paste-on-selection'
 import { placeImage } from '@/app/editor/clipboard/place-image'
 import { copyLayersAsPNG } from '@/app/editor/clipboard/png'
 import {

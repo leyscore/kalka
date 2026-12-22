@@ -1,135 +1,70 @@
 import copy from 'copy-to-clipboard'
 
-import type { CopyOptions } from '@kalka/core/editor'
-import type { Vector } from '@kalka/scene-graph/primitives'
+import type { ClipboardPayload } from '@kalka/core/editor'
 
-import type { EditorStore } from '@/app/editor/active-store'
-import { isDesignClipboardHTML } from '@/app/editor/clipboard/html'
-import {
-  clearInMemoryClipboardHTML,
-  getInMemoryClipboardHTML,
-  setInMemoryClipboardPayload
-} from '@/app/editor/clipboard/memory'
-import { pasteClipboardHTML, pasteSVGText } from '@/app/editor/clipboard/paste'
-import { UNSANITIZED_HTML, type ClipboardReader } from '@/app/editor/clipboard/read'
-import type {
-  BrowserClipboardIO,
-  BrowserClipboardReadResult,
-  ClipboardPayload,
-  SystemClipboard
-} from '@/app/editor/clipboard/system/types'
+import { isDesignClipboardHTML } from '../html'
+import type { ClipboardContents } from '../last-copy'
+import type { ClipboardDevice } from './device'
 
-function populateLegacyClipboard(data: DataTransfer, payload: ClipboardPayload): void {
-  if (payload.html) data.setData('text/html', payload.html)
-  if (payload.plainText) data.setData('text/plain', payload.plainText)
+/** The part of the browser's clipboard that reads. Only some browsers know `unsanitized`. */
+export interface ClipboardReader {
+  read(options?: { unsanitized?: string[] }): Promise<ClipboardItems>
 }
 
-async function writeBrowserClipboard(payload: Promise<ClipboardPayload>): Promise<boolean> {
-  let ready: ClipboardPayload | undefined
-  const prepared = payload.then((value) => {
-    ready = value
-    return value
-  })
-  // The library starts the async Clipboard API write within the user gesture.
-  // Its synchronous fallback may only use a payload that has actually completed.
+function pageClipboard(): ClipboardReader | undefined {
+  if (!('navigator' in globalThis)) return undefined
+  const { clipboard } = navigator as Partial<Navigator>
+  return typeof clipboard?.read === 'function' ? clipboard : undefined
+}
+
+async function write(copying: Promise<ClipboardPayload>): Promise<boolean> {
+  let ready: ClipboardPayload | null = null
+  const copied = copying.then((payload) => (ready = payload))
+  const blob = async (type: string, content: 'html' | 'plainText') =>
+    new Blob([(await copied)[content]], { type })
+
   return copy('', {
     format: 'text/html',
-    onCopy: (data) => {
-      if (typeof DataTransfer !== 'undefined' && data instanceof DataTransfer) {
-        if (!ready) throw new Error('Clipboard payload is not ready for synchronous copying')
-        populateLegacyClipboard(data, ready)
-        return undefined
-      }
-      return new ClipboardItem({
-        'text/html': prepared.then((value) => new Blob([value.html], { type: 'text/html' })),
-        'text/plain': prepared.then((value) => new Blob([value.plainText], { type: 'text/plain' }))
-      })
+    onCopy(data) {
+      if (!('DataTransfer' in globalThis) || !(data instanceof DataTransfer))
+        return new ClipboardItem({
+          'text/html': blob('text/html', 'html'),
+          'text/plain': blob('text/plain', 'plainText')
+        })
+      // The old way to copy, for browsers without the other, is over when this returns.
+      if (!ready) throw new Error('The copy is not ready yet')
+      if (ready.html) data.setData('text/html', ready.html)
+      if (ready.plainText) data.setData('text/plain', ready.plainText)
+      return undefined
     }
   })
 }
 
-async function readItemText(item: ClipboardItem, type: string): Promise<string | null> {
-  return item.types.includes(type) ? (await item.getType(type)).text() : null
+async function contentsOf(items: ClipboardItems): Promise<ClipboardContents> {
+  const contents = { html: '', text: '' }
+  for (const item of items) {
+    const read = async (type: string) =>
+      item.types.includes(type) ? (await item.getType(type)).text() : ''
+    contents.text ||= await read('text/plain')
+    if (!isDesignClipboardHTML(contents.html))
+      contents.html = (await read('text/html')) || contents.html
+  }
+  return contents
 }
 
-async function readBrowserClipboard(): Promise<BrowserClipboardReadResult> {
-  if (
-    typeof navigator === 'undefined' ||
-    typeof (navigator as Partial<Navigator>).clipboard?.read !== 'function'
-  ) {
-    return { available: false }
-  }
-  try {
-    const reader: ClipboardReader = navigator.clipboard
-    const item = (await reader.read(UNSANITIZED_HTML)).at(0)
-    if (!item) return { available: true, html: null, text: null }
-    return {
-      available: true,
-      html: await readItemText(item, 'text/html'),
-      text: await readItemText(item, 'text/plain')
-    }
-  } catch (error) {
-    console.warn('Browser clipboard read failed', error)
-    return { available: false }
-  }
-}
-
-const browserClipboardIO: BrowserClipboardIO = {
-  write: writeBrowserClipboard,
-  read: readBrowserClipboard
-}
-
-async function copySelection(
-  store: EditorStore,
-  io: BrowserClipboardIO,
-  options?: CopyOptions
-): Promise<boolean> {
-  try {
-    if (store.state.selectedIds.size === 0) return false
-    const prepared = store.prepareCopy(options)
-    const writing = io.write(prepared)
-    const [payload, written] = await Promise.all([prepared, writing])
-    if (!payload.html && !payload.plainText) return false
-    if (written && payload.html) setInMemoryClipboardPayload(payload)
-    else if (!written) clearInMemoryClipboardHTML()
-
-    return written
-  } catch (error) {
-    console.warn('Browser clipboard copy failed', error)
-    return false
-  }
-}
-
-async function pasteSelection(
-  store: EditorStore,
-  cursorPos: Vector | undefined,
-  io: BrowserClipboardIO
-): Promise<boolean> {
-  const result = await io.read()
-  if (result.available) {
-    if (result.html && isDesignClipboardHTML(result.html)) {
-      await pasteClipboardHTML(store, result.html, cursorPos)
-      return true
-    }
-    return result.text !== null && (await pasteSVGText(store, result.text, cursorPos))
-  }
-
-  const memoryHTML = getInMemoryClipboardHTML()
-  if (memoryHTML && isDesignClipboardHTML(memoryHTML)) {
-    await pasteClipboardHTML(store, memoryHTML, cursorPos)
-    return true
-  }
-
-  return false
-}
-
-export function createBrowserSystemClipboard(
-  io: BrowserClipboardIO = browserClipboardIO
-): SystemClipboard {
+export function browserDevice(clipboard = pageClipboard()): ClipboardDevice {
   return {
-    copy: (store, options) => copySelection(store, io, options),
-    paste: (store, cursorPos) => pasteSelection(store, cursorPos, io)
+    write,
+    async read() {
+      if (!clipboard) return null
+      try {
+        // Chromium cleans HTML up unless asked not to, and the empty elements that carry copied
+        // layers go with it.
+        return await contentsOf(await clipboard.read({ unsanitized: ['text/html'] }))
+      } catch (error) {
+        console.warn('[Clipboard] Could not read the browser clipboard:', error)
+        return null
+      }
+    }
   }
 }
-
-export const browserSystemClipboard = createBrowserSystemClipboard()
