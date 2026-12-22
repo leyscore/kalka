@@ -1,25 +1,21 @@
+import type { useAIMessages } from '@kalka/vue'
+
 import { isACPProviderID } from '@/app/ai/models/provider'
-import { THINKING_LEVELS, type ThinkingLevel } from '@/app/ai/models/types'
+import type { ThinkingLevel } from '@/app/ai/models/types'
 
-/** The message that names each level. */
-const LEVEL_MESSAGES = {
-  default: 'thinkingDefault',
-  off: 'thinkingOff',
-  minimal: 'thinkingMinimal',
-  low: 'thinkingLow',
-  medium: 'thinkingMedium',
-  high: 'thinkingHigh',
-  xhigh: 'thinkingExtraHigh'
-} as const satisfies Record<ThinkingLevel, string>
+type AIMessages = ReturnType<typeof useAIMessages>['value']
 
-export type ThinkingLevelLabels = Record<(typeof LEVEL_MESSAGES)[ThinkingLevel], string>
-
-export function thinkingLevelLabel(level: ThinkingLevel, labels: ThinkingLevelLabels): string {
-  return labels[LEVEL_MESSAGES[level]]
-}
-
-export function thinkingLevelOptions(labels: ThinkingLevelLabels) {
-  return THINKING_LEVELS.map((value) => ({ value, label: thinkingLevelLabel(value, labels) }))
+/** What each level is called, from the least thinking to the most. */
+export function thinkingLevelNames(messages: AIMessages): Record<ThinkingLevel, string> {
+  return {
+    default: messages.thinkingDefault,
+    off: messages.thinkingOff,
+    minimal: messages.thinkingMinimal,
+    low: messages.thinkingLow,
+    medium: messages.thinkingMedium,
+    high: messages.thinkingHigh,
+    xhigh: messages.thinkingExtraHigh
+  }
 }
 
 /** ACP agents choose their own reasoning; API models and Pi accept a level. */

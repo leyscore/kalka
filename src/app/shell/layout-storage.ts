@@ -4,17 +4,17 @@ import * as v from 'valibot'
 import { IS_BROWSER } from '@kalka/core/constants'
 
 const EDITOR_LAYOUT_KEY = 'kalka:editor-layout'
-export const DEFAULT_EDITOR_LAYOUT: readonly [number, number, number] = [17, 62, 21]
-const EditorLayoutJSON = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.strictTuple([v.number(), v.number(), v.number()])
-)
+/** The widths of the layers panel, the canvas and the properties panel, in percent. */
+const PanelWidths = v.strictTuple([v.number(), v.number(), v.number()])
+type PanelWidths = Readonly<v.InferOutput<typeof PanelWidths>>
+const StoredPanelWidths = v.pipe(v.string(), v.parseJson(), PanelWidths)
+
+export const DEFAULT_EDITOR_LAYOUT: PanelWidths = [17, 62, 21]
 
 export function loadEditorLayout(): number[] {
   if (!IS_BROWSER) return [...DEFAULT_EDITOR_LAYOUT]
   try {
-    const parsed = v.safeParse(EditorLayoutJSON, window.localStorage.getItem(EDITOR_LAYOUT_KEY))
+    const parsed = v.safeParse(StoredPanelWidths, window.localStorage.getItem(EDITOR_LAYOUT_KEY))
     return parsed.success ? parsed.output : [...DEFAULT_EDITOR_LAYOUT]
   } catch {
     return [...DEFAULT_EDITOR_LAYOUT]
@@ -26,7 +26,7 @@ export function saveEditorLayout(layout: number[]): void {
   window.localStorage.setItem(EDITOR_LAYOUT_KEY, JSON.stringify(layout))
 }
 
-const panelWidthsReset = createEventHook<readonly [number, number, number]>()
+const panelWidthsReset = createEventHook<PanelWidths>()
 
 /** Runs `handler` with the layout each time the side panels go back to their first widths. */
 export const onPanelWidthsReset = panelWidthsReset.on

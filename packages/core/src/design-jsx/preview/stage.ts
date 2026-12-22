@@ -3,6 +3,7 @@ import type { SceneGraph } from '@kalka/scene-graph'
 
 import {
   finishRenderPlacement,
+  jsxPlacement,
   resolveRenderPlacement,
   type RenderPlacement,
   type RenderPlacementInput
@@ -70,7 +71,7 @@ export async function stageJSXPreview(
   signal?: AbortSignal
 ): Promise<StagedJSXPreview | null> {
   signal?.throwIfAborted()
-  const placement = resolveRenderPlacement(source, input, pageId)
+  const placement = jsxPlacement(resolveRenderPlacement(source, input, pageId))
   if (placement.pageId !== pageId) return null
   const childId = changedPageChild(source, placement)
   if (childId && hasMoreLayersThan(MAX_COPIED_LAYERS, source, childId)) return null
@@ -84,7 +85,7 @@ export async function stageJSXPreview(
   }
   signal?.throwIfAborted()
   if (results.length === 0) return null
-  finishRenderPlacement(graph, results, placement)
+  finishRenderPlacement(graph, results, placement, source)
 
   const renderedIds = results.map((root) => root.id)
   const isInChild = childId !== undefined && graph.getNode(childId) !== undefined

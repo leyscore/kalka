@@ -27,7 +27,7 @@ export function keyOfCode(code: string): string {
 }
 
 const letters = (row: string): DrawnKey[] =>
-  [...row].map((letter) => ({ id: `Key${letter}`, width: 1 }))
+  row.split('').map((letter) => ({ id: `Key${letter}`, width: 1 }))
 const signs = (...ids: string[]): DrawnKey[] => ids.map((id) => ({ id, width: 1 }))
 const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((digit) => `Digit${digit}`)
 const ARROWS = ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight']

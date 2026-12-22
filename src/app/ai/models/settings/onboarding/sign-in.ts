@@ -1,14 +1,14 @@
 import { tryOnScopeDispose } from '@vueuse/core'
 import { reactive } from 'vue'
 
-import { fetchOpenRouterKeyInfo } from '@/app/ai/providers/openrouter/key'
+import { openRouterAccount } from '@/app/ai/providers/openrouter/api'
 import {
+  OpenRouterSignInError,
   signInWithOpenRouter,
-  type OpenRouterSignInFailure,
-  type OpenRouterSignInOptions
+  type OpenRouterSignInFailure
 } from '@/app/ai/providers/openrouter/sign-in'
 
-import type { OnboardingConnectionState } from './connections'
+import type { useOnboardingConnections } from './connections'
 import type { OnboardingAccess } from './plan'
 
 export type OnboardingSignInStatus = 'idle' | 'waiting' | 'verifying' | OpenRouterSignInFailure
@@ -18,13 +18,11 @@ interface SignInAttempt {
   reopen: () => void
 }
 
-interface OnboardingSignInOptions {
-  connection: (providerID: OnboardingAccess) => OnboardingConnectionState
-  resetTest: (providerID: OnboardingAccess) => void
-}
-
 /** Signs in to a provider in its own window, which hands over a key in place of a pasted one. */
-export function useOnboardingSignIn({ connection, resetTest }: OnboardingSignInOptions) {
+export function useOnboardingSignIn({
+  connection,
+  resetTest
+}: Pick<ReturnType<typeof useOnboardingConnections>, 'connection' | 'resetTest'>) {
   const statuses = reactive(new Map<OnboardingAccess, OnboardingSignInStatus>())
   /** At most one attempt each. Once taken out of here, an attempt has no say any more. */
   const attempts = new Map<OnboardingAccess, SignInAttempt>()
@@ -49,36 +47,33 @@ export function useOnboardingSignIn({ connection, resetTest }: OnboardingSignInO
   }
 
   /** Opens the provider's window, which a browser allows only while handling the click. */
-  function signIn(
-    providerID: OnboardingAccess,
-    labels: Pick<OpenRouterSignInOptions, 'keyLabel'>
-  ): void {
+  function signIn(providerID: OnboardingAccess): void {
     if (providerID !== 'openrouter') return
     abandon(providerID)
     const abort = new AbortController()
-    const { result, reopen } = signInWithOpenRouter({ ...labels, signal: abort.signal })
+    const { key, reopen } = signInWithOpenRouter(abort.signal)
     const attempt = { stop: () => abort.abort(), reopen }
     attempts.set(providerID, attempt)
     statuses.set(providerID, 'waiting')
     const abandoned = () => attempts.get(providerID) !== attempt
 
     async function outcome(): Promise<OnboardingSignInStatus | null> {
-      const answer = await result
+      const apiKey = await key
       if (abandoned()) return null
-      if (!answer.ok) return answer.reason
       // Asking OpenRouter about the key is free, where a test message needs credits.
       statuses.set(providerID, 'verifying')
-      const account = await fetchOpenRouterKeyInfo(answer.key).catch(() => null)
+      const account = await openRouterAccount(apiKey)
       if (abandoned()) return null
-      if (!account) return 'failed'
       resetTest(providerID)
-      Object.assign(connection(providerID), { account, apiKey: answer.key })
+      Object.assign(connection(providerID), { account, apiKey })
       return 'idle'
     }
 
     async function finish(): Promise<void> {
-      const status = await outcome()
-      if (!status) return
+      const status = await outcome().catch((error: unknown) =>
+        error instanceof OpenRouterSignInError ? error.reason : 'failed'
+      )
+      if (!status || abandoned()) return
       attempts.delete(providerID)
       statuses.set(providerID, status)
     }

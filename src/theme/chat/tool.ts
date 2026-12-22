@@ -24,22 +24,6 @@ export const chatToolTheme = tv({
     nodeLabel: 'truncate',
     image:
       'max-h-56 w-auto max-w-full rounded border border-border bg-[repeating-conic-gradient(var(--color-hover)_0_25%,transparent_0_50%)] bg-size-[12px_12px] object-contain',
-    // What an edit changed: how much of the picture, then the picture before and after.
-    change: 'space-y-2',
-    changeHeader: 'flex items-center justify-between gap-2',
-    changeExtent: 'text-3xs text-muted',
-    changeIcon: 'size-3.5',
-    compare:
-      'relative w-full max-w-full overflow-hidden rounded border border-border bg-input select-none data-[mode=highlight]:[&>img:first-child]:opacity-40',
-    compareImage: 'absolute inset-0 size-full object-contain',
-    // `cqw` is the split's width, so each side draws the whole image and its panel crops it.
-    compareSplit: '@container absolute inset-0',
-    comparePanel: 'relative h-full overflow-hidden',
-    compareBefore: 'absolute inset-y-0 left-0 h-full w-[100cqw] max-w-none object-contain',
-    compareAfter: 'absolute inset-y-0 right-0 h-full w-[100cqw] max-w-none object-contain',
-    compareDivider: 'bg-accent shadow-[0_0_0_1px_rgb(0_0_0/0.25)]',
-    compareLabel:
-      'pointer-events-none absolute top-1 rounded bg-black/55 px-1 py-px text-3xs font-medium text-white data-[side=after]:right-1 data-[side=before]:left-1',
     // A run of calls reads as a constellation: one star a step, joined by a dotted line.
     steps: 'flex flex-col',
     step: 'group/step relative flex min-w-0 gap-2 pb-2 last:pb-0 data-[undone=true]:**:text-muted',

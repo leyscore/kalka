@@ -1,24 +1,20 @@
 import { savedTextLayout } from '#fig/node-change/derived-text/data'
+import { pick, pickBy } from 'es-toolkit/object'
 
 import type { InstanceOccurrence } from './occurrence/types'
 import type { DerivedSymbolOverride } from './types'
 
-/** Copy one saved occurrence-derived record onto its target; a cache, not a claim. */
-export function applyDerivedEntry(target: InstanceOccurrence, entry: DerivedSymbolOverride): void {
-  const props = target.properties
-  const layout = savedTextLayout(entry)
-  if (layout) props.derivedTextData = structuredClone(layout)
-  if (entry.fontSize !== undefined) props.fontSize = entry.fontSize
-  if (entry.lineHeight !== undefined) props.lineHeight = structuredClone(entry.lineHeight)
-  if (entry.letterSpacing !== undefined) props.letterSpacing = structuredClone(entry.letterSpacing)
-  if (entry.size) {
-    props.size = structuredClone(entry.size)
-    target.derivedSize = structuredClone(entry.size)
-  }
-  if (entry.transform) props.transform = structuredClone(entry.transform)
-  // These are Kiwi geometry records with blob indexes, not SceneGraph geometry arrays.
-  const { fillGeometry, strokeGeometry, vectorData } = entry
-  if (fillGeometry) props.fillGeometry = structuredClone(fillGeometry)
-  if (strokeGeometry) props.strokeGeometry = structuredClone(strokeGeometry)
-  if (vectorData) props.vectorData = structuredClone(vectorData)
+const TEXT_SHAPE = ['fontSize', 'lineHeight', 'letterSpacing'] as const
+const BOUNDS = ['size', 'transform', 'fillGeometry', 'strokeGeometry', 'vectorData'] as const
+
+/** Puts what Figma worked out for a layer on it. None of it is a change someone made. */
+export function applyDerivedEntry(layer: InstanceOccurrence, entry: DerivedSymbolOverride): void {
+  const derivedTextData = savedTextLayout(entry)
+  const saved = structuredClone({
+    ...pickBy(pick(entry, TEXT_SHAPE), (value) => value !== undefined),
+    ...pickBy(pick(entry, BOUNDS), Boolean),
+    ...(derivedTextData && { derivedTextData })
+  })
+  Object.assign(layer.properties, saved)
+  if (entry.size) layer.derivedSize = { ...entry.size }
 }

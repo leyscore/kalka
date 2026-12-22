@@ -34,68 +34,74 @@ type Story = StoryObj<Args>
 
 const writing = (content: string): Story => ({ args: { content } })
 
-export const Prose: Story = writing(`# Compact heading
+/** Lines of Markdown, as a model writes them. */
+const lines = (...written: string[]) => written.join('\n')
+const fenced = (language: string, code: string) => lines(`\`\`\`${language}`, code, '```')
 
-A paragraph with **bold text**, *emphasis*, and [a link](https://kalka.design).
+export const Prose: Story = writing(
+  lines(
+    '# Landing page',
+    '',
+    'The hero is **twice as tall** and *calmer*. See [Kalka](https://kalka.design).',
+    '',
+    '## What moved',
+    '',
+    '- The sign-up form, under the title',
+    '- The logos, to the footer',
+    '',
+    '---',
+    '',
+    'Nothing else changed.'
+  )
+)
 
-## Smaller heading
-
-- First item
-- Second item
-
----
-
-Closing paragraph.`)
-
+/** Names with braces and underscores stay as written: neither is emphasis nor a template. */
 export const InlineCode: Story = writing(
-  'Rename cells using `Cell_R{row}C{col}`. Rows run from `Row_1` through `Row_4`; for example, use `Cell_R2C3`.'
+  'Each plan is a `Plan_{tier}` frame, from `Plan_free` to `Plan_team`, and `gap={24}` parts them.'
 )
 
 export const CodeBlock: Story = {
   parameters: withCodeBlock,
-  args: {
-    content: `\`\`\`typescript
-const button = {
-  label: 'Subscribe',
-  rounded: 8,
-}
-\`\`\``
-  }
+  args: { content: fenced('css', '.hero {\n  padding: 96px 64px;\n  gap: 24px;\n}') }
 }
 
+/** A quote and a heading keep their distance from a code block between them. */
 export const MixedContent: Story = {
   parameters: withCodeBlock,
   args: {
-    content: `## Updated layout
-
-The grid uses \`Cell_R{row}C{col}\` names.
-
-\`\`\`typescript
-const columns = 4
-const rows = 4
-\`\`\`
-
-> Names remain stable when cells move.`
+    content: lines(
+      '## New spacing',
+      '',
+      'Sections now use the `--space-section` token:',
+      '',
+      fenced('css', ':root {\n  --space-section: 96px;\n}'),
+      '',
+      '> Phones keep the smaller one.'
+    )
   }
 }
 
-export const Table: Story = writing(`The button now has these states:
+/** Three columns are wider than the chat, so the table scrolls inside the message. */
+export const Table: Story = writing(
+  lines(
+    'Prices as they stand:',
+    '',
+    '| Plan | Price | What it adds |',
+    '| --- | --- | --- |',
+    '| Free | `$0` | One project and its history |',
+    '| Pro | `$12` | Every project, and versions side by side |',
+    '| Team | `$20` | Comments, shared libraries and review links |'
+  )
+)
 
-| State | Look |
-| --- | --- |
-| Default | Burnt orange \`#c2410c\` with the soft glow |
-| Hover | Brighter \`#ea580c\` with a bigger glow |
-| Disabled | Muted \`#374151\` with grey text |`)
+export const TaskList: Story = writing(
+  lines('- [x] Hero', '- [x] Prices', '- [ ] Footer, waiting for the logos')
+)
 
-export const TaskList: Story = writing(`- [x] Variants created
-- [ ] Checked in preview
-
-See [the guide](https://github.com/leyscore/kalka/blob/main/packages/docs/guide.md).`)
-
+/** Bold text and a link whose ends have not arrived read as if they had. */
 export const Streaming: Story = {
   args: {
     mode: 'streaming',
-    content:
-      'The assistant is writing **streamed content** with `inline_code` and an unfinished [link'
+    content: 'The hero is done. Now the **prices**, with `Plan_free` first, then the [foot'
   }
 }

@@ -43,6 +43,7 @@ import ConversationList from '@/components/chat/header/ConversationList.vue'
 import { releaseImages } from '@/components/chat/input/useImageDrafts'
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
 import ChatCardHeader from '@/components/chat/panel/ChatCardHeader.vue'
+import { submissionNotice } from '@/components/chat/panel/submissionNotice'
 import { useAgentBanner } from '@/components/chat/panel/useAgentBanner'
 import { useAgentTeam } from '@/components/chat/panel/useAgentTeam'
 import { useFailureNotice } from '@/components/chat/panel/useFailureNotice'
@@ -73,22 +74,11 @@ const submission = useChatSubmission({
   clearFailure: clearChatFailure,
   flush: history.flush,
   getEditor: getActiveEditorStore,
-  openModelSettings: () => openSettings('ai'),
-  openSetup: () => openAISetup(),
-  reportError: toast.error,
-  messages: computed(() => ({
-    agentSetup: {
-      'companion-missing': t.value.chatPiCompanionMissing,
-      'companion-outdated': t.value.chatPiCompanionOutdated,
-      'mcp-outdated': t.value.chatMCPOutdated,
-      'pi-model': t.value.chatPiModel,
-      'pi-sign-in': t.value.chatPiSignIn
-    },
-    openSettings: t.value.openProviderSettingsAction,
-    requestFailed: t.value.chatRequestFailed,
-    runSetup: t.value.aiSetupRun,
-    visionUnavailable: t.value.visionModelUnavailable
-  }))
+  report(problem) {
+    const remedies = { openSettings: () => openSettings('ai'), openSetup: () => openAISetup() }
+    const { text, action } = submissionNotice(problem, t.value, remedies)
+    toast.error(text, action)
+  }
 })
 
 const agents = useAgentTeam(chat)

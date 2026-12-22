@@ -1,51 +1,44 @@
-import { BLACK } from '@kalka/core/constants'
-
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { outline } from '#tests/helpers/panel'
 
 // Figma Draw's text on a path: the Text tool pressed on a path writes along it.
 
 const editor = useEditorSetupWithClear('/?test')
 
 async function setup() {
-  return editor.page.evaluate((black) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const frame = store.graph.createNode('FRAME', store.state.currentPageId, {
-      name: 'Board',
-      x: 40,
-      y: 40,
-      width: 400,
-      height: 240
-    })
-    const path = store.graph.createNode('VECTOR', frame.id, {
-      name: 'Curve',
-      x: 40,
-      y: 100,
-      width: 300,
-      height: 60,
-      strokes: [
-        {
-          type: 'SOLID',
-          color: black,
-          opacity: 1,
-          visible: true,
-          weight: 2,
-          align: 'CENTER'
+  return editor.page.evaluate(
+    (stroke) => {
+      const store = window.kalka?.getStore?.()
+      if (!store) throw new Error('Kalka store not initialized')
+      const frame = store.graph.createNode('FRAME', store.state.currentPageId, {
+        name: 'Board',
+        x: 40,
+        y: 40,
+        width: 400,
+        height: 240
+      })
+      const path = store.graph.createNode('VECTOR', frame.id, {
+        name: 'Curve',
+        x: 40,
+        y: 100,
+        width: 300,
+        height: 60,
+        strokes: [stroke],
+        vectorNetwork: {
+          vertices: [
+            { x: 0, y: 60 },
+            { x: 300, y: 60 }
+          ],
+          segments: [
+            { start: 0, end: 1, tangentStart: { x: 100, y: -80 }, tangentEnd: { x: -100, y: -80 } }
+          ],
+          regions: []
         }
-      ],
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 60 },
-          { x: 300, y: 60 }
-        ],
-        segments: [
-          { start: 0, end: 1, tangentStart: { x: 100, y: -80 }, tangentEnd: { x: -100, y: -80 } }
-        ],
-        regions: []
-      }
-    })
-    return { frame: frame.id, path: path.id }
-  }, BLACK)
+      })
+      return { frame: frame.id, path: path.id }
+    },
+    outline({ weight: 2 })
+  )
 }
 
 function layers(frame: string) {

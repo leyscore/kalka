@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { sharedStyleTypeForKind, type SharedStyleKind } from '@kalka/scene-graph'
@@ -8,6 +7,7 @@ import { useI18n, useRetainedPopup, useSharedStyles } from '@kalka/vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import AppPopover from '@/components/ui/overlay/AppPopover.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 
 import { useStyleTypeLabels } from './kinds'
@@ -78,8 +78,16 @@ function apply(styleId: string) {
 </script>
 
 <template>
-  <PopoverRoot v-model:open="open">
-    <PopoverTrigger as-child>
+  <AppPopover
+    v-model:open="open"
+    align="end"
+    :offset="4"
+    :present="portalActive"
+    :surface="cls.content"
+    :aria-label="labels.list"
+    :data-test-id="`${kind}-style-picker-content`"
+  >
+    <template #trigger>
       <IconButton
         :label="panels.styleLibrary"
         :data-test-id="`${kind}-style-picker`"
@@ -87,98 +95,83 @@ function apply(styleId: string) {
       >
         <icon-hugeicons-dashboard-square-01 class="size-3.5" />
       </IconButton>
-    </PopoverTrigger>
-    <PopoverPortal v-if="portalActive">
-      <PopoverContent
-        side="bottom"
-        align="end"
-        :side-offset="4"
-        :aria-label="labels.list"
-        :class="cls.content"
-        :data-test-id="`${kind}-style-picker-content`"
+    </template>
+    <div :class="cls.header">
+      <h3 class="truncate text-xs font-semibold text-surface">
+        {{ creating ? panels.createStyle : labels.list }}
+      </h3>
+      <IconButton
+        v-if="!creating"
+        class="ml-auto"
+        :label="panels.createStyle"
+        :data-test-id="`${kind}-style-create`"
+        @click="startCreating"
       >
-        <div :class="cls.header">
-          <h3 class="truncate text-xs font-semibold text-surface">
-            {{ creating ? panels.createStyle : labels.list }}
-          </h3>
-          <IconButton
-            v-if="!creating"
-            class="ml-auto"
-            :label="panels.createStyle"
-            :data-test-id="`${kind}-style-create`"
-            @click="startCreating"
-          >
-            <icon-hugeicons-plus-sign class="size-3.5" />
-          </IconButton>
-        </div>
+        <icon-hugeicons-plus-sign class="size-3.5" />
+      </IconButton>
+    </div>
 
-        <form v-if="creating" class="flex flex-col gap-2 p-3" @submit.prevent="create">
-          <AppInput
-            ref="nameInput"
-            v-model="draftName"
-            size="sm"
-            tone="panel"
-            :aria-label="panels.styleName"
-            :placeholder="panels.styleName"
-            :data-test-id="`${kind}-style-name`"
-          />
-          <AppButton
-            type="submit"
-            color="primary"
-            variant="solid"
-            size="xs"
-            :disabled="!draftName.trim()"
-            :data-test-id="`${kind}-style-create-submit`"
-          >
-            {{ panels.createStyleAction }}
-          </AppButton>
-        </form>
+    <form v-if="creating" class="flex flex-col gap-2 p-3" @submit.prevent="create">
+      <AppInput
+        ref="nameInput"
+        v-model="draftName"
+        size="sm"
+        tone="panel"
+        :aria-label="panels.styleName"
+        :placeholder="panels.styleName"
+        :data-test-id="`${kind}-style-name`"
+      />
+      <AppButton
+        type="submit"
+        color="primary"
+        variant="solid"
+        size="xs"
+        :disabled="!draftName.trim()"
+        :data-test-id="`${kind}-style-create-submit`"
+      >
+        {{ panels.createStyleAction }}
+      </AppButton>
+    </form>
 
-        <template v-else>
-          <div v-if="groups.length > 0" class="border-b border-border p-2">
-            <AppInput
-              v-model="query"
-              type="search"
-              size="sm"
-              tone="panel"
-              :aria-label="panels.searchStyles"
-              :placeholder="panels.searchStyles"
+    <template v-else>
+      <div v-if="groups.length > 0" class="border-b border-border p-2">
+        <AppInput
+          v-model="query"
+          type="search"
+          size="sm"
+          tone="panel"
+          :aria-label="panels.searchStyles"
+          :placeholder="panels.searchStyles"
+        />
+      </div>
+      <div :class="cls.body">
+        <p v-if="groups.length === 0" class="px-2 py-3 text-2xs text-muted">
+          {{ labels.empty }}
+        </p>
+        <p v-else-if="shownGroups.length === 0" class="px-2 py-3 text-2xs text-muted">
+          {{ panels.noStylesFound }}
+        </p>
+        <div v-for="group in shownGroups" :key="group.folder" role="group">
+          <div v-if="group.folder" class="px-2 pt-2 pb-1 text-2xs text-muted">
+            {{ group.folder }}
+          </div>
+          <button
+            v-for="style in group.styles"
+            :key="style.id"
+            type="button"
+            class="flex h-8 w-full min-w-0 items-center gap-2 rounded px-2 text-left hover:bg-hover data-[current=true]:bg-hover"
+            :data-current="style.id === currentStyleId"
+            v-bind="{ [`data-${kind}-style`]: style.name }"
+            @click="apply(style.id)"
+          >
+            <StyleLabel :type="type" :label="style.label" :definition="definition(style.nodeId)" />
+            <icon-hugeicons-tick-02
+              v-if="style.id === currentStyleId"
+              class="size-3.5 shrink-0 text-surface"
             />
-          </div>
-          <div :class="cls.body">
-            <p v-if="groups.length === 0" class="px-2 py-3 text-2xs text-muted">
-              {{ labels.empty }}
-            </p>
-            <p v-else-if="shownGroups.length === 0" class="px-2 py-3 text-2xs text-muted">
-              {{ panels.noStylesFound }}
-            </p>
-            <div v-for="group in shownGroups" :key="group.folder" role="group">
-              <div v-if="group.folder" class="px-2 pt-2 pb-1 text-2xs text-muted">
-                {{ group.folder }}
-              </div>
-              <button
-                v-for="style in group.styles"
-                :key="style.id"
-                type="button"
-                class="flex h-8 w-full min-w-0 items-center gap-2 rounded px-2 text-left hover:bg-hover data-[current=true]:bg-hover"
-                :data-current="style.id === currentStyleId"
-                v-bind="{ [`data-${kind}-style`]: style.name }"
-                @click="apply(style.id)"
-              >
-                <StyleLabel
-                  :type="type"
-                  :label="style.label"
-                  :definition="definition(style.nodeId)"
-                />
-                <icon-hugeicons-tick-02
-                  v-if="style.id === currentStyleId"
-                  class="size-3.5 shrink-0 text-surface"
-                />
-              </button>
-            </div>
-          </div>
-        </template>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+          </button>
+        </div>
+      </div>
+    </template>
+  </AppPopover>
 </template>

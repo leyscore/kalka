@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
@@ -8,12 +8,10 @@ import { documentAssets, sharedAsset, shelveAssets, type Asset } from '@/app/edi
 import { useLibraryService } from '@/app/libraries'
 import AssetDetailsDialog from '@/components/assets-panel/AssetDetailsDialog.vue'
 import AssetMenu from '@/components/assets-panel/AssetMenu.vue'
+import AssetsToolbar from '@/components/assets-panel/AssetsToolbar.vue'
 import AssetTile from '@/components/assets-panel/AssetTile.vue'
-import LibrariesButton from '@/components/assets-panel/LibrariesButton.vue'
 import { useAssetActions } from '@/components/assets-panel/useAssetActions'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
-import AppInput from '@/components/ui/input/AppInput.vue'
-import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import type { AssetView } from '@/theme/assets/tile'
 
 /** The components at hand, from this document and its libraries, to look up, drag or insert. */
@@ -24,10 +22,6 @@ const { joiningId, insert, drag, toggleHidden, goToMain } = useAssetActions()
 
 const query = ref('')
 const view = ref<AssetView>('grid')
-const views = computed(() => [
-  { value: 'grid', label: panels.value.gridView },
-  { value: 'list', label: panels.value.listView }
-])
 
 const own = computed(() => {
   // The graph is not reactive: its version tells when components may have changed.
@@ -40,18 +34,17 @@ const assets = computed<Asset[]>(() => [
 ])
 const shelves = computed(() => shelveAssets(assets.value, query.value))
 
-const detailsOpen = ref(false)
-const detailedId = shallowRef<string>()
-const detailed = computed(() => assets.value.find(({ id }) => id === detailedId.value))
+/** The dialog about one component. It keeps its component while it closes, to fade out whole. */
+const dialog = reactive<{ about?: string; open: boolean }>({ open: false })
+const detailed = computed(() => assets.value.find((asset) => asset.id === dialog.about))
 
-function showDetails({ id }: Asset) {
-  detailedId.value = id
-  detailsOpen.value = true
+function showDetails(asset: Asset) {
+  Object.assign(dialog, { about: asset.id, open: true })
 }
 
 async function insertDetailed(asset: Asset) {
   await insert(asset)
-  detailsOpen.value = false
+  dialog.open = false
 }
 
 onMounted(() => libraries.refresh(editor))
@@ -59,29 +52,7 @@ onMounted(() => libraries.refresh(editor))
 
 <template>
   <section data-test-id="assets-panel" class="flex min-h-0 flex-1 flex-col overflow-hidden">
-    <div class="flex shrink-0 items-center gap-2 px-2 py-2">
-      <AppInput
-        v-model="query"
-        type="search"
-        data-test-id="assets-search"
-        size="sm"
-        class="min-w-0 flex-1"
-        :placeholder="panels.searchLocalComponents"
-      />
-      <LibrariesButton />
-      <SegmentedControl
-        v-model="view"
-        data-test-id="assets-view-toggle"
-        :options="views"
-        :label="panels.assetView"
-        :ui="{ root: 'w-16', item: 'px-1' }"
-      >
-        <template #option="{ option }">
-          <icon-hugeicons-layout-grid v-if="option.value === 'grid'" class="size-3" />
-          <icon-hugeicons-list v-else class="size-3" />
-        </template>
-      </SegmentedControl>
-    </div>
+    <AssetsToolbar v-model:query="query" v-model:view="view" />
 
     <div class="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
       <section v-for="shelf in shelves" :key="shelf.id" class="mb-3">
@@ -119,7 +90,7 @@ onMounted(() => libraries.refresh(editor))
 
     <AssetDetailsDialog
       v-if="detailed"
-      v-model:open="detailsOpen"
+      v-model:open="dialog.open"
       :asset="detailed"
       @insert="insertDetailed(detailed)"
     />

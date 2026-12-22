@@ -1,60 +1,62 @@
 import type { GUID, NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 
-import { parentIdOf } from '../instance-overrides/source-index'
+import { parentIdOf, type GuidLookup } from '../instance-overrides/source-index'
+import type { ComponentPropDef } from '../instance-overrides/types'
 
-interface LinkedPropertyDefinition {
-  id?: GUID
-  parentPropDefId?: GUID
-  [field: string]: unknown
+/** A variant's property, which says only how it differs from that of its set. */
+type InheritingDef = ComponentPropDef & { parentPropDefId?: GUID }
+
+function definitionsNamed(record: NodeChange, name: string): ComponentPropDef[] {
+  const definitions = (record.componentPropDefs ?? []) as ComponentPropDef[]
+  return definitions.filter(({ id }) => id && guidToString(id) === name)
 }
 
 /**
- * A record's property definitions with each that names a parent definition completed from the
- * nearest ancestor holding it. `ancestors` run outward and have their own inheritance applied.
+ * Completes a record's properties with those they inherit from. `ancestors` go from the nearest
+ * to the furthest, and are complete themselves.
  */
-export function inheritFromAncestors(node: NodeChange, ancestors: readonly NodeChange[]): void {
-  const definitions = node.componentPropDefs as LinkedPropertyDefinition[] | undefined
+export function inheritFromAncestors(record: NodeChange, ancestors: readonly NodeChange[]): void {
+  const definitions = record.componentPropDefs as InheritingDef[] | undefined
   if (!definitions) return
-  node.componentPropDefs = definitions.map((definition) => {
+  record.componentPropDefs = definitions.map((definition) => {
     if (!definition.parentPropDefId) return definition
-    const id = guidToString(definition.parentPropDefId)
-    for (const ancestor of ancestors) {
-      const matches = (
-        (ancestor.componentPropDefs as LinkedPropertyDefinition[] | undefined) ?? []
-      ).filter((candidate) => candidate.id && guidToString(candidate.id) === id)
-      if (matches.length > 1) throw new Error(`Ambiguous parent property ${id}`)
-      if (matches.length === 1) return { ...structuredClone(matches[0]), ...definition }
-    }
-    throw new Error(`Missing parent property ${id}`)
+    const name = guidToString(definition.parentPropDefId)
+    const holder = ancestors.find((ancestor) => definitionsNamed(ancestor, name).length > 0)
+    if (!holder) throw new Error(`Missing parent property ${name}`)
+    const found = definitionsNamed(holder, name)
+    if (found.length > 1) throw new Error(`Ambiguous parent property ${name}`)
+    return { ...structuredClone(found[0]), ...definition }
   })
 }
 
-/** Resolve definition inheritance only within the source node's ancestry. */
-export function inheritComponentPropertyDefinitions(
-  changes: readonly NodeChange[],
-  index: ReadonlyMap<string, NodeChange>
-): void {
-  const sources = index
-  const pending = new Set<NodeChange>()
-  const complete = new Set<NodeChange>()
-  const resolve = (node: NodeChange): void => {
-    if (complete.has(node)) return
-    if (pending.has(node)) throw new Error('Cyclic component-property ancestry')
-    pending.add(node)
-    const ancestors: NodeChange[] = []
-    let parent = sources.get(parentIdOf(node) ?? '')
-    const visited = new Set<NodeChange>([node])
-    while (parent) {
-      if (visited.has(parent)) throw new Error('Cyclic component-property ancestry')
-      visited.add(parent)
-      resolve(parent)
-      ancestors.push(parent)
-      parent = sources.get(parentIdOf(parent) ?? '')
-    }
-    inheritFromAncestors(node, ancestors)
-    pending.delete(node)
-    complete.add(node)
+type Sources = Pick<GuidLookup<NodeChange>, 'get'>
+
+/** A record and all it is in, from the inside out. */
+function lineage(record: NodeChange, sources: Sources): NodeChange[] {
+  const line = new Set<NodeChange>()
+  let current: NodeChange | undefined = record
+  while (current) {
+    if (line.has(current)) throw new Error('Cyclic component-property ancestry')
+    line.add(current)
+    current = sources.get(parentIdOf(current) ?? '')
   }
-  for (const node of changes) resolve(node)
+  return [...line]
+}
+
+/** Completes the properties of all records, each from those around it. */
+export function inheritComponentPropertyDefinitions(
+  records: readonly NodeChange[],
+  sources: Sources
+): void {
+  const complete = new Set<NodeChange>()
+  for (const record of records) {
+    const line = lineage(record, sources)
+    // The outermost comes first, as those in it take from it.
+    for (let at = line.length - 1; at >= 0; at--) {
+      if (complete.has(line[at])) continue
+      inheritFromAncestors(line[at], line.slice(at + 1))
+      complete.add(line[at])
+    }
+  }
 }

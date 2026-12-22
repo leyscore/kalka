@@ -1,9 +1,5 @@
 import * as v from 'valibot'
 
-import type { ACPAgentDef } from '@kalka/core/constants'
-
-import { HARNESS_INSTALL_TARGET } from '@/app/ai/harness/companion'
-import { MCP_INSTALL_TARGET } from '@/app/automation/mcp/failure'
 import { createDeferred } from '@/app/runtime/deferred'
 import { resolvePlatformCommand } from '@/app/tauri/command'
 
@@ -28,14 +24,15 @@ export async function lookupAgents(): Promise<AgentLookup> {
   return v.parse(agentLookup, await invoke<unknown>('agent_lookup'))
 }
 
-/** The npm arguments that install a package globally; the desktop shell scope pins them. */
-export function npmInstallArgs(packageName: string): string[] {
-  // These are public packages; a user's private project registry may not mirror them.
-  return ['install', '--global', packageName, '--registry=https://registry.npmjs.org']
-}
+/** Agents and Kalka's own programs are public, whatever registry the person's npm is set to. */
+const PUBLIC_REGISTRY = 'https://registry.npmjs.org'
+
+/** How npm installs a program for the whole computer. The desktop shell allows only these words. */
+export const npmInstallArgs = (packageName: string) =>
+  `install --global ${packageName} --registry=${PUBLIC_REGISTRY}`.split(' ')
 
 /** Runs npm to its end, or stops it when it fails or takes too long. */
-async function installPackage(packageName: string, searchPath: string): Promise<void> {
+export async function installPackage(packageName: string, searchPath: string): Promise<void> {
   const { Command } = await import('@tauri-apps/plugin-shell')
   const npm = resolvePlatformCommand('npm', npmInstallArgs(packageName))
   const command = Command.create(npm.command, npm.args, { env: { PATH: searchPath } })
@@ -61,17 +58,4 @@ async function installPackage(packageName: string, searchPath: string): Promise<
     clearTimeout(timer)
     stopUnfinished()
   }
-}
-
-export async function installAgentAdapter(agent: ACPAgentDef, searchPath: string): Promise<void> {
-  if (!agent.adapterPackage) throw new Error('This agent does not need an adapter.')
-  await installPackage(agent.adapterPackage, searchPath)
-}
-
-export function installCanvasBridge(searchPath: string): Promise<void> {
-  return installPackage(MCP_INSTALL_TARGET, searchPath)
-}
-
-export function installHarnessCompanion(searchPath: string): Promise<void> {
-  return installPackage(HARNESS_INSTALL_TARGET, searchPath)
 }

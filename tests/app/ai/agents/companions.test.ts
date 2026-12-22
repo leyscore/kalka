@@ -1,30 +1,23 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { globalInstallCommand, isOutdatedCompanion } from '@/app/ai/agents/companions'
 
-describe('isOutdatedCompanion', () => {
-  test('requires the app’s major and minor version', () => {
-    expect(isOutdatedCompanion('0.15.0', '0.15.1')).toBe(false)
-    expect(isOutdatedCompanion('0.12.0', '0.15.1')).toBe(true)
-    expect(isOutdatedCompanion('1.15.1', '0.15.1')).toBe(true)
-  })
-
-  test('treats an installed companion without a version as outdated', () => {
-    expect(isOutdatedCompanion(null, '0.15.1')).toBe(true)
-  })
+test.each([
+  ['0.15.0', false],
+  ['0.12.0', true],
+  ['1.15.1', true],
+  // One that says nothing of its version is older than the question.
+  [null, true]
+])('next to an app at 0.15.1, a companion at %p is outdated: %p', (version, outdated) => {
+  expect(isOutdatedCompanion(version, '0.15.1')).toBe(outdated)
 })
 
-describe('globalInstallCommand', () => {
-  test('uses the package manager that installed the program', () => {
-    expect(globalInstallCommand('@kalka/mcp@0.15.1', '/Users/me/.bun/bin/x')).toBe(
-      'bun add -g @kalka/mcp@0.15.1'
-    )
-    expect(globalInstallCommand('@kalka/mcp@0.15.1', 'C:\\Users\\me\\.bun\\bin\\x.exe')).toBe(
-      'bun add -g @kalka/mcp@0.15.1'
-    )
-    expect(globalInstallCommand('@kalka/mcp@0.15.1', '/usr/local/bin/x')).toBe(
-      'npm i -g @kalka/mcp@0.15.1'
-    )
-    expect(globalInstallCommand('@kalka/mcp@0.15.1')).toBe('npm i -g @kalka/mcp@0.15.1')
-  })
+test.each([
+  ['/Users/me/.bun/bin/x', 'bun add'],
+  ['C:\\Users\\me\\.bun\\bin\\x.exe', 'bun add'],
+  ['/usr/local/bin/x', 'npm i'],
+  [undefined, 'npm i']
+])('a program at %p is replaced with %s', (path, manager) => {
+  const command = globalInstallCommand('@kalka/mcp@0.15.1', path)
+  expect(command).toBe(`${manager} -g @kalka/mcp@0.15.1`)
 })
