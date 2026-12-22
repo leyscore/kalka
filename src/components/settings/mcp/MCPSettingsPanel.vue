@@ -10,7 +10,6 @@ import {
 } from '@/app/automation/mcp/preferences'
 import { mcpRuntime } from '@/app/automation/mcp/runtime'
 import { useMCPSettings } from '@/app/automation/mcp/settings/use'
-import { openToolAccessSettings } from '@/app/automation/tool-access/settings/use'
 import { isTauri } from '@/app/tauri/env'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
@@ -24,7 +23,7 @@ import MCPFailureAlert from './MCPFailureAlert.vue'
 import MCPRestartButton from './MCPRestartButton.vue'
 
 /** The server on this computer that apps reach Kalka through: its state, and what it may do. */
-const { automation, common, settings } = useI18n()
+const { automation, common } = useI18n()
 const { restart, chooseRootDirectory } = useMCPSettings()
 const desktop = isTauri()
 const address = serverPart({ kind: 'address' })
@@ -114,11 +113,6 @@ const status = computed(() => {
       :externally-managed="mcpRuntime.externallyManaged"
       @restart="restart"
     />
-    <div>
-      <AppButton variant="link" @click="openToolAccessSettings('mcp')">
-        {{ settings.toolAccess }}
-      </AppButton>
-    </div>
     <!-- A failure offers to restart on its own. -->
     <div v-if="!mcpRuntime.failure">
       <MCPRestartButton data-test-id="settings-mcp-restart" />

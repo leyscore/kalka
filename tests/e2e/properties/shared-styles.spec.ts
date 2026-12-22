@@ -316,3 +316,25 @@ test('describes a style in its editor and duplicates it from Local styles', asyn
   await expect(local.locator('[data-local-fill-style="Brand/Accent copy"]')).toHaveCount(1)
   await expect.poll(described).toEqual(['Links and focus rings', 'Links and focus rings'])
 })
+
+test('renaming a style again and again leaves its name ready to type over', async () => {
+  await page.evaluate(() => window.kalka?.getStore?.().clearSelection())
+  const row = (name: string) => page.locator(`[data-local-effect-style="${name}"]`)
+  const field = page.getByTestId('effect-style-rename-input')
+
+  await row('Effects/Card').dblclick()
+  await expect(field).toBeFocused()
+  await page.keyboard.type('Effects/Raised')
+  await page.keyboard.press('Enter')
+
+  await row('Effects/Raised').dblclick()
+  await expect(field).toBeFocused()
+  await page.keyboard.press('Escape')
+
+  await row('Effects/Raised').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Rename style' }).click()
+  await expect(field).toBeFocused()
+  await page.keyboard.type('Effects/Card')
+  await page.keyboard.press('Enter')
+  await expect(row('Effects/Card')).toBeVisible()
+})

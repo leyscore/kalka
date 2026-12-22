@@ -25,7 +25,7 @@
   "failedDenied": "Kalka no puede usar el micrófono. Permítelo en los ajustes del sistema e inténtalo de nuevo.",
   "failedNoSpeech": "No se oyó nada. Inténtalo un poco más cerca del micrófono.",
   "failedModel": "No se pudo cargar el modelo de voz. Inténtalo de nuevo.",
-  "failedUnavailable": "Aquí todavía nada puede convertir la voz en texto. Usa la app de escritorio o conecta OpenAI en Ajustes › IA y agentes.",
+  "failedUnavailable": "Aquí todavía nada puede convertir la voz en texto. Usa la app de escritorio o conecta OpenAI en Ajustes › Modelos.",
   "failed": "La grabación se detuvo. Inténtalo de nuevo.",
   "automations": "Automatizaciones",
   "automationsHint": "Cuando un marco se marca como listo, el agente hace esto por ti. Lo que crea llega como borradores junto al marco, nunca en el marco.",

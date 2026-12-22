@@ -33,8 +33,8 @@ export interface LabelLayout {
 }
 
 /**
- * Whether a frame shows its name above it: a frame on the page or in a section, as Figma titles
- * them. An icon is a glyph rather than an artboard, so it goes untitled like a vector.
+ * Whether a frame's name is drawn over it. Like in Figma, only artboards have one: frames right on
+ * the page or in a section, but not an icon, which stands there as a drawing.
  */
 export function hasFrameTitle(node: SceneNode, parentType: string | undefined): boolean {
   if (node.type !== 'FRAME' || readIcon(node)) return false
@@ -130,8 +130,8 @@ const REACH = Math.max(
 )
 
 /**
- * The viewport widened by how far labels reach outside their layers, so a layer just outside the
- * view whose name is inside it still has its name drawn and clickable.
+ * The part of the page whose layers can have a label in view: `viewport` and a margin as wide as
+ * labels stand off, for a layer out of view under a name that is not.
  */
 export function labelViewport<T extends LabelViewport>(viewport: T, zoom: number): T {
   const reach = REACH / zoom
