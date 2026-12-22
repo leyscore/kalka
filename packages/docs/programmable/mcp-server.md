@@ -15,7 +15,7 @@ Tool definitions own native Valibot input schemas, execution/mutation metadata, 
 
 ## Tool access settings
 
-Use **Settings → Tool access** (select **Local MCP**) to search and toggle the local server's tools, individually or by read-only/side-effect group. Group switches affect all group members, even during search. **Restore defaults** enables the configurable MCP tools again. Existing MCP preferences are preserved separately from the **Built-in AI** settings.
+Use **Settings → MCP → Tool access** (select **Local MCP**) to search and toggle the local server's tools, individually or by read-only/side-effect group. Group switches affect all group members, even during search. **Restore defaults** enables the configurable MCP tools again. Existing MCP preferences are preserved separately from the **Built-in AI** settings.
 
 Restart the MCP server, then reconnect stdio clients, to apply changes. For an externally managed server, restart its owning process. The list reflects the tools discovered from the server; disabling a dedicated tool does not prevent an enabled script tool from performing the same operation. These switches are not a sandbox and do not configure remote MCP servers or WebMCP.
 
@@ -170,7 +170,7 @@ Each MCP session shows in the app as an agent with a callsign, like the built-in
 
 While an agent builds, the layers it writes keep a dashed outline in its color with its callsign, so the user sees what is still in progress. The app also remembers, for each layer, which agent last read it and which last wrote it; this is presence, never saved in the document or its undo history. Only the outermost layers a call creates are marked, plus existing layers the call names and changes; a parent that only grows to fit new children is not.
 
-The marks go when the agent calls `finish_working_on_nodes`, after a minute without a tool call from it, when its session ends, and for the built-in chat when its reply ends. New layers an agent creates stay hidden until they animate in, so they never show and then vanish; with **Settings → General → Reduce agent animations**, animations turned off, or the system's reduced motion, they show at once.
+The marks go when the agent calls `finish_working_on_nodes`, after a minute without a tool call from it, when its session ends, and for the built-in chat when its reply ends. New layers an agent creates stay hidden until they animate in, so they never show and then vanish; with **Settings → Agent → Reduce agent animations**, animations turned off, or the system's reduced motion, they show at once.
 
 Agents work best in small visual groups: one `write_html` or `render` call per section (page shell, header, hero, each section, footer) rather than a whole page in one call, so the user watches the design take shape and can stop it early. The server's instructions ask agents to do this.
 

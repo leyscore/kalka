@@ -8,30 +8,23 @@ export interface ModelPickerLabels {
   customModelGroup: string
 }
 
-const LATEST_MODEL_COUNT = 8
+/** How many of the newest models get a group of their own, above the full list. */
+const LATEST_COUNT = 8
 
+/** A provider's models as the picker lists them: recommended, newest, then all others. */
 export function modelPickerOptions(
   models: readonly ModelOption[],
   recommendations: readonly ModelOption[],
   labels: ModelPickerLabels
 ) {
-  const recommendedIds = new Set(recommendations.map((model) => model.id))
-  const latestIds = new Set(
-    models
-      .filter((model) => !recommendedIds.has(model.id) && model.releaseDate)
-      .slice(0, LATEST_MODEL_COUNT)
-      .map((model) => model.id)
-  )
-  return models.map((model) => {
-    let group = labels.allModels
-    if (recommendedIds.has(model.id)) group = labels.recommendedModels
-    else if (latestIds.has(model.id)) group = labels.latestModels
-    return {
-      value: model.id,
-      label: model.name,
-      description: model.id,
-      meta: model.tag ?? (latestIds.has(model.id) ? labels.latest : undefined),
-      group
-    }
+  const recommended = new Set(recommendations.map(({ id }) => id))
+  let latestLeft = LATEST_COUNT
+  return models.map(({ id, name, tag, releaseDate }) => {
+    const option = { value: id, label: name, description: id }
+    if (recommended.has(id)) return { ...option, meta: tag, group: labels.recommendedModels }
+    // The catalog lists dated models newest first.
+    if (!releaseDate || latestLeft === 0) return { ...option, meta: tag, group: labels.allModels }
+    latestLeft -= 1
+    return { ...option, meta: tag ?? labels.latest, group: labels.latestModels }
   })
 }
