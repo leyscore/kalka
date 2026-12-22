@@ -134,7 +134,9 @@ const DEFAULT_END: Vector = { x: 0.5, y: 1 }
 function progressiveBlurFilter(effect: Effect, width: number, height: number): string {
   const start = effect.startOffset ?? DEFAULT_START
   const end = effect.endOffset ?? DEFAULT_END
-  const pad = Math.ceil(Math.max(effect.radius, effect.startRadius ?? 0) * 3)
+  // Three deviations out, a blur has faded.
+  const strongest = Math.max(effect.radius, effect.startRadius ?? 0) / BLUR_RADIUS_DEVIATIONS
+  const pad = Math.ceil(strongest * 3)
   const box = { x: -pad, y: -pad, width: width + pad * 2, height: height + pad * 2 }
   const ramp =
     `<svg xmlns='${SVG_NS}' width='${num(box.width)}' height='${num(box.height)}' viewBox='${num(box.x)} ${num(box.y)} ${num(box.width)} ${num(box.height)}'>` +

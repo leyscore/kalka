@@ -68,7 +68,7 @@
 ### Fixed
 
 - In a page written as HTML, what you change on the canvas always shows: words typed in a list, a color or a size its styles insist on with `!important` or set in a container query, the width of a link. An embedded page or a chart keeps its room, a shadow root is drawn, and a button written alone grows with its words.
-- A layer or background blur is as strong as in Figma on the canvas and in the HTML you export, where it was twice as strong: a blur of 8 is `blur(4px)` in CSS. A blur read from CSS keeps its look, so `blur(4px)` gives a layer blur of 8.
+- A layer or background blur is as strong as in Figma on the canvas and in the HTML you export, where it was twice as strong: a blur of 8 is `blur(4px)` in CSS. A blur read from CSS keeps its look, so `blur(4px)` gives a layer blur of 8. Files saved by an earlier Kalka, `.fig` and `.kalka`, look the same when you open them: their blurs now say the radius Figma needs for that look.
 - An image fill shows on the canvas and in exported HTML when it lies over or under another fill, or behind the layers of a frame, with its opacity, its adjustments and its blend mode. A hidden image fill is no longer drawn, and the fill above it keeps its color.
 - An animation, hover or press effect set in the Prototype tab on a layer of a page written as HTML plays in the preview and in the exported page.
 - Text that was too pale is easier to read: hidden layers and slots in the light theme, the file counts of Home, deleted layers in the design check, the name of a code block's language, and the message shown while you drag a file over a field.
