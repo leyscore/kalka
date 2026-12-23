@@ -391,14 +391,17 @@ export class Inspector {
     if (format !== 'kalka' || !emulate || this.breakpoints.length === 0)
       return { capture: await this.captureAsWritten(element, format, shots), widths: [] }
     // The inspector stays out of sight while the page is shown at other widths.
-    this.host.style.visibility = 'hidden'
+    this.host.style.opacity = '0'
+    // Between the pointer and the page, which then shows nothing as hovered.
+    this.host.style.pointerEvents = 'auto'
     try {
       return await captureAtWidths(element, this.breakpoints, emulate, shots, this.widths.read)
     } catch {
       this.showToast('Other widths could not be shown; copying at this width only.', 0)
       return { capture: captureElement(element, format, { shots }), widths: [] }
     } finally {
-      this.host.style.visibility = ''
+      this.host.style.opacity = ''
+      this.host.style.pointerEvents = 'none'
       this.draw()
     }
   }

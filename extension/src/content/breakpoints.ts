@@ -2,10 +2,12 @@
 // for each: the page is shown at each width in turn, as a narrower screen would show it, and the
 // element is copied there. Every copy has the same elements in the same order, those the page
 // hides at a width written as hidden, so Kalka pairs the layers of each breakpoint by position.
-import { captureElement, homeOf, type Capture } from './capture'
+// The copies are all the site's own HTML and CSS, or all of the styles the browser computed.
+import { captureElement, homeOf, type Capture, type Home } from './capture'
 import type { ReadFiles } from './data-url'
 import { readHiddenSheets } from './hidden-sheets'
 import type { Shots } from './shots'
+import { captureSource } from './source'
 
 /** The widths Kalka's Design panel offers as breakpoints. */
 export const BREAKPOINTS = [
@@ -44,6 +46,17 @@ function shown(root: Element): Set<Element> {
   return out
 }
 
+/** Whether the page's scripts have an element in another parent, or order, than at its own width. */
+function isMoved(root: Element, home: Home): boolean {
+  const now = homeOf(root)
+  return [...home.children].some(([parent, children]) => {
+    const present = children.filter((child) => root.contains(child))
+    const there = new Set(present)
+    const inOrder = now.children.get(parent)?.filter((child) => there.has(child)) ?? []
+    return present.some((child, at) => child !== inOrder[at])
+  })
+}
+
 /** The template that carries a narrower copy inside the widest one's HTML. */
 function template(width: number, name: string, html: string): string {
   return `<template data-kalka-breakpoint="${width}" data-kalka-name="${name}">${html}</template>`
@@ -66,11 +79,15 @@ export async function captureAtWidths(
     (breakpoint) => keys.includes(breakpoint.key) && breakpoint.width < own
   )
   if (breakpoints.length === 0)
-    return { capture: captureElement(element, 'kalka', { shots }), widths: [] }
+    return {
+      capture: (await captureSource(element, shots)) ?? captureElement(element, 'kalka', { shots }),
+      widths: []
+    }
   // Elements the page shows at any of the widths, so each copy holds them all.
   const keep = shown(element)
   const home = homeOf(element)
-  const copies: string[] = []
+  const computed: string[] = []
+  const written: string[] = []
   // The pictures are taken at the page's own width. A narrower copy keeps the ones of the
   // canvases, stretched to the box each has there, rather than an empty box; the backdrop
   // would not sit behind the same things.
@@ -84,18 +101,24 @@ export async function captureAtWidths(
     for (const { width, name } of breakpoints) {
       await emulate(width)
       await settle()
-      copies.push(
+      computed.push(
         template(width, name, captureElement(element, 'kalka', { keep, shots: narrow, home }).html)
       )
+      // Layers pair only between copies of one kind, so one that fails leaves them all computed.
+      const isWritten = written.length === computed.length - 1 && !isMoved(element, home)
+      const source = isWritten ? await captureSource(element, narrow) : null
+      if (source) written.push(template(width, name, source.html))
     }
   } finally {
     await emulate(null)
     await settle()
   }
   // The page's own width is the one the screen shows: only that copy takes its pictures.
-  const capture = captureElement(element, 'kalka', { keep, shots })
+  const isWritten = written.length === computed.length && !isMoved(element, home)
+  const source = isWritten ? await captureSource(element, shots) : null
+  const capture = source ?? captureElement(element, 'kalka', { keep, shots })
   return {
-    capture: { ...capture, html: capture.html + copies.join('') },
+    capture: { ...capture, html: capture.html + (source ? written : computed).join('') },
     widths: breakpoints.map((breakpoint) => breakpoint.width)
   }
 }
