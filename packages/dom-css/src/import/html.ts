@@ -25,4 +25,8 @@ export async function htmlToDesignDocument(
 export const htmlToSceneGraph = (
   html: string,
   options: StylingOptions & ToSceneGraphOptions = {}
-) => layersOf(htmlToDesignDocument(html, options), options)
+) =>
+  layersOf(htmlToDesignDocument(html, options), {
+    windowWidth: options.compute?.windowWidth,
+    ...options
+  })
