@@ -148,18 +148,29 @@ export class PreviewedLayers {
 }
 
 /**
+ * What Kalka says for a page goes in a cascade layer that comes before the page's own: a rule
+ * outside any layer would win over all those a page puts in layers, as Tailwind's are.
+ */
+const beforePage = (css: string) => `@layer kalka-page{${css}}`
+
+/**
  * What a page kept as it was written starts from besides the browser's own styles, wherever it is
  * drawn: text that names no font is in the canvas's, and no margin goes around the page. Any rule
  * of the page wins over these.
  */
-export const WRITTEN_PAGE_CSS = `:where(html){font-family:${DEFAULT_FONT_FAMILY},system-ui,sans-serif}:where(body){margin:0;display:flow-root}`
+export const WRITTEN_PAGE_CSS = beforePage(
+  `:where(html){font-family:${DEFAULT_FONT_FAMILY},system-ui,sans-serif}:where(body){margin:0;display:flow-root}`
+)
 
 /**
  * Has one element drawn alone, a child of `parent`, keep in its box the margin of what comes first
- * in it, as the page around it did. A `display` of its own wins over this.
+ * in it, as the page around it did. A `display` of its own wins over this, {@link WRITTEN_PAGE_CSS}
+ * having come first.
  */
 export const writtenRootCSS = (parent: string): string =>
-  `:where(${parent})>:where(main,div,section,article,aside,header,footer,nav,form,figure,blockquote,ul,ol){display:flow-root}`
+  beforePage(
+    `:where(${parent})>:where(main,div,section,article,aside,header,footer,nav,form,figure,blockquote,ul,ol){display:flow-root}`
+  )
 
 /**
  * An artboard that is one element of its page leaves out the box of the `body` around it, and the

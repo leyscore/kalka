@@ -78,6 +78,7 @@
 
 ### Fixed
 
+- A page written as HTML whose rules are in cascade layers, as Tailwind 4 writes them, keeps the layout of its outermost element: a `main` laid out as a row no longer comes out as a column.
 - Kalka no longer closes about a minute after an edit in a very large `.fig` with pages you never opened: an automatic version of it loaded them all. It now leaves them in the file, and loads them when the version is opened, compared or restored.
 - A `.fig` of several pages saved as `.kalka`, duplicated, kept as a version or shared live before all its pages were opened keeps what they hold: those never opened were written empty. The `.fig` itself was never changed.
 - Moving over, dragging in and panning a file of tens of thousands of layers stays smooth: the pointer finds its layers without a pause, and every screen becomes a picture once the whole page is in view.

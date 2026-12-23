@@ -104,3 +104,18 @@ test('a page keeps its body around an element its CSS moves', async ({ page }) =
     .toMatchObject({ width: 1000, layer: [0, 300], drawn: [150, 300] })
   canvas.assertNoErrors()
 })
+
+test('a page whose rules are in cascade layers lays out as they say', async ({ page }) => {
+  await pasteCode(
+    page,
+    `<style>@layer base { p { margin: 0 } } @layer utilities { .row { display: flex; gap: 20px } }</style>
+    <main class="row"><p>One</p><p>Two</p></main>`
+  )
+  const row = page.frameLocator('iframe[data-kalka-artboard]').locator('main')
+  await expect(row).toHaveCSS('display', 'flex')
+  const layout = await page.evaluate(() => {
+    const { graph, state } = window.kalka?.getStore?.() ?? {}
+    return graph?.getChildren(state?.currentPageId ?? '').map(({ layoutMode }) => layoutMode)
+  })
+  expect(layout).toEqual(['HORIZONTAL'])
+})
