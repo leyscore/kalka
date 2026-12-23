@@ -131,4 +131,6 @@ test('the ids inside a layer come in the order of the tree, packed or not', asyn
   expect(graph.idsInside(badge)).toEqual([count])
   expect(graph.idsInside(count)).toEqual([])
   expect(graph.idsInside('gone')).toEqual([])
+  expect(graph.countDescendants(page)).toBe(inOrder.length)
+  expect(graph.countDescendants(badge)).toBe(1)
 })
