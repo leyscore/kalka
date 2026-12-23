@@ -79,6 +79,10 @@
 
 - A `.fig` of several pages saved as `.kalka`, duplicated, kept as a version or shared live before all its pages were opened keeps what they hold: those never opened were written empty. The `.fig` itself was never changed.
 - Moving over, dragging in and panning a file of tens of thousands of layers stays smooth: the pointer finds its layers without a pause, and every screen becomes a picture once the whole page is in view.
+- With several layers selected, a press on one of them moves them all. Near the unseen handles of one, which on small layers was everywhere, it resized that one alone.
+- Selecting everything on a page and moving it follows the pointer in files of tens of thousands of layers: the screens are taken to their new place as they are, and a whole page moves as one picture instead of being gone through layer by layer. Letting go of them, and undoing the move, takes a fraction of the time.
+- Dragging a layer on a page of a hundred thousand no longer starts with a stutter: finding where it can be dropped, and naming the pictures of the screens, are prepared in short steps while nothing else goes on.
+- A page whose screens hold a hundred thousand layers no longer runs out of memory while its pictures are made.
 - Working on a very large document no longer stops for half a second or more now and then after an edit, while Kalka keeps a draft of it.
 - A page written as HTML keeps the background of its `body` or `html` on the canvas at rest, in Preview, in PNG and JPG exports and in the pictures agents look at. It was left transparent.
 - Every tool of the toolbar stays in reach in a small window with both panels open: Ask AI shrinks to its icon, then the bar takes more rows. The bar under a selected screen takes a second row too, where Comment was cut off.

@@ -48,6 +48,26 @@ function projector() {
 }
 
 describe('artboard idle work', () => {
+  test('indexes where the page has its layers before the pointer looks one up', () => {
+    const { work, projector: p } = projector()
+    const graph = new SceneGraph()
+    graph.layerIndex.minLayers = 0
+    const page = graph.getPages()[0].id
+    for (let index = 0; index < 20; index++) graph.createNode('RECTANGLE', page)
+    const tiers = new ArtboardTierWork(
+      p,
+      () => graph,
+      () => undefined,
+      { transforming: false, editingTextId: null, currentPageId: page }
+    )
+    work.captures = 1
+    expect(graph.layerIndex.isReady(page)).toBe(false)
+    tiers.apply()
+    idle.shift()?.()
+    expect(graph.layerIndex.isReady(page)).toBe(true)
+    tiers.destroy()
+  })
+
   test('waits while a gesture edits layers and runs once it ends', async () => {
     const { work, projector: p } = projector()
     let transforming = true
@@ -63,7 +83,8 @@ describe('artboard idle work', () => {
         get transforming() {
           return transforming
         },
-        editingTextId: null
+        editingTextId: null,
+        currentPageId: ''
       }
     )
     tiers.apply()
@@ -129,7 +150,8 @@ describe('artboard pictures during a text edit', () => {
         transforming: false,
         get editingTextId() {
           return typing ? 'text' : null
-        }
+        },
+        currentPageId: ''
       }
     )
     tiers.apply()

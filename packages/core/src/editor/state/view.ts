@@ -5,6 +5,7 @@ import type { EditorState, EditorViewState } from '#core/editor/types'
 /** What a view shows of a drag while there is none. */
 export const noDrag = () => ({
   transforming: false,
+  carried: null,
   hoveredNodeId: null,
   dropTargetId: null,
   layoutInsertIndicator: null,

@@ -19,6 +19,9 @@ const PROGRESS_INTERVAL_MS = 1000
 /** Between two parts of the layers, for the app to draw a frame. */
 const PART_GAP_MS = 8
 
+/** Layers moved between two answers to the app. */
+const PACKED_AT_ONCE = 2000
+
 const wait = (ms: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms)
@@ -139,6 +142,17 @@ class FigFileServer {
     // Without pages left, the records it holds, most of this worker's memory, serve no one.
     if (reader.complete()) this.#dropReader()
     else if (step && !loaded.pageComplete) this.#readAhead(reader, pageId, packs)
+    else void this.#packLayers(reader)
+  }
+
+  /**
+   * Moves the layers of the pages sent out of the memory this worker shares with the app: they
+   * stay only for the pages left, whose instances copy them.
+   */
+  async #packLayers({ graph }: Reader): Promise<void> {
+    graph.enableNodePacking()
+    // The first pass only sets apart the layers read since the last one.
+    for (let pass = 0; pass < 2; pass++) while (graph.packIdleNodes(PACKED_AT_ONCE)) await wait(0)
   }
 
   /** Reads the next step while the app shows this one. A page asked for by then takes it along. */

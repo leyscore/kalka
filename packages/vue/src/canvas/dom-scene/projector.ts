@@ -24,7 +24,12 @@ import { blendModeToCSS } from '@kalka/scene-graph/css-model'
 import { buildNode, isElementNode, patchAttributes, setAttribute } from './build'
 import { deviceScale, HAIRLINE_SCALE, setDeviceScale } from './device-scale'
 import { addEveryArtboardFont, offerArtboardFont, offerArtboardFonts } from './fonts'
-import { placeArtboardFrame, setArtboardTokens, type ArtboardFontFace } from './frame'
+import {
+  artboardOrigin,
+  placeArtboardFrame,
+  setArtboardTokens,
+  type ArtboardFontFace
+} from './frame'
 import { maskedParentsAround } from './masks'
 import { measureScopes } from './measure-scope'
 import { isLeftOut, OpenedOnCanvas } from './opened'
@@ -146,6 +151,8 @@ export class DomSceneProjector {
   private readonly artboards: ArtboardSlots
   private readonly elements = new Map<string, Element>()
   private readonly dirty = new Set<string>()
+  /** Artboards that only changed place: nothing they draw did, nor how their layers lie. */
+  private readonly moved = new Set<string>()
   /** What each text element was last built from, so unchanged text is left alone. */
   private readonly textContent = new WeakMap<Element, string>()
   /** Layers edited in place, such as text under the in-page editor, with their artboards. */
@@ -177,7 +184,7 @@ export class DomSceneProjector {
 
   get needsFlush(): boolean {
     // A switch to an empty page changes nothing else, yet must clear the previous page's artboards.
-    return this.pageDirty || this.dirty.size > 0 || this.projectionChanged()
+    return this.pageDirty || this.dirty.size > 0 || this.moved.size > 0 || this.projectionChanged()
   }
 
   /** The fallback families as text was last projected with them. */
@@ -468,6 +475,7 @@ export class DomSceneProjector {
     this.gesture.clear()
     this.opened.clear()
     this.dirty.clear()
+    this.moved.clear()
     this.pageDirty = true
   }
 
@@ -491,10 +499,14 @@ export class DomSceneProjector {
   }
 
   nodeUpdated(id: string, changes: Partial<SceneNode>): void {
-    this.dirty.add(id)
     const node = this.graph.getNode(id)
-    if (!node) return
     const keys = Object.keys(changes) as (keyof SceneNode)[]
+    if (node && this.onlyMoves(node, keys)) {
+      this.moved.add(id)
+      return
+    }
+    this.dirty.add(id)
+    if (!node) return
     if (keys.some((key) => CHILD_STYLE_KEYS.has(key))) {
       for (const childId of node.childIds) this.dirty.add(childId)
     }
@@ -511,6 +523,17 @@ export class DomSceneProjector {
       if (keys.some((key) => PARENT_STYLE_KEYS.has(key))) this.dirty.add(node.parentId)
       if (node.parentId === pageId) this.pageDirty = true
     }
+  }
+
+  /**
+   * Whether a change only takes a live or pictured artboard elsewhere on the page. Everything it
+   * holds goes along, so its elements stand, and so do its boxes and its picture: moving a page
+   * of artboards costs what it has artboards, not what they hold.
+   */
+  private onlyMoves(node: SceneNode, keys: readonly (keyof SceneNode)[]): boolean {
+    if (node.parentId !== this.currentPageId() || node.isMask) return false
+    if (keys.length === 0 || !keys.every((key) => key === 'x' || key === 'y')) return false
+    return Boolean(this.artboards.get(node.id)?.box) && !this.maskParents.has(node.parentId)
   }
 
   structureChanged(...parentIds: (string | null | undefined)[]): void {
@@ -559,8 +582,18 @@ export class DomSceneProjector {
       this.pageDirty = false
       this.reconcileArtboards(touched)
     }
+    this.moveArtboards()
     if (this.dirty.size > 0) this.patchDirty(touched)
     if (touched.size > 0) this.options.onPatched?.(touched)
+  }
+
+  /** Takes the artboards that only moved to their place, with all they hold and draw. */
+  private moveArtboards(): void {
+    for (const id of this.moved) {
+      const node = this.graph.getNode(id)
+      if (node) this.artboards.get(id)?.moveTo(artboardOrigin(this.graph, node))
+    }
+    this.moved.clear()
   }
 
   /** Patches the dirty layers of live artboards; those of sleeping ones only date their stand-ins. */

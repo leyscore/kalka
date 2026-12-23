@@ -12,6 +12,7 @@ import { reconcileVariableLayouts } from '#core/layout/variables'
 
 import { applyBoundVisibilityEdit, bindsVisibility } from './components/authoring/visibility-edit'
 import { createLayoutModeActions } from './layout-mode'
+import { runMovedLayout } from './moved-layout'
 import { createNodePreviewActions } from './node-preview'
 import { createNudgeActions } from './nudge'
 import { recordWithGroupFit } from './structure/group-bounds'
@@ -37,7 +38,9 @@ export function createNodeActions(ctx: EditorContext) {
     // Its children may read variables in the mode set here.
     if (changes.variableModes)
       loadBoundFontFamilies(ctx, reconcileVariableLayouts(ctx.graph, { subtrees: [id] }))
-    ctx.runLayoutForNode(id)
+    const isMove = Object.keys(changes).every((field) => field === 'x' || field === 'y')
+    if (isMove) runMovedLayout(ctx, id)
+    else ctx.runLayoutForNode(id)
   }
 
   /** The changes and what goes with them: a text's size, a path's glyphs, a style that no longer holds. */

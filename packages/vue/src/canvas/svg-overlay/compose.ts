@@ -99,6 +99,8 @@ export const SVG_OVERLAY_LAYERS: ReadonlySet<OverlayLayerId> = new Set<OverlayLa
 
 /** Everything a frame of the overlay depends on beyond the shared overlay context. */
 export interface ComposeInput extends OverlayContext {
+  /** The view the layers are drawn from when it is not the pane's, as while a drag carries them. */
+  layersView?: OverlayContext['view']
   pageId: string
   viewportSize: { width: number; height: number }
   dpr: number
@@ -137,62 +139,64 @@ export function composeOverlay(input: ComposeInput): ComposedOverlay {
   const rulers = input.showRulers ? rulersLayer({ ...input, theme: input.rulerTheme }) : []
   if (input.overlays.playing) return { shapes: rulers, issueMarkers: [] }
   const isMeasuring = measuring(input)
+  /** For what follows the layers rather than the page. */
+  const onLayers = input.layersView ? { ...input, view: input.layersView } : input
   const hovered =
     isMeasuring || input.overlays.hoveredNodeId === input.overlays.nodeEditState?.nodeId
       ? null
       : input.overlays.hoveredNodeId
   const inset = input.showRulers ? RULER_THICKNESS : 0
   const issueMarkers = issueMarkersLayout(
-    input,
+    onLayers,
     { pageId: input.pageId, ...input.viewportSize },
     input.obstacles,
     { top: inset, left: inset }
   )
   const shapes = [
     // Labels, under the editing overlays.
-    ...frameTitlesLayer(input),
-    ...sectionTitlesLayer(input),
-    ...componentLabelsLayer(input),
+    ...frameTitlesLayer(onLayers),
+    ...sectionTitlesLayer(onLayers),
+    ...componentLabelsLayer(onLayers),
     // Grids come before the outlines below, which must stay visible across them.
     ...(input.overlays.showLayoutGrids === false
       ? []
-      : layoutGridsLayer(input, input.pageId, input.gridFrames)),
+      : layoutGridsLayer(onLayers, input.pageId, input.gridFrames)),
     ...pixelGridLayer(input, { ...input.viewportSize, dpr: input.dpr, pageColor: input.pageColor }),
-    ...frameOutlinesLayer(input, input.pageId),
-    ...maskOutlinesLayer(input, input.pageId),
-    ...hiddenLayerOutlinesLayer(input, input.pageId),
-    ...componentSetBordersLayer(input, input.labels),
-    ...codeFocusLayer(input),
-    ...(isMeasuring ? [] : slotOutlinesLayer(input, hovered)),
-    ...(isMeasuring ? [] : layoutOutlinesLayer(input, hovered)),
-    ...hoverLayer(input, hovered),
-    ...issueHighlightLayer(input),
-    ...enteredContainerLayer(input),
-    ...dropTargetLayer(input),
-    ...selectionLayer(input),
-    ...(isMeasuring ? [] : cornerRadiusLayer(input)),
-    ...(isMeasuring ? measurementsLayer(input) : []),
+    ...frameOutlinesLayer(onLayers, input.pageId),
+    ...maskOutlinesLayer(onLayers, input.pageId),
+    ...hiddenLayerOutlinesLayer(onLayers, input.pageId),
+    ...componentSetBordersLayer(onLayers, input.labels),
+    ...codeFocusLayer(onLayers),
+    ...(isMeasuring ? [] : slotOutlinesLayer(onLayers, hovered)),
+    ...(isMeasuring ? [] : layoutOutlinesLayer(onLayers, hovered)),
+    ...hoverLayer(onLayers, hovered),
+    ...issueHighlightLayer(onLayers),
+    ...enteredContainerLayer(onLayers),
+    ...dropTargetLayer(onLayers),
+    ...selectionLayer(onLayers),
+    ...(isMeasuring ? [] : cornerRadiusLayer(onLayers)),
+    ...(isMeasuring ? measurementsLayer(onLayers) : []),
     // Gesture feedback.
-    ...agentWorkLayer(input, input.agentWork ?? [], { now: input.now, still: input.still }),
-    ...aiMarksLayer(input, input.aiMarks, input.now),
-    ...flashesLayer(input, input.flashes, input.now),
+    ...agentWorkLayer(onLayers, input.agentWork ?? [], { now: input.now, still: input.still }),
+    ...aiMarksLayer(onLayers, input.aiMarks, input.now),
+    ...flashesLayer(onLayers, input.flashes, input.now),
     ...guideRedlineLayer(input),
     ...guidesLayer(input, { pageId: input.pageId, ...input.viewportSize }),
     ...snapGuidesLayer(input),
     ...marqueeLayer(input),
     ...insertIndicatorLayer(input),
-    ...(isMeasuring ? [] : autoLayoutHoverLayer(input)),
-    ...(isMeasuring ? [] : smartSelectionLayer(input)),
-    ...gradientLayer(input),
-    ...blurLayer(input),
-    ...prototypeLayer(input, input.pageId),
+    ...(isMeasuring ? [] : autoLayoutHoverLayer(onLayers)),
+    ...(isMeasuring ? [] : smartSelectionLayer(onLayers)),
+    ...gradientLayer(onLayers),
+    ...blurLayer(onLayers),
+    ...prototypeLayer(onLayers, input.pageId),
     // On top.
     ...nodeEditLayer(input),
     ...penLayer(input),
     ...pencilLayer(input),
     ...shapeBuilderLayer(input),
     ...variableWidthLayer(input),
-    ...issueLayer(input, issueMarkers, input.overlays.designIssues?.hoveredMarkerKey),
+    ...issueLayer(onLayers, issueMarkers, input.overlays.designIssues?.hoveredMarkerKey),
     ...presenceLayer(input),
     ...rulers
   ]
