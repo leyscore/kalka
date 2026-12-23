@@ -18,7 +18,7 @@ const LAYOUT_TIMEOUT = 60_000
  * the app's DOM layout engine does.
  */
 export function hostLayoutEngine(host: RenderHost): BrowserLayoutEngine {
-  return new BrowserLayoutEngine(hostLayoutPage(host))
+  return new BrowserLayoutEngine(hostLayoutPage(host), { laysOutCode: true })
 }
 
 function hostLayoutPage(host: RenderHost): LayoutPage {
@@ -62,7 +62,7 @@ export function useBrowserLayout(): boolean {
   if (installed !== undefined) return installed
   const layoutPage = browserLayoutPage()
   installed = layoutPage !== null
-  if (layoutPage) installLayoutEngine(new BrowserLayoutEngine(layoutPage))
+  if (layoutPage) installLayoutEngine(new BrowserLayoutEngine(layoutPage, { laysOutCode: true }))
   return installed
 }
 
