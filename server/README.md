@@ -11,7 +11,7 @@ The self-hosted server for [Kalka](https://kalka.design), the design editor whos
 [![Fly.io](https://img.shields.io/badge/Fly.io-fly%20launch-7B3BE2?logo=flydotio&logoColor=white)](#one-click-platforms)
 
 - **Shared files and real-time collaboration.** Each file is a room; Kalka windows edit it together and the server keeps it.
-- **A console in Kalka's style.** Files, people, invitations and settings (single sign-on, email, GitHub, license), with the look of the Kalka app, light or dark, in English or French.
+- **A console in Kalka's style.** Files, people, invitations and settings (single sign-on, email, GitHub, license), with the look of the Kalka app, light or dark, in English, French, German, Spanish, Italian, Polish, Russian, Japanese or Chinese.
 - **Accounts.** The first administrator, then people you invite by link or email, as administrators, editors or viewers. Password reset, profile, deactivation and deletion.
 - **Share to edit or to view.** Whoever made a file, or an administrator, chooses whether members who open it can edit it or only view it; the server turns their edits away, in open rooms and over WebDAV. Viewers still comment, reply and react, as in Figma: the server keeps what they write, under their own name, until an editor's Kalka writes it into the file. The console shows which files are shared to view only.
 - **Client links.** An editor turns on a public link for a file's page; anyone with it opens the prototype in a browser without an account, clicks through it and comments. Their comments wait with the viewers' until an editor's Kalka writes them into the file, labelled Client. Turning the link off deletes the prototype and the address.

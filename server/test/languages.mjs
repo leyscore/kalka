@@ -1,4 +1,4 @@
-// Lists the interface's texts and fails when one has no French, or when French is kept for a text
+// Lists the interface's texts and fails when a language lacks one, or keeps one
 // that is gone. A text is what `t(…)` and `plural(…)` are given, directly, in a `?:` or through a
 // table of texts: `t(ACTIONS[name])` counts every value of ACTIONS.
 import { readFile, readdir } from 'node:fs/promises'
@@ -33,7 +33,6 @@ function textsOf(source) {
 }
 
 const at = (path) => readFile(new URL(path, import.meta.url), 'utf8')
-const { page, server } = JSON.parse(await at('../src/console/fr.json'))
 const texts = new Set()
 for (const name of ['kit.js', 'console.js', 'authorize.js']) for (const text of textsOf(await at('../src/console/' + name))) texts.add(text)
 
@@ -45,12 +44,22 @@ async function serverSources() {
 }
 const answers = await serverSources()
 
+const languages = (await readdir(new URL('../src/console/', import.meta.url))).filter((name) => /^[a-z]{2}\.json$/.test(name)).map((name) => name.slice(0, 2))
+const files = await Promise.all(languages.map(async (id) => [id, JSON.parse(await at(`../src/console/${id}.json`))]))
+/** Every language translates the same answers of the server. */
+const translatedAnswers = new Set(files.flatMap(([, { server }]) => Object.keys(server)))
+
 const holes = (text) => [...new Set(text.match(/\{\d\}/g) ?? [])].sort().join()
-const problems = [
-  ['No French for', [...texts].filter((text) => !(text in page))],
-  ['French for a text that is gone', [...Object.keys(page).filter((text) => !texts.has(text)), ...Object.keys(server).filter((text) => !answers.includes(text))]],
-  ['Not the same {0} in French', Object.entries({ ...page, ...server }).filter(([text, french]) => holes(text) !== holes(french)).map(([text]) => text)]
-].filter(([, list]) => list.length)
-for (const [title, list] of problems) console.error(`${title}:\n${list.map((text) => '  ' + JSON.stringify(text)).join('\n')}`)
-if (problems.length) process.exit(1)
-console.log(`french: ${texts.size} texts of the console, all in French`)
+let failed = false
+for (const [id, { page, server }] of files) {
+  const problems = [
+    ['missing', [...[...texts].filter((text) => !(text in page)), ...[...translatedAnswers].filter((text) => !(text in server))]],
+    ['for a text that is gone', [...Object.keys(page).filter((text) => !texts.has(text)), ...Object.keys(server).filter((text) => !answers.includes(text))]],
+    // Polish and Russian write some texts in two forms, “few|many”.
+    ['not the same {0}', Object.entries({ ...page, ...server }).filter(([text, own]) => own.split('|').some((form) => holes(text) !== holes(form))).map(([text]) => text)]
+  ].filter(([, list]) => list.length)
+  for (const [title, list] of problems) console.error(`${id}, ${title}:\n${list.map((text) => '  ' + JSON.stringify(text)).join('\n')}`)
+  failed ||= problems.length > 0
+}
+if (failed) process.exit(1)
+console.log(`languages: ${texts.size} texts of the console, in ${languages.join(', ')}`)

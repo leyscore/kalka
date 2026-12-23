@@ -27,7 +27,7 @@
 - Automatic agents: hand over what comes back, such as reading over, translating or making other sizes. Give an agent a name, which gives it its face, say when it works (when a frame is marked ready, on request or every morning), what it does, and whether it may draw or only look. Make one from Home or from the bottom of the conversations, where a play button starts it on the open document; each works beside the main chat in its own conversation.
 - The Attach button of the chat and of Home adds an image or a website, and shows where the agent looks for references: Inspo, Mobbin or Refero, connected in a click and switched on or off. Settings › MCP starts with them, with the one to look in first, and Home reminds you of them until you choose.
 - Under the chat field, choose what the agent does without asking (look only, ask first, auto or full access) and whether it goes online. The same two choices are in Settings › Agent, which also covers Pi, whose own permission setting is gone. If you had set Pi to look only, it still does.
-- The console of Kalka Server speaks French as well as English, like the page where a member lets an agent in. It follows the browser's language, and Your account, under Appearance, keeps another choice.
+- The console of Kalka Server speaks nine languages, like the page where a member lets an agent in: English, French, German, Spanish, Italian, Polish, Russian, Japanese and Chinese. It follows the browser's language, and Your account, under Appearance, keeps another choice.
 
 ### Changed
 

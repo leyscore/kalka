@@ -1,4 +1,4 @@
-import { CLIENT_CSS, CLIENT_JS, CONSOLE_JS, FR_JS, ICONS_JS, KIT_CSS, KIT_JS } from './console/bundle'
+import { CLIENT_CSS, CLIENT_JS, CONSOLE_JS, ICONS_JS, KIT_CSS, KIT_JS, TEXTS_JS, TEXTS_VERSION } from './console/bundle'
 
 /** The Kalka K on its blue tile, for the browser tab. */
 const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#2F5BEA"/><svg x="14" y="14" width="72" height="72" viewBox="14 14 72 72"><rect x="14" y="14" width="22" height="72" fill="#EFEFEC"/><path d="M40 50 L86 14 L86 50 Z" fill="#EFEFEC"/><path d="M40 50 A46 36 0 0 0 86 86 L86 50 Z" fill="#EFEFEC"/></svg></svg>`
@@ -8,6 +8,12 @@ const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rec
  * dark page does not flash the day sky on load. Shared with Kalka Cloud's pages.
  */
 export const THEME_BOOT = `(function(){var t=null;try{t=localStorage.getItem('kalka-theme')}catch(e){}var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'})()`
+
+/**
+ * Fetches the reader's language before the page's own scripts start, with the choice the console
+ * kit makes: the one kept, else the first of the browser's that we have. English needs no file.
+ */
+export const LANGUAGE_BOOT = `(function(){var have=${JSON.stringify(Object.keys(TEXTS_JS))},kept=null;window.KALKA_LANGUAGES=have;try{kept=localStorage.getItem('kalka-language')}catch(e){}var all=['en'].concat(have);var id=all.indexOf(kept)>-1?kept:(navigator.languages||[navigator.language||'en']).map(function(tag){return tag.slice(0,2).toLowerCase()}).find(function(tag){return all.indexOf(tag)>-1});if(have.indexOf(id)>-1)document.write('<script src="/assets/console-'+id+'.js?v=${TEXTS_VERSION}"><\\/script>')})()`
 
 function escapeHtml(text: string): string {
   return text.replace(/[<>&"]/g, (char) => `&#${char.charCodeAt(0)};`)
@@ -33,7 +39,7 @@ export function consolePage(serverName: string): string {
 <body>
 <div id="console"></div>
 <script>${safe(ICONS_JS)}</script>
-<script>${safe(FR_JS)}</script>
+<script>${LANGUAGE_BOOT}</script>
 <script>${safe(KIT_JS)}</script>
 <script>${safe(CONSOLE_JS)}</script>
 </body>

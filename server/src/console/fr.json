@@ -460,7 +460,7 @@
     "{0} years": "{0} ans",
     "Kind of event": "Type d’événement",
     "From": "Du",
-    "to": "au",
+    "until": "au",
     "To": "Au",
     "Clear": "Effacer",
     "Export CSV": "Exporter en CSV",

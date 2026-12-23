@@ -27,7 +27,10 @@
   const isAdmin = () => me && me.role === 'admin'
   const canEdit = () => me && me.role !== 'viewer'
   /** A moment inside a sentence: “2 h ago”, but “Dec 22” keeps its capital. */
-  const ago = (at) => { const text = when(at); return /^(Now|Never|À l’instant|Maintenant|Il y a|Jamais|\d)/.test(text) ? text.toLowerCase() : text }
+  const ago = (at) => { const text = when(at); return K.locale().startsWith('en') && !/^(Now|Never)/.test(text) ? text : text[0].toLowerCase() + text.slice(1) }
+  /** Words inside a sentence, without their capitals; German nouns keep theirs. */
+  const inside = (text) => K.locale().startsWith('de') ? text : text.toLowerCase()
+  const roleName = (role) => inside(ROLES[role].label)
 
   // ---------- Signed out ----------
 
@@ -99,7 +102,7 @@
       ], el('button', { type: 'submit', class: 'btn' }, t('Create my account')),
       async (values) => { const result = await api('POST', '/api/auth/register', { ...values, invite: code }); history.replaceState(null, '', '/'); signedIn(result) }))
     }
-    screen(t('Join {0}', server.name), t('You were invited to design together on this Kalka server, as {0}.', ROLES[offer.role].label.toLowerCase()), card, foot(), { heading: t('Your account'), home: server.name })
+    screen(t('Join {0}', server.name), t('You were invited to design together on this Kalka server, as {0}.', roleName(offer.role)), card, foot(), { heading: t('Your account'), home: server.name })
   }
 
   function viewSetup() {
@@ -522,7 +525,7 @@
         el('td', {}, el('span', { class: 'person' }, portrait(user.name, 30, t('Portrait of {0}', user.name)), el('span', {}, el('b', {}, user.name + (self ? ' ' + t('(you)') : '')), el('small', {}, user.email)))),
         el('td', {}, self ? roleBadge(user.role) : dropdown({ value: user.role, label: t('Role of {0}', user.name), options: roleOptions(), onChange: async (role) => {
           await api('PATCH', '/api/users/' + user.id, { role })
-          toast(t('{0} is now {1}', user.name, ROLES[role].label.toLowerCase()))
+          toast(t('{0} is now {1}', user.name, roleName(role)))
         } })),
         el('td', { class: 'quiet wide-only' }, user.source === 'sso' ? ssoLabel : t('Password'),
           user.provisioned ? [' ', el('span', { class: 'pill', title: t('Managed by your identity provider through SCIM') }, t('Directory'))] : null),
@@ -531,7 +534,7 @@
     })
     const inviteRows = invites.map((invite) => el('div', { class: 'row' },
       el('span', { class: 'lead' }, icon(invite.email ? 'mail-send-01' : 'link-01', 18)),
-      el('span', { class: 'grow' }, el('span', {}, invite.email || t('Invitation link')), el('span', {}, t('Invited as {0}, works until {1}', ROLES[invite.role].label.toLowerCase(), when(invite.expiresAt)))),
+      el('span', { class: 'grow' }, el('span', {}, invite.email || t('Invitation link')), el('span', {}, t('Invited as {0}, works until {1}', roleName(invite.role), when(invite.expiresAt)))),
       el('button', { type: 'button', class: 'btn danger', onclick: async () => {
         try { await api('DELETE', '/api/invites/' + invite.id); toast(t('Invitation revoked')); route() } catch (e) { toast(e.message) }
       } }, t('Revoke'))))
@@ -575,7 +578,7 @@
     const createLink = async () => {
       try {
         const invite = await api('POST', '/api/invites', { role })
-        linkDialog(t('Invitation link'), t('Send it to one person. It works once, for 7 days, as {0}.', ROLES[role].label.toLowerCase()), invite.url, route)
+        linkDialog(t('Invitation link'), t('Send it to one person. It works once, for 7 days, as {0}.', roleName(role)), invite.url, route)
       } catch (e) { error.textContent = e.message }
     }
     const roleField = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '7px', fontSize: '13px', fontWeight: '500' } }, t('Role'), dropdown({ value: role, wide: true, label: t('Role'), options: roleOptions(), onChange: (value) => { role = value } }))
@@ -880,7 +883,7 @@
     if (event.action === 'user.role_changed') what = t('{0} from {1} to {2}', d.email || t('someone'), ROLES[d.from] ? ROLES[d.from].label : d.from, ROLES[d.to] ? ROLES[d.to].label : d.to)
     else if (event.action === 'document.renamed') what = t('{0} to {1}', d.from || '', d.to || '')
     else if (event.action === 'settings.changed') what = (d.keys || []).map((key) => key.replace(/^KALKA_/, '').toLowerCase().replace(/_/g, ' ')).join(', ')
-    else if (event.action === 'auth.login_failed') what = d.reason ? '(' + t(d.reason).replace(/\.$/, '').toLowerCase() + ')' : ''
+    else if (event.action === 'auth.login_failed') what = d.reason ? '(' + inside(t(d.reason).replace(/[.。]$/, '')) + ')' : ''
     else if (event.action === 'auth.login') what = d.method ? t('with {0}', d.method === 'sso' ? t('single sign-on') : d.method) : ''
     else what = d.name || d.email || ''
     return [el('b', { style: { fontWeight: '500' } }, who), ' ' + verb + (what ? ' ' + what : '') + (d.via ? ', ' + t('through {0}', { webdav: 'WebDAV', scim: 'SCIM' }[d.via] || d.via) : '')]
@@ -940,7 +943,7 @@
     const filters = el('div', { class: 'toolbar' },
       dropdown({ value: auditFilter.action, label: t('Kind of event'), options: AUDIT_CATEGORIES, onChange: (value) => { auditFilter.action = value; reload() } }),
       el('label', { class: 'search' }, icon('search-01', 15), search),
-      date('from', t('From')), el('span', { style: { color: 'var(--sub)' } }, t('to')), date('to', t('To')),
+      date('from', t('From')), el('span', { style: { color: 'var(--sub)' } }, t('until')), date('to', t('To')),
       auditFilter.action || auditFilter.q || auditFilter.from || auditFilter.to ? el('button', { type: 'button', class: 'btn ghost', onclick: () => { Object.assign(auditFilter, { action: '', q: '', from: '', to: '' }); reload() } }, t('Clear')) : null)
     frame('audit', t('Who did what, and when'), t('Audit log'), el('button', { type: 'button', class: 'btn soft', onclick: exportAudit }, icon('download-01'), t('Export CSV')), [
       filters, list, more,

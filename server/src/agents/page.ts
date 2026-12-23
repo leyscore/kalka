@@ -1,5 +1,5 @@
-import { AUTHORIZE_JS, FR_JS, ICONS_JS, KIT_CSS, KIT_JS } from '../console/bundle'
-import { THEME_BOOT } from '../page'
+import { AUTHORIZE_JS, ICONS_JS, KIT_CSS, KIT_JS } from '../console/bundle'
+import { LANGUAGE_BOOT, THEME_BOOT } from '../page'
 
 /** What the consent page shows: the request to approve, or why there is none. */
 export type AuthorizeRequest =
@@ -41,7 +41,7 @@ export function authorizePage(serverName: string, serverUrl: string, request: Au
 <div id="console"></div>
 <script>window.KALKA_AUTHORIZE=${JSON.stringify({ serverName, serverUrl, ...request }).replaceAll('<', '\\u003c')}</script>
 <script>${safe(ICONS_JS)}</script>
-<script>${safe(FR_JS)}</script>
+<script>${LANGUAGE_BOOT}</script>
 <script>${safe(KIT_JS)}</script>
 <script>${safe(AUTHORIZE_JS)}</script>
 </body>
@@ -52,7 +52,7 @@ export function authorizePage(serverName: string, serverUrl: string, request: Au
       'Cache-Control': 'no-store',
       // `form-action` stays open: the page sends the member back to the agent's own address.
       'Content-Security-Policy':
-        "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'",
       'Referrer-Policy': 'no-referrer'
     }
   })

@@ -14,33 +14,53 @@
 
   // ---------- Language ----------
 
-  // English in the code, French in window.KALKA_FR (fr.js), keyed by the English text.
+  // English in the code. The other languages are in window.KALKA_TEXTS, by language, then by English
+  // text; window.KALKA_LANGUAGES lists those a page can fetch beyond the ones it brings.
   const LANGUAGE_KEY = 'kalka-language'
-  function languageChoice() { const kept = stored(LANGUAGE_KEY); return kept === 'fr' || kept === 'en' ? kept : 'system' }
+  const LANGUAGES = {
+    en: { name: 'English', locale: 'en-US' },
+    de: { name: 'Deutsch', locale: 'de-DE' },
+    es: { name: 'Español', locale: 'es-ES' },
+    fr: { name: 'Français', locale: 'fr-FR' },
+    it: { name: 'Italiano', locale: 'it-IT' },
+    ja: { name: '日本語', locale: 'ja-JP' },
+    pl: { name: 'Polski', locale: 'pl-PL' },
+    ru: { name: 'Русский', locale: 'ru-RU' },
+    zh: { name: '中文（简体）', locale: 'zh-CN' }
+  }
+  const TEXTS = window.KALKA_TEXTS || {}
+  const offered = Object.keys(LANGUAGES).filter((id) => id === 'en' || TEXTS[id] || (window.KALKA_LANGUAGES || []).includes(id))
+  function languageChoice() { const kept = stored(LANGUAGE_KEY); return offered.includes(kept) ? kept : 'system' }
   function language() {
-    // A page without the French texts stays English throughout, dates and sizes included.
-    if (!window.KALKA_FR) return 'en'
     const kept = languageChoice()
-    return kept === 'system' ? (/^fr\b/i.test(navigator.language || '') ? 'fr' : 'en') : kept
+    const wanted = kept === 'system' ? (navigator.languages || [navigator.language || 'en']).map((tag) => tag.slice(0, 2).toLowerCase()).find((id) => offered.includes(id)) : kept
+    // Without its texts, a page stays English throughout, dates and sizes included.
+    return TEXTS[wanted] ? wanted : 'en'
   }
-  document.documentElement.lang = language()
+  document.documentElement.lang = language() === 'zh' ? 'zh-Hans' : language()
+  function fill(text, values) { return text.replace(/\{(\d)\}/g, (whole, index) => index < values.length ? String(values[index]) : whole) }
+  function translated(text) { return (TEXTS[language()] || {})[text] || text }
   /** The text in the person's language; `{0}`, `{1}`… take the values, which are never translated. */
-  function t(text, ...values) {
-    const own = (language() === 'fr' && (window.KALKA_FR || {})[text]) || text
-    return own.replace(/\{(\d)\}/g, (whole, index) => index < values.length ? String(values[index]) : whole)
-  }
-  /** One text for one, another for the rest; `{0}` is the number. French counts zero as one. */
+  function t(text, ...values) { return fill(translated(text).split('|').pop(), values) }
+  /**
+   * One text for one, another for the rest; `{0}` is the number. Each language counts its own way
+   * (French says zero as one), and Polish and Russian write the rest as “few|many”.
+   */
   function plural(count, one, many, ...values) {
-    const single = language() === 'fr' ? Math.abs(count) < 2 : count === 1
-    return t(single ? one : many, number(count), ...values)
+    const form = new Intl.PluralRules(locale()).select(count)
+    const forms = translated(form === 'one' ? one : many).split('|')
+    return fill(form === 'few' ? forms[0] : forms[forms.length - 1], [number(count), ...values])
   }
-  function locale() { return language() === 'fr' ? 'fr-FR' : 'en-US' }
+  function locale() { return LANGUAGES[language()].locale }
   function number(value) { return typeof value === 'number' ? value.toLocaleString(locale()) : String(value) }
   /** Keeps the choice and draws the page again in that language. */
   function setLanguage(choice) { store(LANGUAGE_KEY, choice === 'system' ? null : choice); location.reload() }
   function languagePicker() {
-    return el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('Language') }, [['en', 'English'], ['fr', 'Français'], ['system', t('Like the device')]].map(([id, label]) =>
-      el('button', { type: 'button', role: 'radio', 'aria-checked': String(languageChoice() === id), onclick: () => { if (languageChoice() !== id) setLanguage(id) } }, label)))
+    const options = [...offered.map((id) => [id, LANGUAGES[id].name]), ['system', t('Like the device')]]
+    const choose = (id) => { if (languageChoice() !== id) setLanguage(id) }
+    if (options.length > 3) return dropdown({ value: languageChoice(), label: t('Language'), options: options.map(([value, label]) => ({ value, label })), onChange: choose })
+    return el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('Language') }, options.map(([id, label]) =>
+      el('button', { type: 'button', role: 'radio', 'aria-checked': String(languageChoice() === id), onclick: () => choose(id) }, label)))
   }
 
   // ---------- DOM ----------
@@ -145,17 +165,17 @@
     if (diff >= 0 && diff < 3600e3) return t('{0} min ago', Math.round(diff / 60e3))
     if (diff >= 0 && diff < 86400e3) return t('{0} h ago', Math.round(diff / 3600e3))
     const date = new Date(ms)
-    return date.toLocaleDateString(language() === 'fr' ? 'fr-FR' : undefined, { month: 'short', day: 'numeric', year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+    // An English page keeps the reader's own English, as in “22 Dec”.
+    const own = language() === 'en' && /^en\b/i.test(navigator.language || '') ? undefined : locale()
+    return date.toLocaleDateString(own, { month: 'short', day: 'numeric', year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
   }
   function money(cents) {
-    const amount = (cents / 100).toLocaleString(locale(), { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })
-    return language() === 'fr' ? amount + '\u00a0$' : '$' + amount
+    return (cents / 100).toLocaleString(locale(), { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })
   }
   function compact(n) { return n >= 10000 ? Math.round(n / 1000) + 'k' : number(n) }
   function bytes(n) {
-    const french = language() === 'fr'
-    if (n < 1024) return n + (french ? ' o' : ' B')
-    const units = french ? ['Ko', 'Mo', 'Go', 'To'] : ['KB', 'MB', 'GB', 'TB']
+    const [byte, ...units] = { fr: ['o', 'Ko', 'Mo', 'Go', 'To'], ru: ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'] }[language()] || ['B', 'KB', 'MB', 'GB', 'TB']
+    if (n < 1024) return n + ' ' + byte
     let value = n / 1024
     let unit = 0
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++ }

@@ -445,3 +445,6 @@ label.stack > span:last-child:not(.field-wrap) { font-weight: 400; color: var(--
   *, *::before, *::after { animation: none !important; transition: none !important; }
   ::view-transition-new(root) { animation: none; }
 }
+
+/* ---------- Japanese and Chinese: titles break between phrases, not inside a word ---------- */
+:lang(ja) .welcome h1, :lang(zh) .welcome h1, :lang(ja) .k-main h1, :lang(zh) .k-main h1 { word-break: keep-all; overflow-wrap: anywhere; }

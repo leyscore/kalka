@@ -100,7 +100,7 @@
     ]
     screen(t('Allow {0}?', request.clientName), t('Signed in as {0}.', user.email), [
       el('ul', { style: { listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '12px' } },
-        points.map(([name, text]) => el('li', { style: { display: 'flex', gap: '10px', alignItems: 'flex-start', color: 'var(--sub)' } }, icon(name, 18), el('span', {}, text)))),
+        points.map(([name, text]) => el('li', { style: { display: 'flex', gap: '10px', alignItems: 'flex-start', color: 'var(--sub)' } }, el('span', { style: { flex: 'none' } }, icon(name, 18)), el('span', {}, text)))),
       el('p', { style: { margin: 0, color: 'var(--faint)', fontSize: '12px', overflowWrap: 'anywhere' } }, t('Then you go back to {0}', destination())),
       el('div', { style: { display: 'flex', gap: '10px', justifyContent: 'flex-end' } }, deny, allow)
     ], foot(), { heading: t('What it can do'), home: server.name })
