@@ -5,7 +5,7 @@
 ;(() => {
   'use strict'
   const K = window.K
-  const { el, icon, form, screen } = K
+  const { t, el, icon, form, screen } = K
   const request = window.KALKA_AUTHORIZE || {}
   /** The server's path on its host: empty for a server at the root, `/w/<id>` for a Cloud workspace. */
   const BASE = request.serverUrl ? new URL(request.serverUrl).pathname.replace(/\/+$/, '') : ''
@@ -16,7 +16,7 @@
   const { token, setToken } = client
   let server = null
 
-  const foot = () => [el('span', {}, request.serverName || 'Kalka'), BASE ? null : el('a', { href: '/', target: '_blank', rel: 'noopener' }, 'Open the console')]
+  const foot = () => [el('span', {}, request.serverName || 'Kalka'), BASE ? null : el('a', { href: '/', target: '_blank', rel: 'noopener' }, t('Open the console'))]
   const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
   /**
@@ -46,12 +46,12 @@
     try { saved = JSON.parse(sessionStorage.getItem(SSO_KEY + flow) ?? 'null'); sessionStorage.removeItem(SSO_KEY + flow) } catch { /* no storage */ }
     if (error) { K.toast(error); return }
     // Only a sign-in this tab started: a code from a link someone sent would sign in as them.
-    if (!code || !saved || Date.now() - saved.at > 15 * 60 * 1000) { K.toast('This sign-in was not started here. Sign in again.'); return }
+    if (!code || !saved || Date.now() - saved.at > 15 * 60 * 1000) { K.toast(t('This sign-in was not started here. Sign in again.')); return }
     try { setToken((await api('POST', '/api/auth/exchange', { code, verifier: saved.verifier })).token) } catch (e) { K.toast(e.message) }
   }
 
   function invalid(message) {
-    screen('Can’t connect this agent', null, [el('p', { style: { margin: 0, color: 'var(--sub)' } }, message)], foot())
+    screen(t('Can’t connect this agent'), null, [el('p', { style: { margin: 0, color: 'var(--sub)' } }, message)], foot())
   }
 
   function back(params) {
@@ -64,22 +64,22 @@
     const card = []
     if (server.auth.sso) {
       card.push(el('button', { type: 'button', class: 'btn soft', style: { height: '42px' }, onclick: () => startSso().catch((e) => K.toast(e.message)) },
-        icon('login-01'), 'Continue with ' + server.auth.sso.label))
+        icon('login-01'), t('Continue with {0}', server.auth.sso.label)))
     }
     if (server.auth.password) {
-      if (card.length) card.push(el('div', { class: 'or' }, 'or with your email'))
-      card.push(form([{ name: 'email', label: 'Email', type: 'email', autocomplete: 'username', placeholder: 'you@company.com' }, { name: 'password', label: 'Password', type: 'password', autocomplete: 'current-password' }],
-        el('button', { type: 'submit', class: 'btn', style: { height: '42px' } }, 'Sign in'),
+      if (card.length) card.push(el('div', { class: 'or' }, t('or with your email')))
+      card.push(form([{ name: 'email', label: t('Email'), type: 'email', autocomplete: 'username', placeholder: t('you@company.com') }, { name: 'password', label: t('Password'), type: 'password', autocomplete: 'current-password' }],
+        el('button', { type: 'submit', class: 'btn', style: { height: '42px' } }, t('Sign in')),
         async (values) => { const result = await api('POST', '/api/auth/login', values); setToken(result.token); consent(result.user) }))
     }
-    if (!card.length) card.push(el('p', { style: { margin: 0, color: 'var(--sub)' } }, 'No way to sign in is set up yet. Ask the person who runs this server.'))
-    screen('Sign in to connect ' + request.clientName, 'An AI agent wants to use Kalka on your computer through ' + server.name + '.', card, foot(), { heading: 'Sign in', home: server.name })
+    if (!card.length) card.push(el('p', { style: { margin: 0, color: 'var(--sub)' } }, t('No way to sign in is set up yet. Ask the person who runs this server.')))
+    screen(t('Sign in to connect {0}', request.clientName), t('An AI agent wants to use Kalka on your computer through {0}.', server.name), card, foot(), { heading: t('Sign in'), home: server.name })
   }
 
   /** Where Allow and Deny send the member: a website's host, or an app's own scheme. */
   function destination() {
     const url = new URL(request.redirectUri)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.host : 'the app (' + url.protocol.slice(0, -1) + ')'
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.host : t('the app ({0})', url.protocol.slice(0, -1))
   }
 
   function consent(user) {
@@ -91,19 +91,19 @@
         })
         location.href = redirect
       } catch (e) { allow.disabled = false; K.toast(e.message) }
-    } }, 'Allow')
-    const deny = el('button', { type: 'button', class: 'btn ghost', style: { height: '42px' }, onclick: () => back({ error: 'access_denied', state: request.state }) }, 'Deny')
+    } }, t('Allow'))
+    const deny = el('button', { type: 'button', class: 'btn ghost', style: { height: '42px' }, onclick: () => back({ error: 'access_denied', state: request.state }) }, t('Deny'))
     const points = [
-      ['edit-02', 'Read and change the documents open in Kalka, as you can'],
-      ['plug-01', 'Works only while Kalka runs on your computer with Remote agents turned on'],
-      ['cancel-circle', 'Remove its access at any time in Kalka, Settings › MCP']
+      ['edit-02', t('Read and change the documents open in Kalka, as you can')],
+      ['plug-01', t('Works only while Kalka runs on your computer with Remote agents turned on')],
+      ['cancel-circle', t('Remove its access at any time in Kalka, Settings › MCP')]
     ]
-    screen('Allow ' + request.clientName + '?', 'Signed in as ' + user.email + '.', [
+    screen(t('Allow {0}?', request.clientName), t('Signed in as {0}.', user.email), [
       el('ul', { style: { listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '12px' } },
         points.map(([name, text]) => el('li', { style: { display: 'flex', gap: '10px', alignItems: 'flex-start', color: 'var(--sub)' } }, icon(name, 18), el('span', {}, text)))),
-      el('p', { style: { margin: 0, color: 'var(--faint)', fontSize: '12px', overflowWrap: 'anywhere' } }, 'Then you go back to ' + destination()),
+      el('p', { style: { margin: 0, color: 'var(--faint)', fontSize: '12px', overflowWrap: 'anywhere' } }, t('Then you go back to {0}', destination())),
       el('div', { style: { display: 'flex', gap: '10px', justifyContent: 'flex-end' } }, deny, allow)
-    ], foot(), { heading: 'What it can do', home: server.name })
+    ], foot(), { heading: t('What it can do'), home: server.name })
     allow.focus()
   }
 

@@ -1,4 +1,4 @@
-import { CLIENT_CSS, CLIENT_JS, CONSOLE_JS, ICONS_JS, KIT_CSS, KIT_JS } from './console/bundle'
+import { CLIENT_CSS, CLIENT_JS, CONSOLE_JS, FR_JS, ICONS_JS, KIT_CSS, KIT_JS } from './console/bundle'
 
 /** The Kalka K on its blue tile, for the browser tab. */
 const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#2F5BEA"/><svg x="14" y="14" width="72" height="72" viewBox="14 14 72 72"><rect x="14" y="14" width="22" height="72" fill="#EFEFEC"/><path d="M40 50 L86 14 L86 50 Z" fill="#EFEFEC"/><path d="M40 50 A46 36 0 0 0 86 86 L86 50 Z" fill="#EFEFEC"/></svg></svg>`
@@ -33,6 +33,7 @@ export function consolePage(serverName: string): string {
 <body>
 <div id="console"></div>
 <script>${safe(ICONS_JS)}</script>
+<script>${safe(FR_JS)}</script>
 <script>${safe(KIT_JS)}</script>
 <script>${safe(CONSOLE_JS)}</script>
 </body>

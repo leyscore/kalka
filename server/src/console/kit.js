@@ -12,6 +12,37 @@
   function stored(key) { try { return localStorage.getItem(key) } catch { return null } }
   function store(key, value) { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value) } catch {} }
 
+  // ---------- Language ----------
+
+  // English in the code, French in window.KALKA_FR (fr.js), keyed by the English text.
+  const LANGUAGE_KEY = 'kalka-language'
+  function languageChoice() { const kept = stored(LANGUAGE_KEY); return kept === 'fr' || kept === 'en' ? kept : 'system' }
+  function language() {
+    // A page without the French texts stays English throughout, dates and sizes included.
+    if (!window.KALKA_FR) return 'en'
+    const kept = languageChoice()
+    return kept === 'system' ? (/^fr\b/i.test(navigator.language || '') ? 'fr' : 'en') : kept
+  }
+  document.documentElement.lang = language()
+  /** The text in the person's language; `{0}`, `{1}`… take the values, which are never translated. */
+  function t(text, ...values) {
+    const own = (language() === 'fr' && (window.KALKA_FR || {})[text]) || text
+    return own.replace(/\{(\d)\}/g, (whole, index) => index < values.length ? String(values[index]) : whole)
+  }
+  /** One text for one, another for the rest; `{0}` is the number. French counts zero as one. */
+  function plural(count, one, many, ...values) {
+    const single = language() === 'fr' ? Math.abs(count) < 2 : count === 1
+    return t(single ? one : many, number(count), ...values)
+  }
+  function locale() { return language() === 'fr' ? 'fr-FR' : 'en-US' }
+  function number(value) { return typeof value === 'number' ? value.toLocaleString(locale()) : String(value) }
+  /** Keeps the choice and draws the page again in that language. */
+  function setLanguage(choice) { store(LANGUAGE_KEY, choice === 'system' ? null : choice); location.reload() }
+  function languagePicker() {
+    return el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('Language') }, [['en', 'English'], ['fr', 'Français'], ['system', t('Like the device')]].map(([id, label]) =>
+      el('button', { type: 'button', role: 'radio', 'aria-checked': String(languageChoice() === id), onclick: () => { if (languageChoice() !== id) setLanguage(id) } }, label)))
+  }
+
   // ---------- DOM ----------
 
   function el(tag, attrs, ...children) {
@@ -85,7 +116,7 @@
 
   function themeToggle() {
     const knob = el('i')
-    const paint = () => { knob.replaceChildren(icon(isDark() ? 'moon-02' : 'sun-03', 14)); button.setAttribute('aria-label', isDark() ? 'Night: switch to day' : 'Day: switch to night') }
+    const paint = () => { knob.replaceChildren(icon(isDark() ? 'moon-02' : 'sun-03', 14)); button.setAttribute('aria-label', t(isDark() ? 'Night: switch to day' : 'Day: switch to night')) }
     const button = el('button', { type: 'button', class: 'theme-toggle', onclick: () => { toggleTheme(button); setTimeout(paint, 30) } }, knob)
     paint()
     return button
@@ -93,7 +124,7 @@
 
   /** The theme as the app offers it: day, night, or whatever the device says. */
   function themePicker() {
-    const picker = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Theme' }, [['light', 'Light'], ['dark', 'Dark'], ['system', 'Like the device']].map(([id, label]) =>
+    const picker = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('Theme') }, [['light', t('Light')], ['dark', t('Dark')], ['system', t('Like the device')]].map(([id, label]) =>
       el('button', { type: 'button', role: 'radio', 'aria-checked': String(themeChoice() === id), onclick: (event) => {
         setTheme(id)
         for (const button of picker.children) button.setAttribute('aria-checked', String(button === event.currentTarget))
@@ -108,23 +139,28 @@
   // ---------- Formatting ----------
 
   function when(ms) {
-    if (!ms) return 'Never'
+    if (!ms) return t('Never')
     const diff = Date.now() - ms
-    if (diff >= 0 && diff < 60e3) return 'Now'
-    if (diff >= 0 && diff < 3600e3) return Math.round(diff / 60e3) + ' min ago'
-    if (diff >= 0 && diff < 86400e3) return Math.round(diff / 3600e3) + ' h ago'
+    if (diff >= 0 && diff < 60e3) return t('Now')
+    if (diff >= 0 && diff < 3600e3) return t('{0} min ago', Math.round(diff / 60e3))
+    if (diff >= 0 && diff < 86400e3) return t('{0} h ago', Math.round(diff / 3600e3))
     const date = new Date(ms)
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+    return date.toLocaleDateString(language() === 'fr' ? 'fr-FR' : undefined, { month: 'short', day: 'numeric', year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
   }
-  function money(cents) { return '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 }) }
-  function compact(n) { return n >= 10000 ? Math.round(n / 1000) + 'k' : n.toLocaleString('en-US') }
+  function money(cents) {
+    const amount = (cents / 100).toLocaleString(locale(), { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })
+    return language() === 'fr' ? amount + '\u00a0$' : '$' + amount
+  }
+  function compact(n) { return n >= 10000 ? Math.round(n / 1000) + 'k' : number(n) }
   function bytes(n) {
-    if (n < 1024) return n + ' B'
-    const units = ['KB', 'MB', 'GB', 'TB']
+    const french = language() === 'fr'
+    if (n < 1024) return n + (french ? ' o' : ' B')
+    const units = french ? ['Ko', 'Mo', 'Go', 'To'] : ['KB', 'MB', 'GB', 'TB']
     let value = n / 1024
     let unit = 0
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++ }
-    return value.toFixed(value < 10 ? 1 : 0) + ' ' + units[unit]
+    const digits = value < 10 ? 1 : 0
+    return value.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits }) + ' ' + units[unit]
   }
   const PALETTE = ['#2f5bea', '#e2632a', '#8b5cf6', '#0f9d6e', '#c2410c', '#0ea5e9', '#db2777', '#475569']
   function hash(text) { let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) } return h >>> 0 }
@@ -135,11 +171,11 @@
   /** A number or a word in the display type. */
   function px(text, size, extra) { return el('div', { class: 'px' + (extra ? ' ' + extra : ''), style: { fontSize: size + 'px' } }, String(text)) }
 
-  function tip(text, label) { return el('button', { type: 'button', class: 'tip', 'aria-label': label || 'What this means', 'data-tip': text }, icon('information-circle', 14)) }
+  function tip(text, label) { return el('button', { type: 'button', class: 'tip', 'aria-label': label || t('What this means'), 'data-tip': text }, icon('information-circle', 14)) }
 
   function stat({ label, value, sub, tip: help, size }) {
     return el('div', { class: 'glass stat' },
-      el('div', { class: 'top' }, el('span', { class: 'label' }, label), help ? tip(help, 'About ' + label.toLowerCase()) : null),
+      el('div', { class: 'top' }, el('span', { class: 'label' }, label), help ? tip(help, t('About {0}', label.toLowerCase())) : null),
       px(value, size || 60),
       sub ? el('span', { class: 'sub' }, sub) : null)
   }
@@ -202,7 +238,7 @@
   function portrait(seed, size, label) {
     const name = String(seed || '?')
     const color = CREATURE_COLORS[hash(name) % CREATURE_COLORS.length]
-    return el('span', { class: 'portrait', role: 'img', 'aria-label': label || 'Portrait', style: { width: size + 'px', height: size + 'px' } },
+    return el('span', { class: 'portrait', role: 'img', 'aria-label': label || t('Portrait'), style: { width: size + 'px', height: size + 'px' } },
       el('svg', { viewBox: '0 0 10 10', 'shape-rendering': 'crispEdges', 'aria-hidden': 'true' },
         el('rect', { width: 10, height: 10, fill: color, 'fill-opacity': 0.16 }), el('path', { d: creature(name), fill: color })))
   }
@@ -233,7 +269,7 @@
     setTimeout(() => node.remove(), 3200)
   }
   async function copy(text, label) {
-    try { await navigator.clipboard.writeText(text); toast(label || 'Copied') } catch { toast('Copy failed: select the text instead') }
+    try { await navigator.clipboard.writeText(text); toast(label || t('Copied')) } catch { toast(t('Copy failed: select the text instead')) }
   }
 
   // ---------- Popovers: menus and the dropdown ----------
@@ -330,7 +366,7 @@
     dialogReturn = document.activeElement
     const box = el('section', { class: 'glass dialog' + (opts && opts.wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'k-dialog-title' },
       el('div', { class: 'dialog-head' }, el('div', {}, el('h2', { id: 'k-dialog-title' }, title), lead ? el('p', {}, lead) : null),
-        el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: closeDialog }, icon('cancel-01', 16))),
+        el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('Close'), onclick: closeDialog }, icon('cancel-01', 16))),
       el('div', { class: 'dialog-body' }, body),
       foot ? el('div', { class: 'dialog-foot' }, foot) : null)
     dialogNode = el('div', { class: 'scrim', onclick: (event) => { if (event.target === dialogNode) closeDialog() } }, box)
@@ -343,7 +379,7 @@
   function confirmDialog(title, text, action, danger) {
     return new Promise((resolve) => {
       dialog(title, null, el('p', { style: { margin: 0, color: 'var(--sub)' } }, text), [
-        el('button', { type: 'button', class: 'btn ghost', onclick: () => { closeDialog(); resolve(false) } }, 'Cancel'),
+        el('button', { type: 'button', class: 'btn ghost', onclick: () => { closeDialog(); resolve(false) } }, t('Cancel')),
         el('button', { type: 'button', class: 'btn' + (danger ? ' danger' : ''), onclick: () => { closeDialog(); resolve(true) } }, action)
       ])
     })
@@ -364,11 +400,11 @@
       const input = el('input', { class: 'field' + (f.code ? ' code-input' : ''), name: f.name, type: f.type || 'text', value: f.value, placeholder: f.placeholder, autocomplete: f.autocomplete, inputmode: f.inputmode, maxlength: f.maxlength, readonly: f.readonly })
       // A password can be shown, to check what was typed.
       const reveal = f.type === 'password'
-        ? el('button', { type: 'button', class: 'reveal', 'aria-label': 'Show password', 'aria-pressed': 'false', onclick: (event) => {
+        ? el('button', { type: 'button', class: 'reveal', 'aria-label': t('Show password'), 'aria-pressed': 'false', onclick: (event) => {
             const shown = input.type === 'password'
             input.type = shown ? 'text' : 'password'
             event.currentTarget.setAttribute('aria-pressed', String(shown))
-            event.currentTarget.setAttribute('aria-label', shown ? 'Hide password' : 'Show password')
+            event.currentTarget.setAttribute('aria-label', t(shown ? 'Hide password' : 'Show password'))
             event.currentTarget.replaceChildren(icon(shown ? 'view-off' : 'view', 16))
           } }, icon('view', 16))
         : null
@@ -407,7 +443,7 @@
     setSideCollapsed(app, fold, sideCollapsed())
     if (parts[0] instanceof Element && parts[0].classList.contains('brand')) {
       // Both icons stay in the button and CSS shows one: swapping nodes mid-click would detach the click target.
-      const burger = el('button', { type: 'button', class: 'icon-btn k-burger', 'aria-label': 'Menu', 'aria-expanded': 'false', 'aria-controls': 'k-drawer', onclick: () => sideMenu() },
+      const burger = el('button', { type: 'button', class: 'icon-btn k-burger', 'aria-label': t('Menu'), 'aria-expanded': 'false', 'aria-controls': 'k-drawer', onclick: () => sideMenu() },
         icon('menu-01', 20), icon('cancel-01', 20))
       aside.append(el('div', { class: 'k-bar' }, parts[0], fold, burger),
         el('div', { class: 'k-drawer', id: 'k-drawer', onclick: (event) => { if (event.target.closest('a')) sideMenu(false) } }, parts.slice(1)))
@@ -424,7 +460,7 @@
   function sideCollapsed() { try { return localStorage.getItem(SIDE_COLLAPSED_KEY) === '1' } catch { return false } }
   function setSideCollapsed(app, button, collapsed) {
     app.classList.toggle('collapsed', collapsed)
-    const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
+    const label = t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')
     button.setAttribute('aria-label', label)
     button.setAttribute('title', label)
     button.setAttribute('aria-expanded', String(!collapsed))
@@ -448,7 +484,7 @@
   })
 
   function nav(items, active) {
-    return el('nav', { class: 'nav', 'aria-label': 'Sections' }, items.map((item) => item.group
+    return el('nav', { class: 'nav', 'aria-label': t('Sections') }, items.map((item) => item.group
       ? el('span', { class: 'group' }, item.group)
       : el('a', { href: item.href, title: item.label, 'aria-current': item.id === active ? 'page' : null }, icon(item.icon, 17), el('span', { class: 'label-text' }, item.label), item.count != null ? el('span', { class: 'count' }, String(item.count)) : null)))
   }
@@ -459,22 +495,22 @@
       screen(title, lead, [
         message ? el('p', { class: 'error' }, message) : null,
         top || null,
-        form([{ name: 'email', label: 'Email', type: 'email', autocomplete: 'email', placeholder: 'you@company.com' }],
-          el('button', { type: 'submit', class: 'btn', style: { height: '42px' } }, 'Continue with email'),
+        form([{ name: 'email', label: t('Email'), type: 'email', autocomplete: 'email', placeholder: t('you@company.com') }],
+          el('button', { type: 'submit', class: 'btn', style: { height: '42px' } }, t('Continue with email')),
           async (values) => { await api('POST', '/api/cloud/auth/code', { email: values.email }); stepCode(values.email) }),
         bottom || null
       ], foot)
     }
     function stepCode(email) {
-      const node = form([{ name: 'code', label: 'Code', autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 6, code: true, placeholder: '000000' }],
-        el('button', { type: 'submit', class: 'btn', style: { height: '42px' } }, 'Sign in'),
+      const node = form([{ name: 'code', label: t('Code'), autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 6, code: true, placeholder: '000000' }],
+        el('button', { type: 'submit', class: 'btn', style: { height: '42px' } }, t('Sign in')),
         async (values) => done(await api('POST', '/api/cloud/auth/code/verify', { email, code: values.code })))
       const input = node.querySelector('input')
       input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 6); if (input.value.length === 6) node.requestSubmit() })
-      screen('Check your email', 'We sent a six-digit code to ' + email + '. It works for 10 minutes.', [node,
+      screen(t('Check your email'), t('We sent a six-digit code to {0}. It works for 10 minutes.', email), [node,
         el('div', { class: 'links' },
-          el('a', { href: '#', onclick: async (event) => { event.preventDefault(); try { await api('POST', '/api/cloud/auth/code', { email }); toast('New code sent') } catch (e) { toast(e.message) } } }, 'Send a new code'),
-          el('a', { href: '#', onclick: (event) => { event.preventDefault(); stepEmail() } }, 'Use another email'))], foot)
+          el('a', { href: '#', onclick: async (event) => { event.preventDefault(); try { await api('POST', '/api/cloud/auth/code', { email }); toast(t('New code sent')) } catch (e) { toast(e.message) } } }, t('Send a new code')),
+          el('a', { href: '#', onclick: (event) => { event.preventDefault(); stepEmail() } }, t('Use another email')))], foot)
       input.focus()
     }
     stepEmail(error)
@@ -491,14 +527,14 @@
       const response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
       const data = await response.json().catch(() => ({}))
       if (response.status === 401 && !bearer && !path.includes('/auth/')) { store(tokenKey, null); onSignedOut() }
-      if (!response.ok) { const error = new Error(data.error || 'Request failed (' + response.status + ')'); error.status = response.status; throw error }
+      if (!response.ok) { const error = new Error(data.error ? t(data.error) : t('Request failed ({0})', response.status)); error.status = response.status; throw error }
       return data
     }
     return { api, token, setToken: (value) => store(tokenKey, value) }
   }
 
   window.K = {
-    root, el, icon, mark, sky, themeToggle, toggleTheme, setTheme, themePicker, isDark, when, money, compact, bytes, colorOf, hash,
+    root, t, plural, number, language, languagePicker, locale, el, icon, mark, sky, themeToggle, toggleTheme, setTheme, themePicker, isDark, when, money, compact, bytes, colorOf, hash,
     px, tip, stat, bars, meter, waffle, seats, portrait, state, settingsRow, settingsSection, toast, copy, menu, closePop, dropdown, dialog, closeDialog,
     confirmDialog, form, screen, shell, nav, codeSignIn, client, stored, store
   }
